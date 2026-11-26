@@ -408,9 +408,13 @@ internal static class CompositionTests
             var repeat = !_held.Add(vk);
             if (!Captures(vk, shift))
             {
+                // キーボードフックはアプリが文字を入れる前に、通したキーと印字文字を知らせる。
+                if (!VirtualKeys.IsModifier(vk))
+                {
+                    var passedChar = !_ctrlHeld && Host.CharFromKey(vk, shift) is >= '!' and <= '~' and var printable ? (int)printable : 0;
+                    Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld, PassedChar = passedChar }));
+                }
                 Host.Apply(new SessionResult(false, [], null), vk, shift, _ctrlHeld, captured: false);
-                // アプリに通したキーはキャレットを動かすかもしれない
-                if (!VirtualKeys.IsModifier(vk)) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld }));
                 HoldModifier(vk, true);
                 return false;
             }
@@ -2224,7 +2228,7 @@ internal static class CompositionTests
             "home-made", "data-driven", "use-case", "meta-analysis", "name-based", "time-zone",
             "bare-bones", "bare-bone", "bare-metal", "bare-minimum", "meme-based", "meme-themed",
             "bare-bones?", "bare-bones!", "pure-data", "pure-demo@example.com", "bare-no@example.com", "pure-demo_config",
-            "domesticates", "forbearance", "prohibitions",
+            "domesticates", "forbearance", "prohibitions", "restore",
         })
         {
             var k = new Keyboard(direct: true, directAutoDetect: true);
