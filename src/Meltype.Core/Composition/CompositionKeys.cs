@@ -258,13 +258,7 @@ internal static class CompositionKeys
                 // 英語と判定した語で終わっているなら、変換ではなく確定して空白を入れる
                 // (日本語の部分は、ライブ変換が ON なら漢字にして、OFF なら見えているかなのまま確定)。
                 // 数字だけ (1、12) は、前が英文なら確定して空白 (I have 2 cats)。それ以外は変換して ① 一 Ⅰ などの候補を出す。
-                // 打った英字全体を読みとして登録した語 (ユーザー辞書の zh → ←、略入力の ast → 明日) か、
-                // 関数形式のユーティリティ変換 (hex(dadada)・uuid() など) なら、英語と判定しても変換する
-                if (CompositionConversion.HasRegisteredReading(input.Text, env) ||
-                    (!input.Text.KanaInput && input.Text.Mode == DisplayMode.Auto &&
-                     CompositionText.Raw(CompositionText.Read(input.Text, env)) is var raw &&
-                     (Utility.ColorConversion.Matches(raw) || Utility.UuidConversion.Matches(raw) || Utility.TimestampConversion.IsName(raw) ||
-                      Utility.TimestampConversion.FromFunction(raw, env.Services.Now()) is not null)))
+                if (StartsConversionDespiteEnglish(input.Text, env))
                 {
                     CompositionConversion.StartConversion(state, input, env, ConversionTrigger.Space);
                 }
@@ -556,16 +550,23 @@ internal static class CompositionKeys
 
     /// <summary>
     /// Space の分岐で変換を始める (StartConversion に行く) 場面か。Tab で始めるときも同じ場面に限る (issue #219)。
-    /// Space と同じ順で判定するため、英語かを見る前に打ち間違いを直す (Enter で確定するときと同じ直し)。
     /// </summary>
     private static bool TabStartsConversion(CompositionTextState text, CompositionEnv env)
     {
         // 保護区間が語の途中にあり、その後にかなが続く入力も Tab 変換しない。
         // IsProtectedInput は末尾が保護区間かだけを見るため、ここでは全区間を調べる。
         if (text.Mode == DisplayMode.Auto && CompositionText.ProtectedSpans(CompositionText.Read(text, env)).Count > 0) return false;
-        var settled = CompositionText.Settle(text);
-        return CompositionConversion.HasRegisteredReading(settled, env) || !SpaceCommitsAsEnglish(settled, env);
+        return StartsConversionDespiteEnglish(text, env) || !SpaceCommitsAsEnglish(text, env);
     }
+
+    /// <summary>
+    /// 英語と判定しても Space・Tab で変換を始める入力: 打った英字全体を読みとして登録した語 (ユーザー辞書の zh → ←、略入力の ast → 明日) と、
+    /// 関数記法のユーティリティ変換 (hex(dadada)・uuid() など)、時刻の名前だけ (iso・unix・epoch)。
+    /// </summary>
+    private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
+        CompositionConversion.HasRegisteredReading(text, env) ||
+        (!text.KanaInput && text.Mode == DisplayMode.Auto && CompositionText.Raw(CompositionText.Read(text, env)) is var raw &&
+         (Utility.UtilityConversions.Parse(raw) is not null || Utility.TimestampConversion.IsName(raw)));
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
     private static bool EditsReading(CompositionScene.WithInput scene) =>

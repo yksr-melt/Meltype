@@ -5,8 +5,11 @@ using System.Globalization;
 
 namespace Meltype.Composition.Utility;
 
-/// <summary>ISO 8601 と UNIX 時刻を、入力された表記または現在時刻から候補にする。</summary>
-internal sealed class TimestampConversion : IUtilityConversion
+/// <summary>
+/// ISO 8601 と UNIX 時刻を、入力された表記または現在時刻から候補にする。
+/// 関数記法 (iso(…)・unix(…)・epoch(…)) は <see cref="UtilityConversions.Functions"/> から、名前だけ・読み (たいむすたんぷ・いま) は <see cref="UtilityConversions.All"/> から呼ぶ。
+/// </summary>
+internal sealed class TimestampConversion : IUtilityConversion, IFunctionConversion
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
@@ -16,8 +19,6 @@ internal sealed class TimestampConversion : IUtilityConversion
     {
         var now = input.Context.Now;
         var raw = CompositionText.Raw(input.Text);
-        if (!input.Text.KanaInput && FromFunction(raw, now) is { } formatted)
-            return new(formatted, UtilityPlacement.Replace);
         if (input.Reading is "たいむすたんぷ" or "えぽっく" || !input.Text.KanaInput && IsName(raw))
             return new(Format(new DateTimeOffset(now), unixFirst: false), UtilityPlacement.Append);
         if (input.Reading is "いま" or "なう")
@@ -25,14 +26,14 @@ internal sealed class TimestampConversion : IUtilityConversion
         return null;
     }
 
-    internal static IReadOnlyList<string>? FromFunction(string raw, DateTime now)
+    public Func<DateTime, IReadOnlyList<FunctionCandidate>>? Parse(string name, string args)
     {
-        var open = raw.IndexOf('(');
-        if (open < 0 || !raw.EndsWith(')') || !IsName(raw[..open])) return null;
-        var call = raw[..open];
-        var input = raw[(open + 1)..^1].Trim();
-        if (!TryTimestamp(input, now, out var timestamp, out var numeric)) return null;
-        return Format(timestamp, !numeric && !call.Equals("iso", StringComparison.OrdinalIgnoreCase));
+        if (!IsName(name)) return null;
+        // 引数を読めるかは今の時刻によらないので、変換を始めるかはここで決め、候補は変換を始めた時刻で作る
+        if (!TryTimestamp(args, DateTime.Now, out _, out _)) return null;
+        return now => TryTimestamp(args, now, out var timestamp, out var numeric)
+            ? Format(timestamp, !numeric && name != "iso").Select(text => new FunctionCandidate(text)).ToList()
+            : [];
     }
 
     internal static bool IsName(string raw) =>
