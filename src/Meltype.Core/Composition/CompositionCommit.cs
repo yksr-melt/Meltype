@@ -3,6 +3,7 @@
 // Copyright (C) 2026 yksr-melt
 
 using Meltype.Detection;
+using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -61,7 +62,11 @@ internal static class CompositionCommit
         }
         CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
         if (clauses is not null) LearnClauses(state, input, clauses, env);
-        else if (CompositionLifecycle.Learning(state, input, env) && !input.EscReverted) env.Learning.LearnLanguage(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env));
+        else if (CompositionLifecycle.Learning(state, input, env) && !input.EscReverted)
+        {
+            env.Learning.LearnLanguage(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env));
+            LearnKanaForm(input, env);
+        }
         if (clauses is null || clauses.All(CompositionLearning.Learnable))
             RememberPhrase(state, input, env, clauses is not null ? string.Concat(clauses.Select(c => c.IsEnglish ? "" : c.Reading)) : CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true), NotationRules.Write(text, env.Settings.Punctuation), english);
         CommitText(state, env, text + ComposedText.English(suffix), english, CompositionText.Raw(CompositionText.Read(input.Text, env)), chosen, preserveText, string.Join("、", rules));
@@ -97,12 +102,43 @@ internal static class CompositionCommit
         if (scene is CompositionScene.Converting { Conversion: var conversion }) return [.. conversion.Clauses.Select(c => new CommittedClause(c.Reading, c.Engine, c.Text))];
         var input = scene.Input;
         var mode = input.Text.Mode;
-        var left = input.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
-            ? kept.Conversion.Clauses.Select(c => (c.Reading, c.Engine, c.Text)).ToList()
-            : AutoClauses(input, env);
-        if (!IsKanaMode(mode)) return [.. left.Select(c => new CommittedClause(c.Reading, c.Engine, mode == DisplayMode.Auto ? c.Text : null))];
-        var matches = string.Concat(left.Select(c => c.Reading)) == CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true);
-        return [.. left.Select(c => new CommittedClause(c.Reading, c.Engine, matches ? KanaForm(mode, c.Reading) : null))];
+        var left = ClausesBeforeForm(input, env, final: true, shownOnly: false).Select(c => c.Clause).ToList();
+        if (!IsKanaMode(mode)) return [.. left.Select(c => c with { Text = mode == DisplayMode.Auto ? c.Text : null })];
+        var matches = ReadingsMatch(input, env, left);
+        return [.. left.Select(c => c with { Text = matches ? KanaForm(mode, c.Reading) : null })];
+    }
+
+    /// <summary>
+    /// 形を当てる前の文節 (F6〜F8 を押す前の変換。変換していなければ自動の表示のライブ変換) と、日本語の文節か・変換した文節か。
+    /// final が false なら、打っている間に見えていた並び (末尾の n は ん にしない)。shownOnly なら変換エンジンに頼まず、見せたライブ変換の答え (1 回の入力の間の控え) だけを使う。
+    /// </summary>
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env, bool final, bool shownOnly) =>
+        input.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
+            ? [.. kept.Conversion.Clauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
+            : AutoClauses(input, env, final, shownOnly);
+
+    /// <summary>文節の読みをつなげたものが、入力全体のかなと合うか (合わなければ、文節ごとのかなの形が分からない)。</summary>
+    private static bool ReadingsMatch(CompositionInput input, CompositionEnv env, IEnumerable<CommittedClause> clauses) =>
+        string.Concat(clauses.Select(c => c.Reading)) == CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true);
+
+    /// <summary>
+    /// F6〜F8 で入力全体をかなにして確定したとき、日本語の文節が 1 つで、その文節を変換して見せていたなら、見えていた文字と違えばその読みをかなの形で覚える (#1570)。
+    /// 文節が 2 つ以上なら、どの文節を直したのか分からないので覚えない (記憶して言ってくれる を F6 にすると、直したい 言って のほかに 記憶 もかなになる)。
+    /// 変換していないかな (ライブ変換が OFF・1 拍の区間) は、句読点・数字も入った読みのまま 1 つの文節なので覚えない。読みがかなだけでない文節 (へっぉ、・5きょう) も覚えない。
+    /// 見えていた文字に漢字が無ければ (変換エンジンがかなを返した です)、漢字を直したのではないので覚えない。
+    /// 見えていた並び (final: false) と、見せたライブ変換の答えだけで決める。確定の並び (final: true) は末尾の n を ん にするので、見えていない かん・かんたん から覚えてしまう。
+    /// 見せていない答えを変換エンジンに頼むと、確定のたびに要求が増える。
+    /// F8 の半角カタカナは F9・F10 と同じく幅の形なので覚えない。
+    /// </summary>
+    private static void LearnKanaForm(CompositionInput input, CompositionEnv env)
+    {
+        var mode = input.Text.Mode;
+        if (mode is not (DisplayMode.Hiragana or DisplayMode.Katakana)) return;
+        var shown = ClausesBeforeForm(input, env, final: false, shownOnly: true);
+        if (shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
+            clause.Text?.Any(KanaChars.IsKanji) != true || !ReadingsMatch(input, env, shown.Select(c => c.Clause))) return;
+        var kana = KanaForm(mode, clause.Reading);
+        if (kana != clause.Text) env.Learning.LearnKana(clause.Reading, kana);
     }
 
     private static bool IsKanaMode(DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
@@ -114,26 +150,16 @@ internal static class CompositionCommit
         _ => hiragana,
     };
 
-    // 自動の表示の文節: 英語の区間は 1 つの文節 (変換エンジンの答えは無し)、日本語の区間はライブ変換の文節 (ライブ変換を使わなければかなのまま)
-    private static List<(string Reading, string? Engine, string Text)> AutoClauses(CompositionInput input, CompositionEnv env)
+    // 自動の表示の文節: 確定するときと同じ並び (自動の表示で確定したときの文字。F6〜F8 なら当てる前の形)
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)
     {
         var original = input.Text;
         input.Text = CompositionText.Automatic(input.Text);
         try
         {
-            var clauses = new List<(string Reading, string? Engine, string Text)>();
-            var segments = CompositionText.Segments(CompositionText.Read(input.Text, env), env);
-            var typed = CompositionText.TypedSpans(segments, env);
-            for (var i = 0; i < segments.Count; i++)
-            {
-                var segment = segments[i];
-                if (segment.IsEnglish) clauses.Add((segment.Kana, null, typed[i].Text));
-                else if (env.Settings.LiveConversion && CompositionConversion.CountsAsLive(segment.Kana))
-                    clauses.AddRange(CompositionConversion.LiveClauses(input, env, segment.Kana, i > 0 && segments[i - 1].IsEnglish, CompositionConversion.SegmentBefore(env, string.Concat(clauses.Select(c => c.Text))))
-                        .Select(c => (c.Reading, c.Engine, c.Text)));
-                else clauses.Add((segment.Kana, null, segment.Kana));
-            }
-            return clauses;
+            // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
+            var clauses = CompositionPresentation.AutoClauses(input, env, final, shownOnly);
+            return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
         }
         finally
         {
@@ -226,7 +252,7 @@ internal static class CompositionCommit
             replacement = ComposedText.Kana(env.Detector.Romaji.ConvertLenient(previous.Raw.ToLowerInvariant(), final: true));
             // ローマ字として読んでもよく使う語の読みにならない語 (issue → いっすえ、api → あぴ) は英語のまま (issue #121, #124)。
             // sushi → すし のように、日本語の語として読めるときだけ直す。
-            if (env.Services.RomajiTypos is { } lexicon && !lexicon.IsWord(replacement.Text)) return null;
+            if (env.Services.Lexicon is { } lexicon && !lexicon.IsWord(replacement.Text)) return null;
         }
         // ユーザーが英字 / かなに直して覚えた語 (F10 で英字にした api) は、覚えたとおりなら書き換えない (issue #124)。
         if (targets.Any(t => CompositionText.LearnedLanguages(env).Get(t.Raw.ToLowerInvariant()) == t.English)) return null;
