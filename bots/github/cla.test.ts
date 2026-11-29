@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const script = new URL('./cla.mjs', import.meta.url).pathname;
+const script = new URL('./cla.ts', import.meta.url).pathname;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cla-test-'));
 const preload = path.join(dir, 'preload.mjs');
 // fetch をインメモリの GitHub API に差し替え、書き込みを記録する

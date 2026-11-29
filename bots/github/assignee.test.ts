@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Yukishiro
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { githubApi, linkedIssues, mismatched, runAssigneeCheck } from './assignee.mjs';
+import { githubApi, linkedIssues, mismatched, runAssigneeCheck } from './assignee.ts';
 
 const bot = { login: 'github-actions[bot]', type: 'Bot' };
 const repository = 'yksr-melt/Meltype';

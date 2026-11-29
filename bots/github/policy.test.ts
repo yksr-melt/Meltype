@@ -2,7 +2,7 @@
 // Copyright (C) 2026 yksr-melt
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decision, excessPulls, githubApi, Labels, runPolicy, WaitMs } from './policy.mjs';
+import { decision, excessPulls, githubApi, Labels, runPolicy, WaitMs } from './policy.ts';
 
 const start = Date.parse('2026-10-25T00:00:00Z');
 const user = login => ({ login, type: 'User' });
