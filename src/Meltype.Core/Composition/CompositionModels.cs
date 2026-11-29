@@ -22,7 +22,7 @@ internal sealed class Clause(string reading, bool isEnglish, List<string> built)
 
     /// <summary>
     /// 文節を作るときに並べた候補 (<see cref="CompositionConversion"/> が文節を作る間だけ書き換える)。同じ文字の候補は持たない:
-    /// 選んでいる候補は文字 (<see cref="Choice"/>) で持つので、同じ文字が 2 つあると ↓ で同じ文字に進んで先へ進めない。
+    /// 選んでいる候補は文字 (<see cref="ClauseEdit.Choice"/>) で持つので、同じ文字が 2 つあると ↓ で同じ文字に進んで先へ進めない。
     /// 足す所はどこも一覧にある文字を飛ばし、ユーティリティ変換の候補は <see cref="Utility.UtilityConversions.Convert"/> が最初の 1 つにまとめる。
     /// </summary>
     public List<string> Built { get; set; } = built;
@@ -33,44 +33,11 @@ internal sealed class Clause(string reading, bool isEnglish, List<string> built)
     /// </summary>
     public IReadOnlyList<string>? Expansion { get; set; }
 
-    /// <summary>
-    /// 一覧に無い形をキーで選んだもの (文節だけの F6〜F10・Esc のかな)。一覧の最後に並べる。
-    /// 選び直しても一覧から消さない (↑↓ で戻れる)。
-    /// </summary>
-    public List<string> Added { get; } = [];
+    /// <summary>候補の一覧のうち変換エンジンと文節を作るときに決まる分: <see cref="Expansion"/> (無ければ <see cref="Built"/>)。キーで選んだ形を足した一覧は <see cref="ChosenClause.Candidates"/>。</summary>
+    public IReadOnlyList<string> Listed => Expansion ?? Built;
 
-    /// <summary>選んでいる候補。null なら最初の候補。</summary>
-    public string? Choice { get; set; }
-
-    /// <summary>候補の一覧: <see cref="Expansion"/> (無ければ <see cref="Built"/>) の後ろに <see cref="Added"/>。</summary>
-    public IReadOnlyList<string> Candidates
-    {
-        get
-        {
-            var listed = Expansion ?? Built;
-            if (Added.Count == 0) return listed;
-            var added = Added.Where(a => !listed.Contains(a)).ToList();
-            return added.Count == 0 ? listed : [.. listed, .. added];
-        }
-    }
-
-    public int Index
-    {
-        get
-        {
-            if (Choice is null) return 0;
-            var candidates = Candidates;
-            for (var i = 0; i < candidates.Count; i++)
-            {
-                if (candidates[i] == Choice) return i;
-            }
-            return -1;
-        }
-    }
-    public string Text => Choice ?? Candidates[0];
-
-    /// <summary>ユーザーが候補を選び直したか (確定時に学習する)。</summary>
-    public bool Changed { get; set; }
+    /// <summary>最初の候補 (文節を作るときに決めた、見せる文字)。選んでいる候補は <see cref="ChosenClause.Text"/>。</summary>
+    public string First => Listed[0];
 
     /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
     public string? ZenzaiText { get; set; }

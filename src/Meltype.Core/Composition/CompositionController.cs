@@ -85,11 +85,9 @@ internal static class CompositionController
     private static void SelectCandidateAt(CompositionState state, CompositionEnv env, int index)
     {
         if (state.Scene is not CompositionScene.Converting converting) return;
-        var clause = converting.Conversion.SelectedClause;
-        var candidates = clause.Candidates;
+        var candidates = converting.Conversion.SelectedClause.Candidates;
         if (index < 0 || index >= candidates.Count) return;
-        clause.Choice = candidates[index];
-        clause.Changed = true;
+        CompositionLifecycle.Update(state, converting, CompositionConversion.Choose(converting.Conversion, candidates[index]));
         CompositionPresentation.UpdateView(state, env);
     }
 
