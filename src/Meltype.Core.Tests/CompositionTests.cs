@@ -6291,6 +6291,19 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Predictions_DoNotRememberTheKanaOfAnEnglishSegment()
+    {
+        // 変換していない入力の読みは英語の区間もかなに読む (hello → へっぉ) ので、英語の区間がある入力は予測のために覚えない
+        var phrases = new PhraseHistory(null);
+        var k = new Keyboard(live: true, converter: new KyouhaConverter(), predictor: new Predictor(phrases, null, null));
+        k.Type("kyouhahello\n");
+        Assert.Equal("今日はhello", k.Host.Document);
+        Assert.True(!phrases.StartingWith("きょうは").Any(), string.Join(",", phrases.StartingWith("きょうは")));
+        k.Type("kyouha\n");
+        Assert.True(phrases.StartingWith("きょう").Contains("今日は"), "日本語だけの入力は覚える");
+    }
+
+    [Test]
     public static void Backspace_EditsAndEscapeCancels()
     {
         var k = new Keyboard();
