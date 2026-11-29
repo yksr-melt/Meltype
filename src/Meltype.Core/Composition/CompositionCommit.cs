@@ -31,9 +31,13 @@ internal static class CompositionCommit
         // 間違えて選んだ案やその場限りの案まで覚えると、次からの判定を崩すため。判定の精度が上がったら、学習するかを見直す。
         // 文節が 1 つの案の、その文節の候補 (Shift+Space で変換した make の まけ) を選んだときは、その文節で選んだときと同じく学習する。
         // 案が 1 つだけで文全体の文節にならなかったときと、同じ候補を選んで学習が変わらないようにするため
-        var chosenWhole = conversion?.Clauses is [{ Alternatives: not null, Changed: true }];
-        if (conversion is not null) CompositionConversion.SplitWholeSentence(conversion);
-        var clauses = conversion?.Clauses;
+        var chosenWhole = conversion?.ChosenClauses is [{ Alternatives: not null, Changed: true }];
+        if (scene is CompositionScene.Converting converting)
+        {
+            conversion = CompositionConversion.SplitWholeSentence(converting.Conversion);
+            scene = CompositionLifecycle.Update(state, converting, conversion);
+        }
+        var clauses = conversion?.ChosenClauses;
         // 区間分けの重みで決まらなかった確定の決まり。誤変換の報告をログから読み解けるよう、通った決まりを確定のログに書く (issue #1644)
         var rules = new List<string>();
         var text = clauses is not null ? CompositionPresentation.Composed(clauses) : CompositionPresentation.CommittedDisplay(input, env);
@@ -85,7 +89,7 @@ internal static class CompositionCommit
         // 区切りは、表示に使ったのと同じ計算 (Segments) から取る
         if (typed.Mode == DisplayMode.Auto) parts.Add(CompositionText.ExplainSegments(CompositionText.Read(typed, env), env));
         else parts.Add($"F6〜F10 で選んだ表示 ({typed.Mode})");
-        if (scene is CompositionScene.Converting { Conversion.Clauses: var clauses })
+        if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
             parts.Add("文節 " + string.Join(" | ", clauses.Select(c => (Diagnostics.Log.RecordText ? $"{c.Reading}→{c.Text}" : $"({c.Reading.Length} 文字)") + (c.Changed ? " (選び直した)" : ""))));
         else if (Diagnostics.Log.RecordText && IsKanaMode(typed.Mode))
             parts.Add("形を当てる前の文節 " + string.Join(" | ", CommittedClauses(scene, env).Select(c => $"{c.Reading}→{c.Engine ?? "(英語)"}")));
@@ -99,7 +103,7 @@ internal static class CompositionCommit
     /// </summary>
     internal static IReadOnlyList<CommittedClause> CommittedClauses(CompositionScene.WithInput scene, CompositionEnv env)
     {
-        if (scene is CompositionScene.Converting { Conversion: var conversion }) return [.. conversion.Clauses.Select(c => new CommittedClause(c.Reading, c.Engine, c.Text))];
+        if (scene is CompositionScene.Converting { Conversion: var conversion }) return [.. conversion.ChosenClauses.Select(c => new CommittedClause(c.Reading, c.Engine, c.Text))];
         var input = scene.Input;
         var mode = input.Text.Mode;
         var left = ClausesBeforeForm(input, env, final: true, shownOnly: false).Select(c => c.Clause).ToList();
@@ -114,7 +118,7 @@ internal static class CompositionCommit
     /// </summary>
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env, bool final, bool shownOnly) =>
         input.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
-            ? [.. kept.Conversion.Clauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
+            ? [.. kept.Conversion.ChosenClauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
             : AutoClauses(input, env, final, shownOnly);
 
     /// <summary>文節の読みをつなげたものが、入力全体のかなと合うか (合わなければ、文節ごとのかなの形が分からない)。</summary>
@@ -187,7 +191,7 @@ internal static class CompositionCommit
     }
 
     /// <summary>確定した文節を学習する。設定「ユーザー学習を使う」が OFF なら覚えない (issue #277)</summary>
-    internal static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<Clause> clauses, CompositionEnv env)
+    internal static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
         if (CompositionLifecycle.Learning(state, input, env)) env.Learning.Learn(clauses, CompositionText.LearningContext(env));
     }

@@ -27,18 +27,18 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     private static partial Regex MathOperator();
 
     /// <summary>確定したこの文節を学習するか。ユーティリティ変換の候補・日時や版から作る語・計算の言葉の記号は学習しない。</summary>
-    public static bool Learnable(Clause clause) =>
+    public static bool Learnable(ChosenClause clause) =>
         !clause.NotLearned.Contains(clause.Text) && !StaleWords.IsStale(clause.Reading, clause.Text) && !IsOperatorChoice(clause);
 
     /// <summary>計算の言葉の文節で、変換エンジンの記号の候補 (3かける4 → 3×4) を選んだか。学習しない (覚えると 電話をかける まで × になる)。</summary>
-    private static bool IsOperatorChoice(Clause clause) =>
+    private static bool IsOperatorChoice(ChosenClause clause) =>
         MathOperator().IsMatch(clause.Reading) && clause.Text.IndexOfAny(['×', '÷', '+', '＋', '-', '－', '=', '＝']) >= 0;
 
     /// <summary>変換履歴の語。</summary>
     public string? LearnedConversion(string reading) => services.History?.Get(reading);
 
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。context は英語 / 日本語の学習の文脈。</summary>
-    public void Learn(IReadOnlyList<Clause> clauses, bool? context)
+    public void Learn(IReadOnlyList<ChosenClause> clauses, bool? context)
     {
         // 変換の候補から打ったままの英字 (api) を選んで確定したら、その語は次から英字にする (F10 と同じ)。
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && c.Raw is { } raw && c.Text == raw && Learnable(c)))
