@@ -11,7 +11,7 @@ internal readonly record struct SymbolStyle(bool FullWidthParentheses, bool Squa
 /// <summary>
 /// 日本語の区間に打った、対になる記号 ([ ] ( ) { } ' ") の幅 (<see cref="SpanKind.Symbol"/> の区間)。日本語の中では全角
 /// ([ ] は「」か［］、( ) は設定「カッコを全角で入力」のときだけ全角)。
-/// 開きの記号は、すぐ後ろが英語 ((Ooh) か、対になる閉じの記号が半角 ("…Go Through!") なら、半角にする。
+/// 開きと閉じの記号は同じ幅にする。すぐ後ろが英語 ((Ooh) か、開きか閉じの記号の片方が半角 ("…Go Through!"・printf("にほんご")) なら、両方を半角にする。
 /// 閉じの記号が英語の語のすぐ後ろ (間の記号 ! . は飛ばす: …Through!") なら、閉じも、間の記号も半角にする。
 /// まだ閉じていない開きの記号の後ろに英語の語がある ("打ち上げ話はGo) も、英語の文を続けて打っているので半角にする。
 /// </summary>
@@ -71,23 +71,48 @@ internal static class PairedSymbols
         bool IsHalf(int i) => chars[i].Kind != SpanKind.Symbol || Japanese(chars[i].C, style) == chars[i].C;
         // 間の記号。日本語の中で打った記号 (Go! の ！) は全角で、句読点は 、。 になっている
         bool IsTypedSymbol(int i) => chars[i].Kind == SpanKind.Punctuation || chars[i].C is >= '!' and <= '~' or >= '！' and <= '～' && !char.IsLetterOrDigit(chars[i].C);
+        foreach (var (open, close) in Pairs(chars))
+        {
+            // 設定「カッコを全角で入力」: 英語のそばでも全角のまま
+            if (style.FullWidthParentheses && chars[open].C == '(') continue;
+            var afterEnglish = -1;
+            if (close > open)
+            {
+                var k = close - 1;
+                while (k > open && IsTypedSymbol(k)) k--;
+                if (k > open && EnglishLetter(k)) afterEnglish = k;
+            }
+            var unclosedBeforeEnglish = close < 0 && Enumerable.Range(open + 1, chars.Count - open - 1).Any(EnglishLetter);
+            // 開きと閉じは同じ幅にする (片方が英語の区間の半角なら、もう片方も半角: printf("にほんご")・{a{にほん}b})
+            if (!IsHalf(open) && !EnglishLetter(open + 1) && !(close >= 0 && IsHalf(close)) && afterEnglish < 0 && !unclosedBeforeEnglish) continue;
+            half[open] = true;
+            if (close >= 0) half[close] = true;
+            for (var k = afterEnglish + 1; afterEnglish >= 0 && k < close; k++) half[k] = chars[k].Kind != SpanKind.Japanese || chars[k].C is >= '！' and <= '～';
+        }
+    }
+
+    /// <summary>
+    /// 開きの記号と、対になる閉じの記号の位置 (閉じていなければ -1)。括弧は入れ子を数え ({a{にほん}b} の外側の { は外側の })、
+    /// 引用符 (開きと閉じが同じ記号) は次の同じ記号と組にする。
+    /// </summary>
+    private static IEnumerable<(int Open, int Close)> Pairs(List<(char C, SpanKind Kind)> chars)
+    {
+        var used = new bool[chars.Count];
         for (var i = 0; i < chars.Count; i++)
         {
-            if (chars[i].Kind != SpanKind.Symbol || !Openers.TryGetValue(chars[i].C, out var closer) || IsHalf(i)) continue;
-            // 設定「カッコを全角で入力」: 英語のそばでも全角のまま
-            if (style.FullWidthParentheses && chars[i].C == '(') continue;
-            var closing = Enumerable.Range(i + 1, chars.Count - i - 1).FirstOrDefault(k => chars[k].C == closer, -1);
-            var afterEnglish = -1;
-            if (closing > i)
+            if (used[i] || !Openers.TryGetValue(chars[i].C, out var closer)) continue;
+            var close = -1;
+            for (int k = i + 1, depth = 0; k < chars.Count; k++)
             {
-                var k = closing - 1;
-                while (k > i && IsTypedSymbol(k)) k--;
-                if (k > i && EnglishLetter(k)) afterEnglish = k;
+                if (closer != chars[i].C && chars[k].C == chars[i].C) depth++;
+                else if (chars[k].C == closer && depth-- == 0)
+                {
+                    close = k;
+                    break;
+                }
             }
-            var unclosedBeforeEnglish = closing < 0 && Enumerable.Range(i + 1, chars.Count - i - 1).Any(EnglishLetter);
-            if (!EnglishLetter(i + 1) && !(closing >= 0 && IsHalf(closing)) && afterEnglish < 0 && !unclosedBeforeEnglish) continue;
-            half[i] = true;
-            for (var k = afterEnglish + 1; afterEnglish >= 0 && k <= closing; k++) half[k] = chars[k].Kind != SpanKind.Japanese || chars[k].C is >= '！' and <= '～';
+            if (close >= 0) used[close] = true;
+            if (chars[i].Kind == SpanKind.Symbol || close >= 0 && chars[close].Kind == SpanKind.Symbol) yield return (i, close);
         }
     }
 

@@ -2776,6 +2776,16 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void PairedSymbols_OpenerAndCloserHaveTheSameWidth()
+    {
+        // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
+        AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
+            ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
+            // 日本語だけの中の記号は全角のまま
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+    }
+
+    [Test]
     public static void NamedSymbolsAreAvailableAsConversionCandidates()
     {
         foreach (var (raw, reading, symbol) in new[] {
