@@ -64,7 +64,7 @@ internal static class CompositionPresentation
         var (input, conversion) = (scene.Input, scene.Conversion);
         var selected = conversion.SelectedClause;
         // 選んでいる文節は、最初から候補の一覧をすべて出す (Space を 1 回押しただけでは一部しか出ず、選び間違えやすかった)。
-        if (!selected.Expanded) CompositionConversion.Expand(env, selected);
+        if (selected.Expansion is null) CompositionConversion.Expand(env, selected);
         // 出している文節に Zenzai の答えがあれば、説明の頭に「Zenzai」と出す (学習・選び直しで変わった文節は数えない。issue #1152)
         var zenzai = conversion.Clauses.Any(c => c.ZenzaiText is { } z && c.Text == z);
         var clauses = conversion.Clauses.Select(c => Composed([c])).ToList();
@@ -107,8 +107,7 @@ internal static class CompositionPresentation
             Suggestion: Suggestion(misspelling),
             Predictions: predictions.Count > 0 ? predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)).ToList() : null, SelectedPrediction: predictionIndex, Typed: TypedKeys(input, null, env),
             Committed: selected ?? CurrentComposed(input, env, final: true), ContextHint: contextHint,
-            CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0,
-            Colors: predictions.Any(p => p.Color is not null) ? predictions.Select(p => p.Color).ToList() : null);
+            CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0);
     }
 
     /// <summary>文節 clause の候補 candidate の文字。文全体の文節の案は、確定と同じく案の文節から作る (<see cref="CompositionConversion.SplitWholeSentence"/>)。</summary>
@@ -149,8 +148,6 @@ internal static class CompositionPresentation
     {
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
         var raw = CompositionText.Raw(CompositionText.Read(input.Text, env));
-        if (!input.Text.KanaInput && Utility.ColorConversion.CandidatesWithColors(raw) is { Count: > 0 } colorCandidates)
-            return colorCandidates.Select(c => new Prediction(c.Text, "", raw, c.Color)).ToList();
         if (env.Services.Predictor is not { } predictor) return [];
         IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => NotationRules.Word(w, env.ProperNoun));
         if (CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env))
@@ -219,7 +216,7 @@ internal static class CompositionPresentation
     internal static Prediction? SelectedPrediction(CompositionInput input) =>
         input.Predictions is { Index: >= 0 } p && p.Index < p.Items.Count && p.Key == PredictionKey(input) ? p.Items[p.Index] : null;
 
-    /// <summary>今の表示 (確定するときと同じく打ち間違いを直した形。ライブ変換が有効なら日本語区間は漢字に変換済み)。</summary>
+    /// <summary>今の表示 (確定するときと同じ読み。ライブ変換が有効なら日本語区間は漢字に変換済み)。</summary>
     internal static ComposedText CurrentComposed(CompositionInput input, CompositionEnv env, bool final) =>
         ComposedBeforeCaret(input, env, final) + ComposedText.Kana(CompositionText.TailText(input.Text));
 
@@ -227,12 +224,12 @@ internal static class CompositionPresentation
     private static ComposedText ComposedBeforeCaret(CompositionInput input, CompositionEnv env, bool final) =>
         CompositionText.Compose(CompositionText.Read(input.Text, env), env, final, LiveAnswer(input, env, wait: false));
 
-    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。</summary>
-    internal static IReadOnlyList<TypingClause> AutoClauses(CompositionInput input, CompositionEnv env, bool final) =>
-        CompositionText.Clauses(CompositionText.Read(input.Text, env), env, final, LiveAnswer(input, env, wait: false));
+    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。shownOnly なら、見せた (控えにある) 答えだけを使う。</summary>
+    internal static IReadOnlyList<TypingClause> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly = false) =>
+        CompositionText.Clauses(CompositionText.Read(input.Text, env), env, final, LiveAnswer(input, env, wait: false, shownOnly));
 
-    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? LiveAnswer(CompositionInput input, CompositionEnv env, bool wait) => env.Settings.LiveConversion
-        ? (kana, afterEnglish, shown) => CompositionConversion.LiveAnswer(input, env, kana, afterEnglish, CompositionConversion.SegmentBefore(env, shown), wait)
+    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? LiveAnswer(CompositionInput input, CompositionEnv env, bool wait, bool shownOnly = false) => env.Settings.LiveConversion
+        ? (kana, afterEnglish, shown) => CompositionConversion.LiveAnswer(input, env, kana, afterEnglish, CompositionConversion.SegmentBefore(env, shown), wait, shownOnly)
         : null;
 
     /// <summary><see cref="CurrentComposed"/> の文字。</summary>
