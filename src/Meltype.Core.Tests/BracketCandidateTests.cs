@@ -71,8 +71,21 @@ internal static class BracketCandidateTests
     [Test]
     public static void Brackets_OnlySingleOrEmptyMatchedPairsAreSpecial()
     {
-        foreach (var input in new[] { "", "「文」", "(abc)", "文「」", "「 」", " 「」", "「」 ", "「)", "［」", ")(", "「」()", "「『』」", "((", "\"\"", "“”" })
+        foreach (var input in new[] { "", "「文」", "(abc)", "文「」", "「 」", " 「」", "「」 ", "「)", "［」", ")(", "「」()", "「『』」", "((", "\"", "”" })
             Assert.True(BracketCandidates.For(input) is null, input);
+    }
+
+    [Test]
+    public static void Brackets_EmptyQuotePairsOfferQuotePairs()
+    {
+        // 引用符は組 ("" '') だけを括弧と同じく組の候補にする (片方だけは開きと閉じが分からないので対象外)
+        foreach (var (raw, candidates) in new[] { ("\"\"", "”” “” 〝〟 ＂＂ \"\""), ("''", "’’ ‘’ ＇＇ ''") })
+        {
+            var k = new CompositionTests.Keyboard();
+            k.Type(raw);
+            k.Press(VirtualKeys.Space);
+            Assert.Equal(candidates, string.Join(" ", k.Host.View!.Candidates), raw);
+        }
     }
 
     [Test]
