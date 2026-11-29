@@ -30,6 +30,8 @@ mainnipushsuru	mainにpushする
 exe	exe
 dlsite	DLsite
 autoremove	autoremove
+autoclean	autoclean
+autopurge	autopurge
 meado	メアド
 siri-zu	シリーズ
 image	image
