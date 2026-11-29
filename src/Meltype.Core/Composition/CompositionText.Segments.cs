@@ -16,7 +16,7 @@ internal static partial class CompositionText
     /// 入力中の表示と、Space・Enter で確定・変換するときで同じ区切りになる。
     public static IReadOnlyList<CompositionSegment> Segments(TextReading state, TextEnv env)
     {
-        // 1 キーごとに、表示・打ち間違いの直し・Space の扱いなどで何度も呼ばれる。区間分けは重い (打った文字のあらゆる区間を調べる) ので、
+        // 1 キーごとに、表示・Space の扱いなどで何度も呼ばれる。区間分けは重い (打った文字のあらゆる区間を調べる) ので、
         // 打った内容と判定の条件が同じなら前の結果を使い回す。
         var key = CompositionText.SegmentsKey(state, env);
         var cache = CompositionText.SegmentsCacheOf(state);
@@ -54,7 +54,7 @@ internal static partial class CompositionText
     public static IReadOnlyList<IReadOnlyList<CompositionSegment>> ConversionSegmentAlternatives(TextReading state, TextEnv env, int count)
     {
         var alternatives = new List<IReadOnlyList<CompositionSegment>>();
-        foreach (var segments in CompositionText.ComputeSegments(state, env, [], count).Select(a => CompositionText.WithFinalPending(state, env, CompositionText.Adjusted(state, env, a, []))))
+        foreach (var segments in CompositionText.ComputeSegments(state, env, [], count).Select(a => CompositionText.ConversionReadings(state, env, CompositionText.Adjusted(state, env, a, []))))
             if (!alternatives.Any(a => a.SequenceEqual(segments))) alternatives.Add(segments);
         return alternatives;
     }
@@ -256,23 +256,20 @@ internal static partial class CompositionText
     }
 
     /// <summary>変換用の区間分け。末尾の入力途中の子音は確定扱い (n → ん) にして日本語区間の読みに含める。</summary>
-    public static IReadOnlyList<CompositionSegment> ConversionSegments(TextReading state, TextEnv env) => CompositionText.WithFinalPending(state, env, CompositionText.Segments(state, env));
+    public static IReadOnlyList<CompositionSegment> ConversionSegments(TextReading state, TextEnv env) => CompositionText.ConversionReadings(state, env, CompositionText.Segments(state, env));
 
-    private static List<CompositionSegment> WithFinalPending(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments)
+    /// <summary>日本語の区間の読みを、確定するときの文節の並び (<see cref="SegmentClauses"/>) の読みと入力途中の子音にする。</summary>
+    private static List<CompositionSegment> ConversionReadings(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments)
     {
-        var result = segments.ToList();
-        if (result.Count > 0 && !result[^1].IsEnglish)
-        {
-            result[^1] = result[^1] with { Kana = result[^1].Kana + CompositionText.PendingText(state, env, result[^1], final: true) };
-        }
-        return result;
+        var clauses = CompositionText.SegmentClauses(state, env, segments, final: true, answer: null);
+        return [.. segments.Select((segment, i) => segment.IsEnglish ? segment : segment with { Kana = string.Concat(clauses[i].OfType<TypingClause.Japanese>().Select(c => c.Reading + c.Pending)) })];
     }
 
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(TextReading state) =>
         CompositionText.ProtectedSpans(state.KanaInput, CompositionText.Raw(state), state.Units is [{ Kana: "・", Raw: "/" }, ..]);
 
-    /// <summary>打った文字 (打ち間違いを直す前) の保護区間。</summary>
+    /// <summary>打った文字の保護区間。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(CompositionTextState state) =>
         CompositionText.ProtectedSpans(state.KanaInput, state.TypedRaw, state.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..]);
 

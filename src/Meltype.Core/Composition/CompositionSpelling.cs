@@ -28,7 +28,7 @@ internal static class CompositionSpelling
         var typed = scene.Input.Text;
         if (env.Corrected is null || CompositionText.Raw(CompositionText.Read(typed, env)).Length == 0 || !CompositionText.Raw(CompositionText.Read(typed, env)).Any(char.IsAsciiLetter)) return;
         string shown;
-        if (scene is CompositionScene.Converting { Conversion.Clauses: var clauses })
+        if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
         {
             // 英語 / 日本語を選び直した文節があるときだけ (漢字の選び直しは判定の間違いではない)
             var switched = clauses.Any(c => c.Changed && (c.IsEnglish ? TextChars.IsJapaneseText(c.Text) : c.Raw is { } raw && c.Text == raw));
