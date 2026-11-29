@@ -65,10 +65,20 @@ internal static class CompositionCommit
             return;
         }
         CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
-        if (clauses is not null) LearnClauses(state, input, clauses, env);
+        // 自動の判定の区間は、学習する前に求める (先に覚えた語で判定が変わると、覚えたばかりの英語 tao を英語の区間と読んで日本語に覚え直してしまう)
+        var automatic = CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env);
+        if (clauses is not null)
+        {
+            LearnClauses(state, input, clauses, env);
+            // 文節がすべて日本語なら、自動の判定で英語だった英字も日本語として確定した (F6 → Space、Shift+→ で英語の文節をかなに読み直した)。
+            // 英語の文節が残っていると、どの英字を日本語に直したのか文節の位置から分からないので覚えない。英語の文節で日本語の候補を選んだのと、
+            // 日本語の文節で打ったままの英字を選んだのは LearnClauses が覚える
+            if (!chosenWhole && clauses.All(c => !c.IsEnglish && c.Text != c.Raw) && CompositionLifecycle.Learning(state, input, env) && !input.EscReverted)
+                env.Learning.LearnJapanese(CompositionText.Raw(CompositionText.Read(input.Text, env)), automatic, CompositionText.LearningContext(env));
+        }
         else if (CompositionLifecycle.Learning(state, input, env) && !input.EscReverted)
         {
-            env.Learning.LearnLanguage(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env));
+            env.Learning.LearnLanguage(CompositionText.Read(input.Text, env), automatic, CompositionText.LearningContext(env));
             LearnKanaForm(input, env);
         }
         if (clauses is null || clauses.All(CompositionLearning.Learnable))

@@ -1243,6 +1243,42 @@ internal static class LanguageLearningTests
     }
 
     [Test]
+    public static void JapaneseAfterDigit_IsLearnedWhicheverWayItWasFixed()
+    {
+        // 2nitime は 2に|time に見える。F6 でかなにする・F6 の後に変換する・文節を全体に伸ばして変換する、のどれで直して確定しても、次から日本語にする
+        foreach (var (name, fix) in new (string, Action<CompositionTests.Keyboard>)[]
+        {
+            ("F6 → Enter", k => k.Press(VirtualKeys.F6)),
+            ("F6 → Space → Enter", k =>
+            {
+                k.Press(VirtualKeys.F6);
+                k.Type(" ");
+            }),
+            ("Shift+→ で文節を全体に伸ばす → Enter", k =>
+            {
+                k.Press(VirtualKeys.Right);
+                while (k.Host.View!.Clauses!.Count > 1) k.TypeKeys((VirtualKeys.Right, true));
+            }),
+        })
+        {
+            var memory = new LanguageMemory(null);
+            var k = new CompositionTests.Keyboard(languages: memory);
+            k.Type("2nitime");
+            Assert.Equal("2にtime", k.Showing, $"{name}: 覚える前");
+            fix(k);
+            k.Type("\n");
+            Assert.Equal(false, memory.Get("nitime"), $"{name}: 英字の連なりの頭から time の終わりまでを日本語として覚える");
+            Assert.Equal(null, memory.Get("time"), $"{name}: time だけは覚えない");
+            foreach (var (typed, expected) in new[] { ("2nitime", "2にちめ"), ("2nitimeha", "2にちめは"), ("time", "time") })
+            {
+                var next = new CompositionTests.Keyboard(languages: memory);
+                next.Type(typed);
+                Assert.Equal(expected, next.Showing, $"{name}: 覚えた後の {typed}");
+            }
+        }
+    }
+
+    [Test]
     public static void ExplicitEnglish_BeatsLattice()
     {
         var memory = new LanguageMemory(null);

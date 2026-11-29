@@ -91,11 +91,16 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
 
     /// <summary>
     /// ユーザーが自分で英字 / かなに直して確定した語を覚える (api と打って F10 で英字にした → 次から api は英字)。
-    /// 自動の判定と違う方を選んだときだけ。1 語の英字だけを対象にする。automatic は自動の判定の区間。
+    /// 自動の判定と違う方を選んだときだけ。英字にしたときは 1 語の英字だけ、かなにしたときは <see cref="LearnJapanese"/> の範囲を対象にする。automatic は自動の判定の区間。
     /// </summary>
     public void LearnLanguage(TextReading text, IReadOnlyList<CompositionSegment> automatic, bool? context)
     {
         var raw = CompositionText.Raw(text);
+        if (text.Mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana)
+        {
+            LearnJapanese(raw, automatic, context);
+            return;
+        }
         if (raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return;
         if (text.Mode == DisplayMode.HalfWidthAlphanumeric && text.Case == LetterCase.AsTyped && properNouns?.AutoCanonical(raw) is not null)
             services.History?.Remember(raw, raw);
@@ -105,13 +110,31 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             case DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric when !automatic.All(s => s.IsEnglish):
                 memory.Remember(raw, english: true, explicitChoice: true, context: context);
                 break;
-            case DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana when automatic.Any(s => s.IsEnglish):
-                memory.Remember(raw, english: false, explicitChoice: true, context: context);
-                break;
             case DisplayMode.Auto when text.SuggestionAccepted && automatic.All(s => s.IsEnglish):
                 // 自動判定を使わないときに、Tab で提案どおり英字にした。
                 memory.Remember(raw, english: true, explicitChoice: true, context: context);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// 自動の判定で英語の区間だった英字を、ユーザーが日本語として確定したら (F6 でかなにした・文節を伸ばしてかなに読み直した)、次から日本語にする。
+    /// 英語の区間ごとに、その区間を含む英字の連なりの頭から区間の終わりまで (2nitime の time なら nitime) を覚える。
+    /// 区間だけ (time) を覚えると、ほかの文の time まで日本語になる。連なりの終わりまで (nitimeha) にすると、続けて打った語 (2nitimeno) に効かない。
+    /// raw は打った文字、automatic は自動の判定の区間 (Raw をつなげると raw になる。ならなければ位置が分からないので覚えない)。
+    /// </summary>
+    public void LearnJapanese(string raw, IReadOnlyList<CompositionSegment> automatic, bool? context)
+    {
+        if (services.Languages is not { } memory || string.Concat(automatic.Select(s => s.Raw)) != raw) return;
+        var end = 0;
+        foreach (var segment in automatic)
+        {
+            end += segment.Raw.Length;
+            if (!segment.IsEnglish) continue;
+            var start = end - segment.Raw.Length;
+            while (start > 0 && char.IsAsciiLetter(raw[start - 1])) start--;
+            // 英字だけでない区間 (記号) は LanguageMemory.Remember が覚えない
+            memory.Remember(raw[start..end], english: false, explicitChoice: true, context: context);
         }
     }
 
