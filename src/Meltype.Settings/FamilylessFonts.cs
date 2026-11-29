@@ -13,7 +13,7 @@ namespace Meltype.SettingsApp;
 /// Avalonia が Skia を初期化する前に、そのフォントを fontconfig の rejectfont で外した設定を FONTCONFIG_FILE に入れる。
 /// SkiaSharp が直ったら消す。
 /// </summary>
-internal static class FamilylessFonts
+internal static partial class FamilylessFonts
 {
     private const string Fontconfig = "libfontconfig.so.1";
     private const int FcSetSystem = 0;
@@ -90,11 +90,11 @@ internal static class FamilylessFonts
         }
     }
 
-    [DllImport(Fontconfig)] private static extern IntPtr FcInitLoadConfigAndFonts();
-    [DllImport(Fontconfig)] private static extern void FcConfigDestroy(IntPtr config);
-    [DllImport(Fontconfig)] private static extern IntPtr FcConfigGetFonts(IntPtr config, int set);
-    [DllImport(Fontconfig)] private static extern int FcPatternGetString(IntPtr pattern, [MarshalAs(UnmanagedType.LPUTF8Str)] string obj, int id, out IntPtr value);
-    [DllImport(Fontconfig)] private static extern IntPtr FcConfigFilename(IntPtr url);
-    [DllImport(Fontconfig)] private static extern void FcStrFree(IntPtr value);
-    [DllImport("libc", SetLastError = true)] private static extern int setenv([MarshalAs(UnmanagedType.LPUTF8Str)] string name, [MarshalAs(UnmanagedType.LPUTF8Str)] string value, int overwrite);
+    [LibraryImport(Fontconfig)] private static partial IntPtr FcInitLoadConfigAndFonts();
+    [LibraryImport(Fontconfig)] private static partial void FcConfigDestroy(IntPtr config);
+    [LibraryImport(Fontconfig)] private static partial IntPtr FcConfigGetFonts(IntPtr config, int set);
+    [LibraryImport(Fontconfig, StringMarshalling = StringMarshalling.Utf8)] private static partial int FcPatternGetString(IntPtr pattern, string obj, int id, out IntPtr value);
+    [LibraryImport(Fontconfig)] private static partial IntPtr FcConfigFilename(IntPtr url);
+    [LibraryImport(Fontconfig)] private static partial void FcStrFree(IntPtr value);
+    [LibraryImport("libc", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)] private static partial int setenv(string name, string value, int overwrite);
 }
