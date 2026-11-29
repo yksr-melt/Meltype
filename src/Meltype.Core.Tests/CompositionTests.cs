@@ -3757,6 +3757,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Settled_EndingWithPendingConsonant_BackspaceKeepsTheShownSound()
+    {
+        // Space で変換に進んだ範囲が入力途中の子音で終わる (kan の n) と、続けて打った , と読んだ ん は範囲の中の n から始まる。
+        // その , を BackSpace で消すと、範囲の後ろの単位の位置を範囲の終わりから数えて、打った要素の外を読んでいた
+        foreach (var next in new[] { ",", "ka" })
+        {
+            var k = new Keyboard();
+            k.Type("kan ");
+            k.Press(VirtualKeys.Escape);
+            k.Type(next + "\b");
+            Assert.Equal("かん", k.Showing, next);
+            k.Type("a\n");
+            Assert.Equal("かんあ", k.Host.Document, next);
+        }
+    }
+
+    [Test]
     public static void Settled_Backspace_RemovesOneSoundOfTheSettledReading()
     {
         // Space で変換に進んだ範囲の中を BackSpace で消すと、その範囲の読みから 1 音消える。範囲の最後の入力途中の子音を消すと、残った打った文字を読み直す
