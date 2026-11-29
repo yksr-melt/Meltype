@@ -11,6 +11,8 @@
 - fail-fast
 - Parse, don't validate
 - stringly typed
+- Structure-insensitive (Test Desiderata)
+- change-detector test
 
 ## 構成
 
@@ -144,7 +146,7 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 
 ## テストと CI
 
-テストと CI の検査は、実装でなく期待を検証する。テストに書くのは、実装に依存しない挙動の期待と過去のバグだけ。
+過去のバグはテストに書く。
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
 
