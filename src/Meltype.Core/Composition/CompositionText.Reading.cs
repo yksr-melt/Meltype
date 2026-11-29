@@ -126,13 +126,22 @@ internal static partial class CompositionText
     {
         DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(CompositionText.Raw(state), state.Case)),
         DisplayMode.FullWidthAlphanumeric => ComposedText.English(ToFullWidth(ApplyCase(CompositionText.Raw(state), state.Case))),
-        DisplayMode.Hiragana => NotationRules.ShowKana(ComposedText.Reading(CompositionText.AllKana(state, env, final)), CompositionText.Symbols(state)),
-        DisplayMode.Katakana => NotationRules.ShowKana(ComposedText.Reading(ToKatakana(CompositionText.AllKana(state, env, final))), CompositionText.Symbols(state)),
-        // 記号の幅を決めてから半角にする (「 → ｢)
-        DisplayMode.HalfWidthKatakana => ComposedText.Kana(ToHalfWidthKatakana(NotationRules.ShowKana(ComposedText.Reading(ToKatakana(CompositionText.AllKana(state, env, final))), CompositionText.Symbols(state)).Text)),
+        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana => CompositionText.KanaForm(state, env, final),
         DisplayMode.Auto => null,
         var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
     };
+
+    /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
+    private static ComposedText KanaForm(TextReading state, TextEnv env, bool final)
+    {
+        var hiragana = NotationRules.Show(ComposedText.Reading(CompositionText.AllKana(state, env, final)), "", CompositionText.Symbols(state)).Text;
+        return ComposedText.Kana(state.Mode switch
+        {
+            DisplayMode.Hiragana => hiragana,
+            DisplayMode.Katakana => ToKatakana(hiragana),
+            _ => ToHalfWidthKatakana(ToKatakana(hiragana)),
+        });
+    }
 
     /// <summary>数字だけの入力 (<see cref="IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
     internal static ComposedText Numeric(TextReading state, TextEnv env) =>

@@ -290,11 +290,11 @@ internal static class BracketCandidateTests
             Assert.True(converter.Calls > 0, input);
         }
         // 対にならない括弧だけの入力は、括弧の候補にせず打った記号のまま変換する (打った記号は変換エンジンに渡さない)
-        foreach (var (input, first) in new[] { ("[) ", "「)"), ("[][ ", "「」「") })
+        foreach (var (input, shown) in new[] { ("[) ", "「)"), ("[][ ", "「」「") })
         {
             var mismatch = new CompositionTests.Keyboard();
             mismatch.Type(input);
-            Assert.Equal(first, mismatch.Host.View!.Candidates[0], input);
+            Assert.Equal(shown, mismatch.Host.View!.Text, input);
         }
         var direct = new CompositionTests.Keyboard(direct: true);
         direct.Type("[] ");

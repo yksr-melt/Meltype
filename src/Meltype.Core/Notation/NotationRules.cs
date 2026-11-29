@@ -21,8 +21,8 @@ internal static class NotationRules
     /// <summary>表示・確定する文字。typed は打った文字 (かな入力では空)。</summary>
     public static ComposedText Show(ComposedText text, string typed, SymbolStyle symbols) => HalfWidthStars.Apply(PairedSymbols.Apply(text, typed, symbols), typed);
 
-    /// <summary>F6〜F8 でかなにした表示・確定の文字 (打った記号の幅だけを決める)。</summary>
-    public static ComposedText ShowKana(ComposedText text, SymbolStyle symbols) => PairedSymbols.Apply(text, "", symbols);
+    /// <summary>c が、幅を表示・確定するときに決める打った記号 ([ ] ( ) { } ' ") か。</summary>
+    public static bool IsPairedSymbol(char c) => PairedSymbols.Is(c);
 
     /// <summary>日本語の中で打った記号 c の文字 (c が <see cref="PairedSymbols.Is"/> でなければ c のまま)。</summary>
     public static char Symbol(char c, SymbolStyle symbols) => PairedSymbols.Is(c) ? PairedSymbols.Japanese(c, symbols) : c;

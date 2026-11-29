@@ -81,7 +81,7 @@ internal static class CompositionController
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
-            var chosen = CompositionLifecycle.Update(state, converting, CompositionConversion.Choose(converting.Conversion, candidates[index]));
+            var chosen = CompositionLifecycle.Update(state, converting, CompositionConversion.Choose(converting.Input, converting.Conversion, env, candidates[index]));
             if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
             CompositionPresentation.UpdateView(state, env);
         }

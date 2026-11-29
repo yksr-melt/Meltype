@@ -23,6 +23,9 @@ internal static class PairedSymbols
     /// <summary>開きの記号と、その閉じの記号 ([ ] は日本語の入力では「」なので、英語の前後でも半角にしない)。</summary>
     private static readonly Dictionary<char, char> Openers = new() { ['('] = ')', ['{'] = '}', ['"'] = '"', ['\''] = '\'' };
 
+    /// <summary>組にする記号 (幅をそろえないが、変換で選び直すときに対の相手を同じ形にする [ ] も含める)。</summary>
+    private static readonly Dictionary<char, char> AllOpeners = new(Openers) { ['['] = ']' };
+
     /// <summary>日本語の中で打った記号 c の文字。</summary>
     public static char Japanese(char c, SymbolStyle style) => c switch
     {
@@ -38,20 +41,25 @@ internal static class PairedSymbols
         _ => throw new ArgumentOutOfRangeException(nameof(c), c, "対になる記号でない"),
     };
 
-    /// <summary>typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。</summary>
+    /// <summary>
+    /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。
+    /// 組の片方が決まった形 (英語の区間の半角・変換で選び直した ＂ “ など) なら、もう片方の打った記号も同じ形にする。
+    /// </summary>
     public static ComposedText Apply(ComposedText text, string typed, SymbolStyle style)
     {
         if (!text.Spans.Any(s => s.Kind == SpanKind.Symbol)) return text;
         var chars = new List<(char C, SpanKind Kind)>();
         foreach (var span in text.Spans) foreach (var c in span.Text) chars.Add((c, span.Kind));
+        var forms = new char?[chars.Count];
         var half = new bool[chars.Count];
-        if (typed.Length > 0) HalfWidth(chars, half, style);
+        if (typed.Length > 0) Decide(chars, forms, half, style);
         var result = new List<ComposedText>();
         for (var i = 0; i < chars.Count; i++)
         {
             var (c, kind) = chars[i];
             result.Add(kind switch
             {
+                SpanKind.Symbol when forms[i] is { } form => ComposedText.Of(form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
                 SpanKind.Symbol when half[i] => ComposedText.English(c.ToString()),
                 SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, Japanese(c, style).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
@@ -63,18 +71,32 @@ internal static class PairedSymbols
         return Merge(ComposedText.Concat(result));
     }
 
-    private static void HalfWidth(List<(char C, SpanKind Kind)> chars, bool[] half, SymbolStyle style)
+    private static void Decide(List<(char C, SpanKind Kind)> chars, char?[] forms, bool[] half, SymbolStyle style)
     {
         bool English(int i) => i >= 0 && i < chars.Count && chars[i].Kind is SpanKind.English or SpanKind.Typed or SpanKind.Protected;
         bool EnglishLetter(int i) => English(i) && char.IsAsciiLetter(chars[i].C);
         // すでに半角の記号 (英語の区間の記号・日本語の中でも半角の ( ))
-        bool IsHalf(int i) => chars[i].Kind != SpanKind.Symbol || Japanese(chars[i].C, style) == chars[i].C;
+        bool IsHalf(int i) => chars[i].Kind == SpanKind.Symbol ? Japanese(chars[i].C, style) == chars[i].C : chars[i].C < 0x80;
         // 間の記号。日本語の中で打った記号 (Go! の ！) は全角で、句読点は 、。 になっている
         bool IsTypedSymbol(int i) => chars[i].Kind == SpanKind.Punctuation || chars[i].C is >= '!' and <= '~' or >= '！' and <= '～' && !char.IsLetterOrDigit(chars[i].C);
-        foreach (var (open, close) in Pairs(chars))
+        var typed = chars.Select(c => c.Kind == SpanKind.Symbol ? c.C : TypedOf(c.C)).ToList();
+        foreach (var (open, close) in Pairs(typed))
         {
+            // 打った記号でない方 (選び直した形・変換エンジンの答えの 「) の形に、打った記号の方を合わせる。英語の区間の半角の記号は、下の幅の決まりで合わせる
+            if (close >= 0 && (chars[open].Kind == SpanKind.Symbol) != (chars[close].Kind == SpanKind.Symbol))
+            {
+                var (symbol, other) = chars[open].Kind == SpanKind.Symbol ? (open, close) : (close, open);
+                if (chars[other].Kind == SpanKind.Japanese)
+                {
+                    forms[symbol] = Partner(chars[other].C, symbol == close);
+                    continue;
+                }
+            }
+            if (chars[open].Kind != SpanKind.Symbol && (close < 0 || chars[close].Kind != SpanKind.Symbol)) continue;
+            // [ ] は日本語の入力では「」なので、英語の前後でも半角にしない
+            if (!Openers.ContainsKey(typed[open])) continue;
             // 設定「カッコを全角で入力」: 英語のそばでも全角のまま
-            if (style.FullWidthParentheses && chars[open].C == '(') continue;
+            if (style.FullWidthParentheses && typed[open] == '(') continue;
             var afterEnglish = -1;
             if (close > open)
             {
@@ -84,7 +106,9 @@ internal static class PairedSymbols
             }
             var unclosedBeforeEnglish = close < 0 && Enumerable.Range(open + 1, chars.Count - open - 1).Any(EnglishLetter);
             // 開きと閉じは同じ幅にする (片方が英語の区間の半角なら、もう片方も半角: printf("にほんご")・{a{にほん}b})
-            if (!IsHalf(open) && !EnglishLetter(open + 1) && !(close >= 0 && IsHalf(close)) && afterEnglish < 0 && !unclosedBeforeEnglish) continue;
+            // 中が空の組のすぐ後ろが英語 (''Go) も、英語を囲む記号として半角にする
+            var emptyBeforeEnglish = close == open + 1 && EnglishLetter(close + 1);
+            if (!IsHalf(open) && !EnglishLetter(open + 1) && !(close >= 0 && IsHalf(close)) && afterEnglish < 0 && !unclosedBeforeEnglish && !emptyBeforeEnglish) continue;
             half[open] = true;
             if (close >= 0) half[close] = true;
             for (var k = afterEnglish + 1; afterEnglish >= 0 && k < close; k++) half[k] = chars[k].Kind != SpanKind.Japanese || chars[k].C is >= '！' and <= '～';
@@ -92,29 +116,58 @@ internal static class PairedSymbols
     }
 
     /// <summary>
-    /// 開きの記号と、対になる閉じの記号の位置 (閉じていなければ -1)。括弧は入れ子を数え ({a{にほん}b} の外側の { は外側の })、
-    /// 引用符 (開きと閉じが同じ記号) は次の同じ記号と組にする。
+    /// 開きの記号と、対になる閉じの記号の位置 (閉じていなければ -1)。typed は文字ごとの打った記号 (記号でなければ \0)。
+    /// 括弧は入れ子を数え ({a{にほん}b} の外側の { は外側の })、引用符 (開きと閉じが同じ記号) は次の同じ記号と組にする。
     /// </summary>
-    private static IEnumerable<(int Open, int Close)> Pairs(List<(char C, SpanKind Kind)> chars)
+    private static IEnumerable<(int Open, int Close)> Pairs(List<char> typed)
     {
-        var used = new bool[chars.Count];
-        for (var i = 0; i < chars.Count; i++)
+        var used = new bool[typed.Count];
+        for (var i = 0; i < typed.Count; i++)
         {
-            if (used[i] || !Openers.TryGetValue(chars[i].C, out var closer)) continue;
+            if (used[i] || !AllOpeners.TryGetValue(typed[i], out var closer)) continue;
             var close = -1;
-            for (int k = i + 1, depth = 0; k < chars.Count; k++)
+            for (int k = i + 1, depth = 0; k < typed.Count; k++)
             {
-                if (closer != chars[i].C && chars[k].C == chars[i].C) depth++;
-                else if (chars[k].C == closer && depth-- == 0)
+                if (closer != typed[i] && typed[k] == typed[i]) depth++;
+                else if (typed[k] == closer && depth-- == 0)
                 {
                     close = k;
                     break;
                 }
             }
             if (close >= 0) used[close] = true;
-            if (chars[i].Kind == SpanKind.Symbol || close >= 0 && chars[close].Kind == SpanKind.Symbol) yield return (i, close);
+            yield return (i, close);
         }
     }
+
+    /// <summary>形の決まった文字 c を打った記号に読み替えたもの (”・＂・「 → " [)。日本語の中の ￥ は打った \ (エスケープ)。記号でなければ \0。</summary>
+    private static char TypedOf(char c) => c switch
+    {
+        _ when Is(c) => c,
+        >= '！' and <= '～' when Is((char)(c - 0xFEE0)) => (char)(c - 0xFEE0),
+        '￥' => '\\',
+        _ => Array.FindIndex(JapanesePairs, p => p.Open == c || p.Close == c) is >= 0 and var at ? JapanesePairs[at].Typed : '\0',
+    };
+
+    /// <summary>日本語の中の形の、開きと閉じの組と、その組の打った記号。</summary>
+    private static readonly (char Open, char Close, char Typed)[] JapanesePairs =
+    [
+        ('「', '」', '['), ('｢', '｣', '['), ('［', '］', '['), ('（', '）', '('), ('｛', '｝', '{'), ('”', '”', '"'), ('“', '”', '"'), ('〝', '〟', '"'), ('’', '’', '\''), ('‘', '’', '\''),
+    ];
+
+    /// <summary>組の片方の形 c に合わせた、もう片方の形 (close なら閉じの形)。合わせる形が無ければ null (打った記号の既定の形にする)。</summary>
+    private static char? Partner(char c, bool close)
+    {
+        if (Is(c)) return close ? Closer(c) : Opener(c);
+        if (c is >= '！' and <= '～') return TypedOf(c) is var t && t != '\0' ? (char)((close ? Closer(t) : Opener(t)) + 0xFEE0) : null;
+        foreach (var (open, closeChar, _) in JapanesePairs)
+            if (c == open || c == closeChar) return close ? closeChar : open;
+        return null;
+    }
+
+    private static char Closer(char c) => AllOpeners.TryGetValue(c, out var closer) ? closer : c;
+
+    private static char Opener(char c) => AllOpeners.FirstOrDefault(p => p.Value == c, new(c, c)).Key;
 
     /// <summary>隣り合う同じ種類の区間をつなぐ。</summary>
     private static ComposedText Merge(ComposedText text)

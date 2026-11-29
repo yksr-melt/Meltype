@@ -48,7 +48,7 @@ internal static partial class CompositionText
         // 読みにするときに TypedMarks が決める。
         ',' => ',',
         '.' => '.',
-        _ when PairedSymbols.Is(c) => c,
+        _ when NotationRules.IsPairedSymbol(c) => c,
         // ! ? は全角 (テスターのチャットでも、日本語の後ろの ？ ！ は 96% が全角だった)。
         // : ; | はチャット本文でも半角で使うので、入力した幅を保つ。
         ':' => ':',
