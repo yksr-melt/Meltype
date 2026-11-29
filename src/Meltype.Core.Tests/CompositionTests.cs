@@ -2546,15 +2546,16 @@ internal static class CompositionTests
     {
         // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
         AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
-            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("unmet", "unmet"), ("rdepends", "rdepends"), ("madison", "madison"),
+            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("rdepends", "rdepends"), ("madison", "madison"),
             ("unhold", "unhold"), ("unholdsuru", "unholdする"), ("showauto", "showauto"), ("unmarkauto", "unmarkauto"), ("del", "del"),
             ("checksig", "checksig"), ("delsign", "delsign"), ("setugids", "setugids"), ("nodeps", "nodeps"), ("nosignature", "nosignature"),
             ("nodigest", "nodigest"), ("docfiles", "docfiles"), ("noscripts", "noscripts"), ("notriggers", "notriggers"),
             ("noplugins", "noplugins"), ("nofiledigest", "nofiledigest"), ("nobuild", "nobuild"), ("undefine", "undefine"));
         // 逆向き: 綴りの似たかなの語は今までどおり
-        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"),
+        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"), ("unmetiyasu", "うんめちやす"),
             ("undou", "うんどう"), ("genki", "げんき"), ("madoguti", "まどぐち"), ("deru", "でる"), ("nodo", "のど"), ("nodeha", "のでは"),
-            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"));
+            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"),
+            ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
     }
 
     [Test]
