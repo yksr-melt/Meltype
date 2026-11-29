@@ -54,7 +54,7 @@ const hasSigned = (signatures, userId) => signatures.signed.some(s => s.id === u
 async function ensureBranch() {
   if (await gh('GET', `/branches/${Branch}`)) return;
   // 何も無いブランチを作る (main の履歴とは別。記録のファイルだけを置く)
-  const tree = await gh('POST', '/git/trees', { tree: [{ path: 'README.md', mode: '100644', type: 'blob', content: '# CLA の同意の記録\n\nMeltype の bot (.github/bot/cla.mjs) が書きます。手で直さないでください。\n' }] });
+  const tree = await gh('POST', '/git/trees', { tree: [{ path: 'README.md', mode: '100644', type: 'blob', content: '# CLA の同意の記録\n\nMeltype の bot (bots/github/cla.mjs) が書きます。手で直さないでください。\n' }] });
   const commit = await gh('POST', '/git/commits', { message: 'CLA の同意の記録を始める', tree: tree.sha, parents: [] });
   await gh('POST', '/git/refs', { ref: `refs/heads/${Branch}`, sha: commit.sha });
 }
