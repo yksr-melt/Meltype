@@ -276,13 +276,9 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
 }
 
 /// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>
-internal sealed class PredictionList(string key, List<Prediction> items)
+internal sealed record PredictionList(string Key, List<Prediction> Items)
 {
-    public string Key { get; } = key;
-
-    public List<Prediction> Items { get; } = items;
-
-    public int Index { get; set; } = -1;
+    public int Index { get; init; } = -1;
 }
 
 /// <summary>

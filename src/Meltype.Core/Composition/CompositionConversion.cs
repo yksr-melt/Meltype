@@ -50,8 +50,8 @@ internal static class CompositionConversion
             Diagnostics.Log.Info("再変換: 選んだ文字に、日本語にする所がありませんでした。");
             return;
         }
-        var input = CompositionLifecycle.Begin(state, env, reconversion: selection);
-        input.Text = CompositionText.AppendReading(input.Text, converted) with { Mode = DisplayMode.Hiragana };
+        var begun = CompositionLifecycle.Begin(state, env, reconversion: selection);
+        var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendReading(begun.Text, converted) with { Mode = DisplayMode.Hiragana } }).Input;
         CompositionLifecycle.Convert(state, input, new Conversion([new Clause.Japanese(converted, [converted, selection.Text])], ConversionTrigger.Other, preferJapanese: false));
     }
 
