@@ -117,7 +117,9 @@ internal static class FeedbackTests
         CompositionTests.AssertCommitted(
             ("Zenzai", "Zenzai"), ("Gohan", "Gohan"), ("Kintsugi", "Kintsugi"), ("Gozen", "Gozen"),
             // 語の後ろの付属語は日本語のまま。小文字で打った語は日本語。英単語 + 日本語の語は今までどおり区切る
-            ("Gohanga", "Gohanが"), ("zenzai", "ぜんざい"), ("Appleseihin", "Appleせいひん"), ("Gitkanri", "Gitかんり"));
+            ("Gohanga", "Gohanが"), ("zenzai", "ぜんざい"), ("Appleseihin", "Appleせいひん"), ("Gitkanri", "Gitかんり"),
+            // 英単語・名前 + 付属語 1 つは、全体が日本語の語の読み (のでは・ちゃっと・はせがわは) でも区切る
+            ("Nodeha", "Nodeは"), ("Gameni", "Gameに"), ("Chatto", "Chatと"), ("Youha", "Youは"), ("Robotto", "Robotと"), ("Hasegawaha", "Hasegawaは"));
     }
 
     [Test]

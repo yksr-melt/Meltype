@@ -189,16 +189,21 @@ internal sealed class WordJudge
         return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
     }
 
+    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/names.txt) になるか (Takahashi・Sato)。</summary>
+    internal bool IsJapaneseName(string span) =>
+        CapitalizedReading(span) is { } reading && CommonReadings.Names.Contains(CommonReadings.WithoutLongVowels(reading));
+
     /// <summary>
-    /// 大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/names.txt) か日本語の語の読みになるか
-    /// (Takahashi・Sato・Zenzai・Gohan)。
-    /// 語の読みは 3 音以上だけ: 2 音の語 (あに) は、大文字 1 文字 + 付属語 (A|にしようか) と同じ綴りになる。
+    /// 大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本語の語の読みになるか (Zenzai・Gohan)。
+    /// 英単語・日本人名 + 付属語 1 つと同じ綴りの語 (Node|は = のでは・Chat|と = ちゃっと・Hasegawa|は = はせがわは) は、英単語・名前に付属語を付けて打ったものとして含めない。
     /// </summary>
-    internal bool IsCapitalizedJapaneseWord(string span) =>
-        span.Skip(1).All(char.IsAsciiLetterLower) && Romaji.ConvertLenient(span.ToLowerInvariant(), final: true) is var reading &&
-        reading.All(KanaChars.IsHiragana) &&
-        (CommonReadings.Names.Contains(CommonReadings.WithoutLongVowels(reading)) ||
-         reading.Length >= 3 && (RomajiTypoCorrector.CommonWordCost(reading) is not null || RomajiTypoCorrector.IsRareWord(reading)));
+    internal bool IsCapitalizedJapaneseWord(LanguageLearning learning, string span) =>
+        CapitalizedReading(span) is { } reading && (RomajiTypoCorrector.CommonWordCost(reading) is not null || RomajiTypoCorrector.IsRareWord(reading)) &&
+        !Enumerable.Range(1, span.Length - 1).Any(i => (IsLatticeEnglishWord(learning, span[..i].ToLowerInvariant()) || IsJapaneseName(span[..i])) &&
+            Romaji.AnalyzeFragment(span[i..]) is { IsValid: true, Partial: "" } tail && RomajiTypoCorrector.IsFunctionWord(tail.Kana));
+
+    private string? CapitalizedReading(string span) =>
+        span.Skip(1).All(char.IsAsciiLetterLower) && Romaji.ConvertLenient(span.ToLowerInvariant(), final: true) is var reading && reading.All(KanaChars.IsHiragana) ? reading : null;
 
     /// <summary>英単語の書き方の大文字・小文字か (its・Its・ITS と、固有名詞の書き方 GitHub)。iTs は its の書き方ではない。</summary>
     internal bool IsWordCasing(string span) =>
