@@ -130,7 +130,13 @@ internal sealed class UiAutomation
         public bool? ValueIsReadOnly => _element.GetCurrentPropertyValueEx(ValueIsReadOnlyProperty, true, out var value) >= 0 ? value as bool? : null;
 
         // 複数行のエディターは ValuePattern を持たず、選択範囲（未選択なら挿入位置）の属性だけを公開することがある。
-        public bool HasWritableText() => !SelectionIsReadOnly() ?? IsIa2Editable();
+        public bool HasWritableText() => !SelectionIsReadOnly() ?? (IsIa2Editable() && HasWritableLegacyState());
+
+        // IA2_STATE_EDITABLE は読み取り専用のテキストにも付く。状態を取得できた場合だけ書き込み可能と判断する。
+        public bool HasWritableLegacyState() =>
+            _element.GetCurrentPattern(LegacyIAccessiblePatternId, out var value) >= 0 &&
+            value is IUIAutomationLegacyIAccessiblePattern pattern &&
+            pattern.get_CurrentState(out var state) >= 0 && (state & 0x40 /* STATE_SYSTEM_READONLY */) == 0;
 
         private bool? SelectionIsReadOnly()
         {
@@ -150,8 +156,6 @@ internal sealed class UiAutomation
             {
                 if (_element.GetCurrentPattern(LegacyIAccessiblePatternId, out var patternObject) < 0 ||
                     patternObject is not IUIAutomationLegacyIAccessiblePattern pattern ||
-                    // IA2_STATE_EDITABLE は読み取り専用のテキストにも付く。
-                    pattern.get_CurrentState(out var state) < 0 || (state & 0x40 /* STATE_SYSTEM_READONLY */) != 0 ||
                     pattern.GetIAccessible(out var accessible) < 0 ||
                     accessible == IntPtr.Zero)
                 {

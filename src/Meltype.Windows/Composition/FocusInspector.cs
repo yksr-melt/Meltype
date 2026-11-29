@@ -508,7 +508,7 @@ public sealed class FocusInspector : IDisposable
                 // Group で ValuePattern / TextPattern を持たなくても、IAccessible2 では
                 // EDITABLE として公開されることがある。
                 editable = true;
-                writable = true;
+                writable = element.HasWritableLegacyState();
                 description += " (IAccessible2: 編集可能)";
             }
 
