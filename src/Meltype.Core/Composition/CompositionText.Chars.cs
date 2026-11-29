@@ -5,6 +5,7 @@ using System.Text;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Composition;
 
@@ -37,28 +38,23 @@ internal static partial class CompositionText
         return CompositionText.PendingText(state, env, length - last.Raw.Length, length, final);
     }
 
-    /// <summary>日本語の中で打った記号 (全角。テスターの報告で決めた)。英語の区間では打ったままの半角で出す。数字と括弧は半角のまま。</summary>
-    private static char Symbol(TextReading state, char c) => c switch
+    /// <summary>
+    /// 日本語の中で打った記号 (全角。テスターの報告で決めた)。英語の区間では打ったままの半角で出す。
+    /// 対になる記号 ([ ] ( ) { } ' ") は打った半角のまま読みにし、幅は表示・確定するときに並び全体で決める (<see cref="NotationRules.Show"/>)。
+    /// </summary>
+    private static char Symbol(char c) => c switch
     {
         '-' => 'ー',
         // 読みにするときに TypedMarks が決める。
         ',' => ',',
         '.' => '.',
-        // 設定の括弧の幅は、句読点と違って文字列にするとき (NotationRules.Write) には当てられない。出口には区間の種類が届かず、英語の区間の ( や、半角を選んだ候補の () まで全角になる (#1735)
-        // TODO (#2010): 英語の区間かを状態で判別し、記号の表示の幅を読みに焼き込んでいるのがよくない。読みに全角の記号が入るので、Zenzai には半角に直して渡している (ZenzaiConverter.ToHalfWidth)
-        '[' => state.SquareBrackets ? '［' : '「',
-        ']' => state.SquareBrackets ? '］' : '」',
-        // ASCII の括弧はチャット本文でもそのまま使われるため、入力した幅を保つ。
-        '(' => state.FullWidthParentheses ? '（' : '(',
-        ')' => state.FullWidthParentheses ? '）' : ')',
+        _ when PairedSymbols.Is(c) => c,
         // ! ? は全角 (テスターのチャットでも、日本語の後ろの ？ ！ は 96% が全角だった)。
         // : ; | はチャット本文でも半角で使うので、入力した幅を保つ。
         ':' => ':',
         ';' => ';',
         '|' => '|',
         '~' => '～',
-        '\'' => '’',
-        '"' => '”',
         // ` は Markdown 記法に使うので、日本語の中でも半角のまま (Space で ‘ ｀)。
         '`' => '`',
         // @ はメールアドレス・メンション、/ は URL・日付・パスで使うので、日本語の中でも半角のまま (Space で ＠ ／ ・)。

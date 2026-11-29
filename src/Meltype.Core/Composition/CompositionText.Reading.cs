@@ -126,9 +126,10 @@ internal static partial class CompositionText
     {
         DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(CompositionText.Raw(state), state.Case)),
         DisplayMode.FullWidthAlphanumeric => ComposedText.English(ToFullWidth(ApplyCase(CompositionText.Raw(state), state.Case))),
-        DisplayMode.Hiragana => ComposedText.Kana(CompositionText.AllKana(state, env, final)),
-        DisplayMode.Katakana => ComposedText.Kana(ToKatakana(CompositionText.AllKana(state, env, final))),
-        DisplayMode.HalfWidthKatakana => ComposedText.Kana(ToHalfWidthKatakana(ToKatakana(CompositionText.AllKana(state, env, final)))),
+        DisplayMode.Hiragana => NotationRules.ShowKana(ComposedText.Reading(CompositionText.AllKana(state, env, final)), CompositionText.Symbols(state)),
+        DisplayMode.Katakana => NotationRules.ShowKana(ComposedText.Reading(ToKatakana(CompositionText.AllKana(state, env, final))), CompositionText.Symbols(state)),
+        // 記号の幅を決めてから半角にする (「 → ｢)
+        DisplayMode.HalfWidthKatakana => ComposedText.Kana(ToHalfWidthKatakana(NotationRules.ShowKana(ComposedText.Reading(ToKatakana(CompositionText.AllKana(state, env, final))), CompositionText.Symbols(state)).Text)),
         DisplayMode.Auto => null,
         var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
     };
@@ -221,7 +222,7 @@ internal static partial class CompositionText
     {
         [TypingClause.Literal literal] => literal.Text,
         [TypingClause.Formed formed] => formed.Text,
-        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state)),
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)),
     };
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>

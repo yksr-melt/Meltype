@@ -282,12 +282,19 @@ internal static class BracketCandidateTests
     [Test]
     public static void Brackets_TextAndMismatchesStillUseTheEngine()
     {
-        foreach (var input in new[] { "[ka]", "(ka)", "[)", "[][ ]", "[z[z]]" })
+        foreach (var input in new[] { "[ka]", "(ka)", "[z[z]]" })
         {
             var converter = new CountingConverter();
             var k = new CompositionTests.Keyboard(converter: converter);
             k.Type(input + " ");
             Assert.True(converter.Calls > 0, input);
+        }
+        // 対にならない括弧だけの入力は、括弧の候補にせず打った記号のまま変換する (打った記号は変換エンジンに渡さない)
+        foreach (var (input, first) in new[] { ("[) ", "「)"), ("[][ ", "「」「") })
+        {
+            var mismatch = new CompositionTests.Keyboard();
+            mismatch.Type(input);
+            Assert.Equal(first, mismatch.Host.View!.Candidates[0], input);
         }
         var direct = new CompositionTests.Keyboard(direct: true);
         direct.Type("[] ");

@@ -205,7 +205,7 @@ internal static class CompositionConversion
                 clauses.Add(WithTypedCandidates(input, env, AddCandidates(env, clause)));
             }
         }
-        return clauses;
+        return WithSymbolWidths(input, env, clauses);
     }
 
     // 変換の候補に出す英日の区切りの案の数 (いちばん良い案を含む)
@@ -498,6 +498,29 @@ internal static class CompositionConversion
         return WordJudge.IsSuruForm(reading);
     }
 
+    /// <summary>
+    /// 打った対になる記号の文節 (変換エンジンに渡さずに打ったままにした文節) と句読点の文節の最初の候補を、打っている間の表示と同じ幅にする
+    /// (英語を囲む記号の間の句読点は、打った , . のまま: "google.")。
+    /// 幅は文の並び全体で決まる (<see cref="NotationRules.Show"/>。"google" の " は半角、「きょう」の [ は「) ので、文節の並びの最初の候補をつないで決める。
+    /// </summary>
+    private static List<Clause> WithSymbolWidths(CompositionInput input, CompositionEnv env, List<Clause> clauses)
+    {
+        static bool IsTypedSymbols(Clause clause) => clause is Clause.Japanese && clause.First == clause.Reading && (clause.Reading.Any(PairedSymbols.Is) || IsMarks(clause));
+        if (!clauses.Any(IsTypedSymbols)) return clauses;
+        var state = CompositionText.Read(input.Text, env);
+        var parts = clauses.Select(c => IsTypedSymbols(c) ? ComposedText.Reading(c.First) : CompositionPresentation.Candidate(c, c.First)).ToList();
+        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)).Text;
+        var result = new List<Clause>();
+        var offset = 0;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            var text = shown.Substring(offset, parts[i].Length);
+            offset += parts[i].Length;
+            result.Add(IsTypedSymbols(clauses[i]) && text != clauses[i].First ? Prefer(clauses[i], text) : clauses[i]);
+        }
+        return result;
+    }
+
     private static Clause Prefer(Clause clause, string text) => clause with { Built = [text, .. clause.Built.Where(c => c != text)] };
 
     /// <summary>
@@ -734,6 +757,10 @@ internal static class CompositionConversion
             Reconvert(input, clauses, conversion, env, selected, current.Reading[..^1]);
             Reconvert(input, clauses, conversion, env, selected + 1, nextReading);
         }
+        // 読み直した文節の打った記号の幅も、文節を作るときと同じく並び全体で決める
+        var decided = WithSymbolWidths(input, env, clauses);
+        for (var i = 0; i < clauses.Count; i++)
+            if (!conversion.Clauses.Contains(clauses[i])) clauses[i] = decided[i];
         var reconverted = clauses.Where(c => !conversion.Clauses.Contains(c)).ToHashSet();
         return RestoreRaw(input, conversion with { Clauses = clauses }, env, reconverted);
     }
