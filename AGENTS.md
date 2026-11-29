@@ -150,6 +150,13 @@ CI は、前提 (署名の鍵などのシークレット) が無くて手順を�
 
 PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、品質テスト (`--eval`) の正解率とよく使う語の判定の変化を main と比較して Summary に出力する。判定の変化した語の一覧は Artifacts の `judged-words` にある。
 
+次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
+
+- `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
+- `linux` の `app` の `.deb` の作成と `rpm` (`rpm-el9` を含む)
+- `mac` の署名・公証
+- `android-preview` (Android のビルド。手動実行だけ)
+
 判定・変換を変更したら、次をテストに追加する。
 
 - 報告された例
