@@ -163,7 +163,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 判定・変換を変更したら、次をテストに追加する。
 
 - 報告された例
-- リグレッションのありそうなもの（修正した語の逆向きで似た入力。`issueni` → `issueに` に対して `issune` → `いっすね` など）
+- 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
 報告された例は `src/Meltype.Core.Tests/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
@@ -176,8 +176,8 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 `打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードと Mozc で検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。main で既に通る例 (リグレッションの検出用) も含める。期待する結果は Mozc で変換した結果を書く (`MELTYPE_MOZC` が未指定の `--repro` が出す、かなのままの結果は書かない)。
 
 ```
-- issueni → issueに
-- issune → いっすね
+- midi → midi
+- midika → 身近
 - kyouhagoogle → 今日はgoogle
 - きょうは → 今日は
 ```
