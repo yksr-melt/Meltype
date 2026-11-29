@@ -1198,6 +1198,27 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void UtilityRanking_TieKeepsTheCandidateListedFirst()
+    {
+        // 2 つの書式を同じ回数選んだら、候補の一覧で先に並ぶ候補 (9:30) を上げる。書式の並びの順 (文字のハッシュの順など) では決めない
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var chosen in new[] { "9:30", "9:30", "09:30", "09:30" })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type("9ji30funn ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        for (var i = 0; i < 5; i++)
+        {
+            var next = new Keyboard(utilityFormats: formats);
+            next.Type("9ji30funn ");
+            Assert.Equal("9:30", next.Host.View!.Candidates[1], $"{i} 回目");
+        }
+    }
+
+    [Test]
     public static void UtilityRanking_RelatedTermsAreNeverFirst()
     {
         foreach (var (typed, preferred, related) in new[]
@@ -6716,11 +6737,11 @@ internal static class CompositionTests
         // 英語の文節のかな・漢字の入った候補は日本語の区間。中の英字の前後と、前の英語の区間との間に空白を入れる
         var settings = new Settings { SpaceAroundEnglish = true };
         string Commit(ComposedText text) => NotationRules.Commit(text, null, null, settings).Text;
-        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause("midika", true, ["midiか"]), "midiか")));
-        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause("hello", true, ["ハロー"]), "ハロー")));
-        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause("hello", true, ["Hello"]), "Hello")));
+        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause.English("midika", ["midiか"]), "midiか")));
+        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["ハロー"]), "ハロー")));
+        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["Hello"]), "Hello")));
         // 互換漢字 (U+FA11 の 﨑) も日本語の文字
-        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause("zh", true, ["\uFA11Lab"]), "\uFA11Lab")));
+        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause.English("zh", ["\uFA11Lab"]), "\uFA11Lab")));
     }
 
     [Test]

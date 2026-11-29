@@ -27,7 +27,7 @@ internal static class CompositionRefresh
     private static bool RefreshOpenConversion(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
     {
         var open = scene.Conversion;
-        if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Alternatives: not null, Changed: true }]) return false;
+        if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
         var incoming = CompositionConversion.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
         var merged = Merge(open, incoming, CompositionConversion.InitialClause(env, open.Clauses.Count));
         if (ReferenceEquals(merged, open)) return false;
@@ -47,16 +47,19 @@ internal static class CompositionRefresh
         var nothingNew = sameClauses && freshClauses.Zip(old).All(p => p.First.Text == p.Second.Text && p.First.Candidates.All(p.Second.Candidates.Contains));
         if (nothingNew || !sameClauses && (open.Selected != initialClause || old.Any(c => c.Changed))) return open;
         if (incoming is null || !sameClauses) return incoming;
-        var edits = incoming.Edits;
+        var merged = incoming;
         foreach (var (fresh, previous) in freshClauses.Zip(old))
         {
             if (!previous.Changed) continue;
-            fresh.Clause.Built = CompositionConversion.Distinct([.. fresh.Candidates, .. previous.Candidates]);
-            edits = edits with { Clauses = edits.Clauses.SetItem(fresh.Clause, fresh.Edit with { Choice = previous.Text, Changed = true }) };
-            fresh.Translations.UnionWith(previous.Translations);
-            foreach (var (candidate, key) in previous.UtilityRankingKeys) fresh.UtilityRankingKeys.TryAdd(candidate, key);
-            fresh.NotLearned.UnionWith(previous.NotLearned);
+            var clause = fresh.Clause with
+            {
+                Built = CompositionConversion.Distinct([.. fresh.Candidates, .. previous.Candidates]),
+                Translations = fresh.Translations.Union(previous.Translations),
+                UtilityRankingKeys = fresh.UtilityRankingKeys.AddRange(previous.UtilityRankingKeys.Where(p => !fresh.UtilityRankingKeys.Any(f => f.Text == p.Text))),
+                NotLearned = fresh.NotLearned.Union(previous.NotLearned),
+            };
+            merged = merged.Replace(fresh.Clause, clause).WithEdit(clause, fresh.Edit with { Choice = previous.Text, Changed = true });
         }
-        return incoming with { Edits = edits with { Selected = open.Selected } };
+        return merged.WithSelected(open.Selected);
     }
 }
