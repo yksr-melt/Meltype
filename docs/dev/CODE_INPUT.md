@@ -32,6 +32,7 @@ flowchart TD
 - タイトルが文章のファイル (`.md`・`.txt` など。`IsDocumentTitle`) なら `None`。
 - 要素の名前がチャット・AI の入力欄 (`ChatWords`) なら `None`。ターミナルのアプリ (`TerminalProcesses`) か、名前・クラスがターミナルなら `Terminal`。
 - Electron のエディター (VS Code など) は、要素の名前がエディター・検索でなければ `None` (設定の画面など)。
+- Windows の Zed は独自描画のエディターとして扱う。UI Automation で届く `Zed::Window` の名前はウィンドウのタイトルなので、Electron の要素名による制限を適用せず `Editor` とする。キャレットの前が届かないときは、既存の `Line` による今の行の追跡を使う。
 - VS Code の補完の一覧 (`monaco-list-row`) にフォーカスが移っただけなら、種類を変えない (打った文字はエディターに入るため)。
 
 ## 行の種類

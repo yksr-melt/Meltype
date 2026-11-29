@@ -84,6 +84,8 @@ internal static class ImeContractTests
 
         public string? App { get; set; }
 
+        public ImeElement? Element { get; init; }
+
         /// <summary>キャレットの前後を送るか。null は送らない (読めない)、"" は空で送る (Windows Terminal の TSF)。</summary>
         public string? Sends { get; init; } = "Document";
 
@@ -115,7 +117,9 @@ internal static class ImeContractTests
             var composing = Composition.GetValueOrDefault(instance) is not null;
             var surrounding = Sends switch { "Document" => $"\"before\":{Json(Document)},\"after\":\"\",", null => "", _ => $"\"before\":{Json(Sends)},\"after\":\"\"," };
             var field = $"{{{surrounding}\"composing\":{(composing ? "true" : "false")},\"traits\":{JsonSerializer.Serialize(Traits)}" +
-                (App is null ? "" : $",\"app\":{Json(App)}") + (Selection is null ? "" : $",\"selection\":{Json(Selection)}") + "}";
+                (App is null ? "" : $",\"app\":{Json(App)}") +
+                (Element is null ? "" : $",\"element\":{{\"name\":{Json(Element.Name)},\"className\":{Json(Element.ClassName)}}}") +
+                (Selection is null ? "" : $",\"selection\":{Json(Selection)}") + "}";
             var fieldFact = omitField ? "" : $",\"field\":{field}";
             var output = Send($"{{\"version\":{ImeHost.Version},\"type\":\"{type}\",\"instance\":{Json(instance)}{(SendsImeOpen ? $",\"imeOpen\":{(Open ? "true" : "false")}" : "")}{fieldFact}{extra}}}");
             Apply(output, instance);
@@ -1559,6 +1563,30 @@ internal static class ImeContractTests
         }
         var text = new Front { App = "notes", Document = "let x = " };
         Assert.True(Consumed(text.Key('k')), "一般のアプリ\n" + text.Trace);
+    }
+
+    [Test]
+    public static void CodeApps_ZedWindowPassesCodeAndComposesCommentsWithoutSurroundingText()
+    {
+        foreach (var mode in new[] { InputMode.Tsf, InputMode.Keyboard })
+        {
+            var front = new Front
+            {
+                App = "zed.exe",
+                Element = new ImeElement("Meltype-winx-fix — Build-Package.ps1", "Zed::Window"),
+                Sends = null,
+                InputMethod = mode,
+            };
+            front.Settings.Mode = mode;
+            Assert.True(front.Type("kyouha").All(output => !Consumed(output)), "コードの行は英数のまま\n" + front.Trace);
+            Assert.True(!Japanese(front.Event("CaretMoved")), "コードの行は A と表示する\n" + front.Trace);
+            front.Type("//");
+            var comment = front.Type("kyouha")[^1];
+            Assert.True(Consumed(comment) && Japanese(comment), "コメントでは日本語を判定する\n" + front.Trace);
+            Assert.Equal("きょうは", View(comment).GetProperty("text").GetString(), front.Trace);
+            front.Key('\n');
+            Assert.Equal("kyouha//きょうは", front.Document, front.Trace);
+        }
     }
 
     [Test]

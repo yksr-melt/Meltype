@@ -354,7 +354,7 @@ internal static class LineContext
     /// <summary>エディター以外の入力欄 (チャット・拡張機能の画面) も多い、Electron 製のエディター。</summary>
     private static readonly HashSet<string> ElectronEditors = new(StringComparer.OrdinalIgnoreCase)
     {
-        "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe",
+        "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe",
     };
 
     /// <summary>
