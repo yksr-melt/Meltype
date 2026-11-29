@@ -154,14 +154,23 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
     public Conversion(IReadOnlyList<Clause> clauses, ConversionTrigger startedBy, bool preferJapanese, int selected = 0)
         : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
+    /// <summary>
+    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="CompositionConversion.ExpandSelected"/>)。
+    /// 変換エンジンから届いた一覧なので、ユーザーの操作 (<see cref="Edits"/>) でなく変換の側に、文節の参照ごとに持つ。文全体の文節の案の中の文節の一覧も入る。
+    /// </summary>
+    public ImmutableDictionary<Clause, IReadOnlyList<string>> Expansions { get; init; } = ImmutableDictionary<Clause, IReadOnlyList<string>>.Empty.WithComparers(ReferenceEqualityComparer.Instance);
+
     /// <summary>選んでいる文節の番号。</summary>
     public int Selected => Edits.Selected;
 
     /// <summary>index の文節に、ユーザーの操作を当てたもの。</summary>
-    public ChosenClause Chosen(int index) => new(Clauses[index], Edits.Of(Clauses[index]));
+    public ChosenClause Chosen(int index) => Chosen(Clauses[index]);
+
+    /// <summary>clause に、ユーザーの操作と変換エンジンの一覧を当てたもの。</summary>
+    public ChosenClause Chosen(Clause clause) => new(clause, Edits.Of(clause), Expansions);
 
     /// <summary>文節の並びに、ユーザーの操作を当てたもの。</summary>
-    public IReadOnlyList<ChosenClause> ChosenClauses => [.. Clauses.Select(c => new ChosenClause(c, Edits.Of(c)))];
+    public IReadOnlyList<ChosenClause> ChosenClauses => [.. Clauses.Select(Chosen)];
 
     public ChosenClause SelectedClause => Chosen(Selected);
 
@@ -169,6 +178,14 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
 
     /// <summary>clause の操作を edit にする。</summary>
     public Conversion WithEdit(Clause clause, ClauseEdit edit) => this with { Edits = Edits with { Clauses = Edits.Clauses.SetItem(clause, edit) } };
+
+    /// <summary>文節の並びの old を replacement にし、old の操作と変換エンジンの一覧を replacement に付け替える。</summary>
+    public Conversion Replace(Clause old, Clause replacement) => this with
+    {
+        Clauses = [.. Clauses.Select(c => ReferenceEquals(c, old) ? replacement : c)],
+        Edits = Edits.Replace(old, replacement),
+        Expansions = Expansions.TryGetValue(old, out var expansion) ? Expansions.Remove(old).SetItem(replacement, expansion) : Expansions,
+    };
 }
 
 /// <summary>
@@ -178,6 +195,10 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
 internal sealed record ConversionEdits(int Selected, bool Resized, ImmutableDictionary<Clause, ClauseEdit> Clauses)
 {
     public ClauseEdit Of(Clause clause) => Clauses.TryGetValue(clause, out var edit) ? edit : ClauseEdit.None;
+
+    /// <summary>old の操作を、old に代わる文節 replacement に付け替える (文節を書き換えずに中身を変えた新しい文節にしたとき)。</summary>
+    public ConversionEdits Replace(Clause old, Clause replacement) =>
+        Clauses.TryGetValue(old, out var edit) ? this with { Clauses = Clauses.Remove(old).SetItem(replacement, edit) } : this;
 }
 
 /// <summary>
@@ -189,15 +210,24 @@ internal sealed record ClauseEdit(string? Choice, bool Changed, ImmutableList<st
     public static readonly ClauseEdit None = new(null, false, []);
 }
 
-/// <summary>文節と、その文節のユーザーの操作。候補の一覧・選んでいる候補は、ここから作る。</summary>
-internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit)
+/// <summary>
+/// 文節と、その文節のユーザーの操作。候補の一覧・選んでいる候補は、ここから作る。
+/// Expansions は変換の変換エンジンの一覧 (<see cref="Conversion.Expansions"/>)。変換の外の文節 (作っている途中) は null。
+/// </summary>
+internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, ImmutableDictionary<Clause, IReadOnlyList<string>>? Expansions = null)
 {
-    /// <summary>候補の一覧: 文節の一覧 (<see cref="Clause.Listed"/>) の後ろに、キーで選んだ一覧に無い形。</summary>
+    /// <summary>文節を選んだときに入れた変換エンジンの一覧。まだ頼んでいなければ null。</summary>
+    public IReadOnlyList<string>? Expansion => Expansions?.GetValueOrDefault(Clause);
+
+    /// <summary>候補の一覧のうち変換エンジンと文節を作るときに決まる分: <see cref="Expansion"/> (無ければ <see cref="Clause.Built"/>)。</summary>
+    public IReadOnlyList<string> Listed => Expansion ?? Clause.Built;
+
+    /// <summary>候補の一覧: <see cref="Listed"/> の後ろに、キーで選んだ一覧に無い形。</summary>
     public IReadOnlyList<string> Candidates
     {
         get
         {
-            var listed = Clause.Listed;
+            var listed = Listed;
             if (Edit.Added.Count == 0) return listed;
             var added = Edit.Added.Where(a => !listed.Contains(a)).ToList();
             return added.Count == 0 ? listed : [.. listed, .. added];
@@ -218,7 +248,7 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit)
         }
     }
 
-    public string Text => Edit.Choice ?? Clause.First;
+    public string Text => Edit.Choice ?? Listed[0];
 
     public bool Changed => Edit.Changed;
 
@@ -234,19 +264,15 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit)
 
     public string? ZenzaiText => Clause.ZenzaiText;
 
-    public bool Fixed => Clause.Fixed;
-
     public IReadOnlyList<CandidateNote>? Notes => Clause.Notes;
 
     public IReadOnlyList<string?>? Colors => Clause.Colors;
 
-    public Dictionary<string, List<Clause>>? Alternatives => Clause.Alternatives;
+    public ImmutableHashSet<string> NotLearned => Clause.NotLearned;
 
-    public HashSet<string> NotLearned => Clause.NotLearned;
+    public ImmutableHashSet<string> Translations => Clause.Translations;
 
-    public HashSet<string> Translations => Clause.Translations;
-
-    public Dictionary<string, IReadOnlyList<Composition.Utility.UtilityFormat>> UtilityRankingKeys => Clause.UtilityRankingKeys;
+    public ImmutableList<(string Text, IReadOnlyList<Composition.Utility.UtilityFormat> Formats)> UtilityRankingKeys => Clause.UtilityRankingKeys;
 }
 
 /// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>

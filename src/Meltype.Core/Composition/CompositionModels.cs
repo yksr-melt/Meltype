@@ -3,6 +3,7 @@
 // Copyright (C) 2026 aster-void
 // Copyright (C) 2026 yksr-melt
 
+using System.Collections.Immutable;
 using Meltype.Dictionary;
 using Meltype.Notation;
 
@@ -14,72 +15,112 @@ namespace Meltype.Composition;
 /// </summary>
 internal sealed record Prediction(string Text, string Before, string Reading);
 
-/// <summary>変換中の文節。英語の区間も 1 つの文節として扱う (候補は英字/全角英字)。</summary>
-internal sealed class Clause(string reading, bool isEnglish, List<string> built)
+/// <summary>
+/// 変換中の文節。種類は直和で、すべての種類で場合分けするときは <see cref="Match"/> を使う。書き換えず、作る間も with で新しい文節にする。
+/// 文節は参照で見分ける (<see cref="ConversionEdits"/> の操作と <see cref="Conversion.Expansions"/> の一覧は文節の参照に付く) ので、
+/// 同じ中身の文節も別の文節として比べる。
+/// </summary>
+/// <param name="Reading">読み。英語の文節と、打った英字のままのユーティリティ変換の文節 (<see cref="Fixed.Typed"/>) は、打った英字。</param>
+/// <param name="Built">
+/// 文節を作るときに並べた候補。同じ文字の候補は持たない:
+/// 選んでいる候補は文字 (<see cref="ClauseEdit.Choice"/>) で持つので、同じ文字が 2 つあると ↓ で同じ文字に進んで先へ進めない。
+/// 足す所はどこも一覧にある文字を飛ばし、ユーティリティ変換の候補は <see cref="Utility.UtilityConversions.Convert"/> が最初の 1 つにまとめる。
+/// </param>
+internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 {
-    public string Reading { get; } = reading;
-    public bool IsEnglish { get; } = isEnglish;
+    internal abstract T Match<T>(Cases<T> cases);
+
+    internal readonly record struct Cases<T>
+    {
+        public required Func<Japanese, T> Japanese { get; init; }
+        public required Func<English, T> English { get; init; }
+        public required Func<Fixed, T> Fixed { get; init; }
+        public required Func<Whole, T> Whole { get; init; }
+    }
+
+    /// <summary>日本語の文節。Engine は文の中での変換結果 (変換エンジンの答え・ユーザー辞書の語) で、その読みだけの変換などの候補をこの後ろに並べる。</summary>
+    public sealed record Japanese(string Reading, IReadOnlyList<string> Built) : Clause(Reading, Built)
+    {
+        public string? EngineAnswer { get; init; }
+
+        /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
+        public string? Zenzai { get; init; }
+
+        internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
+    }
+
+    /// <summary>英語と判定した語の文節。RomajiKana は打った英字をローマ字として読んだかな (thin → てぃん) で、文節の区切りを動かすときに日本語の文節として読み直すのに使う。</summary>
+    public sealed record English(string Reading, IReadOnlyList<string> Built) : Clause(Reading, Built)
+    {
+        public string? RomajiKana { get; init; }
+
+        internal override T Match<T>(Cases<T> cases) => cases.English(this);
+    }
 
     /// <summary>
-    /// 文節を作るときに並べた候補 (<see cref="CompositionConversion"/> が文節を作る間だけ書き換える)。同じ文字の候補は持たない:
-    /// 選んでいる候補は文字 (<see cref="ClauseEdit.Choice"/>) で持つので、同じ文字が 2 つあると ↓ で同じ文字に進んで先へ進めない。
-    /// 足す所はどこも一覧にある文字を飛ばし、ユーティリティ変換の候補は <see cref="Utility.UtilityConversions.Convert"/> が最初の 1 つにまとめる。
+    /// ユーティリティ変換の Replace の文節。候補を足さず、変換エンジンの一覧も頼まない。Typed は読みが打った英字か (読みの決まらない変換: uuid())。
+    /// FixedNotes・FixedColors は候補と同じ順・件数の注記と色見本 (#rrggbbaa)。
     /// </summary>
-    public List<string> Built { get; set; } = built;
+    public sealed record Fixed(string Reading, bool Typed, IReadOnlyList<string> Built) : Clause(Reading, Built)
+    {
+        public IReadOnlyList<CandidateNote>? FixedNotes { get; init; }
 
-    /// <summary>
-    /// 変換中に文節を選んだときに、変換エンジンの候補の一覧を <see cref="Built"/> に入れた並び (<see cref="CompositionConversion.Expand"/>)。
-    /// まだ頼んでいなければ null。
-    /// </summary>
-    public IReadOnlyList<string>? Expansion { get; set; }
+        public IReadOnlyList<string?>? FixedColors { get; init; }
 
-    /// <summary>候補の一覧のうち変換エンジンと文節を作るときに決まる分: <see cref="Expansion"/> (無ければ <see cref="Built"/>)。キーで選んだ形を足した一覧は <see cref="ChosenClause.Candidates"/>。</summary>
-    public IReadOnlyList<string> Listed => Expansion ?? Built;
+        internal override T Match<T>(Cases<T> cases) => cases.Fixed(this);
+    }
+
+    /// <summary>英日の区切りの案ごとの文を候補にした、文全体の文節。Alternatives は候補の文 → その案の文節。</summary>
+    public sealed record Whole(string Reading, IReadOnlyList<string> Built, IReadOnlyDictionary<string, IReadOnlyList<Clause>> Alternatives) : Clause(Reading, Built)
+    {
+        internal override T Match<T>(Cases<T> cases) => cases.Whole(this);
+    }
+
+    /// <summary>英字のまま見せる文節か (英語の文節と、読みが打った英字のユーティリティ変換の文節)。</summary>
+    public bool IsEnglish => Match(new Cases<bool> { Japanese = _ => false, English = _ => true, Fixed = f => f.Typed, Whole = _ => false });
 
     /// <summary>最初の候補 (文節を作るときに決めた、見せる文字)。選んでいる候補は <see cref="ChosenClause.Text"/>。</summary>
-    public string First => Listed[0];
+    public string First => Built[0];
 
-    /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
-    public string? ZenzaiText { get; set; }
+    /// <summary>日本語の文節の、文の中での変換結果。ほかの種類は null。</summary>
+    public string? Engine => (this as Japanese)?.EngineAnswer;
 
-    /// <summary>
-    /// 日本語の文節の、文の中での変換結果 (変換エンジンの答え・ユーザー辞書の語)。<see cref="CompositionConversion"/> が、その読みだけの変換などの候補をこの後ろに並べる。
-    /// 変換エンジンに頼まない文節 (英語・記号) は null。
-    /// </summary>
-    public string? Engine { get; init; }
+    /// <summary>日本語の文節の Zenzai の答え。ほかの種類は null。</summary>
+    public string? ZenzaiText => (this as Japanese)?.Zenzai;
 
-    /// <summary>ユーティリティ変換の Replace の文節。候補を足さず、文節の区切りも動かさない。</summary>
-    public bool Fixed { get; init; }
+    /// <summary>英語の文節をローマ字として読んだかな。ほかの種類は null。</summary>
+    public string? Kana => (this as English)?.RomajiKana;
+
+    /// <summary>ユーティリティ変換の文節の注記。null なら候補から決める (<see cref="CandidateNotes"/>)。</summary>
+    public IReadOnlyList<CandidateNote>? Notes => (this as Fixed)?.FixedNotes;
+
+    /// <summary>ユーティリティ変換の文節の色見本。無ければ null。</summary>
+    public IReadOnlyList<string?>? Colors => (this as Fixed)?.FixedColors;
 
     /// <summary>
     /// 最初に並ぶ候補の数。ユーティリティ変換の Prepend と、選ぶ回数を覚えて上げた候補の前に、変換エンジンの候補を割り込ませない
     /// (先頭に足した漢字の間に 言偏にふるとり が入らないように)。
     /// </summary>
-    public int Leading { get; set; }
+    public int Leading { get; init; }
 
-    /// <summary>候補と同じ順・件数の注記 (ユーティリティ変換が決めたもの)。null なら候補から決める (<see cref="CandidateNotes"/>)。</summary>
-    public IReadOnlyList<CandidateNote>? Notes { get; init; }
-
-    /// <summary>候補と同じ順・件数の色見本 (#rrggbbaa)。無ければ null。</summary>
-    public IReadOnlyList<string?>? Colors { get; init; }
-
-    /// <summary>ユーティリティ変換の候補と、その候補を出す書式の ID (<see cref="Utility.UtilityCandidates.RankingKeys"/>)。</summary>
-    public Dictionary<string, IReadOnlyList<Utility.UtilityFormat>> UtilityRankingKeys { get; } = new(StringComparer.Ordinal);
+    /// <summary>
+    /// ユーティリティ変換の候補と、その候補を出す書式の ID (<see cref="Utility.UtilityCandidates.RankingKeys"/>)。候補を足した順に並べる
+    /// (いちばん多く選んだ書式が同じ回数なら、先に並んだ候補を上げる: <see cref="CompositionConversion"/> の WithUtility)。
+    /// </summary>
+    public ImmutableList<(string Text, IReadOnlyList<Utility.UtilityFormat> Formats)> UtilityRankingKeys { get; init; } = [];
 
     /// <summary>候補のうち、選んでも学習しないユーティリティ変換の候補 (<see cref="Utility.UtilityCandidates.NotLearned"/>)。</summary>
-    public HashSet<string> NotLearned { get; } = new(StringComparer.Ordinal);
+    public ImmutableHashSet<string> NotLearned { get; init; } = [];
 
     /// <summary>この文節の読みを打ったときの英字 (あぴ → api)。分からなければ null。</summary>
-    public string? Raw { get; set; }
-
-    /// <summary>英語の文節を、打った英字をローマ字として読んだかな (thin → てぃん)。文節の区切りを動かすときに日本語の文節として読み直すのに使う。</summary>
-    public string? Kana { get; set; }
+    public string? Raw { get; init; }
 
     /// <summary>候補のうち英訳 (複雑な → complex) のもの。</summary>
-    public HashSet<string> Translations { get; } = new(StringComparer.Ordinal);
+    public ImmutableHashSet<string> Translations { get; init; } = [];
 
-    /// <summary>英日の区切りの案ごとの文を候補にした、文全体の文節なら、候補の文 → その案の文節。</summary>
-    public Dictionary<string, List<Clause>>? Alternatives { get; init; }
+    public virtual bool Equals(Clause? other) => ReferenceEquals(this, other);
+
+    public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
 }
 
 /// <summary>
