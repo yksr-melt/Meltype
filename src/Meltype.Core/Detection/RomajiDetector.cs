@@ -144,8 +144,9 @@ internal sealed class RomajiDetector
     /// <summary>組み込みのローマ字の表 (標準なら空)。</summary>
     public static Dictionary<string, string> PresetTable(Config.RomajiTable table) => table switch
     {
+        Config.RomajiTable.Standard => new Dictionary<string, string>(StringComparer.Ordinal),
         Config.RomajiTable.Azik => ParseCustomTable(DictionarySource.ReadEmbedded("romaji-azik.txt")),
-        _ => new Dictionary<string, string>(StringComparer.Ordinal),
+        _ => throw new ArgumentOutOfRangeException(nameof(table), table, "組み込みのローマ字の表が無い"),
     };
 
     /// <summary>

@@ -386,13 +386,20 @@ internal static class DetectionTests
     [Test]
     public static void PresetRomajiTable_Azik()
     {
-        // 設定「ローマ字の表」が AZIK: kz = かん、q = ん、kt = こと。標準の綴り (katta) も今までどおり
+        // 設定「ローマ字の表」が AZIK: kz = かん、q = ん、kt = こと。っ は今までどおり子音を 2 回打つ (katta)
         var azik = RomajiDetector.CreateDefault(null, Config.RomajiTable.Azik);
         Assert.Equal("かんじ", azik.AnalyzeFragment("kzji").Kana);
         Assert.Equal("ことば", azik.AnalyzeFragment("ktba").Kana);
         Assert.Equal("かった", azik.AnalyzeFragment("katta").Kana);
         // 標準では kz は読めない
         Assert.True(!RomajiDetector.CreateDefault(null).AnalyzeFragment("kzji").IsValid, "標準では kz を読まない");
+    }
+
+    [Test]
+    public static void PresetRomajiTable_EveryValueHasTable()
+    {
+        // RomajiTable に値を足したら、PresetTable に組み込みの表を足す
+        foreach (var table in Enum.GetValues<RomajiTable>()) _ = RomajiDetector.PresetTable(table);
     }
 
     [Test]

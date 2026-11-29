@@ -279,7 +279,7 @@ public sealed class Settings
     public RomajiLayout RomajiLayout { get; set; } = RomajiLayout.Qwerty;
 
     [Category("入力方式"), DisplayName("ローマ字の表"),
-     Description("ローマ字の綴りの表。標準 (Microsoft IME と同じ綴り) か AZIK (拡張ローマ字: kz = かん、q = ん、kt = こと など)。どちらでも、ユーザー辞書のフォルダーの romaji.txt に書いた綴りが優先します。変えたら Meltype を起動し直すと効きます。")]
+     Description("ローマ字の綴りの表。標準 (Microsoft IME と同じ綴り) か AZIK (拡張ローマ字: kz = かん、q = ん、kt = こと など)。AZIK では n + 子音・sh・ch・th が AZIK の読みになります (kanji は かぬんい、shi は すうい。ん は q か nn、し は si)。っ は標準と同じく子音を 2 回打ちます。どちらでも、ユーザー辞書のフォルダーの romaji.txt に書いた綴りが優先します。変えたら Meltype を起動し直すと効きます。")]
     public RomajiTable RomajiTable { get; set; } = RomajiTable.Standard;
 
     [Category("入力方式"), DisplayName("かな配列"), Platforms(Platform.Windows),
