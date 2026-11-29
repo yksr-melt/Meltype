@@ -12,19 +12,32 @@ namespace Meltype.Composition;
 /// 予測変換の候補。Text は一覧に出す語、Before は選んだときに語の前に残す文字 (最後の文節の続きの候補なら前の文節の見えている文字、
 /// 読み全体の続きの候補なら空)、Reading は語に置き換わる打ちかけの読み。
 /// </summary>
-internal sealed record Prediction(string Text, string Before, string Reading, string? Color = null);
+internal sealed record Prediction(string Text, string Before, string Reading);
 
 /// <summary>変換中の文節。英語の区間も 1 つの文節として扱う (候補は英字/全角英字)。</summary>
-internal sealed class Clause(string reading, bool isEnglish, List<string> candidates)
+internal sealed class Clause(string reading, bool isEnglish, List<string> built)
 {
-    public string Reading { get; set; } = reading;
+    public string Reading { get; } = reading;
     public bool IsEnglish { get; } = isEnglish;
-    public List<string> Candidates { get; set; } = candidates;
-    public int Index { get; set; }
-    public string Text => Candidates[Index];
 
-    /// <summary>ユーザーが候補を選び直したか (確定時に学習する)。</summary>
-    public bool Changed { get; set; }
+    /// <summary>
+    /// 文節を作るときに並べた候補 (<see cref="CompositionConversion"/> が文節を作る間だけ書き換える)。同じ文字の候補は持たない:
+    /// 選んでいる候補は文字 (<see cref="ClauseEdit.Choice"/>) で持つので、同じ文字が 2 つあると ↓ で同じ文字に進んで先へ進めない。
+    /// 足す所はどこも一覧にある文字を飛ばし、ユーティリティ変換の候補は <see cref="Utility.UtilityConversions.Convert"/> が最初の 1 つにまとめる。
+    /// </summary>
+    public List<string> Built { get; set; } = built;
+
+    /// <summary>
+    /// 変換中に文節を選んだときに、変換エンジンの候補の一覧を <see cref="Built"/> に入れた並び (<see cref="CompositionConversion.Expand"/>)。
+    /// まだ頼んでいなければ null。
+    /// </summary>
+    public IReadOnlyList<string>? Expansion { get; set; }
+
+    /// <summary>候補の一覧のうち変換エンジンと文節を作るときに決まる分: <see cref="Expansion"/> (無ければ <see cref="Built"/>)。キーで選んだ形を足した一覧は <see cref="ChosenClause.Candidates"/>。</summary>
+    public IReadOnlyList<string> Listed => Expansion ?? Built;
+
+    /// <summary>最初の候補 (文節を作るときに決めた、見せる文字)。選んでいる候補は <see cref="ChosenClause.Text"/>。</summary>
+    public string First => Listed[0];
 
     /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
     public string? ZenzaiText { get; set; }
@@ -35,17 +48,11 @@ internal sealed class Clause(string reading, bool isEnglish, List<string> candid
     /// </summary>
     public string? Engine { get; init; }
 
-    /// <summary><see cref="CompositionConversion"/> が候補を足し終えたか。</summary>
-    public bool EngineCandidatesAdded { get; set; }
-
-    /// <summary>外部変換エンジンの候補追加が完了したか。<see cref="Fixed"/> の文節では追加せずに完了扱いにする。</summary>
-    public bool Expanded { get; set; }
-
     /// <summary>ユーティリティ変換の Replace の文節。候補を足さず、文節の区切りも動かさない。</summary>
     public bool Fixed { get; init; }
 
     /// <summary>
-    /// ユーティリティ変換の Prepend で、候補の先頭に足した候補の数。変換エンジンの候補の一覧 (Expand) は、その後ろに入れる
+    /// 最初に並ぶ候補の数。ユーティリティ変換の Prepend と、選ぶ回数を覚えて上げた候補の前に、変換エンジンの候補を割り込ませない
     /// (先頭に足した漢字の間に 言偏にふるとり が入らないように)。
     /// </summary>
     public int Leading { get; set; }
@@ -55,6 +62,9 @@ internal sealed class Clause(string reading, bool isEnglish, List<string> candid
 
     /// <summary>候補と同じ順・件数の色見本 (#rrggbbaa)。無ければ null。</summary>
     public IReadOnlyList<string?>? Colors { get; init; }
+
+    /// <summary>ユーティリティ変換の候補と、その候補を出す書式の ID (<see cref="Utility.UtilityCandidates.RankingKeys"/>)。</summary>
+    public Dictionary<string, IReadOnlyList<Utility.UtilityFormat>> UtilityRankingKeys { get; } = new(StringComparer.Ordinal);
 
     /// <summary>候補のうち、選んでも学習しないユーティリティ変換の候補 (<see cref="Utility.UtilityCandidates.NotLearned"/>)。</summary>
     public HashSet<string> NotLearned { get; } = new(StringComparer.Ordinal);

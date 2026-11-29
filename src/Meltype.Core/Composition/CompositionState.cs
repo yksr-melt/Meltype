@@ -2,11 +2,13 @@
 // Copyright (C) 2026 aster-void
 
 using Meltype.Detection;
+using Meltype.Dictionary;
 using Meltype.Diagnostics;
 using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
+using System.Collections.Immutable;
 
 namespace Meltype.Composition;
 
@@ -137,27 +139,114 @@ internal enum ConversionTrigger { Other, Space, Tab }
 /// <summary>自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。</summary>
 internal sealed record OwnCommit(string? Shown, string Text);
 
-/// <summary>1 回の変換 (Space などで始めてから、確定するか取り消すまで) の状態。</summary>
-internal sealed class Conversion(List<Clause> clauses, ConversionTrigger startedBy, bool preferJapanese)
+/// <summary>
+/// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
+/// 文の案 (<see cref="Clauses"/>: 変換エンジンの答えから作った文節の並び) と、ユーザーの操作 (<see cref="Edits"/>) に分けて持つ。
+/// 区切りを動かしたときは、変換し直した文節の並びを新しい文の案にする (並びを区切りの位置から毎回作り直すと、変換エンジンへの要求が増える)。
+/// </summary>
+/// <param name="StartedBy">
+/// 変換を始めたキー。Space なら語の後に空白を打とうとした、とも取れる (確定し直して英語にするときに空白を足す)。
+/// Tab なら変換中の Tab で候補を送る (issue #219)。
+/// </param>
+/// <param name="PreferJapanese">Shift+Space で、英語と判定した語もローマ字として読んで変換した。届いた答えで作り直すときも同じにする。</param>
+internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigger StartedBy, bool PreferJapanese, ConversionEdits Edits)
 {
-    public List<Clause> Clauses { get; set; } = clauses;
+    public Conversion(IReadOnlyList<Clause> clauses, ConversionTrigger startedBy, bool preferJapanese, int selected = 0)
+        : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
     /// <summary>選んでいる文節の番号。</summary>
-    public int Selected { get; set; }
+    public int Selected => Edits.Selected;
 
-    public Clause SelectedClause => Clauses[Selected];
+    /// <summary>index の文節に、ユーザーの操作を当てたもの。</summary>
+    public ChosenClause Chosen(int index) => new(Clauses[index], Edits.Of(Clauses[index]));
 
-    /// <summary>
-    /// 変換を始めたキー。Space なら語の後に空白を打とうとした、とも取れる (確定し直して英語にするときに空白を足す)。
-    /// Tab なら変換中の Tab で候補を送る (issue #219)。
-    /// </summary>
-    public ConversionTrigger StartedBy { get; } = startedBy;
+    /// <summary>文節の並びに、ユーザーの操作を当てたもの。</summary>
+    public IReadOnlyList<ChosenClause> ChosenClauses => [.. Clauses.Select(c => new ChosenClause(c, Edits.Of(c)))];
 
-    /// <summary>Shift+Space で、英語と判定した語もローマ字として読んで変換した。届いた答えで作り直すときも同じにする。</summary>
-    public bool PreferJapanese { get; } = preferJapanese;
+    public ChosenClause SelectedClause => Chosen(Selected);
 
-    /// <summary>文節の区切りを動かした。届いた答えで作り直すと、ユーザーの操作が消える。</summary>
-    public bool Edited { get; set; }
+    public Conversion WithSelected(int selected) => this with { Edits = Edits with { Selected = selected } };
+
+    /// <summary>clause の操作を edit にする。</summary>
+    public Conversion WithEdit(Clause clause, ClauseEdit edit) => this with { Edits = Edits with { Clauses = Edits.Clauses.SetItem(clause, edit) } };
+}
+
+/// <summary>
+/// 変換中のユーザーの操作。Clauses は文節ごとの選んだ候補 (文節は参照で見分ける。区切りを動かして変換し直した文節は新しい文節なので、操作は引き継がない)。
+/// Resized は文節の区切りを動かしたか (届いた答えで作り直すと、ユーザーの操作が消える)。
+/// </summary>
+internal sealed record ConversionEdits(int Selected, bool Resized, ImmutableDictionary<Clause, ClauseEdit> Clauses)
+{
+    public ClauseEdit Of(Clause clause) => Clauses.TryGetValue(clause, out var edit) ? edit : ClauseEdit.None;
+}
+
+/// <summary>
+/// 文節 1 つの操作。Choice は選んでいる候補 (null なら最初の候補)、Changed は候補を選び直したか (確定時に学習する)、
+/// Added は一覧に無い形をキーで選んだもの (文節だけの F6〜F10・Esc のかな。一覧の最後に並べ、選び直しても消さない: ↑↓ で戻れる)。
+/// </summary>
+internal sealed record ClauseEdit(string? Choice, bool Changed, ImmutableList<string> Added)
+{
+    public static readonly ClauseEdit None = new(null, false, []);
+}
+
+/// <summary>文節と、その文節のユーザーの操作。候補の一覧・選んでいる候補は、ここから作る。</summary>
+internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit)
+{
+    /// <summary>候補の一覧: 文節の一覧 (<see cref="Clause.Listed"/>) の後ろに、キーで選んだ一覧に無い形。</summary>
+    public IReadOnlyList<string> Candidates
+    {
+        get
+        {
+            var listed = Clause.Listed;
+            if (Edit.Added.Count == 0) return listed;
+            var added = Edit.Added.Where(a => !listed.Contains(a)).ToList();
+            return added.Count == 0 ? listed : [.. listed, .. added];
+        }
+    }
+
+    public int Index
+    {
+        get
+        {
+            if (Edit.Choice is null) return 0;
+            var candidates = Candidates;
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i] == Edit.Choice) return i;
+            }
+            return -1;
+        }
+    }
+
+    public string Text => Edit.Choice ?? Clause.First;
+
+    public bool Changed => Edit.Changed;
+
+    public string Reading => Clause.Reading;
+
+    public bool IsEnglish => Clause.IsEnglish;
+
+    public string? Raw => Clause.Raw;
+
+    public string? Kana => Clause.Kana;
+
+    public string? Engine => Clause.Engine;
+
+    public string? ZenzaiText => Clause.ZenzaiText;
+
+    public bool Fixed => Clause.Fixed;
+
+    public IReadOnlyList<CandidateNote>? Notes => Clause.Notes;
+
+    public IReadOnlyList<string?>? Colors => Clause.Colors;
+
+    public Dictionary<string, List<Clause>>? Alternatives => Clause.Alternatives;
+
+    public HashSet<string> NotLearned => Clause.NotLearned;
+
+    public HashSet<string> Translations => Clause.Translations;
+
+    public Dictionary<string, IReadOnlyList<Composition.Utility.UtilityFormat>> UtilityRankingKeys => Clause.UtilityRankingKeys;
 }
 
 /// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>

@@ -196,6 +196,14 @@ internal static class CompositionLifecycle
         return converting;
     }
 
+    /// <summary>変換中の場面の変換を conversion にした場面にする。</summary>
+    internal static CompositionScene.Converting Update(CompositionState state, CompositionScene.Converting scene, Conversion conversion)
+    {
+        var converting = new CompositionScene.Converting(scene.Input, conversion);
+        state.Scene = converting;
+        return converting;
+    }
+
     /// <summary>変換をやめて、打っている場面に戻る。</summary>
     internal static void StopConverting(CompositionState state, CompositionInput input) => state.Scene = new CompositionScene.Typing(input);
 

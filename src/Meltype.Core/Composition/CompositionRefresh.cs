@@ -27,7 +27,7 @@ internal static class CompositionRefresh
     private static bool RefreshOpenConversion(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
     {
         var open = scene.Conversion;
-        if (open.Edited || scene.Input.Reconversion is not null || open.Clauses is [{ Alternatives: not null, Changed: true }]) return false;
+        if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Alternatives: not null, Changed: true }]) return false;
         var incoming = CompositionConversion.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
         var merged = Merge(open, incoming, CompositionConversion.InitialClause(env, open.Clauses.Count));
         if (ReferenceEquals(merged, open)) return false;
@@ -41,24 +41,22 @@ internal static class CompositionRefresh
     /// </summary>
     private static Conversion? Merge(Conversion open, Conversion? incoming, int initialClause)
     {
-        var old = open.Clauses;
-        var freshClauses = incoming?.Clauses ?? [];
+        var old = open.ChosenClauses;
+        var freshClauses = incoming?.ChosenClauses ?? [];
         var sameClauses = freshClauses.Count == old.Count && freshClauses.Zip(old).All(p => p.First.Reading == p.Second.Reading);
         var nothingNew = sameClauses && freshClauses.Zip(old).All(p => p.First.Text == p.Second.Text && p.First.Candidates.All(p.Second.Candidates.Contains));
         if (nothingNew || !sameClauses && (open.Selected != initialClause || old.Any(c => c.Changed))) return open;
-        if (sameClauses)
+        if (incoming is null || !sameClauses) return incoming;
+        var edits = incoming.Edits;
+        foreach (var (fresh, previous) in freshClauses.Zip(old))
         {
-            foreach (var (fresh, previous) in freshClauses.Zip(old))
-            {
-                if (!previous.Changed) continue;
-                fresh.Candidates = CompositionConversion.Distinct([.. fresh.Candidates, .. previous.Candidates]);
-                fresh.Index = fresh.Candidates.IndexOf(previous.Text);
-                fresh.Changed = true;
-                fresh.Translations.UnionWith(previous.Translations);
-                fresh.NotLearned.UnionWith(previous.NotLearned);
-            }
+            if (!previous.Changed) continue;
+            fresh.Clause.Built = CompositionConversion.Distinct([.. fresh.Candidates, .. previous.Candidates]);
+            edits = edits with { Clauses = edits.Clauses.SetItem(fresh.Clause, fresh.Edit with { Choice = previous.Text, Changed = true }) };
+            fresh.Translations.UnionWith(previous.Translations);
+            foreach (var (candidate, key) in previous.UtilityRankingKeys) fresh.UtilityRankingKeys.TryAdd(candidate, key);
+            fresh.NotLearned.UnionWith(previous.NotLearned);
         }
-        if (incoming is not null && sameClauses) incoming.Selected = open.Selected;
-        return incoming;
+        return incoming with { Edits = edits with { Selected = open.Selected } };
     }
 }

@@ -155,17 +155,26 @@ internal static partial class CompositionText
         if (CompositionText.IsHorizontalRule(state)) return CompositionText.Literal(state, env, final, ComposedText.English(CompositionText.Raw(state)));
         // 保護範囲 (技術的な文字列) は、幅変換・かな化・漢字変換をせずに原文のまま出す (INV-01)。
         if (CompositionText.VerifyProtectedRaw(state)) return [new TypingClause.Literal(CompositionText.Raw(state), ComposedText.Of(SpanKind.Protected, CompositionText.Raw(state)))];
-        var clauses = new List<TypingClause>();
+        return [.. CompositionText.SegmentClauses(state, env, CompositionText.Segments(state, env), final, answer).SelectMany(clauses => clauses)];
+    }
+
+    /// <summary>
+    /// 区間分け segments の区間ごとの文節 (区間と同じ数・順)。英語の区間は 1 つの文節、日本語の区間は answer の文節 (null ならかな)。
+    /// 入力途中の子音は、最後の区間に入っている分だけをその区間の最後の文節が持つ (#2417)。Space の変換の読み (<see cref="ConversionSegments"/>) もここから作る。
+    /// </summary>
+    private static List<IReadOnlyList<TypingClause>> SegmentClauses(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments, bool final,
+        Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer)
+    {
+        var result = new List<IReadOnlyList<TypingClause>>(segments.Count);
         // 並びのその区間より前の文字 (answer に渡す)
         var before = new System.Text.StringBuilder();
-        var segments = CompositionText.Segments(state, env);
         var typed = TypedSpans(segments, env);
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
             if (segment.IsEnglish)
             {
-                clauses.Add(new TypingClause.Typed(segment.Kana, typed[i]));
+                result.Add([new TypingClause.Typed(segment.Kana, typed[i])]);
                 before.Append(typed[i].Text);
                 continue;
             }
@@ -191,10 +200,10 @@ internal static partial class CompositionText
             IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, i > 0 && segments[i - 1].IsEnglish, before.ToString()) : [new TypingClause.Kana(kana)];
             // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
             if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
-            clauses.AddRange(answered);
+            result.Add(answered);
             foreach (var clause in answered) before.Append(clause.Shown.Text);
         }
-        return clauses;
+        return result;
     }
 
     private static IReadOnlyList<TypingClause> Literal(TextReading state, TextEnv env, bool final, ComposedText text) =>

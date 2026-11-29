@@ -15,14 +15,14 @@ internal static class CompositionPresentation
 {
 
     /// <summary>選んでいる候補の意味: 日本語の意味 (ウィクショナリー)、無ければ英訳 (JMdict)。</summary>
-    private static string? CandidateMeaning(CompositionEnv env, Clause clause) =>
+    private static string? CandidateMeaning(CompositionEnv env, ChosenClause clause) =>
         env.Services.Meanings?.Lookup(clause.Text, clause.IsEnglish ? null : clause.Reading) ?? env.Services.Translations?.Meaning(clause.Text);
 
     /// <summary>
     /// 候補の右に小さく出す注記: Zenzai の答え、英訳 (complex)、半角 / 全角 (同じ記号・英数字の半角と全角が両方候補にあるとき。# と ＃ は見分けにくい)。
     /// 注記が 1 つも無ければ null。
     /// </summary>
-    private static List<CandidateNote>? CandidateNotes(Clause clause)
+    private static List<CandidateNote>? CandidateNotes(ChosenClause clause)
     {
         // ユーティリティ変換が決めた注記 (括弧の幅。ASCII の幅変換では「」と｢｣の対応を判定できない)
         if (clause.Notes is { } fixedNotes) return [.. fixedNotes];
@@ -53,24 +53,28 @@ internal static class CompositionPresentation
             Judging = _ => null,
             EnglishWord = _ => null,
             Typing = typing => TypingView(typing.Input, env),
-            Converting = converting => ConvertingView(converting, env),
+            Converting = converting => ConvertingView(ExpandSelected(state, converting, env), env),
         });
         if (view is null) CompositionOutput.Hide(state.Out);
         else CompositionOutput.Show(state.Out, env, view);
     }
 
+    /// <summary>選んでいる文節は、最初から候補の一覧をすべて出す (Space を 1 回押しただけでは一部しか出ず、選び間違えやすかった)。</summary>
+    private static CompositionScene.Converting ExpandSelected(CompositionState state, CompositionScene.Converting scene, CompositionEnv env) =>
+        CompositionConversion.ExpandSelected(scene.Conversion, env) is var expanded && !ReferenceEquals(expanded, scene.Conversion)
+            ? CompositionLifecycle.Update(state, scene, expanded)
+            : scene;
+
     private static ComposedView ConvertingView(CompositionScene.Converting scene, CompositionEnv env)
     {
         var (input, conversion) = (scene.Input, scene.Conversion);
         var selected = conversion.SelectedClause;
-        // 選んでいる文節は、最初から候補の一覧をすべて出す (Space を 1 回押しただけでは一部しか出ず、選び間違えやすかった)。
-        if (!selected.Expanded) CompositionConversion.Expand(env, selected);
         // 出している文節に Zenzai の答えがあれば、説明の頭に「Zenzai」と出す (学習・選び直しで変わった文節は数えない。issue #1152)
-        var zenzai = conversion.Clauses.Any(c => c.ZenzaiText is { } z && c.Text == z);
-        var clauses = conversion.Clauses.Select(c => Composed([c])).ToList();
+        var zenzai = conversion.ChosenClauses.Any(c => c.ZenzaiText is { } z && c.Text == z);
+        var clauses = conversion.ChosenClauses.Select(c => Composed([c])).ToList();
         return new ComposedView(
             ComposedText.Concat(clauses),
-            [.. selected.Candidates.Select(c => Candidate(selected, c))],
+            [.. selected.Candidates.Select(c => Candidate(selected.Clause, c))],
             selected.Index,
             true,
             (zenzai ? "Zenzai · " : "") + "←→ 文節　Space/↓ 候補　1〜9 選択　Shift+←→ 区切り　Enter 確定　Esc 戻る",
@@ -107,14 +111,13 @@ internal static class CompositionPresentation
             Suggestion: Suggestion(misspelling),
             Predictions: predictions.Count > 0 ? predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)).ToList() : null, SelectedPrediction: predictionIndex, Typed: TypedKeys(input, null, env),
             Committed: selected ?? CurrentComposed(input, env, final: true), ContextHint: contextHint,
-            CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0,
-            Colors: predictions.Any(p => p.Color is not null) ? predictions.Select(p => p.Color).ToList() : null);
+            CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0);
     }
 
     /// <summary>文節 clause の候補 candidate の文字。文全体の文節の案は、確定と同じく案の文節から作る (<see cref="CompositionConversion.SplitWholeSentence"/>)。</summary>
     /// <remarks>英語の文節のかな・漢字の入った候補 (ハロー・midiか) は日本語の区間にする (英単語の前後の空白は、日本語の区間の中の英字の並びの前後に入る)。</remarks>
     internal static ComposedText Candidate(Clause clause, string candidate) =>
-        clause.Alternatives?.TryGetValue(candidate, out var clauses) == true ? Composed(clauses)
+        clause.Alternatives?.TryGetValue(candidate, out var clauses) == true ? Composed(clauses.Select(c => new ChosenClause(c, ClauseEdit.None)))
         : clause.IsEnglish && !NotationRules.HasJapanese(candidate) ? ComposedText.English(candidate)
         : clause.IsEnglish ? ComposedText.Of(SpanKind.Japanese, candidate)
         : ComposedText.Converted(clause.Reading, candidate);
@@ -127,7 +130,7 @@ internal static class CompositionPresentation
     {
         TypedKeysStyle.Keys when input.Text.KanaInput => input.Text.KanaKeyLabels,
         TypedKeysStyle.Keys => CompositionText.Raw(CompositionText.Read(input.Text, env)),
-        TypedKeysStyle.Kana when conversion is not null => string.Concat(conversion.Clauses.Select(CompositionConversion.Reading)),
+        TypedKeysStyle.Kana when conversion is not null => string.Concat(conversion.ChosenClauses.Select(CompositionConversion.Reading)),
         TypedKeysStyle.Kana => CompositionText.Compose(CompositionText.Read(input.Text, env), env, final: true).Text,
         TypedKeysStyle.Off => null,
         var style => throw new InvalidOperationException($"不明な TypedKeysStyle: {style}"),
@@ -149,8 +152,6 @@ internal static class CompositionPresentation
     {
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
         var raw = CompositionText.Raw(CompositionText.Read(input.Text, env));
-        if (!input.Text.KanaInput && Utility.ColorConversion.CandidatesWithColors(raw) is { Count: > 0 } colorCandidates)
-            return colorCandidates.Select(c => new Prediction(c.Text, "", raw, c.Color)).ToList();
         if (env.Services.Predictor is not { } predictor) return [];
         IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => NotationRules.Word(w, env.ProperNoun));
         if (CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env))
@@ -227,12 +228,12 @@ internal static class CompositionPresentation
     private static ComposedText ComposedBeforeCaret(CompositionInput input, CompositionEnv env, bool final) =>
         CompositionText.Compose(CompositionText.Read(input.Text, env), env, final, LiveAnswer(input, env, wait: false));
 
-    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。</summary>
-    internal static IReadOnlyList<TypingClause> AutoClauses(CompositionInput input, CompositionEnv env, bool final) =>
-        CompositionText.Clauses(CompositionText.Read(input.Text, env), env, final, LiveAnswer(input, env, wait: false));
+    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。shownOnly なら、見せた (控えにある) 答えだけを使う。</summary>
+    internal static IReadOnlyList<TypingClause> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly = false) =>
+        CompositionText.Clauses(CompositionText.Read(input.Text, env), env, final, LiveAnswer(input, env, wait: false, shownOnly));
 
-    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? LiveAnswer(CompositionInput input, CompositionEnv env, bool wait) => env.Settings.LiveConversion
-        ? (kana, afterEnglish, shown) => CompositionConversion.LiveAnswer(input, env, kana, afterEnglish, CompositionConversion.SegmentBefore(env, shown), wait)
+    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? LiveAnswer(CompositionInput input, CompositionEnv env, bool wait, bool shownOnly = false) => env.Settings.LiveConversion
+        ? (kana, afterEnglish, shown) => CompositionConversion.LiveAnswer(input, env, kana, afterEnglish, CompositionConversion.SegmentBefore(env, shown), wait, shownOnly)
         : null;
 
     /// <summary><see cref="CurrentComposed"/> の文字。</summary>
@@ -246,7 +247,7 @@ internal static class CompositionPresentation
         CompositionText.Compose(CompositionText.Read(input.Text, env), env, final: true, LiveAnswer(input, env, wait: env.LateResults));
 
     /// <summary>文節の文字。</summary>
-    internal static ComposedText Composed(IEnumerable<Clause> clauses) => ComposedText.Concat(clauses.Select(c => Candidate(c, c.Text)));
+    internal static ComposedText Composed(IEnumerable<ChosenClause> clauses) => ComposedText.Concat(clauses.Select(c => Candidate(c.Clause, c.Text)));
 
     /// <summary>予測の候補を、前の文節 (見えている文字) とつなげた文字。どちらも打った句読点は無い (予測はひらがなだけの読みで出し、語句は確定した文字のまま覚えている)。</summary>
     internal static ComposedText PredictionText(Prediction prediction) =>
