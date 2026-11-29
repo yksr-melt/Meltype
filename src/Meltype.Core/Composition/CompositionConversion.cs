@@ -221,7 +221,7 @@ internal static class CompositionConversion
     /// </summary>
     private static Clause? WholeSentenceClause(CompositionInput input, CompositionEnv env, List<List<Clause>> alternatives)
     {
-        var texts = new Dictionary<string, List<Clause>>(StringComparer.Ordinal);
+        var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
         foreach (var clauses in alternatives) texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
         if (texts.Count < 2) return null;
         var whole = new Clause.Whole(CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true), [.. texts.Keys], texts) { Raw = CompositionText.Raw(CompositionText.Read(input.Text, env)) };
@@ -262,7 +262,7 @@ internal static class CompositionConversion
     /// <summary>
     /// 文全体の文節で選んでいる案の文節。文節が 1 つの案の候補を選んでいれば、その文節。どの案にも無い文なら null。
     /// </summary>
-    private static List<Clause>? SelectedAlternative(Clause.Whole clause, ChosenClause whole) =>
+    private static IReadOnlyList<Clause>? SelectedAlternative(Clause.Whole clause, ChosenClause whole) =>
         clause.Alternatives.TryGetValue(whole.Text, out var clauses) ? clauses
         : clause.Alternatives.Values.FirstOrDefault(c => c is [var only] && new ChosenClause(only, ClauseEdit.None, whole.Expansions).Listed.Contains(whole.Text));
 
