@@ -162,6 +162,28 @@ const dictionaries = {
   'names.txt': {
     format: tabbed(1, 1, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
   },
+  'chemical-elements.txt': {
+    format: tabbed(3, 3, ([reading, symbol, weight]) => [
+      hiragana.test(reading) ? null : `元素名の読み「${reading}」がひらがなでない`,
+      /^[A-Z][a-z]?$/.test(symbol) ? null : `元素記号「${symbol}」が正しくない`,
+      weight === '-' || /^\d+(?:\.\d+)?$/.test(weight) ? null : `原子量「${weight}」が数値または - でない`,
+    ]),
+    commentAt: line => line.startsWith('#') ? 0 : -1,
+    keysOf: line => [[line.split('\t')[0], line]],
+  },
+  'chemical-compounds.txt': {
+    format: tabbed(4, 4, ([reading, name, formula, kind]) => [
+      /^[ぁ-ゖー゛゜ゔ0-9A-Za-z]+$/.test(reading) ? null : `物質名の読み「${reading}」がひらがな・数字・英字でない`,
+      name.length > 0 ? null : '日本語名が無い',
+      formula.length > 0 ? null : '化学式が無い',
+      ['MW', 'FW', '-'].includes(kind) ? null : `質量種別「${kind}」が MW・FW・- でない`,
+    ]),
+    commentAt: line => line.startsWith('#') ? 0 : -1,
+    keysOf: line => {
+      const [reading, , formula] = line.split('\t');
+      return [[reading, formula]];
+    },
+  },
   // 顔文字に # が入るので、行頭の # だけがコメント。空白も中身なので前後の空白を除かない
   'emoji.txt': {
     format: tabbed(2, 99, () => []),

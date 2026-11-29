@@ -95,6 +95,7 @@ internal static class UtilityConversions
         new ClipboardConversion(),
         new UuidConversion(),
         new VersionConversion(),
+        new ChemicalFormulaConversion(),
         new KanjiPartsConversion(),
     ];
 

@@ -39,7 +39,7 @@ internal static class ChemicalFormula
         if (!TryParse(formula, out var counts)) return false;
         foreach (var (symbol, count) in counts)
         {
-            if (weights.Get(symbol) is not { } weight) return false;
+            if (AtomicWeights.Get(symbol) is not { } weight) return false;
             try { mass = checked(mass + checked(weight * count)); }
             catch (OverflowException) { mass = 0; return false; }
         }
