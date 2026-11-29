@@ -352,6 +352,7 @@ internal static class LineContext
     };
 
     /// <summary>エディター以外の入力欄 (チャット・拡張機能の画面) も多い、Electron 製のエディター。</summary>
+    // Zed は独自描画で、UI Automation の要素がいつもウィンドウ (名前はタイトル) なので、要素の名前で入力欄を見分けられず、ここに入れない
     private static readonly HashSet<string> ElectronEditors = new(StringComparer.OrdinalIgnoreCase)
     {
         "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe",

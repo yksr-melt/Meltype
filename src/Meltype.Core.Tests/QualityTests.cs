@@ -419,8 +419,6 @@ internal static class Quality
         ("Cursor.exe", "Composer", "", CodeFocus.None),
         ("zed.exe", "Meltype-winx-fix — Build-Package.ps1", "Zed::Window", CodeFocus.Editor),
         ("ZED.EXE", "", "Zed::Window", CodeFocus.Editor),
-        ("zed.exe", "Assistant", "", CodeFocus.None),
-        ("zed.exe", "Terminal", "", CodeFocus.Terminal),
         ("WindowsTerminal.exe", "", "TermControl", CodeFocus.Terminal),
         ("pwsh.exe", "", "", CodeFocus.Terminal),
         ("idea64.exe", "Editor", "", CodeFocus.Editor),
