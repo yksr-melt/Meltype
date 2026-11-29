@@ -140,7 +140,7 @@ internal static class CompositionConversion
         if (clauses.Count == 0) return null;
         if (alternatives.Count > 1 && WholeSentenceClause(input, env, [clauses, .. OtherAlternatives(input, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
-        if (utility is not null) clauses = [WithUtility(input, env, clauses, utility, segments[0].Kana)];
+        if (utility is not null) clauses = [WithUtility(input, env, clauses, utility, utility.Reading ?? segments[0].Kana)];
         // 変換したあとに続けて打っていたら、前に選んでいた候補を同じ読みの文節で使う
         foreach (var clause in clauses)
             if (input.KeptChoices.TryGetValue(clause.Reading, out var kept) && clause.Built.Contains(kept)) Prefer(clause, kept);
@@ -284,9 +284,12 @@ internal static class CompositionConversion
     /// <summary>入力の全体に一致したユーティリティ変換の候補。一致しなければ null。</summary>
     private static UtilityCandidates? Utilities(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments)
     {
+        var text = CompositionText.Read(input.Text, env);
         var reading = segments is [{ IsEnglish: false, Kana.Length: > 0 } only] ? only.Kana : null;
+        // 物質名は一般の区間分けで分割されることがある。全かな読みも渡し、化学式 Utility だけが完全一致で照合する。文節境界は変えない。
+        var allJapaneseReading = reading is null ? CompositionText.AllKana(text, env, final: true) : null;
         var context = new UtilityContext(env.Settings, env.Services.Now(), env.Clipboard, env.NowPlaying, env.Services.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText);
-        return UtilityConversions.Convert(new UtilityInput(CompositionText.Read(input.Text, env), reading, input.Direct, context));
+        return UtilityConversions.Convert(new UtilityInput(text, reading, allJapaneseReading, input.Direct, context));
     }
 
     /// <summary>
