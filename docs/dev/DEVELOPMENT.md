@@ -20,7 +20,6 @@
 | `native/` | Meltype IME (Windows の TSF の DLL)・Mozc ヘルパー・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)。Mozc-UT の辞書は [MOZC-UT.md](MOZC-UT.md)) |
 | `src/Meltype.Core.Tests/` | 共通部分のテスト (判定・変換ボックス・学習・品質テスト)。Mac・Linux でも動く |
 | `src/Meltype.Windows.Tests/` | Windows 版のテストと調査用の道具 (共通部分のテストもまとめて流す) |
-| `src/Meltype.Benchmark/` | 打鍵の処理の計測 ([README](../../src/Meltype.Benchmark/README.md)) |
 | `dictionaries/` | 組み込みの辞書 |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |
@@ -104,9 +103,8 @@ dotnet run --project src/Meltype.Core.Tests -- --eval       # 品質テスト
 dotnet run --project src/Meltype.Core.Tests -- --version    # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
-dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json       # 日本語の文の中の英単語が正しく分かれるか (約 550 例)
 dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json  # 報告された誤変換 (MELTYPE_MOZC が要る)
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 変換エンジンの遅延 (p95 / p99)・候補の数・控え・メモリ・正解率 (MELTYPE_MOZC が無ければ判定のみ)
+dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ (MELTYPE_MOZC が無ければ判定のみ)
 ```
 
 漢字変換を含めて調べるときは、環境変数 `MELTYPE_MOZC` に実行可能なヘルパーのパスを指定します。未指定の `--repro` はかなのまま確定し、`--expect` はエラーになります。`--perf` は未指定なら判定のみの計測です。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
@@ -117,11 +115,25 @@ Windows のアプリ本体・Mac / Linux の IME も同じ形で版を出せま�
 Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版がプロンプトの後に出ます。
 コンソールアプリ (Exe) にすると、エクスプローラーやタスク スケジューラから起動したときにコンソールの窓が一瞬フォーカスを取り、その間に打ったキーが消えるので、WinExe のままにしています。
 
-`src/Meltype.Core.Tests/data/issue-cases.tsv` は、GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。判定の作り方に関係なく同じ物差しで比べられるので、判定を変えるときは `--eval` と合わせて `--expect` で流します。
+変更の前と後の性能は、両方の版で `--perf` を動かして `--perf-compare 前.json 後.json` で比べます。手順と測る項目は [src/Meltype.Core.Tests/PERFORMANCE.md](../../src/Meltype.Core.Tests/PERFORMANCE.md) にあります。
 
-`--mixed-bench` は `MELTYPE_BENCH_OFFSET=31` などで調べる語を変えられます。
+<a name="精度の比較"></a>
 
-機能を足す前と後で変換エンジンの速さ・精度を比べるときは、両方の版で `--perf` を動かして `--perf-compare 前.json 後.json` で比べます。測る項目と比べ方は [src/Meltype.Benchmark](../../src/Meltype.Benchmark/README.md) にあります。
+### 精度の比較
+
+判定・変換を変えたら、次の 2 つで main と精度を比べます。
+
+- **判定** (英語・日本語の区切りと見え方): Pull Request のチェック「精度の比較」が、[品質テスト](#品質テスト) (`--eval-json`) と [よく使う語の判定](#よく使う語の判定の変化) (`--judge-corpus`) を main と比べます。手元では `--eval` で外れた例を見ます
+- **変換** (Mozc で漢字にした結果): `src/Meltype.Core.Tests/data/issue-cases.tsv` は、GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。チェック「報告の再現」は Pull Request の本文の例だけを確かめるので、このコーパスは手元で main とブランチの両方で `--expect` に流し、外れた例を比べます
+
+```bash
+cases="$PWD/src/Meltype.Core.Tests/data/issue-cases.tsv"
+tmp=$(mktemp -d)
+git worktree add ../meltype-base main
+(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --expect "$cases" "$tmp/base.json")
+dotnet run -c Release --project src/Meltype.Core.Tests -- --expect "$cases" "$tmp/current.json"
+diff <(jq -r '.[] | select(.ok | not) | .typed' "$tmp/base.json") <(jq -r '.[] | select(.ok | not) | .typed' "$tmp/current.json")
+```
 
 ### 品質テスト
 
@@ -135,7 +147,7 @@ Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版�
 
 <a name="よく使う語の判定の変化"></a>
 **よく使う語の判定の変化 (影響範囲の確認)**: 品質テストの例は数百個なので、そこに無い語が変わっても気づけません。
-「精度の比較」のチェックは、よく使う語の読み (`dictionaries/readings.txt` をローマ字にしたもの) と英単語 (`dictionaries/english-words.txt`) を 1 語ずつ打って確定し、main と見え方が変わった語を Summary に一覧にします。
+「精度の比較」のチェックは、よく使う語の読み (`dictionaries/readings.txt` をローマ字にしたもの)・英単語 (`dictionaries/english-words.txt`)・日本語の文の中に英単語を入れた入力 (`soredealcoholicwotsukau` など約 550 例) を 1 つずつ打って確定し、main と見え方が変わった語を Summary に一覧にします。
 変わった語が間違いとは限らない (直したかった語は変わって当然) ので失敗にはせず、意図しない語が変わっていないかを人が確かめるための参考にします。
 辞書から消した語・足した語も比べられるように、変えたあとは変える前の一覧も渡して、その語も判定します (チェックでは main の側にも Pull Request の一覧を渡します)。
 Summary には 200 語まで出し、全件はログと、成果物 `judged-words` の `changes.tsv` に出します。手元では次のように比べられます。
