@@ -785,7 +785,7 @@ internal static class CompositionKeys
         {
             if (clause.IsEnglish)
             {
-                input.Text = (clause.Clause.Raw ?? clause.Reading).Aggregate(input.Text, CompositionText.Append);
+                input.Text = (clause.Raw ?? clause.Reading).Aggregate(input.Text, CompositionText.Append);
             }
             else
             {

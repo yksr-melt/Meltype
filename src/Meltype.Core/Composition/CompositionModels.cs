@@ -17,7 +17,7 @@ internal sealed record Prediction(string Text, string Before, string Reading);
 /// <summary>変換中の文節。英語の区間も 1 つの文節として扱う (候補は英字/全角英字)。</summary>
 internal sealed class Clause(string reading, bool isEnglish, List<string> built)
 {
-    public string Reading { get; set; } = reading;
+    public string Reading { get; } = reading;
     public bool IsEnglish { get; } = isEnglish;
 
     /// <summary>
