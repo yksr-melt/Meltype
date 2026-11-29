@@ -713,6 +713,8 @@ void TextService::SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord*
     // ただし、マウスのボタンを押しているあいだに選択が変わったら、キーの直後でもクリックとして伝える
     const bool clicked = selectionChanged && ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) != 0;
     bool recent = !clicked && passedTime_ != 0 && GetTickCount64() - passedTime_ < 500;
+    // 選択位置が同じでも、文字の置換で画面上の座標は変わる。
+    const bool updateCaretPosition = selectionChanged || recent;
     const wchar_t passedChar = passedChar_;
     passedChar_ = 0;
     if (passedChar != 0) {
@@ -721,7 +723,7 @@ void TextService::SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord*
         passedTime_ = 0;
     }
     const bool moved = selectionChanged || recent;
-    const RECT anchor = (smoothCaret_ && moved) ? CaretRect(ec, context) : RECT{};
+    const RECT anchor = (smoothCaret_ && updateCaretPosition) ? CaretRect(ec, context) : RECT{};
     std::string caret = std::string(",\"caret\":{\"moved\":") + (moved ? "true" : "false");
     if (recent) {
         caret += ",\"passedKey\":" + std::to_string(passedVk_) + (passedControl_ ? ",\"ctrl\":true" : "");
@@ -731,11 +733,11 @@ void TextService::SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord*
     caret += "}";
     JsonValue reply;
     // キャレットを動かすたびに送るので、応答が遅ければ待たない (表示が次の出来事まで古いだけ)
-    if (Send("CaretMoved", field, caret, reply, 100, true, (smoothCaret_ && moved) ? &anchor : nullptr)) {
+    if (Send("CaretMoved", field, caret, reply, 100, true, (smoothCaret_ && updateCaretPosition) ? &anchor : nullptr)) {
         ApplyState(reply[L"state"], field);
         UpdateLangBar();
     }
-    if (smoothCaret_ && moved && window_ != nullptr) {
+    if (smoothCaret_ && updateCaretPosition && window_ != nullptr) {
         // OnEndEdit 時点ではアプリの再レイアウト前の古い座標・空矩形になることがあるため、1 回だけ遅延取得する
         SetTimer(window_, kDeferredCaretTimer, 16, nullptr);
     }

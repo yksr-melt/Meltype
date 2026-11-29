@@ -10,6 +10,7 @@
 #include <cstring>
 #include <cwchar>
 #include <functional>
+#include <optional>
 #include <textstor.h>
 
 namespace meltype {
@@ -17,6 +18,9 @@ HINSTANCE g_module = nullptr;
 int toggleRequests = 0;
 double revision = 0;
 std::vector<JsonValue> caretEvents;
+bool smoothCaretTest = false;
+JsonValue immediateCaret;
+JsonValue deferredCaret;
 bool composingTest = false;
 std::wstring pendingText;
 std::vector<std::wstring> committedText;
@@ -69,7 +73,12 @@ bool PipeClient::Transact(const std::string& request, std::string& response, DWO
     }
     const bool toggle = type == L"ModeToggleRequested" || (type == L"KeyPressed" && event[L"key"][L"vk"].Int() == 0xF3);
     if (toggle) ++toggleRequests;
-    if (type == L"CaretMoved") caretEvents.push_back(event[L"caret"]);
+    if (type == L"CaretMoved") {
+        caretEvents.push_back(event[L"caret"]);
+        immediateCaret = message[L"caret"];
+    } else if (event.IsNull()) {
+        deferredCaret = message[L"caret"];
+    }
     const bool open = (request.find("\"imeOpen\":true") != std::string::npos) != toggle;
     const char* shown = open ? "true" : "false";
     // l の打鍵は、アプリの編集からキャレット通知を送るテストのためにアプリへ通す。
@@ -77,7 +86,7 @@ bool PipeClient::Transact(const std::string& request, std::string& response, DWO
                ",\"languageMode\":\"" + (open ? "Japanese" : "Alphanumeric") + "\"" +
                ",\"modeIndicatorMs\":" + (toggle ? "1200" : "0") +
                ",\"capture\":{\"printableAscii\":true,\"printableAsciiExcept\":\"l\",\"shortcuts\":[{\"vk\":32,\"modifiers\":0}]},\"revision\":" +
-               std::to_string(++revision) + "},\"result\":{\"consumed\":true,\"commits\":" + commits + ",\"view\":" + view + "}}";
+               std::to_string(++revision) + "},\"result\":{\"consumed\":true,\"commits\":" + commits + ",\"view\":" + view + "},\"smoothCaret\":" + (smoothCaretTest ? "true" : "false") + "}";
     return true;
 }
 }  // namespace meltype
@@ -91,6 +100,7 @@ public:
     bool blockReads = false;
     bool failSelection = false;
     bool emptySelection = false;
+    std::optional<RECT> caretRect;
     LONG CaretStart() const { return selection_.acpStart; }
     LONG CaretEnd() const { return selection_.acpEnd; }
     void MoveCaret(LONG position) {
@@ -194,7 +204,10 @@ public:
     STDMETHODIMP GetActiveView(TsViewCookie* view) override { *view = 1; return S_OK; }
     STDMETHODIMP GetACPFromPoint(TsViewCookie, const POINT*, DWORD, LONG*) override { return E_NOTIMPL; }
     STDMETHODIMP GetTextExt(TsViewCookie, LONG, LONG, RECT* rect, BOOL* clipped) override {
-        GetWindowRect(window_, rect); *clipped = FALSE; return S_OK;
+        if (caretRect) *rect = *caretRect;
+        else GetWindowRect(window_, rect);
+        *clipped = FALSE;
+        return S_OK;
     }
     STDMETHODIMP GetScreenExt(TsViewCookie, RECT* rect) override { GetWindowRect(window_, rect); return S_OK; }
     STDMETHODIMP GetWnd(TsViewCookie, HWND* window) override { *window = window_; return S_OK; }
@@ -214,7 +227,7 @@ static void Pump() {
     }
 }
 
-static void CheckCaretNotifications(ITfContext* context, TfClientId client, meltype::TextService& service,
+static void CheckCaretNotifications(ITfContext* context, TfClientId client, meltype::TextService& service, TextStore& store,
                                     const std::function<void(bool, const char*)>& check) {
     using Microsoft::WRL::ComPtr;
     using namespace meltype;
@@ -240,23 +253,21 @@ static void CheckCaretNotifications(ITfContext* context, TfClientId client, melt
             return context->SetSelection(cookie, 1, &selection);
         });
     };
+    const auto passKey = [&](UINT key) {
+        // 小文字の l を打つ条件を固定する。Caps Lock や修飾キーの状態はこのスレッドのキー判定の間だけ変える。
+        BYTE savedKeys[256]{};
+        BYTE unmodifiedKeys[256]{};
+        if (!GetKeyboardState(savedKeys) || !SetKeyboardState(unmodifiedKeys)) return false;
+        BOOL eaten = TRUE;
+        const HRESULT keyResult = service.OnTestKeyDown(context, key, 0, &eaten);
+        const BOOL restored = SetKeyboardState(savedKeys);
+        return SUCCEEDED(keyResult) && !eaten && restored;
+    };
     const auto expect = [&](UINT key, const wchar_t* text, LONG position, UINT expectedKey, wchar_t expectedChar, const char* label) {
         caretEvents.clear();
-        if (key != 0) {
-            // 小文字の l を打つ条件を固定する。Caps Lock や修飾キーの状態はこのスレッドのキー判定の間だけ変える。
-            BYTE savedKeys[256]{};
-            BYTE unmodifiedKeys[256]{};
-            if (!GetKeyboardState(savedKeys) || !SetKeyboardState(unmodifiedKeys)) {
-                check(false, "set unmodified keyboard state for the test key");
-                return;
-            }
-            BOOL eaten = TRUE;
-            const HRESULT keyResult = service.OnTestKeyDown(context, key, 0, &eaten);
-            const BOOL restored = SetKeyboardState(savedKeys);
-            if (FAILED(keyResult) || eaten || !restored) {
-                check(false, label);
-                return;
-            }
+        if (key != 0 && !passKey(key)) {
+            check(false, label);
+            return;
         }
         const HRESULT edited = edit(text, position);
         if (FAILED(edited) || caretEvents.size() != 1) {
@@ -273,6 +284,37 @@ static void CheckCaretNotifications(ITfContext* context, TfClientId client, melt
     };
 
     const SHORT letter = VkKeyScanW(L'l');
+    if (letter != -1 && HIBYTE(letter) == 0) {
+        // アプリがカーソル直前の文字を置換し、選択位置を維持したまま表示位置だけを変える。
+        caretEvents.clear();
+        immediateCaret = {};
+        deferredCaret = {};
+        store.caretRect = RECT{120, 100, 121, 120};
+        const bool passed = passKey(LOBYTE(letter));
+        const HRESULT replaced = RunEditSession(context, client, TF_ES_SYNC | TF_ES_READWRITE, [&](TfEditCookie cookie) {
+            ComPtr<ITfRange> range;
+            HRESULT hr = context->GetStart(cookie, &range);
+            if (FAILED(hr)) return hr;
+            LONG shifted = 0;
+            hr = range->ShiftEnd(cookie, 1, &shifted, nullptr);
+            if (FAILED(hr) || shifted != 1) return E_FAIL;
+            return range->SetText(cookie, 0, L"W", 1);
+        });
+        const auto atX = [](const JsonValue& rect, int x) {
+            return rect.array.size() == 4 && rect.array.front().Int() == x;
+        };
+        check(passed && SUCCEEDED(replaced) && caretEvents.size() == 1 && !caretEvents.front()[L"moved"].Bool() &&
+              caretEvents.front().object.count(L"passedChar") == 0 && atX(immediateCaret, 120),
+              "text-only edit sends the visual caret without a printable key");
+        // レイアウトが後から更新された場合も、タイマーから取り直した座標が届く。
+        store.caretRect = RECT{140, 100, 141, 120};
+        const ULONGLONG deadline = GetTickCount64() + 500;
+        while (deferredCaret.IsNull() && GetTickCount64() < deadline) {
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT);
+            Pump();
+        }
+        check(atX(deferredCaret, 140), "text-only edit refreshes the visual caret after layout");
+    }
     const bool ready = letter != -1 && HIBYTE(letter) == 0 && SUCCEEDED(edit(L"sample", 0));
     check(ready, "caret test context accepts text and an unmodified l key");
     if (!ready) return;
@@ -674,12 +716,15 @@ int main(int argc, char** argv) {
         if (!compositionOnly) {
             ComPtr<ITfDocumentMgr> caretDocument;
             ComPtr<ITfContext> caretContext;
+            ComPtr<TextStore> caretStore;
+            caretStore.Attach(new TextStore(normal));
+            caretStore->text = L"i";
+            caretStore->MoveCaret(1);
             TfEditCookie caretEdit = TF_INVALID_EDIT_COOKIE;
             if (FAILED(manager->CreateDocumentMgr(&caretDocument)) ||
-                FAILED(caretDocument->CreateContext(client, 0, nullptr, &caretContext, &caretEdit)) ||
+                FAILED(caretDocument->CreateContext(client, 0, caretStore.Get(), &caretContext, &caretEdit)) ||
                 FAILED(caretDocument->Push(caretContext.Get()))) return 1;
             // 先行テストで通したキーを持ち込まないよう、別のテキストサービスで通知を確かめる。
-            // 所有者のない TSF コンテキストを、文字を入力できる欄として扱う。
             ComPtr<ITfCompartmentMgr> contextCompartments;
             if (FAILED(caretContext.As(&contextCompartments))) return 1;
             for (const GUID* id : {&GUID_COMPARTMENT_KEYBOARD_DISABLED, &GUID_COMPARTMENT_EMPTYCONTEXT}) {
@@ -691,9 +736,10 @@ int main(int argc, char** argv) {
             }
             ComPtr<TextService> caretService;
             caretService.Attach(new TextService(nullptr));
+            smoothCaretTest = true;
             if (FAILED(caretService->ActivateEx(manager.Get(), client, 0)) ||
                 FAILED(manager->SetFocus(caretDocument.Get()))) return 1;
-            CheckCaretNotifications(caretContext.Get(), client, *caretService.Get(), check);
+            CheckCaretNotifications(caretContext.Get(), client, *caretService.Get(), *caretStore.Get(), check);
             caretService->Deactivate();
             caretDocument->Pop(TF_POPF_ALL);
         }
