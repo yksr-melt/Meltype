@@ -5,6 +5,7 @@ package app.meltype.keyboard.core
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
+import android.text.style.UnderlineSpan
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -132,12 +133,14 @@ internal class CoreInputAdapter(
     /**
      * The composing text, with the selected clause marked while converting: its boundary moves when the clause is
      * resized (Shift + ← → from the space bar), so it must be visible. Editors that ignore spans show plain text.
+     * BaseInputConnection adds its default underline only to plain text, so a Spannable carries its own.
      */
     private fun composingText(view: ImeView): CharSequence {
         val range = selectedClauseRange(view) ?: return view.text
         val color = selectedClauseColor()
         if (color == 0) return view.text
         return SpannableString(view.text).apply {
+            setSpan(UnderlineSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_COMPOSING)
             setSpan(BackgroundColorSpan(color), range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE or Spanned.SPAN_COMPOSING)
         }
     }
