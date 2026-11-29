@@ -1321,8 +1321,8 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
         return false;
     };
     // IME を使わない文書 (ブラウザーの入力欄でない要素など) では、受け取るように言われたキーも通す。
-    // 受け取っても HandleKey は Meltype.exe に送らずにアプリへ送り直すだけで、送り直したキーは押したままの扱い (repeat) になり、
-    // 離したことが二重に届く (YouTube のプレイヤーで Space が効かない)。
+    // 受け取っても HandleKey は Meltype.exe に送らずにアプリへ送り直すだけで、
+    // 送り直したキーは押したままの扱い (repeat) になり、離したことが二重に届く。
     // 文書が無いときは受け取る。HandleKey が編集できずに、半角/全角 などで開閉を切り替える
     if (context != nullptr && ContextDisabled(context)) return pass(L"この入力欄では使わない");
     if (CapturesKey(vk, lParam)) return true;
