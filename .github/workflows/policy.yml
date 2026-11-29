@@ -36,9 +36,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          sparse-checkout: .github/bot
+          sparse-checkout: bots/github
           persist-credentials: false
-      - run: node .github/bot/policy.mjs
+      - run: node bots/github/policy.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -58,8 +58,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          sparse-checkout: .github/bot
+          sparse-checkout: bots/github
           persist-credentials: false
-      - run: node .github/bot/assignee.mjs
+      - run: node bots/github/assignee.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}

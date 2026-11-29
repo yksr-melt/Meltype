@@ -3,7 +3,7 @@
 #                    静的解析: Roslyn の解析 (AnalysisLevel=latest-recommended) の警告が 1 件でもあれば失敗。重要度は .editorconfig で変える。
 #                    SDK (10.0.x) が上がって新しいルールが増えると、main でも失敗する。
 #   typescript     … 開発用のスクリプトとテスト (tsconfig.json の include) の型検査
-#   license-header … Pull Request で足したソースファイルの先頭に、ライセンス・著作権の表記があるか (.github/bot/license-header.mjs)
+#   license-header … Pull Request で足したソースファイルの先頭に、ライセンス・著作権の表記があるか (bots/github/license-header.mjs)
 name: lint
 
 on:
@@ -72,6 +72,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node .github/bot/license-header.mjs
+      - run: node bots/github/license-header.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}

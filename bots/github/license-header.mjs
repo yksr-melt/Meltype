@@ -114,7 +114,7 @@ async function main() {
   process.exitCode = 1;
 }
 
-/** node .github/bot/license-header.mjs --self-test: 判定だけを確かめる (GitHub には何も書かない)。 */
+/** node bots/github/license-header.mjs --self-test: 判定だけを確かめる (GitHub には何も書かない)。 */
 function selfTest() {
   const file = (filename, status, lines) => ({ filename, status, patch: lines.map(l => `+${l}`).join('\n') });
   const cases = [

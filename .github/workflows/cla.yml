@@ -1,4 +1,4 @@
-# 貢献者ライセンス同意 (CLA) の bot。初めて Pull Request を出した人に、コメントで同意してもらう (.github/bot/cla.mjs)。
+# 貢献者ライセンス同意 (CLA) の bot。初めて Pull Request を出した人に、コメントで同意してもらう (bots/github/cla.mjs)。
 #   core.yml が Pull Request で終わったとき … head に「CLA」の status を出し、同意がまだならお願いのコメントを書く
 #   Pull Request へのコメント              … 「CLA に同意します」なら記録し、「CLA」の status を成功にする
 # 「CLA」は必須チェックではない。マージの前の確認はレビューする人がする。
@@ -36,8 +36,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/bot
+          sparse-checkout: bots/github
           persist-credentials: false
-      - run: node .github/bot/cla.mjs
+      - run: node bots/github/cla.mjs
         env:
           GITHUB_TOKEN: ${{ github.token }}
