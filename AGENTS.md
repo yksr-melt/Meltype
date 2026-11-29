@@ -142,6 +142,7 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 ## 判定・変換を修正するとき
 
 - 報告された入力は症状の 1 例。原因を特定し、同じ原因で起きる入力をまとめて修正する。
+- 辞書には、今の実装で正しく判定される語も追加する。
 - 条件を過剰に一般化しない。`i18n`・`p2p` を英語にするために「英字 + 数字 + 英字」を英語と判定したら、`huusoku6me-toru` が `ふうそku6meーとる` になった。
 
 ## テストと CI
