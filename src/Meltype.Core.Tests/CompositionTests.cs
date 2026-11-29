@@ -5910,6 +5910,27 @@ internal static class CompositionTests
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
 
+    [Test]
+    public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
+    {
+        // 英字と数字の区間 (c4d) を Shift+← で切って読み直した c4 も、文節を作るときと同じく打ったままの英字と全角の英字を候補にする。
+        // 前は読みだけで変換し直した候補 (c4) しか無く、候補の一覧が出なかった
+        var k = new Keyboard();
+        k.Type("c4dde ");
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("c4|っで", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("c4,ｃ４", string.Join(",", k.Host.View.Candidates));
+        k.Press(VirtualKeys.Down);
+        k.Type("\n");
+        Assert.Equal("ｃ４っで", k.Host.Output.Single());
+        // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
+        var japanese = new Keyboard();
+        japanese.Type("tanniwotoru ");
+        japanese.Press(VirtualKeys.Left);
+        japanese.TypeKeys((VirtualKeys.Left, true));
+        Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
+    }
+
     private sealed class ContextRecordingConverter : TestConverter
     {
         private readonly FakeConverter _inner = new();

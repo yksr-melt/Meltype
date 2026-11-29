@@ -202,11 +202,7 @@ internal static class CompositionConversion
             {
                 var clause = converted with { Raw = CompositionText.RawForReading(CompositionText.Read(input.Text, env), env, segments, s, offset, converted.Reading.Length) };
                 offset += clause.Reading.Length;
-                clause = AddCandidates(env, clause);
-                clause = AddOldKana(clause);
-                clause = AddTranslations(env, clause);
-                clause = AddRawCandidates(input, env, clause);
-                clauses.Add(MoveEmojiLast(env, clause));
+                clauses.Add(WithTypedCandidates(input, env, AddCandidates(env, clause)));
             }
         }
         return clauses;
@@ -323,12 +319,15 @@ internal static class CompositionConversion
         var surrounding = CueBefore(env) + EnglishInComposition(input, env) + (env.Context().FollowingText ?? "");
         if ((env.Services.ContextRules?.Choose(reading, surrounding, clause.First, text => Standalone(env, text)) ?? env.Learning.LearnedConversion(reading)) is { } preferred)
             clause = Prefer(clause, preferred);
-        clause = KeepTypedSymbols(input, clause, reading);
-        clause = AddOldKana(clause);
-        clause = AddTranslations(env, clause);
-        clause = AddRawCandidates(input, env, clause);
-        return MoveEmojiLast(env, clause);
+        return WithTypedCandidates(input, env, KeepTypedSymbols(input, clause, reading));
     }
+
+    /// <summary>
+    /// 日本語の文節の候補の後ろに、打った英字と読みから決まる候補 (ゐ・ゑ の古いかな・英訳・打ったままの英字と全角の英字・英語を含む区切り) を足し、絵文字を最後に回す。
+    /// 文節を作るとき (<see cref="BuildClauses"/>・<see cref="WholeClause"/>) と、区切りを動かして読み直した文節 (<see cref="RestoreRaw"/>) の両方がこれを通す。
+    /// </summary>
+    private static Clause WithTypedCandidates(CompositionInput input, CompositionEnv env, Clause clause) =>
+        MoveEmojiLast(env, AddRawCandidates(input, env, AddTranslations(env, AddOldKana(clause))));
 
     /// <summary>
     /// 英訳の候補 (複雑な → complex, complicated …) を、日本語の候補の後ろに足す。
@@ -735,22 +734,27 @@ internal static class CompositionConversion
             Reconvert(input, clauses, conversion, env, selected, current.Reading[..^1]);
             Reconvert(input, clauses, conversion, env, selected + 1, nextReading);
         }
-        return RestoreRaw(input, conversion with { Clauses = clauses }, env);
+        var reconverted = clauses.Where(c => !conversion.Clauses.Contains(c)).ToHashSet();
+        return RestoreRaw(input, conversion with { Clauses = clauses }, env, reconverted);
     }
 
     /// <summary>
     /// 文節の区切りを動かすと Reconvert が Raw を消すので、文節ごとの打った英字を取り直す (F9 / F10 が選んだ文節だけに効くのに要る)。
     /// 英語の文節は Kana (打った英字をローマ字として読んだかな) の長さ分、日本語の文節は Reading の長さ分を、文全体のかなの上で数える。
     /// 英語の文節に Kana が無い (保護区間など) ときは位置が決まらないので、取り直さない。
+    /// 読み直した文節 reconverted には、打った英字が決まってから、文節を作るときと同じ候補 (<see cref="WithTypedCandidates"/>) を足す。
     /// </summary>
-    private static Conversion RestoreRaw(CompositionInput input, Conversion conversion, CompositionEnv env)
+    private static Conversion RestoreRaw(CompositionInput input, Conversion conversion, CompositionEnv env, HashSet<Clause> reconverted)
     {
         var clauses = conversion.Clauses;
-        if (clauses.Any(c => c.IsEnglish && c.Kana is null)) return conversion;
-        var raws = CompositionText.RawForKanas(CompositionText.Read(input.Text, env), env, [.. clauses.Select(c => c.IsEnglish ? c.Kana! : c.Reading)]);
+        var raws = clauses.Any(c => c.IsEnglish && c.Kana is null) ? null
+            : CompositionText.RawForKanas(CompositionText.Read(input.Text, env), env, [.. clauses.Select(c => c.IsEnglish ? c.Kana! : c.Reading)]);
         for (var i = 0; i < clauses.Count; i++)
         {
-            if (!clauses[i].IsEnglish && clauses[i].Raw != raws[i]) conversion = conversion.Replace(clauses[i], clauses[i] with { Raw = raws[i] });
+            var clause = raws is not null && !clauses[i].IsEnglish ? clauses[i] with { Raw = raws[i] } : clauses[i];
+            if (reconverted.Contains(clauses[i])) clause = WithTypedCandidates(input, env, clause);
+            if (clause.Raw != clauses[i].Raw || !clause.Built.SequenceEqual(clauses[i].Built) || !clause.Translations.SetEquals(clauses[i].Translations))
+                conversion = conversion.Replace(clauses[i], clause);
         }
         return conversion;
     }
