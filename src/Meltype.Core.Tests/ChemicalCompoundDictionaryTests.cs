@@ -4,6 +4,7 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
+using Meltype.Engine;
 
 namespace Meltype.Tests;
 
@@ -35,9 +36,25 @@ internal static class ChemicalCompoundDictionaryTests
     [Test]
     public static void ChemicalFormulaUtility_AddsFormulaCandidatesToConversion()
     {
-        var session = new TestSession(() => new Settings { LiveConversion = false });
-        var result = SessionFacadeTests.Type(session, "sannkadou ")[^1].View;
-        Assert.True(result?.Candidates.Contains("CuO (FW=79.545)") == true && result.Candidates.Contains("Cu₂O (FW=143.091)"),
-            "通常の変換候補を保ったまま、辞書にある酸化銅の式と式量を追加する");
+        TestSession NewSession() => new(() => new Settings { LiveConversion = false }, new SplitCopperOxideConverter());
+
+        var ordinary = NewSession();
+        var ordinaryView = SessionFacadeTests.Type(ordinary, "sannkadou ")[^1].View;
+        Assert.True(ordinaryView?.Candidates.Contains("参加どう") == true, "同じ読みの通常候補を残す");
+        ordinary.SelectCandidate(ordinaryView!.Candidates.ToList().IndexOf("参加どう"));
+        Assert.Equal("参加どう", SessionFacadeTests.Type(ordinary, "\n")[0].Commits.Single().Text, "通常候補を選んで確定できる");
+
+        var chemical = NewSession();
+        var chemicalView = SessionFacadeTests.Type(chemical, "sannkadou ")[^1].View;
+        Assert.True(chemicalView?.Candidates.Contains("CuO (FW=79.545)") == true && chemicalView.Candidates.Contains("Cu₂O (FW=143.091)"), "化学式を独立した候補として追加する");
+        chemical.SelectCandidate(chemicalView!.Candidates.ToList().IndexOf("CuO (FW=79.545)"));
+        Assert.Equal("CuO (FW=79.545)", SessionFacadeTests.Type(chemical, "\n")[0].Commits.Single().Text, "化学式候補を選んで確定できる");
+    }
+
+    private sealed class SplitCopperOxideConverter : TestConverter
+    {
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana == "さんかどう"
+            ? [new("さんか", "参加"), new("どう", "どう")]
+            : null;
     }
 }
