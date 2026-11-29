@@ -542,7 +542,7 @@ public sealed class Settings
      Description("Windows のタッチキーボード、AnyDesk・VNC などの遠隔操作ソフト、ULE4JIS などキー配列を変えるソフト (JIS キーボードを US 配列で使う) から届いたキーも、手で打ったキーと同じように処理します (OFF だと、ほかのソフトが送ったキーはそのままアプリに渡し、変換ボックスを開きません。キー配列を変えるソフトは Meltype より後に起動してください)。遠隔操作ソフトとキーボードのマクロ・自動入力のソフトは見分けられないので、ON にするとどちらも処理の対象になります。Meltype 自身が送ったキーは、ON でも処理しません。Chrome リモート デスクトップ・Parsec で操作されている間は、OFF でも処理します (Parsec は、接続していなくても Parsec が動いている間はずっと処理するので、AutoHotkey などが送ったキーも変換の対象になります)。全プロファイル共通です。")]
     public bool AllowInjectedInput { get; set; }
 
-    [Category("動作する場面"), DisplayName("全画面アプリでは無効"), Platforms(Platform.Windows), Description("ゲームや動画など全画面のウィンドウではキーを保留しません。")]
+    [Category("動作する場面"), DisplayName("全画面アプリでは無効"), Platforms(Platform.Windows), Description("全画面では、書き込み可能と確認できた入力欄でだけ変換します。")]
     public bool ExcludeFullscreen { get; set; } = true;
 
     [Category("動作する場面"), DisplayName("ゲームでは止める"), Platforms(Platform.Windows),

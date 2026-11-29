@@ -632,6 +632,23 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void FullscreenKeyboard_HandlesConfirmedWritableFields()
+    {
+        var front = new Front { InputMethod = InputMode.Keyboard };
+        front.Settings.Mode = InputMode.Keyboard;
+        front.Traits.Add("Fullscreen");
+        Assert.True(!Active(front.Event("StateRequested")), "動画や閲覧用の文書では止める");
+        front.Traits.Add("Writable");
+        Assert.True(Active(front.Key('k')), "全画面の文書で書き始められる");
+        front.Traits.Add("Password");
+        Assert.True(!Active(front.Event("StateRequested")), "全画面のパスワード欄では止める");
+        front.Traits.Clear();
+        front.Traits.Add("Fullscreen");
+        front.Settings.ExcludeFullscreen = false;
+        Assert.True(Active(front.Event("StateRequested")), "全画面の除外を切れば通常の入力欄判定を使う");
+    }
+
+    [Test]
     public static void KeyboardGame_IsHandledOnlyWhileTheChatIsOpen()
     {
         // Meltype キーボードはゲームでは止め、IME の入力コンテキストが結び付いている間 (チャット欄が開いている間) だけ、日本語で受け持つ

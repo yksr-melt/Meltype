@@ -17,7 +17,7 @@ internal sealed class UiAutomation
     public const int ControlTypeEdit = 50004, ControlTypeDocument = 50030, ControlTypeComboBox = 50003, ControlTypePane = 50033, ControlTypeText = 50020;
     private const int BoundingRectangleProperty = 30001, ProcessIdProperty = 30002, ControlTypeProperty = 30003, NameProperty = 30005,
         AutomationIdProperty = 30011, NativeWindowHandleProperty = 30020,
-        IsKeyboardFocusableProperty = 30009, ClassNameProperty = 30012, IsPasswordProperty = 30019,
+        IsEnabledProperty = 30010, IsKeyboardFocusableProperty = 30009, ClassNameProperty = 30012, IsPasswordProperty = 30019,
         ValueValueProperty = 30045, ValueIsReadOnlyProperty = 30046, IsValuePatternAvailableProperty = 30043,
         IsTextPatternAvailableProperty = 30040;
     private const int TextPatternId = 10014, LegacyIAccessiblePatternId = 10018;
@@ -125,7 +125,19 @@ internal sealed class UiAutomation
         public bool IsKeyboardFocusable => Get(IsKeyboardFocusableProperty) is true;
         public bool HasValuePattern => Get(IsValuePatternAvailableProperty) is true;
         public bool HasTextPattern => Get(IsTextPatternAvailableProperty) is true;
-        public bool IsReadOnly => Get(ValueIsReadOnlyProperty) is true;
+        public bool IsEnabled => Get(IsEnabledProperty) is true;
+        // プロバイダーが省略した属性の既定値 false は、書き込み可能という回答と区別する。
+        public bool? ValueIsReadOnly => _element.GetCurrentPropertyValueEx(ValueIsReadOnlyProperty, true, out var value) >= 0 ? value as bool? : null;
+
+        // 複数行のエディターは ValuePattern を持たず、選択範囲（未選択なら挿入位置）の属性だけを公開することがある。
+        public bool HasWritableText() => !SelectionIsReadOnly() ?? IsIa2Editable();
+
+        private bool? SelectionIsReadOnly()
+        {
+            const int isReadOnlyAttribute = 40015;
+            var range = SelectionRange();
+            return range is not null && range.GetAttributeValue(isReadOnlyAttribute, out var value) >= 0 ? value as bool? : null;
+        }
         public string Value => Get(ValueValueProperty) as string ?? "";
 
         /// <summary>
@@ -138,6 +150,8 @@ internal sealed class UiAutomation
             {
                 if (_element.GetCurrentPattern(LegacyIAccessiblePatternId, out var patternObject) < 0 ||
                     patternObject is not IUIAutomationLegacyIAccessiblePattern pattern ||
+                    // IA2_STATE_EDITABLE は読み取り専用のテキストにも付く。
+                    pattern.get_CurrentState(out var state) < 0 || (state & 0x40 /* STATE_SYSTEM_READONLY */) != 0 ||
                     pattern.GetIAccessible(out var accessible) < 0 ||
                     accessible == IntPtr.Zero)
                 {
@@ -325,7 +339,7 @@ internal sealed class UiAutomation
         [PreserveSig] int FindAllBuildCache();
         [PreserveSig] int BuildUpdatedCache();
         [PreserveSig] int GetCurrentPropertyValue(int propertyId, [MarshalAs(UnmanagedType.Struct)] out object? value);
-        [PreserveSig] int GetCurrentPropertyValueEx();
+        [PreserveSig] int GetCurrentPropertyValueEx(int propertyId, [MarshalAs(UnmanagedType.Bool)] bool ignoreDefaultValue, [MarshalAs(UnmanagedType.Struct)] out object? value);
         [PreserveSig] int GetCachedPropertyValue();
         [PreserveSig] int GetCachedPropertyValueEx();
         [PreserveSig] int GetCurrentPatternAs();
@@ -344,7 +358,7 @@ internal sealed class UiAutomation
         [PreserveSig] int get_CurrentValue();
         [PreserveSig] int get_CurrentDescription();
         [PreserveSig] int get_CurrentRole();
-        [PreserveSig] int get_CurrentState();
+        [PreserveSig] int get_CurrentState(out uint state);
         [PreserveSig] int get_CurrentHelp();
         [PreserveSig] int get_CurrentKeyboardShortcut();
         [PreserveSig] int GetCurrentSelection();
@@ -386,7 +400,7 @@ internal sealed class UiAutomation
         [PreserveSig] int ExpandToEnclosingUnit();
         [PreserveSig] int FindAttribute();
         [PreserveSig] int FindText();
-        [PreserveSig] int GetAttributeValue();
+        [PreserveSig] int GetAttributeValue(int attributeId, [MarshalAs(UnmanagedType.Struct)] out object? value);
         [PreserveSig] int GetBoundingRectangles([MarshalAs(UnmanagedType.SafeArray, SafeArraySubType = VarEnum.VT_R8)] out double[]? rectangles);
         [PreserveSig] int GetEnclosingElement();
         [PreserveSig] int GetText(int maxLength, [MarshalAs(UnmanagedType.BStr)] out string? text);

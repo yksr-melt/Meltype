@@ -232,6 +232,8 @@ public enum ImeTrait
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,
+    /// <summary>フォーカス中の有効なテキスト入力欄が、書き込み可能なことを OS から確認できた。</summary>
+    Writable,
 }
 
 /// <summary>UI Automation で調べたフォーカスのある要素 (Windows)。</summary>

@@ -6,7 +6,7 @@ using System.Collections.Concurrent;
 namespace Meltype.Composition;
 
 /// <summary>フォーカスのある要素の情報。</summary>
-public sealed record FocusInfo(bool IsTextInput, bool IsPassword, Rectangle? Bounds, string Description, string Name = "", string ClassName = "");
+public sealed record FocusInfo(bool IsTextInput, bool IsPassword, Rectangle? Bounds, string Description, string Name = "", string ClassName = "", bool Writable = false);
 
 /// <summary>
 /// フォーカスのある要素を UI Automation で調べる。
@@ -456,14 +456,24 @@ public sealed class FocusInspector : IDisposable
             if (element.IsPassword) return new FocusInfo(true, true, element.Bounds, description);
 
             var editable = false;
+            // 全画面ではキーがゲームや動画の操作に使われる。入力欄と推測しただけの場所と、
+            // アプリ自身が書き込み可能と答えた場所を区別する (#1032)。
+            var writable = false;
             if (type is UiAutomation.ControlTypeEdit or UiAutomation.ControlTypeDocument)
             {
-                editable = !(element.HasValuePattern && element.IsReadOnly);
+                var readOnly = element.HasValuePattern ? element.ValueIsReadOnly : null;
+                editable = readOnly != true;
+                writable = !readOnly ?? element.HasWritableText();
             }
             else if (type is UiAutomation.ControlTypeComboBox)
             {
                 // 選ぶだけのドロップダウン (設定画面の はい/いいえ など) は文字を打つ欄ではない。打ち込める ComboBox だけ。
-                editable = element.HasValuePattern && !element.IsReadOnly;
+                if (element.HasValuePattern)
+                {
+                    var readOnly = element.ValueIsReadOnly;
+                    editable = readOnly != true;
+                    writable = readOnly == false;
+                }
             }
             else if (IsSuggestionRow(element.ClassName))
             {
@@ -483,6 +493,7 @@ public sealed class FocusInspector : IDisposable
             {
                 // Windows Terminal などは Edit ではなく TextPattern を持つ独自コントロール。
                 editable = true;
+                writable = element.HasWritableText();
             }
             else if (type == ControlTypeGroup && element.IsKeyboardFocusable && LooksLikeInputClass(element.ClassName))
             {
@@ -497,6 +508,7 @@ public sealed class FocusInspector : IDisposable
                 // Group で ValuePattern / TextPattern を持たなくても、IAccessible2 では
                 // EDITABLE として公開されることがある。
                 editable = true;
+                writable = true;
                 description += " (IAccessible2: 編集可能)";
             }
 
@@ -535,7 +547,7 @@ public sealed class FocusInspector : IDisposable
                     description += " (Affinity のキャンバス)";
                 }
             }
-            return new FocusInfo(editable, false, element.Bounds, description, element.Name, element.ClassName ?? "");
+            return new FocusInfo(editable, false, element.Bounds, description, element.Name, element.ClassName ?? "", writable && element.IsEnabled);
         }
         catch (Exception ex)
         {
