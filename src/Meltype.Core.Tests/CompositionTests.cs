@@ -6308,6 +6308,28 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Predictions_DoNotConvertTheRomajiOfAnEnglishTail()
+    {
+        // 予測の続きは見えている文節の並びの最後の文節から探す。英字で見せている goo を ごお と読んだ読み全体は変換エンジンに頼まない
+        var converter = new RequestRecorder();
+        var k = new Keyboard(live: true, converter: converter, predictor: new Predictor(new PhraseHistory(null), null, null));
+        k.Type("kyouhagoo");
+        Assert.Equal("きょうはgoo", k.Showing);
+        Assert.True(!converter.Requests.Any(r => r.Contains("ごお", StringComparison.Ordinal)), string.Join(",", converter.Requests));
+    }
+
+    private sealed class RequestRecorder : TestConverter
+    {
+        public List<string> Requests { get; } = [];
+
+        public override string? Convert(string hiragana, string? before)
+        {
+            lock (Requests) Requests.Add(hiragana);
+            return null;
+        }
+    }
+
+    [Test]
     public static void Space_OnEnglishEnding_CorrectsThePreviousCommitLikeEnter()
     {
         // 英語で終わる入力を Space で確定したときも、Enter と同じ確定の決まりを通す: 英語で確定した make を、後ろの日本語に合わせて まけ に確定し直す

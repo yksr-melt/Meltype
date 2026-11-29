@@ -188,7 +188,7 @@ internal static class CompositionPresentation
     }
 
     /// <summary>
-    /// 予測変換で続きを探す読み: 読み全体と、最後の文節 (変換エンジンの区切り)。
+    /// 予測変換で続きを探す読み: 読み全体と、見えている文節の並び (<see cref="AutoClauses"/>) の最後の文節。
     /// 読み全体の続きだけだと、前に確定したのと同じ語句を頭から打たないと候補が出ない。
     /// 最後の文節の続きの候補を選んだときは、前の文節は見えているとおりに残す (たんいをとる → 単位を + 取ることができる)。
     /// Heads は、最後の文節の続きの候補が始まっていないといけない文字 (文節の文字と読み)。読み全体では空
@@ -196,16 +196,15 @@ internal static class CompositionPresentation
     private static List<(string Before, string Reading, string[] Heads)> PredictionStarts(CompositionInput input, CompositionEnv env, string kana)
     {
         var starts = new List<(string Before, string Reading, string[] Heads)> { ("", kana, []) };
-        // 文節の区切りはライブ変換の結果を使う (打鍵ごとに変換を増やさない)。ライブ変換が OFF のときと、読みが短いうちは読み全体だけ
-        if (!env.Settings.LiveConversion || !CompositionConversion.CountsAsLive(kana)) return starts;
-        var clauses = CompositionConversion.LiveClauses(input, env, kana, afterEnglish: false, CompositionConversion.SegmentBefore(env, ""));
-        if (clauses.Count < 2) return starts;
-        var last = clauses[^1];
+        // ライブ変換が OFF のときは、文節に区切らずに読み全体の続きだけを探す
+        if (!env.Settings.LiveConversion) return starts;
+        if (AutoClauses(input, env, final: false) is not [_, _, ..] clauses || clauses[^1] is not TypingClause.Japanese last) return starts;
+        var text = last is TypingClause.Converted converted ? converted.Text : last.Reading;
         // 見えている文字の終わりが最後の文節 (変換した文字か、変換していない読み) のときだけ。
         // 英語として見せている所があるときなどは、前に残す文字が分からないので読み全体の続きだけにする
         var display = CurrentDisplay(input, env, final: false);
-        var shown = display.EndsWith(last.Text, StringComparison.Ordinal) ? last.Text : display.EndsWith(last.Reading, StringComparison.Ordinal) ? last.Reading : null;
-        if (shown is not null) starts.Add((display[..^shown.Length], last.Reading, [last.Text, last.Reading]));
+        var shown = display.EndsWith(text, StringComparison.Ordinal) ? text : display.EndsWith(last.Reading, StringComparison.Ordinal) ? last.Reading : null;
+        if (shown is not null) starts.Add((display[..^shown.Length], last.Reading, [text, last.Reading]));
         return starts;
     }
 
