@@ -9,19 +9,47 @@ import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 export const Labels = { limit: 'PR上限超過', rule: 'PR要対応', info: '情報待ち' };
+type Kind = keyof typeof Labels;
 export const WaitMs = 14 * 24 * 60 * 60 * 1000;
 // 件数の超過は 14 日で閉じる通知 (版 1)、24 時間で Draft にする通知 (版 2) から、順番待ちの通知 (版 3) に変えた。
 // 前の版の通知は、順番待ちの通知に書き直す。
 const Versions = { limit: 3, rule: 1, info: 1 };
 const Marker = '<!-- meltype-bot --><!-- policy -->';
 const BotLogins = new Set(['github-actions[bot]', 'meltype-helper[bot]']);
-const names = item => new Set((item?.labels ?? []).map(l => l.name ?? l));
-const hash = body => createHash('sha256').update(body ?? '').digest('hex');
-const trusted = comment => comment.user?.type === 'Bot' && BotLogins.has(comment.user.login);
+
+// GitHub API の応答のうち、ここで読むプロパティだけの形。
+export type User = { login: string; type: string };
+type Label = { name: string };
+export type Item = {
+  number: number; state: string; user: User; body?: string | null; labels: Label[]; created_at: string;
+  pull_request?: unknown; draft?: boolean; head?: { sha: string }; author_association?: string;
+};
+type Pull = Item & { author_association: string };
+export type Comment = { id?: number; user?: User | null; body?: string | null; created_at: string; updated_at?: string };
+type Review = Comment & { submitted_at?: string | null };
+export type IssueEvent = { id: number; event: string; label?: { name?: string }; created_at: string };
+type NoticeState = {
+  version: number; kind: Kind; cycle: string; status: 'waiting' | 'paused' | 'resolved';
+  since: string; bodyHash: string; head: string | null;
+};
+type Notice = { comment: Comment; state: NoticeState };
+type Decision = { action: 'warn'; cycle: string; notice: Notice | null }
+  | { action: 'pause' | 'paused' | 'wait' | 'close'; notice: Notice };
+// GitHub API の応答は検証せず、runPolicy で読む形の型として扱う。
+type Api = {
+  request(method: string, path: string, body?: unknown): Promise<unknown>;
+  list(path: string): Promise<unknown>;
+};
+type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
+type PolicyEvent = { issue?: { number: number; pull_request?: unknown } };
+
+const names = (item: { labels: Label[] } | undefined) => new Set((item?.labels ?? []).map(l => l.name ?? l));
+const hash = (body: string | null | undefined) => createHash('sha256').update(body ?? '').digest('hex');
+const trusted = (comment: Comment) => comment.user?.type === 'Bot' && BotLogins.has(comment.user.login);
 
 /** メンテナー・Bot の PR を除き (Draft は含める)、作者ごとに 2 件を残す。作成が古い順、同時刻なら番号順。 */
-export function excessPulls(pulls) {
-  const counts = new Map();
+export function excessPulls(pulls: Pull[]) {
+  const counts = new Map<string, number>();
   return new Set(pulls.filter(p => p.state === 'open'
     && p.user.type !== 'Bot'
     && !['OWNER', 'MEMBER', 'COLLABORATOR'].includes(p.author_association))
@@ -35,7 +63,7 @@ export function excessPulls(pulls) {
 }
 
 /** ラベルを付け直した場合・再オープン・Draft から戻した場合は新しい待機期間にする。 */
-function cycleOf(events, label) {
+function cycleOf(events: IssueEvent[], label: string) {
   const relevant = events.filter(e =>
     (['labeled', 'unlabeled'].includes(e.event) && e.label?.name === label)
     || ['reopened', 'ready_for_review', 'converted_to_draft'].includes(e.event));
@@ -43,20 +71,20 @@ function cycleOf(events, label) {
   return last ? String(last.id) : 'initial';
 }
 
-function readNotice(comments, kind) {
+function readNotice(comments: Comment[], kind: Kind): Notice | null {
   for (const comment of [...comments].reverse()) {
     if (!trusted(comment) || !comment.body?.startsWith(Marker)) continue;
     const match = comment.body.match(/<!-- policy-state:(\{[^\n]+\}) -->/);
     if (!match) continue;
     try {
-      const state = JSON.parse(match[1]);
+      const state: NoticeState = JSON.parse(match[1]!);
       if (state.kind === kind && [1, 2, 3].includes(state.version)) return { comment, state };
     } catch { /* 壊れた記録は期限切れに使わず、新しく通知する。 */ }
   }
   return null;
 }
 
-export function decision(item, kind, comments, events, now) {
+export function decision(item: Item, kind: Kind, comments: Comment[], events: IssueEvent[], now: number): Decision {
   const cycle = cycleOf(events, Labels[kind]);
   const notice = readNotice(comments, kind);
   if (!notice || notice.state.cycle !== cycle || notice.state.status === 'resolved'
@@ -68,11 +96,12 @@ export function decision(item, kind, comments, events, now) {
   if (state.status !== 'waiting' || !Number.isFinite(recorded) || !state.bodyHash
       || (item.pull_request && !state.head)) return { action: 'warn', cycle, notice };
   // 実行開始から通知の投稿までに時間がかかっても、通知から丸 14 日は待つ。
-  const since = Math.max(recorded, Date.parse(notice.comment.created_at) || 0, Date.parse(notice.comment.updated_at) || 0);
+  // updated_at のないもの (レビュー) は Date.parse が NaN を返し、|| 0 で無視する。
+  const since = Math.max(recorded, Date.parse(notice.comment.created_at) || 0, Date.parse(notice.comment.updated_at as string) || 0);
   // フォーム経由など bot 名義の報告では、人からの補足も返事として扱う。
   const replied = comments.some(c => c.user?.type !== 'Bot'
     && (c.user?.login === item.user.login || item.user.type === 'Bot')
-    && c.body?.trim() && Math.max(Date.parse(c.created_at) || 0, Date.parse(c.updated_at) || 0) >= since);
+    && c.body?.trim() && Math.max(Date.parse(c.created_at) || 0, Date.parse(c.updated_at as string) || 0) >= since);
   if (!limit && (replied || hash(item.body) !== state.bodyHash || (item.head && item.head.sha !== state.head))) {
     return { action: 'pause', notice };
   }
@@ -81,16 +110,16 @@ export function decision(item, kind, comments, events, now) {
   return { action: now - since >= WaitMs ? 'close' : 'wait', notice };
 }
 
-function render(state) {
+function render(state: NoticeState) {
   if (state.kind === 'limit' && state.status === 'waiting') {
     return `${Marker}\n<!-- policy-state:${JSON.stringify(state)} -->\n`
       + `同時に開いている PR は、Draft も含めて 1 人 2 件までレビューします。この PR は \`${Labels.limit}\` を付けて順番待ちにしました (Draft にも、閉じもしません)。\n\n`
       + '先の PR がマージ・クローズされて枠が空くと、bot がラベルを外してこの通知を解除します。';
   }
-  const reason = {
+  const reason = ({
     rule: 'メンテナーが、この PR に対応が必要と判断しました。メンテナーの指摘を確認し、返信または修正をお願いします。',
     info: 'この報告には、確認に必要な情報が足りません。前の質問を確認し、本文の追記またはコメントで返信をお願いします。',
-  }[state.kind];
+  } as Partial<Record<Kind, string>>)[state.kind];
   const status = state.status === 'resolved' ? '✅ この通知の対象ではなくなりました。'
     : state.status === 'paused' ? '⏸️ 返信または変更を確認したため、自動クローズを止めました。メンテナーの確認をお待ちください。'
       : `${reason}\n\nこの通知から 14 日間、投稿者の返信・本文の変更${state.head ? '・追加の push' : ''}がなければ、自動で閉じます。期限: ${new Date(Date.parse(state.since) + WaitMs).toISOString().slice(0, 10)} (UTC)。情報が揃った場合や対応を再開する場合は、再オープンを依頼できます。`;
@@ -98,8 +127,10 @@ function render(state) {
 }
 
 /** API の全ページを読む。上限到達や API エラー時は、欠けた一覧で判断せず停止する。 */
-export function githubApi({ token, repository, api = 'https://api.github.com', fetcher = fetch }) {
-  const request = async (method, path, body) => {
+export function githubApi({ token, repository, api = 'https://api.github.com', fetcher = fetch }: {
+  token: string; repository: string; api?: string; fetcher?: Fetcher;
+}) {
+  const request = async (method: string, path: string, body?: unknown): Promise<unknown> => {
     const response = await fetcher(`${api}/repos/${repository}${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
@@ -108,8 +139,8 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status}`);
     return response.status === 204 ? null : response.json();
   };
-  const list = async path => {
-    const result = [];
+  const list = async (path: string) => {
+    const result: unknown[] = [];
     for (let page = 1; page <= 100; page++) {
       const batch = await request('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
       if (!Array.isArray(batch)) throw new Error(`一覧ではありません: ${path}`);
@@ -118,27 +149,27 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
     }
     throw new Error(`一覧が大きすぎるため中止: ${path}`);
   };
-  const graphql = async (query, variables) => {
+  const graphql = async (query: string, variables: Record<string, unknown>) => {
     const response = await fetcher(`${api}/graphql`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
       body: JSON.stringify({ query, variables }),
     });
     if (!response.ok) throw new Error(`POST /graphql: ${response.status}`);
-    const result = await response.json();
+    const result: { data?: unknown; errors?: { message: string }[] } = await response.json();
     if (result.errors?.length) throw new Error(`GraphQL: ${result.errors.map(e => e.message).join(', ')}`);
     return result.data;
   };
   return { request, list, graphql };
 }
 
-export async function runPolicy(api, event, eventName, now = Date.now()) {
+export async function runPolicy(api: Api, event: PolicyEvent, eventName: string, now = Date.now()) {
   const { request, list } = api;
   const canClose = ['schedule', 'workflow_dispatch'].includes(eventName);
-  let pulls = await list('/pulls?state=open');
+  let pulls = await list('/pulls?state=open') as Pull[];
   const excess = excessPulls(pulls);
   // 手動判断用ラベルも初回に用意する。
-  const labels = await list('/labels');
+  const labels = await list('/labels') as Label[];
   for (const [name, description] of [
     [Labels.limit, '同時オープン PR (Draft を含む) が 2 件を超えていて、枠が空くのを待っている'],
     [Labels.rule, '投稿者によるルールへの対応を待つ (14 日間無反応なら閉じる)'],
@@ -147,7 +178,7 @@ export async function runPolicy(api, event, eventName, now = Date.now()) {
       await request('POST', '/labels', { name, color: 'FBCA04', description });
     }
   }
-  const removedLimits = new Set();
+  const removedLimits = new Set<number>();
   for (const pr of pulls) {
     const has = names(pr).has(Labels.limit);
     if (excess.has(pr.number) && !has) {
@@ -160,10 +191,10 @@ export async function runPolicy(api, event, eventName, now = Date.now()) {
     }
   }
 
-  const candidates = new Map(pulls.filter(pr => names(pr).has(Labels.limit) || names(pr).has(Labels.rule)
+  const candidates = new Map<number, boolean>(pulls.filter(pr => names(pr).has(Labels.limit) || names(pr).has(Labels.rule)
     || removedLimits.has(pr.number) || pr.number === event.issue?.number).map(pr => [pr.number, true]));
   if (canClose) {
-    for (const issue of await list(`/issues?state=open&labels=${encodeURIComponent(Labels.info)}`)) {
+    for (const issue of await list(`/issues?state=open&labels=${encodeURIComponent(Labels.info)}`) as Item[]) {
       if (!issue.pull_request) candidates.set(issue.number, false);
     }
   } else if (event.issue && !event.issue.pull_request) candidates.set(event.issue.number, false);
@@ -172,45 +203,46 @@ export async function runPolicy(api, event, eventName, now = Date.now()) {
     await inspect(number, isPr);
   }
 
-  async function snapshot(number, isPr) {
-    const item = await request('GET', `/issues/${number}`);
+  async function snapshot(number: number, isPr: boolean) {
+    const item = await request('GET', `/issues/${number}`) as Item;
     if (isPr) Object.assign(item, await request('GET', `/pulls/${number}`));
-    const comments = await list(`/issues/${number}/comments`);
+    const comments = await list(`/issues/${number}/comments`) as Comment[];
     if (isPr) {
-      comments.push(...await list(`/pulls/${number}/comments`));
-      comments.push(...(await list(`/pulls/${number}/reviews`)).filter(r => r.submitted_at).map(r => ({
-        ...r, created_at: r.submitted_at,
+      comments.push(...await list(`/pulls/${number}/comments`) as Comment[]);
+      comments.push(...(await list(`/pulls/${number}/reviews`) as Review[]).filter(r => r.submitted_at).map(r => ({
+        // filter で submitted_at のあるレビューだけ残している。
+        ...r, created_at: r.submitted_at!,
       })));
     }
-    const events = await list(`/issues/${number}/events`);
+    const events = await list(`/issues/${number}/events`) as IssueEvent[];
     return { item, comments, events };
   }
 
-  function active(item, kind, currentPulls) {
+  function active(item: Item, kind: Kind, currentPulls: Pull[]) {
     if (item.state !== 'open' || (item.pull_request && item.draft && kind !== 'limit')) return false;
     if (!names(item).has(Labels[kind])) return false;
     return kind !== 'limit' || excessPulls(currentPulls).has(item.number);
   }
 
-  async function writeNotice(number, state, notice) {
+  async function writeNotice(number: number, state: NoticeState, notice: Notice | null) {
     const path = notice ? `/issues/comments/${notice.comment.id}` : `/issues/${number}/comments`;
     await request(notice ? 'PATCH' : 'POST', path, { body: render(state) });
   }
 
-  async function inspect(number, isPr) {
+  async function inspect(number: number, isPr: boolean) {
     // ルール待ちラベルのない PR は、過去の通知を対象外にする場合だけ読む。
     const initial = pulls.find(p => p.number === number);
     if (isPr && !names(initial).has(Labels.limit) && !names(initial).has(Labels.rule)) {
-      const comments = await list(`/issues/${number}/comments`);
-      for (const kind of ['limit', 'rule']) {
+      const comments = await list(`/issues/${number}/comments`) as Comment[];
+      for (const kind of ['limit', 'rule'] as const) {
         const notice = readNotice(comments, kind);
         if (notice && notice.state.status !== 'resolved') await writeNotice(number, { ...notice.state, status: 'resolved' }, notice);
       }
       return;
     }
     const { item, comments, events } = await snapshot(number, isPr);
-    const kinds = isPr ? ['limit', 'rule'] : ['info'];
-    const due = [];
+    const kinds: Kind[] = isPr ? ['limit', 'rule'] : ['info'];
+    const due: Kind[] = [];
     let paused = false;
     for (const kind of kinds) {
       if (!active(item, kind, pulls)) {
@@ -222,7 +254,8 @@ export async function runPolicy(api, event, eventName, now = Date.now()) {
       if (d.action === 'warn') {
         await writeNotice(number, {
           version: Versions[kind], kind, cycle: d.cycle, status: 'waiting', since: new Date(now).toISOString(),
-          bodyHash: hash(item.body), head: isPr ? item.head.sha : null,
+          // PR は snapshot で /pulls の応答をマージしているので head がある。
+          bodyHash: hash(item.body), head: isPr ? item.head!.sha : null,
         }, d.notice);
       } else if (d.action === 'pause') {
         paused = true;
@@ -233,9 +266,9 @@ export async function runPolicy(api, event, eventName, now = Date.now()) {
     if (!canClose || due.length === 0) return;
 
     // 閉じる直前に、返信・push・Draft 化・ラベルをもう一度確認する。
-    pulls = await list('/pulls?state=open');
+    pulls = await list('/pulls?state=open') as Pull[];
     const fresh = await snapshot(number, isPr);
-    const expired = kind => active(fresh.item, kind, pulls)
+    const expired = (kind: Kind) => active(fresh.item, kind, pulls)
       && decision(fresh.item, kind, fresh.comments, fresh.events, now).action === 'close';
     const closeKind = paused ? null : due.find(kind => expired(kind));
     if (closeKind && !kinds.some(kind => active(fresh.item, kind, pulls)
@@ -247,13 +280,14 @@ export async function runPolicy(api, event, eventName, now = Date.now()) {
   }
 }
 
-function closeMessage(kind) {
+function closeMessage(kind: Kind) {
   return kind === 'info'
     ? `確認に必要な情報が届かなかったため、閉じます (${Labels.info}: 通知から 14 日間、投稿者の返信・本文の追記がありませんでした)。情報が揃ったら、この Issue にコメントして再オープンを依頼してください。`
     : `通知から 14 日間、投稿者の返信・変更がなかったため閉じます (${Labels[kind]})。対応を再開する場合は、再オープンを依頼してください。`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
-  await runPolicy(githubApi({ token: process.env.GITHUB_TOKEN, repository: process.env.GITHUB_REPOSITORY }), event, process.env.GITHUB_EVENT_NAME);
+  // GitHub Actions が必ず設定する環境変数。
+  const event: PolicyEvent = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
+  await runPolicy(githubApi({ token: process.env.GITHUB_TOKEN!, repository: process.env.GITHUB_REPOSITORY! }), event, process.env.GITHUB_EVENT_NAME!);
 }

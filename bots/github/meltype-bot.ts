@@ -2,8 +2,8 @@
 // Copyright (C) 2026 Yukishiro
 //
 // Meltype の GitHub bot (.github/workflows/bot.yml から呼ぶ)。外部のパッケージは使わない (Node.js の fetch だけ)。
-//   node meltype-bot.mjs parse    … Issue の作成・編集 / コメントのコマンドを読み、次の job に何をするかを渡す
-//   node meltype-bot.mjs report   … 再現・テスト・パッケージの結果をコメントする
+//   node meltype-bot.ts parse    … Issue の作成・編集 / コメントのコマンドを読み、次の job に何をするかを渡す
+//   node meltype-bot.ts report   … 再現・テスト・パッケージの結果をコメントする
 // Issue の本文・コメントは誰でも書けるので、コマンドとして実行しない (値として次の job に渡すだけ)。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +14,17 @@ const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
 // workflow_dispatch とリリースのタグの作成は job の GITHUB_TOKEN で叩く (App に Actions の権限が無い・App で作ったタグは push でも release.yml を起動してしまう)
 const dispatchToken = process.env.BOT_DISPATCH_TOKEN || token;
-const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+
+// GitHub の event・API の応答のうち、ここで読むものだけ
+type User = { login: string; type?: string };
+type Comment = { id: number; body?: string | null; user: User; author_association: string };
+type Issue = { number: number; body?: string | null; state: string; pull_request?: unknown; labels: { name: string }[]; assignees?: User[] };
+type Event = { action?: string; comment?: Comment; issue: Issue };
+type IssueComment = { id: number; body?: string | null; user?: { type?: string } | null };
+type GitRef = { object: { sha: string } };
+
+// GITHUB_EVENT_PATH・GITHUB_OUTPUT は Actions が必ず設定する
+const event: Event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
 const Marker = '<!-- meltype-bot -->';
 const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const MaxKeys = 300;
@@ -23,26 +33,27 @@ const MaxRepros = 10;
 const MaxLessons = 5;
 const MaxLessonText = 50;
 
-async function gh(method, url, body, auth = token) {
+// T は呼ぶ側が読む応答の形。204 (null) を返す呼び出しでは応答を読まない
+async function gh<T = unknown>(method: string, url: string, body?: unknown, auth = token): Promise<T> {
   const response = await fetch(`${api}/repos/${repo}${url}`, {
     method,
     headers: { Authorization: `Bearer ${auth}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${await response.text()}`);
-  return response.status === 204 ? null : response.json();
+  return response.status === 204 ? null as T : response.json();
 }
 
-function output(values) {
+function output(values: Record<string, unknown>) {
   const lines = Object.entries(values).map(([k, v]) => {
     const delimiter = `EOF_${Math.random().toString(36).slice(2)}`;
     return `${k}<<${delimiter}\n${v ?? ''}\n${delimiter}`;
   });
-  fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join('\n') + '\n');
+  fs.appendFileSync(process.env.GITHUB_OUTPUT!, lines.join('\n') + '\n');
 }
 
-function parseForm(body) {
-  const fields = {};
+function parseForm(body: string | null | undefined) {
+  const fields: Record<string, string> = {};
   for (const part of (body ?? '').split(/^### /m).slice(1)) {
     const newline = part.indexOf('\n');
     const title = part.slice(0, newline).trim();
@@ -53,26 +64,26 @@ function parseForm(body) {
   return fields;
 }
 
-const field = (form, prefix) => Object.entries(form).find(([k]) => k.startsWith(prefix))?.[1] ?? '';
+const field = (form: Record<string, string>, prefix: string) => Object.entries(form).find(([k]) => k.startsWith(prefix))?.[1] ?? '';
 
-function lastKey(text) {
+function lastKey(text: string) {
   if (/^Space/.test(text)) return 'space';
   if (/途中/.test(text)) return 'none';
   return 'enter';
 }
 
-const isKeys = text => text.length > 0 && /^[\x20-\x7e]+$/.test(text);
+const isKeys = (text: string) => text.length > 0 && /^[\x20-\x7e]+$/.test(text);
 
-async function findBotComment(issue, kind) {
+async function findBotComment(issue: number | string, kind: string) {
   const marker = `${Marker}<!-- ${kind} -->`;
   for (let page = 1; ; page++) {
-    const comments = await gh('GET', `/issues/${issue}/comments?per_page=100&page=${page}`);
+    const comments = await gh<IssueComment[]>('GET', `/issues/${issue}/comments?per_page=100&page=${page}`);
     const mine = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
     if (mine || comments.length < 100) return mine ?? null;
   }
 }
 
-async function upsertComment(issue, kind, text) {
+async function upsertComment(issue: number | string, kind: string, text: string) {
   const marker = `${Marker}<!-- ${kind} -->`;
   const mine = await findBotComment(issue, kind);
   const body = `${marker}\n${text}`;
@@ -80,7 +91,7 @@ async function upsertComment(issue, kind, text) {
   else await gh('POST', `/issues/${issue}/comments`, { body });
 }
 
-async function react(content) {
+async function react(content: string) {
   if (event.comment) await gh('POST', `/issues/comments/${event.comment.id}/reactions`, { content }).catch(() => {});
 }
 
@@ -115,15 +126,16 @@ const Help = [
 //   5. 配布物のビルド (release.yml) を、そのタグで始める。ビルドが終わると、下書きに配布物を付けて公開する
 // タグは job の GITHUB_TOKEN (dispatchToken) で作る。GITHUB_TOKEN の push では release.yml の push: tags が起動しないので、
 // workflow_dispatch で明示的に起動する。App のトークンで作ると push でも起動し、ビルドが 2 回走る。
-async function releaseCommand(issue, command, version) {
-  const reply = text => upsertComment(issue, `release-${event.comment.id}`, text);
+// release はコメントの event でだけ動く (event.comment がある)
+async function releaseCommand(issue: number, command: string, version: string) {
+  const reply = (text: string) => upsertComment(issue, `release-${event.comment!.id}`, text);
   const pre = command === 'pre-release';
-  const permission = await gh('GET', `/collaborators/${event.comment.user.login}/permission`).then(r => r.permission).catch(() => 'none');
+  const permission = await gh<{ permission: string }>('GET', `/collaborators/${event.comment!.user.login}/permission`).then(r => r.permission).catch(() => 'none');
   if (!['admin', 'maintain'].includes(permission)) return reply(`\`/${command}\` は管理者 (admin / maintain) だけが使えます。`);
   const shape = pre ? /^\d+\.\d+\.\d+-(pre|rc)\.\d+$/ : /^\d+\.\d+\.\d+$/;
   if (!shape.test(version)) return reply(`版を ${pre ? '`1.2.3-pre.1`・`1.2.3-rc.1`' : '`1.2.3`'} の形で書いてください (例: \`/${command} ${pre ? '1.2.3-pre.1' : '1.2.3'}\`)。`);
   await react('eyes');
-  const read = async file => Buffer.from((await gh('GET', `/contents/${file}?ref=main`)).content, 'base64').toString('utf8');
+  const read = async (file: string) => Buffer.from((await gh<{ content: string }>('GET', `/contents/${file}?ref=main`)).content, 'base64').toString('utf8');
   const mismatches = [];
   const props = (await read('src/Directory.Build.props')).match(/<Version>([^<]+)<\/Version>/)?.[1];
   if (props !== version) mismatches.push(`src/Directory.Build.props: ${props ?? '(版なし)'}`);
@@ -138,11 +150,11 @@ async function releaseCommand(issue, command, version) {
   if (mismatches.length > 0) return reply(`❌ main で ${version} のリリースの準備 (版・リリースノート) ができていないので、リリースしません (docs/dev/RELEASE.md の「版を上げる」を先に main に入れてください):\n\n${mismatches.map(m => `- ${m}`).join('\n')}`);
   const tag = `v${version}`;
   if (await gh('GET', `/git/ref/tags/${tag}`).then(() => true).catch(() => false)) return reply(`❌ タグ \`${tag}\` はもうあります。`);
-  const sha = (await gh('GET', '/git/ref/heads/main')).object.sha;
+  const sha = (await gh<GitRef>('GET', '/git/ref/heads/main')).object.sha;
   await gh('POST', '/git/refs', { ref: `refs/tags/${tag}`, sha }, dispatchToken);
   await gh('POST', '/releases', { tag_name: tag, name: `Meltype ${version}`, draft: true, prerelease: pre, body: notes });
   const failed = await gh('POST', '/actions/workflows/release.yml/dispatches', { ref: tag }, dispatchToken)
-    .then(() => null, error => error.message.slice(0, 120));
+    .then(() => null, (error: Error) => error.message.slice(0, 120));
   await reply([
     `✅ タグ \`${tag}\` (${sha.slice(0, 7)}) とリリースの下書き (${pre ? 'プレリリース' : '通常'}、本文は \`${notesFile}\`) を作りました。`,
     failed === null
@@ -158,14 +170,15 @@ async function releaseCommand(issue, command, version) {
 const Untriaged = '要トリアージ';
 const UntriagedNote = 'この Issue はまだメンテナーが確認していません (`要トリアージ`)。対応したい場合は、そのことをコメントで残しておいてください。メンテナーが進めると決めて `要トリアージ` を外したら、`/self-assign` とだけコメントしてから対応してください。';
 const untriaged = () => event.issue.labels?.some(l => (l.name ?? l) === Untriaged);
-const isClaim = line => /^(これ[はをも]?|この\s*issue\s*[はをも]?|私が|わたしが|僕が|ぼくが|自分が)?\s*(着手|対応|担当|作業)(します|しています|してみます|させてください|させていただきます)[。.!！]*$/i.test(line.replace(/\s+$/, ''));
+const isClaim = (line: string) => /^(これ[はをも]?|この\s*issue\s*[はをも]?|私が|わたしが|僕が|ぼくが|自分が)?\s*(着手|対応|担当|作業)(します|しています|してみます|させてください|させていただきます)[。.!！]*$/i.test(line.replace(/\s+$/, ''));
 
-async function selfAssign(issue, login) {
+// コメントの /self-assign から呼ぶ (event.comment がある)
+async function selfAssign(issue: number, login: string) {
   if (event.issue.assignees?.some(a => a.login === login)) return react('+1');
   // 割り当てられない人 (Issue に関われない人) は、GitHub が黙って外す。入ったかどうかは返事で確かめる
-  const updated = await gh('POST', `/issues/${issue}/assignees`, { assignees: [login] });
+  const updated = await gh<{ assignees?: User[] }>('POST', `/issues/${issue}/assignees`, { assignees: [login] });
   if (updated.assignees?.some(a => a.login === login)) return react('+1');
-  await upsertComment(issue, `error-${event.comment.id}`, 'Assignees に入れられませんでした (GitHub の制限で、この Issue に割り当てられない人がいます)。メンテナーに頼んでください。');
+  await upsertComment(issue, `error-${event.comment!.id}`, 'Assignees に入れられませんでした (GitHub の制限で、この Issue に割り当てられない人がいます)。メンテナーに頼んでください。');
 }
 
 async function parse() {
@@ -190,22 +203,25 @@ async function parse() {
 
   const maintainer = Maintainers.includes(event.comment.author_association);
   const lines = (event.comment.body ?? '').split('\n').map(l => l.trim());
-  if (!isPr && event.issue.state === 'open' && event.comment.user?.type !== 'Bot' && isClaim(lines[0])
-      && !event.issue.assignees?.some(a => a.login === event.comment.user.login)) {
+  // split は 1 つ以上の要素を返すので lines[0] はある
+  if (!isPr && event.issue.state === 'open' && event.comment.user?.type !== 'Bot' && isClaim(lines[0]!)
+      && !event.issue.assignees?.some(a => a.login === event.comment!.user.login)) {
     await upsertComment(issue, 'self-assign-hint', untriaged() && !maintainer ? UntriagedNote : 'この Issue の担当になるときは、`/self-assign` とだけコメントしてください。bot が Assignees に入れます。');
     return output({ action: 'none' });
   }
   // コマンドはどの行に書いてもよい。/test/foo のようなパスはコマンドにしない。
   // /release・/pre-release は 1 行目だけ (手順の説明やコードブロックの中の行でタグとリリースを作らないため)
-  const matched = lines.map(l => l.match(/^\/(self-assign|repro|explain|ca|jht|test-jht|test-explain|test|pack|pre-release|release|help|learn)(?=\s|$)\s*(.*)$/))
-    .filter((m, i) => m && (i === 0 || !['release', 'pre-release'].includes(m[1])));
+  // 2 つのグループはどちらも、一致すれば必ず文字列になる
+  const matched = lines.map(l => l.match(/^\/(self-assign|repro|explain|ca|jht|test-jht|test-explain|test|pack|pre-release|release|help|learn)(?=\s|$)\s*(.*)$/) as [string, string, string] | null)
+    .filter((m, i): m is [string, string, string] => m !== null && (i === 0 || !['release', 'pre-release'].includes(m[1])));
   if (matched.length === 0 || event.comment.user?.type === 'Bot') return output({ action: 'none' });
   // /learn は、同じコメントの /repro・/ca の前に学習させる手順 (学習した後で起きる誤変換を再現する)
   const lessons = matched.filter(([, c]) => c === 'learn').map(([, , r]) => learnRequest(r));
   const commands = matched.filter(([, c]) => c !== 'learn');
   if (lessons.length > 0) {
-    const fail = text => upsertComment(issue, `error-${event.comment.id}`, `${text}\n\n${Help}`);
-    if (!['repro', 'ca'].includes(commands[0]?.[1])) {
+    const fail = (text: string) => upsertComment(issue, `error-${event.comment!.id}`, `${text}\n\n${Help}`);
+    // commands が空なら undefined で、どちらにも一致しない
+    if (!(['repro', 'ca'] as (string | undefined)[]).includes(commands[0]?.[1])) {
       await fail('`/learn` は、`/repro` か `/ca` と同じコメントに書いてください。');
       return output({ action: 'none' });
     }
@@ -226,7 +242,8 @@ async function parse() {
     await upsertComment(issue, `error-${event.comment.id}`, `\`/repro\` は 1 つのコメントに ${MaxRepros} 個までです。`);
     return output({ action: 'none' });
   }
-  const [, command, rest] = commands[0];
+  // matched が空でなく、/learn だけのコメントは上で返しているので commands[0] はある
+  const [, command, rest] = commands[0]!;
   const prOnly = ['test', 'pack', 'test-jht', 'test-explain'];
 
   if (command === 'release' || command === 'pre-release') {
@@ -253,21 +270,21 @@ async function parse() {
   // PR のコードを動かすのは、メンテナーが確かめた commit だけ。コメントの後に head を差し替えられても、見ていないコードは動かさない。
   // 40 桁の完全一致だけを受け付ける (短い前方一致だと、先頭が同じ無害な commit と悪意のある commit を作って差し替えられる)
   // 通れば PR の head を返し、通らなければ理由をコメントして null を返す
-  const verifiedHead = async (sha, usage) => {
-    const fail = async text => { await upsertComment(issue, `error-${event.comment.id}`, text); return null; };
+  const verifiedHead = async (sha: string, usage: string) => {
+    const fail = async (text: string) => { await upsertComment(issue, `error-${event.comment!.id}`, text); return null; };
     const name = command === 'repro' ? '/repro <SHA>' : `/${command}`;
     if (!isPr) return fail(`\`${name}\` は Pull Request でだけ使えます。`);
     if (!maintainer) return fail(`\`${name}\` はメンテナーだけが使えます (Pull Request のコードを動かすため)。`);
-    const head = (await gh('GET', `/pulls/${issue}`)).head.sha;
+    const head = (await gh<{ head: { sha: string } }>('GET', `/pulls/${issue}`)).head.sha;
     if (sha === head) return head;
     const why = isSha(sha) ? `\`${sha}\` は PR の今の head と違います。` : `\`/${command}\` には、中身を確かめた commit の SHA (40 桁) を付けてください。`;
     return fail(`${why}今の head は \`${head}\` です。確かめてから \`/${command} ${head}${usage}\` と書いてください。`);
   };
 
   if (prOnly.includes(command)) {
-    const given = rest.trim().split(/\s+/)[0];
+    const given = rest.trim().split(/\s+/)[0]!;
     const args = rest.trim().slice(given.length).trim();
-    const head = await verifiedHead(unquote(given).toLowerCase(), { 'test-jht': ' <文>', 'test-explain': ' <キー>' }[command] ?? '');
+    const head = await verifiedHead(unquote(given).toLowerCase(), ({ 'test-jht': ' <文>', 'test-explain': ' <キー>' } as Partial<Record<string, string>>)[command] ?? '');
     if (!head) return output({ action: 'none' });
     await react('eyes');
     if (command === 'test' || command === 'pack') {
@@ -300,7 +317,7 @@ async function parse() {
   }
 
   // ca は末尾の space / enter / none も打つ文字として渡す。最後のキーの指定か本当に打った文字かを bot は見分けられないため (issue #239)
-  const requests = command === 'repro' ? commands.map(([, , r]) => reproRequest(r))
+  const requests: ReproRequest[] = command === 'repro' ? commands.map(([, , r]) => reproRequest(r))
     : [{ keys: keysOf(rest), last: 'space' }];
   if (!requests.every(r => isKeys(r.keys))) {
     const example = command === 'ca' ? 'kisha' : 'nihongowohanasu';
@@ -318,62 +335,68 @@ async function parse() {
   if (sha) {
     const head = await verifiedHead(sha, ' <キー>');
     if (!head) return output({ action: 'none' });
-    const main = (await gh('GET', '/git/ref/heads/main')).object.sha;
-    const base = (await gh('GET', `/compare/${main}...${head}`)).merge_base_commit.sha;
+    const main = (await gh<GitRef>('GET', '/git/ref/heads/main')).object.sha;
+    const base = (await gh<{ merge_base_commit: { sha: string } }>('GET', `/compare/${main}...${head}`)).merge_base_commit.sha;
     versions = JSON.stringify([{ name: 'pr', sha: head }, { name: 'base', sha: base }, { name: 'main', sha: main }]);
   }
   await react('eyes');
-  if (command === 'explain') return output({ action: command, issue, keys: requests[0].keys, comment: event.comment.id });
+  if (command === 'explain') return output({ action: command, issue, keys: requests[0]!.keys, comment: event.comment.id });
   // 手順は Repro.cs の --learn に「打ったキー → 確定した語」で渡す
   const learn = lessons.map(l => l.text ? `${l.keys} → ${l.text}` : l.keys);
   return output({ action: command, issue, repros: JSON.stringify(requests.map(({ keys, last }) => ({ keys, last, learn }))), versions, reported: '', expected: '', comment: event.comment.id });
 }
 
-const unquote = text => text.replace(/^`|`$/g, '');
-const isSha = text => /^[0-9a-f]{40}$/.test(text);
-const keysOf = text => unquote(text.trim().split(/\s+/).join(' ')).slice(0, MaxKeys);
+const unquote = (text: string) => text.replace(/^`|`$/g, '');
+const isSha = (text: string) => /^[0-9a-f]{40}$/.test(text);
+const keysOf = (text: string) => unquote(text.trim().split(/\s+/).join(' ')).slice(0, MaxKeys);
 
 // /learn の「<打ったキー> [→ <確定した語>]」。→ の代わりに前後に空白のある -> も使える (キーの - と > を分けるため)
-function learnRequest(text) {
-  const [keys, word = ''] = text.split(/\s*→\s*|\s+->\s+/, 2);
+function learnRequest(text: string) {
+  // split は 1 つ以上の要素を返す
+  const [keys, word = ''] = text.split(/\s*→\s*|\s+->\s+/, 2) as [string, string?];
   return { keys: keysOf(keys), text: unquote(word.trim()) };
 }
 
+type ReproRequest = { sha?: string | undefined; keys: string; last: string };
+
 // /repro の「[<SHA>] <打ったキー> [space|enter|none]」
-function reproRequest(text) {
+// words は空にならない (split は 1 つ以上の要素を返し、shift・pop は 2 つ以上のときだけ)
+function reproRequest(text: string): ReproRequest {
   const words = text.trim().split(/\s+/);
-  const sha = words.length > 1 && isSha(unquote(words[0]).toLowerCase()) ? unquote(words.shift()).toLowerCase() : undefined;
-  const last = ['space', 'enter', 'none'].includes(words.at(-1)) && words.length > 1 ? words.pop() : 'enter';
+  const sha = words.length > 1 && isSha(unquote(words[0]!).toLowerCase()) ? unquote(words.shift()!).toLowerCase() : undefined;
+  const last = (['space', 'enter', 'none'] as (string | undefined)[]).includes(words.at(-1)) && words.length > 1 ? words.pop()! : 'enter';
   return { sha, keys: keysOf(words.join(' ')), last };
 }
 
 // 改行は空白にする (空行でコードスパンが切れ、後ろが Markdown として表示されるため)
-const code = text => '`' + String(text ?? '').replace(/\r?\n|\r/g, ' ').replace(/`/g, 'ˋ') + '`';
+const code = (text: unknown) => '`' + String(text ?? '').replace(/\r?\n|\r/g, ' ').replace(/`/g, 'ˋ') + '`';
 // 表のセルは記号を文字参照にし、元の文字を保って表示する。
 const cell = codeCell;
 // 利用者が書いた文をそのまま出す。リンク・画像・HTML にならないよう ASCII の記号を \ でエスケープし、
 // @ の後ろに幅の無い空白を入れてメンションにしない
 // 改行は空白にする (表のセルの中でも 1 行に収める)
-const md = text => String(text ?? '').replace(/\r?\n|\r/g, ' ').replace(/[!-/:-?[-`{-~]/g, '\\$&').replace(/@/g, '@\u200b');
+const md = (text: unknown) => String(text ?? '').replace(/\r?\n|\r/g, ' ').replace(/[!-/:-?[-`{-~]/g, '\\$&').replace(/@/g, '@\u200b');
 // 複数行の出力を、そのまま見せるコードブロックにする。PR のコードが出した結果は ``` を含められるので、
 // 中のどのバッククォートの並びより長い区切りにして、途中で閉じられないようにする
-const fence = text => {
+const fence = (text: unknown) => {
   const body = String(text ?? '');
   const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map(run => run.length));
   const mark = '`'.repeat(Math.max(3, longest + 1));
   return `${mark}\n${body}\n${mark}`;
 };
 
-function readJson(file) {
+// T は Repro.cs などが書いた結果の形
+function readJson<T>(file: string): T | null {
   try {
     const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
-    return JSON.parse(lines.at(-1));
+    // split は 1 つ以上の要素を返す
+    return JSON.parse(lines.at(-1)!);
   } catch {
     return null;
   }
 }
 
-function readText(file, max = 6000) {
+function readText(file: string, max = 6000) {
   try {
     const text = fs.readFileSync(file, 'utf8');
     return text.length > max ? '…\n' + text.slice(-max) : text;
@@ -382,44 +405,52 @@ function readText(file, max = 6000) {
   }
 }
 
+// Repro.cs の --repro の結果のうち、ここで読むもの。zenzai は Mozc + Zenzai で打った結果
+type ReproOutcome = { committed?: string; composing?: string; converted?: string; error?: string };
+type ReproResult = ReproOutcome & { engine?: string; zenzai?: ReproOutcome; learned?: (string | null)[]; clauses?: string[]; candidates?: string[] };
+type VersionResult = { name: string; r: ReproResult | null };
+type JhtRow = { keys: string; entered: string; first: string; liveOk?: boolean; firstOk?: boolean; notes?: string[] };
+type JhtResult = { error?: string; expected?: string; reading?: string; engine?: string; results?: JhtRow[] };
+
 async function report() {
   const action = process.env.BOT_ACTION;
-  const issue = process.env.BOT_ISSUE;
+  // BOT_ISSUE は bot.yml が必ず渡す
+  const issue = process.env.BOT_ISSUE!;
   const dir = process.env.BOT_RESULTS ?? 'results';
   const runUrl = `${process.env.GITHUB_SERVER_URL}/${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`;
   const keys = process.env.BOT_KEYS;
 
   // repro・ca の結果は results/<repros の番号>/repro-<版>.json。/repro <SHA> の版は BOT_VERSIONS の name で、その順に並べる
-  const repros = JSON.parse(process.env.BOT_REPROS || '[]');
-  const versions = JSON.parse(process.env.BOT_VERSIONS || '[]');
-  const order = name => versions.findIndex(v => v.name === name);
-  const reproResults = i => {
+  const repros: { keys: string; last: string; learn?: string[] }[] = JSON.parse(process.env.BOT_REPROS || '[]');
+  const versions: { name: string; sha: string }[] = JSON.parse(process.env.BOT_VERSIONS || '[]');
+  const order = (name: string) => versions.findIndex(v => v.name === name);
+  const reproResults = (i: number): VersionResult[] => {
     const sub = path.join(dir, String(i));
     const files = fs.existsSync(sub) ? fs.readdirSync(sub).filter(f => f.startsWith('repro-')).sort() : [];
-    return files.map(file => ({ name: file.replace(/^repro-/, '').replace(/\.json$/, ''), r: readJson(path.join(sub, file)) }))
+    return files.map(file => ({ name: file.replace(/^repro-/, '').replace(/\.json$/, ''), r: readJson<ReproResult>(path.join(sub, file)) }))
       .sort((a, b) => order(a.name) - order(b.name));
   };
   // /repro <SHA> は同じ commit の版を 1 度だけ打つので、その commit の版の名前を = でつなぐ (例: PR の前 = main)
-  const VersionLabels = { pr: 'PR', base: 'PR の前', main: 'main' };
-  const versionLabel = name => {
+  const VersionLabels: Partial<Record<string, string>> = { pr: 'PR', base: 'PR の前', main: 'main' };
+  const versionLabel = (name: string) => {
     const sha = versions.find(v => v.name === name)?.sha;
     if (!sha) return name;
     return `${versions.filter(v => v.sha === sha).map(v => VersionLabels[v.name]).join(' = ')} (${sha.slice(0, 7)})`;
   };
   // repro の結果は Mozc だけのもの (一番上) と、Zenzai も使ったもの (zenzai。Zenzai を使えなかったら zenzai.error) の 2 つ。
   // zenzai が無いのは Zenzai を試さない版 (Repro.cs が zenzai を出す前の版) で、表には — を出す
-  const typedOf = r => (r.committed ?? '') + (r.composing ?? '');
-  const outcomeCell = r => {
+  const typedOf = (r: ReproOutcome) => (r.committed ?? '') + (r.composing ?? '');
+  const outcomeCell = (r: ReproOutcome | null | undefined) => {
     if (!r) return '—';
     if (r.error) return `⚠️ ${md(r.error)}`;
     const typed = typedOf(r);
     return cell(typed) + (r.converted && r.converted !== typed ? ` / Space: ${cell(r.converted)}` : '');
   };
   // /learn の手順。learned (手順ごとに確定したもの) が無いのは、学習に対応する前の版 (結果は学習していない)
-  const lessonOf = text => { const [keys, word] = text.split(' → '); return { keys, word }; };
-  const unlearned = (learn, r) => learn?.length > 0 && r && !r.error && !Array.isArray(r.learned);
-  const learnNotes = (learn, results) => {
-    if (!(learn?.length > 0)) return [];
+  const lessonOf = (text: string) => { const [keys, word] = text.split(' → '); return { keys, word }; };
+  const unlearned = (learn: string[] | undefined, r: ReproResult | null) => (learn?.length ?? 0) > 0 && r && !r.error && !Array.isArray(r.learned);
+  const learnNotes = (learn: string[] | undefined, results: VersionResult[]) => {
+    if (!learn?.length) return [];
     const lines = [`先に別の入力欄で打って確定し、学習させました: ${learn.map(lessonOf).map(l => code(l.keys) + (l.word ? ` → ${cell(l.word)}` : '')).join('、')}`];
     for (const { name, r } of results) {
       if (unlearned(learn, r)) { lines.push(`ℹ️ ${md(versionLabel(name))} は学習に対応していない版なので、学習させずに打ちました。`); continue; }
@@ -430,10 +461,11 @@ async function report() {
     }
     return [...lines, ''];
   };
-  const usable = o => o && !o.error;
-  const outcomes = r => [r, r.zenzai].filter(usable);
+  const usable = (o: ReproOutcome | null | undefined) => o && !o.error;
+  // filter(usable) で undefined (zenzai が無い) は除かれる
+  const outcomes = (r: ReproResult) => [r, r.zenzai].filter(usable) as ReproOutcome[];
   // Zenzai の結果は、どちらの版でも使えたときだけ比べる
-  const sameOutcome = (a, b) => outcomeCell(a) === outcomeCell(b)
+  const sameOutcome = (a: ReproResult, b: ReproResult) => outcomeCell(a) === outcomeCell(b)
     && (!usable(a.zenzai) || !usable(b.zenzai) || outcomeCell(a.zenzai) === outcomeCell(b.zenzai));
 
   if (action === 'repro') {
@@ -506,7 +538,7 @@ async function report() {
       await upsertComment(issue, marker, `ℹ️ Mozc の変換ヘルパーが使えなかったため、候補を出せませんでした。\n\n[実行結果](${runUrl})`);
       return;
     }
-    const clauseCell = ({ r }) => {
+    const clauseCell = ({ r }: VersionResult) => {
       if (!r) return '(失敗)';
       if (r.clauses) return r.clauses.map(cell).join(' ｜ ');
       // 変換中でも文節に分かれていないときは clauses が無い (Repro.cs)。変換した結果をそのまま出す
@@ -546,7 +578,7 @@ async function report() {
   }
 
   if (action === 'jht' || action === 'test-jht') {
-    const data = readJson(path.join(dir, 'jht.json'));
+    const data = readJson<JhtResult>(path.join(dir, 'jht.json'));
     if (!data) {
       await upsertComment(issue, `jht-${process.env.BOT_COMMENT_ID}`, `jht を試せませんでした ([実行結果](${runUrl}))。`);
       return;
