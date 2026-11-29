@@ -1,7 +1,8 @@
 # 判定・変換のコア (Meltype.Core) と辞書のチェック。Windows 版のビルドとテストは windows.yml。
 #   core         … いつも: Meltype.Core のテストを Linux で流す。main の必須チェック
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
-#   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で品質テストを比べ、新しく外れた例があれば失敗。main の必須チェック
+#   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で品質テストと報告の例 (issue-cases.tsv を Mozc で変換) を比べ、新しく外れた例があれば失敗。main の必須チェック
+#                  main の側も Pull Request の Mozc の変換ヘルパーと issue-cases.tsv を使う (MOZC_COMMIT を変えた影響は比べない)
 #                  あわせて、よく使う語の判定が main から変わった語を一覧にする (参考。失敗にはしない)
 #                  Core・辞書を変えない Pull Request では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
@@ -88,7 +89,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
+    timeout-minutes: 90
+    env:
+      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/meltype_mozc_helper
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,11 +101,12 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
-      - name: 品質テスト (Pull Request)
+      - uses: ./.github/actions/linux-mozc
+      - name: 精度 (Pull Request)
         run: |
-          dotnet run --project src/Meltype.Core.Tests -c Release -- --eval-json "$RUNNER_TEMP/pr.json"
+          dotnet run --project src/Meltype.Core.Tests -c Release -- --eval-json "$RUNNER_TEMP/pr.json" src/Meltype.Core.Tests/data/issue-cases.tsv
           dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus "$RUNNER_TEMP/pr-words.tsv"
-      - name: 品質テスト (main)
+      - name: 精度 (main)
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -114,7 +119,7 @@ jobs:
           fi
           # main はもう --eval-json・--judge-corpus を持つので、無いときに飛ばす分岐は置かない
           # (フラグの名前を変えたときに、比べないまま成功にならないようにする。#1842)
-          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --eval-json "$RUNNER_TEMP/base.json"
+          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --eval-json "$RUNNER_TEMP/base.json" src/Meltype.Core.Tests/data/issue-cases.tsv
           # Pull Request の一覧の語も判定する (Pull Request で辞書に足した語も比べる)
           dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --judge-corpus "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv"
       - name: よく使う語の判定の変化 (参考)

@@ -3,7 +3,7 @@
 変更の前と後の性能は `--perf` で測り、`--perf-compare` で比べます。
 Meltype キーボードで決まった例文を打ち、1 キーの遅延・Space で変換する遅延・段階ごとの時間・候補の数・Mozc の控えの使い回し・メモリを測ります。
 アプリ本体には組み込まないので、ふだんの入力では何も測らず、何もログに残しません。
-精度 (判定と変換の正解) は `--perf` では測りません。[開発文書の「精度の比較」](../../docs/dev/DEVELOPMENT.md#精度の比較) の手順で比べます。
+精度は `--perf` では測りません。[開発文書の「精度の比較」](../../docs/dev/DEVELOPMENT.md#精度の比較) の手順で比べます。
 
 ```powershell
 $env:MELTYPE_MOZC = "$PWD\native\mozc\bin\meltype_mozc_helper.exe"

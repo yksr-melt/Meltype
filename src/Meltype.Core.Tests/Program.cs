@@ -49,8 +49,9 @@ internal static class Program
                 }
                 return 0;
             case "--eval-json":
-                // --eval-json 出力ファイル: 品質テストの例ごとの結果 (Pull Request のチェック「精度の比較」で main と比べる)
-                Checks.EvalJson(args[1]);
+                // --eval-json 出力ファイル 報告の例のファイル: 品質テストと報告の例 (Mozc で変換) の例ごとの結果 (Pull Request のチェック「精度の比較」で main と比べる。MELTYPE_MOZC が要る)
+                Checks.EvalJson(args[1], args[2]);
+                Henkan.Shutdown();
                 return 0;
             case "--judge-corpus":
                 // --judge-corpus 出力ファイル [ほかの一覧 …]: よく使う語の判定の一覧 (Pull Request のチェックで main と比べる。issue #1196)

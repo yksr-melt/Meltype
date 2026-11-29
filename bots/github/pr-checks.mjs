@@ -4,7 +4,7 @@
 // Pull Request のチェック (.github/workflows/core.yml・pr-expectations.yml) の補助。結果は GitHub の「Summary」に表で出す。
 //   node pr-checks.mjs cases <出力ファイル>        … Pull Request の「期待する打鍵と変換」から、確かめる例を集める
 //   node pr-checks.mjs expect <結果の JSON>        … 例の結果を表にし、外れがあれば失敗
-//   node pr-checks.mjs compare <main の JSON> <Pull Request の JSON>  … 品質テストを比べ、新しく外れた例があれば失敗
+//   node pr-checks.mjs compare <main の JSON> <Pull Request の JSON>  … 精度の例 (--eval-json) を比べ、新しく外れた例があれば失敗
 //   node pr-checks.mjs impact <main の一覧> <Pull Request の一覧> [全件の出力]  … よく使う語の判定 (--judge-corpus) を比べ、変わった語を出す (失敗にはしない)
 // Pull Request の本文は値として扱うだけ (コマンドとして実行しない)。
 import fs from 'node:fs';
@@ -62,7 +62,7 @@ function compare(baseFile, prFile) {
   const rate = r => `${r.pass}/${r.total} (${(r.pass / r.total * 100).toFixed(1)}%)`;
 
   summary(`## 精度の比較 ${broken.length + addedFailing.length === 0 ? '✅' : '❌'}\n`);
-  summary(`| | 品質テスト |\n|---|---|\n| main | ${base ? rate(base) : '(比べられません)'} |\n| Pull Request | ${rate(pr)} |\n`);
+  summary(`| | 正解した例 |\n|---|---|\n| main | ${base ? rate(base) : '(比べられません)'} |\n| Pull Request | ${rate(pr)} |\n`);
   const list = (title, items) => {
     if (items.length === 0) return;
     summary(`### ${title} (${items.length})\n`);
@@ -122,7 +122,7 @@ function impact(baseFile, prFile, allFile) {
     return;
   }
   const changes = judgedChanges(base, pr);
-  summary(`よく使う語の読み (ローマ字) と英単語 ${pr.size} 語を 1 語ずつ打って確定し、main と比べました。`
+  summary(`よく使う語の読み (ローマ字)・英単語・日本語の文の中に英単語を入れた入力 ${pr.size} 個を 1 つずつ打って確定し、main と比べました。`
     + '**変わった語が間違いとは限りません。** 直したかった語のほかに、意図しない語が変わっていないか確かめてください (このチェックは失敗にしません)。\n');
   if (changes.length === 0) {
     summary('判定が変わった語はありません。');

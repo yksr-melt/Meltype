@@ -1,5 +1,5 @@
 # Linux の Mozc の変換ヘルパーを、ランナーの CPU 向けにビルドして native/mozc/bin/linux/ に置く。
-# linux-native・pr-expectations.yml・bot.yml が使う。
+# linux-native・pr-expectations.yml・core.yml (精度の比較)・bot.yml が使う。
 # Mozc のビルドは初回 30〜40 分かかるので、Bazel の結果をキャッシュする (キャッシュはワークフローをまたいで共有される)。
 name: linux-mozc
 description: Build the Mozc helper for Linux

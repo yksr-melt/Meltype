@@ -120,8 +120,7 @@ node tools/check-dictionaries.mjs
 変更の前と後の比較:
 
 - 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.Tests/PERFORMANCE.md](src/Meltype.Core.Tests/PERFORMANCE.md))
-- 判定の精度: チェック「精度の比較」が `--eval-json`・`--judge-corpus` で main と比べる
-- 変換の精度: main とブランチで `--expect src/Meltype.Core.Tests/data/issue-cases.tsv` を動かし、外れた例を比べる ([docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較))
+- 精度: チェック「精度の比較」が、品質テストと `issue-cases.tsv` の例 (Mozc で変換) を `--eval-json` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
 
 ## 作業後の確認
 

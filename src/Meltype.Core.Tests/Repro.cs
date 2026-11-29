@@ -151,28 +151,34 @@ internal static class Checks
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
 
-    /// <summary>品質テストの例ごとの結果を JSON で出す (main と Pull Request の結果を比べて、新しく外れた例を見つける)。</summary>
-    public static void EvalJson(string path)
+    /// <summary>
+    /// 精度の例ごとの結果を JSON で出す (main と Pull Request の結果を比べて、新しく外れた例を見つける。MELTYPE_MOZC が要る)。
+    /// 品質テストの例と、報告の例の一覧 (issue-cases.tsv) を Mozc で確かめた結果を入れる。
+    /// </summary>
+    public static void EvalJson(string path, string reports)
     {
-        var result = Quality.Run();
-        File.WriteAllText(path, JsonSerializer.Serialize(new
-        {
-            pass = result.Pass,
-            total = result.Total,
-            cases = result.Cases.Select(c => new { key = c.Key, ok = c.Ok, detail = c.Detail }),
-        }, Json));
+        var quality = Quality.Run().Cases.Select(c => new { key = c.Key, ok = c.Ok, detail = c.Detail });
+        var reported = Expectations(reports).Select(e => new { key = $"[報告] {e.Typed} → {e.Expected}", ok = e.Ok, detail = $"[報告] {e.Typed} → {e.Expected} (結果: {e.Actual})" });
+        var cases = quality.Concat(reported).ToList();
+        File.WriteAllText(path, JsonSerializer.Serialize(new { pass = cases.Count(c => c.ok), total = cases.Count, cases }, Json));
     }
 
+    /// <summary>「入力 → 期待」の一覧を確かめた結果を JSON で出す (チェック「報告の再現」が Pull Request の本文の例に使う。MELTYPE_MOZC が要る)。</summary>
+    public static void Expect(string input, string output) =>
+        File.WriteAllText(output, JsonSerializer.Serialize(Expectations(input).Select(e => new { typed = e.Typed, expected = e.Expected, kind = e.Kind, actual = e.Actual, ok = e.Ok }), Json));
+
+    private sealed record Expectation(string Typed, string Expected, string Kind, string Actual, bool Ok);
+
     /// <summary>
-    /// 「入力 → 期待」の一覧 (1 行に「入力&lt;Tab&gt;期待」) を、アプリと同じ Meltype キーボードと Mozc で確かめて JSON で出す (MELTYPE_MOZC が要る)。
+    /// 「入力 → 期待」の一覧 (1 行に「入力&lt;Tab&gt;期待」) を、アプリと同じ Meltype キーボードと Mozc で確かめる。
     ///   入力がかな (しゃおみ) … 変換の候補に期待した語 (Xiaomi) が出るか
     ///   入力が英字 (nihongowohanasu) … 打って Enter で確定した結果か Space で変換した結果が期待と同じか
     /// </summary>
-    public static void Expect(string input, string output)
+    private static List<Expectation> Expectations(string input)
     {
         var mozc = Henkan.Engine ?? throw new InvalidOperationException("MELTYPE_MOZC に Mozc の変換ヘルパーの場所を入れてください");
         var candidates = Dictionary.CandidateDictionary.Load(null);
-        var results = new List<object>();
+        var results = new List<Expectation>();
         foreach (var line in File.ReadAllLines(input))
         {
             var parts = line.Split('\t');
@@ -183,7 +189,7 @@ internal static class Checks
             {
                 var reading = new string(typed.Select(c => c is >= 'ァ' and <= 'ヶ' ? (char)(c - 0x60) : c).ToArray());
                 var list = candidates.Lookup(reading).Concat(mozc.Candidates(reading, long.MaxValue)).Distinct().ToList();
-                results.Add(new { typed, expected, kind = "候補", actual = string.Join(" ", list.Take(12)), ok = list.Contains(expected) });
+                results.Add(new(typed, expected, "候補", string.Join(" ", list.Take(12)), list.Contains(expected)));
                 Henkan.Reset();
                 continue;
             }
@@ -198,11 +204,11 @@ internal static class Checks
             var converted = view is { Converting: true } ? s.Host.Document + string.Concat(view.Clauses ?? [view.Text]) : s.Host.Document.TrimEnd();
             Henkan.Reset();
             var actual = entered == converted ? entered : $"Enter: {entered} / Space: {converted}";
-            results.Add(new { typed, expected, kind = "入力", actual, ok = entered == expected || converted == expected });
+            results.Add(new(typed, expected, "入力", actual, entered == expected || converted == expected));
         }
         // MozcConverter は失敗を null や空の候補で返すので、Mozc なしの結果で通っていないことを確かめる
         if (mozc.ConvertText("にほんご", null) is null) throw new InvalidOperationException("Mozc を起動できないか、Mozc が応答しませんでした");
-        File.WriteAllText(output, JsonSerializer.Serialize(results, Json));
+        return results;
     }
 }
 

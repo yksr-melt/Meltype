@@ -121,18 +121,21 @@ Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版�
 
 ### 精度の比較
 
-判定・変換を変えたら、次の 2 つで main と精度を比べます。
+Pull Request のチェック「精度の比較」が、次の例を main と Pull Request の両方で確かめ、main で通っていて外れた例と、新しく足して外れた例があれば失敗にします。
 
-- **判定** (英語・日本語の区切りと見え方): Pull Request のチェック「精度の比較」が、[品質テスト](#品質テスト) (`--eval-json`) と [よく使う語の判定](#よく使う語の判定の変化) (`--judge-corpus`) を main と比べます。手元では `--eval` で外れた例を見ます
-- **変換** (Mozc で漢字にした結果): `src/Meltype.Core.Tests/data/issue-cases.tsv` は、GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。チェック「報告の再現」は Pull Request の本文の例だけを確かめるので、このコーパスは手元で main とブランチの両方で `--expect` に流し、外れた例を比べます
+- [品質テスト](#品質テスト) の例
+- `src/Meltype.Core.Tests/data/issue-cases.tsv` の例: GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。Mozc で変換し、[期待する打鍵と変換](../../AGENTS.md#pr-の期待する打鍵と変換) と同じ比べ方で確かめます。main の側でも Pull Request の issue-cases.tsv を使うので、まだ直していない報告を足しても失敗になりません
+
+あわせて、[よく使う語の判定](#よく使う語の判定の変化) が main から変わった語を一覧にします (失敗にはしません)。
+手元では、main とブランチの両方で `--eval-json` を動かして比べます (`MELTYPE_MOZC` が要ります)。
 
 ```bash
 cases="$PWD/src/Meltype.Core.Tests/data/issue-cases.tsv"
 tmp=$(mktemp -d)
 git worktree add ../meltype-base main
-(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --expect "$cases" "$tmp/base.json")
-dotnet run -c Release --project src/Meltype.Core.Tests -- --expect "$cases" "$tmp/current.json"
-diff <(jq -r '.[] | select(.ok | not) | .typed' "$tmp/base.json") <(jq -r '.[] | select(.ok | not) | .typed' "$tmp/current.json")
+(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --eval-json "$tmp/base.json" "$cases")
+dotnet run -c Release --project src/Meltype.Core.Tests -- --eval-json "$tmp/current.json" "$cases"
+node bots/github/pr-checks.mjs compare "$tmp/base.json" "$tmp/current.json"
 ```
 
 ### 品質テスト
