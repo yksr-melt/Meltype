@@ -32,7 +32,7 @@
 
 - `Ime/`: `ImeHost`・`ImeSession` (入力の判断を受け持ち、各 OS のフロントはこれを呼ぶ)・部品の組み立て (`MeltypeRuntime`)・コードの行の判定
 - `Composition/`: 変換ボックスの中身 (変換の流れ・候補・文脈・確定・学習の呼び出し)。`Composition/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)
-- `Detection/`: ローマ字・英語・辞書・かな・打ち間違いの判定と、英語か日本語かの学習
+- `Detection/`: ローマ字・英語・辞書・かなの判定と、英語か日本語かの学習
 - `Learning/`: 変換の学習と予測変換
 - `Engine/`: 変換エンジン (Mozc・Zenzai)
 - `Dictionary/`: ユーザー辞書・補助辞書・英訳・意味・もしかしての辞書・スニペット
@@ -235,7 +235,7 @@ Meltype IME は TSF の DLL が入力を受け、名前付きパイプで Meltyp
 
 ### 変更後の確認
 
-文書だけを変更した場合は、相対リンク・見出しへのリンク・図の構文を確認します。[公式サイトのガイド](../../web/scripts/make-guide.mjs) に使う `USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md` は、`web/` で `npm ci` の後に `npm test` と `npm run guide` を実行します。ガイドの生成物はコミットしません。
+文書だけを変更した場合は、相対リンク・見出しへのリンク・図の構文を確認します。[公式サイトのガイド](../../web/scripts/make-guide.mjs) に使う `USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md` は、`web/` で `pnpm install` の後に `pnpm test` と `pnpm run guide` を実行します。ガイドの生成物はコミットしません。
 
 C# を変更した場合のフォーマットと静的解析は次のとおりです。
 
