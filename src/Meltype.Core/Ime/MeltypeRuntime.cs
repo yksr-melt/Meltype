@@ -47,7 +47,7 @@ public sealed class MeltypeRuntime : IDisposable
         });
         // ログの設定を、入力の前に入れる
         _ = Settings.Current;
-        Detector = CompositionDetector.CreateDefault(_userDirectory);
+        Detector = CompositionDetector.CreateDefault(_userDirectory, Settings.Current.RomajiTable);
         Learning = new LearningData(dataDirectory);
         _shared = new CompositionServices
         {
@@ -59,8 +59,9 @@ public sealed class MeltypeRuntime : IDisposable
             FieldModes = Learning.FieldModes,
             Translations = TranslationDictionary.Load(),
             Meanings = MeaningDictionary.Load(),
-            RomajiTypos = RomajiTypoCorrector.Load(Detector.Romaji),
+            Lexicon = JapaneseLexicon.Load(Detector.Romaji),
             TranslationHistory = Learning.Translations,
+            UtilityFormats = Learning.UtilityFormats,
             GitHubTitles = () => GitHubTitles,
         };
         Connect(Detector, _shared);
@@ -107,7 +108,7 @@ public sealed class MeltypeRuntime : IDisposable
 
     internal LanguageMemory Languages => Learning.LanguageMemory;
 
-    internal TranslationHistory TranslationHistory => Learning.Translations;
+    internal ChoiceCounts TranslationHistory => Learning.Translations;
 
     /// <summary>予測変換のために覚えた、確定した語句。</summary>
     internal PhraseHistory Phrases => Learning.Phrases;
@@ -278,7 +279,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     internal static void Connect(CompositionDetector detector, CompositionServices services)
     {
-        if (services.Languages is { } languages && services.RomajiTypos is { } typos) languages.IsCommonJapanese ??= typos.IsCommonJapanese;
+        if (services.Languages is { } languages && services.Lexicon is { } lexicon) languages.IsCommonJapanese ??= lexicon.IsCommonJapanese;
         if (services.Languages is { } memory) memory.IsReadableRomaji ??= LanguageMemory.ReadableBy(detector.Romaji);
     }
 
