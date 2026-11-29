@@ -6291,6 +6291,18 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Space_OnEnglishEnding_CorrectsThePreviousCommitLikeEnter()
+    {
+        // 英語で終わる入力を Space で確定したときも、Enter と同じ確定の決まりを通す: 英語で確定した make を、後ろの日本語に合わせて まけ に確定し直す
+        foreach (var commit in new[] { "\n", " " })
+        {
+            var k = new Keyboard(converter: new KyouhaConverter());
+            k.Type("make kyouhahello" + commit);
+            Assert.Equal("まけきょうはhello" + commit.Trim('\n'), k.Host.Document, commit);
+        }
+    }
+
+    [Test]
     public static void Predictions_DoNotRememberTheKanaOfAnEnglishSegment()
     {
         // 変換していない入力の読みは英語の区間もかなに読む (hello → へっぉ) ので、英語の区間がある入力は予測のために覚えない
