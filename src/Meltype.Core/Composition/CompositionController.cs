@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Yukishiro
 // Copyright (C) 2026 yksr-melt
 
+using Meltype.Input;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -26,7 +27,7 @@ internal static class CompositionController
         var consumed = CompositionKeys.Handle(state, env, key);
         if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return Result(state, env, consumed);
+        return CompositionOutput.Result(state.Out, env, consumed && !state.Out.PassedCurrent, env.Settings, typed: !VirtualKeys.IsModifier(key.Vk));
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
@@ -78,11 +79,10 @@ internal static class CompositionController
     {
         CompositionOutput.Begin(state.Out);
         if (state.Scene is CompositionScene.Converting converting &&
-            converting.Conversion.SelectedClause is var clause && index >= 0 && index < clause.Candidates.Count)
+            converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
-            clause.Index = index;
-            clause.Changed = true;
-            if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, converting, env.WaitingForInput());
+            var chosen = CompositionLifecycle.Update(state, converting, CompositionConversion.Choose(converting.Conversion, candidates[index]));
+            if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
             CompositionPresentation.UpdateView(state, env);
         }
         return Result(state, env, consumed: true);
