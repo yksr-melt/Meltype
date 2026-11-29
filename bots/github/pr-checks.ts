@@ -32,7 +32,9 @@ function cases(output: string) {
   // 「## 期待する打鍵と変換」の下の「入力 → 期待」の行
   // 「## 確かめること」は改名前の見出し (#2165)。改名前に開いた PR の本文がこの見出しのままなので、
   // 読まないと例が 0 個になり、確かめずに成功する。開いている PR の本文を書き換え終えたら消す
-  const section = body.replace(/<!--[\s\S]*?-->/g, '').split(/^##\s*(?:期待する打鍵と変換|確かめること)\s*$/m)[1]?.split(/^##\s/m)[0] ?? '';
+  // HTML コメントの中の行 (テンプレートの例) は例にしない。閉じていないコメントは、GitHub の表示と同じく本文の終わりまで
+  const visible = body.split('<!--').map((part, i) => i === 0 ? part : part.split('-->').slice(1).join('-->')).join('');
+  const section = visible.split(/^##\s*(?:期待する打鍵と変換|確かめること)\s*$/m)[1]?.split(/^##\s/m)[0] ?? '';
   for (const line of section.split('\n')) {
     const match = line.replace(/^\s*[-*]\s*/, '').match(/^(.+?)\s*(?:→|->)\s*(.+)$/);
     if (!match) continue;
