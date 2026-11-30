@@ -53,7 +53,8 @@ const addedLines = (patch: string | undefined) => (patch ?? '').split('\n').filt
 /** コードスパン。ファイル名・著作権の行は PR の作者が書けるので、バッククォートで抜けられないようにする (meltype-bot.ts と同じ)。 */
 const code = (text: unknown) => '`' + String(text ?? '').replace(/`/g, 'ˋ') + '`';
 
-const copyrightOf = (line: string) => /copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
+// 行の頭 (コメントの記号の後ろ) が Copyright の行だけ。コードの中の文字列 (このファイルのテストの '// Copyright (C) 2026 ${name}') は見ない
+const copyrightOf = (line: string) => /^[\s#/;*!<>-]*(rem\s+)?copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
 
 function check(files: PrFile[]) {
   const findings: Finding[] = [];
@@ -127,6 +128,7 @@ function selfTest() {
     ['ソースでないファイル', [file('docs/a.md', 'added', ['# title'])], 0],
     ['既存のファイルに個人の名前を足した', [file('c.ps1', 'modified', ['# Copyright (C) 2026 someone'])], 1],
     ['既存のファイルの著作権の行以外', [file('c.ps1', 'modified', ['Write-Host hi'])], 0],
+    ['コードの中の著作権の文字列', [file('d.ts', 'modified', ["const line = '// Copyright (C) 2026 someone';"])], 0],
   ];
   let failed = 0;
   for (const [name, files, expected] of cases) {
