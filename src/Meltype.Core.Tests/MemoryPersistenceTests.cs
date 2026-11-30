@@ -25,7 +25,7 @@ internal static class MemoryPersistenceTests
             File.WriteAllText(translationsPath, "{\"すし\":{\"sushi\":2}}");
             var languages = new LanguageMemory(languagesPath);
             var conversions = new ConversionHistory(conversionsPath);
-            var translations = new TranslationHistory(translationsPath);
+            var translations = new ChoiceCounts(translationsPath, "英訳の学習データ");
             Assert.Equal(true, languages.Get("sushi"));
             Assert.Equal("鮨", conversions.Get("すし"));
             Assert.Equal(2, translations.Get("すし").Single().Count);
@@ -40,9 +40,27 @@ internal static class MemoryPersistenceTests
             Assert.Equal(false, restoredLanguages.Get("cafe"));
             Assert.Equal("鮨", restoredConversions.Get("すし"));
             Assert.Equal("クラウド", restoredConversions.Get("くらいど"));
-            Assert.Equal(3, new TranslationHistory(translationsPath).Get("すし").Single().Count);
+            Assert.Equal(3, new ChoiceCounts(translationsPath, "英訳の学習データ").Get("すし").Single().Count);
         }
         finally { Directory.Delete(directory, recursive: true); }
+    }
+
+    [Test]
+    public static void OneCharacterSymbolConversion_IsKeptAfterRestart()
+    {
+        // 数字・記号の 1 文字 (1 → ①) は覚えるので、読み直しても残す。1 文字のかな (き → 記) は前の版が覚えていても使わない。
+        var path = Path.Combine(Path.GetTempPath(), "meltype-conversions-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(path, "{\"1\":{\"Text\":\"①\",\"Used\":\"2026-10-07T00:00:00Z\"},\"き\":{\"Text\":\"記\",\"Used\":\"2026-10-07T00:00:00Z\"}}");
+            var history = new ConversionHistory(path);
+            Assert.Equal("①", history.Get("1"), "数字 1 文字の学習は残る");
+            Assert.Equal(null, history.Get("き"), "かな 1 文字の学習は使わない");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Test]
@@ -63,7 +81,7 @@ internal static class MemoryPersistenceTests
             var snippets = new SnippetStore(snippetsPath);
             var languages = new LanguageMemory(languagesPath);
             var conversions = new ConversionHistory(conversionsPath);
-            var translations = new TranslationHistory(translationsPath);
+            var translations = new ChoiceCounts(translationsPath, "英訳の学習データ");
             snippets.Set("ty", "ありがとうございます。");
             languages.Remember("cafe", english: false, explicitChoice: true);
             conversions.Remember("くらいど", "クラウド");
@@ -120,10 +138,10 @@ internal static class MemoryPersistenceTests
             Assert.True(reloadedPhrases.StartingWith("きょ").Contains("今日は"), "前に覚えた語句は残す");
 
             // 英訳の記録も、リセットで消して読み込み直しても戻らない
-            var translations = new TranslationHistory(translationsPath);
+            var translations = new ChoiceCounts(translationsPath, "英訳の学習データ");
             translations.Remember("すし", "sushi");
             translations.Clear();
-            Assert.True(new TranslationHistory(translationsPath).Get("すし").Count == 0, "英訳の記録を消す");
+            Assert.True(new ChoiceCounts(translationsPath, "英訳の学習データ").Get("すし").Count == 0, "英訳の記録を消す");
         }
         finally { Directory.Delete(directory, recursive: true); }
     }

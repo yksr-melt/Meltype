@@ -29,6 +29,9 @@ internal sealed class MeltypeEngine : IDisposable
     /// <summary>動かしている設定 (<see cref="Running"/>) が変わった (前と後)。どのスレッドからも呼ばれる。受け取った側で UI スレッドに移して <see cref="OnSettingsChanged"/> を呼ぶ。</summary>
     public event Action<Settings, Settings>? SettingsChanged;
 
+    /// <summary>動作モードに Meltype IME を選んだが、使えないので Meltype キーボードで動かしている。どのスレッドからも呼ばれる。</summary>
+    public event Action? TsfUnavailable;
+
     /// <summary>Ctrl + 半角/全角 が押された (フックのスレッドから呼ばれる。受け取った側で UI スレッドに移して切り替える)。</summary>
     public event Action? ToggleRequested;
 
@@ -36,9 +39,6 @@ internal sealed class MeltypeEngine : IDisposable
 
     /// <summary>打鍵数のカウンター (トレイの「打鍵数...」)。</summary>
     public KeyCounter KeyCounter { get; }
-    private readonly System.Threading.Timer _keyCountTimer;
-    /// <summary>Discord のステータスに打鍵数を出す (打鍵数の「Discord に表示する」が ON の間だけ。入力とは別のスレッドで送る)。</summary>
-    private readonly DiscordPresence _discordPresence;
 
     // ほかのソフトが送ったキーを通したことを、1 回だけログに書いたか (#250)
     private bool _injectedHintLogged;
@@ -50,16 +50,15 @@ internal sealed class MeltypeEngine : IDisposable
         runtime.SettingsChanged += next =>
         {
             if (_running is not { } previous) return;
+            // 使えなければ Running は Meltype キーボードになるので、選んだかは config.json の設定で比べる
+            var choseTsf = SwitchesToTsf(_settings.Mode, next.Mode);
             Load(next);
             SettingsChanged?.Invoke(previous, _running);
+            if (choseTsf && _running.Mode != InputMode.Tsf) TsfUnavailable?.Invoke();
         };
         Load(runtime.Settings.Current);
         _monitor = new KeyboardMonitor(OnKey, OnMouseButton, OnForegroundChanged, OnFocusChanged);
-        KeyCounter = new KeyCounter(Path.Combine(runtime.DataDirectory, "keycount.json"));
-        _keyCountTimer = new System.Threading.Timer(_ => KeyCounter.Save(), null, 60_000, 60_000);
-        _discordPresence = new DiscordPresence(
-            () => KeyCounter.DiscordPresence && KeyCounter.Enabled,
-            () => new DiscordPresence.Stats(KeyCounter.OnDay(DateTime.Today), KeyCounter.Total));
+        KeyCounter = runtime.StartKeyCount();
     }
 
     /// <summary>設定・辞書・学習データ (どの OS も同じもの)。</summary>
@@ -130,7 +129,8 @@ internal sealed class MeltypeEngine : IDisposable
         // Meltype 自身が送り直したキーは、印 (InjectedMarker) でフックの入口で除いているので、ここには来ない (自分の出力を処理し直さない)。
         // Chrome リモート デスクトップ・Parsec で操作されている間も同じ (#372)。
         if (e.Injected && (settings.AllowInjectedInput || _remote.Active is not null)) e = e with { Injected = false };
-        else if (e.Injected && e.IsDown && !_injectedHintLogged && settings.Mode == InputMode.Keyboard && KeyText.CharFromKey(e.Vk, e.Scan, false) is { } injected && injected > ' ')
+        else if (e.Injected && e.IsDown && !_injectedHintLogged && settings.Mode == InputMode.Keyboard &&
+            KeyText.CharFromKey(e.Vk, e.Scan, IsDown(VirtualKeys.Shift)) is { } injected && injected > ' ')
         {
             // キー配列を変えるソフト (ULE4JIS: US 配列にする) も、押したキーを別のキーとして送り直すので、ほかのソフトが送ったキーとして届く (issue #250)。
             // Windows のタッチキーボードの打鍵も同じ (issue #729)
@@ -178,11 +178,11 @@ internal sealed class MeltypeEngine : IDisposable
     }
 
     /// <summary>
-    /// 打鍵数に数えてよいか。Meltype を一時停止しているとき・アプリ別に OFF のとき・パスワード欄では数えない。
+    /// 打鍵数に数えるか。設定「打鍵数」が「数えない」のとき・Meltype を一時停止しているとき・アプリ別に OFF のとき・パスワード欄では数えない。
     /// フォーカスが移った先をまだ調べている間も数えない (前の入力欄の判定のままパスワード欄の打鍵を数えないように)。
     /// </summary>
     private bool KeyCountAllowed(Settings settings) =>
-        settings.Enabled && settings.IsAppEnabled(_foreground.Current.ProcessName) && Focus is { Resolved: true, Current.IsPassword: false };
+        settings.KeyCount != KeyCountMode.Off && settings.Enabled && settings.IsAppEnabled(_foreground.Current.ProcessName) && Focus is { Resolved: true, Current.IsPassword: false };
 
     /// <summary>
     /// config.json を読み直してから change で 1 項目を変えて保存する (設定アプリが直前に書いた値を戻さない)。
@@ -222,9 +222,6 @@ internal sealed class MeltypeEngine : IDisposable
         _disposed = true;
         _monitor.Dispose();
         _remote.Dispose();
-        _keyCountTimer.Dispose();
-        _discordPresence.Dispose();
-        KeyCounter.Save();
         Runtime.Dispose();
         Log.Info("Meltype を終了しました。");
         Log.FlushFile();

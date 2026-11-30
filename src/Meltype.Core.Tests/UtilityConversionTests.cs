@@ -17,15 +17,10 @@ internal static class UtilityConversionTests
     private sealed class SplitConverter(Dictionary<string, ConversionClause[]> clauses) : TestConverter
     {
         private readonly FakeConverter _inner = new();
-        public List<string> Learned { get; } = [];
         public override string? Convert(string hiragana, string? before) => ConvertClauses(hiragana, before) is { } parts ? string.Concat(parts.Select(c => c.Text)) : _inner.Convert(hiragana, before);
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
             clauses.TryGetValue(hiragana, out var result) ? result : _inner.ConvertClauses(hiragana, before);
 
-        public override void Learn(string? context, IReadOnlyList<ConversionClause> learned)
-        {
-            lock (Learned) Learned.Add(string.Join("|", learned.Select(c => $"{c.Reading}={c.Text}")));
-        }
     }
 
     /// <summary>変換して、候補の一覧を広げてから text を選んで確定する。</summary>
@@ -45,7 +40,13 @@ internal static class UtilityConversionTests
         var types = typeof(IUtilityConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IUtilityConversion).IsAssignableFrom(t));
         foreach (var type in types)
             Assert.True(UtilityConversions.All.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.All に無い");
+        var functions = typeof(IFunctionConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IFunctionConversion).IsAssignableFrom(t));
+        foreach (var type in functions)
+            Assert.True(UtilityConversions.Functions.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.Functions に無い");
     }
+
+    private static IEnumerable<string> FunctionCandidates(string raw) =>
+        UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
 
     [Test]
     public static void Today_IsOfferedOnlyForTheWholeInput()
@@ -127,18 +128,6 @@ internal static class UtilityConversionTests
         Assert.Equal("火曜日", history.Get("かようび"), "読みに ようび がある 火曜日 は覚える");
     }
 
-    [Test]
-    public static void DigitsNotInTheReading_AreLeftToTheEngineToLearn()
-    {
-        // いちばん → 1番 は Meltype の変換履歴には覚えないが、Mozc には覚えさせる (Mozc は日時の候補を自分で学習しない)
-        var history = new ConversionHistory(null);
-        var converter = new SplitConverter([]);
-        var k = new Keyboard(converter: converter, history: history, moreCandidates: reading => reading == "いちばん" ? ["一番", "1番"] : []);
-        Choose(k, "itiban", "1番");
-        Assert.True(history.Get("いちばん") is null, "Meltype の変換履歴には覚えない");
-        for (var i = 0; i < 100 && converter.Learned.Count == 0; i++) Thread.Sleep(10);
-        lock (converter.Learned) Assert.Equal("いちばん=1番", converter.Learned.SingleOrDefault() ?? "(なし)");
-    }
 
     [Test]
     public static void KanjiNumbers_AreOfferedForDigitsOnly()
@@ -151,7 +140,10 @@ internal static class UtilityConversionTests
         Assert.True(candidates.Contains("二〇二六") && candidates.Contains("二千二十六") && candidates.Contains("弐千弐拾六"), string.Join(",", candidates));
         Choose(new Keyboard(history: history), "12345", "一万二千三百四十五");
         Assert.Equal("一万二千三百四十五", history.Get("12345"), "選んだ漢数字は覚える (issue #672)");
-        Assert.Equal("〇〇一", string.Join("|", KanjiNumberConversion.Candidates("001")), "先頭が 0 の数字は位取りしない");
+        Assert.Equal("〇〇一|(001)|（001）", string.Join("|", KanjiNumberConversion.Candidates("001")), "先頭が 0 の数字は位取りしない");
+        var numbered = new Keyboard();
+        numbered.Type("1 ");
+        Assert.True(numbered.Host.View!.Candidates.Contains("(1)") && numbered.Host.View!.Candidates.Contains("（1）"), "箇条書きの番号 (issue #2256)");
         Assert.Equal(0, KanjiNumberConversion.Candidates("12a").Count, "数字だけでなければ出さない");
         var sentence = new Keyboard();
         sentence.Type("2026nen ");
@@ -284,6 +276,71 @@ internal static class UtilityConversionTests
         Assert.Equal("fcitx5", VersionConversion.LinuxFrontOf(["/usr/bin/fcitx5", "-d"]));
         Assert.Equal("IBus", VersionConversion.LinuxFrontOf(["python3", "/opt/meltype/ibus-engine-meltype", "--ibus"]));
         Assert.Equal("端末", VersionConversion.LinuxFrontOf(["/usr/bin/python3", "/home/u/Meltype-tty/meltype-tty"]));
-        Assert.Equal(null, VersionConversion.LinuxFrontOf(["python3", "tools/test-native-boundaries.py", "libMeltypeNative.so"]));
+        Assert.Equal(null, VersionConversion.LinuxFrontOf(["python3", "src/Meltype.Core.CApi/tests/test-native-boundaries.py", "libMeltypeNative.so"]));
+    }
+
+    [Test]
+    public static void ColorConversion_ConvertsHexRgbAndHsl()
+    {
+        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("hex(dadada)")));
+        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("HEX(dadada)")));
+        Assert.Equal("#000000|rgb(0, 0, 0)|hsl(0, 0%, 0%)", string.Join("|", FunctionCandidates("hex(000000)")));
+        Assert.Equal("#f00|#ff0000|#FF0000|rgb(255, 0, 0)|hsl(0, 100%, 50%)", string.Join("|", FunctionCandidates("hex(f00)")));
+        Assert.Equal("#f008|#ff000088|#FF000088|rgba(255, 0, 0, 0.533)|hsla(0, 100%, 50%, 0.533)", string.Join("|", FunctionCandidates("hex(f008)")));
+        Assert.Equal("#3b82f6|#3B82F6|rgb(59, 130, 246)|hsl(217, 91%, 60%)", string.Join("|", FunctionCandidates("rgb(59,130,246)")));
+        Assert.Equal("#3c83f6|#3C83F6|rgb(60, 131, 246)|hsl(217, 91%, 60%)", string.Join("|", FunctionCandidates("hsl(217,91%,60%)")));
+        Assert.Equal("#ff000080|#FF000080|rgba(255, 0, 0, 0.5)|hsla(0, 100%, 50%, 0.5)", string.Join("|", FunctionCandidates("rgba(255,0,0,0.5)")));
+
+        // 逆向きの例: 裸の #・未登録の関数名・不正な引数は色変換しない
+        foreach (var nonColor in new[] { "#cafe", "#2422", "#dadada", "#3b82f6", "#123456", "myhex(dadada)", "rgb(akamidoriao)", "rgb(256,0,0)", "hex(12345)" })
+            Assert.Equal("", string.Join("|", FunctionCandidates(nonColor)), $"{nonColor} は色変換しない");
+
+        // hex(dadada) で Space 1 回押すと #dadada が第一候補になり確定できる
+        var spaceHex = new Keyboard();
+        spaceHex.Type("hex(dadada) ");
+        Assert.Equal("#dadada", spaceHex.Host.View!.Candidates[0], "Space 1 回で #dadada が第一候補");
+        Assert.Equal("#dadadaff|#dadadaff|#dadadaff|#d9d9d9ff|", string.Join("|", spaceHex.Host.View.Colors!));
+        spaceHex.Press(VirtualKeys.Return);
+        Assert.Equal("#dadada", spaceHex.Host.Document);
+
+        // 予測候補 ON でも、Tab は予測を出さずに変換を始める
+        var tabHex = new Keyboard(tabConversion: true);
+        tabHex.Settings.PredictiveCandidates = true;
+        tabHex.Type("hex(dadada)");
+        tabHex.Press(VirtualKeys.Tab);
+        Assert.Equal("#dadada", tabHex.Host.View?.Candidates[0], "Tab で #dadada が第一候補");
+
+        // rgb(59,130,246)・HEX(dadada) も Space 1 回で変換候補が開き、括弧内の途中 Space は色変換にしない
+        var spaceRgb = new Keyboard();
+        spaceRgb.Type("rgb(59,130,246) ");
+        Assert.Equal("#3b82f6", spaceRgb.Host.View!.Candidates[0]);
+        var upperHex = new Keyboard();
+        upperHex.Type("HEX(dadada) ");
+        Assert.Equal("#dadada", upperHex.Host.View!.Candidates[0]);
+        var midSpace = new Keyboard();
+        midSpace.Type("rgb(59, ");
+        Assert.True(midSpace.Host.View?.Colors is null, "括弧内の途中 Space では色変換にしない");
+
+        // #2422 や #dadada には予測候補も変換候補も色変換を出さず、色見本も付けない
+        var issueHistory = new ConversionHistory(null);
+        var issuePhrases = new PhraseHistory(null);
+        var titles = new GitHubIssueTitles((repo, number) => Task.FromResult<string?>(repo == "yksr-melt/Meltype" && number == 2422 ? "テストIssue" : null));
+        var issueKey = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory)) { GitHubRepository = "yksr-melt/Meltype", GitHubTitles = titles };
+        issueKey.Type("#2422");
+        Assert.True(issueKey.Host.View!.Predictions is null && issueKey.Host.View.Colors is null, "#2422 の予測候補に色変換を出さない");
+        issueKey.Press(VirtualKeys.Convert);
+        Assert.Equal("#2422", issueKey.Host.View!.Candidates[0]);
+        Assert.True(issueKey.Host.View.Candidates.Contains("#2422 テストIssue"), "GitHub Issue 候補を維持する");
+        Assert.True(issueKey.Host.View.Colors is null, "Issue 参照の候補に色見本を付けない");
+
+        var dadada = new Keyboard();
+        dadada.Type("#dadada ");
+        Assert.True(dadada.Host.View?.Colors is null, "#dadada で色変換を出さない");
+
+        var learnCheck = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory));
+        learnCheck.Type("hex(dadada) ");
+        learnCheck.Press(VirtualKeys.Return);
+        Assert.Equal("#dadada", learnCheck.Host.Document);
+        Assert.True(issueHistory.Get("hex(dadada)") is null && !issuePhrases.StartingWith("hex(").Any(), "カラーコード変換は学習しない");
     }
 }

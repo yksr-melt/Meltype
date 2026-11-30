@@ -12,6 +12,7 @@ using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Tests;
 
@@ -216,8 +217,8 @@ internal static class CompositionTests
         private static readonly CandidateDictionary Candidates = CandidateDictionary.Load(null);
         private static readonly ContextRules Rules = ContextRules.Load(null);
         private static readonly MisspellingDictionary Misspellings = MisspellingDictionary.Load(null);
-        private static readonly Lazy<RomajiTypoCorrector> SharedTypos = new(() => RomajiTypoCorrector.Load(Detector.Romaji));
-        private static RomajiTypoCorrector Typos => SharedTypos.Value;
+        private static readonly Lazy<JapaneseLexicon> SharedLexicon = new(() => JapaneseLexicon.Load(Detector.Romaji));
+        private static JapaneseLexicon Lexicon => SharedLexicon.Value;
 
         /// <summary>自動判定を使わない (設定 AutoDetection が OFF)。</summary>
         public bool Manual { get => !Settings.AutoDetection; set => Settings.AutoDetection = !value; }
@@ -228,7 +229,6 @@ internal static class CompositionTests
         public bool Kana { get => Settings.InputStyle == Meltype.Config.InputStyle.Kana; set => Settings.InputStyle = value ? Meltype.Config.InputStyle.Kana : Meltype.Config.InputStyle.Romaji; }
         public KanaLayout KanaLayout { get => Settings.KanaLayout; set => Settings.KanaLayout = value; }
         public RomajiLayout RomajiLayout { get => Settings.RomajiLayout; set => Settings.RomajiLayout = value; }
-        public bool CorrectTypos { get => Settings.CorrectTypos; set => Settings.CorrectTypos = value; }
         public bool ZSymbols { get => Settings.ZSymbols; set => Settings.ZSymbols = value; }
         public bool NumberKeysSelectCandidates { get => Settings.NumberKeysSelectCandidates; set => Settings.NumberKeysSelectCandidates = value; }
         public bool SpaceAroundEnglish { get => Settings.SpaceAroundEnglish; set => Settings.SpaceAroundEnglish = value; }
@@ -246,18 +246,16 @@ internal static class CompositionTests
         public bool CursorIntoBrackets { get => Settings.CursorIntoBrackets; set => Settings.CursorIntoBrackets = value; }
         public string ControlKeyBindings { get => Settings.ControlKeyBindings; set => Settings.ControlKeyBindings = value; }
         public bool CalculatorCandidates { get => Settings.CalculatorCandidates; set => Settings.CalculatorCandidates = value; }
-        public bool LaughterAfterKana { get => Settings.LaughterAfterKana; set => Settings.LaughterAfterKana = value; }
         public bool ContextualLearning { get => Settings.ContextualLearning; set => Settings.ContextualLearning = value; }
-        public bool ShowCandidatesWhileTyping { get => Settings.ShowCandidatesWhileTyping; set => Settings.ShowCandidatesWhileTyping = value; }
         public string GitHubRepository { get => Settings.GitHubRepository; set => Settings.GitHubRepository = value; }
         public GitHubIssueTitles? GitHubTitles { get; set; }
         public bool ClipboardCandidates { get => Settings.ClipboardCandidates; set => Settings.ClipboardCandidates = value; }
         public bool NowPlayingCandidates { get => Settings.NowPlayingCandidates; set => Settings.NowPlayingCandidates = value; }
-        public string ClockTimeZone { get => Settings.ClockTimeZone; set => Settings.ClockTimeZone = value; }
-        public DateTime UtcNow { get; set; } = DateTime.UtcNow;
-        public TimeZoneInfo LocalTimeZone { get; set; } = TimeZoneInfo.Utc;
         public bool ContinueAfterConversion { get => Settings.ContinueAfterConversion; set => Settings.ContinueAfterConversion = value; }
         public bool Learning { get => Settings.LearningEnabled; set => Settings.LearningEnabled = value; }
+
+        /// <summary>覚えないように求める入力欄で打っているか (覚えたものは読む)。</summary>
+        public bool Private { get; set; }
         public bool SeparateKeyRoles { get => Settings.SeparateKeyRoles; set => Settings.SeparateKeyRoles = value; }
         public bool NonConvertCyclesKana { get => Settings.NonConvertCyclesKana; set => Settings.NonConvertCyclesKana = value; }
         public bool EnglishFirstInput { get => Settings.EnglishFirstInput; set => Settings.EnglishFirstInput = value; }
@@ -285,7 +283,7 @@ internal static class CompositionTests
         public bool Direct
         {
             get => !_state.ImeOpen;
-            set => Send(value ? ImeEventType.AlphanumericModeSelected : ImeEventType.JapaneseModeSelected);
+            set => Send(value ? new ImeEvent.AlphanumericModeSelected() : new ImeEvent.JapaneseModeSelected());
         }
 
         /// <summary>先頭か空白の直後の / $ @ で始まる語をそのまま入力するか (設定の SigilWordsDirect)。</summary>
@@ -303,16 +301,17 @@ internal static class CompositionTests
 
         public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
-            TranslationDictionary? translations = null, TranslationHistory? translationHistory = null, Predictor? predictor = null,
-            Func<DateTime>? now = null, bool showTypedKeys = false, bool tabConversion = false, bool englishNamePredictions = false,
-            CompositionDetector? detector = null)
+            TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
+            Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
+            CompositionDetector? detector = null, bool directAutoDetect = false)
         {
             detector ??= Detector;
             Settings = new Meltype.Config.Settings
             {
                 Mode = Meltype.Config.InputMode.Keyboard,
+                DirectModeAutoDetect = directAutoDetect,
                 LiveConversion = live,
-                ShowTypedKeys = showTypedKeys,
+                TypedKeys = typedKeys,
                 TabConversion = tabConversion,
                 PredictiveCandidates = predictor is not null,
                 EnglishNamePredictions = englishNamePredictions,
@@ -329,10 +328,9 @@ internal static class CompositionTests
                 Languages = languages,
                 Translations = translations,
                 TranslationHistory = translationHistory,
-                RomajiTypos = Typos,
+                UtilityFormats = utilityFormats,
+                Lexicon = Lexicon,
                 GitHubTitles = () => GitHubTitles,
-                UtcNow = () => UtcNow,
-                LocalTimeZone = () => LocalTimeZone,
                 Predictor = predictor,
                 Now = now ?? (() => DateTime.Now),
             };
@@ -360,16 +358,11 @@ internal static class CompositionTests
         public string VersionCandidate => Composition.Utility.VersionConversion.Candidate(Settings, OtherTipVersion);
 
         /// <summary>出来事を送り、応答を入力欄に当てる。vk は、本体が使わなかったらアプリに入れるキー (0 ならなし)。</summary>
-        private SessionResult Send(ImeEventType type, ImeKey? key = null, ImeCaret? caret = null, int index = 0, int vk = 0, bool shift = false)
+        private SessionResult Send(ImeEvent e, int vk = 0, bool shift = false)
         {
-            var output = _ime.Handle(new ImeEvent
+            var output = _ime.Handle(e with
             {
-                Version = ImeHost.Version,
-                Type = type,
                 Instance = "keyboard",
-                Key = key,
-                Caret = caret,
-                Index = index,
                 Field = new ImeField
                 {
                     Before = Host.Before,
@@ -377,6 +370,7 @@ internal static class CompositionTests
                     Selection = Host.Selection?.Text,
                     Composing = _composing,
                     App = Code ? "Code.exe" : null,
+                    Traits = Private ? [ImeTrait.Private] : [],
                     CanRemove = Host.CanDeleteBackward,
                 },
             });
@@ -393,8 +387,8 @@ internal static class CompositionTests
             if (_composing) return true;
             if (VirtualKeys.IsModifier(vk) || !_state.HandlesInput) return false;
             var mods = (shift ? 1 : 0) | (_ctrlHeld ? 2 : 0);
-            if (_state.Capture.Shortcuts.Any(key => ToggleShortcut.NormalizeHankakuKey(key.Vk) == ToggleShortcut.NormalizeHankakuKey(vk) && key.Modifiers == mods)) return true;
-            return !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii && !_state.Capture.PrintableAsciiExcept.Contains(c);
+            if (_state.Capture.Shortcuts.Any(key => ToggleShortcut.NormalizeKey(key.Vk) == ToggleShortcut.NormalizeKey(vk) && key.Modifiers == mods)) return true;
+            return !_ctrlHeld && vk is not (>= 0x60 and <= 0x6F) && Host.CharFromKey(vk, shift) is { } c && c is > ' ' and <= '~' && _state.Capture.PrintableAscii && !_state.Capture.PrintableAsciiExcept.Contains(c);
         }
 
         /// <summary>キーを押す・離す。本体が受け取った (アプリに通さなかった) なら true。</summary>
@@ -402,14 +396,13 @@ internal static class CompositionTests
         {
             _now += 30;
             // 打つ前に入力欄にフォーカスが入る
-            if (_stale) Send(ImeEventType.CaretMoved, caret: new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true });
-            if (vk is VirtualKeys.LControl or VirtualKeys.RControl) _ctrlHeld = !up;
-            if (vk is VirtualKeys.LShift or VirtualKeys.RShift) _shiftHeld = !up;
+            if (_stale) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true }));
             var shift = _shiftHeld || Host.PhysicalShift;
             if (up)
             {
+                HoldModifier(vk, false);
                 _held.Remove(vk);
-                if (_releaseFollows.Remove(vk)) Send(ImeEventType.KeyReleased, new ImeKey { Vk = vk });
+                if (_releaseFollows.Remove(vk)) Send(new ImeEvent.KeyReleased(new ImeKeyRelease(vk)));
                 return false;
             }
             var repeat = !_held.Add(vk);
@@ -417,21 +410,34 @@ internal static class CompositionTests
             {
                 Host.Apply(new SessionResult(false, [], null), vk, shift, _ctrlHeld, captured: false);
                 // アプリに通したキーはキャレットを動かすかもしれない
-                if (!VirtualKeys.IsModifier(vk)) Send(ImeEventType.CaretMoved, caret: new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld });
+                if (!VirtualKeys.IsModifier(vk)) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld }));
+                HoldModifier(vk, true);
                 return false;
             }
             var releaseFollows = _state.Capture.KeyReleases && !VirtualKeys.IsModifier(vk);
             if (releaseFollows) _releaseFollows.Add(vk);
             var ch = !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && !char.IsControl(c) ? c : 0;
-            return Send(ImeEventType.KeyPressed, new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows },
+            var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows }),
                 vk: vk, shift: shift).Consumed;
+            if (!consumed) HoldModifier(vk, true);
+            return consumed;
+        }
+
+        /// <summary>
+        /// 押している修飾キー。KeyboardFront は OS のキーの状態 (GetAsyncKeyState) で見るので、アプリに届いた押下だけが押していることになる。
+        /// フックが止めた (本体が使った) 押下は OS に届かず、続くキーには Shift・Ctrl が付かない。押下そのものは、まだ押していない状態で送る。
+        /// </summary>
+        private void HoldModifier(int vk, bool down)
+        {
+            if (vk is VirtualKeys.LControl or VirtualKeys.RControl) _ctrlHeld = down;
+            if (vk is VirtualKeys.LShift or VirtualKeys.RShift) _shiftHeld = down;
         }
 
         /// <summary>候補の一覧 (フロントに渡した一覧) の index 番目をクリックする。</summary>
-        public void SelectCandidate(int index) => Send(ImeEventType.CandidateClicked, index: index);
+        public void SelectCandidate(int index) => Send(new ImeEvent.CandidateClicked(index));
 
         /// <summary>入力欄をクリックした (キャレットが動いたかもしれない)。</summary>
-        public void Click() => Send(ImeEventType.CaretMoved, caret: new ImeCaret { Moved = true, PassedKey = 0 });
+        public void Click() => Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0 }));
 
         /// <summary>変換ボックスに入力中か (本体がキーを受け取るか)。</summary>
         public bool Captured => _composing;
@@ -509,20 +515,6 @@ internal static class CompositionTests
         Assert.Equal("Hello, this is a pen.", EngineContext.Passage("Hello, this is a pen. ") ?? "(なし)", "英文もそのまま渡す");
         // Mozc の文脈は、同じ文の日本語 (最大 10 文字)
         Assert.Equal("今日は", EngineContext.Sentence("昨日は雨でした。今日は") ?? "(なし)");
-    }
-
-    [Test]
-    public static void Issue666_ClickingATypingCandidate_SelectsThatWord()
-    {
-        // 入力中の候補は読み全体の候補。クリックしたとき、文節に分かれて一覧が変わっても、見えていた語が選ばれる
-        var k = new Keyboard(live: true) { ShowCandidatesWhileTyping = true };
-        k.Type("tanniwotoru");
-        var shown = k.Host.View!.Candidates.ToList();
-        Assert.True(shown.Count >= 2, "候補が出ている: " + string.Join(",", shown));
-        k.SelectCandidate(1);
-        Assert.Equal(shown[1], k.Showing, "クリックした語が選ばれる");
-        k.Type("\n");
-        Assert.Equal(shown[1], k.Host.Document, "その語で確定");
     }
 
     [Test]
@@ -605,6 +597,19 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2417_PendingSplitAcrossSegmentsIsNotDoubled()
+    {
+        // bug|w: 入力途中の子音 gw の g は英語の区間、w は日本語の区間。g を 2 度出さない
+        foreach (var typed in new[] { "bugw", "dogw", "logw" })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(typed, k.Showing, typed);
+        }
+        AssertCommitted(("bugw", "bugw"), ("dogw", "dogw"), ("bugwo", "bugを"), ("bugwa", "bugわ"));
+    }
+
+    [Test]
     public static void Reconversion_RomajiTextBecomesJapanese()
     {
         // #288: ローマ字のまま入った文を選んで変換キー → Meltype の判定で日本語の所だけを日本語にして候補に出す。Enter で置き換える
@@ -613,6 +618,7 @@ internal static class CompositionTests
             ("kyouha iitenki desu ne", "きょうはいいてんきですね"),
             ("asita no meeting de review shimasu", "あしたの meeting で review します"),
             ("PR no review onegai shimasu", "PR の review おねがいします"),
+            ("iphone wo kau", "iPhone をかう"),
         })
         {
             var k = new Keyboard();
@@ -673,15 +679,17 @@ internal static class CompositionTests
         Assert.Equal("身近", k.Host.View!.Candidates[0], string.Join(" ", k.Host.View!.Candidates));
         Assert.True(k.Host.View!.Candidates.Contains("midiか"), string.Join(" ", k.Host.View!.Candidates));
 
-        // みぢか に続く形 (midi|かくにん・midi|かも) も、かなで見えたまま Space で英単語で区切った形を選べる
-        foreach (var (typed, kana, split) in new[] { ("midikakuninn", "みぢかくにん", "midiかくにん"), ("midikamo", "みぢかも", "midiかも") })
-        {
-            var j = new Keyboard();
-            j.Type(typed);
-            Assert.Equal(kana, j.Showing);
-            j.Press(VirtualKeys.Space);
-            Assert.True(j.Host.View!.Candidates.Contains(split), $"「{typed}」: " + string.Join(" ", j.Host.View!.Candidates));
-        }
+        // みぢか に続く形 (midi|かも) も、かなで見えたまま Space で英単語で区切った形を選べる
+        var j = new Keyboard();
+        j.Type("midikamo");
+        Assert.Equal("みぢかも", j.Showing);
+        j.Press(VirtualKeys.Space);
+        Assert.True(j.Host.View!.Candidates.Contains("midiかも"), string.Join(" ", j.Host.View!.Candidates));
+
+        // みぢか|くに|ん は日本語として読めない (ん は名詞の後ろに付かない) ので、midi|かくにん で見える
+        var m = new Keyboard();
+        m.Type("midikakuninn");
+        Assert.Equal("midiかくにん", m.Showing);
     }
 
     [Test]
@@ -1038,16 +1046,16 @@ internal static class CompositionTests
     {
         // #890: 社名・サービス名を読みで打ちかけたら、英字の名前も予測の候補に出す (設定が ON のとき)
         var predictor = new Predictor(null, null, null);
-        Assert.True(predictor.PredictEnglishNames("しゃお").Contains("Xiaomi"), string.Join(",", predictor.PredictEnglishNames("しゃお")));
-        Assert.True(predictor.PredictEnglishNames("ぎっと") is { } git && git.Contains("GitHub") && git.Contains("GitLab"), string.Join(",", predictor.PredictEnglishNames("ぎっと")));
-        Assert.True(predictor.PredictEnglishNames("しゃおみ").Contains("Xiaomi"), "読みを打ち終わっても出す");
-        Assert.Equal(1, predictor.PredictEnglishNames("しゃおみ").Count(w => w == "Xiaomi"), "同じ語は 1 つだけ (しゃおみ・しゃおみー)");
+        Assert.True(Predictor.PredictEnglishNames("しゃお").Contains("Xiaomi"), string.Join(",", Predictor.PredictEnglishNames("しゃお")));
+        Assert.True(Predictor.PredictEnglishNames("ぎっと") is { } git && git.Contains("GitHub") && git.Contains("GitLab"), string.Join(",", Predictor.PredictEnglishNames("ぎっと")));
+        Assert.True(Predictor.PredictEnglishNames("しゃおみ").Contains("Xiaomi"), "読みを打ち終わっても出す");
+        Assert.Equal(1, Predictor.PredictEnglishNames("しゃおみ").Count(w => w == "Xiaomi"), "同じ語は 1 つだけ (しゃおみ・しゃおみー)");
         // #1040・#959: めるたいぷ → Meltype (候補と予測の両方)
-        Assert.True(predictor.PredictEnglishNames("めるた").Contains("Meltype"), string.Join(",", predictor.PredictEnglishNames("めるた")));
+        Assert.True(Predictor.PredictEnglishNames("めるた").Contains("Meltype"), string.Join(",", Predictor.PredictEnglishNames("めるた")));
         Assert.True(CandidateDictionary.Load(null).Lookup("めるたいぷ").Contains("Meltype"), "めるたいぷ の候補に Meltype");
-        Assert.Equal(0, predictor.PredictEnglishNames("しゃ").Count, "2 文字では出さない");
-        Assert.True(predictor.PredictEnglishNames("あいあ").Count <= Predictor.MaxPredictions, "多すぎない");
-        Assert.Equal(0, predictor.PredictEnglishNames("ゐゐゐ").Count, "無い読みは出さない");
+        Assert.Equal(0, Predictor.PredictEnglishNames("しゃ").Count, "2 文字では出さない");
+        Assert.True(Predictor.PredictEnglishNames("あいあ").Count <= Predictor.MaxPredictions, "多すぎない");
+        Assert.Equal(0, Predictor.PredictEnglishNames("ゐゐゐ").Count, "無い読みは出さない");
 
         var on = new Keyboard(predictor: predictor, englishNamePredictions: true);
         on.Type("shao");
@@ -1147,6 +1155,101 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void UtilityRanking_RemembersTheTimeFormatAndDoesNotReplaceTheFirstCandidate()
+    {
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        var ordinary = new ConversionHistory(null);
+        var converter = new SplitConverter(new() { ["いま"] = [new("いま", "今")] });
+        for (var i = 0; i < 2; i++)
+        {
+            var k = new Keyboard(history: ordinary, utilityFormats: formats, converter: converter, now: () => new DateTime(2026, 10, 8, 17, 22, 0));
+            k.Type("ima ");
+            for (var n = 0; n < 30 && k.Showing != "17:22"; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal("17:22", k.Showing);
+            k.Type("\n");
+        }
+        Assert.True(ordinary.Get("いま") is null, "時刻の文字列は変換履歴に入らない");
+        var next = new Keyboard(utilityFormats: formats, converter: converter, now: () => new DateTime(2026, 10, 8, 18, 5, 0),
+            moreCandidates: _ => ["居間"]);
+        next.Type("ima ");
+        Assert.Equal("今", next.Showing);
+        Assert.Equal("18:05", next.Host.View!.Candidates[1]);
+        next.Press(VirtualKeys.Space);
+        Assert.Equal("18:05", next.Showing, "候補一覧を展開しても2番目");
+        Assert.True(!next.Host.View!.Candidates.Contains("17:22"), "古い時刻が出ない");
+    }
+
+    [Test]
+    public static void UtilityRanking_KeepsTheFormatWhenTwoFormatsGiveTheSameText()
+    {
+        // 10 時台は H:mm と HH:mm がどちらも 10:30 になる。HH:mm で打ち続けた人には、9 時台も 09:30 を上げる
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var (typed, chosen) in new[] { ("10ji30funn", "10:30"), ("10ji30funn", "10:30"), ("10ji30funn", "10:30"), ("9ji30funn", "09:30"), ("9ji30funn", "09:30") })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type(typed + " ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        var next = new Keyboard(utilityFormats: formats);
+        next.Type("9ji30funn ");
+        Assert.Equal("09:30", next.Host.View!.Candidates[1]);
+    }
+
+    [Test]
+    public static void UtilityRanking_TieKeepsTheCandidateListedFirst()
+    {
+        // 2 つの書式を同じ回数選んだら、候補の一覧で先に並ぶ候補 (9:30) を上げる。書式の並びの順 (文字のハッシュの順など) では決めない
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var chosen in new[] { "9:30", "9:30", "09:30", "09:30" })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type("9ji30funn ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        for (var i = 0; i < 5; i++)
+        {
+            var next = new Keyboard(utilityFormats: formats);
+            next.Type("9ji30funn ");
+            Assert.Equal("9:30", next.Host.View!.Candidates[1], $"{i} 回目");
+        }
+    }
+
+    [Test]
+    public static void UtilityRanking_RelatedTermsAreNeverFirst()
+    {
+        foreach (var (typed, preferred, related) in new[]
+        {
+            ("jakushadansei", "弱者男性", "ふにゃオス"),
+            ("funyaosu", "ふにゃオス", "弱者男性"),
+        })
+        {
+            var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+            Keyboard Open() => new(utilityFormats: formats, converter: new SplitConverter(new()
+            {
+                ["じゃくしゃだんせい"] = [new("じゃくしゃだんせい", "弱者男性")],
+                ["ふにゃおす"] = [new("ふにゃおす", "ふにゃオス")],
+            }));
+            for (var i = 0; i < 2; i++)
+            {
+                var k = Open();
+                k.Type(typed + " ");
+                Assert.Equal(preferred, k.Showing);
+                for (var n = 0; n < 30 && k.Showing != related; n++) k.Press(VirtualKeys.Space);
+                Assert.Equal(related, k.Showing);
+                k.Type("\n");
+            }
+            var next = Open();
+            next.Type(typed + " ");
+            Assert.Equal(preferred, next.Showing);
+            Assert.Equal(related, next.Host.View!.Candidates[1]);
+        }
+    }
+
+    [Test]
     public static void Now_ChosenTimeIsNotLearned()
     {
         // いま → 17:22 を選んで確定しても覚えない (覚えると、次の いま で古い時刻が最初に出る)
@@ -1163,10 +1266,21 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Misspelling_KudashiaOffersKudasai()
+    {
+        var keyboard = new Keyboard();
+        keyboard.Type("kudashia");
+        Assert.True(keyboard.Host.View?.Suggestion?.Contains("クダサイ", StringComparison.Ordinal) == true, "Tab で直す提案を出す");
+        keyboard.Press(VirtualKeys.Tab);
+        keyboard.Type("\n");
+        Assert.Equal("ください", keyboard.Host.Document);
+    }
+
+    [Test]
     public static void TypedKeys_ShownWhenEnabled()
     {
         // #224: 設定「打ったキーを表示」が ON なら、変換ボックスに打ったキーを渡す (変換中も)
-        var k = new Keyboard(showTypedKeys: true);
+        var k = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Keys);
         k.Type("kyouha");
         Assert.Equal("kyouha", k.Host.View!.Typed);
         k.Type(" ");
@@ -1175,6 +1289,35 @@ internal static class CompositionTests
         var off = new Keyboard();
         off.Type("kyouha");
         Assert.True(off.Host.View!.Typed is null, "OFF なら出さない");
+    }
+
+    [Test]
+    public static void TypedKeys_KanaShowsReadingBeforeKanji()
+    {
+        // 「漢字変換前」は、英日に分けたあと・漢字にする前の形を出す (漢字になっても読みを確かめられる)
+        var k = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Kana);
+        k.Type("kyouha ");
+        Assert.True(k.Host.View!.Converting, "変換中");
+        Assert.Equal("きょうは", k.Host.View!.Typed, k.Host.View!.Text);
+        // 表示と同じなら出さない (かなのまま・語末の n・記号と数字だけ)
+        foreach (var keys in new[] { "kyouha", "hon", "hon ", "---", "2026-11-25" })
+        {
+            var same = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Kana);
+            same.Type(keys);
+            Assert.True(same.Host.View!.Typed is null, $"{keys}: {same.Host.View.Text} に {same.Host.View.Typed}");
+        }
+        // 区切りの別案・語末の n も、今の変換が使っている読みで出す
+        foreach (var (keys, typed) in new[]
+        {
+            ("bottoshuuseisita  ", null),
+            ("bottoshuuseisita   ", "ぼっとしゅうせいした"),
+            ("hon  ", "ほん"),
+        })
+        {
+            var reading = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Kana);
+            reading.Type(keys);
+            Assert.Equal(typed, reading.Host.View!.Typed, $"{keys}: {reading.Host.View.Text}");
+        }
     }
 
     [Test]
@@ -1391,6 +1534,22 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void ParticleAfterACommittedPath()
+    {
+        const string path = "/usr/bin/php";
+        foreach (var forceAlphanumeric in new[] { false, true })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(path);
+            if (forceAlphanumeric) keyboard.Press(VirtualKeys.F10);
+            keyboard.Type("\nwo");
+            Assert.Equal("を", keyboard.Showing, path);
+            keyboard.Type("\n");
+            Assert.Equal((forceAlphanumeric ? path.ToUpperInvariant() : path) + "を", keyboard.Host.Document, path);
+        }
+    }
+
+    [Test]
     public static void F10_CaseResetsAfterCommit()
     {
         var k = new Keyboard();
@@ -1427,7 +1586,7 @@ internal static class CompositionTests
         CtrlPress(k, 'U');
         Assert.Equal("あいうえお", k.Showing);
         Assert.Equal(0, k.Host.Output.Count);
-        Assert.True(!k.Host.Events.Any(e => e == "down:A2"), "Ctrl はアプリに送らない");
+        Assert.Equal("down:A2|down:A2|down:A2|down:A2|down:A2", string.Join("|", k.Host.Events), "アプリには Ctrl だけを通す");
     }
 
     [Test]
@@ -1439,7 +1598,7 @@ internal static class CompositionTests
         CtrlPress(k, 'H');
         Assert.Equal("あいうえ", k.Showing);
         Assert.Equal(0, k.Host.Output.Count);
-        Assert.True(!k.Host.Events.Any(e => e.EndsWith(":A2", StringComparison.Ordinal)), "Ctrl を送らない: " + string.Join(" ", k.Host.Events));
+        Assert.True(!k.Host.Events.Contains("down:48"), "H を通さない: " + string.Join(" ", k.Host.Events));
 
         k.Press(VirtualKeys.Space);
         CtrlPress(k, 'H');
@@ -1456,7 +1615,7 @@ internal static class CompositionTests
     [Test]
     public static void CtrlHeld_RepeatsShortcutAndMatchesUps()
     {
-        // Ctrl を押したまま O を 2 回 (半角英数 → 大文字)。右 Ctrl でも同じ。Ctrl はアプリに送らず、上げ下げもそろったまま
+        // Ctrl を押したまま O を 2 回 (半角英数 → 大文字)。右 Ctrl でも同じ。O はアプリに通さない
         foreach (var control in new[] { VirtualKeys.LControl, VirtualKeys.RControl })
         {
             var k = new Keyboard();
@@ -1466,7 +1625,7 @@ internal static class CompositionTests
             k.Press('O');
             k.Key(control, up: true);
             Assert.Equal("AIUEO", k.Showing);
-            Assert.True(!k.Host.Events.Any(e => e.EndsWith($":{control:X2}", StringComparison.Ordinal)), "Ctrl を送らない: " + string.Join(" ", k.Host.Events));
+            Assert.True(!k.Host.Events.Contains("down:4F"), "O を通さない: " + string.Join(" ", k.Host.Events));
             k.Press(VirtualKeys.Return);
             Assert.Equal("AIUEO", k.Host.Document);
         }
@@ -1475,7 +1634,7 @@ internal static class CompositionTests
     [Test]
     public static void CtrlShiftShortcut_SendsModifiersInOrder()
     {
-        // Ctrl+Shift+Z: 確定してから Z をアプリに通す (Ctrl と Shift は Z と一緒に届いている)
+        // Ctrl+Shift+Z: 確定してから Z をアプリに通す (Ctrl と Shift は押したときにアプリに通し、Z と一緒にも届いている)
         var k = new Keyboard();
         k.Type("kana");
         k.Key(VirtualKeys.LControl);
@@ -1483,7 +1642,7 @@ internal static class CompositionTests
         k.Press('Z');
         k.Key(VirtualKeys.LShift, up: true);
         k.Key(VirtualKeys.LControl, up: true);
-        Assert.Equal("text:かな|down:5A", string.Join("|", k.Host.Events));
+        Assert.Equal("down:A2|down:A0|text:かな|down:5A", string.Join("|", k.Host.Events));
         Assert.True(!k.Captured, "ショートカットの後は受け取らない");
     }
 
@@ -1494,7 +1653,7 @@ internal static class CompositionTests
         k.Type("aiueo");
         CtrlPress(k, 'C');
         Assert.Equal("あいうえお", k.Host.Document);
-        Assert.Equal("text:あいうえお|down:43", string.Join("|", k.Host.Events), "確定してから Ctrl+C を通す");
+        Assert.Equal("down:A2|text:あいうえお|down:43", string.Join("|", k.Host.Events), "Ctrl を通し、確定してから Ctrl+C を通す");
     }
 
     [Test]
@@ -1668,7 +1827,7 @@ internal static class CompositionTests
             ["kyouhanikonha"] = "きょうはにこんは",
             ["googlede"] = "googleで",
             ["kyouhagoogledekensaku"] = "きょうはgoogleでけんさく",
-            ["githubnipush"] = "githubにpush",
+            ["githubnipush"] = "GitHubにpush",
             ["repo"] = "repo",
             ["who"] = "who",
             ["koreha"] = "これは",
@@ -1727,7 +1886,7 @@ internal static class CompositionTests
         // 英語で終わる入力は Space で変換せずに確定する。そのときも英単語の後ろの付属語はかなのまま (python奈良github になっていた)
         var k = new Keyboard(live: true);
         k.Type("pythonnaragithub ");
-        Assert.Equal("pythonならgithub ", k.Host.Output.Single());
+        Assert.Equal("pythonならGitHub ", k.Host.Output.Single());
     }
 
     [Test]
@@ -1818,6 +1977,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void ElementNames_OfferTheSymbolAndAbridgedAtomicWeight()
+    {
+        foreach (var (typed, symbol, weight) in new[]
+        {
+            ("suiso", "H", "H (AW=1.0080)"), ("enso", "Cl", "Cl (AW=35.45)"), ("oganeson", "Og", null),
+        })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed + " ");
+            var candidates = keyboard.Host.View!.Candidates;
+            Assert.True(candidates[0] != symbol && candidates.Contains(symbol), string.Join(",", candidates));
+            if (weight is not null) Assert.True(candidates.Contains(weight), string.Join(",", candidates));
+            else Assert.True(!candidates.Any(c => c.Contains("AW=", StringComparison.Ordinal)), string.Join(",", candidates));
+        }
+    }
+
+    [Test]
     public static void Candidates_IncludeHomophonesFromDictionary()
     {
         // 報告: とうてん が 当店 しか出ない。
@@ -1836,6 +2012,31 @@ internal static class CompositionTests
         Assert.True(extra.Lookup("いん").Contains("淫"), "文節が分かれた いん + ゆめ でも 淫夢 にできる");
         Assert.True(extra.Lookup("おとこのこ").Contains("男の娘"), "おとこのこ → 男の娘");
         Assert.True(extra.Lookup("しょたこん").Contains("ショタコン"), "しょたこん → ショタコン");
+    }
+
+    [Test]
+    public static void CandidateDictionary_MergedClausesKeepZenzaiAttribution()
+    {
+        var candidates = new CandidateDictionary();
+        candidates.Add("つるまきまき", ["弦巻マキ"]);
+        foreach (var zenzai in new[] { true, false })
+        {
+            var converter = new SplitConverter(new()
+            {
+                ["つるまきまき"] = [new("つるまき", "ツルマキ", zenzai), new("まき", "マキ", zenzai)],
+            });
+            var session = new TestSession(() => new Settings { LiveConversion = false }, converter,
+                new CompositionServices { Candidates = candidates });
+            var view = SessionFacadeTests.Type(session, "tsurumakimaki ")[^1].View!;
+
+            Assert.Equal("ツルマキマキ", view.Candidates[view.SelectedIndex]);
+            Assert.Equal(zenzai ? "Zenzai" : null, view.ContextHint);
+            Assert.Equal(zenzai ? CandidateNote.Zenzai : CandidateNote.None, view.Notes?[view.SelectedIndex] ?? CandidateNote.None);
+
+            var dictionaryIndex = view.Candidates.ToList().IndexOf("弦巻マキ");
+            Assert.True(dictionaryIndex >= 0, "補助辞書の候補が出る");
+            Assert.True(view.Notes?[dictionaryIndex] is not CandidateNote.Zenzai, "補助辞書の候補に Zenzai の注記は付けない");
+        }
     }
 
     [Test]
@@ -1981,7 +2182,7 @@ internal static class CompositionTests
     [Test]
     public static void DirectMode_RomajiSwitchesBackToJapanese()
     {
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("konnnichiha");
         Assert.True(!k.Direct, "ローマ字だと分かったら日本語入力に戻る");
         Assert.Equal("こんにちは", k.Showing, "判定中に打った英字も変換ボックスに入る");
@@ -1993,7 +2194,7 @@ internal static class CompositionTests
     public static void DirectMode_LongVowelDashSwitchesToJapanese()
     {
         // 英数状態で ro-maji と打つと、- の時点で英語として出してしまっていた (ローマ字 が打てない)。
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("ro-maji");
         Assert.True(!k.Direct, "母音の後の - (長音) で日本語に戻る");
         Assert.Equal("ろーまじ", k.Showing);
@@ -2003,18 +2204,18 @@ internal static class CompositionTests
         // 英語の接頭辞 (e-) の後は - の後ろで決める: e-mail・co-op は英語、e-me-ru は日本語
         foreach (var word in new[] { "e-mail ", "co-op ", "re-do " })
         {
-            k = new Keyboard(direct: true);
+            k = new Keyboard(direct: true, directAutoDetect: true);
             k.Type(word);
             Assert.True(k.Direct, word + "は英数のまま");
         }
         // 2 文字の英単語 (up) でも、続きがローマ字なら日本語 (upa- → うぱー)。打ち終われば英語のまま。
-        k = new Keyboard(direct: true);
+        k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("upa-");
         Assert.Equal("うぱー", k.Showing ?? "(なし)");
-        k = new Keyboard(direct: true);
+        k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("up ");
         Assert.True(k.Direct, "up + Space は英数のまま");
-        k = new Keyboard(direct: true);
+        k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("e-me-ru");
         Assert.True(!k.Direct, "e-me-ru は日本語に戻る");
         Assert.Equal("えーめーる", k.Showing);
@@ -2303,22 +2504,19 @@ internal static class CompositionTests
     [Test]
     public static void DictionaryAdditions_CandidatesAndBrandNames()
     {
-        // #1445・#1651・#1924: 変換の候補に出す語
+        // #1445・#1651: 変換の候補に出す語
         var candidates = CandidateDictionary.Load(null);
         Assert.True(candidates.Lookup("おねしょた").Contains("おねショタ"), "#1445 おねしょた");
         Assert.True(candidates.Lookup("ちゅうに").Contains("厨二"), "#1651 ちゅうに");
         Assert.True(candidates.Lookup("きめつ").Contains("鬼滅"), "#1651 きめつ");
         Assert.True(candidates.Lookup("おしのこ").Contains("推しの子"), "#1651 おしのこ");
-        Assert.True(candidates.Lookup("じゃくしゃだんせい").Contains("ふにゃオス"), "#1924 じゃくしゃだんせい");
-        Assert.True(candidates.Lookup("ふにゃおす").Contains("弱者男性"), "#1924 ふにゃおす");
 
         // #1548・#1490・#1460: 読みで英字の名前を出す
-        var predictor = new Predictor(null, null, null);
-        Assert.True(predictor.PredictEnglishNames("ぜんざい").Contains("Zenzai"), "#1548 ぜんざい");
-        Assert.True(predictor.PredictEnglishNames("あずーきー").Contains("azooKey"), "#1548 あずーきー");
-        Assert.True(predictor.PredictEnglishNames("もずきー").Contains("Mozkey"), "#1548 もずきー");
-        Assert.True(predictor.PredictEnglishNames("えくすぷろーらー").Contains("explorer"), "#1490 えくすぷろーらー");
-        Assert.True(predictor.PredictEnglishNames("さいき").Contains("PSYQUI"), "#1460 さいき");
+        Assert.True(Predictor.PredictEnglishNames("ぜんざい").Contains("Zenzai"), "#1548 ぜんざい");
+        Assert.True(Predictor.PredictEnglishNames("あずーきー").Contains("azooKey"), "#1548 あずーきー");
+        Assert.True(Predictor.PredictEnglishNames("もずきー").Contains("Mozkey"), "#1548 もずきー");
+        Assert.True(Predictor.PredictEnglishNames("えくすぷろーらー").Contains("explorer"), "#1490 えくすぷろーらー");
+        Assert.True(Predictor.PredictEnglishNames("さいき").Contains("PSYQUI"), "#1460 さいき");
     }
 
     [Test]
@@ -2329,6 +2527,35 @@ internal static class CompositionTests
         Assert.Equal("procrasticle", k.Showing);
         k.Type("\n");
         Assert.Equal("procrasticle", k.Host.Document);
+    }
+
+    [Test]
+    public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
+    {
+        // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
+        AssertCommitted(("mainkannsuu", "mainかんすう"), ("mainochiteru", "mainおちてる"), ("masterochita", "masterおちた"),
+            ("maintabeta", "mainたべた"), ("renderkannsuu", "renderかんすう"));
+        // 逆向き: 活用した形の後ろの ん・てる と、英単語にならない日本語はそのまま
+        AssertCommitted(("mainichi", "まいにち"), ("maikin", "まいきん"), ("tabeteru", "たべてる"), ("yatteru", "やってる"),
+            ("tabechau", "たべちゃう"), ("ikan", "いかん"), ("wakaran", "わからん"), ("ikunda", "いくんだ"), ("jan", "じゃん"), ("adon", "あどん"),
+            ("mainkurafuto", "まいんくらふと"), ("mainsui-pa-", "まいんすいーぱー"), ("maindo", "まいんど"));
+    }
+
+    [Test]
+    public static void Issue2411_AptAndRpmSubcommandsStayEnglish()
+    {
+        // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
+        AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
+            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("rdepends", "rdepends"), ("madison", "madison"),
+            ("unhold", "unhold"), ("unholdsuru", "unholdする"), ("showauto", "showauto"), ("unmarkauto", "unmarkauto"), ("del", "del"),
+            ("checksig", "checksig"), ("delsign", "delsign"), ("setugids", "setugids"), ("nodeps", "nodeps"), ("nosignature", "nosignature"),
+            ("nodigest", "nodigest"), ("docfiles", "docfiles"), ("noscripts", "noscripts"), ("notriggers", "notriggers"),
+            ("noplugins", "noplugins"), ("nofiledigest", "nofiledigest"), ("nobuild", "nobuild"), ("undefine", "undefine"));
+        // 逆向き: 綴りの似たかなの語は今までどおり
+        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"), ("unmetiyasu", "うんめちやす"),
+            ("undou", "うんどう"), ("genki", "げんき"), ("madoguti", "まどぐち"), ("deru", "でる"), ("nodo", "のど"), ("nodeha", "のでは"),
+            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"),
+            ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
     }
 
     [Test]
@@ -2438,6 +2665,12 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void FunaboriStaysTogetherAsJapanese()
+    {
+        AssertCommitted(("funabori", "ふなぼり"), ("funaborideau", "ふなぼりであう"), ("nab", "nab"));
+    }
+
+    [Test]
     public static void Issue710_UserDictionaryAcceptsOneCharacterReading()
     {
         var dictionary = new UserDictionary(null);
@@ -2461,10 +2694,10 @@ internal static class CompositionTests
     }
 
     [Test]
-    public static void Issue1980_TypoFixIsShownWhileTyping()
+    public static void Issue1980_CommitIsWhatIsShown()
     {
-        // 打ち間違いは、Enter で直すのと同じ形で打っている途中から見せる (見えていたものと違う文字が入っていた: #677・#1980)
-        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいします"), ("sumimasne", "すみません"), ("ikimahsou", "いきましょう") })
+        // 見えていたとおりに確定する (見えていたものと違う文字が入っていた: #677・#1980)
+        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいしmす"), ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
         {
             var k = new Keyboard();
             k.Type(typed);
@@ -2473,18 +2706,8 @@ internal static class CompositionTests
             Assert.Equal(expected, k.Host.Document, typed);
             Assert.Equal(k.Host.Document, front, $"見えていたとおりに確定 ({typed})");
         }
-        // 打ち間違いの無い入力・英単語は、今までどおり直さずに見せる
-        foreach (var (typed, expected) in new[] { ("kantan", "かんたん"), ("githubnipushsuru", "githubにpushする") })
-        {
-            var k = new Keyboard();
-            k.Type(typed);
-            var front = SessionResult.ForFront(k.Host.View!, showGuide: true, numberKeysSelect: true).Text;
-            k.Type("\n");
-            Assert.Equal(expected, k.Host.Document, typed);
-            Assert.Equal(k.Host.Document, front, $"見えていたとおりに確定 ({typed})");
-        }
-        // 英語と判定して英字で見せている所は、直さずに見えているとおりに確定する (inclu が いんこう で入っていた)
-        foreach (var (typed, expected) in new[] { ("inclu", "inclu"), ("obsidi", "obしぢ"), ("mainnipushsu", "mainにpushす") })
+        // 英語と判定して英字で見せている所は、見えているとおりに確定する (inclu が いんこう で入っていた)
+        foreach (var (typed, expected) in new[] { ("inclu", "inclu"), ("obsidi", "obsidi"), ("mainnipushsu", "mainにpushす") })
         {
             var k = new Keyboard();
             k.Type(typed);
@@ -2553,6 +2776,45 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void PairedSymbols_OpenerAndCloserHaveTheSameWidth()
+    {
+        // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
+        AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
+            ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
+            // 日本語だけの中の記号は全角のまま
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+    }
+
+    [Test]
+    public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
+    {
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        var k = new Keyboard();
+        k.Type("\"kyou\" ");
+        Assert.Equal("今日", k.Host.View!.Candidates[0]);
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Down);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("\"今日\"", k.Host.Document);
+        // 中が空の組のすぐ後ろが英語なら、組ごと半角
+        AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
+        foreach (var (typed, resize, committed) in new[]
+                 {
+                     // 区切りを動かしても (Shift+→)、記号の文節とはつなげない
+                     ("[kyou] ", true, "「今日」"),
+                     // 変換しても、英語を囲む記号の間の記号は打っている間と同じ半角
+                     ("kyou(Go!) ", false, "今日(Go!)"),
+                 })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed);
+            if (resize) keyboard.TypeKeys((VirtualKeys.Right, true));
+            keyboard.Press(VirtualKeys.Return);
+            Assert.Equal(committed, keyboard.Host.Document, typed);
+        }
+    }
+
+    [Test]
     public static void NamedSymbolsAreAvailableAsConversionCandidates()
     {
         foreach (var (raw, reading, symbol) in new[] {
@@ -2594,6 +2856,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
+    {
+        foreach (var (count, style, period) in new[] { (3, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.Japanese, '。'), (6, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.FullWidthCommaPeriod, '．') })
+        {
+            var raw = new string('.', count);
+            var expected = new string(period, count);
+            var keyboard = new Keyboard { Punctuation = style };
+            keyboard.Type(raw + " ");
+            var candidates = keyboard.Host.View!.Candidates;
+            Assert.True(candidates.Contains(raw) && candidates.Contains(expected), string.Join(", ", candidates));
+            keyboard.SelectCandidate(candidates.ToList().IndexOf(expected));
+            keyboard.Type("\n");
+            Assert.Equal(expected, keyboard.Host.Document);
+        }
+    }
+
+    [Test]
     public static void Issue495_MoreThanThreeSlashesExtendTheEllipsis()
     {
         var expected = new[] { (3, "…"), (4, "……"), (6, "……"), (7, "………") };
@@ -2603,6 +2882,84 @@ internal static class CompositionTests
             k.Type("naruhodo" + new string('/', count) + "\n");
             Assert.Equal("なるほど" + ellipsis, k.Host.Document, $"/ を {count} 個");
         }
+    }
+
+    [Test]
+    public static void EscRevertedReading_TypedAfterKeptLaughter_IsTheSameAtEndAndAfterArrows()
+    {
+        // Space で笑いの w を残した読みの後ろに打った w は、前の w と合わせて っ にしない。End で末尾に戻しても、← → で戻しても同じ
+        foreach (var (label, arrows) in new[] { ("End", new[] { VirtualKeys.End }), ("← →", new[] { VirtualKeys.Left, VirtualKeys.Right }) })
+        {
+            var k = new Keyboard { EscStepsBack = true };
+            k.Type("warotaww ");
+            k.Press(VirtualKeys.Escape);
+            k.Press(VirtualKeys.F7);
+            k.Press(VirtualKeys.Escape);
+            foreach (var vk in arrows) k.Press(vk);
+            k.Type("w\n");
+            Assert.Equal("わろたwww", k.Host.Document, label);
+        }
+    }
+
+    [Test]
+    public static void EscRevertedReading_CanBeEditedInTheMiddle()
+    {
+        // #972: Esc でひらがなに戻した読みは、← → でカーソルを動かして途中だけを打ち直せる
+        var k = new Keyboard { EscStepsBack = true };
+        k.Type("momijifariniikimasu");
+        k.Press(VirtualKeys.F7);
+        k.Press(VirtualKeys.Escape);
+        Assert.Equal("もみじふぁりにいきます", k.Showing);
+        for (var i = 0; i < 6; i++) k.Press(VirtualKeys.Left);
+        Assert.Equal("もみじふぁりにいきます", k.Showing, "カーソルを動かしても読みは変わらない");
+        Assert.Equal(6, k.Host.View!.CaretBack, "カーソルは「ふぁ」の後ろ");
+        k.Press(VirtualKeys.Back);
+        Assert.Equal("もみじりにいきます", k.Showing, "BackSpace はカーソルの前を消す");
+        k.Type("ga");
+        Assert.Equal("もみじがりにいきます", k.Showing, "カーソルの位置で消して打つ");
+        Assert.Equal(6, k.Host.View!.CaretBack);
+        k.Press(VirtualKeys.End);
+        Assert.Equal(0, k.Host.View!.CaretBack, "End で末尾へ");
+        k.Press(VirtualKeys.Home);
+        k.Press(VirtualKeys.Delete);
+        Assert.Equal("みじがりにいきます", k.Showing, "Delete はカーソルの後ろを消す");
+        k.Type("\n");
+        Assert.Equal("みじがりにいきます", k.Host.Document, "確定は直した読みのまま");
+    }
+
+    [Test]
+    public static void EscRevertedReading_KeepsPendingRomajiAtTheCaret()
+    {
+        // 打ちかけのローマ字があるまま確定しても、見えていた位置 (カーソル) に残す
+        var k = new Keyboard { EscStepsBack = true };
+        k.Type("momijifariniikimasu");
+        k.Press(VirtualKeys.F7);
+        k.Press(VirtualKeys.Escape);
+        for (var i = 0; i < 6; i++) k.Press(VirtualKeys.Left);
+        k.Type("k");
+        Assert.Equal("もみじふぁkりにいきます", k.Showing);
+        k.Type("\n");
+        Assert.Equal("もみじふぁkりにいきます", k.Host.Document);
+        // 打ちかけの n は、末尾で確定するときと同じく ん
+        var n = new Keyboard { EscStepsBack = true };
+        n.Type("momijifariniikimasu");
+        n.Press(VirtualKeys.F7);
+        n.Press(VirtualKeys.Escape);
+        for (var i = 0; i < 6; i++) n.Press(VirtualKeys.Left);
+        n.Type("n");
+        Assert.Equal("もみじふぁんりにいきます", n.Showing);
+        n.Type("\n");
+        Assert.Equal("もみじふぁんりにいきます", n.Host.Document);
+        // 途中に入ってから末尾に戻して打っても、同じ読みの続き (確定して新しく始めない)
+        var end = new Keyboard { EscStepsBack = true };
+        end.Type("kyou");
+        end.Press(VirtualKeys.F7);
+        end.Press(VirtualKeys.Escape);
+        end.Press(VirtualKeys.Left);
+        end.Press(VirtualKeys.End);
+        end.Type("ha");
+        Assert.Equal("", end.Host.Document, "確定しない");
+        Assert.Equal("きょうは", end.Showing);
     }
 
     [Test]
@@ -2750,6 +3107,51 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2012_ShiftArrowResizesTheClause()
+    {
+        // 変換中に押した Shift を本体が使うと、フックが OS に届けないので、続く ← に Shift が付かず文節の選択になっていた
+        var k = new Keyboard();
+        k.Type("m3e4wotukau ");
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Left);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
+        Assert.Equal("", k.Host.Document, "確定しない");
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
+    }
+
+    [Test]
+    public static void Issue2012_CtrlAloneKeepsTheComposition()
+    {
+        // 変換中に Ctrl を押した瞬間に確定され、Ctrl+K / L で文節の長さを変えられなかった
+        foreach (var typed in new[] { "aiueo", "aiueo " })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var showing = k.Showing;
+            k.Key(VirtualKeys.LControl);
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(showing, k.Showing, typed);
+            Assert.Equal("", k.Host.Document, "確定しない: " + typed);
+        }
+    }
+
+    [Test]
+    public static void WindowsKey_CommitsBeforePassing()
+    {
+        // Windows キーは単独で離すとスタートメニューに移るので、押したときに確定する (Shift・Ctrl は確定しない)
+        var k = new Keyboard();
+        k.Type("kana");
+        k.Key(VirtualKeys.LWin);
+        Assert.Equal("かな", k.Host.Document);
+        Assert.True(!k.Captured, "確定した");
+    }
+
+    [Test]
     public static void Issue493_ShiftEnterCommitsUpToTheSelectedClause()
     {
         var k = new Keyboard { PartialCommit = true };
@@ -2765,6 +3167,41 @@ internal static class CompositionTests
         Assert.Equal("とる", k.Showing, "残りは未確定のまま");
         k.Type("\n");
         Assert.Equal("単位をとる", k.Host.Document);
+    }
+
+    [Test]
+    public static void AtokConversionKeys_ArrowsResizeAndDownCommitsUpToTheSelectedClause()
+    {
+        // #2128: ATOK と同じく、Shift + ← で文節を移り、↓ で選んだ文節までを確定する。← は区切りを変える
+        var k = new Keyboard();
+        k.Settings.AtokConversionKeys = true;
+        k.Type("tanniwotoru ");
+        var before = string.Join("|", k.Host.View!.Clauses!);
+        k.Press(VirtualKeys.Left);
+        Assert.True(string.Join("|", k.Host.View!.Clauses!) != before, "← で区切りが変わる: " + before);
+        var clauses = k.Host.View!.Clauses!;
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Left);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
+        k.Press(VirtualKeys.Down);
+        Assert.Equal(clauses[0], k.Host.Document, "選んでいる文節までを確定");
+        Assert.True(k.Showing is { Length: > 0 }, "残りは未確定のまま");
+    }
+
+    [Test]
+    public static void UserDictionary_EnglishReadingConvertsToTheRegisteredWord()
+    {
+        // #764: 英字の読み (atm) に英単語 (Atmosphere) を登録したら、その読みだけを打って変換したときに出す
+        var dictionary = new UserDictionary(null);
+        dictionary.Add("atm", "Atmosphere");
+        var k = new Keyboard(userDictionary: dictionary);
+        k.Type("atm \n");
+        Assert.Equal("Atmosphere", k.Host.Document);
+        var sentence = new Keyboard(userDictionary: dictionary);
+        sentence.Type("atmdeharau\n");
+        Assert.True(!sentence.Host.Document.Contains("Atmosphere"), "文の中の atm は登録語にしない: " + sentence.Host.Document);
     }
 
     [Test]
@@ -2876,6 +3313,21 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void BoundControlKey_ConfirmsCompositionWithoutSendingEnter()
+    {
+        var k = new Keyboard { ControlKeyBindings = "J=Enter" };
+        k.Type("nihongo ");
+        Assert.True(k.Host.View?.Converting == true, "変換から確定する");
+        var candidate = k.Showing;
+        k.Key(VirtualKeys.LControl);
+        k.Press('J');
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal(candidate, k.Host.Document, "選んだ候補だけを入力欄へ渡す");
+        Assert.True(!k.Host.Events.Any(e => e is "down:4A" or "down:0D"), "Ctrl+J も Enter もアプリへ渡さない");
+        Assert.True(k.Showing is null, "変換を終える");
+    }
+
+    [Test]
     public static void Issue63_ControlKeysCanBeBound()
     {
         var k = new Keyboard { ControlKeyBindings = "T=F7; Y=F6" };
@@ -2912,6 +3364,26 @@ internal static class CompositionTests
         k = new Keyboard();
         k.Type("1");
         Assert.True(k.Captured, "上の段の数字");
+    }
+
+    [Test]
+    public static void HalfWidthBinding_ChoosesKanaOrAlphanumericFromTheDisplayedText()
+    {
+        foreach (var (raw, display, expected) in new[] {
+            ("birudhingu", VirtualKeys.F7, "ﾋﾞﾙﾃﾞｨﾝｸﾞ"),
+            ("123", VirtualKeys.F9, "123"),
+            ("meltype", VirtualKeys.F9, "meltype"),
+            ("soudesune.", VirtualKeys.F6, "ｿｳﾃﾞｽﾈ｡"),
+        })
+        {
+            var k = new Keyboard { ControlKeyBindings = "O=HalfWidth" };
+            k.Type(raw);
+            k.Press(display);
+            k.Key(VirtualKeys.LControl);
+            k.Press('O');
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(expected, k.Showing, raw);
+        }
     }
 
     [Test]
@@ -2980,26 +3452,6 @@ internal static class CompositionTests
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("1024"), "OFF は候補に出さない");
     }
 
-    [Test]
-    public static void Issue713_SingleKanaThenWIsLaughter()
-    {
-        var k = new Keyboard { LaughterAfterKana = true };
-        k.Type("naruhodonew\n");
-        Assert.Equal("なるほどねw", k.Host.Document, "なるほどnew → なるほどねw");
-        var saw = new Keyboard { LaughterAfterKana = true };
-        saw.Type("saw\n");
-        Assert.Equal("さw", saw.Host.Document, "saw → さw");
-        // 1 回の入力に かな + w が 2 つ以上あっても、それぞれ分ける (2 つ目が別の区間を書き換えていた)
-        var twice = new Keyboard { LaughterAfterKana = true };
-        twice.Type("newtosaw\n");
-        Assert.Equal("ねwとさw", twice.Host.Document, "2 つとも笑いの w (2 つ目が別の区間を書き換えて ねwさsaww になっていた)");
-        var spread = new Keyboard { LaughterAfterKana = true };
-        spread.Type("ganbattenewdesunesaw\n");
-        Assert.Equal("がんばってねwですねさw", spread.Host.Document, "間に日本語があっても");
-        var normal = new Keyboard();
-        normal.Type("naruhodonew\n");
-        Assert.Equal("なるほどnew", normal.Host.Document, "OFF は今までどおり");
-    }
 
     [Test]
     public static void Laughter_IsShownAsWWhileTyping()
@@ -3065,18 +3517,6 @@ internal static class CompositionTests
         k.Key(VirtualKeys.LShift, up: true);
         k.Host.PhysicalShift = false;
         Assert.Equal("たなか　たろう ", k.Host.Document, "Shift+Space が半角");
-    }
-
-    [Test]
-    public static void Issue666_CandidatesCanBeShownWhileTyping()
-    {
-        var k = new Keyboard { ShowCandidatesWhileTyping = true };
-        k.Type("kyouha");
-        Assert.True(!k.Host.View!.Converting, "変換はまだ始めていない");
-        Assert.True(k.Host.View.Candidates.Count >= 2, "入力中も候補を出す: " + string.Join(",", k.Host.View.Candidates));
-        var off = new Keyboard();
-        off.Type("kyouha");
-        Assert.Equal(0, off.Host.View!.Candidates.Count, "OFF は出さない");
     }
 
     [Test]
@@ -3258,7 +3698,139 @@ internal static class CompositionTests
     public static void CommaAfterDigit_IsTouten_UnlessDigitFollows()
     {
         // x64,arm64 の , は読点 (x64、arm64)。1,000 の , は桁区切りのまま。
-        AssertCommitted(("x64,arm64", "x64、arm64"), ("1,000en", "1,000えん"));
+        AssertCommitted(("x64,arm64", "x64、arm64"), ("1,000en", "1,000えん"), ("10,000", "10,000"));
+    }
+
+    [Test]
+    public static void CommaAfterDigit_AtEnd_IsTouten()
+    {
+        // #1989: 100, は打ち終わっても , のままだった
+        AssertCommitted(("100,", "100、"), ("1,000,", "1,000、"), ("1.5,", "1.5、"), ("x64,", "x64、"), ("10:00,", "10:00、"), ("kyouha100,", "きょうは100、"));
+        // 小数点と、数字の間の記号は打ったまま
+        AssertCommitted(("100.", "100."), ("1.5", "1.5"), ("10:00", "10:00"), ("1/2,", "1/2、"), ("1,-", "1、-"));
+        var space = new Keyboard();
+        space.Type("100, \n");
+        Assert.Equal("100、", space.Host.Document, "Space");
+        var setting = new Keyboard { Punctuation = Meltype.Config.PunctuationStyle.FullWidthCommaPeriod };
+        setting.Type("100,\n");
+        Assert.Equal("100，", setting.Host.Document, "設定の句読点");
+        // 英文の続きと、確定した数字の続きは半角
+        foreach (var (before, keys, expected) in new[] { ("I want ", "2020,\n", "2020,"), ("I want ", "2020, ", "2020, "), ("I want ", "x64,\n", "x64,"), ("1", ",000\n", ",000") })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = before;
+            k.Type(keys);
+            Assert.Equal(expected, k.Host.Document, before + keys);
+        }
+    }
+
+    [Test]
+    public static void Marks_AfterBackspace_AreReadAsIfRetyped()
+    {
+        // 後ろの文字を消したら、, . は残った文字を打ち直したのと同じになる
+        foreach (var (typed, retyped) in new[] { (",,,\b", ",,"), ("...\b", ".."), ("x64,ka\b", "x64,"), ("google.a\b", "google."), ("google.1\b", "google.") })
+        {
+            var (erased, fresh) = (new Keyboard(), new Keyboard());
+            erased.Settings.JapanesePunctuationAfterEnglish = fresh.Settings.JapanesePunctuationAfterEnglish = true;
+            erased.Type(typed);
+            fresh.Type(retyped);
+            Assert.Equal(fresh.Showing, erased.Showing, typed + ": 表示");
+            erased.Type("\n");
+            fresh.Type("\n");
+            Assert.Equal(fresh.Host.Document, erased.Host.Document, typed + ": 確定");
+        }
+    }
+
+    [Test]
+    public static void LettersBeforeMark_AfterBackspace_AreReadAsIfRetyped()
+    {
+        // 記号を消したら、記号の前の英字も、記号を打たずに打ち直したのと同じになる
+        foreach (var (typed, retyped) in new[] { ("onegaishimsu,\b\b", "onegaishim"), ("kyouh,\b", "kyouh") })
+        {
+            var (erased, fresh) = (new Keyboard(), new Keyboard());
+            erased.Type(typed);
+            fresh.Type(retyped);
+            Assert.Equal(fresh.Showing, erased.Showing, typed + ": 表示");
+            erased.Type("\n");
+            fresh.Type("\n");
+            Assert.Equal(fresh.Host.Document, erased.Host.Document, typed + ": 確定");
+        }
+    }
+
+    [Test]
+    public static void ModeKeys_AfterMark_ShowTheTypedLetters()
+    {
+        // 記号の前の英字の F6〜F10 は、記号を打たずに F6〜F10 を押したときと同じ (後ろに記号の形を足した形)
+        foreach (var (typed, mark, vk, shownMark) in new[]
+        {
+            ("kyouh", ",", VirtualKeys.F6, "、"),
+            ("onegaishimsu", ",", VirtualKeys.F10, ","),
+            ("sumimasn", ".", VirtualKeys.F9, "．"),
+        })
+        {
+            var (marked, plain) = (new Keyboard(), new Keyboard());
+            marked.Type(typed + mark);
+            marked.Press(vk);
+            plain.Type(typed);
+            plain.Press(vk);
+            Assert.Equal(plain.Showing + shownMark, marked.Showing, typed + mark + ": 表示");
+            marked.Type("\n");
+            plain.Type("\n");
+            Assert.Equal(plain.Host.Document + shownMark, marked.Host.Document, typed + mark + ": 確定");
+        }
+    }
+
+    [Test]
+    public static void Settled_ReadingIsKept_ByModeKeysAndContinuedTyping()
+    {
+        // Space で変換に進んだときの読み (笑いの w) は、F6〜F10 を押しても、続けて打っても戻らない
+        var k = new Keyboard();
+        k.Type("sushiww ");
+        k.Press(VirtualKeys.F7);
+        k.Type("\n");
+        Assert.Equal("スシww", k.Host.Document, "F7");
+        var continued = new Keyboard();
+        continued.Settings.ContinueAfterConversion = true;
+        continued.Type("sushiww desu \n");
+        Assert.Equal("すしwwです", continued.Host.Document, "変換の後も続けて打つ");
+    }
+
+    [Test]
+    public static void Settled_Backspace_RemovesOneSoundOfTheSettledReading()
+    {
+        // Space で変換に進んだ範囲の中を BackSpace で消すと、その範囲の読みから 1 音消える。範囲の最後の入力途中の子音を消すと、残った打った文字を読み直す
+        foreach (var (keys, after, expected) in new (string, int[], string)[]
+        {
+            ("sushiww ", [VirtualKeys.Escape, VirtualKeys.Back], "すしw"),
+            ("kan ", [VirtualKeys.Escape, VirtualKeys.Back], "か"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(keys);
+            foreach (var vk in after) k.Press(vk);
+            k.Type("\n");
+            Assert.Equal(expected, k.Host.Document.TrimEnd(' ', '\n'), keys + string.Join(",", after));
+        }
+    }
+
+    [Test]
+    public static void Laughter_IsKept_WhenArrowStartsClauseSelection()
+    {
+        // 矢印で文節の選択に入っても、表示と同じく最後の ww は笑いの w のまま (っw にしない)
+        var k = new Keyboard();
+        k.Type("sushiww");
+        var shown = k.Showing;
+        k.Press(VirtualKeys.Right);
+        k.Type("\n");
+        Assert.Equal("すしww", shown, "表示");
+        Assert.Equal("すしww", k.Host.Document, "確定");
+    }
+
+    [Test]
+    public static void DehaRemainsACompleteParticleAfterAnEnglishWord()
+    {
+        AssertCommitted(("dokkanoverdeha", "どっかのverでは"), ("watashideha", "わたしでは"),
+            ("verdekara", "verdeから"), ("googledeha", "googleでは"));
     }
 
     [Test]
@@ -3464,11 +4036,12 @@ internal static class CompositionTests
         again.Type(", ");
         Assert.Equal("・", again.Showing, "句読点だけを変換すると覚えた候補");
 
-        foreach (var style in Enum.GetValues<Meltype.Config.PunctuationStyle>())
+        foreach (var (style, expected) in new[] { (Meltype.Config.PunctuationStyle.Japanese, "私は、"), (Meltype.Config.PunctuationStyle.FullWidthCommaPeriod, "私は，"),
+            (Meltype.Config.PunctuationStyle.FullWidthCommaKuten, "私は，"), (Meltype.Config.PunctuationStyle.ToutenFullWidthPeriod, "私は、") })
         {
             var live = new Keyboard(live: true, history: history, converter: new SymbolChangingConverter(split: true)) { Punctuation = style };
             live.Type("watasiha,");
-            Assert.Equal(CompositionOutput.ToSetting(style, "私は、"), live.Showing, style + ": かなと一緒に打った句読点は覚えた候補にしない");
+            Assert.Equal(expected, live.Showing, style + ": かなと一緒に打った句読点は覚えた候補にしない");
         }
     }
 
@@ -3500,18 +4073,11 @@ internal static class CompositionTests
         // #416: 英字のすぐ後ろの , . も句読点にする設定。OFF なら今までどおり半角
         string Type(string keys, bool on, string? before = null, Meltype.Config.PunctuationStyle style = default)
         {
-            Detector.UseJapanesePunctuationAfterEnglish = () => on;
-            try
-            {
-                var k = new Keyboard { Punctuation = style };
-                k.Host.PrecedingText = before;
-                k.Type(keys);
-                return k.Host.Document;
-            }
-            finally
-            {
-                Detector.UseJapanesePunctuationAfterEnglish = null;
-            }
+            var k = new Keyboard { Punctuation = style };
+            k.Settings.JapanesePunctuationAfterEnglish = on;
+            k.Host.PrecedingText = before;
+            k.Type(keys);
+            return k.Host.Document;
         }
         Assert.Equal("IME。", Type("IME.\n", on: true), "略語の後ろも句点");
         Assert.Equal("Google.", Type("Google.\n", on: false), "OFF は半角のまま");
@@ -3520,6 +4086,13 @@ internal static class CompositionTests
         Assert.Equal("Google．", Type("Google.\n", on: true, style: Meltype.Config.PunctuationStyle.FullWidthCommaPeriod), "設定「句読点」の形");
         Assert.Equal("world.", Type("world.\n", on: true, before: "Hello "), "キャレットの前が英語 (Hello ) なら英文の続き");
         Assert.Equal("tetr.io", Type("tetr.io\n", on: true), "英単語の中の . は半角");
+        // #1424: 英単語を確定したすぐ後
+        Assert.Equal("、", Type(",\n", on: true, before: "IME"), "確定した英単語のすぐ後");
+        Assert.Equal("IME、", Type("IME\n,\n", on: true), "入力欄の文字が読めないとき");
+        Assert.Equal("。", Type(".\n", on: true, before: "IME"), "確定した英単語のすぐ後の句点");
+        Assert.Equal(",", Type(",\n", on: false, before: "IME"), "OFF は半角のまま");
+        Assert.Equal(",", Type(",\n", on: true, before: "GitHub "), "空白の後は英文の続き");
+        Assert.Equal("google.com", Type("google.com\n", on: true, before: "IME"), "次が英数字の . は半角");
     }
 
     [Test]
@@ -3570,7 +4143,7 @@ internal static class CompositionTests
         // can・game・today のようにローマ字としても読める語は、Space を押すまで丸ごと出なかった。
         foreach (var word in new[] { "can", "game", "today", "hello" })
         {
-            var k = new Keyboard(direct: true);
+            var k = new Keyboard(direct: true, directAutoDetect: true);
             k.Type(word);
             Assert.Equal(string.Join(",", word.ToCharArray()), Letters(k.Host.Events), $"{word}: 打ったそばから送る (英語と決まった後は素通し)");
             k.Type(" ");
@@ -3582,7 +4155,7 @@ internal static class CompositionTests
     [Test]
     public static void DirectMode_EnglishPassesThroughInOrder()
     {
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("hello world");
         Assert.True(k.Direct, "英語なら英数のまま");
         Assert.True(k.Showing is null, "変換ボックスは出さない");
@@ -3602,7 +4175,7 @@ internal static class CompositionTests
     [Test]
     public static void DirectMode_IdleReleasesHeldKeys()
     {
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("ka");
         Assert.Equal(2, k.Host.Events.Count(e => e.StartsWith("down:", StringComparison.Ordinal)), "判定中でも打った英字はすぐ送る");
         Assert.True(k.CapturesLetters, "判定中は打鍵を受け取る");
@@ -3617,7 +4190,7 @@ internal static class CompositionTests
     public static void DirectMode_ShiftAfterHeldWordReachesApp()
     {
         // 英数状態で英字を打った直後に押した Shift がアプリに届かず、(bow) の ) が Shift なしの 0 になっていた。
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("bow");
         Assert.True(k.CapturesLetters, "bow はまだ判定中");
         k.Key(VirtualKeys.LShift);
@@ -3649,11 +4222,162 @@ internal static class CompositionTests
     public static void ProperNouns_OfferCanonicalCasing()
     {
         var k = new Keyboard();
-        k.Type("iphonede");
+        k.Type("googlede");
         k.Press(VirtualKeys.Left); // 最後の文節 (で)
-        k.Press(VirtualKeys.Left); // iphone
+        k.Press(VirtualKeys.Left); // google
         k.Type(" ");
-        Assert.Equal("iPhone", k.Host.View!.Clauses![0], "候補に正しい大文字小文字の形がある");
+        Assert.Equal("Google", k.Host.View!.Clauses![0], "候補に正しい大文字小文字の形がある");
+    }
+
+    [Test]
+    public static void ProperNouns_AutoCapitalizeMixedInternalUpper()
+    {
+        var cases = new Dictionary<string, string>
+        {
+            ["iphone"] = "iPhone",
+            ["github"] = "GitHub",
+            ["macos"] = "macOS",
+            ["iphonede"] = "iPhoneで",
+            ["kyouhagithubnipush"] = "きょうはGitHubにpush",
+            ["javascript"] = "JavaScript",
+            ["typescript"] = "TypeScript",
+            ["uikit"] = "UIKit",
+            ["uikittoswiftui"] = "UIKitとSwiftUI",
+            ["uikitsune"] = "ういきつね",
+            ["github."] = "GitHub.",
+            ["github..."] = "GitHub...",
+            ["...github"] = "...GitHub",
+            ["iphone's"] = "iPhone's",
+            ["github.example.com"] = "github.example.com",
+            ["google.github"] = "google.github",
+            ["github@example.com"] = "github@example.com",
+            ["example.com/github"] = "example.com/github",
+            ["newyork"] = "newyork",
+            ["cocacola"] = "cocacola",
+            ["mcdonalds"] = "mcdonalds",
+            ["google"] = "google",   // 先頭だけ大文字の固有名詞は自動で変えない
+            ["python"] = "python",   // コマンド・言語名 (先頭だけ大文字) もそのまま
+            ["line"] = "line",       // 全大文字の略語も自動で変えない
+            ["IPHONE"] = "IPHONE",   // ユーザーが自分で大文字を打ったときはそのまま
+            ["Iphone"] = "Iphone",
+        };
+        foreach (var (typed, expected) in cases)
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(expected, k.Showing, $"「{typed}」");
+        }
+
+        // 変換候補では iPhone が先頭、Space で小文字の iphone にも戻せる
+        var conv = new Keyboard();
+        conv.Type("iphonede");
+        conv.Press(VirtualKeys.Left); // で
+        conv.Press(VirtualKeys.Left); // iPhone
+        Assert.Equal("iPhone", conv.Host.View!.Clauses![0], "自動大文字化の対象は第1候補になる");
+        conv.Type(" ");
+        Assert.Equal("iphone", conv.Host.View!.Clauses![0], "Space で小文字のままにも戻せる");
+
+        // ドメインの一部 (github.com・google.github) は、変換しても小文字が第1候補のまま
+        var domain = new Keyboard { SeparateKeyRoles = true };
+        domain.Type("github.com ");
+        Assert.Equal("github", domain.Host.View!.Clauses![0], "ドメインの先頭は小文字が第1候補");
+        domain.Type("\ngithub");
+        Assert.Equal("GitHub", domain.Showing, "ドメインのまま確定しても小文字として学習しない");
+        var sub = new Keyboard { SeparateKeyRoles = true };
+        sub.Type("google.github ");
+        Assert.Equal("github", sub.Host.View!.Clauses![2], "ドメインの後ろも小文字が第1候補");
+
+        // ユーザー辞書に登録した読み (HasRegisteredReading) でも、登録語の次の英語候補は iPhone → iphone の順
+        var userDict = new UserDictionary(null);
+        userDict.Add("iphone", "アイフォーン");
+        var reg = new Keyboard(userDictionary: userDict);
+        reg.Type("iphone ");
+        Assert.Equal("アイフォーン|iPhone|iphone", string.Join("|", reg.Host.View!.Candidates.Take(3)), "登録した読みの英語候補も正式表記が先");
+
+        // 予測変換 (Tab + Enter) と自動判定 OFF の英字提案でも同じ表記になる
+        foreach (var (typed, expected) in new[] { ("githu", "GitHub"), ("iphon", "iPhone"), ("javascrip", "JavaScript"), ("typescrip", "TypeScript"), ("uiki", "UIKit") })
+        {
+            var pred = new Keyboard(predictor: new Predictor(null, null, null));
+            pred.Type(typed);
+            pred.Press(VirtualKeys.Tab);
+            pred.Type("\n");
+            Assert.Equal(expected, pred.Host.Document, $"予測: {typed}");
+        }
+        var manual = new Keyboard { Manual = true };
+        manual.Type("github");
+        Assert.True(manual.Host.View?.Hint?.StartsWith("Tab → GitHub (英字に)", StringComparison.Ordinal) == true, manual.Host.View?.Hint ?? "");
+
+        // F9 (全角英数) や F10 2 回 (すべて大文字) で確定しても、小文字としては学習しない
+        var f9 = new Keyboard();
+        f9.Type("github");
+        f9.Press(VirtualKeys.F9);
+        f9.Type("\n");
+        Assert.Equal("ｇｉｔｈｕｂ", f9.Host.Document);
+        f9.Type("github");
+        Assert.Equal("GitHub", f9.Showing, "F9 で全角にした後は小文字として学習しない");
+
+        var f10Upper = new Keyboard();
+        f10Upper.Type("github");
+        f10Upper.Press(VirtualKeys.F10);
+        f10Upper.Press(VirtualKeys.F10);
+        f10Upper.Type("\n");
+        Assert.Equal("GITHUB", f10Upper.Host.Document);
+        f10Upper.Type("github");
+        Assert.Equal("GitHub", f10Upper.Showing, "F10 で大文字にした後は小文字として学習しない");
+
+        // F10 で小文字にして確定した語は、次から所有格・再変換も含め小文字のままにする
+        var f10 = new Keyboard();
+        f10.Type("github");
+        f10.Press(VirtualKeys.F10);
+        f10.Type("\n");
+        Assert.Equal("github", f10.Host.Document);
+        f10.Type("github");
+        Assert.Equal("github", f10.Showing, "F10 で小文字を選んだ後は小文字のまま");
+        f10.Type("'s");
+        Assert.Equal("github's", f10.Showing, "小文字を覚えた語は所有格も小文字のまま");
+        f10.Type("\n");
+        f10.Host.Selection = new ReconversionSelection("github wo miru", "github wo miru");
+        f10.Press(VirtualKeys.Convert);
+        Assert.Equal("github をみる", f10.Showing, "小文字を覚えた語は再変換でも小文字のまま");
+
+        // 変換候補で小文字を選んだ語も、次から小文字のままにし、正式表記を選び直したときだけ戻す
+        var choice = new Keyboard();
+        choice.Type("iphonede");
+        choice.Press(VirtualKeys.Left); // で
+        choice.Press(VirtualKeys.Left); // iPhone
+        choice.Type(" ");               // iphone
+        choice.Type("\n");
+        Assert.Equal("iphoneで", choice.Host.Document);
+        choice.Type("iphonede");
+        Assert.Equal("iphoneで", choice.Showing, "候補で小文字を選んだ後は小文字のまま");
+        choice.Press(VirtualKeys.Left); // で
+        choice.Press(VirtualKeys.Left); // iphone
+        choice.Type("   ");             // iPhone → Iphone → IPHONE
+        Assert.Equal("IPHONE", choice.Host.View!.Clauses![0]);
+        choice.Type("\n");
+        choice.Type("iphonede");
+        Assert.Equal("iphoneで", choice.Showing, "全大文字を選んでも小文字の学習は消さない");
+        choice.Press(VirtualKeys.Left); // で
+        choice.Press(VirtualKeys.Left); // iphone
+        choice.Type(" ");               // iPhone
+        choice.Type("\n");
+        choice.Type("iphone");
+        Assert.Equal("iPhone", choice.Showing, "候補で正式表記を選び直したら戻る");
+
+        // ユーザーの propernouns.txt は同梱の表記を上書きでき、追加した語も自動で直す
+        var userDir = Path.Combine(Path.GetTempPath(), $"meltype-proper-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(userDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(userDir, "propernouns.txt"), "github MyApp");
+            var nouns = ProperNouns.Load(userDir);
+            Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
+            Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
+        }
+        finally
+        {
+            Directory.Delete(userDir, recursive: true);
+        }
     }
 
     [Test]
@@ -3853,6 +4577,62 @@ internal static class CompositionTests
         k.Type("\n");
         Assert.Equal(0, history.Count, "変換を覚えない");
         Assert.Equal(0, languages.Entries().Count, "英字に直した語を覚えない");
+    }
+
+    [Test]
+    public static void LearningOff_DoesNotUseLearnedData()
+    {
+        // 設定「ユーザー学習を使う」が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
+        var history = new ConversionHistory(null);
+        history.Remember("はしを", "箸を");
+        var languages = new LanguageMemory(null);
+        languages.Remember("tao", english: true, explicitChoice: true);
+        languages.Remember("google", english: false, explicitChoice: true);
+        var phrases = new PhraseHistory(null);
+        phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
+        var dictionary = TranslationDictionary.Parse("川\tn\triver,stream");
+        var translations = new ChoiceCounts(null, "英訳の学習データ");
+        translations.Remember("かわ", "stream");
+        var predictor = new Predictor(phrases, () => [("にほんごかいわ", "日本語会話")], history);
+        Keyboard Create(bool learning) => new(history: history, languages: languages, predictor: predictor, translations: dictionary, translationHistory: translations) { Learning = learning };
+        string Typed(bool learning, string keys)
+        {
+            var k = Create(learning);
+            k.Type(keys);
+            return k.Showing ?? "";
+        }
+        List<string> Candidates(bool learning, string keys)
+        {
+            var k = Create(learning);
+            k.Type(keys);
+            return k.Host.View!.Candidates.ToList();
+        }
+        List<string> Predictions(bool learning, string keys)
+        {
+            var k = Create(learning);
+            k.Type(keys);
+            return k.Host.View!.Predictions?.ToList() ?? [];
+        }
+        Assert.Equal("箸を", Candidates(true, "hashiwo ")[0], "ON: 選び直した変換");
+        Assert.True(Candidates(false, "hashiwo ")[0] != "箸を", "OFF: 選び直した変換");
+        Assert.Equal("tao", Typed(true, "tao"), "ON: 英字に直した語");
+        Assert.Equal("たお", Typed(false, "tao"), "OFF: 英字に直した語");
+        Assert.True(Typed(true, "google") != "google", "ON: かなに直した語");
+        Assert.Equal("google", Typed(false, "google"), "OFF: かなに直した語");
+        Assert.True(Predictions(true, "nihongo").Contains("日本語で入力"), "ON: 予測変換の語句");
+        Assert.True(!Predictions(false, "nihongo").Contains("日本語で入力"), "OFF: 予測変換の語句");
+        Assert.True(Predictions(false, "nihongo").Contains("日本語会話"), "OFF でもユーザー辞書の語は予測する");
+        int Place(bool learning) => Candidates(learning, "kawa ").IndexOf("stream");
+        Assert.True(Place(true) < Place(false), $"選んだ英訳: ON {Place(true)} / OFF {Place(false)}");
+        Assert.Equal("箸を", history.Get("はしを"), "OFF で打っても消えない");
+        Assert.Equal(true, languages.Get("tao"), "OFF で打っても消えない");
+
+        // 同じ入力欄で ON に戻したら、次の入力から使う
+        var toggled = Create(learning: false);
+        toggled.Type("tao\n");
+        toggled.Learning = true;
+        toggled.Type("tao");
+        Assert.Equal("tao", toggled.Showing, "ON に戻すと使う");
     }
 
     [Test]
@@ -4260,6 +5040,13 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void N8n_IsKeptBeforeJapanese()
+    {
+        AssertCommitted(("n8n", "n8n"), ("n8nwotukau", "n8nをつかう"), ("n8nnitunagu", "n8nにつなぐ"),
+            ("8nin", "8にん"));
+    }
+
+    [Test]
     public static void DotSuffix_FileExtensionsStayEnglish()
     {
         // 報告 (#260・#254): 英語の語.拡張子 の拡張子がひらがなになる (MeltypeTip.dっl、Meltype.coんふぃg、Meltype.ご。mod)
@@ -4283,6 +5070,9 @@ internal static class CompositionTests
             ["wakatte.tv"] = "wakatte.tv",
             ["wakatte.tvdemiru"] = "wakatte.tvでみる",
             ["wakatte."] = "わかって。",
+            ["youtu.be"] = "youtu.be",
+            ["youtu.bedemiru"] = "youtu.beでみる",
+            ["arigatou.benkyouninarimasu"] = "ありがとう。べんきょうになります",
             // 版の番号のプレリリースの名前は英字。x.y.z でない数字の後ろの - は のばす音
             ["ver1.4.1-pre.1"] = "ver1.4.1-pre.1",
             ["v1.10.0-rc.1"] = "v1.10.0-rc.1",
@@ -4323,6 +5113,16 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void EmojiShortcodesAreKeptBetweenJapaneseWords()
+    {
+        AssertCommitted(("reibunn:pregnant_man:", "れいぶん:pregnant_man:"),
+            (":saigenshinai:", ":saigenshinai:"), (":+1:arigatou", ":+1:ありがとう"));
+        Assert.True(!ProtectedSpanScanner.CoversWhole("::"), "空のコロンは絵文字コードではない");
+        Assert.True(!ProtectedSpanScanner.CoversWhole(":arigatou"), "片方のコロンだけでは保護しない");
+        Assert.True(ProtectedSpanScanner.CoversWhole("https://example.com/:wave:"), "URL の保護を優先する");
+    }
+
+    [Test]
     public static void ReadableToolNames_StayEnglish()
     {
         // 報告 (#301 / #457): おぺんこで・tむx に割れず、ツール名のまま英字にする
@@ -4342,40 +5142,12 @@ internal static class CompositionTests
     }
 
     [Test]
-    public static void BuiltInPhrases_AreSplitOut()
+    public static void ReportedWords_AreCandidates()
     {
-        // 報告: 白馬の王子様 → ハクバノ王子サマ、ばらまいてた愛 → ばらまいて他愛
-        var dictionary = new UserDictionary(null);
-        Assert.True(dictionary.Split("はくばのおうじさま")?.Any(p => p.Word == "白馬の王子様") == true, "白馬の王子様");
-        Assert.True(dictionary.Split("ばらまいてたあい")?.First().Word == "ばらまいてた", "ばらまいてた|あい");
-        // 報告 (#196): しょたこん → ショタこん
-        Assert.True(dictionary.Split("しょたこん")?.Any(p => p.Word == "ショタコン") == true, "しょたこん → ショタコン");
-        // 報告 (#1028): todorisuto → トドリスト
-        Assert.True(dictionary.Split("とどりすと")?.Any(p => p.Word == "todoリスト") == true, "とどりすと → todoリスト");
-        Assert.True(dictionary.Split("りょかい")?.Any(p => p.Word == "りょかい") == true, "りょかい → りょかい (#1041)");
-        Assert.True(dictionary.Split("いちがっき")?.Any(p => p.Word == "一学期") == true, "いちがっき → 一学期 (#1037)");
-        Assert.True(dictionary.Split("にがっき")?.Any(p => p.Word == "二学期") == true, "にがっき → 二学期 (#1037)");
-        Assert.True(dictionary.Split("さんがっき")?.Any(p => p.Word == "三学期") == true, "さんがっき → 三学期 (#1037)");
-        // 数字と 学期 は別の文節にする (いち|がっき → 一|学期)
-        Assert.Equal("いち:一|がっき:学期", string.Join("|", dictionary.Clauses("いちがっき", "一学期").Select(c => $"{c.Reading}:{c.Word}")), "一|学期");
-        Assert.Equal("しょせん:所詮", string.Join("|", dictionary.Clauses("しょせん", "所詮").Select(c => $"{c.Reading}:{c.Word}")), "区切りの無い語句は 1 つの文節");
-        Assert.True(dictionary.Split("どしたの")?.Any(p => p.Word == "どしたの") == true, "どしたの → どしたの (#1014)");
-        Assert.True(dictionary.Split("したので")?.Any(p => p.Word == "したので") == true, "したので → したので (#1019)");
-        Assert.True(dictionary.Split("けんりつ")?.Any(p => p.Word == "県立") == true, "けんりつ → 県立 (#1004)");
-        Assert.True(dictionary.Split("しりーず")?.Any(p => p.Word == "シリーズ") == true, "しりーず → シリーズ (#853)");
-        // 報告 (#872): きょうひさしぶり → 共久しぶり。今日|久しぶり の 2 つの文節にする
-        var hisashiburi = dictionary.Split("きょうひさしぶり");
-        Assert.True(hisashiburi is [("きょう", null), ("ひさしぶり", "久しぶり")], "きょう|ひさしぶり → きょう|久しぶり (#872)");
-        Assert.True(dictionary.Split("なさそう")?.Any(p => p.Word == "なさそう") == true, "なさそう → なさそう (#825)");
-        Assert.True(dictionary.Split("になった")?.Any(p => p.Word == "になった") == true, "になった → になった (#917)");
-        // 報告 (#823): いしょくじょうたい → い食事ょうたい (しょくじ を じょ の途中で切っていた)
-        Assert.True(dictionary.Split("いしょくじょうたい")?.Any(p => p.Word == "食事") != true, "いしょくじょうたい に 食事 を当てない");
-        Assert.True(dictionary.Split("しょくじをする")?.Any(p => p.Word == "食事") == true, "しょくじ だけなら 食事 のまま");
-        Assert.True(dictionary.Split("ふぉろばく")?.Any(p => p.Word == "フォロ爆") == true, "ふぉろばく → フォロ爆 (#1268)");
-        Assert.True(dictionary.Split("きゅうくらりん")?.Any(p => p.Word == "きゅうくらりん") == true, "きゅうくらりん → きゅうくらりん (#1278)");
-        Assert.True(dictionary.Split("ぶいすぽ")?.Any(p => p.Word == "ぶいすぽ") == true, "ぶいすぽ → ぶいすぽ (#1286)");
-        Assert.True(dictionary.Split("ぶいあーるちゃっと")?.Any(p => p.Word == "VRChat") == true, "ぶいあーるちゃっと → VRChat (#365)");
-        Assert.Equal(0, dictionary.Count, "同梱の語句はユーザー辞書の一覧に出さない");
+        var candidates = CandidateDictionary.Load(null);
+        foreach (var reading in new[] { "すきじご", "すきじがたり", "すきじかたり", "すきじがた" })
+            Assert.True(candidates.Lookup(reading).Contains("隙自語"), reading);
+
         // 報告 (#968): かんそうりつ の候補に 乾燥率
         Assert.True(CandidateDictionary.Load(null).Lookup("かんそうりつ").Contains("乾燥率"), "かんそうりつ → 乾燥率");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶるあか").Contains("ブルーアーカイブ"), "ぶるあか → ブルーアーカイブ (#1106)");
@@ -4586,33 +5358,33 @@ internal static class CompositionTests
     [Test]
     public static void TypedSymbols_StayAfterResizingClauses()
     {
-        // 文節の区切りを変えて変換し直した文節でも、かなと一緒に打った記号は打ったときの文字のまま (変換エンジン・変換履歴が 、 を ・ にしても)
+        // 文節の区切りを変えて変換し直した文節でも、かなと一緒に打った記号は打ったときの文字のまま (変換エンジン・変換履歴が 、 を ・ にしても)。
+        // 打った 、。 は、いつもそれだけの文節 (文節を伸ばしても入らず、縮めた分は 、 の前に新しい文節を作る)
         var history = new ConversionHistory(null);
         history.Remember("、", "・");
+        history.Remember("？", "⁉");
         var k = new Keyboard(history: history, converter: new SymbolChangingConverter(split: true));
         k.Type("watasiha,kyouha? ");
         Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!));
-        k.Press(VirtualKeys.Left);
-        k.Press(VirtualKeys.Left);
-        k.Press(VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Right);
-        Assert.Equal("私は、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "伸ばした文節");
+        Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "、 は前の文節に入らない");
+        k.Press(VirtualKeys.Right);
+        ShiftArrow(k, VirtualKeys.Right);
+        Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "、 は伸ばせない");
+        k.Press(VirtualKeys.Right);
+        ShiftArrow(k, VirtualKeys.Right);
+        Assert.Equal("私は|、|今日は？", string.Join("|", k.Host.View!.Clauses!), "伸ばした文節");
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        Assert.Equal("、", k.Host.View!.Clauses![2], "縮めた分は 、 の前の文節: " + string.Join("|", k.Host.View.Clauses));
 
         var end = new Keyboard(history: history, converter: new SymbolChangingConverter(split: true));
-        end.Type("kyouha, ");
+        end.Type("kyouha? ");
         end.Press(VirtualKeys.Left);
         ShiftArrow(end, VirtualKeys.Right);
         ShiftArrow(end, VirtualKeys.Left);
-        Assert.Equal("今日は|、", string.Join("|", end.Host.View!.Clauses!), "縮めてできた 、 だけの文節も、覚えた ・ にしない");
-    }
-
-    /// <summary>決めた文節に区切る変換エンジン。</summary>
-    private sealed class ClauseConverter(Dictionary<string, ConversionClause[]> clauses) : TestConverter
-    {
-        private readonly FakeConverter _inner = new();
-        public override string? Convert(string hiragana, string? before) => hiragana switch { "かける" => "掛ける", "わる" => "割る", "たす" => "足す", _ => _inner.Convert(hiragana, before) };
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
-            clauses.TryGetValue(hiragana, out var result) ? result : _inner.ConvertClauses(hiragana, before);
+        Assert.Equal("今日は|？", string.Join("|", end.Host.View!.Clauses!), "縮めてできた ？ だけの文節も、覚えた ⁉ にしない");
     }
 
     [Test]
@@ -4632,174 +5404,9 @@ internal static class CompositionTests
     private sealed class LearningConverter : TestConverter
     {
         private readonly FakeConverter _inner = new();
-        public List<string> Learned { get; } = [];
         public override string? Convert(string hiragana, string? before) => _inner.Convert(hiragana, before);
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => _inner.ConvertClauses(hiragana, before);
 
-        public override void Learn(string? context, IReadOnlyList<ConversionClause> clauses)
-        {
-            lock (Learned) Learned.Add(string.Join("|", clauses.Select(c => $"{c.Reading}={c.Text}")));
-        }
-    }
-
-    /// <summary>しゃーなし を 西なし にする変換エンジン (Mozc の苦手な語の代わり)。</summary>
-    private sealed class NishinashiConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana.Replace("しゃーなし", "西なし");
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => [new(hiragana, Convert(hiragana, before)!)];
-    }
-
-    [Test]
-    public static void Shanashi_IsNotConvertedToPlaceName()
-    {
-        // #368: sha-nashi (しゃーなし) を、変換エンジンが 西なし にしていた。同梱の語句でかなのまま最初の候補にする
-        var k = new Keyboard(converter: new NishinashiConverter(), userDictionary: new UserDictionary(null));
-        k.Type("sha-nashi ");
-        Assert.Equal("しゃーなし", k.Host.View!.Candidates[0], string.Join(" ", k.Host.View!.Candidates));
-        k.Press(VirtualKeys.Return);
-        Assert.Equal("しゃーなし", k.Host.Document);
-    }
-
-    /// <summary>いちがっき を 一楽器 にする変換エンジン (issue #1037)。</summary>
-    private sealed class IchigakkiConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana.Replace("いちがっき", "一楽器").Replace("いち", "一").Replace("がっき", "楽器");
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => [new(hiragana, Convert(hiragana, before)!)];
-    }
-
-    [Test]
-    public static void Issue1037_GakkiIsSplitFromNumber()
-    {
-        // #1037: いちがっき が 一楽器 になっていた。同梱の語句で 一|学期 の 2 つの文節にする (数字と 学期 を別に選び直せる)
-        var k = new Keyboard(converter: new IchigakkiConverter(), userDictionary: new UserDictionary(null));
-        k.Type("itigakki ");
-        Assert.Equal("一|学期", string.Join("|", k.Host.View!.Clauses!));
-        k.Press(VirtualKeys.Return);
-        Assert.Equal("一学期", k.Host.Document);
-    }
-
-    [Test]
-    public static void Issue1004_Kenritsu_IsNotUsedInsideALongerWord()
-    {
-        // #1072 のレビュー: 同梱の語句 ^けんりつ は、変換エンジンの文節の途中 (はっけんりつ = 発見率) では使わない
-        var converter = new ClauseConverter(new()
-        {
-            ["はっけんりつ"] = [new("はっけんりつ", "発見率")],
-            ["けんりつ"] = [new("けんりつ", "県率")],
-            ["あいちけんりつ"] = [new("あいち", "愛知"), new("けんりつ", "県率")],
-            ["あいち"] = [new("あいち", "愛知")],
-        });
-        var k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("hakkenritu ");
-        Assert.Equal("発見率", string.Join("|", k.Host.View!.Clauses!));
-        k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("aitikenritu ");
-        Assert.Equal("愛知|県立", string.Join("|", k.Host.View!.Clauses!), "文節の頭から始まるなら使う (#1004)");
-    }
-
-    [Test]
-    public static void Issue1019_Sitanode_IsNotUsedInsideALongerWord()
-    {
-        // #1072 のレビュー: 同梱の語句 ^したので は、変換エンジンの文節の途中 (はなしたので = 話したので) では使わない
-        var converter = new ClauseConverter(new()
-        {
-            ["はなしたので"] = [new("はなしたので", "話したので")],
-            ["したので"] = [new("したので", "下ので")],
-        });
-        var k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("hanasitanode ");
-        Assert.Equal("話したので", string.Join("|", k.Host.View!.Clauses!));
-        k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("sitanode ");
-        Assert.Equal("したので", string.Join("|", k.Host.View!.Clauses!), "文節の頭から始まるなら使う (#1019)");
-    }
-
-    [Test]
-    public static void Issue1014_Doshitano_IsNotUsedInsideALongerWord()
-    {
-        // #1072 のレビュー: 同梱の語句 ^どしたの は、変換エンジンの文節の途中 (なんどしたの = 何度したの) では使わない
-        var converter = new ClauseConverter(new()
-        {
-            ["なんどしたの"] = [new("なんどしたの", "何度したの")],
-            ["どしたの"] = [new("どしたの", "土下の")],
-        });
-        var k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("nanndositano ");
-        Assert.Equal("何度したの", string.Join("|", k.Host.View!.Clauses!));
-        k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("dositano ");
-        Assert.Equal("どしたの", string.Join("|", k.Host.View!.Clauses!), "文節の頭から始まるなら使う (#1014)");
-    }
-
-    [Test]
-    public static void Issue825_Nasasou_IsNotUsedInsideALongerWord()
-    {
-        // #1072 のレビュー: 同梱の語句 ^なさそう は、変換エンジンの文節の途中 (あぶなさそう = 危なさそう) では使わない
-        var converter = new ClauseConverter(new()
-        {
-            ["あぶなさそう"] = [new("あぶなさそう", "危なさそう")],
-            ["なさそう"] = [new("なさそう", "無點そう")],
-        });
-        var k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("abunasasou ");
-        Assert.Equal("危なさそう", string.Join("|", k.Host.View!.Clauses!));
-        k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("nasasou ");
-        Assert.Equal("なさそう", string.Join("|", k.Host.View!.Clauses!), "文節の頭から始まるなら使う (#825)");
-    }
-
-    [Test]
-    public static void Issue917_Ninatta_IsNotUsedInsideALongerWord()
-    {
-        // #1072 のレビュー: 同梱の語句 ^になった は、変換エンジンの文節の途中 (きになった = 気に|なった の に) では使わない
-        var converter = new ClauseConverter(new()
-        {
-            ["きになった"] = [new("きに", "気に"), new("なった", "なった")],
-            ["になった"] = [new("になった", "担った")],
-        });
-        var k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("kininatta ");
-        Assert.Equal("気に|なった", string.Join("|", k.Host.View!.Clauses!));
-        k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("ninatta ");
-        Assert.Equal("になった", string.Join("|", k.Host.View!.Clauses!), "文節の頭から始まるなら使う (#917)");
-    }
-
-    [Test]
-    public static void Issue1037_Gakki_IsNotUsedInsideALongerClause()
-    {
-        // #1072 のレビュー: に|がっき (二|学期) は、変換エンジンの文節の途中 (ほんとうに|がっきを の に) では使わない
-        var converter = new ClauseConverter(new()
-        {
-            ["ほんとうにがっきをひく"] = [new("ほんとうに", "本当に"), new("がっきを", "楽器を"), new("ひく", "弾く")],
-        });
-        var k = new Keyboard(converter: converter, userDictionary: new UserDictionary(null));
-        k.Type("honntounigakkiwohiku ");
-        Assert.Equal("本当に|楽器を|弾く", string.Join("|", k.Host.View!.Clauses!));
-        // 区切りで分けた文節は学習で選び直さない (いち で 市 を選んだことがあっても 一|学期 のまま)
-        var history = new ConversionHistory(null);
-        history.Remember("いち", "市");
-        k = new Keyboard(converter: new IchigakkiConverter(), userDictionary: new UserDictionary(null), history: history);
-        k.Type("itigakki ");
-        Assert.Equal("一|学期", string.Join("|", k.Host.View!.Clauses!));
-    }
-
-    /// <summary>やほやほ を 谷保谷保 にする変換エンジン (issue #424)。</summary>
-    private sealed class YahoConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana == "やほやほ" ? "谷保谷保" : null;
-
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
-            hiragana == "やほやほ" ? [new("やほ", "谷保"), new("やほ", "谷保")] : null;
-    }
-
-    [Test]
-    public static void Issue424_YahoyahoStaysHiragana()
-    {
-        // #424: yahoyaho を Enter すると 谷保谷保 になっていた。繰り返しはかなのまま。
-        var k = new Keyboard(live: true, converter: new YahoConverter(), userDictionary: new UserDictionary(null));
-        k.Type("yahoyaho\n");
-        Assert.Equal("やほやほ", k.Host.Document);
     }
 
     /// <summary>しけんし を 試験し、しけんしたい を 試験したい にする変換エンジン (issue #1276)。</summary>
@@ -4824,7 +5431,7 @@ internal static class CompositionTests
         {
             var k = new Keyboard(live: live, converter: new ShikenshiConverter());
             k.Type("phsikennsi ");
-            Assert.Equal("ph試験紙", k.Host.View?.Text, $"Space (ライブ変換 {live})");
+            Assert.Equal("pH試験紙", k.Host.View?.Text, $"Space (ライブ変換 {live})");
         }
         // 手がかりが無ければ、変換エンジンのまま
         var plain = new Keyboard(converter: new ShikenshiConverter());
@@ -4833,7 +5440,7 @@ internal static class CompositionTests
         // ph を含む英単語は手がかりにしない (php・iphone・phone・graph・alpha の ph)
         foreach (var live in new[] { false, true })
         {
-            foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "php試験したい"), ("iphonesikennsitai ", "iphone試験したい"), ("phonesikennsi ", "phone試験し") })
+            foreach (var (typed, expected) in new[] { ("phpsikennsitai ", "php試験したい"), ("iphonesikennsitai ", "iPhone試験したい"), ("phonesikennsi ", "phone試験し") })
             {
                 var k = new Keyboard(live: live, converter: new ShikenshiConverter());
                 k.Type(typed);
@@ -4908,7 +5515,7 @@ internal static class CompositionTests
             ("nk\b", "ん"),              // 後ろのキーで決めた ん も決め直す (打ちかけの n は確定される形で見せる)
             ("kyouhagoogle\b", "きょうはgoogl"), // 英語の区間は 1 文字
             ("/k\b", "・"),               // 打ち始めの / を ・ にした単位は残す (打ち直すと / になる)
-            ("/kk\b", "・k"),
+            ("/kk\b", "/k"),              // /k と打ったときと同じ (打ちかけの子音が英語の区間なので / のまま)
             ("/\bka/", "か/"),                // 入力が空になったら、次の / は打ち始めの / ではない (かなの後ろの /)
         })
         {
@@ -4968,7 +5575,7 @@ internal static class CompositionTests
         Assert.Equal("complexity,complex,complicated", string.Join(",", dictionary.Lookup("複雑", "ふくざつ")));
         Assert.Equal(0, dictionary.Lookup("川べり", "かわべり").Count, "語の後ろが助詞などでなければ出さない");
 
-        var history = new TranslationHistory(null);
+        var history = new ChoiceCounts(null, "英訳の学習データ");
         IReadOnlyList<string> Convert()
         {
             var k = new Keyboard(translations: dictionary, translationHistory: history);
@@ -5029,61 +5636,6 @@ internal static class CompositionTests
         Assert.True(false, "未定義の注記を表示時に受け入れない");
     }
 
-    [Test]
-    public static void Commit_TeachesTheConverter()
-    {
-        // Mozc の学習: 確定した文節 (区切りと文字列) を変換エンジンに覚えさせる。
-        var converter = new LearningConverter();
-        var k = new Keyboard(converter: converter);
-        k.Type("tanniwotoru ");
-        k.Press(VirtualKeys.Return);
-        // 覚えさせるのは裏で行うので、少し待つ。
-        for (var i = 0; i < 100 && converter.Learned.Count == 0; i++) Thread.Sleep(10);
-        Assert.Equal("たんいを=単位を|とる=取る", converter.Learned.SingleOrDefault() ?? "(なし)");
-    }
-
-    private sealed class AgeashiConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => ConvertClauses(hiragana, before) is { } clauses ? string.Concat(clauses.Select(c => c.Text)) : null;
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
-        {
-            "あげあしとらないで" => [new("あげあし", "揚げ足"), new("とらないで", "取らないで")],
-            "ないで" => [new("ないで", "内で")],
-            "かいしょうないひと" => [new("かいしょう", "解消"), new("ないひと", "ない人")],
-            "ひと" => [new("ひと", "人")],
-            "これほんあかだね" => [new("これ", "コレ"), new("ほんあかだね", "本垢だね")],
-            "これ" => [new("これ", "これ")],
-            "きょうはやないのだね" => [new("きょうはや", "教派や"), new("ないのだね", "ないのだね")],
-            "きょうは" => [new("きょうは", "今日は")],
-            "だね" => [new("だね", "だね")],
-            _ => null,
-        };
-    }
-
-    [Test]
-    public static void Phrase_EngineAlreadyConvertsIt_IsNotSplitOut()
-    {
-        // 同梱の語句 あげあしとら → 揚げ足取ら で区切ると、残りの ないで を単独で変換して 内で になっていた。
-        // 変換エンジンが文の中で同じ文字 (揚げ足取らないで) にできているなら、語句では区切らない
-        var k = new Keyboard(converter: new AgeashiConverter(), userDictionary: new UserDictionary(null));
-        k.Type("ageashitoranaide ");
-        Assert.Equal("揚げ足取らないで", string.Concat(k.Host.View!.Clauses!));
-
-        // 変換エンジンが間違える語句 (解消ない人) は、今までどおり語句で区切る
-        k = new Keyboard(converter: new AgeashiConverter(), userDictionary: new UserDictionary(null));
-        k.Type("kaishounaihito ");
-        Assert.Equal("甲斐性ない人", string.Concat(k.Host.View!.Clauses!));
-
-        // 語句より前は今までどおり別に変換する (文全体の変換エンジンの結果にすると コレ本垢だね になる)
-        k = new Keyboard(converter: new AgeashiConverter(), userDictionary: new UserDictionary(null));
-        k.Type("korehonnakadane ");
-        Assert.Equal("これ本垢だね", string.Concat(k.Host.View!.Clauses!));
-
-        // 始まりが変換エンジンの文節の途中にある語句は、今までどおり語句で区切る (教派や|ないのだね にしない)
-        k = new Keyboard(converter: new AgeashiConverter(), userDictionary: new UserDictionary(null));
-        k.Type("kyouhayanainodane ");
-        Assert.Equal("今日はやないのだね", string.Concat(k.Host.View!.Clauses!));
-    }
 
     [Test]
     public static void UserDictionary_ReadingThatStaysAscii_IsUsed()
@@ -5414,6 +5966,27 @@ internal static class CompositionTests
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
 
+    [Test]
+    public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
+    {
+        // 英字と数字の区間 (c4d) を Shift+← で切って読み直した c4 も、文節を作るときと同じく打ったままの英字と全角の英字を候補にする。
+        // 前は読みだけで変換し直した候補 (c4) しか無く、候補の一覧が出なかった
+        var k = new Keyboard();
+        k.Type("c4dde ");
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("c4|っで", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("c4,ｃ４", string.Join(",", k.Host.View.Candidates));
+        k.Press(VirtualKeys.Down);
+        k.Type("\n");
+        Assert.Equal("ｃ４っで", k.Host.Output.Single());
+        // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
+        var japanese = new Keyboard();
+        japanese.Type("tanniwotoru ");
+        japanese.Press(VirtualKeys.Left);
+        japanese.TypeKeys((VirtualKeys.Left, true));
+        Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
+    }
+
     private sealed class ContextRecordingConverter : TestConverter
     {
         private readonly FakeConverter _inner = new();
@@ -5592,6 +6165,35 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void LiveConversion_NextInputUsesWordRegisteredAfterInput()
+    {
+        // ライブ変換の控えを次の入力に持ち越さないことを確かめる。1 回目の入力の後に登録した語は、次の入力で同じ読みを打てば使う
+        // (変換エンジンの答えが記号だけ (にょろ → ～) のときは、ユーザー辞書の語でなければかなにする)。
+        // 前の文字と学習を変えないために、1 回目は確定せずに Esc で取り消す
+        var path = Path.Combine(Path.GetTempPath(), "meltype-live-cache-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            var dictionary = new UserDictionary(path, builtIn: false);
+            var k = new Keyboard(live: true, converter: new WaveDashConverter(), userDictionary: dictionary);
+            k.Type("nyoro");
+            Assert.Equal("にょろ", k.Showing, "ユーザー辞書の語でない記号の答え");
+            k.Press(VirtualKeys.Escape);
+            Assert.True(dictionary.Add("にょろ", "～") is null, "登録");
+            k.Type("nyoro");
+            Assert.Equal("～", k.Showing, "次の入力では登録した語");
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class WaveDashConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana == "にょろ" ? "～" : null;
+    }
+
+    [Test]
     public static void LiveConversion_SpaceShowsAlternatives()
     {
         var k = new Keyboard(live: true);
@@ -5627,11 +6229,11 @@ internal static class CompositionTests
     [Test]
     public static void EnglishWords_AreShownAsEnglish()
     {
-        foreach (var word in new[] { "github", "hello", "typescript", "npm", "localhost", "zoom", "git", "test", "iphone", "stackoverflow" })
+        foreach (var (word, expected) in new[] { ("github", "GitHub"), ("hello", "hello"), ("typescript", "TypeScript"), ("npm", "npm"), ("localhost", "localhost"), ("zoom", "zoom"), ("git", "git"), ("test", "test"), ("iphone", "iPhone"), ("stackoverflow", "stackoverflow") })
         {
             var k = new Keyboard();
             k.Type(word);
-            Assert.Equal(word, k.Showing, $"「{word}」");
+            Assert.Equal(expected, k.Showing, $"「{word}」");
         }
     }
 
@@ -5658,6 +6260,24 @@ internal static class CompositionTests
         var k = new Keyboard();
         k.Type("nihon\n");
         Assert.Equal("にほん", k.Host.Output.Single());
+    }
+
+    [Test]
+    public static void TypedNn_IsNotSplitBetweenJapaneseWords()
+    {
+        // 打った nn は ん。日本語の語のあいだで ん|な と読み直さない (issue #2526)。nnn は ん + n、英語の後ろの単位は読み直す。
+        // 逆向き: n を 1 つだけ打った na は な (kaizenan = かいぜなん、kousinan = こうしなん)
+        var expected = new Dictionary<string, string>
+        {
+            ["kaizennann"] = "かいぜんあん", ["kaizennannda"] = "かいぜんあんだ", ["sinnann"] = "しんあん",
+            ["kaizennnann"] = "かいぜんなん", ["baconni"] = "baconに", ["kaizenan"] = "かいぜなん", ["kousinan"] = "こうしなん",
+        };
+        foreach (var (typed, kana) in expected)
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(kana, k.Showing, $"「{typed}」");
+        }
     }
 
     [Test]
@@ -5998,7 +6618,7 @@ internal static class CompositionTests
         k.Press('C');
         k.Key(VirtualKeys.LControl, up: true);
         // 入力中の Ctrl + キーは、Ctrl+U/I/O/P ならかな・英字の切り替え。ほかのキーなら確定してからそのキーを通す
-        Assert.Equal("text:かな|down:43", string.Join("|", k.Host.Events), "確定 → Ctrl+C を通す");
+        Assert.Equal("down:A2|text:かな|down:43", string.Join("|", k.Host.Events), "Ctrl → 確定 → Ctrl+C を通す");
         Assert.True(!k.Captured, "ショートカットの後は受け取らない");
     }
 
@@ -6022,7 +6642,7 @@ internal static class CompositionTests
         k.Key(VirtualKeys.LShift);
         k.Press(0x25); // ←
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("text:hello|down:25", string.Join("|", k.Host.Events), "確定してから Shift+← (範囲選択) を通す");
+        Assert.Equal("down:A0|text:hello|down:25", string.Join("|", k.Host.Events), "Shift を通し、確定してから Shift+← (範囲選択) を通す");
     }
 
     [Test]
@@ -6064,9 +6684,9 @@ internal static class CompositionTests
             ("ファイルを", "dlshite", "ファイルをdlして"),
             ("", "fairuwodlshite", "ふぁいるをdlして"),
             ("", "DLshite", "DLして"),
-            ("", "dlsite", "dlsite"),
-            ("", "dlsitede", "dlsiteで"),
-            ("", "dlsitenokaiin", "dlsiteのかいいん"),
+            ("", "dlsite", "DLsite"),
+            ("", "dlsitede", "DLsiteで"),
+            ("", "dlsitenokaiin", "DLsiteのかいいん"),
         })
         {
             var k = new Keyboard();
@@ -6184,8 +6804,21 @@ internal static class CompositionTests
             ("I want to go", null, null, "I want to go"),          // 英文はそのまま
         })
         {
-            Assert.Equal(expected, CompositionController.AddSpacesAroundEnglish(text, before, after), text);
+            Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
         }
+    }
+
+    [Test]
+    public static void SpaceAroundEnglish_AroundKanaCandidatesOfEnglishClauses()
+    {
+        // 英語の文節のかな・漢字の入った候補は日本語の区間。中の英字の前後と、前の英語の区間との間に空白を入れる
+        var settings = new Settings { SpaceAroundEnglish = true };
+        string Commit(ComposedText text) => NotationRules.Commit(text, null, null, settings).Text;
+        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause.English("midika", ["midiか"]), "midiか")));
+        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["ハロー"]), "ハロー")));
+        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["Hello"]), "Hello")));
+        // 互換漢字 (U+FA11 の 﨑) も日本語の文字
+        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause.English("zh", ["\uFA11Lab"]), "\uFA11Lab")));
     }
 
     [Test]
@@ -6207,7 +6840,7 @@ internal static class CompositionTests
             ("買う", null, "15Pro", false, "買う"),                     // キャレットの後ろの語も同じ
         })
         {
-            Assert.Equal(expected, CompositionController.AddSpacesAroundEnglish(text, before, after, english, numbers: true), text);
+            Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english, numbers: true).Text, text);
         }
     }
 
@@ -6422,12 +7055,12 @@ internal static class CompositionTests
         // 英単語の後ろの助詞 (githubya → githubや) と、日本語の読みにならない英単語 + yo (editよ) は今までどおり英字を残す。
         AssertCommitted(
             ("suityoku", "すいちょく"),
-            ("githubya", "githubや"),
+            ("githubya", "GitHubや"),
             ("edityo", "editよ"));
         var text = new Composition.CompositionTextState();
         var env = TestSupport.Env(Detector);
-        foreach (var c in "suityoku") CompositionText.Append(text, env, c);
-        Assert.Equal("JA:suityoku", string.Join(" | ", CompositionText.Segments(text, env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+        foreach (var c in "suityoku") text = CompositionText.Append(text, c);
+        Assert.Equal("JA:suityoku", string.Join(" | ", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
     }
 
     [Test]
@@ -6443,23 +7076,54 @@ internal static class CompositionTests
             var detector = CompositionDetector.CreateDefault(dir);
             var text = new Composition.CompositionTextState();
             var env = TestSupport.Env(detector);
-            CompositionText.Append(text, env, 'n');
-            Assert.Equal("n", CompositionText.Display(text, env, final: false), "n だけなら打ちかけのまま");
-            CompositionText.Append(text, env, 'g');
-            Assert.Equal("ng", CompositionText.Display(text, env, final: false), "表の綴りの打ちかけは んg ではなく ng と表示する");
-            CompositionText.Append(text, env, 'h');
-            Assert.Equal("にゅう", CompositionText.Display(text, env, final: false), "続けて打つと登録した読みになる");
+            text = CompositionText.Append(text, 'n');
+            Assert.Equal("n", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "n だけなら打ちかけのまま");
+            text = CompositionText.Append(text, 'g');
+            Assert.Equal("ng", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "表の綴りの打ちかけは んg ではなく ng と表示する");
+            text = CompositionText.Append(text, 'h');
+            Assert.Equal("にゅう", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "続けて打つと登録した読みになる");
             // 表を登録していない場合 (main 側の判定に従う)
             var plain = new Composition.CompositionTextState();
             var plainEnv = TestSupport.Env(Detector);
-            foreach (var c in "ng") CompositionText.Append(plain, plainEnv, c);
+            foreach (var c in "ng") plain = CompositionText.Append(plain, c);
             // main の判定では、語頭の ng は表の有無に関係なく英字の ng として表示される (main だけの状態でも同じ結果を確認済み)。
             // 表の登録で変わるのは、続けて h を打ったときに にゅう になるかどうか。
-            Assert.Equal("ng", CompositionText.Display(plain, plainEnv, final: false), "表が無いときの ng は main と同じ表示");
-            CompositionText.Append(plain, plainEnv, 'h');
-            Assert.True(CompositionText.Display(plain, plainEnv, final: false) != "にゅう", "表が無ければ ngh は にゅう にならない");
+            Assert.Equal("ng", CompositionText.Display(CompositionText.Read(plain, plainEnv), plainEnv, final: false), "表が無いときの ng は main と同じ表示");
+            plain = CompositionText.Append(plain, 'h');
+            Assert.True(CompositionText.Display(CompositionText.Read(plain, plainEnv), plainEnv, final: false) != "にゅう", "表が無ければ ngh は にゅう にならない");
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Test]
+    public static void Issue1945_DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
+    {
+        // 英数状態の判定を数字で打ち切ったログに、打った数字のキーコード (kana1 の 1 で 0x31) が設定に関係なく残っていた。
+        var recordText = Meltype.Diagnostics.Log.RecordText;
+        try
+        {
+            // 数字のほか、記号 (, は 0xBC)  で打ち切ったときも同じ。
+            // 逆向き: OFF でもログ自体は残し (判定を打ち切ったことは調べるときに要る)、ON ならキーを残す。
+            foreach (var (keys, code) in new[] { ("kana1", "0x31"), ("kana,", "0xBC") })
+            {
+                foreach (var withText in new[] { false, true })
+                {
+                    Meltype.Diagnostics.Log.RecordText = withText;
+                    var version = Meltype.Diagnostics.Log.Version;
+                    new Keyboard(direct: true, directAutoDetect: true).Type(keys);
+                    var logged = Meltype.Diagnostics.Log.Snapshot().TakeLast((int)Math.Min(Meltype.Diagnostics.Log.Version - version, 1000)).Select(e => e.Message).ToList();
+                    var entry = logged.LastOrDefault(m => m.StartsWith("英数状態の判定を打ち切り", StringComparison.Ordinal));
+                    Assert.True(entry is not null, $"{keys}: 設定に関係なく打ち切りのログは残す");
+                    Assert.Equal(withText, entry!.Contains(code), $"{keys}: 打ったキーは設定どおり: " + entry);
+                    // OFF なら、この打鍵で出たどのログにも打った英字が出ない
+                    if (!withText) Assert.True(!logged.Any(m => m.Contains("kana")), $"{keys}: 打った英字を残さない: " + string.Join(" / ", logged));
+                }
+            }
+        }
+        finally
+        {
+            Meltype.Diagnostics.Log.RecordText = recordText;
+        }
     }
 
     [Test]
@@ -6478,18 +7142,11 @@ internal static class CompositionTests
                 if (!withText) Assert.True(entry.Contains("EN(6)"), "文字の代わりに文字数: " + entry);
             }
 
-            // ログの区切りは、実際に確定した区切りと同じ計算から取る。区間分けの後の書き換え (笑いの w) もログに出る
-            Meltype.Diagnostics.Log.RecordText = true;
-            var laughter = new Keyboard { LaughterAfterKana = true };
-            var laughed = CommitLog(laughter, "naruhodonew\n");
-            Assert.Equal("なるほどねw", laughter.Host.Document, "笑いの w で確定");
-            Assert.True(laughed.Contains("かな + w に分けた"), "笑いの w に分けたことがログに出る: " + laughed);
-
             // 保護区間を含む入力も、保護区間以外の区切りの重みを出す
             var text = new Composition.CompositionTextState();
             var env = TestSupport.Env(Detector);
-            foreach (var c in "@kuraido kyouha") CompositionText.Append(text, env, c);
-            var mention = CompositionText.ExplainSegments(text, env);
+            foreach (var c in "@kuraido kyouha") text = CompositionText.Append(text, c);
+            var mention = CompositionText.ExplainSegments(CompositionText.Read(text, env), env);
             Assert.True(mention.Contains("保護区間") && mention.Contains("区切り "), "保護区間と、ほかの区間の区切り: " + mention);
         }
         finally

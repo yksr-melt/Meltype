@@ -90,7 +90,24 @@ public static unsafe class Exports
     }
 
     /// <summary>
-    /// 終了するときに 1 回呼ぶ。変換エンジンを止める (Zenzai の llama-server を終わらせ、Mozc の学習を保存する)。
+    /// 打鍵数を数え始める (数えるかは設定「打鍵数」で決まる)。meltype_init の後に 1 回呼ぶ。同時に 1 つしか動かないフロント (Mac・IBus・fcitx5) だけが呼ぶ
+    /// (<see cref="MeltypeRuntime.StartKeyCount"/>)。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_start_key_count")]
+    public static void StartKeyCount()
+    {
+        try
+        {
+            Runtime.StartKeyCount();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"打鍵数を数えられません: {ex}");
+        }
+    }
+
+    /// <summary>
+    /// 終了するときに 1 回呼ぶ。変換エンジンを止め (Zenzai の llama-server を含む)、打鍵数を保存する。
     /// 呼ばずに終わると llama-server が残り、次に起動した Meltype が終わらせるまで動き続ける。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_shutdown")]
@@ -116,7 +133,7 @@ public static unsafe class Exports
     {
         try
         {
-            return GCHandle.ToIntPtr(GCHandle.Alloc(Runtime.CreateHost(new NativeEnvironment(), () => Runtime.Settings.Current, () => s_lateResults)));
+            return GCHandle.ToIntPtr(GCHandle.Alloc(Runtime.CreateHost(new NativeEnvironment(), () => Runtime.Settings.Current, () => s_lateResults, countKeys: true)));
         }
         catch (Exception ex)
         {
@@ -177,12 +194,58 @@ public static unsafe class Exports
         {
             var name = FromUtf8(platform) ?? "Mac";
             var settings = Runtime.Settings.Current;
-            return ToUtf8(Config.ProjectInfo.ReportUrl($"{name} (プレビュー版)", Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name}、プレビュー版)", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
+            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", $"{name} (プレビュー版)", Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name}、プレビュー版)", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
         }
         catch (Exception ex)
         {
             Diagnostics.Log.Error($"報告の URL を作れませんでした: {ex}");
             return ToUtf8($"{Config.ProjectInfo.SourceUrl}/issues/new/choose");
+        }
+    }
+
+    /// <summary>
+    /// Android の設定画面のユーザー辞書の登録で打った読みを、ひらがなにする (設定アプリと同じ <see cref="TypedReading"/>。kigoutou → きごうとう)。
+    /// dataDirectory の dictionaries/romaji.txt (ユーザーのローマ字の表) も使う。英字が無ければ前後の空白を除いただけで返す。
+    /// meltype_free で解放する。変換できなければ NULL。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_typed_reading")]
+    public static byte* TypedReadingToHiragana(byte* dataDirectory, byte* input)
+    {
+        try
+        {
+            var directory = FromUtf8(dataDirectory);
+            if (string.IsNullOrEmpty(directory)) throw new ArgumentException("dataDirectory が空です");
+            // ローマ字の表は、登録の画面を開いているあいだに変わることがまずないので、フォルダーごとに 1 回だけ読む
+            if (s_typedReading is not { } typed || typed.Directory != directory)
+                s_typedReading = typed = (directory, new TypedReading(directory));
+            return ToUtf8(typed.Reading.ToHiragana(FromUtf8(input) ?? ""));
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"読みをひらがなにできませんでした: {ex}");
+            return null;
+        }
+    }
+
+    private static (string Directory, TypedReading Reading)? s_typedReading;
+
+    /// <summary>
+    /// Android の設定画面のユーザー辞書 (dataDirectory の userdict.txt) の一覧・登録・編集・削除。
+    /// 頼みと答えは JSON (<see cref="UserDictionaryRequests"/>)。meltype_free で解放する。失敗なら NULL。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_user_dictionary")]
+    public static byte* HandleUserDictionary(byte* dataDirectory, byte* request)
+    {
+        try
+        {
+            var directory = FromUtf8(dataDirectory);
+            if (string.IsNullOrEmpty(directory)) throw new ArgumentException("dataDirectory が空です");
+            return ToUtf8(UserDictionaryRequests.Handle(directory, FromUtf8(request) ?? ""));
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"ユーザー辞書を読み書きできませんでした: {ex}");
+            return null;
         }
     }
 
