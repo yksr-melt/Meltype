@@ -12,7 +12,7 @@ internal static class AtomicWeights
         .Select(line => line.Split('\t'))
         .Select(fields => new Element(fields[0], fields[1], fields[2]))
         .ToArray();
-    private static readonly IReadOnlyDictionary<string, Element> BySymbol = Elements.ToDictionary(element => element.Symbol, StringComparer.Ordinal);
+    private static readonly Dictionary<string, Element> BySymbol = Elements.ToDictionary(element => element.Symbol, StringComparer.Ordinal);
 
     public static IReadOnlyList<Element> All => Elements;
     public static bool IsElement(string symbol) => BySymbol.ContainsKey(symbol);
