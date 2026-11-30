@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
@@ -32,17 +31,19 @@ internal static class CompositionCommit
         CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
         CommitText(state, env, CompositionPresentation.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
         var input = CompositionLifecycle.Begin(state, env, scene.Input.Private, scene.Input.Reconversion);
+        var text = input.Text;
         foreach (var clause in rest)
         {
             if (clause.IsEnglish)
             {
-                input.Text = (clause.Raw ?? clause.Reading).Aggregate(input.Text, CompositionText.Append);
+                text = (clause.Raw ?? clause.Reading).Aggregate(text, CompositionText.Append);
             }
             else
             {
-                input.Text = CompositionText.AppendReading(input.Text, clause.Reading);
+                text = CompositionText.AppendReading(text, clause.Reading);
             }
         }
+        CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
     }
 
     internal static void CommitIfAny(CompositionState state, CompositionEnv env, bool preserveText = false)
@@ -190,18 +191,9 @@ internal static class CompositionCommit
     // 自動の表示の文節: 確定するときと同じ並び (自動の表示で確定したときの文字。F6〜F8 なら当てる前の形)
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)
     {
-        var original = input.Text;
-        input.Text = CompositionText.Automatic(input.Text);
-        try
-        {
-            // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
-            var clauses = CompositionPresentation.AutoClauses(input, env, final, shownOnly);
-            return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
-        }
-        finally
-        {
-            input.Text = original;
-        }
+        // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
+        var clauses = CompositionPresentation.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final, shownOnly);
+        return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
     }
 
     /// <summary>

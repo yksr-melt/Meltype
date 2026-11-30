@@ -1,8 +1,8 @@
 # Meltype 鉱物・天然石の英語名
-# Wikipedia contributors, List of minerals (2026-10-31 の版) の名前から tools/make-mineral-words.mjs で作成。
+# Wikipedia contributors, List of minerals の名前から tools/make-mineral-words.mjs で作成。
 # https://en.wikipedia.org/w/index.php?title=List_of_minerals&oldid=1383057146
 # CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
-# 括弧内の亜種・説明は除き、アクセントを ASCII にし、複合名は空白で分けた。
+# 一語の名前と #2017 の宝石名を使用。english.txt の登録語、末尾の括弧、アクセントを除いた。
 abellaite
 abelsonite
 abenakiite
@@ -17,14 +17,12 @@ achalaite
 achavalite
 actinolite
 acuminite
-adamantine
 adamite
 adamsite
 adelite
 admontite
 adranosite
 aegirine
-aegirine-augite
 aenigmatite
 aerinite
 aerugite
@@ -85,7 +83,6 @@ almandine
 almarudite
 alpeite
 alpersite
-alsakharovite-zn
 alstonite
 altaite
 alterite
@@ -114,11 +111,9 @@ amicite
 aminoffite
 ammineite
 ammolite
-ammoniac
 amosite
 amphibole
 analcime
-analcite
 anandite
 anapaite
 anatase
@@ -190,7 +185,6 @@ arsenuranospathite
 arthurite
 artinite
 artroeite
-as
 asbecasite
 asbestos
 asbolane
@@ -239,7 +233,6 @@ baotite
 bararite
 baratovite
 barbertonite
-barite
 barrerite
 barstowite
 baryte
@@ -285,6 +278,7 @@ bityite
 bixbite
 bixbyite
 blodite
+bloodstone
 blossite
 bobfergusonite
 boehmite
@@ -478,7 +472,6 @@ crookesite
 crossite
 cryolite
 cryptomelane
-crystal
 cubanite
 cumengeite
 cummingtonite
@@ -568,7 +561,6 @@ euxenite
 eveite
 evenkite
 eveslogite
-eye
 fabianite
 farneseite
 fassaite
@@ -585,7 +577,6 @@ feroxyhyte
 ferrierite
 ferrihydrite
 ferrimolybdite
-ferro-actinolite
 ferrocolumbite
 ferrogedrite
 ferrohortonolite
@@ -600,9 +591,6 @@ fluckite
 fluellite
 fluoborite
 fluocerite
-fluor-buergerite
-fluor-liddicoatite
-fluor-uvite
 fluorapatite
 fluorapophyllite
 fluorcanasite
@@ -664,7 +652,6 @@ glaucophane
 gmelinite
 godovikovite
 goethite
-gold
 goldmanite
 gonnardite
 gordaite
@@ -787,8 +774,6 @@ iodargyrite
 iolite
 iranite
 iridium
-iron
-is
 ixiolite
 jacobsite
 jadarite
@@ -883,7 +868,6 @@ langbeinite
 langite
 lansfordite
 lanthanite
-lapis
 laplandite
 larimar
 larnite
@@ -894,7 +878,6 @@ lautenthalite
 lautite
 lavendulan
 lawsonite
-lazuli
 lazulite
 lazurite
 leadhillite
@@ -910,7 +893,6 @@ leucophoenicite
 levyne
 libethenite
 liebigite
-limestone
 linarite
 lindgrenite
 linnaeite
@@ -992,7 +974,6 @@ merrillite
 mesolite
 messelite
 metacinnabar
-metamorphic
 metatorbernite
 metazeunerite
 meyerhofferite
@@ -1001,7 +982,6 @@ mica
 microcline
 microlite
 miguelromeroite
-milky
 millerite
 millosevichite
 mimetite
@@ -1022,6 +1002,7 @@ monticellite
 montmorillonite
 mooihoekite
 moolooite
+moonstone
 mordenite
 morganite
 moschellandsbergite
@@ -1033,7 +1014,6 @@ mundite
 murdochite
 muscovite
 musgravite
-na-ca
 nabalamprophyllite
 nabesite
 nacrite
@@ -1043,7 +1023,6 @@ nahcolite
 naldrettite
 nambulite
 narsarsukite
-native
 natrolite
 natron
 natrophilite
@@ -1060,7 +1039,6 @@ nickeline
 niedermayrite
 niningerite
 niobite
-niobite-tantalite
 nissonite
 niter
 nitratine
@@ -1073,7 +1051,6 @@ nosean
 nsutite
 nuragheite
 nyerereite
-obruchevite
 obsidian
 okenite
 oldhamite
@@ -1087,9 +1064,7 @@ oneillite
 onyx
 oosterboschite
 opal
-opalite
 oppenheimerite
-or
 ordonezite
 oregonite
 orpiment
@@ -1178,8 +1153,6 @@ polydymite
 polyhalite
 portlandite
 posnjakite
-potash
-potassium
 poudretteite
 povondraite
 powellite
@@ -1214,7 +1187,6 @@ rambergite
 rameauite
 rammelsbergite
 rapidcreekite
-rare
 rashleighite
 raslakite
 raspite
@@ -1237,20 +1209,17 @@ riebeckite
 ringwoodite
 roaldite
 robertsite
-rock
 rodalquilarite
 romanechite
 romeite
 rosasite
 roscoelite
-rose
 roselite
 rosenbergite
 rosickyite
 routhierite
 rozenite
 rubicline
-ruby
 ruizite
 russellite
 ruthenium
@@ -1262,7 +1231,6 @@ sabieite
 sabinaite
 sacrofanite
 safflorite
-sal
 saleeite
 saliotite
 salzburgite
@@ -1271,7 +1239,6 @@ sampleite
 samsonite
 samuelsonite
 sanbornite
-sandstone
 saneroite
 sanguite
 sanidine
@@ -1315,14 +1282,12 @@ selenite
 selenium
 seligmannite
 sellaite
-semi-precious
 semseyite
 senarmontite
 sengierite
 sepiolite
 serandite
 serendibite
-series
 serpentine
 serpierite
 sewardite
@@ -1334,9 +1299,7 @@ siderite
 siderophyllite
 siderotil
 siegenite
-silicate
 sillimanite
-silver
 simetite
 simonellite
 simpsonite
@@ -1349,12 +1312,9 @@ skutterudite
 smaltite
 smectite
 smithsonite
-smoky
-soda
 sodalite
 soddyite
 sonolite
-spar
 spectrolite
 sperrylite
 spertiniite
@@ -1386,7 +1346,6 @@ stillwellite
 stilpnomelane
 stishovite
 stolzite
-stone
 strashimirite
 strengite
 stromeyerite
@@ -1506,13 +1465,12 @@ ungemachite
 upalite
 uralite
 uraninite
-uranocircite-ii
+uranocircite
 uranophane
 uranopilite
 urea
 uricite
 urusovite
-used
 ussingite
 utahite
 uvarovite
@@ -1522,7 +1480,6 @@ valentinite
 valleriite
 vanadinite
 vanadiocarpholite
-vanadium
 vandenbrandeite
 vantasselite
 vanuralite
@@ -1552,7 +1509,6 @@ wardite
 warikahnite
 warwickite
 wassonite
-water
 wattersite
 wavellite
 weddellite
@@ -1603,7 +1559,7 @@ zabuyelite
 zaccagnaite
 zaherite
 zairite
-zajacite-
+zajacite
 zakharovite
 zanazziite
 zaratite
@@ -1617,7 +1573,7 @@ zhanghengite
 zhangpeishanite
 zharchikhite
 zhemchuzhnikovite
-zhonghuacerite-
+zhonghuacerite
 ziesite
 zimbabweite
 zinalsite

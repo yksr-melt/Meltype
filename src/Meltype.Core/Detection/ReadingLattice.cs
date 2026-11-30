@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Libraries.Chars;
 
@@ -227,12 +227,19 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (state.Side == Side.Sentence) counts[(int)LinkFeature.SentenceSwitch]++;
                 // 3 文字以上の英単語の後ろの、助詞と同じかなで始まる語 (java|のこ・java|でかく) も、助詞からの切り替えと同じ重みにする
                 // (日本語の道だけが の|こ を のこ にまとめられて、英語が負ける。so|ですか・ma|のなか のような 2 文字の語は除く)
-                else if (state.IsEnglish && !edge.Particle &&
+                // 2 文字以下の小文字の英単語 (pa・be) の後ろの付属語も切り替えと同じ重みにする。ローマ字の 1 音と同じ綴りなので、
+                // 辞書にないかなの語の頭 (ぱさちき) が 短い英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)
+                else if (state.IsEnglish && (!edge.Particle || IsShortReadableEnglish(from.Edge)) &&
                          !(edge.Kana.Length > 1 && NounParticles.Contains(edge.Kana[..1]) && from.Edge.English && from.Edge.End - from.Edge.Start >= 3)) counts[(int)LinkFeature.Switch]++;
                 // 前の英語の文脈からの切り替えは、英語の語から始めた道も最初の日本語で数える (hello + sushi|が を すしが と同じ重さの差で比べる)
                 if (state.ContextSwitch && edge.Start > 0) counts[(int)(englishSentence ? LinkFeature.SentenceSwitch : LinkFeature.Switch)]++;
             }
         }
+
+        // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
+        bool IsShortReadableEnglish(LatticeEdge edge) =>
+            edge.English && edge.End - edge.Start <= 2 && text[edge.Start..edge.End] is var span && span.All(char.IsAsciiLetterLower) &&
+            words.Romaji.AnalyzeFragment(span) is { IsValid: true, Partial: "" };
 
         // 英字 → 日本語 → 英字 と、英字のあいだで区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は除く
         bool IsSandwiched(LatticeNode from)
@@ -339,7 +346,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                     OfferEdge(node, state, new LatticeEdge(p, domain == units.Count ? length : prepared.RawOffsets[domain], true, "", false, false),
                         KnownEnglishCost + ReadableDomainLetterCost * (text.IndexOf('.', p) - p));
                 // 英文の中の記号 (, . ! ? -) は半角のまま
-                if (unit >= 0 && !kanaInput && IsAsciiSymbol(units[unit]) && state.PreviousEnglish && state.AllEnglish &&
+                // 日本語の後ろの英単語でも、拡張子・ドメインの前の . (今のAGENTS.md) は半角のまま (#2581)
+                if (unit >= 0 && !kanaInput && IsAsciiSymbol(units[unit]) && state.PreviousEnglish &&
+                    (state.AllEnglish || units[unit].Raw == "." && DotSuffixEnd(prepared, learning, units, unit + 1, pending) > unit + 1) &&
                     KeepsPunctuationAfterEnglish(units, unit, pending, punctuateAfterEnglish))
                 {
                     OfferEdge(node, state, new LatticeEdge(p, p + 1, true, "", false, false), 0);
@@ -658,7 +667,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (!IsContraction(learning, span)) continue;
                 cost = KnownEnglishCost;
             }
-            else if (words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant()) && (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
+            // かなとしても読める鉱物名は打鍵全体に一致したときだけ。kanoitekara のような日本語の途中からは切り出さない。
+            else if (!kanaInput && learning.Get(span.ToLowerInvariant()) is null && WordJudge.IsMineralName(span.ToLowerInvariant()) &&
+                     (start == 0 && end == length || !words.Romaji.AnalyzeFragment(span.ToLowerInvariant()).IsValid))
+            {
+                cost = KnownEnglishCost;
+            }
+            else if ((words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant()) || learning.Get(span.ToLowerInvariant()) is null && WordJudge.IsBrandSpelling(span)) &&
+                     (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
                      !words.IsLowercaseJapaneseProperNoun(learning, span))
             {
                 cost = learning.Get(span.ToLowerInvariant()) == true ? LearnedEnglishCost
@@ -794,6 +810,19 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         while (dot < units.Count && units[dot].Raw.Length > 0 && units[dot].Raw.All(char.IsAsciiLetter)) dot++;
         if (dot >= units.Count || units[dot].Raw != ".") return -1;
         var stem = prepared.RawRange(start, dot);
+        // ローマ字の頭 + 知っている英単語 + 拡張子は、頭と英単語の境目がはっきりしているとき、日本語 + ファイル名に区切る。
+        // まとめると、. の前の 1 文字ごとの重みが軽いので、日本語 + 英単語 + 拡張子の道より軽くなっていた (#2581)。
+        //   境目: 英単語が大文字で始まる (kore|README.md・imano|AGENTS.md) か、頭が助詞で終わる (imano|readme.txt)
+        //   どちらでもない小文字の名前 (tokyo|guide.jp) は、ドメインのことが多いのでまとめたまま。
+        //   既知の制限: 同じ形のファイル名 (kinou|readme.txt) も区切れない。拡張子でドメインとファイル名を分けても、
+        //   どちらとも取れる名前 (obsidian.md) が残るので、ここでは分けていない。区切り方を見直すときはこの入力も確かめる
+        for (var k = start + 1; k < dot; k++)
+        {
+            var tail = prepared.RawRange(k, dot);
+            if (!words.IsKnownEnglishWord(learning, tail) ||
+                words.Romaji.Analyze(prepared.RawRange(start, k).ToLowerInvariant()) is not { IsValid: true, Partial: "", Kana: [.., var last] }) continue;
+            if (char.IsAsciiLetterUpper(tail[0]) || "のはをがにでともへ".Contains(last)) return -1;
+        }
         // 小文字の、日本語の語と同じ綴りの固有名詞 (wakatte) は、区間分けでかなになるので、ここでドメインとしてまとめる (wakatte.tv)
         if (words.IsKnownEnglishWord(learning, stem) && !words.IsLowercaseJapaneseProperNoun(learning, stem)) return -1;
         var suffix = DotSuffixEnd(prepared, learning, units, dot + 1, pending);

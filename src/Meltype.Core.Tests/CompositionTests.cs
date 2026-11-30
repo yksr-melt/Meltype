@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Composition.Utility;
@@ -2191,6 +2191,134 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2219_DirectModeConvertsFromTheFirstKey()
+    {
+        foreach (var (keys, expected) in new[]
+        {
+            ("temotonopurojekuto", "てもとのぷろじぇくと"),
+            ("makuro-rinn", "まくろーりん"),
+            ("memorigatarinai", "めもりがたりない"),
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(keys);
+            Assert.True(!k.Direct, $"{keys}: 日本語に切り替わる");
+            Assert.Equal("", k.Host.Document, $"{keys}: 先に送った英字が入力欄に残らない");
+            k.Type(" \n");
+            Assert.Equal(expected, k.Host.Document, keys);
+        }
+
+        // 最初に報告された綴りでも、末尾とは独立に「てもと」まで変換欄に入る。
+        var reported = new Keyboard(direct: true, directAutoDetect: true);
+        reported.Type("temotonopuroject");
+        Assert.Equal("", reported.Host.Document);
+        Assert.True(reported.Showing?.StartsWith("てもと", StringComparison.Ordinal) == true, reported.Showing ?? "");
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeKeepsEnglishWordsWhileTyping()
+    {
+        foreach (var word in new[]
+        {
+            "template", "memorial", "memories", "matches", "baggage", "bachelor", "authority", "bedding", "biggest", "bending",
+            "home-made", "data-driven", "use-case", "meta-analysis", "name-based", "time-zone",
+            "bare-bones", "bare-bone", "bare-metal", "bare-minimum", "meme-based", "meme-themed",
+            "bare-bones?", "bare-bones!", "pure-data", "pure-demo@example.com", "bare-no@example.com", "pure-demo_config",
+            "domesticates", "forbearance", "prohibitions",
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            for (var i = 0; i < word.Length; i++)
+            {
+                k.Type(word[i].ToString());
+                Assert.True(k.Direct, $"{word[..(i + 1)]}: 英数のまま");
+                Assert.Equal(word[..(i + 1)], k.Host.Document, "打った文字はすぐ入力欄に届く");
+            }
+
+            k.Type("\n");
+            Assert.Equal($"{word}\n", k.Host.Document, "英単語の後の Enter は改行する");
+            k.Type("konnnichiha\n");
+            Assert.Equal($"{word}\nこんにちは", k.Host.Document);
+        }
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeKeepsEnglishAfterAPause()
+    {
+        foreach (var (prefix, suffix) in new[] { ("acc", "ommodate"), ("mem", "orandum") })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(prefix);
+            k.Wait(950);
+            k.Type(suffix + "\n");
+            Assert.True(k.Direct, prefix + suffix);
+            Assert.Equal(prefix + suffix + "\n", k.Host.Document);
+        }
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeAllowsExplicitSwitchAfterEnglishVerdict()
+    {
+        var k = new Keyboard(direct: true, directAutoDetect: true);
+        k.Type("temo");
+        k.Press(ToggleShortcut.Hankaku);
+        Assert.True(!k.Direct, "半角/全角 で日本語になる");
+        Assert.Equal("temo", k.Host.Document, "すでに入力した英字はそのまま");
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeDetectsJapaneseAfterPunctuation()
+    {
+        foreach (var prefix in new[] { "home-", "data,", "home.", "off-" })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(prefix);
+            Assert.Equal(prefix, k.Host.Document);
+            Assert.True(k.Direct, prefix);
+            k.Type("konnnichiha\n");
+            Assert.Equal(prefix + "こんにちは", k.Host.Document);
+        }
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeKeepsJapaneseDictionaryMatches()
+    {
+        foreach (var (keys, expected) in new[]
+        {
+            ("inu", "いぬ"),
+            ("inuga", "いぬが"),
+            ("inuwo", "いぬを"),
+            ("inuwokau", "いぬをかう"),
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(keys + "\n");
+            Assert.Equal(expected, k.Host.Document, keys);
+        }
+    }
+
+    [Test]
+    public static void DirectMode_LongVowelAfterAnEnglishWordCanStillBeJapanese()
+    {
+        foreach (var (keys, expected) in new[]
+        {
+            ("tore-", "とれー"),
+            ("tore-ninngu", "とれーにんぐ"),
+            ("tore-na-", "とれーなー"),
+            ("tore-do", "とれーど"),
+            ("tore-sa-", "とれーさー"),
+            ("tore-ra-", "とれーらー"),
+            // ぐらにゅらー と読めるが、今まで変換に入っていた にゅ まで英字に残さない。
+            ("guranyura-", "guraにゅらー"),
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(keys + "\n");
+            Assert.Equal(expected, k.Host.Document, keys);
+        }
+    }
+
+    [Test]
     public static void DirectMode_LongVowelDashSwitchesToJapanese()
     {
         // 英数状態で ro-maji と打つと、- の時点で英語として出してしまっていた (ローマ字 が打てない)。
@@ -2401,6 +2529,7 @@ internal static class CompositionTests
             ("Fluoritewokatta", "Fluoriteをかった"), ("fluoritenoiro", "fluoriteのいろ"),
             // 逆向き: 英単語 + 日本語の語は割れたまま
             ("Flunikakatta", "Fluにかかった"), ("Tofuoisii", "Tofuおいしい"), ("Pythonkaku", "Pythonかく"), ("oritekara", "おりてから"),
+            ("kanoitekara", "かのいてから"),
         })
         {
             var k = new Keyboard();
@@ -2794,6 +2923,45 @@ internal static class CompositionTests
         k.Type("tenntenntenn");
         k.Press(VirtualKeys.Space);
         Assert.True(k.Host.View!.Candidates.Contains("…"), string.Join(",", k.Host.View.Candidates));
+    }
+
+    [Test]
+    public static void PairedSymbols_OpenerAndCloserHaveTheSameWidth()
+    {
+        // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
+        AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
+            ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
+            // 日本語だけの中の記号は全角のまま
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+    }
+
+    [Test]
+    public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
+    {
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        var k = new Keyboard();
+        k.Type("\"kyou\" ");
+        Assert.Equal("今日", k.Host.View!.Candidates[0]);
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Down);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("\"今日\"", k.Host.Document);
+        // 中が空の組のすぐ後ろが英語なら、組ごと半角
+        AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
+        foreach (var (typed, resize, committed) in new[]
+                 {
+                     // 区切りを動かしても (Shift+→)、記号の文節とはつなげない
+                     ("[kyou] ", true, "「今日」"),
+                     // 変換しても、英語を囲む記号の間の記号は打っている間と同じ半角
+                     ("kyou(Go!) ", false, "今日(Go!)"),
+                 })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed);
+            if (resize) keyboard.TypeKeys((VirtualKeys.Right, true));
+            keyboard.Press(VirtualKeys.Return);
+            Assert.Equal(committed, keyboard.Host.Document, typed);
+        }
     }
 
     [Test]

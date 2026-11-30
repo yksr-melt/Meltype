@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
@@ -42,6 +41,7 @@ internal sealed class WordJudge
     internal IReadOnlySet<string> UserJapanesePrefixes { get; }
 
     private static readonly Lazy<WordList> ReadableEnglish = new(() => new WordList(DictionarySource.Load("english-readable.txt", null)));
+    private static readonly Lazy<WordList> MineralNames = new(() => new WordList(DictionarySource.Load("english-minerals.txt", null)));
 
     /// <summary>english.txt の見出し (# --- 技術用語 ---) から、次の空行までの語。</summary>
     private static HashSet<string> EnglishSection(string marker)
@@ -124,6 +124,8 @@ internal sealed class WordJudge
 
     /// <summary>同梱のよく使う英単語の一覧 (english-words.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(string lower) => BuiltInWordChecker.Shared.IsWord(lower);
+
+    internal static bool IsMineralName(string lower) => MineralNames.Value.ContainsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
     public bool IsListedEnglishWord(LanguageLearning learning, string lower) =>
@@ -221,6 +223,15 @@ internal sealed class WordJudge
             lower.Length >= 4 && lower[^1] == 's' && _english.Words.ContainsWord(lower[..^1]) ||
             IsPediaEnglishWord(lower);
     }
+
+    private static readonly Lazy<HashSet<string>> BrandSpellings = new(() => DictionarySource.DataLines(DictionarySource.ReadEmbedded("brands.txt"))
+        .SelectMany(line => line.Split(' ').Skip(1)).ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>
+    /// brands.txt の英字と大文字・小文字まで同じか (Zenzai)。日本語の語と同じ綴りの名前 (ぜんざい) は propernouns.txt に入れないので、
+    /// 書いた形のときだけ英単語にする (zenzai は ぜんざい。#1907)。
+    /// </summary>
+    internal static bool IsBrandSpelling(string span) => BrandSpellings.Value.Contains(span);
 
     /// <summary>同梱の英単語の辞書 (english.txt と固有名詞の小文字) の語か。</summary>
     internal bool IsDictionaryWord(string lower) => _english.Words.ContainsWord(lower);

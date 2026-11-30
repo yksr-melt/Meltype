@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Dictionary;
@@ -52,7 +51,7 @@ internal static class CompositionPresentation
             Direct = _ => null,
             Judging = _ => null,
             EnglishWord = _ => null,
-            Typing = typing => TypingView(typing.Input, env),
+            Typing = typing => TypingView(state, typing, env),
             Converting = converting => ConvertingView(ExpandSelected(state, converting, env), env),
         });
         if (view is null) CompositionOutput.Hide(state.Out);
@@ -87,12 +86,14 @@ internal static class CompositionPresentation
             Committed: ComposedText.Concat(clauses), ContextHint: zenzai ? "Zenzai" : null, Colors: selected.Colors);
     }
 
-    private static ComposedView TypingView(CompositionInput input, CompositionEnv env)
+    private static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
     {
+        var input = scene.Input;
         var suggestion = CompositionText.Suggestion(CompositionText.Read(input.Text, env), env);
         var misspelling = CompositionSpelling.MisspellingSuggestion(input, env);
         // 手動の英字提案・訂正提案がある間は予測を出さないため、contextHint の両方の案内は同時に出ない。
-        UpdatePredictions(input, env, blocked: misspelling is not null || suggestion is not null);
+        var predicted = WithPredictions(input, env, blocked: misspelling is not null || suggestion is not null);
+        if (!ReferenceEquals(predicted, input)) input = CompositionLifecycle.UpdateInput(state, input, predicted).Input;
         // 書き間違いの修正・英字の提案・予測の候補があれば、Tab はそちらに使う (HandleKey の Tab の順)
         var predictions = input.Predictions?.Items ?? [];
         var predictionIndex = input.Predictions?.Index ?? -1;
@@ -130,22 +131,24 @@ internal static class CompositionPresentation
     {
         TypedKeysStyle.Keys when input.Text.KanaInput => input.Text.KanaKeyLabels,
         TypedKeysStyle.Keys => CompositionText.Raw(CompositionText.Read(input.Text, env)),
-        TypedKeysStyle.Kana when conversion is not null => string.Concat(conversion.ChosenClauses.Select(CompositionConversion.Reading)),
+        // 打った記号は、打っている間の表示と同じ形にする
+        TypedKeysStyle.Kana when conversion is not null => NotationRules.Show(ComposedText.Concat(conversion.ChosenClauses.Select(c => c.IsEnglish ? ComposedText.English(CompositionConversion.Reading(c)) : ComposedText.Reading(CompositionConversion.Reading(c)))),
+            CompositionText.TypedForNotation(CompositionText.Read(input.Text, env)), CompositionText.Symbols(CompositionText.Read(input.Text, env))).Text,
         TypedKeysStyle.Kana => CompositionText.Compose(CompositionText.Read(input.Text, env), env, final: true).Text,
         TypedKeysStyle.Off => null,
         var style => throw new InvalidOperationException($"不明な TypedKeysStyle: {style}"),
     };
 
     /// <summary>
-    /// 予測変換の候補を、今の打ちかけから作り直す。打った内容が変わったら選んでいた候補は戻す。
+    /// 予測変換の候補を、今の打ちかけから作り直した入力 (作り直さなくていいなら input)。打った内容が変わったら選んでいた候補は戻す。
     /// もしかして・手動の提案があるときは、Tab をそちらに使うので出さない。
     /// </summary>
-    private static void UpdatePredictions(CompositionInput input, CompositionEnv env, bool blocked)
+    private static CompositionInput WithPredictions(CompositionInput input, CompositionEnv env, bool blocked)
     {
-        var key = PredictionKey(input);
-        if (input.Predictions?.Key == key && !blocked) return;
         // 出さないときは覚えない (同じ打ちかけのまま出せるようになったら、作り直す)
-        input.Predictions = blocked ? null : new PredictionList(key, BuildPredictions(input, env));
+        if (blocked) return input.Predictions is null ? input : input with { Predictions = null };
+        var key = PredictionKey(input);
+        return input.Predictions?.Key == key ? input : input with { Predictions = new PredictionList(key, BuildPredictions(input, env)) };
     }
 
     private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env)
@@ -209,12 +212,8 @@ internal static class CompositionPresentation
 
     private static string PredictionKey(CompositionInput input) => input.Text.TypedRaw + "\u0001" + input.Text.Mode;
 
-    /// <summary>今の打ちかけの予測の候補 (キーをまとめて処理しているときにも、打った内容に合わせて作り直す)。</summary>
-    internal static List<Prediction> CurrentPredictions(CompositionInput input, CompositionEnv env)
-    {
-        UpdatePredictions(input, env, blocked: false);
-        return input.Predictions?.Items ?? [];
-    }
+    /// <summary>今の打ちかけの予測の候補を持つ入力 (キーをまとめて処理しているときにも、打った内容に合わせて作り直す)。</summary>
+    internal static CompositionInput WithCurrentPredictions(CompositionInput input, CompositionEnv env) => WithPredictions(input, env, blocked: false);
 
     /// <summary>Tab で選んでいる予測の候補 (打った内容が選んだときのままのときだけ)。</summary>
     internal static Prediction? SelectedPrediction(CompositionInput input) =>

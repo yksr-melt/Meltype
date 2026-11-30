@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
 using System.Globalization;
@@ -50,8 +48,8 @@ internal static class CompositionConversion
             Diagnostics.Log.Info("再変換: 選んだ文字に、日本語にする所がありませんでした。");
             return;
         }
-        var input = CompositionLifecycle.Begin(state, env, reconversion: selection);
-        input.Text = CompositionText.AppendReading(input.Text, converted) with { Mode = DisplayMode.Hiragana };
+        var begun = CompositionLifecycle.Begin(state, env, reconversion: selection);
+        var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendReading(begun.Text, converted) with { Mode = DisplayMode.Hiragana } }).Input;
         CompositionLifecycle.Convert(state, input, new Conversion([new Clause.Japanese(converted, [converted, selection.Text])], ConversionTrigger.Other, preferJapanese: false));
     }
 
@@ -146,11 +144,23 @@ internal static class CompositionConversion
         clauses = [.. clauses.Select(c => input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? Prefer(c, kept) : c)];
         // 打ち始めの ・ は、Space で / にする。
         if (CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && clauses is [var slash]) clauses = [Prefer(slash, "/")];
-        return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses.Count));
+        return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
     }
 
     /// <summary>変換を始めたときに選ぶ文節。</summary>
-    internal static int InitialClause(CompositionEnv env, int clauseCount) => env.Settings.ConversionStartsAtLastClause ? clauseCount - 1 : 0;
+    /// <summary>
+    /// 変換を始めたときに選ぶ文節。打った対になる記号だけの文節 ("kyou" の ") と保護区間 ("@user" の @user。打ったままの 1 つしか候補が無い) は飛ばす
+    /// (選び直したいのはたいてい中の語)。
+    /// </summary>
+    internal static int InitialClause(CompositionEnv env, IReadOnlyList<Clause> clauses)
+    {
+        var words = Enumerable.Range(0, clauses.Count).Where(i => !IsPairedSymbol(clauses[i]) && clauses[i] is not Clause.English { Built: [_] }).ToList();
+        if (words.Count == 0) return env.Settings.ConversionStartsAtLastClause ? clauses.Count - 1 : 0;
+        return env.Settings.ConversionStartsAtLastClause ? words[^1] : words[0];
+    }
+
+    /// <summary>打った対になる記号 1 つだけの文節か。</summary>
+    private static bool IsPairedSymbol(Clause clause) => clause is Clause.Japanese && clause.Reading is [var c] && NotationRules.IsPairedSymbol(c);
 
     /// <summary>
     /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は文脈を付けて変換エンジンで文節に区切って変換する。
@@ -205,7 +215,7 @@ internal static class CompositionConversion
                 clauses.Add(WithTypedCandidates(input, env, AddCandidates(env, clause)));
             }
         }
-        return clauses;
+        return WithSymbolWidths(input, env, clauses);
     }
 
     // 変換の候補に出す英日の区切りの案の数 (いちばん良い案を含む)
@@ -445,7 +455,8 @@ internal static class CompositionConversion
             var start = 0;
             for (var i = 1; i <= kana.Length; i++)
             {
-                if (i < kana.Length && keep[i] == keep[start]) continue;
+                // 打った対になる記号は、1 つずつの文節にする (変換で記号の幅を選び直すとき、対の相手を同じ幅にする: Choose)
+                if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
                 // ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く
                 if (keep[start]) result.Add(new Clause.Japanese(run, Distinct([.. env.Services.UserDictionary?.Lookup(run) ?? [], run, .. env.Services.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)])));
@@ -497,6 +508,41 @@ internal static class CompositionConversion
         var reading = env.Detector.Romaji.ConvertLenient(lower, final: true);
         return WordJudge.IsSuruForm(reading);
     }
+
+    /// <summary>
+    /// 打った記号の文節 (対になる記号・句読点・全角にした記号) の最初の候補を、打っている間の表示と同じ形にする
+    /// (英語を囲む記号の間の句読点と記号は、打った半角のまま: "google."・(Go!))。
+    /// 形は文の並び全体で決まる (<see cref="NotationRules.Show"/>。"google" の " は半角、「きょう」の [ は「) ので、文節の並びの文字をつないで決める。
+    /// chosen は、ユーザーが選び直した文節の文字 (選び直した記号の形に、対の相手を合わせる)。
+    /// </summary>
+    private static List<Clause> WithSymbolWidths(CompositionInput input, CompositionEnv env, IReadOnlyList<Clause> clauses, Func<Clause, string?>? chosen = null)
+    {
+        bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c));
+        if (!clauses.Any(Decides)) return [.. clauses];
+        var state = CompositionText.Read(input.Text, env);
+        var parts = clauses.Select(c => !Decides(c) ? CompositionPresentation.Candidate(c, chosen?.Invoke(c) ?? c.First)
+            : IsPairedSymbol(c) ? ComposedText.Reading(c.Reading) : ComposedText.Converted(c.Reading, c.Reading)).ToList();
+        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)).Text;
+        // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
+        if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
+        var result = new List<Clause>();
+        var offset = 0;
+        for (var i = 0; i < clauses.Count; i++)
+        {
+            var text = shown.Substring(offset, parts[i].Length);
+            offset += parts[i].Length;
+            result.Add(Decides(clauses[i]) && text != clauses[i].First ? Prefer(clauses[i], text) : clauses[i]);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 句読点か、日本語の中で全角にした記号 (！ ？) だけの文節で、最初の候補が読みのままか、打っている間の表示と同じ半角に決めたものか。
+    /// 変換エンジン・学習で選んだ別の記号は変えない。
+    /// </summary>
+    private static bool IsTypedSymbols(Clause clause) =>
+        clause.Reading.Length > 0 && clause.Reading.All(c => ComposedText.IsMark(c) || c is >= '！' and <= '～' && !char.IsLetterOrDigit(c)) &&
+        (clause.First == clause.Reading || clause.First == CompositionText.SymbolsToHalfWidth(clause.Reading).Replace('、', ',').Replace('。', '.'));
 
     private static Clause Prefer(Clause clause, string text) => clause with { Built = [text, .. clause.Built.Where(c => c != text)] };
 
@@ -585,7 +631,7 @@ internal static class CompositionConversion
     }
 
     /// <summary>候補の一覧の次 (前) のページの最初の候補を選ぶ。最後のページの次は最初のページに戻る。</summary>
-    internal static Conversion NextCandidatePage(Conversion conversion, CompositionEnv env, int step)
+    internal static Conversion NextCandidatePage(CompositionInput input, Conversion conversion, CompositionEnv env, int step)
     {
         if (!conversion.SelectedClause.IsEnglish) conversion = ExpandSelected(conversion, env);
         var clause = conversion.SelectedClause;
@@ -593,22 +639,32 @@ internal static class CompositionConversion
         var pages = (candidates.Count + CandidatePageSize - 1) / CandidatePageSize;
         if (pages <= 1) return conversion;
         var page = (Math.Max(0, clause.Index) / CandidatePageSize + step + pages) % pages;
-        return Choose(conversion, candidates[page * CandidatePageSize]);
+        return Choose(input, conversion, env, candidates[page * CandidatePageSize]);
     }
 
-    internal static Conversion NextCandidate(Conversion conversion, CompositionEnv env, int step)
+    internal static Conversion NextCandidate(CompositionInput input, Conversion conversion, CompositionEnv env, int step)
     {
         conversion = ExpandSelected(conversion, env);
         var clause = conversion.SelectedClause;
         var candidates = clause.Candidates;
-        return Choose(conversion, candidates[(clause.Index + step + candidates.Count) % candidates.Count]);
+        return Choose(input, conversion, env, candidates[(clause.Index + step + candidates.Count) % candidates.Count]);
     }
 
-    /// <summary>選んでいる文節で text を選び直す (確定したら学習する)。</summary>
-    internal static Conversion Choose(Conversion conversion, string text)
+    /// <summary>
+    /// 選んでいる文節で text を選び直す (確定したら学習する)。打った対になる記号の文節なら、選び直していない対の相手を同じ形にする
+    /// (" を半角にしたら閉じの ” も "、″ のような組の決まらない形なら相手は初めの形: <see cref="NotationRules.Show"/>)。
+    /// </summary>
+    internal static Conversion Choose(CompositionInput input, Conversion conversion, CompositionEnv env, string text)
     {
         var clause = conversion.SelectedClause;
-        return conversion.WithEdit(clause.Clause, clause.Edit with { Choice = text, Changed = true });
+        conversion = conversion.WithEdit(clause.Clause, clause.Edit with { Choice = text, Changed = true });
+        if (!IsPairedSymbol(clause.Clause)) return conversion;
+        var edits = conversion.Edits;
+        var clauses = conversion.Clauses;
+        var decided = WithSymbolWidths(input, env, clauses, c => edits.Of(c).Choice);
+        for (var i = 0; i < clauses.Count; i++)
+            if (!ReferenceEquals(decided[i], clauses[i])) conversion = conversion.Replace(clauses[i], decided[i]);
+        return conversion;
     }
 
     /// <summary>
@@ -698,8 +754,8 @@ internal static class CompositionConversion
         var next = selected + 1 < clauses.Count ? clauses[selected + 1] : null;
         // 区切りを動かせないときは、英語の文節を読み直さずにそのままにする
         if (current.IsEnglish && !CanReadAsJapanese(current)) return conversion;
-        // 打った句読点は、いつも句読点だけの文節 (SplitAtMarks) のままにする
-        if (IsMarks(current) || delta > 0 && next is not null && IsMarks(next)) return conversion;
+        // 打った句読点と対になる記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする
+        if (IsMarks(current) || IsPairedSymbol(current) || delta > 0 && next is not null && (IsMarks(next) || IsPairedSymbol(next))) return conversion;
         if (delta > 0 && (next is null || next.IsEnglish && !CanReadAsJapanese(next))) return conversion;
         if (delta < 0 && (current.IsEnglish ? current.Kana! : current.Reading).Length <= 1) return conversion;
 
@@ -708,7 +764,7 @@ internal static class CompositionConversion
             ReadAsJapanese(input, clauses, conversion, env, selected);
             current = clauses[selected];
         }
-        if (delta < 0 && next is not null && IsMarks(next)) next = null;
+        if (delta < 0 && next is not null && (IsMarks(next) || IsPairedSymbol(next))) next = null;
         if (next is { IsEnglish: true })
         {
             if (delta < 0) next = null;
@@ -734,6 +790,10 @@ internal static class CompositionConversion
             Reconvert(input, clauses, conversion, env, selected, current.Reading[..^1]);
             Reconvert(input, clauses, conversion, env, selected + 1, nextReading);
         }
+        // 読み直した文節の打った記号の幅も、文節を作るときと同じく並び全体で決める
+        var decided = WithSymbolWidths(input, env, clauses);
+        for (var i = 0; i < clauses.Count; i++)
+            if (!conversion.Clauses.Contains(clauses[i])) clauses[i] = decided[i];
         var reconverted = clauses.Where(c => !conversion.Clauses.Contains(c)).ToHashSet();
         return RestoreRaw(input, conversion with { Clauses = clauses }, env, reconverted);
     }
