@@ -147,6 +147,20 @@ internal static class CompositionConversion
         return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
     }
 
+    /// <summary>入力中は通常の区間分けで先頭の文節を出す。区切りの別案やユーティリティは明示的な変換で作る。</summary>
+    internal static Conversion? BuildTypingConversion(CompositionInput input, CompositionEnv env)
+    {
+        var segments = CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env);
+        var clauses = BuildClauses(input, env with { CompletedConversionsOnly = true }, segments, preferJapanese: false, zenzai: false);
+        // 後ろの区間の変換が未完了でも、先頭の文節の変換が完了していれば選べる。
+        // 後ろの区間の読みは、部分確定のあとに未確定の入力として残す。
+        if (clauses is not [Clause.Japanese { CompletedCandidates: { } candidates } first, ..]) return null;
+        if (input.KeptChoices.TryGetValue(first.Reading, out var kept) && first.Built.Contains(kept)) clauses[0] = Prefer(first, kept);
+        var conversion = new Conversion(clauses, ConversionTrigger.TypingCandidate, preferJapanese: false);
+        conversion = Expand(env, conversion, conversion.SelectedClause, candidates);
+        return conversion.SelectedClause.Candidates.Count > 1 ? conversion : null;
+    }
+
     /// <summary>変換を始めたときに選ぶ文節。</summary>
     /// <summary>
     /// 変換を始めたときに選ぶ文節。打った対になる記号だけの文節 ("kyou" の ") と保護区間 ("@user" の @user。打ったままの 1 つしか候補が無い) は飛ばす
@@ -193,7 +207,7 @@ internal static class CompositionConversion
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
                     english = Distinct([.. english, .. env.Services.Candidates?.Lookup(segment.Raw) ?? []]);
-                var reading = RomajiReading(env, segment.Raw);
+                var reading = env.CompletedConversionsOnly ? null : RomajiReading(env, segment.Raw);
                 List<string> romaji = reading is null ? [] : JapaneseCandidates(env, reading, null, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), zenzai);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
                 var katakana = (env.Services.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
@@ -471,15 +485,20 @@ internal static class CompositionConversion
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
     private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool zenzai)
     {
-        IReadOnlyList<ConversionClause> parts = Engine(env, kana, before, zenzai) ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
+        var result = Engine(env, kana, before, zenzai);
+        IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
         var context = new AnswerContext(CueBefore(env) + EnglishInComposition(input, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(input),
-            ContextRule: (reading, surrounding, text) => env.Services.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
+            ContextRule: (reading, surrounding, text) => env.Services.ContextRules?.Choose(reading, surrounding, text, t => env.CompletedConversionsOnly ? null : Standalone(env, t)),
             Learned: env.Learning.LearnedConversion,
             UserWords: reading => env.Services.UserDictionary?.Lookup(reading) ?? [],
             IsListedReading: reading => env.Services.Candidates?.Contains(reading) == true,
-            Convert: (reading, text) => Convert(env, reading, text, zenzai),
+            Convert: (reading, text) => env.CompletedConversionsOnly ? CompositionText.ToKatakana(reading) : Convert(env, reading, text, zenzai),
             StartsWithSuruForm: reading => WordJudge.SuruForms.Any(reading.StartsWith));
-        return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates]) { EngineAnswer = a.Engine, Zenzai = a.Zenzai })];
+        return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
+        {
+            EngineAnswer = a.Engine, Zenzai = a.Zenzai,
+            CompletedCandidates = env.CompletedConversionsOnly && result is not null ? a.EngineCandidates ?? [] : null,
+        })];
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>
@@ -568,7 +587,8 @@ internal static class CompositionConversion
     private static List<string> JapaneseCandidates(CompositionEnv env, string reading, string? inContext, string? before, bool zenzai)
     {
         // 文の中での変換結果が無いとき (文節の区切りを変えた・英語の文節をローマ字として読んだ) は、その読みだけの変換が最初の候補になるので、Zenzai も使う (Convert)
-        var standalone = inContext is null ? Convert(env, reading, before, zenzai) : Standalone(env, reading);
+        // 入力中は別の文節単独の変換を頼まず、完了した文の候補だけを足す。
+        var standalone = env.CompletedConversionsOnly ? null : inContext is null ? Convert(env, reading, before, zenzai) : Standalone(env, reading);
         var katakana = CompositionText.ToKatakana(reading);
         // ユーザー辞書に登録した単語は、文の中での変換結果の次に出す (文節の区切りを変えて読みが一致したときなど)。
         return DistinctShown(env, reading, english: false, [inContext, .. env.Services.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Services.Candidates?.LookupWords(reading) ?? [],
@@ -697,7 +717,7 @@ internal static class CompositionConversion
     }
 
     /// <summary>chosen の文節に、変換エンジンの一覧を入れた並びを持たせた変換 (<see cref="Conversion.Expansions"/>)。</summary>
-    private static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen)
+    private static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen, IReadOnlyList<string>? completedCandidates = null)
     {
         // 固定の文節 (ユーティリティ変換の Replace) は候補を足さないので、変換エンジンの一覧も頼まない (候補の一覧は Built のまま)
         if (chosen.Clause is Clause.Fixed) return conversion;
@@ -708,24 +728,26 @@ internal static class CompositionConversion
                 conversion = Expand(env, conversion, new ChosenClause(only, ClauseEdit.None, conversion.Expansions));
             chosen = chosen with { Expansions = conversion.Expansions };
         }
-        return conversion with { Expansions = conversion.Expansions.SetItem(chosen.Clause, [.. Expanded(env, chosen)]) };
+        return conversion with { Expansions = conversion.Expansions.SetItem(chosen.Clause, [.. Expanded(env, chosen, completedCandidates)]) };
     }
 
     /// <summary><see cref="Expand"/> の並び。足す一覧が無ければ今の並び (キーで選んだ一覧に無い形を含む) のまま。</summary>
-    private static IReadOnlyList<string> Expanded(CompositionEnv env, ChosenClause chosen)
+    private static IReadOnlyList<string> Expanded(CompositionEnv env, ChosenClause chosen, IReadOnlyList<string>? completedCandidates)
     {
         var clause = chosen.Clause;
         var candidates = chosen.Candidates;
         // 文全体の文節は、文節が 1 つの案のその文節の一覧を足す
         if (clause is Clause.Whole whole) return WithSingleClauseCandidates(whole, candidates, chosen.Expansions);
-        if (env.Services.MoreCandidates is not { } more) return candidates;
+        var more = env.Services.MoreCandidates;
+        if (completedCandidates is null && more is null) return candidates;
         var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
         if (reading is null) return candidates;
         // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
         if (anchor < 0) return candidates;
-        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. more(reading, env.Deadline).Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
+        var engine = completedCandidates ?? more!(reading, env.Deadline);
+        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)
@@ -855,8 +877,12 @@ internal static class CompositionConversion
     }
 
     /// <summary>変換エンジンで文節に区切って変換する (待つのは env.Deadline まで)。zenzai は Zenzai にも頼むか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
-    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, bool zenzai) =>
-        env.Converter.Convert(new ConversionRequest(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = env.Deadline })?.SelectMany(SplitAtMarks).ToList();
+    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, bool zenzai)
+    {
+        var request = new ConversionRequest(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = env.Deadline };
+        var result = env.CompletedConversionsOnly ? env.Converter.CompletedConversion(request) : env.Converter.Convert(request);
+        return result?.SelectMany(SplitAtMarks).ToList();
+    }
 
     /// <summary>
     /// 変換エンジンの文節を、打った句読点 (読みの 、。) だけの文節とほかの文節に分ける。Mozc は自分で分けるので、分けるのは読み全体で 1 つの文節の Zenzai の答えなど。
@@ -866,8 +892,8 @@ internal static class CompositionConversion
     {
         if (clause.UserWord || !clause.Reading.Any(ComposedText.IsMark)) return [clause];
         var (readings, texts) = (Runs(clause.Reading), Runs(clause.Text));
-        return readings.Where(Marks).SequenceEqual(texts.Where(Marks)) && readings.Select(Marks).SequenceEqual(texts.Select(Marks))
-            ? readings.Zip(texts, (reading, text) => clause with { Reading = reading, Text = text })
+        return readings.Count > 1 && readings.Where(Marks).SequenceEqual(texts.Where(Marks)) && readings.Select(Marks).SequenceEqual(texts.Select(Marks))
+            ? readings.Zip(texts, (reading, text) => clause with { Reading = reading, Text = text, Candidates = null })
             : [clause];
 
         static List<string> Runs(string text) => [.. System.Text.RegularExpressions.Regex.Matches(text, "[、。]+|[^、。]+").Select(m => m.Value)];

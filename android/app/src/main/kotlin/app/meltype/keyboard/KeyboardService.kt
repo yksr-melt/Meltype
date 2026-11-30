@@ -398,7 +398,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val bar = CandidateBarView(this).also { it.onPick = { index ->
             val instance = core
             val choice = coreInput.choices.getOrNull(index)
-            if (instance != null && choice != null) coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts()))
+            if (instance != null && choice != null) coreSend(instance, ImeJson.candidateClicked(choice, fieldFacts()))
         } }
         val keys = KeyboardView(this).also { it.listener = this }
         // 絵文字の画面は、開いているあいだ、候補バーとキーの代わりに同じ場所に出る（高さは同じ）。

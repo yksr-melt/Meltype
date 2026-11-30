@@ -150,10 +150,10 @@ internal static class ImeSession
             AlphanumericModeSelected = _ => active ? Switch(state, env, false, before, toggle: false) : Unchanged(state, env),
             CommitRequested = _ => CommitPending(state, env),
             CommittedByApp = _ => CommittedOutside(state, env),
-            // 番号は前の応答の一覧 (変換の候補か予測変換の候補か) で読む
-            CandidateClicked = clicked => clicked.CommitThroughClause && !active ? Unchanged(state, env)
-                : state.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
-                : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause),
+            // 番号は前の応答の一覧で読む。入力中の文節の一覧は予測候補と同時に出る。
+            CandidateClicked = clicked => (clicked.CommitThroughClause || clicked.FromTyping) && !active ? Unchanged(state, env)
+                : !clicked.FromTyping && state.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
+                : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause, clicked.FromTyping),
             CandidateHighlighted = highlighted => state.ListedPredictions ? Unchanged(state, env) : SelectCandidate(state, env, highlighted.Index),
             ConversionFinished = _ => active && RefreshConversion(state, env) is { } refreshed ? refreshed : Unchanged(state, env),
             CaretMoved = _ => Unchanged(state, env),
@@ -655,6 +655,7 @@ internal static class ImeSession
             After = state.Field?.After,
             CodeString = CodeInput(state) && CodeLineKind(state, before, settings) == LineKind.String,
             LateResults = lateResults,
+            ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
             Deadline = lateResults ? 0 : long.MaxValue,
             LiveCache = state.Composition.LiveCache,
             Context = () => CompositionContext.ContextOf(state.Composition, composition),
@@ -913,8 +914,8 @@ internal static class ImeSession
     public static SessionResult? RefreshConversion(ImeSessionState state, ImeEnv env) => CompositionController.RefreshConversion(state.Composition, Env(state, env));
 
     /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>
-    public static SessionResult SelectCandidate(ImeSessionState state, ImeEnv env, int index, bool commitThroughClause = false) =>
-        CompositionController.SelectCandidate(state.Composition, Env(state, env), index, commitThroughClause);
+    public static SessionResult SelectCandidate(ImeSessionState state, ImeEnv env, int index, bool commitThroughClause = false, bool fromTyping = false) =>
+        CompositionController.SelectCandidate(state.Composition, Env(state, env), index, commitThroughClause, fromTyping);
 
     /// <summary>候補の一覧で予測変換の候補をクリックしたとき。その候補を確定する。</summary>
     public static SessionResult SelectPrediction(ImeSessionState state, ImeEnv env, int index) => CompositionController.CommitPredictionAt(state.Composition, Env(state, env), index);

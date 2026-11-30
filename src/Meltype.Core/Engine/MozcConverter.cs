@@ -75,6 +75,27 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidates(ConversionRequest request) =>
         WithContext(request.Hiragana, request.Before, (context, reading) => Query(context, reading, request.Deadline));
 
+    public IReadOnlyList<ConversionClause>? CompletedConversion(ConversionRequest request)
+    {
+        List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? result;
+        // 文脈付きと文脈なしを同じ控えから読み、区切りがまだ決まっていない間は一覧を出さない。
+        // 読みだけで引く候補の控えには触らない。別の文で得た同じ読みの候補と混ざるため。
+        lock (_resultsGate)
+        {
+            if (_disposed) return null;
+            var allCached = true;
+            result = WithContext(request.Hiragana, request.Before, (context, reading) =>
+            {
+                // 空の応答も完了済み。もう片方に答えがあれば、通常の変換と同じくそちらを使う。
+                if (_conversions.TryGetValue(Clean(context) + "\t" + Clean(reading), out var cached)) return cached;
+                allCached = false;
+                return null;
+            });
+            if (!allCached) return null;
+        }
+        return result?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
+    }
+
     /// <summary>ConvertWithCandidates と同じ (前の文脈なし)。ヘルパーが答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
         WithContext(hiragana, null, Request);

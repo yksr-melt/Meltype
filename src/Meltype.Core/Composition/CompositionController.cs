@@ -75,9 +75,17 @@ internal static class CompositionController
         return CompositionRefresh.Refresh(state, env) ? Result(state, env, consumed: true) : null;
     }
 
-    /// <summary>変換中の文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
-    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false)
+    /// <summary>変換中の文節か入力中の先頭文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
+    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false, bool fromTyping = false)
     {
+        if (fromTyping)
+        {
+            // 表示したときの文節と候補を使う。タップまでに別の変換の答えが控えに入っても候補の番号は変えない。
+            if (!env.ShowTypingCandidates || state.Scene is not CompositionScene.Typing { Input: var input } ||
+                state.Out.TypingConversion is not { } shown || index < 0 || index >= shown.Conversion.SelectedClause.Candidates.Count)
+                return Current(state, env);
+            CompositionLifecycle.Convert(state, input with { Text = shown.Text }, shown.Conversion);
+        }
         CompositionOutput.Begin(state.Out);
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)

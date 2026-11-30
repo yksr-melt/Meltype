@@ -44,6 +44,7 @@ internal static class CompositionPresentation
 
     internal static void UpdateView(CompositionState state, CompositionEnv env)
     {
+        state.Out.TypingConversion = null;
         // 英数状態の判定中は何も表示しない (英語ならそのまま出るだけ)。
         var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
         {
@@ -108,11 +109,22 @@ internal static class CompositionPresentation
         }
         var selected = predictionIndex >= 0 ? PredictionText(predictions[predictionIndex]) : null;
         var display = selected ?? CurrentComposed(input, env, final: false);
+        var committed = selected ?? CurrentComposed(input, env, final: true);
+        if (selected is null) state.Out.TypingConversion = TypingConversion(input, env);
         return new ComposedView(display, [], -1, false, hint,
             Suggestion: Suggestion(misspelling),
             Predictions: predictions.Count > 0 ? predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)).ToList() : null, SelectedPrediction: predictionIndex, Typed: TypedKeys(input, null, env),
-            Committed: selected ?? CurrentComposed(input, env, final: true), ContextHint: contextHint,
+            Committed: committed, ContextHint: contextHint,
             CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0);
+    }
+
+    private static (CompositionTextState, Conversion)? TypingConversion(CompositionInput input, CompositionEnv env)
+    {
+        if (!env.ShowTypingCandidates || !env.LateResults || !env.Settings.LiveConversion || input.Text.Mode != DisplayMode.Auto ||
+            input.Reconversion is not null || CompositionText.HasTail(input.Text)) return null;
+        // Space と同じように読みを固定する。タップされるまでは、実際の入力を固定しない。
+        var settled = input with { Text = CompositionText.Settle(input.Text) };
+        return CompositionConversion.BuildTypingConversion(settled, env) is { } conversion ? (settled.Text, conversion) : null;
     }
 
     /// <summary>文節 clause の候補 candidate の文字。文全体の文節の案は、確定と同じく案の文節から作る (<see cref="CompositionConversion.SplitWholeSentence"/>)。</summary>
