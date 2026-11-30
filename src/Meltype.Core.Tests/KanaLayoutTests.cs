@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
 using static Meltype.Tests.CompositionTests;
@@ -12,6 +12,24 @@ internal static class KanaLayoutTests
     private const int NonConvert = 0x1D, Convert = 0x1C;
 
     private static Keyboard Layout(KanaLayout layout) => new() { Kana = true, KanaLayout = layout };
+
+    [Test]
+    public static void KanaLayout_DisplaysKeysAndRecognizesEnglishFromNicola()
+    {
+        var nicola = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Keys) { Kana = true, KanaLayout = KanaLayout.Nicola };
+        nicola.Type("google");
+        Assert.True(nicola.Host.View!.Typed is null, "表示と同じキーの列は重ねて出さない");
+        Assert.Equal("google", nicola.Showing);
+        nicola.Type("\n");
+        Assert.Equal("google", nicola.Host.Document);
+
+        var tsuki = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Keys) { Kana = true, KanaLayout = KanaLayout.Tsuki };
+        tsuki.TypeKanaKeys("dj");
+        Assert.Equal("お", tsuki.Showing);
+        Assert.Equal("dj", tsuki.Host.View!.Typed, "前置シフトのキーも表示する");
+        tsuki.Type("\b");
+        Assert.True(tsuki.Showing is null, "消した読みのキーを残さない");
+    }
 
     [Test]
     public static void KanaLayout_Tsuki_PrefixShift()
