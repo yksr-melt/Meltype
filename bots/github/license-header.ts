@@ -3,6 +3,7 @@
 //
 // ソースファイルの先頭のライセンス・著作権の表記を確かめるチェック (.github/workflows/lint.yml の license-header から呼ぶ)。
 //   - Pull Request で新しく足したソースファイルに `SPDX-License-Identifier` と `Copyright (C) <年> Meltype Contributors` があるか
+//   - 既存のソースファイルに足した著作権の行が Meltype Contributors か
 //     (名前は誰が書いても Meltype Contributors にそろえる。誰が書いたかは Git の履歴に残る)
 // 見つけたらファイルに注釈 (annotation) を付け、Summary に直し方を出して、チェックを失敗にする。
 // GitHub の API で、変更 (patch) の足された行を文字列として読むだけ (書き込みの権限は要らない)。
@@ -57,9 +58,16 @@ const copyrightOf = (line: string) => /copyright\s*(\(c\)|©)?\s*\d{4}/i.test(li
 function check(files: PrFile[]) {
   const findings: Finding[] = [];
   for (const file of files) {
-    // 既存のファイルは見ない。patch が大きすぎると GitHub は patch を返さないので、そのときも見ない
-    if (!SourceFile.test(file.filename) || file.status !== 'added' || !file.patch) continue;
-    const head = addedLines(file.patch).slice(0, HeaderLines);
+    // patch が大きすぎると GitHub は patch を返さない。そのときは見ない
+    if (!SourceFile.test(file.filename) || !file.patch) continue;
+    const added = addedLines(file.patch);
+    if (file.status !== 'added') {
+      // 既存のファイルに足した著作権の行も Meltype Contributors にする (並行する Pull Request が個人の名前の行を持ち込まないように)
+      const copyright = added.map(copyrightOf).find(c => c && !Holder.test(c));
+      if (copyright) findings.push({ file: file.filename, problems: [`著作権の名前を Meltype Contributors にしてください (${code(copyright)})`] });
+      continue;
+    }
+    const head = added.slice(0, HeaderLines);
     const problems: string[] = [];
     if (!head.some(l => l.includes('SPDX-License-Identifier'))) problems.push('`SPDX-License-Identifier: GPL-3.0-or-later` がありません');
     const copyright = head.map(copyrightOf).find(c => c);
@@ -117,7 +125,8 @@ function selfTest() {
     ['表記が無い', [file('b.sh', 'added', ['#!/bin/bash', 'echo hi'])], 1],
     ['shebang の後に表記', [file('b.sh', 'added', ['#!/bin/bash', '# SPDX-License-Identifier: GPL-3.0-or-later', '# Copyright (C) 2026 Meltype Contributors'])], 0],
     ['ソースでないファイル', [file('docs/a.md', 'added', ['# title'])], 0],
-    ['既存のファイル', [file('c.ps1', 'modified', ['# Copyright (C) 2026 someone'])], 0],
+    ['既存のファイルに個人の名前を足した', [file('c.ps1', 'modified', ['# Copyright (C) 2026 someone'])], 1],
+    ['既存のファイルの著作権の行以外', [file('c.ps1', 'modified', ['Write-Host hi'])], 0],
   ];
   let failed = 0;
   for (const [name, files, expected] of cases) {
