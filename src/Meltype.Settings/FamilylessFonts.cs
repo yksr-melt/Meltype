@@ -3,6 +3,7 @@
 
 using System.Runtime.InteropServices;
 using System.Security;
+using Meltype.Config;
 
 namespace Meltype.SettingsApp;
 
@@ -26,7 +27,8 @@ internal static partial class FamilylessFonts
         var files = Find();
         if (files.Count == 0) return;
         var original = OriginalConfig();
-        var path = Path.Combine(Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime ? runtime : Path.GetTempPath(), "meltype-settings-fonts.conf");
+        var path = Path.Combine(AppPaths.DataDirectory, "settings-fonts.conf");
+        Directory.CreateDirectory(AppPaths.DataDirectory);
         // fontconfig の glob は * と ? だけを特別に扱い、エスケープできない。パスにそれらがあると、ほかのファイルも外すことがある
         File.WriteAllText(path, $"""
             <?xml version="1.0"?>
