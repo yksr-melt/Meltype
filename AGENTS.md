@@ -13,6 +13,7 @@
 - stringly typed
 - Structure-insensitive (Test Desiderata)
 - change-detector test
+- YAGNI
 
 ## 構成
 
