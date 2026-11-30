@@ -71,8 +71,21 @@ internal static class BracketCandidateTests
     [Test]
     public static void Brackets_OnlySingleOrEmptyMatchedPairsAreSpecial()
     {
-        foreach (var input in new[] { "", "「文」", "(abc)", "文「」", "「 」", " 「」", "「」 ", "「)", "［」", ")(", "「」()", "「『』」", "((", "\"\"", "“”" })
+        foreach (var input in new[] { "", "「文」", "(abc)", "文「」", "「 」", " 「」", "「」 ", "「)", "［」", ")(", "「」()", "「『』」", "((", "\"", "”" })
             Assert.True(BracketCandidates.For(input) is null, input);
+    }
+
+    [Test]
+    public static void Brackets_EmptyQuotePairsOfferQuotePairs()
+    {
+        // 引用符は組 ("" '') だけを括弧と同じく組の候補にする (片方だけは開きと閉じが分からないので対象外)
+        foreach (var (raw, candidates) in new[] { ("\"\"", "”” “” 〝〟 ＂＂ \"\""), ("''", "’’ ‘’ ＇＇ ''") })
+        {
+            var k = new CompositionTests.Keyboard();
+            k.Type(raw);
+            k.Press(VirtualKeys.Space);
+            Assert.Equal(candidates, string.Join(" ", k.Host.View!.Candidates), raw);
+        }
     }
 
     [Test]
@@ -282,12 +295,19 @@ internal static class BracketCandidateTests
     [Test]
     public static void Brackets_TextAndMismatchesStillUseTheEngine()
     {
-        foreach (var input in new[] { "[ka]", "(ka)", "[)", "[][ ]", "[z[z]]" })
+        foreach (var input in new[] { "[ka]", "(ka)", "[z[z]]" })
         {
             var converter = new CountingConverter();
             var k = new CompositionTests.Keyboard(converter: converter);
             k.Type(input + " ");
             Assert.True(converter.Calls > 0, input);
+        }
+        // 対にならない括弧だけの入力は、括弧の候補にせず打った記号のまま変換する (打った記号は変換エンジンに渡さない)
+        foreach (var (input, shown) in new[] { ("[) ", "「)"), ("[][ ", "「」「") })
+        {
+            var mismatch = new CompositionTests.Keyboard();
+            mismatch.Type(input);
+            Assert.Equal(shown, mismatch.Host.View!.Text, input);
         }
         var direct = new CompositionTests.Keyboard(direct: true);
         direct.Type("[] ");

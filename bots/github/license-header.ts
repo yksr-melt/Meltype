@@ -22,7 +22,12 @@ const OwnerName = /yukishiro|雪代|ゆきしろ|yksr/i;
 /** 先頭の何行の中に表記があればよいか (shebang やエンコーディングの行の後に書くこともあるので少し余裕を持たせる) */
 const HeaderLines = 8;
 
-async function gh(method, url, body) {
+/** Pull Request の変わったファイル (GitHub の API の応答のうち読むもの)。 */
+type PrFile = { filename: string; status: string; patch?: string };
+type Finding = { file: string; problems: string[] };
+type PullRequestEvent = { pull_request: { number: number; user: { login: string } } };
+
+async function gh<T>(method: string, url: string, body?: unknown): Promise<T | null> {
   const response = await fetch(url.startsWith('http') ? url : `${api}/repos/${repo}${url}`, {
     method,
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
@@ -30,14 +35,14 @@ async function gh(method, url, body) {
   });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${await response.text()}`);
-  return response.status === 204 ? null : response.json();
+  return response.status === 204 ? null : response.json() as Promise<T>;
 }
 
 /** Pull Request で変わったファイル (patch つき)。 */
-async function changedFiles(number) {
-  const files = [];
+async function changedFiles(number: number) {
+  const files: PrFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const batch = await gh('GET', `/pulls/${number}/files?per_page=100&page=${page}`) ?? [];
+    const batch = await gh<PrFile[]>('GET', `/pulls/${number}/files?per_page=100&page=${page}`) ?? [];
     files.push(...batch);
     if (batch.length < 100) break;
   }
@@ -45,15 +50,15 @@ async function changedFiles(number) {
 }
 
 /** patch の足された行 (先頭の + を外す)。 */
-const addedLines = patch => (patch ?? '').split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1));
+const addedLines = (patch: string | undefined) => (patch ?? '').split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1));
 
-/** コードスパン。ファイル名・著作権の行は PR の作者が書けるので、バッククォートで抜けられないようにする (meltype-bot.mjs と同じ)。 */
-const code = text => '`' + String(text ?? '').replace(/`/g, 'ˋ') + '`';
+/** コードスパン。ファイル名・著作権の行は PR の作者が書けるので、バッククォートで抜けられないようにする (meltype-bot.ts と同じ)。 */
+const code = (text: unknown) => '`' + String(text ?? '').replace(/`/g, 'ˋ') + '`';
 
-const copyrightOf = line => /copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
+const copyrightOf = (line: string) => /copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
 
-function check(files, author) {
-  const findings = [];
+function check(files: PrFile[], author: string) {
+  const findings: Finding[] = [];
   const isOwner = Owners.some(o => o.toLowerCase() === author.toLowerCase());
   for (const file of files) {
     if (!SourceFile.test(file.filename)) continue;
@@ -62,7 +67,7 @@ function check(files, author) {
       // patch が大きすぎると GitHub は patch を返さない。そのときは見ない
       if (!file.patch) continue;
       const head = added.slice(0, HeaderLines);
-      const problems = [];
+      const problems: string[] = [];
       if (!head.some(l => l.includes('SPDX-License-Identifier'))) problems.push('`SPDX-License-Identifier: GPL-3.0-or-later` がありません');
       const copyright = head.map(copyrightOf).find(c => c);
       if (!copyright) problems.push('`Copyright (C) <年> <あなたの名前>` がありません');
@@ -78,7 +83,7 @@ function check(files, author) {
   return findings;
 }
 
-function message(findings, author) {
+function message(findings: Finding[], author: string) {
   const list = findings.map(f => `- ${code(f.file)}\n${f.problems.map(p => `  - ${p}`).join('\n')}`).join('\n');
   return [
     `@${author} さん、ソースファイルの先頭のライセンス・著作権の表記を確認させてください。`,
@@ -98,11 +103,12 @@ function message(findings, author) {
 }
 
 /** ワークフローのコマンドの値・プロパティに入れられるようにする (https://github.com/actions/toolkit/blob/main/packages/core/src/command.ts)。 */
-const escapeData = text => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-const escapeProperty = text => escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
+const escapeData = (text: string) => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+const escapeProperty = (text: string) => escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
 async function main() {
-  const event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+  // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
+  const event: PullRequestEvent = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8'));
   const pr = event.pull_request;
   const author = pr.user.login;
   const findings = check(await changedFiles(pr.number), author);
@@ -114,10 +120,10 @@ async function main() {
   process.exitCode = 1;
 }
 
-/** node bots/github/license-header.mjs --self-test: 判定だけを確かめる (GitHub には何も書かない)。 */
+/** node bots/github/license-header.ts --self-test: 判定だけを確かめる (GitHub には何も書かない)。 */
 function selfTest() {
-  const file = (filename, status, lines) => ({ filename, status, patch: lines.map(l => `+${l}`).join('\n') });
-  const cases = [
+  const file = (filename: string, status: string, lines: string[]): PrFile => ({ filename, status, patch: lines.map(l => `+${l}`).join('\n') });
+  const cases: [string, PrFile[], string, number][] = [
     ['他の人が Yukishiro 名義', [file('a.cs', 'added', ['// SPDX-License-Identifier: GPL-3.0-or-later', '// Copyright (C) 2026 Yukishiro'])], 'someone', 1],
     ['他の人が自分の名前', [file('a.cs', 'added', ['// SPDX-License-Identifier: GPL-3.0-or-later', '// Copyright (C) 2026 someone'])], 'someone', 0],
     ['作者が Yukishiro 名義', [file('a.cs', 'added', ['// SPDX-License-Identifier: GPL-3.0-or-later', '// Copyright (C) 2026 Yukishiro'])], 'yksr-melt', 0],

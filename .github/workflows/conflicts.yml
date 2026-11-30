@@ -1,4 +1,4 @@
-# マージしたあとのコンフリクトの予告 (bots/github/conflicts.mjs)。
+# マージしたあとのコンフリクトの予告 (bots/github/conflicts.ts)。
 #   「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」をコメントする
 #   (いま main とコンフリクトしているかのラベルとコメントは Mergify が付ける。.mergify.yml)
 # main に push されたときと 1 時間ごとに、開いている Pull Request を全部調べる (Pull Request のイベントでは動かさない)。
@@ -49,7 +49,10 @@ jobs:
         run: |
           git config user.name meltype-bot
           git config user.email meltype-bot@users.noreply.github.com
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - name: 開いている Pull Request を全部調べる
-        run: node bots/github/conflicts.mjs
+        run: node bots/github/conflicts.ts
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}

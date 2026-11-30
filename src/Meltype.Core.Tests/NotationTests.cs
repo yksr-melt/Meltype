@@ -54,7 +54,7 @@ internal static class NotationTests
                      ("＊あ＊", "*a*", "*あ*"), ("＊＊太字＊＊", "**futoji**", "**太字**"), ("＊", "*", "＊"), ("あ＊", "a*", "あ＊"), ("＊＊", "", "＊＊"),
                  })
         {
-            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed).Text, text);
+            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed, default).Text, text);
         }
     }
 

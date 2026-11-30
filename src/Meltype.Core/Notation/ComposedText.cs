@@ -20,6 +20,9 @@ internal enum SpanKind
 
     /// <summary>かなと一緒に打った句読点 (読みの 、。)。</summary>
     Punctuation,
+
+    /// <summary>日本語の区間に打った、対になる記号 ([ ] ( ) { } ' ")。文字は打った半角で、幅は <see cref="NotationRules.Show"/> が決めると <see cref="Japanese"/> か <see cref="English"/> になる。</summary>
+    Symbol,
 }
 
 internal readonly record struct TextSpan(SpanKind Kind, string Text);
@@ -61,6 +64,22 @@ internal sealed class ComposedText
             start = i + 1;
         }
         return new(spans);
+    }
+
+    /// <summary>打っている間の読み。<see cref="Kana"/> と同じく 、。 を句読点の区間にし、打った対になる記号を <see cref="SpanKind.Symbol"/> の区間にする。</summary>
+    public static ComposedText Reading(string kana)
+    {
+        if (!kana.Any(PairedSymbols.Is)) return Kana(kana);
+        var parts = new List<ComposedText>();
+        var start = 0;
+        for (var i = 0; i <= kana.Length; i++)
+        {
+            if (i < kana.Length && !PairedSymbols.Is(kana[i])) continue;
+            parts.Add(Kana(kana[start..i]));
+            if (i < kana.Length) parts.Add(Of(SpanKind.Symbol, kana[i].ToString()));
+            start = i + 1;
+        }
+        return Concat(parts);
     }
 
     /// <summary>

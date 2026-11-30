@@ -20,6 +20,7 @@ internal static class Punctuation
             SpanKind.Punctuation => span.Text.Replace('、', comma).Replace('。', period),
             SpanKind.Japanese or SpanKind.English or SpanKind.Protected => span.Text,
             SpanKind.Typed => throw new InvalidOperationException("表記を決めていない区間を文字列にした (NotationRules.Typed を通していない)"),
+            SpanKind.Symbol => throw new InvalidOperationException("幅を決めていない記号を文字列にした (NotationRules.Show を通していない)"),
             _ => throw new InvalidOperationException($"区間の種類 {span.Kind} の書き方が無い"),
         }));
     }

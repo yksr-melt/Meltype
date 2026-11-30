@@ -2,31 +2,31 @@
 // Copyright (C) 2026 Yukishiro
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { githubApi, linkedIssues, mismatched, runAssigneeCheck } from './assignee.mjs';
+import { type Fetcher, type GitHubApi, type Issue, type Pull, githubApi, linkedIssues, mismatched, runAssigneeCheck } from './assignee.ts';
 
 const bot = { login: 'github-actions[bot]', type: 'Bot' };
 const repository = 'yksr-melt/Meltype';
-const issue = (number, assignees = []) => ({ number, assignees: assignees.map(login => ({ login })) });
+const issue = (number: number, assignees: string[] = []): Issue => ({ number, assignees: assignees.map(login => ({ login })) });
 
 /** インメモリの GitHub API。Draft にしたか・コメントを書いたかを記録する。 */
-function fixture(issues, pr = {}) {
+function fixture(issues: Issue[], pr: Partial<Pull> = {}) {
   const records = new Map(issues.map(i => [i.number, structuredClone(i)]));
-  const comments = [];
-  const writes = [];
-  const pull = {
+  const comments: { id: number; user: typeof bot; body: string }[] = [];
+  const writes: { method: string; path?: string; body?: unknown }[] = [];
+  const pull: Pull = {
     number: 50, state: 'open', draft: false, node_id: 'PR_50', author_association: 'CONTRIBUTOR',
     user: { login: 'bob', type: 'User' }, body: 'Fixes #1', ...pr,
   };
-  const api = {
+  const api: GitHubApi = {
     async request(method, path, body) {
       if (method !== 'GET') writes.push({ method, path, body });
       if (method === 'GET' && path.startsWith('/issues/50/comments')) return structuredClone(comments);
       if (method === 'GET' && path === '/pulls/50') return structuredClone(pull);
       const issueMatch = path.match(/^\/issues\/(\d+)$/);
-      if (method === 'GET' && issueMatch) return structuredClone(records.get(+issueMatch[1]) ?? null);
-      if (method === 'POST' && path === '/issues/50/comments') { comments.push({ id: comments.length + 1, user: bot, body: body.body }); return {}; }
+      if (method === 'GET' && issueMatch) return structuredClone(records.get(+issueMatch[1]!) ?? null);
+      if (method === 'POST' && path === '/issues/50/comments') { comments.push({ id: comments.length + 1, user: bot, body: body!.body }); return {}; }
       const edit = path.match(/^\/issues\/comments\/(\d+)$/);
-      if (method === 'PATCH' && edit) { comments.find(c => c.id === +edit[1]).body = body.body; return {}; }
+      if (method === 'PATCH' && edit) { comments.find(c => c.id === +edit[1]!)!.body = body!.body; return {}; }
       throw new Error(`未対応: ${method} ${path}`);
     },
     async list(path) {
@@ -70,8 +70,8 @@ test('担当でない人の PR は Draft にして、理由と担当をコメン
   assert.equal(await f.run(), 'draft');
   assert.equal(f.pull.draft, true);
   assert.equal(f.comments.length, 1);
-  assert.match(f.comments[0].body, /#1 の担当: `alice`/);
-  assert.match(f.comments[0].body, /Ready for review/);
+  assert.match(f.comments[0]!.body, /#1 の担当: `alice`/);
+  assert.match(f.comments[0]!.body, /Ready for review/);
 });
 
 for (const [name, issues, body] of [
@@ -79,7 +79,7 @@ for (const [name, issues, body] of [
   ['担当のいない Issue', [issue(1)], 'Fixes #1'],
   ['関連 Issue が書かれていない PR', [issue(1, ['alice'])], '直しました (#1 を参照)'],
   ['無い Issue を指す PR', [], 'Fixes #9'],
-]) {
+] satisfies [string, Issue[], string][]) {
   test(`${name}は、そのままにする`, async () => {
     const f = fixture(issues, { body });
     assert.equal(await f.run(), 'ok');
@@ -91,8 +91,8 @@ for (const [name, issues, body] of [
 test('関連 Issue が複数あれば、どれか 1 つでも担当でなければ Draft にする', async () => {
   const f = fixture([issue(1, ['bob']), issue(2, ['alice'])], { body: 'Fixes #1\nFixes #2' });
   assert.equal(await f.run(), 'draft');
-  assert.doesNotMatch(f.comments[0].body, /#1 の担当/);
-  assert.match(f.comments[0].body, /#2 の担当/);
+  assert.doesNotMatch(f.comments[0]!.body, /#1 の担当/);
+  assert.match(f.comments[0]!.body, /#2 の担当/);
 });
 
 test('メンテナー・bot の PR と、Draft の PR は対象にしない', async () => {
@@ -131,6 +131,7 @@ test('PR の一覧は 2 ページ目以降も読む。API エラーなら欠け�
   } });
   assert.equal((await api.list('/pulls?state=open')).length, 101);
   assert.equal(calls.length, 2);
-  const failing = githubApi({ token: 'test', repository, fetcher: async () => ({ ok: false, status: 403 }) });
+  // 失敗した応答の json は読まないので、json の無い応答にする
+  const failing = githubApi({ token: 'test', repository, fetcher: async () => ({ ok: false, status: 403 }) as Awaited<ReturnType<Fetcher>> });
   await assert.rejects(failing.list('/pulls?state=open'), /403/);
 });

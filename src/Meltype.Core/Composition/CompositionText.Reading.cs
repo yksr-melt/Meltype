@@ -115,18 +115,33 @@ internal static partial class CompositionText
     /// <summary><see cref="Compose"/> の文字。</summary>
     public static string Display(TextReading state, TextEnv env, bool final) => Compose(state, env, final).Text;
 
-    /// <summary>変換していないときの変換ボックスの表示 (確定するときの文字にもする)。自動の表示は <see cref="Clauses"/> の並びを見せる。</summary>
+    /// <summary>変換していないときの変換ボックスの表示 (確定するときの文字にもする)。<see cref="Clauses"/> の並びを見せる。</summary>
     /// <param name="final">確定・変換のときは true (語末の n を ん にする)。</param>
     /// <param name="answer"><see cref="Clauses"/> の answer。</param>
-    public static ComposedText Compose(TextReading state, TextEnv env, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer = null) => state.Mode switch
+    public static ComposedText Compose(TextReading state, TextEnv env, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer = null) =>
+        CompositionText.Shown(CompositionText.Clauses(state, env, final, answer), state);
+
+    /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
+    private static ComposedText? Formed(TextReading state, TextEnv env, bool final) => state.Mode switch
     {
         DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(CompositionText.Raw(state), state.Case)),
         DisplayMode.FullWidthAlphanumeric => ComposedText.English(ToFullWidth(ApplyCase(CompositionText.Raw(state), state.Case))),
-        DisplayMode.Hiragana => ComposedText.Kana(CompositionText.AllKana(state, env, final)),
-        DisplayMode.Katakana => ComposedText.Kana(ToKatakana(CompositionText.AllKana(state, env, final))),
-        DisplayMode.HalfWidthKatakana => ComposedText.Kana(ToHalfWidthKatakana(ToKatakana(CompositionText.AllKana(state, env, final)))),
-        _ => CompositionText.Shown(CompositionText.Clauses(state, env, final, answer), state),
+        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana => CompositionText.KanaForm(state, env, final),
+        DisplayMode.Auto => null,
+        var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
     };
+
+    /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
+    private static ComposedText KanaForm(TextReading state, TextEnv env, bool final)
+    {
+        var hiragana = NotationRules.Show(ComposedText.Reading(CompositionText.AllKana(state, env, final)), "", CompositionText.Symbols(state)).Text;
+        return ComposedText.Kana(state.Mode switch
+        {
+            DisplayMode.Hiragana => hiragana,
+            DisplayMode.Katakana => ToKatakana(hiragana),
+            _ => ToHalfWidthKatakana(ToKatakana(hiragana)),
+        });
+    }
 
     /// <summary>数字だけの入力 (<see cref="IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
     internal static ComposedText Numeric(TextReading state, TextEnv env) =>
@@ -146,11 +161,13 @@ internal static partial class CompositionText
         NotationRules.Typed([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.Typed : SpanKind.Japanese, s.Raw))], env.ProperNoun);
 
     /// <summary>
-    /// 自動の表示の文節の並び。英語の区間は英字のまま、日本語の区間はかな (answer があれば answer の文節)。数字だけ・水平線・保護区間だけの入力は、打ったままの 1 文節。
+    /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
+    /// 自動の表示では、英語の区間は英字のまま、日本語の区間はかな (answer があれば answer の文節)。数字だけ・水平線・保護区間だけの入力は、打ったままの 1 文節。
     /// </summary>
     /// <param name="answer">日本語の区間 (かな, 前の区間が英語か, 並びのその区間より前の文字) の文節を返す関数 (ライブ変換)。null ならかなのまま。</param>
     internal static IReadOnlyList<TypingClause> Clauses(TextReading state, TextEnv env, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer)
     {
+        if (Formed(state, env, final) is { } formed) return [new TypingClause.Formed(CompositionText.AllKana(state, env, final), formed)];
         if (CompositionText.IsNumeric(state)) return CompositionText.Literal(state, env, final, CompositionText.Numeric(state, env));
         if (CompositionText.IsHorizontalRule(state)) return CompositionText.Literal(state, env, final, ComposedText.English(CompositionText.Raw(state)));
         // 保護範囲 (技術的な文字列) は、幅変換・かな化・漢字変換をせずに原文のまま出す (INV-01)。
@@ -209,10 +226,13 @@ internal static partial class CompositionText
     private static IReadOnlyList<TypingClause> Literal(TextReading state, TextEnv env, bool final, ComposedText text) =>
         [new TypingClause.Literal(CompositionText.AllKana(state, env, final), text)];
 
-    /// <summary>文節の並びの見せる文字。打ったままの入力のほかは、見せる表記の規則を当てる。</summary>
-    internal static ComposedText Shown(IReadOnlyList<TypingClause> clauses, TextReading state) => clauses is [TypingClause.Literal literal]
-        ? literal.Text
-        : NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state));
+    /// <summary>文節の並びの見せる文字。打ったままの入力と表示の形を選んだ入力のほかは、見せる表記の規則を当てる。</summary>
+    internal static ComposedText Shown(IReadOnlyList<TypingClause> clauses, TextReading state) => clauses switch
+    {
+        [TypingClause.Literal literal] => literal.Text,
+        [TypingClause.Formed formed] => formed.Text,
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)),
+    };
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>
     public static string AllKana(TextReading state, TextEnv env, bool final) => string.Concat(TypedMarks.Read(state, env).Select(u => u.Kana)) + CompositionText.PendingText(state, env, final);

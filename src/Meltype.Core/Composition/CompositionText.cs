@@ -432,7 +432,7 @@ internal static partial class CompositionText
                 return;
             }
         }
-        state.Units.Add(new CompositionUnit(CompositionText.Symbol(state, c).ToString(), c.ToString()));
+        state.Units.Add(new CompositionUnit(CompositionText.Symbol(c).ToString(), c.ToString()));
     }
 
     /// <summary>打ち始めの / だけを ・ にして入れているか。</summary>
@@ -662,10 +662,13 @@ internal static partial class CompositionText
     public static bool IsHorizontalRule(TextReading state) => !state.KanaInput && CompositionText.Raw(state).Length >= 3 && CompositionText.Raw(state).All(c => c == '-');
 
     /// <summary>表記の規則が見る打った文字。かな入力では、打ったキーの英字・記号は入力した文字でないので空。</summary>
-    private static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
+    internal static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
+
+    /// <summary>設定の記号の幅 (入力を始めたときの設定)。</summary>
+    internal static SymbolStyle Symbols(TextReading state) => new(state.FullWidthParentheses, state.SquareBrackets);
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(TextReading state, string candidate, string? clauseRaw) =>
-        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state)).Text;
+        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), Symbols(state)).Text;
 
 }

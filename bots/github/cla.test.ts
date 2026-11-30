@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const script = new URL('./cla.mjs', import.meta.url).pathname;
+const script = new URL('./cla.ts', import.meta.url).pathname;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cla-test-'));
 const preload = path.join(dir, 'preload.mjs');
 // fetch をインメモリの GitHub API に差し替え、書き込みを記録する
@@ -27,18 +27,21 @@ globalThis.fetch = async (url, init = {}) => {
   throw new Error('未対応: ' + method + ' ' + route);
 };`);
 
-const pull = (number, id, sha = 'abc', association = 'CONTRIBUTOR') => ({
+const pull = (number: number, id: number, sha = 'abc', association = 'CONTRIBUTOR') => ({
   number, author_association: association, head: { sha }, user: { id, login: `user${id}`, type: 'User' },
 });
-const signed = id => ({ id, version: 1 });
+const signed = (id: number) => ({ id, version: 1 });
 const workflowRun = { workflow_run: { head_sha: 'abc' } };
-const agree = number => ({
+const agree = (number: number) => ({
   issue: { number, pull_request: {} },
   comment: { id: 99, body: 'CLA に同意します', user: { id: 5, login: 'user5' }, html_url: 'u', created_at: 't' },
 });
 
-/** 本物の cla.mjs を動かし、終了コードと API の書き込みを返す。 */
-function run(event, state) {
+/** fetch の差し替えが記録した、API への書き込み。 */
+type Write = { method: string; route: string; body: { state?: string } };
+
+/** 本物の cla.ts を動かし、終了コードと API の書き込みを返す。 */
+function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: ReturnType<typeof signed>[] }) {
   const log = path.join(dir, `${crypto.randomUUID()}.log`), eventFile = `${log}.json`;
   fs.writeFileSync(log, '');
   fs.writeFileSync(eventFile, JSON.stringify(event));
@@ -49,11 +52,11 @@ function run(event, state) {
       CLA_TEST_STATE: JSON.stringify(state), CLA_TEST_LOG: log,
     },
   });
-  const writes = fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
+  const writes = fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l): Write => JSON.parse(l));
   return { status: result.status, writes };
 }
-const statuses = writes => writes.filter(w => w.route.startsWith('/statuses/')).map(w => w.body.state);
-const comments = writes => writes.filter(w => /^\/issues\/\d+\/comments$/.test(w.route)).map(w => w.route);
+const statuses = (writes: Write[]) => writes.filter(w => w.route.startsWith('/statuses/')).map(w => w.body.state);
+const comments = (writes: Write[]) => writes.filter(w => /^\/issues\/\d+\/comments$/.test(w.route)).map(w => w.route);
 
 test('同じ SHA の Pull Request に同意がまだの作者がいれば、一覧の順番によらず失敗にし、その作者にだけお願いする', () => {
   for (const pulls of [[pull(7, 5), pull(8, 6)], [pull(8, 6), pull(7, 5)]]) {

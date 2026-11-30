@@ -25,6 +25,7 @@ internal abstract record TypingClause
         public required Func<Converted, T> Converted { get; init; }
         public required Func<Typed, T> Typed { get; init; }
         public required Func<Literal, T> Literal { get; init; }
+        public required Func<Formed, T> Formed { get; init; }
     }
 
     /// <summary>日本語の区間の文節 (ライブ変換の答え)。Pending は読みの後ろの入力途中の子音 (区間の最後の文節だけ)。</summary>
@@ -70,13 +71,24 @@ internal abstract record TypingClause
         internal override T Match<T>(Cases<T> cases) => cases.Literal(this);
     }
 
-    /// <summary>この文節の見せる文字。</summary>
+    /// <summary>
+    /// F6〜F10 (と同じ表示の形を選ぶキー) で形を選んだ入力全体。Text は表示の形 (<see cref="DisplayMode"/>) の文字で、見せる表記の規則を当てない。
+    /// 確定の記録は、形を当てる前の文節から作る (<see cref="CompositionCommit.CommittedClauses"/>)。
+    /// </summary>
+    public sealed record Formed(string Reading, ComposedText Text) : TypingClause
+    {
+        public override string Reading { get; } = Reading;
+        internal override T Match<T>(Cases<T> cases) => cases.Formed(this);
+    }
+
+    /// <summary>この文節の見せる文字。打った対になる記号の幅は、並び全体で決める (<see cref="CompositionText.Shown"/>)。</summary>
     public ComposedText Shown => Match(new Cases<ComposedText>
     {
-        Kana = kana => ComposedText.Kana(kana.Reading) + ComposedText.Kana(kana.Pending),
-        Converted = converted => ComposedText.Converted(converted.Reading, converted.Text) + ComposedText.Kana(converted.Pending),
+        Kana = kana => ComposedText.Reading(kana.Reading) + ComposedText.Kana(kana.Pending),
+        Converted = converted => (converted.Text == converted.Reading ? ComposedText.Reading(converted.Text) : ComposedText.Of(SpanKind.Japanese, converted.Text)) + ComposedText.Kana(converted.Pending),
         Typed = typed => ComposedText.Of(typed.Span.Kind, typed.Span.Text),
         Literal = literal => literal.Text,
+        Formed = formed => formed.Text,
     });
 
     /// <summary>この文節を確定するときの記録 (変換エンジンの答えと文字)。</summary>
@@ -86,5 +98,6 @@ internal abstract record TypingClause
         Converted = converted => new(converted.Reading + converted.Pending, converted.Engine, converted.Text + converted.Pending),
         Typed = typed => new(typed.Reading, null, typed.Span.Text),
         Literal = literal => new(literal.Reading, null, literal.Text.Text),
+        Formed = formed => new(formed.Reading, null, formed.Text.Text),
     });
 }
