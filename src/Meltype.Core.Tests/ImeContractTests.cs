@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -1328,6 +1328,32 @@ internal static class ImeContractTests
             front.Key('N', 'n', shift: true, capsLock: true);
             front.Key('\n');
             Assert.Equal(on ? "KAn" : "かN", front.Document, front.Trace);
+        }
+    }
+
+    [Test]
+    public static void DirectModeCapsLock_ReclaimsRomajiAndPreservesEnglish()
+    {
+        var engine = TestSupport.CreateEngine();
+        foreach (var method in new[] { InputMode.Tsf, InputMode.Keyboard })
+        {
+            var japanese = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
+            japanese.Settings.Mode = method;
+            japanese.Settings.DirectModeAutoDetect = true;
+            japanese.Settings.CapsLockTypesCapitals = false;
+            japanese.Event("AlphanumericModeSelected");
+            foreach (var c in "TEMOTONOPUROJEKUTO") japanese.Key(c, c, capsLock: true);
+            Assert.Equal("", japanese.Document, japanese.Trace);
+            Assert.Equal("てもとのぷろじぇくと", japanese.Composition["t1"], japanese.Trace);
+
+            var english = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
+            english.Settings.Mode = method;
+            english.Settings.DirectModeAutoDetect = true;
+            english.Settings.CapsLockTypesCapitals = false;
+            english.Event("AlphanumericModeSelected");
+            foreach (var c in "TEMPLATE") english.Key(c, c, capsLock: true);
+            Assert.Equal("TEMPLATE", english.Document, english.Trace);
+            Assert.True(!english.Open, english.Trace);
         }
     }
 

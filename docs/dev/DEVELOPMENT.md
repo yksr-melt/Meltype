@@ -138,7 +138,7 @@ git worktree add ../meltype-base main
 dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/first.json"
 (cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/base.json" "$tmp/first.json")
 dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/current.json" "$tmp/base.json"
-node bots/github/pr-checks.mjs compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
+node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
 ```
 
 ### 品質テスト

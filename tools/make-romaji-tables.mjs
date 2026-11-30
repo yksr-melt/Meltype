@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 //
 // benizara (紅皿、MIT License、Copyright (c) 2018 綾木健一郎) の AZIK の定義ファイル (AZIK.bnz) から、
 // 組み込みのローマ字の表 dictionaries/romaji-azik.txt を作る。
