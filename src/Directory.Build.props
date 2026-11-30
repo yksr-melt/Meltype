@@ -1,6 +1,6 @@
 <!--
   SPDX-License-Identifier: GPL-3.0-or-later
-  Copyright (C) 2026 Yukishiro
+  Copyright (C) 2026 Meltype Contributors
 
   リリース (GitHub Actions でタグから作るビルド) では、版にコミット ID (1.5.1+abc...) を付けない。
   タグの無い自己ビルドでは付けたままにし、「ばーじょん」の候補でどのコミットか分かるようにする (issue #1868)。

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 cet-t
+// Copyright (C) 2026 Meltype Contributors
 
 // 実際の TSF コンパートメントと入力欄を使う。パイプだけを記録用に置き換え、
 // 通常のユーザーの Meltype・辞書・設定には接続しない。
