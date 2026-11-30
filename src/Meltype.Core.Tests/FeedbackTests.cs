@@ -111,6 +111,16 @@ internal static class FeedbackTests
     }
 
     [Test]
+    public static void Issue1907_BrandSpelledLikeJapaneseWord_IsEnglishInItsCasing()
+    {
+        // Issue #1907: brands.txt の Zenzai を大文字で打っても、知らない語として Zen|ざい に割っていた
+        CompositionTests.AssertCommitted(
+            ("Zenzai", "Zenzai"), ("Karukan", "Karukan"), ("Zenzaiwotukau", "Zenzaiをつかう"),
+            // 小文字で打った同じ綴りは日本語の語
+            ("zenzai", "ぜんざい"), ("karukan", "かるかん"));
+    }
+
+    [Test]
     public static void Issue376_SuruAfterEnglishAndParticle_IsJapanese()
     {
         // Issue #376: 英単語 + 助詞 + する の活用 (password|ni|site) を、英単語 + 助詞 + 英単語 (api|no|error) と見て site を英字にしていた
