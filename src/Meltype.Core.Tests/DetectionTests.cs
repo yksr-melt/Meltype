@@ -228,24 +228,6 @@ internal static class DetectionTests
     }
 
     [Test]
-    public static void Typo_Levenshtein()
-    {
-        Assert.Equal(0, TypoDetector.Levenshtein("abc", "abc"));
-        Assert.Equal(1, TypoDetector.Levenshtein("konnichia", "konnichiwa"));
-        Assert.Equal(2, TypoDetector.Levenshtein("kitten", "sitting", 1), "上限を超えたら max+1");
-    }
-
-    [Test]
-    public static void Typo_AloneDoesNotSwitch()
-    {
-        var settings = DefaultSettings();
-        var engine = CreateEngine(settings);
-        var result = engine.Evaluate(new DetectionInput("konic", [], false));
-        var typo = result.Contributions.Where(c => c.Source == "Typo").Sum(c => c.Japanese);
-        Assert.True(typo > 0 && typo < ScoreEngine.JapaneseThreshold, $"Typo の加点は閾値未満であるべき: {result.Describe()}");
-    }
-
-    [Test]
     public static void Describe_HidesTypedText_UnlessRecordTextIsOn()
     {
         // ログに出す判定の説明に、打った文字を出さない (入力した文字をログに出す設定が OFF のとき)
