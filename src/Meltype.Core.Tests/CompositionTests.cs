@@ -2542,6 +2542,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2411_AptAndRpmSubcommandsStayEnglish()
+    {
+        // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
+        AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
+            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("rdepends", "rdepends"), ("madison", "madison"),
+            ("unhold", "unhold"), ("unholdsuru", "unholdする"), ("showauto", "showauto"), ("unmarkauto", "unmarkauto"), ("del", "del"),
+            ("checksig", "checksig"), ("delsign", "delsign"), ("setugids", "setugids"), ("nodeps", "nodeps"), ("nosignature", "nosignature"),
+            ("nodigest", "nodigest"), ("docfiles", "docfiles"), ("noscripts", "noscripts"), ("notriggers", "notriggers"),
+            ("noplugins", "noplugins"), ("nofiledigest", "nofiledigest"), ("nobuild", "nobuild"), ("undefine", "undefine"));
+        // 逆向き: 綴りの似たかなの語は今までどおり
+        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"), ("unmetiyasu", "うんめちやす"),
+            ("undou", "うんどう"), ("genki", "げんき"), ("madoguti", "まどぐち"), ("deru", "でる"), ("nodo", "のど"), ("nodeha", "のでは"),
+            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"),
+            ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
+    }
+
+    [Test]
     public static void Issue1132_ShortEnglishThenJapanese()
     {
         // 短い英単語の後ろが読める日本語でも、#537 の補正で全文英字に戻っていた。
