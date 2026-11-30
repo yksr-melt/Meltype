@@ -10,7 +10,7 @@ namespace Meltype.Tests;
 /// <summary>
 /// 変更の影響を見るための、よく使う語の判定の一覧 (issue #1196)。
 /// よく使う語の読み (readings.txt) をローマ字にしたものと、よく使う英単語 (english-words.txt) を 1 語ずつ打って確定し、見え方を書き出す。
-/// Pull Request のチェックで main と Pull Request の両方で書き出して比べ、判定が変わった語を一覧にする (.github/bot/pr-checks.mjs impact)。
+/// Pull Request のチェックで main と Pull Request の両方で書き出して比べ、判定が変わった語を一覧にする (bots/github/pr-checks.mjs impact)。
 /// 変わった語は必ずしも間違いではない (直したい語が変わるのは当然) ので、失敗にはせず、意図しない変化に気づくための参考にする。
 ///   dotnet run --project src/Meltype.Core.Tests -- --judge-corpus 出力ファイル [ほかの一覧 …]
 /// ほかの一覧 (前に書き出した「語[Tab]見え方」) を渡すと、その語も判定する。main と Pull Request の両方で、
@@ -31,8 +31,8 @@ internal static class Impact
         {
             var text = new Composition.CompositionTextState();
             var env = TestSupport.Env(detector);
-            foreach (var c in word) CompositionText.Append(text, env, c);
-            judged.Append(word).Append('\t').Append(CompositionText.Display(text, env, final: true)).Append('\n');
+            foreach (var c in word) text = CompositionText.Append(text, c);
+            judged.Append(word).Append('\t').Append(CompositionText.Display(CompositionText.Read(text, env), env, final: true)).Append('\n');
         }
         File.WriteAllText(output, judged.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"判定した語: {words.Distinct(StringComparer.Ordinal).Count()} 語");

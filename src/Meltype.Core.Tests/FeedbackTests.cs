@@ -491,17 +491,45 @@ internal static class CodeProfileTests
     [Test]
     public static void LineContext_MultiLineStringsAndComments()
     {
+        var settings = new Settings();
         // Python の """ の中の行 (本文) で日本語が打てなかった
-        Assert.Equal(LineKind.String, LineContext.ClassifyText("def f():\n    \"\"\"\n    "));
-        Assert.Equal(LineKind.String, LineContext.ClassifyText("x = '''\nほん"));
-        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/*\n  説明"));
-        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("<!--\n"));
+        Assert.Equal(LineKind.String, LineContext.ClassifyText("def f():\n    \"\"\"\n    ", settings));
+        Assert.Equal(LineKind.String, LineContext.ClassifyText("x = '''\nほん", settings));
+        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/*\n  説明", settings));
+        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("<!--\n", settings));
         // 閉じた後はコード
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("\"\"\"\ndoc\n\"\"\"\nx = "));
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* a */\nint x = "));
+        Assert.Equal(LineKind.Code, LineContext.ClassifyText("\"\"\"\ndoc\n\"\"\"\nx = ", settings));
+        Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* a */\nint x = ", settings));
         // コメント・1 行の文字列の中の """ /* は数えない
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("# \"\"\" in comment\nx = "));
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("s = \"/*\"\nx = "));
+        Assert.Equal(LineKind.Code, LineContext.ClassifyText("# \"\"\" in comment\nx = ", settings));
+        Assert.Equal(LineKind.Code, LineContext.ClassifyText("s = \"/*\"\nx = ", settings));
+    }
+
+    [Test]
+    public static void LineContext_HashBoundariesAcrossLines()
+    {
+        var settings = new Settings();
+        foreach (var terminal in new[] { false, true })
+            foreach (var newline in new[] { "\n", "\r\n" })
+            {
+                // 指令の見出し・診断文にある記号は、次の行のコメント・文字列を開かない。
+                foreach (var before in new[] { "#region /*", "#error \"\"\"", "#warning '''", "/* 説明 */ #region /*" })
+                    Assert.Equal(LineKind.Code, LineContext.ClassifyText(before + newline + "int x = ", settings, terminal), before);
+                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("#define NAME /* 説明" + newline, settings, terminal));
+                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("#foo<!--" + newline, settings, terminal));
+                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("echo `cmd #region ` /* 説明" + newline + "next", settings, terminal));
+                Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* 前の行" + newline + " */ #region 見出し", settings, terminal));
+                // 前の行のコメントを閉じた後の #region は行頭の指令ではないので、後ろの /* がコメントを開く。
+                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/* 前の行" + newline + " */ #region /* 説明" + newline, settings, terminal));
+                Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* outer" + newline + "/* text */ #region ", settings, terminal));
+                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/* outer" + newline + "/* text */ #region /* open" + newline + "next", settings, terminal));
+                // 今の行の /* はコメントでも、実行済みのコマンドから次のプロンプトへは持ち越さない。
+                if (terminal)
+                {
+                    Assert.Equal(LineKind.Comment, LineContext.ClassifyText("echo $# /* 説明", settings, terminal));
+                    Assert.Equal(LineKind.Code, LineContext.ClassifyText("echo $# /* 説明" + newline + "$ ", settings, terminal));
+                }
+            }
     }
 
     [Test]
@@ -584,10 +612,10 @@ internal static class LanguageLearningTests
     public static void CommonJapanese_NeedsTwoTimesToBecomeEnglish()
     {
         // 一度 kyouha を英字で確定しただけで、ずっと kyouha朝から… になっていた。
-        var typos = RomajiTypoCorrector.Load(CompositionTests.Detector.Romaji);
-        Assert.True(typos.IsCommonJapanese("kyouha") && typos.IsCommonJapanese("sushi"), "よく使う日本語の読み");
-        Assert.True(!typos.IsCommonJapanese("api") && !typos.IsCommonJapanese("github") && !typos.IsCommonJapanese("tao"), "日本語の語にならない");
-        var memory = new LanguageMemory(null) { IsCommonJapanese = typos.IsCommonJapanese };
+        var lexicon = JapaneseLexicon.Load(CompositionTests.Detector.Romaji);
+        Assert.True(lexicon.IsCommonJapanese("kyouha") && lexicon.IsCommonJapanese("sushi"), "よく使う日本語の読み");
+        Assert.True(!lexicon.IsCommonJapanese("api") && !lexicon.IsCommonJapanese("github") && !lexicon.IsCommonJapanese("tao"), "日本語の語にならない");
+        var memory = new LanguageMemory(null) { IsCommonJapanese = lexicon.IsCommonJapanese };
         memory.Remember("kyouha", english: true);
         Assert.True(memory.Get("kyouha") is null, "1 回では英語にしない");
         memory.Remember("kyouha", english: true);
@@ -600,25 +628,17 @@ internal static class LanguageLearningTests
     public static void F10_TeachesEnglish_ThenUsedInContext()
     {
         var memory = new LanguageMemory(null);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("tao");
-            Assert.Equal("たお", k.Showing, "最初は日本語");
-            k.Press(VirtualKeys.F10);
-            k.Type("\n");
-            Assert.Equal("tao", k.Host.Document);
-            Assert.Equal(true, memory.Get("tao"), "F10 で英字にして確定したので覚える");
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("tao");
+        Assert.Equal("たお", k.Showing, "最初は日本語");
+        k.Press(VirtualKeys.F10);
+        k.Type("\n");
+        Assert.Equal("tao", k.Host.Document);
+        Assert.Equal(true, memory.Get("tao"), "F10 で英字にして確定したので覚える");
 
-            var next = new CompositionTests.Keyboard(languages: memory);
-            next.Type("taonoerror\n");
-            Assert.Equal("taoのerror", next.Host.Document, "次からは文の中でも英字");
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        var next = new CompositionTests.Keyboard(languages: memory);
+        next.Type("taonoerror\n");
+        Assert.Equal("taoのerror", next.Host.Document, "次からは文の中でも英字");
     }
 
     [Test]
@@ -650,20 +670,12 @@ internal static class LanguageLearningTests
         // きょう はよく使う日本語の語なので、2 回直して覚える
         memory.Remember("kyou", english: true, explicitChoice: true);
         memory.Remember("kyou", english: true, explicitChoice: true);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("kyou");
-            Assert.Equal("kyou", k.Showing, "入力中は覚えた英字");
-            k.Press(VirtualKeys.Convert);
-            var candidates = k.Host.View!.Candidates;
-            Assert.Equal("今日", candidates[0], $"変換キーの第一候補は変換エンジンの漢字: {string.Join(" ", candidates)}");
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("kyou");
+        Assert.Equal("kyou", k.Showing, "入力中は覚えた英字");
+        k.Press(VirtualKeys.Convert);
+        var candidates = k.Host.View!.Candidates;
+        Assert.Equal("今日", candidates[0], $"変換キーの第一候補は変換エンジンの漢字: {string.Join(" ", candidates)}");
     }
 
     [Test]
@@ -672,20 +684,12 @@ internal static class LanguageLearningTests
         // 一度 go を英字で確定したら、日本語 (nihongo) が にほんgo になっていた。
         var memory = new LanguageMemory(null);
         memory.Remember("go", english: true, explicitChoice: true);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("nihongo\n");
-            Assert.Equal("にほんご", k.Host.Document, "日本語のすぐ後ろでは、覚えた短い英単語を使わない");
-            k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("go\n");
-            Assert.Equal("go", k.Host.Document, "単独なら覚えたとおり英字");
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("nihongo\n");
+        Assert.Equal("にほんご", k.Host.Document, "日本語のすぐ後ろでは、覚えた短い英単語を使わない");
+        k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("go\n");
+        Assert.Equal("go", k.Host.Document, "単独なら覚えたとおり英字");
     }
 
     [Test]
@@ -693,24 +697,16 @@ internal static class LanguageLearningTests
     {
         // #1137: go を英字で確定したあと、go + 変換キーの候補が ご ゴ ｺﾞ go Go GO だけで、語 碁 後 が出ない。
         var memory = new LanguageMemory(null);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            // go は英単語として見えるので、F10 は大文字・小文字を変える。英字にして確定した学習を直接入れる
-            memory.Remember("go", english: true, explicitChoice: true);
-            var k = new CompositionTests.Keyboard(languages: memory, moreCandidates: reading => reading == "ご" ? ["語", "碁", "後"] : []);
-            k.Type("go");
-            Assert.Equal("go", k.Showing, "覚えたとおり英字");
-            k.Press(VirtualKeys.Convert);
-            var candidates = k.Host.View!.Candidates.ToList();
-            Assert.True(candidates.Contains("碁") && candidates.Contains("後"), string.Join(",", candidates));
-            Assert.True(candidates.IndexOf("碁") < candidates.IndexOf("ゴ"), "変換エンジンの候補はかなより前: " + string.Join(",", candidates));
-            Assert.True(candidates.IndexOf("ゴ") < candidates.IndexOf("go"), "英字の候補は日本語の候補の後ろのまま: " + string.Join(",", candidates));
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        // go は英単語として見えるので、F10 は大文字・小文字を変える。英字にして確定した学習を直接入れる
+        memory.Remember("go", english: true, explicitChoice: true);
+        var k = new CompositionTests.Keyboard(languages: memory, moreCandidates: reading => reading == "ご" ? ["語", "碁", "後"] : []);
+        k.Type("go");
+        Assert.Equal("go", k.Showing, "覚えたとおり英字");
+        k.Press(VirtualKeys.Convert);
+        var candidates = k.Host.View!.Candidates.ToList();
+        Assert.True(candidates.Contains("碁") && candidates.Contains("後"), string.Join(",", candidates));
+        Assert.True(candidates.IndexOf("碁") < candidates.IndexOf("ゴ"), "変換エンジンの候補はかなより前: " + string.Join(",", candidates));
+        Assert.True(candidates.IndexOf("ゴ") < candidates.IndexOf("go"), "英字の候補は日本語の候補の後ろのまま: " + string.Join(",", candidates));
     }
 
 
@@ -718,10 +714,9 @@ internal static class LanguageLearningTests
     public static void EnglishWordEndingInNg_BeforeParticle()
     {
         // kyouhameetinggaarimasu が きょうはめえちんっがあります になっていた (meeting の g が が とつながって っが)。
-        // また、表示では きょうはmeetingです なのに、確定したら打ち間違いとして g を直されて めえちんがです になっていた。
         CompositionTests.AssertCommitted(
             ("meetingga", "meetingが"), ("shoppinggasuki", "shoppingがすき"), ("sanngatsu", "さんがつ"),
-            ("kyouhameetinggaarimasu", "きょうはmeetingがあります"), ("kyouhameetingdesu", "きょうはmeetingです"), ("onegaishimsu", "おねがいします"));
+            ("kyouhameetinggaarimasu", "きょうはmeetingがあります"), ("kyouhameetingdesu", "きょうはmeetingです"));
     }
 
 
@@ -760,44 +755,39 @@ internal static class LanguageLearningTests
     public static void Issue1512_LearnedNoteDoesNotSplitJapaneseWord()
     {
         var memory = new LanguageMemory(null);
-        CompositionTests.Detector.Memory = memory;
-        try
+        // 環境によって未学習の note 自体が英語と判定されるため、学習時は日本語に見える状態から F10 で直す。
+        var teach = new CompositionTests.Keyboard(languages: memory) { Manual = true };
+        teach.Type("note");
+        teach.Press(VirtualKeys.F10);
+        teach.Press(VirtualKeys.Return);
+        Assert.Equal("note", teach.Host.Document, "F10 で英字にして確定する");
+        Assert.True(memory.Get("note") == true, "英語の学習が有効");
+        foreach (var live in new[] { false, true })
         {
-            // 環境によって未学習の note 自体が英語と判定されるため、学習時は日本語に見える状態から F10 で直す。
-            var teach = new CompositionTests.Keyboard(languages: memory) { Manual = true };
-            teach.Type("note");
-            teach.Press(VirtualKeys.F10);
-            teach.Press(VirtualKeys.Return);
-            Assert.Equal("note", teach.Host.Document, "F10 で英字にして確定する");
-            Assert.True(memory.Get("note") == true, "英語の学習が有効");
-            foreach (var live in new[] { false, true })
+            foreach (var (typed, expected) in new[]
             {
-                foreach (var (typed, expected) in new[]
-                {
-                    ("konotennmo", "このてんも"), ("konotenmo", "このてんも"),
-                    ("sonotennmo", "そのてんも"), ("konotennki", "このてんき"),
-                    ("donotenpo", "どのてんぽ"), ("anotensai", "あのてんさい"),
-                    ("sonotesuto", "そのてすと"), ("konotesuto", "このてすと"),
-                })
-                {
-                    var keyboard = new CompositionTests.Keyboard(live: live, languages: memory);
-                    keyboard.Type(typed + "\n");
-                    Assert.Equal(expected, keyboard.Host.Document, typed + " は日本語のまま");
-                }
+                ("konotennmo", "このてんも"), ("konotenmo", "このてんも"),
+                ("sonotennmo", "そのてんも"), ("konotennki", "このてんき"),
+                ("donotenpo", "どのてんぽ"), ("anotensai", "あのてんさい"),
+                ("sonotesuto", "そのてすと"), ("konotesuto", "このてすと"),
+            })
+            {
+                var keyboard = new CompositionTests.Keyboard(live: live, languages: memory);
+                keyboard.Type(typed + "\n");
+                Assert.Equal(expected, keyboard.Host.Document, typed + " は日本語のまま");
             }
-            var english = new CompositionTests.Keyboard(languages: memory);
-            english.Type("note\n");
-            Assert.Equal("note", english.Host.Document, "単独の note は学習どおり英語");
-            var mixed = new CompositionTests.Keyboard(languages: memory);
-            mixed.Type("notewomiru\n");
-            Assert.True(mixed.Host.Document.StartsWith("noteを", StringComparison.Ordinal), "助詞を伴う note も英語: " + mixed.Host.Document);
-            var settings = new Settings { LiveConversion = true, UseZenzai = false };
-            var session = new TestSession(() => settings, services: new CompositionServices { Languages = memory });
-            foreach (var c in "konotennmo") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
-            var enter = session.HandleKey(VirtualKeys.Return, null, false, false, false, false);
-            Assert.Equal("このてんも", enter.Commits.Single().Text, "IME の入力セッションでも日本語のまま");
         }
-        finally { CompositionTests.Detector.Memory = null; }
+        var english = new CompositionTests.Keyboard(languages: memory);
+        english.Type("note\n");
+        Assert.Equal("note", english.Host.Document, "単独の note は学習どおり英語");
+        var mixed = new CompositionTests.Keyboard(languages: memory);
+        mixed.Type("notewomiru\n");
+        Assert.True(mixed.Host.Document.StartsWith("noteを", StringComparison.Ordinal), "助詞を伴う note も英語: " + mixed.Host.Document);
+        var settings = new Settings { LiveConversion = true, UseZenzai = false };
+        var session = new TestSession(() => settings, services: new CompositionServices { Languages = memory });
+        foreach (var c in "konotennmo") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
+        var enter = session.HandleKey(VirtualKeys.Return, null, false, false, false, false);
+        Assert.Equal("このてんも", enter.Commits.Single().Text, "IME の入力セッションでも日本語のまま");
     }
 
     [Test]
@@ -1163,7 +1153,7 @@ internal static class LanguageLearningTests
             // Issue #218: 英単語 (hotel・total) の後ろでわざわざ打った ltu が、l の重なり (te|ll = tell) で英字になっていた
             ("hotelltu", "hotelっ"), ("hotelltsu", "hotelっ"), ("totalltute", "totalって"), ("welltuned", "welltuned"),
             // Issue #220: 表示では tabで なのに、確定すると打ち間違いとして たべ に直されていた
-            ("tabde", "tabで"), ("tabga", "tabが"), ("kyouhatabdeyaru", "きょうはtabでやる"), ("tabete", "たべて"), ("onegaishimsu", "おねがいします"),
+            ("tabde", "tabで"), ("tabga", "tabが"), ("kyouhatabdeyaru", "きょうはtabでやる"), ("tabete", "たべて"),
             // 伸ばす音の う + について (そう|u|ni|t の unit) で、t と s が つ にならず英単語 unit になっていた。英単語 + する (commit|する) は今までどおり
             ("sounitsuite", "そうについて"), ("hontounitsukareta", "ほんとうにつかれた"), ("kaijounitsukuto", "かいじょうにつくと"), ("kyouhacommitsuru", "きょうはcommitする"), ("editsuru", "editする"),
             // 笑いの w (文末の w が消えていた、ww が っw になっていた)。英単語の最後の w はそのまま
@@ -1228,66 +1218,42 @@ internal static class LanguageLearningTests
         // 英字と判定された語も変換できるように: Shift+Space でローマ字として読んで変換する。
         var memory = new LanguageMemory(null);
         memory.Remember("go", english: true, explicitChoice: true);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("go");
-            k.TypeKeys((VirtualKeys.Space, true));
-            k.Type("\n");
-            Assert.Equal("ご", k.Host.Document, "Shift+Space で日本語の候補が先頭");
-            Assert.Equal(false, memory.Get("go"), "日本語で確定したので、次から日本語");
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("go");
+        k.TypeKeys((VirtualKeys.Space, true));
+        k.Type("\n");
+        Assert.Equal("ご", k.Host.Document, "Shift+Space で日本語の候補が先頭");
+        Assert.Equal(false, memory.Get("go"), "日本語で確定したので、次から日本語");
     }
 
     [Test]
     public static void F6_TeachesJapanese()
     {
         var memory = new LanguageMemory(null);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("google");
-            k.Press(VirtualKeys.F6);
-            k.Type("\n");
-            Assert.Equal("ごおgぇ", k.Host.Document);
-            Assert.Equal(false, memory.Get("google"), "F6 でかなにして確定したので覚える");
-            var next = new CompositionTests.Keyboard(languages: memory);
-            next.Type("google");
-            // 見せるのは Enter で確定する形 (打ち間違いとして直した形)
-            Assert.Equal("ごごぇ", next.Showing);
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("google");
+        k.Press(VirtualKeys.F6);
+        k.Type("\n");
+        Assert.Equal("ごおgぇ", k.Host.Document);
+        Assert.Equal(false, memory.Get("google"), "F6 でかなにして確定したので覚える");
+        var next = new CompositionTests.Keyboard(languages: memory);
+        next.Type("google");
+        // 見せるのは Enter で確定する形
+        Assert.Equal("ごおgぇ", next.Showing);
     }
 
     [Test]
     public static void ExplicitEnglish_BeatsLattice()
     {
         var memory = new LanguageMemory(null);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            // すし はよく使う日本語の語なので、F10 で直しても 2 回で覚える
-            memory.Remember("sushi", english: true, explicitChoice: true);
-            memory.Remember("sushi", english: true, explicitChoice: true);
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("sushi");
-            Assert.Equal("sushi", k.Showing);
-            k.Type("\n");
-            Assert.Equal("sushi", k.Host.Document);
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        // すし はよく使う日本語の語なので、F10 で直しても 2 回で覚える
+        memory.Remember("sushi", english: true, explicitChoice: true);
+        memory.Remember("sushi", english: true, explicitChoice: true);
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("sushi");
+        Assert.Equal("sushi", k.Showing);
+        k.Type("\n");
+        Assert.Equal("sushi", k.Host.Document);
     }
 
     [Test]
@@ -1300,8 +1266,8 @@ internal static class LanguageLearningTests
             {
                 var text = new Composition.CompositionTextState();
                 var env = TestSupport.Env(detector);
-                foreach (var c in "game") CompositionText.Append(text, env, c);
-                return string.Join("|", CompositionText.Segments(text, env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
+                foreach (var c in "game") text = CompositionText.Append(text, c);
+                return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
             }
             Assert.Equal("EN:game", Segments(CompositionDetector.CreateDefault(directory)));
             File.WriteAllText(Path.Combine(directory, "japanese.txt"), "game\n");
@@ -1315,8 +1281,8 @@ internal static class LanguageLearningTests
             {
                 var text = new Composition.CompositionTextState();
                 var env = TestSupport.Env(registered);
-                foreach (var c in typed) CompositionText.Append(text, env, c);
-                Assert.Equal(expected, CompositionText.Display(text, env, true), typed);
+                foreach (var c in typed) text = CompositionText.Append(text, c);
+                Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);
             }
         }
         finally
@@ -1412,23 +1378,15 @@ internal static class RawCandidateTests
     public static void Conversion_OffersTypedLetters_AndLearns()
     {
         var memory = new LanguageMemory(null);
-        CompositionTests.Detector.Memory = memory;
-        try
-        {
-            var k = new CompositionTests.Keyboard(languages: memory);
-            k.Type("tao ");
-            var candidates = k.Host.View!.Candidates;
-            Assert.True(candidates.Contains("tao") && candidates.Contains("ｔａｏ"), $"候補に打ったままの英字と全角の英字: {string.Join(" ", candidates)}");
-            // Space を連打して英字まで送る
-            for (var i = 0; i < 10 && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "tao"; i++) k.Press(VirtualKeys.Space);
-            k.Type("\n");
-            Assert.Equal("tao", k.Host.Document);
-            Assert.Equal(true, memory.Get("tao"), "英字を選んで確定したので覚える");
-        }
-        finally
-        {
-            CompositionTests.Detector.Memory = null;
-        }
+        var k = new CompositionTests.Keyboard(languages: memory);
+        k.Type("tao ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.True(candidates.Contains("tao") && candidates.Contains("ｔａｏ"), $"候補に打ったままの英字と全角の英字: {string.Join(" ", candidates)}");
+        // Space を連打して英字まで送る
+        for (var i = 0; i < 10 && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "tao"; i++) k.Press(VirtualKeys.Space);
+        k.Type("\n");
+        Assert.Equal("tao", k.Host.Document);
+        Assert.Equal(true, memory.Get("tao"), "英字を選んで確定したので覚える");
     }
 
     [Test]
@@ -1446,36 +1404,21 @@ internal static class RawCandidateTests
 internal static class RomajiTypoTests
 {
     [Test]
-    public static void RomajiTypos_AreFixedOnCommit()
+    public static void Issue2461_TypedLettersAreCommittedAsShown()
     {
+        // ローマ字の打ち間違いは直さない (#2527)。見えている子音のまま確定する (anb は あんb: issue #2461)
         CompositionTests.AssertCommitted(
-            ("onegaishimsu", "おねがいします"),   // 抜け
-            ("arigatpu", "ありがとう"),           // 隣のキー
-            ("arigtou", "ありがとう"),
-            ("sumimasne", "すみません"),          // 入れ替わり
-            ("shitmeasu", "してます"),
-            ("gozaimsu", "ございます"),
-            ("yorosikuy", "よろしく"),            // 余計な 1 文字
-            ("kinouhaamegafuttemshita", "きのうはあめがふってました"));
+            ("anb", "あんb"), ("kanb", "かんb"), ("anm", "あんm"), ("anh", "あんh"),
+            ("a-nb", "あーんb"),
+            // かなの後ろの 1 つの w は笑いとして残す (余計な 1 文字として消して くさ になっていた)
+            ("kusaw", "くさw"),
+            ("onegaishimsu", "おねがいしmす"),
+            ("sumimasne", "すみmasね"),
+            ("tabde", "tabで"));
     }
 
     [Test]
-    public static void RomajiTypos_FixAShortEnglishWordShownInTheMiddle_WhenTheFixIsALongWord()
-    {
-        // すみ|mas|ね の mas は、同梱の英単語の一覧にあるので、打っている途中は英字に見える。
-        // 直すと すみません (4 文字以上の 1 つの語) になるなら直す (issue #971)
-        CompositionTests.AssertCommitted(
-            ("sumimasne", "すみません"),
-            // 直しても短い語 (たべ・たば) にしかならないものは英字のまま (issue #220)
-            ("tabde", "tabで"),
-            ("tabga", "tabが"),
-            ("kyouhatabdeyaru", "きょうはtabでやる"),
-            // できません / できますね のどちらか分からないものは直さない
-            ("dekimasne", "できmasね"));
-    }
-
-    [Test]
-    public static void RomajiTypos_LeaveEnglishAndAbbreviations()
+    public static void EnglishAndAbbreviations_StayAsTyped()
     {
         CompositionTests.AssertCommitted(
             ("oknotasuku", "okのたすく"),
@@ -1486,15 +1429,6 @@ internal static class RomajiTypoTests
     }
 
     [Test]
-    public static void RomajiTypos_CanBeTurnedOff()
-    {
-        var k = new CompositionTests.Keyboard();
-        k.CorrectTypos = false;
-        k.Type("onegaishimsu\n");
-        Assert.Equal("おねがいしmす", k.Host.Document);
-    }
-
-    [Test]
     public static void Issue243_BacktickBeforeEnglish_IsHalfWidth()
     {
         // Issue #243: 後ろが英語のバッククォート (Markdown のインラインコード) も ( " と同じく半角にする
@@ -1502,6 +1436,20 @@ internal static class RomajiTypoTests
             ("kore`git status`dekakunin", "これ`git status`でかくにん"),
             ("`npm install`wojikkou", "`npm install`をじっこう"),
             ("`kakko`", "`かっこ`")); // 後ろが日本語でも半角 (#1301 から。以前は ｀)
+    }
+
+    [Test]
+    public static void LeadingSymbolBeforeEnglish_IsHalfWidth()
+    {
+        // Issue #1543・#1544・#1736: 語の頭の \ - / の後ろが英語でも、記号を ￥ ー ・ にしていた (￥ん・ーーexpect・・repro)。
+        // 後ろが日本語 (ーーそれで・・きょう)・語の途中の - (こーひーshop)・\ + 数字 (￥1000) は今までどおり。
+        // \ の後ろの英字は、英単語か 2 文字目から読めないときだけまとめて英語 (\frac)。読めるなら \ + 1 文字の後ろは日本語 (\nです)
+        CompositionTests.AssertCommitted(
+            ("\\n", "\\n"), ("\\t", "\\t"), ("\\frac", "\\frac"), ("\\begin", "\\begin"), ("\\1000", "￥1000"),
+            ("kaigyouha\\ndesu", "かいぎょうは\\nです"), ("sorede\\tde", "それで\\tで"), ("nedanha\\1000desu", "ねだんは￥1000です"),
+            ("--expect", "--expect"), ("--help", "--help"), ("-v", "-v"), ("git --amend", "git --amend"),
+            ("--sorede", "ーーそれで"), ("-ta", "ーた"), ("ko-hi-shop", "こーひーshop"),
+            ("/repro", "/repro"), ("/kyou", "・きょう"));
     }
 
     [Test]
@@ -1532,12 +1480,12 @@ internal static class RomajiTypoTests
     public static void RareReadings_AreWordsWithoutSplittingCommonWords()
     {
         // Issue #1784・#1761・#1764: よく使う語でない長い読み (かんれんづける・くるまどめ・ぼごわしゃ) が無く、英単語に負けていた (関連|duke)。
-        // よく使う語どうしの区切り (きょうは|image) は割らない。カタカナの読みの外来語 (vitamin) は英語のまま。打ち間違い直しには使わない (shuppnbutsu)。
+        // よく使う語どうしの区切り (きょうは|image) は割らない。カタカナの読みの外来語 (vitamin) は英語のまま。
         // katakana.txt と重なる読み (おねしゃす) は katakana.txt の重みのまま
         CompositionTests.AssertCommitted(
             ("kanrenduke", "かんれんづけ"), ("kurumadome", "くるまどめ"), ("bogowasha", "ぼごわしゃ"),
             ("kyouhaimagewotsukuru", "きょうはimageをつくる"), ("kyouhaimagega", "きょうはimageが"), ("kyouhainitwo", "きょうはinitを"), ("konodotwo", "このdotを"),
-            ("vitamin", "vitamin"), ("paranoia", "paranoia"), ("veteran", "veteran"), ("shuppnbutsu", "しゅっぱんぶつ"),
+            ("vitamin", "vitamin"), ("paranoia", "paranoia"), ("veteran", "veteran"),
             // katakana.txt にもある読みは、katakana.txt の重みのまま
             ("oneshasu", "おねしゃす"));
     }
@@ -1554,6 +1502,25 @@ internal static class RomajiTypoTests
             ("konocubekudasai", "このcubeください"), ("zenbutimenisuru", "ぜんぶtimeにする"),
             ("aduchimomoyamajidai", "あづちももやまじだい"), ("godaijikkoku", "ごだいじっこく"),
             ("ushiguruma", "うしぐるま"), ("akkanbee", "あっかんべえ"), ("messhiboukou", "めっしぼうこう"),
+        })
+        {
+            var k = new CompositionTests.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Test]
+    public static void ForeignReadings_DoNotBreakEnglishBeforeVowels()
+    {
+        // Issue #2029: 知らない外来語の読みが高コストで、先頭の一部を英単語 tow にしていた。英単語の候補は消さない。
+        // 単位の境目で終わる語 (dot|wo) と、english.txt の語 (word|aru・word|ga) は英語のまま
+        foreach (var (typed, expected) in new[]
+        {
+            ("towirukinnsonn", "とうぃるきんそん"), ("fanntatowirukinnsonn", "ふぁんたとうぃるきんそん"), ("towiki", "とwiki"), ("towiriamu", "とうぃりあむ"),
+            ("dotwo", "dotを"), ("wordaru", "wordある"), ("wordga", "wordが"),
+            ("gridiiyo", "gridいいよ"), ("swapiretai", "swapいれたい"), ("ledaru", "ledある"),
+            ("gridwo", "gridを"), ("swapga", "swapが"), ("ledno", "ledの"),
         })
         {
             var k = new CompositionTests.Keyboard();
