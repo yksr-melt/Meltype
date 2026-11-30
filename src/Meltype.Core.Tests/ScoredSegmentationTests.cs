@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -98,6 +98,16 @@ internal static class ScoredSegmentationTests
         foreach (var (typed, expected) in new[] {
             ("subewomotanai", "すべをもたない"), ("ronpa", "ろんぱ"), ("cve", "cve"), ("he-", "へー"), ("USENsama", "USENさま"), ("beepon", "beepおん"), ("meni", "めに"), ("maenogo", "まえのご"),
             ("Xnopost", "Xのpost"), ("AInomodel", "AIのmodel"), ("Goderewrite", "Goでrewrite"), ("jsnocode", "jsのcode"), ("lsshite", "lsして") })
+            Assert.Equal(expected, Type(typed), typed);
+    }
+
+    [Test]
+    public static void ShortEnglishWord_BeforeParticle_IsNotCutOutOfKanaWord()
+    {
+        // 辞書にないかなの語の頭が、2 文字の英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)。
+        // ローマ字として読めない 2 文字の語 (pc・js) の後ろの付属語は英語のまま
+        foreach (var (typed, expected) in new[] {
+            ("pasachiki", "ぱさちき"), ("pasachikiwo", "ぱさちきを"), ("pcha", "pcは"), ("jsnocode", "jsのcode") })
             Assert.Equal(expected, Type(typed), typed);
     }
 }
