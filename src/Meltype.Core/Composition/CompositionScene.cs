@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
 using System.Text;
@@ -50,6 +50,9 @@ internal abstract class CompositionScene
         public readonly StringBuilder Sent = new();
 
         public long LastKeyTime;
+
+        // 英語と早く判定した場合に、通常の判定を再開する位置。0 は保留の延長なし。
+        public int ResumeAt;
 
         /// <summary>学習しない入力 (<see cref="CompositionInput.Private"/>)。</summary>
         public bool Private;

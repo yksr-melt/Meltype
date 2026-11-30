@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Composition;
 
@@ -29,7 +28,7 @@ internal static class CompositionRefresh
         var open = scene.Conversion;
         if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
         var incoming = CompositionConversion.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
-        var merged = Merge(open, incoming, CompositionConversion.InitialClause(env, open.Clauses.Count));
+        var merged = Merge(open, incoming, CompositionConversion.InitialClause(env, open.Clauses));
         if (ReferenceEquals(merged, open)) return false;
         CompositionLifecycle.Convert(state, scene.Input, merged);
         return true;

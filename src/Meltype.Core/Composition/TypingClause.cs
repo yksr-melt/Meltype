@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Notation;
 
@@ -81,11 +81,11 @@ internal abstract record TypingClause
         internal override T Match<T>(Cases<T> cases) => cases.Formed(this);
     }
 
-    /// <summary>この文節の見せる文字。</summary>
+    /// <summary>この文節の見せる文字。打った対になる記号の幅は、並び全体で決める (<see cref="CompositionText.Shown"/>)。</summary>
     public ComposedText Shown => Match(new Cases<ComposedText>
     {
-        Kana = kana => ComposedText.Kana(kana.Reading) + ComposedText.Kana(kana.Pending),
-        Converted = converted => ComposedText.Converted(converted.Reading, converted.Text) + ComposedText.Kana(converted.Pending),
+        Kana = kana => ComposedText.Reading(kana.Reading) + ComposedText.Kana(kana.Pending),
+        Converted = converted => (converted.Text == converted.Reading ? ComposedText.Reading(converted.Text) : ComposedText.Of(SpanKind.Japanese, converted.Text)) + ComposedText.Kana(converted.Pending),
         Typed = typed => ComposedText.Of(typed.Span.Kind, typed.Span.Text),
         Literal = literal => literal.Text,
         Formed = formed => formed.Text,

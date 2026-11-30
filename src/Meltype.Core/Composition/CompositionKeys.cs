@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -21,7 +19,7 @@ internal static class CompositionKeys
         (state.Shift, state.Control, state.Modifier) = (key.Shift, key.Control, key.Modifier);
         if (!CompositionLifecycle.IsComposing(state) && !state.KanaLayout.ThumbHeld && (key.Modifier || !StartsComposition(state, env, key))) return false;
         state.Pressed.Add(key.Vk);
-        HandleKey(state, env, new KeyEvent(key.Vk, key.Ch ?? 0, false, false, false, key.TimeMs), key.Position);
+        HandleKey(state, env, new KeyEvent(key.Vk, key.Ch ?? 0, false, false, false, key.TimeMs), key.Position, key.PassedChar ?? key.Ch);
         return true;
     }
 
@@ -52,19 +50,20 @@ internal static class CompositionKeys
         // 親指シフト: 文字に使わずに離した親指キーは、もとの働き (変換・無変換) をする
         if (kanaUp.ThumbTap && pressed)
         {
-            HandleKey(state, env with { BypassKanaLayout = true }, new KeyEvent(vk, 0, false, false, false, 0), position);
+            HandleKey(state, env with { BypassKanaLayout = true }, new KeyEvent(vk, 0, false, false, false, 0), position, null);
         }
     }
 
     /// <param name="position">押したキーの位置 (<see cref="KeyPress.Position"/>)。かな配列・SKY 配列だけが使う。</param>
-    private static void HandleKey(CompositionState state, CompositionEnv env, KeyEvent e, int position)
+    private static void HandleKey(CompositionState state, CompositionEnv env, KeyEvent e, int position, char? passedChar)
     {
         var vk = e.Vk;
+        if (!VirtualKeys.IsLetter(vk) || state.Shift || state.Modifier) CompositionDirectInput.ResumeNormalHold(state);
         if (state.Scene is CompositionScene.Judging judging)
         {
             if (VirtualKeys.IsLetter(vk) && !state.Shift && !state.Modifier)
             {
-                CompositionDirectInput.Hold(state, judging, env, e, position);
+                CompositionDirectInput.Hold(state, judging, env, e, position, passedChar);
                 return;
             }
             // 母音の後の - は長音 (ro-maji → ろーまじ、de-ta → でーた)。英単語の途中にはまず出てこないので、ローマ字として
@@ -80,7 +79,7 @@ internal static class CompositionKeys
                 judging.LastKeyTime = e.TimeMs;
                 if (prefix)
                 {
-                    CompositionDirectInput.Send(state, judging, e);
+                    CompositionDirectInput.Send(state, judging, passedChar);
                     return;
                 }
                 Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Letters.ToString())} (母音の後の長音)");
@@ -171,7 +170,7 @@ internal static class CompositionKeys
         if (!env.BypassKanaLayout && HandleKanaLayout(state, env, e, position)) return;
 
         if (state.Scene is CompositionScene.WithInput scene) HandleInputKey(state, scene, env, e, vk, position);
-        else StartWith(state, env, e, position);
+        else StartWith(state, env, e, position, passedChar);
     }
 
     /// <summary>変換ボックスに入力があるときのキー。vk は、Ctrl のショートカットを読み替えたキー。</summary>
@@ -365,7 +364,7 @@ internal static class CompositionKeys
     internal static bool StartsWithSymbol(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetter(c);
 
     /// <summary>変換ボックスが空のときの最初の打鍵。英字・句読点なら入力を始め、それ以外はそのまま通す。</summary>
-    private static void StartWith(CompositionState state, CompositionEnv env, KeyEvent e, int position)
+    private static void StartWith(CompositionState state, CompositionEnv env, KeyEvent e, int position, char? passedChar)
     {
         var direct = CompositionLifecycle.IsDirect(state);
         if (e.Vk == VirtualKeys.Convert)
@@ -418,7 +417,7 @@ internal static class CompositionKeys
                 PassKey(state);
                 CompositionLifecycle.StartEnglishWord(state);
             }
-            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state), env, e, position);
+            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state), env, e, position, passedChar);
             return;
         }
         // 句読点・かぎかっこ・長音・中黒・数字でも入力を始める (、。「」ー・)。英数状態ではそのまま通す。
@@ -594,22 +593,22 @@ internal static class CompositionKeys
         {
             case VirtualKeys.Space when shift:
                 // Shift+Space: 前の候補へ (Microsoft IME と同じ。Mac でも Shift を押したまま Space で戻れるように: issue #140)
-                Set(CompositionConversion.NextCandidate(conversion, env, -1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, -1));
                 return true;
             case VirtualKeys.Convert:
             case VirtualKeys.Space:
             case VirtualKeys.Down:
-                Set(CompositionConversion.NextCandidate(conversion, env, +1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, +1));
                 return true;
             case VirtualKeys.Up:
-                Set(CompositionConversion.NextCandidate(conversion, env, -1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, -1));
                 return true;
             case VirtualKeys.PageDown:
                 // 候補の一覧のページ送り (Microsoft IME と同じ。アプリに通すと確定してしまっていた: issue #1016)
-                Set(CompositionConversion.NextCandidatePage(conversion, env, +1));
+                Set(CompositionConversion.NextCandidatePage(scene.Input, conversion, env, +1));
                 return true;
             case VirtualKeys.PageUp:
-                Set(CompositionConversion.NextCandidatePage(conversion, env, -1));
+                Set(CompositionConversion.NextCandidatePage(scene.Input, conversion, env, -1));
                 return true;
             case VirtualKeys.Right when shift:
                 Set(CompositionConversion.Resize(input, conversion, env, +1));
@@ -641,7 +640,7 @@ internal static class CompositionKeys
                 return true;
             case VirtualKeys.Tab when conversion.StartedBy == ConversionTrigger.Tab:
                 // Tab で始めた変換の中では、Tab が次の候補、Shift+Tab が前の候補 (issue #219)。
-                Set(CompositionConversion.NextCandidate(conversion, env, shift ? -1 : +1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, shift ? -1 : +1));
                 return true;
             case VirtualKeys.Escape when env.Settings.EscRevertsSelectedClause && conversion.Clauses.Count > 1 &&
                                          conversion.SelectedClause is { IsEnglish: false } clause && clause.Text != clause.Reading:
@@ -679,7 +678,7 @@ internal static class CompositionKeys
             CompositionLifecycle.Update(state, scene, conversion);
             return false;
         }
-        conversion = CompositionConversion.Choose(conversion, candidates[index]);
+        conversion = CompositionConversion.Choose(scene.Input, conversion, env, candidates[index]);
         if (conversion.Selected + 1 < conversion.Clauses.Count) CompositionLifecycle.Update(state, scene, conversion.WithSelected(conversion.Selected + 1));
         else CompositionCommit.Commit(state, CompositionLifecycle.Update(state, scene, conversion), env);
         return true;
@@ -695,10 +694,10 @@ internal static class CompositionKeys
         {
             VirtualKeys.Left => conversion.Clauses.Count - 1,
             VirtualKeys.Right => 0,
-            _ => CompositionConversion.InitialClause(env, conversion.Clauses.Count),
+            _ => CompositionConversion.InitialClause(env, conversion.Clauses),
         });
         if (shift && vk is VirtualKeys.Left or VirtualKeys.Right) conversion = CompositionConversion.Resize(input, conversion, env, vk == VirtualKeys.Left ? -1 : +1);
-        else if (vk == VirtualKeys.Up) conversion = CompositionConversion.NextCandidate(conversion, env, -1);
+        else if (vk == VirtualKeys.Up) conversion = CompositionConversion.NextCandidate(scene.Input, conversion, env, -1);
         CompositionLifecycle.Update(state, scene, conversion);
     }
 
