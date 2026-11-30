@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Yukishiro
 // Copyright (C) 2026 yksr-melt
 
+using Meltype.Input;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -26,7 +27,7 @@ internal static class CompositionController
         var consumed = CompositionKeys.Handle(state, env, key);
         if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return Result(state, env, consumed);
+        return CompositionOutput.Result(state.Out, env, consumed && !state.Out.PassedCurrent, env.Settings, typed: !VirtualKeys.IsModifier(key.Vk));
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
@@ -73,22 +74,18 @@ internal static class CompositionController
         return CompositionRefresh.Refresh(state, env) ? Result(state, env, consumed: true) : null;
     }
 
-    /// <summary>変換中の文節の候補を番号で選ぶ (Mac の候補ウィンドウをクリックしたときなど)。</summary>
-    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index)
+    /// <summary>変換中の文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
+    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false)
     {
         CompositionOutput.Begin(state.Out);
-        SelectCandidateAt(state, env, index);
+        if (state.Scene is CompositionScene.Converting converting &&
+            converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
+        {
+            var chosen = CompositionLifecycle.Update(state, converting, CompositionConversion.Choose(converting.Conversion, candidates[index]));
+            if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
+            CompositionPresentation.UpdateView(state, env);
+        }
         return Result(state, env, consumed: true);
-    }
-
-    private static void SelectCandidateAt(CompositionState state, CompositionEnv env, int index)
-    {
-        if (state.Scene is not CompositionScene.Converting converting) return;
-        var clause = converting.Conversion.SelectedClause;
-        if (index < 0 || index >= clause.Candidates.Count) return;
-        clause.Index = index;
-        clause.Changed = true;
-        CompositionPresentation.UpdateView(state, env);
     }
 
     /// <summary>予測変換の候補を番号で選んで確定する (Meltype IME の候補の一覧をクリックしたとき)。</summary>
