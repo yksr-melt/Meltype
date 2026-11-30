@@ -737,7 +737,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private static readonly HashSet<string> FileExtensions =
     [
         "a", "ace", "ada", "ado", "ann", "ape", "ase", "dae", "di", "do", "fifo", "fon", "geo", "go", "ifo", "ii", "ini", "ino", "ipa", "iso", "jade", "ko",
-        "ma", "md", "metadata", "midi", "mime", "mo", "mobi", "o", "oga", "ora", "oso", "otio", "po", "pyo", "ra", "re", "rego", "rei", "resi", "ru", "sami",
+        "ma", "metadata", "midi", "mime", "mo", "mobi", "o", "oga", "ora", "oso", "otio", "po", "pyo", "ra", "re", "rego", "rei", "resi", "ru", "sami",
         "so", "suo", "tese", "ufo", "vue",
     ];
 
@@ -858,8 +858,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // 英単語が続くのは 3 文字以上のときだけ (au|to|mount にしない)
             if ((readable ? DomainSuffixes.Contains(stem) : Known(stem)) &&
                 (afterParticle.Length == 0 || Readable(afterParticle) || stem.Length >= 3 && words.IsKnownEnglishWord(learning, afterParticle))) return offset + k;
-            // 知らない拡張子は、これまでどおりローマ字の単位の境目でだけ区切る。
-            if (!readable && afterParticle.Length > 0 && Readable(rest) && !Readable(stem) && Array.BinarySearch(prepared.RawOffsets, offset + k) >= 0) return offset + k;
+            if (!readable && afterParticle.Length > 0 && Readable(rest) && !Readable(stem)) return offset + k;
         }
         // 読めない語の後ろに、(助詞 +) 3 音以上の日本語の語から始まる読める語が続く (.env|fairu、.zshrc|nosettei)。短い語 (.js|on のおん) では分けない
         for (var k = start + 1; !readable && k < end; k++)
