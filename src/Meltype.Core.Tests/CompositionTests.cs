@@ -397,11 +397,10 @@ internal static class CompositionTests
             _now += 30;
             // 打つ前に入力欄にフォーカスが入る
             if (_stale) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true }));
-            if (vk is VirtualKeys.LControl or VirtualKeys.RControl) _ctrlHeld = !up;
-            if (vk is VirtualKeys.LShift or VirtualKeys.RShift) _shiftHeld = !up;
             var shift = _shiftHeld || Host.PhysicalShift;
             if (up)
             {
+                HoldModifier(vk, false);
                 _held.Remove(vk);
                 if (_releaseFollows.Remove(vk)) Send(new ImeEvent.KeyReleased(new ImeKeyRelease(vk)));
                 return false;
@@ -412,13 +411,26 @@ internal static class CompositionTests
                 Host.Apply(new SessionResult(false, [], null), vk, shift, _ctrlHeld, captured: false);
                 // アプリに通したキーはキャレットを動かすかもしれない
                 if (!VirtualKeys.IsModifier(vk)) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld }));
+                HoldModifier(vk, true);
                 return false;
             }
             var releaseFollows = _state.Capture.KeyReleases && !VirtualKeys.IsModifier(vk);
             if (releaseFollows) _releaseFollows.Add(vk);
             var ch = !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && !char.IsControl(c) ? c : 0;
-            return Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows }),
+            var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows }),
                 vk: vk, shift: shift).Consumed;
+            if (!consumed) HoldModifier(vk, true);
+            return consumed;
+        }
+
+        /// <summary>
+        /// 押している修飾キー。KeyboardFront は OS のキーの状態 (GetAsyncKeyState) で見るので、アプリに届いた押下だけが押していることになる。
+        /// フックが止めた (本体が使った) 押下は OS に届かず、続くキーには Shift・Ctrl が付かない。押下そのものは、まだ押していない状態で送る。
+        /// </summary>
+        private void HoldModifier(int vk, bool down)
+        {
+            if (vk is VirtualKeys.LControl or VirtualKeys.RControl) _ctrlHeld = down;
+            if (vk is VirtualKeys.LShift or VirtualKeys.RShift) _shiftHeld = down;
         }
 
         /// <summary>候補の一覧 (フロントに渡した一覧) の index 番目をクリックする。</summary>
@@ -667,15 +679,17 @@ internal static class CompositionTests
         Assert.Equal("身近", k.Host.View!.Candidates[0], string.Join(" ", k.Host.View!.Candidates));
         Assert.True(k.Host.View!.Candidates.Contains("midiか"), string.Join(" ", k.Host.View!.Candidates));
 
-        // みぢか に続く形 (midi|かくにん・midi|かも) も、かなで見えたまま Space で英単語で区切った形を選べる
-        foreach (var (typed, kana, split) in new[] { ("midikakuninn", "みぢかくにん", "midiかくにん"), ("midikamo", "みぢかも", "midiかも") })
-        {
-            var j = new Keyboard();
-            j.Type(typed);
-            Assert.Equal(kana, j.Showing);
-            j.Press(VirtualKeys.Space);
-            Assert.True(j.Host.View!.Candidates.Contains(split), $"「{typed}」: " + string.Join(" ", j.Host.View!.Candidates));
-        }
+        // みぢか に続く形 (midi|かも) も、かなで見えたまま Space で英単語で区切った形を選べる
+        var j = new Keyboard();
+        j.Type("midikamo");
+        Assert.Equal("みぢかも", j.Showing);
+        j.Press(VirtualKeys.Space);
+        Assert.True(j.Host.View!.Candidates.Contains("midiかも"), string.Join(" ", j.Host.View!.Candidates));
+
+        // みぢか|くに|ん は日本語として読めない (ん は名詞の後ろに付かない) ので、midi|かくにん で見える
+        var m = new Keyboard();
+        m.Type("midikakuninn");
+        Assert.Equal("midiかくにん", m.Showing);
     }
 
     [Test]
@@ -1184,6 +1198,27 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void UtilityRanking_TieKeepsTheCandidateListedFirst()
+    {
+        // 2 つの書式を同じ回数選んだら、候補の一覧で先に並ぶ候補 (9:30) を上げる。書式の並びの順 (文字のハッシュの順など) では決めない
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var chosen in new[] { "9:30", "9:30", "09:30", "09:30" })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type("9ji30funn ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        for (var i = 0; i < 5; i++)
+        {
+            var next = new Keyboard(utilityFormats: formats);
+            next.Type("9ji30funn ");
+            Assert.Equal("9:30", next.Host.View!.Candidates[1], $"{i} 回目");
+        }
+    }
+
+    [Test]
     public static void UtilityRanking_RelatedTermsAreNeverFirst()
     {
         foreach (var (typed, preferred, related) in new[]
@@ -1551,7 +1586,7 @@ internal static class CompositionTests
         CtrlPress(k, 'U');
         Assert.Equal("あいうえお", k.Showing);
         Assert.Equal(0, k.Host.Output.Count);
-        Assert.True(!k.Host.Events.Any(e => e == "down:A2"), "Ctrl はアプリに送らない");
+        Assert.Equal("down:A2|down:A2|down:A2|down:A2|down:A2", string.Join("|", k.Host.Events), "アプリには Ctrl だけを通す");
     }
 
     [Test]
@@ -1563,7 +1598,7 @@ internal static class CompositionTests
         CtrlPress(k, 'H');
         Assert.Equal("あいうえ", k.Showing);
         Assert.Equal(0, k.Host.Output.Count);
-        Assert.True(!k.Host.Events.Any(e => e.EndsWith(":A2", StringComparison.Ordinal)), "Ctrl を送らない: " + string.Join(" ", k.Host.Events));
+        Assert.True(!k.Host.Events.Contains("down:48"), "H を通さない: " + string.Join(" ", k.Host.Events));
 
         k.Press(VirtualKeys.Space);
         CtrlPress(k, 'H');
@@ -1580,7 +1615,7 @@ internal static class CompositionTests
     [Test]
     public static void CtrlHeld_RepeatsShortcutAndMatchesUps()
     {
-        // Ctrl を押したまま O を 2 回 (半角英数 → 大文字)。右 Ctrl でも同じ。Ctrl はアプリに送らず、上げ下げもそろったまま
+        // Ctrl を押したまま O を 2 回 (半角英数 → 大文字)。右 Ctrl でも同じ。O はアプリに通さない
         foreach (var control in new[] { VirtualKeys.LControl, VirtualKeys.RControl })
         {
             var k = new Keyboard();
@@ -1590,7 +1625,7 @@ internal static class CompositionTests
             k.Press('O');
             k.Key(control, up: true);
             Assert.Equal("AIUEO", k.Showing);
-            Assert.True(!k.Host.Events.Any(e => e.EndsWith($":{control:X2}", StringComparison.Ordinal)), "Ctrl を送らない: " + string.Join(" ", k.Host.Events));
+            Assert.True(!k.Host.Events.Contains("down:4F"), "O を通さない: " + string.Join(" ", k.Host.Events));
             k.Press(VirtualKeys.Return);
             Assert.Equal("AIUEO", k.Host.Document);
         }
@@ -1599,7 +1634,7 @@ internal static class CompositionTests
     [Test]
     public static void CtrlShiftShortcut_SendsModifiersInOrder()
     {
-        // Ctrl+Shift+Z: 確定してから Z をアプリに通す (Ctrl と Shift は Z と一緒に届いている)
+        // Ctrl+Shift+Z: 確定してから Z をアプリに通す (Ctrl と Shift は押したときにアプリに通し、Z と一緒にも届いている)
         var k = new Keyboard();
         k.Type("kana");
         k.Key(VirtualKeys.LControl);
@@ -1607,7 +1642,7 @@ internal static class CompositionTests
         k.Press('Z');
         k.Key(VirtualKeys.LShift, up: true);
         k.Key(VirtualKeys.LControl, up: true);
-        Assert.Equal("text:かな|down:5A", string.Join("|", k.Host.Events));
+        Assert.Equal("down:A2|down:A0|text:かな|down:5A", string.Join("|", k.Host.Events));
         Assert.True(!k.Captured, "ショートカットの後は受け取らない");
     }
 
@@ -1618,7 +1653,7 @@ internal static class CompositionTests
         k.Type("aiueo");
         CtrlPress(k, 'C');
         Assert.Equal("あいうえお", k.Host.Document);
-        Assert.Equal("text:あいうえお|down:43", string.Join("|", k.Host.Events), "確定してから Ctrl+C を通す");
+        Assert.Equal("down:A2|text:あいうえお|down:43", string.Join("|", k.Host.Events), "Ctrl を通し、確定してから Ctrl+C を通す");
     }
 
     [Test]
@@ -1938,6 +1973,23 @@ internal static class CompositionTests
             }
             else
                 Assert.Equal("単位を", arrow.Host.View.Clauses[0], "↓ は最初の候補を選ぶ");
+        }
+    }
+
+    [Test]
+    public static void ElementNames_OfferTheSymbolAndAbridgedAtomicWeight()
+    {
+        foreach (var (typed, symbol, weight) in new[]
+        {
+            ("suiso", "H", "H (AW=1.0080)"), ("enso", "Cl", "Cl (AW=35.45)"), ("oganeson", "Og", null),
+        })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed + " ");
+            var candidates = keyboard.Host.View!.Candidates;
+            Assert.True(candidates[0] != symbol && candidates.Contains(symbol), string.Join(",", candidates));
+            if (weight is not null) Assert.True(candidates.Contains(weight), string.Join(",", candidates));
+            else Assert.True(!candidates.Any(c => c.Contains("AW=", StringComparison.Ordinal)), string.Join(",", candidates));
         }
     }
 
@@ -2478,6 +2530,35 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
+    {
+        // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
+        AssertCommitted(("mainkannsuu", "mainかんすう"), ("mainochiteru", "mainおちてる"), ("masterochita", "masterおちた"),
+            ("maintabeta", "mainたべた"), ("renderkannsuu", "renderかんすう"));
+        // 逆向き: 活用した形の後ろの ん・てる と、英単語にならない日本語はそのまま
+        AssertCommitted(("mainichi", "まいにち"), ("maikin", "まいきん"), ("tabeteru", "たべてる"), ("yatteru", "やってる"),
+            ("tabechau", "たべちゃう"), ("ikan", "いかん"), ("wakaran", "わからん"), ("ikunda", "いくんだ"), ("jan", "じゃん"), ("adon", "あどん"),
+            ("mainkurafuto", "まいんくらふと"), ("mainsui-pa-", "まいんすいーぱー"), ("maindo", "まいんど"));
+    }
+
+    [Test]
+    public static void Issue2411_AptAndRpmSubcommandsStayEnglish()
+    {
+        // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
+        AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
+            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("rdepends", "rdepends"), ("madison", "madison"),
+            ("unhold", "unhold"), ("unholdsuru", "unholdする"), ("showauto", "showauto"), ("unmarkauto", "unmarkauto"), ("del", "del"),
+            ("checksig", "checksig"), ("delsign", "delsign"), ("setugids", "setugids"), ("nodeps", "nodeps"), ("nosignature", "nosignature"),
+            ("nodigest", "nodigest"), ("docfiles", "docfiles"), ("noscripts", "noscripts"), ("notriggers", "notriggers"),
+            ("noplugins", "noplugins"), ("nofiledigest", "nofiledigest"), ("nobuild", "nobuild"), ("undefine", "undefine"));
+        // 逆向き: 綴りの似たかなの語は今までどおり
+        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"), ("unmetiyasu", "うんめちやす"),
+            ("undou", "うんどう"), ("genki", "げんき"), ("madoguti", "まどぐち"), ("deru", "でる"), ("nodo", "のど"), ("nodeha", "のでは"),
+            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"),
+            ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
+    }
+
+    [Test]
     public static void Issue1132_ShortEnglishThenJapanese()
     {
         // 短い英単語の後ろが読める日本語でも、#537 の補正で全文英字に戻っていた。
@@ -2984,6 +3065,51 @@ internal static class CompositionTests
         k.Key(VirtualKeys.LControl, up: true);
         var shrunk = string.Concat(k.Host.View!.Clauses!);
         Assert.True(k.Host.View!.Converting && shrunk != "単位を取る", "Ctrl+K で文節が縮む: " + shrunk);
+    }
+
+    [Test]
+    public static void Issue2012_ShiftArrowResizesTheClause()
+    {
+        // 変換中に押した Shift を本体が使うと、フックが OS に届けないので、続く ← に Shift が付かず文節の選択になっていた
+        var k = new Keyboard();
+        k.Type("m3e4wotukau ");
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Left);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
+        Assert.Equal("", k.Host.Document, "確定しない");
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
+    }
+
+    [Test]
+    public static void Issue2012_CtrlAloneKeepsTheComposition()
+    {
+        // 変換中に Ctrl を押した瞬間に確定され、Ctrl+K / L で文節の長さを変えられなかった
+        foreach (var typed in new[] { "aiueo", "aiueo " })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var showing = k.Showing;
+            k.Key(VirtualKeys.LControl);
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(showing, k.Showing, typed);
+            Assert.Equal("", k.Host.Document, "確定しない: " + typed);
+        }
+    }
+
+    [Test]
+    public static void WindowsKey_CommitsBeforePassing()
+    {
+        // Windows キーは単独で離すとスタートメニューに移るので、押したときに確定する (Shift・Ctrl は確定しない)
+        var k = new Keyboard();
+        k.Type("kana");
+        k.Key(VirtualKeys.LWin);
+        Assert.Equal("かな", k.Host.Document);
+        Assert.True(!k.Captured, "確定した");
     }
 
     [Test]
@@ -5801,6 +5927,27 @@ internal static class CompositionTests
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
 
+    [Test]
+    public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
+    {
+        // 英字と数字の区間 (c4d) を Shift+← で切って読み直した c4 も、文節を作るときと同じく打ったままの英字と全角の英字を候補にする。
+        // 前は読みだけで変換し直した候補 (c4) しか無く、候補の一覧が出なかった
+        var k = new Keyboard();
+        k.Type("c4dde ");
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("c4|っで", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("c4,ｃ４", string.Join(",", k.Host.View.Candidates));
+        k.Press(VirtualKeys.Down);
+        k.Type("\n");
+        Assert.Equal("ｃ４っで", k.Host.Output.Single());
+        // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
+        var japanese = new Keyboard();
+        japanese.Type("tanniwotoru ");
+        japanese.Press(VirtualKeys.Left);
+        japanese.TypeKeys((VirtualKeys.Left, true));
+        Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
+    }
+
     private sealed class ContextRecordingConverter : TestConverter
     {
         private readonly FakeConverter _inner = new();
@@ -6432,7 +6579,7 @@ internal static class CompositionTests
         k.Press('C');
         k.Key(VirtualKeys.LControl, up: true);
         // 入力中の Ctrl + キーは、Ctrl+U/I/O/P ならかな・英字の切り替え。ほかのキーなら確定してからそのキーを通す
-        Assert.Equal("text:かな|down:43", string.Join("|", k.Host.Events), "確定 → Ctrl+C を通す");
+        Assert.Equal("down:A2|text:かな|down:43", string.Join("|", k.Host.Events), "Ctrl → 確定 → Ctrl+C を通す");
         Assert.True(!k.Captured, "ショートカットの後は受け取らない");
     }
 
@@ -6456,7 +6603,7 @@ internal static class CompositionTests
         k.Key(VirtualKeys.LShift);
         k.Press(0x25); // ←
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("text:hello|down:25", string.Join("|", k.Host.Events), "確定してから Shift+← (範囲選択) を通す");
+        Assert.Equal("down:A0|text:hello|down:25", string.Join("|", k.Host.Events), "Shift を通し、確定してから Shift+← (範囲選択) を通す");
     }
 
     [Test]
@@ -6628,11 +6775,11 @@ internal static class CompositionTests
         // 英語の文節のかな・漢字の入った候補は日本語の区間。中の英字の前後と、前の英語の区間との間に空白を入れる
         var settings = new Settings { SpaceAroundEnglish = true };
         string Commit(ComposedText text) => NotationRules.Commit(text, null, null, settings).Text;
-        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause("midika", true, ["midiか"]), "midiか")));
-        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause("hello", true, ["ハロー"]), "ハロー")));
-        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause("hello", true, ["Hello"]), "Hello")));
+        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause.English("midika", ["midiか"]), "midiか")));
+        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["ハロー"]), "ハロー")));
+        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["Hello"]), "Hello")));
         // 互換漢字 (U+FA11 の 﨑) も日本語の文字
-        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause("zh", true, ["\uFA11Lab"]), "\uFA11Lab")));
+        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause.English("zh", ["\uFA11Lab"]), "\uFA11Lab")));
     }
 
     [Test]

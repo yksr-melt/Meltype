@@ -5,8 +5,8 @@
 //   - 名前を公開にしてくださった方 (privacyLevel が PUBLIC) だけを載せる。非公開の方は載せない
 //   - 今は応援をやめた方も、一度応援してくださった方として載せる (古い順)
 //   - README の <!-- sponsors:start --> と <!-- sponsors:end --> の間を書き換える
-// node .github/bot/sponsors.mjs            … README.md を書き換える (変わらなければそのまま)
-// node .github/bot/sponsors.mjs --self-test … 書き換えの形だけを確かめる (GitHub には問い合わせない)
+// node bots/github/sponsors.mjs            … README.md を書き換える (変わらなければそのまま)
+// node bots/github/sponsors.mjs --self-test … 書き換えの形だけを確かめる (GitHub には問い合わせない)
 import fs from 'node:fs';
 
 const Start = '<!-- sponsors:start -->';
