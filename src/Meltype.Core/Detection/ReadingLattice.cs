@@ -793,12 +793,16 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (start > 0 && units[start - 1].Raw.Length > 0 && units[start - 1].Raw.All(char.IsAsciiLetter)) return -1;
         var dot = start;
         if (dot >= units.Count || units[dot].Raw.Length == 0 || !units[dot].Raw.All(char.IsAsciiLetter)) return -1;
+        if (char.IsAsciiLetterUpper(units[dot].Raw[0])) return -1;
         while (dot < units.Count && units[dot].Raw.Length > 0 && units[dot].Raw.All(char.IsAsciiLetter)) dot++;
         if (dot >= units.Count || units[dot].Raw != ".") return -1;
         var stem = prepared.RawRange(start, dot);
-        // 大文字を含む語 (Meltype・imano|AGENTS) は、ローマ字として読める 1 つの語ではない。
-        // 途中の大文字は、ローマ字の後ろに大文字の語が続いたもの (imanoAGENTS.md を 1 つにまとめていた: #2581)
-        if (stem.Any(char.IsAsciiLetterUpper)) return -1;
+        // 助詞で終わる日本語 + 知っている英単語 + 拡張子 (imano|AGENTS.md・imano|readme.txt) は、日本語 + ファイル名に区切る。
+        // まとめると、. の前の 1 文字ごとの重みが軽いので、日本語 + 英単語 + 拡張子の道より軽くなっていた (#2581)。
+        // 助詞で終わらない頭 (tokyo|guide.jp) は、1 つの名前のことが多いのでまとめたまま
+        for (var k = start + 1; k < dot; k++)
+            if (words.IsKnownEnglishWord(learning, prepared.RawRange(k, dot)) &&
+                words.Romaji.Analyze(prepared.RawRange(start, k).ToLowerInvariant()) is { IsValid: true, Partial: "", Kana: [.., var last] } && "のはをがにでともへ".Contains(last)) return -1;
         // 小文字の、日本語の語と同じ綴りの固有名詞 (wakatte) は、区間分けでかなになるので、ここでドメインとしてまとめる (wakatte.tv)
         if (words.IsKnownEnglishWord(learning, stem) && !words.IsLowercaseJapaneseProperNoun(learning, stem)) return -1;
         var suffix = DotSuffixEnd(prepared, learning, units, dot + 1, pending);
