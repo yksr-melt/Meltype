@@ -454,7 +454,9 @@ internal static partial class CompositionText
         var keys = state.Keys.RemoveRange(state.Keys.Count - count, count);
         if (keys.IsEmpty) return state with { Keys = keys, Settled = null, Mode = DisplayMode.Auto, Case = LetterCase.AsTyped, SuggestionAccepted = false };
         var shortened = state.Settled is { } range && range.Count > keys.Count ? range with { Count = keys.Count } : state.Settled;
-        return CompositionText.KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits);
+        // 範囲が入力途中の子音で終わっていれば (-nihon の Tab の n)、範囲の後ろの単位はその子音の打った要素から始まる (続けて打った , と読んだ ん)
+        var settledEnd = state.Settled is { } settledRange ? settledRange.Count - CompositionText.SettledReading(state, settledRange, env, CompositionText.ReadingKeyOf(env)).Pending.Length : 0;
+        return CompositionText.KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits, settledEnd);
     }
 
     /// <summary>
@@ -476,7 +478,8 @@ internal static partial class CompositionText
     /// 消した後に残した単位 kept を、見えていたときの音のまま残す。読み直して変わる 1 文字のかなの単位 (後ろのキーを見て決めた っ・ん) を <see cref="TypedKey.Kept"/> にする。
     /// 英字のままの単位 (abc の b) は、読み直して入力途中の子音になっても同じ文字に見えるので残さない。
     /// </summary>
-    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits)
+    /// <param name="settledEnd">確定・変換に進んだ範囲の後ろの単位が始まる、打った要素の位置。</param>
+    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits, int settledEnd)
     {
         for (var i = settledUnits; i < kept.Count;)
         {
@@ -487,7 +490,7 @@ internal static partial class CompositionText
                 continue;
             }
             // 確定・変換に進んだ範囲の後ろの単位は、打った要素と位置が揃う
-            var offset = (state.Settled?.Count ?? 0) + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
+            var offset = settledEnd + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
             if (kept[i].Raw.Length != 1 || kept[i].Kana == kept[i].Raw || state.Keys[offset] is TypedKey.Kept)
             {
                 i++;

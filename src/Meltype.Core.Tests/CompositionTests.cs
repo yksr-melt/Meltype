@@ -3924,6 +3924,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Settled_EndingWithPendingConsonant_BackspaceKeepsTheShownSound()
+    {
+        // Space で変換に進んだ範囲が入力途中の子音で終わる (kan の n) と、続けて打った , と読んだ ん は範囲の中の n から始まる。
+        // その , を BackSpace で消すと、範囲の後ろの単位の位置を範囲の終わりから数えて、打った要素の外を読んでいた
+        foreach (var next in new[] { ",", "ka" })
+        {
+            var k = new Keyboard();
+            k.Type("kan ");
+            k.Press(VirtualKeys.Escape);
+            k.Type(next + "\b");
+            Assert.Equal("かん", k.Showing, next);
+            k.Type("a\n");
+            Assert.Equal("かんあ", k.Host.Document, next);
+        }
+    }
+
+    [Test]
     public static void Settled_Backspace_RemovesOneSoundOfTheSettledReading()
     {
         // Space で変換に進んだ範囲の中を BackSpace で消すと、その範囲の読みから 1 音消える。範囲の最後の入力途中の子音を消すと、残った打った文字を読み直す
@@ -6455,6 +6472,53 @@ internal static class CompositionTests
         var k = new Keyboard();
         k.Type("hello world\n");
         Assert.Equal("hello |world", string.Join("|", k.Host.Output));
+    }
+
+    [Test]
+    public static void Predictions_DoNotConvertTheRomajiOfAnEnglishTail()
+    {
+        // 予測の続きは見えている文節の並びの最後の文節から探す。英字で見せている goo を ごお と読んだ読み全体は変換エンジンに頼まない
+        var converter = new RequestRecorder();
+        var k = new Keyboard(live: true, converter: converter, predictor: new Predictor(new PhraseHistory(null), null, null));
+        k.Type("kyouhagoo");
+        Assert.Equal("きょうはgoo", k.Showing);
+        Assert.True(!converter.Requests.Any(r => r.Contains("ごお", StringComparison.Ordinal)), string.Join(",", converter.Requests));
+    }
+
+    private sealed class RequestRecorder : TestConverter
+    {
+        public List<string> Requests { get; } = [];
+
+        public override string? Convert(string hiragana, string? before)
+        {
+            lock (Requests) Requests.Add(hiragana);
+            return null;
+        }
+    }
+
+    [Test]
+    public static void Space_OnEnglishEnding_CorrectsThePreviousCommitLikeEnter()
+    {
+        // 英語で終わる入力を Space で確定したときも、Enter と同じ確定の決まりを通す: 英語で確定した make を、後ろの日本語に合わせて まけ に確定し直す
+        foreach (var commit in new[] { "\n", " " })
+        {
+            var k = new Keyboard(converter: new KyouhaConverter());
+            k.Type("make kyouhahello" + commit);
+            Assert.Equal("まけきょうはhello" + commit.Trim('\n'), k.Host.Document, commit);
+        }
+    }
+
+    [Test]
+    public static void Predictions_DoNotRememberTheKanaOfAnEnglishSegment()
+    {
+        // 変換していない入力の読みは英語の区間もかなに読む (hello → へっぉ) ので、英語の区間がある入力は予測のために覚えない
+        var phrases = new PhraseHistory(null);
+        var k = new Keyboard(live: true, converter: new KyouhaConverter(), predictor: new Predictor(phrases, null, null));
+        k.Type("kyouhahello\n");
+        Assert.Equal("今日はhello", k.Host.Document);
+        Assert.True(!phrases.StartingWith("きょうは").Any(), string.Join(",", phrases.StartingWith("きょうは")));
+        k.Type("kyouha\n");
+        Assert.True(phrases.StartingWith("きょう").Contains("今日は"), "日本語だけの入力は覚える");
     }
 
     [Test]
