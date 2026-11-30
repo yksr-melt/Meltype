@@ -807,7 +807,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         // ローマ字の頭 + 知っている英単語 + 拡張子は、頭と英単語の境目がはっきりしているとき、日本語 + ファイル名に区切る。
         // まとめると、. の前の 1 文字ごとの重みが軽いので、日本語 + 英単語 + 拡張子の道より軽くなっていた (#2581)。
         //   境目: 英単語が大文字で始まる (kore|README.md・imano|AGENTS.md) か、頭が助詞で終わる (imano|readme.txt)
-        //   どちらでもない小文字の名前 (tokyo|guide.jp・kinou|readme.txt) は、ドメインと見分けられないのでまとめたまま
+        //   どちらでもない小文字の名前 (tokyo|guide.jp) は、ドメインのことが多いのでまとめたまま。
+        //   既知の制限: 同じ形のファイル名 (kinou|readme.txt) も区切れない。拡張子でドメインとファイル名を分けても、
+        //   どちらとも取れる名前 (obsidian.md) が残るので、ここでは分けていない。区切り方を見直すときはこの入力も確かめる
         for (var k = start + 1; k < dot; k++)
         {
             var tail = prepared.RawRange(k, dot);

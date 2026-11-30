@@ -122,5 +122,6 @@ internal static class ScoredSegmentationTests
             ("imanoreadme.txt", "いまのreadme.txt"), ("kinounoconfig.json", "きのうのconfig.json"), ("wakatte.tv", "wakatte.tv"), ("hoge.io", "hoge.io"), ("tokyoguide.jp", "tokyoguide.jp"),
             ("koreREADME.mdnikakanaitona", "これREADME.mdにかかないとな") })
             Assert.Equal(expected, Type(typed), typed);
+        // 既知の制限: 境目の手がかりが無い小文字のファイル名 (kinou|readme.txt) は区切れず、kinoureadme.txt のまま (ReadableStemDotSuffixEnd)
     }
 }
