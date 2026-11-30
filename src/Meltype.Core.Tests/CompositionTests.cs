@@ -1343,6 +1343,17 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void BareTimestampNamesStillCommitAsEnglish()
+    {
+        foreach (var word in new[] { "unix", "epoch" })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(word + " ");
+            Assert.Equal(word + " ", keyboard.Host.Document, word);
+        }
+    }
+
+    [Test]
     public static void UnixTimestampFunctions_WorkInCandidates()
     {
         foreach (var digits in new[] { "1795782215", "1795782215000", "1795782215000000", "1795782215000000000" })

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 
@@ -7,23 +7,19 @@ namespace Meltype.Composition.Utility;
 
 /// <summary>
 /// ISO 8601 と UNIX 時刻を、入力された表記または現在時刻から候補にする。
-/// 関数記法 (iso(…)・unix(…)・epoch(…)) は <see cref="UtilityConversions.Functions"/> から、名前だけ・読み (たいむすたんぷ・いま) は <see cref="UtilityConversions.All"/> から呼ぶ。
+/// 関数記法 (iso(…)・unix(…)・epoch(…)) は <see cref="UtilityConversions.Functions"/> から、読み (たいむすたんぷ・えぽっく) は <see cref="UtilityConversions.All"/> から呼ぶ。
 /// </summary>
 internal sealed class TimestampConversion : IUtilityConversion, IFunctionConversion
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
-    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
-    private static readonly string[] CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss", "yyyy-MM-dd HH:mm:ss"];
+    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
+    private static readonly string[] CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
-        var now = input.Context.Now;
-        var raw = CompositionText.Raw(input.Text);
-        if (input.Reading is "たいむすたんぷ" or "えぽっく" || !input.Text.KanaInput && IsName(raw))
-            return new(Format(new DateTimeOffset(now), unixFirst: false), UtilityPlacement.Append);
-        if (input.Reading is "いま" or "なう")
-            return new([now.ToString("yyyy-MM-dd'T'HH:mm:ss", Invariant)], UtilityPlacement.Append);
-        return null;
+        return input.Reading is "たいむすたんぷ" or "えぽっく"
+            ? new(Format(new DateTimeOffset(input.Context.Now), unixFirst: false), UtilityPlacement.Append)
+            : null;
     }
 
     public Func<DateTime, IReadOnlyList<FunctionCandidate>>? Parse(string name, string args)
@@ -32,11 +28,11 @@ internal sealed class TimestampConversion : IUtilityConversion, IFunctionConvers
         // 引数を読めるかは今の時刻によらないので、変換を始めるかはここで決め、候補は変換を始めた時刻で作る
         if (!TryTimestamp(args, DateTime.Now, out _, out _)) return null;
         return now => TryTimestamp(args, now, out var timestamp, out var numeric)
-            ? Format(timestamp, !numeric && name != "iso").Select(text => new FunctionCandidate(text)).ToList()
+            ? Format(timestamp, !numeric && !name.Equals("iso", StringComparison.OrdinalIgnoreCase)).Select(text => new FunctionCandidate(text)).ToList()
             : [];
     }
 
-    internal static bool IsName(string raw) =>
+    private static bool IsName(string raw) =>
         raw.Equals("iso", StringComparison.OrdinalIgnoreCase) ||
         raw.Equals("unix", StringComparison.OrdinalIgnoreCase) ||
         raw.Equals("epoch", StringComparison.OrdinalIgnoreCase);
