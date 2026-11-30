@@ -2354,7 +2354,8 @@ internal static class CompositionTests
     public static void TrigFunctionsAndJapaneseRemainDistinct()
     {
         AssertCommitted(("cos", "cos"), ("sin", "sin"), ("tan", "tan"), ("sin(30)", "sin(30)"),
-            ("sinn", "しん"), ("tann", "たん"), ("tanoshii", "たのしい"));
+            ("sinn", "しん"), ("tann", "たん"), ("tanoshii", "たのしい"),
+            ("singa", "しんが"), ("sinwo", "しんを"), ("tanga", "たんが"), ("tande", "たんで"));
     }
 
     [Test]

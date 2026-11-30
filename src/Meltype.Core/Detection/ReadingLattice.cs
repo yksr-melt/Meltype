@@ -657,6 +657,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (!IsContraction(learning, span)) continue;
                 cost = KnownEnglishCost;
             }
+            // 三角関数は単独か、括弧が続く式で英字にする。しん・たんに続く助詞の前では通常の判定を使う。
+            else if (!kanaInput && (start == 0 || !char.IsAsciiLetterOrDigit(text[start - 1])) &&
+                     (start == 0 && end == length || end < length && text[end] == '(') &&
+                     span.ToLowerInvariant() is ("cos" or "sin" or "tan") && learning.Get(span.ToLowerInvariant()) is null)
+            {
+                cost = ReadableEnglishCost;
+            }
             else if (words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant()) && (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
                      !words.IsLowercaseJapaneseProperNoun(learning, span))
             {
