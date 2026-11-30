@@ -47,7 +47,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
-    private readonly Dictionary<string, string?> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _cache = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private Process? _process;
     private Uri? _endpoint;
@@ -59,11 +59,16 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly LatestRequestWorker<LiveRequest> _worker;
 
     // 打鍵が続く間は最後の読みだけを推論する (CPU のみのときに推論が積み重ならないように)
-    private const int SettleMs = 60;
+    private const int CpuSettleMs = 60, GpuSettleMs = 10;
 
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
-    private const int BackoffMs = 5000;
+    private const int DefaultPauseMs = 5000;
     private long _pausedUntil;
+    // 続けて間に合わなくなった最初の時刻 (間に合えば 0)。_gate の中で読み書きする
+    private long _timingOutSince;
+
+    /// <summary>応答が遅かったときに休む時間 (テストでは縮める)。</summary>
+    public int PauseMs { get; init; } = DefaultPauseMs;
 
     /// <param name="serverPath">llama-server の実行ファイル。</param>
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
@@ -74,8 +79,8 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
-        _device = device;
-        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, SettleMs);
+        _device = device.Trim();
+        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, _device.Length == 0 ? CpuSettleMs : GpuSettleMs);
     }
 
     /// <summary>
@@ -110,6 +115,12 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <summary>何度も失敗して諦めたか (起動しない・答えない)。ファイルは見ない (ZenzaiHolder が変換のたびに見る)。</summary>
     public bool GaveUp => _failures >= 3;
 
+    /// <summary>
+    /// 間に合わないのがこの時間続いたら諦める (接続だけ受けて答えなくなった llama-server を作り直す: issue #2270)。
+    /// 回数で諦めると、少しのあいだ遅いだけ (ほかの処理で CPU が重い) の llama-server まで止めて、5 分使えなくなるので時間で見る。
+    /// </summary>
+    public int GiveUpAfterMs { get; init; } = 60_000;
+
     /// <summary>llama-server が起動して、変換を頼めるか (起動中は false)。</summary>
     public bool IsReady { get { lock (_gate) return _ready; } }
 
@@ -137,14 +148,14 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         var key = context + "\u0000" + hiragana;
         lock (_gate)
         {
-            if (_cache.TryGetValue(key, out var cached)) return cached is null ? null : [new ConversionClause(hiragana, cached)];
+            if (_cache.TryGetValue(key, out var cached)) return [new ConversionClause(hiragana, cached)];
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
         var live = new LiveRequest(hiragana, context, key);
         _worker.Submit(live);
         if (!_worker.Wait(live, ConversionRequest.RemainingMs(request.Deadline))) return null;
-        lock (_gate) return _cache.TryGetValue(key, out var answered) && answered is not null ? [new ConversionClause(hiragana, answered)] : null;
+        lock (_gate) return _cache.TryGetValue(key, out var answered) ? [new ConversionClause(hiragana, answered)] : null;
     }
 
     private readonly record struct LiveRequest(string Hiragana, string Context, string Key);
@@ -153,7 +164,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         try
         {
-            // 変換しなかった・失敗した答えは知らせない (表示が変わらない。失敗では再描画がまた同じ要求を出す)。
+            // 失敗した答えは知らせない (表示が変わらない。再描画がまた同じ要求を出す)。
             // 壊れた答えは知らせる (使うかは HybridConverter が Mozc の候補と比べて決めるので、ここでは分からない。使わなければ表示は変わらない)
             if (ConvertNow(request.Hiragana, request.Context, request.Key) is not null) ResultReady?.Invoke();
         }
@@ -168,22 +179,27 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string context, string key)
     {
-        var started = Environment.TickCount64;
-        var answer = Complete(Prompt(hiragana, context));
-        // 読みのまま (変換していない: かんたん → かんたん) の答えは使わない。Mozc に任せる。記号の幅は、zenz に半角で渡すので見ない (ほんとう？ → ほんとう?)。
+        using var timeout = new CancellationTokenSource(_timeoutMs);
+        // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も使う (#1975)。
         // 壊れた答え (はーどうぇ → ハードウェアウェア…) かは、Mozc の候補と比べられる HybridConverter が決める
-        var text = answer is null || ToHalfWidth(answer) == ToHalfWidth(hiragana) ? null : answer;
-        var slow = Environment.TickCount64 - started >= _timeoutMs;
+        var answer = Complete(Prompt(hiragana, context), timeout.Token);
+        // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
+        var slow = timeout.IsCancellationRequested;
         lock (_gate)
         {
-            if (slow) Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + BackoffMs);
-            if (answer is null && !slow) _failures++;
-            else if (answer is not null) { _failures = 0; _hasAnswered = true; }
+            if (slow) Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + PauseMs);
+            if (answer is null && slow)
+            {
+                if (_timingOutSince == 0) _timingOutSince = Environment.TickCount64;
+                else if (Environment.TickCount64 - _timingOutSince >= GiveUpAfterMs) _failures = 3;
+            }
+            else if (answer is null) _failures++;
+            else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             if (_cache.Count >= MaxCache) _cache.Clear();
-            // 使わないと決めた答えも覚える (打鍵のたびに聞き直さない)。失敗・遅いときは覚えない
-            if (answer is not null && !slow) _cache[key] = text;
+            // 失敗・遅いときは覚えない
+            if (answer is not null && !slow) _cache[key] = answer;
         }
-        return text is null ? null : [new ConversionClause(hiragana, text)];
+        return answer is null ? null : [new ConversionClause(hiragana, answer)];
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>
@@ -212,7 +228,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                 span[i] = source[i] is >= 'ぁ' and <= 'ゖ' ? (char)(source[i] + 0x60) : source[i];
         });
 
-    private string? Complete(string prompt)
+    private string? Complete(string prompt, CancellationToken timeout)
     {
         try
         {
@@ -225,14 +241,13 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                 ["cache_prompt"] = true,
                 ["parse_special"] = true,
             }.ToJsonString();
-            using var cts = new CancellationTokenSource(_timeoutMs);
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             };
-            using var response = _http.Send(request, cts.Token);
+            using var response = _http.Send(request, timeout);
             if (!response.IsSuccessStatusCode) return null;
-            using var reader = new StreamReader(response.Content.ReadAsStream(cts.Token), Encoding.UTF8);
+            using var reader = new StreamReader(response.Content.ReadAsStream(timeout), Encoding.UTF8);
             using var json = JsonDocument.Parse(reader.ReadToEnd());
             // 形の違う答え (content が無い・文字列でない) は、答えなかったのと同じ (失敗として数え、続けば諦める)
             var content = json.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String
@@ -272,6 +287,15 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         }
     }
 
+    /// <summary>
+    /// 答えの記号が、読みの記号 (打った 、。「」？ など) とすべて同じか。<see cref="IsPlausible"/> は漢字・英数字を読みの何文字にも当てるので、
+    /// 記号が消えた答え (りんごを、たべた → 林檎を食べた) も通す。
+    /// </summary>
+    internal static bool KeepsSymbols(string hiragana, string answer) =>
+        hiragana.Select(Normalize).Where(IsSymbol).SequenceEqual(answer.Select(Normalize).Where(IsSymbol));
+
+    private static bool IsSymbol(char c) => char.IsPunctuation(c) || char.IsSymbol(c) || char.IsWhiteSpace(c);
+
     /// <summary>答えを、読みと 1 文字ずつ比べる文字 (かな・記号) と、読みの 1 文字以上に当たる字 (漢字 1 文字・英数字の並び) に分ける。</summary>
     private static List<(string Text, bool Wildcard)> Tokens(string answer)
     {
@@ -289,7 +313,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             }
             var length = char.IsSurrogatePair(answer, i) ? 2 : 1;
             var kana = c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゝ' or 'ゞ';
-            tokens.Add((answer.Substring(i, length), !kana && !char.IsAsciiLetterOrDigit(c) && !char.IsPunctuation(c) && !char.IsSymbol(c) && !char.IsWhiteSpace(c)));
+            tokens.Add((answer.Substring(i, length), !kana && !char.IsAsciiLetterOrDigit(c) && !IsSymbol(c)));
             i += length;
         }
         return tokens;
@@ -303,14 +327,25 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         _ => c,
     };
 
-    /// <summary>生成された文字列から、終わりの記号 (EOS や U+EE0x) 以降と前後の空白を取り除く。空なら null。</summary>
+    /// <summary>
+    /// 生成された文字列から、終わりの記号 (EOS や U+EE0x) 以降と前後の空白を取り除く。
+    /// 空のとき、または入力欄に確定できない文字 (制御文字・書式文字・私用領域・未割り当て・行/段落区切り・置換文字) を含むときは null。
+    /// </summary>
     internal static string? Clean(string? content)
     {
         if (content is null) return null;
         var end = content.AsSpan().IndexOfAny(OutputBoundaries);
         if (end >= 0) content = content[..end];
         content = content.Replace("</s>", "").Replace("<s>", "").Trim();
-        return content.Length == 0 ? null : content;
+        if (content.Length == 0) return null;
+        foreach (var rune in content.EnumerateRunes())
+        {
+            if (rune == Rune.ReplacementChar || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control
+                or UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return null;
+        }
+        return content;
     }
 
     private void EnsureStarting()

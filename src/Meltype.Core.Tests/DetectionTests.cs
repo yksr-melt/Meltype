@@ -377,8 +377,43 @@ internal static class DetectionTests
             var detector = Detection.CompositionDetector.CreateDefault(dir);
             var text = new Composition.CompositionTextState();
             var env = TestSupport.Env(detector);
-            foreach (var c in "kzji") Composition.CompositionText.Append(text, env, c);
-            Assert.Equal("かんじ", Composition.CompositionText.Display(text, env, final: true));
+            foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
+            Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Test]
+    public static void PresetRomajiTable_Azik()
+    {
+        // 設定「ローマ字の表」が AZIK: kz = かん、q = ん、kt = こと。っ は今までどおり子音を 2 回打つ (katta)
+        var azik = RomajiDetector.CreateDefault(null, Config.RomajiTable.Azik);
+        Assert.Equal("かんじ", azik.AnalyzeFragment("kzji").Kana);
+        Assert.Equal("ことば", azik.AnalyzeFragment("ktba").Kana);
+        Assert.Equal("かった", azik.AnalyzeFragment("katta").Kana);
+        // 標準では kz は読めない
+        Assert.True(!RomajiDetector.CreateDefault(null).AnalyzeFragment("kzji").IsValid, "標準では kz を読まない");
+    }
+
+    [Test]
+    public static void PresetRomajiTable_EveryValueHasTable()
+    {
+        // RomajiTable に値を足したら、PresetTable に組み込みの表を足す
+        foreach (var table in Enum.GetValues<RomajiTable>()) _ = RomajiDetector.PresetTable(table);
+    }
+
+    [Test]
+    public static void PresetRomajiTable_UserTableWins()
+    {
+        // romaji.txt の綴りは組み込みの表より優先する (AZIK の kz = かん を くず にする)
+        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tくず\n");
+            var romaji = RomajiDetector.CreateDefault(dir, Config.RomajiTable.Azik);
+            Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
+            Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

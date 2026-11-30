@@ -137,9 +137,9 @@ internal static class ImeContractTests
             _ => throw new ArgumentException($"送れないキー: {key}"),
         };
 
-        public JsonElement Key(int vk, char ch = '\0', bool shift = false, bool ctrl = false, string instance = "t1", bool moved = false, bool omitField = false)
+        public JsonElement Key(int vk, char ch = '\0', bool shift = false, bool ctrl = false, string instance = "t1", bool moved = false, bool omitField = false, bool capsLock = false)
         {
-            var output = Event("KeyPressed", instance, $",\"key\":{{\"vk\":{vk},\"ch\":{(int)ch},\"shift\":{(shift ? "true" : "false")},\"ctrl\":{(ctrl ? "true" : "false")}}}", moved, omitField);
+            var output = Event("KeyPressed", instance, $",\"key\":{{\"vk\":{vk},\"ch\":{(int)ch},\"shift\":{(shift ? "true" : "false")},\"ctrl\":{(ctrl ? "true" : "false")},\"capsLock\":{(capsLock ? "true" : "false")}}}", moved, omitField);
             // 使わなかったキーは、アプリがそのまま入れる
             if (!Consumed(output) && (ch != '\0' || vk == VirtualKeys.Return)) Document += vk == VirtualKeys.Return ? '\n' : ch;
             return output;
@@ -484,6 +484,18 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void LangKeys_SelectJapaneseOrAlphanumeric()
+    {
+        var front = new Front();
+        front.Type("ka");
+        Assert.True(Consumed(front.Key(VirtualKeys.ImeOn)) && front.Open && front.Document == "", front.Trace);
+        front.Key(VirtualKeys.ImeOff);
+        Assert.True(!front.Open && front.Document == "か", front.Trace);
+        Assert.True(Consumed(front.Key(VirtualKeys.ImeOff)) && !front.Open, front.Trace);
+        Assert.True(Consumed(front.Key(VirtualKeys.ImeOn)) && front.Open, front.Trace);
+    }
+
+    [Test]
     public static void ConvertKeys_SetTheMode()
     {
         var front = new Front();
@@ -522,6 +534,33 @@ internal static class ImeContractTests
         front.Settings.KanaLayout = KanaLayout.Nicola;
         front.Key(VirtualKeys.NonConvert);
         Assert.True(front.Open, "NICOLA の無変換は切り替えない\n" + front.Trace);
+        // 変換・無変換が 1 つのキーのキーボードでは、そのキーを切り替えキーに登録して日本語 / 英数を行き来する
+        var toggle = new Front();
+        toggle.Settings.ToggleShortcuts = [new() { Key = VirtualKeys.Convert }];
+        toggle.Key(VirtualKeys.Convert);
+        Assert.True(!toggle.Open, "切り替えキーの変換で英数\n" + toggle.Trace);
+        toggle.Key(VirtualKeys.Convert);
+        Assert.True(toggle.Open, "もう一度押して日本語\n" + toggle.Trace);
+    }
+
+    [Test]
+    public static void NonConvertAfterProtectedInput_SwitchesToAlphanumeric()
+    {
+        foreach (var cycle in new[] { false, true })
+        {
+            var front = new Front();
+            front.Settings.SeparateKeyRoles = false;
+            front.Settings.NonConvertCyclesKana = cycle;
+            const string url = "https://example.com/abc";
+            front.Type("https");
+            front.Key(0xBA, ':');
+            front.Type("//example");
+            front.Key(VirtualKeys.OemPeriod, '.');
+            front.Type("com/abc");
+            front.Key(VirtualKeys.NonConvert);
+            Assert.Equal(url, front.Document, front.Trace);
+            Assert.True(!front.Open, front.Trace);
+        }
     }
 
     [Test]
@@ -593,6 +632,22 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void KeyboardGame_IsHandledOnlyWhileTheChatIsOpen()
+    {
+        // Meltype キーボードはゲームでは止め、IME の入力コンテキストが結び付いている間 (チャット欄が開いている間) だけ、日本語で受け持つ
+        var front = new Front { InputMethod = InputMode.Keyboard, SendsImeOpen = false };
+        front.Settings.Mode = InputMode.Keyboard;
+        front.Traits.AddRange(["Game", "NonText"]);
+        Assert.True(!Active(front.Event("StateRequested")), "チャット欄が閉じている間は止める\n" + front.Trace);
+        front.Traits.Add("ImeContext");
+        var opened = front.Event("StateRequested");
+        Assert.True(Active(opened) && Japanese(opened), "チャット欄が開いたら日本語で受け持つ\n" + front.Trace);
+        front.Traits.Remove("ImeContext");
+        var closed = front.Event("StateRequested");
+        Assert.True(!Active(closed) && !Japanese(closed), "チャット欄が閉じたら止めて英数に戻す\n" + front.Trace);
+    }
+
+    [Test]
     public static void Game_StartsAlphanumericAndCanSwitchToJapanese()
     {
         // OS の IME そのもののフロントは、ゲームでも止めない。止めるとチャットで日本語を打てない (#1805)
@@ -653,7 +708,7 @@ internal static class ImeContractTests
             {
                 AssertPasswordPass(front, front.Event("KeyPressed", extra: $",\"key\":{{\"vk\":{vk},\"ch\":{ch}}}"));
             }
-            AssertPasswordPass(front, front.Event("CandidateClicked"));
+            AssertPasswordPass(front, front.Event("CandidateClicked", extra: ",\"index\":0"));
             AssertPasswordPass(front, front.Event("AlphanumericModeSelected"));
             Assert.Equal(0, front.Sessions, front.Trace);
             front.Traits.Clear();
@@ -717,7 +772,7 @@ internal static class ImeContractTests
         foreach (var (type, extra) in new[]
                  {
                      ("KeyPressed", ",\"key\":{\"vk\":13}"), ("CaretMoved", Entered), ("CommitRequested", ""),
-                     ("CommittedByApp", ""), ("CandidateClicked", ",\"index\":0"), ("ModeToggleRequested", ""),
+                     ("CommittedByApp", Entered), ("CandidateClicked", ",\"index\":0"), ("ModeToggleRequested", ""), ("StateRequested", ""),
                  })
         {
             var languages = new LanguageMemory(null);
@@ -730,9 +785,9 @@ internal static class ImeContractTests
             AssertPasswordPass(front, front.Event(type, extra: extra));
             AssertPasswordPass(front, front.Event("CaretMoved", extra: Entered));
             AssertPasswordPass(front, front.Event("CommitRequested", omitField: true));
-            AssertPasswordPass(front, front.Event("CandidateHighlighted", omitField: true));
-            AssertPasswordPass(front, front.Event("CandidateClicked", omitField: true));
-            AssertPasswordPass(front, front.Event("CommittedByApp", omitField: true));
+            AssertPasswordPass(front, front.Event("CandidateHighlighted", extra: ",\"index\":0", omitField: true));
+            AssertPasswordPass(front, front.Event("CandidateClicked", extra: ",\"index\":0", omitField: true));
+            AssertPasswordPass(front, front.Event("CommittedByApp", extra: ",\"caret\":{\"moved\":true,\"passedKey\":0}", omitField: true));
             Assert.Equal("", front.Document, front.Trace);
             Assert.Equal(0, languages.Count, front.Trace);
             front.Traits.Clear();
@@ -842,10 +897,8 @@ internal static class ImeContractTests
     private sealed class LearningConverter : TestConverter
     {
         private readonly CompositionTests.FakeConverter _converter = new();
-        public ConcurrentQueue<(string? Context, IReadOnlyList<ConversionClause> Clauses)> Learned { get; } = new();
         public override string? Convert(string hiragana, string? before) => _converter.Convert(hiragana, before);
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => _converter.ConvertClauses(hiragana, before);
-        public override void Learn(string? context, IReadOnlyList<ConversionClause> clauses) => Learned.Enqueue((context, clauses));
     }
 
     [Test]
@@ -882,13 +935,14 @@ internal static class ImeContractTests
         phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
         LearningSaves.FlushAll();
         var originalPhrases = File.ReadAllText(phrasePath);
-        var translationHistory = new TranslationHistory(translationPath);
+        var translationHistory = new ChoiceCounts(translationPath, "英訳の学習データ");
         var converter = new LearningConverter();
         var front = new Front
         {
             Converter = converter, Services = new CompositionServices
             {
-                Languages = languages, History = history, Predictor = new Predictor(phrases, null, history),
+                // 学習 OFF でも出る候補 (ユーザー辞書の語) を確定しても覚えないことを見る
+                Languages = languages, History = history, Predictor = new Predictor(phrases, () => [("にほんごでにゅうりょく", "日本語で入力")], history),
                 Translations = TranslationDictionary.Parse("川\tn\triver"), TranslationHistory = translationHistory,
                 MoreCandidates = (reading, _) => reading == "にほんご" ? ["日本語", "日本語文"] : [],
             }
@@ -923,10 +977,11 @@ internal static class ImeContractTests
         SetField(beforeCommit: false);
         // 最初の Private 通知は打鍵より先に届く。
         front.Event("CaretMoved", extra: Entered);
-        front.Key('n');
-        front.Type("ihongo");
+        // 後の nihongo を英字にしないように、F10 で直す語は別にする
+        front.Key('t');
+        front.Type("ao");
         front.Key(VirtualKeys.F10);
-        Commit("nihongo");
+        Commit("tao");
 
         Select(front.Type("nihongo ")[^1], "日本語文");
         Commit("日本語文");
@@ -938,35 +993,81 @@ internal static class ImeContractTests
 
         var learns = mode == "通常";
         LearningSaves.FlushAll();
-        Assert.Equal(learns, languages.Get("nihongo") == true, mode);
+        Assert.Equal(learns, languages.Get("tao") == true, mode);
         Assert.Equal(learns ? "日本語文" : null, history.Get("にほんご"), mode);
         Assert.Equal(learns ? 1 : 0, translationHistory.Get("かわ").Count, mode);
         Assert.Equal(learns ? 2 : 1, phrases.Count, mode);
         Assert.Equal(learns, originalPhrases != File.ReadAllText(phrasePath), mode);
         Assert.Equal(learns ? 4 : 1, Directory.GetFiles(directory).Length, mode);
-        Assert.Equal(languages.Get("nihongo"), new LanguageMemory(languagePath).Get("nihongo"), mode);
+        Assert.Equal(languages.Get("tao"), new LanguageMemory(languagePath).Get("tao"), mode);
         Assert.Equal(history.Get("にほんご"), new ConversionHistory(historyPath).Get("にほんご"), mode);
         Assert.Equal(phrases.Count, new PhraseHistory(phrasePath).Count, mode);
-        Assert.Equal(translationHistory.Get("かわ").Count, new TranslationHistory(translationPath).Get("かわ").Count, mode);
-        Assert.Equal(learns, SpinWait.SpinUntil(() => !converter.Learned.IsEmpty, learns ? 5000 : 100), mode);
-        Assert.Equal(learns, converter.Learned.Any(request => request.Clauses.Any(clause => clause.Text == "日本語文")), mode);
+        Assert.Equal(translationHistory.Get("かわ").Count, new ChoiceCounts(translationPath, "英訳の学習データ").Get("かわ").Count, mode);
         if (mode == "Privateから通常欄へ移動")
         {
             // Private で始めた入力が終わったあと、同じ instance で始め直した通常入力は学習する。
             front.Traits.Clear();
-            front.Type("nihongo");
+            front.Type("tao");
             front.Key(VirtualKeys.F10);
             front.Key('\n');
-            Assert.Equal(true, languages.Get("nihongo"), front.Trace);
+            Assert.Equal(true, languages.Get("tao"), front.Trace);
             LearningSaves.FlushAll();
         }
     }
 
     [Test]
+    public static void AndroidClauseSwipe_ChoosesFirstClauseAndMovesItsBoundaryBeforeTap()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        front.Type("tanniwotoru");
+
+        var started = View(front.Key(VirtualKeys.Right));
+        Assert.True(started.GetProperty("converting").GetBoolean(), front.Trace);
+        Assert.Equal(0, started.GetProperty("selectedClause").GetInt32(), front.Trace);
+        Assert.Equal("単位を", started.GetProperty("clauses")[0].GetString(), front.Trace);
+
+        var shortened = View(front.Key(VirtualKeys.Left, shift: true));
+        Assert.Equal("単位", shortened.GetProperty("clauses")[0].GetString(), front.Trace);
+        Assert.Equal("をとる", shortened.GetProperty("clauses")[1].GetString(), front.Trace);
+
+        var extended = front.Key(VirtualKeys.Right, shift: true);
+        Assert.Equal("たんいを", View(extended).GetProperty("clauses")[0].GetString(), front.Trace);
+        Assert.Equal("とる", View(extended).GetProperty("clauses")[1].GetString(), front.Trace);
+        var index = Candidates(extended).IndexOf("タンイヲ");
+        Assert.True(index >= 0, front.Trace);
+
+        var tapped = front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal("タンイヲ", front.Document, front.Trace);
+        Assert.Equal("とる", View(tapped).GetProperty("text").GetString(), front.Trace);
+        Assert.True(!View(tapped).GetProperty("converting").GetBoolean(), front.Trace);
+    }
+
+    [Test]
+    public static void AndroidCandidateTap_OnTheLastClauseCommitsEverything()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        front.Type("nihongowokaku ");
+        var last = front.Key(VirtualKeys.Right);
+        Assert.Equal(1, View(last).GetProperty("selectedClause").GetInt32(), front.Trace);
+        var index = Candidates(last).IndexOf("かく");
+        Assert.True(index >= 0, front.Trace);
+
+        var invalid = front.Event("CandidateClicked", extra: ",\"index\":-1,\"commitThroughClause\":true");
+        Assert.Equal(0, Commits(invalid).GetArrayLength(), front.Trace);
+        var tapped = front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal("日本語をかく", front.Document, front.Trace);
+        Assert.Equal(JsonValueKind.Null, View(tapped).ValueKind, front.Trace);
+    }
+
+    [Test]
     public static void Private_StillSuppressesLearningAfterPartialCommit()
     {
+        var phrases = new PhraseHistory(null);
         var converter = new LearningConverter();
-        var front = new Front { Converter = converter };
+        var front = new Front { Converter = converter, Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) } };
+        front.Settings.PredictiveCandidates = true;
         front.Settings.PartialCommit = true;
         front.Traits.Add("Private");
         front.Type("tanniwotoru ");
@@ -980,14 +1081,16 @@ internal static class ImeContractTests
         Assert.True(View(front.Event("StateRequested")).GetProperty("converting").GetBoolean(), front.Trace);
         front.Key('\n');
         Assert.True(front.Document.Length > "単位を".Length, front.Trace);
-        Assert.True(!SpinWait.SpinUntil(() => !converter.Learned.IsEmpty, 100), front.Trace);
+        Assert.Equal(0, phrases.Count, "Private で始めた入力は、途中で通常欄へ移っても学習しない\n" + front.Trace);
     }
 
     [Test]
     public static void Private_ReportedBeforeResumingDoesNotLearnOnLaterCommit()
     {
+        var phrases = new PhraseHistory(null);
         var converter = new LearningConverter();
-        var front = new Front { Converter = converter };
+        var front = new Front { Converter = converter, Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) } };
+        front.Settings.PredictiveCandidates = true;
         front.Type("nihongo");
 
         // TSF はアプリが表示済みの文字を確定した時点で Private を読み、再開を保留する前に知らせる。
@@ -998,11 +1101,36 @@ internal static class ImeContractTests
         Assert.Equal("日本語", front.Composition["t1"], front.Trace);
         front.Key('\n');
         Assert.Equal("日本語", front.Document, front.Trace);
-        Assert.True(!SpinWait.SpinUntil(() => !converter.Learned.IsEmpty, 100), front.Trace);
+        Assert.Equal(0, phrases.Count, "途中で Private と分かった入力も学習しない\n" + front.Trace);
 
         front.Type("kyou \n");
-        Assert.True(SpinWait.SpinUntil(() => !converter.Learned.IsEmpty, 5000), front.Trace);
-        Assert.Equal("今日", converter.Learned.Single().Clauses.Single().Text, front.Trace);
+        Assert.Equal(1, phrases.Count, "次に始めた通常入力は学習する\n" + front.Trace);
+    }
+
+    [Test]
+    public static void CommitRequestedWithoutField_CommitsForTheComposingField()
+    {
+        // TSF は編集ロックを取れない旧欄から離れるとき、欄を読めないまま確定を求め、返った文字をあとで旧欄の変換中の範囲に入れる。
+        // 前の語の確定し直し (i → I) は入れない。欄の事実が無くても、変換中の欄 (Private) として学習しない。
+        const string leave = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusLeft\":true}";
+        foreach (var isPrivate in new[] { false, true })
+        {
+            var phrases = new PhraseHistory(null);
+            var front = new Front { Converter = new LearningConverter(), Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) } };
+            front.Settings.PredictiveCandidates = true;
+            if (isPrivate) front.Traits.Add("Private");
+            front.Type("i ");
+            front.Type("kan");
+            var commits = Commits(front.Event("CommitRequested", extra: leave, omitField: true));
+            Assert.Equal(1, commits.GetArrayLength(), front.Trace);
+            Assert.Equal("かん", commits[0].GetProperty("text").GetString(), front.Trace);
+            Assert.Equal(JsonValueKind.Null, commits[0].GetProperty("removeBefore").ValueKind, front.Trace);
+            Assert.True(front.Composition["t1"] is null, front.Trace);
+
+            front.Type("nihongo ");
+            Assert.Equal("日本語", Commits(front.Event("CommitRequested", extra: leave, omitField: true))[0].GetProperty("text").GetString(), front.Trace);
+            Assert.Equal(isPrivate ? 0 : 1, phrases.Count, (isPrivate ? "Private の欄で始めた入力は学習しない\n" : "通常の欄では学習する\n") + front.Trace);
+        }
     }
 
     [Test]
@@ -1042,28 +1170,7 @@ internal static class ImeContractTests
         }
     }
 
-    [Test]
-    public static void Learning_UsesSurroundingTextInAnOrdinaryFieldAfterPrivateInput()
-    {
-        var converter = new LearningConverter();
-        var front = new Front { Converter = converter };
-        front.Traits.Add("Private");
-        front.Type("nihongo \n");
-        Assert.Equal("日本語", front.Document, front.Trace);
-        front.Traits.Clear();
-        front.Document = "前置き";
-        front.Event("CaretMoved", extra: Entered);
-        front.Type("kyou \n");
-        AssertLearned(converter, "今日", "前置き", front.Trace);
-    }
 
-    private static void AssertLearned(LearningConverter converter, string text, string? context, string trace)
-    {
-        Assert.True(SpinWait.SpinUntil(() => !converter.Learned.IsEmpty, 5000), trace);
-        Assert.True(converter.Learned.TryDequeue(out var request), trace);
-        Assert.Equal(text, request.Clauses.Single().Text, trace);
-        Assert.Equal(context, request.Context, trace);
-    }
 
     [Test]
     public static void EventsThatDoNotChangeTheInput_KeepTheView()
@@ -1082,7 +1189,7 @@ internal static class ImeContractTests
     {
         // どのフロントも text をそのまま出す。確定される形 (OS が表示のまま確定しても同じになる) で、打っている途中の英字は typed で見える
         var front = new Front();
-        front.Settings.ShowTypedKeys = true;
+        front.Settings.TypedKeys = Meltype.Config.TypedKeysStyle.Keys;
         var view = front.Type("kan")[^1].GetProperty("result").GetProperty("view");
         Assert.Equal("かん", view.GetProperty("text").GetString(), front.Trace);
         Assert.Equal("kan", view.GetProperty("typedKeys").GetString(), front.Trace);
@@ -1092,12 +1199,12 @@ internal static class ImeContractTests
     [Test]
     public static void List_IsOneAndSelectReadsTheLastOne()
     {
-        // 入力中の変換の候補 (設定「入力中も変換候補をいくつか表示」) も、変換の候補と同じ一覧で渡す。select の番号は前の応答の一覧で読む
+        // select の番号は前の応答の一覧で読む
         var front = new Front();
-        front.Settings.ShowCandidatesWhileTyping = true;
-        var list = front.Type("kyou")[^1].GetProperty("result").GetProperty("view").GetProperty("candidates");
+        front.Type("kyou");
+        var list = front.Key(' ').GetProperty("result").GetProperty("view").GetProperty("candidates");
         Assert.True(list.ValueKind == JsonValueKind.Object && list.GetProperty("items").GetArrayLength() > 0 && !list.TryGetProperty("prediction", out _),
-            "入力中も一覧を出す\n" + front.Trace);
+            "変換の候補の一覧\n" + front.Trace);
         var second = list.GetProperty("items")[1].GetString();
         var selected = front.Event("CandidateClicked", extra: ",\"index\":1");
         Assert.Equal(second, selected.GetProperty("result").GetProperty("view").GetProperty("text").GetString(), "見えていた一覧の 2 番目\n" + front.Trace);
@@ -1120,6 +1227,24 @@ internal static class ImeContractTests
         var toggle = new Front();
         toggle.Settings.ToggleShortcuts = [new() { Key = 0x14 }];
         Assert.True(Consumed(toggle.Key(0x14)) && !toggle.Open, "切り替えキーの CapsLock で英数\n" + toggle.Trace);
+    }
+
+    [Test]
+    public static void KanaKey_IsTheSameKeyOnEveryFront()
+    {
+        // カタカナ/ひらがな キーは Windows が 0xF2、IBus・fcitx5・Mac が 0x15 で送る
+        foreach (var vk in new[] { VirtualKeys.OemCopy, VirtualKeys.Kana })
+        {
+            var front = new Front();
+            front.Key(VirtualKeys.NonConvert);
+            Assert.True(Consumed(front.Key(vk)) && front.Open, $"0x{vk:X2}: 日本語にする\n" + front.Trace);
+            var toggle = new Front();
+            toggle.Settings.ToggleShortcuts = [new() { Key = VirtualKeys.Kana }];
+            toggle.Key(vk);
+            Assert.True(!toggle.Open, $"0x{vk:X2}: 切り替えキーに登録したら英数\n" + toggle.Trace);
+            toggle.Key(vk);
+            Assert.True(toggle.Open, $"0x{vk:X2}: もう一度押して日本語\n" + toggle.Trace);
+        }
     }
 
     [Test]
@@ -1158,6 +1283,55 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void FieldMode_IsLearnedFromTheSwitchBeforeTyping()
+    {
+        // #1144: 入力欄に入ってまだ何も打たないうちに切り替えたモードを覚え、次にその入力欄に入ったらそのモードにする
+        var front = new Front { Services = new() { FieldModes = new Meltype.Learning.FieldModes(null) }, App = "chat.exe" };
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), front.Trace);
+        Assert.True(!Japanese(front.Key(0xF0)), "英数キーで英数に" + front.Trace);
+        front.Type("hello ");
+        // 打ち始めてからの切り替えは一時的なもの
+        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
+        front.App = "notepad.exe";
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "覚えていない入力欄はそのまま" + front.Trace);
+        front.App = "chat.exe";
+        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)), "覚えたモードにする" + front.Trace);
+        // 自動で切り替えた直後に逆へ直したら、覚え直す
+        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
+        front.App = "notepad.exe";
+        front.Event("CaretMoved", extra: Entered);
+        front.App = "chat.exe";
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "直したモードを覚え直す" + front.Trace);
+    }
+
+    [Test]
+    public static void FieldMode_KeepsALimitedNumberOfFields()
+    {
+        // 覚える入力欄の数には上限があり、古いものから忘れる
+        var modes = new Meltype.Learning.FieldModes(null);
+        for (var i = 0; i < 1000; i++) modes.Remember($"app{i}.exe\t", false);
+        Assert.True(modes.Count < 1000, modes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(false, modes.Get("app999.exe\t"), "新しいものは残る");
+        Assert.Equal(null, modes.Get("app0.exe\t"), "古いものは忘れる");
+    }
+
+    [Test]
+    public static void CapsLock_TypesCapitalsOnlyWhenTheSettingIsOn()
+    {
+        // #837: 日本語入力中も CapsLock で大文字にしたい人と、CapsLock を ON のまま日本語にしたい人 (#736) がいる
+        foreach (var on in new[] { false, true })
+        {
+            var front = new Front();
+            front.Settings.CapsLockTypesCapitals = on;
+            foreach (var c in "KA") front.Key(c, c, capsLock: true);
+            // CapsLock 中の Shift は小文字
+            front.Key('N', 'n', shift: true, capsLock: true);
+            front.Key('\n');
+            Assert.Equal(on ? "KAn" : "かN", front.Document, front.Trace);
+        }
+    }
+
+    [Test]
     public static void ThumbShift_HoldsTheThumbKeyUntilItIsReleased()
     {
         // ワークアラウンド (KeyReleased): 親指シフトの配列のときだけ、離したことも受け取る
@@ -1168,16 +1342,125 @@ internal static class ImeContractTests
         JsonElement Press(int vk, char ch = '\0') =>
             front.Event("KeyPressed", extra: $",\"key\":{{\"vk\":{vk},\"ch\":{(int)ch},\"releaseFollows\":true}}");
         JsonElement Release(int vk) => front.Event("KeyReleased", extra: $",\"key\":{{\"vk\":{vk}}}");
+        Assert.True(Consumed(Press(VirtualKeys.NonConvert)), front.Trace);
+        Assert.True(!Consumed(Release(VirtualKeys.NonConvert)), "文頭の無変換の単独押しはアプリに渡せる\n" + front.Trace);
         Assert.True(Press(VirtualKeys.Convert).GetProperty("state").GetProperty("capture").GetProperty("keyReleases").GetBoolean(), front.Trace);
         // 右親指 (変換) を押したまま W: 右シフト面の「が」
         Press('W', 'w');
         Release('W');
-        Release(VirtualKeys.Convert);
+        Assert.True(Consumed(Release(VirtualKeys.Convert)), "同時打鍵に使った親指キーはアプリへ渡さない\n" + front.Trace);
         Assert.Equal("が", front.Composition["t1"], "親指キーを離すまでシフト面\n" + front.Trace);
         // 離してから打った W はふつうの面の「か」
         Press('W', 'w');
         Release('W');
         Assert.Equal("がか", front.Composition["t1"], front.Trace);
+    }
+
+    private static string Physical(string type, int code) => type switch
+    {
+        "Evdev" => $"{{\"type\":\"Evdev\",\"code\":{code}}}",
+        "Mac" => $"{{\"type\":\"Mac\",\"keyCode\":{code}}}",
+        "Windows" => $"{{\"type\":\"Windows\",\"scan\":{code},\"extended\":false}}",
+        _ => throw new ArgumentException(type),
+    };
+
+    /// <summary>文字を入力するキーを、仮想キーコードを付けずに物理キーと文字で送る (Linux・macOS のフロント)。</summary>
+    private static JsonElement PhysicalKey(Front front, string physical, char ch, bool shift = false, bool releaseFollows = false) =>
+        front.Event("KeyPressed", extra: $",\"key\":{{\"vk\":0,\"ch\":{(int)ch},\"shift\":{(shift ? "true" : "false")},\"releaseFollows\":{(releaseFollows ? "true" : "false")},\"physical\":{physical}}}");
+
+    [Test]
+    public static void KanaInput_ReadsTheKanaOfThePhysicalKey()
+    {
+        // #2434: 記号の文字からはキーが決まらない (「\」は ¥ キーとろキーのどちらでも出る)。Shift+数字の記号も
+        foreach (var (os, t, at, semicolon, yen, ro, three) in new[]
+        {
+            ("Evdev", 20, 26, 39, 124, 89, 4),
+            ("Mac", 0x11, 0x21, 0x29, 0x5D, 0x5E, 0x14),
+            ("Windows", 0x14, 0x1A, 0x27, 0x7D, 0x73, 0x04),
+        })
+        {
+            var front = new Front();
+            front.Settings.InputStyle = InputStyle.Kana;
+            PhysicalKey(front, Physical(os, t), 't');
+            PhysicalKey(front, Physical(os, at), '@');
+            PhysicalKey(front, Physical(os, semicolon), ';');
+            PhysicalKey(front, Physical(os, yen), '\\');
+            PhysicalKey(front, Physical(os, ro), '\\');
+            PhysicalKey(front, Physical(os, three), '#', shift: true);
+            Assert.Equal("がれーろぁ", front.Composition["t1"], $"{os}\n{front.Trace}");
+        }
+    }
+
+    [Test]
+    public static void KanaInput_UsesTheUSPositionsForJisKana()
+    {
+        foreach (var (os, t, left, f, right, grave, backslash, apostrophe, semicolon, equals, minus) in new[]
+        {
+            ("Evdev", 20, 26, 33, 27, 41, 43, 40, 39, 13, 12),
+            ("Mac", 0x11, 0x21, 0x03, 0x1E, 0x32, 0x2A, 0x27, 0x29, 0x18, 0x1B),
+            ("Windows", 0x14, 0x1A, 0x21, 0x1B, 0x29, 0x2B, 0x28, 0x27, 0x0D, 0x0C),
+        })
+        {
+            var front = new Front();
+            front.Settings.InputStyle = InputStyle.Kana;
+            void Press(int code, char ch, bool shift = false) => PhysicalKey(front, Physical(os, code), ch, shift);
+            Press(t, 't');
+            Press(left, '[');
+            Press(f, 'f');
+            Press(right, ']');
+            Press(grave, '`');
+            Press(backslash, '\\');
+            Press(apostrophe, '\'');
+            Press(semicolon, ';');
+            Press(equals, '=');
+            Press(minus, '-');
+            Press(minus, '_', shift: true);
+            Press(minus, '=', shift: true);
+            Assert.Equal("がぱろむけれへほーほ", front.Composition["t1"], $"{os}\n{front.Trace}");
+        }
+    }
+
+    [Test]
+    public static void KanaInput_GravePositionDoesNotChangeShortcuts()
+    {
+        var front = new Front();
+        front.Settings.InputStyle = InputStyle.Kana;
+        front.Event("KeyPressed", extra: ",\"key\":{\"vk\":0,\"ch\":116}");
+        front.Event("KeyPressed", extra: ",\"key\":{\"vk\":0,\"ch\":96}");
+        Assert.Equal("かろ", front.Composition["t1"], front.Trace);
+        var shortcut = front.Event("KeyPressed", extra: ",\"key\":{\"vk\":0,\"ch\":96,\"alt\":true,\"physical\":{\"type\":\"Evdev\",\"code\":41}}");
+        Assert.True(!Consumed(shortcut) && front.Open, front.Trace);
+    }
+
+    [Test]
+    public static void PhysicalKey_KanaFollowsThePositionAndRomajiFollowsTheCharacter()
+    {
+        // Dvorak の配列: S の位置のキーで o が入る
+        var kana = new Front();
+        kana.Settings.InputStyle = InputStyle.Kana;
+        PhysicalKey(kana, Physical("Evdev", 31), 'o');
+        Assert.Equal("と", kana.Composition["t1"], kana.Trace);
+        var romaji = new Front();
+        PhysicalKey(romaji, Physical("Evdev", 47), 'k');
+        PhysicalKey(romaji, Physical("Evdev", 31), 'o');
+        Assert.Equal("こ", romaji.Composition["t1"], romaji.Trace);
+        // 中指NICOLA: 離したキーも位置で読む。Dvorak の D の位置は e、J の位置は h。D を押したまま J を先に離すと D+J の「お」
+        var middle = new Front();
+        middle.Settings.InputStyle = InputStyle.Kana;
+        middle.Settings.KanaLayout = KanaLayout.NakayubiNicola;
+        PhysicalKey(middle, Physical("Evdev", 32), 'e', releaseFollows: true);
+        PhysicalKey(middle, Physical("Evdev", 36), 'h', releaseFollows: true);
+        middle.Event("KeyReleased", extra: $",\"key\":{{\"vk\":{(int)'H'},\"physical\":{Physical("Evdev", 36)}}}");
+        middle.Event("KeyReleased", extra: $",\"key\":{{\"vk\":{(int)'E'},\"physical\":{Physical("Evdev", 32)}}}");
+        Assert.Equal("お", middle.Composition["t1"], middle.Trace);
+        // 英数状態で打った語を日本語に戻すときも、かなは位置で決める (Dvorak の k・a は QWERTY の v・a の位置)
+        var direct = new Front { ClassifyDirect = (letters, _, _) => letters == "ka" ? Verdict.Japanese : Verdict.Undecided };
+        direct.Settings.InputStyle = InputStyle.Kana;
+        direct.Settings.DirectModeAutoDetect = true;
+        direct.Event("AlphanumericModeSelected");
+        PhysicalKey(direct, Physical("Evdev", 47), 'k');
+        PhysicalKey(direct, Physical("Evdev", 30), 'a');
+        Assert.Equal("ひち", direct.Composition["t1"], direct.Trace);
     }
 
     [Test]
@@ -1199,11 +1482,14 @@ internal static class ImeContractTests
     [Test]
     public static void List_IsNumberedOnlyWhenNumberKeysSelect()
     {
-        // 数字キーで選べるのは変換中の候補だけ。入力中の一覧の数字は、そのまま打つ文字になる
-        var front = new Front();
-        front.Settings.ShowCandidatesWhileTyping = true;
+        // 数字キーで選べるのは変換中の候補だけ。予測変換の一覧の数字は、そのまま打つ文字になる
+        var front = new Front { Services = new CompositionServices { Predictor = new Predictor(null, null, null) } };
+        front.Settings.PredictiveCandidates = true;
+        front.Document = "I made ";
         static bool Numbered(JsonElement output) => output.GetProperty("result").GetProperty("view").GetProperty("candidates").GetProperty("numbered").GetBoolean();
-        Assert.True(!Numbered(front.Type("kyou")[^1]), "入力中\n" + front.Trace);
+        Assert.True(!Numbered(front.Type("decis")[^1]), "予測変換\n" + front.Trace);
+        front = new Front();
+        front.Type("kyou");
         Assert.True(Numbered(front.Key(' ')), "変換中\n" + front.Trace);
     }
 
@@ -1281,7 +1567,8 @@ internal static class ImeContractTests
         Assert.Equal(0, Capture(front.Event("StateRequested")).GetProperty("ctrlKeysWhileComposing").GetArrayLength(), "入力していなければ空\n" + front.Trace);
         var typing = front.Key('k');
         var keys = Capture(typing).GetProperty("ctrlKeysWhileComposing").EnumerateArray().Select(k => (k.GetProperty("vk").GetInt32(), k.GetProperty("modifiers").GetInt32())).ToList();
-        Assert.True(keys.Contains(('U', 2)) && keys.Contains(('H', 2)) && !keys.Contains(('J', 2)), "Ctrl+U・Ctrl+H は変換ボックスで使う\n" + front.Trace);
+        Assert.True(keys.Contains((VirtualKeys.Return, 2)) && keys.Contains(('U', 2)) && keys.Contains(('H', 2)) && !keys.Contains(('J', 2)),
+            "Ctrl+Enter・Ctrl+U・Ctrl+H は変換ボックスで使う\n" + front.Trace);
         front.Settings.ControlKeys = ControlKeyLayout.Mac;
         keys = Capture(front.Key('a')).GetProperty("ctrlKeysWhileComposing").EnumerateArray().Select(k => (k.GetProperty("vk").GetInt32(), k.GetProperty("modifiers").GetInt32())).ToList();
         Assert.True(keys.Contains(('J', 2)) && keys.Contains(('E', 2)), "macOS 風の割り当て\n" + front.Trace);
@@ -1321,6 +1608,30 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void CodeApps_KeepCommandNamesLowercase()
+    {
+        // 固有名詞の自動の大文字小文字 (mysql → MySQL、jquery → jQuery) は、コードの行や文字列リテラルの中では効かせない
+        foreach (var (app, before, typed) in new[]
+        {
+            ("Code.exe", "import ", "numpy"),
+            ("Code.exe", "db = ", "mysql"),
+            ("WindowsTerminal.exe", "$ ", "mysql"),
+            ("Code.exe", "require('", "jquery"),
+            ("Code.exe", "image = \"", "mysql"),
+        })
+        {
+            var front = new Front { App = app, Document = before };
+            front.Type(typed);
+            if (front.Composition.GetValueOrDefault("t1") is not null) front.Key('\n');
+            Assert.Equal(before + typed, front.Document, $"{app}: {before}{typed}\n" + front.Trace);
+        }
+        // コードのコメントの中は文章なので、通常どおり自動で直す
+        var comment = new Front { App = "Code.exe", Document = "// " };
+        comment.Type("iphone\n");
+        Assert.Equal("// iPhone", comment.Document, comment.Trace);
+    }
+
+    [Test]
     public static void Snippets_ExpandFromTheTextBeforeTheCaret()
     {
         // 何も打っていないときの Space・Tab・Esc は受け取らないキーなので、定型文に使うときだけ capture に入れる (TSF・Meltype キーボードはほかを通す)
@@ -1352,11 +1663,30 @@ internal static class ImeContractTests
         var front = new Front();
         front.Type("ka\n");
         front.Open = false;
-        var closed = front.Event("CaretMoved");
+        var closed = front.Event("CaretMoved", extra: ",\"caret\":{}");
         Assert.True(!Japanese(closed) && !Indicator(closed), "合わせるだけで表示はしない\n" + front.Trace);
         Assert.True(!Consumed(front.Key('a')), front.Trace);
         front.Open = true;
         Assert.True(Consumed(front.Key('k')), front.Trace);
+    }
+
+    [Test]
+    public static void ClosedWhileComposing_CommitsOnce()
+    {
+        // 入力中にアプリが IME を閉じた: TSF の DLL は、開閉だけを先に知らせ (応答の確定は入れない)、入力欄を編集できるようになってから確定を頼む。
+        // 状態だけを受け取る出来事では入力を続け、確定を頼まれたときに 1 回だけ確定する
+        foreach (var notice in new[] { ("StateRequested", ""), ("CaretMoved", ",\"caret\":{}") })
+        {
+            var front = new Front();
+            front.Type("ka");
+            front.Open = false;
+            var noticed = front.Event(notice.Item1, extra: notice.Item2);
+            Assert.True(Commits(noticed).GetArrayLength() == 0 && front.Composition["t1"] == "か" && !Japanese(noticed), front.Trace);
+            front.Event("CommitRequested");
+            Assert.Equal("か", front.Document, front.Trace);
+            front.Event("CommitRequested");
+            Assert.True(!Consumed(front.Key('a')) && front.Document == "かa", "確定した後は英数\n" + front.Trace);
+        }
     }
 
     [Test]
@@ -1372,11 +1702,52 @@ internal static class ImeContractTests
         Assert.True(HasKey(Capture(front.Event("StateRequested")), VirtualKeys.Space, 0), "全角スペースなら Space も受け取る\n" + front.Trace);
         front.Open = false;
         var english = Capture(front.Event("StateRequested"));
-        Assert.True(english.GetProperty("printableAscii").GetBoolean(), "英数でもローマ字を見分けるので受け取る\n" + front.Trace);
-        front.Settings.DirectModeAutoDetect = false;
-        english = Capture(front.Event("StateRequested"));
-        Assert.True(!english.GetProperty("printableAscii").GetBoolean() && !HasKey(english, VirtualKeys.Space, 1), "見分けないなら通す\n" + front.Trace);
+        Assert.True(!english.GetProperty("printableAscii").GetBoolean() && !HasKey(english, VirtualKeys.Space, 1), "既定の英数ではアプリへ通す\n" + front.Trace);
         Assert.True(HasKey(english, ToggleShortcut.Hankaku, 0), "英数でも切り替えキーは受け取る\n" + front.Trace);
+        front.Type("kyouha");
+        Assert.Equal("kyouha", front.Document, front.Trace);
+        Assert.True(!front.Open && front.Composition["t1"] is null, "英数のまま確定先に入る\n" + front.Trace);
+        front.Settings.DirectModeAutoDetect = true;
+        english = Capture(front.Event("StateRequested"));
+        Assert.True(english.GetProperty("printableAscii").GetBoolean(), "設定を ON にしたときだけ英数でも判定する\n" + front.Trace);
+    }
+
+    [Test]
+    public static void Capture_TakesSpaceOnlyWhereItTypesJapanese()
+    {
+        // #1883: 英数とコードの行では、全角スペースにならない Shift+Space・Space をアプリに通す
+        static bool HasSpace(Front front, int mods) =>
+            Capture(front.Event("StateRequested")).GetProperty("shortcuts").EnumerateArray()
+                .Any(k => k.GetProperty("vk").GetInt32() == VirtualKeys.Space && k.GetProperty("modifiers").GetInt32() == mods);
+        static void Check(Front front, bool expected)
+        {
+            front.Settings.SpaceWidth = SpaceWidth.FullWidth;
+            Assert.Equal(expected, HasSpace(front, (int)ShortcutModifiers.Shift), front.Trace);
+            Assert.Equal(expected, HasSpace(front, 0), front.Trace);
+        }
+        Check(new Front(), true);
+        Check(new Front { Open = false }, false);
+        var code = new Front { Terminal = true };
+        code.Type("ls ");
+        Check(code, false);
+        code.Key(ToggleShortcut.Hankaku);
+        Check(code, true);
+        code.Key(ToggleShortcut.Hankaku);
+        Check(code, false);
+        code.Document = "echo \"";
+        Check(code, true);
+        // コードの行で最初に打ったキーが Shift+Space でも、その応答から受け取らない (TSF はその応答を適用してから送り直す)
+        var first = new Front { Terminal = true, Document = "ls " };
+        Assert.True(!Consumed(first.Key(VirtualKeys.Space, ' ', shift: true)), first.Trace);
+        Check(first, false);
+        // 入力モード切り替えキーに割り当てた Shift+Space は、英数でもコードの行でも受け取る
+        var toggle = new Front { Terminal = true };
+        toggle.Type("ls ");
+        foreach (var front in new[] { new Front { Open = false }, toggle })
+        {
+            front.Settings.ToggleShortcuts = [new() { Key = VirtualKeys.Space, Modifiers = ShortcutModifiers.Shift }];
+            Assert.True(HasSpace(front, (int)ShortcutModifiers.Shift), "切り替えキーは受け取る\n" + front.Trace);
+        }
     }
 
     [Test]

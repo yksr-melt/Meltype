@@ -80,9 +80,9 @@ internal static class Quality
         // --- 英語 ---
         new("英語", "hello", "hello"),
         new("英語", "google", "google"),
-        new("英語", "github", "github"),
+        new("英語", "github", "GitHub"),
         new("英語", "python", "python"),
-        new("英語", "javascript", "javascript"),
+        new("英語", "javascript", "JavaScript"),
         new("英語", "thank you", "thank you"),
         new("英語", "good morning", "good morning"),
         new("英語", "I love you", "I love you"),
@@ -168,14 +168,14 @@ internal static class Quality
         new("混在", "selectshita", "selectした"),
         new("混在", "inviteshimashita", "inviteしました"),
         new("混在", "invitewookutta", "inviteをおくった"),
-        new("混在", "githubnipushshita", "githubにpushした"),
+        new("混在", "githubnipushshita", "GitHubにpushした"),
         new("混在", "pythondekaita", "pythonでかいた"),
         new("混在", "korehathin", "これはthin"),
         new("混在", "zoomdekaigi", "zoomでかいぎ"),
         new("混在", "slackderenraku", "slackでれんらく"),
         new("混在", "amazondekaimono", "amazonでかいもの"),
-        new("混在", "youtubewomiru", "youtubeをみる"),
-        new("混在", "chatgptnikiku", "chatgptにきく"),
+        new("混在", "youtubewomiru", "YouTubeをみる"),
+        new("混在", "chatgptnikiku", "ChatGPTにきく"),
         new("混在", "netflixdemiru", "netflixでみる"),
         new("混在", "discordnisanka", "discordにさんか"),
         new("混在", "linewookuru", "lineをおくる"),
@@ -209,7 +209,7 @@ internal static class Quality
         new("英語", "what time is it", "what time is it"),
         new("混在", "reactdekaita", "reactでかいた"),
         new("混在", "dockergaugokanai", "dockerがうごかない"),
-        new("混在", "typescriptnikaeta", "typescriptにかえた"),
+        new("混在", "typescriptnikaeta", "TypeScriptにかえた"),
         new("混在", "excelnofairu", "excelのふぁいる"),
         new("混在", "spotifydekiku", "spotifyできく"),
         new("混在", "microsoftnokaisha", "microsoftのかいしゃ"),
@@ -218,11 +218,11 @@ internal static class Quality
         new("混在", "GitHub no repo", "GitHub のrepo"),
         new("混在", "Google to Apple", "Google とApple"),
         // 助詞「や」+ 英単語 / 英単語 + 助詞「や」(Particles / TrailingParticles に ya)
-        new("混在", "yagithub", "やgithub"),
-        new("混在", "kyouhayagithub", "きょうはやgithub"),
-        new("混在", "hagithub", "はgithub"),
-        new("混在", "githubya", "githubや"),
-        new("混在", "githubni", "githubに"),
+        new("混在", "yagithub", "やGitHub"),
+        new("混在", "kyouhayagithub", "きょうはやGitHub"),
+        new("混在", "hagithub", "はGitHub"),
+        new("混在", "githubya", "GitHubや"),
+        new("混在", "githubni", "GitHubに"),
         // 助詞「や」+ 英単語が 1 語にまとまらないこと (IsUnknownEnglishWord / yap|lay の誤分割)
         new("混在", "yapython", "やpython"),
         new("混在", "yacursor", "やcursor"),
@@ -235,7 +235,7 @@ internal static class Quality
         new("英語", "devote", "devote"),
         new("英語", "morally", "morally"),
         new("混在", "kokodevote", "ここでvote"),
-        new("混在", "githubdevote", "githubでvote"),
+        new("混在", "githubdevote", "GitHubでvote"),
         // 英字のあいだの と は、chotto の っと や、英単語の途中 (stories) では助詞にしない
         new("混在", "chottodehijacked", "ちょっとでhijacked"),
         new("混在", "korekarastories", "これからstories"),
@@ -244,7 +244,7 @@ internal static class Quality
         new("混在", "dottonet", "dotとnet"),
         new("混在", "rdstoredshift", "rdsとredshift"),
         new("混在", "mottopython", "もっとpython"),
-        new("混在", "uikittoswiftui", "uikitとswiftui"),
+        new("混在", "uikittoswiftui", "UIKitとSwiftUI"),
         // 英単語の最後の t + s は つ にしないが、つ まで読むと日本語の語になるなら つ (しゅつ・おちつ)
         new("日本語", "teishutsushita", "ていしゅつした"),
         new("日本語", "ochitsuite", "おちついて"),
@@ -330,7 +330,50 @@ internal static class Quality
         ("# comment ", LineKind.Comment),
         ("    ## 見出し", LineKind.Comment),
         ("#include <stdio.h>", LineKind.Code),
-        ("#region Foo", LineKind.Code),
+        ("#region Foo", LineKind.Comment),
+        ("#error 設定がありません", LineKind.Comment),
+        ("#warning 旧形式です", LineKind.Comment),
+        ("#endregion 設定の読み込み", LineKind.Comment),
+        ("#pragma region 設定の読み込み", LineKind.Comment),
+        ("#pragma endregion 設定の読み込み", LineKind.Comment),
+        ("#pragma once", LineKind.Code),
+        ("#pragma regions NAME", LineKind.Code),
+        ("#", LineKind.Comment),
+        ("#コメント", LineKind.Comment),
+        ("#foo", LineKind.Code),
+        ("#include<stdio.h>", LineKind.Code),
+        ("#if(FOO)", LineKind.Code),
+        ("#include日本語", LineKind.Code),
+        ("#define NAME", LineKind.Code),
+        ("#include <stdio.h> // 説明", LineKind.Comment),
+        ("#TODO kyouha", LineKind.Code),
+        ("#region_extra NAME", LineKind.Code),
+        ("#warning2 NAME", LineKind.Code),
+        ("#Region NAME", LineKind.Code),
+        ("#1foo NAME", LineKind.Code),
+        ("#_foo NAME", LineKind.Code),
+        ("#include\tNAME", LineKind.Code),
+        ("#include\u00a0NAME", LineKind.Code),
+        ("#!/usr/bin/env bash", LineKind.Code),
+        ("#[derive(Clone)]", LineKind.Code),
+        ("    #![allow(unused)]", LineKind.Code),
+        ("/* 説明 */ #ifndef NAME", LineKind.Code),
+        (" /* a */ /* b */ #define NAME", LineKind.Code),
+        ("/* 説明 */ #region 見出し", LineKind.Comment),
+        ("kome #include", LineKind.Code),
+        ("kome #TODO", LineKind.Code),
+        ("value = 1  #[きょうは]", LineKind.Code),
+        ("r#type", LineKind.Code),
+        ("ver#eval", LineKind.Code),
+        ("${#name}", LineKind.Code),
+        ("kome#コメント", LineKind.Comment),
+        ("kome#", LineKind.Comment),
+        ("kome# コメント", LineKind.Comment),
+        ("kome #コメント", LineKind.Comment),
+        ("日本語#TODO", LineKind.Code),
+        ("kome /* 説明 */ #include NAME", LineKind.Code),
+        ("説明 */ #include NAME", LineKind.Code),
+        ("str = \"word: #{word", LineKind.String),
         ("print(\"hello ", LineKind.String),
         ("print(\"hi\") ", LineKind.Code),
         ("console.log('abc", LineKind.String),
@@ -449,7 +492,7 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         foreach (var (category, c) in TypingResults(CompositionTests.Detector)) Add(category, c);
 
         // かな入力 (JIS)
-        foreach (var (keys, expected) in new[] { ("byiaf", "こんにちは"), ("google", "google"), ("t@u", "がな"), ("github", "github") })
+        foreach (var (keys, expected) in new[] { ("byiaf", "こんにちは"), ("google", "google"), ("t@u", "がな"), ("github", "GitHub") })
         {
             var k = new CompositionTests.Keyboard { Kana = true };
             k.TypeKanaKeys(keys);
@@ -460,7 +503,7 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         // コードの行
         foreach (var (line, expected) in CodeLines)
         {
-            var actual = LineContext.Classify(line);
+            var actual = LineContext.ClassifyText(line, new Config.Settings());
             Score("コードの行", actual == expected, $"「{line}」→ {actual} (期待: {expected})");
         }
         foreach (var (process, name, className, expected) in Focuses)
