@@ -8,26 +8,30 @@
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
 // 終わったとき (workflow_run) に、その head を確かめる。Pull Request のコードは動かさない (このスクリプトは main のものを使う)。
 import fs from 'node:fs';
+import * as v from 'valibot';
 
 const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
 const repo = process.env.GITHUB_REPOSITORY;
 const token = process.env.GITHUB_TOKEN;
 
 // GitHub の webhook・API のうち、読むところだけ
-type User = { id: number; login: string; type: string };
-type Pull = { number: number; author_association: string; head: { sha: string }; user: User };
-type IssueComment = { id: number; user: { type: string } | null; body?: string };
-type Signature = { login: string; id: number; version: number; pullRequest: number; comment: string; createdAt: string };
-type Signatures = { signed: Signature[] };
-/** workflow_run と issue_comment のどちらか (onWorkflowRun・onComment は、それぞれの欄があるときだけ呼ぶ)。 */
-type Event = {
-  workflow_run?: { head_sha: string };
-  issue?: { number: number; pull_request?: unknown };
-  comment?: { id: number; body: string | null; user: User; html_url: string; created_at: string };
-};
+const User = v.object({ id: v.number(), login: v.string(), type: v.string() });
+const Pull = v.object({ number: v.number(), author_association: v.string(), head: v.object({ sha: v.string() }), user: User });
+type Pull = v.InferOutput<typeof Pull>;
+const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()) });
+const Signature = v.object({
+  login: v.string(), id: v.number(), version: v.number(), pullRequest: v.number(), comment: v.string(), createdAt: v.string(),
+});
+const Signatures = v.object({ signed: v.array(Signature) });
+type Signatures = v.InferOutput<typeof Signatures>;
+const WorkflowRunEvent = v.object({ workflow_run: v.object({ head_sha: v.string() }) });
+const CommentEvent = v.object({
+  issue: v.object({ number: v.number(), pull_request: v.optional(v.unknown()) }),
+  comment: v.object({ id: v.number(), body: v.nullable(v.string()), user: User, html_url: v.string(), created_at: v.string() }),
+});
 
 // GITHUB_EVENT_PATH は Actions が必ず渡す
-const event: Event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
+const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
 
 /** 同意の文面の版。文面を変えたら上げる (前の版に同意した人にも、もう一度同意してもらう)。 */
 const ClaVersion = 1;
@@ -43,10 +47,11 @@ async function gh(method: string, url: string, body?: unknown): Promise<unknown>
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${await response.text()}`);
   return response.status === 204 ? null : response.json();
 }
+
+const get = async <T extends v.GenericSchema>(schema: T, url: string) => v.parse(schema, await gh('GET', url));
 
 const ClaText = [
   '> 私は、この Pull Request で提供する貢献 (コード・辞書・文書など) について、次のことに同意します。',
@@ -57,22 +62,13 @@ const ClaText = [
   '> 3. 貢献の著作権は私に残り、私は自分の貢献を自由に利用できる。',
 ].join('\n');
 
-/** 同意の記録 (無ければ空)。sha は書き込むときに要る。 */
-async function readSignatures(): Promise<{ signatures: Signatures; sha: string | undefined }> {
-  const file = await gh('GET', `/contents/${File}?ref=${Branch}`) as { content: string; sha: string } | null;
-  if (!file) return { signatures: { signed: [] }, sha: undefined };
-  return { signatures: JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')), sha: file.sha };
+/** 同意の記録。sha は書き込むときに要る。 */
+async function readSignatures(): Promise<{ signatures: Signatures; sha: string }> {
+  const file = await get(v.object({ content: v.string(), sha: v.string() }), `/contents/${File}?ref=${Branch}`);
+  return { signatures: v.parse(Signatures, JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'))), sha: file.sha };
 }
 
 const hasSigned = (signatures: Signatures, userId: number) => signatures.signed.some(s => s.id === userId && s.version >= ClaVersion);
-
-async function ensureBranch() {
-  if (await gh('GET', `/branches/${Branch}`)) return;
-  // 何も無いブランチを作る (main の履歴とは別。記録のファイルだけを置く)
-  const tree = await gh('POST', '/git/trees', { tree: [{ path: 'README.md', mode: '100644', type: 'blob', content: '# CLA の同意の記録\n\nMeltype の bot (bots/github/cla.ts) が書きます。手で直さないでください。\n' }] }) as { sha: string };
-  const commit = await gh('POST', '/git/commits', { message: 'CLA の同意の記録を始める', tree: tree.sha, parents: [] }) as { sha: string };
-  await gh('POST', '/git/refs', { ref: `refs/heads/${Branch}`, sha: commit.sha });
-}
 
 /** head の「CLA」の status を出す (unsigned は同意がまだの人)。 */
 async function setStatus(sha: string, unsigned: string[]) {
@@ -87,7 +83,7 @@ async function setStatus(sha: string, unsigned: string[]) {
 async function openPulls() {
   const pulls: Pull[] = [];
   for (let page = 1; ; page++) {
-    const batch = await gh('GET', `/pulls?state=open&per_page=100&page=${page}`) as Pull[];
+    const batch = await get(v.array(Pull), `/pulls?state=open&per_page=100&page=${page}`);
     pulls.push(...batch);
     if (batch.length < 100) return pulls;
   }
@@ -107,7 +103,7 @@ async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
 
 /** bot の CLA のコメントを書く。append なら、前の文 (同意をお願いした文面) を残して下に足す。 */
 async function upsertComment(issue: number, body: string, append = false) {
-  const comments = (await gh('GET', `/issues/${issue}/comments?per_page=100`) as IssueComment[] | null) ?? [];
+  const comments = await get(v.array(IssueComment), `/issues/${issue}/comments?per_page=100`);
   const mine = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(Marker));
   if (mine && append) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${mine.body}\n\n---\n\n${body}` });
   else if (mine) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${Marker}\n${body}` });
@@ -134,8 +130,7 @@ const greeting = (login: string) => [
   ].join('\n');
 
 /** Pull Request の core.yml が終わった: その head の「CLA」の status を出し、同意がまだならお願いのコメントを出す。 */
-async function onWorkflowRun() {
-  const run = event.workflow_run!;
+async function onWorkflowRun({ workflow_run: run }: v.InferOutput<typeof WorkflowRunEvent>) {
   const pulls = await pullsAt(run.head_sha);
   if (!pulls.length) {
     console.log(`${run.head_sha} を head にする、開いている Pull Request がありません`);
@@ -145,12 +140,11 @@ async function onWorkflowRun() {
 }
 
 /** コメント: Pull Request を出した本人が同意の 1 行を書いたら記録する。 */
-async function onComment() {
-  if (!event.issue!.pull_request || !Agree.test(event.comment!.body ?? '')) return;
-  const pr = await gh('GET', `/pulls/${event.issue!.number}`) as Pull;
-  const user = event.comment!.user;
+async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>) {
+  if (!issue.pull_request || !Agree.test(comment.body ?? '')) return;
+  const pr = await get(Pull, `/pulls/${issue.number}`);
+  const user = comment.user;
   if (user.id !== pr.user.id) return; // 本人以外の同意は受け付けない
-  await ensureBranch();
   const { signatures, sha } = await readSignatures();
   if (!hasSigned(signatures, user.id)) {
     signatures.signed.push({
@@ -158,8 +152,8 @@ async function onComment() {
       id: user.id,
       version: ClaVersion,
       pullRequest: pr.number,
-      comment: event.comment!.html_url,
-      createdAt: event.comment!.created_at,
+      comment: comment.html_url,
+      createdAt: comment.created_at,
     });
     await gh('PUT', `/contents/${File}`, {
       message: `CLA: ${user.login} さんが同意 (#${pr.number})`,
@@ -168,15 +162,15 @@ async function onComment() {
       sha,
     });
   }
-  await gh('POST', `/issues/comments/${event.comment!.id}/reactions`, { content: 'heart' }).catch(() => {});
+  await gh('POST', `/issues/comments/${comment.id}/reactions`, { content: 'heart' }).catch(() => {});
   const pulls = await pullsAt(pr.head.sha);
   await checkHead(pr.head.sha, pulls.some(p => p.number === pr.number) ? pulls : [...pulls, pr], signatures);
-  await upsertComment(pr.number, `✅ @${user.login} さん、CLA への同意ありがとうございます。記録しました ([コメント](${event.comment!.html_url}))。次の Pull Request からは不要です。`, true);
+  await upsertComment(pr.number, `✅ @${user.login} さん、CLA への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`, true);
 }
 
 try {
-  if (event.workflow_run) await onWorkflowRun();
-  else if (event.comment) await onComment();
+  if ('workflow_run' in event) await onWorkflowRun(event);
+  else await onComment(event);
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

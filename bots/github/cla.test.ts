@@ -22,7 +22,6 @@ globalThis.fetch = async (url, init = {}) => {
   if (route === '/pulls') return json(state.pulls.slice((u.searchParams.get('page') - 1) * 100, u.searchParams.get('page') * 100));
   if (route.startsWith('/pulls/')) return json(state.pulls.find(p => p.number === Number(route.split('/')[2])));
   if (route === '/contents/signatures.json') return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
-  if (route === '/branches/cla-signatures') return json({});
   if (route.endsWith('/comments')) return json([]);
   throw new Error('未対応: ' + method + ' ' + route);
 };`);
@@ -30,11 +29,11 @@ globalThis.fetch = async (url, init = {}) => {
 const pull = (number: number, id: number, sha = 'abc', association = 'CONTRIBUTOR') => ({
   number, author_association: association, head: { sha }, user: { id, login: `user${id}`, type: 'User' },
 });
-const signed = (id: number) => ({ id, version: 1 });
+const signed = (id: number) => ({ login: `user${id}`, id, version: 1, pullRequest: 1, comment: 'u', createdAt: 't' });
 const workflowRun = { workflow_run: { head_sha: 'abc' } };
 const agree = (number: number) => ({
   issue: { number, pull_request: {} },
-  comment: { id: 99, body: 'CLA に同意します', user: { id: 5, login: 'user5' }, html_url: 'u', created_at: 't' },
+  comment: { id: 99, body: 'CLA に同意します', user: { id: 5, login: 'user5', type: 'User' }, html_url: 'u', created_at: 't' },
 });
 
 /** fetch の差し替えが記録した、API への書き込み。 */

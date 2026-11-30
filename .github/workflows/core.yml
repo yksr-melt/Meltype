@@ -67,8 +67,8 @@ jobs:
           files="$(git diff --name-only "$BASE...$HEAD")"
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; fi
-          # 比べ方 (このワークフローと pr-checks.mjs・それが読む markdown.mjs) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|\.github/workflows/core\.yml$|bots/github/(pr-checks|markdown)\.ts$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
+          # 比べ方 (このワークフローと pr-checks.ts・それが読む markdown.ts と依存の package.json) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
 
   dictionaries:
     name: 辞書の形式
@@ -106,7 +106,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           git worktree add "$RUNNER_TEMP/base" "$BASE"
-          # main をビルドできなければ比べない (pr-checks.mjs が「比べられません」と出す)。
+          # main をビルドできなければ比べない (pr-checks.ts が「比べられません」と出す)。
           # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
           if ! dotnet build "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
@@ -117,9 +117,11 @@ jobs:
           dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --eval-json "$RUNNER_TEMP/base.json"
           # Pull Request の一覧の語も判定する (Pull Request で辞書に足した語も比べる)
           dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --judge-corpus "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv"
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - name: よく使う語の判定の変化 (参考)
         run: |
           # main の一覧の語も Pull Request で判定し直す (Pull Request で辞書から消した語も比べる)

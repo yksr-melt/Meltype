@@ -8,6 +8,7 @@
 // node bots/github/sponsors.ts            … README.md を書き換える (変わらなければそのまま)
 // node bots/github/sponsors.ts --self-test … 書き換えの形だけを確かめる (GitHub には問い合わせない)
 import fs from 'node:fs';
+import * as v from 'valibot';
 
 const Start = '<!-- sponsors:start -->';
 const End = '<!-- sponsors:end -->';
@@ -15,24 +16,25 @@ const Login = process.env.SPONSORS_LOGIN ?? 'yksr-melt';
 const SponsorUrl = `https://github.com/sponsors/${Login}`;
 
 /** GraphQL の応答のうち読むもの。 */
-type SponsorsData = {
-  user: {
-    sponsorshipsAsMaintainer: {
-      pageInfo: { hasNextPage: boolean; endCursor: string | null };
-      nodes: { privacyLevel: string; sponsorEntity: { login?: string } | null }[];
-    } | null;
-  } | null;
-};
+const SponsorsData = v.object({
+  user: v.nullable(v.object({
+    sponsorshipsAsMaintainer: v.nullable(v.object({
+      pageInfo: v.object({ hasNextPage: v.boolean(), endCursor: v.nullable(v.string()) }),
+      nodes: v.array(v.object({ privacyLevel: v.string(), sponsorEntity: v.nullable(v.object({ login: v.optional(v.string()) })) })),
+    })),
+  })),
+});
+type SponsorsData = v.InferOutput<typeof SponsorsData>;
 
-async function graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+async function graphql<T extends v.GenericSchema>(schema: T, query: string, variables: Record<string, unknown>): Promise<v.InferOutput<T>> {
   const response = await fetch(`${process.env.GITHUB_GRAPHQL_URL ?? 'https://api.github.com/graphql'}`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}`, 'Content-Type': 'application/json', 'User-Agent': 'meltype-bot' },
     body: JSON.stringify({ query, variables }),
   });
-  const result = await response.json() as { data: T; errors?: unknown };
+  const result = v.parse(v.object({ data: v.optional(v.unknown()), errors: v.optional(v.unknown()) }), await response.json());
   if (!response.ok || result.errors) throw new Error(`GraphQL: ${response.status} ${JSON.stringify(result.errors ?? result)}`);
-  return result.data;
+  return v.parse(schema, result.data);
 }
 
 /** 名前を公開にしてくださった方 (古い順。同じ方は 1 回だけ)。 */
@@ -48,7 +50,7 @@ async function publicSponsors() {
   const logins: string[] = [];
   let after: string | null = null;
   for (let page = 0; page < 20; page++) {
-    const data: SponsorsData = await graphql(query, { login: Login, after });
+    const data: SponsorsData = await graphql(SponsorsData, query, { login: Login, after });
     const sponsorships = data.user?.sponsorshipsAsMaintainer;
     if (!sponsorships) break;
     for (const node of sponsorships.nodes) {
