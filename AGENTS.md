@@ -38,7 +38,7 @@
 - キーを処理するスレッドでは待機せず、I/O もしない。時間のかかる処理はバックグラウンドのスレッドで実行し、キーの処理では結果を即座に返す。`ImeHost` は 1 つのスレッドから呼ぶ前提で排他制御しない。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/CandidateWindow.cpp` が描画するので、見た目を変更するときは両方を修正する。
-- マージした PR のブランチは Mergify が削除し、GitHub はそのブランチに向いた PR の base を変更せずに閉じる (#1909)。PR は main に向けて作成する。ほかの PR に依存する変更は、main に向けた draft の PR で出す。
+- マージした PR のブランチは Mergify が削除し、GitHub はそのブランチに向いた PR の base を変更せずに閉じる (#1909)。PR は main に向けて作成する。ほかの PR に依存する変更は、main に向けた PR の本文に `Depends-On: #<番号>` の行を書く。Mergify は、依存先の PR がマージされるまでその PR をマージしない (チェック「Mergify Merge Protections」)。
 - 曖昧なテキスト
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
   - 文脈依存: `nijigadeta` → 虹が出た / (AI に) 自我出た
