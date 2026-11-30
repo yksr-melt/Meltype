@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cell, codeCell } from './markdown.mjs';
+import { cell, codeCell } from './markdown.ts';
 
 test('表のセルはバックスラッシュ・改行・リンク・メンションを無害化する', () => {
   assert.equal(cell('a\\|b\r\nc\rd\ne'), 'a\\\\\\|b c d e');

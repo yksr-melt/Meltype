@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Notation;
@@ -54,7 +54,7 @@ internal static class NotationTests
                      ("＊あ＊", "*a*", "*あ*"), ("＊＊太字＊＊", "**futoji**", "**太字**"), ("＊", "*", "＊"), ("あ＊", "a*", "あ＊"), ("＊＊", "", "＊＊"),
                  })
         {
-            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed).Text, text);
+            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed, default).Text, text);
         }
     }
 
