@@ -44,8 +44,8 @@ internal sealed class TimestampConversion : IUtilityConversion, IFunctionConvers
         {
             case "" or "now": result = new(now); return true;
             case "today": result = new(now.Date); return true;
-            case "tomorrow" when now.Date < DateTime.MaxValue.Date: result = new(now.Date.AddDays(1)); return true;
-            case "yesterday" when now.Date > DateTime.MinValue: result = new(now.Date.AddDays(-1)); return true;
+            case "tomorrow": result = new(now.Date.AddDays(1)); return true;
+            case "yesterday": result = new(now.Date.AddDays(-1)); return true;
         }
         if (DateTimeOffset.TryParseExact(input.ToUpperInvariant(), ZonedFormats, Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
         if (DateTime.TryParseExact(input, CalendarFormats, Invariant, DateTimeStyles.None, out var date))
