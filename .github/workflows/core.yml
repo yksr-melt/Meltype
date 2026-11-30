@@ -68,7 +68,7 @@ jobs:
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; fi
           # 比べ方 (このワークフローと pr-checks.mjs・それが読む markdown.mjs) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|\.github/workflows/core\.yml$|bots/github/(pr-checks|markdown)\.mjs$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|\.github/workflows/core\.yml$|bots/github/(pr-checks|markdown)\.ts$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
 
   dictionaries:
     name: 辞書の形式
@@ -117,6 +117,9 @@ jobs:
           dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --eval-json "$RUNNER_TEMP/base.json"
           # Pull Request の一覧の語も判定する (Pull Request で辞書に足した語も比べる)
           dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --judge-corpus "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - name: よく使う語の判定の変化 (参考)
         run: |
           # main の一覧の語も Pull Request で判定し直す (Pull Request で辞書から消した語も比べる)
@@ -125,11 +128,11 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/judged-words"
           cp "$RUNNER_TEMP"/*-words.tsv "$RUNNER_TEMP/judged-words/" 2>/dev/null || true
-          node bots/github/pr-checks.mjs impact "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv" "$RUNNER_TEMP/judged-words/changes.tsv"
+          node bots/github/pr-checks.ts impact "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv" "$RUNNER_TEMP/judged-words/changes.tsv"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: judged-words
           path: ${{ runner.temp }}/judged-words
           if-no-files-found: ignore
       - name: 比べる
-        run: node bots/github/pr-checks.mjs compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json"
+        run: node bots/github/pr-checks.ts compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json"

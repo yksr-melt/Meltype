@@ -60,8 +60,11 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - id: parse
-        run: node bots/github/meltype-bot.mjs parse
+        run: node bots/github/meltype-bot.ts parse
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
 
@@ -87,7 +90,10 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-      - run: node bots/github/meltype-bot.mjs release
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node bots/github/meltype-bot.ts release
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BOT_DISPATCH_TOKEN: ${{ github.token }}
@@ -303,7 +309,10 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-      - run: node bots/github/meltype-bot.mjs report
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node bots/github/meltype-bot.ts report
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BOT_ACTION: ${{ needs.parse.outputs.action }}
