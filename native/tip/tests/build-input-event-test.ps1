@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 cet-t
+# Copyright (C) 2026 Meltype Contributors
 # Build only. The default is x64 (bin/tests/InputEvents.exe).
 # Use -Architecture x86 for bin/tests/x86/InputEvents.exe.
 param([ValidateSet('x64', 'x86')][string]$Architecture = 'x64')

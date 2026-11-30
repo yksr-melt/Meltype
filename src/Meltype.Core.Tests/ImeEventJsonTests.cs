@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Ime;
 
@@ -24,6 +24,7 @@ internal static class ImeEventJsonTests
         ("{}", new ImeEvent.CommitRequested()),
         ("""{"caret":{"moved":true,"passedKey":0}}""", new ImeEvent.CommittedByApp(Clicked)),
         ("""{"index":0}""", new ImeEvent.CandidateClicked(0)),
+        ("""{"index":1,"commitThroughClause":true}""", new ImeEvent.CandidateClicked(1) { CommitThroughClause = true }),
         ("""{"index":2}""", new ImeEvent.CandidateHighlighted(2)),
         ("{}", new ImeEvent.ConversionFinished()),
         ("""{"caret":{"moved":true,"passedKey":0}}""", new ImeEvent.CaretMoved(Clicked)),

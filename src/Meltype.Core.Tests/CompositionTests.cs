@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Composition.Utility;
@@ -1195,6 +1195,27 @@ internal static class CompositionTests
         var next = new Keyboard(utilityFormats: formats);
         next.Type("9ji30funn ");
         Assert.Equal("09:30", next.Host.View!.Candidates[1]);
+    }
+
+    [Test]
+    public static void UtilityRanking_TieKeepsTheCandidateListedFirst()
+    {
+        // 2 つの書式を同じ回数選んだら、候補の一覧で先に並ぶ候補 (9:30) を上げる。書式の並びの順 (文字のハッシュの順など) では決めない
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var chosen in new[] { "9:30", "9:30", "09:30", "09:30" })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type("9ji30funn ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        for (var i = 0; i < 5; i++)
+        {
+            var next = new Keyboard(utilityFormats: formats);
+            next.Type("9ji30funn ");
+            Assert.Equal("9:30", next.Host.View!.Candidates[1], $"{i} 回目");
+        }
     }
 
     [Test]
@@ -2521,6 +2542,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2411_AptAndRpmSubcommandsStayEnglish()
+    {
+        // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
+        AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
+            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("rdepends", "rdepends"), ("madison", "madison"),
+            ("unhold", "unhold"), ("unholdsuru", "unholdする"), ("showauto", "showauto"), ("unmarkauto", "unmarkauto"), ("del", "del"),
+            ("checksig", "checksig"), ("delsign", "delsign"), ("setugids", "setugids"), ("nodeps", "nodeps"), ("nosignature", "nosignature"),
+            ("nodigest", "nodigest"), ("docfiles", "docfiles"), ("noscripts", "noscripts"), ("notriggers", "notriggers"),
+            ("noplugins", "noplugins"), ("nofiledigest", "nofiledigest"), ("nobuild", "nobuild"), ("undefine", "undefine"));
+        // 逆向き: 綴りの似たかなの語は今までどおり
+        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"), ("unmetiyasu", "うんめちやす"),
+            ("undou", "うんどう"), ("genki", "げんき"), ("madoguti", "まどぐち"), ("deru", "でる"), ("nodo", "のど"), ("nodeha", "のでは"),
+            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"),
+            ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
+    }
+
+    [Test]
     public static void Issue1132_ShortEnglishThenJapanese()
     {
         // 短い英単語の後ろが読める日本語でも、#537 の補正で全文英字に戻っていた。
@@ -2735,6 +2773,45 @@ internal static class CompositionTests
         k.Type("tenntenntenn");
         k.Press(VirtualKeys.Space);
         Assert.True(k.Host.View!.Candidates.Contains("…"), string.Join(",", k.Host.View.Candidates));
+    }
+
+    [Test]
+    public static void PairedSymbols_OpenerAndCloserHaveTheSameWidth()
+    {
+        // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
+        AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
+            ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
+            // 日本語だけの中の記号は全角のまま
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+    }
+
+    [Test]
+    public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
+    {
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        var k = new Keyboard();
+        k.Type("\"kyou\" ");
+        Assert.Equal("今日", k.Host.View!.Candidates[0]);
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Down);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("\"今日\"", k.Host.Document);
+        // 中が空の組のすぐ後ろが英語なら、組ごと半角
+        AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
+        foreach (var (typed, resize, committed) in new[]
+                 {
+                     // 区切りを動かしても (Shift+→)、記号の文節とはつなげない
+                     ("[kyou] ", true, "「今日」"),
+                     // 変換しても、英語を囲む記号の間の記号は打っている間と同じ半角
+                     ("kyou(Go!) ", false, "今日(Go!)"),
+                 })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed);
+            if (resize) keyboard.TypeKeys((VirtualKeys.Right, true));
+            keyboard.Press(VirtualKeys.Return);
+            Assert.Equal(committed, keyboard.Host.Document, typed);
+        }
     }
 
     [Test]
@@ -5889,6 +5966,27 @@ internal static class CompositionTests
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
 
+    [Test]
+    public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
+    {
+        // 英字と数字の区間 (c4d) を Shift+← で切って読み直した c4 も、文節を作るときと同じく打ったままの英字と全角の英字を候補にする。
+        // 前は読みだけで変換し直した候補 (c4) しか無く、候補の一覧が出なかった
+        var k = new Keyboard();
+        k.Type("c4dde ");
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("c4|っで", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("c4,ｃ４", string.Join(",", k.Host.View.Candidates));
+        k.Press(VirtualKeys.Down);
+        k.Type("\n");
+        Assert.Equal("ｃ４っで", k.Host.Output.Single());
+        // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
+        var japanese = new Keyboard();
+        japanese.Type("tanniwotoru ");
+        japanese.Press(VirtualKeys.Left);
+        japanese.TypeKeys((VirtualKeys.Left, true));
+        Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
+    }
+
     private sealed class ContextRecordingConverter : TestConverter
     {
         private readonly FakeConverter _inner = new();
@@ -6716,11 +6814,11 @@ internal static class CompositionTests
         // 英語の文節のかな・漢字の入った候補は日本語の区間。中の英字の前後と、前の英語の区間との間に空白を入れる
         var settings = new Settings { SpaceAroundEnglish = true };
         string Commit(ComposedText text) => NotationRules.Commit(text, null, null, settings).Text;
-        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause("midika", true, ["midiか"]), "midiか")));
-        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause("hello", true, ["ハロー"]), "ハロー")));
-        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause("hello", true, ["Hello"]), "Hello")));
+        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause.English("midika", ["midiか"]), "midiか")));
+        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["ハロー"]), "ハロー")));
+        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["Hello"]), "Hello")));
         // 互換漢字 (U+FA11 の 﨑) も日本語の文字
-        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause("zh", true, ["\uFA11Lab"]), "\uFA11Lab")));
+        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause.English("zh", ["\uFA11Lab"]), "\uFA11Lab")));
     }
 
     [Test]

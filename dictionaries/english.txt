@@ -42,6 +42,11 @@ warning info trace exception exceptions try catch finally throw raise def lambda
 infobesity
 while for if else elif switch case default goto break continue unset source alias sudo kill ps top
 make makefile cmake meson ninja gcc clang llvm msbuild nuget winget choco scoop brew apt yum dnf pacman
+# apt・apt-get・apt-cache・apt-mark と rpm・rpmbuild のサブコマンド・オプション (issue #2411)
+# apt-mark の auto は入れない。autoninaru (アウトになる) が autoになる に変わり、アウト と打つ方が多い
+# apt-cache の unmet は入れない。unmetyaumai (うん、めちゃうまい) が unmetやうまい に変わる
+autoremove autopurge autoclean dep gencaches rdepends madison unhold showauto unmarkauto del
+checksig delsign setugids nodeps nosignature nodigest docfiles noscripts notriggers noplugins nofiledigest nobuild undefine
 node_modules dist bin obj lib src tmp temp var etc usr opt home desktop documents downloads
 backend frontend fullstack database databases schema query queries index indexes table tables column
 columns row rows record records field fields value values key keys id ids hash cache cached memory cpu

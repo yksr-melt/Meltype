@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Composition;
 
@@ -26,11 +24,7 @@ internal static class CompositionLifecycle
     {
         state.PrivateField = value;
         if (!value) return;
-        CompositionScene WithPrivateInput(CompositionScene.WithInput scene)
-        {
-            scene.Input.Private = true;
-            return scene;
-        }
+        CompositionScene WithPrivateInput(CompositionScene.WithInput scene) => scene.With(scene.Input with { Private = true });
         state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
         {
             Japanese = Keep,
@@ -95,11 +89,7 @@ internal static class CompositionLifecycle
     /// <summary>英数 (直接入力) にする・やめる。入力中なら、入力が終わったときの英数 / 日本語を変える。</summary>
     internal static void SetDirect(CompositionState state, bool direct)
     {
-        CompositionScene Return(CompositionScene.WithInput scene)
-        {
-            scene.Input.Direct = direct;
-            return scene;
-        }
+        CompositionScene Return(CompositionScene.WithInput scene) => scene.With(scene.Input with { Direct = direct });
         state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
         {
             Japanese = scene => direct ? Idle(true) : Keep(scene),
@@ -202,6 +192,16 @@ internal static class CompositionLifecycle
         var converting = new CompositionScene.Converting(scene.Input, conversion);
         state.Scene = converting;
         return converting;
+    }
+
+    /// <summary>今の場面 (打っている・変換中) の入力 previous を next にする。変換中なら変換はそのまま。今の場面の入力が previous でなければ例外にする。</summary>
+    internal static CompositionScene.WithInput UpdateInput(CompositionState state, CompositionInput previous, CompositionInput next)
+    {
+        if (state.Scene is not CompositionScene.WithInput scene || !ReferenceEquals(scene.Input, previous))
+            throw new InvalidOperationException("今の場面の入力でない入力は変えられない");
+        var updated = scene.With(next);
+        state.Scene = updated;
+        return updated;
     }
 
     /// <summary>変換をやめて、打っている場面に戻る。</summary>

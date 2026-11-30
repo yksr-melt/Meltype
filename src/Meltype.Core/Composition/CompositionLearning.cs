@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.RegularExpressions;
 using Meltype.Detection;
@@ -68,7 +68,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         foreach (var clause in clauses)
         {
             // 1 つの文字を複数の書式が出すときは、どの書式を選んだか区別できないので、すべての書式を覚える
-            if (!clause.UtilityRankingKeys.TryGetValue(clause.Text, out var keys)) continue;
+            if (clause.UtilityRankingKeys.FirstOrDefault(k => k.Text == clause.Text).Formats is not { } keys) continue;
             foreach (var format in keys) services.UtilityFormats?.Remember(format.Id, format.Format);
         }
         if (services.History is not { } history) return;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Composition.Utility;
@@ -47,7 +47,7 @@ public sealed class MeltypeRuntime : IDisposable
         });
         // ログの設定を、入力の前に入れる
         _ = Settings.Current;
-        Detector = CompositionDetector.CreateDefault(_userDirectory);
+        Detector = CompositionDetector.CreateDefault(_userDirectory, Settings.Current.RomajiTable);
         Learning = new LearningData(dataDirectory);
         _shared = new CompositionServices
         {

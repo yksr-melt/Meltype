@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
 using Meltype.Input;
@@ -74,11 +72,13 @@ internal static class CompositionDirectInput
         // 判定を待たずに送っていた英字を消して、変換ボックスに入れ直す。
         CompositionOutput.DeleteHeld(state.Out, judging.Sent.ToString());
         var input = CompositionLifecycle.BeginFromJudging(state, judging, env);
+        var text = input.Text;
         foreach (var (c, position) in judging.Letters.ToString().Zip(judging.Positions))
         {
-            input.Text = input.Text.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
-                ? CompositionText.AppendKana(input.Text, c, kana) : CompositionText.Append(input.Text, c);
+            text = text.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
+                ? CompositionText.AppendKana(text, c, kana) : CompositionText.Append(text, c);
         }
+        CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
     }
 
     /// <summary>英語だった: 打鍵はもう送ってあるので、判定をやめるだけ。</summary>
