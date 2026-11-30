@@ -2,93 +2,100 @@
 // Copyright (C) 2026 yksr-melt
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decision, excessPulls, githubApi, Labels, runPolicy, WaitMs } from './policy.mjs';
+import { decision, excessPulls, githubApi, Labels, runPolicy, WaitMs, type Comment, type IssueEvent, type Item, type User } from './policy.ts';
+
+type FakeItem = Item & { body: string; node_id?: string };
+type FakeComment = Comment & { user: User; body: string };
+type FakeReview = FakeComment & { submitted_at?: string };
+type FakeBody = { body?: string; labels?: string[]; state?: string; state_reason?: string };
+// テストが読む番号は必ず登録済みなので、get は undefined を返さない扱いにする。
+type Table<T> = { get(key: number): T } & Map<number, T>;
 
 const start = Date.parse('2026-10-25T00:00:00Z');
-const user = login => ({ login, type: 'User' });
+const user = (login: string): User => ({ login, type: 'User' });
 const bot = { login: 'github-actions[bot]', type: 'Bot' };
-const issue = (number, labels = [], author = 'alice') => ({
+const issue = (number: number, labels: string[] = [], author = 'alice'): FakeItem => ({
   number, state: 'open', user: user(author), body: '報告', labels: labels.map(name => ({ name })),
   created_at: new Date(start - WaitMs * 2 + number * 1000).toISOString(),
 });
-const pull = (number, draft = false, author = 'alice', association = 'NONE') => ({
+const pull = (number: number, draft = false, author = 'alice', association = 'NONE') => ({
   ...issue(number, [], author), author_association: association, draft, head: { sha: 'original' }, pull_request: {}, node_id: `PR_${number}`,
 });
 
 /** インメモリの GitHub API。API の書き込みまで通して、閉じる対象とタイミングを確かめる。 */
-function fixture(items) {
-  const records = new Map(items.map(i => [i.number, structuredClone(i)]));
-  const comments = new Map(items.map(i => [i.number, []]));
-  const events = new Map(items.map(i => [i.number, []]));
-  const reviewComments = new Map(items.map(i => [i.number, []]));
-  const reviews = new Map(items.map(i => [i.number, []]));
-  const writes = [];
+function fixture(items: FakeItem[]) {
+  const records = new Map(items.map(i => [i.number, structuredClone(i)])) as Table<FakeItem>;
+  const comments = new Map(items.map(i => [i.number, []])) as Table<FakeComment[]>;
+  const events = new Map(items.map(i => [i.number, []])) as Table<IssueEvent[]>;
+  const reviewComments = new Map(items.map(i => [i.number, []])) as Table<FakeReview[]>;
+  const reviews = new Map(items.map(i => [i.number, []])) as Table<FakeReview[]>;
+  const writes: { method: string; path?: string; body?: FakeBody; query?: string; variables?: unknown }[] = [];
   let serial = 1, now = start;
   const api = {
-    async graphql(query, variables) {
+    async graphql(query: string, variables: { id: string }) {
       writes.push({ method: 'GRAPHQL', query, variables });
       const item = [...records.values()].find(i => i.node_id === variables.id);
       if (!item || !query.includes('convertPullRequestToDraft')) throw new Error('未対応の GraphQL');
       item.draft = true; addEvent(item.number, 'converted_to_draft');
       return { convertPullRequestToDraft: { pullRequest: { isDraft: true } } };
     },
-    async list(path) {
+    async list(path: string) {
       if (path.startsWith('/pulls?')) return structuredClone([...records.values()].filter(i => i.pull_request && i.state === 'open'));
       if (path === '/labels') return Object.values(Labels).map(name => ({ name }));
       if (path.startsWith('/issues?')) return structuredClone([...records.values()].filter(i => i.state === 'open' && i.labels.some(l => l.name === Labels.info)));
       const reviewMatch = path.match(/^\/pulls\/(\d+)\/(comments|reviews)$/);
-      if (reviewMatch) return structuredClone((reviewMatch[2] === 'reviews' ? reviews : reviewComments).get(+reviewMatch[1]));
+      if (reviewMatch) return structuredClone((reviewMatch[2] === 'reviews' ? reviews : reviewComments).get(+reviewMatch[1]!));
       const [, n, collection] = path.match(/^\/issues\/(\d+)\/(comments|events)$/) ?? [];
       if (!n) throw new Error(`未対応の一覧: ${path}`);
       return structuredClone((collection === 'comments' ? comments : events).get(+n));
     },
-    async request(method, path, body) {
+    async request(method: string, path: string, body: FakeBody) {
       if (method !== 'GET') writes.push({ method, path, body });
       const commentMatch = path.match(/^\/issues\/comments\/(\d+)$/);
       if (commentMatch) {
         for (const list of comments.values()) {
-          const comment = list.find(c => c.id === +commentMatch[1]);
+          const comment = list.find(c => c.id === +commentMatch[1]!);
           if (comment) { Object.assign(comment, body); return structuredClone(comment); }
         }
         throw new Error('コメントがない');
       }
       const [, n, collection, value] = path.match(/^\/(?:issues|pulls)\/(\d+)(?:\/(comments|labels)(?:\/(.+))?)?$/) ?? [];
-      const item = records.get(+n);
+      const item = records.get(+n!);
       if (!item) throw new Error(`対象がない: ${path}`);
       if (method === 'GET') return structuredClone(item);
       if (collection === 'comments') {
-        const comment = { id: serial++, user: bot, body: body.body, created_at: new Date(now).toISOString() };
-        comments.get(+n).push(comment);
+        const comment = { id: serial++, user: bot, body: body.body!, created_at: new Date(now).toISOString() };
+        comments.get(+n!).push(comment);
         return structuredClone(comment);
       }
       if (collection === 'labels') {
         if (method === 'POST') {
-          for (const name of body.labels) if (!item.labels.some(l => l.name === name)) {
-            item.labels.push({ name }); addEvent(+n, 'labeled', name);
+          for (const name of body.labels!) if (!item.labels.some(l => l.name === name)) {
+            item.labels.push({ name }); addEvent(+n!, 'labeled', name);
           }
         } else {
-          const name = decodeURIComponent(value);
+          const name = decodeURIComponent(value!);
           item.labels = item.labels.filter(l => l.name !== name);
-          addEvent(+n, 'unlabeled', name);
+          addEvent(+n!, 'unlabeled', name);
         }
       } else Object.assign(item, body);
       return structuredClone(item);
     },
   };
-  function addEvent(n, event, label) {
+  function addEvent(n: number, event: string, label?: string) {
     events.get(n).push({ id: serial++, event, label: { name: label }, created_at: new Date(now).toISOString() });
   }
   return {
     api, records, comments, events, reviewComments, reviews, writes, addEvent,
-    async run(time = start, eventName = 'schedule', event = {}) { now = time; await runPolicy(api, event, eventName, now); },
-    reply(n, author = 'alice', time = start + 1000) {
+    async run(time = start, eventName = 'schedule', event: Parameters<typeof runPolicy>[1] = {}) { now = time; await runPolicy(api, event, eventName, now); },
+    reply(n: number, author = 'alice', time = start + 1000) {
       comments.get(n).push({ id: serial++, user: user(author), body: '確認します', created_at: new Date(time).toISOString() });
     },
   };
 }
 
 const Day = 24 * 60 * 60 * 1000;
-const limited = (f, n) => f.records.get(n).labels.some(l => l.name === Labels.limit);
+const limited = (f: ReturnType<typeof fixture>, n: number) => f.records.get(n).labels.some(l => l.name === Labels.limit);
 
 test('Draft も上限に含め、作者ごとの古い 2 件を残す', () => {
   assert.deepEqual([...excessPulls([pull(4), pull(1, true), pull(3), pull(2), pull(5, false, 'bob')])], [3, 4]);
@@ -124,7 +131,7 @@ test('メンテナーになった投稿者の上限超過ラベルと通知を�
   await f.run(start + Day);
   assert.deepEqual(f.records.get(3).labels, []);
   assert.equal(f.comments.get(3).length, 1);
-  assert.match(f.comments.get(3)[0].body, /対象ではなく/);
+  assert.match(f.comments.get(3)[0]!.body, /対象ではなく/);
 });
 
 test('メンテナーの PR も PR要対応ラベルによる期限管理の対象にする', async () => {
@@ -140,7 +147,7 @@ test('3 件目は順番待ちにするだけで、時間がたっても Draft �
   await f.run();
   assert.equal(f.comments.get(1).length, 0);
   assert.equal(f.comments.get(3).length, 1);
-  assert.match(f.comments.get(3)[0].body, /順番待ち/);
+  assert.match(f.comments.get(3)[0]!.body, /順番待ち/);
   await f.run(start + WaitMs * 2);
   assert.equal(f.writes.some(w => w.method === 'GRAPHQL'), false);
   assert.equal(f.records.get(3).draft, false);
@@ -155,7 +162,7 @@ test('Draft にしても枠は空かない (上限を避けるために Draft �
   f.records.get(3).draft = true; f.addEvent(3, 'converted_to_draft');
   await f.run(start + Day);
   assert.ok(limited(f, 3));
-  assert.match(f.comments.get(3)[0].body, /"status":"waiting"/);
+  assert.match(f.comments.get(3)[0]!.body, /"status":"waiting"/);
 });
 
 test('枠が空いたらラベルを外して通知を解除する', async () => {
@@ -164,18 +171,18 @@ test('枠が空いたらラベルを外して通知を解除する', async () =>
   f.records.get(1).state = 'closed';
   await f.run(start + Day);
   assert.equal(f.records.get(3).labels.length, 0);
-  assert.match(f.comments.get(3)[0].body, /対象ではなく/);
+  assert.match(f.comments.get(3)[0]!.body, /対象ではなく/);
 });
 
 test('前の版の「Draft にする」超過の通知は、順番待ちの通知に書き直す', async () => {
   const f = fixture([pull(1), pull(2), pull(3)]);
   await f.run();
-  const notice = f.comments.get(3)[0];
+  const notice = f.comments.get(3)[0]!;
   notice.body = notice.body.replace('"version":3', '"version":2');
   await f.run(start + Day);
   assert.equal(f.records.get(3).draft, false);
   assert.equal(f.comments.get(3).length, 1);
-  assert.match(f.comments.get(3)[0].body, /"version":3/);
+  assert.match(f.comments.get(3)[0]!.body, /"version":3/);
 });
 
 test('他の人・bot のコメントやレビュー通知では投稿者の返信とみなさない', async () => {
@@ -219,7 +226,7 @@ test('ラベル解除で期限管理を止め、付け直すと新しく 14 日�
   f.records.get(1).labels = [];
   f.addEvent(1, 'unlabeled', Labels.info);
   await f.run(start + WaitMs, 'issues', { issue: { number: 1 } });
-  assert.match(f.comments.get(1)[0].body, /対象ではなく/);
+  assert.match(f.comments.get(1)[0]!.body, /対象ではなく/);
   f.records.get(1).labels = [{ name: Labels.info }];
   f.addEvent(1, 'labeled', Labels.info);
   await f.run(start + WaitMs * 2);
@@ -258,21 +265,22 @@ test('閉じる直前の再取得で返信が見つかったら閉じない', as
 test('ユーザーが通知マーカーを偽装しても、期限切れとして扱わない', async () => {
   const f = fixture([issue(1, [Labels.info])]);
   await f.run();
-  f.comments.get(1)[0].user = user('attacker');
+  f.comments.get(1)[0]!.user = user('attacker');
   await f.run(start + WaitMs);
   assert.equal(f.records.get(1).state, 'open');
   assert.equal(f.comments.get(1).length, 2);
 });
 
 test('API の 2 ページ目まで読む。API エラー時は欠けた一覧を返さない', async () => {
-  const calls = [];
-  const api = githubApi({ token: 'test', repository: 'test/repo', fetcher: async url => {
+  const calls: string[] = [];
+  const api = githubApi({ token: 'test', repository: 'test/repo', fetcher: async (url: string) => {
     calls.push(url);
-    return { ok: true, json: async () => url.endsWith('page=1') ? Array.from({ length: 100 }, (_, i) => ({ number: i })) : [{ number: 100 }] };
+    // テストが読むプロパティだけの Response。
+    return { ok: true, json: async () => url.endsWith('page=1') ? Array.from({ length: 100 }, (_, i) => ({ number: i })) : [{ number: 100 }] } as Response;
   } });
   assert.equal((await api.list('/pulls?state=open')).length, 101);
   assert.equal(calls.length, 2);
-  const failing = githubApi({ token: 'test', repository: 'test/repo', fetcher: async () => ({ ok: false, status: 403 }) });
+  const failing = githubApi({ token: 'test', repository: 'test/repo', fetcher: async () => ({ ok: false, status: 403 }) as Response });
   await assert.rejects(failing.list('/pulls'), /403/);
 });
 
@@ -286,11 +294,11 @@ test('Draft からレビューへ戻したら、手動ルールの古い期限�
 
 test('壊れた通知はクローズの根拠にしない', async () => {
   const f = fixture([issue(1, [Labels.info])]); await f.run();
-  f.comments.get(1)[0].body = f.comments.get(1)[0].body.replace(/"since":"[^"]+"/, '"since":"invalid"');
+  f.comments.get(1)[0]!.body = f.comments.get(1)[0]!.body.replace(/"since":"[^"]+"/, '"since":"invalid"');
   assert.equal(decision(f.records.get(1), 'info', f.comments.get(1), [], start + WaitMs).action, 'warn');
 });
 
-for (const kind of ['reviewComments', 'reviews']) {
+for (const kind of ['reviewComments', 'reviews'] as const) {
   test(`${kind}: 投稿者のレビュー内の返信でも自動クローズを止める`, async () => {
     const pr = pull(1); pr.labels = [{ name: Labels.rule }];
     const f = fixture([pr]); await f.run();
@@ -304,7 +312,7 @@ for (const kind of ['reviewComments', 'reviews']) {
 test('昔のコメントを編集した返信も拾う', async () => {
   const f = fixture([issue(1, [Labels.info])]);
   f.reply(1, 'alice', start - 1000); await f.run();
-  f.comments.get(1)[0].updated_at = new Date(start + 1000).toISOString();
+  f.comments.get(1)[0]!.updated_at = new Date(start + 1000).toISOString();
   await f.run(start + WaitMs);
   assert.equal(f.records.get(1).state, 'open');
 });
@@ -320,8 +328,8 @@ test('情報待ちで閉じるときは、情報不足で閉じることと再�
   const f = fixture([issue(1, [Labels.info])]); await f.run();
   await f.run(start + WaitMs);
   assert.equal(f.records.get(1).state, 'closed');
-  assert.equal(f.writes.find(w => w.path === '/issues/1' && w.method === 'PATCH').body.state_reason, 'not_planned');
-  assert.match(f.comments.get(1).at(-1).body, /情報が届かなかった[\s\S]*再オープン/);
+  assert.equal(f.writes.find(w => w.path === '/issues/1' && w.method === 'PATCH')!.body!.state_reason, 'not_planned');
+  assert.match(f.comments.get(1).at(-1)!.body, /情報が届かなかった[\s\S]*再オープン/);
 });
 
 test('情報待ちラベルを解除していれば期限切れでも閉じない', async () => {
@@ -348,7 +356,7 @@ test('API 取得に失敗したら、自動クローズせずに異常終了す�
 
 test('通知の投稿が遅れた場合も、実際の通知から丸 14 日待つ', async () => {
   const f = fixture([issue(1, [Labels.info])]); await f.run();
-  f.comments.get(1)[0].created_at = new Date(start + 60_000).toISOString();
+  f.comments.get(1)[0]!.created_at = new Date(start + 60_000).toISOString();
   await f.run(start + WaitMs);
   assert.equal(f.records.get(1).state, 'open');
   await f.run(start + WaitMs + 60_000);

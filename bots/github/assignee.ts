@@ -10,11 +10,22 @@ const Marker = '<!-- meltype-bot --><!-- assignee -->';
 const Maintainers = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const BotLogins = new Set(['github-actions[bot]', 'meltype-helper[bot]']);
 
+// GitHub API の応答のうち、読むところだけ
+type User = { login: string; type: string };
+export type Issue = { number: number; assignees: { login: string }[]; pull_request?: unknown };
+export type Pull = {
+  number: number; state: string; draft: boolean; node_id: string; author_association: string; user: User; body: string | null;
+};
+type Comment = { id: number; user: User | null; body?: string };
+type CheckResult = 'skip' | 'ok' | 'draft';
+export type Fetcher = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+export type GitHubApi = ReturnType<typeof githubApi>;
+
 /**
  * 本文で閉じる Issue の番号 (重複なし)。テンプレートの説明の <!-- --> の中は読まない。
  * Fixes / Closes / Resolves のあとの #123 と、このリポジトリ (repository = owner/name) の Issue の URL・owner/name#123 を読む。
  */
-export function linkedIssues(body, repository = '') {
+export function linkedIssues(body: string | null, repository = ''): number[] {
   // <!-- を入れ子にした本文でも残らないよう、変わらなくなるまで取り除く
   let text = body ?? '', previous;
   do {
@@ -29,21 +40,23 @@ export function linkedIssues(body, repository = '') {
 }
 
 /** 担当がいて、その中に作者がいない Issue。 */
-export function mismatched(author, issues) {
+export function mismatched(author: string, issues: Issue[]): Issue[] {
   const login = author.toLowerCase();
   return issues.filter(i => (i.assignees ?? []).length > 0 && !i.assignees.some(a => a.login.toLowerCase() === login));
 }
 
-export function render(author, issues) {
+export function render(author: string, issues: Issue[]): string {
   return `${Marker}\n`
     + `この PR が閉じる Issue の担当 (Assignees) に、作成者の \`${author}\` が入っていないため、Draft にしました。同じ Issue の作業が重ならないようにするためです。\n\n`
     + issues.map(i => `- #${i.number} の担当: ${i.assignees.map(a => `\`${a.login}\``).join(', ')}`).join('\n')
     + '\n\n対応したい場合は、その Issue のコメントで担当を相談してください。担当に入ったら「Ready for review」で戻せます (戻したときにもう一度確かめます)。';
 }
 
-export function githubApi({ token, repository, api = 'https://api.github.com', fetcher = fetch }) {
+export function githubApi({ token, repository, api = 'https://api.github.com', fetcher = fetch }: {
+  token: string | undefined; repository: string | undefined; api?: string; fetcher?: Fetcher;
+}) {
   const headers = { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' };
-  const request = async (method, path, body) => {
+  const request = async (method: string, path: string, body?: { body: string }): Promise<unknown> => {
     const response = await fetcher(`${api}/repos/${repository}${path}`, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -51,16 +64,16 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status}`);
     return response.status === 204 ? null : response.json();
   };
-  const graphql = async (query, variables) => {
+  const graphql = async (query: string, variables: Record<string, unknown>): Promise<unknown> => {
     const response = await fetcher(`${api}/graphql`, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
     if (!response.ok) throw new Error(`POST /graphql: ${response.status}`);
-    const result = await response.json();
+    const result = await response.json() as { data?: unknown; errors?: { message: string }[] };
     if (result.errors?.length) throw new Error(`GraphQL: ${result.errors.map(e => e.message).join(', ')}`);
     return result.data;
   };
   // 一覧の全ページを読む (1 ページは 100 件まで)。上限に達したら、欠けた一覧で判断せずに止める
-  const list = async path => {
-    const result = [];
+  const list = async (path: string): Promise<unknown[]> => {
+    const result: unknown[] = [];
     for (let page = 1; page <= 100; page++) {
       const batch = await request('GET', `${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
       if (!Array.isArray(batch)) throw new Error(`一覧ではありません: ${path}`);
@@ -75,19 +88,19 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
 /**
  * 1 つの PR を確かめ、担当でなければ Draft にして理由をコメントする (前のコメントがあれば書き換える)。
  */
-async function checkPull(api, pr, repository) {
+async function checkPull(api: GitHubApi, pr: Pull, repository: string): Promise<CheckResult> {
   if (!pr || pr.state !== 'open' || pr.draft) return 'skip';
   if (Maintainers.has(pr.author_association) || pr.user.type === 'Bot') return 'skip';
   const issues = [];
   for (const number of linkedIssues(pr.body, repository)) {
-    const issue = await api.request('GET', `/issues/${number}`);
+    const issue = await api.request('GET', `/issues/${number}`) as Issue | null;
     // 消えた Issue・PR を指す番号は数えない
     if (issue && !issue.pull_request) issues.push(issue);
   }
   const wrong = mismatched(pr.user.login, issues);
   if (wrong.length === 0) return 'ok';
   await api.graphql('mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }', { id: pr.node_id });
-  const comments = await api.request('GET', `/issues/${pr.number}/comments?per_page=100`) ?? [];
+  const comments = (await api.request('GET', `/issues/${pr.number}/comments?per_page=100`) as Comment[] | null) ?? [];
   const previous = comments.find(c => c.user?.type === 'Bot' && BotLogins.has(c.user.login) && c.body?.startsWith(Marker));
   const body = render(pr.user.login, wrong);
   if (previous) await api.request('PATCH', `/issues/comments/${previous.id}`, { body });
@@ -96,9 +109,9 @@ async function checkPull(api, pr, repository) {
 }
 
 /** 開いているすべての PR を確かめる。結果は PR 番号ごとの 'skip' / 'ok' / 'draft'。 */
-export async function runAssigneeCheck(api, repository = '') {
-  const results = {};
-  for (const pr of await api.list('/pulls?state=open')) results[pr.number] = await checkPull(api, pr, repository);
+export async function runAssigneeCheck(api: GitHubApi, repository = ''): Promise<Record<number, CheckResult>> {
+  const results: Record<number, CheckResult> = {};
+  for (const pr of await api.list('/pulls?state=open') as Pull[]) results[pr.number] = await checkPull(api, pr, repository);
   return results;
 }
 
