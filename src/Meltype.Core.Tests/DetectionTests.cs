@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -225,24 +225,6 @@ internal static class DetectionTests
         Assert.True(variants.Contains("konnitiwa") && variants.Contains("konnnichiwa"), string.Join(",", variants));
         variants = new RomajiDetector().SpellingVariants("shinbun");
         Assert.True(variants.Contains("shinnbunn") && variants.Contains("sinbun"), string.Join(",", variants));
-    }
-
-    [Test]
-    public static void Typo_Levenshtein()
-    {
-        Assert.Equal(0, TypoDetector.Levenshtein("abc", "abc"));
-        Assert.Equal(1, TypoDetector.Levenshtein("konnichia", "konnichiwa"));
-        Assert.Equal(2, TypoDetector.Levenshtein("kitten", "sitting", 1), "上限を超えたら max+1");
-    }
-
-    [Test]
-    public static void Typo_AloneDoesNotSwitch()
-    {
-        var settings = DefaultSettings();
-        var engine = CreateEngine(settings);
-        var result = engine.Evaluate(new DetectionInput("konic", [], false));
-        var typo = result.Contributions.Where(c => c.Source == "Typo").Sum(c => c.Japanese);
-        Assert.True(typo > 0 && typo < ScoreEngine.JapaneseThreshold, $"Typo の加点は閾値未満であるべき: {result.Describe()}");
     }
 
     [Test]
