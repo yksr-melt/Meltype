@@ -1,0 +1,8 @@
+{
+  "name": "meltype-bots",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "valibot": "1.5.0"
+  }
+}

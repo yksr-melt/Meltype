@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Buffers;
 using System.Diagnostics;
@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Engine;
 
@@ -47,7 +48,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
-    private readonly Dictionary<string, string?> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _cache = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private Process? _process;
     private Uri? _endpoint;
@@ -148,14 +149,14 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         var key = context + "\u0000" + hiragana;
         lock (_gate)
         {
-            if (_cache.TryGetValue(key, out var cached)) return cached is null ? null : [new ConversionClause(hiragana, cached)];
+            if (_cache.TryGetValue(key, out var cached)) return [new ConversionClause(hiragana, cached)];
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
         var live = new LiveRequest(hiragana, context, key);
         _worker.Submit(live);
         if (!_worker.Wait(live, ConversionRequest.RemainingMs(request.Deadline))) return null;
-        lock (_gate) return _cache.TryGetValue(key, out var answered) && answered is not null ? [new ConversionClause(hiragana, answered)] : null;
+        lock (_gate) return _cache.TryGetValue(key, out var answered) ? [new ConversionClause(hiragana, answered)] : null;
     }
 
     private readonly record struct LiveRequest(string Hiragana, string Context, string Key);
@@ -164,7 +165,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         try
         {
-            // 変換しなかった・失敗した答えは知らせない (表示が変わらない。失敗では再描画がまた同じ要求を出す)。
+            // 失敗した答えは知らせない (表示が変わらない。再描画がまた同じ要求を出す)。
             // 壊れた答えは知らせる (使うかは HybridConverter が Mozc の候補と比べて決めるので、ここでは分からない。使わなければ表示は変わらない)
             if (ConvertNow(request.Hiragana, request.Context, request.Key) is not null) ResultReady?.Invoke();
         }
@@ -180,10 +181,9 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string context, string key)
     {
         using var timeout = new CancellationTokenSource(_timeoutMs);
-        var answer = Complete(Prompt(hiragana, context), timeout.Token);
-        // 読みのまま (変換していない: かんたん → かんたん) の答えは使わない。Mozc に任せる。記号の幅は、zenz に半角で渡すので見ない (ほんとう？ → ほんとう?)。
+        // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も使う (#1975)。
         // 壊れた答え (はーどうぇ → ハードウェアウェア…) かは、Mozc の候補と比べられる HybridConverter が決める
-        var text = answer is null || ToHalfWidth(answer) == ToHalfWidth(hiragana) ? null : answer;
+        var answer = Complete(Prompt(hiragana, context), timeout.Token);
         // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
         var slow = timeout.IsCancellationRequested;
         lock (_gate)
@@ -197,10 +197,10 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             else if (answer is null) _failures++;
             else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             if (_cache.Count >= MaxCache) _cache.Clear();
-            // 使わないと決めた答えも覚える (打鍵のたびに聞き直さない)。失敗・遅いときは覚えない
-            if (answer is not null && !slow) _cache[key] = text;
+            // 失敗・遅いときは覚えない
+            if (answer is not null && !slow) _cache[key] = answer;
         }
-        return text is null ? null : [new ConversionClause(hiragana, text)];
+        return answer is null ? null : [new ConversionClause(hiragana, answer)];
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>
@@ -264,7 +264,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
 
     /// <summary>
     /// 答えが読みと合っているか。答えのかな (カタカナはひらがなとして) と記号は、読みのその位置の文字と同じでないといけない。
-    /// 漢字 1 文字と、英字・数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう、Microsoft → まいくろそふと)。
+    /// 漢字 1 文字と数字の並び 1 つは、読みの 1 文字以上に当たるとみなす (今日 → きょう)。英字の並び 1 つは、読みの同じ英字か、知っている英単語なら読みの 1 文字以上に当たる (Microsoft → まいくろそふと)。
     /// モデルが読みに無いものを続けた答え (はーどうぇ → ハードウェアウェア: issue #1675、きょうはで → 今日はでで・直前の文節の混入: issue #1511) は合わない。
     /// </summary>
     internal static bool IsPlausible(string hiragana, string answer)
@@ -281,12 +281,27 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             if (r == reading.Length || dead.Contains((t, r))) return false;
             var (text, wildcard) = tokens[t];
             if (!wildcard ? Normalize(text[0]) == reading[r] && Match(t + 1, r + 1)
+                : char.IsAsciiLetter(Normalize(text[0])) ? MatchLetters(t, r, text)
                 : (text.Length == 1 && Normalize(text[0]) == reading[r] && Match(t + 1, r + 1)) || Enumerable.Range(r + 1, reading.Length - r).Any(end => Match(t + 1, end)))
                 return true;
             dead.Add((t, r));
             return false;
         }
+
+        // 英字の並びは、読みの同じ英字か、知っている英単語なら読みのかな 1 文字以上 (Microsoft → まいくろそふと) に当たる。
+        // 知らない綴りをかなに当てると、モデルが読みのかなを英字に書き換えた答え (ざい → Zei、なー → ner、かじゅある → cageal: issue #2563) も合ってしまう
+        bool MatchLetters(int t, int r, string text)
+        {
+            if (r + text.Length <= reading.Length && text.Select(Normalize).SequenceEqual(reading[r..(r + text.Length)]) && Match(t + 1, r + text.Length)) return true;
+            if (!KnownEnglish.Value.Contains(text.ToLowerInvariant()) && !DictionarySource.EnglishWords.Contains(text.ToLowerInvariant())) return false;
+            for (var end = r + 1; end <= reading.Length && !char.IsAsciiLetterOrDigit(reading[end - 1]); end++)
+                if (Match(t + 1, end)) return true;
+            return false;
+        }
     }
+
+    // 英字の答えをかなの読みに当ててよい語: よく使う英単語 (english.txt) と英語の固有名詞 (propernouns.txt)。english-words.txt は MatchLetters で引く
+    private static readonly Lazy<HashSet<string>> KnownEnglish = new(() => [.. DictionarySource.Load("english.txt", null), .. DictionarySource.Load("propernouns.txt", null)]);
 
     /// <summary>
     /// 答えの記号が、読みの記号 (打った 、。「」？ など) とすべて同じか。<see cref="IsPlausible"/> は漢字・英数字を読みの何文字にも当てるので、
@@ -328,14 +343,25 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         _ => c,
     };
 
-    /// <summary>生成された文字列から、終わりの記号 (EOS や U+EE0x) 以降と前後の空白を取り除く。空なら null。</summary>
+    /// <summary>
+    /// 生成された文字列から、終わりの記号 (EOS や U+EE0x) 以降と前後の空白を取り除く。
+    /// 空のとき、または入力欄に確定できない文字 (制御文字・書式文字・私用領域・未割り当て・行/段落区切り・置換文字) を含むときは null。
+    /// </summary>
     internal static string? Clean(string? content)
     {
         if (content is null) return null;
         var end = content.AsSpan().IndexOfAny(OutputBoundaries);
         if (end >= 0) content = content[..end];
         content = content.Replace("</s>", "").Replace("<s>", "").Trim();
-        return content.Length == 0 ? null : content;
+        if (content.Length == 0) return null;
+        foreach (var rune in content.EnumerateRunes())
+        {
+            if (rune == Rune.ReplacementChar || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Control
+                or UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
+                or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)
+                return null;
+        }
+        return content;
     }
 
     private void EnsureStarting()

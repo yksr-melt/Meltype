@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -544,6 +544,26 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void NonConvertAfterProtectedInput_SwitchesToAlphanumeric()
+    {
+        foreach (var cycle in new[] { false, true })
+        {
+            var front = new Front();
+            front.Settings.SeparateKeyRoles = false;
+            front.Settings.NonConvertCyclesKana = cycle;
+            const string url = "https://example.com/abc";
+            front.Type("https");
+            front.Key(0xBA, ':');
+            front.Type("//example");
+            front.Key(VirtualKeys.OemPeriod, '.');
+            front.Type("com/abc");
+            front.Key(VirtualKeys.NonConvert);
+            Assert.Equal(url, front.Document, front.Trace);
+            Assert.True(!front.Open, front.Trace);
+        }
+    }
+
+    [Test]
     public static void ConvertKey_ReconvertsTheSelection()
     {
         var front = new Front { Document = "a ", Selection = "kyouha" };
@@ -915,7 +935,7 @@ internal static class ImeContractTests
         phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
         LearningSaves.FlushAll();
         var originalPhrases = File.ReadAllText(phrasePath);
-        var translationHistory = new TranslationHistory(translationPath);
+        var translationHistory = new ChoiceCounts(translationPath, "英訳の学習データ");
         var converter = new LearningConverter();
         var front = new Front
         {
@@ -982,7 +1002,7 @@ internal static class ImeContractTests
         Assert.Equal(languages.Get("tao"), new LanguageMemory(languagePath).Get("tao"), mode);
         Assert.Equal(history.Get("にほんご"), new ConversionHistory(historyPath).Get("にほんご"), mode);
         Assert.Equal(phrases.Count, new PhraseHistory(phrasePath).Count, mode);
-        Assert.Equal(translationHistory.Get("かわ").Count, new TranslationHistory(translationPath).Get("かわ").Count, mode);
+        Assert.Equal(translationHistory.Get("かわ").Count, new ChoiceCounts(translationPath, "英訳の学習データ").Get("かわ").Count, mode);
         if (mode == "Privateから通常欄へ移動")
         {
             // Private で始めた入力が終わったあと、同じ instance で始め直した通常入力は学習する。
@@ -993,6 +1013,52 @@ internal static class ImeContractTests
             Assert.Equal(true, languages.Get("tao"), front.Trace);
             LearningSaves.FlushAll();
         }
+    }
+
+    [Test]
+    public static void AndroidClauseSwipe_ChoosesFirstClauseAndMovesItsBoundaryBeforeTap()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        front.Type("tanniwotoru");
+
+        var started = View(front.Key(VirtualKeys.Right));
+        Assert.True(started.GetProperty("converting").GetBoolean(), front.Trace);
+        Assert.Equal(0, started.GetProperty("selectedClause").GetInt32(), front.Trace);
+        Assert.Equal("単位を", started.GetProperty("clauses")[0].GetString(), front.Trace);
+
+        var shortened = View(front.Key(VirtualKeys.Left, shift: true));
+        Assert.Equal("単位", shortened.GetProperty("clauses")[0].GetString(), front.Trace);
+        Assert.Equal("をとる", shortened.GetProperty("clauses")[1].GetString(), front.Trace);
+
+        var extended = front.Key(VirtualKeys.Right, shift: true);
+        Assert.Equal("たんいを", View(extended).GetProperty("clauses")[0].GetString(), front.Trace);
+        Assert.Equal("とる", View(extended).GetProperty("clauses")[1].GetString(), front.Trace);
+        var index = Candidates(extended).IndexOf("タンイヲ");
+        Assert.True(index >= 0, front.Trace);
+
+        var tapped = front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal("タンイヲ", front.Document, front.Trace);
+        Assert.Equal("とる", View(tapped).GetProperty("text").GetString(), front.Trace);
+        Assert.True(!View(tapped).GetProperty("converting").GetBoolean(), front.Trace);
+    }
+
+    [Test]
+    public static void AndroidCandidateTap_OnTheLastClauseCommitsEverything()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        front.Type("nihongowokaku ");
+        var last = front.Key(VirtualKeys.Right);
+        Assert.Equal(1, View(last).GetProperty("selectedClause").GetInt32(), front.Trace);
+        var index = Candidates(last).IndexOf("かく");
+        Assert.True(index >= 0, front.Trace);
+
+        var invalid = front.Event("CandidateClicked", extra: ",\"index\":-1,\"commitThroughClause\":true");
+        Assert.Equal(0, Commits(invalid).GetArrayLength(), front.Trace);
+        var tapped = front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal("日本語をかく", front.Document, front.Trace);
+        Assert.Equal(JsonValueKind.Null, View(tapped).ValueKind, front.Trace);
     }
 
     [Test]
@@ -1266,6 +1332,32 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void DirectModeCapsLock_ReclaimsRomajiAndPreservesEnglish()
+    {
+        var engine = TestSupport.CreateEngine();
+        foreach (var method in new[] { InputMode.Tsf, InputMode.Keyboard })
+        {
+            var japanese = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
+            japanese.Settings.Mode = method;
+            japanese.Settings.DirectModeAutoDetect = true;
+            japanese.Settings.CapsLockTypesCapitals = false;
+            japanese.Event("AlphanumericModeSelected");
+            foreach (var c in "TEMOTONOPUROJEKUTO") japanese.Key(c, c, capsLock: true);
+            Assert.Equal("", japanese.Document, japanese.Trace);
+            Assert.Equal("てもとのぷろじぇくと", japanese.Composition["t1"], japanese.Trace);
+
+            var english = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
+            english.Settings.Mode = method;
+            english.Settings.DirectModeAutoDetect = true;
+            english.Settings.CapsLockTypesCapitals = false;
+            english.Event("AlphanumericModeSelected");
+            foreach (var c in "TEMPLATE") english.Key(c, c, capsLock: true);
+            Assert.Equal("TEMPLATE", english.Document, english.Trace);
+            Assert.True(!english.Open, english.Trace);
+        }
+    }
+
+    [Test]
     public static void ThumbShift_HoldsTheThumbKeyUntilItIsReleased()
     {
         // ワークアラウンド (KeyReleased): 親指シフトの配列のときだけ、離したことも受け取る
@@ -1323,6 +1415,47 @@ internal static class ImeContractTests
             PhysicalKey(front, Physical(os, three), '#', shift: true);
             Assert.Equal("がれーろぁ", front.Composition["t1"], $"{os}\n{front.Trace}");
         }
+    }
+
+    [Test]
+    public static void KanaInput_UsesTheUSPositionsForJisKana()
+    {
+        foreach (var (os, t, left, f, right, grave, backslash, apostrophe, semicolon, equals, minus) in new[]
+        {
+            ("Evdev", 20, 26, 33, 27, 41, 43, 40, 39, 13, 12),
+            ("Mac", 0x11, 0x21, 0x03, 0x1E, 0x32, 0x2A, 0x27, 0x29, 0x18, 0x1B),
+            ("Windows", 0x14, 0x1A, 0x21, 0x1B, 0x29, 0x2B, 0x28, 0x27, 0x0D, 0x0C),
+        })
+        {
+            var front = new Front();
+            front.Settings.InputStyle = InputStyle.Kana;
+            void Press(int code, char ch, bool shift = false) => PhysicalKey(front, Physical(os, code), ch, shift);
+            Press(t, 't');
+            Press(left, '[');
+            Press(f, 'f');
+            Press(right, ']');
+            Press(grave, '`');
+            Press(backslash, '\\');
+            Press(apostrophe, '\'');
+            Press(semicolon, ';');
+            Press(equals, '=');
+            Press(minus, '-');
+            Press(minus, '_', shift: true);
+            Press(minus, '=', shift: true);
+            Assert.Equal("がぱろむけれへほーほ", front.Composition["t1"], $"{os}\n{front.Trace}");
+        }
+    }
+
+    [Test]
+    public static void KanaInput_GravePositionDoesNotChangeShortcuts()
+    {
+        var front = new Front();
+        front.Settings.InputStyle = InputStyle.Kana;
+        front.Event("KeyPressed", extra: ",\"key\":{\"vk\":0,\"ch\":116}");
+        front.Event("KeyPressed", extra: ",\"key\":{\"vk\":0,\"ch\":96}");
+        Assert.Equal("かろ", front.Composition["t1"], front.Trace);
+        var shortcut = front.Event("KeyPressed", extra: ",\"key\":{\"vk\":0,\"ch\":96,\"alt\":true,\"physical\":{\"type\":\"Evdev\",\"code\":41}}");
+        Assert.True(!Consumed(shortcut) && front.Open, front.Trace);
     }
 
     [Test]
