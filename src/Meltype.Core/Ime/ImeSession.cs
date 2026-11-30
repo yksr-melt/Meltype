@@ -120,7 +120,7 @@ internal static class ImeSession
         var lastSnippet = state.LastSnippet;
         if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.LastSnippet = null;
         NoteAltInterruption(state, e);
-        ApplyFacts(state, e, settings, env.Environment.InputMethod);
+        ApplyFacts(state, e, settings);
         // ゲームに入ったら英数にする (IsGame)
         var game = IsGame(all, state.Field);
         // チャット欄を開いたら日本語、閉じたら (上の行で) 英数にする
@@ -269,7 +269,7 @@ internal static class ImeSession
         };
     }
 
-    private static void ApplyFacts(ImeSessionState state, ImeEvent e, Settings settings, InputMode? inputMethod)
+    private static void ApplyFacts(ImeSessionState state, ImeEvent e, Settings settings)
     {
         // OS の IME の開閉が変わった (アプリ・Windows が変えた・ほかのフロントの操作): 本体のモードを合わせる
         if (e.ImeOpen is { } open && Direct(state) == open)
@@ -282,12 +282,10 @@ internal static class ImeSession
             if (caret.Moved)
             {
                 ForgetLastCommit(state);
-                // キーボードはアプリがキーを受け取る前に知らせるため、その文字がまだ前文になくても続きとみなす。
-                // TSF は編集の後で知らせるので、実際の前文と照合する。
+                // PassedChar は語の続きの打鍵: Meltype キーボードはアプリが文字を入れる前に、Meltype IME はキャレット直前の文字の更新を確かめてから付ける。
                 if (DirectEnglishWord(state) &&
-                    caret is { FocusLeft: false, FocusEntered: false, Ctrl: false, PassedKey: > 0, PassedChar: >= '!' and <= '~' and var passedChar } &&
-                    EnglishWordCharacters.Contains((char)passedChar) &&
-                    (inputMethod == InputMode.Keyboard || e.Field is { Composing: false, Selection: null or "", Before: [.., var last] } && last == passedChar))
+                    caret is { FocusLeft: false, FocusEntered: false, Ctrl: false, PassedKey: > 0, PassedChar: var passedChar } &&
+                    EnglishWordCharacters.Contains((char)passedChar))
                     CompositionController.KeepEnglishWord(state.Composition);
                 else
                     ForgetDirectInput(state);
