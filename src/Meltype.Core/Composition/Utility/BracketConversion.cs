@@ -2,6 +2,7 @@
 // Copyright (C) 2026 aster-void
 
 using Meltype.Composition;
+using Meltype.Notation;
 
 namespace Meltype.Composition.Utility;
 
@@ -19,7 +20,9 @@ internal sealed class BracketConversion : IUtilityConversion
         var units = CompositionText.Units(text);
         if (input.Direct || text.Mode is DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric ||
             CompositionText.Pending(text).Length > 0 || units.Count is not (1 or 2) || CompositionText.ProtectedSpans(text).Count > 0) return null;
-        var bracket = string.Concat(units.Select(u => !text.KanaInput && u.Raw is "{" or "}" or "<" or ">" ? u.Raw : u.Kana));
+        // 対になる記号は読みでは打った半角なので、日本語の中の形 ([ → 「) にする
+        var bracket = string.Concat(units.Select(u => !text.KanaInput && u.Raw is "{" or "}" or "<" or ">" ? u.Raw
+            : u.Kana is [var c] ? NotationRules.Symbol(c, CompositionText.Symbols(text)).ToString() : u.Kana));
         // z] のように特定の括弧を明示した入力は、前の開き括弧で上書きせず入力形を第一候補に保つ。
         var precedingText = units is [{ Raw.Length: 1 }] ? input.Context.PrecedingText : null;
         return BracketCandidates.For(bracket, precedingText) is { } brackets

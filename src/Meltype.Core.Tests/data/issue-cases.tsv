@@ -356,3 +356,5 @@ y2kwo	y2kを
 d2cha	d2cは
 w3mmo	w3mも
 v2xni	v2xに
+printf("nihongo")	printf("日本語")
+{a{nihon}b}	{a{日本}b}

@@ -595,22 +595,22 @@ internal static class CompositionKeys
         {
             case VirtualKeys.Space when shift:
                 // Shift+Space: 前の候補へ (Microsoft IME と同じ。Mac でも Shift を押したまま Space で戻れるように: issue #140)
-                Set(CompositionConversion.NextCandidate(conversion, env, -1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, -1));
                 return true;
             case VirtualKeys.Convert:
             case VirtualKeys.Space:
             case VirtualKeys.Down:
-                Set(CompositionConversion.NextCandidate(conversion, env, +1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, +1));
                 return true;
             case VirtualKeys.Up:
-                Set(CompositionConversion.NextCandidate(conversion, env, -1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, -1));
                 return true;
             case VirtualKeys.PageDown:
                 // 候補の一覧のページ送り (Microsoft IME と同じ。アプリに通すと確定してしまっていた: issue #1016)
-                Set(CompositionConversion.NextCandidatePage(conversion, env, +1));
+                Set(CompositionConversion.NextCandidatePage(scene.Input, conversion, env, +1));
                 return true;
             case VirtualKeys.PageUp:
-                Set(CompositionConversion.NextCandidatePage(conversion, env, -1));
+                Set(CompositionConversion.NextCandidatePage(scene.Input, conversion, env, -1));
                 return true;
             case VirtualKeys.Right when shift:
                 Set(CompositionConversion.Resize(input, conversion, env, +1));
@@ -642,7 +642,7 @@ internal static class CompositionKeys
                 return true;
             case VirtualKeys.Tab when conversion.StartedBy == ConversionTrigger.Tab:
                 // Tab で始めた変換の中では、Tab が次の候補、Shift+Tab が前の候補 (issue #219)。
-                Set(CompositionConversion.NextCandidate(conversion, env, shift ? -1 : +1));
+                Set(CompositionConversion.NextCandidate(scene.Input, conversion, env, shift ? -1 : +1));
                 return true;
             case VirtualKeys.Escape when env.Settings.EscRevertsSelectedClause && conversion.Clauses.Count > 1 &&
                                          conversion.SelectedClause is { IsEnglish: false } clause && clause.Text != clause.Reading:
@@ -680,7 +680,7 @@ internal static class CompositionKeys
             CompositionLifecycle.Update(state, scene, conversion);
             return false;
         }
-        conversion = CompositionConversion.Choose(conversion, candidates[index]);
+        conversion = CompositionConversion.Choose(scene.Input, conversion, env, candidates[index]);
         if (conversion.Selected + 1 < conversion.Clauses.Count) CompositionLifecycle.Update(state, scene, conversion.WithSelected(conversion.Selected + 1));
         else CompositionCommit.Commit(state, CompositionLifecycle.Update(state, scene, conversion), env);
         return true;
@@ -696,10 +696,10 @@ internal static class CompositionKeys
         {
             VirtualKeys.Left => conversion.Clauses.Count - 1,
             VirtualKeys.Right => 0,
-            _ => CompositionConversion.InitialClause(env, conversion.Clauses.Count),
+            _ => CompositionConversion.InitialClause(env, conversion.Clauses),
         });
         if (shift && vk is VirtualKeys.Left or VirtualKeys.Right) conversion = CompositionConversion.Resize(input, conversion, env, vk == VirtualKeys.Left ? -1 : +1);
-        else if (vk == VirtualKeys.Up) conversion = CompositionConversion.NextCandidate(conversion, env, -1);
+        else if (vk == VirtualKeys.Up) conversion = CompositionConversion.NextCandidate(scene.Input, conversion, env, -1);
         CompositionLifecycle.Update(state, scene, conversion);
     }
 

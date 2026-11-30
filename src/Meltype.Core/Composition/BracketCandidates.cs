@@ -13,7 +13,7 @@ namespace Meltype.Composition;
 /// </summary>
 internal sealed record BracketCandidates(List<string> Candidates, List<CandidateNote> Notes)
 {
-    private enum Group { Round, Square, Curly, Angle }
+    private enum Group { Round, Square, Curly, Angle, Quote, SingleQuote }
 
     // 幅違いの対応形がある記号だけに注記を付ける。None は「半角」の意味ではなく、注記を表示しない指定。
     private sealed record Entry(string Pair, Group Group, CandidateNote Note = CandidateNote.None, string? OtherWidth = null);
@@ -38,13 +38,23 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         new("｢｣", Group.Square, CandidateNote.HalfWidth, "「」"),
         new("＜＞", Group.Angle, CandidateNote.FullWidth, "<>"),
         new("<>", Group.Angle, CandidateNote.HalfWidth, "＜＞"),
+        // 引用符は開きと閉じが同じ記号なので、片方だけの入力 (" ') は対象外 (組の候補だけを出す)
+        new("””", Group.Quote),
+        new("“”", Group.Quote),
+        new("〝〟", Group.Quote),
+        new("＂＂", Group.Quote, CandidateNote.FullWidth, "\"\""),
+        new("\"\"", Group.Quote, CandidateNote.HalfWidth, "＂＂"),
+        new("’’", Group.SingleQuote),
+        new("‘’", Group.SingleQuote),
+        new("＇＇", Group.SingleQuote, CandidateNote.FullWidth, "''"),
+        new("''", Group.SingleQuote, CandidateNote.HalfWidth, "＇＇"),
     ];
 
     internal static BracketCandidates? For(string input, string? precedingText = null)
     {
         // 本文・空白・不一致の組・複数組は対象外。文章中の括弧の変換には介入しない。
         if (input.Length is not (1 or 2)) return null;
-        var first = Entries.FirstOrDefault(e => input.Length == 2 ? e.Pair == input : e.Pair.Contains(input[0]));
+        var first = Entries.FirstOrDefault(e => input.Length == 2 ? e.Pair == input : e.Group is not (Group.Quote or Group.SingleQuote) && e.Pair.Contains(input[0]));
         if (first is null) return null;
         var side = input.Length == 2 ? -1 : first.Pair[0] == input[0] ? 0 : 1;
         var preferred = side == 1 ? UnclosedOpener(precedingText, first.Group) ?? first : first;

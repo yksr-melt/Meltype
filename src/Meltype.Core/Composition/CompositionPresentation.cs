@@ -132,7 +132,9 @@ internal static class CompositionPresentation
     {
         TypedKeysStyle.Keys when input.Text.KanaInput => input.Text.KanaKeyLabels,
         TypedKeysStyle.Keys => CompositionText.Raw(CompositionText.Read(input.Text, env)),
-        TypedKeysStyle.Kana when conversion is not null => string.Concat(conversion.ChosenClauses.Select(CompositionConversion.Reading)),
+        // 打った記号は、打っている間の表示と同じ形にする
+        TypedKeysStyle.Kana when conversion is not null => NotationRules.Show(ComposedText.Concat(conversion.ChosenClauses.Select(c => c.IsEnglish ? ComposedText.English(CompositionConversion.Reading(c)) : ComposedText.Reading(CompositionConversion.Reading(c)))),
+            CompositionText.TypedForNotation(CompositionText.Read(input.Text, env)), CompositionText.Symbols(CompositionText.Read(input.Text, env))).Text,
         TypedKeysStyle.Kana => CompositionText.Compose(CompositionText.Read(input.Text, env), env, final: true).Text,
         TypedKeysStyle.Off => null,
         var style => throw new InvalidOperationException($"不明な TypedKeysStyle: {style}"),
