@@ -29,6 +29,9 @@ printenv	printenv
 mainnipushsuru	mainにpushする
 exe	exe
 dlsite	DLsite
+autoremove	autoremove
+autoclean	autoclean
+autopurge	autopurge
 meado	メアド
 siri-zu	シリーズ
 image	image
@@ -238,6 +241,11 @@ beepon	beep音
 issuekakuka	issue書くか
 dounikasitaisunee	どうにかしたいすねえ
 ikukaikanaika	行くか行かないか
+fanntatowirukinnsonn	ファンタとウィルキンソン
+towirukinnsonn	とウィルキンソン
+gridiiyo	gridいいよ
+swapiretai	swap入れたい
+ledaru	ledある
 itotekinagobyuu	意図的な誤謬
 ronpa	論破
 onpa	音波
@@ -353,3 +361,7 @@ y2kwo	y2kを
 d2cha	d2cは
 w3mmo	w3mも
 v2xni	v2xに
+printf("nihongo")	printf("日本語")
+{a{nihon}b}	{a{日本}b}
+imanoAGENTS.md	今のAGENTS.md
+pasachiki	パサチキ
