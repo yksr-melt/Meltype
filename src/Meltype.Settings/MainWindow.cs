@@ -2,17 +2,32 @@
 // Copyright (C) 2026 aster-void
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Meltype.Config;
 using Meltype.Dictionary;
 
 namespace Meltype.SettingsApp;
 
-/// <summary>左に検索とページの一覧、右に選んだページ。ページは設定の分類と、設定以外の操作 (<see cref="Pages"/>)。</summary>
+/// <summary>左に検索とページの一覧、右に選んだページと、その下に入力プレビュー。ページは設定の分類と、設定以外の操作 (<see cref="Pages"/>)。</summary>
 internal sealed class MainWindow : Window
 {
+    /// <summary>
+    /// 左の一覧の順。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
+    /// 分類と同じ名前のページは、ページの上に分類の設定を並べる (設定と、それが使うデータを 1 か所で見せる)。
+    /// </summary>
+    private static readonly string[] PageOrder =
+    [
+        "全般", "入力方式", "英語 / 日本語の判定", "変換", "便利変換", "記号・スペース", "キー操作", "表示", "動作する場面",
+        UserDictionaryPage.Title, SnippetsPage.Title, LearningPage.Title, "打鍵数・ログ", "更新", "バックアップ",
+        // プロファイルは使う人が少ないので、一覧の下に置く
+        "プロファイル", "Meltype について",
+    ];
+
     private readonly SettingsStore _store = new();
-    private readonly IReadOnlyList<(string Category, IReadOnlyList<SettingItem> Items)> _catalog = SettingsCatalog.ForThisPlatform();
+    private readonly IReadOnlyList<(string Category, IReadOnlyList<SettingItem> Items)> _catalog = [.. SettingsCatalog.ForThisPlatform().OrderBy(g => PageIndex(g.Category))];
     private readonly IReadOnlyList<Page> _pages;
     private readonly TextBox _search = new() { PlaceholderText = "設定を検索" };
     private readonly ListBox _navigation = new();
@@ -25,9 +40,13 @@ internal sealed class MainWindow : Window
         Height = 720;
         MinWidth = 640;
         MinHeight = 400;
-        _pages = [.. _catalog.Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, search: false), ShowsSettings: true)), .. Pages.All(this, () => _addWord),
-            // プロファイルは使う人が少ないので、一覧のいちばん下に置く
+        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
+        Page[] others = [.. Pages.All(this, _store, () => _addWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this)),
             new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
+        _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
+            .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, search: false), ShowsSettings: true))
+            .Concat(others)
+            .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select(p => p.Title).ToList();
         _navigation.SelectionChanged += (_, _) =>
         {
@@ -50,7 +69,13 @@ internal sealed class MainWindow : Window
         sidebar.Children.Add(_navigation);
         var root = new DockPanel();
         root.Children.Add(Dock(new Border { Classes = { "sidebar" }, Child = sidebar }, Avalonia.Controls.Dock.Left));
-        root.Children.Add(_content);
+        // Tab で、ページの項目からプレビューの順に移る (DockPanel の Bottom にすると、プレビューが先になる)
+        var right = new Grid { RowDefinitions = new RowDefinitions("*,Auto") };
+        right.Children.Add(_content);
+        var preview = Preview();
+        Grid.SetRow(preview, 1);
+        right.Children.Add(preview);
+        root.Children.Add(right);
         Content = root;
 
         // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
@@ -64,6 +89,27 @@ internal sealed class MainWindow : Window
 
     /// <summary>起動の引数で登録欄に入れる語。ほかのページに移ったら捨てる。</summary>
     private UserWord? _addWord;
+
+    /// <summary>
+    /// 入力プレビュー: 変えた設定を、入力している Meltype でそのまま試す欄。ページの外に置くので、ページを移っても打った文章が残る。
+    /// 設定アプリの中で入力の本体 (ImeHost) を動かさない: OS の IME とキーを取り合い、候補の表示も本物と別に描くことになる。
+    /// </summary>
+    private static Border Preview()
+    {
+        var text = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 72, PlaceholderText = "Meltype でここに打つと、今の設定を試せます (変えた設定は 1 秒ほどで反映します)" };
+        AutomationProperties.SetName(text, "入力プレビュー");
+        var header = new DockPanel();
+        // 入力欄にフォーカスを戻さない: 戻すと、fcitx5 では変換中の文字が、消した後の入力欄に確定する
+        var clear = SettingEditors.Button("入力をクリア", text.Clear);
+        header.Children.Add(Dock(clear, Avalonia.Controls.Dock.Right));
+        var heading = Pages.Heading("入力プレビュー");
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Add(heading);
+        return new Border { Classes = { "preview" }, Child = new StackPanel { Spacing = 8, Children = { header, text } } };
+    }
+
+    private static int PageIndex(string title) => Array.IndexOf(PageOrder, title) is >= 0 and var index ? index
+        : throw new InvalidOperationException($"左の一覧のどこに並べるかを決めていないページ: 「{title}」 (MainWindow.PageOrder に足す)");
 
     private static Control Dock(Control control, Dock dock)
     {

@@ -171,12 +171,25 @@ class IntegrationTests(unittest.TestCase):
                 self.assertTrue(selector.select(timeout=30), "Mozc response timed out")
                 return process.stdout.readline().decode("utf-8").removesuffix("\n").removesuffix("\r")
 
+            def request(text):
+                process.stdin.write(f"{text}\n".encode("utf-8"))
+                process.stdin.flush()
+                return line()
+
+            def candidates(reading):
+                clauses = [record.split("\x1f") for record in request(f"C\t\t{reading}").split("\x1e")]
+                self.assertEqual(reading, "".join(clause[0] for clause in clauses))
+                return [candidate for clause in clauses for candidate in clause[1:]]
+
             self.assertEqual("READY", line())
-            process.stdin.write("C\t\tきょう\n".encode("utf-8"))
-            process.stdin.flush()
-            clauses = [record.split("\x1f") for record in line().split("\x1e")]
-            self.assertEqual("きょう", "".join(clause[0] for clause in clauses))
-            self.assertIn("今日", [candidate for clause in clauses for candidate in clause[1:]])
+            self.assertIn("今日", candidates("きょう"))
+            # Mozc が「ひみつ」に足す設定の操作 (シークレットモードをオン) は、入力する文字ではないので候補にしない
+            himitsu = candidates("ひみつ")
+            self.assertIn("秘密", himitsu)
+            self.assertNotIn("シークレットモードをオン", himitsu)
+            # 同じ文言でも、利用者が辞書に登録した語は候補に残す (\x1d はユーザー辞書の語の印)
+            self.assertEqual("OK", request("D\tひみつ\x1fシークレットモードをオン\x1f名詞"))
+            self.assertIn("\x1dシークレットモードをオン", candidates("ひみつ"))
             process.stdin.write(b"Q\n")
             process.stdin.flush()
             self.assertEqual(0, process.wait(timeout=30))
@@ -499,6 +512,19 @@ class IntegrationTests(unittest.TestCase):
         self.type_text("ka")
         self.assertEqual("ka かかka", self.engine.document)
 
+    def test_held_mode_key_switches_once(self):
+        # 押したままの自動の繰り返しは、間にほかのキーを押して離しても、入力モードを切り替えない (evdev の keycode)
+        press, release = 0, IBus.ModifierType.RELEASE_MASK
+        hankaku, shift = (IBus.KEY_Zenkaku_Hankaku, 41), (IBus.KEY_Shift_L, 42)
+        for (keyval, keycode), state in ((hankaku, press), (hankaku, press), (shift, press), (shift, release), (hankaku, press), (hankaku, release)):
+            self.engine.do_process_key_event(keyval, keycode, state)
+        self.type_text("ka")
+        self.assertEqual(("ka", ""), (self.engine.document, self.engine.marked))
+        # 離してから押せば、また切り替わる
+        self.engine.do_process_key_event(*hankaku, press)
+        self.type_text("ka")
+        self.assertEqual(("ka", "か"), (self.engine.document, self.engine.marked))
+
     def test_caret_back_moves_into_the_brackets(self):
         # 空の括弧を確定したあと、キャレットを括弧の中に戻す (← をアプリに送る)
         forwarded = []
@@ -509,7 +535,7 @@ class IntegrationTests(unittest.TestCase):
     def test_aux_shows_typed_suggestion_and_hint(self):
         shown = []
         self.engine.update_auxiliary_text = lambda text, visible: shown.append(text.get_text())
-        self.engine._apply({"commits": [], "view": {"text": "かん", "converting": False, "clauses": [], "selectedClause": -1,
+        self.engine._apply({"commits": [], "view": {"text": "かん", "converting": False, "clauses": [], "selectedClause": -1, "caretBack": 0,
                                                     "hint": "Space 変換", "spellingSuggestion": "もしかして", "typedKeys": "kan", "candidates": None}})
         self.assertEqual(["kan　もしかして　Space 変換"], shown)
 
