@@ -19,6 +19,7 @@ on:
       - '.github/actions/linux-mozc/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
+      - 'packaging/aur/**'
       - '.github/workflows/linux.yml'
   push:
     branches: [main]
