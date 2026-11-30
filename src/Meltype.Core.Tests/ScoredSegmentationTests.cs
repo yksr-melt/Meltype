@@ -100,4 +100,15 @@ internal static class ScoredSegmentationTests
             ("Xnopost", "Xのpost"), ("AInomodel", "AIのmodel"), ("Goderewrite", "Goでrewrite"), ("jsnocode", "jsのcode"), ("lsshite", "lsして") })
             Assert.Equal(expected, Type(typed), typed);
     }
+
+    [Test]
+    public static void FileName_AfterJapanese_IsNotJoinedToRomaji()
+    {
+        // 日本語の後ろの大文字の語 + 拡張子 (imano|AGENTS.md) を、ローマ字として読める語 + 拡張子として 1 つにまとめていた (#2581)。
+        // 拡張子の前の . は日本語の後ろでも半角のまま。拡張子でない語の前の . は句点のまま
+        foreach (var (typed, expected) in new[] {
+            ("imanoAGENTS.md", "いまのAGENTS.md"), ("korehaREADME.md", "これはREADME.md"), ("imanoAGENTS.mdnokoto", "いまのAGENTS.mdのこと"),
+            ("korehaPython.desune", "これはPython。ですね"), ("llama.cpp", "llama.cpp") })
+            Assert.Equal(expected, Type(typed), typed);
+    }
 }

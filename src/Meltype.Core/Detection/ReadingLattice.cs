@@ -339,7 +339,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                     OfferEdge(node, state, new LatticeEdge(p, domain == units.Count ? length : prepared.RawOffsets[domain], true, "", false, false),
                         KnownEnglishCost + ReadableDomainLetterCost * (text.IndexOf('.', p) - p));
                 // 英文の中の記号 (, . ! ? -) は半角のまま
-                if (unit >= 0 && !kanaInput && IsAsciiSymbol(units[unit]) && state.PreviousEnglish && state.AllEnglish &&
+                // 日本語の後ろの英単語でも、拡張子・ドメインの前の . (今のAGENTS.md) は半角のまま (#2581)
+                if (unit >= 0 && !kanaInput && IsAsciiSymbol(units[unit]) && state.PreviousEnglish &&
+                    (state.AllEnglish || units[unit].Raw == "." && DotSuffixEnd(prepared, learning, units, unit + 1, pending) > unit + 1) &&
                     KeepsPunctuationAfterEnglish(units, unit, pending, punctuateAfterEnglish))
                 {
                     OfferEdge(node, state, new LatticeEdge(p, p + 1, true, "", false, false), 0);
@@ -791,10 +793,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (start > 0 && units[start - 1].Raw.Length > 0 && units[start - 1].Raw.All(char.IsAsciiLetter)) return -1;
         var dot = start;
         if (dot >= units.Count || units[dot].Raw.Length == 0 || !units[dot].Raw.All(char.IsAsciiLetter)) return -1;
-        if (char.IsAsciiLetterUpper(units[dot].Raw[0])) return -1;
         while (dot < units.Count && units[dot].Raw.Length > 0 && units[dot].Raw.All(char.IsAsciiLetter)) dot++;
         if (dot >= units.Count || units[dot].Raw != ".") return -1;
         var stem = prepared.RawRange(start, dot);
+        // 大文字を含む語 (Meltype・imano|AGENTS) は、ローマ字として読める 1 つの語ではない。
+        // 途中の大文字は、ローマ字の後ろに大文字の語が続いたもの (imanoAGENTS.md を 1 つにまとめていた: #2581)
+        if (stem.Any(char.IsAsciiLetterUpper)) return -1;
         // 小文字の、日本語の語と同じ綴りの固有名詞 (wakatte) は、区間分けでかなになるので、ここでドメインとしてまとめる (wakatte.tv)
         if (words.IsKnownEnglishWord(learning, stem) && !words.IsLowercaseJapaneseProperNoun(learning, stem)) return -1;
         var suffix = DotSuffixEnd(prepared, learning, units, dot + 1, pending);
