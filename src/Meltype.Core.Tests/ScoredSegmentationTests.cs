@@ -102,6 +102,16 @@ internal static class ScoredSegmentationTests
     }
 
     [Test]
+    public static void ShortEnglishWord_BeforeParticle_IsNotCutOutOfKanaWord()
+    {
+        // 辞書にないかなの語の頭が、2 文字の英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)。
+        // ローマ字として読めない 2 文字の語 (pc・js) の後ろの付属語は英語のまま
+        foreach (var (typed, expected) in new[] {
+            ("pasachiki", "ぱさちき"), ("pasachikiwo", "ぱさちきを"), ("pcha", "pcは"), ("jsnocode", "jsのcode") })
+            Assert.Equal(expected, Type(typed), typed);
+    }
+
+    [Test]
     public static void FileName_AfterJapanese_IsNotJoinedToRomaji()
     {
         // 日本語の後ろの英単語 + 拡張子 (imano|AGENTS.md・imano|readme.txt) を、ローマ字として読める語 + 拡張子として 1 つにまとめていた (#2581)。
