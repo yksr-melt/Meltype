@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 rankoi
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 using System.Text;
@@ -31,9 +31,7 @@ internal static class ChemicalFormula
         return result.ToString();
     }
 
-    public static bool IsElement(string symbol) => PeriodicSymbols.Contains(symbol);
-
-    public static bool TryCalculateMass(string formula, AtomicWeights weights, out decimal mass)
+    public static bool TryCalculateMass(string formula, out decimal mass)
     {
         mass = 0;
         if (!TryParse(formula, out var counts)) return false;
@@ -51,9 +49,6 @@ internal static class ChemicalFormula
         counts = new Dictionary<string, int>();
         if (string.IsNullOrWhiteSpace(formula)) return false;
         var text = formula.Trim();
-        // イオン式の全体電荷は末尾に付くことがある。電荷は質量に含めない。
-        var charge = text.LastIndexOfAny(['+', '-']);
-        if (charge >= 0) text = text[..charge];
         var total = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var part in text.Split(['·', '.'], StringSplitOptions.RemoveEmptyEntries))
         {
@@ -97,6 +92,7 @@ internal static class ChemicalFormula
             {
                 var current = text[_position];
                 if (current == terminator && terminator != '\0') { _position++; return true; }
+                if (current is '-' or '=' or '≡') { _position++; continue; }
                 if (current is '(' or '[')
                 {
                     var close = current == '(' ? ')' : ']';
@@ -117,7 +113,7 @@ internal static class ChemicalFormula
                 var start = _position++;
                 while (_position < text.Length && text[_position] is >= 'a' and <= 'z') _position++;
                 var symbolName = text[start.._position];
-                if (!PeriodicSymbols.Contains(symbolName)) return false;
+                if (!AtomicWeights.IsElement(symbolName)) return false;
                 var atomCount = ReadNumber();
                 if (atomCount == 0) return false;
                 try { counts[symbolName] = checked(counts.GetValueOrDefault(symbolName) + atomCount); }
@@ -134,15 +130,4 @@ internal static class ChemicalFormula
             return int.TryParse(text.AsSpan(start, _position - start), NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number > 0 ? number : 0;
         }
     }
-
-    private static readonly HashSet<string> PeriodicSymbols = new(StringComparer.Ordinal)
-    {
-        "H", "He", "Li", "Be", "B", "C", "N", "O", "F", "Ne", "Na", "Mg", "Al", "Si", "P", "S", "Cl", "Ar",
-        "K", "Ca", "Sc", "Ti", "V", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br", "Kr",
-        "Rb", "Sr", "Y", "Zr", "Nb", "Mo", "Tc", "Ru", "Rh", "Pd", "Ag", "Cd", "In", "Sn", "Sb", "Te", "I", "Xe",
-        "Cs", "Ba", "La", "Ce", "Pr", "Nd", "Pm", "Sm", "Eu", "Gd", "Tb", "Dy", "Ho", "Er", "Tm", "Yb", "Lu", "Hf",
-        "Ta", "W", "Re", "Os", "Ir", "Pt", "Au", "Hg", "Tl", "Pb", "Bi", "Po", "At", "Rn", "Fr", "Ra", "Ac", "Th",
-        "Pa", "U", "Np", "Pu", "Am", "Cm", "Bk", "Cf", "Es", "Fm", "Md", "No", "Lr", "Rf", "Db", "Sg", "Bh", "Hs",
-        "Mt", "Ds", "Rg", "Cn", "Nh", "Fl", "Mc", "Lv", "Ts", "Og",
-    };
 }

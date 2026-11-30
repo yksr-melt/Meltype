@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 rankoi
+// Copyright (C) 2026 Meltype Contributors
 
-using System.Globalization;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
 
 /// <summary>略記標準原子量を chemical-elements.txt から取得する。</summary>
-internal sealed class AtomicWeights
+internal static class AtomicWeights
 {
-    private static readonly IReadOnlyDictionary<string, decimal> Standard = DictionarySource.DataLines(DictionarySource.ReadEmbedded("chemical-elements.txt"))
-        .Select(line => line.Split('\t')).Where(fields => fields.Length >= 3 && fields[2] != "-")
-        .ToDictionary(fields => fields[1], fields => decimal.Parse(fields[2], CultureInfo.InvariantCulture), StringComparer.Ordinal);
+    private static readonly Element[] Elements = DictionarySource.DataLines(DictionarySource.ReadEmbedded("chemical-elements.txt"))
+        .Select(line => line.Split('\t'))
+        .Select(fields => new Element(fields[0], fields[1], fields[2]))
+        .ToArray();
+    private static readonly IReadOnlyDictionary<string, Element> BySymbol = Elements.ToDictionary(element => element.Symbol, StringComparer.Ordinal);
 
-    public AtomicWeights(string? _) { }
-    public static decimal? Get(string symbol) => Standard.GetValueOrDefault(symbol);
+    public static IReadOnlyList<Element> All => Elements;
+    public static bool IsElement(string symbol) => BySymbol.ContainsKey(symbol);
+    public static decimal? Get(string symbol) => BySymbol.TryGetValue(symbol, out var element) && element.Weight is { } weight ? weight : null;
+    internal sealed record Element(string Reading, string Symbol, string WeightText)
+    {
+        public decimal? Weight => WeightText == "-" ? null : decimal.Parse(WeightText, System.Globalization.CultureInfo.InvariantCulture);
+    }
 }

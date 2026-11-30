@@ -285,10 +285,8 @@ internal static class CompositionConversion
     {
         var text = CompositionText.Read(input.Text, env);
         var reading = segments is [{ IsEnglish: false, Kana.Length: > 0 } only] ? only.Kana : null;
-        // 物質名は一般の区間分けで分割されることがある。全かな読みも渡し、化学式 Utility だけが完全一致で照合する。文節境界は変えない。
-        var allJapaneseReading = reading is null ? CompositionText.AllKana(text, env, final: true) : null;
         var context = new UtilityContext(env.Settings, env.Services.Now(), env.Clipboard, env.NowPlaying, env.Services.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText);
-        return UtilityConversions.Convert(new UtilityInput(text, reading, allJapaneseReading, input.Direct, context));
+        return UtilityConversions.Convert(new UtilityInput(text, reading, input.Direct, context));
     }
 
     /// <summary>
@@ -551,7 +549,7 @@ internal static class CompositionConversion
 
     /// <summary>
     /// 日本語の文節に候補を足す (Space で変換を始めたとき。ライブ変換の表示は最初の候補だけを使うので足さない)。
-    /// 文脈で選んだ候補を保ち、物質名なら式候補を同じページに出してから変換エンジンの候補を足す。
+    /// 文脈で選んだ候補を保ち、変換エンジンの候補を重複させずに足す。
     /// </summary>
     private static Clause AddCandidates(CompositionEnv env, Clause clause)
     {

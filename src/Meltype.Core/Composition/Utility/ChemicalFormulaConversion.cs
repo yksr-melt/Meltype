@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 rankoi
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
 
@@ -10,7 +10,7 @@ internal sealed class ChemicalFormulaConversion : IUtilityConversion
 {
     public UtilityCandidates? Convert(UtilityInput input)
     {
-        var reading = input.Reading ?? input.AllJapaneseReading;
+        var reading = input.Reading;
         return reading is not null && ChemicalNameCatalog.Lookup(reading) is { Count: > 0 } candidates
             ? new(candidates, UtilityPlacement.Append) { Reading = reading }
             : null;

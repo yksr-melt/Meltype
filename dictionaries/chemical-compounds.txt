@@ -1,6 +1,6 @@
 # 読み<Tab>日本語名<Tab>化学式<Tab>質量の種類 (MW / FW / -)
-# Copyright (C) 2026 rankoi
-# Names and formulas are based on the list supplied for this feature.
+# Copyright (C) 2026 Meltype Contributors
+# Names and formulas generated with Claude and ChatGPT; checked for missing entries.
 1おくちん	1-オクチン	CH≡C(CH2)5CH3	MW
 1おくてん	1-オクテン	CH2=CH(CH2)5CH3	MW
 1でしん	1-デシン	CH≡C(CH2)7CH3	MW

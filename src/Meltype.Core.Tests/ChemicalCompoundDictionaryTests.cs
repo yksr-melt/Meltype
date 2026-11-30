@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 rankoi
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -16,6 +16,7 @@ internal static class ChemicalCompoundDictionaryTests
         var cases = new (string Reading, string Candidate)[]
         {
             ("えんかなとりうむ", "NaCl (FW=58.44)"), ("べんぜん", "C₆H₆ (MW=78.114)"),
+            ("びふぇにる", "C₆H₅-C₆H₅ (MW=154.212)"),
             ("さくさんかるしうむ", "(CH₃COO)₂Ca (FW=158.166)"), ("さんかどう", "CuO (FW=79.545)"),
             ("さんかどう", "Cu₂O (FW=143.091)"), ("さんかどう2", "CuO (FW=79.545)"),
             ("さくさんなとりうむ", "CH₃COONa (FW=82.034)"), ("さくさん", "CH₃COOH"),
@@ -24,13 +25,6 @@ internal static class ChemicalCompoundDictionaryTests
         };
         foreach (var (reading, expected) in cases)
             Assert.True(ChemicalNameCatalog.Lookup(reading).Contains(expected), $"{reading} → {expected}: {string.Join(", ", ChemicalNameCatalog.Lookup(reading))}");
-    }
-
-    [Test]
-    public static void ChemicalFormula_UsesSharedElementWeights()
-    {
-        Assert.True(ChemicalFormula.TryCalculateMass("CuO", new AtomicWeights(null), out var mass), "元素辞書から質量を計算する");
-        Assert.Equal(79.545m, mass);
     }
 
     [Test]
@@ -49,6 +43,10 @@ internal static class ChemicalCompoundDictionaryTests
         Assert.True(chemicalView?.Candidates.Contains("CuO (FW=79.545)") == true && chemicalView.Candidates.Contains("Cu₂O (FW=143.091)"), "化学式を独立した候補として追加する");
         chemical.SelectCandidate(chemicalView!.Candidates.ToList().IndexOf("CuO (FW=79.545)"));
         Assert.Equal("CuO (FW=79.545)", SessionFacadeTests.Type(chemical, "\n")[0].Commits.Single().Text, "化学式候補を選んで確定できる");
+
+        var biphenyl = NewSession();
+        var biphenylView = SessionFacadeTests.Type(biphenyl, "bifeniru ")[^1].View;
+        Assert.True(biphenylView?.Candidates.Contains("C₆H₅-C₆H₅ (MW=154.212)") == true, "ビフェニルの全構造から分子量を計算する");
     }
 
     private sealed class SplitCopperOxideConverter : TestConverter
