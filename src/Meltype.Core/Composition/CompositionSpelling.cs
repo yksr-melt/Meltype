@@ -14,10 +14,11 @@ internal static class CompositionSpelling
     internal static (int Start, int End, Misspelling Misspelling)? FindMisspelling(CompositionInput input, CompositionEnv env) =>
         env.Services.Misspellings is { } dictionary ? CompositionText.FindMisspelling(CompositionText.Typed(CompositionText.Unsettled(input.Text), env), env, dictionary) : null;
 
-    internal static void FixMisspelling(CompositionInput input, CompositionEnv env, (int Start, int End, Misspelling Misspelling) typo)
+    /// <summary>書き間違い typo を直した入力。</summary>
+    internal static CompositionInput FixMisspelling(CompositionInput input, CompositionEnv env, (int Start, int End, Misspelling Misspelling) typo)
     {
         Diagnostics.Log.Decision($"もしかして: {Diagnostics.Log.Text(typo.Misspelling.Wrong)}→{Diagnostics.Log.Text(typo.Misspelling.Right)}に直しました。");
-        input.Text = CompositionText.ReplaceReading(input.Text, env, typo.Start, typo.End, typo.Misspelling.Right);
+        return input with { Text = CompositionText.ReplaceReading(input.Text, env, typo.Start, typo.End, typo.Misspelling.Right) };
     }
 
     /// <summary>「もしかして」の案内。変換ボックスの、打った文字のすぐ下に出す (書き間違いが無ければ null)。</summary>

@@ -92,9 +92,9 @@ internal static class CompositionController
     public static SessionResult CommitPredictionAt(CompositionState state, CompositionEnv env, int index)
     {
         CompositionOutput.Begin(state.Out);
-        if (state.Scene is CompositionScene.Typing { Input: var input } && CompositionPresentation.CurrentPredictions(input, env) is var predictions && index >= 0 && index < predictions.Count)
+        if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPresentation.WithCurrentPredictions(typing, env).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
-            input.Text = CompositionText.MergeTail(input.Text);
+            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = CompositionText.MergeTail(typing.Text) }).Input;
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
             CompositionPresentation.UpdateView(state, env);
         }
@@ -115,7 +115,7 @@ internal static class CompositionController
     private static void CommitAll(CompositionState state, CompositionEnv env, bool preserveLatinRaw, bool preserveText)
     {
         env = env.WaitingForInput();
-        if (state.Scene is CompositionScene.WithInput { Input: var editing }) editing.Text = CompositionText.MergeTail(editing.Text);
+        if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = CompositionText.MergeTail(editing.Text) });
         if (state.Scene is CompositionScene.Judging) CompositionDirectInput.ReleaseAsEnglish(state);
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補・かな入力は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
