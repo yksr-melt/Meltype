@@ -200,16 +200,16 @@ internal static class KeigoConverter
         var result = MergeMultiClauseIdioms(clauses);
 
         var lastContentIndex = result.Count - 1;
-        while (lastContentIndex >= 0 && IsPunctuationOnly(result[lastContentIndex].Text))
+        while (lastContentIndex >= 0 && IsPunctuationOnly(result[lastContentIndex].First))
             lastContentIndex--;
 
         // 単文節かつ先行文脈なしの高頻度ケースは StringBuilder を確保せず処理する
         if (result.Count == 1 && string.IsNullOrEmpty(before))
         {
             var c = result[0];
-            if (IsPunctuationOnly(c.Text) && IsPunctuationOnly(c.Reading)) return result;
-            var role = DetectSubjectRole(c.Text);
-            if (ConvertClause(c.Reading, c.Text, isSentenceEnd: true, nextIsQuestion: false, gratitudeFollows: false, role, prevReading: "", hasNextContent: false) is { } singleConverted && singleConverted != c.Text)
+            if (IsPunctuationOnly(c.First) && IsPunctuationOnly(c.Reading)) return result;
+            var role = DetectSubjectRole(c.First);
+            if (ConvertClause(c.Reading, c.First, isSentenceEnd: true, nextIsQuestion: false, gratitudeFollows: false, role, prevReading: "", hasNextContent: false) is { } singleConverted && singleConverted != c.First)
                 result[0] = WithKeigo(c, singleConverted);
             return result;
         }
@@ -221,7 +221,7 @@ internal static class KeigoConverter
 
         for (var i = 0; i < result.Count; i++)
         {
-            var clauseText = result[i].Text;
+            var clauseText = result[i].First;
             var clauseReading = result[i].Reading;
             currentSentence.Append(clauseText);
 
@@ -232,7 +232,7 @@ internal static class KeigoConverter
 
             if (IsPunctuationOnly(clauseText) && IsPunctuationOnly(clauseReading))
             {
-                if (HasSentenceBreak(clauseText) || (HasClauseComma(clauseText) && (i == 0 || !EndsWithSubjectToken(result[i - 1].Text))))
+                if (HasSentenceBreak(clauseText) || (HasClauseComma(clauseText) && (i == 0 || !EndsWithSubjectToken(result[i - 1].First))))
                     currentSentence.Clear();
                 continue;
             }
@@ -241,16 +241,16 @@ internal static class KeigoConverter
             if ((startsInQuote && quoteDepth > 0) || IsFullyQuoted(clauseText)) continue;
 
             var hasSentenceBreak = HasSentenceBreak(clauseText) || HasSentenceBreak(clauseReading);
-            var nextIsPunct = i + 1 < result.Count && IsPunctuationOnly(result[i + 1].Text);
-            var nextIsSentenceBreak = nextIsPunct && HasSentenceBreak(result[i + 1].Text);
+            var nextIsPunct = i + 1 < result.Count && IsPunctuationOnly(result[i + 1].First);
+            var nextIsSentenceBreak = nextIsPunct && HasSentenceBreak(result[i + 1].First);
             var hasNextContent = i < lastContentIndex;
             // 読点 (、) の後ろに続きの文節があるときは途中節なので文末扱いにしない (「見て、連絡する」を「ご覧ください、ご連絡いたします」にしない)
             var isSentenceEnd = !hasNextContent || hasSentenceBreak || nextIsSentenceBreak;
-            var nextIsQuestion = nextIsPunct && IsQuestion(result[i + 1].Text);
+            var nextIsQuestion = nextIsPunct && IsQuestion(result[i + 1].First);
 
             var prevReading = i > 0 ? result[i - 1].Reading : "";
             var nextReading = i + 1 < result.Count ? result[i + 1].Reading : "";
-            var nextText = i + 1 < result.Count ? result[i + 1].Text : "";
+            var nextText = i + 1 < result.Count ? result[i + 1].First : "";
 
             // 次の文節と合わせてすでに敬語になっている場合は二重敬語を防ぐ
             if (!nextIsPunct && IsAlreadyFollowedByPolite(clauseReading, nextReading, nextText)) continue;
@@ -285,17 +285,21 @@ internal static class KeigoConverter
                 var (core, trail) = SplitTrailingPunctuation(reading);
                 if (IsQuestion(trail)) continue;
 
-                var isAtEnd = i + span == mergedList.Count || IsPunctuationOnly(mergedList[i + span].Text) || HasSentenceBreak(trail);
+                var isAtEnd = i + span == mergedList.Count || IsPunctuationOnly(mergedList[i + span].First) || HasSentenceBreak(trail);
                 string? matched = null;
                 if (ReadingWords.TryGetValue(core, out var w)) matched = w;
                 else if (isAtEnd && TailReadingMap.TryGetValue(core, out var t)) matched = t;
 
                 if (matched is null) continue;
 
-                var original = string.Concat(mergedList.Skip(i).Take(span).Select(c => c.Text));
+                var original = string.Concat(mergedList.Skip(i).Take(span).Select(c => c.First));
                 var keigo = matched + trail;
-                var merged = new Clause(reading, false, keigo == original ? [keigo] : [keigo, original]) { Engine = original };
-                merged.NotLearned.Add(keigo);
+                var merged = new Clause.Japanese(reading, keigo == original ? [keigo] : [keigo, original])
+                {
+                    EngineAnswer = original,
+                    Leading = 1,
+                    NotLearned = [keigo],
+                };
                 mergedList.RemoveRange(i, span);
                 mergedList.Insert(i, merged);
                 break;
@@ -924,30 +928,17 @@ internal static class KeigoConverter
 
     private static Clause WithKeigo(Clause source, string keigo)
     {
-        var candidates = new List<string>(source.Candidates.Count + 1) { keigo };
-        foreach (var candidate in source.Candidates)
+        var built = new List<string>(source.Built.Count + 1) { keigo };
+        foreach (var candidate in source.Built)
         {
             if (!string.Equals(candidate, keigo, StringComparison.Ordinal))
-                candidates.Add(candidate);
+                built.Add(candidate);
         }
-        var copy = new Clause(source.Reading, source.IsEnglish, candidates)
+        return source with
         {
-            Engine = source.Engine,
-            EngineCandidatesAdded = source.EngineCandidatesAdded,
-            Expanded = source.Expanded,
-            Fixed = source.Fixed,
-            Leading = source.Leading,
-            Notes = source.Notes,
-            Raw = source.Raw,
-            Kana = source.Kana,
-            Alternatives = source.Alternatives,
-            Changed = source.Changed,
-            ZenzaiText = source.ZenzaiText,
-            Index = 0,
+            Built = built,
+            Leading = Math.Max(source.Leading, 1),
+            NotLearned = source.NotLearned.Add(keigo),
         };
-        copy.Translations.UnionWith(source.Translations);
-        copy.NotLearned.UnionWith(source.NotLearned);
-        copy.NotLearned.Add(keigo);
-        return copy;
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Composition.Utility;
@@ -217,8 +217,8 @@ internal static class CompositionTests
         private static readonly CandidateDictionary Candidates = CandidateDictionary.Load(null);
         private static readonly ContextRules Rules = ContextRules.Load(null);
         private static readonly MisspellingDictionary Misspellings = MisspellingDictionary.Load(null);
-        private static readonly Lazy<RomajiTypoCorrector> SharedTypos = new(() => RomajiTypoCorrector.Load(Detector.Romaji));
-        private static RomajiTypoCorrector Typos => SharedTypos.Value;
+        private static readonly Lazy<JapaneseLexicon> SharedLexicon = new(() => JapaneseLexicon.Load(Detector.Romaji));
+        private static JapaneseLexicon Lexicon => SharedLexicon.Value;
 
         /// <summary>自動判定を使わない (設定 AutoDetection が OFF)。</summary>
         public bool Manual { get => !Settings.AutoDetection; set => Settings.AutoDetection = !value; }
@@ -229,7 +229,6 @@ internal static class CompositionTests
         public bool Kana { get => Settings.InputStyle == Meltype.Config.InputStyle.Kana; set => Settings.InputStyle = value ? Meltype.Config.InputStyle.Kana : Meltype.Config.InputStyle.Romaji; }
         public KanaLayout KanaLayout { get => Settings.KanaLayout; set => Settings.KanaLayout = value; }
         public RomajiLayout RomajiLayout { get => Settings.RomajiLayout; set => Settings.RomajiLayout = value; }
-        public bool CorrectTypos { get => Settings.CorrectTypos; set => Settings.CorrectTypos = value; }
         public bool ZSymbols { get => Settings.ZSymbols; set => Settings.ZSymbols = value; }
         public bool NumberKeysSelectCandidates { get => Settings.NumberKeysSelectCandidates; set => Settings.NumberKeysSelectCandidates = value; }
         public bool SpaceAroundEnglish { get => Settings.SpaceAroundEnglish; set => Settings.SpaceAroundEnglish = value; }
@@ -303,14 +302,15 @@ internal static class CompositionTests
 
         public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
-            TranslationDictionary? translations = null, TranslationHistory? translationHistory = null, Predictor? predictor = null,
+            TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
-            CompositionDetector? detector = null)
+            CompositionDetector? detector = null, bool directAutoDetect = false)
         {
             detector ??= Detector;
             Settings = new Meltype.Config.Settings
             {
                 Mode = Meltype.Config.InputMode.Keyboard,
+                DirectModeAutoDetect = directAutoDetect,
                 LiveConversion = live,
                 TypedKeys = typedKeys,
                 TabConversion = tabConversion,
@@ -329,7 +329,8 @@ internal static class CompositionTests
                 Languages = languages,
                 Translations = translations,
                 TranslationHistory = translationHistory,
-                RomajiTypos = Typos,
+                UtilityFormats = utilityFormats,
+                Lexicon = Lexicon,
                 GitHubTitles = () => GitHubTitles,
                 Predictor = predictor,
                 Now = now ?? (() => DateTime.Now),
@@ -397,11 +398,10 @@ internal static class CompositionTests
             _now += 30;
             // 打つ前に入力欄にフォーカスが入る
             if (_stale) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true }));
-            if (vk is VirtualKeys.LControl or VirtualKeys.RControl) _ctrlHeld = !up;
-            if (vk is VirtualKeys.LShift or VirtualKeys.RShift) _shiftHeld = !up;
             var shift = _shiftHeld || Host.PhysicalShift;
             if (up)
             {
+                HoldModifier(vk, false);
                 _held.Remove(vk);
                 if (_releaseFollows.Remove(vk)) Send(new ImeEvent.KeyReleased(new ImeKeyRelease(vk)));
                 return false;
@@ -412,13 +412,26 @@ internal static class CompositionTests
                 Host.Apply(new SessionResult(false, [], null), vk, shift, _ctrlHeld, captured: false);
                 // アプリに通したキーはキャレットを動かすかもしれない
                 if (!VirtualKeys.IsModifier(vk)) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = vk, Ctrl = _ctrlHeld }));
+                HoldModifier(vk, true);
                 return false;
             }
             var releaseFollows = _state.Capture.KeyReleases && !VirtualKeys.IsModifier(vk);
             if (releaseFollows) _releaseFollows.Add(vk);
             var ch = !_ctrlHeld && Host.CharFromKey(vk, shift) is { } c && !char.IsControl(c) ? c : 0;
-            return Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows }),
+            var consumed = Send(new ImeEvent.KeyPressed(new ImeKey { Vk = vk, Ch = ch, Shift = shift, Ctrl = _ctrlHeld, Repeat = repeat, ReleaseFollows = releaseFollows }),
                 vk: vk, shift: shift).Consumed;
+            if (!consumed) HoldModifier(vk, true);
+            return consumed;
+        }
+
+        /// <summary>
+        /// 押している修飾キー。KeyboardFront は OS のキーの状態 (GetAsyncKeyState) で見るので、アプリに届いた押下だけが押していることになる。
+        /// フックが止めた (本体が使った) 押下は OS に届かず、続くキーには Shift・Ctrl が付かない。押下そのものは、まだ押していない状態で送る。
+        /// </summary>
+        private void HoldModifier(int vk, bool down)
+        {
+            if (vk is VirtualKeys.LControl or VirtualKeys.RControl) _ctrlHeld = down;
+            if (vk is VirtualKeys.LShift or VirtualKeys.RShift) _shiftHeld = down;
         }
 
         /// <summary>候補の一覧 (フロントに渡した一覧) の index 番目をクリックする。</summary>
@@ -585,6 +598,19 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2417_PendingSplitAcrossSegmentsIsNotDoubled()
+    {
+        // bug|w: 入力途中の子音 gw の g は英語の区間、w は日本語の区間。g を 2 度出さない
+        foreach (var typed in new[] { "bugw", "dogw", "logw" })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(typed, k.Showing, typed);
+        }
+        AssertCommitted(("bugw", "bugw"), ("dogw", "dogw"), ("bugwo", "bugを"), ("bugwa", "bugわ"));
+    }
+
+    [Test]
     public static void Reconversion_RomajiTextBecomesJapanese()
     {
         // #288: ローマ字のまま入った文を選んで変換キー → Meltype の判定で日本語の所だけを日本語にして候補に出す。Enter で置き換える
@@ -654,15 +680,17 @@ internal static class CompositionTests
         Assert.Equal("身近", k.Host.View!.Candidates[0], string.Join(" ", k.Host.View!.Candidates));
         Assert.True(k.Host.View!.Candidates.Contains("midiか"), string.Join(" ", k.Host.View!.Candidates));
 
-        // みぢか に続く形 (midi|かくにん・midi|かも) も、かなで見えたまま Space で英単語で区切った形を選べる
-        foreach (var (typed, kana, split) in new[] { ("midikakuninn", "みぢかくにん", "midiかくにん"), ("midikamo", "みぢかも", "midiかも") })
-        {
-            var j = new Keyboard();
-            j.Type(typed);
-            Assert.Equal(kana, j.Showing);
-            j.Press(VirtualKeys.Space);
-            Assert.True(j.Host.View!.Candidates.Contains(split), $"「{typed}」: " + string.Join(" ", j.Host.View!.Candidates));
-        }
+        // みぢか に続く形 (midi|かも) も、かなで見えたまま Space で英単語で区切った形を選べる
+        var j = new Keyboard();
+        j.Type("midikamo");
+        Assert.Equal("みぢかも", j.Showing);
+        j.Press(VirtualKeys.Space);
+        Assert.True(j.Host.View!.Candidates.Contains("midiかも"), string.Join(" ", j.Host.View!.Candidates));
+
+        // みぢか|くに|ん は日本語として読めない (ん は名詞の後ろに付かない) ので、midi|かくにん で見える
+        var m = new Keyboard();
+        m.Type("midikakuninn");
+        Assert.Equal("midiかくにん", m.Showing);
     }
 
     [Test]
@@ -1128,6 +1156,101 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void UtilityRanking_RemembersTheTimeFormatAndDoesNotReplaceTheFirstCandidate()
+    {
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        var ordinary = new ConversionHistory(null);
+        var converter = new SplitConverter(new() { ["いま"] = [new("いま", "今")] });
+        for (var i = 0; i < 2; i++)
+        {
+            var k = new Keyboard(history: ordinary, utilityFormats: formats, converter: converter, now: () => new DateTime(2026, 10, 8, 17, 22, 0));
+            k.Type("ima ");
+            for (var n = 0; n < 30 && k.Showing != "17:22"; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal("17:22", k.Showing);
+            k.Type("\n");
+        }
+        Assert.True(ordinary.Get("いま") is null, "時刻の文字列は変換履歴に入らない");
+        var next = new Keyboard(utilityFormats: formats, converter: converter, now: () => new DateTime(2026, 10, 8, 18, 5, 0),
+            moreCandidates: _ => ["居間"]);
+        next.Type("ima ");
+        Assert.Equal("今", next.Showing);
+        Assert.Equal("18:05", next.Host.View!.Candidates[1]);
+        next.Press(VirtualKeys.Space);
+        Assert.Equal("18:05", next.Showing, "候補一覧を展開しても2番目");
+        Assert.True(!next.Host.View!.Candidates.Contains("17:22"), "古い時刻が出ない");
+    }
+
+    [Test]
+    public static void UtilityRanking_KeepsTheFormatWhenTwoFormatsGiveTheSameText()
+    {
+        // 10 時台は H:mm と HH:mm がどちらも 10:30 になる。HH:mm で打ち続けた人には、9 時台も 09:30 を上げる
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var (typed, chosen) in new[] { ("10ji30funn", "10:30"), ("10ji30funn", "10:30"), ("10ji30funn", "10:30"), ("9ji30funn", "09:30"), ("9ji30funn", "09:30") })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type(typed + " ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        var next = new Keyboard(utilityFormats: formats);
+        next.Type("9ji30funn ");
+        Assert.Equal("09:30", next.Host.View!.Candidates[1]);
+    }
+
+    [Test]
+    public static void UtilityRanking_TieKeepsTheCandidateListedFirst()
+    {
+        // 2 つの書式を同じ回数選んだら、候補の一覧で先に並ぶ候補 (9:30) を上げる。書式の並びの順 (文字のハッシュの順など) では決めない
+        var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+        foreach (var chosen in new[] { "9:30", "9:30", "09:30", "09:30" })
+        {
+            var k = new Keyboard(utilityFormats: formats);
+            k.Type("9ji30funn ");
+            for (var n = 0; n < 30 && k.Showing != chosen; n++) k.Press(VirtualKeys.Space);
+            Assert.Equal(chosen, k.Showing);
+            k.Type("\n");
+        }
+        for (var i = 0; i < 5; i++)
+        {
+            var next = new Keyboard(utilityFormats: formats);
+            next.Type("9ji30funn ");
+            Assert.Equal("9:30", next.Host.View!.Candidates[1], $"{i} 回目");
+        }
+    }
+
+    [Test]
+    public static void UtilityRanking_RelatedTermsAreNeverFirst()
+    {
+        foreach (var (typed, preferred, related) in new[]
+        {
+            ("jakushadansei", "弱者男性", "ふにゃオス"),
+            ("funyaosu", "ふにゃオス", "弱者男性"),
+        })
+        {
+            var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
+            Keyboard Open() => new(utilityFormats: formats, converter: new SplitConverter(new()
+            {
+                ["じゃくしゃだんせい"] = [new("じゃくしゃだんせい", "弱者男性")],
+                ["ふにゃおす"] = [new("ふにゃおす", "ふにゃオス")],
+            }));
+            for (var i = 0; i < 2; i++)
+            {
+                var k = Open();
+                k.Type(typed + " ");
+                Assert.Equal(preferred, k.Showing);
+                for (var n = 0; n < 30 && k.Showing != related; n++) k.Press(VirtualKeys.Space);
+                Assert.Equal(related, k.Showing);
+                k.Type("\n");
+            }
+            var next = Open();
+            next.Type(typed + " ");
+            Assert.Equal(preferred, next.Showing);
+            Assert.Equal(related, next.Host.View!.Candidates[1]);
+        }
+    }
+
+    [Test]
     public static void Now_ChosenTimeIsNotLearned()
     {
         // いま → 17:22 を選んで確定しても覚えない (覚えると、次の いま で古い時刻が最初に出る)
@@ -1141,6 +1264,17 @@ internal static class CompositionTests
         var next = new Keyboard(history: history, now: () => new DateTime(2026, 10, 8, 18, 5, 0));
         next.Type("ima ");
         Assert.Equal(first, next.Showing, "最初の候補は前と同じ (時刻を覚えていない)");
+    }
+
+    [Test]
+    public static void Misspelling_KudashiaOffersKudasai()
+    {
+        var keyboard = new Keyboard();
+        keyboard.Type("kudashia");
+        Assert.True(keyboard.Host.View?.Suggestion?.Contains("クダサイ", StringComparison.Ordinal) == true, "Tab で直す提案を出す");
+        keyboard.Press(VirtualKeys.Tab);
+        keyboard.Type("\n");
+        Assert.Equal("ください", keyboard.Host.Document);
     }
 
     [Test]
@@ -1173,13 +1307,11 @@ internal static class CompositionTests
             same.Type(keys);
             Assert.True(same.Host.View!.Typed is null, $"{keys}: {same.Host.View.Text} に {same.Host.View.Typed}");
         }
-        // 区切りの別案・打ち間違いの直し・語末の n も、今の変換が使っている読みで出す
+        // 区切りの別案・語末の n も、今の変換が使っている読みで出す
         foreach (var (keys, typed) in new[]
         {
             ("bottoshuuseisita  ", null),
             ("bottoshuuseisita   ", "ぼっとしゅうせいした"),
-            ("onegaisimsu", null),
-            ("onegaisimsu  ", "おねがいします"),
             ("hon  ", "ほん"),
         })
         {
@@ -1403,6 +1535,22 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void ParticleAfterACommittedPath()
+    {
+        const string path = "/usr/bin/php";
+        foreach (var forceAlphanumeric in new[] { false, true })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(path);
+            if (forceAlphanumeric) keyboard.Press(VirtualKeys.F10);
+            keyboard.Type("\nwo");
+            Assert.Equal("を", keyboard.Showing, path);
+            keyboard.Type("\n");
+            Assert.Equal((forceAlphanumeric ? path.ToUpperInvariant() : path) + "を", keyboard.Host.Document, path);
+        }
+    }
+
+    [Test]
     public static void F10_CaseResetsAfterCommit()
     {
         var k = new Keyboard();
@@ -1439,7 +1587,7 @@ internal static class CompositionTests
         CtrlPress(k, 'U');
         Assert.Equal("あいうえお", k.Showing);
         Assert.Equal(0, k.Host.Output.Count);
-        Assert.True(!k.Host.Events.Any(e => e == "down:A2"), "Ctrl はアプリに送らない");
+        Assert.Equal("down:A2|down:A2|down:A2|down:A2|down:A2", string.Join("|", k.Host.Events), "アプリには Ctrl だけを通す");
     }
 
     [Test]
@@ -1451,7 +1599,7 @@ internal static class CompositionTests
         CtrlPress(k, 'H');
         Assert.Equal("あいうえ", k.Showing);
         Assert.Equal(0, k.Host.Output.Count);
-        Assert.True(!k.Host.Events.Any(e => e.EndsWith(":A2", StringComparison.Ordinal)), "Ctrl を送らない: " + string.Join(" ", k.Host.Events));
+        Assert.True(!k.Host.Events.Contains("down:48"), "H を通さない: " + string.Join(" ", k.Host.Events));
 
         k.Press(VirtualKeys.Space);
         CtrlPress(k, 'H');
@@ -1468,7 +1616,7 @@ internal static class CompositionTests
     [Test]
     public static void CtrlHeld_RepeatsShortcutAndMatchesUps()
     {
-        // Ctrl を押したまま O を 2 回 (半角英数 → 大文字)。右 Ctrl でも同じ。Ctrl はアプリに送らず、上げ下げもそろったまま
+        // Ctrl を押したまま O を 2 回 (半角英数 → 大文字)。右 Ctrl でも同じ。O はアプリに通さない
         foreach (var control in new[] { VirtualKeys.LControl, VirtualKeys.RControl })
         {
             var k = new Keyboard();
@@ -1478,7 +1626,7 @@ internal static class CompositionTests
             k.Press('O');
             k.Key(control, up: true);
             Assert.Equal("AIUEO", k.Showing);
-            Assert.True(!k.Host.Events.Any(e => e.EndsWith($":{control:X2}", StringComparison.Ordinal)), "Ctrl を送らない: " + string.Join(" ", k.Host.Events));
+            Assert.True(!k.Host.Events.Contains("down:4F"), "O を通さない: " + string.Join(" ", k.Host.Events));
             k.Press(VirtualKeys.Return);
             Assert.Equal("AIUEO", k.Host.Document);
         }
@@ -1487,7 +1635,7 @@ internal static class CompositionTests
     [Test]
     public static void CtrlShiftShortcut_SendsModifiersInOrder()
     {
-        // Ctrl+Shift+Z: 確定してから Z をアプリに通す (Ctrl と Shift は Z と一緒に届いている)
+        // Ctrl+Shift+Z: 確定してから Z をアプリに通す (Ctrl と Shift は押したときにアプリに通し、Z と一緒にも届いている)
         var k = new Keyboard();
         k.Type("kana");
         k.Key(VirtualKeys.LControl);
@@ -1495,7 +1643,7 @@ internal static class CompositionTests
         k.Press('Z');
         k.Key(VirtualKeys.LShift, up: true);
         k.Key(VirtualKeys.LControl, up: true);
-        Assert.Equal("text:かな|down:5A", string.Join("|", k.Host.Events));
+        Assert.Equal("down:A2|down:A0|text:かな|down:5A", string.Join("|", k.Host.Events));
         Assert.True(!k.Captured, "ショートカットの後は受け取らない");
     }
 
@@ -1506,7 +1654,7 @@ internal static class CompositionTests
         k.Type("aiueo");
         CtrlPress(k, 'C');
         Assert.Equal("あいうえお", k.Host.Document);
-        Assert.Equal("text:あいうえお|down:43", string.Join("|", k.Host.Events), "確定してから Ctrl+C を通す");
+        Assert.Equal("down:A2|text:あいうえお|down:43", string.Join("|", k.Host.Events), "Ctrl を通し、確定してから Ctrl+C を通す");
     }
 
     [Test]
@@ -1830,6 +1978,23 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void ElementNames_OfferTheSymbolAndAbridgedAtomicWeight()
+    {
+        foreach (var (typed, symbol, weight) in new[]
+        {
+            ("suiso", "H", "H (AW=1.0080)"), ("enso", "Cl", "Cl (AW=35.45)"), ("oganeson", "Og", null),
+        })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed + " ");
+            var candidates = keyboard.Host.View!.Candidates;
+            Assert.True(candidates[0] != symbol && candidates.Contains(symbol), string.Join(",", candidates));
+            if (weight is not null) Assert.True(candidates.Contains(weight), string.Join(",", candidates));
+            else Assert.True(!candidates.Any(c => c.Contains("AW=", StringComparison.Ordinal)), string.Join(",", candidates));
+        }
+    }
+
+    [Test]
     public static void Candidates_IncludeHomophonesFromDictionary()
     {
         // 報告: とうてん が 当店 しか出ない。
@@ -2018,7 +2183,7 @@ internal static class CompositionTests
     [Test]
     public static void DirectMode_RomajiSwitchesBackToJapanese()
     {
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("konnnichiha");
         Assert.True(!k.Direct, "ローマ字だと分かったら日本語入力に戻る");
         Assert.Equal("こんにちは", k.Showing, "判定中に打った英字も変換ボックスに入る");
@@ -2027,10 +2192,138 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2219_DirectModeConvertsFromTheFirstKey()
+    {
+        foreach (var (keys, expected) in new[]
+        {
+            ("temotonopurojekuto", "てもとのぷろじぇくと"),
+            ("makuro-rinn", "まくろーりん"),
+            ("memorigatarinai", "めもりがたりない"),
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(keys);
+            Assert.True(!k.Direct, $"{keys}: 日本語に切り替わる");
+            Assert.Equal("", k.Host.Document, $"{keys}: 先に送った英字が入力欄に残らない");
+            k.Type(" \n");
+            Assert.Equal(expected, k.Host.Document, keys);
+        }
+
+        // 最初に報告された綴りでも、末尾とは独立に「てもと」まで変換欄に入る。
+        var reported = new Keyboard(direct: true, directAutoDetect: true);
+        reported.Type("temotonopuroject");
+        Assert.Equal("", reported.Host.Document);
+        Assert.True(reported.Showing?.StartsWith("てもと", StringComparison.Ordinal) == true, reported.Showing ?? "");
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeKeepsEnglishWordsWhileTyping()
+    {
+        foreach (var word in new[]
+        {
+            "template", "memorial", "memories", "matches", "baggage", "bachelor", "authority", "bedding", "biggest", "bending",
+            "home-made", "data-driven", "use-case", "meta-analysis", "name-based", "time-zone",
+            "bare-bones", "bare-bone", "bare-metal", "bare-minimum", "meme-based", "meme-themed",
+            "bare-bones?", "bare-bones!", "pure-data", "pure-demo@example.com", "bare-no@example.com", "pure-demo_config",
+            "domesticates", "forbearance", "prohibitions",
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            for (var i = 0; i < word.Length; i++)
+            {
+                k.Type(word[i].ToString());
+                Assert.True(k.Direct, $"{word[..(i + 1)]}: 英数のまま");
+                Assert.Equal(word[..(i + 1)], k.Host.Document, "打った文字はすぐ入力欄に届く");
+            }
+
+            k.Type("\n");
+            Assert.Equal($"{word}\n", k.Host.Document, "英単語の後の Enter は改行する");
+            k.Type("konnnichiha\n");
+            Assert.Equal($"{word}\nこんにちは", k.Host.Document);
+        }
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeKeepsEnglishAfterAPause()
+    {
+        foreach (var (prefix, suffix) in new[] { ("acc", "ommodate"), ("mem", "orandum") })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(prefix);
+            k.Wait(950);
+            k.Type(suffix + "\n");
+            Assert.True(k.Direct, prefix + suffix);
+            Assert.Equal(prefix + suffix + "\n", k.Host.Document);
+        }
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeAllowsExplicitSwitchAfterEnglishVerdict()
+    {
+        var k = new Keyboard(direct: true, directAutoDetect: true);
+        k.Type("temo");
+        k.Press(ToggleShortcut.Hankaku);
+        Assert.True(!k.Direct, "半角/全角 で日本語になる");
+        Assert.Equal("temo", k.Host.Document, "すでに入力した英字はそのまま");
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeDetectsJapaneseAfterPunctuation()
+    {
+        foreach (var prefix in new[] { "home-", "data,", "home.", "off-" })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(prefix);
+            Assert.Equal(prefix, k.Host.Document);
+            Assert.True(k.Direct, prefix);
+            k.Type("konnnichiha\n");
+            Assert.Equal(prefix + "こんにちは", k.Host.Document);
+        }
+    }
+
+    [Test]
+    public static void Issue2219_DirectModeKeepsJapaneseDictionaryMatches()
+    {
+        foreach (var (keys, expected) in new[]
+        {
+            ("inu", "いぬ"),
+            ("inuga", "いぬが"),
+            ("inuwo", "いぬを"),
+            ("inuwokau", "いぬをかう"),
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(keys + "\n");
+            Assert.Equal(expected, k.Host.Document, keys);
+        }
+    }
+
+    [Test]
+    public static void DirectMode_LongVowelAfterAnEnglishWordCanStillBeJapanese()
+    {
+        foreach (var (keys, expected) in new[]
+        {
+            ("tore-", "とれー"),
+            ("tore-ninngu", "とれーにんぐ"),
+            ("tore-na-", "とれーなー"),
+            ("tore-do", "とれーど"),
+            ("tore-sa-", "とれーさー"),
+            ("tore-ra-", "とれーらー"),
+            // ぐらにゅらー と読めるが、今まで変換に入っていた にゅ まで英字に残さない。
+            ("guranyura-", "guraにゅらー"),
+        })
+        {
+            var k = new Keyboard(direct: true, directAutoDetect: true);
+            k.Type(keys + "\n");
+            Assert.Equal(expected, k.Host.Document, keys);
+        }
+    }
+
+    [Test]
     public static void DirectMode_LongVowelDashSwitchesToJapanese()
     {
         // 英数状態で ro-maji と打つと、- の時点で英語として出してしまっていた (ローマ字 が打てない)。
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("ro-maji");
         Assert.True(!k.Direct, "母音の後の - (長音) で日本語に戻る");
         Assert.Equal("ろーまじ", k.Showing);
@@ -2040,18 +2333,18 @@ internal static class CompositionTests
         // 英語の接頭辞 (e-) の後は - の後ろで決める: e-mail・co-op は英語、e-me-ru は日本語
         foreach (var word in new[] { "e-mail ", "co-op ", "re-do " })
         {
-            k = new Keyboard(direct: true);
+            k = new Keyboard(direct: true, directAutoDetect: true);
             k.Type(word);
             Assert.True(k.Direct, word + "は英数のまま");
         }
         // 2 文字の英単語 (up) でも、続きがローマ字なら日本語 (upa- → うぱー)。打ち終われば英語のまま。
-        k = new Keyboard(direct: true);
+        k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("upa-");
         Assert.Equal("うぱー", k.Showing ?? "(なし)");
-        k = new Keyboard(direct: true);
+        k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("up ");
         Assert.True(k.Direct, "up + Space は英数のまま");
-        k = new Keyboard(direct: true);
+        k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("e-me-ru");
         Assert.True(!k.Direct, "e-me-ru は日本語に戻る");
         Assert.Equal("えーめーる", k.Showing);
@@ -2340,14 +2633,12 @@ internal static class CompositionTests
     [Test]
     public static void DictionaryAdditions_CandidatesAndBrandNames()
     {
-        // #1445・#1651・#1924: 変換の候補に出す語
+        // #1445・#1651: 変換の候補に出す語
         var candidates = CandidateDictionary.Load(null);
         Assert.True(candidates.Lookup("おねしょた").Contains("おねショタ"), "#1445 おねしょた");
         Assert.True(candidates.Lookup("ちゅうに").Contains("厨二"), "#1651 ちゅうに");
         Assert.True(candidates.Lookup("きめつ").Contains("鬼滅"), "#1651 きめつ");
         Assert.True(candidates.Lookup("おしのこ").Contains("推しの子"), "#1651 おしのこ");
-        Assert.True(candidates.Lookup("じゃくしゃだんせい").Contains("ふにゃオス"), "#1924 じゃくしゃだんせい");
-        Assert.True(candidates.Lookup("ふにゃおす").Contains("弱者男性"), "#1924 ふにゃおす");
 
         // #1548・#1490・#1460: 読みで英字の名前を出す
         Assert.True(Predictor.PredictEnglishNames("ぜんざい").Contains("Zenzai"), "#1548 ぜんざい");
@@ -2365,6 +2656,35 @@ internal static class CompositionTests
         Assert.Equal("procrasticle", k.Showing);
         k.Type("\n");
         Assert.Equal("procrasticle", k.Host.Document);
+    }
+
+    [Test]
+    public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
+    {
+        // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
+        AssertCommitted(("mainkannsuu", "mainかんすう"), ("mainochiteru", "mainおちてる"), ("masterochita", "masterおちた"),
+            ("maintabeta", "mainたべた"), ("renderkannsuu", "renderかんすう"));
+        // 逆向き: 活用した形の後ろの ん・てる と、英単語にならない日本語はそのまま
+        AssertCommitted(("mainichi", "まいにち"), ("maikin", "まいきん"), ("tabeteru", "たべてる"), ("yatteru", "やってる"),
+            ("tabechau", "たべちゃう"), ("ikan", "いかん"), ("wakaran", "わからん"), ("ikunda", "いくんだ"), ("jan", "じゃん"), ("adon", "あどん"),
+            ("mainkurafuto", "まいんくらふと"), ("mainsui-pa-", "まいんすいーぱー"), ("maindo", "まいんど"));
+    }
+
+    [Test]
+    public static void Issue2411_AptAndRpmSubcommandsStayEnglish()
+    {
+        // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
+        AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
+            ("build-dep", "build-dep"), ("gencaches", "gencaches"), ("rdepends", "rdepends"), ("madison", "madison"),
+            ("unhold", "unhold"), ("unholdsuru", "unholdする"), ("showauto", "showauto"), ("unmarkauto", "unmarkauto"), ("del", "del"),
+            ("checksig", "checksig"), ("delsign", "delsign"), ("setugids", "setugids"), ("nodeps", "nodeps"), ("nosignature", "nosignature"),
+            ("nodigest", "nodigest"), ("docfiles", "docfiles"), ("noscripts", "noscripts"), ("notriggers", "notriggers"),
+            ("noplugins", "noplugins"), ("nofiledigest", "nofiledigest"), ("nobuild", "nobuild"), ("undefine", "undefine"));
+        // 逆向き: 綴りの似たかなの語は今までどおり
+        AssertCommitted(("autoninaru", "あうとになる"), ("auto", "あうと"), ("deppa", "でっぱ"), ("depa-to", "でぱーと"), ("unmei", "うんめい"), ("unmetiyasu", "うんめちやす"),
+            ("undou", "うんどう"), ("genki", "げんき"), ("madoguti", "まどぐち"), ("deru", "でる"), ("nodo", "のど"), ("nodeha", "のでは"),
+            ("nosete", "のせて"), ("nobiru", "のびる"), ("dokode", "どこで"), ("settei", "せってい"), ("siguma", "しぐま"),
+            ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
     }
 
     [Test]
@@ -2474,6 +2794,12 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void FunaboriStaysTogetherAsJapanese()
+    {
+        AssertCommitted(("funabori", "ふなぼり"), ("funaborideau", "ふなぼりであう"), ("nab", "nab"));
+    }
+
+    [Test]
     public static void Issue710_UserDictionaryAcceptsOneCharacterReading()
     {
         var dictionary = new UserDictionary(null);
@@ -2497,10 +2823,10 @@ internal static class CompositionTests
     }
 
     [Test]
-    public static void Issue1980_TypoFixIsShownWhileTyping()
+    public static void Issue1980_CommitIsWhatIsShown()
     {
-        // 打ち間違いは、Enter で直すのと同じ形で打っている途中から見せる (見えていたものと違う文字が入っていた: #677・#1980)
-        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいします"), ("sumimasne", "すみません"), ("ikimahsou", "いきましょう") })
+        // 見えていたとおりに確定する (見えていたものと違う文字が入っていた: #677・#1980)
+        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいしmす"), ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
         {
             var k = new Keyboard();
             k.Type(typed);
@@ -2509,17 +2835,7 @@ internal static class CompositionTests
             Assert.Equal(expected, k.Host.Document, typed);
             Assert.Equal(k.Host.Document, front, $"見えていたとおりに確定 ({typed})");
         }
-        // 打ち間違いの無い入力・英単語は、今までどおり直さずに見せる
-        foreach (var (typed, expected) in new[] { ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
-        {
-            var k = new Keyboard();
-            k.Type(typed);
-            var front = SessionResult.ForFront(k.Host.View!, showGuide: true, numberKeysSelect: true).Text;
-            k.Type("\n");
-            Assert.Equal(expected, k.Host.Document, typed);
-            Assert.Equal(k.Host.Document, front, $"見えていたとおりに確定 ({typed})");
-        }
-        // 英語と判定して英字で見せている所は、直さずに見えているとおりに確定する (inclu が いんこう で入っていた)
+        // 英語と判定して英字で見せている所は、見えているとおりに確定する (inclu が いんこう で入っていた)
         foreach (var (typed, expected) in new[] { ("inclu", "inclu"), ("obsidi", "obsidi"), ("mainnipushsu", "mainにpushす") })
         {
             var k = new Keyboard();
@@ -2589,6 +2905,45 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void PairedSymbols_OpenerAndCloserHaveTheSameWidth()
+    {
+        // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
+        AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
+            ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
+            // 日本語だけの中の記号は全角のまま
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+    }
+
+    [Test]
+    public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
+    {
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        var k = new Keyboard();
+        k.Type("\"kyou\" ");
+        Assert.Equal("今日", k.Host.View!.Candidates[0]);
+        k.Press(VirtualKeys.Left);
+        k.Press(VirtualKeys.Down);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("\"今日\"", k.Host.Document);
+        // 中が空の組のすぐ後ろが英語なら、組ごと半角
+        AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
+        foreach (var (typed, resize, committed) in new[]
+                 {
+                     // 区切りを動かしても (Shift+→)、記号の文節とはつなげない
+                     ("[kyou] ", true, "「今日」"),
+                     // 変換しても、英語を囲む記号の間の記号は打っている間と同じ半角
+                     ("kyou(Go!) ", false, "今日(Go!)"),
+                 })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed);
+            if (resize) keyboard.TypeKeys((VirtualKeys.Right, true));
+            keyboard.Press(VirtualKeys.Return);
+            Assert.Equal(committed, keyboard.Host.Document, typed);
+        }
+    }
+
+    [Test]
     public static void NamedSymbolsAreAvailableAsConversionCandidates()
     {
         foreach (var (raw, reading, symbol) in new[] {
@@ -2627,6 +2982,23 @@ internal static class CompositionTests
         var literal = new Keyboard();
         literal.Type("...\n");
         Assert.Equal("...", literal.Host.Document);
+    }
+
+    [Test]
+    public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
+    {
+        foreach (var (count, style, period) in new[] { (3, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.Japanese, '。'), (6, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.FullWidthCommaPeriod, '．') })
+        {
+            var raw = new string('.', count);
+            var expected = new string(period, count);
+            var keyboard = new Keyboard { Punctuation = style };
+            keyboard.Type(raw + " ");
+            var candidates = keyboard.Host.View!.Candidates;
+            Assert.True(candidates.Contains(raw) && candidates.Contains(expected), string.Join(", ", candidates));
+            keyboard.SelectCandidate(candidates.ToList().IndexOf(expected));
+            keyboard.Type("\n");
+            Assert.Equal(expected, keyboard.Host.Document);
+        }
     }
 
     [Test]
@@ -2864,6 +3236,51 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2012_ShiftArrowResizesTheClause()
+    {
+        // 変換中に押した Shift を本体が使うと、フックが OS に届けないので、続く ← に Shift が付かず文節の選択になっていた
+        var k = new Keyboard();
+        k.Type("m3e4wotukau ");
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Left);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
+        Assert.Equal("", k.Host.Document, "確定しない");
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
+    }
+
+    [Test]
+    public static void Issue2012_CtrlAloneKeepsTheComposition()
+    {
+        // 変換中に Ctrl を押した瞬間に確定され、Ctrl+K / L で文節の長さを変えられなかった
+        foreach (var typed in new[] { "aiueo", "aiueo " })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var showing = k.Showing;
+            k.Key(VirtualKeys.LControl);
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(showing, k.Showing, typed);
+            Assert.Equal("", k.Host.Document, "確定しない: " + typed);
+        }
+    }
+
+    [Test]
+    public static void WindowsKey_CommitsBeforePassing()
+    {
+        // Windows キーは単独で離すとスタートメニューに移るので、押したときに確定する (Shift・Ctrl は確定しない)
+        var k = new Keyboard();
+        k.Type("kana");
+        k.Key(VirtualKeys.LWin);
+        Assert.Equal("かな", k.Host.Document);
+        Assert.True(!k.Captured, "確定した");
+    }
+
+    [Test]
     public static void Issue493_ShiftEnterCommitsUpToTheSelectedClause()
     {
         var k = new Keyboard { PartialCommit = true };
@@ -3025,6 +3442,21 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void BoundControlKey_ConfirmsCompositionWithoutSendingEnter()
+    {
+        var k = new Keyboard { ControlKeyBindings = "J=Enter" };
+        k.Type("nihongo ");
+        Assert.True(k.Host.View?.Converting == true, "変換から確定する");
+        var candidate = k.Showing;
+        k.Key(VirtualKeys.LControl);
+        k.Press('J');
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal(candidate, k.Host.Document, "選んだ候補だけを入力欄へ渡す");
+        Assert.True(!k.Host.Events.Any(e => e is "down:4A" or "down:0D"), "Ctrl+J も Enter もアプリへ渡さない");
+        Assert.True(k.Showing is null, "変換を終える");
+    }
+
+    [Test]
     public static void Issue63_ControlKeysCanBeBound()
     {
         var k = new Keyboard { ControlKeyBindings = "T=F7; Y=F6" };
@@ -3061,6 +3493,26 @@ internal static class CompositionTests
         k = new Keyboard();
         k.Type("1");
         Assert.True(k.Captured, "上の段の数字");
+    }
+
+    [Test]
+    public static void HalfWidthBinding_ChoosesKanaOrAlphanumericFromTheDisplayedText()
+    {
+        foreach (var (raw, display, expected) in new[] {
+            ("birudhingu", VirtualKeys.F7, "ﾋﾞﾙﾃﾞｨﾝｸﾞ"),
+            ("123", VirtualKeys.F9, "123"),
+            ("meltype", VirtualKeys.F9, "meltype"),
+            ("soudesune.", VirtualKeys.F6, "ｿｳﾃﾞｽﾈ｡"),
+        })
+        {
+            var k = new Keyboard { ControlKeyBindings = "O=HalfWidth" };
+            k.Type(raw);
+            k.Press(display);
+            k.Key(VirtualKeys.LControl);
+            k.Press('O');
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal(expected, k.Showing, raw);
+        }
     }
 
     [Test]
@@ -3419,9 +3871,9 @@ internal static class CompositionTests
     }
 
     [Test]
-    public static void Typos_AfterBackspace_AreReadAsIfRetyped()
+    public static void LettersBeforeMark_AfterBackspace_AreReadAsIfRetyped()
     {
-        // 記号を消したら、記号を打つ前に直した打ち間違いも、記号を打たずに打ち直したのと同じになる
+        // 記号を消したら、記号の前の英字も、記号を打たずに打ち直したのと同じになる
         foreach (var (typed, retyped) in new[] { ("onegaishimsu,\b\b", "onegaishim"), ("kyouh,\b", "kyouh") })
         {
             var (erased, fresh) = (new Keyboard(), new Keyboard());
@@ -3437,7 +3889,7 @@ internal static class CompositionTests
     [Test]
     public static void ModeKeys_AfterMark_ShowTheTypedLetters()
     {
-        // F6〜F10 は打ち間違いを直さない。記号の前の英字も、記号を打たずに F6〜F10 を押したときと同じ (後ろに記号の形を足した形)
+        // 記号の前の英字の F6〜F10 は、記号を打たずに F6〜F10 を押したときと同じ (後ろに記号の形を足した形)
         foreach (var (typed, mark, vk, shownMark) in new[]
         {
             ("kyouh", ",", VirtualKeys.F6, "、"),
@@ -3460,31 +3912,42 @@ internal static class CompositionTests
     [Test]
     public static void Settled_ReadingIsKept_ByModeKeysAndContinuedTyping()
     {
-        // Space で変換に進んだときに直した読み (打ち間違いの直し・笑いの w) は、F6〜F10 を押しても、続けて打っても戻らない
-        foreach (var (keys, expected) in new[] { ("sumimasn ", "スミマセン"), ("sushiww ", "スシww") })
-        {
-            var k = new Keyboard();
-            k.Type(keys);
-            k.Press(VirtualKeys.F7);
-            k.Type("\n");
-            Assert.Equal(expected, k.Host.Document, keys + "F7");
-        }
+        // Space で変換に進んだときの読み (笑いの w) は、F6〜F10 を押しても、続けて打っても戻らない
+        var k = new Keyboard();
+        k.Type("sushiww ");
+        k.Press(VirtualKeys.F7);
+        k.Type("\n");
+        Assert.Equal("スシww", k.Host.Document, "F7");
         var continued = new Keyboard();
         continued.Settings.ContinueAfterConversion = true;
-        continued.Type("kyouh desu \n");
-        Assert.Equal("きょうです", continued.Host.Document, "変換の後も続けて打つ");
+        continued.Type("sushiww desu \n");
+        Assert.Equal("すしwwです", continued.Host.Document, "変換の後も続けて打つ");
     }
 
     [Test]
-    public static void Settled_Backspace_RemovesOneSoundOfTheFixedReading()
+    public static void Settled_EndingWithPendingConsonant_BackspaceKeepsTheShownSound()
     {
-        // Space で直した読みの中を BackSpace で消すと、直した読みから 1 音消える (直す前の打った文字に戻らない)。入力途中の子音だけを消すなら、直した読みはそのまま
+        // Space で変換に進んだ範囲が入力途中の子音で終わる (kan の n) と、続けて打った , と読んだ ん は範囲の中の n から始まる。
+        // その , を BackSpace で消すと、範囲の後ろの単位の位置を範囲の終わりから数えて、打った要素の外を読んでいた
+        foreach (var next in new[] { ",", "ka" })
+        {
+            var k = new Keyboard();
+            k.Type("kan ");
+            k.Press(VirtualKeys.Escape);
+            k.Type(next + "\b");
+            Assert.Equal("かん", k.Showing, next);
+            k.Type("a\n");
+            Assert.Equal("かんあ", k.Host.Document, next);
+        }
+    }
+
+    [Test]
+    public static void Settled_Backspace_RemovesOneSoundOfTheSettledReading()
+    {
+        // Space で変換に進んだ範囲の中を BackSpace で消すと、その範囲の読みから 1 音消える。範囲の最後の入力途中の子音を消すと、残った打った文字を読み直す
         foreach (var (keys, after, expected) in new (string, int[], string)[]
         {
-            ("sumimasn ", [VirtualKeys.Escape, VirtualKeys.Back], "すみませ"),
-            ("sumimasn ", [VirtualKeys.F7, VirtualKeys.Back], "スミマセ"),
-            ("sumimasn ", [VirtualKeys.Escape, VirtualKeys.Back, VirtualKeys.Space], "すみませ"),
-            // 範囲の最後の入力途中の子音を消す: 残った打った文字を読み直す
+            ("sushiww ", [VirtualKeys.Escape, VirtualKeys.Back], "すしw"),
             ("kan ", [VirtualKeys.Escape, VirtualKeys.Back], "か"),
         })
         {
@@ -3493,18 +3956,6 @@ internal static class CompositionTests
             foreach (var vk in after) k.Press(vk);
             k.Type("\n");
             Assert.Equal(expected, k.Host.Document.TrimEnd(' ', '\n'), keys + string.Join(",", after));
-        }
-        var pending = new Keyboard();
-        pending.Type("sumimasn ");
-        pending.Press(VirtualKeys.Escape);
-        pending.Type("k\b\n");
-        Assert.Equal("すみません", pending.Host.Document, "入力途中の子音を消す");
-        foreach (var (keys, expected) in new[] { ("kyouh d\b\n", "きょう"), ("kyouh desu\b\n", "きょうで"), ("kyouh desu\b\b\n", "きょう"), ("kyouh desu\b\b\b\n", "きょ") })
-        {
-            var continued = new Keyboard();
-            continued.Settings.ContinueAfterConversion = true;
-            continued.Type(keys);
-            Assert.Equal(expected, continued.Host.Document, "変換の後も続けて打つ: " + keys.Replace("\b", "⌫"));
         }
     }
 
@@ -3519,6 +3970,13 @@ internal static class CompositionTests
         k.Type("\n");
         Assert.Equal("すしww", shown, "表示");
         Assert.Equal("すしww", k.Host.Document, "確定");
+    }
+
+    [Test]
+    public static void DehaRemainsACompleteParticleAfterAnEnglishWord()
+    {
+        AssertCommitted(("dokkanoverdeha", "どっかのverでは"), ("watashideha", "わたしでは"),
+            ("verdekara", "verdeから"), ("googledeha", "googleでは"));
     }
 
     [Test]
@@ -3831,7 +4289,7 @@ internal static class CompositionTests
         // can・game・today のようにローマ字としても読める語は、Space を押すまで丸ごと出なかった。
         foreach (var word in new[] { "can", "game", "today", "hello" })
         {
-            var k = new Keyboard(direct: true);
+            var k = new Keyboard(direct: true, directAutoDetect: true);
             k.Type(word);
             Assert.Equal(string.Join(",", word.ToCharArray()), Letters(k.Host.Events), $"{word}: 打ったそばから送る (英語と決まった後は素通し)");
             k.Type(" ");
@@ -3843,7 +4301,7 @@ internal static class CompositionTests
     [Test]
     public static void DirectMode_EnglishPassesThroughInOrder()
     {
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("hello world");
         Assert.True(k.Direct, "英語なら英数のまま");
         Assert.True(k.Showing is null, "変換ボックスは出さない");
@@ -3863,7 +4321,7 @@ internal static class CompositionTests
     [Test]
     public static void DirectMode_IdleReleasesHeldKeys()
     {
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("ka");
         Assert.Equal(2, k.Host.Events.Count(e => e.StartsWith("down:", StringComparison.Ordinal)), "判定中でも打った英字はすぐ送る");
         Assert.True(k.CapturesLetters, "判定中は打鍵を受け取る");
@@ -3878,7 +4336,7 @@ internal static class CompositionTests
     public static void DirectMode_ShiftAfterHeldWordReachesApp()
     {
         // 英数状態で英字を打った直後に押した Shift がアプリに届かず、(bow) の ) が Shift なしの 0 になっていた。
-        var k = new Keyboard(direct: true);
+        var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("bow");
         Assert.True(k.CapturesLetters, "bow はまだ判定中");
         k.Key(VirtualKeys.LShift);
@@ -4279,7 +4737,7 @@ internal static class CompositionTests
         var phrases = new PhraseHistory(null);
         phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
         var dictionary = TranslationDictionary.Parse("川\tn\triver,stream");
-        var translations = new TranslationHistory(null);
+        var translations = new ChoiceCounts(null, "英訳の学習データ");
         translations.Remember("かわ", "stream");
         var predictor = new Predictor(phrases, () => [("にほんごかいわ", "日本語会話")], history);
         Keyboard Create(bool learning) => new(history: history, languages: languages, predictor: predictor, translations: dictionary, translationHistory: translations) { Learning = learning };
@@ -4728,6 +5186,13 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void N8n_IsKeptBeforeJapanese()
+    {
+        AssertCommitted(("n8n", "n8n"), ("n8nwotukau", "n8nをつかう"), ("n8nnitunagu", "n8nにつなぐ"),
+            ("8nin", "8にん"));
+    }
+
+    [Test]
     public static void DotSuffix_FileExtensionsStayEnglish()
     {
         // 報告 (#260・#254): 英語の語.拡張子 の拡張子がひらがなになる (MeltypeTip.dっl、Meltype.coんふぃg、Meltype.ご。mod)
@@ -4751,6 +5216,9 @@ internal static class CompositionTests
             ["wakatte.tv"] = "wakatte.tv",
             ["wakatte.tvdemiru"] = "wakatte.tvでみる",
             ["wakatte."] = "わかって。",
+            ["youtu.be"] = "youtu.be",
+            ["youtu.bedemiru"] = "youtu.beでみる",
+            ["arigatou.benkyouninarimasu"] = "ありがとう。べんきょうになります",
             // 版の番号のプレリリースの名前は英字。x.y.z でない数字の後ろの - は のばす音
             ["ver1.4.1-pre.1"] = "ver1.4.1-pre.1",
             ["v1.10.0-rc.1"] = "v1.10.0-rc.1",
@@ -4791,6 +5259,16 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void EmojiShortcodesAreKeptBetweenJapaneseWords()
+    {
+        AssertCommitted(("reibunn:pregnant_man:", "れいぶん:pregnant_man:"),
+            (":saigenshinai:", ":saigenshinai:"), (":+1:arigatou", ":+1:ありがとう"));
+        Assert.True(!ProtectedSpanScanner.CoversWhole("::"), "空のコロンは絵文字コードではない");
+        Assert.True(!ProtectedSpanScanner.CoversWhole(":arigatou"), "片方のコロンだけでは保護しない");
+        Assert.True(ProtectedSpanScanner.CoversWhole("https://example.com/:wave:"), "URL の保護を優先する");
+    }
+
+    [Test]
     public static void ReadableToolNames_StayEnglish()
     {
         // 報告 (#301 / #457): おぺんこで・tむx に割れず、ツール名のまま英字にする
@@ -4812,6 +5290,10 @@ internal static class CompositionTests
     [Test]
     public static void ReportedWords_AreCandidates()
     {
+        var candidates = CandidateDictionary.Load(null);
+        foreach (var reading in new[] { "すきじご", "すきじがたり", "すきじかたり", "すきじがた" })
+            Assert.True(candidates.Lookup(reading).Contains("隙自語"), reading);
+
         // 報告 (#968): かんそうりつ の候補に 乾燥率
         Assert.True(CandidateDictionary.Load(null).Lookup("かんそうりつ").Contains("乾燥率"), "かんそうりつ → 乾燥率");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶるあか").Contains("ブルーアーカイブ"), "ぶるあか → ブルーアーカイブ (#1106)");
@@ -5179,7 +5661,7 @@ internal static class CompositionTests
             ("nk\b", "ん"),              // 後ろのキーで決めた ん も決め直す (打ちかけの n は確定される形で見せる)
             ("kyouhagoogle\b", "きょうはgoogl"), // 英語の区間は 1 文字
             ("/k\b", "・"),               // 打ち始めの / を ・ にした単位は残す (打ち直すと / になる)
-            ("/kk\b", "・k"),
+            ("/kk\b", "/k"),              // /k と打ったときと同じ (打ちかけの子音が英語の区間なので / のまま)
             ("/\bka/", "か/"),                // 入力が空になったら、次の / は打ち始めの / ではない (かなの後ろの /)
         })
         {
@@ -5239,7 +5721,7 @@ internal static class CompositionTests
         Assert.Equal("complexity,complex,complicated", string.Join(",", dictionary.Lookup("複雑", "ふくざつ")));
         Assert.Equal(0, dictionary.Lookup("川べり", "かわべり").Count, "語の後ろが助詞などでなければ出さない");
 
-        var history = new TranslationHistory(null);
+        var history = new ChoiceCounts(null, "英訳の学習データ");
         IReadOnlyList<string> Convert()
         {
             var k = new Keyboard(translations: dictionary, translationHistory: history);
@@ -5630,6 +6112,27 @@ internal static class CompositionTests
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
 
+    [Test]
+    public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
+    {
+        // 英字と数字の区間 (c4d) を Shift+← で切って読み直した c4 も、文節を作るときと同じく打ったままの英字と全角の英字を候補にする。
+        // 前は読みだけで変換し直した候補 (c4) しか無く、候補の一覧が出なかった
+        var k = new Keyboard();
+        k.Type("c4dde ");
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("c4|っで", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("c4,ｃ４", string.Join(",", k.Host.View.Candidates));
+        k.Press(VirtualKeys.Down);
+        k.Type("\n");
+        Assert.Equal("ｃ４っで", k.Host.Output.Single());
+        // 日本語の文節を読み直したときも、打ったままの英字の候補を足す (たんいを を縮めた たんい の文節に tanni・ｔａｎｎｉ)
+        var japanese = new Keyboard();
+        japanese.Type("tanniwotoru ");
+        japanese.Press(VirtualKeys.Left);
+        japanese.TypeKeys((VirtualKeys.Left, true));
+        Assert.True(japanese.Host.View!.Candidates.Contains("tanni") && japanese.Host.View.Candidates.Contains("ｔａｎｎｉ"), string.Join(",", japanese.Host.View.Candidates));
+    }
+
     private sealed class ContextRecordingConverter : TestConverter
     {
         private readonly FakeConverter _inner = new();
@@ -5906,6 +6409,24 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void TypedNn_IsNotSplitBetweenJapaneseWords()
+    {
+        // 打った nn は ん。日本語の語のあいだで ん|な と読み直さない (issue #2526)。nnn は ん + n、英語の後ろの単位は読み直す。
+        // 逆向き: n を 1 つだけ打った na は な (kaizenan = かいぜなん、kousinan = こうしなん)
+        var expected = new Dictionary<string, string>
+        {
+            ["kaizennann"] = "かいぜんあん", ["kaizennannda"] = "かいぜんあんだ", ["sinnann"] = "しんあん",
+            ["kaizennnann"] = "かいぜんなん", ["baconni"] = "baconに", ["kaizenan"] = "かいぜなん", ["kousinan"] = "こうしなん",
+        };
+        foreach (var (typed, kana) in expected)
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(kana, k.Showing, $"「{typed}」");
+        }
+    }
+
+    [Test]
     public static void Capitalized_IsEnglish()
     {
         var k = new Keyboard();
@@ -5952,6 +6473,53 @@ internal static class CompositionTests
         var k = new Keyboard();
         k.Type("hello world\n");
         Assert.Equal("hello |world", string.Join("|", k.Host.Output));
+    }
+
+    [Test]
+    public static void Predictions_DoNotConvertTheRomajiOfAnEnglishTail()
+    {
+        // 予測の続きは見えている文節の並びの最後の文節から探す。英字で見せている goo を ごお と読んだ読み全体は変換エンジンに頼まない
+        var converter = new RequestRecorder();
+        var k = new Keyboard(live: true, converter: converter, predictor: new Predictor(new PhraseHistory(null), null, null));
+        k.Type("kyouhagoo");
+        Assert.Equal("きょうはgoo", k.Showing);
+        Assert.True(!converter.Requests.Any(r => r.Contains("ごお", StringComparison.Ordinal)), string.Join(",", converter.Requests));
+    }
+
+    private sealed class RequestRecorder : TestConverter
+    {
+        public List<string> Requests { get; } = [];
+
+        public override string? Convert(string hiragana, string? before)
+        {
+            lock (Requests) Requests.Add(hiragana);
+            return null;
+        }
+    }
+
+    [Test]
+    public static void Space_OnEnglishEnding_CorrectsThePreviousCommitLikeEnter()
+    {
+        // 英語で終わる入力を Space で確定したときも、Enter と同じ確定の決まりを通す: 英語で確定した make を、後ろの日本語に合わせて まけ に確定し直す
+        foreach (var commit in new[] { "\n", " " })
+        {
+            var k = new Keyboard(converter: new KyouhaConverter());
+            k.Type("make kyouhahello" + commit);
+            Assert.Equal("まけきょうはhello" + commit.Trim('\n'), k.Host.Document, commit);
+        }
+    }
+
+    [Test]
+    public static void Predictions_DoNotRememberTheKanaOfAnEnglishSegment()
+    {
+        // 変換していない入力の読みは英語の区間もかなに読む (hello → へっぉ) ので、英語の区間がある入力は予測のために覚えない
+        var phrases = new PhraseHistory(null);
+        var k = new Keyboard(live: true, converter: new KyouhaConverter(), predictor: new Predictor(phrases, null, null));
+        k.Type("kyouhahello\n");
+        Assert.Equal("今日はhello", k.Host.Document);
+        Assert.True(!phrases.StartingWith("きょうは").Any(), string.Join(",", phrases.StartingWith("きょうは")));
+        k.Type("kyouha\n");
+        Assert.True(phrases.StartingWith("きょう").Contains("今日は"), "日本語だけの入力は覚える");
     }
 
     [Test]
@@ -6243,7 +6811,7 @@ internal static class CompositionTests
         k.Press('C');
         k.Key(VirtualKeys.LControl, up: true);
         // 入力中の Ctrl + キーは、Ctrl+U/I/O/P ならかな・英字の切り替え。ほかのキーなら確定してからそのキーを通す
-        Assert.Equal("text:かな|down:43", string.Join("|", k.Host.Events), "確定 → Ctrl+C を通す");
+        Assert.Equal("down:A2|text:かな|down:43", string.Join("|", k.Host.Events), "Ctrl → 確定 → Ctrl+C を通す");
         Assert.True(!k.Captured, "ショートカットの後は受け取らない");
     }
 
@@ -6267,7 +6835,7 @@ internal static class CompositionTests
         k.Key(VirtualKeys.LShift);
         k.Press(0x25); // ←
         k.Key(VirtualKeys.LShift, up: true);
-        Assert.Equal("text:hello|down:25", string.Join("|", k.Host.Events), "確定してから Shift+← (範囲選択) を通す");
+        Assert.Equal("down:A0|text:hello|down:25", string.Join("|", k.Host.Events), "Shift を通し、確定してから Shift+← (範囲選択) を通す");
     }
 
     [Test]
@@ -6429,8 +6997,21 @@ internal static class CompositionTests
             ("I want to go", null, null, "I want to go"),          // 英文はそのまま
         })
         {
-            Assert.Equal(expected, EnglishSpacing.Spaced(text, before, after), text);
+            Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
         }
+    }
+
+    [Test]
+    public static void SpaceAroundEnglish_AroundKanaCandidatesOfEnglishClauses()
+    {
+        // 英語の文節のかな・漢字の入った候補は日本語の区間。中の英字の前後と、前の英語の区間との間に空白を入れる
+        var settings = new Settings { SpaceAroundEnglish = true };
+        string Commit(ComposedText text) => NotationRules.Commit(text, null, null, settings).Text;
+        Assert.Equal("今日は midi か", Commit(ComposedText.Kana("今日は") + CompositionPresentation.Candidate(new Clause.English("midika", ["midiか"]), "midiか")));
+        Assert.Equal("GitHub ハロー", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["ハロー"]), "ハロー")));
+        Assert.Equal("GitHubHello", Commit(ComposedText.English("GitHub") + CompositionPresentation.Candidate(new Clause.English("hello", ["Hello"]), "Hello")));
+        // 互換漢字 (U+FA11 の 﨑) も日本語の文字
+        Assert.Equal("\uFA11 Lab", Commit(CompositionPresentation.Candidate(new Clause.English("zh", ["\uFA11Lab"]), "\uFA11Lab")));
     }
 
     [Test]
@@ -6452,7 +7033,7 @@ internal static class CompositionTests
             ("買う", null, "15Pro", false, "買う"),                     // キャレットの後ろの語も同じ
         })
         {
-            Assert.Equal(expected, EnglishSpacing.Spaced(text, before, after, english, numbers: true), text);
+            Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english, numbers: true).Text, text);
         }
     }
 
@@ -6722,7 +7303,7 @@ internal static class CompositionTests
                 {
                     Meltype.Diagnostics.Log.RecordText = withText;
                     var version = Meltype.Diagnostics.Log.Version;
-                    new Keyboard(direct: true).Type(keys);
+                    new Keyboard(direct: true, directAutoDetect: true).Type(keys);
                     var logged = Meltype.Diagnostics.Log.Snapshot().TakeLast((int)Math.Min(Meltype.Diagnostics.Log.Version - version, 1000)).Select(e => e.Message).ToList();
                     var entry = logged.LastOrDefault(m => m.StartsWith("英数状態の判定を打ち切り", StringComparison.Ordinal));
                     Assert.True(entry is not null, $"{keys}: 設定に関係なく打ち切りのログは残す");
@@ -6808,268 +7389,268 @@ internal static class CompositionTests
         }
 
         // 二重敬語・疑問文の精度確認と純粋関数性の検証 (KeigoConverter.Convert 直接)
-        var doubleKeigo = KeigoConverter.Convert([new("ありがとう", false, ["ありがとう"]), new("ございます", false, ["ございます"])]);
-        Assert.Equal("ありがとうございます", string.Concat(doubleKeigo.Select(c => c.Text)), "二重敬語にしない");
+        var doubleKeigo = KeigoConverter.Convert([new Clause.Japanese("ありがとう", ["ありがとう"]), new Clause.Japanese("ございます", ["ございます"])]);
+        Assert.Equal("ありがとうございます", string.Concat(doubleKeigo.Select(c => c.First)), "二重敬語にしない");
 
-        var pureInput = new List<Clause> { new("りょうかい", false, ["了解"]) };
+        var pureInput = new List<Clause> { new Clause.Japanese("りょうかい", ["了解"]) };
         var pureOutput = KeigoConverter.Convert(pureInput);
-        Assert.Equal("了解", pureInput[0].Text, "純粋関数として入力の Clause を書き換えない");
-        Assert.Equal("承知いたしました", pureOutput[0].Text, "戻り値の新しい Clause 列が敬語になる");
+        Assert.Equal("了解", pureInput[0].First, "純粋関数として入力の Clause を書き換えない");
+        Assert.Equal("承知いたしました", pureOutput[0].First, "戻り値の新しい Clause 列が敬語になる");
 
-        var question = KeigoConverter.Convert([new("みた？", false, ["見た？"])]);
-        Assert.Equal("ご覧になりましたでしょうか？", question[0].Text, "疑問文は相手への尊敬・丁寧形にする");
+        var question = KeigoConverter.Convert([new Clause.Japanese("みた？", ["見た？"])]);
+        Assert.Equal("ご覧になりましたでしょうか？", question[0].First, "疑問文は相手への尊敬・丁寧形にする");
 
-        var pastDa = KeigoConverter.Convert([new("よんだ", false, ["読んだ"])]);
-        Assert.Equal("拝読いたしました", pastDa[0].Text, "動詞の過去形を「読んです」にしない");
+        var pastDa = KeigoConverter.Convert([new Clause.Japanese("よんだ", ["読んだ"])]);
+        Assert.Equal("拝読いたしました", pastDa[0].First, "動詞の過去形を「読んです」にしない");
 
-        var nominalDa = KeigoConverter.Convert([new("よていだ", false, ["予定だ"])]);
-        Assert.Equal("予定です", nominalDa[0].Text, "名詞+だ は です にする");
+        var nominalDa = KeigoConverter.Convert([new Clause.Japanese("よていだ", ["予定だ"])]);
+        Assert.Equal("予定です", nominalDa[0].First, "名詞+だ は です にする");
 
-        var adj = KeigoConverter.Convert([new("むずかしい", false, ["難しい"])]);
-        Assert.Equal("難しいです", adj[0].Text, "い形容詞の文末は です を付ける");
+        var adj = KeigoConverter.Convert([new Clause.Japanese("むずかしい", ["難しい"])]);
+        Assert.Equal("難しいです", adj[0].First, "い形容詞の文末は です を付ける");
 
-        var politeAlready = KeigoConverter.Convert([new("かくにんいたします", false, ["確認いたします"])]);
-        Assert.Equal("確認いたします", politeAlready[0].Text, "すでに敬語の文末は変えない");
+        var politeAlready = KeigoConverter.Convert([new Clause.Japanese("かくにんいたします", ["確認いたします"])]);
+        Assert.Equal("確認いたします", politeAlready[0].First, "すでに敬語の文末は変えない");
 
-        var noFalseKyou = KeigoConverter.Convert([new("いまにほん", false, ["今日本"])]);
-        Assert.Equal("今日本", noFalseKyou[0].Text, "「今日本」の途中を「本日」に誤置換しない");
+        var noFalseKyou = KeigoConverter.Convert([new Clause.Japanese("いまにほん", ["今日本"])]);
+        Assert.Equal("今日本", noFalseKyou[0].First, "「今日本」の途中を「本日」に誤置換しない");
 
         // 句読点・感嘆符・疑問符が別文節に分かれても元の文にリセットされない
-        var splitPeriod = KeigoConverter.Convert([new("きょうは", false, ["今日は"]), new("いく", false, ["行く"]), new("。", false, ["。"])]);
-        Assert.Equal("本日は伺います。", string.Concat(splitPeriod.Select(c => c.Text)), "別文節の句点でも敬語を保つ");
+        var splitPeriod = KeigoConverter.Convert([new Clause.Japanese("きょうは", ["今日は"]), new Clause.Japanese("いく", ["行く"]), new Clause.Japanese("。", ["。"])]);
+        Assert.Equal("本日は伺います。", string.Concat(splitPeriod.Select(c => c.First)), "別文節の句点でも敬語を保つ");
 
-        var splitComma = KeigoConverter.Convert([new("りょうかい", false, ["了解"]), new("、", false, ["、"])]);
-        Assert.Equal("承知いたしました、", string.Concat(splitComma.Select(c => c.Text)), "別文節の読点でも敬語を保つ");
+        var splitComma = KeigoConverter.Convert([new Clause.Japanese("りょうかい", ["了解"]), new Clause.Japanese("、", ["、"])]);
+        Assert.Equal("承知いたしました、", string.Concat(splitComma.Select(c => c.First)), "別文節の読点でも敬語を保つ");
 
-        var splitExcl = KeigoConverter.Convert([new("おしえて", false, ["教えて"]), new("！", false, ["！"])]);
-        Assert.Equal("ご教示ください！", string.Concat(splitExcl.Select(c => c.Text)), "別文節の感嘆符でも敬語を保つ");
+        var splitExcl = KeigoConverter.Convert([new Clause.Japanese("おしえて", ["教えて"]), new Clause.Japanese("！", ["！"])]);
+        Assert.Equal("ご教示ください！", string.Concat(splitExcl.Select(c => c.First)), "別文節の感嘆符でも敬語を保つ");
 
-        var splitQuest = KeigoConverter.Convert([new("みた", false, ["見た"]), new("？", false, ["？"])]);
-        Assert.Equal("ご覧になりましたでしょうか？", string.Concat(splitQuest.Select(c => c.Text)), "別文節の疑問符でも尊敬・丁寧疑問形にする");
+        var splitQuest = KeigoConverter.Convert([new Clause.Japanese("みた", ["見た"]), new Clause.Japanese("？", ["？"])]);
+        Assert.Equal("ご覧になりましたでしょうか？", string.Concat(splitQuest.Select(c => c.First)), "別文節の疑問符でも尊敬・丁寧疑問形にする");
 
         // ですます調からの敬語変換
-        var masu = KeigoConverter.Convert([new("たべます", false, ["食べます"])]);
-        Assert.Equal("いただきます", masu[0].Text, "ですます調 (食べます) も敬語にする");
+        var masu = KeigoConverter.Convert([new Clause.Japanese("たべます", ["食べます"])]);
+        Assert.Equal("いただきます", masu[0].First, "ですます調 (食べます) も敬語にする");
 
-        var masuTeiru = KeigoConverter.Convert([new("かくにんしています", false, ["確認しています"])]);
-        Assert.Equal("確認しております", masuTeiru[0].Text, "ですます調 (確認しています) も敬語にする");
+        var masuTeiru = KeigoConverter.Convert([new Clause.Japanese("かくにんしています", ["確認しています"])]);
+        Assert.Equal("確認しております", masuTeiru[0].First, "ですます調 (確認しています) も敬語にする");
 
         // 主語の手がかりによる尊敬語 / 謙譲語の自動判別
-        var sonkeigo = KeigoConverter.Convert([new("しゃちょうが", false, ["社長が"]), new("みます", false, ["見ます"])]);
-        Assert.Equal("社長がご覧になります", string.Concat(sonkeigo.Select(c => c.Text)), "目上が主語のときは尊敬語");
+        var sonkeigo = KeigoConverter.Convert([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("みます", ["見ます"])]);
+        Assert.Equal("社長がご覧になります", string.Concat(sonkeigo.Select(c => c.First)), "目上が主語のときは尊敬語");
 
-        var sonkeigoBefore = KeigoConverter.Convert([new("きます", false, ["来ます"])], before: "お客様は");
-        Assert.Equal("お越しになります", sonkeigoBefore[0].Text, "直前の文脈に相手主語があるときも尊敬語");
+        var sonkeigoBefore = KeigoConverter.Convert([new Clause.Japanese("きます", ["来ます"])], before: "お客様は");
+        Assert.Equal("お越しになります", sonkeigoBefore[0].First, "直前の文脈に相手主語があるときも尊敬語");
 
-        var kenjougo = KeigoConverter.Convert([new("わたしが", false, ["私が"]), new("みます", false, ["見ます"])]);
-        Assert.Equal("私が拝見いたします", string.Concat(kenjougo.Select(c => c.Text)), "自分が主語のときは謙譲語");
+        var kenjougo = KeigoConverter.Convert([new Clause.Japanese("わたしが", ["私が"]), new Clause.Japanese("みます", ["見ます"])]);
+        Assert.Equal("私が拝見いたします", string.Concat(kenjougo.Select(c => c.First)), "自分が主語のときは謙譲語");
 
-        var afterSentenceBreak = KeigoConverter.Convert([new("いきます", false, ["行きます"])], before: "お客様が来ました。");
-        Assert.Equal("伺います", afterSentenceBreak[0].Text, "句点で文が切れたら前の文の相手主語を引きずらない");
+        var afterSentenceBreak = KeigoConverter.Convert([new Clause.Japanese("いきます", ["行きます"])], before: "お客様が来ました。");
+        Assert.Equal("伺います", afterSentenceBreak[0].First, "句点で文が切れたら前の文の相手主語を引きずらない");
 
-        var teHoshii = KeigoConverter.Convert([new("みてほしい", false, ["見てほしい"])]);
-        Assert.Equal("ご覧いただけますでしょうか", teHoshii[0].Text, "てほしい系も正しく敬語になる");
+        var teHoshii = KeigoConverter.Convert([new Clause.Japanese("みてほしい", ["見てほしい"])]);
+        Assert.Equal("ご覧いただけますでしょうか", teHoshii[0].First, "てほしい系も正しく敬語になる");
 
         // 途中の読点 (、) で文末敬語に化けないこと
-        var midComma = KeigoConverter.Convert([new("みて、", false, ["見て、"]), new("れんらくする", false, ["連絡する"])]);
-        Assert.Equal("見て、ご連絡いたします", string.Concat(midComma.Select(c => c.Text)), "途中の読点を文末の『ご覧ください、』にしない");
+        var midComma = KeigoConverter.Convert([new Clause.Japanese("みて、", ["見て、"]), new Clause.Japanese("れんらくする", ["連絡する"])]);
+        Assert.Equal("見て、ご連絡いたします", string.Concat(midComma.Select(c => c.First)), "途中の読点を文末の『ご覧ください、』にしない");
 
         // 五段サ行動詞 (押した・思い出した) を『押いたしました』にせず『押しました』にし、サ変動詞 (完了した) は『完了いたしました』にする
-        var godanSa = KeigoConverter.Convert([new("おした", false, ["押した"])]);
-        Assert.Equal("押しました", godanSa[0].Text, "五段サ行は『押いたしました』にせず『押しました』");
+        var godanSa = KeigoConverter.Convert([new Clause.Japanese("おした", ["押した"])]);
+        Assert.Equal("押しました", godanSa[0].First, "五段サ行は『押いたしました』にせず『押しました』");
 
-        var suruNoun = KeigoConverter.Convert([new("かんりょうした", false, ["完了した"])]);
-        Assert.Equal("完了いたしました", suruNoun[0].Text, "サ変動詞は『完了いたしました』");
+        var suruNoun = KeigoConverter.Convert([new Clause.Japanese("かんりょうした", ["完了した"])]);
+        Assert.Equal("完了いたしました", suruNoun[0].First, "サ変動詞は『完了いたしました』");
 
         // 疑問文の誤変換防止 (食べました？・危ない？・可愛い？)
-        var politeQuest = KeigoConverter.Convert([new("たべました？", false, ["食べました？"])]);
-        Assert.Equal("食べましたでしょうか？", politeQuest[0].Text, "『食べまされましたでしょうか？』にしない");
+        var politeQuest = KeigoConverter.Convert([new Clause.Japanese("たべました？", ["食べました？"])]);
+        Assert.Equal("食べましたでしょうか？", politeQuest[0].First, "『食べまされましたでしょうか？』にしない");
 
-        var adjQuest = KeigoConverter.Convert([new("あぶない？", false, ["危ない？"])]);
-        Assert.Equal("危ないでしょうか？", adjQuest[0].Text, "『危ございませんでしょうか？』にしない");
+        var adjQuest = KeigoConverter.Convert([new Clause.Japanese("あぶない？", ["危ない？"])]);
+        Assert.Equal("危ないでしょうか？", adjQuest[0].First, "『危ございませんでしょうか？』にしない");
 
         // 会社・ビジネス実戦 (複文接続・二重敬語回避・メール定型)
-        var compound = KeigoConverter.Convert([new("しゅうせいしたから、", false, ["修正したから、"]), new("みてほしい", false, ["見てほしい"])]);
-        Assert.Equal("修正いたしましたので、ご覧いただけますでしょうか", string.Concat(compound.Select(c => c.Text)), "複文の『〜したから』もビジネス敬語にする");
+        var compound = KeigoConverter.Convert([new Clause.Japanese("しゅうせいしたから、", ["修正したから、"]), new Clause.Japanese("みてほしい", ["見てほしい"])]);
+        Assert.Equal("修正いたしましたので、ご覧いただけますでしょうか", string.Concat(compound.Select(c => c.First)), "複文の『〜したから』もビジネス敬語にする");
 
-        var compoundKedo = KeigoConverter.Convert([new("よていだけど、", false, ["予定だけど、"]), new("れんらくする", false, ["連絡する"])]);
-        Assert.Equal("予定ですが、ご連絡いたします", string.Concat(compoundKedo.Select(c => c.Text)), "名詞+だけど → ですが");
+        var compoundKedo = KeigoConverter.Convert([new Clause.Japanese("よていだけど、", ["予定だけど、"]), new Clause.Japanese("れんらくする", ["連絡する"])]);
+        Assert.Equal("予定ですが、ご連絡いたします", string.Concat(compoundKedo.Select(c => c.First)), "名詞+だけど → ですが");
 
-        var bizQuest = KeigoConverter.Convert([new("かくにんした？", false, ["確認した？"])]);
-        Assert.Equal("ご確認いただけましたでしょうか？", bizQuest[0].Text, "二重敬語『ご確認されましたでしょうか』を避ける");
+        var bizQuest = KeigoConverter.Convert([new Clause.Japanese("かくにんした？", ["確認した？"])]);
+        Assert.Equal("ご確認いただけましたでしょうか？", bizQuest[0].First, "二重敬語『ご確認されましたでしょうか』を避ける");
 
-        var doneQuest = KeigoConverter.Convert([new("おわった？", false, ["終わった？"])]);
-        Assert.Equal("お済みでしょうか？", doneQuest[0].Text, "ビジネスで自然な完了確認");
+        var doneQuest = KeigoConverter.Convert([new Clause.Japanese("おわった？", ["終わった？"])]);
+        Assert.Equal("お済みでしょうか？", doneQuest[0].First, "ビジネスで自然な完了確認");
 
-        var bizIdiom = KeigoConverter.Convert([new("おせわになります", false, ["お世話になります"])]);
-        Assert.Equal("お世話になっております", bizIdiom[0].Text, "メール書き出し定型");
+        var bizIdiom = KeigoConverter.Convert([new Clause.Japanese("おせわになります", ["お世話になります"])]);
+        Assert.Equal("お世話になっております", bizIdiom[0].First, "メール書き出し定型");
 
         // 複数文節に分かれた定型句マージ・ごご重複防止・否定形・相手主語の確認系
-        var splitCompanyOriginal = new List<Clause> { new("うちの", false, ["うちの"]), new("かいしゃ", false, ["会社"]), new("から", false, ["から"]) };
+        var splitCompanyOriginal = new List<Clause> { new Clause.Japanese("うちの", ["うちの"]), new Clause.Japanese("かいしゃ", ["会社"]), new Clause.Japanese("から", ["から"]) };
         var splitCompany = KeigoConverter.Convert(splitCompanyOriginal);
         Assert.Equal(3, splitCompanyOriginal.Count, "定型句マージ時も入力リストは変更しない");
-        Assert.Equal("弊社から", string.Concat(splitCompany.Select(c => c.Text)), "文中の複数文節定型句もマージして敬語化");
+        Assert.Equal("弊社から", string.Concat(splitCompany.Select(c => c.First)), "文中の複数文節定型句もマージして敬語化");
 
-        var noDupGo = KeigoConverter.Convert([new("ごれんらくする", false, ["ご連絡する"])]);
-        Assert.Equal("ご連絡いたします", noDupGo[0].Text, "『ごご連絡いたします』にならない");
+        var noDupGo = KeigoConverter.Convert([new Clause.Japanese("ごれんらくする", ["ご連絡する"])]);
+        Assert.Equal("ご連絡いたします", noDupGo[0].First, "『ごご連絡いたします』にならない");
 
-        var negTeiru = KeigoConverter.Convert([new("かくにんしてない", false, ["確認してない"])]);
-        Assert.Equal("確認しておりません", negTeiru[0].Text, "『〜てない』を『〜ておりません』にする");
+        var negTeiru = KeigoConverter.Convert([new Clause.Japanese("かくにんしてない", ["確認してない"])]);
+        Assert.Equal("確認しておりません", negTeiru[0].First, "『〜てない』を『〜ておりません』にする");
 
-        var bossCheck = KeigoConverter.Convert([new("ぶちょうが", false, ["部長が"]), new("かくにんする", false, ["確認する"])]);
-        Assert.Equal("部長がご確認になります", string.Concat(bossCheck.Select(c => c.Text)), "目上主語の確認する → ご確認になります");
+        var bossCheck = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("かくにんする", ["確認する"])]);
+        Assert.Equal("部長がご確認になります", string.Concat(bossCheck.Select(c => c.First)), "目上主語の確認する → ご確認になります");
 
-        var askNegative = KeigoConverter.Convert([new("おしえてくれない？", false, ["教えてくれない？"])]);
-        Assert.Equal("ご教示いただけませんでしょうか？", askNegative[0].Text, "〜てくれない？ → いただけませんでしょうか？");
+        var askNegative = KeigoConverter.Convert([new Clause.Japanese("おしえてくれない？", ["教えてくれない？"])]);
+        Assert.Equal("ご教示いただけませんでしょうか？", askNegative[0].First, "〜てくれない？ → いただけませんでしょうか？");
 
         // 読点直後の即時複文変換・過去否定・勧誘形・割合記号+だ
-        var commaImmediate = KeigoConverter.Convert([new("しゅうせいしたから、", false, ["修正したから、"])]);
-        Assert.Equal("修正いたしましたので、", commaImmediate[0].Text, "読点直後でまだ続きを打っていなくても複文接続を即時変換");
+        var commaImmediate = KeigoConverter.Convert([new Clause.Japanese("しゅうせいしたから、", ["修正したから、"])]);
+        Assert.Equal("修正いたしましたので、", commaImmediate[0].First, "読点直後でまだ続きを打っていなくても複文接続を即時変換");
 
-        var pastNeg = KeigoConverter.Convert([new("おわってなかった", false, ["終わってなかった"])]);
-        Assert.Equal("終わっておりませんでした", pastNeg[0].Text, "〜てなかった → 〜ておりませんでした");
+        var pastNeg = KeigoConverter.Convert([new Clause.Japanese("おわってなかった", ["終わってなかった"])]);
+        Assert.Equal("終わっておりませんでした", pastNeg[0].First, "〜てなかった → 〜ておりませんでした");
 
-        var volitional = KeigoConverter.Convert([new("そうだんしよう", false, ["相談しよう"])]);
-        Assert.Equal("ご相談いたしましょう", volitional[0].Text, "〜しよう → 〜いたしましょう");
+        var volitional = KeigoConverter.Convert([new Clause.Japanese("そうだんしよう", ["相談しよう"])]);
+        Assert.Equal("ご相談いたしましょう", volitional[0].First, "〜しよう → 〜いたしましょう");
 
-        var percentDa = KeigoConverter.Convert([new("100%だ", false, ["100%だ"])]);
-        Assert.Equal("100%です", percentDa[0].Text, "記号+だ → です");
+        var percentDa = KeigoConverter.Convert([new Clause.Japanese("100%だ", ["100%だ"])]);
+        Assert.Equal("100%です", percentDa[0].First, "記号+だ → です");
 
         // 尊敬語と謙譲語のさらなる判別 (進行形・自分主語の疑問文・〜てくれた)
-        var bossProgressive = KeigoConverter.Convert([new("ぶちょうが", false, ["部長が"]), new("みている", false, ["見ている"])]);
-        Assert.Equal("部長がご覧になっています", string.Concat(bossProgressive.Select(c => c.Text)), "目上主語の進行形 → ご覧になっています");
+        var bossProgressive = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("みている", ["見ている"])]);
+        Assert.Equal("部長がご覧になっています", string.Concat(bossProgressive.Select(c => c.First)), "目上主語の進行形 → ご覧になっています");
 
-        var selfQuestion = KeigoConverter.Convert([new("わたしが", false, ["私が"]), new("おくった？", false, ["送った？"])]);
-        Assert.Equal("私がお送りいたしましたでしょうか？", string.Concat(selfQuestion.Select(c => c.Text)), "自分主語の疑問文は謙譲語");
+        var selfQuestion = KeigoConverter.Convert([new Clause.Japanese("わたしが", ["私が"]), new Clause.Japanese("おくった？", ["送った？"])]);
+        Assert.Equal("私がお送りいたしましたでしょうか？", string.Concat(selfQuestion.Select(c => c.First)), "自分主語の疑問文は謙譲語");
 
-        var clientGave = KeigoConverter.Convert([new("おきゃくさまが", false, ["お客様が"]), new("おくってくれた", false, ["送ってくれた"])]);
-        Assert.Equal("お客様がお送りくださいました", string.Concat(clientGave.Select(c => c.Text)), "〜てくれた → お送りくださいました");
+        var clientGave = KeigoConverter.Convert([new Clause.Japanese("おきゃくさまが", ["お客様が"]), new Clause.Japanese("おくってくれた", ["送ってくれた"])]);
+        Assert.Equal("お客様がお送りくださいました", string.Concat(clientGave.Select(c => c.First)), "〜てくれた → お送りくださいました");
 
         // 口語 → ビジネス書き言葉の言い換え (後で → 後ほど 等)
-        var atode = KeigoConverter.Convert([new("あとで", false, ["後で"]), new("おくる", false, ["送る"])]);
-        Assert.Equal("後ほどお送りいたします", string.Concat(atode.Select(c => c.Text)), "後で → 後ほど");
+        var atode = KeigoConverter.Convert([new Clause.Japanese("あとで", ["後で"]), new Clause.Japanese("おくる", ["送る"])]);
+        Assert.Equal("後ほどお送りいたします", string.Concat(atode.Select(c => c.First)), "後で → 後ほど");
 
-        var konaida = KeigoConverter.Convert([new("こないだの", false, ["こないだの"]), new("けん", false, ["件"])]);
-        Assert.Equal("先日の件", string.Concat(konaida.Select(c => c.Text)), "こないだの → 先日の");
+        var konaida = KeigoConverter.Convert([new Clause.Japanese("こないだの", ["こないだの"]), new Clause.Japanese("けん", ["件"])]);
+        Assert.Equal("先日の件", string.Concat(konaida.Select(c => c.First)), "こないだの → 先日の");
 
-        var ikaga = KeigoConverter.Convert([new("どうだった？", false, ["どうだった？"])]);
-        Assert.Equal("いかがでしたでしょうか？", ikaga[0].Text, "どうだった？ → いかがでしたでしょうか？");
+        var ikaga = KeigoConverter.Convert([new Clause.Japanese("どうだった？", ["どうだった？"])]);
+        Assert.Equal("いかがでしたでしょうか？", ikaga[0].First, "どうだった？ → いかがでしたでしょうか？");
 
         // 誤爆防止 (午後で・早急に・ものすごく) とビジネス感謝・謝罪表現
-        var gogo = KeigoConverter.Convert([new("ごごで", false, ["午後で"]), new("おねがい", false, ["お願い"])]);
-        Assert.Equal("午後でお願いいたします", string.Concat(gogo.Select(c => c.Text)), "「午後で」を「午後ほど」に誤爆しない");
+        var gogo = KeigoConverter.Convert([new Clause.Japanese("ごごで", ["午後で"]), new Clause.Japanese("おねがい", ["お願い"])]);
+        Assert.Equal("午後でお願いいたします", string.Concat(gogo.Select(c => c.First)), "「午後で」を「午後ほど」に誤爆しない");
 
-        var soukyuu = KeigoConverter.Convert([new("そうきゅうに", false, ["早急に"]), new("たいおうする", false, ["対応する"])]);
-        Assert.Equal("早急に対応いたします", string.Concat(soukyuu.Select(c => c.Text)), "「早急に」を「早急遽」に誤爆しない");
+        var soukyuu = KeigoConverter.Convert([new Clause.Japanese("そうきゅうに", ["早急に"]), new Clause.Japanese("たいおうする", ["対応する"])]);
+        Assert.Equal("早急に対応いたします", string.Concat(soukyuu.Select(c => c.First)), "「早急に」を「早急遽」に誤爆しない");
 
-        var thanksBiz = KeigoConverter.Convert([new("かくにんしてくれてありがとう", false, ["確認してくれてありがとう"])]);
-        Assert.Equal("ご確認いただきありがとうございます", thanksBiz[0].Text, "〜してくれてありがとう → ご〜いただきありがとうございます");
+        var thanksBiz = KeigoConverter.Convert([new Clause.Japanese("かくにんしてくれてありがとう", ["確認してくれてありがとう"])]);
+        Assert.Equal("ご確認いただきありがとうございます", thanksBiz[0].First, "〜してくれてありがとう → ご〜いただきありがとうございます");
 
         // 客 → お客様、客室誤爆防止、来るのでの自他判別 (読点が別文節・確定済み文脈のときも主語を引きずらない)
-        var kyakuKuru = KeigoConverter.Convert([new("きゃくが", false, ["客が"]), new("くるので、", false, ["来るので、"]), new("じゅんびする", false, ["準備する"])]);
-        Assert.Equal("お客様がお越しになりますので、準備いたします", string.Concat(kyakuKuru.Select(c => c.Text)), "客→お客様 & 相手主語の来るので→お越しになりますので");
+        var kyakuKuru = KeigoConverter.Convert([new Clause.Japanese("きゃくが", ["客が"]), new Clause.Japanese("くるので、", ["来るので、"]), new Clause.Japanese("じゅんびする", ["準備する"])]);
+        Assert.Equal("お客様がお越しになりますので、準備いたします", string.Concat(kyakuKuru.Select(c => c.First)), "客→お客様 & 相手主語の来るので→お越しになりますので");
 
-        var kyakuKuruSplitComma = KeigoConverter.Convert([new("きゃくが", false, ["客が"]), new("くるので", false, ["来るので"]), new("、", false, ["、"]), new("じゅんびする", false, ["準備する"])]);
-        Assert.Equal("お客様がお越しになりますので、準備いたします", string.Concat(kyakuKuruSplitComma.Select(c => c.Text)), "読点が別文節でも『準備なさいます』にしない");
+        var kyakuKuruSplitComma = KeigoConverter.Convert([new Clause.Japanese("きゃくが", ["客が"]), new Clause.Japanese("くるので", ["来るので"]), new Clause.Japanese("、", ["、"]), new Clause.Japanese("じゅんびする", ["準備する"])]);
+        Assert.Equal("お客様がお越しになりますので、準備いたします", string.Concat(kyakuKuruSplitComma.Select(c => c.First)), "読点が別文節でも『準備なさいます』にしない");
 
-        var kyakuKuruAfterBefore = KeigoConverter.Convert([new("じゅんびする", false, ["準備する"])], before: "お客様がお越しになりますので、");
-        Assert.Equal("準備いたします", kyakuKuruAfterBefore[0].Text, "読点まで確定済みでも前の節の主語を引きずらない");
+        var kyakuKuruAfterBefore = KeigoConverter.Convert([new Clause.Japanese("じゅんびする", ["準備する"])], before: "お客様がお越しになりますので、");
+        Assert.Equal("準備いたします", kyakuKuruAfterBefore[0].First, "読点まで確定済みでも前の節の主語を引きずらない");
 
-        var subjectWithComma = KeigoConverter.Convert([new("おきゃくさまは", false, ["お客様は"]), new("、", false, ["、"]), new("みます", false, ["見ます"])]);
-        Assert.Equal("お客様は、ご覧になります", string.Concat(subjectWithComma.Select(c => c.Text)), "主語直後の読点では尊敬語を維持する");
+        var subjectWithComma = KeigoConverter.Convert([new Clause.Japanese("おきゃくさまは", ["お客様は"]), new Clause.Japanese("、", ["、"]), new Clause.Japanese("みます", ["見ます"])]);
+        Assert.Equal("お客様は、ご覧になります", string.Concat(subjectWithComma.Select(c => c.First)), "主語直後の読点では尊敬語を維持する");
 
-        var selfKuru = KeigoConverter.Convert([new("くるので、", false, ["来るので、"]), new("まって", false, ["待って"])]);
-        Assert.Equal("参りますので、少々お待ちください", string.Concat(selfKuru.Select(c => c.Text)), "自分主語の来るので→参りますので");
+        var selfKuru = KeigoConverter.Convert([new Clause.Japanese("くるので、", ["来るので、"]), new Clause.Japanese("まって", ["待って"])]);
+        Assert.Equal("参りますので、少々お待ちください", string.Concat(selfKuru.Select(c => c.First)), "自分主語の来るので→参りますので");
 
-        var kyakushitsu = KeigoConverter.Convert([new("きゃくしつを", false, ["客室を"]), new("かくにんする", false, ["確認する"])]);
-        Assert.Equal("客室を確認いたします", string.Concat(kyakushitsu.Select(c => c.Text)), "「客室」を「お客様室」に誤爆しない");
+        var kyakushitsu = KeigoConverter.Convert([new Clause.Japanese("きゃくしつを", ["客室を"]), new Clause.Japanese("かくにんする", ["確認する"])]);
+        Assert.Equal("客室を確認いたします", string.Concat(kyakushitsu.Select(c => c.First)), "「客室」を「お客様室」に誤爆しない");
 
         // 〜てくれて の文脈振り分け (感謝が続く → いただき / 相手主語の経過 → くださり)
-        var tekureteThanks = KeigoConverter.Convert([new("おしえてくれて", false, ["教えてくれて"]), new("たすかった", false, ["助かった"])]);
-        Assert.Equal("ご教示いただき大変助かりました", string.Concat(tekureteThanks.Select(c => c.Text)), "感謝・恩恵が続くときは『〜いただき』");
+        var tekureteThanks = KeigoConverter.Convert([new Clause.Japanese("おしえてくれて", ["教えてくれて"]), new Clause.Japanese("たすかった", ["助かった"])]);
+        Assert.Equal("ご教示いただき大変助かりました", string.Concat(tekureteThanks.Select(c => c.First)), "感謝・恩恵が続くときは『〜いただき』");
 
-        var tekureteBoss = KeigoConverter.Convert([new("ぶちょうが", false, ["部長が"]), new("おくってくれて、", false, ["送ってくれて、"]), new("たすかった", false, ["助かった"])]);
-        Assert.Equal("部長がお送りいただき大変助かりました", string.Concat(tekureteBoss.Select(c => c.Text)).Replace("いただき、", "いただき"), "助かった直前は『〜いただき』");
+        var tekureteBoss = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("おくってくれて、", ["送ってくれて、"]), new Clause.Japanese("たすかった", ["助かった"])]);
+        Assert.Equal("部長がお送りいただき大変助かりました", string.Concat(tekureteBoss.Select(c => c.First)).Replace("いただき、", "いただき"), "助かった直前は『〜いただき』");
 
-        var tekureteAction = KeigoConverter.Convert([new("ぶちょうが", false, ["部長が"]), new("おくってくれて、", false, ["送ってくれて、"]), new("かくにんした", false, ["確認した"])]);
-        Assert.Equal("部長がお送りくださり、確認いたしました", string.Concat(tekureteAction.Select(c => c.Text)), "相手主語＋一般動作が続くときは『〜くださり』");
+        var tekureteAction = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("おくってくれて、", ["送ってくれて、"]), new Clause.Japanese("かくにんした", ["確認した"])]);
+        Assert.Equal("部長がお送りくださり、確認いたしました", string.Concat(tekureteAction.Select(c => c.First)), "相手主語＋一般動作が続くときは『〜くださり』");
 
         // 拡充した語彙・ビジネス表現・依頼・疑問・尊敬語
-        var hisashiburi = KeigoConverter.Convert([new("ひさしぶり", false, ["ひさしぶり"])]);
-        Assert.Equal("ご無沙汰しております", hisashiburi[0].Text, "ひさしぶり → ご無沙汰しております");
+        var hisashiburi = KeigoConverter.Convert([new Clause.Japanese("ひさしぶり", ["ひさしぶり"])]);
+        Assert.Equal("ご無沙汰しております", hisashiburi[0].First, "ひさしぶり → ご無沙汰しております");
 
-        var tsuideni = KeigoConverter.Convert([new("ついでに", false, ["ついでに"]), new("せつめいする", false, ["説明する"])]);
-        Assert.Equal("併せてご説明いたします", string.Concat(tsuideni.Select(c => c.Text)), "ついでに → 併せて / 説明する → ご説明いたします");
+        var tsuideni = KeigoConverter.Convert([new Clause.Japanese("ついでに", ["ついでに"]), new Clause.Japanese("せつめいする", ["説明する"])]);
+        Assert.Equal("併せてご説明いたします", string.Concat(tsuideni.Select(c => c.First)), "ついでに → 併せて / 説明する → ご説明いたします");
 
-        var received = KeigoConverter.Convert([new("うけとった", false, ["受け取った"])]);
-        Assert.Equal("拝受いたしました", received[0].Text, "受け取った → 拝受いたしました");
+        var received = KeigoConverter.Convert([new Clause.Japanese("うけとった", ["受け取った"])]);
+        Assert.Equal("拝受いたしました", received[0].First, "受け取った → 拝受いたしました");
 
-        var bossApproved = KeigoConverter.Convert([new("ぶちょうが", false, ["部長が"]), new("しょうにんした", false, ["承認した"])]);
-        Assert.Equal("部長がご承認なさいました", string.Concat(bossApproved.Select(c => c.Text)), "目上主語の承認した → ご承認なさいました");
+        var bossApproved = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("しょうにんした", ["承認した"])]);
+        Assert.Equal("部長がご承認なさいました", string.Concat(bossApproved.Select(c => c.First)), "目上主語の承認した → ご承認なさいました");
 
-        var fixRequest = KeigoConverter.Convert([new("しゅうせいしてほしい？", false, ["修正してほしい？"])]);
-        Assert.Equal("ご修正いただけますでしょうか？", fixRequest[0].Text, "修正してほしい？ → ご修正いただけますでしょうか？");
+        var fixRequest = KeigoConverter.Convert([new Clause.Japanese("しゅうせいしてほしい？", ["修正してほしい？"])]);
+        Assert.Equal("ご修正いただけますでしょうか？", fixRequest[0].First, "修正してほしい？ → ご修正いただけますでしょうか？");
 
-        var reachableQuest = KeigoConverter.Convert([new("とどいた？", false, ["届いた？"])]);
-        Assert.Equal("届きましたでしょうか？", reachableQuest[0].Text, "届いた？ → 届きましたでしょうか？");
+        var reachableQuest = KeigoConverter.Convert([new Clause.Japanese("とどいた？", ["届いた？"])]);
+        Assert.Equal("届きましたでしょうか？", reachableQuest[0].First, "届いた？ → 届きましたでしょうか？");
 
-        var tekureteExplain = KeigoConverter.Convert([new("せつめいしてくれて", false, ["説明してくれて"]), new("ありがとう", false, ["ありがとう"])]);
-        Assert.Equal("ご説明いただきありがとうございます", string.Concat(tekureteExplain.Select(c => c.Text)), "説明してくれて＋ありがとう → ご説明いただきありがとうございます");
+        var tekureteExplain = KeigoConverter.Convert([new Clause.Japanese("せつめいしてくれて", ["説明してくれて"]), new Clause.Japanese("ありがとう", ["ありがとう"])]);
+        Assert.Equal("ご説明いただきありがとうございます", string.Concat(tekureteExplain.Select(c => c.First)), "説明してくれて＋ありがとう → ご説明いただきありがとうございます");
 
         // 基本動詞の敬語表現 (着る/寝る/座る/尋ねる/待つ)
-        var bossWear = KeigoConverter.Convert([new("しゃちょうが", false, ["社長が"]), new("きた", false, ["着た"])]);
-        Assert.Equal("社長がお召しになりました", string.Concat(bossWear.Select(c => c.Text)), "社長が着た → お召しになりました");
+        var bossWear = KeigoConverter.Convert([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("きた", ["着た"])]);
+        Assert.Equal("社長がお召しになりました", string.Concat(bossWear.Select(c => c.First)), "社長が着た → お召しになりました");
 
-        var selfWait = KeigoConverter.Convert([new("まっている", false, ["待っている"])]);
-        Assert.Equal("お待ちしております", selfWait[0].Text, "待っている → お待ちしております");
+        var selfWait = KeigoConverter.Convert([new Clause.Japanese("まっている", ["待っている"])]);
+        Assert.Equal("お待ちしております", selfWait[0].First, "待っている → お待ちしております");
 
-        var selfAsk = KeigoConverter.Convert([new("たずねた", false, ["尋ねた"])]);
-        Assert.Equal("伺いました", selfAsk[0].Text, "尋ねた → 伺いました");
+        var selfAsk = KeigoConverter.Convert([new Clause.Japanese("たずねた", ["尋ねた"])]);
+        Assert.Equal("伺いました", selfAsk[0].First, "尋ねた → 伺いました");
 
-        var sitDown = KeigoConverter.Convert([new("すわって", false, ["座って"])]);
-        Assert.Equal("お掛けください", sitDown[0].Text, "座って → お掛けください");
+        var sitDown = KeigoConverter.Convert([new Clause.Japanese("すわって", ["座って"])]);
+        Assert.Equal("お掛けください", sitDown[0].First, "座って → お掛けください");
 
         // どこに行くの / どこに行くの？ (どこ→どちら & 〜の疑問・確認)
-        var dokoNiIkuno = KeigoConverter.Convert([new("どこに", false, ["どこに"]), new("いくの", false, ["行くの"])]);
-        Assert.Equal("どちらに行かれますか", string.Concat(dokoNiIkuno.Select(c => c.Text)), "どこに行くの → どちらに行かれますか");
+        var dokoNiIkuno = KeigoConverter.Convert([new Clause.Japanese("どこに", ["どこに"]), new Clause.Japanese("いくの", ["行くの"])]);
+        Assert.Equal("どちらに行かれますか", string.Concat(dokoNiIkuno.Select(c => c.First)), "どこに行くの → どちらに行かれますか");
 
-        var dokoNiIkunoQuest = KeigoConverter.Convert([new("どこに", false, ["どこに"]), new("いくの？", false, ["行くの？"])]);
-        Assert.Equal("どちらに行かれますでしょうか？", string.Concat(dokoNiIkunoQuest.Select(c => c.Text)), "どこに行くの？ → どちらに行かれますでしょうか？");
+        var dokoNiIkunoQuest = KeigoConverter.Convert([new Clause.Japanese("どこに", ["どこに"]), new Clause.Japanese("いくの？", ["行くの？"])]);
+        Assert.Equal("どちらに行かれますでしょうか？", string.Concat(dokoNiIkunoQuest.Select(c => c.First)), "どこに行くの？ → どちらに行かれますでしょうか？");
 
         // あったら・あれば ＝ ございましたら (1文節/2文節 & 誤爆防止)
-        var mondaiAreba = KeigoConverter.Convert([new("もんだいがあれば、", false, ["問題があれば、"]), new("れんらくして", false, ["連絡して"])]);
-        Assert.Equal("問題がございましたら、ご連絡ください", string.Concat(mondaiAreba.Select(c => c.Text)), "問題があれば → 問題がございましたら");
+        var mondaiAreba = KeigoConverter.Convert([new Clause.Japanese("もんだいがあれば、", ["問題があれば、"]), new Clause.Japanese("れんらくして", ["連絡して"])]);
+        Assert.Equal("問題がございましたら、ご連絡ください", string.Concat(mondaiAreba.Select(c => c.First)), "問題があれば → 問題がございましたら");
 
-        var splitAttara = KeigoConverter.Convert([new("しつもんが", false, ["質問が"]), new("あったら、", false, ["あったら、"]), new("おしえて", false, ["教えて"])]);
-        Assert.Equal("質問がございましたら、ご教示ください", string.Concat(splitAttara.Select(c => c.Text)), "2文節に分かれた『あったら、』→ ございましたら、");
+        var splitAttara = KeigoConverter.Convert([new Clause.Japanese("しつもんが", ["質問が"]), new Clause.Japanese("あったら、", ["あったら、"]), new Clause.Japanese("おしえて", ["教えて"])]);
+        Assert.Equal("質問がございましたら、ご教示ください", string.Concat(splitAttara.Select(c => c.First)), "2文節に分かれた『あったら、』→ ございましたら、");
 
-        var kaiteAttara = KeigoConverter.Convert([new("かいて", false, ["書いて"]), new("あったら", false, ["あったら"])]);
-        Assert.Equal("書いてあったら", string.Concat(kaiteAttara.Select(c => c.Text)), "補助動詞の『書いてあったら』は『書いてございましたら』に誤爆しない");
+        var kaiteAttara = KeigoConverter.Convert([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("あったら", ["あったら"])]);
+        Assert.Equal("書いてあったら", string.Concat(kaiteAttara.Select(c => c.First)), "補助動詞の『書いてあったら』は『書いてございましたら』に誤爆しない");
 
         // 推量表現 (はずだ/みたいだ/らしい/そうだ/に違いない/じゃないか/大丈夫+推量)
-        var hazuda = KeigoConverter.Convert([new("とどくはずだ", false, ["届くはずだ"])]);
-        Assert.Equal("届くはずです", hazuda[0].Text, "届くはずだ → 届くはずです");
+        var hazuda = KeigoConverter.Convert([new Clause.Japanese("とどくはずだ", ["届くはずだ"])]);
+        Assert.Equal("届くはずです", hazuda[0].First, "届くはずだ → 届くはずです");
 
-        var mitaida = KeigoConverter.Convert([new("おわるみたいだ", false, ["終わるみたいだ"])]);
-        Assert.Equal("終わるみたいです", mitaida[0].Text, "終わるみたいだ → 終わるみたいです");
+        var mitaida = KeigoConverter.Convert([new Clause.Japanese("おわるみたいだ", ["終わるみたいだ"])]);
+        Assert.Equal("終わるみたいです", mitaida[0].First, "終わるみたいだ → 終わるみたいです");
 
-        var daijoubuKamo = KeigoConverter.Convert([new("だいじょうぶかも", false, ["大丈夫かも"])]);
-        Assert.Equal("問題ないかもしれません", daijoubuKamo[0].Text, "大丈夫かも → 問題ないかもしれません (問題ございませんかもしれませんにしない)");
+        var daijoubuKamo = KeigoConverter.Convert([new Clause.Japanese("だいじょうぶかも", ["大丈夫かも"])]);
+        Assert.Equal("問題ないかもしれません", daijoubuKamo[0].First, "大丈夫かも → 問題ないかもしれません (問題ございませんかもしれませんにしない)");
 
-        var daijoubuToOmou = KeigoConverter.Convert([new("だいじょうぶだとおもう", false, ["大丈夫だと思う"])]);
-        Assert.Equal("問題ないかと存じます", daijoubuToOmou[0].Text, "大丈夫だと思う → 問題ないかと存じます");
+        var daijoubuToOmou = KeigoConverter.Convert([new Clause.Japanese("だいじょうぶだとおもう", ["大丈夫だと思う"])]);
+        Assert.Equal("問題ないかと存じます", daijoubuToOmou[0].First, "大丈夫だと思う → 問題ないかと存じます");
 
-        var chigainai = KeigoConverter.Convert([new("まちがいに", false, ["間違いに"]), new("ちがいない", false, ["違いない"])]);
-        Assert.Equal("間違いに違いありません", string.Concat(chigainai.Select(c => c.Text)), "〜に違いない → 〜に違いありません");
+        var chigainai = KeigoConverter.Convert([new Clause.Japanese("まちがいに", ["間違いに"]), new Clause.Japanese("ちがいない", ["違いない"])]);
+        Assert.Equal("間違いに違いありません", string.Concat(chigainai.Select(c => c.First)), "〜に違いない → 〜に違いありません");
 
-        var janaika = KeigoConverter.Convert([new("まにあうんじゃないか", false, ["間に合うんじゃないか"])]);
-        Assert.Equal("間に合うのではないでしょうか", janaika[0].Text, "〜んじゃないか → 〜のではないでしょうか");
+        var janaika = KeigoConverter.Convert([new Clause.Japanese("まにあうんじゃないか", ["間に合うんじゃないか"])]);
+        Assert.Equal("間に合うのではないでしょうか", janaika[0].First, "〜んじゃないか → 〜のではないでしょうか");
 
-        var kamoMid = KeigoConverter.Convert([new("おくれるかもだけど、", false, ["遅れるかもだけど、"]), new("いく", false, ["行く"])]);
-        Assert.Equal("遅れるかもしれませんが、伺います", string.Concat(kamoMid.Select(c => c.Text)), "〜かもだけど、 → 〜かもしれませんが、");
+        var kamoMid = KeigoConverter.Convert([new Clause.Japanese("おくれるかもだけど、", ["遅れるかもだけど、"]), new Clause.Japanese("いく", ["行く"])]);
+        Assert.Equal("遅れるかもしれませんが、伺います", string.Concat(kamoMid.Select(c => c.First)), "〜かもだけど、 → 〜かもしれませんが、");
 
-        var kamoQuest = KeigoConverter.Convert([new("とどくかも？", false, ["届くかも？"])]);
-        Assert.Equal("届くでしょうか？", kamoQuest[0].Text, "届くかも？ → 届くでしょうか？");
+        var kamoQuest = KeigoConverter.Convert([new Clause.Japanese("とどくかも？", ["届くかも？"])]);
+        Assert.Equal("届くでしょうか？", kamoQuest[0].First, "届くかも？ → 届くでしょうか？");
 
         // OFF (既定) なら通常のまま
         var off = new Keyboard(live: true);
@@ -7095,73 +7676,73 @@ internal static class CompositionTests
             ("として", "として"),
         })
         {
-            var kept = KeigoConverter.Convert([new(reading, false, [text])]);
-            Assert.Equal(text, kept[0].Text, $"非依頼の『{text}』に『ください』を誤爆しない");
+            var kept = KeigoConverter.Convert([new Clause.Japanese(reading, [text])]);
+            Assert.Equal(text, kept[0].First, $"非依頼の『{text}』に『ください』を誤爆しない");
         }
-        Assert.Equal("結んでください", KeigoConverter.Convert([new("むすんで", false, ["結んで"])])[0].Text, "動詞の『結んで』には『ください』が付く");
-        Assert.Equal("繋いでください", KeigoConverter.Convert([new("つないで", false, ["繋いで"])])[0].Text, "動詞の『繋いで』には『ください』が付く");
+        Assert.Equal("結んでください", KeigoConverter.Convert([new Clause.Japanese("むすんで", ["結んで"])])[0].First, "動詞の『結んで』には『ください』が付く");
+        Assert.Equal("繋いでください", KeigoConverter.Convert([new Clause.Japanese("つないで", ["繋いで"])])[0].First, "動詞の『繋いで』には『ください』が付く");
 
         // 追加語彙の確認 (〜しとく / 〜してみる / 対応できない / 〜してもらえる？)
-        Assert.Equal("確認しておきます", KeigoConverter.Convert([new("かくにんしとく", false, ["確認しとく"])])[0].Text);
-        Assert.Equal("調べてみます", KeigoConverter.Convert([new("しらべてみる", false, ["調べてみる"])])[0].Text);
-        Assert.Equal("対応いたしかねます", KeigoConverter.Convert([new("たいおうできない", false, ["対応できない"])])[0].Text);
-        Assert.Equal("ご確認いただけますでしょうか？", KeigoConverter.Convert([new("かくにんしてもらえる？", false, ["確認してもらえる？"])])[0].Text);
+        Assert.Equal("確認しておきます", KeigoConverter.Convert([new Clause.Japanese("かくにんしとく", ["確認しとく"])])[0].First);
+        Assert.Equal("調べてみます", KeigoConverter.Convert([new Clause.Japanese("しらべてみる", ["調べてみる"])])[0].First);
+        Assert.Equal("対応いたしかねます", KeigoConverter.Convert([new Clause.Japanese("たいおうできない", ["対応できない"])])[0].First);
+        Assert.Equal("ご確認いただけますでしょうか？", KeigoConverter.Convert([new Clause.Japanese("かくにんしてもらえる？", ["確認してもらえる？"])])[0].First);
 
         // 動詞の尊敬語・謙譲語の言い換え網羅確認
-        Assert.Equal("召し上がります", KeigoConverter.Convert([new("しゃちょうが", false, ["社長が"]), new("たべる", false, ["食べる"])])[1].Text);
-        Assert.Equal("お亡くなりになりました", KeigoConverter.Convert([new("せんせいが", false, ["先生が"]), new("しんだ", false, ["死んだ"])])[1].Text);
-        Assert.Equal("お話しになります", KeigoConverter.Convert([new("ぶちょうが", false, ["部長が"]), new("はなす", false, ["話す"])])[1].Text);
-        Assert.Equal("お預かりになります", KeigoConverter.Convert([new("おきゃくさまが", false, ["お客様が"]), new("あずかる", false, ["預かる"])])[1].Text);
-        Assert.Equal("差し上げます", KeigoConverter.Convert([new("あげる", false, ["あげる"])])[0].Text);
-        Assert.Equal("おります", KeigoConverter.Convert([new("いる", false, ["いる"])])[0].Text);
-        Assert.Equal("拝見しております", KeigoConverter.Convert([new("みている", false, ["見ている"])])[0].Text);
-        Assert.Equal("拝読いたしました", KeigoConverter.Convert([new("よみました", false, ["読みました"])])[0].Text);
-        Assert.Equal("申し上げております", KeigoConverter.Convert([new("いっている", false, ["言っている"])])[0].Text);
-        Assert.Equal("お預かりいたします", KeigoConverter.Convert([new("あずかる", false, ["預かる"])])[0].Text);
-        Assert.Equal("お届けいたしました", KeigoConverter.Convert([new("とどけた", false, ["届けた"])])[0].Text);
+        Assert.Equal("召し上がります", KeigoConverter.Convert([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("たべる", ["食べる"])])[1].First);
+        Assert.Equal("お亡くなりになりました", KeigoConverter.Convert([new Clause.Japanese("せんせいが", ["先生が"]), new Clause.Japanese("しんだ", ["死んだ"])])[1].First);
+        Assert.Equal("お話しになります", KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("はなす", ["話す"])])[1].First);
+        Assert.Equal("お預かりになります", KeigoConverter.Convert([new Clause.Japanese("おきゃくさまが", ["お客様が"]), new Clause.Japanese("あずかる", ["預かる"])])[1].First);
+        Assert.Equal("差し上げます", KeigoConverter.Convert([new Clause.Japanese("あげる", ["あげる"])])[0].First);
+        Assert.Equal("おります", KeigoConverter.Convert([new Clause.Japanese("いる", ["いる"])])[0].First);
+        Assert.Equal("拝見しております", KeigoConverter.Convert([new Clause.Japanese("みている", ["見ている"])])[0].First);
+        Assert.Equal("拝読いたしました", KeigoConverter.Convert([new Clause.Japanese("よみました", ["読みました"])])[0].First);
+        Assert.Equal("申し上げております", KeigoConverter.Convert([new Clause.Japanese("いっている", ["言っている"])])[0].First);
+        Assert.Equal("お預かりいたします", KeigoConverter.Convert([new Clause.Japanese("あずかる", ["預かる"])])[0].First);
+        Assert.Equal("お届けいたしました", KeigoConverter.Convert([new Clause.Japanese("とどけた", ["届けた"])])[0].First);
 
         // 複合五段サ行動詞を「〜いたしました」と誤爆しないこと + ビジネスクッション言葉
-        Assert.Equal("取り消しました", KeigoConverter.Convert([new("とりけした", false, ["取り消した"])])[0].Text);
-        Assert.Equal("見直しました", KeigoConverter.Convert([new("みなおした", false, ["見直した"])])[0].Text);
-        Assert.Equal("折り返します", KeigoConverter.Convert([new("おりかえす", false, ["折り返す"])])[0].Text);
-        Assert.Equal("思い出しました", KeigoConverter.Convert([new("おもいだした", false, ["思い出した"])])[0].Text);
-        Assert.Equal("恐れ入りますが", KeigoConverter.Convert([new("おそれいりますが", false, ["恐れ入りますが"])])[0].Text);
-        Assert.Equal("差し支えなければ", KeigoConverter.Convert([new("さしつかえなければ", false, ["差し支えなければ"])])[0].Text);
+        Assert.Equal("取り消しました", KeigoConverter.Convert([new Clause.Japanese("とりけした", ["取り消した"])])[0].First);
+        Assert.Equal("見直しました", KeigoConverter.Convert([new Clause.Japanese("みなおした", ["見直した"])])[0].First);
+        Assert.Equal("折り返します", KeigoConverter.Convert([new Clause.Japanese("おりかえす", ["折り返す"])])[0].First);
+        Assert.Equal("思い出しました", KeigoConverter.Convert([new Clause.Japanese("おもいだした", ["思い出した"])])[0].First);
+        Assert.Equal("恐れ入りますが", KeigoConverter.Convert([new Clause.Japanese("おそれいりますが", ["恐れ入りますが"])])[0].First);
+        Assert.Equal("差し支えなければ", KeigoConverter.Convert([new Clause.Japanese("さしつかえなければ", ["差し支えなければ"])])[0].First);
 
         // 2 文節に分かれた既敬語の重複防止 (お世話+になっております / 失礼+いたします / お待たせ+いたしました / お先に+失礼します)
-        Assert.Equal("お世話になっております", string.Concat(KeigoConverter.Convert([new("おせわ", false, ["お世話"]), new("になっております", false, ["になっております"])]).Select(c => c.Text)));
-        Assert.Equal("失礼いたします", string.Concat(KeigoConverter.Convert([new("しつれい", false, ["失礼"]), new("いたします", false, ["いたします"])]).Select(c => c.Text)));
-        Assert.Equal("お待たせいたしました", string.Concat(KeigoConverter.Convert([new("おまたせ", false, ["お待たせ"]), new("いたしました", false, ["いたしました"])]).Select(c => c.Text)));
-        Assert.Equal("お先に失礼いたします", string.Concat(KeigoConverter.Convert([new("おさきに", false, ["お先に"]), new("しつれいします", false, ["失礼します"])]).Select(c => c.Text)));
+        Assert.Equal("お世話になっております", string.Concat(KeigoConverter.Convert([new Clause.Japanese("おせわ", ["お世話"]), new Clause.Japanese("になっております", ["になっております"])]).Select(c => c.First)));
+        Assert.Equal("失礼いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("しつれい", ["失礼"]), new Clause.Japanese("いたします", ["いたします"])]).Select(c => c.First)));
+        Assert.Equal("お待たせいたしました", string.Concat(KeigoConverter.Convert([new Clause.Japanese("おまたせ", ["お待たせ"]), new Clause.Japanese("いたしました", ["いたしました"])]).Select(c => c.First)));
+        Assert.Equal("お先に失礼いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("おさきに", ["お先に"]), new Clause.Japanese("しつれいします", ["失礼します"])]).Select(c => c.First)));
 
         // 2 文節に分かれた「〜て / 〜で + 補助動詞」の精度確認 (みる/ない/ある/おく/いく/いい？)
-        Assert.Equal("調べてみます", string.Concat(KeigoConverter.Convert([new("しらべて", false, ["調べて"]), new("みる", false, ["見る"])]).Select(c => c.Text)));
-        Assert.Equal("書いてみましたでしょうか？", string.Concat(KeigoConverter.Convert([new("かいて", false, ["書いて"]), new("みた？", false, ["見た？"])]).Select(c => c.Text)));
-        Assert.Equal("確認しておりません", string.Concat(KeigoConverter.Convert([new("かくにんして", false, ["確認して"]), new("ない", false, ["ない"])]).Select(c => c.Text)));
-        Assert.Equal("届いておりませんでした", string.Concat(KeigoConverter.Convert([new("とどいて", false, ["届いて"]), new("いなかった", false, ["いなかった"])]).Select(c => c.Text)));
-        Assert.Equal("書いてあります", string.Concat(KeigoConverter.Convert([new("かいて", false, ["書いて"]), new("ある", false, ["ある"])]).Select(c => c.Text)));
-        Assert.Equal("確認しておきます", string.Concat(KeigoConverter.Convert([new("かくにんして", false, ["確認して"]), new("おく", false, ["おく"])]).Select(c => c.Text)));
-        Assert.Equal("進めてまいります", string.Concat(KeigoConverter.Convert([new("すすめて", false, ["進めて"]), new("いく", false, ["いく"])]).Select(c => c.Text)));
-        Assert.Equal("確認してよろしいでしょうか？", string.Concat(KeigoConverter.Convert([new("かくにんして", false, ["確認して"]), new("いい？", false, ["いい？"])]).Select(c => c.Text)));
-        Assert.Equal("確認していただけますでしょうか？", string.Concat(KeigoConverter.Convert([new("かくにんして", false, ["確認して"]), new("もらえますか？", false, ["もらえますか？"])]).Select(c => c.Text)));
+        Assert.Equal("調べてみます", string.Concat(KeigoConverter.Convert([new Clause.Japanese("しらべて", ["調べて"]), new Clause.Japanese("みる", ["見る"])]).Select(c => c.First)));
+        Assert.Equal("書いてみましたでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("みた？", ["見た？"])]).Select(c => c.First)));
+        Assert.Equal("確認しておりません", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("ない", ["ない"])]).Select(c => c.First)));
+        Assert.Equal("届いておりませんでした", string.Concat(KeigoConverter.Convert([new Clause.Japanese("とどいて", ["届いて"]), new Clause.Japanese("いなかった", ["いなかった"])]).Select(c => c.First)));
+        Assert.Equal("書いてあります", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("ある", ["ある"])]).Select(c => c.First)));
+        Assert.Equal("確認しておきます", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("おく", ["おく"])]).Select(c => c.First)));
+        Assert.Equal("進めてまいります", string.Concat(KeigoConverter.Convert([new Clause.Japanese("すすめて", ["進めて"]), new Clause.Japanese("いく", ["いく"])]).Select(c => c.First)));
+        Assert.Equal("確認してよろしいでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("いい？", ["いい？"])]).Select(c => c.First)));
+        Assert.Equal("確認していただけますでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("もらえますか？", ["もらえますか？"])]).Select(c => c.First)));
 
         // 常体敬語動詞の丁寧化・二重敬語防止・業務定番表現
-        Assert.Equal("おっしゃいました", KeigoConverter.Convert([new("おっしゃった", false, ["おっしゃった"])])[0].Text);
-        Assert.Equal("くださいました", KeigoConverter.Convert([new("くださった", false, ["くださった"])])[0].Text);
-        Assert.Equal("いただきました", KeigoConverter.Convert([new("いただいた", false, ["いただいた"])])[0].Text);
-        Assert.Equal("ご提出ください", KeigoConverter.Convert([new("ていしゅつして", false, ["提出して"])])[0].Text);
-        Assert.Equal("ご利用ください", KeigoConverter.Convert([new("りようして", false, ["利用して"])])[0].Text);
-        Assert.Equal("拝見できかねます", KeigoConverter.Convert([new("みられない", false, ["見られない"])])[0].Text);
-        Assert.Equal("チームがご覧になります", string.Concat(KeigoConverter.Convert([new("ちーむが", false, ["チームが"]), new("みます", false, ["見ます"])]).Select(c => c.Text)));
-        Assert.Equal("当方が拝見いたします", string.Concat(KeigoConverter.Convert([new("とうほうが", false, ["当方が"]), new("みます", false, ["見ます"])]).Select(c => c.Text)));
+        Assert.Equal("おっしゃいました", KeigoConverter.Convert([new Clause.Japanese("おっしゃった", ["おっしゃった"])])[0].First);
+        Assert.Equal("くださいました", KeigoConverter.Convert([new Clause.Japanese("くださった", ["くださった"])])[0].First);
+        Assert.Equal("いただきました", KeigoConverter.Convert([new Clause.Japanese("いただいた", ["いただいた"])])[0].First);
+        Assert.Equal("ご提出ください", KeigoConverter.Convert([new Clause.Japanese("ていしゅつして", ["提出して"])])[0].First);
+        Assert.Equal("ご利用ください", KeigoConverter.Convert([new Clause.Japanese("りようして", ["利用して"])])[0].First);
+        Assert.Equal("拝見できかねます", KeigoConverter.Convert([new Clause.Japanese("みられない", ["見られない"])])[0].First);
+        Assert.Equal("チームがご覧になります", string.Concat(KeigoConverter.Convert([new Clause.Japanese("ちーむが", ["チームが"]), new Clause.Japanese("みます", ["見ます"])]).Select(c => c.First)));
+        Assert.Equal("当方が拝見いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("とうほうが", ["当方が"]), new Clause.Japanese("みます", ["見ます"])]).Select(c => c.First)));
 
         // 「いいですか？ / 良いですか？ / 〜ていいですか？」→「よろしいでしょうか？」
-        Assert.Equal("よろしいでしょうか？", KeigoConverter.Convert([new("いいですか？", false, ["いいですか？"])])[0].Text);
-        Assert.Equal("よろしいでしょうか？", KeigoConverter.Convert([new("よいですか？", false, ["良いですか？"])])[0].Text);
-        Assert.Equal("確認してもよろしいでしょうか？", KeigoConverter.Convert([new("かくにんしていいですか？", false, ["確認していいですか？"])])[0].Text);
-        Assert.Equal("確認してよろしいでしょうか？", string.Concat(KeigoConverter.Convert([new("かくにんして", false, ["確認して"]), new("いいですか？", false, ["いいですか？"])]).Select(c => c.Text)));
-        Assert.Equal("これでよろしいでしょうか？", KeigoConverter.Convert([new("これでいいですか？", false, ["これでいいですか？"])])[0].Text);
-        Assert.Equal("明日がよろしいでしょうか？", KeigoConverter.Convert([new("あしたがいいですか？", false, ["明日がいいですか？"])])[0].Text);
+        Assert.Equal("よろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("いいですか？", ["いいですか？"])])[0].First);
+        Assert.Equal("よろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("よいですか？", ["良いですか？"])])[0].First);
+        Assert.Equal("確認してもよろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("かくにんしていいですか？", ["確認していいですか？"])])[0].First);
+        Assert.Equal("確認してよろしいでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("いいですか？", ["いいですか？"])]).Select(c => c.First)));
+        Assert.Equal("これでよろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("これでいいですか？", ["これでいいですか？"])])[0].First);
+        Assert.Equal("明日がよろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("あしたがいいですか？", ["明日がいいですか？"])])[0].First);
 
         // 変換後に Space を押すと元の常体候補が出て戻せること
         var revertLive = new Keyboard(live: true) { KeigoMode = true };
@@ -7184,24 +7765,52 @@ internal static class CompositionTests
         Assert.Equal("了解", revertManual.Host.Document, "Space で候補を送って元の常体 (了解) に戻せる");
 
         // 逆向きの例: ON でも変えてはいけない入力 (引用・固有名詞・客観・後でを含む熟語・英字混在)
-        Assert.Equal("「了解」", string.Concat(KeigoConverter.Convert([new("「", false, ["「"]), new("りょうかい", false, ["了解"]), new("」", false, ["」"])]).Select(c => c.Text)), "カギ括弧で囲まれた引用は変えない");
-        Assert.Equal("「了解」", KeigoConverter.Convert([new("「りょうかい」", false, ["「了解」"])])[0].Text, "単一文節の引用は変えない");
-        Assert.Equal("「後で」と申し上げました", string.Concat(KeigoConverter.Convert([new("「あとで」と", false, ["「後で」と"]), new("いった", false, ["言った"])]).Select(c => c.Text)), "引用内の語は変えず、外の地の文だけ敬語にする");
-        Assert.Equal("株式会社山田", KeigoConverter.Convert([new("かぶしきがいしゃやまだ", false, ["株式会社山田"])])[0].Text, "固有名詞は変えない");
-        Assert.Equal("東日本", KeigoConverter.Convert([new("ひがしにほん", false, ["東日本"])])[0].Text, "固有名詞の途中を変えない");
-        Assert.Equal("客観", KeigoConverter.Convert([new("きゃっかん", false, ["客観"])])[0].Text, "客観の「客」をお客様にしない");
-        Assert.Equal("客室", KeigoConverter.Convert([new("きゃくしつ", false, ["客室"])])[0].Text, "客室の「客」をお客様にしない");
-        Assert.Equal("観客", KeigoConverter.Convert([new("かんきゃく", false, ["観客"])])[0].Text, "観客の「客」をお客様にしない");
-        Assert.Equal("客観的に拝見いたします", string.Concat(KeigoConverter.Convert([new("きゃっかんてきに", false, ["客観的に"]), new("みる", false, ["見る"])]).Select(c => c.Text)), "客観の「客」で尊敬語 (ご覧になります) に誤爆しない");
-        Assert.Equal("前後で確認", KeigoConverter.Convert([new("ぜんごでかくにん", false, ["前後で確認"])])[0].Text, "「前後で」の途中を後ほどにしない");
-        Assert.Equal("午後で調整", KeigoConverter.Convert([new("ごごでちょうせい", false, ["午後で調整"])])[0].Text, "「午後で」の途中を後ほどにしない");
-        Assert.Equal("食後で構いません", KeigoConverter.Convert([new("しょくごでかまいません", false, ["食後で構いません"])])[0].Text, "「食後で」の途中を後ほどにしない");
-        Assert.Equal("githubに上げた", string.Concat(KeigoConverter.Convert([new("github", true, ["github"]), new("に", false, ["に"]), new("あげた", false, ["上げた"])]).Select(c => c.Text)), "英字混在の「上げた」を「差し上げました」に誤爆しない");
+        Assert.Equal("「了解」", string.Concat(KeigoConverter.Convert([new Clause.Japanese("「", ["「"]), new Clause.Japanese("りょうかい", ["了解"]), new Clause.Japanese("」", ["」"])]).Select(c => c.First)), "カギ括弧で囲まれた引用は変えない");
+        Assert.Equal("「了解」", KeigoConverter.Convert([new Clause.Japanese("「りょうかい」", ["「了解」"])])[0].First, "単一文節の引用は変えない");
+        Assert.Equal("「後で」と申し上げました", string.Concat(KeigoConverter.Convert([new Clause.Japanese("「あとで」と", ["「後で」と"]), new Clause.Japanese("いった", ["言った"])]).Select(c => c.First)), "引用内の語は変えず、外の地の文だけ敬語にする");
+        Assert.Equal("株式会社山田", KeigoConverter.Convert([new Clause.Japanese("かぶしきがいしゃやまだ", ["株式会社山田"])])[0].First, "固有名詞は変えない");
+        Assert.Equal("東日本", KeigoConverter.Convert([new Clause.Japanese("ひがしにほん", ["東日本"])])[0].First, "固有名詞の途中を変えない");
+        Assert.Equal("客観", KeigoConverter.Convert([new Clause.Japanese("きゃっかん", ["客観"])])[0].First, "客観の「客」をお客様にしない");
+        Assert.Equal("客室", KeigoConverter.Convert([new Clause.Japanese("きゃくしつ", ["客室"])])[0].First, "客室の「客」をお客様にしない");
+        Assert.Equal("観客", KeigoConverter.Convert([new Clause.Japanese("かんきゃく", ["観客"])])[0].First, "観客の「客」をお客様にしない");
+        Assert.Equal("客観的に拝見いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("きゃっかんてきに", ["客観的に"]), new Clause.Japanese("みる", ["見る"])]).Select(c => c.First)), "客観の「客」で尊敬語 (ご覧になります) に誤爆しない");
+        Assert.Equal("前後で確認", KeigoConverter.Convert([new Clause.Japanese("ぜんごでかくにん", ["前後で確認"])])[0].First, "「前後で」の途中を後ほどにしない");
+        Assert.Equal("午後で調整", KeigoConverter.Convert([new Clause.Japanese("ごごでちょうせい", ["午後で調整"])])[0].First, "「午後で」の途中を後ほどにしない");
+        Assert.Equal("食後で構いません", KeigoConverter.Convert([new Clause.Japanese("しょくごでかまいません", ["食後で構いません"])])[0].First, "「食後で」の途中を後ほどにしない");
+        Assert.Equal("githubに上げた", string.Concat(KeigoConverter.Convert([new Clause.English("github", ["github"]), new Clause.Japanese("に", ["に"]), new Clause.Japanese("あげた", ["上げた"])]).Select(c => c.First)), "英字混在の「上げた」を「差し上げました」に誤爆しない");
 
         var mixedEnglish = new Keyboard(live: true) { KeigoMode = true };
         mixedEnglish.Type("githubniageta");
         var mixedShowing = mixedEnglish.Showing ?? "";
         Assert.True(mixedShowing.StartsWith("github", StringComparison.OrdinalIgnoreCase), "英字混在入力の英字部分を壊さない: " + mixedShowing);
         Assert.True(!mixedShowing.Contains("差し上げ", StringComparison.Ordinal), "githubniageta を差し上げに誤爆しない: " + mixedShowing);
+
+        // ライブ変換・Space 変換・確定 (LateResults 含む) の 3 つが同じ敬語結果になること
+        var liveKb = new Keyboard(live: true) { KeigoMode = true };
+        liveKb.Type("kakuninshita");
+        Assert.Equal("確認いたしました", liveKb.Showing, "ライブ変換の敬語結果");
+        liveKb.Press(VirtualKeys.Space);
+        Assert.Equal("確認いたしました", liveKb.Showing, "Space 変換の敬語結果");
+        liveKb.Press(VirtualKeys.Return);
+        Assert.Equal("確認いたしました", liveKb.Host.Document, "確定の敬語結果");
+
+        // 常体候補を選んで確定したあと、敬語は誤学習されず常体が学習されること (OFF 時の次変換で確認)
+        var learnKb = new Keyboard(live: true) { KeigoMode = true };
+        learnKb.Type("ryoukai");
+        learnKb.Press(VirtualKeys.Space);
+        var plainIndex = learnKb.Host.View!.Candidates.ToList().IndexOf("了解");
+        Assert.True(plainIndex >= 0, "常体候補が含まれる");
+        learnKb.SelectCandidate(plainIndex);
+        learnKb.Press(VirtualKeys.Return);
+        Assert.Equal("了解", learnKb.Host.Document);
+
+        learnKb.KeigoMode = false;
+        learnKb.Type("ryoukai ");
+        Assert.Equal("了解", learnKb.Showing, "敬語モード ON で常体を選んで確定したあと、OFF に戻した次の変換でも敬語が誤学習されない");
+        learnKb.Press(VirtualKeys.Return);
+
+        learnKb.KeigoMode = true;
+        learnKb.Type("ryoukai");
+        Assert.Equal("承知いたしました", learnKb.Showing, "再び ON にすると敬語になる");
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 using Meltype.Composition;
@@ -236,6 +236,22 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void SettingsChange_ReportsTsfUnavailableOnlyWhenChosen()
+    {
+        // 設定アプリで動作モードを Meltype IME にしても、使えなければ Running は Meltype キーボードになる。
+        // Running で比べていたので、登録を聞けなかった
+        // 動作モードの既定は Meltype IME なので、Meltype キーボードから選び直す
+        using var engine = new MeltypeEngine(TestRuntime.Create(new Settings { Mode = InputMode.Keyboard }));
+        var reported = 0;
+        engine.TsfUnavailable += () => reported++;
+        engine.EditSettings(settings => settings.Mode = InputMode.Tsf);
+        var expected = Tip.TipServer.IsUsable ? 0 : 1;
+        Assert.Equal(expected, reported, "Meltype IME を選んだ");
+        engine.EditSettings(settings => settings.AutoDetection = !settings.AutoDetection);
+        Assert.Equal(expected, reported, "ほかの設定を変えただけでは知らせ直さない");
+    }
+
+    [Test]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
@@ -244,6 +260,23 @@ internal static class WindowsTests
         Assert.Equal(3, events.Length);
         Assert.True(events[0] is { Vk: 0xE8, IsUp: false } && events[1] is { Vk: 0xE8, IsUp: true }, "先に 0xE8 を押して離す");
         Assert.True(events[2] is { Vk: VirtualKeys.RMenu, Scan: 0x38, Extended: true, IsUp: true }, "解放は右 Alt の拡張キーのまま");
+    }
+
+    [Test]
+    public static void Commit_ModifierReleaseMasksCtrlTapAndPreservesPhysicalKeys()
+    {
+        var held = new KeyEvent[]
+        {
+            new(0xA3, 0, true, false, false, 0),
+            new(0xA0, 0, false, false, false, 0),
+        };
+        var release = Keyboard.KeyboardFront.ModifierRelease(held);
+        Assert.Equal(4, release.Count);
+        Assert.Equal(0xE8, release[0].Vk);
+        Assert.True(release[0].IsDown && release[1].IsUp, "修飾キーの解放前にマスクキーを送る");
+        Assert.Equal(held[0] with { IsUp = true }, release[2]);
+        Assert.Equal(held[1] with { IsUp = true }, release[3]);
+        Assert.Equal(0, Keyboard.KeyboardFront.ModifierRelease([]).Count);
     }
 
     [Test]

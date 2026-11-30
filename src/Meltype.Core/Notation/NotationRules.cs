@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 
@@ -19,11 +19,20 @@ internal static class NotationRules
     public static string Word(string word, Func<string, string?> properNoun) => Typed([new TextSpan(SpanKind.Typed, word)], properNoun)[0].Text;
 
     /// <summary>表示・確定する文字。typed は打った文字 (かな入力では空)。</summary>
-    public static ComposedText Show(ComposedText text, string typed) => HalfWidthStars.Apply(text, typed);
+    public static ComposedText Show(ComposedText text, string typed, SymbolStyle symbols) => HalfWidthStars.Apply(PairedSymbols.Apply(text, typed, symbols), typed);
+
+    /// <summary>c が、幅を表示・確定するときに決める打った記号 ([ ] ( ) { } ' ") か。</summary>
+    public static bool IsPairedSymbol(char c) => PairedSymbols.Is(c);
+
+    /// <summary>日本語の中で打った記号 c の文字 (c が <see cref="PairedSymbols.Is"/> でなければ c のまま)。</summary>
+    public static char Symbol(char c, SymbolStyle symbols) => PairedSymbols.Is(c) ? PairedSymbols.Japanese(c, symbols) : c;
 
     /// <summary>確定する文字に、入力欄のキャレットの前後の文字とのつなぎを入れる。</summary>
     public static ComposedText Commit(ComposedText text, string? before, string? after, Settings settings) =>
         EnglishSpacing.Apply(text, before, after, settings.SpaceAroundEnglish, settings.SpaceAroundNumbers);
+
+    /// <summary>text に、表記の規則が日本語とみなす文字 (英単語の前後の空白を入れる相手) があるか。</summary>
+    public static bool HasJapanese(string text) => text.Any(EnglishSpacing.IsJapanese);
 
     /// <summary>入力欄・変換ボックスに書く文字列。</summary>
     public static string Write(ComposedText text, PunctuationStyle punctuation) => Punctuation.Write(text, punctuation);

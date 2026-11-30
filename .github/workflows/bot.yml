@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/bot
+          sparse-checkout: bots/github
           persist-credentials: false
       - id: app
         if: vars.BOT_APP_ID != ''
@@ -60,8 +60,13 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - id: parse
-        run: node .github/bot/meltype-bot.mjs parse
+        run: node bots/github/meltype-bot.ts parse
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
 
@@ -79,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/bot
+          sparse-checkout: bots/github
           persist-credentials: false
       - id: app
         if: vars.BOT_APP_ID != ''
@@ -87,7 +92,12 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-      - run: node .github/bot/meltype-bot.mjs release
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
+      - run: node bots/github/meltype-bot.ts release
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BOT_DISPATCH_TOKEN: ${{ github.token }}
@@ -177,7 +187,7 @@ jobs:
           # repro と ca (Mozc があれば漢字も。ca も repro と同じく打つ。last は space)。REPROS の i 番目の結果は results/<i>/repro-<版の名前>.json
           # 打つ版は VERSIONS (/repro <SHA> の PR の前・PR・main)。無ければ main と最新のリリース。同じ commit の版は 1 度だけ打つ。
           # PR は最後に打つ (PR のビルドが失敗してもほかの版の結果を返す。PR のコードが動く前に、ほかの版を打ち終える)。
-          # 表の並びは report (meltype-bot.mjs) が VERSIONS の順に決める
+          # 表の並びは report (meltype-bot.ts) が VERSIONS の順に決める
           $versions = if ($env:VERSIONS) { @($env:VERSIONS | ConvertFrom-Json) } else {
             [pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) }
             $tag = git tag -l 'v*' --sort=-v:refname | Select-Object -First 1
@@ -290,7 +300,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/bot
+          sparse-checkout: bots/github
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         continue-on-error: true
@@ -303,7 +313,12 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-      - run: node .github/bot/meltype-bot.mjs report
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
+      - run: node bots/github/meltype-bot.ts report
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BOT_ACTION: ${{ needs.parse.outputs.action }}

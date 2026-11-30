@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meltype.Composition;
+using Meltype.Input;
 
 namespace Meltype.Ime;
 
@@ -129,6 +130,10 @@ public abstract record ImeEvent
     /// <summary>前の応答の一覧 (view.candidates) の Index 番目をクリックした。予測変換の候補なら確定する。</summary>
     public sealed record CandidateClicked(int Index) : ImeEvent
     {
+        /// <summary>候補を選び、その文節までを確定する操作か。省略時は変換の候補を選ぶだけ。</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CommitThroughClause { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.CandidateClicked(this);
     }
 
@@ -177,6 +182,8 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
+    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、かな配列・SKY 配列は Vk の位置のキーとみなす。</summary>
+    public PhysicalKey? Physical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }
     public bool Alt { get; init; }
@@ -194,7 +201,8 @@ public sealed record ImeKey
 
 /// <summary>離したキー。</summary>
 /// <param name="Interrupted">離すまでのあいだに、ほかのキー (修飾キーを含む)・マウスのボタンを押していた (このキーより先に押していたものも含む)。</param>
-public sealed record ImeKeyRelease(int Vk, bool Interrupted = false);
+/// <param name="Physical">離した物理キー (押したときの <see cref="ImeKey.Physical"/> と同じもの)。</param>
+public sealed record ImeKeyRelease(int Vk, bool Interrupted = false, PhysicalKey? Physical = null);
 
 /// <summary>OS (・Windows のフロントが調べた) 入力欄の性質。JSON の名前はメンバー名のまま。知らない性質のある出来事は、警告をログに出して受け持たない。</summary>
 public enum ImeTrait
@@ -222,6 +230,12 @@ public enum ImeTrait
     Unreachable,
     /// <summary>入力先で日本語以外の入力言語 (キーボード) を選んでいる (キーボードフックのフロント)。</summary>
     OtherLanguage,
+    /// <summary>
+    /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
+    /// </summary>
+    ImeContext,
 }
 
 /// <summary>UI Automation で調べたフォーカスのある要素 (Windows)。</summary>

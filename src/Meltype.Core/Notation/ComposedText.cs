@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Notation;
 
@@ -20,6 +20,9 @@ internal enum SpanKind
 
     /// <summary>かなと一緒に打った句読点 (読みの 、。)。</summary>
     Punctuation,
+
+    /// <summary>日本語の区間に打った、対になる記号 ([ ] ( ) { } ' ")。文字は打った半角で、幅は <see cref="NotationRules.Show"/> が決めると <see cref="Japanese"/> か <see cref="English"/> になる。</summary>
+    Symbol,
 }
 
 internal readonly record struct TextSpan(SpanKind Kind, string Text);
@@ -63,6 +66,22 @@ internal sealed class ComposedText
         return new(spans);
     }
 
+    /// <summary>打っている間の読み。<see cref="Kana"/> と同じく 、。 を句読点の区間にし、打った対になる記号を <see cref="SpanKind.Symbol"/> の区間にする。</summary>
+    public static ComposedText Reading(string kana)
+    {
+        if (!kana.Any(PairedSymbols.Is)) return Kana(kana);
+        var parts = new List<ComposedText>();
+        var start = 0;
+        for (var i = 0; i <= kana.Length; i++)
+        {
+            if (i < kana.Length && !PairedSymbols.Is(kana[i])) continue;
+            parts.Add(Kana(kana[start..i]));
+            if (i < kana.Length) parts.Add(Of(SpanKind.Symbol, kana[i].ToString()));
+            start = i + 1;
+        }
+        return Concat(parts);
+    }
+
     /// <summary>
     /// 読み reading の文節の文字 text。打った句読点は読みが句読点だけの文節になる (Composition の SplitAtMarks) ので、
     /// 読みのままの文字なら読みの 、。 を句読点の区間にし、変換した文字の 、。 (モーニング娘。・顔文字) は語の文字のままにする。
@@ -78,29 +97,6 @@ internal sealed class ComposedText
 
     /// <summary>区間ごとに、長さを変えずに文字を置き換える (＊ → *)。</summary>
     public ComposedText MapChars(Func<string, string> map) => new([.. Spans.Select(s => s with { Text = map(s.Text) })]);
-
-    /// <summary>
-    /// <see cref="Text"/> に空白を足した spaced (英単語の前後の空白) にする。足した空白は前の文字の区間に入れる (先頭なら英字の区間)。
-    /// spaced が <see cref="Text"/> に空白を足しただけのものでなければ例外。
-    /// </summary>
-    public ComposedText WithSpaces(string spaced)
-    {
-        if (spaced == Text) return this;
-        var kinds = Spans.SelectMany(s => Enumerable.Repeat(s.Kind, s.Text.Length)).ToList();
-        var spans = new List<TextSpan>();
-        var at = 0;
-        foreach (var c in spaced)
-        {
-            SpanKind kind;
-            if (at < Text.Length && Text[at] == c) kind = kinds[at++];
-            else if (c == ' ') kind = spans.Count > 0 ? spans[^1].Kind : SpanKind.English;
-            else throw new ArgumentException($"空白を足しただけの文字ではない: {Text} → {spaced}", nameof(spaced));
-            if (spans.Count > 0 && spans[^1].Kind == kind) spans[^1] = spans[^1] with { Text = spans[^1].Text + c };
-            else spans.Add(new TextSpan(kind, c.ToString()));
-        }
-        if (at != Text.Length) throw new ArgumentException($"空白を足しただけの文字ではない: {Text} → {spaced}", nameof(spaced));
-        return new(spans);
-    }
 
     public override string ToString() => Text;
 }

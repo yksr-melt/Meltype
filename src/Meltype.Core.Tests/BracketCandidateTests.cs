@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 HarukiKubota
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
 using Meltype.Composition;
@@ -71,8 +71,21 @@ internal static class BracketCandidateTests
     [Test]
     public static void Brackets_OnlySingleOrEmptyMatchedPairsAreSpecial()
     {
-        foreach (var input in new[] { "", "「文」", "(abc)", "文「」", "「 」", " 「」", "「」 ", "「)", "［」", ")(", "「」()", "「『』」", "((", "\"\"", "“”" })
+        foreach (var input in new[] { "", "「文」", "(abc)", "文「」", "「 」", " 「」", "「」 ", "「)", "［」", ")(", "「」()", "「『』」", "((", "\"", "”" })
             Assert.True(BracketCandidates.For(input) is null, input);
+    }
+
+    [Test]
+    public static void Brackets_EmptyQuotePairsOfferQuotePairs()
+    {
+        // 引用符は組 ("" '') だけを括弧と同じく組の候補にする (片方だけは開きと閉じが分からないので対象外)
+        foreach (var (raw, candidates) in new[] { ("\"\"", "”” “” 〝〟 ＂＂ \"\""), ("''", "’’ ‘’ ＇＇ ''") })
+        {
+            var k = new CompositionTests.Keyboard();
+            k.Type(raw);
+            k.Press(VirtualKeys.Space);
+            Assert.Equal(candidates, string.Join(" ", k.Host.View!.Candidates), raw);
+        }
     }
 
     [Test]
@@ -282,12 +295,19 @@ internal static class BracketCandidateTests
     [Test]
     public static void Brackets_TextAndMismatchesStillUseTheEngine()
     {
-        foreach (var input in new[] { "[ka]", "(ka)", "[)", "[][ ]", "[z[z]]" })
+        foreach (var input in new[] { "[ka]", "(ka)", "[z[z]]" })
         {
             var converter = new CountingConverter();
             var k = new CompositionTests.Keyboard(converter: converter);
             k.Type(input + " ");
             Assert.True(converter.Calls > 0, input);
+        }
+        // 対にならない括弧だけの入力は、括弧の候補にせず打った記号のまま変換する (打った記号は変換エンジンに渡さない)
+        foreach (var (input, shown) in new[] { ("[) ", "「)"), ("[][ ", "「」「") })
+        {
+            var mismatch = new CompositionTests.Keyboard();
+            mismatch.Type(input);
+            Assert.Equal(shown, mismatch.Host.View!.Text, input);
         }
         var direct = new CompositionTests.Keyboard(direct: true);
         direct.Type("[] ");
@@ -337,5 +357,110 @@ internal static class BracketCandidateTests
         var single = new CompositionTests.Keyboard { CursorIntoBrackets = true };
         single.Type("[ \n");
         Assert.True(!single.Host.Events.Contains("down:25"), "片括弧ではカーソルを戻さない");
+    }
+
+    [Test]
+    public static void Brackets_ClosingMatchesUnclosedOpenerInSameGroup()
+    {
+        var cases = new (string Preceding, string Typed, string ExpectedFirst, CandidateNote ExpectedNote)[]
+        {
+            ("【文", "」", "】", CandidateNote.None),
+            ("『文", "」", "』", CandidateNote.None),
+            ("［文", "」", "］", CandidateNote.FullWidth),
+            ("[abc", "」", "]", CandidateNote.HalfWidth),
+            ("〔文", "」", "〕", CandidateNote.None),
+            ("｢文", "」", "｣", CandidateNote.HalfWidth),
+            ("（文", ")", "）", CandidateNote.FullWidth),
+            ("(abc", "）", ")", CandidateNote.HalfWidth),
+            ("｛文", "}", "｝", CandidateNote.FullWidth),
+            ("{abc", "｝", "}", CandidateNote.HalfWidth),
+            ("《文", ">", "》", CandidateNote.None),
+            ("〈文", ">", "〉", CandidateNote.None),
+            ("＜文", ">", "＞", CandidateNote.FullWidth),
+            ("<abc", "＞", ">", CandidateNote.HalfWidth),
+        };
+        foreach (var (preceding, typed, expectedFirst, expectedNote) in cases)
+        {
+            var actual = BracketCandidates.For(typed, preceding);
+            Assert.True(actual is not null, $"{preceding} + {typed}");
+            Assert.Equal(expectedFirst, actual!.Candidates[0], $"{preceding} + {typed}");
+            Assert.Equal(expectedNote, actual.Notes[0], $"{preceding} + {typed}");
+            Assert.Equal(string.Join(" ", BracketCandidates.For(expectedFirst)!.Candidates), string.Join(" ", actual.Candidates), $"{preceding} + {typed}");
+        }
+    }
+
+    [Test]
+    public static void Brackets_ClosingTracksNestingLineBreakAndGroupBoundaries()
+    {
+        Assert.Equal("」", BracketCandidates.For("」", "【「文")!.Candidates[0]);
+        Assert.Equal("】", BracketCandidates.For("」", "【「文」")!.Candidates[0]);
+        Assert.Equal("」", BracketCandidates.For("」", "「文「文」")!.Candidates[0]);
+        Assert.Equal("」", BracketCandidates.For("」", "【「文】")!.Candidates[0]);
+        Assert.Equal("】", BracketCandidates.For("」", "【1) 文")!.Candidates[0]);
+        Assert.Equal("）", BracketCandidates.For(")", "【（文")!.Candidates[0]);
+        Assert.Equal("】", BracketCandidates.For("」", "【（文")!.Candidates[0]);
+        Assert.Equal("」", BracketCandidates.For("」", "【文】")!.Candidates[0]);
+        Assert.Equal("」", BracketCandidates.For("」", "【文】文")!.Candidates[0]);
+        Assert.Equal("」", BracketCandidates.For("」", "【文\n文")!.Candidates[0]);
+        Assert.Equal("」", BracketCandidates.For("」", "【文\r\n文")!.Candidates[0]);
+        Assert.Equal("「", BracketCandidates.For("「", "【文")!.Candidates[0]);
+        Assert.Equal("「」", BracketCandidates.For("「」", "【文")!.Candidates[0]);
+    }
+
+    [Test]
+    public static void Brackets_SpaceAndTabPreferMatchingClosingBracket()
+    {
+        foreach (var tab in new[] { false, true })
+        {
+            var k = new CompositionTests.Keyboard(tabConversion: tab);
+            k.Type("[ ");
+            k.SelectCandidate(5);
+            k.Press(VirtualKeys.Return);
+            k.Type("ka\n");
+            k.Type("]");
+            k.Press(tab ? VirtualKeys.Tab : VirtualKeys.Space);
+            Assert.Equal("】", k.Host.View!.Text, $"Tab={tab}");
+            Assert.Equal(0, k.Host.View.SelectedIndex, $"Tab={tab}");
+            Assert.Equal("】", k.Host.View.Candidates[0], $"Tab={tab}");
+            k.Press(VirtualKeys.Return);
+            Assert.Equal("【か】", k.Host.Document, $"Tab={tab}");
+            k.Type("]");
+            k.Press(tab ? VirtualKeys.Tab : VirtualKeys.Space);
+            Assert.Equal("」", k.Host.View!.Text, $"Tab={tab}");
+            k.Press(VirtualKeys.Return);
+        }
+        var square = new CompositionTests.Keyboard { SquareBrackets = true };
+        square.Type("[ ");
+        square.SelectCandidate(4);
+        Assert.Equal("【", square.Host.View!.Text);
+        square.Press(VirtualKeys.Return);
+        square.Type("ka\n] ");
+        Assert.Equal("】", square.Host.View!.Text);
+        square.Press(VirtualKeys.Return);
+        square.Type("] ");
+        Assert.Equal("］", square.Host.View!.Text);
+        square.Press(VirtualKeys.Return);
+        var round = new CompositionTests.Keyboard { FullWidthParentheses = false };
+        round.Type("( ");
+        round.SelectCandidate(1);
+        round.Press(VirtualKeys.Return);
+        round.Type("ka\n) ");
+        Assert.Equal("）", round.Host.View!.Text);
+        round.Press(VirtualKeys.Return);
+        Assert.Equal("（か）", round.Host.Document);
+        var explicitClose = new CompositionTests.Keyboard();
+        explicitClose.Type("[ ");
+        explicitClose.SelectCandidate(5);
+        explicitClose.Press(VirtualKeys.Return);
+        explicitClose.Type("z] ");
+        Assert.Equal("』", explicitClose.Host.View!.Text);
+        explicitClose.Press(VirtualKeys.Escape);
+        explicitClose.Press(VirtualKeys.Escape);
+        explicitClose.Type("[ ");
+        Assert.Equal("「", explicitClose.Host.View!.Text);
+        explicitClose.Press(VirtualKeys.Escape);
+        explicitClose.Press(VirtualKeys.Escape);
+        explicitClose.Type("[] ");
+        Assert.Equal("「」", explicitClose.Host.View!.Text);
     }
 }

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 HarukiKubota
+// Copyright (C) 2026 Meltype Contributors
 
 import Carbon.HIToolbox
 import Cocoa
@@ -146,6 +144,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         let flags = event.modifierFlags
         // flagsChanged (CapsLock) の isARepeat・characters は例外になる。characters は KeyMapping.text が読まない
         var key: [String: Any] = ["vk": KeyMapping.virtualKey(for: event),
+                                  "physical": ["type": "Mac", "keyCode": Int(event.keyCode)],
                                   "shift": flags.contains(.shift), "ctrl": flags.contains(.control),
                                   "alt": flags.contains(.option), "command": flags.contains(.command), "capsLock": flags.contains(.capsLock), "repeat": event.type == .keyDown && event.isARepeat]
         // event.characters は「見た目の 1 文字」で、UTF-16 要素が複数のことがある
