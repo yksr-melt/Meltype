@@ -5,18 +5,22 @@
 // 定期実行・手動の実行で、開いているすべての PR を確かめる。
 // GitHub の本文はデータとして読むだけ。PR のコードは実行しない。
 import { pathToFileURL } from 'node:url';
+import * as v from 'valibot';
 
 const Marker = '<!-- meltype-bot --><!-- assignee -->';
 const Maintainers = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 const BotLogins = new Set(['github-actions[bot]', 'meltype-helper[bot]']);
 
 // GitHub API の応答のうち、読むところだけ
-type User = { login: string; type: string };
-export type Issue = { number: number; assignees: { login: string }[]; pull_request?: unknown };
-export type Pull = {
-  number: number; state: string; draft: boolean; node_id: string; author_association: string; user: User; body: string | null;
-};
-type Comment = { id: number; user: User | null; body?: string };
+const User = v.object({ login: v.string(), type: v.string() });
+const Issue = v.object({ number: v.number(), assignees: v.array(v.object({ login: v.string() })), pull_request: v.optional(v.unknown()) });
+export type Issue = v.InferOutput<typeof Issue>;
+const Pull = v.object({
+  number: v.number(), state: v.string(), draft: v.boolean(), node_id: v.string(), author_association: v.string(), user: User,
+  body: v.nullable(v.string()),
+});
+export type Pull = v.InferOutput<typeof Pull>;
+const Comment = v.object({ id: v.number(), user: v.nullable(User), body: v.optional(v.string()) });
 type CheckResult = 'skip' | 'ok' | 'draft';
 export type Fetcher = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 export type GitHubApi = ReturnType<typeof githubApi>;
@@ -42,7 +46,7 @@ export function linkedIssues(body: string | null, repository = ''): number[] {
 /** 担当がいて、その中に作者がいない Issue。 */
 export function mismatched(author: string, issues: Issue[]): Issue[] {
   const login = author.toLowerCase();
-  return issues.filter(i => (i.assignees ?? []).length > 0 && !i.assignees.some(a => a.login.toLowerCase() === login));
+  return issues.filter(i => i.assignees.length > 0 && !i.assignees.some(a => a.login.toLowerCase() === login));
 }
 
 export function render(author: string, issues: Issue[]): string {
@@ -67,7 +71,7 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
   const graphql = async (query: string, variables: Record<string, unknown>): Promise<unknown> => {
     const response = await fetcher(`${api}/graphql`, { method: 'POST', headers, body: JSON.stringify({ query, variables }) });
     if (!response.ok) throw new Error(`POST /graphql: ${response.status}`);
-    const result = await response.json() as { data?: unknown; errors?: { message: string }[] };
+    const result = v.parse(v.object({ data: v.optional(v.unknown()), errors: v.optional(v.array(v.object({ message: v.string() }))) }), await response.json());
     if (result.errors?.length) throw new Error(`GraphQL: ${result.errors.map(e => e.message).join(', ')}`);
     return result.data;
   };
@@ -89,18 +93,18 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
  * 1 つの PR を確かめ、担当でなければ Draft にして理由をコメントする (前のコメントがあれば書き換える)。
  */
 async function checkPull(api: GitHubApi, pr: Pull, repository: string): Promise<CheckResult> {
-  if (!pr || pr.state !== 'open' || pr.draft) return 'skip';
+  if (pr.state !== 'open' || pr.draft) return 'skip';
   if (Maintainers.has(pr.author_association) || pr.user.type === 'Bot') return 'skip';
   const issues = [];
   for (const number of linkedIssues(pr.body, repository)) {
-    const issue = await api.request('GET', `/issues/${number}`) as Issue | null;
+    const issue = v.parse(v.nullable(Issue), await api.request('GET', `/issues/${number}`));
     // 消えた Issue・PR を指す番号は数えない
     if (issue && !issue.pull_request) issues.push(issue);
   }
   const wrong = mismatched(pr.user.login, issues);
   if (wrong.length === 0) return 'ok';
   await api.graphql('mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }', { id: pr.node_id });
-  const comments = (await api.request('GET', `/issues/${pr.number}/comments?per_page=100`) as Comment[] | null) ?? [];
+  const comments = v.parse(v.array(Comment), await api.request('GET', `/issues/${pr.number}/comments?per_page=100`));
   const previous = comments.find(c => c.user?.type === 'Bot' && BotLogins.has(c.user.login) && c.body?.startsWith(Marker));
   const body = render(pr.user.login, wrong);
   if (previous) await api.request('PATCH', `/issues/comments/${previous.id}`, { body });
@@ -111,7 +115,7 @@ async function checkPull(api: GitHubApi, pr: Pull, repository: string): Promise<
 /** 開いているすべての PR を確かめる。結果は PR 番号ごとの 'skip' / 'ok' / 'draft'。 */
 export async function runAssigneeCheck(api: GitHubApi, repository = ''): Promise<Record<number, CheckResult>> {
   const results: Record<number, CheckResult> = {};
-  for (const pr of await api.list('/pulls?state=open') as Pull[]) results[pr.number] = await checkPull(api, pr, repository);
+  for (const pr of v.parse(v.array(Pull), await api.list('/pulls?state=open'))) results[pr.number] = await checkPull(api, pr, repository);
   return results;
 }
 

@@ -8,21 +8,24 @@
 //   node pr-checks.ts impact <main の一覧> <Pull Request の一覧> [全件の出力]  … よく使う語の判定 (--judge-corpus) を比べ、変わった語を出す (失敗にはしない)
 // Pull Request の本文は値として扱うだけ (コマンドとして実行しない)。
 import fs from 'node:fs';
+import * as v from 'valibot';
 import { cell, codeCell as code } from './markdown.ts';
 
-type PullRequestEvent = { pull_request?: { body?: string | null } };
+const PullRequestEvent = v.object({ pull_request: v.optional(v.object({ body: v.optional(v.nullable(v.string())) })) });
 /** --expect の結果の JSON の 1 件。 */
-type ExpectResult = { ok: boolean; typed: string; expected: string; actual: string; kind: string };
+const ExpectResult = v.object({ ok: v.boolean(), typed: v.string(), expected: v.string(), actual: v.string(), kind: v.string() });
 /** --eval の結果の JSON。 */
-type EvalCase = { key: string; ok: boolean; detail: string };
-type EvalResult = { pass: number; total: number; cases: EvalCase[] };
+const EvalCase = v.object({ key: v.string(), ok: v.boolean(), detail: v.string() });
+type EvalCase = v.InferOutput<typeof EvalCase>;
+const EvalResult = v.object({ pass: v.number(), total: v.number(), cases: v.array(EvalCase) });
+type EvalResult = v.InferOutput<typeof EvalResult>;
 type JudgedChange = { word: string; before: string; now: string };
 
 const summary = (text: string) => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? '/dev/stdout', text + '\n');
 
 function cases(output: string) {
   // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
-  const event: PullRequestEvent = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8'));
+  const event = v.parse(PullRequestEvent, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8')));
   const body = event.pull_request?.body ?? '';
   const list: { typed: string; expected: string }[] = [];
 
@@ -43,7 +46,7 @@ function cases(output: string) {
 }
 
 function expect(resultFile: string) {
-  const results: ExpectResult[] = JSON.parse(fs.readFileSync(resultFile, 'utf8'));
+  const results = v.parse(v.array(ExpectResult), JSON.parse(fs.readFileSync(resultFile, 'utf8')));
   const failed = results.filter(r => !r.ok).length;
   summary(`## 期待する打鍵と変換の再現 ${failed === 0 ? '✅' : '❌'}\n`);
   summary('| | 入力 | 期待 | Pull Request の結果 | 比べ方 |\n|---|---|---|---|---|');
@@ -60,10 +63,10 @@ function expect(resultFile: string) {
 }
 
 function compare(baseFile: string, prFile: string) {
-  const pr: EvalResult = JSON.parse(fs.readFileSync(prFile, 'utf8'));
+  const pr = v.parse(EvalResult, JSON.parse(fs.readFileSync(prFile, 'utf8')));
   // ファイルが無いのは main をビルドできなかったときだけ (core.yml)。壊れた JSON などは失敗にする (#1842)
   const baseText = readIfExists(baseFile);
-  const base: EvalResult | null = baseText === null ? null : JSON.parse(baseText);
+  const base = baseText === null ? null : v.parse(EvalResult, JSON.parse(baseText));
   const baseCases = new Map((base?.cases ?? []).map((c): [string, EvalCase] => [c.key, c]));
   const broken = pr.cases.filter(c => !c.ok && baseCases.get(c.key)?.ok === true);
   const fixed = pr.cases.filter(c => c.ok && baseCases.get(c.key)?.ok === false);
@@ -107,8 +110,10 @@ function readJudged(file: string) {
   if (text === null) return null;
   const map = new Map<string, string>();
   for (const line of text.split('\n')) {
+    if (!line) continue;
     const tab = line.indexOf('\t');
-    if (tab > 0) map.set(line.slice(0, tab), line.slice(tab + 1));
+    if (tab <= 0) throw new Error(`「語[Tab]見え方」の形ではない行があります (${file}): ${line}`);
+    map.set(line.slice(0, tab), line.slice(tab + 1));
   }
   return map;
 }

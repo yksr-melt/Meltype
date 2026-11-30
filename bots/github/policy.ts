@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import * as v from 'valibot';
 
 export const Labels = { limit: 'PR上限超過', rule: 'PR要対応', info: '情報待ち' };
 type Kind = keyof typeof Labels;
@@ -18,32 +19,49 @@ const Marker = '<!-- meltype-bot --><!-- policy -->';
 const BotLogins = new Set(['github-actions[bot]', 'meltype-helper[bot]']);
 
 // GitHub API の応答のうち、ここで読むプロパティだけの形。
-export type User = { login: string; type: string };
-type Label = { name: string };
-export type Item = {
-  number: number; state: string; user: User; body?: string | null; labels: Label[]; created_at: string;
-  pull_request?: unknown; draft?: boolean; head?: { sha: string }; author_association?: string;
-};
-type Pull = Item & { author_association: string };
-export type Comment = { id?: number; user?: User | null; body?: string | null; created_at: string; updated_at?: string };
-type Review = Comment & { submitted_at?: string | null };
-export type IssueEvent = { id: number; event: string; label?: { name?: string }; created_at: string };
-type NoticeState = {
-  version: number; kind: Kind; cycle: string; status: 'waiting' | 'paused' | 'resolved';
-  since: string; bodyHash: string; head: string | null;
-};
+const User = v.object({ login: v.string(), type: v.string() });
+export type User = v.InferOutput<typeof User>;
+const Label = v.object({ name: v.string() });
+type Label = v.InferOutput<typeof Label>;
+const Item = v.object({
+  number: v.number(), state: v.string(), user: User, body: v.optional(v.nullable(v.string())), labels: v.array(Label), created_at: v.string(),
+  pull_request: v.optional(v.unknown()), draft: v.optional(v.boolean()), head: v.optional(v.object({ sha: v.string() })),
+  author_association: v.optional(v.string()),
+});
+export type Item = v.InferOutput<typeof Item>;
+const Pull = v.object({ ...Item.entries, author_association: v.string() });
+type Pull = v.InferOutput<typeof Pull>;
+/** /pulls/<番号> の応答のうち、/issues/<番号> に無いもの。 */
+const PullDetail = v.object({ draft: v.boolean(), head: v.object({ sha: v.string() }) });
+const Comment = v.object({
+  id: v.optional(v.number()), user: v.optional(v.nullable(User)), body: v.optional(v.nullable(v.string())), created_at: v.string(),
+  updated_at: v.optional(v.string()),
+});
+export type Comment = v.InferOutput<typeof Comment>;
+const Review = v.object({
+  id: v.number(), user: v.nullable(User), body: v.nullable(v.string()), submitted_at: v.optional(v.nullable(v.string())),
+});
+const IssueEvent = v.object({
+  id: v.number(), event: v.string(), label: v.optional(v.object({ name: v.optional(v.string()) })), created_at: v.string(),
+});
+export type IssueEvent = v.InferOutput<typeof IssueEvent>;
+const NoticeState = v.object({
+  version: v.number(), kind: v.picklist(['limit', 'rule', 'info']), cycle: v.string(), status: v.picklist(['waiting', 'paused', 'resolved']),
+  since: v.string(), bodyHash: v.string(), head: v.nullable(v.string()),
+});
+type NoticeState = v.InferOutput<typeof NoticeState>;
 type Notice = { comment: Comment; state: NoticeState };
 type Decision = { action: 'warn'; cycle: string; notice: Notice | null }
   | { action: 'pause' | 'paused' | 'wait' | 'close'; notice: Notice };
-// GitHub API の応答は検証せず、runPolicy で読む形の型として扱う。
 type Api = {
   request(method: string, path: string, body?: unknown): Promise<unknown>;
   list(path: string): Promise<unknown>;
 };
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
-type PolicyEvent = { issue?: { number: number; pull_request?: unknown } };
+const PolicyEvent = v.object({ issue: v.optional(v.object({ number: v.number(), pull_request: v.optional(v.unknown()) })) });
+type PolicyEvent = v.InferOutput<typeof PolicyEvent>;
 
-const names = (item: { labels: Label[] } | undefined) => new Set((item?.labels ?? []).map(l => l.name ?? l));
+const names = (item: { labels: Label[] } | undefined) => new Set((item?.labels ?? []).map(l => l.name));
 const hash = (body: string | null | undefined) => createHash('sha256').update(body ?? '').digest('hex');
 const trusted = (comment: Comment) => comment.user?.type === 'Bot' && BotLogins.has(comment.user.login);
 
@@ -77,7 +95,7 @@ function readNotice(comments: Comment[], kind: Kind): Notice | null {
     const match = comment.body.match(/<!-- policy-state:(\{[^\n]+\}) -->/);
     if (!match) continue;
     try {
-      const state: NoticeState = JSON.parse(match[1]!);
+      const state = v.parse(NoticeState, JSON.parse(match[1]!));
       if (state.kind === kind && [1, 2, 3].includes(state.version)) return { comment, state };
     } catch { /* 壊れた記録は期限切れに使わず、新しく通知する。 */ }
   }
@@ -156,7 +174,7 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
       body: JSON.stringify({ query, variables }),
     });
     if (!response.ok) throw new Error(`POST /graphql: ${response.status}`);
-    const result: { data?: unknown; errors?: { message: string }[] } = await response.json();
+    const result = v.parse(v.object({ data: v.optional(v.unknown()), errors: v.optional(v.array(v.object({ message: v.string() }))) }), await response.json());
     if (result.errors?.length) throw new Error(`GraphQL: ${result.errors.map(e => e.message).join(', ')}`);
     return result.data;
   };
@@ -166,10 +184,10 @@ export function githubApi({ token, repository, api = 'https://api.github.com', f
 export async function runPolicy(api: Api, event: PolicyEvent, eventName: string, now = Date.now()) {
   const { request, list } = api;
   const canClose = ['schedule', 'workflow_dispatch'].includes(eventName);
-  let pulls = await list('/pulls?state=open') as Pull[];
+  let pulls = v.parse(v.array(Pull), await list('/pulls?state=open'));
   const excess = excessPulls(pulls);
   // 手動判断用ラベルも初回に用意する。
-  const labels = await list('/labels') as Label[];
+  const labels = v.parse(v.array(Label), await list('/labels'));
   for (const [name, description] of [
     [Labels.limit, '同時オープン PR (Draft を含む) が 2 件を超えていて、枠が空くのを待っている'],
     [Labels.rule, '投稿者によるルールへの対応を待つ (14 日間無反応なら閉じる)'],
@@ -186,7 +204,7 @@ export async function runPolicy(api: Api, event: PolicyEvent, eventName: string,
       pr.labels.push({ name: Labels.limit });
     } else if (!excess.has(pr.number) && has) {
       await request('DELETE', `/issues/${pr.number}/labels/${encodeURIComponent(Labels.limit)}`);
-      pr.labels = pr.labels.filter(l => (l.name ?? l) !== Labels.limit);
+      pr.labels = pr.labels.filter(l => l.name !== Labels.limit);
       removedLimits.add(pr.number);
     }
   }
@@ -194,7 +212,7 @@ export async function runPolicy(api: Api, event: PolicyEvent, eventName: string,
   const candidates = new Map<number, boolean>(pulls.filter(pr => names(pr).has(Labels.limit) || names(pr).has(Labels.rule)
     || removedLimits.has(pr.number) || pr.number === event.issue?.number).map(pr => [pr.number, true]));
   if (canClose) {
-    for (const issue of await list(`/issues?state=open&labels=${encodeURIComponent(Labels.info)}`) as Item[]) {
+    for (const issue of v.parse(v.array(Item), await list(`/issues?state=open&labels=${encodeURIComponent(Labels.info)}`))) {
       if (!issue.pull_request) candidates.set(issue.number, false);
     }
   } else if (event.issue && !event.issue.pull_request) candidates.set(event.issue.number, false);
@@ -204,17 +222,16 @@ export async function runPolicy(api: Api, event: PolicyEvent, eventName: string,
   }
 
   async function snapshot(number: number, isPr: boolean) {
-    const item = await request('GET', `/issues/${number}`) as Item;
-    if (isPr) Object.assign(item, await request('GET', `/pulls/${number}`));
-    const comments = await list(`/issues/${number}/comments`) as Comment[];
+    const issue = v.parse(Item, await request('GET', `/issues/${number}`));
+    const item = isPr ? { ...issue, ...v.parse(PullDetail, await request('GET', `/pulls/${number}`)) } : issue;
+    const comments = v.parse(v.array(Comment), await list(`/issues/${number}/comments`));
     if (isPr) {
-      comments.push(...await list(`/pulls/${number}/comments`) as Comment[]);
-      comments.push(...(await list(`/pulls/${number}/reviews`) as Review[]).filter(r => r.submitted_at).map(r => ({
-        // filter で submitted_at のあるレビューだけ残している。
-        ...r, created_at: r.submitted_at!,
-      })));
+      comments.push(...v.parse(v.array(Comment), await list(`/pulls/${number}/comments`)));
+      for (const r of v.parse(v.array(Review), await list(`/pulls/${number}/reviews`))) {
+        if (r.submitted_at) comments.push({ ...r, created_at: r.submitted_at });
+      }
     }
-    const events = await list(`/issues/${number}/events`) as IssueEvent[];
+    const events = v.parse(v.array(IssueEvent), await list(`/issues/${number}/events`));
     return { item, comments, events };
   }
 
@@ -233,7 +250,7 @@ export async function runPolicy(api: Api, event: PolicyEvent, eventName: string,
     // ルール待ちラベルのない PR は、過去の通知を対象外にする場合だけ読む。
     const initial = pulls.find(p => p.number === number);
     if (isPr && !names(initial).has(Labels.limit) && !names(initial).has(Labels.rule)) {
-      const comments = await list(`/issues/${number}/comments`) as Comment[];
+      const comments = v.parse(v.array(Comment), await list(`/issues/${number}/comments`));
       for (const kind of ['limit', 'rule'] as const) {
         const notice = readNotice(comments, kind);
         if (notice && notice.state.status !== 'resolved') await writeNotice(number, { ...notice.state, status: 'resolved' }, notice);
@@ -266,7 +283,7 @@ export async function runPolicy(api: Api, event: PolicyEvent, eventName: string,
     if (!canClose || due.length === 0) return;
 
     // 閉じる直前に、返信・push・Draft 化・ラベルをもう一度確認する。
-    pulls = await list('/pulls?state=open') as Pull[];
+    pulls = v.parse(v.array(Pull), await list('/pulls?state=open'));
     const fresh = await snapshot(number, isPr);
     const expired = (kind: Kind) => active(fresh.item, kind, pulls)
       && decision(fresh.item, kind, fresh.comments, fresh.events, now).action === 'close';
@@ -288,6 +305,6 @@ function closeMessage(kind: Kind) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   // GitHub Actions が必ず設定する環境変数。
-  const event: PolicyEvent = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
+  const event = v.parse(PolicyEvent, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
   await runPolicy(githubApi({ token: process.env.GITHUB_TOKEN!, repository: process.env.GITHUB_REPOSITORY! }), event, process.env.GITHUB_EVENT_NAME!);
 }

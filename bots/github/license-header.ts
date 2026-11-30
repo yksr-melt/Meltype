@@ -8,6 +8,7 @@
 // 見つけたらファイルに注釈 (annotation) を付け、Summary に直し方を出して、チェックを失敗にする。
 // GitHub の API で、変更 (patch) の足された行を文字列として読むだけ (書き込みの権限は要らない)。
 import fs from 'node:fs';
+import * as v from 'valibot';
 
 const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
 const repo = process.env.GITHUB_REPOSITORY;
@@ -23,26 +24,24 @@ const OwnerName = /yukishiro|雪代|ゆきしろ|yksr/i;
 const HeaderLines = 8;
 
 /** Pull Request の変わったファイル (GitHub の API の応答のうち読むもの)。 */
-type PrFile = { filename: string; status: string; patch?: string };
+const PrFile = v.object({ filename: v.string(), status: v.string(), patch: v.optional(v.string()) });
+type PrFile = v.InferOutput<typeof PrFile>;
 type Finding = { file: string; problems: string[] };
-type PullRequestEvent = { pull_request: { number: number; user: { login: string } } };
+const PullRequestEvent = v.object({ pull_request: v.object({ number: v.number(), user: v.object({ login: v.string() }) }) });
 
-async function gh<T>(method: string, url: string, body?: unknown): Promise<T | null> {
-  const response = await fetch(url.startsWith('http') ? url : `${api}/repos/${repo}${url}`, {
-    method,
+async function get(url: string): Promise<unknown> {
+  const response = await fetch(`${api}/repos/${repo}${url}`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
-    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${await response.text()}`);
-  return response.status === 204 ? null : response.json() as Promise<T>;
+  if (!response.ok) throw new Error(`GET ${url}: ${response.status} ${await response.text()}`);
+  return response.json();
 }
 
 /** Pull Request で変わったファイル (patch つき)。 */
 async function changedFiles(number: number) {
   const files: PrFile[] = [];
   for (let page = 1; page <= 30; page++) {
-    const batch = await gh<PrFile[]>('GET', `/pulls/${number}/files?per_page=100&page=${page}`) ?? [];
+    const batch = v.parse(v.array(PrFile), await get(`/pulls/${number}/files?per_page=100&page=${page}`));
     files.push(...batch);
     if (batch.length < 100) break;
   }
@@ -108,7 +107,7 @@ const escapeProperty = (text: string) => escapeData(text).replace(/:/g, '%3A').r
 
 async function main() {
   // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
-  const event: PullRequestEvent = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8'));
+  const event = v.parse(PullRequestEvent, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8')));
   const pr = event.pull_request;
   const author = pr.user.login;
   const findings = check(await changedFiles(pr.number), author);

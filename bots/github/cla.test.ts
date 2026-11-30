@@ -29,11 +29,11 @@ globalThis.fetch = async (url, init = {}) => {
 const pull = (number: number, id: number, sha = 'abc', association = 'CONTRIBUTOR') => ({
   number, author_association: association, head: { sha }, user: { id, login: `user${id}`, type: 'User' },
 });
-const signed = (id: number) => ({ id, version: 1 });
+const signed = (id: number) => ({ login: `user${id}`, id, version: 1, pullRequest: 1, comment: 'u', createdAt: 't' });
 const workflowRun = { workflow_run: { head_sha: 'abc' } };
 const agree = (number: number) => ({
   issue: { number, pull_request: {} },
-  comment: { id: 99, body: 'CLA に同意します', user: { id: 5, login: 'user5' }, html_url: 'u', created_at: 't' },
+  comment: { id: 99, body: 'CLA に同意します', user: { id: 5, login: 'user5', type: 'User' }, html_url: 'u', created_at: 't' },
 });
 
 /** fetch の差し替えが記録した、API への書き込み。 */
