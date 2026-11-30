@@ -1314,17 +1314,22 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
         if ((KeyDown(VK_CONTROL) || KeyDown(VK_MENU) || KeyDown(VK_LWIN) || KeyDown(VK_RWIN)) && !used && CommitNow()) return false;
         return true;  // 変換中はほかのキーを全部受け取る (つながらなければ確定して通す)
     }
-    if (CapturesKey(vk, lParam)) return true;
     // 調べるとき用: 文字を生むキーを通した理由 (どのキーかは書かない)
     auto pass = [&](const wchar_t* reason) {
         if (passReason_ != reason) TipLog(L"キーを通します: %s", reason);
         passReason_ = reason;
         return false;
     };
+    // IME を使わない文書 (ブラウザーの入力欄でない要素など) では、受け取るように言われたキーも通す。
+    // 受け取っても HandleKey は Meltype.exe に送らずにアプリへ送り直すだけで、
+    // 送り直したキーは押したままの扱い (repeat) になり、離したことが二重に届く。
+    // 文書が無いときは受け取る。HandleKey が編集できずに、半角/全角 などで開閉を切り替える
+    if (context != nullptr && ContextDisabled(context)) return pass(L"この入力欄では使わない");
+    if (CapturesKey(vk, lParam)) return true;
     if (state_.known && !state_.Active()) return pass(L"Meltype.exe が受け持たない");
     if (InMenuMode()) return pass(L"メニューを開いている");
     if (KeyDown(VK_CONTROL) || KeyDown(VK_MENU) || KeyDown(VK_LWIN) || KeyDown(VK_RWIN)) return pass(L"Ctrl・Alt・Windows キーを押している");
-    if (ContextDisabled(context)) return pass(L"この入力欄では使わない");
+    if (context == nullptr) return pass(L"入力欄が無い");
     // テンキーは ImeCapture の契約で受け取らない (受け取ってから入れ直すと、ファイル保存ダイアログのファイル名欄で数字が消える: issue #2388)
     if (vk >= VK_NUMPAD0 && vk <= VK_DIVIDE) return pass(L"テンキー");
     ch = CharOf(vk, 0);

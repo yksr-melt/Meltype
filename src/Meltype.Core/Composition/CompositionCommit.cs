@@ -12,6 +12,41 @@ namespace Meltype.Composition;
 internal static class CompositionCommit
 {
 
+    /// <summary>
+    /// 選んでいる文節までを確定し、残りの文節は読み (英語の文節は打った英字) を
+    /// 未確定の入力として残す (残りは選び直した候補を忘れ、変換前に戻る)。issue #493
+    /// </summary>
+    internal static void ThroughSelectedClause(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
+    {
+        var conversion = scene.Conversion;
+        var all = conversion.ChosenClauses;
+        if (conversion.Selected == all.Count - 1)
+        {
+            Commit(state, scene, env);
+            return;
+        }
+        var done = all.Take(conversion.Selected + 1).ToList();
+        var rest = all.Skip(conversion.Selected + 1).ToList();
+        LearnClauses(state, scene.Input, done, env);
+        // 確定のログ (CommitText が今の場面から書く) に、確定する文節だけを出す
+        CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
+        CommitText(state, env, CompositionPresentation.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
+        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private, scene.Input.Reconversion);
+        var text = input.Text;
+        foreach (var clause in rest)
+        {
+            if (clause.IsEnglish)
+            {
+                text = (clause.Raw ?? clause.Reading).Aggregate(text, CompositionText.Append);
+            }
+            else
+            {
+                text = CompositionText.AppendReading(text, clause.Reading);
+            }
+        }
+        CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
+    }
+
     internal static void CommitIfAny(CompositionState state, CompositionEnv env, bool preserveText = false)
     {
         if (state.Scene is CompositionScene.WithInput scene) Commit(state, scene, env, preserveText: preserveText);
@@ -157,18 +192,9 @@ internal static class CompositionCommit
     // 自動の表示の文節: 確定するときと同じ並び (自動の表示で確定したときの文字。F6〜F8 なら当てる前の形)
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)
     {
-        var original = input.Text;
-        input.Text = CompositionText.Automatic(input.Text);
-        try
-        {
-            // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
-            var clauses = CompositionPresentation.AutoClauses(input, env, final, shownOnly);
-            return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
-        }
-        finally
-        {
-            input.Text = original;
-        }
+        // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
+        var clauses = CompositionPresentation.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final, shownOnly);
+        return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
     }
 
     /// <summary>
@@ -191,7 +217,7 @@ internal static class CompositionCommit
     }
 
     /// <summary>確定した文節を学習する。設定「ユーザー学習を使う」が OFF なら覚えない (issue #277)</summary>
-    internal static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
+    private static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
         if (CompositionLifecycle.Learning(state, input, env)) env.Learning.Learn(clauses, CompositionText.LearningContext(env));
     }
