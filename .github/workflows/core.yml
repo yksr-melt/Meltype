@@ -1,9 +1,9 @@
 # 判定・変換のコア (Meltype.Core) と辞書のチェック。Windows 版のビルドとテストは windows.yml。
 #   core         … いつも: Meltype.Core のテストを Linux で流す。main の必須チェック
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
-#   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で品質テストと報告の例 (issue-cases.tsv を Mozc で変換) を比べ、新しく外れた例があれば失敗。main の必須チェック
-#                  main の側も Pull Request の Mozc の変換ヘルパーと issue-cases.tsv を使う (MOZC_COMMIT を変えた影響は比べない)
-#                  あわせて、よく使う語の判定が main から変わった語を一覧にする (参考。失敗にはしない)
+#   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
+#                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
+#                  main の側も Pull Request の Mozc の変換ヘルパーを使う (MOZC_COMMIT を変えた影響は比べない)
 #                  Core・辞書を変えない Pull Request では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
@@ -103,9 +103,7 @@ jobs:
           dotnet-version: 10.0.x
       - uses: ./.github/actions/linux-mozc
       - name: 精度 (Pull Request)
-        run: |
-          dotnet run --project src/Meltype.Core.Tests -c Release -- --eval-json "$RUNNER_TEMP/pr.json" src/Meltype.Core.Tests/data/issue-cases.tsv
-          dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus "$RUNNER_TEMP/pr-words.tsv"
+        run: dotnet run --project src/Meltype.Core.Tests -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
       - name: 精度 (main)
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -117,24 +115,28 @@ jobs:
             echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
             exit 0
           fi
-          # main はもう --eval-json・--judge-corpus を持つので、無いときに飛ばす分岐は置かない
-          # (フラグの名前を変えたときに、比べないまま成功にならないようにする。#1842)
-          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --eval-json "$RUNNER_TEMP/base.json" src/Meltype.Core.Tests/data/issue-cases.tsv
-          # Pull Request の一覧の語も判定する (Pull Request で辞書に足した語も比べる)
-          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --judge-corpus "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv"
-      - name: よく使う語の判定の変化 (参考)
-        run: |
-          # main の一覧の語も Pull Request で判定し直す (Pull Request で辞書から消した語も比べる)
-          if [ -f "$RUNNER_TEMP/base-words.tsv" ]; then
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus "$RUNNER_TEMP/pr-words.tsv" "$RUNNER_TEMP/base-words.tsv"
+          # Pull Request の例も確かめる (Pull Request で足した例も比べる)
+          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
+          # フラグの名前を変えたときなど、結果が無いまま比べずに成功にしない (#1842)
+          if [ ! -f "$RUNNER_TEMP/base.json" ]; then
+            echo "::error::main ($BASE) の --accuracy が結果を出しませんでした"
+            exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/judged-words"
-          cp "$RUNNER_TEMP"/*-words.tsv "$RUNNER_TEMP/judged-words/" 2>/dev/null || true
-          node bots/github/pr-checks.mjs impact "$RUNNER_TEMP/base-words.tsv" "$RUNNER_TEMP/pr-words.tsv" "$RUNNER_TEMP/judged-words/changes.tsv"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: judged-words
-          path: ${{ runner.temp }}/judged-words
-          if-no-files-found: ignore
+      - name: 精度 (Pull Request、main の例も)
+        run: |
+          # main の例も Pull Request で確かめ直す (Pull Request で消した例も比べる)
+          if [ -f "$RUNNER_TEMP/base.json" ]; then
+            dotnet run --project src/Meltype.Core.Tests -c Release -- --accuracy "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/base.json"
+          else
+            cp "$RUNNER_TEMP/pr-first.json" "$RUNNER_TEMP/pr.json"
+          fi
       - name: 比べる
-        run: node bots/github/pr-checks.mjs compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json"
+        run: |
+          mkdir -p "$RUNNER_TEMP/accuracy"
+          node bots/github/pr-checks.mjs compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/accuracy/changes.tsv"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: accuracy
+          path: ${{ runner.temp }}/accuracy
+          if-no-files-found: ignore

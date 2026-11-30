@@ -113,14 +113,14 @@ dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello
 node tools/check-dictionaries.mjs
 ```
 
-`--repro`・`--perf` などで漢字変換するには、環境変数 `MELTYPE_MOZC` に Mozc 変換ヘルパーのパスを指定する（未指定だと判定のみで、かなのまま確定する。`--expect` は未指定だとエラーになる）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
-その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
+その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
 
 変更の前と後の比較:
 
 - 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.Tests/PERFORMANCE.md](src/Meltype.Core.Tests/PERFORMANCE.md))
-- 精度: チェック「精度の比較」が、品質テストと `issue-cases.tsv` の例 (Mozc で変換) を `--eval-json` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
+- 精度: チェック「精度の比較」が、品質テスト・`issue-cases.tsv` の例 (Mozc で変換)・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
 
 ## 作業後の確認
 

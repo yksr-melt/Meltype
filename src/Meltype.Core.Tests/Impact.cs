@@ -8,34 +8,27 @@ using Meltype.Detection;
 namespace Meltype.Tests;
 
 /// <summary>
-/// 変更の影響を見るための、よく使う語の判定の一覧 (issue #1196)。
-/// よく使う語の読み (readings.txt) をローマ字にしたものと、よく使う英単語 (english-words.txt) と、日本語の文の中に英単語を入れた入力を 1 つずつ打って確定し、見え方を書き出す。
-/// Pull Request のチェックで main と Pull Request の両方で書き出して比べ、判定が変わった語を一覧にする (bots/github/pr-checks.mjs impact)。
-/// 変わった語は必ずしも間違いではない (直したい語が変わるのは当然) ので、失敗にはせず、意図しない変化に気づくための参考にする。
-///   dotnet run --project src/Meltype.Core.Tests -- --judge-corpus 出力ファイル [ほかの一覧 …]
-/// ほかの一覧 (前に書き出した「語[Tab]見え方」) を渡すと、その語も判定する。main と Pull Request の両方で、
-/// 互いの一覧の語も判定して同じ語を比べるため (辞書から消した語・足した語も比べられるように)。
+/// 変更の影響を見るための、よく使う語の判定 (issue #1196。--accuracy の word の例)。
+/// よく使う語の読み (readings.txt) をローマ字にしたものと、よく使う英単語 (english-words.txt) と、日本語の文の中に英単語を入れた入力を 1 つずつ打って確定した見え方。
+/// 変わった語は必ずしも間違いではない (直したい語が変わるのは当然) ので、期待は持たず、意図しない変化に気づくための参考にする。
 /// </summary>
 internal static class Impact
 {
-    public static void JudgeCorpus(string output, IEnumerable<string> extraLists)
+    /// <summary>英字だけで 2 文字以上の語・文。</summary>
+    public static IEnumerable<string> Words(CompositionDetector detector) =>
+        Readings().Select(ToRomaji).OfType<string>().Concat(EnglishWords()).Concat(MixedSentences(detector.Romaji))
+            .Where(w => w.Length >= 2 && w.All(char.IsAsciiLetter));
+
+    /// <summary>
+    /// 1 つ打って確定したときの見え方 (漢字にはせず、英字 / かなのまま。前後の文脈は無いものとする)。
+    /// detector は学習を付けないもの (版による自動の判定の違いを見るため)。
+    /// </summary>
+    public static string Judge(CompositionDetector detector, string word)
     {
-        // 学習を付けない判定 (版による自動の判定の違いを見るため)
-        var detector = CompositionDetector.CreateDefault();
-        // 渡した一覧を読めなければ、その語を比べられないので止める (File.ReadAllLines が例外を出す)
-        var extra = extraLists.SelectMany(File.ReadAllLines).Select(line => line.Split('\t')[0].Trim());
-        var words = Readings().Select(ToRomaji).OfType<string>().Concat(EnglishWords()).Concat(MixedSentences(detector.Romaji)).Concat(extra).ToList();
-        var judged = new StringBuilder();
-        // 英字だけで 2 文字以上の語・文を、1 つずつ打って確定したときの見え方 (漢字にはせず、英字 / かなのまま。前後の文脈は無いものとする)
-        foreach (var word in words.Where(w => w.Length >= 2 && w.All(char.IsAsciiLetter)).Distinct(StringComparer.Ordinal))
-        {
-            var text = new Composition.CompositionTextState();
-            var env = TestSupport.Env(detector);
-            foreach (var c in word) text = CompositionText.Append(text, c);
-            judged.Append(word).Append('\t').Append(CompositionText.Display(CompositionText.Read(text, env), env, final: true)).Append('\n');
-        }
-        File.WriteAllText(output, judged.ToString(), new UTF8Encoding(false));
-        Console.WriteLine($"判定した語: {words.Distinct(StringComparer.Ordinal).Count()} 語");
+        var text = new CompositionTextState();
+        var env = TestSupport.Env(detector);
+        foreach (var c in word) text = CompositionText.Append(text, c);
+        return CompositionText.Display(CompositionText.Read(text, env), env, final: true);
     }
 
     private static IEnumerable<string> Readings() => Lines("readings.txt").Select(line => line.Split('\t')[0]);

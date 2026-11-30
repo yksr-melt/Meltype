@@ -15,7 +15,7 @@ MELTYPE_MOZC=/path/to/meltype_mozc_helper dotnet run -c Release --project src/Me
 ```
 
 `--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.Tests/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
-`MELTYPE_MOZC` が無いと判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
+`MELTYPE_MOZC` が無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
 ## 前と後を比べる

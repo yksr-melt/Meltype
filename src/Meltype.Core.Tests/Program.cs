@@ -11,12 +11,20 @@ namespace Meltype.Tests;
 ///   dotnet run --project src/Meltype.Core.Tests -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.Tests -- --version    … 版 (Meltype.Core)
 ///   dotnet run --project src/Meltype.Core.Tests -- --explain konnichiwa hello … 1 文字ずつの判定理由
+/// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (環境変数 MELTYPE_MOZC の変換ヘルパー) で変換する。
+/// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// Windows では src/Meltype.Windows.Tests から実行すると、Windows 専用のテストもまとめて流す。
 /// </summary>
 internal static class Program
 {
     public static int Main(string[] args)
     {
+        // コマンドの前だけで読む (--repro の打ったキーなど、コマンドの引数に --judge-only が来ても読まない)
+        if (args.FirstOrDefault() == "--judge-only")
+        {
+            Henkan.JudgeOnly = true;
+            args = args[1..];
+        }
         switch (args.FirstOrDefault())
         {
             case "--version":
@@ -48,14 +56,10 @@ internal static class Program
                     Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
                 }
                 return 0;
-            case "--eval-json":
-                // --eval-json 出力ファイル 報告の例のファイル: 品質テストと報告の例 (Mozc で変換) の例ごとの結果 (Pull Request のチェック「精度の比較」で main と比べる。MELTYPE_MOZC が要る)
-                Checks.EvalJson(args[1], args[2]);
+            case "--accuracy":
+                // --accuracy 出力ファイル [相手の版の結果 …]: 精度の例ごとの結果 (Pull Request のチェック「精度の比較」で main と比べる。Checks.Accuracy)
+                Checks.Accuracy(args[1], args.Skip(2));
                 Henkan.Shutdown();
-                return 0;
-            case "--judge-corpus":
-                // --judge-corpus 出力ファイル [ほかの一覧 …]: よく使う語の判定の一覧 (Pull Request のチェックで main と比べる。issue #1196)
-                Impact.JudgeCorpus(args[1], args.Skip(2));
                 return 0;
             case "--perf":
                 // --perf 出力ファイル [例文のファイル] [回数]: 遅延・段階ごとの時間・候補の数・控えの使い回し・メモリ (src/Meltype.Core.Tests/PERFORMANCE.md)
@@ -67,7 +71,7 @@ internal static class Program
                 Performance.Compare(args[1], args[2]);
                 return 0;
             case "--expect":
-                // --expect 入力ファイル 出力ファイル (Pull Request のチェック用。MELTYPE_MOZC が要る)
+                // --expect 入力ファイル 出力ファイル: 「入力<Tab>期待」の一覧を確かめる (Pull Request のチェック「報告の再現」用)
                 Checks.Expect(args[1], args[2]);
                 Henkan.Shutdown();
                 return 0;
