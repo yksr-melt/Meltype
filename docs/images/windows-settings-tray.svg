@@ -7,6 +7,7 @@
     <rect x="311" y="17" width="278" height="38" rx="6" fill="#fff" stroke="#8494a8"/>
     <text x="325" y="41">設定・辞書・学習データ...</text>
     <text x="185" y="85">青い丸を右クリック</text>
+    <text x="24" y="109">見当たらないときは ^ を開く</text>
     <text x="24" y="147">Windows のタスクバー（右端）</text>
     <text x="520" y="146">JPN　　12:00</text>
   </g>
