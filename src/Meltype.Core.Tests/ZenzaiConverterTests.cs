@@ -128,6 +128,14 @@ internal static class ZenzaiConverterTests
         Assert.True(ZenzaiConverter.IsPlausible("さんかげつ", "三ヶ月"), "ヶ は漢字と同じ");
         Assert.True(ZenzaiConverter.IsPlausible("ほんとう?", "本当？"), "全角の記号");
         Assert.True(ZenzaiConverter.IsPlausible("2026ねん", "2026年"), "数字");
+        // #2563: 知らない綴りの英字に書き換えた答え (Zen の後ろの ざい → Zei、macOS の後ろの なー → ner、検索バーの かじゅある → cageal)
+        Assert.True(!ZenzaiConverter.IsPlausible("ざい", "Zei"), "知らない綴り");
+        Assert.True(!ZenzaiConverter.IsPlausible("なー", "ner"), "知らない綴り (長音)");
+        Assert.True(!ZenzaiConverter.IsPlausible("かじゅある", "cageal"), "知らない綴り (語)");
+        Assert.True(!ZenzaiConverter.IsPlausible("みれびゅー", "mileview"), "知らない綴り (2 語をつないだ形)");
+        Assert.True(ZenzaiConverter.IsPlausible("ゆーちゅーぶのみるかー", "YouTubeのミルカー"), "固有名詞");
+        Assert.True(ZenzaiConverter.IsPlausible("かじゅある", "casual"), "英単語");
+        Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
     }
 
     [Test]
@@ -202,7 +210,7 @@ internal static class ZenzaiConverterTests
         using var mozc = new MozcConverter(new MozcHelperProcess(Environment.ProcessPath!, profile));
         using var server = new FakeServer
         {
-            Answer = p => p.Contains("キズクノガハヤイ") ? "気づくのが早い" : p.Contains("ハードウェ") ? "ハードウェアウェアウェア" : p.Contains("ナマエ") ? "名前は魚の" : p.Contains("ザイ") ? "Zei" : ReadingIn(p),
+            Answer = p => p.Contains("キズクノガハヤイ") ? "気づくのが早い" : p.Contains("ハードウェ") ? "ハードウェアウェアウェア" : p.Contains("ナマエ") ? "名前は魚の" : ReadingIn(p),
         };
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
         var hybrid = new HybridConverter(mozc, () => zenzai);
@@ -221,11 +229,6 @@ internal static class ZenzaiConverterTests
         Assert.True(hybrid.ConvertClauses("なまえ", "前の文") is [{ Text: "なまえ" }], "直前の文節の混入");
         Assert.Equal("名前は魚の", Answered("なまえ", null), "Zenzai は答えをそのまま返す");
         Assert.Equal("なまえ", hybrid.ConvertText("なまえ", null) ?? "", "その読みだけの変換も Mozc に任せる");
-        // #2563: 英字で終わる文脈 (Zen) の後ろの読み (ざい) を、英字の続き (Zei) にした答えは使わない。英字で終わらない文脈の後ろなら使う
-        Assert.Equal("Zei", Answered("ざい", "Zen"), "Zenzai は答えをそのまま返す");
-        Assert.True(hybrid.ConvertClauses("ざい", "Zen") is [{ Text: "ざい" }], "文脈の英字の続き: " + Joined(hybrid.ConvertClauses("ざい", "Zen")));
-        Assert.Equal("Zei", Answered("ざい", "前の文"), "Zenzai は答えをそのまま返す");
-        Assert.True(hybrid.ConvertClauses("ざい", "前の文") is [{ Text: "Zei" }], "文脈が英字で終わらなければ使う: " + Joined(hybrid.ConvertClauses("ざい", "前の文")));
 
         // Zenzai が答えるまで待って、その答え (覚えているので、HybridConverter が聞くと同じ答えが返る)
         string? Answered(string reading, string? context)

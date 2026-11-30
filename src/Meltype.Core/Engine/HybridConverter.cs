@@ -83,16 +83,12 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     {
         var fromMozc = mozc.ConvertWithCandidates(request);
         if (!request.Zenzai || Zenzai(request) is not { Count: > 0 } z) return fromMozc?.Select(s => s.Clause).ToList();
-        // 英字で終わる文脈 (macOS・state:open) の後ろで、かなを英字の続きにした答え (なー → ner、かじゅある → cageal) は、
-        // モデルが文脈の英字を続けたもので、読みと合っても使わない (#2563)。Mozc の候補で作れる答え (Word・Google) は使う
-        var continuesBefore = request.Before is [.., var last] && char.IsAsciiLetter(last) && z[0].Text is [var first, ..] && char.IsAsciiLetter(first);
-        return Choose(request.Hiragana, fromMozc, z, continuesBefore);
+        return Choose(request.Hiragana, fromMozc, z);
     }
 
-    /// <summary><see cref="Convert"/> の、Zenzai の答え z と Mozc の結果 fromMozc から使う結果を選ぶところ。
-    /// continuesBefore は、答えが英字で終わる文脈の英字の続きか (Mozc の候補で作れなければ使わない)。</summary>
+    /// <summary><see cref="Convert"/> の、Zenzai の答え z と Mozc の結果 fromMozc から使う結果を選ぶところ。</summary>
     internal static IReadOnlyList<ConversionClause>? Choose(string hiragana, IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? fromMozc,
-        IReadOnlyList<ConversionClause> z, bool continuesBefore = false)
+        IReadOnlyList<ConversionClause> z)
     {
         var other = fromMozc?.Select(s => s.Clause).ToList();
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
@@ -105,7 +101,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
             return Align(kept, z[0].Text)?.Select(c => c with { Zenzai = true }).ToList() ?? other;
         }
         return (fromMozc is not null ? Align(fromMozc, z[0].Text)?.Select(c => c with { Zenzai = true }).ToList() : null)
-            ?? (!continuesBefore && ZenzaiConverter.KeepsSymbols(hiragana, z[0].Text) && ZenzaiConverter.IsPlausible(hiragana, z[0].Text) ? z : other);
+            ?? (ZenzaiConverter.KeepsSymbols(hiragana, z[0].Text) && ZenzaiConverter.IsPlausible(hiragana, z[0].Text) ? z : other);
     }
 
     /// <summary>
