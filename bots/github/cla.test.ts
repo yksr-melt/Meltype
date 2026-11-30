@@ -22,7 +22,6 @@ globalThis.fetch = async (url, init = {}) => {
   if (route === '/pulls') return json(state.pulls.slice((u.searchParams.get('page') - 1) * 100, u.searchParams.get('page') * 100));
   if (route.startsWith('/pulls/')) return json(state.pulls.find(p => p.number === Number(route.split('/')[2])));
   if (route === '/contents/signatures.json') return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
-  if (route === '/branches/cla-signatures') return json({});
   if (route.endsWith('/comments')) return json([]);
   throw new Error('未対応: ' + method + ' ' + route);
 };`);

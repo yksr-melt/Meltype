@@ -43,7 +43,6 @@ async function gh(method: string, url: string, body?: unknown): Promise<unknown>
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${await response.text()}`);
   return response.status === 204 ? null : response.json();
 }
@@ -57,22 +56,13 @@ const ClaText = [
   '> 3. 貢献の著作権は私に残り、私は自分の貢献を自由に利用できる。',
 ].join('\n');
 
-/** 同意の記録 (無ければ空)。sha は書き込むときに要る。 */
-async function readSignatures(): Promise<{ signatures: Signatures; sha: string | undefined }> {
-  const file = await gh('GET', `/contents/${File}?ref=${Branch}`) as { content: string; sha: string } | null;
-  if (!file) return { signatures: { signed: [] }, sha: undefined };
+/** 同意の記録。sha は書き込むときに要る。 */
+async function readSignatures(): Promise<{ signatures: Signatures; sha: string }> {
+  const file = await gh('GET', `/contents/${File}?ref=${Branch}`) as { content: string; sha: string };
   return { signatures: JSON.parse(Buffer.from(file.content, 'base64').toString('utf8')), sha: file.sha };
 }
 
 const hasSigned = (signatures: Signatures, userId: number) => signatures.signed.some(s => s.id === userId && s.version >= ClaVersion);
-
-async function ensureBranch() {
-  if (await gh('GET', `/branches/${Branch}`)) return;
-  // 何も無いブランチを作る (main の履歴とは別。記録のファイルだけを置く)
-  const tree = await gh('POST', '/git/trees', { tree: [{ path: 'README.md', mode: '100644', type: 'blob', content: '# CLA の同意の記録\n\nMeltype の bot (bots/github/cla.ts) が書きます。手で直さないでください。\n' }] }) as { sha: string };
-  const commit = await gh('POST', '/git/commits', { message: 'CLA の同意の記録を始める', tree: tree.sha, parents: [] }) as { sha: string };
-  await gh('POST', '/git/refs', { ref: `refs/heads/${Branch}`, sha: commit.sha });
-}
 
 /** head の「CLA」の status を出す (unsigned は同意がまだの人)。 */
 async function setStatus(sha: string, unsigned: string[]) {
@@ -107,7 +97,7 @@ async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
 
 /** bot の CLA のコメントを書く。append なら、前の文 (同意をお願いした文面) を残して下に足す。 */
 async function upsertComment(issue: number, body: string, append = false) {
-  const comments = (await gh('GET', `/issues/${issue}/comments?per_page=100`) as IssueComment[] | null) ?? [];
+  const comments = await gh('GET', `/issues/${issue}/comments?per_page=100`) as IssueComment[];
   const mine = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(Marker));
   if (mine && append) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${mine.body}\n\n---\n\n${body}` });
   else if (mine) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${Marker}\n${body}` });
@@ -150,7 +140,6 @@ async function onComment() {
   const pr = await gh('GET', `/pulls/${event.issue!.number}`) as Pull;
   const user = event.comment!.user;
   if (user.id !== pr.user.id) return; // 本人以外の同意は受け付けない
-  await ensureBranch();
   const { signatures, sha } = await readSignatures();
   if (!hasSigned(signatures, user.id)) {
     signatures.signed.push({
