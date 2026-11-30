@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -49,7 +49,6 @@ internal sealed partial class EraConversion : IUtilityConversion
     private static bool TryWesternYear(int era, int eraYear, out int year)
     {
         year = 0;
-        if (eraYear > 100) return false;
         try { year = Calendar.ToDateTime(eraYear, 1, 1, 0, 0, 0, 0, era).Year; }
         catch (ArgumentOutOfRangeException) when (era == Calendar.GetEra(Calendar.MinSupportedDateTime) && eraYear == 1)
         {

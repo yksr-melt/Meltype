@@ -1141,6 +1141,12 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void MinuteCounterStaysJapaneseInAContinuousSentence()
+    {
+        AssertCommitted(("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"));
+    }
+
+    [Test]
     public static void RelativeDateAndEraConversions_OfferCalendarValues()
     {
         var now = new DateTime(2026, 11, 10, 23, 45, 0);

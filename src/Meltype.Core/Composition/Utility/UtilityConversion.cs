@@ -134,7 +134,7 @@ internal static class UtilityConversions
         var placement = replace?.Placement ?? (matches.Any(m => m.Placement == UtilityPlacement.Prepend) ? UtilityPlacement.Prepend : UtilityPlacement.Append);
         return new UtilityCandidates(matches.SelectMany(m => m.Candidates).Distinct(StringComparer.Ordinal).ToList(), placement)
         {
-            Reading = replace?.Reading,
+            Reading = replace?.Reading ?? matches.FirstOrDefault(m => m.Reading is not null)?.Reading,
             NotLearned = matches.SelectMany(m => m.NotLearned).ToList(),
             RankingKeys = matches.SelectMany(m => m.RankingKeys).GroupBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<UtilityFormat>)g.SelectMany(pair => pair.Value).Distinct().ToList(), StringComparer.Ordinal),
