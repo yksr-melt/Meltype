@@ -329,7 +329,9 @@ internal sealed partial class CompositionDetector
                     OfferEdge(node, state, new LatticeEdge(p, domain == units.Count ? length : prepared.RawOffsets[domain], true, "", false, false),
                         KnownEnglishCost + ReadableDomainLetterCost * (text.IndexOf('.', p) - p));
                 // 英文の中の記号 (, . ! ? -) は半角のまま
-                if (unit >= 0 && !kanaInput && IsAsciiSymbol(units[unit]) && state.PreviousEnglish && state.AllEnglish &&
+                // 日本語の後ろの英単語でも、拡張子・ドメインの前の . (今のAGENTS.md) は半角のまま (#2581)
+                if (unit >= 0 && !kanaInput && IsAsciiSymbol(units[unit]) && state.PreviousEnglish &&
+                    (state.AllEnglish || units[unit].Raw == "." && DotSuffixEnd(prepared, learning, units, unit + 1, pending) > unit + 1) &&
                     KeepsPunctuationAfterEnglish(units, unit, pending, precedingEnglish))
                 {
                     OfferEdge(node, state, new LatticeEdge(p, p + 1, true, "", false, false), 0);

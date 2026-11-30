@@ -354,10 +354,11 @@ internal sealed partial class CompositionDetector
         if (start > 0 && units[start - 1].Raw.Length > 0 && units[start - 1].Raw.All(char.IsAsciiLetter)) return -1;
         var dot = start;
         if (dot >= units.Count || units[dot].Raw.Length == 0 || !units[dot].Raw.All(char.IsAsciiLetter)) return -1;
-        if (char.IsAsciiLetterUpper(units[dot].Raw[0])) return -1;
         while (dot < units.Count && units[dot].Raw.Length > 0 && units[dot].Raw.All(char.IsAsciiLetter)) dot++;
         if (dot >= units.Count || units[dot].Raw != ".") return -1;
         var stem = Raw(prepared, start, dot);
+        // 途中に大文字がある (imano|AGENTS.md) のは、ローマ字の後ろに大文字の語が続いたもので、1 つの語ではない (#2581)
+        if (stem.Any(char.IsAsciiLetterUpper)) return -1;
         // 小文字の、日本語の語と同じ綴りの固有名詞 (wakatte) は、区間分けでかなになるので、ここでドメインとしてまとめる (wakatte.tv)
         if (IsKnownEnglishWord(learning, stem) && !IsLowercaseJapaneseProperNoun(learning, stem)) return -1;
         var suffix = DotSuffixEnd(prepared, learning, units, dot + 1, pending);
