@@ -100,4 +100,14 @@ internal static class ScoredSegmentationTests
             ("Xnopost", "Xのpost"), ("AInomodel", "AIのmodel"), ("Goderewrite", "Goでrewrite"), ("jsnocode", "jsのcode"), ("lsshite", "lsして") })
             Assert.Equal(expected, Type(typed), typed);
     }
+
+    [Test]
+    public static void ShortEnglishWord_BeforeParticle_IsNotCutOutOfKanaWord()
+    {
+        // 辞書にないかなの語の頭が、2 文字の英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)。
+        // ローマ字として読めない 2 文字の語 (pc・js) の後ろの付属語は英語のまま
+        foreach (var (typed, expected) in new[] {
+            ("pasachiki", "ぱさちき"), ("pasachikiwo", "ぱさちきを"), ("pcha", "pcは"), ("jsnocode", "jsのcode") })
+            Assert.Equal(expected, Type(typed), typed);
+    }
 }

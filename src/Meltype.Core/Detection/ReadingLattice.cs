@@ -227,12 +227,19 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (state.Side == Side.Sentence) counts[(int)LinkFeature.SentenceSwitch]++;
                 // 3 文字以上の英単語の後ろの、助詞と同じかなで始まる語 (java|のこ・java|でかく) も、助詞からの切り替えと同じ重みにする
                 // (日本語の道だけが の|こ を のこ にまとめられて、英語が負ける。so|ですか・ma|のなか のような 2 文字の語は除く)
-                else if (state.IsEnglish && !edge.Particle &&
+                // 2 文字以下の小文字の英単語 (pa・be) の後ろの付属語も切り替えと同じ重みにする。ローマ字の 1 音と同じ綴りなので、
+                // 辞書にないかなの語の頭 (ぱさちき) が 短い英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)
+                else if (state.IsEnglish && (!edge.Particle || IsShortReadableEnglish(from.Edge)) &&
                          !(edge.Kana.Length > 1 && NounParticles.Contains(edge.Kana[..1]) && from.Edge.English && from.Edge.End - from.Edge.Start >= 3)) counts[(int)LinkFeature.Switch]++;
                 // 前の英語の文脈からの切り替えは、英語の語から始めた道も最初の日本語で数える (hello + sushi|が を すしが と同じ重さの差で比べる)
                 if (state.ContextSwitch && edge.Start > 0) counts[(int)(englishSentence ? LinkFeature.SentenceSwitch : LinkFeature.Switch)]++;
             }
         }
+
+        // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
+        bool IsShortReadableEnglish(LatticeEdge edge) =>
+            edge.English && edge.End - edge.Start <= 2 && text[edge.Start..edge.End] is var span && span.All(char.IsAsciiLetterLower) &&
+            words.Romaji.AnalyzeFragment(span) is { IsValid: true, Partial: "" };
 
         // 英字 → 日本語 → 英字 と、英字のあいだで区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は除く
         bool IsSandwiched(LatticeNode from)
