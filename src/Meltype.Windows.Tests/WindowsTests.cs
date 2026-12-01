@@ -192,6 +192,23 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void KeyboardFront_CapturesCtrlKeysUsedWhileComposing()
+    {
+        // 変換ボックスに入力中の Ctrl+U は F6 として本体が使う。アプリに通すと、Ctrl を押した時点の確定の後ろに Ctrl+U が届く (#2386)。
+        // Captures は非公開で、フォームと COM を作らないと得られないので、_state だけ入れて呼ぶ。
+        var capture = new Meltype.Ime.ImeCapture { CtrlKeysWhileComposing = [new(0x55, (int)ShortcutModifiers.Control)] };
+        var front = (Meltype.Keyboard.KeyboardFront)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Meltype.Keyboard.KeyboardFront));
+        typeof(Meltype.Keyboard.KeyboardFront).GetField("_state", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(front, new Meltype.Ime.ImeState { HandlesInput = true, Capture = capture });
+        var captures = typeof(Meltype.Keyboard.KeyboardFront).GetMethod("Captures", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        bool Captures(int vk, Meltype.Ime.ImeKey key) =>
+            (bool)captures.Invoke(front, [new Meltype.Input.KeyEvent(vk, 0, false, false, false, 0), key])!;
+        Assert.True(Captures(0x55, new Meltype.Ime.ImeKey { Vk = 0x55, Ctrl = true }), "Ctrl+U は本体が使う");
+        Assert.True(!Captures(0x4A, new Meltype.Ime.ImeKey { Vk = 0x4A, Ctrl = true }), "一覧にない Ctrl+J はアプリに通す");
+        Assert.True(!Captures(0x55, new Meltype.Ime.ImeKey { Vk = 0x55 }), "Ctrl を押していない U は本体が見る通常の入力");
+    }
+
+    [Test]
     public static void Line_RechecksStaleFocusOnKey()
     {
         // 起動直後の LINE は、入力欄の通知が来ず「入力欄ではない」のままキーが素通しになる。打った時点で調べ直す。

@@ -224,6 +224,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (state.HandlesInput && !_stale)
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
+            if (IsCtrlKeyWhileComposing(state.Capture, key)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
             return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && key.Ch is > ' ' and <= '~' &&
                 state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch);
@@ -231,6 +232,11 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
     }
+
+    // 変換中に Ctrl と一緒に押して本体が使うキー (Ctrl+U/I/O/P/H・Ctrl+Enter など)。本体に送り、アプリには通さない。
+    // ほかの Ctrl のキーは本体が確定してからアプリに通す (TSF の DLL も同じ一覧を見る)。
+    internal static bool IsCtrlKeyWhileComposing(ImeCapture capture, ImeKey key) =>
+        key.Ctrl && !key.Alt && !key.Command && !key.Shift && capture.CtrlKeysWhileComposing.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk);
 
     // 並んでいないときに離したキー。本体が使った押下なら、離したこともアプリに通さない
     private bool UpOutside(KeyEvent e) => _consumed.Remove(e.PhysicalId);
