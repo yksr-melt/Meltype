@@ -312,7 +312,10 @@ internal static class ImeSession
     /// </summary>
     private static CodeFocus? CodeFocusOf(ImeField field, Settings settings)
     {
-        if (field.Traits.Contains(ImeTrait.Terminal)) return CodeFocus.Terminal;
+        if (field.Traits.Contains(ImeTrait.Terminal))
+            return settings.HasGeneralProfile(field.App)
+                ? CodeFocus.None
+                : CodeFocus.Terminal;
         if (field.App is not { } app || settings.ProfileFor(app) != AppProfile.Code || field.Title is { } title && LineContext.IsDocumentTitle(title)) return CodeFocus.None;
         // UI Automation のフォーカスは一覧の行に移るが、打った文字はエディターに入る
         if (field.Element?.ClassName.Contains("monaco-list-row", StringComparison.Ordinal) == true) return null;
