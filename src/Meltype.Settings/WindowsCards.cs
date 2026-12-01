@@ -3,7 +3,6 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Automation;
@@ -164,30 +163,10 @@ internal static class WindowsCards
         return new Border { Classes = { "card" }, Child = grid };
     }
 
-    /// <summary>
-    /// 動いている Meltype.exe に、画面を前面に出す権利を渡す (押した設定アプリの後ろに開かないように)。
-    /// 権利を渡せるのは前面にいるプロセスだけで、--open を送るだけの Meltype.exe (このプロセスが起動する) からは渡せないことがあった。
-    /// </summary>
-    private static void AllowMeltypeToForeground()
-    {
-        var session = Process.GetCurrentProcess().SessionId;
-        foreach (var process in Process.GetProcessesByName("Meltype"))
-        {
-            using (process)
-            {
-                if (process.SessionId == session) AllowSetForegroundWindow((uint)process.Id);
-            }
-        }
-    }
-
-    [DllImport("user32.dll")]
-    private static extern bool AllowSetForegroundWindow(uint processId);
-
     /// <summary>動いている Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
     private static async void Open(AppWindow window, TextBlock message)
     {
         Pages.Show(message, "");
-        AllowMeltypeToForeground();
         try
         {
             var start = new ProcessStartInfo(MeltypeExe, ["--open", window.ToString()]) { UseShellExecute = false };

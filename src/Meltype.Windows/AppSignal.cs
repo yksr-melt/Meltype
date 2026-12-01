@@ -72,7 +72,6 @@ internal sealed class AppSignal : NativeWindow, IDisposable
     {
         var window = FindWindow(null, Caption);
         if (window == IntPtr.Zero) return false;
-        // 開いた画面を前に出す権利は、前面にいる設定アプリが Meltype.exe に渡す (WindowsCards.Open)
         return PostMessage(window, OpenMessage, (int)open, IntPtr.Zero);
     }
 
