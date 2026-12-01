@@ -405,8 +405,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             BindToThisProcess(process);
             using (var self = Process.GetCurrentProcess())
             {
-                _pidFile = RecordServer(process.Id, Path.GetFileNameWithoutExtension(_serverPath), process.StartTime.ToUniversalTime().Ticks,
-                    self.Id, self.StartTime.ToUniversalTime().Ticks);
+                _pidFile = RecordServer(process.Id, Path.GetFileNameWithoutExtension(_serverPath), StartStamp(process), self.Id, StartStamp(self));
             }
             // 出力を読み捨てる (読まないとパイプが詰まってサーバーが止まる)
             process.OutputDataReceived += static (_, _) => { };
@@ -528,16 +527,28 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>pid のプロセスが動いていて、起動した時刻 (と name があれば名前) が同じか。</summary>
-    private static bool IsRunning(int pid, string? name, long startTicks)
+    /// <summary>pid のプロセスが動いていて、起動した時刻 (<see cref="StartStamp"/>。name があれば名前も) が同じか。</summary>
+    private static bool IsRunning(int pid, string? name, long startStamp)
     {
         try
         {
             using var process = Process.GetProcessById(pid);
-            return (name is null || string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) &&
-                process.StartTime.ToUniversalTime().Ticks == startTicks;
+            return (name is null || string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) && StartStamp(process) == startStamp;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { return false; }
+    }
+
+    /// <summary>
+    /// プロセスの起動した時刻。どのプロセスから読んでも同じ値になる。
+    /// Linux は /proc/[pid]/stat の starttime (OS の起動からのクロック数)。Linux の .NET の StartTime は、これに読むプロセスごとに時計から見積もった OS の起動時刻を足すので、別のプロセスが読むと数 µs ずれる。
+    /// </summary>
+    internal static long StartStamp(Process process)
+    {
+        if (!OperatingSystem.IsLinux()) return process.StartTime.ToUniversalTime().Ticks;
+        var stat = File.ReadAllText($"/proc/{process.Id}/stat");
+        // 2 つ目の項目 (comm) は括弧で囲まれ、空白や括弧を含むことがある。starttime は 22 番目の項目
+        var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+        return long.Parse(fields[22 - 3], CultureInfo.InvariantCulture);
     }
 
     private static IntPtr s_job;

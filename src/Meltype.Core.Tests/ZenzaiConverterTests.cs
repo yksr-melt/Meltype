@@ -866,7 +866,7 @@ internal static class ZenzaiConverterTests
         if (OperatingSystem.IsWindows()) return;
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
-        var file = ZenzaiConverter.RecordServer(other.Id, "sleep", other.StartTime.ToUniversalTime().AddMinutes(-5).Ticks, ownerPid, ownerTicks);
+        var file = ZenzaiConverter.RecordServer(other.Id, "sleep", Ticks(other) - 1, ownerPid, ownerTicks);
         try
         {
             ZenzaiConverter.EndStaleServers();
@@ -882,7 +882,7 @@ internal static class ZenzaiConverterTests
     private static System.Diagnostics.Process Sleep() =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "120") { UseShellExecute = false })!;
 
-    private static long Ticks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
+    private static long Ticks(System.Diagnostics.Process process) => ZenzaiConverter.StartStamp(process);
 
     /// <summary>終わったプロセス (強制終了された持ち主の Meltype の代わり) の PID と起動した時刻。</summary>
     private static (int Pid, long Ticks) EndedProcess()
