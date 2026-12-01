@@ -41,7 +41,6 @@ jobs:
         run: echo "MELTYPE_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
       - name: 公開する版と署名情報を確認する
         env:
-          GH_TOKEN: ${{ github.token }}
           MELTYPE_SIGNING_KEYSTORE_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
         run: |
@@ -58,8 +57,8 @@ jobs:
             exit 1
           fi
           tag="android-v$MELTYPE_VERSION_NAME"
-          refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')"
-          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+          # fetch-depth: 0 の checkout はタグも全部取ってくる
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo '::error::この版のタグは既にあります。新しい版番号を指定してください。'
             exit 1
           fi

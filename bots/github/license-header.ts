@@ -6,13 +6,9 @@
 //   - 既存のソースファイルに足した著作権の行が Meltype Contributors か
 //     (名前は誰が書いても Meltype Contributors にそろえる。誰が書いたかは Git の履歴に残る)
 // 見つけたらファイルに注釈 (annotation) を付け、Summary に直し方を出して、チェックを失敗にする。
-// GitHub の API で、変更 (patch) の足された行を文字列として読むだけ (書き込みの権限は要らない)。
+//   node bots/github/license-header.ts <base> <head>  … git diff <base>...<head> で足された行を見る
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import * as v from 'valibot';
-
-const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
-const repo = process.env.GITHUB_REPOSITORY;
-const token = process.env.GITHUB_TOKEN;
 
 /** 先頭に表記を書くソースファイル。辞書・文書・設定ファイル・画像は見ない。 */
 const SourceFile = /\.(cs|swift|ps1|psm1|sh|py|cpp|c|h|hpp|m|mm|mjs|js|ts|lisp|iss)$/i;
@@ -21,33 +17,29 @@ const Holder = /\bMeltype Contributors\b/;
 /** 先頭の何行の中に表記があればよいか (shebang やエンコーディングの行の後に書くこともあるので少し余裕を持たせる) */
 const HeaderLines = 8;
 
-/** Pull Request の変わったファイル (GitHub の API の応答のうち読むもの)。 */
-const PrFile = v.object({ filename: v.string(), status: v.string(), patch: v.optional(v.string()) });
-type PrFile = v.InferOutput<typeof PrFile>;
+/** 変わったファイル。新しく足したファイルは added、名前の変更を含むそれ以外は modified。 */
+type ChangedFile = { filename: string; status: 'added' | 'modified'; patch: string };
 type Finding = { file: string; problems: string[] };
-const PullRequestEvent = v.object({ pull_request: v.object({ number: v.number(), user: v.object({ login: v.string() }) }) });
 
-async function get(url: string): Promise<unknown> {
-  const response = await fetch(`${api}/repos/${repo}${url}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
-  });
-  if (!response.ok) throw new Error(`GET ${url}: ${response.status} ${await response.text()}`);
-  return response.json();
-}
+const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 30 });
 
-/** Pull Request で変わったファイル (patch つき)。 */
-async function changedFiles(number: number) {
-  const files: PrFile[] = [];
-  for (let page = 1; page <= 30; page++) {
-    const batch = v.parse(v.array(PrFile), await get(`/pulls/${number}/files?per_page=100&page=${page}`));
-    files.push(...batch);
-    if (batch.length < 100) break;
+/** base...head で変わったファイル (消したファイルは除く)。 */
+function changedFiles(base: string, head: string): ChangedFile[] {
+  // -z の出力は「状態\0パス\0」。名前の変更 (R)・複製 (C) だけは「状態\0元のパス\0新しいパス\0」
+  const fields = git('diff', '--name-status', '-z', `${base}...${head}`).split('\0');
+  const files: ChangedFile[] = [];
+  for (let i = 0; i < fields.length - 1;) {
+    const status = fields[i++]!;
+    if (/^[RC]/.test(status)) i++;
+    const filename = fields[i++]!;
+    if (status === 'D') continue;
+    files.push({ filename, status: status === 'A' ? 'added' : 'modified', patch: git('diff', '-U0', `${base}...${head}`, '--', filename) });
   }
   return files;
 }
 
 /** patch の足された行 (先頭の + を外す)。 */
-const addedLines = (patch: string | undefined) => (patch ?? '').split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1));
+const addedLines = (patch: string) => patch.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).map(l => l.slice(1));
 
 /** コードスパン。ファイル名・著作権の行は PR の作者が書けるので、バッククォートで抜けられないようにする (meltype-bot.ts と同じ)。 */
 const code = (text: unknown) => '`' + String(text ?? '').replace(/`/g, 'ˋ') + '`';
@@ -55,11 +47,10 @@ const code = (text: unknown) => '`' + String(text ?? '').replace(/`/g, 'ˋ') + '
 // 行の頭 (コメントの記号の後ろ) が Copyright の行だけ。コードの中の文字列 (このファイルのテストの '// Copyright (C) 2026 ${name}') は見ない
 const copyrightOf = (line: string) => /^[\s#/;*!<>-]*(rem\s+)?copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
 
-function check(files: PrFile[]) {
+function check(files: ChangedFile[]) {
   const findings: Finding[] = [];
   for (const file of files) {
-    // patch が大きすぎると GitHub は patch を返さない。そのときは見ない
-    if (!SourceFile.test(file.filename) || !file.patch) continue;
+    if (!SourceFile.test(file.filename)) continue;
     const added = addedLines(file.patch);
     if (file.status !== 'added') {
       // 既存のファイルに足した著作権の行も Meltype Contributors にする (並行する Pull Request が個人の名前の行を持ち込まないように)
@@ -78,10 +69,10 @@ function check(files: PrFile[]) {
   return findings;
 }
 
-function message(findings: Finding[], author: string) {
+function message(findings: Finding[]) {
   const list = findings.map(f => `- ${code(f.file)}\n${f.problems.map(p => `  - ${p}`).join('\n')}`).join('\n');
   return [
-    `@${author} さん、ソースファイルの先頭のライセンス・著作権の表記を確認させてください。`,
+    'ソースファイルの先頭のライセンス・著作権の表記を確認させてください。',
     '',
     list,
     '',
@@ -101,25 +92,22 @@ function message(findings: Finding[], author: string) {
 const escapeData = (text: string) => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escapeProperty = (text: string) => escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
-async function main() {
-  // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
-  const event = v.parse(PullRequestEvent, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8')));
-  const pr = event.pull_request;
-  const author = pr.user.login;
-  const findings = check(await changedFiles(pr.number));
+function main(base: string | undefined, head: string | undefined) {
+  if (!base || !head) throw new Error('使い方: node bots/github/license-header.ts <base> <head>');
+  const findings = check(changedFiles(base, head));
   if (!findings.length) return;
   for (const f of findings) {
     for (const problem of f.problems) console.log(`::error file=${escapeProperty(f.file)},line=1::${escapeData(problem)}`);
   }
-  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? '/dev/stdout', message(findings, author) + '\n');
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? '/dev/stdout', message(findings) + '\n');
   process.exitCode = 1;
 }
 
-/** node bots/github/license-header.ts --self-test: 判定だけを確かめる (GitHub には何も書かない)。 */
+/** node bots/github/license-header.ts --self-test: 判定だけを確かめる (git は見ない)。 */
 function selfTest() {
-  const file = (filename: string, status: string, lines: string[]): PrFile => ({ filename, status, patch: lines.map(l => `+${l}`).join('\n') });
+  const file = (filename: string, status: ChangedFile['status'], lines: string[]): ChangedFile => ({ filename, status, patch: lines.map(l => `+${l}`).join('\n') });
   const header = (name: string) => ['// SPDX-License-Identifier: GPL-3.0-or-later', `// Copyright (C) 2026 ${name}`];
-  const cases: [string, PrFile[], number][] = [
+  const cases: [string, ChangedFile[], number][] = [
     ['Meltype Contributors', [file('a.cs', 'added', header('Meltype Contributors'))], 0],
     ['個人の名前', [file('a.cs', 'added', header('someone'))], 1],
     ['表記が無い', [file('b.sh', 'added', ['#!/bin/bash', 'echo hi'])], 1],
@@ -140,4 +128,4 @@ function selfTest() {
 }
 
 if (process.argv[2] === '--self-test') selfTest();
-else await main();
+else main(process.argv[2], process.argv[3]);
