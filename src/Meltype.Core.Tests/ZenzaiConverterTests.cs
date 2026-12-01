@@ -822,7 +822,7 @@ internal static class ZenzaiConverterTests
     public static void StaleServerFromAKilledMeltype_IsEnded()
     {
         // Meltype が強制終了されて llama-server が残ったときは、次の Meltype が終わらせる (PID と名前と起動した時刻が合うときだけ)
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/sleep")) return;
+        if (OperatingSystem.IsWindows()) return;
         using var stale = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
         var file = ZenzaiConverter.RecordServer(stale.Id, "sleep", Ticks(stale), ownerPid, ownerTicks);
@@ -843,7 +843,7 @@ internal static class ZenzaiConverterTests
     public static void ServerOfARunningMeltype_IsNotEnded()
     {
         // 自己診断 (--self-test) などで別の Meltype が Zenzai を起動しても、動いている IME の llama-server は止めない
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/sleep")) return;
+        if (OperatingSystem.IsWindows()) return;
         using var server = Sleep();
         var file = ZenzaiConverter.RecordServer(server.Id, "sleep", Ticks(server), Environment.ProcessId, Ticks(System.Diagnostics.Process.GetCurrentProcess()));
         try
@@ -863,7 +863,7 @@ internal static class ZenzaiConverterTests
     public static void ProcessWithReusedPid_IsNotEnded()
     {
         // PID が使い回されて、同じ名前の別のプロセス (ユーザーが自分で動かしている llama-server など) になっていたら終わらせない
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/sleep")) return;
+        if (OperatingSystem.IsWindows()) return;
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
         var file = ZenzaiConverter.RecordServer(other.Id, "sleep", other.StartTime.ToUniversalTime().AddMinutes(-5).Ticks, ownerPid, ownerTicks);
@@ -880,14 +880,14 @@ internal static class ZenzaiConverterTests
     }
 
     private static System.Diagnostics.Process Sleep() =>
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sleep", "120") { UseShellExecute = false })!;
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "120") { UseShellExecute = false })!;
 
     private static long Ticks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
 
     /// <summary>終わったプロセス (強制終了された持ち主の Meltype の代わり) の PID と起動した時刻。</summary>
     private static (int Pid, long Ticks) EndedProcess()
     {
-        using var ended = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sleep", "0.2") { UseShellExecute = false })!;
+        using var ended = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "0.2") { UseShellExecute = false })!;
         var ticks = Ticks(ended);
         ended.WaitForExit();
         return (ended.Id, ticks);
