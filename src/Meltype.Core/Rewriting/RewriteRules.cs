@@ -35,7 +35,7 @@ internal sealed record Rewritten(IReadOnlyList<RewriteClause> Original, string T
 /// 規則は書き換えの案を返し、元の文節を持つ・元の文字を候補に残すのはここだけで行う。書き換えた形は学習しない。
 /// 例外: 固有名詞の規則だけは、ユーザーが元の小文字を選んで確定したことを覚え、次から直さない (<see cref="ProperNounCase"/>)。
 /// 文節の数を変える規則 (Count が 2 以上) を足すときは、区間と同じ数・順で使う Composition の呼び出し元
-/// (<c>CompositionText.Rewritten</c>・<c>TypedSpans</c>・<c>CompositionConversion.BuildClauses</c>・<c>EnglishCandidates</c>) を直す。
+/// (<c>CompositionText.Rewritten</c>・<c>TypedSpans</c>・<c>EngineClauses.BuildClauses</c>・<c>ClauseCandidates.EnglishCandidates</c>) を直す。
 /// </summary>
 internal static class RewriteRules
 {

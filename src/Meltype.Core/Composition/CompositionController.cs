@@ -82,7 +82,7 @@ internal static class CompositionController
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
-            var chosen = CompositionLifecycle.Update(state, converting, CompositionConversion.Choose(converting.Input, converting.Conversion, env, candidates[index]));
+            var chosen = CompositionLifecycle.Update(state, converting, ClauseCandidates.Choose(converting.Input, converting.Conversion, env, candidates[index]));
             if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
             CompositionPresentation.UpdateView(state, env);
         }
@@ -94,11 +94,11 @@ internal static class CompositionController
     {
         // 予測の候補 (表示したときの入力が持っている) の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
         if (state.Scene is CompositionScene.Typing { Input: var shown } && shown.Predictions?.Items.Count is var listed && index >= (listed ?? 0))
-            return CompositionPresentation.TypingConversion(shown, env) is { } clauseCandidates
+            return TypingCandidates.TypingConversion(shown, env) is { } clauseCandidates
                 ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
                 : Current(state, env);
         CompositionOutput.Begin(state.Out);
-        if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPresentation.WithCurrentPredictions(typing, env).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
+        if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
             var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = CompositionText.MergeTail(typing.Text) }).Input;
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
@@ -177,5 +177,5 @@ internal static class CompositionController
 
     internal static void CancelPending(CompositionState state) => CompositionLifecycle.CancelPending(state);
 
-    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => CompositionKeys.ComposingControlKeys(state, env);
+    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => ControlShortcuts.ComposingControlKeys(state, env);
 }
