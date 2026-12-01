@@ -485,7 +485,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         {
             Directory.CreateDirectory(PidDirectory);
             var file = Path.Combine(PidDirectory, $"{pid}.pid");
-            File.WriteAllText(file, $"{pid}\n{name}\n{startTicks}\n{ownerPid}\n{ownerStartTicks}");
+            File.WriteAllText(file, $"{pid}\n{name}\n{startTicks}\n{ownerPid}\n{ownerStartTicks}\n{StampUnit}");
             return file;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
@@ -511,9 +511,16 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                     File.Delete(file);
                     continue;
                 }
-                if (IsRunning(ownerPid, null, ownerStartTicks)) continue;
+                // 6 行目が無いのは、起動した時刻を StartTime で書いていた版の記録
+                var unit = lines.Length > 5 ? lines[5] : UtcTicksUnit;
+                if (unit != StampUnit && unit != UtcTicksUnit)
+                {
+                    File.Delete(file);
+                    continue;
+                }
+                if (IsRunning(ownerPid, null, ownerStartTicks, unit)) continue;
                 File.Delete(file);
-                if (!IsRunning(pid, lines[1], startTicks)) continue;
+                if (!IsRunning(pid, lines[1], startTicks, unit)) continue;
                 using var stale = Process.GetProcessById(pid);
                 Kill(stale);
             }
@@ -527,16 +534,24 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>pid のプロセスが動いていて、起動した時刻 (<see cref="StartStamp"/>。name があれば名前も) が同じか。</summary>
-    private static bool IsRunning(int pid, string? name, long startStamp)
+    /// <summary>pid のプロセスが動いていて、単位 unit で記録した起動した時刻 (name があれば名前も) が同じか。</summary>
+    private static bool IsRunning(int pid, string? name, long start, string unit)
     {
         try
         {
             using var process = Process.GetProcessById(pid);
-            return (name is null || string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) && StartStamp(process) == startStamp;
+            if (name is not null && !string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) return false;
+            if (unit == StampUnit) return StartStamp(process) == start;
+            // Linux で StartTime を書いていた版の記録。書いたプロセスと読むプロセスで数 µs ずれるので、1 秒未満の差を同じとみなす
+            return Math.Abs(process.StartTime.ToUniversalTime().Ticks - start) < TimeSpan.TicksPerSecond;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { return false; }
     }
+
+    // 記録の 6 行目に書く、起動した時刻の単位
+    private const string UtcTicksUnit = "utc-ticks", ProcStartTimeUnit = "proc-starttime";
+
+    private static string StampUnit => OperatingSystem.IsLinux() ? ProcStartTimeUnit : UtcTicksUnit;
 
     /// <summary>
     /// プロセスの起動した時刻。どのプロセスから読んでも同じ値になる。

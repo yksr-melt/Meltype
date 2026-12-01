@@ -879,16 +879,54 @@ internal static class ZenzaiConverterTests
         }
     }
 
+    [Test]
+    public static void RecordOfThePreviousVersion_IsComparedInItsUnit()
+    {
+        // 起動した時刻を StartTime (UTC の tick) で書いていた版の記録 (5 行) も、その単位で照合して片付ける。持ち主が動いている記録は残す
+        if (OperatingSystem.IsWindows()) return;
+        using var stale = Sleep();
+        using var server = Sleep();
+        var (ownerPid, ownerTicks) = EndedProcess(UtcTicks);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var staleFile = PreviousVersionRecord(stale.Id, UtcTicks(stale), ownerPid, ownerTicks);
+        var serverFile = PreviousVersionRecord(server.Id, UtcTicks(server), self.Id, UtcTicks(self));
+        try
+        {
+            ZenzaiConverter.EndStaleServers();
+            Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
+            Assert.True(!File.Exists(staleFile), "終わらせたサーバーの記録は消す");
+            Assert.True(!server.WaitForExit(2000), "持ち主が動いているサーバーは終わらせない");
+            Assert.True(File.Exists(serverFile), "持ち主が動いている間は記録を残す");
+        }
+        finally
+        {
+            if (!stale.HasExited) stale.Kill();
+            if (!server.HasExited) server.Kill();
+            File.Delete(staleFile);
+            File.Delete(serverFile);
+        }
+    }
+
+    private static string PreviousVersionRecord(int pid, long startTicks, int ownerPid, long ownerStartTicks)
+    {
+        Directory.CreateDirectory(ZenzaiConverter.PidDirectory);
+        var file = Path.Combine(ZenzaiConverter.PidDirectory, $"{pid}.pid");
+        File.WriteAllText(file, $"{pid}\nsleep\n{startTicks}\n{ownerPid}\n{ownerStartTicks}");
+        return file;
+    }
+
+    private static long UtcTicks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
+
     private static System.Diagnostics.Process Sleep() =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "120") { UseShellExecute = false })!;
 
     private static long Ticks(System.Diagnostics.Process process) => ZenzaiConverter.StartStamp(process);
 
     /// <summary>終わったプロセス (強制終了された持ち主の Meltype の代わり) の PID と起動した時刻。</summary>
-    private static (int Pid, long Ticks) EndedProcess()
+    private static (int Pid, long Ticks) EndedProcess(Func<System.Diagnostics.Process, long>? stamp = null)
     {
         using var ended = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "0.2") { UseShellExecute = false })!;
-        var ticks = Ticks(ended);
+        var ticks = (stamp ?? Ticks)(ended);
         ended.WaitForExit();
         return (ended.Id, ticks);
     }
