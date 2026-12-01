@@ -70,9 +70,10 @@ internal static class CompositionDirectInput
             var analysis = env.Detector.Romaji.Analyze(RomajiDetector.ReadCRow(part));
             var reading = analysis.Kana;
             var before = MatchingPrefix(judging, env);
+            var englishPrefix = BuiltInWordChecker.Shared.HasPrefix(part);
             // memori には memorial の可能性がある。最後まで読めた語か、語に助詞が続いたところで切り替える。
             if (before is not null && part.Length >= ScoreEngine.MaxPendingKeys &&
-                analysis is { IsValid: true, Partial.Length: 0, Tokens: [.., var last] } && !BuiltInWordChecker.Shared.HasPrefix(part) &&
+                analysis is { IsValid: true, Partial.Length: 0, Tokens: [.., var last] } && !englishPrefix &&
                 (CommonReadings.Words.Contains(reading) ||
                  DictionaryDetector.StartsWithParticle(last.Romaji) == last.Romaji &&
                  CommonReadings.Words.Contains(reading.AsSpan(0, reading.Length - last.Kana.Length))))
@@ -88,12 +89,13 @@ internal static class CompositionDirectInput
                 return;
             }
 
-            ResumeNormalHold(state);
-            if (resume > part.Length || verdict is Verdict.English or Verdict.Unknown)
+            // restore のように語全体が英単語の先頭に一致する間は、末尾だけの判定で日本語にしない。
+            if (englishPrefix || resume > part.Length || verdict is Verdict.English or Verdict.Unknown)
             {
                 ReleaseAsEnglish(state);
                 return;
             }
+            ResumeNormalHold(state);
         }
         Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Letters.ToString())}→ {verdict}{(final ? " (打ち終わり)" : "")}");
         if (verdict == Verdict.Japanese) SwitchToJapanese(state, judging, env);

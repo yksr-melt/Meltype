@@ -10,6 +10,7 @@ using Meltype.Dictionary;
 using Meltype.Engine;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
 
 namespace Meltype.Composition;
@@ -128,7 +129,7 @@ internal static class CompositionConversion
             List<string> registered = [.. env.Services.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Services.Candidates?.Lookup(lower) ?? [] : []];
             var reading = RomajiReading(env, typedRaw);
             List<string> romaji = reading is null ? [] : JapaneseCandidates(env, reading, null, SegmentBefore(env, ""), zenzai: true);
-            var english = EnglishCandidates(env, typedRaw, NotationRules.Word(typedRaw, env.ProperNoun));
+            var english = EnglishCandidates(env, RewriteRules.Word(typedRaw, env.Rewriting));
             return new Conversion([new Clause.English(typedRaw, preferJapanese
                 ? Distinct([.. registered, .. romaji, .. english])
                 : Distinct([.. registered, .. english, .. romaji])) { Raw = typedRaw, RomajiKana = reading }], trigger, preferJapanese);
@@ -170,7 +171,7 @@ internal static class CompositionConversion
     private static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, bool zenzai)
     {
         var clauses = new List<Clause>();
-        var typed = CompositionText.TypedSpans(segments, env);
+        var rewritten = CompositionText.Rewritten(segments, env);
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -181,7 +182,7 @@ internal static class CompositionConversion
                     clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
-                var english = Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. EnglishCandidates(env, segment.Raw, typed[s].Text)]);
+                var english = Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. EnglishCandidates(env, rewritten[s])]);
                 // 子音の略入力 (ast → 明日): 英字のまま見える語にも、candidates.txt の英字の読みの候補を足す (issue #62)
                 if (env.Settings.ConsonantAbbreviations && segment.Raw.Length >= 2 && segment.Raw.All(char.IsAsciiLetter) && env.Services.Candidates is { } abbreviations)
                 {
@@ -205,7 +206,8 @@ internal static class CompositionConversion
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
-            var japanese = ConvertJapaneseSegment(input, env, segment.Kana, s > 0 && segments[s - 1].IsEnglish, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), zenzai);
+            var before = SegmentBefore(env, string.Concat(clauses.Select(c => c.First)));
+            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env, segment.Kana, s > 0 && segments[s - 1].IsEnglish, before, zenzai), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
             foreach (var converted in japanese)
@@ -430,6 +432,12 @@ internal static class CompositionConversion
     }
 
     /// <summary>
+    /// 日本語変換の文節列に対する後処理 (文節の列 → 文節の列の純粋関数)。
+    /// </summary>
+    internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, CompositionEnv env, string? before) =>
+        env.Settings.KeigoMode ? KeigoConverter.Convert(clauses, before) : [.. clauses];
+
+    /// <summary>
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// afterEnglish は、区間が英語の区間のすぐ後ろか (英単語の後ろの付属語の直し)。
     /// </summary>
@@ -600,13 +608,13 @@ internal static class CompositionConversion
         return clause with { Built = [.. clause.Built.Where(c => !block.Contains(c)), .. block] };
     }
 
-    /// <summary>英語の文節の候補: 見せている表記 (打ったまま、iPhone など自動で大文字小文字を直す固有名詞はその形) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
-    private static List<string> EnglishCandidates(CompositionEnv env, string raw, string shown)
+    /// <summary>英語の文節の候補: 書き換えた形 (iPhone など自動で大文字小文字を直す固有名詞) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
+    private static List<string> EnglishCandidates(CompositionEnv env, Rewritten word)
     {
-        var lower = raw.ToLowerInvariant();
-        var canonical = env.Detector.ProperNouns.Canonical(lower);
+        var raw = word.Original[0].Text;
+        var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
-        return Distinct(shown, raw, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw));
+        return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw)]);
     }
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
@@ -902,7 +910,7 @@ internal static class CompositionConversion
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
         if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
         if (shownOnly) return env.LiveCache.TryGetValue(LiveKey(input, env, kana, afterEnglish, before), out var shown) ? shown : [new TypingClause.Kana(kana)];
-        return wait ? Converted(ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true)) : LiveClauses(input, env, kana, afterEnglish, before);
+        return wait ? Converted(PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true), env, before)) : LiveClauses(input, env, kana, afterEnglish, before);
     }
 
     private static List<TypingClause.Converted> Converted(IEnumerable<Clause> clauses) => [.. clauses.Select(c => new TypingClause.Converted(c.Reading, c.Engine, c.First))];
@@ -916,7 +924,7 @@ internal static class CompositionConversion
 
     // 辞書・学習・変換エンジンは入力の間は変わらない (控えは入力を始めるときに空にする)。打ったものに英数字があるか (KeepTypedSymbols) は入力の途中で変わる
     private static string LiveKey(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before) =>
-        string.Join("\u0001", kana, afterEnglish, before, EnglishInComposition(input, env), env.Context().FollowingText, TypedLetterOrDigit(input));
+        string.Join("\u0001", kana, afterEnglish, before, EnglishInComposition(input, env), env.Context().FollowingText, TypedLetterOrDigit(input), env.Settings.KeigoMode ? "1" : "0");
 
     /// <summary>
     /// ライブ変換の文節 (読み・変換エンジンの答え・学習などで選び直した後の文字)。予測変換で最後の文節を探すときも、同じ打鍵で変換した結果を使う。
@@ -927,7 +935,7 @@ internal static class CompositionConversion
     {
         var key = LiveKey(input, env, kana, afterEnglish, before);
         if (env.LiveCache.TryGetValue(key, out var cached)) return cached;
-        var clauses = Converted(ConvertJapaneseSegment(input, env.WithoutWaiting(), kana, afterEnglish, before, zenzai: true));
+        var clauses = Converted(PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env.WithoutWaiting(), kana, afterEnglish, before, zenzai: true), env, before));
         if (env.LiveCache.Count > 256) env.LiveCache.Clear();
         env.LiveCache[key] = clauses;
         return clauses;

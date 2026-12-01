@@ -282,7 +282,13 @@ internal static class ImeSession
             if (caret.Moved)
             {
                 ForgetLastCommit(state);
-                ForgetDirectInput(state);
+                // PassedChar は語の続きの打鍵: Meltype キーボードはアプリが文字を入れる前に、Meltype IME はキャレット直前の文字の更新を確かめてから付ける。
+                if (DirectEnglishWord(state) &&
+                    caret is { FocusLeft: false, FocusEntered: false, Ctrl: false, PassedKey: > 0, PassedChar: var passedChar } &&
+                    EnglishWordCharacters.Contains((char)passedChar))
+                    CompositionController.KeepEnglishWord(state.Composition);
+                else
+                    ForgetDirectInput(state);
             }
             if (caret.PassedKey is { } vk) CaretMoved(state, vk, caret.Ctrl);
             // 入力欄を出入りした (入った知らせだけで、出た知らせが来ないこともある)
