@@ -44,7 +44,7 @@ public sealed record CompositionView(
     // 候補と同じ順・件数の色見本 (#rrggbbaa)。色見本が無い候補は null、一覧全体で不要なら null
     IReadOnlyList<string?>? Colors = null)
 {
-    /// <summary>入力中に出す、先頭の文節の変換候補。</summary>
+    /// <summary>入力中に出す、最後の日本語文節の変換候補。</summary>
     public IReadOnlyList<string>? TypingCandidates { get; init; }
 }
 

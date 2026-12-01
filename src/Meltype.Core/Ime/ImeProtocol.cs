@@ -138,6 +138,10 @@ public abstract record ImeEvent
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
         public bool FromTyping { get; init; }
 
+        /// <summary>入力中の文節の候補を受け取った応答の state.revision。候補が入れ替わる前のクリックを見分ける。</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? ViewRevision { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.CandidateClicked(this);
     }
 
@@ -359,8 +363,8 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補で meaningDelayMs 止まったら出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>
-/// <item>view.typingCandidates: 入力中の先頭の文節の候補。フロントが求めたときだけ文字列の一覧を出す。
-/// この一覧から選んだときは CandidateClicked に fromTyping: true を付ける。</item>
+/// <item>view.typingCandidates: 入力中の最後の日本語文節の候補。フロントが求めたときだけ文字列の一覧を出す。
+/// この一覧から選んだときは CandidateClicked に fromTyping: true と、その応答の state.revision を viewRevision として付ける。</item>
 /// </list>
 /// state.modeIndicatorMs が 0 でなければ、「あ / A」をキャレットの近くにその時間だけ出す。
 /// </summary>

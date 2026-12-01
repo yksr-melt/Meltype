@@ -39,6 +39,7 @@ internal data class ImeView(
     val clauses: List<String> = emptyList(),
     val selectedClause: Int = 0,
     val typingCandidates: List<String> = emptyList(),
+    val revision: Long = 0,
 )
 
 /** [japanese] は、打ったら効く言語モードが日本語か (state.languageMode。受け持たない入力欄では英数)。 */
@@ -97,7 +98,10 @@ internal object ImeJson {
         event("CandidateClicked", field) {
             put("index", choice.nativeIndex)
             put("commitThroughClause", true)
-            if (choice.fromTyping) put("fromTyping", true)
+            if (choice.fromTyping) {
+                put("fromTyping", true)
+                put("viewRevision", choice.viewRevision)
+            }
         }
 
     private fun caret(focusEntered: Boolean = false, focusLeft: Boolean = false): JSONObject =
@@ -132,6 +136,7 @@ internal object ImeJson {
         val output = JSONObject(json)
         val result = output.getJSONObject("result")
         val commits = result.getJSONArray("commits")
+        val state = output.getJSONObject("state")
         return ImeResult(
             consumed = result.getBoolean("consumed"),
             commits = (0 until commits.length()).map { i ->
@@ -142,12 +147,12 @@ internal object ImeJson {
                     moveCaretBack = edit.getInt("moveCaretBack"),
                 )
             },
-            view = if (result.isNull("view")) null else view(result.getJSONObject("view")),
-            japanese = output.getJSONObject("state").getString("languageMode") == "Japanese",
+            view = if (result.isNull("view")) null else view(result.getJSONObject("view"), state.optLong("revision")),
+            japanese = state.getString("languageMode") == "Japanese",
         )
     }
 
-    private fun view(view: JSONObject): ImeView = ImeView(
+    private fun view(view: JSONObject, revision: Long): ImeView = ImeView(
         text = view.getString("text"),
         converting = view.getBoolean("converting"),
         candidates = if (view.isNull("candidates")) null else view.getJSONObject("candidates").let { list ->
@@ -159,5 +164,6 @@ internal object ImeJson {
         typingCandidates = view.optJSONArray("typingCandidates")?.let { items ->
             (0 until items.length()).map { items.getString(it) }
         }.orEmpty(),
+        revision = revision,
     )
 }

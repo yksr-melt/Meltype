@@ -147,16 +147,21 @@ internal static class CompositionConversion
         return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
     }
 
-    /// <summary>入力中は通常の区間分けで先頭の文節を出す。区切りの別案やユーティリティは明示的な変換で作る。</summary>
+    /// <summary>入力中は通常の区間分けで最後の日本語文節の候補を出す。区切りの別案やユーティリティは明示的な変換で作る。</summary>
     internal static Conversion? BuildTypingConversion(CompositionInput input, CompositionEnv env)
     {
         var segments = CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env);
         var clauses = BuildClauses(input, env with { CompletedConversionsOnly = true }, segments, preferJapanese: false, zenzai: false);
-        // 後ろの区間の変換が未完了でも、先頭の文節の変換が完了していれば選べる。
-        // 後ろの区間の読みは、部分確定のあとに未確定の入力として残す。
-        if (clauses is not [Clause.Japanese { CompletedCandidates: { } candidates } first, ..]) return null;
-        if (input.KeptChoices.TryGetValue(first.Reading, out var kept) && first.Built.Contains(kept)) clauses[0] = Prefer(first, kept);
-        var conversion = new Conversion(clauses, ConversionTrigger.TypingCandidate, preferJapanese: false);
+        // 英語や記号だけの文節は対象にしない。入力途中の子音も含め、最後の日本語文節の変換を待っている間は前の文節の候補を出さない。
+        var selected = clauses.FindLastIndex(c => c is Clause.Japanese && c.Reading.Any(ch => ch != 'ー' && char.IsLetterOrDigit(ch)));
+        if (selected < 0 || clauses[selected] is not Clause.Japanese { CompletedCandidates: { } candidates }) return null;
+        // タップでそこまで確定するので、前の文節で選び直した候補も残す。
+        for (var i = 0; i <= selected; i++)
+        {
+            var clause = clauses[i];
+            if (input.KeptChoices.TryGetValue(clause.Reading, out var kept) && clause.Built.Contains(kept)) clauses[i] = Prefer(clause, kept);
+        }
+        var conversion = new Conversion(clauses, ConversionTrigger.TypingCandidate, preferJapanese: false, selected);
         conversion = Expand(env, conversion, conversion.SelectedClause, candidates);
         return conversion.SelectedClause.Candidates.Count > 1 ? conversion : null;
     }

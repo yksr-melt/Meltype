@@ -75,7 +75,7 @@ internal static class CompositionController
         return CompositionRefresh.Refresh(state, env) ? Result(state, env, consumed: true) : null;
     }
 
-    /// <summary>変換中の文節か入力中の先頭文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
+    /// <summary>変換中の選択文節か入力中の最後の日本語文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
     public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false, bool fromTyping = false)
     {
         if (fromTyping)

@@ -97,8 +97,8 @@ internal static class CompositionOutput
             view.Suggestion is { } suggestion ? Text(suggestion) : null, view.Predictions?.Select(Text).ToList(), view.SelectedPrediction, view.Typed,
             view.Committed is { } committed ? Text(committed) : null, view.ContextHint, CaretBack: view.CaretBack, Colors: view.Colors)
         {
-            TypingCandidates = state.TypingConversion is { Conversion.SelectedClause: var first }
-                ? [.. first.Candidates.Select(c => Text(CompositionPresentation.Candidate(first.Clause, c)))]
+            TypingCandidates = state.TypingConversion is { Conversion.SelectedClause: var selected }
+                ? [.. selected.Candidates.Select(c => Text(CompositionPresentation.Candidate(selected.Clause, c)))]
                 : null,
         };
         state.Hidden = false;

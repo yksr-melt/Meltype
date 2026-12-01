@@ -40,6 +40,9 @@ internal sealed class ImeSessionState
     // 前の応答の一覧が予測変換の候補だった (select の番号を読むため)
     public bool ListedPredictions;
 
+    // 入力中の文節の候補を出した応答の世代。前の一覧の番号を今の一覧に使わないために比べる。
+    public long? TypingCandidatesRevision;
+
     public bool UnreadableCode;
 
     // 入力欄に入ってから、まだ何も打っていない (この間に切り替えたモードを、入力欄のモードとして覚える)

@@ -47,7 +47,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             candidates.forEachIndexed { i, c ->
                 val tv = TextView(context).apply {
                     text = c.text
-                    contentDescription = (if (c.fromTyping) "先頭の文節の変換候補: " else "候補: ") + c.text
+                    contentDescription = (if (c.fromTyping) "最後の日本語文節の変換候補: " else "候補: ") + c.text
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                     gravity = Gravity.CENTER
                     setPadding(pad, 0, pad, 0)
@@ -63,7 +63,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                // 予測候補と先頭の文節の候補は確定する範囲が違うので、境目を空ける。
+                // 予測候補と文節の候補は別の一覧なので、境目を空ける。
                 lp.marginStart = ((if (i > 0 && c.fromTyping && !candidates[i - 1].fromTyping) 13 else 3) * density).toInt()
                 lp.marginEnd = (3*density).toInt()
                 row.addView(tv, lp)

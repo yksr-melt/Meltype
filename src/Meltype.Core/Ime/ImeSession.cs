@@ -102,6 +102,7 @@ internal static class ImeSession
                 CancelPending(state);
                 state.LastSnippet = null;
                 state.ListedPredictions = false;
+                state.TypingCandidatesRevision = null;
                 state.AltDown = 0;
                 state.AltNotAlone = null;
                 state.UnreadableCode = false;
@@ -152,6 +153,7 @@ internal static class ImeSession
             CommittedByApp = _ => CommittedOutside(state, env),
             // 番号は前の応答の一覧で読む。入力中の文節の一覧は予測候補と同時に出る。
             CandidateClicked = clicked => (clicked.CommitThroughClause || clicked.FromTyping) && !active ? Unchanged(state, env)
+                : clicked.FromTyping && (clicked.ViewRevision is null || clicked.ViewRevision != state.TypingCandidatesRevision) ? Unchanged(state, env)
                 : !clicked.FromTyping && state.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
                 : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause, clicked.FromTyping),
             CandidateHighlighted = highlighted => state.ListedPredictions ? Unchanged(state, env) : SelectCandidate(state, env, highlighted.Index),
@@ -170,6 +172,7 @@ internal static class ImeSession
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = ShowsJapanese(state, before, settings);
         state.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
+        state.TypingCandidatesRevision = result.View?.TypingCandidates is not null ? rev : null;
         var indicate = handled.ExplicitChange && japanese != wasJapanese && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
         return new(new ImeState
