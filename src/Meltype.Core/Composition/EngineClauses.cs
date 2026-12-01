@@ -66,7 +66,8 @@ internal static class EngineClauses
             {
                 var clause = converted with { Raw = CompositionText.RawForReading(CompositionText.Read(input.Text, env), env, segments, s, offset, converted.Reading.Length) };
                 offset += clause.Reading.Length;
-                clauses.Add(ClauseCandidates.WithTypedCandidates(input, env, ClauseCandidates.AddCandidates(env, clause)));
+                // 書き換えた文節は 1 つのまとまりで、書き換えた形と元の文字のほかの候補を足さない
+                clauses.Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(input, env, ClauseCandidates.AddCandidates(env, clause)));
             }
         }
         return WithSymbolWidths(input, env, clauses);
@@ -74,7 +75,7 @@ internal static class EngineClauses
 
     /// <summary>
     /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="RewriteRules.Converted"/>: 敬語) を当てる。
-    /// 書き換えた 1 文節は、書き換えた形を先頭の候補にして元の候補を後ろに残す。まとめた文節は、書き換えた形と元の文字だけを候補にする。
+    /// 書き換えた文節は、書き換えた形と元の文字だけを候補にする 1 つのまとまり (<see cref="Clause.Rewritten"/>)。
     /// </summary>
     internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, CompositionEnv env, string? before) =>
         RewriteConverted(clauses, new ConvertedContext(before ?? "", env.Settings.KeigoMode));
@@ -88,15 +89,12 @@ internal static class EngineClauses
         var index = 0;
         foreach (var r in rewritten)
         {
-            var source = clauses[index];
+            var original = clauses.Skip(index).Take(r.Original.Count).ToList();
             index += r.Original.Count;
-            if (r.Original.Count == 1 && r.Text == source.First) result.Add(source);
-            else if (r.Original.Count == 1)
-                result.Add(source with { Built = [.. r.Texts, .. source.Built.Where(c => !r.Texts.Contains(c))], Leading = Math.Max(source.Leading, 1), NotLearned = source.NotLearned.Union(r.Texts) });
+            if (original is [var source] && r.Text == source.First) result.Add(source);
             else
-                result.Add(new Clause.Japanese(string.Concat(r.Original.Select(o => o.Reading)), r.Candidates)
+                result.Add(new Clause.Rewritten(string.Concat(original.Select(o => o.Reading)), r.Candidates, original, r.Kind == RewriteClauseKind.English)
                 {
-                    EngineAnswer = string.Concat(r.Original.Select(o => o.Text)),
                     Leading = 1,
                     NotLearned = [.. r.Texts],
                 });

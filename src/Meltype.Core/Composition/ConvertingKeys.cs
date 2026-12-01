@@ -67,7 +67,8 @@ internal static class ConvertingKeys
                 return true;
             case VirtualKeys.F6 or VirtualKeys.F7 or VirtualKeys.F8 or VirtualKeys.F9 or VirtualKeys.F10
                 when env.Settings.FunctionKeysAffectSelectedClause && conversion.Clauses.Count > 1:
-                if (ApplyFunctionKeyToClause(conversion, vk) is { } applied) Set(applied);
+                // 書き換えた文節 (敬語) は、候補で元の文字に戻すか書き換えたまま確定するだけで、形を変えない
+                if (conversion.SelectedClause.Clause is not Clause.Rewritten && ApplyFunctionKeyToClause(conversion, vk) is { } applied) Set(applied);
                 return true;
             case VirtualKeys.Tab when CompositionSpelling.FindMisspelling(input, env) is { } typo:
                 // もしかして: 書き間違いを直して変換し直す。
@@ -76,6 +77,9 @@ internal static class ConvertingKeys
             case VirtualKeys.Tab when conversion.StartedBy == ConversionTrigger.Tab:
                 // Tab で始めた変換の中では、Tab が次の候補、Shift+Tab が前の候補 (issue #219)。
                 Set(ClauseCandidates.NextCandidate(scene.Input, conversion, env, shift ? -1 : +1));
+                return true;
+            case VirtualKeys.Escape when env.Settings.EscRevertsSelectedClause && conversion.Clauses.Count > 1 && conversion.SelectedClause.Clause is Clause.Rewritten:
+                // 書き換えた文節 (敬語) は、かなに戻さない
                 return true;
             case VirtualKeys.Escape when env.Settings.EscRevertsSelectedClause && conversion.Clauses.Count > 1 &&
                                          conversion.SelectedClause is { IsEnglish: false } clause && clause.Text != clause.Reading:

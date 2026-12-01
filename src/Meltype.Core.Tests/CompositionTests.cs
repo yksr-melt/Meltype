@@ -7405,6 +7405,44 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void KeigoMode_RewrittenClauseKeepsItsBoundaries()
+    {
+        // 書き換えた文節 (敬語) は 1 つのまとまりで、Shift+←→ で区切りを動かして読み直さない (元に戻すのは候補から)
+        foreach (var key in new[] { VirtualKeys.Left, VirtualKeys.Right })
+        {
+            var k = new Keyboard() { KeigoMode = true };
+            k.Type("ryoukai ");
+            k.TypeKeys((key, true));
+            Assert.Equal("承知いたしました", k.Showing, $"Shift+{(key == VirtualKeys.Left ? "←" : "→")} でも書き換えたまま");
+            k.Type("\n");
+            Assert.Equal("承知いたしました", k.Host.Document);
+        }
+    }
+
+    /// <summary>りょうかい を 了解、きょうはいく を 今日は|行く に変換する変換エンジン。</summary>
+    private static SplitConverter Ryoukai() => new(new()
+    {
+        ["りょうかい"] = [new("りょうかい", "了解")],
+        ["きょうはいく"] = [new("きょうは", "今日は"), new("いく", "行く")],
+    });
+
+    [Test]
+    public static void KeigoMode_RewrittenClauseKeepsItsForm_ForClauseKeys()
+    {
+        // 設定「変換中の F6〜F10 は選んだ文節だけ」「変換中の Esc は選んだ文節だけをかなに戻す」でも、書き換えた文節の形は変えない
+        foreach (var key in new[] { VirtualKeys.F6, VirtualKeys.F7, VirtualKeys.F10, VirtualKeys.Escape })
+        {
+            var k = new Keyboard(converter: Ryoukai()) { KeigoMode = true, FunctionKeysAffectSelectedClause = true, EscRevertsSelectedClause = true };
+            k.Type("kyouhaiku ");
+            var before = k.Showing ?? "";
+            Assert.True(before.EndsWith("伺います", StringComparison.Ordinal), before);
+            k.Press(VirtualKeys.Right);
+            k.Press(key);
+            Assert.Equal(before, k.Showing, $"{key} でも書き換えたまま");
+        }
+    }
+
+    [Test]
     public static void KeigoMode_RealtimeConversion()
     {
         foreach (var (typed, expected) in new[]
@@ -7794,18 +7832,17 @@ internal static class CompositionTests
         Assert.Equal("これでよろしいでしょうか？", Keigo([new Clause.Japanese("これでいいですか？", ["これでいいですか？"])])[0].First);
         Assert.Equal("明日がよろしいでしょうか？", Keigo([new Clause.Japanese("あしたがいいですか？", ["明日がいいですか？"])])[0].First);
 
-        // 変換後に Space を押すと元の常体候補が出て戻せること
-        var revertLive = new Keyboard(live: true) { KeigoMode = true };
+        // 変換後に Space を押すと、書き換えた形と元の文字 (書き換える前に変換エンジンが返した文字) だけが候補に出て戻せること
+        var revertLive = new Keyboard(live: true, converter: Ryoukai()) { KeigoMode = true };
         revertLive.Type("ryoukai");
         Assert.Equal("承知いたしました", revertLive.Showing);
         revertLive.Press(VirtualKeys.Space);
-        Assert.True(revertLive.Host.View!.Candidates.Contains("了解"), "Space で元の表現 (了解) が候補に出る: " + string.Join(",", revertLive.Host.View.Candidates));
-        var originalIndex = revertLive.Host.View.Candidates.ToList().IndexOf("了解");
-        revertLive.SelectCandidate(originalIndex);
+        Assert.Equal("承知いたしました,了解", string.Join(",", revertLive.Host.View!.Candidates), "Space で書き換えた形と元の表現だけが候補に出る");
+        revertLive.SelectCandidate(1);
         revertLive.Press(VirtualKeys.Return);
         Assert.Equal("了解", revertLive.Host.Document, "Space から元の表現を選んで確定できる");
 
-        var revertManual = new Keyboard(live: false) { KeigoMode = true };
+        var revertManual = new Keyboard(live: false, converter: Ryoukai()) { KeigoMode = true };
         revertManual.Type("ryoukai ");
         Assert.Equal("承知いたしました", revertManual.Showing);
         Assert.True(revertManual.Host.View!.Candidates.Contains("了解"), "変換候補に元の表現 (了解) が含まれる: " + string.Join(",", revertManual.Host.View.Candidates));
@@ -7845,7 +7882,7 @@ internal static class CompositionTests
         Assert.Equal("確認いたしました", liveKb.Host.Document, "確定の敬語結果");
 
         // 常体候補を選んで確定したあと、敬語は誤学習されず常体が学習されること (OFF 時の次変換で確認)
-        var learnKb = new Keyboard(live: true) { KeigoMode = true };
+        var learnKb = new Keyboard(live: true, converter: Ryoukai()) { KeigoMode = true };
         learnKb.Type("ryoukai");
         learnKb.Press(VirtualKeys.Space);
         var plainIndex = learnKb.Host.View!.Candidates.ToList().IndexOf("了解");

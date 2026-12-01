@@ -34,6 +34,7 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         public required Func<English, T> English { get; init; }
         public required Func<Fixed, T> Fixed { get; init; }
         public required Func<Whole, T> Whole { get; init; }
+        public required Func<Rewritten, T> Rewritten { get; init; }
     }
 
     /// <summary>日本語の文節。Engine は文の中での変換結果 (変換エンジンの答え・ユーザー辞書の語) で、その読みだけの変換などの候補をこの後ろに並べる。</summary>
@@ -77,8 +78,32 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         internal override T Match<T>(Cases<T> cases) => cases.Whole(this);
     }
 
-    /// <summary>英字のまま見せる文節か (英語の文節と、読みが打った英字のユーティリティ変換の文節)。</summary>
-    public bool IsEnglish => Match(new Cases<bool> { Japanese = _ => false, English = _ => true, Fixed = f => f.Typed, Whole = _ => false });
+    /// <summary>
+    /// 書き換えの規則 (Meltype.Rewriting の敬語など) で書き換えた文節。Built は書き換えた形の候補と元の文字 (最後)。Original は書き換える前の文節で、
+    /// 元の文字を選んで確定したら、この文節に分けて確定・学習する (<see cref="SplitRewritten"/>)。InEnglish は書き換えた形が英語か。
+    /// </summary>
+    public sealed record Rewritten(string Reading, IReadOnlyList<string> Built, IReadOnlyList<Clause> Original, bool InEnglish) : Clause(Reading, Built)
+    {
+        /// <summary>元の文字 (書き換える前の文節の最初の候補をつなげたもの)。</summary>
+        public string OriginalText => string.Concat(Original.Select(c => c.First));
+
+        internal override T Match<T>(Cases<T> cases) => cases.Rewritten(this);
+    }
+
+    /// <summary>英字のまま見せる文節か (英語の文節と、読みが打った英字のユーティリティ変換の文節・英語に書き換えた文節)。</summary>
+    public bool IsEnglish => Match(new Cases<bool> { Japanese = _ => false, English = _ => true, Fixed = f => f.Typed, Whole = _ => false, Rewritten = r => r.InEnglish });
+
+    /// <summary>
+    /// 1 つのまとまりとして選んで確定する文節か (ユーティリティ変換の Replace の文節・書き換えた文節)。区切りを動かさず、候補を足さず、変換エンジンの一覧も頼まない (候補は Built だけ)。
+    /// 書き換えた文節は、ほかの文節の区切りを動かしても食い込ませず、文節だけに当てる F6〜F10・Esc でも形を変えない。
+    /// </summary>
+    public bool IsUnit => Match(new Cases<bool> { Japanese = _ => false, English = _ => false, Fixed = _ => true, Whole = _ => false, Rewritten = _ => true });
+
+    /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>
+    internal static IEnumerable<ChosenClause> SplitRewritten(ChosenClause chosen) =>
+        chosen.Clause is Rewritten rewritten && chosen.Text == rewritten.OriginalText && !rewritten.Built.Take(rewritten.Built.Count - 1).Contains(chosen.Text)
+            ? rewritten.Original.Select(c => new ChosenClause(c, ClauseEdit.None))
+            : [chosen];
 
     /// <summary>最初の候補 (文節を作るときに決めた、見せる文字)。選んでいる候補は <see cref="ChosenClause.Text"/>。</summary>
     public string First => Built[0];
