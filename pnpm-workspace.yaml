@@ -1,4 +1,5 @@
 packages:
+  - bots/github
   - linux/ime-tests
   - web
 allowBuilds:

@@ -8,6 +8,7 @@
 // コンフリクトは git merge-tree で、手元の git の中だけで確かめる (作業ツリーには何も書かない)。
 // Pull Request のコードは取ってくるだけで、実行はしない (ビルドもスクリプトも動かさない)。
 import { execFileSync } from 'node:child_process';
+import * as v from 'valibot';
 
 const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
 const repo = process.env.GITHUB_REPOSITORY;
@@ -15,8 +16,9 @@ const ForecastMarker = '<!-- meltype-bot --><!-- conflict-forecast -->';
 const MaxFiles = 20;
 
 // GitHub API の応答のうち、読むところだけ
-type Pull = { number: number; title: string; user: { login: string }; base: { ref: string } };
-type IssueComment = { id: number; user: { type: string } | null; body?: string };
+const Pull = v.object({ number: v.number(), title: v.string(), user: v.object({ login: v.string() }), base: v.object({ ref: v.string() }) });
+type Pull = v.InferOutput<typeof Pull>;
+const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()) });
 type Hit = { other: Pull; files: string[] };
 /** execFileSync が投げるエラーのうち、読むところだけ */
 type ExecError = { stdout?: string | Buffer; status: number | null };
@@ -40,7 +42,7 @@ async function gh(method: string, url: string, body?: unknown): Promise<unknown>
 async function paged(url: string): Promise<unknown[]> {
   const all: unknown[] = [];
   for (let page = 1; page <= 10; page++) {
-    const items = await gh('GET', `${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`) as unknown[];
+    const items = v.parse(v.array(v.unknown()), await gh('GET', `${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`));
     all.push(...items);
     if (items.length < 100) break;
   }
@@ -100,7 +102,7 @@ function changedFiles(base: string, head: string) {
 // ---- コメント ----
 
 async function findComment(number: number, marker: string) {
-  const comments = await paged(`/issues/${number}/comments`) as IssueComment[];
+  const comments = v.parse(v.array(IssueComment), await paged(`/issues/${number}/comments`));
   return comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker)) ?? null;
 }
 
@@ -160,7 +162,7 @@ async function reportForecast(pr: Pull, hits: Hit[] | null) {
 git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
 const main = git(['rev-parse', 'refs/remotes/origin/main']).out.trim();
 
-const open = (await paged('/pulls?state=open') as Pull[]).filter(p => p.base.ref === 'main');
+const open = v.parse(v.array(Pull), await paged('/pulls?state=open')).filter(p => p.base.ref === 'main');
 const fetched = fetchHeads(open.map(p => p.number));
 const prs = open.filter(p => fetched.has(p.number));
 

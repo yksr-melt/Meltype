@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// Meltype の GitHub bot (.github/workflows/bot.yml から呼ぶ)。外部のパッケージは使わない (Node.js の fetch だけ)。
+// Meltype の GitHub bot (.github/workflows/bot.yml から呼ぶ)。
 //   node meltype-bot.ts parse    … Issue の作成・編集 / コメントのコマンドを読み、次の job に何をするかを渡す
 //   node meltype-bot.ts report   … 再現・テスト・パッケージの結果をコメントする
 // Issue の本文・コメントは誰でも書けるので、コマンドとして実行しない (値として次の job に渡すだけ)。
 import fs from 'node:fs';
 import path from 'node:path';
+import * as v from 'valibot';
 import { codeCell } from './markdown.ts';
 
 const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
@@ -16,15 +17,18 @@ const token = process.env.GITHUB_TOKEN;
 const dispatchToken = process.env.BOT_DISPATCH_TOKEN || token;
 
 // GitHub の event・API の応答のうち、ここで読むものだけ
-type User = { login: string; type?: string };
-type Comment = { id: number; body?: string | null; user: User; author_association: string };
-type Issue = { number: number; body?: string | null; state: string; pull_request?: unknown; labels: { name: string }[]; assignees?: User[] };
-type Event = { action?: string; comment?: Comment; issue: Issue };
-type IssueComment = { id: number; body?: string | null; user?: { type?: string } | null };
-type GitRef = { object: { sha: string } };
+const User = v.object({ login: v.string(), type: v.optional(v.string()) });
+const Comment = v.object({ id: v.number(), body: v.optional(v.nullable(v.string())), user: User, author_association: v.string() });
+const Issue = v.object({
+  number: v.number(), body: v.optional(v.nullable(v.string())), state: v.string(), pull_request: v.optional(v.unknown()),
+  labels: v.array(v.object({ name: v.string() })), assignees: v.optional(v.array(User)),
+});
+const Event = v.object({ action: v.optional(v.string()), comment: v.optional(Comment), issue: Issue });
+const IssueComment = v.object({ id: v.number(), body: v.optional(v.nullable(v.string())), user: v.optional(v.nullable(v.object({ type: v.optional(v.string()) }))) });
+const GitRef = v.object({ object: v.object({ sha: v.string() }) });
 
 // GITHUB_EVENT_PATH・GITHUB_OUTPUT は Actions が必ず設定する
-const event: Event = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
+const event = v.parse(Event, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
 const Marker = '<!-- meltype-bot -->';
 const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 const MaxKeys = 300;
@@ -33,16 +37,17 @@ const MaxRepros = 10;
 const MaxLessons = 5;
 const MaxLessonText = 50;
 
-// T は呼ぶ側が読む応答の形。204 (null) を返す呼び出しでは応答を読まない
-async function gh<T = unknown>(method: string, url: string, body?: unknown, auth = token): Promise<T> {
+async function gh(method: string, url: string, body?: unknown, auth = token): Promise<unknown> {
   const response = await fetch(`${api}/repos/${repo}${url}`, {
     method,
     headers: { Authorization: `Bearer ${auth}`, Accept: 'application/vnd.github+json', 'User-Agent': 'meltype-bot' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${method} ${url}: ${response.status} ${await response.text()}`);
-  return response.status === 204 ? null as T : response.json();
+  return response.status === 204 ? null : response.json();
 }
+
+const get = async <T extends v.GenericSchema>(schema: T, url: string) => v.parse(schema, await gh('GET', url));
 
 function output(values: Record<string, unknown>) {
   const lines = Object.entries(values).map(([k, v]) => {
@@ -77,7 +82,7 @@ const isKeys = (text: string) => text.length > 0 && /^[\x20-\x7e]+$/.test(text);
 async function findBotComment(issue: number | string, kind: string) {
   const marker = `${Marker}<!-- ${kind} -->`;
   for (let page = 1; ; page++) {
-    const comments = await gh<IssueComment[]>('GET', `/issues/${issue}/comments?per_page=100&page=${page}`);
+    const comments = await get(v.array(IssueComment), `/issues/${issue}/comments?per_page=100&page=${page}`);
     const mine = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker));
     if (mine || comments.length < 100) return mine ?? null;
   }
@@ -130,12 +135,12 @@ const Help = [
 async function releaseCommand(issue: number, command: string, version: string) {
   const reply = (text: string) => upsertComment(issue, `release-${event.comment!.id}`, text);
   const pre = command === 'pre-release';
-  const permission = await gh<{ permission: string }>('GET', `/collaborators/${event.comment!.user.login}/permission`).then(r => r.permission).catch(() => 'none');
+  const permission = await get(v.object({ permission: v.string() }), `/collaborators/${event.comment!.user.login}/permission`).then(r => r.permission).catch(() => 'none');
   if (!['admin', 'maintain'].includes(permission)) return reply(`\`/${command}\` は管理者 (admin / maintain) だけが使えます。`);
   const shape = pre ? /^\d+\.\d+\.\d+-(pre|rc)\.\d+$/ : /^\d+\.\d+\.\d+$/;
   if (!shape.test(version)) return reply(`版を ${pre ? '`1.2.3-pre.1`・`1.2.3-rc.1`' : '`1.2.3`'} の形で書いてください (例: \`/${command} ${pre ? '1.2.3-pre.1' : '1.2.3'}\`)。`);
   await react('eyes');
-  const read = async (file: string) => Buffer.from((await gh<{ content: string }>('GET', `/contents/${file}?ref=main`)).content, 'base64').toString('utf8');
+  const read = async (file: string) => Buffer.from((await get(v.object({ content: v.string() }), `/contents/${file}?ref=main`)).content, 'base64').toString('utf8');
   const mismatches = [];
   const props = (await read('src/Directory.Build.props')).match(/<Version>([^<]+)<\/Version>/)?.[1];
   if (props !== version) mismatches.push(`src/Directory.Build.props: ${props ?? '(版なし)'}`);
@@ -150,7 +155,7 @@ async function releaseCommand(issue: number, command: string, version: string) {
   if (mismatches.length > 0) return reply(`❌ main で ${version} のリリースの準備 (版・リリースノート) ができていないので、リリースしません (docs/dev/RELEASE.md の「版を上げる」を先に main に入れてください):\n\n${mismatches.map(m => `- ${m}`).join('\n')}`);
   const tag = `v${version}`;
   if (await gh('GET', `/git/ref/tags/${tag}`).then(() => true).catch(() => false)) return reply(`❌ タグ \`${tag}\` はもうあります。`);
-  const sha = (await gh<GitRef>('GET', '/git/ref/heads/main')).object.sha;
+  const sha = (await get(GitRef, '/git/ref/heads/main')).object.sha;
   await gh('POST', '/git/refs', { ref: `refs/tags/${tag}`, sha }, dispatchToken);
   await gh('POST', '/releases', { tag_name: tag, name: `Meltype ${version}`, draft: true, prerelease: pre, body: notes });
   const failed = await gh('POST', '/actions/workflows/release.yml/dispatches', { ref: tag }, dispatchToken)
@@ -169,14 +174,14 @@ async function releaseCommand(issue: number, command: string, version: string) {
 // 「要トリアージ」が付いている間は、メンテナー以外は割り当てない (メンテナーが進めると決めてから /self-assign する)
 const Untriaged = '要トリアージ';
 const UntriagedNote = 'この Issue はまだメンテナーが確認していません (`要トリアージ`)。対応したい場合は、そのことをコメントで残しておいてください。メンテナーが進めると決めて `要トリアージ` を外したら、`/self-assign` とだけコメントしてから対応してください。';
-const untriaged = () => event.issue.labels?.some(l => (l.name ?? l) === Untriaged);
+const untriaged = () => event.issue.labels.some(l => l.name === Untriaged);
 const isClaim = (line: string) => /^(これ[はをも]?|この\s*issue\s*[はをも]?|私が|わたしが|僕が|ぼくが|自分が)?\s*(着手|対応|担当|作業)(します|しています|してみます|させてください|させていただきます)[。.!！]*$/i.test(line.replace(/\s+$/, ''));
 
 // コメントの /self-assign から呼ぶ (event.comment がある)
 async function selfAssign(issue: number, login: string) {
   if (event.issue.assignees?.some(a => a.login === login)) return react('+1');
   // 割り当てられない人 (Issue に関われない人) は、GitHub が黙って外す。入ったかどうかは返事で確かめる
-  const updated = await gh<{ assignees?: User[] }>('POST', `/issues/${issue}/assignees`, { assignees: [login] });
+  const updated = v.parse(v.object({ assignees: v.optional(v.array(User)) }), await gh('POST', `/issues/${issue}/assignees`, { assignees: [login] }));
   if (updated.assignees?.some(a => a.login === login)) return react('+1');
   await upsertComment(issue, `error-${event.comment!.id}`, 'Assignees に入れられませんでした (GitHub の制限で、この Issue に割り当てられない人がいます)。メンテナーに頼んでください。');
 }
@@ -275,7 +280,7 @@ async function parse() {
     const name = command === 'repro' ? '/repro <SHA>' : `/${command}`;
     if (!isPr) return fail(`\`${name}\` は Pull Request でだけ使えます。`);
     if (!maintainer) return fail(`\`${name}\` はメンテナーだけが使えます (Pull Request のコードを動かすため)。`);
-    const head = (await gh<{ head: { sha: string } }>('GET', `/pulls/${issue}`)).head.sha;
+    const head = (await get(v.object({ head: v.object({ sha: v.string() }) }), `/pulls/${issue}`)).head.sha;
     if (sha === head) return head;
     const why = isSha(sha) ? `\`${sha}\` は PR の今の head と違います。` : `\`/${command}\` には、中身を確かめた commit の SHA (40 桁) を付けてください。`;
     return fail(`${why}今の head は \`${head}\` です。確かめてから \`/${command} ${head}${usage}\` と書いてください。`);
@@ -335,8 +340,8 @@ async function parse() {
   if (sha) {
     const head = await verifiedHead(sha, ' <キー>');
     if (!head) return output({ action: 'none' });
-    const main = (await gh<GitRef>('GET', '/git/ref/heads/main')).object.sha;
-    const base = (await gh<{ merge_base_commit: { sha: string } }>('GET', `/compare/${main}...${head}`)).merge_base_commit.sha;
+    const main = (await get(GitRef, '/git/ref/heads/main')).object.sha;
+    const base = (await get(v.object({ merge_base_commit: v.object({ sha: v.string() }) }), `/compare/${main}...${head}`)).merge_base_commit.sha;
     versions = JSON.stringify([{ name: 'pr', sha: head }, { name: 'base', sha: base }, { name: 'main', sha: main }]);
   }
   await react('eyes');
@@ -385,13 +390,14 @@ const fence = (text: unknown) => {
   return `${mark}\n${body}\n${mark}`;
 };
 
-// T は Repro.cs などが書いた結果の形
-function readJson<T>(file: string): T | null {
+/** Repro.cs などが最後の行に書いた結果。無い・読めない・形が違えば null (失敗として出す)。 */
+function readJson<T extends v.GenericSchema>(schema: T, file: string): v.InferOutput<T> | null {
   try {
     const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
     // split は 1 つ以上の要素を返す
-    return JSON.parse(lines.at(-1)!);
-  } catch {
+    return v.parse(schema, JSON.parse(lines.at(-1)!));
+  } catch (error) {
+    console.log(`${file}: ${error}`);
     return null;
   }
 }
@@ -406,11 +412,28 @@ function readText(file: string, max = 6000) {
 }
 
 // Repro.cs の --repro の結果のうち、ここで読むもの。zenzai は Mozc + Zenzai で打った結果
-type ReproOutcome = { committed?: string; composing?: string; converted?: string; error?: string };
-type ReproResult = ReproOutcome & { engine?: string; zenzai?: ReproOutcome; learned?: (string | null)[]; clauses?: string[]; candidates?: string[] };
+// 版によって無い欄があり、値の無い欄は null で書く
+const ReproOutcome = v.object({
+  committed: v.nullish(v.string()), composing: v.nullish(v.string()), converted: v.nullish(v.string()), error: v.nullish(v.string()),
+});
+type ReproOutcome = v.InferOutput<typeof ReproOutcome>;
+const ReproResult = v.object({
+  ...ReproOutcome.entries, engine: v.nullish(v.string()), zenzai: v.nullish(ReproOutcome), learned: v.nullish(v.array(v.nullable(v.string()))),
+  clauses: v.nullish(v.array(v.string())), candidates: v.nullish(v.array(v.string())),
+});
+type ReproResult = v.InferOutput<typeof ReproResult>;
 type VersionResult = { name: string; r: ReproResult | null };
-type JhtRow = { keys: string; entered: string; first: string; liveOk?: boolean; firstOk?: boolean; notes?: string[] };
-type JhtResult = { error?: string; expected?: string; reading?: string; engine?: string; results?: JhtRow[] };
+const JhtRow = v.object({
+  keys: v.string(), entered: v.string(), first: v.string(), liveOk: v.optional(v.boolean()), firstOk: v.optional(v.boolean()),
+  notes: v.optional(v.array(v.string())),
+});
+const JhtResult = v.object({
+  error: v.optional(v.string()), expected: v.optional(v.string()), reading: v.optional(v.string()), engine: v.optional(v.string()),
+  results: v.optional(v.array(JhtRow)),
+});
+// parse の job が出力に書いたもの
+const ReproRequests = v.array(v.object({ keys: v.string(), last: v.string(), learn: v.optional(v.array(v.string())) }));
+const Versions = v.array(v.object({ name: v.string(), sha: v.string() }));
 
 async function report() {
   const action = process.env.BOT_ACTION;
@@ -421,13 +444,13 @@ async function report() {
   const keys = process.env.BOT_KEYS;
 
   // repro・ca の結果は results/<repros の番号>/repro-<版>.json。/repro <SHA> の版は BOT_VERSIONS の name で、その順に並べる
-  const repros: { keys: string; last: string; learn?: string[] }[] = JSON.parse(process.env.BOT_REPROS || '[]');
-  const versions: { name: string; sha: string }[] = JSON.parse(process.env.BOT_VERSIONS || '[]');
+  const repros = v.parse(ReproRequests, JSON.parse(process.env.BOT_REPROS || '[]'));
+  const versions = v.parse(Versions, JSON.parse(process.env.BOT_VERSIONS || '[]'));
   const order = (name: string) => versions.findIndex(v => v.name === name);
   const reproResults = (i: number): VersionResult[] => {
     const sub = path.join(dir, String(i));
     const files = fs.existsSync(sub) ? fs.readdirSync(sub).filter(f => f.startsWith('repro-')).sort() : [];
-    return files.map(file => ({ name: file.replace(/^repro-/, '').replace(/\.json$/, ''), r: readJson<ReproResult>(path.join(sub, file)) }))
+    return files.map(file => ({ name: file.replace(/^repro-/, '').replace(/\.json$/, ''), r: readJson(ReproResult, path.join(sub, file)) }))
       .sort((a, b) => order(a.name) - order(b.name));
   };
   // /repro <SHA> は同じ commit の版を 1 度だけ打つので、その commit の版の名前を = でつなぐ (例: PR の前 = main)
@@ -578,7 +601,7 @@ async function report() {
   }
 
   if (action === 'jht' || action === 'test-jht') {
-    const data = readJson<JhtResult>(path.join(dir, 'jht.json'));
+    const data = readJson(JhtResult, path.join(dir, 'jht.json'));
     if (!data) {
       await upsertComment(issue, `jht-${process.env.BOT_COMMENT_ID}`, `jht を試せませんでした ([実行結果](${runUrl}))。`);
       return;

@@ -49,9 +49,11 @@ jobs:
         run: |
           git config user.name meltype-bot
           git config user.email meltype-bot@users.noreply.github.com
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - name: 開いている Pull Request を全部調べる
         run: node bots/github/conflicts.ts
         env:
