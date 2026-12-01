@@ -955,6 +955,11 @@ public sealed class Settings
     public AppProfile ProfileFor(string? processName) =>
         KindFor(processName)?.Base ?? FindRule(processName)?.Profile ?? AppProfile.General;
 
+    /// <summary>アプリ別設定があり、その種類が一般か。</summary>
+    public bool HasGeneralProfile(string? processName) =>
+        FindRule(processName) is not null
+        && ProfileFor(processName) == AppProfile.General;
+
     /// <summary>アプリに割り当てた独自の種類 (無ければ null)。</summary>
     public AppKind? KindFor(string? processName) =>
         FindRule(processName)?.Kind is { Length: > 0 } name ? AppKinds.FirstOrDefault(k => k.Name == name) : null;
