@@ -133,12 +133,12 @@ public sealed class FocusInspector : IDisposable
     public bool IsPrivateInput(IntPtr window, string process)
     {
         if (!IsBrowserWithPrivacyMarker(process)) return false;
+        var sequence = Interlocked.Read(ref _focusSequence);
         var snapshot = _state;
-        // 新しいウィンドウへ移ったときは、前のウィンドウの結果で学習を始めない。
-        // 同じウィンドウでも、フォーカスの検査が終わるまでは通常の入力欄と確定していない。
-        return snapshot.Foreground != window ||
-            Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) ||
-            snapshot.Info.IsPrivate;
+        // 状態を読む間にフォーカスが移った場合も、古い検査結果で学習を始めない。
+        return snapshot.Foreground != window || snapshot.Info.IsPrivate ||
+            Interlocked.Read(ref _resolvedSequence) != sequence ||
+            Interlocked.Read(ref _focusSequence) != sequence;
     }
 
     private static bool IsBrowserWithPrivacyMarker(string? process) =>
