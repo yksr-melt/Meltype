@@ -563,7 +563,7 @@ internal static class CompositionKeys
 
     /// <summary>
     /// 英語と判定しても Space・Tab で変換を始める入力: 打った英字全体を読みとして登録した語 (ユーザー辞書の zh → ←、略入力の ast → 明日) と、
-    /// 関数記法のユーティリティ変換 (hex(dadada)・uuid() など)。
+    /// 関数記法のユーティリティ変換 (hex(dadada)・uuid()・unix() など)。
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
         CompositionConversion.HasRegisteredReading(text, env) ||
