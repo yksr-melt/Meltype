@@ -667,9 +667,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (!IsContraction(learning, span)) continue;
                 cost = KnownEnglishCost;
             }
-            // 三角関数は単独か、括弧が続く式で英字にする。しん・たんに続く助詞の前では通常の判定を使う。
+            // 括弧が続く式の中で三角関数を英字にする。単独の sin・tan は しん・たん としても打てる。
             else if (!kanaInput && (start == 0 || !char.IsAsciiLetterOrDigit(text[start - 1])) &&
-                     (start == 0 && end == length || end < length && text[end] == '(') &&
+                     end < length && text[end] == '(' &&
                      span.ToLowerInvariant() is ("cos" or "sin" or "tan") && learning.Get(span.ToLowerInvariant()) is null)
             {
                 cost = ReadableEnglishCost;
