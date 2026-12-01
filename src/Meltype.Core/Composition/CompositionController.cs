@@ -92,6 +92,11 @@ internal static class CompositionController
     /// <summary>予測変換の候補を番号で選んで確定する (Meltype IME の候補の一覧をクリックしたとき)。</summary>
     public static SessionResult CommitPredictionAt(CompositionState state, CompositionEnv env, int index)
     {
+        // 予測の候補 (表示したときの入力が持っている) の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
+        if (state.Scene is CompositionScene.Typing { Input: var shown } && shown.Predictions?.Items.Count is var listed && index >= (listed ?? 0))
+            return CompositionPresentation.TypingConversion(shown, env) is { } clauseCandidates
+                ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
+                : Current(state, env);
         CompositionOutput.Begin(state.Out);
         if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPresentation.WithCurrentPredictions(typing, env).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
@@ -100,6 +105,18 @@ internal static class CompositionController
             CompositionPresentation.UpdateView(state, env);
         }
         return Result(state, env, consumed: true);
+    }
+
+    /// <summary>
+    /// 入力中に予測の候補の後ろに並べた、最後の日本語文節の候補の index 番目を選び、先頭からその文節までを確定する。
+    /// 表示したときの文節と候補のまま変換に入る (タップまでに別の変換の答えが控えに入っても、表示と違う文字にしない)。
+    /// </summary>
+    private static SessionResult SelectTypingCandidate(CompositionState state, CompositionEnv env, CompositionInput input, Conversion typing, int index)
+    {
+        if (index >= typing.SelectedClause.Candidates.Count) return Current(state, env);
+        // Space と同じように読みを固定して変換に入る
+        CompositionLifecycle.Convert(state, input with { Text = CompositionText.Settle(input.Text) }, typing);
+        return SelectCandidate(state, env, index, commitThroughClause: true);
     }
 
     /// <summary>

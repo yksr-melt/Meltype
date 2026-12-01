@@ -106,11 +106,26 @@ internal static class CompositionPresentation
         var hint = PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");
         var selected = predictionIndex >= 0 ? PredictionText(predictions[predictionIndex]) : null;
         var display = selected ?? CurrentComposed(input, env, final: false);
+        var committed = selected ?? CurrentComposed(input, env, final: true);
+        // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CommitPredictionAt で読み分ける
+        List<ComposedText> listed = [.. predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)),
+            .. TypingConversion(input, env) is { SelectedClause: var clause } ? clause.Candidates.Select(c => Candidate(clause.Clause, c)) : []];
         return new ComposedView(display, [], -1, false, hint,
             Suggestion: Suggestion(misspelling),
-            Predictions: predictions.Count > 0 ? predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)).ToList() : null, SelectedPrediction: predictionIndex, Typed: TypedKeys(input, null, env),
-            Committed: selected ?? CurrentComposed(input, env, final: true), ContextHint: contextHint,
+            Predictions: listed.Count > 0 ? listed : null, SelectedPrediction: predictionIndex, Typed: TypedKeys(input, null, env),
+            Committed: committed, ContextHint: contextHint,
             CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0);
+    }
+
+    /// <summary>
+    /// 入力中に予測の候補の後ろに並べる、最後の日本語文節の候補の変換 (<see cref="CompositionConversion.BuildTypingConversion"/>)。
+    /// 表示した答え (ライブ変換の控え) だけから作るので、表示のときとタップのときで同じ変換になる。Tab で予測の候補を選んでいる間は出さない。
+    /// </summary>
+    internal static Conversion? TypingConversion(CompositionInput input, CompositionEnv env)
+    {
+        if (!env.ShowTypingCandidates || !env.LateResults || !env.Settings.LiveConversion || input.Text.Mode != DisplayMode.Auto ||
+            input.Reconversion is not null || CompositionText.HasTail(input.Text) || SelectedPrediction(input) is not null) return null;
+        return CompositionConversion.BuildTypingConversion(input, env);
     }
 
     private static string? JoinHints(params ReadOnlySpan<string?> parts)

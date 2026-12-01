@@ -41,6 +41,9 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
     {
         public string? EngineAnswer { get; init; }
 
+        /// <summary>変換エンジンがこの文節と一緒に返した候補 (変換エンジンの答えが無ければ null)。入力中の文節の候補に使う。</summary>
+        public IReadOnlyList<string>? EngineCandidates { get; init; }
+
         /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
         public string? Zenzai { get; init; }
 
