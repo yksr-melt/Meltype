@@ -10,6 +10,7 @@ using Meltype.Dictionary;
 using Meltype.Engine;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
 
 namespace Meltype.Composition;
@@ -128,7 +129,7 @@ internal static class CompositionConversion
             List<string> registered = [.. env.Services.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Services.Candidates?.Lookup(lower) ?? [] : []];
             var reading = RomajiReading(env, typedRaw);
             List<string> romaji = reading is null ? [] : JapaneseCandidates(env, reading, null, SegmentBefore(env, ""), zenzai: true);
-            var english = EnglishCandidates(env, typedRaw, NotationRules.Word(typedRaw, env.ProperNoun));
+            var english = EnglishCandidates(env, RewriteRules.Word(typedRaw, env.Rewriting));
             return new Conversion([new Clause.English(typedRaw, preferJapanese
                 ? Distinct([.. registered, .. romaji, .. english])
                 : Distinct([.. registered, .. english, .. romaji])) { Raw = typedRaw, RomajiKana = reading }], trigger, preferJapanese);
@@ -170,7 +171,7 @@ internal static class CompositionConversion
     private static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, bool zenzai)
     {
         var clauses = new List<Clause>();
-        var typed = CompositionText.TypedSpans(segments, env);
+        var rewritten = CompositionText.Rewritten(segments, env);
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -181,7 +182,7 @@ internal static class CompositionConversion
                     clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
-                var english = Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. EnglishCandidates(env, segment.Raw, typed[s].Text)]);
+                var english = Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. EnglishCandidates(env, rewritten[s])]);
                 // 子音の略入力 (ast → 明日): 英字のまま見える語にも、candidates.txt の英字の読みの候補を足す (issue #62)
                 if (env.Settings.ConsonantAbbreviations && segment.Raw.Length >= 2 && segment.Raw.All(char.IsAsciiLetter) && env.Services.Candidates is { } abbreviations)
                 {
@@ -607,13 +608,13 @@ internal static class CompositionConversion
         return clause with { Built = [.. clause.Built.Where(c => !block.Contains(c)), .. block] };
     }
 
-    /// <summary>英語の文節の候補: 見せている表記 (打ったまま、iPhone など自動で大文字小文字を直す固有名詞はその形) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
-    private static List<string> EnglishCandidates(CompositionEnv env, string raw, string shown)
+    /// <summary>英語の文節の候補: 書き換えた形 (iPhone など自動で大文字小文字を直す固有名詞) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
+    private static List<string> EnglishCandidates(CompositionEnv env, Rewritten word)
     {
-        var lower = raw.ToLowerInvariant();
-        var canonical = env.Detector.ProperNouns.Canonical(lower);
+        var raw = word.Original[0].Text;
+        var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
-        return Distinct(shown, raw, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw));
+        return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw)]);
     }
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>

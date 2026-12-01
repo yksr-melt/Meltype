@@ -6,6 +6,7 @@ using Meltype.Dictionary;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 
 namespace Meltype.Composition;
 
@@ -166,7 +167,7 @@ internal static class CompositionPresentation
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
         var raw = CompositionText.Raw(CompositionText.Read(input.Text, env));
         if (env.Services.Predictor is not { } predictor) return [];
-        IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => NotationRules.Word(w, env.ProperNoun));
+        IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => RewriteRules.Word(w, env.Rewriting).Text);
         if (CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env))
         {
             // 英単語 1 語の打ちかけ (decis → decisions)
