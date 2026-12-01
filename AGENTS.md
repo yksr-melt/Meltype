@@ -137,7 +137,7 @@ dotnet format whitespace --folder
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
 
 # ソースファイルの先頭のライセンス・著作権の表記
-node tools/check-license-headers.mjs
+node tools/check-license-headers.ts
 ```
 
 ## 判定・変換を修正するとき

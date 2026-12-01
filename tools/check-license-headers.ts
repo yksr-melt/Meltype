@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // git が追跡しているソースファイルの、ライセンス・著作権の表記を確かめる (.github/workflows/lint.yml の license-header で使う)。
-//   node tools/check-license-headers.mjs
+//   node tools/check-license-headers.ts
 //   先頭に `SPDX-License-Identifier` と `Copyright (C) <年> Meltype Contributors` があるか
 //   (名前は誰が書いても Meltype Contributors にそろえる。誰が書いたかは Git の履歴に残る)
 // 違反があれば終了コード 1。
@@ -20,13 +20,13 @@ const Holder = /\bMeltype Contributors\b/;
 const HeaderLines = 8;
 
 // 行の頭 (コメントの記号の後ろ) が Copyright の行だけ。コードの中の文字列 ('// Copyright (C) 2026 ${name}' など) は見ない
-const copyrightOf = line => /^[\s#/;*!<>-]*(rem\s+)?copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
+const copyrightOf = (line: string) => /^[\s#/;*!<>-]*(rem\s+)?copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
 
-function check(text) {
+function check(text: string) {
   const head = text.split('\n').slice(0, HeaderLines);
-  const problems = [];
+  const problems: string[] = [];
   if (!head.some(l => l.includes('SPDX-License-Identifier'))) problems.push('先頭に `SPDX-License-Identifier: GPL-3.0-or-later` がありません');
-  const copyrights = head.map(copyrightOf).filter(c => c);
+  const copyrights = head.map(copyrightOf).filter(c => c !== null);
   if (!copyrights.length) problems.push('先頭に `Copyright (C) <年> Meltype Contributors` がありません');
   for (const copyright of copyrights.filter(c => !Holder.test(c))) problems.push(`著作権の名前を Meltype Contributors にしてください (${copyright})`);
   return problems;
