@@ -69,6 +69,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     internal const double LeaningEnglishBias = -2;
 
     // ---- 連接コスト (重みは LinkWeights) ----
+    // 未知の英字列の途中で付属語を切り出す道に足す、英日・日英の切り替え回数。
+    private const int UnknownWordParticleSwitches = 2;
     // 日本語の中の c 行の綴り (ca・ci・cu・ce・co。ch は除く) 1 つ: 日本語を打つときは k を使う
     private const double CRowCost = 0.5;
     // 同じコストなら日本語にする
@@ -219,7 +221,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (edge.English)
             {
                 if (state.Side == Side.Japanese && betweenLetters && IsSandwiched(from)) counts[(int)LinkFeature.Sandwich]++;
-                if (state.Side == Side.Japanese && betweenLetters && IsParticleInsideUnknownWord(from, edge)) counts[(int)LinkFeature.Switch] += 2;
+                if (state.Side == Side.Japanese && betweenLetters && IsParticleInsideUnknownWord(from, edge))
+                    counts[(int)LinkFeature.Switch] += UnknownWordParticleSwitches;
                 if (state.Side == Side.Japanese && !state.Particle) counts[(int)LinkFeature.Switch]++;
                 if (state.IsEnglish && betweenLetters) counts[(int)LinkFeature.AdjacentEnglish]++;
             }
@@ -249,8 +252,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return !particle && run.Previous is { Edge.English: true } before && before.Edge.End == run.Edge.Start && run.Edge.Start > 0 && char.IsAsciiLetter(text[run.Edge.Start - 1]);
         }
 
-        // 英字のあいだの付属語 (excel|と|ppt・X|の|post) は、両側が英単語のときだけ付属語として読む。
-        // SCOWL の短い語をつないだ未知語 (Spectra|so|に|cs・kilo|へ|arts) と、大文字で続く 1 つの名前 (S|は|per|Box) の途中には付属語を作らない
+        // excel|と|ppt・X|の|post のように両側が英単語として読めるときは、付属語として扱う。
+        // 付属語の分割を選びにくくするため、それまでの英字の連続区間と、これから通る英字の辺を照合する。
         bool IsParticleInsideUnknownWord(LatticeNode from, LatticeEdge edge)
         {
             var run = from;

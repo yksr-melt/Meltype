@@ -2530,9 +2530,9 @@ internal static class CompositionTests
     }
 
     [Test]
-    public static void Issue2037_CapitalizedNameKeepsParticleSyllable()
+    public static void Issue2037_EnglishNameKeepsParticleSyllable()
     {
-        // #2037: 大文字で始まる名前の小文字の途中の 1 音 (ni・he・ha) を、英字に挟まれた付属語 (Om|に|sphere) として読んでいた。
+        // #2037: 英語名の途中の 1 音 (ni・he・ha) を、英字に挟まれた付属語 (Om|に|sphere) として読んでいた。
         foreach (var (typed, expected) in new[]
         {
             ("Omnisphere", "Omnisphere"),
@@ -2542,7 +2542,7 @@ internal static class CompositionTests
             ("Prograschicle", "Prograschicle"),
             ("KiloheartsEssentials", "KiloheartsEssentials"),
             ("ShaperBox", "ShaperBox"),
-            // 小文字で打った英単語のあいだの付属語と、大文字で始まる英単語の後ろの付属語は日本語のまま
+            // 既知の英単語や略語に続く付属語を日本語として残す。
             ("githubnipush", "GitHubにpush"),
             ("Githubnipush", "Githubにpush"),
             ("mainnisharesite", "mainにshareして"),
