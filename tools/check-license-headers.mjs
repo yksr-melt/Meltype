@@ -11,7 +11,7 @@ import fs from 'node:fs';
 
 /**
  * 先頭に表記を書くソースファイル。辞書・文書・設定ファイル・画像は見ない。
- * Mozc に組み込む .cc・Mozc から取ってきた .proto は、Mozc のライセンス (BSD-3-Clause) の表記があるので見ない。
+ * Mozc から取ってきた .proto (Google の著作権) と、Mozc に組み込む .cc (SPDX の行が無く、どのライセンスにするか決めていない) は見ない。
  */
 const SourceFile = /\.(cs|swift|kt|kts|ps1|psm1|sh|py|cpp|c|h|hpp|m|mm|mjs|js|ts|lisp|iss)$/i;
 /** 著作権の名前 */
