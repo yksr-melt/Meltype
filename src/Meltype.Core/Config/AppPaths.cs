@@ -34,6 +34,18 @@ public static class AppPaths
         return Path.Combine(localAppDataDirectory, "Meltype");
     }
 
+    /// <summary>
+    /// 設定の説明で「データフォルダー」の直後に置き、この PC の保存場所を入れる印。説明は属性の定数で OS ごとに変えられないので、
+    /// 設定画面に出すときに <see cref="WithDataDirectory"/> でこの PC の保存場所に置き換える
+    /// (Linux 版に %LOCALAPPDATA% の Windows のパスが出ていた。#2109)。
+    /// schema はほかの PC に渡ることがあるので、<see cref="WithoutDataDirectory"/> で印を消して「データフォルダー」とだけ書く。
+    /// </summary>
+    public const string DataDirectoryMark = "{DataDirectory}";
+
+    public static string WithDataDirectory(string text) => text.Replace(DataDirectoryMark, $" ({DataDirectory}) ", StringComparison.Ordinal);
+
+    public static string WithoutDataDirectory(string text) => text.Replace(DataDirectoryMark, "", StringComparison.Ordinal);
+
     /// <summary>旧名 (AutoIME) のときの保存場所。</summary>
     private static string OldDataDirectory =>
         Path.Combine(LocalAppData, "AutoIME");
