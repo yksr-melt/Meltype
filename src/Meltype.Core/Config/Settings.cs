@@ -359,6 +359,10 @@ public sealed class Settings
      Description("GPU 版 (Vulkan・CUDA) の llama-server で、計算に使う GPU の名前 (例: Vulkan0)。llama-server の --device に渡し、GPU に載せる量は llama-server が空いているメモリに合わせて決めます。空なら CPU だけで計算します (既定)。名前は llama-server --list-devices で確かめられます。変えると llama-server を起動し直します。")]
     public string ZenzaiDevice { get; set; } = "";
 
+    [Category("変換"), DisplayName("リアルタイム敬語変換"),
+     Description("入力中の文や変換候補を、リアルタイムで丁寧語・謙譲語・ビジネス敬語に変換します (りょうかい → 承知いたしました、きょうはいく → 本日は伺います、かくにんした → 確認いたしました)。Space で元の表現にも戻せます。")]
+    public bool KeigoMode { get; set; }
+
     [Category("便利変換"), DisplayName("計算式を変換すると結果を候補に出す"),
      Description("数字と + - * / ( ) だけの式を打って Space で変換すると、計算した結果 (1+2*3 → 7) と「式=結果」を候補に出します。")]
     public bool CalculatorCandidates { get; set; }
