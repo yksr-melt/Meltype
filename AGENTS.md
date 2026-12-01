@@ -135,6 +135,9 @@ dotnet format whitespace --folder
 
 # 静的解析（CI は警告が 1 件でもあれば失敗する。EnableWindowsTargeting で Linux / macOS でも Windows 版を検査できる）
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
+
+# ソースファイルの先頭のライセンス・著作権の表記
+node tools/check-license-headers.mjs
 ```
 
 ## 判定・変換を修正するとき
