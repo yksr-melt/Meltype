@@ -863,7 +863,8 @@ internal static class SessionFacadeTests
     {
         var settings = new Settings
         {
-            LiveConversion = false
+            LiveConversion = false,
+            AppRules = []
         };
 
         var session = new TestSession(() => settings)
