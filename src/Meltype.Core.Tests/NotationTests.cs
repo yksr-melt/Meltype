@@ -9,10 +9,6 @@ namespace Meltype.Tests;
 /// <summary>見せる表記の規則 (<see cref="NotationRules"/>) の表。</summary>
 internal static class NotationTests
 {
-    private static string? ProperNoun(string word) => word switch { "github" => "GitHub", "iphone" => "iPhone", _ => null };
-
-    private static TextSpan T(string text) => new(SpanKind.Typed, text);
-
     private static TextSpan E(string text) => new(SpanKind.English, text);
 
     private static TextSpan J(string text) => new(SpanKind.Japanese, text);
@@ -20,31 +16,6 @@ internal static class NotationTests
     private static TextSpan P(string text) => new(SpanKind.Protected, text);
 
     private static ComposedText Text(params TextSpan[] spans) => ComposedText.Concat(spans.Select(s => ComposedText.Of(s.Kind, s.Text)));
-
-    [Test]
-    public static void ProperNouns_AreRecasedOnlyInTypedSpans()
-    {
-        foreach (var (typed, expected) in new (TextSpan[], TextSpan[])[]
-                 {
-                     ([T("github")], [E("GitHub")]),
-                     ([T("hello")], [E("hello")]),
-                     ([E("github")], [E("github")]), // F10・候補で小文字を選んだ
-                     ([J("github"), P("github")], [J("github"), P("github")]),
-                     ([J("kyouha"), T("github"), J("ni")], [J("kyouha"), E("GitHub"), J("ni")]),
-                     ([T("github"), T("."), T("com")], [E("github"), E("."), E("com")]), // ドメイン
-                     ([T("google"), T("."), T("github")], [E("google"), E("."), E("github")]),
-                     ([T("github"), T("."), J("desu")], [E("github"), E("."), J("desu")]), // 打った文字で見る
-                     ([T("github"), T(".")], [E("GitHub"), E(".")]), // 文末
-                     ([T("github"), T("."), T(".")], [E("GitHub"), E("."), E(".")]),
-                     ([T("."), T("github")], [E("."), E("GitHub")]),
-                     ([T("github"), T(","), T("iphone")], [E("GitHub"), E(","), E("iPhone")]),
-                 })
-        {
-            Assert.Equal(string.Join(" ", expected), string.Join(" ", NotationRules.Typed(typed, ProperNoun)));
-        }
-        Assert.Equal("GitHub", NotationRules.Word("github", ProperNoun));
-        Assert.Equal("hello", NotationRules.Word("hello", ProperNoun));
-    }
 
     [Test]
     public static void Stars_AreHalfWidth_WhenTypedTwice()

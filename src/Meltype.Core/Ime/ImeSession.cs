@@ -282,7 +282,13 @@ internal static class ImeSession
             if (caret.Moved)
             {
                 ForgetLastCommit(state);
-                ForgetDirectInput(state);
+                // PassedChar は語の続きの打鍵: Meltype キーボードはアプリが文字を入れる前に、Meltype IME はキャレット直前の文字の更新を確かめてから付ける。
+                if (DirectEnglishWord(state) &&
+                    caret is { FocusLeft: false, FocusEntered: false, Ctrl: false, PassedKey: > 0, PassedChar: var passedChar } &&
+                    EnglishWordCharacters.Contains((char)passedChar))
+                    CompositionController.KeepEnglishWord(state.Composition);
+                else
+                    ForgetDirectInput(state);
             }
             if (caret.PassedKey is { } vk) CaretMoved(state, vk, caret.Ctrl);
             // 入力欄を出入りした (入った知らせだけで、出た知らせが来ないこともある)
@@ -307,12 +313,15 @@ internal static class ImeSession
     }
 
     /// <summary>
-    /// フォーカスのある所の種類。OS がターミナルと知らせてきたか、アプリの種類が「コード」なら、ターミナル・エディターと要素の名前から決める。
+    /// フォーカスのある所の種類。OS がターミナルと知らせてきたら、アプリ別設定の種類が「一般」でなければターミナル。アプリの種類が「コード」なら、ターミナル・エディターと要素の名前から決める。
     /// README.md などの文章のファイルを開いているなら一般。打つと開く補完の一覧 (VS Code など) に移っただけなら null (今までのまま)。
     /// </summary>
     private static CodeFocus? CodeFocusOf(ImeField field, Settings settings)
     {
-        if (field.Traits.Contains(ImeTrait.Terminal)) return CodeFocus.Terminal;
+        if (field.Traits.Contains(ImeTrait.Terminal))
+            return settings.HasGeneralProfile(field.App)
+                ? CodeFocus.None
+                : CodeFocus.Terminal;
         if (field.App is not { } app || settings.ProfileFor(app) != AppProfile.Code || field.Title is { } title && LineContext.IsDocumentTitle(title)) return CodeFocus.None;
         // UI Automation のフォーカスは一覧の行に移るが、打った文字はエディターに入る
         if (field.Element?.ClassName.Contains("monaco-list-row", StringComparison.Ordinal) == true) return null;
