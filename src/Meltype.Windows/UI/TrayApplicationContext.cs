@@ -201,10 +201,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (_welcomeForm is { IsDisposed: false })
         {
-            _welcomeForm.Activate();
+            FormControls.Raise(_welcomeForm);
             return;
         }
-        _welcomeForm = new WelcomeForm();
+        _welcomeForm = FormControls.RaiseWhenShown(new WelcomeForm());
         _welcomeForm.Show();
     }
 
@@ -318,10 +318,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 確認している間にもう一度押されたら、確認し直さずに窓を前に出す
         if (_updateCheckForm is { IsDisposed: false })
         {
-            _updateCheckForm.Activate();
+            FormControls.Raise(_updateCheckForm);
             return;
         }
-        _updateCheckForm = new UpdateCheckForm();
+        _updateCheckForm = FormControls.RaiseWhenShown(new UpdateCheckForm());
         _updateCheckForm.Show();
         // 窓を閉じてから押し直したときは、続いている確認を待つ (Updater は確認を 1 つずつしか動かさない。結果は最初に押した方で出す)
         if (_updateCheck is { IsCompleted: false }) return;
@@ -420,10 +420,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (_reportDialog is { IsDisposed: false })
         {
-            _reportDialog.Activate();
+            FormControls.Raise(_reportDialog);
             return;
         }
-        using var dialog = new ReportDialog(_engine.Running);
+        using var dialog = FormControls.RaiseWhenShown(new ReportDialog(_engine.Running));
         _reportDialog = dialog;
         dialog.FormClosed += (_, _) => _reportDialog = null;
         dialog.ShowDialog();
@@ -433,10 +433,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (_correctionDialog is { IsDisposed: false })
         {
-            _correctionDialog.Activate();
+            FormControls.Raise(_correctionDialog);
             return;
         }
-        _correctionDialog = new CorrectionReportDialog(_composition.Corrections, _engine.Running);
+        _correctionDialog = FormControls.RaiseWhenShown(new CorrectionReportDialog(_composition.Corrections, _engine.Running));
         _correctionDialog.Show();
     }
 
@@ -486,10 +486,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (_keyCountForm is { IsDisposed: false })
         {
-            _keyCountForm.Activate();
+            FormControls.Raise(_keyCountForm);
             return;
         }
-        _keyCountForm = new KeyCountForm(_engine);
+        _keyCountForm = FormControls.RaiseWhenShown(new KeyCountForm(_engine));
         _keyCountForm.Show();
     }
 
@@ -526,10 +526,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         if (_logForm is { IsDisposed: false })
         {
-            _logForm.Activate();
+            FormControls.Raise(_logForm);
             return;
         }
-        _logForm = new LogForm(_engine);
+        _logForm = FormControls.RaiseWhenShown(new LogForm(_engine));
         _logForm.Show();
     }
 

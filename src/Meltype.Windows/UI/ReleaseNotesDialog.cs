@@ -21,7 +21,7 @@ internal sealed class ReleaseNotesDialog : Form
         {
             if (_open is { IsDisposed: false })
             {
-                _open.Activate();
+                FormControls.Raise(_open);
                 return;
             }
             _open = new ReleaseNotesDialog(version, updated, Bundled(version), engine.Settings.ShowReleaseNotesAfterUpdate, showAfterUpdate =>
@@ -37,7 +37,7 @@ internal sealed class ReleaseNotesDialog : Form
                     Diagnostics.Log.Warn($"リリースノートの自動表示の設定を変えられませんでした: {ex.Message}");
                 }
             });
-            _open.Show();
+            FormControls.RaiseWhenShown(_open).Show();
         }
         catch (Exception ex)
         {
