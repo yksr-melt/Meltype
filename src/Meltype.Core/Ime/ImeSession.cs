@@ -102,7 +102,6 @@ internal static class ImeSession
                 CancelPending(state);
                 state.LastSnippet = null;
                 state.ListedPredictions = false;
-                state.TypingCandidatesRevision = null;
                 state.AltDown = 0;
                 state.AltNotAlone = null;
                 state.UnreadableCode = false;
@@ -151,11 +150,10 @@ internal static class ImeSession
             AlphanumericModeSelected = _ => active ? Switch(state, env, false, before, toggle: false) : Unchanged(state, env),
             CommitRequested = _ => CommitPending(state, env),
             CommittedByApp = _ => CommittedOutside(state, env),
-            // 番号は前の応答の一覧で読む。入力中の文節の一覧は予測候補と同時に出る。
-            CandidateClicked = clicked => (clicked.CommitThroughClause || clicked.FromTyping) && !active ? Unchanged(state, env)
-                : clicked.FromTyping && (clicked.ViewRevision is null || clicked.ViewRevision != state.TypingCandidatesRevision) ? Unchanged(state, env)
-                : !clicked.FromTyping && state.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
-                : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause, clicked.FromTyping),
+            // 番号は前の応答の一覧 (変換の候補か、予測変換の候補とその後ろに並べた入力中の文節の候補か) で読む
+            CandidateClicked = clicked => clicked.CommitThroughClause && !active ? Unchanged(state, env)
+                : state.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
+                : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause),
             CandidateHighlighted = highlighted => state.ListedPredictions ? Unchanged(state, env) : SelectCandidate(state, env, highlighted.Index),
             ConversionFinished = _ => active && RefreshConversion(state, env) is { } refreshed ? refreshed : Unchanged(state, env),
             CaretMoved = _ => Unchanged(state, env),
@@ -172,7 +170,6 @@ internal static class ImeSession
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = ShowsJapanese(state, before, settings);
         state.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
-        state.TypingCandidatesRevision = result.View?.TypingCandidates is not null ? rev : null;
         var indicate = handled.ExplicitChange && japanese != wasJapanese && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
         return new(new ImeState
@@ -923,9 +920,9 @@ internal static class ImeSession
     public static SessionResult? RefreshConversion(ImeSessionState state, ImeEnv env) => CompositionController.RefreshConversion(state.Composition, Env(state, env));
 
     /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>
-    public static SessionResult SelectCandidate(ImeSessionState state, ImeEnv env, int index, bool commitThroughClause = false, bool fromTyping = false) =>
-        CompositionController.SelectCandidate(state.Composition, Env(state, env), index, commitThroughClause, fromTyping);
+    public static SessionResult SelectCandidate(ImeSessionState state, ImeEnv env, int index, bool commitThroughClause = false) =>
+        CompositionController.SelectCandidate(state.Composition, Env(state, env), index, commitThroughClause);
 
-    /// <summary>候補の一覧で予測変換の候補をクリックしたとき。その候補を確定する。</summary>
+    /// <summary>候補の一覧で予測変換の候補をクリックしたとき。その候補を確定する。後ろに並べた入力中の文節の候補なら、その文節までを確定する。</summary>
     public static SessionResult SelectPrediction(ImeSessionState state, ImeEnv env, int index) => CompositionController.CommitPredictionAt(state.Composition, Env(state, env), index);
 }

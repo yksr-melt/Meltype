@@ -208,7 +208,7 @@ internal static partial class CompositionText
             var segment = segments[i];
             if (segment.IsEnglish)
             {
-                result.Add([new TypingClause.Typed(segment.Kana, typed[i])]);
+                result.Add([new TypingClause.Typed(segment.Kana, typed[i]) { Raw = segment.Raw }]);
                 before.Append(typed[i].Text);
                 continue;
             }

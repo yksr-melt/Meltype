@@ -199,7 +199,7 @@ internal static class ImeContractTests
     private static JsonElement View(JsonElement output) => output.GetProperty("result").GetProperty("view");
 
     private static List<string?> Candidates(JsonElement output) =>
-        View(output).GetProperty("candidates").GetProperty("items").EnumerateArray().Select(item => item.GetString()).ToList();
+        View(output).GetProperty("candidates") is { ValueKind: JsonValueKind.Object } list ? list.GetProperty("items").EnumerateArray().Select(item => item.GetString()).ToList() : [];
 
     private static void AssertPasswordPass(Front front, JsonElement output)
     {
@@ -949,20 +949,24 @@ internal static class ImeContractTests
         public List<string> Expanded { get; } = [];
         public string? Standalone { get; set; }
 
+        /// <summary>Zenzai にも頼んだ変換 (ライブ変換・Space の変換) では、先頭の文節を Mozc だけの答え (にほん語を) と違う答え (日本語を) にする。</summary>
+        public bool ZenzaiDiffers { get; set; }
+
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
             Requested.Add(request.Hiragana);
             if (request.Hiragana == "かく" && Standalone is { } text) return [new ConversionClause(request.Hiragana, text)];
-            return CompletedConversion(request);
+            return Answer(request);
         }
 
-        public IReadOnlyList<ConversionClause>? CompletedConversion(ConversionRequest request)
+        private List<ConversionClause>? Answer(ConversionRequest request)
         {
+            if (request.Hiragana == "にほん") return [new ConversionClause("にほん", "日本") { Candidates = ["日本", "二本"] }];
             if (request.Hiragana == "にほんごをかく。")
-                return [.. CompletedConversion(request with { Hiragana = "にほんごをかく" })!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
+                return [.. Answer(request with { Hiragana = "にほんごをかく" })!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
             return _inner.Convert(request)?.Select(c => c.Reading switch
             {
-                "にほんごを" => c with { Candidates = ["日本語を", "にほん語を"] },
+                "にほんごを" => c with { Text = ZenzaiDiffers && !request.Zenzai ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
                 "かく" => c with { Candidates = ["書く", "描く"] },
                 _ => c,
             }).ToList();
@@ -1000,32 +1004,32 @@ internal static class ImeContractTests
         return front;
     }
 
-    private static List<string?> TypingCandidates(JsonElement output) =>
-        View(output).TryGetProperty("typingCandidates", out var list) ? list.EnumerateArray().Select(c => c.GetString()).ToList() : [];
-
-    private static JsonElement TapTypingCandidate(Front front, JsonElement shown, int index) =>
-        front.Event("CandidateClicked", extra: $",\"index\":{index},\"fromTyping\":true,\"commitThroughClause\":true,\"viewRevision\":{shown.GetProperty("state").GetProperty("revision").GetInt64()}");
+    /// <summary>一覧の index 番目をタップする (Android は文節までを確定する操作として送る)。</summary>
+    private static JsonElement Tap(Front front, int index) =>
+        front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
 
     [Test]
-    public static void TypingCandidates_ShowTheLastClauseAlongsidePredictions()
+    public static void TypingCandidates_ShowTheLastClauseAfterThePredictions()
     {
         var front = TypingCandidatesFront();
         var typing = front.Type("nihongowokaku")[^1];
         Assert.Equal("日本語を書く", View(typing).GetProperty("text").GetString(), front.Trace);
         Assert.True(!View(typing).GetProperty("converting").GetBoolean(), front.Trace);
-        var candidates = TypingCandidates(typing);
-        Assert.True(candidates.Contains("描く") && !candidates.Contains("にほん語を"), front.Trace);
-        Assert.True(Candidates(typing).Contains("日本語を書く練習"), front.Trace);
+        // 一覧は 1 つ。予測の候補の後ろに、最後の文節の候補が続く
+        var candidates = Candidates(typing);
+        Assert.Equal("日本語を書く練習", candidates[0], front.Trace);
+        Assert.True(candidates.IndexOf("描く") > 0 && !candidates.Contains("にほん語を"), front.Trace);
+        Assert.True(!View(typing).TryGetProperty("typingCandidates", out _), front.Trace);
 
         var converting = front.Key(' ');
         Assert.True(View(converting).GetProperty("converting").GetBoolean(), front.Trace);
-        Assert.True(!View(converting).TryGetProperty("typingCandidates", out _), front.Trace);
         Assert.Equal(0, View(converting).GetProperty("selectedClause").GetInt32(), front.Trace);
         Assert.True(Candidates(converting).Contains("にほん語を"), front.Trace);
 
+        // Space の変換の候補は同じ順で始まる (Space の変換はこの後ろに打ったままの英字 kaku も足す)
         var moved = front.Key(VirtualKeys.Right);
         Assert.Equal(1, View(moved).GetProperty("selectedClause").GetInt32(), front.Trace);
-        Assert.True(candidates.SequenceEqual(Candidates(moved)), front.Trace);
+        Assert.True(Candidates(moved).Take(candidates.Count - 1).SequenceEqual(candidates.Skip(1)), front.Trace);
     }
 
     [Test]
@@ -1033,19 +1037,18 @@ internal static class ImeContractTests
     {
         var front = TypingCandidatesFront(showTypingCandidates: false);
         var typing = front.Type("nihongowokaku")[^1];
-        Assert.True(!View(typing).TryGetProperty("typingCandidates", out _), front.Trace);
-        Assert.True(Candidates(typing).Contains("日本語を書く練習"), front.Trace);
+        Assert.True(Candidates(typing).SequenceEqual(["日本語を書く練習"]), front.Trace);
     }
 
     [Test]
-    public static void TypingCandidates_DoNotRequestStandaloneConversionsOrReorderWhenOneFinishes()
+    public static void TypingCandidates_DoNotRequestConversionsOrReorderWhenOneFinishes()
     {
         var converter = new TypingCandidatesConverter();
         var front = TypingCandidatesFront(converter: converter);
         front.Document = "毎日";
         var typing = front.Type("nihongowokaku")[^1];
-        var shown = View(typing).GetProperty("typingCandidates").GetRawText();
-        // この打鍵には「かく」だけを別に変換する必要がない。予測の分も含め、候補を出さないフロントと同じ要求で済む。
+        var shown = Candidates(typing);
+        // 候補はライブ変換の答えから作るので、候補を出さないフロントと同じ要求で済む
         var baselineConverter = new TypingCandidatesConverter();
         var baseline = TypingCandidatesFront(showTypingCandidates: false, converter: baselineConverter);
         baseline.Document = front.Document;
@@ -1054,7 +1057,7 @@ internal static class ImeContractTests
 
         converter.Standalone = "掻く";
         var refreshed = front.Event("ConversionFinished");
-        Assert.Equal(shown, View(refreshed).GetProperty("typingCandidates").GetRawText(), front.Trace);
+        Assert.True(shown.SequenceEqual(Candidates(refreshed)), front.Trace);
         Assert.Equal(0, converter.Expanded.Count, front.Trace);
         front.Key(' ');
         Assert.True(Candidates(front.Key(VirtualKeys.Right)).Contains("掻く"), front.Trace);
@@ -1065,15 +1068,42 @@ internal static class ImeContractTests
     {
         var front = TypingCandidatesFront();
         var typing = front.Type("nihongowokaku")[^1];
-        var index = TypingCandidates(typing).IndexOf("描く");
-        Assert.True(index >= 0, front.Trace);
-        var invalid = TapTypingCandidate(front, typing, -1);
+        var index = Candidates(typing).IndexOf("描く");
+        Assert.True(index > 0, front.Trace);
+        var invalid = Tap(front, Candidates(typing).Count);
         Assert.True(!View(invalid).GetProperty("converting").GetBoolean(), front.Trace);
         Assert.Equal(0, Commits(invalid).GetArrayLength(), front.Trace);
 
-        var committed = TapTypingCandidate(front, invalid, index);
+        var committed = Tap(front, index);
         Assert.Equal("日本語を描く", front.Document, front.Trace);
         Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
+    }
+
+    [Test]
+    public static void TypingCandidates_TapCommitsTheShownLiveConversionEvenWhenMozcAloneAnswersDifferently()
+    {
+        // 表示は Zenzai にも頼んだライブ変換の答え。タップで確定する前の文節も、Mozc だけの答え (にほん語を) にせず表示のまま
+        var converter = new TypingCandidatesConverter { ZenzaiDiffers = true };
+        var front = TypingCandidatesFront(converter: converter);
+        var typing = front.Type("nihongowokaku")[^1];
+        Assert.Equal("日本語を書く", View(typing).GetProperty("text").GetString(), front.Trace);
+
+        Tap(front, Candidates(typing).IndexOf("描く"));
+        Assert.Equal("日本語を描く", front.Document, front.Trace);
+    }
+
+    [Test]
+    public static void TypingCandidates_ShowForAReadingThatEndsInN()
+    {
+        // nihon の最後の n は、フロントに見せる確定の形では ん。見せている「日本」の候補を出す
+        var front = TypingCandidatesFront();
+        var typing = front.Type("nihon")[^1];
+        Assert.Equal("日本", View(typing).GetProperty("text").GetString(), front.Trace);
+        var index = Candidates(typing).IndexOf("二本");
+        Assert.True(index >= 0, front.Trace);
+
+        Tap(front, index);
+        Assert.Equal("二本", front.Document, front.Trace);
     }
 
     [Test]
@@ -1081,14 +1111,14 @@ internal static class ImeContractTests
     {
         var front = TypingCandidatesFront();
         var typing = front.Type("nihongowokakugoogle")[^1];
-        var index = TypingCandidates(typing).IndexOf("描く");
+        var index = Candidates(typing).IndexOf("描く");
         Assert.True(index >= 0, front.Trace);
 
-        var committed = TapTypingCandidate(front, typing, index);
+        var committed = Tap(front, index);
         Assert.Equal("日本語を描く", front.Document, front.Trace);
         Assert.True(!View(committed).GetProperty("converting").GetBoolean(), front.Trace);
         Assert.Equal("google", View(committed).GetProperty("text").GetString(), front.Trace);
-        Assert.Equal(0, TypingCandidates(committed).Count, front.Trace);
+        Assert.True(!Candidates(committed).Contains("描く"), front.Trace);
     }
 
     [Test]
@@ -1097,14 +1127,14 @@ internal static class ImeContractTests
         var front = TypingCandidatesFront();
         front.Type("nihongowokaku");
         var typing = front.Key(0xBE, '.');
-        var candidates = TypingCandidates(typing);
+        var candidates = Candidates(typing);
         var index = candidates.IndexOf("描く");
         Assert.True(index >= 0 && !candidates.Contains("．"), front.Trace);
 
-        var committed = TapTypingCandidate(front, typing, index);
+        var committed = Tap(front, index);
         Assert.Equal("日本語を描く", front.Document, front.Trace);
         Assert.Equal("。", View(committed).GetProperty("text").GetString(), front.Trace);
-        Assert.Equal(0, TypingCandidates(committed).Count, front.Trace);
+        Assert.True(!Candidates(committed).Contains("描く"), front.Trace);
     }
 
     [Test]
@@ -1112,27 +1142,12 @@ internal static class ImeContractTests
     {
         var front = TypingCandidatesFront();
         var previous = front.Type("nihongowokakugoogle")[^1];
-        Assert.True(TypingCandidates(previous).Contains("描く"), front.Trace);
+        Assert.True(Candidates(previous).Contains("描く"), front.Trace);
 
         // 英語を挟んだ最後の区間の変換結果はまだ無い。前の日本語区間の答えは残っている。
         var pending = front.Type("naruhodo")[^1];
         Assert.Equal("日本語を書くgoogleなるほど", View(pending).GetProperty("text").GetString(), front.Trace);
-        Assert.Equal(0, TypingCandidates(pending).Count, front.Trace);
-    }
-
-    [Test]
-    public static void TypingCandidates_RejectATapFromAnOlderInputEvenWhenTheNewListHasChoices()
-    {
-        var front = TypingCandidatesFront();
-        var previous = front.Type("nihongo")[^1];
-        Assert.True(TypingCandidates(previous).Count > 1, front.Trace);
-        var typing = front.Type("wokaku")[^1];
-        Assert.True(TypingCandidates(typing).Count > 1, front.Trace);
-
-        var stale = TapTypingCandidate(front, previous, 1);
-        Assert.Equal(0, Commits(stale).GetArrayLength(), front.Trace);
-        Assert.Equal("日本語を書く", View(stale).GetProperty("text").GetString(), front.Trace);
-        Assert.True(TypingCandidates(stale).Contains("描く"), front.Trace);
+        Assert.True(!Candidates(pending).Contains("描く"), front.Trace);
     }
 
     [Test]
@@ -1141,8 +1156,8 @@ internal static class ImeContractTests
         var front = TypingCandidatesFront();
         var typing = front.Type("nihongowokaku")[^1];
         var prediction = Candidates(typing).IndexOf("日本語を書く練習");
-        Assert.True(prediction >= 0 && View(typing).TryGetProperty("typingCandidates", out _), front.Trace);
-        var committed = front.Event("CandidateClicked", extra: $",\"index\":{prediction},\"commitThroughClause\":true");
+        Assert.True(prediction >= 0 && Candidates(typing).Contains("描く"), front.Trace);
+        var committed = Tap(front, prediction);
         Assert.Equal("日本語を書く練習", front.Document, front.Trace);
         Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
     }
@@ -1161,23 +1176,24 @@ internal static class ImeContractTests
 
         var pending = front.Type("kawaii")[^1];
         Assert.Equal("かわいい", View(pending).GetProperty("text").GetString(), front.Trace);
-        Assert.True(!View(pending).TryGetProperty("typingCandidates", out _), front.Trace);
+        Assert.Equal(0, Candidates(pending).Count, front.Trace);
         release.Set();
         Assert.True(ready.Wait(5000), "遅れていた変換結果が届く");
 
         var arrived = front.Event("ConversionFinished");
         Assert.Equal("かわいい", View(arrived).GetProperty("text").GetString(), front.Trace);
-        var candidates = View(arrived).GetProperty("typingCandidates");
-        Assert.Equal("かわいい", candidates[0].GetString(), front.Trace);
-        var index = candidates.EnumerateArray().Select(c => c.GetString()).ToList().IndexOf("可愛い");
+        var candidates = Candidates(arrived);
+        Assert.Equal("かわいい", candidates[0], front.Trace);
+        var index = candidates.IndexOf("可愛い");
         Assert.True(index >= 0, front.Trace);
+        // 続けて打って一覧が消えたあとのタップでは、何も確定しない
         var continued = front.Key('n');
-        Assert.True(!View(continued).TryGetProperty("typingCandidates", out _), front.Trace);
-        var stale = TapTypingCandidate(front, arrived, index);
+        Assert.Equal(0, Candidates(continued).Count, front.Trace);
+        var stale = Tap(front, index);
         Assert.Equal(0, Commits(stale).GetArrayLength(), front.Trace);
 
-        var restored = front.Key(VirtualKeys.Back);
-        var committed = TapTypingCandidate(front, restored, index);
+        front.Key(VirtualKeys.Back);
+        var committed = Tap(front, index);
         Assert.Equal("可愛い", front.Document, front.Trace);
         Assert.Equal(JsonValueKind.Null, View(committed).ValueKind, front.Trace);
     }

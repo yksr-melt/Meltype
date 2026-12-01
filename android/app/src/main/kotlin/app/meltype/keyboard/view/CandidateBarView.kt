@@ -47,7 +47,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             candidates.forEachIndexed { i, c ->
                 val tv = TextView(context).apply {
                     text = c.text
-                    contentDescription = (if (c.fromTyping) "最後の日本語文節の変換候補: " else "候補: ") + c.text
+                    contentDescription = "変換候補: " + c.text
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
                     gravity = Gravity.CENTER
                     setPadding(pad, 0, pad, 0)
@@ -58,13 +58,12 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                     isSingleLine = true
                     includeFontPadding = true
                     typeface = Typeface.DEFAULT
-                    // 背景の変換で候補が入れ替わったら、前の一覧のタップを新しい一覧に使わない。
+                    // 背景の変換で一覧が入れ替わったら、前の一覧のタップを新しい一覧に使わない。
                     setOnClickListener { if (parent == row) onPick?.invoke(i) }
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                // 予測候補と文節の候補は別の一覧なので、境目を空ける。
-                lp.marginStart = ((if (i > 0 && c.fromTyping && !candidates[i - 1].fromTyping) 13 else 3) * density).toInt()
+                lp.marginStart = (3*density).toInt()
                 lp.marginEnd = (3*density).toInt()
                 row.addView(tv, lp)
             }

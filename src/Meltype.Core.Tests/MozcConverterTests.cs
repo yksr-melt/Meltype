@@ -88,22 +88,13 @@ internal static class MozcConverterTests
     public static MozcConverter Fake() => new(new MozcHelperProcess(Environment.ProcessPath!, Path.Combine(Path.GetTempPath(), FakeHelperProfile)));
 
     [Test]
-    public static void Mozc_CompletedConversionUsesTheCurrentReadingAndValidatedContext()
+    public static void Mozc_ConvertReturnsTheCandidatesReceivedWithEachClause()
     {
+        // 入力中の文節の候補は、ライブ変換と一緒に届いたこの候補から作る (候補のために別の要求を出さない)
         using var mozc = Fake();
         var plain = new ConversionRequest("かわいいね", null);
-        var contextual = plain with { Before = "猫は" };
-        Assert.True(mozc.Convert(plain) is not null, "文脈なしの読みを変換");
-        Assert.True(mozc.CompletedConversion(contextual) is null, "同じ読みでも、文脈付きの変換が終わるまで候補を返さない");
-
-        Assert.True(mozc.Convert(contextual) is not null, "文脈付きの読みを変換");
-        Assert.Equal("かわいい", mozc.CompletedConversion(contextual)![0].Candidates![0]);
-        Assert.Equal("可愛い", mozc.CompletedConversion(plain)![0].Candidates![0]);
-        Assert.True(mozc.CompletedConversion(contextual with { Hiragana = "かわいいねえ" }) is null, "続けて打った読みには古い候補を返さない");
-
-        var emptyContextual = contextual with { Hiragana = "かわいいよ" };
-        Assert.True(mozc.Convert(emptyContextual) is not null, "文脈付きの答えが空なら文脈なしの答えを使う");
-        Assert.Equal("かわいいよ", mozc.CompletedConversion(emptyContextual)![0].Candidates![0]);
+        Assert.Equal("可愛い", mozc.Convert(plain)![0].Candidates![0]);
+        Assert.Equal("かわいい", mozc.Convert(plain with { Before = "猫は" })![0].Candidates![0]);
     }
 
     [Test]

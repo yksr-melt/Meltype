@@ -26,7 +26,7 @@ internal data class ImeFieldFacts(
 /** 確定する文字。[removeBefore] があれば、キャレットの前のその長さ (UTF-16) を消してから [text] を入れる (照合は Core が済ませている)。 */
 internal data class ImeCommit(val text: String, val removeBefore: String?, val moveCaretBack: Int)
 
-/** 従来の一覧 (変換の候補か予測変換の候補か)。CandidateClicked の番号はこの [items] の番号。 */
+/** 一覧は 1 つだけ (変換の候補か予測変換の候補か)。CandidateClicked の番号はこの [items] の番号。 */
 internal data class ImeCandidates(val items: List<String>, val selected: Int)
 
 /**
@@ -38,8 +38,6 @@ internal data class ImeView(
     val candidates: ImeCandidates?,
     val clauses: List<String> = emptyList(),
     val selectedClause: Int = 0,
-    val typingCandidates: List<String> = emptyList(),
-    val revision: Long = 0,
 )
 
 /** [japanese] は、打ったら効く言語モードが日本語か (state.languageMode。受け持たない入力欄では英数)。 */
@@ -93,15 +91,11 @@ internal object ImeJson {
     /** 裏で動いていた変換が終わった。Core は結果で変換中の表示を作り直す。 */
     fun conversionFinished(field: ImeFieldFacts?): String = event("ConversionFinished", field) {}
 
-    /** 前の応答の一覧から [choice] をタップし、その候補での確定を依頼する。 */
-    fun candidateClicked(choice: CoreChoice, field: ImeFieldFacts?): String =
+    /** 前の応答の一覧の [index] 番目をタップし、その候補での確定を依頼する。 */
+    fun candidateClicked(index: Int, field: ImeFieldFacts?): String =
         event("CandidateClicked", field) {
-            put("index", choice.nativeIndex)
+            put("index", index)
             put("commitThroughClause", true)
-            if (choice.fromTyping) {
-                put("fromTyping", true)
-                put("viewRevision", choice.viewRevision)
-            }
         }
 
     private fun caret(focusEntered: Boolean = false, focusLeft: Boolean = false): JSONObject =
@@ -128,6 +122,7 @@ internal object ImeJson {
         field.app?.let { put("app", it) }
         put("traits", JSONArray(field.traits))
         put("canRemove", field.canRemove)
+        // 入力中も、最後の日本語文節の候補を予測候補の後ろに並べてもらう
         put("showTypingCandidates", true)
     }
 
@@ -136,7 +131,6 @@ internal object ImeJson {
         val output = JSONObject(json)
         val result = output.getJSONObject("result")
         val commits = result.getJSONArray("commits")
-        val state = output.getJSONObject("state")
         return ImeResult(
             consumed = result.getBoolean("consumed"),
             commits = (0 until commits.length()).map { i ->
@@ -147,12 +141,12 @@ internal object ImeJson {
                     moveCaretBack = edit.getInt("moveCaretBack"),
                 )
             },
-            view = if (result.isNull("view")) null else view(result.getJSONObject("view"), state.optLong("revision")),
-            japanese = state.getString("languageMode") == "Japanese",
+            view = if (result.isNull("view")) null else view(result.getJSONObject("view")),
+            japanese = output.getJSONObject("state").getString("languageMode") == "Japanese",
         )
     }
 
-    private fun view(view: JSONObject, revision: Long): ImeView = ImeView(
+    private fun view(view: JSONObject): ImeView = ImeView(
         text = view.getString("text"),
         converting = view.getBoolean("converting"),
         candidates = if (view.isNull("candidates")) null else view.getJSONObject("candidates").let { list ->
@@ -161,9 +155,5 @@ internal object ImeJson {
         },
         clauses = view.getJSONArray("clauses").let { clauses -> (0 until clauses.length()).map { clauses.getString(it) } },
         selectedClause = view.getInt("selectedClause"),
-        typingCandidates = view.optJSONArray("typingCandidates")?.let { items ->
-            (0 until items.length()).map { items.getString(it) }
-        }.orEmpty(),
-        revision = revision,
     )
 }
