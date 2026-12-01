@@ -240,8 +240,8 @@ MORE_CARDS = [
     ("contribute-dictionary", "book", "辞書の追加", ["足りない語・社名は", "Pull Request か Issue で"], BLUE),
     ("contribute-code", "pr", "コードで協力", ["バグの修正も新しい機能も", "Pull Request で大歓迎！"], OUTLINE),
     ("os-windows", "panes", "Windows", ["Windows 10 / 11", "インストーラーで入れるだけ！"], BLUE),
-    ("os-mac", "laptop", "Mac", ["macOS 13 以降の", "入力ソース (プレビュー版)"], PINK),
-    ("os-linux", "terminal", "Linux", ["IBus / fcitx5 の", "入力ソース (プレビュー版)"], OUTLINE),
+    ("os-mac", "laptop", "Mac", ["macOS 13 以降の", "入力ソース"], PINK),
+    ("os-linux", "terminal", "Linux", ["IBus / fcitx5 の", "入力ソース"], OUTLINE),
     ("community-discord", "chat", "Discord", ["使い方の相談・雑談・", "開発の話はこちらで！"], BLUE),
     ("support-sponsors", "heart", "GitHub Sponsors", ["開発を続けるための", "応援をお待ちしています！"], PINK),
 ]
