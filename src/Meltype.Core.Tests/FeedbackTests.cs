@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -108,6 +108,16 @@ internal static class FeedbackTests
             ("Sato", "Sato"), ("Satou", "Satou"),
             // 名前の後ろの付属語は日本語のまま。小文字で打った名前は日本語
             ("Tanakaga", "Tanakaが"), ("Satoshiha", "Satoshiは"), ("takahashi", "たかはし"));
+    }
+
+    [Test]
+    public static void Issue1907_BrandSpelledLikeJapaneseWord_IsEnglishInItsCasing()
+    {
+        // Issue #1907: brands.txt の Zenzai を大文字で打っても、知らない語として Zen|ざい に割っていた
+        CompositionTests.AssertCommitted(
+            ("Zenzai", "Zenzai"), ("Karukan", "Karukan"), ("Zenzaiwotukau", "Zenzaiをつかう"),
+            // 小文字で打った同じ綴りは日本語の語
+            ("zenzai", "ぜんざい"), ("karukan", "かるかん"));
     }
 
     [Test]
@@ -1502,6 +1512,25 @@ internal static class RomajiTypoTests
             ("konocubekudasai", "このcubeください"), ("zenbutimenisuru", "ぜんぶtimeにする"),
             ("aduchimomoyamajidai", "あづちももやまじだい"), ("godaijikkoku", "ごだいじっこく"),
             ("ushiguruma", "うしぐるま"), ("akkanbee", "あっかんべえ"), ("messhiboukou", "めっしぼうこう"),
+        })
+        {
+            var k = new CompositionTests.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Test]
+    public static void ForeignReadings_DoNotBreakEnglishBeforeVowels()
+    {
+        // Issue #2029: 知らない外来語の読みが高コストで、先頭の一部を英単語 tow にしていた。英単語の候補は消さない。
+        // 単位の境目で終わる語 (dot|wo) と、english.txt の語 (word|aru・word|ga) は英語のまま
+        foreach (var (typed, expected) in new[]
+        {
+            ("towirukinnsonn", "とうぃるきんそん"), ("fanntatowirukinnsonn", "ふぁんたとうぃるきんそん"), ("towiki", "とwiki"), ("towiriamu", "とうぃりあむ"),
+            ("dotwo", "dotを"), ("wordaru", "wordある"), ("wordga", "wordが"),
+            ("gridiiyo", "gridいいよ"), ("swapiretai", "swapいれたい"), ("ledaru", "ledある"),
+            ("gridwo", "gridを"), ("swapga", "swapが"), ("ledno", "ledの"),
         })
         {
             var k = new CompositionTests.Keyboard();
