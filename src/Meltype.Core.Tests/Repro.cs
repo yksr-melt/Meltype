@@ -180,7 +180,7 @@ internal static class Checks
             .Concat(other.Where(n => Field(n, "kind") == "report").Select(n => (Field(n, "typed"), Field(n, "expected"))))
             .Distinct().ToList();
         var detector = Detection.CompositionDetector.CreateDefault();
-        var words = Impact.Words(detector).Concat(other.Where(n => Field(n, "kind") == "word").Select(n => Field(n, "typed"))).Distinct(StringComparer.Ordinal);
+        var words = Impact.Words(detector, other.Where(n => Field(n, "kind") == "word").Select(n => Field(n, "typed")));
         var cases = Quality.Run().Cases.Select(c => new { key = c.Key, kind = "quality", typed = (string?)null, expected = (string?)null, actual = c.Detail, ok = (bool?)c.Ok, detail = c.Detail })
             .Concat(Expectations(reports).Select(e => new { key = $"[報告] {e.Typed} → {e.Expected}", kind = "report", typed = (string?)e.Typed, expected = (string?)e.Expected, actual = e.Actual, ok = (bool?)e.Ok, detail = $"[報告] {e.Typed} → {e.Expected} (結果: {e.Actual})" }))
             .Concat(words.Select(w => (Word: w, Shown: Impact.Judge(detector, w))).Select(w => new { key = $"[語] {w.Word}", kind = "word", typed = (string?)w.Word, expected = (string?)null, actual = w.Shown, ok = (bool?)null, detail = $"{w.Word} → {w.Shown}" }))
