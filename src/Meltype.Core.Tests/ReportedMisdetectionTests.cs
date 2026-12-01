@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using static Meltype.Tests.CompositionTests;
 
@@ -76,9 +76,11 @@ internal static class ReportedMisdetectionTests
     [Test]
     public static void Digits_InsideJapaneseAreNotNumeronyms()
     {
-        // 前の語の続きの母音 + 数字 + かな (mou|1|tu・dai|1|dan) は日本語 (issue #1718・#2379)。略語 (i18n・e2e・k8s) は今までどおり
+        // 前の語の続きの母音 + 数字 + かな (mou|1|tu・dai|1|dan) は日本語 (issue #1718・#2379)。辞書の略語 (i18n・e2e・k8s) は英字
         Check(("mou1tu", "もう1つ"), ("dai1dan", "だい1だん"), ("i18n", "i18n"), ("e2e", "e2e"), ("k8s", "k8s"),
-            ("a11y", "a11y"), ("h2o", "h2o"), ("l10n", "l10n"));
+            ("a11y", "a11y"), ("h2o", "h2o"), ("l10n", "l10n"),
+            // 辞書の略語の後ろの日本語は、略語の直後で区切る (n8n|で)
+            ("n8nde", "n8nで"), ("k8sde", "k8sで"), ("i18nnotaiou", "i18nのたいおう"), ("e2etesuto", "e2eてすと"));
     }
 
     [Test]
@@ -96,5 +98,16 @@ internal static class ReportedMisdetectionTests
         Check(("#30b0e8", "#30b0e8"), ("#cafe", "#cafe"), ("#abc1", "#abc1"),
             // 数字だけ・数字の後ろに英字だけが続くものは Issue の番号 (+ 日本語)
             ("#1234", "#1234"), ("#2392de", "#2392で"), ("#12de", "#12で"));
+    }
+
+    [Test]
+    public static void TechnicalWordsMissingFromScowl_AreEnglish()
+    {
+        // SCOWL の一覧に無い技術用語 (app・cron・ops・addon・infra・wiki) は英単語 (issue #2526)
+        Check(("appswo", "appsを"), ("appga", "appが"), ("kyouhaappwotukau", "きょうはappをつかう"), ("cronwo", "cronを"), ("opswo", "opsを"),
+            ("addonswo", "addonsを"), ("infranikansuru", "infraにかんする"), ("sorehawikininotteru", "それはwikiにのってる"),
+            // 逆向き: 綴りの似たかなの語は今までどおり
+            ("appuru", "あっぷる"), ("kappa", "かっぱ"), ("appare", "あっぱれ"), ("appaku", "あっぱく"), ("kuron", "くろん"),
+            ("oppusu", "おっぷす"), ("adon", "あどん"), ("inhura", "いんふら"), ("uiki", "ういき"));
     }
 }

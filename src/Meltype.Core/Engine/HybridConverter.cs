@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Libraries.Chars;
 
@@ -82,7 +82,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
     {
         var fromMozc = mozc.ConvertWithCandidates(request);
-        if (!request.Zenzai || Zenzai(request) is not { Count: > 0 } z) return fromMozc?.Select(s => s.Clause).ToList();
+        if (!request.Zenzai || Zenzai(request) is not { Count: > 0 } z) return fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
         return Choose(request.Hiragana, fromMozc, z);
     }
 
@@ -90,7 +90,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     internal static IReadOnlyList<ConversionClause>? Choose(string hiragana, IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? fromMozc,
         IReadOnlyList<ConversionClause> z)
     {
-        var other = fromMozc?.Select(s => s.Clause).ToList();
+        var other = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
         if (other is not null && string.Concat(other.Select(c => c.Text)) == z[0].Text) return other.Select(c => c with { Zenzai = true }).ToList();
         // 候補は、この変換で文節と一緒に受け取ったものを使う (ヘルパーには聞き直さない)。
@@ -98,7 +98,8 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         if (fromMozc is not null && fromMozc.Any(s => s.Clause.UserWord))
         {
             var kept = fromMozc.Select(s => s.Clause.UserWord ? (s.Clause, (IReadOnlyList<string>)[s.Clause.Text]) : s).ToList();
-            return Align(kept, z[0].Text)?.Select(c => c with { Zenzai = true }).ToList() ?? other;
+            // 登録語の文節は登録語だけで作れるか試すが、文節の候補は Mozc の一覧のまま返す
+            return Align(kept, z[0].Text)?.Select((c, i) => c with { Zenzai = true, Candidates = fromMozc[i].Candidates }).ToList() ?? other;
         }
         return (fromMozc is not null ? Align(fromMozc, z[0].Text)?.Select(c => c with { Zenzai = true }).ToList() : null)
             ?? (ZenzaiConverter.KeepsSymbols(hiragana, z[0].Text) && ZenzaiConverter.IsPlausible(hiragana, z[0].Text) ? z : other);
@@ -120,7 +121,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
                 .Select(candidate => TextChars.NormalizeHalfWidth(candidate, c.Clause.Reading)).ToList()).ToList();
         var chosen = new string[clauses.Count];
         var dead = new HashSet<(int Clause, int Position)>();
-        return Fill(0, 0) ? clauses.Select((c, i) => new ConversionClause(c.Clause.Reading, chosen[i])).ToList() : null;
+        return Fill(0, 0) ? clauses.Select((c, i) => new ConversionClause(c.Clause.Reading, chosen[i]) { Candidates = c.Candidates }).ToList() : null;
 
         // clause 番目から後ろの文節で、text の position 文字目から後ろを作れるか (作れなかった組は覚えて、もう試さない)
         bool Fill(int clause, int position)

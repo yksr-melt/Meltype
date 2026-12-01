@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
 using System.Text;
@@ -38,10 +38,10 @@ internal static partial class CompositionText
 
     /// <summary>
     /// 打った英字の一部を読み直すために作る断片に渡すもの。env は読み直す元の入力のもの。
-    /// 断片は設定によらず既定の設定 (自動判定・z の記号・/ のまま) で読み、打ち間違いを直さない。英語 / 日本語の学習は元の入力のもの。
+    /// 断片は設定によらず既定の設定 (自動判定・z の記号・/ のまま) で読む。英語 / 日本語の学習は元の入力のもの。
     /// </summary>
     public static TextEnv FragmentEnv(TextEnv env) =>
-        new(env.Detector, FragmentSettings, null) { Fragment = new FragmentOrigin(LearnedLanguages(env)), Context = () => TextContext.None };
+        new(env.Detector, FragmentSettings) { Fragment = new FragmentOrigin(LearnedLanguages(env)), Context = () => TextContext.None };
 
     private static readonly Config.Settings FragmentSettings = new();
 
@@ -52,7 +52,7 @@ internal static partial class CompositionText
     /// <summary>打ったものを、確定に使う読みにしたもの。表示・変換・確定はこれを読む。打ったものと env が同じなら前の結果を使う。</summary>
     public static TextReading Read(CompositionTextState state, TextEnv env) => CompositionText.Derive(state, env).Read;
 
-    /// <summary>打ったものを 1 要素ずつ読んだだけのもの (打ち間違いの直し・数字の後ろの単位・笑いの w の前)。単位の打った文字の位置が、打ったものの要素の位置と一致する。</summary>
+    /// <summary>打ったものを 1 要素ずつ読んだだけのもの (数字の後ろの単位・笑いの w の前)。単位の打った文字の位置が、打ったものの要素の位置と一致する。</summary>
     internal static TextReading Typed(CompositionTextState state, TextEnv env) => CompositionText.Derive(state, env).Typed;
 
     /// <summary>打った英字の一部 raw を、断片の env (<see cref="FragmentEnv"/>) で読んだもの。</summary>
@@ -160,7 +160,7 @@ internal static partial class CompositionText
 
     /// <summary>
     /// 打ったものの並び (Keys) ごとの読んだ結果。with で表示の形だけを変えた値も、同じ並びの読みと区間分けを使う。
-    /// Replayed は、打ったものを読んで英数字の間の - を決める前。Reads は、表示の形・提案の受け入れごとの、打ち間違いを直した読み。
+    /// Replayed は、打ったものを読んで英数字の間の - を決める前。Reads は、表示の形・提案の受け入れごとの、仕上げた読み (<see cref="Finish"/>)。
     /// Segments は、その並びを読んだ単位の区間分け (<see cref="SegmentsKey"/> ごと)。
     /// </summary>
     private sealed class KeysReading(ReadingKey key, CompositionTextState template, TextReading replayed, TextReading typed)
@@ -170,13 +170,13 @@ internal static partial class CompositionText
         public TextReading Replayed { get; } = replayed;
         public TextReading Typed { get; } = typed;
         public Recent<(DisplayMode Mode, bool SuggestionAccepted), TextReading> Reads { get; } = new(2, EqualityComparer<(DisplayMode, bool)>.Default);
-        // 打ったものを読んだだけの単位・打ち間違いを直す前と後の単位で、区切り方が 3 つ以上になることがある
+        // 打ったものを読んだだけの単位・仕上げた単位・確定・変換に進んだ範囲を含む単位で、区切り方が 3 つ以上になることがある
         public Recent<string, SegmentsReading> Segments { get; } = new(4, StringComparer.Ordinal);
     }
 
     // Befores: 1 要素を足した値 → 足す前の値。読むときに、足す前の値の読みの続きから読む (長い入力で 1 キーごとに全体を読み直さない)。読んだら消す。
 
-    // 1 キーごとに、表示・Space の扱いなどで何度も読む。打ち間違いの直しは区間分けを引いて重いので、同じ打ったものと env なら前の結果を使う
+    // 1 キーごとに、表示・Space の扱いなどで何度も読む。笑いの w の判定などは英単語の辞書を引くので、同じ打ったものと env なら前の結果を使う
     private static Reading Derive(CompositionTextState state, TextEnv env)
     {
         if (state.Caret is not null) return CompositionText.Derive(CompositionText.BeforeCaret(state), env);
@@ -190,7 +190,7 @@ internal static partial class CompositionText
         if (keys.Reads.TryGetValue(mode, out var fixedReading)) read = CompositionText.Bind(fixedReading, state);
         else
         {
-            read = CompositionText.Fixed(typed, state, env, final: false);
+            read = CompositionText.Finished(typed, state, env);
             keys.Reads.Set(mode, read);
         }
         var reading = new Reading(key, typed, read);
@@ -199,15 +199,13 @@ internal static partial class CompositionText
     }
 
     private static ReadingKey ReadingKeyOf(TextEnv env) =>
-        new(env.Detector, env.Settings, env.RomajiTypos, env.Fragment, env.Context(), LearnedMemory(env), LearnedMemory(env)?.Version ?? -1);
+        new(env.Detector, env.Settings, env.Fragment, env.Context(), LearnedMemory(env), LearnedMemory(env)?.Version ?? -1);
 
-    /// <summary>打ったものを読んだだけの typed に、打ち間違いの直しをかけた読み。final なら、入力途中の子音で終わる最後の英字の並びも直す。</summary>
-    private static TextReading Fixed(TextReading typed, CompositionTextState state, TextEnv env, bool final)
+    /// <summary>打ったものを読んだだけの typed に、確定・変換に使う読みの仕上げ (<see cref="Finish"/>) をかけた読み。</summary>
+    private static TextReading Finished(TextReading typed, CompositionTextState state, TextEnv env)
     {
         var read = typed.Clone(state);
-        CompositionText.FixTypos(read, env, typing: !final);
-        // 打ち間違いを直して変わった英字 (desuik の k を直した ですい) の後の - を決め直す
-        CompositionText.JoinHyphens(read, env);
+        CompositionText.Finish(read, env);
         return read;
     }
 
@@ -219,7 +217,7 @@ internal static partial class CompositionText
     {
         if (Settlements.TryGetValue(settled, out var cached) && cached.Key == key && CompositionText.SameInput(cached.Template, state)) return cached.Reading;
         var prefix = state with { Keys = settled.Count == state.Keys.Count ? state.Keys : state.Keys.GetRange(0, settled.Count), Mode = settled.Mode, Settled = settled.Previous };
-        var read = CompositionText.Fixed(CompositionText.KeysReadingOf(prefix, env, key).Typed, prefix, env, final: true);
+        var read = CompositionText.Finished(CompositionText.KeysReadingOf(prefix, env, key).Typed, prefix, env);
         read.SettledUnits = read.Units.Count;
         Settlements.Set(settled, new SettledReadingEntry(key, prefix, read));
         return read;
@@ -317,7 +315,7 @@ internal static partial class CompositionText
 
     public static CompositionTextState Append(CompositionTextState state, char c) => CompositionText.Add(state, new TypedKey.Letter(c));
 
-    /// <summary>読みの英字 (打ち間違いを直した後の英字)。</summary>
+    /// <summary>読みの英字。</summary>
     public static string Raw(TextReading state) => string.Concat(state.Units.Select(u => u.Raw)) + state.Pending;
 
     /// <summary>
@@ -434,7 +432,7 @@ internal static partial class CompositionText
                 return;
             }
         }
-        state.Units.Add(new CompositionUnit(CompositionText.Symbol(state, c).ToString(), c.ToString()));
+        state.Units.Add(new CompositionUnit(CompositionText.Symbol(c).ToString(), c.ToString()));
     }
 
     /// <summary>打ち始めの / だけを ・ にして入れているか。</summary>
@@ -456,12 +454,14 @@ internal static partial class CompositionText
         var keys = state.Keys.RemoveRange(state.Keys.Count - count, count);
         if (keys.IsEmpty) return state with { Keys = keys, Settled = null, Mode = DisplayMode.Auto, Case = LetterCase.AsTyped, SuggestionAccepted = false };
         var shortened = state.Settled is { } range && range.Count > keys.Count ? range with { Count = keys.Count } : state.Settled;
-        return CompositionText.KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits);
+        // 範囲が入力途中の子音で終わっていれば (-nihon の Tab の n)、範囲の後ろの単位はその子音の打った要素から始まる (続けて打った , と読んだ ん)
+        var settledEnd = state.Settled is { } settledRange ? settledRange.Count - CompositionText.SettledReading(state, settledRange, env, CompositionText.ReadingKeyOf(env)).Pending.Length : 0;
+        return CompositionText.KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits, settledEnd);
     }
 
     /// <summary>
     /// 確定・変換に進んだ範囲 settled を、その範囲を読んだ単位どおりの打った要素 (<see cref="TypedKey.Kept"/>・<see cref="TypedKey.KeptRaw"/>) にした値。
-    /// 範囲の単位は打った要素と位置が揃わない (打ち間違いを直すと打った文字が変わる) ので、範囲の中を消す前にこの形にする。
+    /// 範囲の単位 (笑いの w・数字の後ろの単位) は、範囲を決めずに読み直すと変わるので、範囲の中を消す前にこの形にする。
     /// rereadLast なら、最後の単位は打った英字のまま入力途中の子音と一緒に読み直す (入力途中の子音を消すと、後ろのキーを見て決めた ww の っ も決め直す)。
     /// </summary>
     private static CompositionTextState Materialized(CompositionTextState state, Settlement settled, TextEnv env, bool rereadLast)
@@ -478,7 +478,8 @@ internal static partial class CompositionText
     /// 消した後に残した単位 kept を、見えていたときの音のまま残す。読み直して変わる 1 文字のかなの単位 (後ろのキーを見て決めた っ・ん) を <see cref="TypedKey.Kept"/> にする。
     /// 英字のままの単位 (abc の b) は、読み直して入力途中の子音になっても同じ文字に見えるので残さない。
     /// </summary>
-    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits)
+    /// <param name="settledEnd">確定・変換に進んだ範囲の後ろの単位が始まる、打った要素の位置。</param>
+    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits, int settledEnd)
     {
         for (var i = settledUnits; i < kept.Count;)
         {
@@ -489,7 +490,7 @@ internal static partial class CompositionText
                 continue;
             }
             // 確定・変換に進んだ範囲の後ろの単位は、打った要素と位置が揃う
-            var offset = (state.Settled?.Count ?? 0) + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
+            var offset = settledEnd + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
             if (kept[i].Raw.Length != 1 || kept[i].Kana == kept[i].Raw || state.Keys[offset] is TypedKey.Kept)
             {
                 i++;
@@ -664,10 +665,13 @@ internal static partial class CompositionText
     public static bool IsHorizontalRule(TextReading state) => !state.KanaInput && CompositionText.Raw(state).Length >= 3 && CompositionText.Raw(state).All(c => c == '-');
 
     /// <summary>表記の規則が見る打った文字。かな入力では、打ったキーの英字・記号は入力した文字でないので空。</summary>
-    private static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
+    internal static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
+
+    /// <summary>設定の記号の幅 (入力を始めたときの設定)。</summary>
+    internal static SymbolStyle Symbols(TextReading state) => new(state.FullWidthParentheses, state.SquareBrackets);
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(TextReading state, string candidate, string? clauseRaw) =>
-        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state)).Text;
+        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), Symbols(state)).Text;
 
 }

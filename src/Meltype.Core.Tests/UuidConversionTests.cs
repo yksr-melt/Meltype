@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 shiromenya
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
 using Meltype.Learning;
@@ -75,6 +75,11 @@ internal static class UuidConversionTests
         var kn = new Keyboard(now: () => FixedUtcNow);
         kn.Type("guid(n) ");
         Assert.True(Guid.TryParseExact(kn.Host.View!.Text, "N", out _), "guid(n) はハイフンなしを先頭にする");
+
+        var kTab = new Keyboard(tabConversion: true, now: () => FixedUtcNow);
+        kTab.Type("uuid()");
+        kTab.Press(VirtualKeys.Tab);
+        Assert.True(kTab.Host.View?.Candidates is [var tabFirst, ..] && Guid.TryParseExact(tabFirst, "D", out _), "Tab でも Space と同じく UUID を出す");
 
         var kNoPred = new Keyboard(predictor: new Predictor(null, () => [], null), now: () => FixedUtcNow);
         kNoPred.Type("uuid()");
