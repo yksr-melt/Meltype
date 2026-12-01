@@ -16,6 +16,8 @@
     <Product>Meltype</Product>
     <ApplicationIcon>..\..\native\tip\meltype.ico</ApplicationIcon>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- LibraryImport (fontconfig のワークアラウンド) が生成するコードに要る -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
     <!-- 配布物は NativeAOT で publish する。各 OS の build スクリプトは -r <RID> だけを付ける -->
     <PublishAot>true</PublishAot>

@@ -1,7 +1,7 @@
 name: sponsors
 
 # README の「寄付してくださった方々」を GitHub Sponsors の一覧から作り直し、変わっていれば Pull Request を出す。
-# 名前を公開にしてくださった方だけを載せる (.github/bot/sponsors.mjs)。main には直接 push しない。
+# 名前を公開にしてくださった方だけを載せる (bots/github/sponsors.ts)。main には直接 push しない。
 #
 # 一覧を読むトークン: 秘密 SPONSORS_TOKEN があればそれを使う (yksr-melt のトークン。classic なら read:user、
 # fine-grained なら「Account permissions → GitHub Sponsors: read」)。無ければ github.token で試す
@@ -37,10 +37,15 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - name: Update README from GitHub Sponsors
         env:
           GITHUB_TOKEN: ${{ secrets.SPONSORS_TOKEN || github.token }}
-        run: node .github/bot/sponsors.mjs
+        run: node bots/github/sponsors.ts
       - name: Open or update the pull request
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 //
 // マージしたあとのコンフリクトの予告 (.github/workflows/conflicts.yml)。開いている Pull Request を全部調べ、
 // 「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」を、その Pull Request にコメントする (マージの順番を決めるときに使う)。
@@ -8,13 +8,22 @@
 // コンフリクトは git merge-tree で、手元の git の中だけで確かめる (作業ツリーには何も書かない)。
 // Pull Request のコードは取ってくるだけで、実行はしない (ビルドもスクリプトも動かさない)。
 import { execFileSync } from 'node:child_process';
+import * as v from 'valibot';
 
 const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
 const repo = process.env.GITHUB_REPOSITORY;
 const ForecastMarker = '<!-- meltype-bot --><!-- conflict-forecast -->';
 const MaxFiles = 20;
 
-async function gh(method, url, body) {
+// GitHub API の応答のうち、読むところだけ
+const Pull = v.object({ number: v.number(), title: v.string(), user: v.object({ login: v.string() }), base: v.object({ ref: v.string() }) });
+type Pull = v.InferOutput<typeof Pull>;
+const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()) });
+type Hit = { other: Pull; files: string[] };
+/** execFileSync が投げるエラーのうち、読むところだけ */
+type ExecError = { stdout?: string | Buffer; status: number | null };
+
+async function gh(method: string, url: string, body?: unknown): Promise<unknown> {
   const response = await fetch(`${api}/repos/${repo}${url}`, {
     method,
     headers: {
@@ -30,10 +39,10 @@ async function gh(method, url, body) {
   return response.json();
 }
 
-async function paged(url) {
-  const all = [];
+async function paged(url: string): Promise<unknown[]> {
+  const all: unknown[] = [];
   for (let page = 1; page <= 10; page++) {
-    const items = await gh('GET', `${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
+    const items = v.parse(v.array(v.unknown()), await gh('GET', `${url}${url.includes('?') ? '&' : '?'}per_page=100&page=${page}`));
     all.push(...items);
     if (items.length < 100) break;
   }
@@ -42,20 +51,20 @@ async function paged(url) {
 
 // ---- git (手元だけ) ----
 
-function git(args, { allowFail = false } = {}) {
+function git(args: string[], { allowFail = false } = {}) {
   try {
     return { ok: true, out: execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 }) };
   } catch (e) {
     if (!allowFail) throw e;
-    return { ok: false, out: e.stdout?.toString() ?? '', status: e.status };
+    return { ok: false, out: (e as ExecError).stdout?.toString() ?? '', status: (e as ExecError).status };
   }
 }
 
-const ref = number => `refs/meltype-pr/${number}`;
+const ref = (number: number) => `refs/meltype-pr/${number}`;
 
 /** 開いている Pull Request の head を取ってくる。取れたものの番号を返す。 */
-function fetchHeads(numbers) {
-  const fetched = new Set();
+function fetchHeads(numbers: number[]) {
+  const fetched = new Set<number>();
   for (let i = 0; i < numbers.length; i += 50) {
     const chunk = numbers.slice(i, i + 50);
     const specs = chunk.map(n => `+refs/pull/${n}/head:${ref(n)}`);
@@ -70,7 +79,7 @@ function fetchHeads(numbers) {
 }
 
 /** 2 つの commit をマージしたときに、コンフリクトするファイル (無ければ空の配列)。 */
-function conflictFiles(a, b) {
+function conflictFiles(a: string, b: string): string[] {
   const result = git(['merge-tree', '--write-tree', '--name-only', '--no-messages', a, b], { allowFail: true });
   if (result.ok) return [];
   if (result.status !== 1) throw new Error(`merge-tree ${a} ${b} に失敗しました`);
@@ -78,26 +87,26 @@ function conflictFiles(a, b) {
 }
 
 /** main に Pull Request をマージした commit を、手元だけで作る (コンフリクトするなら null)。 */
-function mergedCommit(base, head) {
+function mergedCommit(base: string, head: string) {
   const result = git(['merge-tree', '--write-tree', '--no-messages', base, head], { allowFail: true });
   if (!result.ok) return null;
-  const tree = result.out.split('\n')[0].trim();
+  const tree = result.out.split('\n')[0]!.trim();
   return git(['commit-tree', tree, '-p', base, '-p', head, '-m', 'forecast']).out.trim();
 }
 
-function changedFiles(base, head) {
+function changedFiles(base: string, head: string) {
   const result = git(['diff', '--name-only', `${base}...${head}`], { allowFail: true });
   return new Set(result.ok ? result.out.split('\n').filter(Boolean) : []);
 }
 
 // ---- コメント ----
 
-async function findComment(number, marker) {
-  const comments = await paged(`/issues/${number}/comments`);
+async function findComment(number: number, marker: string) {
+  const comments = v.parse(v.array(IssueComment), await paged(`/issues/${number}/comments`));
   return comments.find(c => c.user?.type === 'Bot' && c.body?.includes(marker)) ?? null;
 }
 
-async function upsert(number, marker, text, { onlyUpdate = false } = {}) {
+async function upsert(number: number, marker: string, text: string, { onlyUpdate = false } = {}) {
   const body = `${marker}\n${text}`;
   const mine = await findComment(number, marker);
   if (mine) {
@@ -107,7 +116,7 @@ async function upsert(number, marker, text, { onlyUpdate = false } = {}) {
   }
 }
 
-function fileList(files) {
+function fileList(files: string[]) {
   const lines = files.slice(0, MaxFiles).map(f => `  - \`${f}\``);
   if (files.length > MaxFiles) lines.push(`  - ほか ${files.length - MaxFiles} 件`);
   return lines;
@@ -116,14 +125,15 @@ function fileList(files) {
 // ---- 予告 ----
 
 /** pr をマージしたあと、いまはきれいな others のうちどれがコンフリクトするか。 */
-function forecast(main, pr, others, changed) {
+function forecast(main: string, pr: Pull, others: Pull[], changed: Map<number, Set<string>>): Hit[] | null {
   const merged = mergedCommit(main, ref(pr.number));
   if (!merged) return null; // いま main とコンフリクトしているなら予告しない
-  const mine = changed.get(pr.number);
-  const hits = [];
+  // changed には prs の全部が入っていて、pr も others も prs のどれか
+  const mine = changed.get(pr.number)!;
+  const hits: Hit[] = [];
   for (const other of others) {
     if (other.number === pr.number) continue;
-    const theirs = changed.get(other.number);
+    const theirs = changed.get(other.number)!;
     if (![...mine].some(f => theirs.has(f))) continue; // 同じファイルを変えていなければコンフリクトしない
     const files = conflictFiles(merged, ref(other.number));
     if (files.length) hits.push({ other, files });
@@ -131,7 +141,7 @@ function forecast(main, pr, others, changed) {
   return hits;
 }
 
-async function reportForecast(pr, hits) {
+async function reportForecast(pr: Pull, hits: Hit[] | null) {
   if (hits === null) return;
   if (!hits.length) {
     // 前に予告していたときだけ書き換える (何もないときに毎回コメントしない)
@@ -152,7 +162,7 @@ async function reportForecast(pr, hits) {
 git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
 const main = git(['rev-parse', 'refs/remotes/origin/main']).out.trim();
 
-const open = (await paged('/pulls?state=open')).filter(p => p.base.ref === 'main');
+const open = v.parse(v.array(Pull), await paged('/pulls?state=open')).filter(p => p.base.ref === 'main');
 const fetched = fetchHeads(open.map(p => p.number));
 const prs = open.filter(p => fetched.has(p.number));
 
@@ -163,6 +173,6 @@ for (const pr of prs) {
   try {
     await reportForecast(pr, forecast(main, pr, clean, changed));
   } catch (e) {
-    console.log(`#${pr.number}: ${e.message}`);
+    console.log(`#${pr.number}: ${(e as Error).message}`);
   }
 }

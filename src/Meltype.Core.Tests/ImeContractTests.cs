@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Concurrent;
 using System.Text.Json;
@@ -621,6 +621,71 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void DirectEnglish_CaretDistinguishesTextFromMovement()
+    {
+        foreach (var (before, notification) in new[]
+        {
+            ("hellka ", ",\"caret\":{\"moved\":true,\"passedKey\":32,\"passedChar\":32}"),
+            // Alt+F で、同じ f で終わる別の位置へ移動する。文字の追加はない。
+            ("hellka staff", ",\"caret\":{\"moved\":true,\"passedKey\":70}"),
+            // アプリが文字を追加せず、同じ a で終わる別の位置へキャレットだけを移動する。
+            ("hellka data", ",\"caret\":{\"moved\":true,\"passedKey\":0}"),
+        })
+        {
+            var front = new Front
+            {
+                InputMethod = InputMode.Tsf,
+                Open = false,
+                ClassifyDirect = (letters, _, _) => letters switch
+                {
+                    "hel" => Verdict.English,
+                    "ka" => Verdict.Japanese,
+                    _ => Verdict.Undecided,
+                },
+            };
+            front.Settings.DirectModeAutoDetect = true;
+            front.Type("hel");
+            front.Document += "l";
+            front.Event("CaretMoved", extra: ",\"caret\":{\"moved\":true,\"passedKey\":76,\"passedChar\":108}");
+            front.Type("ka");
+            Assert.Equal("hellka", front.Document, "空白のない続きは英字のまま\n" + front.Trace);
+
+            front.Document = before;
+            front.Event("CaretMoved", extra: notification);
+            front.Type("ka");
+            Assert.Equal("か", front.Composition["t1"], "空白またはキャレット移動の後では日本語を検知する\n" + front.Trace);
+            Assert.Equal(before, front.Document, front.Trace);
+        }
+    }
+
+    [Test]
+    public static void DirectEnglish_KeyboardCaretMayArriveBeforeTheAppInsertsText()
+    {
+        foreach (var sends in new[] { "Document", null })
+        {
+            var front = new Front
+            {
+                InputMethod = InputMode.Keyboard,
+                Open = false,
+                Sends = sends,
+                ClassifyDirect = (letters, _, _) => letters switch
+                {
+                    "hel" => Verdict.English,
+                    "ka" => Verdict.Japanese,
+                    _ => Verdict.Undecided,
+                },
+            };
+            front.Settings.DirectModeAutoDetect = true;
+            front.Type("hel");
+            // フックの通知を先に処理し、あとからアプリが o を挿入する。
+            front.Event("CaretMoved", extra: ",\"caret\":{\"moved\":true,\"passedKey\":79,\"passedChar\":111}");
+            front.Document += "o";
+            front.Type("ka");
+            Assert.Equal("heloka", front.Document, front.Trace);
+            Assert.True(!front.Open && front.Composition["t1"] is null, front.Trace);
+        }
+    }
+    [Test]
     public static void InputFieldTraits_DecideWhatCoreDoes()
     {
         var front = new Front();
@@ -1016,6 +1081,52 @@ internal static class ImeContractTests
     }
 
     [Test]
+    public static void AndroidClauseSwipe_ChoosesFirstClauseAndMovesItsBoundaryBeforeTap()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        front.Type("tanniwotoru");
+
+        var started = View(front.Key(VirtualKeys.Right));
+        Assert.True(started.GetProperty("converting").GetBoolean(), front.Trace);
+        Assert.Equal(0, started.GetProperty("selectedClause").GetInt32(), front.Trace);
+        Assert.Equal("単位を", started.GetProperty("clauses")[0].GetString(), front.Trace);
+
+        var shortened = View(front.Key(VirtualKeys.Left, shift: true));
+        Assert.Equal("単位", shortened.GetProperty("clauses")[0].GetString(), front.Trace);
+        Assert.Equal("をとる", shortened.GetProperty("clauses")[1].GetString(), front.Trace);
+
+        var extended = front.Key(VirtualKeys.Right, shift: true);
+        Assert.Equal("たんいを", View(extended).GetProperty("clauses")[0].GetString(), front.Trace);
+        Assert.Equal("とる", View(extended).GetProperty("clauses")[1].GetString(), front.Trace);
+        var index = Candidates(extended).IndexOf("タンイヲ");
+        Assert.True(index >= 0, front.Trace);
+
+        var tapped = front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal("タンイヲ", front.Document, front.Trace);
+        Assert.Equal("とる", View(tapped).GetProperty("text").GetString(), front.Trace);
+        Assert.True(!View(tapped).GetProperty("converting").GetBoolean(), front.Trace);
+    }
+
+    [Test]
+    public static void AndroidCandidateTap_OnTheLastClauseCommitsEverything()
+    {
+        var front = new Front { SendsImeOpen = false };
+        front.Settings.PartialCommit = false;
+        front.Type("nihongowokaku ");
+        var last = front.Key(VirtualKeys.Right);
+        Assert.Equal(1, View(last).GetProperty("selectedClause").GetInt32(), front.Trace);
+        var index = Candidates(last).IndexOf("かく");
+        Assert.True(index >= 0, front.Trace);
+
+        var invalid = front.Event("CandidateClicked", extra: ",\"index\":-1,\"commitThroughClause\":true");
+        Assert.Equal(0, Commits(invalid).GetArrayLength(), front.Trace);
+        var tapped = front.Event("CandidateClicked", extra: $",\"index\":{index},\"commitThroughClause\":true");
+        Assert.Equal("日本語をかく", front.Document, front.Trace);
+        Assert.Equal(JsonValueKind.Null, View(tapped).ValueKind, front.Trace);
+    }
+
+    [Test]
     public static void Private_StillSuppressesLearningAfterPartialCommit()
     {
         var phrases = new PhraseHistory(null);
@@ -1282,6 +1393,32 @@ internal static class ImeContractTests
             front.Key('N', 'n', shift: true, capsLock: true);
             front.Key('\n');
             Assert.Equal(on ? "KAn" : "かN", front.Document, front.Trace);
+        }
+    }
+
+    [Test]
+    public static void DirectModeCapsLock_ReclaimsRomajiAndPreservesEnglish()
+    {
+        var engine = TestSupport.CreateEngine();
+        foreach (var method in new[] { InputMode.Tsf, InputMode.Keyboard })
+        {
+            var japanese = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
+            japanese.Settings.Mode = method;
+            japanese.Settings.DirectModeAutoDetect = true;
+            japanese.Settings.CapsLockTypesCapitals = false;
+            japanese.Event("AlphanumericModeSelected");
+            foreach (var c in "TEMOTONOPUROJEKUTO") japanese.Key(c, c, capsLock: true);
+            Assert.Equal("", japanese.Document, japanese.Trace);
+            Assert.Equal("てもとのぷろじぇくと", japanese.Composition["t1"], japanese.Trace);
+
+            var english = new Front { InputMethod = method, SendsImeOpen = method == InputMode.Tsf, ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(engine, letters, final, settings) };
+            english.Settings.Mode = method;
+            english.Settings.DirectModeAutoDetect = true;
+            english.Settings.CapsLockTypesCapitals = false;
+            english.Event("AlphanumericModeSelected");
+            foreach (var c in "TEMPLATE") english.Key(c, c, capsLock: true);
+            Assert.Equal("TEMPLATE", english.Document, english.Trace);
+            Assert.True(!english.Open, english.Trace);
         }
     }
 

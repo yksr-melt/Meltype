@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 //
 // dictionaries/*.txt の形式を確かめる (Pull Request のチェック「辞書の形式」で使う)。
 //   node tools/check-dictionaries.mjs [ファイル …]   … 省略するとすべての辞書
@@ -87,6 +87,14 @@ const dictionaries = {
   'japanese.txt': {
     format: words(w => /^[a-z]+$/.test(w) ? null : `「${w}」が小文字のローマ字でない`),
   },
+  'chemical-elements.txt': {
+    format: tabbed(3, 3, ([reading, symbol, weight]) => [
+      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+      /^[A-Z][a-z]?$/.test(symbol) ? null : `「${symbol}」が元素記号でない`,
+      /^(?:-|[0-9]+(?:\.[0-9]+)?)$/.test(weight) ? null : `「${weight}」が原子量の書式でない`,
+    ]),
+    keysOf: line => { const fields = line.split('\t'); return [[fields[0], line], [fields[1], line]]; },
+  },
   // 読み 候補 : 手がかり …。Core (ConversionPreferences) は最初の : で分け、前後を空白・タブ・全角空白で区切る (: の前後の空白は問わない)
   'contexts.txt': {
     format: line => {
@@ -101,6 +109,14 @@ const dictionaries = {
         cues.length > 0 ? null : '手がかりが無い',
       ];
     },
+  },
+  // 綴り<Tab>かな (組み込みのローマ字の表)。綴りは英小文字だけ (RomajiDetector.ParseCustomTable と同じ決まり)
+  'romaji-azik.txt': {
+    format: tabbed(2, 2, ([spelling, kana]) => [
+      /^[a-z]+$/.test(spelling) ? null : `綴り「${spelling}」が英小文字だけでない`,
+      hiragana.test(kana) ? null : `かな「${kana}」がひらがなでない`,
+    ]),
+    keysOf: line => [[line.split('\t')[0], line]],
   },
   // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ
   'kana-layouts.txt': {
@@ -191,6 +207,13 @@ const dictionaries = {
     commentAt: line => line.trimStart().startsWith('#') ? 0 : -1,
     untrimmed: true,
   },
+  // リアルタイム敬語変換の語彙・表現辞書 (# [セクション名] の後にタブ区切り)
+  'keigo.txt': {
+    format: () => [],
+    commentAt: line => line.trimStart().startsWith('#') ? 0 : -1,
+    keysOf: () => [],
+    sections: keigoSection,
+  },
 };
 // 国名の語 (tools/make-countries.mjs で作る)。Core は propernouns.txt と同じく読む
 dictionaries['countries.txt'] = dictionaries['propernouns.txt'];
@@ -247,6 +270,69 @@ function japaneseOriginSection() {
       line.split(' ').some(w => /[\t\u3000,]/.test(w.trim())) ? '日本語由来の節では語をタブ・全角空白・, で区切れない (Core は半角空白でだけ区切る)' : null,
       /[A-Z]/.test(line) ? '日本語由来の節では大文字を使えない (Core は小文字にせずに読むので、小文字で引いても見つからない)' : null,
     ].filter(Boolean);
+  };
+}
+
+/**
+ * keigo.txt のセクション形式の検査を作る。
+ * Core (KeigoConverter) は「# [セクション名]」でセクションを切り替え、各行をタブ区切りで読む。
+ */
+function keigoSection() {
+  const columns = {
+    already_keigo: 1,
+    already_polite: 1,
+    particles: 1,
+    other_subjects: 1,
+    self_subjects: 1,
+    gratitude_following: 1,
+    polite_adjectives: 1,
+    non_request_te: 1,
+    reading_words: 2,
+    respectful_readings: 2,
+    respectful_suffixes: 2,
+    question_readings: 2,
+    question_suffixes: 2,
+    tail_readings: 2,
+    mid_clause_suffixes: 2,
+    respectful_mid_clause_suffixes: 2,
+    tekurete_verbs: 2,
+    tail_text_suffixes: 2,
+    reading_prefixes: [3, 3],
+    in_text_replacements: [3, 3],
+    suru_or_godan_suffixes: [2, 3],
+  };
+  let section = null;
+  let seen = null;
+  return line => {
+    const trimmed = line.trim();
+    if (trimmed === '') return [];
+    const header = /^#\s*\[([a-z_]+)\]$/.exec(trimmed);
+    if (header) {
+      if (!(header[1] in columns)) return [`知らないセクション名「${header[1]}」`];
+      section = header[1];
+      seen = new Map();
+      return [];
+    }
+    if (trimmed.startsWith('#')) return [];
+    if (!section) return ['セクション見出し (# [...]) より前にデータ行がある'];
+    const fields = line.split('\t');
+    const [minCols, maxCols] = Array.isArray(columns[section]) ? columns[section] : [columns[section], columns[section]];
+    if (fields.length < minCols || fields.length > maxCols) {
+      return [`[${section}] のタブ区切りの欄が ${fields.length} 個 (${minCols === maxCols ? minCols : `${minCols}〜${maxCols}`} 個のはず)`];
+    }
+    if (fields.some(f => f !== f.trim())) return ['欄の前後に空白がある'];
+    if (fields[0] === '') return ['1 列目が空'];
+    if (fields.length >= 2 && fields[1] === '') return ['2 列目が空'];
+    if (fields.length === 3 && fields[2] === '') return ['3 列目が空'];
+    if ((section === 'reading_prefixes' || section === 'in_text_replacements') && fields[2] !== '0' && fields[2] !== '1') {
+      return [`[${section}] の 3 列目は 0 または 1 のはず (「${fields[2]}」)`];
+    }
+    const key = fields[0];
+    const value = fields.slice(1).join('\t');
+    const prev = seen.get(key);
+    if (prev) return [`[${section}] で「${key}」が重複 (${prev === value ? '同じ内容' : `「${prev}」と「${value}」`})`];
+    seen.set(key, value);
+    return [];
   };
 }
 
