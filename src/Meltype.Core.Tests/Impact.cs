@@ -14,10 +14,10 @@ namespace Meltype.Tests;
 /// </summary>
 internal static class Impact
 {
-    /// <summary>英字だけで 2 文字以上の語・文。</summary>
-    public static IEnumerable<string> Words(CompositionDetector detector) =>
-        Readings().Select(ToRomaji).OfType<string>().Concat(EnglishWords()).Concat(MixedSentences(detector.Romaji))
-            .Where(w => w.Length >= 2 && w.All(char.IsAsciiLetter));
+    /// <summary>判定する語・文 (英字だけで 2 文字以上)。extra は相手の版の一覧の語 (空行・コメントの行などは除く)。</summary>
+    public static List<string> Words(CompositionDetector detector, IEnumerable<string> extra) =>
+        Readings().Select(ToRomaji).OfType<string>().Concat(EnglishWords()).Concat(MixedSentences(detector.Romaji)).Concat(extra)
+            .Where(w => w.Length >= 2 && w.All(char.IsAsciiLetter)).Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>
     /// 1 つ打って確定したときの見え方 (漢字にはせず、英字 / かなのまま。前後の文脈は無いものとする)。

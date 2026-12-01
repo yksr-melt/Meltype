@@ -122,6 +122,13 @@ node tools/check-dictionaries.mjs
 - 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.Tests/PERFORMANCE.md](src/Meltype.Core.Tests/PERFORMANCE.md))
 - 精度: チェック「精度の比較」が、品質テスト・`issue-cases.tsv` の例 (Mozc で変換)・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
 
+## 作業前の準備
+
+```bash
+mise install
+```
+
+
 ## 作業後の確認
 
 この変更で使わなくなったコードを削除する。
