@@ -4,6 +4,7 @@
 using Meltype.Detection;
 using Meltype.Engine;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
 
 namespace Meltype.Composition;
@@ -72,10 +73,36 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 日本語変換の文節列に対する後処理 (文節の列 → 文節の列の純粋関数)。
+    /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="RewriteRules.Converted"/>: 敬語) を当てる。
+    /// 書き換えた 1 文節は、書き換えた形を先頭の候補にして元の候補を後ろに残す。まとめた文節は、書き換えた形と元の文字だけを候補にする。
     /// </summary>
     internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, CompositionEnv env, string? before) =>
-        env.Settings.KeigoMode ? KeigoConverter.Convert(clauses, before) : [.. clauses];
+        RewriteConverted(clauses, new ConvertedContext(before ?? "", env.Settings.KeigoMode));
+
+    /// <summary><see cref="PostProcessJapaneseClauses"/> の、文脈 context で書き換えた文節の並び。</summary>
+    internal static List<Clause> RewriteConverted(IReadOnlyList<Clause> clauses, ConvertedContext context)
+    {
+        if (clauses.Count == 0) return [];
+        var rewritten = RewriteRules.Converted([.. clauses.Select(c => new RewriteClause(c.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, c.First, c.Reading))], context);
+        var result = new List<Clause>(rewritten.Count);
+        var index = 0;
+        foreach (var r in rewritten)
+        {
+            var source = clauses[index];
+            index += r.Original.Count;
+            if (r.Original.Count == 1 && r.Text == source.First) result.Add(source);
+            else if (r.Original.Count == 1)
+                result.Add(source with { Built = [.. r.Texts, .. source.Built.Where(c => !r.Texts.Contains(c))], Leading = Math.Max(source.Leading, 1), NotLearned = source.NotLearned.Union(r.Texts) });
+            else
+                result.Add(new Clause.Japanese(string.Concat(r.Original.Select(o => o.Reading)), r.Candidates)
+                {
+                    EngineAnswer = string.Concat(r.Original.Select(o => o.Text)),
+                    Leading = 1,
+                    NotLearned = [.. r.Texts],
+                });
+        }
+        return result;
+    }
 
     /// <summary>
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。

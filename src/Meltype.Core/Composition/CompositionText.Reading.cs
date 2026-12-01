@@ -170,7 +170,7 @@ internal static partial class CompositionText
     /// <summary>区間ごとの打った文字を書き換えた文節 (区間と同じ数・順)。区間を 1 つの文節として書き換えの規則に渡す (<see cref="RewriteClause"/>)。</summary>
     internal static IReadOnlyList<Rewritten> Rewritten(IReadOnlyList<CompositionSegment> segments, TextEnv env)
     {
-        var rewritten = RewriteRules.Apply([.. segments.Select(s => new RewriteClause(s.IsProtected ? RewriteClauseKind.Protected : s.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, s.Raw))],
+        var rewritten = RewriteRules.Typed([.. segments.Select(s => new RewriteClause(s.IsProtected ? RewriteClauseKind.Protected : s.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, s.Raw))],
             env.Rewriting);
         // 区間と同じ数・順で返すので、文節をまとめる書き換えは当てられない
         if (rewritten.Count != segments.Count) throw new InvalidOperationException("書き換えが区間の数を変えた");

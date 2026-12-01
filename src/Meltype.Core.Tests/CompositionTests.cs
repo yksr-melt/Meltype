@@ -7390,6 +7390,20 @@ internal static class CompositionTests
         }
     }
 
+    /// <summary>敬語モードの書き換えの規則を、変換エンジンが返した文節の並びに当てる。</summary>
+    private static List<Clause> Keigo(IReadOnlyList<Clause> clauses, string? before = null) =>
+        EngineClauses.RewriteConverted(clauses, new Meltype.Rewriting.ConvertedContext(before ?? "", Keigo: true));
+
+    [Test]
+    public static void KeigoMode_IdiomRewrittenAgain_KeepsTheIdiomAsACandidate()
+    {
+        // 定型句でまとめた形 (伺います) をさらに書き換えても (まいります)、まとめた形を候補に残し、どちらも学習しない
+        var clauses = Keigo([new Clause.Japanese("て", ["て"]), new Clause.Japanese("いき", ["行き"]), new Clause.Japanese("ます", ["ます"])]);
+        var merged = clauses.Single(c => c.Built.Contains("伺います"));
+        Assert.Equal("まいります|伺います|行きます", string.Join("|", merged.Built));
+        Assert.True(merged.NotLearned.SetEquals(["まいります", "伺います"]), string.Join(",", merged.NotLearned));
+    }
+
     [Test]
     public static void KeigoMode_RealtimeConversion()
     {
@@ -7424,268 +7438,268 @@ internal static class CompositionTests
             Assert.Equal(expected, k.Host.Document, $"確定: {typed}");
         }
 
-        // 二重敬語・疑問文の精度確認と純粋関数性の検証 (KeigoConverter.Convert 直接)
-        var doubleKeigo = KeigoConverter.Convert([new Clause.Japanese("ありがとう", ["ありがとう"]), new Clause.Japanese("ございます", ["ございます"])]);
+        // 二重敬語・疑問文の精度確認と純粋関数性の検証 (書き換えの規則を直接)
+        var doubleKeigo = Keigo([new Clause.Japanese("ありがとう", ["ありがとう"]), new Clause.Japanese("ございます", ["ございます"])]);
         Assert.Equal("ありがとうございます", string.Concat(doubleKeigo.Select(c => c.First)), "二重敬語にしない");
 
         var pureInput = new List<Clause> { new Clause.Japanese("りょうかい", ["了解"]) };
-        var pureOutput = KeigoConverter.Convert(pureInput);
+        var pureOutput = Keigo(pureInput);
         Assert.Equal("了解", pureInput[0].First, "純粋関数として入力の Clause を書き換えない");
         Assert.Equal("承知いたしました", pureOutput[0].First, "戻り値の新しい Clause 列が敬語になる");
 
-        var question = KeigoConverter.Convert([new Clause.Japanese("みた？", ["見た？"])]);
+        var question = Keigo([new Clause.Japanese("みた？", ["見た？"])]);
         Assert.Equal("ご覧になりましたでしょうか？", question[0].First, "疑問文は相手への尊敬・丁寧形にする");
 
-        var pastDa = KeigoConverter.Convert([new Clause.Japanese("よんだ", ["読んだ"])]);
+        var pastDa = Keigo([new Clause.Japanese("よんだ", ["読んだ"])]);
         Assert.Equal("拝読いたしました", pastDa[0].First, "動詞の過去形を「読んです」にしない");
 
-        var nominalDa = KeigoConverter.Convert([new Clause.Japanese("よていだ", ["予定だ"])]);
+        var nominalDa = Keigo([new Clause.Japanese("よていだ", ["予定だ"])]);
         Assert.Equal("予定です", nominalDa[0].First, "名詞+だ は です にする");
 
-        var adj = KeigoConverter.Convert([new Clause.Japanese("むずかしい", ["難しい"])]);
+        var adj = Keigo([new Clause.Japanese("むずかしい", ["難しい"])]);
         Assert.Equal("難しいです", adj[0].First, "い形容詞の文末は です を付ける");
 
-        var politeAlready = KeigoConverter.Convert([new Clause.Japanese("かくにんいたします", ["確認いたします"])]);
+        var politeAlready = Keigo([new Clause.Japanese("かくにんいたします", ["確認いたします"])]);
         Assert.Equal("確認いたします", politeAlready[0].First, "すでに敬語の文末は変えない");
 
-        var noFalseKyou = KeigoConverter.Convert([new Clause.Japanese("いまにほん", ["今日本"])]);
+        var noFalseKyou = Keigo([new Clause.Japanese("いまにほん", ["今日本"])]);
         Assert.Equal("今日本", noFalseKyou[0].First, "「今日本」の途中を「本日」に誤置換しない");
 
         // 句読点・感嘆符・疑問符が別文節に分かれても元の文にリセットされない
-        var splitPeriod = KeigoConverter.Convert([new Clause.Japanese("きょうは", ["今日は"]), new Clause.Japanese("いく", ["行く"]), new Clause.Japanese("。", ["。"])]);
+        var splitPeriod = Keigo([new Clause.Japanese("きょうは", ["今日は"]), new Clause.Japanese("いく", ["行く"]), new Clause.Japanese("。", ["。"])]);
         Assert.Equal("本日は伺います。", string.Concat(splitPeriod.Select(c => c.First)), "別文節の句点でも敬語を保つ");
 
-        var splitComma = KeigoConverter.Convert([new Clause.Japanese("りょうかい", ["了解"]), new Clause.Japanese("、", ["、"])]);
+        var splitComma = Keigo([new Clause.Japanese("りょうかい", ["了解"]), new Clause.Japanese("、", ["、"])]);
         Assert.Equal("承知いたしました、", string.Concat(splitComma.Select(c => c.First)), "別文節の読点でも敬語を保つ");
 
-        var splitExcl = KeigoConverter.Convert([new Clause.Japanese("おしえて", ["教えて"]), new Clause.Japanese("！", ["！"])]);
+        var splitExcl = Keigo([new Clause.Japanese("おしえて", ["教えて"]), new Clause.Japanese("！", ["！"])]);
         Assert.Equal("ご教示ください！", string.Concat(splitExcl.Select(c => c.First)), "別文節の感嘆符でも敬語を保つ");
 
-        var splitQuest = KeigoConverter.Convert([new Clause.Japanese("みた", ["見た"]), new Clause.Japanese("？", ["？"])]);
+        var splitQuest = Keigo([new Clause.Japanese("みた", ["見た"]), new Clause.Japanese("？", ["？"])]);
         Assert.Equal("ご覧になりましたでしょうか？", string.Concat(splitQuest.Select(c => c.First)), "別文節の疑問符でも尊敬・丁寧疑問形にする");
 
         // ですます調からの敬語変換
-        var masu = KeigoConverter.Convert([new Clause.Japanese("たべます", ["食べます"])]);
+        var masu = Keigo([new Clause.Japanese("たべます", ["食べます"])]);
         Assert.Equal("いただきます", masu[0].First, "ですます調 (食べます) も敬語にする");
 
-        var masuTeiru = KeigoConverter.Convert([new Clause.Japanese("かくにんしています", ["確認しています"])]);
+        var masuTeiru = Keigo([new Clause.Japanese("かくにんしています", ["確認しています"])]);
         Assert.Equal("確認しております", masuTeiru[0].First, "ですます調 (確認しています) も敬語にする");
 
         // 主語の手がかりによる尊敬語 / 謙譲語の自動判別
-        var sonkeigo = KeigoConverter.Convert([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("みます", ["見ます"])]);
+        var sonkeigo = Keigo([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("みます", ["見ます"])]);
         Assert.Equal("社長がご覧になります", string.Concat(sonkeigo.Select(c => c.First)), "目上が主語のときは尊敬語");
 
-        var sonkeigoBefore = KeigoConverter.Convert([new Clause.Japanese("きます", ["来ます"])], before: "お客様は");
+        var sonkeigoBefore = Keigo([new Clause.Japanese("きます", ["来ます"])], before: "お客様は");
         Assert.Equal("お越しになります", sonkeigoBefore[0].First, "直前の文脈に相手主語があるときも尊敬語");
 
-        var kenjougo = KeigoConverter.Convert([new Clause.Japanese("わたしが", ["私が"]), new Clause.Japanese("みます", ["見ます"])]);
+        var kenjougo = Keigo([new Clause.Japanese("わたしが", ["私が"]), new Clause.Japanese("みます", ["見ます"])]);
         Assert.Equal("私が拝見いたします", string.Concat(kenjougo.Select(c => c.First)), "自分が主語のときは謙譲語");
 
-        var afterSentenceBreak = KeigoConverter.Convert([new Clause.Japanese("いきます", ["行きます"])], before: "お客様が来ました。");
+        var afterSentenceBreak = Keigo([new Clause.Japanese("いきます", ["行きます"])], before: "お客様が来ました。");
         Assert.Equal("伺います", afterSentenceBreak[0].First, "句点で文が切れたら前の文の相手主語を引きずらない");
 
-        var teHoshii = KeigoConverter.Convert([new Clause.Japanese("みてほしい", ["見てほしい"])]);
+        var teHoshii = Keigo([new Clause.Japanese("みてほしい", ["見てほしい"])]);
         Assert.Equal("ご覧いただけますでしょうか", teHoshii[0].First, "てほしい系も正しく敬語になる");
 
         // 途中の読点 (、) で文末敬語に化けないこと
-        var midComma = KeigoConverter.Convert([new Clause.Japanese("みて、", ["見て、"]), new Clause.Japanese("れんらくする", ["連絡する"])]);
+        var midComma = Keigo([new Clause.Japanese("みて、", ["見て、"]), new Clause.Japanese("れんらくする", ["連絡する"])]);
         Assert.Equal("見て、ご連絡いたします", string.Concat(midComma.Select(c => c.First)), "途中の読点を文末の『ご覧ください、』にしない");
 
         // 五段サ行動詞 (押した・思い出した) を『押いたしました』にせず『押しました』にし、サ変動詞 (完了した) は『完了いたしました』にする
-        var godanSa = KeigoConverter.Convert([new Clause.Japanese("おした", ["押した"])]);
+        var godanSa = Keigo([new Clause.Japanese("おした", ["押した"])]);
         Assert.Equal("押しました", godanSa[0].First, "五段サ行は『押いたしました』にせず『押しました』");
 
-        var suruNoun = KeigoConverter.Convert([new Clause.Japanese("かんりょうした", ["完了した"])]);
+        var suruNoun = Keigo([new Clause.Japanese("かんりょうした", ["完了した"])]);
         Assert.Equal("完了いたしました", suruNoun[0].First, "サ変動詞は『完了いたしました』");
 
         // 疑問文の誤変換防止 (食べました？・危ない？・可愛い？)
-        var politeQuest = KeigoConverter.Convert([new Clause.Japanese("たべました？", ["食べました？"])]);
+        var politeQuest = Keigo([new Clause.Japanese("たべました？", ["食べました？"])]);
         Assert.Equal("食べましたでしょうか？", politeQuest[0].First, "『食べまされましたでしょうか？』にしない");
 
-        var adjQuest = KeigoConverter.Convert([new Clause.Japanese("あぶない？", ["危ない？"])]);
+        var adjQuest = Keigo([new Clause.Japanese("あぶない？", ["危ない？"])]);
         Assert.Equal("危ないでしょうか？", adjQuest[0].First, "『危ございませんでしょうか？』にしない");
 
         // 会社・ビジネス実戦 (複文接続・二重敬語回避・メール定型)
-        var compound = KeigoConverter.Convert([new Clause.Japanese("しゅうせいしたから、", ["修正したから、"]), new Clause.Japanese("みてほしい", ["見てほしい"])]);
+        var compound = Keigo([new Clause.Japanese("しゅうせいしたから、", ["修正したから、"]), new Clause.Japanese("みてほしい", ["見てほしい"])]);
         Assert.Equal("修正いたしましたので、ご覧いただけますでしょうか", string.Concat(compound.Select(c => c.First)), "複文の『〜したから』もビジネス敬語にする");
 
-        var compoundKedo = KeigoConverter.Convert([new Clause.Japanese("よていだけど、", ["予定だけど、"]), new Clause.Japanese("れんらくする", ["連絡する"])]);
+        var compoundKedo = Keigo([new Clause.Japanese("よていだけど、", ["予定だけど、"]), new Clause.Japanese("れんらくする", ["連絡する"])]);
         Assert.Equal("予定ですが、ご連絡いたします", string.Concat(compoundKedo.Select(c => c.First)), "名詞+だけど → ですが");
 
-        var bizQuest = KeigoConverter.Convert([new Clause.Japanese("かくにんした？", ["確認した？"])]);
+        var bizQuest = Keigo([new Clause.Japanese("かくにんした？", ["確認した？"])]);
         Assert.Equal("ご確認いただけましたでしょうか？", bizQuest[0].First, "二重敬語『ご確認されましたでしょうか』を避ける");
 
-        var doneQuest = KeigoConverter.Convert([new Clause.Japanese("おわった？", ["終わった？"])]);
+        var doneQuest = Keigo([new Clause.Japanese("おわった？", ["終わった？"])]);
         Assert.Equal("お済みでしょうか？", doneQuest[0].First, "ビジネスで自然な完了確認");
 
-        var bizIdiom = KeigoConverter.Convert([new Clause.Japanese("おせわになります", ["お世話になります"])]);
+        var bizIdiom = Keigo([new Clause.Japanese("おせわになります", ["お世話になります"])]);
         Assert.Equal("お世話になっております", bizIdiom[0].First, "メール書き出し定型");
 
         // 複数文節に分かれた定型句マージ・ごご重複防止・否定形・相手主語の確認系
         var splitCompanyOriginal = new List<Clause> { new Clause.Japanese("うちの", ["うちの"]), new Clause.Japanese("かいしゃ", ["会社"]), new Clause.Japanese("から", ["から"]) };
-        var splitCompany = KeigoConverter.Convert(splitCompanyOriginal);
+        var splitCompany = Keigo(splitCompanyOriginal);
         Assert.Equal(3, splitCompanyOriginal.Count, "定型句マージ時も入力リストは変更しない");
         Assert.Equal("弊社から", string.Concat(splitCompany.Select(c => c.First)), "文中の複数文節定型句もマージして敬語化");
 
-        var noDupGo = KeigoConverter.Convert([new Clause.Japanese("ごれんらくする", ["ご連絡する"])]);
+        var noDupGo = Keigo([new Clause.Japanese("ごれんらくする", ["ご連絡する"])]);
         Assert.Equal("ご連絡いたします", noDupGo[0].First, "『ごご連絡いたします』にならない");
 
-        var negTeiru = KeigoConverter.Convert([new Clause.Japanese("かくにんしてない", ["確認してない"])]);
+        var negTeiru = Keigo([new Clause.Japanese("かくにんしてない", ["確認してない"])]);
         Assert.Equal("確認しておりません", negTeiru[0].First, "『〜てない』を『〜ておりません』にする");
 
-        var bossCheck = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("かくにんする", ["確認する"])]);
+        var bossCheck = Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("かくにんする", ["確認する"])]);
         Assert.Equal("部長がご確認になります", string.Concat(bossCheck.Select(c => c.First)), "目上主語の確認する → ご確認になります");
 
-        var askNegative = KeigoConverter.Convert([new Clause.Japanese("おしえてくれない？", ["教えてくれない？"])]);
+        var askNegative = Keigo([new Clause.Japanese("おしえてくれない？", ["教えてくれない？"])]);
         Assert.Equal("ご教示いただけませんでしょうか？", askNegative[0].First, "〜てくれない？ → いただけませんでしょうか？");
 
         // 読点直後の即時複文変換・過去否定・勧誘形・割合記号+だ
-        var commaImmediate = KeigoConverter.Convert([new Clause.Japanese("しゅうせいしたから、", ["修正したから、"])]);
+        var commaImmediate = Keigo([new Clause.Japanese("しゅうせいしたから、", ["修正したから、"])]);
         Assert.Equal("修正いたしましたので、", commaImmediate[0].First, "読点直後でまだ続きを打っていなくても複文接続を即時変換");
 
-        var pastNeg = KeigoConverter.Convert([new Clause.Japanese("おわってなかった", ["終わってなかった"])]);
+        var pastNeg = Keigo([new Clause.Japanese("おわってなかった", ["終わってなかった"])]);
         Assert.Equal("終わっておりませんでした", pastNeg[0].First, "〜てなかった → 〜ておりませんでした");
 
-        var volitional = KeigoConverter.Convert([new Clause.Japanese("そうだんしよう", ["相談しよう"])]);
+        var volitional = Keigo([new Clause.Japanese("そうだんしよう", ["相談しよう"])]);
         Assert.Equal("ご相談いたしましょう", volitional[0].First, "〜しよう → 〜いたしましょう");
 
-        var percentDa = KeigoConverter.Convert([new Clause.Japanese("100%だ", ["100%だ"])]);
+        var percentDa = Keigo([new Clause.Japanese("100%だ", ["100%だ"])]);
         Assert.Equal("100%です", percentDa[0].First, "記号+だ → です");
 
         // 尊敬語と謙譲語のさらなる判別 (進行形・自分主語の疑問文・〜てくれた)
-        var bossProgressive = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("みている", ["見ている"])]);
+        var bossProgressive = Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("みている", ["見ている"])]);
         Assert.Equal("部長がご覧になっています", string.Concat(bossProgressive.Select(c => c.First)), "目上主語の進行形 → ご覧になっています");
 
-        var selfQuestion = KeigoConverter.Convert([new Clause.Japanese("わたしが", ["私が"]), new Clause.Japanese("おくった？", ["送った？"])]);
+        var selfQuestion = Keigo([new Clause.Japanese("わたしが", ["私が"]), new Clause.Japanese("おくった？", ["送った？"])]);
         Assert.Equal("私がお送りいたしましたでしょうか？", string.Concat(selfQuestion.Select(c => c.First)), "自分主語の疑問文は謙譲語");
 
-        var clientGave = KeigoConverter.Convert([new Clause.Japanese("おきゃくさまが", ["お客様が"]), new Clause.Japanese("おくってくれた", ["送ってくれた"])]);
+        var clientGave = Keigo([new Clause.Japanese("おきゃくさまが", ["お客様が"]), new Clause.Japanese("おくってくれた", ["送ってくれた"])]);
         Assert.Equal("お客様がお送りくださいました", string.Concat(clientGave.Select(c => c.First)), "〜てくれた → お送りくださいました");
 
         // 口語 → ビジネス書き言葉の言い換え (後で → 後ほど 等)
-        var atode = KeigoConverter.Convert([new Clause.Japanese("あとで", ["後で"]), new Clause.Japanese("おくる", ["送る"])]);
+        var atode = Keigo([new Clause.Japanese("あとで", ["後で"]), new Clause.Japanese("おくる", ["送る"])]);
         Assert.Equal("後ほどお送りいたします", string.Concat(atode.Select(c => c.First)), "後で → 後ほど");
 
-        var konaida = KeigoConverter.Convert([new Clause.Japanese("こないだの", ["こないだの"]), new Clause.Japanese("けん", ["件"])]);
+        var konaida = Keigo([new Clause.Japanese("こないだの", ["こないだの"]), new Clause.Japanese("けん", ["件"])]);
         Assert.Equal("先日の件", string.Concat(konaida.Select(c => c.First)), "こないだの → 先日の");
 
-        var ikaga = KeigoConverter.Convert([new Clause.Japanese("どうだった？", ["どうだった？"])]);
+        var ikaga = Keigo([new Clause.Japanese("どうだった？", ["どうだった？"])]);
         Assert.Equal("いかがでしたでしょうか？", ikaga[0].First, "どうだった？ → いかがでしたでしょうか？");
 
         // 誤爆防止 (午後で・早急に・ものすごく) とビジネス感謝・謝罪表現
-        var gogo = KeigoConverter.Convert([new Clause.Japanese("ごごで", ["午後で"]), new Clause.Japanese("おねがい", ["お願い"])]);
+        var gogo = Keigo([new Clause.Japanese("ごごで", ["午後で"]), new Clause.Japanese("おねがい", ["お願い"])]);
         Assert.Equal("午後でお願いいたします", string.Concat(gogo.Select(c => c.First)), "「午後で」を「午後ほど」に誤爆しない");
 
-        var soukyuu = KeigoConverter.Convert([new Clause.Japanese("そうきゅうに", ["早急に"]), new Clause.Japanese("たいおうする", ["対応する"])]);
+        var soukyuu = Keigo([new Clause.Japanese("そうきゅうに", ["早急に"]), new Clause.Japanese("たいおうする", ["対応する"])]);
         Assert.Equal("早急に対応いたします", string.Concat(soukyuu.Select(c => c.First)), "「早急に」を「早急遽」に誤爆しない");
 
-        var thanksBiz = KeigoConverter.Convert([new Clause.Japanese("かくにんしてくれてありがとう", ["確認してくれてありがとう"])]);
+        var thanksBiz = Keigo([new Clause.Japanese("かくにんしてくれてありがとう", ["確認してくれてありがとう"])]);
         Assert.Equal("ご確認いただきありがとうございます", thanksBiz[0].First, "〜してくれてありがとう → ご〜いただきありがとうございます");
 
         // 客 → お客様、客室誤爆防止、来るのでの自他判別 (読点が別文節・確定済み文脈のときも主語を引きずらない)
-        var kyakuKuru = KeigoConverter.Convert([new Clause.Japanese("きゃくが", ["客が"]), new Clause.Japanese("くるので、", ["来るので、"]), new Clause.Japanese("じゅんびする", ["準備する"])]);
+        var kyakuKuru = Keigo([new Clause.Japanese("きゃくが", ["客が"]), new Clause.Japanese("くるので、", ["来るので、"]), new Clause.Japanese("じゅんびする", ["準備する"])]);
         Assert.Equal("お客様がお越しになりますので、準備いたします", string.Concat(kyakuKuru.Select(c => c.First)), "客→お客様 & 相手主語の来るので→お越しになりますので");
 
-        var kyakuKuruSplitComma = KeigoConverter.Convert([new Clause.Japanese("きゃくが", ["客が"]), new Clause.Japanese("くるので", ["来るので"]), new Clause.Japanese("、", ["、"]), new Clause.Japanese("じゅんびする", ["準備する"])]);
+        var kyakuKuruSplitComma = Keigo([new Clause.Japanese("きゃくが", ["客が"]), new Clause.Japanese("くるので", ["来るので"]), new Clause.Japanese("、", ["、"]), new Clause.Japanese("じゅんびする", ["準備する"])]);
         Assert.Equal("お客様がお越しになりますので、準備いたします", string.Concat(kyakuKuruSplitComma.Select(c => c.First)), "読点が別文節でも『準備なさいます』にしない");
 
-        var kyakuKuruAfterBefore = KeigoConverter.Convert([new Clause.Japanese("じゅんびする", ["準備する"])], before: "お客様がお越しになりますので、");
+        var kyakuKuruAfterBefore = Keigo([new Clause.Japanese("じゅんびする", ["準備する"])], before: "お客様がお越しになりますので、");
         Assert.Equal("準備いたします", kyakuKuruAfterBefore[0].First, "読点まで確定済みでも前の節の主語を引きずらない");
 
-        var subjectWithComma = KeigoConverter.Convert([new Clause.Japanese("おきゃくさまは", ["お客様は"]), new Clause.Japanese("、", ["、"]), new Clause.Japanese("みます", ["見ます"])]);
+        var subjectWithComma = Keigo([new Clause.Japanese("おきゃくさまは", ["お客様は"]), new Clause.Japanese("、", ["、"]), new Clause.Japanese("みます", ["見ます"])]);
         Assert.Equal("お客様は、ご覧になります", string.Concat(subjectWithComma.Select(c => c.First)), "主語直後の読点では尊敬語を維持する");
 
-        var selfKuru = KeigoConverter.Convert([new Clause.Japanese("くるので、", ["来るので、"]), new Clause.Japanese("まって", ["待って"])]);
+        var selfKuru = Keigo([new Clause.Japanese("くるので、", ["来るので、"]), new Clause.Japanese("まって", ["待って"])]);
         Assert.Equal("参りますので、少々お待ちください", string.Concat(selfKuru.Select(c => c.First)), "自分主語の来るので→参りますので");
 
-        var kyakushitsu = KeigoConverter.Convert([new Clause.Japanese("きゃくしつを", ["客室を"]), new Clause.Japanese("かくにんする", ["確認する"])]);
+        var kyakushitsu = Keigo([new Clause.Japanese("きゃくしつを", ["客室を"]), new Clause.Japanese("かくにんする", ["確認する"])]);
         Assert.Equal("客室を確認いたします", string.Concat(kyakushitsu.Select(c => c.First)), "「客室」を「お客様室」に誤爆しない");
 
         // 〜てくれて の文脈振り分け (感謝が続く → いただき / 相手主語の経過 → くださり)
-        var tekureteThanks = KeigoConverter.Convert([new Clause.Japanese("おしえてくれて", ["教えてくれて"]), new Clause.Japanese("たすかった", ["助かった"])]);
+        var tekureteThanks = Keigo([new Clause.Japanese("おしえてくれて", ["教えてくれて"]), new Clause.Japanese("たすかった", ["助かった"])]);
         Assert.Equal("ご教示いただき大変助かりました", string.Concat(tekureteThanks.Select(c => c.First)), "感謝・恩恵が続くときは『〜いただき』");
 
-        var tekureteBoss = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("おくってくれて、", ["送ってくれて、"]), new Clause.Japanese("たすかった", ["助かった"])]);
+        var tekureteBoss = Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("おくってくれて、", ["送ってくれて、"]), new Clause.Japanese("たすかった", ["助かった"])]);
         Assert.Equal("部長がお送りいただき大変助かりました", string.Concat(tekureteBoss.Select(c => c.First)).Replace("いただき、", "いただき"), "助かった直前は『〜いただき』");
 
-        var tekureteAction = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("おくってくれて、", ["送ってくれて、"]), new Clause.Japanese("かくにんした", ["確認した"])]);
+        var tekureteAction = Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("おくってくれて、", ["送ってくれて、"]), new Clause.Japanese("かくにんした", ["確認した"])]);
         Assert.Equal("部長がお送りくださり、確認いたしました", string.Concat(tekureteAction.Select(c => c.First)), "相手主語＋一般動作が続くときは『〜くださり』");
 
         // 拡充した語彙・ビジネス表現・依頼・疑問・尊敬語
-        var hisashiburi = KeigoConverter.Convert([new Clause.Japanese("ひさしぶり", ["ひさしぶり"])]);
+        var hisashiburi = Keigo([new Clause.Japanese("ひさしぶり", ["ひさしぶり"])]);
         Assert.Equal("ご無沙汰しております", hisashiburi[0].First, "ひさしぶり → ご無沙汰しております");
 
-        var tsuideni = KeigoConverter.Convert([new Clause.Japanese("ついでに", ["ついでに"]), new Clause.Japanese("せつめいする", ["説明する"])]);
+        var tsuideni = Keigo([new Clause.Japanese("ついでに", ["ついでに"]), new Clause.Japanese("せつめいする", ["説明する"])]);
         Assert.Equal("併せてご説明いたします", string.Concat(tsuideni.Select(c => c.First)), "ついでに → 併せて / 説明する → ご説明いたします");
 
-        var received = KeigoConverter.Convert([new Clause.Japanese("うけとった", ["受け取った"])]);
+        var received = Keigo([new Clause.Japanese("うけとった", ["受け取った"])]);
         Assert.Equal("拝受いたしました", received[0].First, "受け取った → 拝受いたしました");
 
-        var bossApproved = KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("しょうにんした", ["承認した"])]);
+        var bossApproved = Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("しょうにんした", ["承認した"])]);
         Assert.Equal("部長がご承認なさいました", string.Concat(bossApproved.Select(c => c.First)), "目上主語の承認した → ご承認なさいました");
 
-        var fixRequest = KeigoConverter.Convert([new Clause.Japanese("しゅうせいしてほしい？", ["修正してほしい？"])]);
+        var fixRequest = Keigo([new Clause.Japanese("しゅうせいしてほしい？", ["修正してほしい？"])]);
         Assert.Equal("ご修正いただけますでしょうか？", fixRequest[0].First, "修正してほしい？ → ご修正いただけますでしょうか？");
 
-        var reachableQuest = KeigoConverter.Convert([new Clause.Japanese("とどいた？", ["届いた？"])]);
+        var reachableQuest = Keigo([new Clause.Japanese("とどいた？", ["届いた？"])]);
         Assert.Equal("届きましたでしょうか？", reachableQuest[0].First, "届いた？ → 届きましたでしょうか？");
 
-        var tekureteExplain = KeigoConverter.Convert([new Clause.Japanese("せつめいしてくれて", ["説明してくれて"]), new Clause.Japanese("ありがとう", ["ありがとう"])]);
+        var tekureteExplain = Keigo([new Clause.Japanese("せつめいしてくれて", ["説明してくれて"]), new Clause.Japanese("ありがとう", ["ありがとう"])]);
         Assert.Equal("ご説明いただきありがとうございます", string.Concat(tekureteExplain.Select(c => c.First)), "説明してくれて＋ありがとう → ご説明いただきありがとうございます");
 
         // 基本動詞の敬語表現 (着る/寝る/座る/尋ねる/待つ)
-        var bossWear = KeigoConverter.Convert([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("きた", ["着た"])]);
+        var bossWear = Keigo([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("きた", ["着た"])]);
         Assert.Equal("社長がお召しになりました", string.Concat(bossWear.Select(c => c.First)), "社長が着た → お召しになりました");
 
-        var selfWait = KeigoConverter.Convert([new Clause.Japanese("まっている", ["待っている"])]);
+        var selfWait = Keigo([new Clause.Japanese("まっている", ["待っている"])]);
         Assert.Equal("お待ちしております", selfWait[0].First, "待っている → お待ちしております");
 
-        var selfAsk = KeigoConverter.Convert([new Clause.Japanese("たずねた", ["尋ねた"])]);
+        var selfAsk = Keigo([new Clause.Japanese("たずねた", ["尋ねた"])]);
         Assert.Equal("伺いました", selfAsk[0].First, "尋ねた → 伺いました");
 
-        var sitDown = KeigoConverter.Convert([new Clause.Japanese("すわって", ["座って"])]);
+        var sitDown = Keigo([new Clause.Japanese("すわって", ["座って"])]);
         Assert.Equal("お掛けください", sitDown[0].First, "座って → お掛けください");
 
         // どこに行くの / どこに行くの？ (どこ→どちら & 〜の疑問・確認)
-        var dokoNiIkuno = KeigoConverter.Convert([new Clause.Japanese("どこに", ["どこに"]), new Clause.Japanese("いくの", ["行くの"])]);
+        var dokoNiIkuno = Keigo([new Clause.Japanese("どこに", ["どこに"]), new Clause.Japanese("いくの", ["行くの"])]);
         Assert.Equal("どちらに行かれますか", string.Concat(dokoNiIkuno.Select(c => c.First)), "どこに行くの → どちらに行かれますか");
 
-        var dokoNiIkunoQuest = KeigoConverter.Convert([new Clause.Japanese("どこに", ["どこに"]), new Clause.Japanese("いくの？", ["行くの？"])]);
+        var dokoNiIkunoQuest = Keigo([new Clause.Japanese("どこに", ["どこに"]), new Clause.Japanese("いくの？", ["行くの？"])]);
         Assert.Equal("どちらに行かれますでしょうか？", string.Concat(dokoNiIkunoQuest.Select(c => c.First)), "どこに行くの？ → どちらに行かれますでしょうか？");
 
         // あったら・あれば ＝ ございましたら (1文節/2文節 & 誤爆防止)
-        var mondaiAreba = KeigoConverter.Convert([new Clause.Japanese("もんだいがあれば、", ["問題があれば、"]), new Clause.Japanese("れんらくして", ["連絡して"])]);
+        var mondaiAreba = Keigo([new Clause.Japanese("もんだいがあれば、", ["問題があれば、"]), new Clause.Japanese("れんらくして", ["連絡して"])]);
         Assert.Equal("問題がございましたら、ご連絡ください", string.Concat(mondaiAreba.Select(c => c.First)), "問題があれば → 問題がございましたら");
 
-        var splitAttara = KeigoConverter.Convert([new Clause.Japanese("しつもんが", ["質問が"]), new Clause.Japanese("あったら、", ["あったら、"]), new Clause.Japanese("おしえて", ["教えて"])]);
+        var splitAttara = Keigo([new Clause.Japanese("しつもんが", ["質問が"]), new Clause.Japanese("あったら、", ["あったら、"]), new Clause.Japanese("おしえて", ["教えて"])]);
         Assert.Equal("質問がございましたら、ご教示ください", string.Concat(splitAttara.Select(c => c.First)), "2文節に分かれた『あったら、』→ ございましたら、");
 
-        var kaiteAttara = KeigoConverter.Convert([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("あったら", ["あったら"])]);
+        var kaiteAttara = Keigo([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("あったら", ["あったら"])]);
         Assert.Equal("書いてあったら", string.Concat(kaiteAttara.Select(c => c.First)), "補助動詞の『書いてあったら』は『書いてございましたら』に誤爆しない");
 
         // 推量表現 (はずだ/みたいだ/らしい/そうだ/に違いない/じゃないか/大丈夫+推量)
-        var hazuda = KeigoConverter.Convert([new Clause.Japanese("とどくはずだ", ["届くはずだ"])]);
+        var hazuda = Keigo([new Clause.Japanese("とどくはずだ", ["届くはずだ"])]);
         Assert.Equal("届くはずです", hazuda[0].First, "届くはずだ → 届くはずです");
 
-        var mitaida = KeigoConverter.Convert([new Clause.Japanese("おわるみたいだ", ["終わるみたいだ"])]);
+        var mitaida = Keigo([new Clause.Japanese("おわるみたいだ", ["終わるみたいだ"])]);
         Assert.Equal("終わるみたいです", mitaida[0].First, "終わるみたいだ → 終わるみたいです");
 
-        var daijoubuKamo = KeigoConverter.Convert([new Clause.Japanese("だいじょうぶかも", ["大丈夫かも"])]);
+        var daijoubuKamo = Keigo([new Clause.Japanese("だいじょうぶかも", ["大丈夫かも"])]);
         Assert.Equal("問題ないかもしれません", daijoubuKamo[0].First, "大丈夫かも → 問題ないかもしれません (問題ございませんかもしれませんにしない)");
 
-        var daijoubuToOmou = KeigoConverter.Convert([new Clause.Japanese("だいじょうぶだとおもう", ["大丈夫だと思う"])]);
+        var daijoubuToOmou = Keigo([new Clause.Japanese("だいじょうぶだとおもう", ["大丈夫だと思う"])]);
         Assert.Equal("問題ないかと存じます", daijoubuToOmou[0].First, "大丈夫だと思う → 問題ないかと存じます");
 
-        var chigainai = KeigoConverter.Convert([new Clause.Japanese("まちがいに", ["間違いに"]), new Clause.Japanese("ちがいない", ["違いない"])]);
+        var chigainai = Keigo([new Clause.Japanese("まちがいに", ["間違いに"]), new Clause.Japanese("ちがいない", ["違いない"])]);
         Assert.Equal("間違いに違いありません", string.Concat(chigainai.Select(c => c.First)), "〜に違いない → 〜に違いありません");
 
-        var janaika = KeigoConverter.Convert([new Clause.Japanese("まにあうんじゃないか", ["間に合うんじゃないか"])]);
+        var janaika = Keigo([new Clause.Japanese("まにあうんじゃないか", ["間に合うんじゃないか"])]);
         Assert.Equal("間に合うのではないでしょうか", janaika[0].First, "〜んじゃないか → 〜のではないでしょうか");
 
-        var kamoMid = KeigoConverter.Convert([new Clause.Japanese("おくれるかもだけど、", ["遅れるかもだけど、"]), new Clause.Japanese("いく", ["行く"])]);
+        var kamoMid = Keigo([new Clause.Japanese("おくれるかもだけど、", ["遅れるかもだけど、"]), new Clause.Japanese("いく", ["行く"])]);
         Assert.Equal("遅れるかもしれませんが、伺います", string.Concat(kamoMid.Select(c => c.First)), "〜かもだけど、 → 〜かもしれませんが、");
 
-        var kamoQuest = KeigoConverter.Convert([new Clause.Japanese("とどくかも？", ["届くかも？"])]);
+        var kamoQuest = Keigo([new Clause.Japanese("とどくかも？", ["届くかも？"])]);
         Assert.Equal("届くでしょうか？", kamoQuest[0].First, "届くかも？ → 届くでしょうか？");
 
         // OFF (既定) なら通常のまま
@@ -7712,73 +7726,73 @@ internal static class CompositionTests
             ("として", "として"),
         })
         {
-            var kept = KeigoConverter.Convert([new Clause.Japanese(reading, [text])]);
+            var kept = Keigo([new Clause.Japanese(reading, [text])]);
             Assert.Equal(text, kept[0].First, $"非依頼の『{text}』に『ください』を誤爆しない");
         }
-        Assert.Equal("結んでください", KeigoConverter.Convert([new Clause.Japanese("むすんで", ["結んで"])])[0].First, "動詞の『結んで』には『ください』が付く");
-        Assert.Equal("繋いでください", KeigoConverter.Convert([new Clause.Japanese("つないで", ["繋いで"])])[0].First, "動詞の『繋いで』には『ください』が付く");
+        Assert.Equal("結んでください", Keigo([new Clause.Japanese("むすんで", ["結んで"])])[0].First, "動詞の『結んで』には『ください』が付く");
+        Assert.Equal("繋いでください", Keigo([new Clause.Japanese("つないで", ["繋いで"])])[0].First, "動詞の『繋いで』には『ください』が付く");
 
         // 追加語彙の確認 (〜しとく / 〜してみる / 対応できない / 〜してもらえる？)
-        Assert.Equal("確認しておきます", KeigoConverter.Convert([new Clause.Japanese("かくにんしとく", ["確認しとく"])])[0].First);
-        Assert.Equal("調べてみます", KeigoConverter.Convert([new Clause.Japanese("しらべてみる", ["調べてみる"])])[0].First);
-        Assert.Equal("対応いたしかねます", KeigoConverter.Convert([new Clause.Japanese("たいおうできない", ["対応できない"])])[0].First);
-        Assert.Equal("ご確認いただけますでしょうか？", KeigoConverter.Convert([new Clause.Japanese("かくにんしてもらえる？", ["確認してもらえる？"])])[0].First);
+        Assert.Equal("確認しておきます", Keigo([new Clause.Japanese("かくにんしとく", ["確認しとく"])])[0].First);
+        Assert.Equal("調べてみます", Keigo([new Clause.Japanese("しらべてみる", ["調べてみる"])])[0].First);
+        Assert.Equal("対応いたしかねます", Keigo([new Clause.Japanese("たいおうできない", ["対応できない"])])[0].First);
+        Assert.Equal("ご確認いただけますでしょうか？", Keigo([new Clause.Japanese("かくにんしてもらえる？", ["確認してもらえる？"])])[0].First);
 
         // 動詞の尊敬語・謙譲語の言い換え網羅確認
-        Assert.Equal("召し上がります", KeigoConverter.Convert([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("たべる", ["食べる"])])[1].First);
-        Assert.Equal("お亡くなりになりました", KeigoConverter.Convert([new Clause.Japanese("せんせいが", ["先生が"]), new Clause.Japanese("しんだ", ["死んだ"])])[1].First);
-        Assert.Equal("お話しになります", KeigoConverter.Convert([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("はなす", ["話す"])])[1].First);
-        Assert.Equal("お預かりになります", KeigoConverter.Convert([new Clause.Japanese("おきゃくさまが", ["お客様が"]), new Clause.Japanese("あずかる", ["預かる"])])[1].First);
-        Assert.Equal("差し上げます", KeigoConverter.Convert([new Clause.Japanese("あげる", ["あげる"])])[0].First);
-        Assert.Equal("おります", KeigoConverter.Convert([new Clause.Japanese("いる", ["いる"])])[0].First);
-        Assert.Equal("拝見しております", KeigoConverter.Convert([new Clause.Japanese("みている", ["見ている"])])[0].First);
-        Assert.Equal("拝読いたしました", KeigoConverter.Convert([new Clause.Japanese("よみました", ["読みました"])])[0].First);
-        Assert.Equal("申し上げております", KeigoConverter.Convert([new Clause.Japanese("いっている", ["言っている"])])[0].First);
-        Assert.Equal("お預かりいたします", KeigoConverter.Convert([new Clause.Japanese("あずかる", ["預かる"])])[0].First);
-        Assert.Equal("お届けいたしました", KeigoConverter.Convert([new Clause.Japanese("とどけた", ["届けた"])])[0].First);
+        Assert.Equal("召し上がります", Keigo([new Clause.Japanese("しゃちょうが", ["社長が"]), new Clause.Japanese("たべる", ["食べる"])])[1].First);
+        Assert.Equal("お亡くなりになりました", Keigo([new Clause.Japanese("せんせいが", ["先生が"]), new Clause.Japanese("しんだ", ["死んだ"])])[1].First);
+        Assert.Equal("お話しになります", Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("はなす", ["話す"])])[1].First);
+        Assert.Equal("お預かりになります", Keigo([new Clause.Japanese("おきゃくさまが", ["お客様が"]), new Clause.Japanese("あずかる", ["預かる"])])[1].First);
+        Assert.Equal("差し上げます", Keigo([new Clause.Japanese("あげる", ["あげる"])])[0].First);
+        Assert.Equal("おります", Keigo([new Clause.Japanese("いる", ["いる"])])[0].First);
+        Assert.Equal("拝見しております", Keigo([new Clause.Japanese("みている", ["見ている"])])[0].First);
+        Assert.Equal("拝読いたしました", Keigo([new Clause.Japanese("よみました", ["読みました"])])[0].First);
+        Assert.Equal("申し上げております", Keigo([new Clause.Japanese("いっている", ["言っている"])])[0].First);
+        Assert.Equal("お預かりいたします", Keigo([new Clause.Japanese("あずかる", ["預かる"])])[0].First);
+        Assert.Equal("お届けいたしました", Keigo([new Clause.Japanese("とどけた", ["届けた"])])[0].First);
 
         // 複合五段サ行動詞を「〜いたしました」と誤爆しないこと + ビジネスクッション言葉
-        Assert.Equal("取り消しました", KeigoConverter.Convert([new Clause.Japanese("とりけした", ["取り消した"])])[0].First);
-        Assert.Equal("見直しました", KeigoConverter.Convert([new Clause.Japanese("みなおした", ["見直した"])])[0].First);
-        Assert.Equal("折り返します", KeigoConverter.Convert([new Clause.Japanese("おりかえす", ["折り返す"])])[0].First);
-        Assert.Equal("思い出しました", KeigoConverter.Convert([new Clause.Japanese("おもいだした", ["思い出した"])])[0].First);
-        Assert.Equal("恐れ入りますが", KeigoConverter.Convert([new Clause.Japanese("おそれいりますが", ["恐れ入りますが"])])[0].First);
-        Assert.Equal("差し支えなければ", KeigoConverter.Convert([new Clause.Japanese("さしつかえなければ", ["差し支えなければ"])])[0].First);
+        Assert.Equal("取り消しました", Keigo([new Clause.Japanese("とりけした", ["取り消した"])])[0].First);
+        Assert.Equal("見直しました", Keigo([new Clause.Japanese("みなおした", ["見直した"])])[0].First);
+        Assert.Equal("折り返します", Keigo([new Clause.Japanese("おりかえす", ["折り返す"])])[0].First);
+        Assert.Equal("思い出しました", Keigo([new Clause.Japanese("おもいだした", ["思い出した"])])[0].First);
+        Assert.Equal("恐れ入りますが", Keigo([new Clause.Japanese("おそれいりますが", ["恐れ入りますが"])])[0].First);
+        Assert.Equal("差し支えなければ", Keigo([new Clause.Japanese("さしつかえなければ", ["差し支えなければ"])])[0].First);
 
         // 2 文節に分かれた既敬語の重複防止 (お世話+になっております / 失礼+いたします / お待たせ+いたしました / お先に+失礼します)
-        Assert.Equal("お世話になっております", string.Concat(KeigoConverter.Convert([new Clause.Japanese("おせわ", ["お世話"]), new Clause.Japanese("になっております", ["になっております"])]).Select(c => c.First)));
-        Assert.Equal("失礼いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("しつれい", ["失礼"]), new Clause.Japanese("いたします", ["いたします"])]).Select(c => c.First)));
-        Assert.Equal("お待たせいたしました", string.Concat(KeigoConverter.Convert([new Clause.Japanese("おまたせ", ["お待たせ"]), new Clause.Japanese("いたしました", ["いたしました"])]).Select(c => c.First)));
-        Assert.Equal("お先に失礼いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("おさきに", ["お先に"]), new Clause.Japanese("しつれいします", ["失礼します"])]).Select(c => c.First)));
+        Assert.Equal("お世話になっております", string.Concat(Keigo([new Clause.Japanese("おせわ", ["お世話"]), new Clause.Japanese("になっております", ["になっております"])]).Select(c => c.First)));
+        Assert.Equal("失礼いたします", string.Concat(Keigo([new Clause.Japanese("しつれい", ["失礼"]), new Clause.Japanese("いたします", ["いたします"])]).Select(c => c.First)));
+        Assert.Equal("お待たせいたしました", string.Concat(Keigo([new Clause.Japanese("おまたせ", ["お待たせ"]), new Clause.Japanese("いたしました", ["いたしました"])]).Select(c => c.First)));
+        Assert.Equal("お先に失礼いたします", string.Concat(Keigo([new Clause.Japanese("おさきに", ["お先に"]), new Clause.Japanese("しつれいします", ["失礼します"])]).Select(c => c.First)));
 
         // 2 文節に分かれた「〜て / 〜で + 補助動詞」の精度確認 (みる/ない/ある/おく/いく/いい？)
-        Assert.Equal("調べてみます", string.Concat(KeigoConverter.Convert([new Clause.Japanese("しらべて", ["調べて"]), new Clause.Japanese("みる", ["見る"])]).Select(c => c.First)));
-        Assert.Equal("書いてみましたでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("みた？", ["見た？"])]).Select(c => c.First)));
-        Assert.Equal("確認しておりません", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("ない", ["ない"])]).Select(c => c.First)));
-        Assert.Equal("届いておりませんでした", string.Concat(KeigoConverter.Convert([new Clause.Japanese("とどいて", ["届いて"]), new Clause.Japanese("いなかった", ["いなかった"])]).Select(c => c.First)));
-        Assert.Equal("書いてあります", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("ある", ["ある"])]).Select(c => c.First)));
-        Assert.Equal("確認しておきます", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("おく", ["おく"])]).Select(c => c.First)));
-        Assert.Equal("進めてまいります", string.Concat(KeigoConverter.Convert([new Clause.Japanese("すすめて", ["進めて"]), new Clause.Japanese("いく", ["いく"])]).Select(c => c.First)));
-        Assert.Equal("確認してよろしいでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("いい？", ["いい？"])]).Select(c => c.First)));
-        Assert.Equal("確認していただけますでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("もらえますか？", ["もらえますか？"])]).Select(c => c.First)));
+        Assert.Equal("調べてみます", string.Concat(Keigo([new Clause.Japanese("しらべて", ["調べて"]), new Clause.Japanese("みる", ["見る"])]).Select(c => c.First)));
+        Assert.Equal("書いてみましたでしょうか？", string.Concat(Keigo([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("みた？", ["見た？"])]).Select(c => c.First)));
+        Assert.Equal("確認しておりません", string.Concat(Keigo([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("ない", ["ない"])]).Select(c => c.First)));
+        Assert.Equal("届いておりませんでした", string.Concat(Keigo([new Clause.Japanese("とどいて", ["届いて"]), new Clause.Japanese("いなかった", ["いなかった"])]).Select(c => c.First)));
+        Assert.Equal("書いてあります", string.Concat(Keigo([new Clause.Japanese("かいて", ["書いて"]), new Clause.Japanese("ある", ["ある"])]).Select(c => c.First)));
+        Assert.Equal("確認しておきます", string.Concat(Keigo([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("おく", ["おく"])]).Select(c => c.First)));
+        Assert.Equal("進めてまいります", string.Concat(Keigo([new Clause.Japanese("すすめて", ["進めて"]), new Clause.Japanese("いく", ["いく"])]).Select(c => c.First)));
+        Assert.Equal("確認してよろしいでしょうか？", string.Concat(Keigo([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("いい？", ["いい？"])]).Select(c => c.First)));
+        Assert.Equal("確認していただけますでしょうか？", string.Concat(Keigo([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("もらえますか？", ["もらえますか？"])]).Select(c => c.First)));
 
         // 常体敬語動詞の丁寧化・二重敬語防止・業務定番表現
-        Assert.Equal("おっしゃいました", KeigoConverter.Convert([new Clause.Japanese("おっしゃった", ["おっしゃった"])])[0].First);
-        Assert.Equal("くださいました", KeigoConverter.Convert([new Clause.Japanese("くださった", ["くださった"])])[0].First);
-        Assert.Equal("いただきました", KeigoConverter.Convert([new Clause.Japanese("いただいた", ["いただいた"])])[0].First);
-        Assert.Equal("ご提出ください", KeigoConverter.Convert([new Clause.Japanese("ていしゅつして", ["提出して"])])[0].First);
-        Assert.Equal("ご利用ください", KeigoConverter.Convert([new Clause.Japanese("りようして", ["利用して"])])[0].First);
-        Assert.Equal("拝見できかねます", KeigoConverter.Convert([new Clause.Japanese("みられない", ["見られない"])])[0].First);
-        Assert.Equal("チームがご覧になります", string.Concat(KeigoConverter.Convert([new Clause.Japanese("ちーむが", ["チームが"]), new Clause.Japanese("みます", ["見ます"])]).Select(c => c.First)));
-        Assert.Equal("当方が拝見いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("とうほうが", ["当方が"]), new Clause.Japanese("みます", ["見ます"])]).Select(c => c.First)));
+        Assert.Equal("おっしゃいました", Keigo([new Clause.Japanese("おっしゃった", ["おっしゃった"])])[0].First);
+        Assert.Equal("くださいました", Keigo([new Clause.Japanese("くださった", ["くださった"])])[0].First);
+        Assert.Equal("いただきました", Keigo([new Clause.Japanese("いただいた", ["いただいた"])])[0].First);
+        Assert.Equal("ご提出ください", Keigo([new Clause.Japanese("ていしゅつして", ["提出して"])])[0].First);
+        Assert.Equal("ご利用ください", Keigo([new Clause.Japanese("りようして", ["利用して"])])[0].First);
+        Assert.Equal("拝見できかねます", Keigo([new Clause.Japanese("みられない", ["見られない"])])[0].First);
+        Assert.Equal("チームがご覧になります", string.Concat(Keigo([new Clause.Japanese("ちーむが", ["チームが"]), new Clause.Japanese("みます", ["見ます"])]).Select(c => c.First)));
+        Assert.Equal("当方が拝見いたします", string.Concat(Keigo([new Clause.Japanese("とうほうが", ["当方が"]), new Clause.Japanese("みます", ["見ます"])]).Select(c => c.First)));
 
         // 「いいですか？ / 良いですか？ / 〜ていいですか？」→「よろしいでしょうか？」
-        Assert.Equal("よろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("いいですか？", ["いいですか？"])])[0].First);
-        Assert.Equal("よろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("よいですか？", ["良いですか？"])])[0].First);
-        Assert.Equal("確認してもよろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("かくにんしていいですか？", ["確認していいですか？"])])[0].First);
-        Assert.Equal("確認してよろしいでしょうか？", string.Concat(KeigoConverter.Convert([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("いいですか？", ["いいですか？"])]).Select(c => c.First)));
-        Assert.Equal("これでよろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("これでいいですか？", ["これでいいですか？"])])[0].First);
-        Assert.Equal("明日がよろしいでしょうか？", KeigoConverter.Convert([new Clause.Japanese("あしたがいいですか？", ["明日がいいですか？"])])[0].First);
+        Assert.Equal("よろしいでしょうか？", Keigo([new Clause.Japanese("いいですか？", ["いいですか？"])])[0].First);
+        Assert.Equal("よろしいでしょうか？", Keigo([new Clause.Japanese("よいですか？", ["良いですか？"])])[0].First);
+        Assert.Equal("確認してもよろしいでしょうか？", Keigo([new Clause.Japanese("かくにんしていいですか？", ["確認していいですか？"])])[0].First);
+        Assert.Equal("確認してよろしいでしょうか？", string.Concat(Keigo([new Clause.Japanese("かくにんして", ["確認して"]), new Clause.Japanese("いいですか？", ["いいですか？"])]).Select(c => c.First)));
+        Assert.Equal("これでよろしいでしょうか？", Keigo([new Clause.Japanese("これでいいですか？", ["これでいいですか？"])])[0].First);
+        Assert.Equal("明日がよろしいでしょうか？", Keigo([new Clause.Japanese("あしたがいいですか？", ["明日がいいですか？"])])[0].First);
 
         // 変換後に Space を押すと元の常体候補が出て戻せること
         var revertLive = new Keyboard(live: true) { KeigoMode = true };
@@ -7801,19 +7815,19 @@ internal static class CompositionTests
         Assert.Equal("了解", revertManual.Host.Document, "Space で候補を送って元の常体 (了解) に戻せる");
 
         // 逆向きの例: ON でも変えてはいけない入力 (引用・固有名詞・客観・後でを含む熟語・英字混在)
-        Assert.Equal("「了解」", string.Concat(KeigoConverter.Convert([new Clause.Japanese("「", ["「"]), new Clause.Japanese("りょうかい", ["了解"]), new Clause.Japanese("」", ["」"])]).Select(c => c.First)), "カギ括弧で囲まれた引用は変えない");
-        Assert.Equal("「了解」", KeigoConverter.Convert([new Clause.Japanese("「りょうかい」", ["「了解」"])])[0].First, "単一文節の引用は変えない");
-        Assert.Equal("「後で」と申し上げました", string.Concat(KeigoConverter.Convert([new Clause.Japanese("「あとで」と", ["「後で」と"]), new Clause.Japanese("いった", ["言った"])]).Select(c => c.First)), "引用内の語は変えず、外の地の文だけ敬語にする");
-        Assert.Equal("株式会社山田", KeigoConverter.Convert([new Clause.Japanese("かぶしきがいしゃやまだ", ["株式会社山田"])])[0].First, "固有名詞は変えない");
-        Assert.Equal("東日本", KeigoConverter.Convert([new Clause.Japanese("ひがしにほん", ["東日本"])])[0].First, "固有名詞の途中を変えない");
-        Assert.Equal("客観", KeigoConverter.Convert([new Clause.Japanese("きゃっかん", ["客観"])])[0].First, "客観の「客」をお客様にしない");
-        Assert.Equal("客室", KeigoConverter.Convert([new Clause.Japanese("きゃくしつ", ["客室"])])[0].First, "客室の「客」をお客様にしない");
-        Assert.Equal("観客", KeigoConverter.Convert([new Clause.Japanese("かんきゃく", ["観客"])])[0].First, "観客の「客」をお客様にしない");
-        Assert.Equal("客観的に拝見いたします", string.Concat(KeigoConverter.Convert([new Clause.Japanese("きゃっかんてきに", ["客観的に"]), new Clause.Japanese("みる", ["見る"])]).Select(c => c.First)), "客観の「客」で尊敬語 (ご覧になります) に誤爆しない");
-        Assert.Equal("前後で確認", KeigoConverter.Convert([new Clause.Japanese("ぜんごでかくにん", ["前後で確認"])])[0].First, "「前後で」の途中を後ほどにしない");
-        Assert.Equal("午後で調整", KeigoConverter.Convert([new Clause.Japanese("ごごでちょうせい", ["午後で調整"])])[0].First, "「午後で」の途中を後ほどにしない");
-        Assert.Equal("食後で構いません", KeigoConverter.Convert([new Clause.Japanese("しょくごでかまいません", ["食後で構いません"])])[0].First, "「食後で」の途中を後ほどにしない");
-        Assert.Equal("githubに上げた", string.Concat(KeigoConverter.Convert([new Clause.English("github", ["github"]), new Clause.Japanese("に", ["に"]), new Clause.Japanese("あげた", ["上げた"])]).Select(c => c.First)), "英字混在の「上げた」を「差し上げました」に誤爆しない");
+        Assert.Equal("「了解」", string.Concat(Keigo([new Clause.Japanese("「", ["「"]), new Clause.Japanese("りょうかい", ["了解"]), new Clause.Japanese("」", ["」"])]).Select(c => c.First)), "カギ括弧で囲まれた引用は変えない");
+        Assert.Equal("「了解」", Keigo([new Clause.Japanese("「りょうかい」", ["「了解」"])])[0].First, "単一文節の引用は変えない");
+        Assert.Equal("「後で」と申し上げました", string.Concat(Keigo([new Clause.Japanese("「あとで」と", ["「後で」と"]), new Clause.Japanese("いった", ["言った"])]).Select(c => c.First)), "引用内の語は変えず、外の地の文だけ敬語にする");
+        Assert.Equal("株式会社山田", Keigo([new Clause.Japanese("かぶしきがいしゃやまだ", ["株式会社山田"])])[0].First, "固有名詞は変えない");
+        Assert.Equal("東日本", Keigo([new Clause.Japanese("ひがしにほん", ["東日本"])])[0].First, "固有名詞の途中を変えない");
+        Assert.Equal("客観", Keigo([new Clause.Japanese("きゃっかん", ["客観"])])[0].First, "客観の「客」をお客様にしない");
+        Assert.Equal("客室", Keigo([new Clause.Japanese("きゃくしつ", ["客室"])])[0].First, "客室の「客」をお客様にしない");
+        Assert.Equal("観客", Keigo([new Clause.Japanese("かんきゃく", ["観客"])])[0].First, "観客の「客」をお客様にしない");
+        Assert.Equal("客観的に拝見いたします", string.Concat(Keigo([new Clause.Japanese("きゃっかんてきに", ["客観的に"]), new Clause.Japanese("みる", ["見る"])]).Select(c => c.First)), "客観の「客」で尊敬語 (ご覧になります) に誤爆しない");
+        Assert.Equal("前後で確認", Keigo([new Clause.Japanese("ぜんごでかくにん", ["前後で確認"])])[0].First, "「前後で」の途中を後ほどにしない");
+        Assert.Equal("午後で調整", Keigo([new Clause.Japanese("ごごでちょうせい", ["午後で調整"])])[0].First, "「午後で」の途中を後ほどにしない");
+        Assert.Equal("食後で構いません", Keigo([new Clause.Japanese("しょくごでかまいません", ["食後で構いません"])])[0].First, "「食後で」の途中を後ほどにしない");
+        Assert.Equal("githubに上げた", string.Concat(Keigo([new Clause.English("github", ["github"]), new Clause.Japanese("に", ["に"]), new Clause.Japanese("あげた", ["上げた"])]).Select(c => c.First)), "英字混在の「上げた」を「差し上げました」に誤爆しない");
 
         var mixedEnglish = new Keyboard(live: true) { KeigoMode = true };
         mixedEnglish.Type("githubniageta");
