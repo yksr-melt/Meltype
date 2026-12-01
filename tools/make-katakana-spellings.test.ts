@@ -9,10 +9,10 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./make-katakana-spellings.mjs', import.meta.url));
-const glosses = (...words) => words.map(w => `<gloss>${w}</gloss>`).join('');
-const entry = (reading, senses) => `<entry><r_ele><reb>${reading}</reb></r_ele>${senses}</entry>`;
-const sense = (...words) => `<sense>${glosses(...words)}</sense>`;
+const script = fileURLToPath(new URL('./make-katakana-spellings.ts', import.meta.url));
+const glosses = (...words: string[]): string => words.map(w => `<gloss>${w}</gloss>`).join('');
+const entry = (reading: string, senses: string): string => `<entry><r_ele><reb>${reading}</reb></r_ele>${senses}</entry>`;
+const sense = (...words: string[]): string => `<sense>${glosses(...words)}</sense>`;
 // CMUdict の発音の抜粋。著作権・BSD-2-Clause の全文は THIRD-PARTY-NOTICES.md。
 const phones = `test T EH1 S T
 file F AY1 L
@@ -41,7 +41,7 @@ scramble S K R AE1 M B AH0 L
 bank B AE1 NG K
 `;
 
-function generate(xml) {
+function generate(xml: string): Map<string, string[]> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'katakana-spellings-'));
   try {
     const source = path.join(dir, 'JMdict.xml');
@@ -54,7 +54,7 @@ function generate(xml) {
     assert.equal(run.status, 0, run.stdout + run.stderr);
     return new Map(run.stdout.split('\n').filter(l => l && !l.startsWith('#')).map(l => {
       const [word, ...spellings] = l.split(' ');
-      return [word, spellings];
+      return [word!, spellings];
     }));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -122,7 +122,7 @@ test('同梱する辞書にも、報告された語と正しい対の候補が�
   const dictionary = new Map(fs.readFileSync(new URL('../dictionaries/katakana-spellings.txt', import.meta.url), 'utf8')
     .split('\n').filter(l => l && !l.startsWith('#')).map(l => {
       const [word, ...spellings] = l.split(' ');
-      return [word, spellings];
+      return [word!, spellings];
     }));
   for (const [word, spelling] of Object.entries({ test: 'テスト', file: 'ファイル', key: 'キー', mode: 'モード', time: 'タイム', set: 'セット', image: 'イメージ', cookie: 'クッキー', biscuit: 'ビスケット', delete: 'デリート', note: 'ノート', memo: 'メモ', binding: 'バインディング', calibration: 'キャリブレーション', export: 'エクスポート', application: 'アプリケーション', game: 'ゲーム', camera: 'カメラ', series: 'シリーズ', visitor: 'ビジター', scramble: 'スクランブル', bank: 'バンク' })) {
     assert.ok(dictionary.get(word)?.includes(spelling), `${word}: ${spelling} が無い`);

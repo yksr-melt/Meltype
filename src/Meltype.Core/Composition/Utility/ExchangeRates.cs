@@ -7,7 +7,7 @@ namespace Meltype.Composition.Utility;
 
 /// <summary>
 /// 通貨の換算に使う為替レート (issue #342)。欧州中央銀行 (ECB) の参照レートを、
-/// リリースのときに tools/make-exchange-rates.mjs で dictionaries/exchange-rates.txt に書いて同梱する。使うときにネットにはつながない。
+/// リリースのときに tools/make-exchange-rates.ts で dictionaries/exchange-rates.txt に書いて同梱する。使うときにネットにはつながない。
 /// </summary>
 internal static class ExchangeRates
 {
