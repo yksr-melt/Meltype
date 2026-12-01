@@ -9,9 +9,6 @@ internal enum SpanKind
     /// <summary>かな・変換した語・候補から選んだ文字 (語の中の 、。 も含む)。</summary>
     Japanese,
 
-    /// <summary>英語と判定した、打ったままの文字。表記を決める前で、<see cref="NotationRules.Typed"/> を通すと <see cref="English"/> になる。</summary>
-    Typed,
-
     /// <summary>英字・打ったままの文字。</summary>
     English,
 

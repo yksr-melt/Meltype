@@ -59,7 +59,7 @@ internal static class EnglishSpacing
             }
             else
             {
-                var english = span.Kind is SpanKind.English or SpanKind.Typed;
+                var english = span.Kind == SpanKind.English;
                 if (start >= 0 && !(IsWordChar(text.Text[offset - 1]) && IsWordChar(span.Text[0]))) Close(offset);
                 for (var i = 0; i < span.Text.Length; i++)
                 {
