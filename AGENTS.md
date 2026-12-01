@@ -118,6 +118,13 @@ node tools/check-dictionaries.mjs
 
 その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
 
+## 作業前の準備
+
+```bash
+mise install
+```
+
+
 ## 作業後の確認
 
 この変更で使わなくなったコードを削除する。

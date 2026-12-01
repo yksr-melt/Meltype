@@ -270,11 +270,10 @@ internal static class CompositionKeys
                     // Markdown の記号だけは、変換せず打った半角 + 空白で確定する
                     CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(input.Text, env)) + " "), english: false, preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
                 }
-                else if (SpaceCommitsAlphanumeric(input.Text, env))
+                else if (SpaceCommitsAlphanumeric(input.Text, env) || CompositionCommit.EndsWithEnglish(input.Text, env))
                 {
                     CompositionCommit.Commit(state, scene, env, suffix: " ");
                 }
-                else if (CompositionCommit.EndsWithEnglish(input.Text, env)) CompositionCommit.CommitText(state, env, CompositionPresentation.CommittedDisplay(input, env) + ComposedText.English(" "), english: true, CompositionText.Raw(CompositionText.Read(input.Text, env)), rule: "Space: 英語で終わるので変換せずに確定");
                 else if (SpaceCommitsAutoEnglish(input.Text, env)) CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(input.Text, env)) + " "), english: true, CompositionText.Raw(CompositionText.Read(input.Text, env)), rule: "Space: かなにならない子音で終わる英単語");
                 else
                 {
@@ -564,7 +563,7 @@ internal static class CompositionKeys
 
     /// <summary>
     /// 英語と判定しても Space・Tab で変換を始める入力: 打った英字全体を読みとして登録した語 (ユーザー辞書の zh → ←、略入力の ast → 明日) と、
-    /// 関数記法のユーティリティ変換 (hex(dadada)・uuid() など)。
+    /// 関数記法のユーティリティ変換 (hex(dadada)・uuid()・unix() など)。
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
         CompositionConversion.HasRegisteredReading(text, env) ||

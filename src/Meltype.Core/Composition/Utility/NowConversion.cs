@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Globalization;
+
 namespace Meltype.Composition.Utility;
 
 /// <summary>
@@ -28,7 +30,8 @@ internal sealed class NowConversion : IUtilityConversion
         var time = $"{now.Hour}時{now.Minute}分";
         return [("HH:mm", clock), ("H時m分", time), ("午前h時m分", $"{(now.Hour < 12 ? "午前" : "午後")}{now.Hour % 12}時{now.Minute}分"),
             ("yyyy年M月d日(ddd) H時m分", $"{date}({day}) {time}"), ("M月d日(ddd) H時m分", $"{monthDay}({day}) {time}"),
-            ("yyyy年M月d日(ddd) HH:mm", $"{date}({day}) {clock}"), ("yyyy/MM/dd HH:mm", $"{slashDate} {clock}")];
+            ("yyyy年M月d日(ddd) HH:mm", $"{date}({day}) {clock}"), ("yyyy/MM/dd HH:mm", $"{slashDate} {clock}"),
+            ("ISO 8601", now.ToString("yyyy-MM-dd'T'HH:mm:ss", CultureInfo.InvariantCulture))];
     }
 
     /// <summary>今再生している曲の候補 (曲名 / アーティスト、曲名)。読めなければ空。</summary>
