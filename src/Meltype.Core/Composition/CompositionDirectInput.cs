@@ -30,7 +30,7 @@ internal static class CompositionDirectInput
         judging.Letters.Append(VirtualKeys.ToLetter(e.Vk));
         judging.Positions.Add(position);
         judging.LastKeyTime = e.TimeMs;
-        Send(state, judging, passedChar);
+        Send(state, judging, env, passedChar);
         Decide(state, judging, env, final: false);
     }
 
@@ -38,9 +38,9 @@ internal static class CompositionDirectInput
     /// 判定中の語の打鍵を、判定を待たずにアプリへ送る。前は判定できるまで保留していたので、英単語 (can・game・today) は
     /// Space を押すまで画面に出ず、英数状態の入力が遅れて見えた。ローマ字と分かったら、送った分を BackSpace で消す。
     /// </summary>
-    internal static void Send(CompositionState state, CompositionScene.Judging judging, char? passedChar)
+    internal static void Send(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, char? passedChar)
     {
-        CompositionOutput.PassCurrent(state.Out);
+        CompositionOutput.PassCurrent(env);
         judging.Sent.Append(passedChar ?? '\0');
     }
 
@@ -148,7 +148,7 @@ internal static class CompositionDirectInput
     internal static void SwitchToJapanese(CompositionState state, CompositionScene.Judging judging, CompositionEnv env)
     {
         // 判定を待たずに送っていた英字を消して、変換ボックスに入れ直す。
-        CompositionOutput.DeleteHeld(state.Out, judging.Sent.ToString());
+        CompositionOutput.DeleteHeld(env, judging.Sent.ToString());
         var input = CompositionLifecycle.BeginFromJudging(state, judging, env);
         var text = input.Text;
         foreach (var (c, position) in judging.Letters.ToString().Zip(judging.Positions))

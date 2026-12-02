@@ -46,13 +46,13 @@ internal static class Program
                 // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
                 {
                     var text = new Composition.CompositionTextState();
-                    var env = TestSupport.Env(CompositionTests.Detector);
+                    var env = TestSupport.Env(TypingHarness.Detector);
                     foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Composition.CompositionText.Append(text, c);
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                     Console.WriteLine("units: " + string.Join(" ", Composition.TypedMarks.Read(Composition.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Composition.CompositionText.Pending(Composition.CompositionText.Read(text, env)).Length > 0 ? $" +{Composition.CompositionText.Pending(Composition.CompositionText.Read(text, env))}" : ""));
-                    CompositionTests.Detector.Lattice.LatticeTrace = Console.WriteLine;
+                    TypingHarness.Detector.Lattice.LatticeTrace = Console.WriteLine;
                     var segments = Composition.CompositionText.Segments(Composition.CompositionText.Read(text, env), env);
-                    CompositionTests.Detector.Lattice.LatticeTrace = null;
+                    TypingHarness.Detector.Lattice.LatticeTrace = null;
                     Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
                 }
                 return 0;

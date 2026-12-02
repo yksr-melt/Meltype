@@ -282,3 +282,7 @@ assignee assignees sideload sideloading linpeas ver
 cos sin tan
 # 辞書追加リクエストのメモの語
 unlicense licence
+# Issue #2607
+efibootmgr
+# ばぐ (readings-extra.txt、Issue #1984) を足すと バグ絵って になる
+baguette
