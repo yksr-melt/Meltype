@@ -12,6 +12,11 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+    secrets:
+      SIGN_PFX_BASE64:
+        required: false
+      SIGN_PASSWORD:
+        required: false
 
 permissions:
   contents: read

@@ -29,7 +29,7 @@ internal static class CompositionCommit
         LearnClauses(state, scene.Input, done, env);
         // 確定のログ (CommitText が今の場面から書く) に、確定する文節だけを出す
         CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
-        CommitText(state, env, CompositionPresentation.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
+        CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
         var input = CompositionLifecycle.Begin(state, env, scene.Input.Private, scene.Input.Reconversion);
         var text = input.Text;
         foreach (var clause in rest)
@@ -68,16 +68,16 @@ internal static class CompositionCommit
         var chosenWhole = conversion?.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }];
         if (scene is CompositionScene.Converting converting)
         {
-            conversion = CompositionConversion.SplitWholeSentence(converting.Conversion);
+            conversion = ConversionStart.SplitWholeSentence(converting.Conversion);
             scene = CompositionLifecycle.Update(state, converting, conversion);
         }
         var clauses = conversion?.ChosenClauses;
         // 区間分けの重みで決まらなかった確定の決まり。誤変換の報告をログから読み解けるよう、通った決まりを確定のログに書く (issue #1644)
         var rules = new List<string>();
-        var text = clauses is not null ? CompositionPresentation.Composed(clauses) : CompositionPresentation.CommittedDisplay(input, env);
+        var text = clauses is not null ? ClauseText.Composed(clauses) : LiveConversion.CommittedDisplay(input, env);
         // 英語の文脈で英字だけに見えていた入力 (hello mata) は、確定するときに判定し直してかなにしない: 見えているとおりに確定する (issue #127)。
         // 文脈がない単独の語 (mine → みね) は、今までどおり確定時の判定に任せる
-        if (clauses is null && input.Text.Mode == DisplayMode.Auto && !input.Text.KanaInput && env.Context().PrecedingEnglish == true && CompositionPresentation.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
+        if (clauses is null && input.Text.Mode == DisplayMode.Auto && !input.Text.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
             shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F))
         {
             text = ComposedText.English(shown);
@@ -193,7 +193,7 @@ internal static class CompositionCommit
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)
     {
         // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
-        var clauses = CompositionPresentation.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final, shownOnly);
+        var clauses = LiveConversion.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final, shownOnly);
         return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
     }
 
@@ -204,7 +204,7 @@ internal static class CompositionCommit
     internal static void CommitProtected(CompositionState state, CompositionInput input, CompositionEnv env, string suffix)
     {
         // 表示の再計算に依存せず、打った原文そのものを使う (確定条件で区間分けが変わっても記号を変えない)。
-        var text = (CompositionText.IsProtectedRaw(CompositionText.Read(input.Text, env)) ? ComposedText.Of(SpanKind.Protected, CompositionText.Raw(CompositionText.Read(input.Text, env))) : CompositionPresentation.CurrentComposed(input, env, final: true)) + ComposedText.English(suffix);
+        var text = (CompositionText.IsProtectedRaw(CompositionText.Read(input.Text, env)) ? ComposedText.Of(SpanKind.Protected, CompositionText.Raw(CompositionText.Read(input.Text, env))) : LiveConversion.CurrentComposed(input, env, final: true)) + ComposedText.English(suffix);
         state.Correctable.Clear();
         // raw を空にして渡し、保護原文を確定後補正・学習の対象にしない (INV-06)。
         CommitText(state, env, text, english: false, preserveText: true, rule: "保護区間 (メンション・URL・メール・パス) で終わるので、打ったまま");
@@ -217,9 +217,10 @@ internal static class CompositionCommit
     }
 
     /// <summary>確定した文節を学習する。設定「ユーザー学習を使う」が OFF なら覚えない (issue #277)</summary>
+    /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(state, input, env)) env.Learning.Learn(clauses, CompositionText.LearningContext(env));
+        if (CompositionLifecycle.Learning(state, input, env)) env.Learning.Learn([.. clauses.SelectMany(Clause.SplitRewritten)], CompositionText.LearningContext(env));
     }
 
     /// <summary>予測変換の候補を確定する。日本語なら覚え直して、次からより前に出す。</summary>
@@ -228,7 +229,7 @@ internal static class CompositionCommit
         if (!prediction.Text.All(c => c < 0x80) && CompositionLifecycle.Learning(state, input, env))
             env.Services.Predictor?.Phrases?.Remember(PredictionReading(env, prediction.Text, prediction.Reading), prediction.Text);
         // 最後の文節の続きの候補なら、前の文節 (見えているとおり) とつなげて確定する
-        var text = CompositionPresentation.PredictionText(prediction);
+        var text = CompositionPredictions.PredictionText(prediction);
         var english = text.Text.All(c => c < 0x80);
         CommitText(state, env, text, english, english ? text.Text : CompositionText.Raw(CompositionText.Read(input.Text, env)), chosen: true);
     }
@@ -263,7 +264,7 @@ internal static class CompositionCommit
             // する の活用のローマ字 (site→して、sita→した) は、後ろが英語でも日本語のまま
             // (site PR → site PR に確定し直さず、して PR を保つ)。
             // sure→すれ は英文 (make sure) でも使うので含めない。
-            if (targets.Any(t => CompositionConversion.IsSuruRomajiKeepJapanese(env, t.Raw)))
+            if (targets.Any(t => EngineClauses.IsSuruRomajiKeepJapanese(env, t.Raw)))
             {
                 // Space で変換を始めていた分の空白だけは残す (してPR → して PR)。
                 replacement = ComposedText.Concat(targets.Select(t => t.Text + ComposedText.English(t.SpaceIntended ? " " : "")));

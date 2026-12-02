@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // dictionaries/*.txt の形式を確かめる (Pull Request のチェック「辞書の形式」で使う)。
-//   node tools/check-dictionaries.mjs [ファイル …]   … 省略するとすべての辞書
+//   node tools/check-dictionaries.ts [ファイル …]   … 省略するとすべての辞書
 // 読み込めない行 (エラー) があれば終了コード 1。直した方がよい行 (警告) は表示だけ。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +19,20 @@ const mozcPos = new Set(['品詞なし', '名詞', '短縮よみ', 'サジェス
   '動詞ワ行五段', '動詞カ行五段', '動詞サ行五段', '動詞タ行五段', '動詞ナ行五段', '動詞マ行五段', '動詞ラ行五段', '動詞ガ行五段', '動詞バ行五段',
   '動詞ハ行四段', '動詞一段', '動詞カ変', '動詞サ変', '動詞ザ変', '動詞ラ変', '形容詞', '終助詞', '句読点', '独立語', '抑制単語']);
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
-const coreTokens = line => line.split(/[ \t\r,]+/).filter(Boolean);
+const coreTokens = (line: string): string[] => line.split(/[ \t\r,]+/).filter(Boolean);
+
+type Problem = string | null;
+type Format = (line: string) => Problem[];
+interface Config {
+  format: Format;
+  commentAt?: (line: string) => number;
+  untrimmed?: boolean;
+  keysOf?: (line: string) => [string, string][];
+  allowRepeats?: boolean;
+  sections?: () => (line: string) => string[];
+}
+/** 問題の場所と内容。line は無いこともある */
+export interface Issue { line?: number; message: string }
 
 /**
  * 辞書ごとの扱い。各辞書には既定 (checkDictionary) と違う項目だけを書く。
@@ -31,7 +44,7 @@ const coreTokens = line => line.split(/[ \t\r,]+/).filter(Boolean);
  *   allowRepeats … 中身まで同じ重複を警告しないか。既定は警告する
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
-const dictionaries = {
+const dictionaries: Record<string, Config> = {
   // 読み 候補 候補 … (空白区切り)。読みは打ったときの読みと完全一致で引くので、キーを打って作れる文字列だけを通す。
   // 記号の行 (/ @ . ,) は読みが記号。ローマ字入力で全角になる記号 (-> の読みは ー＞) も通す。全角の英数字は打っても出てこない
   'candidates.txt': {
@@ -93,7 +106,7 @@ const dictionaries = {
       /^[A-Z][a-z]?$/.test(symbol) ? null : `「${symbol}」が元素記号でない`,
       /^(?:-|[0-9]+(?:\.[0-9]+)?)$/.test(weight) ? null : `「${weight}」が原子量の書式でない`,
     ]),
-    keysOf: line => { const fields = line.split('\t'); return [[fields[0], line], [fields[1], line]]; },
+    keysOf: line => { const fields = line.split('\t'); return [[fields[0]!, line], [fields[1]!, line]]; },
   },
   // 読み 候補 : 手がかり …。Core (ConversionPreferences) は最初の : で分け、前後を空白・タブ・全角空白で区切る (: の前後の空白は問わない)
   'contexts.txt': {
@@ -116,7 +129,7 @@ const dictionaries = {
       /^[a-z]+$/.test(spelling) ? null : `綴り「${spelling}」が英小文字だけでない`,
       hiragana.test(kana) ? null : `かな「${kana}」がひらがなでない`,
     ]),
-    keysOf: line => [[line.split('\t')[0], line]],
+    keysOf: line => [[line.split('\t')[0]!, line]],
   },
   // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ
   'kana-layouts.txt': {
@@ -165,7 +178,7 @@ const dictionaries = {
       [...reading].length >= 2 ? null : `読み「${reading}」が 2 文字より短い`,
     ]),
   },
-  // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.mjs で作る。日付は「# 日付:」の行)
+  // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)
   'exchange-rates.txt': {
     format: tabbed(2, 2, ([code, rate]) => [
       /^[A-Z]{3}$/.test(code) ? null : `通貨コード「${code}」が英大文字 3 文字でない`,
@@ -184,14 +197,14 @@ const dictionaries = {
     commentAt: line => line.trimStart().startsWith('#') ? 0 : -1,
     untrimmed: true,
   },
-  // 漢字<Tab>要素 要素 … (tools/make-kanji-parts.mjs で作る)
+  // 漢字<Tab>要素 要素 … (tools/make-kanji-parts.ts で作る)
   'kanji-parts.txt': {
     format: tabbed(2, 2, ([kanji, parts]) => [
       [...kanji].length === 1 ? null : `「${kanji}」が 1 文字でない`,
       parts.split(' ').every(p => [...p].length === 1) ? null : `要素「${parts}」が 1 文字ずつの空白区切りでない`,
     ]),
     commentAt: line => line.startsWith('#') ? 0 : -1,
-    keysOf: line => [[line.split('\t')[0], line]],
+    keysOf: line => [[line.split('\t')[0]!, line]],
   },
   // 部首の呼び名<Tab>要素 (手で書く)。Core は読み全体を呼び名で区切るので、読みはひらがな、要素は 1 文字
   'radicals.txt': {
@@ -200,7 +213,7 @@ const dictionaries = {
       [...part].length === 1 ? null : `要素「${part}」が 1 文字でない`,
     ]),
     commentAt: line => line.startsWith('#') ? 0 : -1,
-    keysOf: line => [[line.split('\t')[0], line]],
+    keysOf: line => [[line.split('\t')[0]!, line]],
   },
   'emoji-cldr.txt': {
     format: tabbed(2, 99, () => []),
@@ -215,41 +228,45 @@ const dictionaries = {
     sections: keigoSection,
   },
 };
-// 国名の語 (tools/make-countries.mjs で作る)。Core は propernouns.txt と同じく読む
-dictionaries['countries.txt'] = dictionaries['propernouns.txt'];
+// 国名の語 (tools/make-countries.ts で作る)。Core は propernouns.txt と同じく読む
+dictionaries['countries.txt'] = dictionaries['propernouns.txt']!;
 
 /**
  * 分野の辞書 (dictionaries/domain-*.txt。tools/make-domain-dictionaries.py で作る)。読み<Tab>表記<Tab>表記 …。
  * Core (CandidateDictionary.AddDomainText) は行頭の # だけをコメントとし、タブだけで区切る。読みは打ったかなと完全一致で引く
  */
-const domain = {
+const domain: Config = {
   format: tabbed(2, Infinity, ([reading, ...words]) => [
     hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
     ...words.filter(w => w === '').map(() => '空の表記がある'),
   ]),
   commentAt: line => line.startsWith('#') ? 0 : -1,
-  keysOf: line => [[line.split('\t')[0], line]],
+  keysOf: line => [[line.split('\t')[0]!, line]],
 };
-const configOf = file => dictionaries[file] ?? (/^domain-[a-z-]+\.txt$/.test(file) ? domain : undefined);
+const configOf = (file: string): Config | undefined => dictionaries[file] ?? (/^domain-[a-z-]+\.txt$/.test(file) ? domain : undefined);
 
-function spaced(check) {
+function spaced(check: (reading: string, rest: string[]) => Problem[]): Format {
   return line => {
     const [reading, ...rest] = line.split(/[ \t　]+/).filter(Boolean);
-    return check(reading, rest);
+    // checkDictionary は空白だけの行を渡さないので、最初の語はある
+    return check(reading!, rest);
   };
 }
 
 /** Core と同じ区切りで分けた語ごとに確かめる。 */
-function words(check) {
+function words(check: (word: string) => Problem): Format {
   return line => coreTokens(line).map(check);
 }
 
-function tabbed(min, max, check) {
+/** 最初の min 個の欄があるタブ区切りの欄 */
+type Fields<Min extends 1 | 2 | 3> = Min extends 1 ? [string, ...string[]] : Min extends 2 ? [string, string, ...string[]] : [string, string, string, ...string[]];
+
+function tabbed<Min extends 1 | 2 | 3>(min: Min, max: number, check: (fields: Fields<Min>) => Problem[]): Format {
   return line => {
     const fields = line.split('\t');
     if (fields.length < min || fields.length > max) return [`タブ区切りの欄が ${fields.length} 個 (${min === max ? min : `${min}〜${max}`} 個のはず)`];
     if (fields.some(f => f !== f.trim())) return ['欄の前後に空白がある'];
-    return check(fields);
+    return check(fields as Fields<Min>);
   };
 }
 
@@ -258,7 +275,7 @@ function tabbed(min, max, check) {
  * Core (CompositionDetector.JapaneseOriginWords) は「# ---」で始まる行を節の見出しとし、「日本語由来」を含む節では
  * 空行までの # で始まらない行を、# 以降も含めて半角空白だけで区切り、小文字にせずに日本語由来の語とする
  */
-function japaneseOriginSection() {
+function japaneseOriginSection(): (line: string) => string[] {
   let inSection = false;
   return line => {
     if (line.startsWith('# ---')) { inSection = line.includes('日本語由来'); return []; }
@@ -269,7 +286,7 @@ function japaneseOriginSection() {
       // Core と同じく半角空白で分けて前後の空白を除いた語に、タブ・全角空白・, が残れば、その語は日本語由来の語にならない
       line.split(' ').some(w => /[\t\u3000,]/.test(w.trim())) ? '日本語由来の節では語をタブ・全角空白・, で区切れない (Core は半角空白でだけ区切る)' : null,
       /[A-Z]/.test(line) ? '日本語由来の節では大文字を使えない (Core は小文字にせずに読むので、小文字で引いても見つからない)' : null,
-    ].filter(Boolean);
+    ].filter((p): p is string => Boolean(p));
   };
 }
 
@@ -277,8 +294,8 @@ function japaneseOriginSection() {
  * keigo.txt のセクション形式の検査を作る。
  * Core (KeigoConverter) は「# [セクション名]」でセクションを切り替え、各行をタブ区切りで読む。
  */
-function keigoSection() {
-  const columns = {
+function keigoSection(): (line: string) => string[] {
+  const columns: Record<string, number | [number, number]> = {
     already_keigo: 1,
     already_polite: 1,
     particles: 1,
@@ -301,22 +318,24 @@ function keigoSection() {
     in_text_replacements: [3, 3],
     suru_or_godan_suffixes: [2, 3],
   };
-  let section = null;
-  let seen = null;
+  let section: string | null = null;
+  let seen: Map<string, string> | null = null;
   return line => {
     const trimmed = line.trim();
     if (trimmed === '') return [];
     const header = /^#\s*\[([a-z_]+)\]$/.exec(trimmed);
     if (header) {
-      if (!(header[1] in columns)) return [`知らないセクション名「${header[1]}」`];
-      section = header[1];
+      if (!(header[1]! in columns)) return [`知らないセクション名「${header[1]}」`];
+      section = header[1]!;
       seen = new Map();
       return [];
     }
     if (trimmed.startsWith('#')) return [];
     if (!section) return ['セクション見出し (# [...]) より前にデータ行がある'];
     const fields = line.split('\t');
-    const [minCols, maxCols] = Array.isArray(columns[section]) ? columns[section] : [columns[section], columns[section]];
+    // 見出しで columns にある名前だけを section にする
+    const count = columns[section]!;
+    const [minCols, maxCols] = Array.isArray(count) ? count : [count, count];
     if (fields.length < minCols || fields.length > maxCols) {
       return [`[${section}] のタブ区切りの欄が ${fields.length} 個 (${minCols === maxCols ? minCols : `${minCols}〜${maxCols}`} 個のはず)`];
     }
@@ -327,21 +346,22 @@ function keigoSection() {
     if ((section === 'reading_prefixes' || section === 'in_text_replacements') && fields[2] !== '0' && fields[2] !== '1') {
       return [`[${section}] の 3 列目は 0 または 1 のはず (「${fields[2]}」)`];
     }
-    const key = fields[0];
+    const key = fields[0]!;
     const value = fields.slice(1).join('\t');
-    const prev = seen.get(key);
+    // seen は section と一緒に作る
+    const prev = seen!.get(key);
     if (prev) return [`[${section}] で「${key}」が重複 (${prev === value ? '同じ内容' : `「${prev}」と「${value}」`})`];
-    seen.set(key, value);
+    seen!.set(key, value);
     return [];
   };
 }
 
 /** 辞書 file の本文 text を確かめ、{ errors, warnings } (どちらも { line, message } の並び。line は無いこともある) を返す。 */
-export function checkDictionary(file, text) {
-  const errors = [], warnings = [];
+export function checkDictionary(file: string, text: string): { errors: Issue[]; warnings: Issue[] } {
+  const errors: Issue[] = [], warnings: Issue[] = [];
   if (text.charCodeAt(0) === 0xfeff) warnings.push({ message: '先頭に BOM がある' });
   const config = configOf(file);
-  if (!config) { warnings.push({ message: '形式を確かめる決まりが無い辞書 (tools/check-dictionaries.mjs に足してください)' }); return { errors, warnings }; }
+  if (!config) { warnings.push({ message: '形式を確かめる決まりが無い辞書 (tools/check-dictionaries.ts に足してください)' }); return { errors, warnings }; }
   const {
     format,
     commentAt = line => line.indexOf('#'),
@@ -351,7 +371,7 @@ export function checkDictionary(file, text) {
     sections,
   } = config;
   const sectionCheck = sections?.();
-  const seen = new Map();
+  const seen = new Map<string, { lineNo: number; value: string; text: string }>();
   text.split('\n').forEach((raw, i) => {
     const lineNo = i + 1;
     let line = raw.replace(/\r$/, '');
@@ -360,7 +380,7 @@ export function checkDictionary(file, text) {
     if (hash >= 0) line = line.slice(0, hash);
     if (line.trim() === '') return;
     if (/[ \t]$/.test(raw.replace(/\r$/, '')) && hash < 0) warnings.push({ line: lineNo, message: '行の終わりに空白がある' });
-    const problems = format(untrimmed ? line : line.trim()).filter(Boolean);
+    const problems = format(untrimmed ? line : line.trim()).filter((p): p is string => Boolean(p));
     for (const problem of problems) errors.push({ line: lineNo, message: problem });
     if (problems.length > 0) return; // 読めない行は重複を見ない
     for (const [key, value] of keysOf(line.trim())) {
@@ -377,12 +397,12 @@ export function checkDictionary(file, text) {
  * node で直接起動されたか。シンボリックリンク経由でも、実体のパスで比べる。
  * 実体のパスを調べられないときは、検査しないまま終了コード 0 で終わらないよう、エラーで終わる。
  */
-function isMain() {
+function isMain(): boolean {
   if (!process.argv[1]) return false;
   try {
     return fs.realpathSync(process.argv[1]) === fs.realpathSync(self);
   } catch (e) {
-    console.error(`起動したファイル ${process.argv[1]} の実体のパスを調べられないので、辞書を検査できない: ${e.message}`);
+    console.error(`起動したファイル ${process.argv[1]} の実体のパスを調べられないので、辞書を検査できない: ${(e as Error).message}`);
     process.exit(1);
   }
 }
@@ -397,7 +417,7 @@ if (isMain()) {
     const full = path.join(root, file);
     if (!fs.existsSync(full)) continue; // 消した辞書
     const result = checkDictionary(file, fs.readFileSync(full, 'utf8'));
-    const where = p => `file=dictionaries/${file}${p.line ? `,line=${p.line}` : ''}`;
+    const where = (p: Issue): string => `file=dictionaries/${file}${p.line ? `,line=${p.line}` : ''}`;
     for (const p of result.errors) report.push(`::error ${where(p)}::${p.message}`);
     for (const p of result.warnings) report.push(`::warning ${where(p)}::${p.message}`);
     errors += result.errors.length;

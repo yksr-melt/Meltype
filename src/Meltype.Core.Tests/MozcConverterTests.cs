@@ -58,6 +58,15 @@ internal static class MozcConverterTests
                 case "C" when fields[2] == "きょう":
                     output.WriteLine("きょう\x1f今日");
                     break;
+                // 文脈によって候補が変わっても、同じ区切りなら文脈付きの候補を表示する。
+                case "C" when fields[2] == "かわいいね":
+                    output.WriteLine(fields[1] == "猫は"
+                        ? "かわいい\x1fかわいい\x1f可愛い" + '\x1e' + "ね\x1fね"
+                        : "かわいい\x1f可愛い\x1fカワイイ" + '\x1e' + "ね\x1fね");
+                    break;
+                case "C" when fields[1] == "猫は" && fields[2] == "かわいいよ":
+                    output.WriteLine();
+                    break;
                 case "C":
                     output.WriteLine(fields[2] + '\x1f' + fields[2]);
                     break;
@@ -77,6 +86,16 @@ internal static class MozcConverterTests
 
     /// <summary>偽のヘルパーで動く Mozc (最初の変換は起動を待つ)。</summary>
     public static MozcConverter Fake() => new(new MozcHelperProcess(Environment.ProcessPath!, Path.Combine(Path.GetTempPath(), FakeHelperProfile)));
+
+    [Test]
+    public static void Mozc_ConvertReturnsTheCandidatesReceivedWithEachClause()
+    {
+        // 入力中の文節の候補は、ライブ変換と一緒に届いたこの候補から作る (候補のために別の要求を出さない)
+        using var mozc = Fake();
+        var plain = new ConversionRequest("かわいいね", null);
+        Assert.Equal("可愛い", mozc.Convert(plain)![0].Candidates![0]);
+        Assert.Equal("かわいい", mozc.Convert(plain with { Before = "猫は" })![0].Candidates![0]);
+    }
 
     [Test]
     public static void Mozc_StartsInBackground_AndDoesNotWaitForIt()
