@@ -4,7 +4,6 @@
 // Meltype の GitHub bot (.github/workflows/bot.yml から呼ぶ)。
 //   node meltype-bot.ts parse    … Issue の作成・編集 / コメントのコマンドを読み、次の job に何をするかを渡す
 //   node meltype-bot.ts report   … 再現・テスト・パッケージの結果をコメントする
-// Issue の本文・コメントは誰でも書けるので、コマンドとして実行しない (値として次の job に渡すだけ)。
 import fs from 'node:fs';
 import path from 'node:path';
 import * as v from 'valibot';
@@ -377,8 +376,8 @@ function reproRequest(text: string): ReproRequest {
 const code = (text: unknown) => '`' + String(text ?? '').replace(/\r?\n|\r/g, ' ').replace(/`/g, 'ˋ') + '`';
 // 表のセルは記号を文字参照にし、元の文字を保って表示する。
 const cell = codeCell;
-// 利用者が書いた文をそのまま出す。リンク・画像・HTML にならないよう ASCII の記号を \ でエスケープし、
-// @ の後ろに幅の無い空白を入れてメンションにしない
+// 利用者が書いた文を、書いたとおりの文字で出す (打鍵の * や _ を強調などの Markdown の構文にしない)。ASCII の記号を \ でエスケープし、
+// @ の後ろに幅の無い空白を入れて、bot のコメントからメンションの通知を出さない
 // 改行は空白にする (表のセルの中でも 1 行に収める)
 const md = (text: unknown) => String(text ?? '').replace(/\r?\n|\r/g, ' ').replace(/[!-/:-?[-`{-~]/g, '\\$&').replace(/@/g, '@\u200b');
 // 複数行の出力を、そのまま見せるコードブロックにする。PR のコードが出した結果は ``` を含められるので、

@@ -193,7 +193,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         let settingsItem = menu.addItem(withTitle: "Meltype の設定…", action: #selector(openSettings(_:)), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(withTitle: "Meltype のデータフォルダを開く (設定・ユーザー辞書)", action: #selector(openDataFolder(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: "不具合の報告・提案… (Mac 版はプレビュー版です)", action: #selector(openReport(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "不具合の報告・提案…", action: #selector(openReport(_:)), keyEquivalent: "")
         return menu
     }
 

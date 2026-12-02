@@ -1,5 +1,5 @@
 # Meltype 通貨の換算に使うレート (1 ユーロあたりの各通貨の額)
-# 欧州中央銀行 (ECB) の参照レートから tools/make-exchange-rates.mjs で作成。手で直さず、スクリプトを流して作り直す。
+# 欧州中央銀行 (ECB) の参照レートから tools/make-exchange-rates.ts で作成。手で直さず、スクリプトを流して作り直す。
 # 出典: European Central Bank (https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml)
 # 日付: 2026-11-27
 EUR	1

@@ -39,6 +39,5 @@ cask "meltype" do
     初めてのときは、システム設定 → キーボード → 入力ソース →「編集…」→「+」→ 日本語 → Meltype を追加してください
     (出てこないときは、ログアウトしてログインし直してください)。
     設定と学習データも消すときは brew uninstall --zap --cask meltype です。
-    Meltype for Mac はプレビュー版です。
   EOS
 end
