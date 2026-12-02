@@ -15,6 +15,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# リリースの指定は、同梱ランタイムの版を $version に入れる前に確かめる。
+$strictNuGetAudit = $Version -or $env:CI -or $env:GITHUB_ACTIONS -or $env:GITHUB_REF_TYPE -eq 'tag' -or $Step -ne 'All' -or
+    -not [Environment]::UserInteractive -or [Console]::IsInputRedirected
+
 # 版を付けなければ、協力者に渡すテスト版を作る: dist\Meltype-test-<日付>-setup.exe
 # 通常版は、ビルド済みの app フォルダー (.NET ランタイム同梱) から Inno Setup でインストーラーを作る (packaging\Meltype.iss)。
 # あわせて、1.6.0 以前の Meltype の自動更新用の zip (dist\Meltype-<版>-windows.zip) も作る (下の「互換の zip」)。
@@ -57,8 +61,7 @@ $signtool = $null
 
 # ローカルのテスト版では重大な脆弱性の警告を確認してからビルドする。CI・リリース・非対話環境では止める。
 function Publish-MeltypeProject([string]$project, [string[]]$options) {
-    if ($Version -or $env:CI -or $env:GITHUB_ACTIONS -or $env:GITHUB_REF_TYPE -eq 'tag' -or $Step -ne 'All' -or
-        -not [Environment]::UserInteractive -or [Console]::IsInputRedirected) {
+    if ($strictNuGetAudit) {
         dotnet publish $project -c Release -o $app -p:DebugType=none @options '-p:WarningsAsErrors=NU1903%3BNU1904'
     }
     else {
