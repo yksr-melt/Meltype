@@ -162,7 +162,7 @@ internal static class CompositionDirectInput
     /// <summary>英語だった: 打鍵はもう送ってあるので、判定をやめるだけ。</summary>
     internal static void ReleaseAsEnglish(CompositionState state)
     {
-        state.Correctable.Clear();
+        CompositionLifecycle.ForgetCorrectable(state);
         CompositionLifecycle.StartEnglishWord(state);
     }
 }

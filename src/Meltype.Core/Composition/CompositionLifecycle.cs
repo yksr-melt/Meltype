@@ -228,11 +228,10 @@ internal static class CompositionLifecycle
     }
 
     /// <summary>フォーカスが変わったときなど。前の入力欄の文脈を持ち越さない。</summary>
-    internal static void ResetContext(CompositionState state)
-    {
-        state.Own = null;
-        state.Correctable.Clear();
-    }
+    internal static void ResetContext(CompositionState state) => state.Last = state.Last with { Own = null, Correctable = [] };
+
+    /// <summary>直前の語を確定し直さない (キャレットが動いたかもしれない・確定し直した・確定し直せない語を確定した)。</summary>
+    internal static void ForgetCorrectable(CompositionState state) => state.Last = state.Last with { Correctable = [] };
 
     /// <summary>今の未確定入力が、自動では変換してはいけない保護区間か (F9/F10 などの明示指定は除く)。</summary>
     internal static bool IsProtectedInput(CompositionScene.WithInput scene) =>
@@ -246,12 +245,13 @@ internal static class CompositionLifecycle
     /// キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。直前の語は確定し直さない。
     /// かな配列の前置シフトの打ちかけも忘れる (月配列で D を押してクリックした後の J を、お にしない)。
     /// </summary>
+    /// <remarks>
+    /// キャレットが動いた・アプリが文字を入れた: キャレットの前は自分が確定した語ではないので、読めたらアプリの文字を使う。
+    /// 読めなければ前の文字は分からないものとして扱う (消した後・行の先頭に、英単語の前後の空白を足さない)
+    /// </remarks>
     internal static void ForgetLastCommit(CompositionState state)
     {
         state.KanaLayout.Reset();
-        CompositionOutput.ForgetCommitted(state.Out);
-        // キャレットが動いた・アプリが文字を入れた: キャレットの前は自分が確定した語ではないので、読めたらアプリの文字を使う。
-        // 読めなければ前の文字は分からないものとして扱う (消した後・行の先頭に、英単語の前後の空白を足さない)
-        ResetContext(state);
+        state.Last = LastCommit.None;
     }
 }
