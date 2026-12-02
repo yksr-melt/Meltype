@@ -201,7 +201,7 @@ const dictionaries: Record<string, Config> = {
     commentAt: line => line.startsWith('#') ? 0 : -1,
     keysOf: line => {
       const [reading, , formula] = line.split('\t');
-      return [[reading, formula]];
+      return [[reading!, formula!]];
     },
   },
   // 顔文字に # が入るので、行頭の # だけがコメント。空白も中身なので前後の空白を除かない
@@ -272,9 +272,9 @@ function words(check: (word: string) => Problem): Format {
 }
 
 /** 最初の min 個の欄があるタブ区切りの欄 */
-type Fields<Min extends 1 | 2 | 3> = Min extends 1 ? [string, ...string[]] : Min extends 2 ? [string, string, ...string[]] : [string, string, string, ...string[]];
+type Fields<Min extends 1 | 2 | 3 | 4> = Min extends 1 ? [string, ...string[]] : Min extends 2 ? [string, string, ...string[]] : Min extends 3 ? [string, string, string, ...string[]] : [string, string, string, string, ...string[]];
 
-function tabbed<Min extends 1 | 2 | 3>(min: Min, max: number, check: (fields: Fields<Min>) => Problem[]): Format {
+function tabbed<Min extends 1 | 2 | 3 | 4>(min: Min, max: number, check: (fields: Fields<Min>) => Problem[]): Format {
   return line => {
     const fields = line.split('\t');
     if (fields.length < min || fields.length > max) return [`タブ区切りの欄が ${fields.length} 個 (${min === max ? min : `${min}〜${max}`} 個のはず)`];
