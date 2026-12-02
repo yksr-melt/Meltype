@@ -525,10 +525,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var edges = new List<(LatticeEdge, double)>();
         var length = text.Length;
         var first = true;
+        var afterNumber = start > 0 && char.IsAsciiDigit(text[start - 1]);
 
         void Add(int end, string reading, bool wordOnly = false)
         {
             var (edge, cost) = JapaneseEdge(start, end, reading);
+            if (afterNumber && JapaneseLexicon.IsCounterReading(reading)) cost = JapaneseWordCost;
             if (first && !wordOnly)
             {
                 // 1 音目は、語にならなくても読める (打っている途中の子音だけなら重み 0)
@@ -655,9 +657,6 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (!char.IsAsciiLetter(c) && c != '\'') break;
             if (!isBoundary(end)) continue;
             var span = text[start..end];
-            // 数字の直後の pun は分の読み。pun で始まる長い英単語の候補は残す。
-            if (!kanaInput && start > 0 && char.IsAsciiDigit(text[start - 1]) && span.Equals("pun", StringComparison.OrdinalIgnoreCase) &&
-                learning.Get(span.ToLowerInvariant()) != true) continue;
             double cost;
             if (span.Contains('\''))
             {

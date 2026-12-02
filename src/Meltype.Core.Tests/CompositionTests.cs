@@ -1143,7 +1143,8 @@ internal static class CompositionTests
     [Test]
     public static void MinuteCounterStaysJapaneseInAContinuousSentence()
     {
-        AssertCommitted(("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"));
+        AssertCommitted(("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"),
+            ("1punkan", "1ぷんかん"), ("1punkrock", "1punkrock"));
     }
 
     [Test]

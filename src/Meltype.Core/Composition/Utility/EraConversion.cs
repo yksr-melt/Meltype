@@ -17,7 +17,7 @@ internal sealed partial class EraConversion : IUtilityConversion
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
-        if (input.ReadingAcrossSegments is not { } reading || YearReading().Match(reading) is not { Success: true } match) return null;
+        if (input.Reading is not { } reading || YearReading().Match(reading) is not { Success: true } match) return null;
         var eraReading = match.Groups["era"].Value;
         var number = match.Groups["year"].Value;
         var year = number == "がん" ? 1 : UtilityConversions.Number(number);
@@ -43,7 +43,7 @@ internal sealed partial class EraConversion : IUtilityConversion
         var age = input.Context.Now.Year - year;
         if (age is >= 0 and <= 150)
             result.Add(age > 0 ? FormattableString.Invariant($"今年{age}歳（{age - 1}〜{age}歳）") : "今年0歳");
-        return new(result, UtilityPlacement.Append) { Reading = reading };
+        return new(result, UtilityPlacement.Append);
     }
 
     private static bool TryWesternYear(int era, int eraYear, out int year)

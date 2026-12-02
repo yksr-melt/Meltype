@@ -21,11 +21,7 @@ internal interface IUtilityConversion
 /// 変換を始めたときの入力。Reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
 /// 打った英字は Text.Raw (かな入力では物理キーの表記)。
 /// </summary>
-internal sealed record UtilityInput(TextReading Text, string? Reading, bool Direct, UtilityContext Context)
-{
-    // 数字と日本語が続く定型の入力 (30ぷんご) は、途中の字句が英字に見えても全体のかなを読める。
-    internal string? ReadingAcrossSegments => Reading ?? (Text.Pending.Length == 0 ? string.Concat(Text.Units.Select(unit => unit.Kana)) : null);
-}
+internal sealed record UtilityInput(TextReading Text, string? Reading, bool Direct, UtilityContext Context);
 
 /// <summary>変換を始めたときの設定と、候補に使う外の値。</summary>
 internal sealed record UtilityContext(
@@ -134,7 +130,7 @@ internal static class UtilityConversions
         var placement = replace?.Placement ?? (matches.Any(m => m.Placement == UtilityPlacement.Prepend) ? UtilityPlacement.Prepend : UtilityPlacement.Append);
         return new UtilityCandidates(matches.SelectMany(m => m.Candidates).Distinct(StringComparer.Ordinal).ToList(), placement)
         {
-            Reading = replace?.Reading ?? matches.FirstOrDefault(m => m.Reading is not null)?.Reading,
+            Reading = replace?.Reading,
             NotLearned = matches.SelectMany(m => m.NotLearned).ToList(),
             RankingKeys = matches.SelectMany(m => m.RankingKeys).GroupBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<UtilityFormat>)g.SelectMany(pair => pair.Value).Distinct().ToList(), StringComparer.Ordinal),

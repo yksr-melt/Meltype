@@ -22,7 +22,7 @@ internal sealed partial class RelativeDateConversion : IUtilityConversion
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
-        if (input.ReadingAcrossSegments is not { } reading) return null;
+        if (input.Reading is not { } reading) return null;
         var now = input.Context.Now;
         try
         {
@@ -37,15 +37,12 @@ internal sealed partial class RelativeDateConversion : IUtilityConversion
                 var candidates = time.Date == now.Date
                     ? new[] { shortTime, japanese }
                     : [time.ToString("yyyy-MM-dd", invariant) + " " + shortTime, DateText(time) + japanese];
-                return new(candidates, UtilityPlacement.Append) { Reading = reading };
+                return new(candidates, UtilityPlacement.Append);
             }
             if (Date(reading, now.Date) is not { } date) return null;
             var text = DateText(date);
             return new([$"{text}({UtilityConversions.WeekDays[(int)date.DayOfWeek]})", text,
-                date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)], UtilityPlacement.Append)
-            {
-                Reading = reading,
-            };
+                date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)], UtilityPlacement.Append);
         }
         catch (ArgumentOutOfRangeException)
         {
