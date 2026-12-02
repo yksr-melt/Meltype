@@ -1,5 +1,5 @@
 # Meltype よく使う英単語
-# SCOWL (Spell Checker Oriented Word Lists) の大きさ 35 までの english / american から tools/make-english-words.mjs で作成。
+# SCOWL (Spell Checker Oriented Word Lists) の大きさ 35 までの english / american から tools/make-english-words.ts で作成。
 # Copyright 2000-2018 by Kevin Atkinson
 #   Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts,
 #   and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and
