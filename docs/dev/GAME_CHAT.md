@@ -24,9 +24,10 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 | Godot | 外す | `display_server_windows.cpp`: ウィンドウを作るときに外し、入力欄にフォーカスがあるときだけ `window_set_ime_active` で結び付ける。実測でも、入力欄に入ると変換モード 25・キャレット有り、出ると 0 |
 | winit (Rust: Bevy など) | 外す | `ime.rs`: `set_ime_allowed(false)` で `ImmAssociateContextEx(..., NULL, IACE_CHILDREN)`。ゲームが呼ぶかは別 |
 | SDL3 | 外せる | `SDL_windowskeyboard.c`: `SDL_StopTextInput` で `ImmAssociateContext(hwnd, 0)`。呼ばないゲームは外さない |
-| Minecraft 26.3 (SDL3) | 外さない | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9。クラス名は `SDL_app` で、ゲームとは判定されない |
+| Minecraft 26.3 (SDL3・LWJGL 3.4.3) | 外さない | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9、開閉は常に開。クラス名は `SDL_app` で、ゲームとは判定されない |
+| Minecraft 26.4-pre-2 (SDL3・LWJGL 3.4.3) | 外す | 実測 (2026-12)。ゲーム中は開閉が閉・変換モード 0。T でチャット欄を開くと開・25 になり、TIP が `Activate` する。送信・Esc で閉じると 40〜80 ms で閉・0 に戻る。クラス名は 26.3 と同じ `SDL_app` |
 | GLFW (Minecraft 26.2 まで・LWJGL3・raylib など) | 外さない | `src` に `ImmAssociateContext` がない。常に既定のコンテキストのまま |
-| LWJGL 版 GLFW (`LWJGL-CI/glfw`) | 外さない。開閉を変えられる | `win32_window.c`: 本家にない `GLFW_IME` の入力モードがあり、`_glfwSetIMEStatusWin32` で `ImmSetOpenStatus` を呼ぶ。Minecraft 26.2 までが呼ぶかは未確認 |
+| LWJGL 版 GLFW (`LWJGL-CI/glfw`) | 外さない。開閉を変えられる | `win32_window.c`: 本家にない `GLFW_IME` の入力モードがあり、`_glfwSetIMEStatusWin32` で `ImmSetOpenStatus` を呼ぶ。Minecraft 1.21.5・1.21.8・25w36b などが使う LWJGL 3.3.3 の `glfw.dll` は IMM の関数を呼ばない (バイナリに `ImmGetContext`・`ImmSetOpenStatus` がない) ので、これらの版は開閉も変えない。26.1・26.2 の LWJGL の版は未確認 |
 | Unreal | 未確認 | |
 
 外さないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
@@ -43,6 +44,7 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 
 ## 値の読み方
 
+- 実測の開閉と変換モードは、前面のウィンドウの既定の IME ウィンドウに `WM_IME_CONTROL` の `IMC_GETOPENSTATUS`・`IMC_GETCONVERSIONMODE` を 30 ms ごとに送って読んだ。
 - 変換モードが 0 でない値は、設定や IME のモードで変わる (日本語 IME の既定は 25、IME を ON にすると 9 など)。値の一致ではなく、0 かどうかで見る。
 - 問い合わせは、相手が忙しいとタイムアウトする (Minecraft・タスクバーなどで確認)。タイムアウトは外れたこととは別なので、判断しない。
 - 100 ms ごとの問い合わせは、1 回 0.04〜0.13 ms の CPU (Claude Desktop・Discord・Godot で測定)。Godot では、相手の描画ループが処理を拾うまで 11 ms ほど待つが、待つのは問い合わせのスレッドだけ。
