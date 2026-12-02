@@ -34,8 +34,8 @@ internal static class ImeContractTests
 
         private ImeHost Create()
         {
-            MeltypeRuntime.Connect(CompositionTests.Detector, Services);
-            return new ImeHost(this, new SessionParts(CompositionTests.Detector, Converter, Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            MeltypeRuntime.Connect(TypingHarness.Detector, Services);
+            return new ImeHost(this, new SessionParts(TypingHarness.Detector, Converter, Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
@@ -50,7 +50,7 @@ internal static class ImeContractTests
         /// <summary>このフロントが Windows のどちらの入力方式か (null なら入力方式が 1 つしかない OS)。</summary>
         public InputMode? InputMethod { get; set; }
 
-        public IKanjiConverter Converter { get; init; } = new CompositionTests.FakeConverter();
+        public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
 
         public SnippetStore Snippets { get; } = new(null);
@@ -944,7 +944,7 @@ internal static class ImeContractTests
 
     private sealed class TypingCandidatesConverter : IKanjiConverter
     {
-        private readonly CompositionTests.FakeConverter _inner = new();
+        private readonly TypingHarness.FakeConverter _inner = new();
         public List<string> Requested { get; } = [];
         public List<string> Expanded { get; } = [];
         public string? Standalone { get; set; }
@@ -1220,7 +1220,7 @@ internal static class ImeContractTests
 
     private sealed class LearningConverter : TestConverter
     {
-        private readonly CompositionTests.FakeConverter _converter = new();
+        private readonly TypingHarness.FakeConverter _converter = new();
         public override string? Convert(string hiragana, string? before) => _converter.Convert(hiragana, before);
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => _converter.ConvertClauses(hiragana, before);
     }

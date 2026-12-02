@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 

@@ -526,7 +526,7 @@ internal static class ZenzaiConverterTests
         // 文節が残るので、選び直して覚えた文節 (きしゃが → 帰社が) は Zenzai の結果の上から効く。1 文節だと効かなかった
         var history = new ConversionHistory(null);
         history.Remember("きしゃが", "帰社が");
-        var k = new CompositionTests.Keyboard(history: history, converter: hybrid);
+        var k = new TypingHarness.Keyboard(history: history, converter: hybrid);
         k.Type("kishagakita ");
         Assert.Equal("帰社が着た", k.Showing ?? "", "覚えた文節は覚えた語、ほかは Zenzai の結果");
         // 文節ごとの候補に足す「その読みだけの変換」は Zenzai に頼まない (頼むと文節の数だけ待たされる)
@@ -537,7 +537,7 @@ internal static class ZenzaiConverterTests
         // 助詞だけの文節 (に) は、かな以外の候補 (2) で当てはめない。当てはめると、助詞をかなに戻す決まりで 荷物をに階に運ぶ になる
         var cargoClauses = hybrid.ConvertClauses("にもつをにかいにはこぶ", "前の文");
         Assert.True(cargoClauses is [{ Text: "荷物を2階に運ぶ" }], "助詞の文節を数字にして当てはめない: " + Joined(cargoClauses));
-        var cargo = new CompositionTests.Keyboard(converter: hybrid);
+        var cargo = new TypingHarness.Keyboard(converter: hybrid);
         cargo.Type("nimotsuwonikainihakobu ");
         Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "助詞の文節を数字にしない (1 つの文節のまま)");
     }
@@ -553,13 +553,13 @@ internal static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => useZenzai ? zenzai : null);
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } z && z.All(c => c.Zenzai), "Zenzai の答えの文節に印を付ける");
         // 変換ボックスの説明の行に出す。Zenzai の答えを出しているときだけ
-        var k = new CompositionTests.Keyboard(converter: hybrid);
+        var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("nihongowokaku ");
         Assert.True(k.Host.View!.Hint.StartsWith("Zenzai", StringComparison.Ordinal), k.Host.View.Hint);
         Assert.Equal("Zenzai", k.Host.View.ContextHint, "固定ガイドを隠す表示にも、変換エンジンの案内だけを残す");
         useZenzai = false;
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } m && !m.Any(c => c.Zenzai), "Zenzai を使わなければ印を付けない");
-        var plain = new CompositionTests.Keyboard(converter: hybrid);
+        var plain = new TypingHarness.Keyboard(converter: hybrid);
         plain.Type("nihongowokaku ");
         Assert.True(!plain.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "Zenzai の答えでなければ出さない: " + plain.Host.View.Hint);
         Assert.True(plain.Host.View.ContextHint is null, "Zenzai の答えでなければ文脈の案内にも出さない");
@@ -568,7 +568,7 @@ internal static class ZenzaiConverterTests
         var history = new ConversionHistory(null);
         history.Remember("かく", "描く");
         history.Remember("にほんごを", "日本語お");
-        var learned = new CompositionTests.Keyboard(converter: hybrid, history: history);
+        var learned = new TypingHarness.Keyboard(converter: hybrid, history: history);
         learned.Type("nihongowokaku ");
         Assert.Equal("日本語お描く", learned.Showing ?? "", "学習した変換を出す");
         Assert.True(!learned.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "学習で変わった文節には出さない: " + learned.Host.View.Hint);
@@ -602,7 +602,7 @@ internal static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => holder.Get("server", "model"));
         Assert.True(hybrid.ConvertClauses("たんいをとる", null) is [{ Text: "単位を" }, { Text: "取る" }], "文節に分けた変換は、ほかの変換エンジンで");
         Assert.Equal("今日", hybrid.ConvertText("きょう", null) ?? "", "1 回の変換も、ほかの変換エンジンで");
-        var k = new CompositionTests.Keyboard(converter: hybrid);
+        var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("tanniwotoru ");
         Assert.Equal("単位を取る", k.Showing ?? "", "打っても入力が止まらない");
     }
@@ -809,7 +809,7 @@ internal static class ZenzaiConverterTests
             ("zisyono", "辞書の", "辞書の"),
         })
         {
-            var keyboard = new CompositionTests.Keyboard(converter: hybrid);
+            var keyboard = new TypingHarness.Keyboard(converter: hybrid);
             keyboard.Host.PrecedingText = context;
             keyboard.Type(typed + " ");
             Assert.Equal(expected, keyboard.Host.View?.Candidates[0] ?? "", "最初の候補: " + typed);
