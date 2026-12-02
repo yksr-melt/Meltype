@@ -636,6 +636,12 @@ internal sealed class CompositionService : IDisposable
 
     public void Dispose()
     {
+        // 貼り付けの 500ms 後の復元を待たずに戻す。戻さずに終了すると、確定文字列がクリップボードに残る
+        if (_restoreClipboard is not null)
+        {
+            _restoreClipboard.Stop();
+            RestoreClipboard(_restoreClipboard, EventArgs.Empty);
+        }
         // 変換エンジン (Mozc・Zenzai) は作った MeltypeRuntime が止める
         Focus.Dispose();
         _smoothCaret.Dispose();
