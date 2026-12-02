@@ -160,7 +160,7 @@ internal static class TypingKeys
             if (scene is CompositionScene.Converting { Conversion.ChosenClauses: [{ Text: "/" }] } && CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && SigilWord.IsNameChar(ch))
             {
                 CompositionCommit.Commit(state, scene, env);
-                KeyStrokes.PassKey(state);
+                KeyStrokes.PassKey(state, env);
                 return;
             }
             input = CommitBeforeTyping(state, scene, env);
@@ -170,7 +170,7 @@ internal static class TypingKeys
 
         // 矢印 (英字だけのとき)・Tab・Delete などは確定してから通す。
         CompositionCommit.Commit(state, scene, env);
-        KeyStrokes.PassKey(state);
+        KeyStrokes.PassKey(state, env);
     }
 
     /// <summary>

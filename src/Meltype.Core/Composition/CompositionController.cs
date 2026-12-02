@@ -20,7 +20,6 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult Press(CompositionState state, CompositionEnv env, KeyPress key, bool releaseFollows = false)
     {
-        CompositionOutput.Begin(state.Out);
         var passNext = CompositionDirectInput.Tick(state, env, key.TimeMs);
         env = env.WaitingForInput();
         // フロントは保留中なのでキーを送ったが、通常の英数判定ではこの続きのキーはアプリに通っていた。
@@ -28,13 +27,12 @@ internal static class CompositionController
         var consumed = !(passNext && englishContinuation) && CompositionKeys.Handle(state, env, key);
         if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return CompositionOutput.Result(state.Out, env, consumed && !state.Out.PassedCurrent, env.Settings, typed: !VirtualKeys.IsModifier(key.Vk));
+        return CompositionOutput.Result(state.Out, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
     public static SessionResult Release(CompositionState state, CompositionEnv env, int vk, int position)
     {
-        CompositionOutput.Begin(state.Out);
         CompositionKeys.HandleRelease(state, env, vk, position);
         Settle(state, env);
         // 文字に使わずに離した親指キーが元の働きでも使われなければ、フロントは保留していた押下と解放を通せる
@@ -44,7 +42,6 @@ internal static class CompositionController
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない (英数状態で判定中の語は、しばらく打たなければ英語とみなす)。</summary>
     public static SessionResult Pass(CompositionState state, CompositionEnv env, long nowMs)
     {
-        CompositionOutput.Begin(state.Out);
         CompositionDirectInput.Tick(state, env, nowMs);
         return Result(state, env, consumed: false);
     }
@@ -52,11 +49,10 @@ internal static class CompositionController
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま。</summary>
     public static SessionResult Current(CompositionState state, CompositionEnv env)
     {
-        CompositionOutput.Begin(state.Out);
         return Result(state, env, consumed: true) with { Consumed = false };
     }
 
-    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state.Out, env, consumed && !state.Out.PassedCurrent, env.Settings);
+    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state.Out, env, consumed);
 
     /// <summary>出来事を処理した後。表示を作り直し、入力が終わったら押したキーを忘れる。</summary>
     private static void Settle(CompositionState state, CompositionEnv env)
@@ -71,14 +67,12 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult? RefreshConversion(CompositionState state, CompositionEnv env)
     {
-        CompositionOutput.Begin(state.Out);
         return CompositionRefresh.Refresh(state, env) ? Result(state, env, consumed: true) : null;
     }
 
     /// <summary>変換中の文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
     public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false)
     {
-        CompositionOutput.Begin(state.Out);
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
@@ -97,7 +91,6 @@ internal static class CompositionController
             return TypingCandidates.TypingConversion(shown, env) is { } clauseCandidates
                 ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
                 : Current(state, env);
-        CompositionOutput.Begin(state.Out);
         if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
             var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = CompositionText.MergeTail(typing.Text) }).Input;
@@ -125,7 +118,6 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult CommitPending(CompositionState state, CompositionEnv env, bool consumed = true, bool preserveLatinRaw = false, bool preserveText = false)
     {
-        CompositionOutput.Begin(state.Out);
         CommitAll(state, env, preserveLatinRaw, preserveText);
         return Result(state, env, consumed);
     }
