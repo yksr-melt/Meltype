@@ -47,7 +47,7 @@ mkdir -p "$out/mozc"
 echo "== 本体 (C#, NativeAOT) をビルド"
 dotnet publish "$root/src/Meltype.Core.CApi/Meltype.Core.CApi.csproj" -c Release -r "$rid" \
     -p:PublishAot=true -p:NativeLib=Shared -p:StripSymbols=true -p:TreatWarningsAsErrors=true -o "$work/native"
-cp "$work/native/MeltypeNative.so" "$out/libMeltypeNative.so"
+cp "$work/native/libMeltypeNative.so" "$out/libMeltypeNative.so"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out/"
 
 echo "== Mozc"
