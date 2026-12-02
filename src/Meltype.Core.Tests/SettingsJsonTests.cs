@@ -92,6 +92,18 @@ internal static class SettingsJsonTests
     }
 
     [Test]
+    public static void Display_AndroidHostSuppressesFixedGuide()
+    {
+        var previous = Settings.IsAndroidHost;
+        try
+        {
+            Settings.IsAndroidHost = true;
+            Assert.Equal(false, new Settings { ShowGuide = true }.ShowsGuide, "Android (linux-bionic NativeAOT) では固定の操作ガイドを出さない");
+        }
+        finally { Settings.IsAndroidHost = previous; }
+    }
+
+    [Test]
     public static void SettingsJson_GitHubCandidatesFollowTheRepository()
     {
         // v11: GitHubIssueCandidates を消した。OFF のままリポジトリだけ書いてあった人は、問い合わせが始まらないようリポジトリを空にする
