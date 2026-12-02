@@ -78,6 +78,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
 
+    /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
+    public EventOutput Output { get; init; } = new();
+
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
     private const int InputBudgetMs = 400;
 
