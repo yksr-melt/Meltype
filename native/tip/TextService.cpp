@@ -941,8 +941,8 @@ bool TextService::Send(const char* type, const std::string& field, const std::st
 
 void TextService::OpenSettings() {
     if (deactivated_) return;
-    // 前面のアプリにいるこのプロセスから、Meltype.exe と設定アプリに「Meltype」を前に出す権利を渡す
-    AllowSetForegroundWindow(ASFW_ANY);
+    // 前面のアプリにいるこのプロセスから、Meltype.exe に「Meltype」を前に出す権利を渡す
+    if (DWORD server = pipe_.ServerProcessId()) AllowSetForegroundWindow(server);
     std::string response;
     pipe_.Transact("{\"impl\":" + ImplId() + ",\"openSettings\":true}", response, 800, true);
 }
