@@ -192,20 +192,34 @@ internal static class WindowsTests
     }
 
     [Test]
-    public static void KeyboardFront_CapturesCtrlKeysUsedWhileComposing()
+    public static void KeyboardFront_PassesCtrlPressAndCapturesTheFollowingChordWhileComposing()
     {
-        // 変換ボックスに入力中の Ctrl+U は F6 として本体が使う。アプリに通すと、Ctrl を押した時点の確定の後ろに Ctrl+U が届く (#2386)。
-        // Captures は非公開で、フォームと COM を作らないと得られないので、_state だけ入れて呼ぶ。
-        var capture = new Meltype.Ime.ImeCapture { CtrlKeysWhileComposing = [new(0x55, (int)ShortcutModifiers.Control)] };
+        // Ctrl 単独押しで本体に確定されないようアプリへ通し、続く Ctrl+U は修飾状態付きで本体へ送る (#2386)。
         var front = (Meltype.Keyboard.KeyboardFront)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Meltype.Keyboard.KeyboardFront));
-        typeof(Meltype.Keyboard.KeyboardFront).GetField("_state", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .SetValue(front, new Meltype.Ime.ImeState { HandlesInput = true, Capture = capture });
-        var captures = typeof(Meltype.Keyboard.KeyboardFront).GetMethod("Captures", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        bool Captures(int vk, Meltype.Ime.ImeKey key) =>
-            (bool)captures.Invoke(front, [new Meltype.Input.KeyEvent(vk, 0, false, false, false, 0), key])!;
-        Assert.True(Captures(0x55, new Meltype.Ime.ImeKey { Vk = 0x55, Ctrl = true }), "Ctrl+U は本体が使う");
-        Assert.True(!Captures(0x4A, new Meltype.Ime.ImeKey { Vk = 0x4A, Ctrl = true }), "一覧にない Ctrl+J はアプリに通す");
-        Assert.True(!Captures(0x55, new Meltype.Ime.ImeKey { Vk = 0x55 }), "Ctrl を押していない U は本体が見る通常の入力");
+        var frontType = typeof(Meltype.Keyboard.KeyboardFront);
+        object SetField(string name, object value)
+        {
+            var field = frontType.GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+            field.SetValue(front, value);
+            return value;
+        }
+        SetField("_gate", new object());
+        SetField("_held", new HashSet<int>());
+        SetField("_state", new Meltype.Ime.ImeState { HandlesInput = true, Capture = new Meltype.Ime.ImeCapture() });
+        SetField("_composing", true);
+        using var invoker = (Control)SetField("_invoker", new Control());
+        var inputType = frontType.GetNestedType("Input", System.Reflection.BindingFlags.NonPublic)!;
+        var queue = SetField("_queue", Activator.CreateInstance(typeof(Queue<>).MakeGenericType(inputType))!);
+
+        Assert.True(!front.OnKey(new Meltype.Input.KeyEvent(Meltype.Input.VirtualKeys.LControl, 0x1D, false, false, false, 0)), "Ctrl の押下はアプリへ通す");
+        Assert.True(front.OnKey(new Meltype.Input.KeyEvent(0x55, 0x16, false, false, false, 0)), "変換中の Ctrl+U は本体へ並べる");
+
+        var enumerator = ((System.Collections.IEnumerable)queue).GetEnumerator();
+        Assert.True(enumerator.MoveNext(), "Ctrl+U が本体へ送られる");
+        var input = enumerator.Current!;
+        var key = input.GetType().GetProperty("Event")!.GetValue(input)!;
+        Assert.Equal(0x55, (int)key.GetType().GetProperty("Vk")!.GetValue(key)!, "U を本体へ送る");
+        Assert.True(!enumerator.MoveNext(), "Ctrl の単独押下は本体へ送られない");
     }
 
     [Test]

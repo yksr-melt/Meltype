@@ -136,6 +136,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (_alt != 0 && e.Vk != _alt) _altInterrupted = true;
         }
         else _held.Remove(e.PhysicalId);
+        // 変換中の Ctrl 単独押しは、次のキーを待たずに本体へ送ると確定してしまう (#2386)。修飾キーはアプリへ通し、次の Ctrl+キーで判断する。
+        if (_composing && e.IsDown && e.Vk is (VirtualKeys.Control or VirtualKeys.LControl or VirtualKeys.RControl)) return false;
         var input = new Input(e, Event: e.IsDown ? KeyOf(e, repeat) : null);
         // 左右の Alt: 単独押しかは本体が決める。押下は知らせてからアプリに通し、解放は止めて本体の答えで送り直す (ImeCapture.AltKeys)。
         // 管理者として動くアプリには送り直した解放が届かない (UIPI) ので、知らせずにそのまま通す
@@ -224,7 +226,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (state.HandlesInput && !_stale)
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
-            if (IsCtrlKeyWhileComposing(state.Capture, key)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
             return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && key.Ch is > ' ' and <= '~' &&
                 state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch);
@@ -232,11 +233,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
     }
-
-    // 変換中に Ctrl と一緒に押して本体が使うキー (Ctrl+U/I/O/P/H・Ctrl+Enter など)。本体に送り、アプリには通さない。
-    // ほかの Ctrl のキーは本体が確定してからアプリに通す (TSF の DLL も同じ一覧を見る)。
-    internal static bool IsCtrlKeyWhileComposing(ImeCapture capture, ImeKey key) =>
-        key.Ctrl && !key.Alt && !key.Command && !key.Shift && capture.CtrlKeysWhileComposing.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk);
 
     // 並んでいないときに離したキー。本体が使った押下なら、離したこともアプリに通さない
     private bool UpOutside(KeyEvent e) => _consumed.Remove(e.PhysicalId);
