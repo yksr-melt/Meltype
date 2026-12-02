@@ -5,7 +5,7 @@
 # Meltype の Mac 版をビルドして ~/Library/Input Methods にインストールする。
 #   ./build.sh            ビルドしてインストール
 #   ./build.sh --no-install  ビルドだけ (build/Meltype.app と build/Meltype Settings.app)
-# 必要なもの: macOS 13.3 以降、Xcode (またはコマンドライン ツール: xcode-select --install)、.NET 10 SDK、
+# 必要なもの: macOS 13.3 以降、Xcode (またはコマンドライン ツール: xcode-select --install)、.NET 11 SDK、
 # Mozc の変換ヘルパー (mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置く)
 set -euo pipefail
 cd "$(dirname "$0")"
