@@ -67,6 +67,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_outdatedApps.Count == 1)
                 ShowBalloonTip(10000, "Meltype IME", $"更新前から開いているアプリ (「{process}」など) は、PC を再起動するまで Meltype IME で入力できません。PC を再起動してください。");
         };
+        _tipServer.SettingsRequested += SettingsApp.Show;
         _tipServer.Start();
         _engine.SettingsChanged += OnEngineSettingsChanged;
         IntroduceTsf();

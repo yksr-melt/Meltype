@@ -939,6 +939,14 @@ bool TextService::Send(const char* type, const std::string& field, const std::st
     return true;
 }
 
+void TextService::OpenSettings() {
+    if (deactivated_) return;
+    // 前面のアプリにいるこのプロセスから、Meltype.exe と設定アプリに「Meltype」を前に出す権利を渡す
+    AllowSetForegroundWindow(ASFW_ANY);
+    std::string response;
+    pipe_.Transact("{\"impl\":" + ImplId() + ",\"openSettings\":true}", response, 800, true);
+}
+
 void TextService::SendCaretPosition(const RECT& caret) {
     if (deactivated_ || !smoothCaret_ || !state_.Active()) return;
     if (caret.bottom <= caret.top || caret.bottom - caret.top >= 200 || (caret.left == 0 && caret.top == 0)) return;

@@ -42,7 +42,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 | Mac | Launchpad の「Meltype」。メニューバーの入力メニュー →「Meltype を開く…」でも開けます |
 | Linux | アプリの一覧の「Meltype」 |
 
-ユーザー辞書・定型文・学習データ・バックアップも、この「Meltype」で扱います。変えた設定は、下の「入力プレビュー」に打って試せます。丸の無い「あ」「A」と Meltype のロゴは Windows の入力モードの表示で、クリックしても「Meltype」は開きません。
+ユーザー辞書・定型文・学習データ・バックアップも、この「Meltype」で扱います。変えた設定は、下の「入力プレビュー」に打って試せます。丸の無い「あ」「A」と Meltype のロゴは Windows の入力モードの表示で、クリックしても「Meltype」は開きません。Meltype IME のときは、丸の無い「あ」「A」を右クリックすると「Meltype」が開きます。
 
 <a name="英語と日本語の判定"></a>
 
