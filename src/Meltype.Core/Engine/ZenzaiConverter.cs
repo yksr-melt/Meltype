@@ -520,7 +520,8 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                 }
                 if (IsRunning(ownerPid, null, ownerStartTicks, unit)) continue;
                 File.Delete(file);
-                if (!IsRunning(pid, lines[1], startTicks, unit)) continue;
+                // Linux で StartTime を書いていた版の記録は、サーバーが同じプロセスか確かめられないので終わらせない (記録だけ消す)
+                if (unit != StampUnit || !IsRunning(pid, lines[1], startTicks, unit)) continue;
                 using var stale = Process.GetProcessById(pid);
                 Kill(stale);
             }
@@ -542,7 +543,8 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             using var process = Process.GetProcessById(pid);
             if (name is not null && !string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) return false;
             if (unit == StampUnit) return StartStamp(process) == start;
-            // Linux で StartTime を書いていた版の記録。書いたプロセスと読むプロセスで数 µs ずれるので、1 秒未満の差を同じとみなす
+            // Linux で StartTime を書いていた版の記録。書いたプロセスと読むプロセスで数 µs ずれるので、1 秒未満の差を同じとみなす。
+            // 持ち主が動いているかを、動いている側に倒して決めるのにだけ使う (終わらせるサーバーの照合には使わない)
             return Math.Abs(process.StartTime.ToUniversalTime().Ticks - start) < TimeSpan.TicksPerSecond;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { return false; }

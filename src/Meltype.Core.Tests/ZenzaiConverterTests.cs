@@ -882,7 +882,8 @@ internal static class ZenzaiConverterTests
     [Test]
     public static void RecordOfThePreviousVersion_IsComparedInItsUnit()
     {
-        // 起動した時刻を StartTime (UTC の tick) で書いていた版の記録 (5 行) も、その単位で照合して片付ける。持ち主が動いている記録は残す
+        // 起動した時刻を StartTime (UTC の tick) で書いていた版の記録 (5 行) も、その単位で持ち主を照合する。持ち主が動いている記録は残す。
+        // Linux ではその単位でサーバーが同じプロセスか確かめられないので、持ち主が終わった記録は消すだけで、サーバーは終わらせない
         if (OperatingSystem.IsWindows()) return;
         using var stale = Sleep();
         using var server = Sleep();
@@ -893,8 +894,9 @@ internal static class ZenzaiConverterTests
         try
         {
             ZenzaiConverter.EndStaleServers();
-            Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
-            Assert.True(!File.Exists(staleFile), "終わらせたサーバーの記録は消す");
+            if (OperatingSystem.IsLinux()) Assert.True(!stale.WaitForExit(2000), "Linux の旧版の記録のサーバーは終わらせない");
+            else Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
+            Assert.True(!File.Exists(staleFile), "持ち主が終わった記録は消す");
             Assert.True(!server.WaitForExit(2000), "持ち主が動いているサーバーは終わらせない");
             Assert.True(File.Exists(serverFile), "持ち主が動いている間は記録を残す");
         }
