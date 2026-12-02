@@ -667,13 +667,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (!IsContraction(learning, span)) continue;
                 cost = KnownEnglishCost;
             }
-            // かなとしても読める鉱物名は打鍵全体に一致したときだけ。kanoitekara のような日本語の途中からは切り出さない。
-            else if (!kanaInput && learning.Get(span.ToLowerInvariant()) is null && WordJudge.IsMineralName(span.ToLowerInvariant()) &&
-                     (start == 0 && end == length || !words.Romaji.AnalyzeFragment(span.ToLowerInvariant()).IsValid))
-            {
-                cost = KnownEnglishCost;
-            }
-            else if ((words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant()) || learning.Get(span.ToLowerInvariant()) is null && WordJudge.IsBrandSpelling(span)) &&
+            else if ((words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant(), !kanaInput, start == 0 && end == length) || learning.Get(span.ToLowerInvariant()) is null && WordJudge.IsBrandSpelling(span)) &&
                      (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
                      !words.IsLowercaseJapaneseProperNoun(learning, span))
             {

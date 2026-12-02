@@ -41,7 +41,8 @@ internal sealed class WordJudge
     internal IReadOnlySet<string> UserJapanesePrefixes { get; }
 
     private static readonly Lazy<WordList> ReadableEnglish = new(() => new WordList(DictionarySource.Load("english-readable.txt", null)));
-    private static readonly Lazy<WordList> MineralNames = new(() => new WordList(DictionarySource.Load("english-minerals.txt", null)));
+    // 分野別の辞書は綴りの一致だけに使い、英単語の接頭辞は増やさない。
+    private static readonly Lazy<WordList> SpecializedEnglish = new(() => new WordList(DictionarySource.Load("english-minerals.txt", null)));
 
     /// <summary>english.txt の見出し (# --- 技術用語 ---) から、次の空行までの語。</summary>
     private static HashSet<string> EnglishSection(string marker)
@@ -124,8 +125,6 @@ internal sealed class WordJudge
 
     /// <summary>同梱のよく使う英単語の一覧 (english-words.txt) にある語か。</summary>
     internal static bool IsCommonEnglishWord(string lower) => BuiltInWordChecker.Shared.IsWord(lower);
-
-    internal static bool IsMineralName(string lower) => MineralNames.Value.ContainsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
     public bool IsListedEnglishWord(LanguageLearning learning, string lower) =>
@@ -215,13 +214,15 @@ internal sealed class WordJudge
     /// <remarks>
     /// english.txt の語の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
     /// </remarks>
-    internal bool IsLatticeEnglishWord(LanguageLearning learning, string lower)
+    internal bool IsLatticeEnglishWord(LanguageLearning learning, string lower, bool includeSpecialized = false, bool wholeInput = false)
     {
         if (learning.Get(lower) is { } learned) return learned;
         if (lower.Length == 1) return lower is "a" or "i" or "u" or "r";
         return _english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || IsCommonEnglishWord(lower) || ReadableEnglish.Value.ContainsWord(lower) ||
             lower.Length >= 4 && lower[^1] == 's' && _english.Words.ContainsWord(lower[..^1]) ||
-            IsPediaEnglishWord(lower);
+            IsPediaEnglishWord(lower) ||
+            includeSpecialized && SpecializedEnglish.Value.ContainsWord(lower) &&
+            (wholeInput || !Romaji.AnalyzeFragment(lower).IsValid);
     }
 
     private static readonly Lazy<HashSet<string>> BrandSpellings = new(() => DictionarySource.DataLines(DictionarySource.ReadEmbedded("brands.txt"))
