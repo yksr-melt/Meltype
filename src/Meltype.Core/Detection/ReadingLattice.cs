@@ -531,10 +531,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var edges = new List<(LatticeEdge, double)>();
         var length = text.Length;
         var first = true;
+        var afterNumber = start > 0 && char.IsAsciiDigit(text[start - 1]);
 
         void Add(int end, string reading, bool wordOnly = false)
         {
             var (edge, cost) = JapaneseEdge(start, end, reading);
+            if (afterNumber && JapaneseLexicon.IsCounterReading(reading)) cost = JapaneseWordCost;
             if (first && !wordOnly)
             {
                 // 1 音目は、語にならなくても読める (打っている途中の子音だけなら重み 0)
