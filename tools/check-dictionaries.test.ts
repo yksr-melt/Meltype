@@ -8,9 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { checkDictionary } from './check-dictionaries.mjs';
+import { type Issue, checkDictionary } from './check-dictionaries.ts';
 
-const messages = problems => problems.map(p => `${p.line}: ${p.message}`);
+const messages = (problems: Issue[]): string[] => problems.map(p => `${p.line}: ${p.message}`);
 
 test('english-readable: 複数の語を置いた行でも、語ごとに重複を見る', () => {
   const { errors, warnings } = checkDictionary('english-readable.txt', 'open close\nopen # 注記\nclosed\n');
@@ -34,9 +34,9 @@ test('空白を含むパスに置いても辞書を検査する', () => {
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
     fs.mkdirSync(path.join(dir, 'dictionaries'));
-    fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.mjs', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.mjs'));
+    fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.ts'));
     fs.writeFileSync(path.join(dir, 'dictionaries', 'english-readable.txt'), 'ab\n');
-    const run = spawnSync(process.execPath, [path.join(dir, 'tools', 'check-dictionaries.mjs')], { encoding: 'utf8' });
+    const run = spawnSync(process.execPath, [path.join(dir, 'tools', 'check-dictionaries.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /辞書の形式: 1 ファイル、エラー 1、/);
   } finally {
@@ -49,10 +49,10 @@ test('シンボリックリンク経由で起動しても辞書を検査する',
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
     fs.mkdirSync(path.join(dir, 'dictionaries'));
-    fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.mjs', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.mjs'));
+    fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.ts'));
     fs.writeFileSync(path.join(dir, 'dictionaries', 'english-readable.txt'), 'ab\n');
-    fs.symlinkSync(path.join(dir, 'tools', 'check-dictionaries.mjs'), path.join(dir, 'link.mjs'));
-    const run = spawnSync(process.execPath, [path.join(dir, 'link.mjs')], { encoding: 'utf8' });
+    fs.symlinkSync(path.join(dir, 'tools', 'check-dictionaries.ts'), path.join(dir, 'link.ts'));
+    const run = spawnSync(process.execPath, [path.join(dir, 'link.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /辞書の形式: 1 ファイル、エラー 1、/);
   } finally {
@@ -152,8 +152,8 @@ test('english: 日本語由来の節で全角空白・, で区切った語はエ
 
 test('起動したファイルの実体のパスを調べられないときは、検査せずにエラーで終わる', () => {
   // process.argv[1] を存在しないパスにして読み込み、起動判定ができない状況を作る
-  const script = fileURLToPath(new URL('./check-dictionaries.mjs', import.meta.url));
-  const missing = path.join(os.tmpdir(), 'check-dictionaries-missing', 'check-dictionaries.mjs');
+  const script = fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url));
+  const missing = path.join(os.tmpdir(), 'check-dictionaries-missing', 'check-dictionaries.ts');
   const code = `process.argv[1] = ${JSON.stringify(missing)}; await import(${JSON.stringify(pathToFileURL(script).href)});`;
   const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
   assert.equal(run.status, 1, run.stdout + run.stderr);

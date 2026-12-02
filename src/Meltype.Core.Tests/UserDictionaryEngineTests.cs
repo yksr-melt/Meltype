@@ -91,6 +91,19 @@ internal static class UserDictionaryEngineTests
     }
 
     [Test]
+    public static void Zenzai_KeepsTheMozcCandidatesOfEachClause()
+    {
+        // 入力中の文節の候補は、変換と一緒に返る候補から作る。Zenzai の答えに合わせた文節も、登録語の文節も、Mozc の候補の一覧を持つ
+        IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> sentence = [(new("しのが", "紫乃が") { UserWord = true }, ["紫乃が", "篠が"]), (new("きた", "来た"), ["来た", "北"])];
+        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Choose("しのがきた", sentence, [new("しのがきた", "紫乃が北")])), "Zenzai の答えに合わせた文節");
+        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Choose("しのがきた", sentence, [new("しのがきた", "紫乃が来た")])), "Mozc と同じ答え");
+        IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> plain = [(new("しの", "篠"), ["篠", "紫乃"])];
+        Assert.Equal("篠,紫乃", Candidates(HybridConverter.Choose("しの", plain, [new("しの", "紫乃")])), "登録語でない文節");
+
+        static string Candidates(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => string.Join(",", c.Candidates ?? [])) ?? []);
+    }
+
+    [Test]
     public static void SetUserDictionary_ResentAfterAFailedSend()
     {
         var helper = new FakeHelper("OK");

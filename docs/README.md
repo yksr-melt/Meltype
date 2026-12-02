@@ -14,7 +14,7 @@
 | Android: QWERTY ソフトウェアキーボード | [Android](ANDROID.md) |
 | 通信・保存するデータ・脆弱性の報告 | [セキュリティ](../SECURITY.md) |
 
-Mac・Linux・Android はプレビュー版です。Android の APK は、デスクトップ版とは別の `android-v<版>` のプレリリースで配布します。
+Android はプレビュー版です。Android の APK は、デスクトップ版とは別の `android-v<版>` のプレリリースで配布します。
 
 ## 開発・配布する
 

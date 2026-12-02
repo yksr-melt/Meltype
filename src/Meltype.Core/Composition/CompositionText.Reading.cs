@@ -6,6 +6,7 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 
 namespace Meltype.Composition;
 
@@ -156,9 +157,25 @@ internal static partial class CompositionText
         _ => text,
     };
 
-    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は見せる表記にしてある。</summary>
+    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は書き換えてある。</summary>
     internal static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
-        NotationRules.Typed([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.Typed : SpanKind.Japanese, s.Raw))], env.ProperNoun);
+        [.. Rewritten(segments, env).Select(r => new TextSpan(r.Kind switch
+        {
+            RewriteClauseKind.Japanese => SpanKind.Japanese,
+            RewriteClauseKind.English => SpanKind.English,
+            RewriteClauseKind.Protected => SpanKind.Protected,
+            var kind => throw new InvalidOperationException($"不明な RewriteClauseKind: {kind}"),
+        }, r.Text))];
+
+    /// <summary>区間ごとの打った文字を書き換えた文節 (区間と同じ数・順)。区間を 1 つの文節として書き換えの規則に渡す (<see cref="RewriteClause"/>)。</summary>
+    internal static IReadOnlyList<Rewritten> Rewritten(IReadOnlyList<CompositionSegment> segments, TextEnv env)
+    {
+        var rewritten = RewriteRules.Apply([.. segments.Select(s => new RewriteClause(s.IsProtected ? RewriteClauseKind.Protected : s.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, s.Raw))],
+            env.Rewriting);
+        // 区間と同じ数・順で返すので、文節をまとめる書き換えは当てられない
+        if (rewritten.Count != segments.Count) throw new InvalidOperationException("書き換えが区間の数を変えた");
+        return rewritten;
+    }
 
     /// <summary>
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
@@ -191,7 +208,7 @@ internal static partial class CompositionText
             var segment = segments[i];
             if (segment.IsEnglish)
             {
-                result.Add([new TypingClause.Typed(segment.Kana, typed[i])]);
+                result.Add([new TypingClause.Typed(segment.Kana, typed[i]) { Raw = segment.Raw }]);
                 before.Append(typed[i].Text);
                 continue;
             }

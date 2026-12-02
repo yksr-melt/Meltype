@@ -119,11 +119,14 @@ struct Json {
     double number = 0;
     std::string string;
     std::vector<Json> items;
-    std::vector<std::pair<std::string, Json>> members;
+    // 名前は要素の key に持つ。std::pair<std::string, Json> の vector にすると、
+    // C++20 (fcitx5 5.1.16 以降) の clang で Json が完成する前に pair を実体化して、ビルドできない (#2633)
+    std::vector<Json> members;
+    std::string key;
 
     const Json *get(const std::string &name) const {
-        for (const auto &[key, value] : members)
-            if (key == name) return &value;
+        for (const auto &member : members)
+            if (member.key == name) return &member;
         return nullptr;
     }
     std::string str(const std::string &name) const {
@@ -241,7 +244,8 @@ private:
                 if (i_ >= s_.size() || s_[i_++] != ':') return false;
                 Json member;
                 if (!value(member)) return false;
-                out.members.emplace_back(std::move(key), std::move(member));
+                member.key = std::move(key);
+                out.members.push_back(std::move(member));
                 space();
                 if (i_ < s_.size() && s_[i_] == ',') { i_++; continue; }
                 if (i_ < s_.size() && s_[i_] == '}') { i_++; return true; }
