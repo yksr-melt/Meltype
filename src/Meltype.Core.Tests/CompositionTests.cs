@@ -2665,6 +2665,15 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void TrigFunctionsAndJapaneseRemainDistinct()
+    {
+        AssertCommitted(("cos", "cos"), ("sin", "しん"), ("tan", "たん"),
+            ("sin(30)", "sin(30)"), ("tan(30)", "tan(30)"),
+            ("sinn", "しん"), ("tann", "たん"), ("tanoshii", "たのしい"),
+            ("singa", "しんが"), ("sinwo", "しんを"), ("tanga", "たんが"), ("tande", "たんで"));
+    }
+
+    [Test]
     public static void DictionaryAdditions_CandidatesAndBrandNames()
     {
         // #1445・#1651: 変換の候補に出す語
