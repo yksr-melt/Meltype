@@ -405,8 +405,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             BindToThisProcess(process);
             using (var self = Process.GetCurrentProcess())
             {
-                _pidFile = RecordServer(process.Id, Path.GetFileNameWithoutExtension(_serverPath), process.StartTime.ToUniversalTime().Ticks,
-                    self.Id, self.StartTime.ToUniversalTime().Ticks);
+                _pidFile = RecordServer(process.Id, Path.GetFileNameWithoutExtension(_serverPath), StartStamp(process), self.Id, StartStamp(self));
             }
             // 出力を読み捨てる (読まないとパイプが詰まってサーバーが止まる)
             process.OutputDataReceived += static (_, _) => { };
@@ -486,7 +485,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         {
             Directory.CreateDirectory(PidDirectory);
             var file = Path.Combine(PidDirectory, $"{pid}.pid");
-            File.WriteAllText(file, $"{pid}\n{name}\n{startTicks}\n{ownerPid}\n{ownerStartTicks}");
+            File.WriteAllText(file, $"{pid}\n{name}\n{startTicks}\n{ownerPid}\n{ownerStartTicks}\n{StampUnit}");
             return file;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
@@ -512,9 +511,17 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                     File.Delete(file);
                     continue;
                 }
-                if (IsRunning(ownerPid, null, ownerStartTicks)) continue;
+                // 6 行目が無いのは、起動した時刻を StartTime で書いていた版の記録
+                var unit = lines.Length > 5 ? lines[5] : UtcTicksUnit;
+                if (unit != StampUnit && unit != UtcTicksUnit)
+                {
+                    File.Delete(file);
+                    continue;
+                }
+                if (IsRunning(ownerPid, null, ownerStartTicks, unit)) continue;
                 File.Delete(file);
-                if (!IsRunning(pid, lines[1], startTicks)) continue;
+                // Linux で StartTime を書いていた版の記録は、サーバーが同じプロセスか確かめられないので終わらせない (記録だけ消す)
+                if (unit != StampUnit || !IsRunning(pid, lines[1], startTicks, unit)) continue;
                 using var stale = Process.GetProcessById(pid);
                 Kill(stale);
             }
@@ -528,16 +535,37 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>pid のプロセスが動いていて、起動した時刻 (と name があれば名前) が同じか。</summary>
-    private static bool IsRunning(int pid, string? name, long startTicks)
+    /// <summary>pid のプロセスが動いていて、単位 unit で記録した起動した時刻 (name があれば名前も) が同じか。</summary>
+    private static bool IsRunning(int pid, string? name, long start, string unit)
     {
         try
         {
             using var process = Process.GetProcessById(pid);
-            return (name is null || string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) &&
-                process.StartTime.ToUniversalTime().Ticks == startTicks;
+            if (name is not null && !string.Equals(process.ProcessName, name, StringComparison.OrdinalIgnoreCase)) return false;
+            if (unit == StampUnit) return StartStamp(process) == start;
+            // Linux で StartTime を書いていた版の記録。書いたプロセスと読むプロセスで数 µs ずれるので、1 秒未満の差を同じとみなす。
+            // 持ち主が動いているかを、動いている側に倒して決めるのにだけ使う (終わらせるサーバーの照合には使わない)
+            return Math.Abs(process.StartTime.ToUniversalTime().Ticks - start) < TimeSpan.TicksPerSecond;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or IOException) { return false; }
+    }
+
+    // 記録の 6 行目に書く、起動した時刻の単位
+    private const string UtcTicksUnit = "utc-ticks", ProcStartTimeUnit = "proc-starttime";
+
+    private static string StampUnit => OperatingSystem.IsLinux() ? ProcStartTimeUnit : UtcTicksUnit;
+
+    /// <summary>
+    /// プロセスの起動した時刻。どのプロセスから読んでも同じ値になる。
+    /// Linux は /proc/[pid]/stat の starttime (OS の起動からのクロック数)。Linux の .NET の StartTime は、これに読むプロセスごとに時計から見積もった OS の起動時刻を足すので、別のプロセスが読むと数 µs ずれる。
+    /// </summary>
+    internal static long StartStamp(Process process)
+    {
+        if (!OperatingSystem.IsLinux()) return process.StartTime.ToUniversalTime().Ticks;
+        var stat = File.ReadAllText($"/proc/{process.Id}/stat");
+        // 2 つ目の項目 (comm) は括弧で囲まれ、空白や括弧を含むことがある。starttime は 22 番目の項目
+        var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+        return long.Parse(fields[22 - 3], CultureInfo.InvariantCulture);
     }
 
     private static IntPtr s_job;

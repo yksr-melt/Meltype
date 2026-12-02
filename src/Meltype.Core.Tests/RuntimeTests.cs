@@ -45,7 +45,7 @@ internal static class RuntimeTests
                 for (var i = 0; i < 100 && record is null; i++)
                 {
                     record = Directory.Exists(ZenzaiConverter.PidDirectory)
-                        ? Directory.GetFiles(ZenzaiConverter.PidDirectory, "*.pid").FirstOrDefault(f => File.ReadAllLines(f) is [_, "llama-server", _, var owner, _] && owner == Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                        ? Directory.GetFiles(ZenzaiConverter.PidDirectory, "*.pid").FirstOrDefault(f => File.ReadAllLines(f) is [_, "llama-server", _, var owner, _, _] && owner == Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture))
                         : null;
                     if (record is null) Thread.Sleep(50);
                 }
