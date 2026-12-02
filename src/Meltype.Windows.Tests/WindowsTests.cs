@@ -192,9 +192,9 @@ internal static class WindowsTests
     }
 
     [Test]
-    public static void KeyboardFront_PassesCtrlPressAndCapturesTheFollowingChordWhileComposing()
+    public static void KeyboardFront_QueuesCtrlReleaseAndRepressWithModifierStateWhileComposing()
     {
-        // Ctrl 単独押しで本体に確定されないようアプリへ通し、続く Ctrl+U は修飾状態付きで本体へ送る (#2386)。
+        // 保留中の Ctrl 解放より後の再押下を見失わず、Ctrl+U に修飾状態を付けて本体へ送る (#2386)。
         var front = (Meltype.Keyboard.KeyboardFront)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Meltype.Keyboard.KeyboardFront));
         var frontType = typeof(Meltype.Keyboard.KeyboardFront);
         object SetField(string name, object value)
@@ -211,15 +211,21 @@ internal static class WindowsTests
         var inputType = frontType.GetNestedType("Input", System.Reflection.BindingFlags.NonPublic)!;
         var queue = SetField("_queue", Activator.CreateInstance(typeof(Queue<>).MakeGenericType(inputType))!);
 
-        Assert.True(!front.OnKey(new Meltype.Input.KeyEvent(Meltype.Input.VirtualKeys.LControl, 0x1D, false, false, false, 0)), "Ctrl の押下はアプリへ通す");
+        var ctrlDown = new Meltype.Input.KeyEvent(Meltype.Input.VirtualKeys.LControl, 0x1D, false, false, false, 0);
+        var ctrlUp = ctrlDown with { IsUp = true };
+        Assert.True(front.OnKey(ctrlDown), "変換中の Ctrl 押下は順番に本体へ送る");
+        Assert.True(front.OnKey(ctrlUp), "Ctrl 解放はキューに残す");
+        Assert.True(front.OnKey(ctrlDown), "保留中の解放後の Ctrl 再押下もキューに残す");
         Assert.True(front.OnKey(new Meltype.Input.KeyEvent(0x55, 0x16, false, false, false, 0)), "変換中の Ctrl+U は本体へ並べる");
 
-        var enumerator = ((System.Collections.IEnumerable)queue).GetEnumerator();
-        Assert.True(enumerator.MoveNext(), "Ctrl+U が本体へ送られる");
-        var input = enumerator.Current!;
-        var key = input.GetType().GetProperty("Event")!.GetValue(input)!;
-        Assert.Equal(0x55, (int)key.GetType().GetProperty("Vk")!.GetValue(key)!, "U を本体へ送る");
-        Assert.True(!enumerator.MoveNext(), "Ctrl の単独押下は本体へ送られない");
+        var inputs = ((System.Collections.IEnumerable)queue).Cast<object>().ToArray();
+        Assert.Equal(4, inputs.Length, "Ctrl 押下・解放・再押下・U の順を保つ");
+        var events = inputs.Select(input => input.GetType().GetProperty("Event")!.GetValue(input)).ToArray();
+        var releasedKey = inputs[1].GetType().GetProperty("Key")!.GetValue(inputs[1])!;
+        Assert.True(events[0] is Meltype.Ime.ImeKey firstCtrl && firstCtrl.Vk == Meltype.Input.VirtualKeys.LControl, "最初の Ctrl 押下を順番に送る");
+        Assert.True(events[1] is null && (bool)releasedKey.GetType().GetProperty("IsUp")!.GetValue(releasedKey)!, "Ctrl 解放を押下として扱わない");
+        Assert.True(events[2] is Meltype.Ime.ImeKey secondCtrl && secondCtrl.Vk == Meltype.Input.VirtualKeys.LControl, "再押下を解放より後にキューへ送る");
+        Assert.True(events[3] is Meltype.Ime.ImeKey ctrlU && ctrlU.Vk == 0x55 && ctrlU.Ctrl, "Ctrl+U の修飾状態を検証する");
     }
 
     [Test]

@@ -136,8 +136,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (_alt != 0 && e.Vk != _alt) _altInterrupted = true;
         }
         else _held.Remove(e.PhysicalId);
-        // 変換中の Ctrl 単独押しは、次のキーを待たずに本体へ送ると確定してしまう (#2386)。修飾キーはアプリへ通し、次の Ctrl+キーで判断する。
-        if (_composing && e.IsDown && e.Vk is (VirtualKeys.Control or VirtualKeys.LControl or VirtualKeys.RControl)) return false;
         var input = new Input(e, Event: e.IsDown ? KeyOf(e, repeat) : null);
         // 左右の Alt: 単独押しかは本体が決める。押下は知らせてからアプリに通し、解放は止めて本体の答えで送り直す (ImeCapture.AltKeys)。
         // 管理者として動くアプリには送り直した解放が届かない (UIPI) ので、知らせずにそのまま通す
