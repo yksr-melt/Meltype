@@ -2693,6 +2693,35 @@ internal static class CompositionTests
     }
 
     [Test]
+    public static void Issue2037_EnglishNameKeepsParticleSyllable()
+    {
+        // #2037: 英語名の途中の 1 音 (ni・he・ha) を、英字に挟まれた付属語 (Om|に|sphere) として読んでいた。
+        foreach (var (typed, expected) in new[]
+        {
+            ("Omnisphere", "Omnisphere"),
+            ("Spectrasonics", "Spectrasonics"),
+            ("Kilohearts", "Kilohearts"),
+            ("kilohearts", "kilohearts"),
+            ("Prograschicle", "Prograschicle"),
+            ("KiloheartsEssentials", "KiloheartsEssentials"),
+            ("ShaperBox", "ShaperBox"),
+            // 既知の英単語や略語に続く付属語を日本語として残す。
+            ("githubnipush", "GitHubにpush"),
+            ("Githubnipush", "Githubにpush"),
+            ("mainnisharesite", "mainにshareして"),
+            ("exceltoppt", "excelとppt"),
+            ("githubdevote", "GitHubでvote"),
+            ("rdstoredshift", "rdsとredshift"),
+            ("dottonet", "dotとnet"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Test]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
     {
         // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
