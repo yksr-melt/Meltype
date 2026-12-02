@@ -623,6 +623,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             var now = Environment.TickCount64;
             if (now - _lastForcedClose > 10000) _forcedCloses = 0;
             if (_forcedCloses >= 3) return;
+            // IME の状態を問い合わせている間に入力先が変わることがある。前の入力先の判断で IME を閉じない。
+            if (_stale || !_state.HandlesInput || WindowsIme.ImeTarget.FromForeground() != target) return;
             _forcedCloses++;
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);
