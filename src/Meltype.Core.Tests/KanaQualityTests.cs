@@ -63,7 +63,7 @@ internal static class KanaQualityTests
         foreach (var sentence in japanese.Distinct())
         {
             if (sentence.Any(ch => ch == 'ゔ')) continue;
-            var k = new CompositionTests.Keyboard { Kana = true };
+            var k = new TypingHarness.Keyboard { Kana = true };
             k.TypeKeys(KeysFor(sentence));
             k.Type("\n");
             if (k.Host.Document != sentence) fails.Add($"{sentence} → {k.Host.Document}");
@@ -78,7 +78,7 @@ internal static class KanaQualityTests
                 foreach (var t in tails.Take(2))
                 {
                     totalMixed++;
-                    var k = new CompositionTests.Keyboard { Kana = true };
+                    var k = new TypingHarness.Keyboard { Kana = true };
                     k.TypeKeys(KeysFor(h));
                     k.TypeKanaKeys(w);
                     k.TypeKeys(KeysFor(t));

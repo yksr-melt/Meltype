@@ -63,7 +63,7 @@ internal static class CurrencyConversionTests
     [Test]
     public static void Conversion_UsesTheBundledRates()
     {
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Type("100doru ");
         var date = ExchangeRates.Bundled!.Date.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(k.Host.View!.Candidates.Any(c => c.StartsWith('約') && c.EndsWith($"円（{date} のレート）", StringComparison.Ordinal)), string.Join(" ", k.Host.View.Candidates));
