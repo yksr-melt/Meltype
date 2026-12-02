@@ -26,10 +26,20 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 | SDL3 | 外せる | `SDL_windowskeyboard.c`: `SDL_StopTextInput` で `ImmAssociateContext(hwnd, 0)`。呼ばないゲームは外さない |
 | Minecraft 26.3 (SDL3) | 外さない | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9。クラス名は `SDL_app` で、ゲームとは判定されない |
 | GLFW (Minecraft 26.2 まで・LWJGL3・raylib など) | 外さない | `src` に `ImmAssociateContext` がない。常に既定のコンテキストのまま |
+| LWJGL 版 GLFW (`LWJGL-CI/glfw`) | 外さない。開閉を変えられる | `win32_window.c`: 本家にない `GLFW_IME` の入力モードがあり、`_glfwSetIMEStatusWin32` で `ImmSetOpenStatus` を呼ぶ。Minecraft 26.2 までが呼ぶかは未確認 |
 | Unreal | 未確認 | |
 
 外さないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
 その場合は今までどおり止まる。そうしたゲームでチャットを打つには、アプリ別設定で種類を「ゲーム」にして「入力欄とみなす」を ON にする (#2403)。
+
+### Windows 以外
+
+ゲームが入力欄の開閉を IME に知らせる手段。コードを読んで確かめた (SDL `d59ff4a`・LWJGL 版 GLFW `03f6397`)。本家 GLFW (`92dcf4c`) は、どの OS でも知らせない (X11 の `XSetICFocus` はウィンドウのフォーカスだけ)。
+
+| フレームワーク | X11 | Wayland | macOS |
+| --- | --- | --- | --- |
+| SDL3 (`SDL_StopTextInput`) | `SDL_x11events.c`: 止めている間はキーを XIM に渡さない。XIM のフォーカスは変えない | `SDL_waylandkeyboard.c`: text-input-v3 の `disable` (IBus・fcitx5 には focus out として届く) | `SDL_cocoakeyboard.m`: 入力用の responder (`fieldEdit`) を外す |
+| LWJGL 版 GLFW (`GLFW_IME`) | `x11_window.c`: `XUnsetICFocus`。over-the-spot では何もしない | `wl_window.c`: 何もしない | `cocoa_window.m`: 止めると ASCII の入力ソースに、始めると `TISCopyInputSourceForLanguage` (優先言語の入力ソース) に切り替える。Meltype が選ばれるとは限らない |
 
 ## 値の読み方
 
