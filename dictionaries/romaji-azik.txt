@@ -1,5 +1,5 @@
 # 組み込みのローマ字の表: AZIK (拡張ローマ字)。設定「ローマ字の表」で AZIK を選ぶと使う
-# 作成元: tools/make-romaji-tables.mjs (手で直さない)。表は benizara (https://github.com/k-ayaki/benizara、MIT License) の AZIK.bnz から取った
+# 作成元: tools/make-romaji-tables.ts (手で直さない)。表は benizara (https://github.com/k-ayaki/benizara、MIT License) の AZIK.bnz から取った
 # 形式: 綴り<Tab>かな
 q	ん
 kq	かい
