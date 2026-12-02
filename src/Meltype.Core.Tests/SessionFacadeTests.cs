@@ -804,6 +804,111 @@ internal static class SessionFacadeTests
     }
 
     [Test]
+    public static void Terminal_GeneralProfileAllowsJapaneseInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = true,
+                    Profile = AppProfile.General
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.Equal("いま", Type(session, "ima")[^1].View?.Text);
+    }
+
+    [Test]
+    public static void Terminal_CodeProfileKeepsCodeInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = true,
+                    Profile = AppProfile.Code
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "コードモードでは英字をそのまま通す"
+        );
+    }
+
+    [Test]
+    public static void Terminal_WithoutProfileKeepsCodeInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules = []
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "設定がないターミナルでは英字をそのまま通す"
+        );
+    }
+
+    [Test]
+    public static void Terminal_DisabledAppDoesNotAcceptInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = false,
+                    Profile = AppProfile.General
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "無効化されたアプリでは入力を受け持たない"
+        );
+    }
+
+    [Test]
     public static void CodeInput_ClosingQuoteStaysAscii()
     {
         var session = Create();

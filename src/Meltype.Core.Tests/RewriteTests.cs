@@ -8,7 +8,7 @@ namespace Meltype.Tests;
 /// <summary>書き換えの規則 (<see cref="RewriteRules"/>) の表。</summary>
 internal static class RewriteTests
 {
-    private static readonly RewriteContext Context = new(word => word switch { "github" => "GitHub", "iphone" => "iPhone", _ => null });
+    private static readonly TypedContext Context = new(word => word switch { "github" => "GitHub", "iphone" => "iPhone", _ => null });
 
     private static RewriteClause E(string text) => new(RewriteClauseKind.English, text);
 
@@ -34,7 +34,7 @@ internal static class RewriteTests
                      ([E("github"), E(","), E("iphone")], ["GitHub", ",", "iPhone"]),
                  })
         {
-            Assert.Equal(string.Join(" ", expected), string.Join(" ", RewriteRules.Apply(clauses, Context).Select(r => r.Text)));
+            Assert.Equal(string.Join(" ", expected), string.Join(" ", RewriteRules.Typed(clauses, Context).Select(r => r.Text)));
         }
     }
 
