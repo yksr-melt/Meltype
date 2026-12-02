@@ -52,6 +52,8 @@ Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で�
 
 閉じたときも `focus_in` が来るので、`focus_out` だけでは閉じたと分からない。閉じた後の入力コンテキスト (capabilities 41 = SURROUNDING_TEXT あり) が何のものかは未確認。`focus_in_id` は呼ばれず、クライアント名は分からない。
 
+同じ環境で、IBus の代わりに fcitx5 5.1.23 を `ibusfrontend` 経由で GNOME Shell につないで実測した (KDE などの Wayland の input-method プロトコルの経路は未確認)。ゲーム中はキーが fcitx5 に届かない。チャット欄を開くと `activateInputMethod` で Meltype が有効になり、キーを Meltype が処理する。送信・Esc で閉じると `deactivateInputMethod event_type=4100` が来て、IBus と違い、続く有効化は来ない。チャット欄の入力コンテキストのプログラム名は `gnome-shell` で、ゲームとは分からない。
+
 ## 値の読み方
 
 - 実測の開閉と変換モードは、前面のウィンドウの既定の IME ウィンドウに `WM_IME_CONTROL` の `IMC_GETOPENSTATUS`・`IMC_GETCONVERSIONMODE` を 30 ms ごとに送って読んだ。
