@@ -54,6 +54,9 @@ internal sealed class TestSession : IImeEnvironment
     /// <summary>コードエディター (VS Code) の入力欄か。</summary>
     public bool CodeInput { get; set; }
 
+    /// <summary>入力先のアプリ名。</summary>
+    public string? AppName { get; set; }
+
     /// <summary>ターミナルの入力欄か。</summary>
     public bool CodeTerminal { get; set; }
 
@@ -81,7 +84,7 @@ internal sealed class TestSession : IImeEnvironment
         var output = _host.Handle(e with
         {
             Instance = "test",
-            Field = new ImeField { Before = before, After = after, Composing = IsComposing, App = CodeInput ? "Code.exe" : null, Traits = traits },
+            Field = new ImeField { Before = before, After = after, Composing = IsComposing, App = AppName ?? (CodeInput ? "Code.exe" : null), Traits = traits },
         });
         State = output.State;
         _last = output.Result;

@@ -283,7 +283,7 @@ public sealed class Settings
     public RomajiTable RomajiTable { get; set; } = RomajiTable.Standard;
 
     [Category("入力方式"), DisplayName("かな配列"), Platforms(Platform.Windows),
-     Description("入力方式が「かな入力」のときの配列。JIS かな (刻印どおり)・月配列 (U9。D・K を押してから次のキーで 2 段目・3 段目)・花配列 (D・K を押してから次のキーで 2 段目)・NICOLA (親指シフト。無変換が左、変換が右の親指キー)・中指NICOLA (NICOLA に加え、K を押したまま左手のキーを押して先に離すと左シフト、D を押したまま右手のキーを押して先に離すと右シフト)・TRON 配列 (親指シフト)。親指シフトは、親指キーを押したまま文字キーを押すか、文字キーの直後 (0.1 秒以内) に親指キーを押します。親指キーだけを押して離すと、ふつうの変換・無変換です。Shift を押したキーはふつうの英字・記号です。JIS かな以外では、打ったキーの英字を英単語として見せません。Meltype キーボードで使えます。")]
+     Description("入力方式が「かな入力」のときの配列。JIS かな (刻印どおり)・月配列 (U9。D・K のあとに次のキーで 2 段目、S・L のあとに次のキーで 3 段目)・花配列 (D・K を押してから次のキーで 2 段目)・NICOLA (親指シフト。無変換が左、変換が右の親指キー)・中指NICOLA (NICOLA に加え、K を押したまま左手のキーを押して先に離すと左シフト、D を押したまま右手のキーを押して先に離すと右シフト)・TRON 配列 (親指シフト)。親指シフトは、親指キーを押したまま文字キーを押すか、文字キーの直後 (0.1 秒以内) に親指キーを押します。親指キーだけを押して離すと、ふつうの変換・無変換です。JIS かなでは Shift で「ぃ」・「っ」などを打ちます。それ以外の配列では Shift を押したキーはふつうの英字・記号で、打ったキーの英字を英単語として見せません。Meltype キーボードで使えます。")]
     public KanaLayout KanaLayout { get; set; } = KanaLayout.Jis;
 
     [Category("英語 / 日本語の判定"), DisplayName("英語 / 日本語を自動で判定する"),
@@ -336,7 +336,7 @@ public sealed class Settings
     public bool LiveConversion { get; set; } = true;
 
     [Category("変換"), DisplayName("予測変換の候補"),
-     Description("打っている途中に、続きの候補を変換ボックスの下に出します (前に確定した語句・ユーザー辞書・選び直した変換の学習・よく使うあいさつ・英単語の続き)。Tab / Shift+Tab で選んで Enter で確定します。確定した語句は %LOCALAPPDATA%\\Meltype\\phrases.txt に暗号化せずに覚え (この PC の外には送りません)、「学習データをリセット」で消えます。")]
+     Description("打っている途中に、続きの候補を変換ボックスの下に出します (前に確定した語句・ユーザー辞書・選び直した変換の学習・よく使うあいさつ・英単語の続き)。Tab / Shift+Tab で選んで Enter で確定します。確定した語句はデータフォルダー" + AppPaths.DataDirectoryMark + "の phrases.txt に暗号化せずに覚え (この PC の外には送りません)、「学習データをリセット」で消えます。")]
     public bool PredictiveCandidates { get; set; } = true;
 
     [Category("変換"), DisplayName("予測変換に英字の社名・サービス名"),
@@ -358,6 +358,10 @@ public sealed class Settings
     [Category("変換"), DisplayName("Zenzai: 使う GPU"), Platforms(Platform.Windows | Platform.Linux),
      Description("GPU 版 (Vulkan・CUDA) の llama-server で、計算に使う GPU の名前 (例: Vulkan0)。llama-server の --device に渡し、GPU に載せる量は llama-server が空いているメモリに合わせて決めます。空なら CPU だけで計算します (既定)。名前は llama-server --list-devices で確かめられます。変えると llama-server を起動し直します。")]
     public string ZenzaiDevice { get; set; } = "";
+
+    [Category("変換"), DisplayName("リアルタイム敬語変換"),
+     Description("入力中の文や変換候補を、リアルタイムで丁寧語・謙譲語・ビジネス敬語に変換します (りょうかい → 承知いたしました、きょうはいく → 本日は伺います、かくにんした → 確認いたしました)。Space で元の表現にも戻せます。")]
+    public bool KeigoMode { get; set; }
 
     [Category("便利変換"), DisplayName("計算式を変換すると結果を候補に出す"),
      Description("数字と + - * / ( ) だけの式を打って Space で変換すると、計算した結果 (1+2*3 → 7) と「式=結果」を候補に出します。")]
@@ -583,7 +587,7 @@ public sealed class Settings
      Description("キーごと・日ごと・時間帯ごとの打鍵数を数えて、この PC の中に保存します (打った文字の並びは保存しません)。Windows 以外では、Meltype で入力しているときの打鍵だけを数えます (Shift などの修飾キーは数えません)。端末版と Android では数えません。パスワード欄では数えませんが、macOS ではアプリによってパスワード欄の打鍵も数えることがあります。「Discord に表示する」を選ぶと、今日と合計の打鍵数・1 分あたりの打鍵数・Meltype を起動してからの時間を、この PC の Discord のアプリに送ります。既定は「数えない」です。")]
     public KeyCountMode KeyCount { get; set; }
 
-    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("%LOCALAPPDATA%\\Meltype\\meltype.log にログを書きます (OFF でも、トレイの「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
+    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log にログを書きます (OFF でも、トレイの「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
     public bool FileLog { get; set; }
 
     [Category("打鍵数・ログ"), DisplayName("ログに入力した文字を残す"), Description("確定した文字列・打った英字・読み・直した語をログに残します (不具合を調べるとき用)。OFF なら文字数だけを残します。パスワード欄では入力を扱わないので残りません。")]
@@ -950,6 +954,11 @@ public sealed class Settings
     /// <summary>アプリの種類 (アプリ別設定に無ければ一般)。独自の種類なら、その元にした種類。</summary>
     public AppProfile ProfileFor(string? processName) =>
         KindFor(processName)?.Base ?? FindRule(processName)?.Profile ?? AppProfile.General;
+
+    /// <summary>アプリ別設定があり、その種類が一般か。</summary>
+    public bool HasGeneralProfile(string? processName) =>
+        FindRule(processName) is not null
+        && ProfileFor(processName) == AppProfile.General;
 
     /// <summary>アプリに割り当てた独自の種類 (無ければ null)。</summary>
     public AppKind? KindFor(string? processName) =>
