@@ -72,6 +72,19 @@ internal sealed class WordJudge
     /// <summary>english.txt の「技術用語」(github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
     private static readonly Lazy<HashSet<string>> TechnicalEnglishWords = new(() => EnglishSection("技術用語"));
 
+    private static readonly Lazy<HashSet<string>> MathFunctions = new(() => EnglishSection("数式の関数"));
+
+    /// <summary>辞書にある関数名と開き括弧が続くときだけ関数名を英字として扱う (sin(30) と単独の「しん」を区別する)。</summary>
+    internal static int MathFunctionNameEnd(LanguageLearning learning, string lowerText, int start)
+    {
+        if (!char.IsAsciiLetterLower(lowerText[start]) || start > 0 && char.IsAsciiLetterOrDigit(lowerText[start - 1])) return -1;
+        var end = start + 1;
+        while (end < lowerText.Length && char.IsAsciiLetterLower(lowerText[end])) end++;
+        if (end == lowerText.Length || lowerText[end] != '(') return -1;
+        var name = lowerText[start..end];
+        return MathFunctions.Value.Contains(name) && learning.Get(name) != false ? end : -1;
+    }
+
     /// <summary>日本語由来で英語としても使われる語か (sushi, ramen)。英文の中に出てきても、日本語のつもりのことがある。</summary>
     public static bool IsJapaneseOriginWord(string lower) => JapaneseOriginWords.Value.Contains(lower);
 
