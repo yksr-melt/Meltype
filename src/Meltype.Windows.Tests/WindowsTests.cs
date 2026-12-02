@@ -13,6 +13,16 @@ namespace Meltype.Tests;
 /// <summary>Windows 版だけのテスト。</summary>
 internal static class WindowsTests
 {
+    private sealed class RecordingKeyInjector : IKeyInjector
+    {
+        public List<KeyEvent> Events { get; } = [];
+        public bool Inject(IReadOnlyList<KeyEvent> events)
+        {
+            Events.AddRange(events);
+            return true;
+        }
+    }
+
     [Test]
     public static void Native_CharBuffersAreUnicode()
     {
@@ -192,40 +202,94 @@ internal static class WindowsTests
     }
 
     [Test]
-    public static void KeyboardFront_QueuesCtrlReleaseAndRepressWithModifierStateWhileComposing()
+    public static void KeyboardFront_CtrlAloneKeepsCompositionAndCtrlUConvertsIt()
     {
-        // 保留中の Ctrl 解放より後の再押下を見失わず、Ctrl+U に修飾状態を付けて本体へ送る (#2386)。
-        var front = (Meltype.Keyboard.KeyboardFront)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Meltype.Keyboard.KeyboardFront));
-        var frontType = typeof(Meltype.Keyboard.KeyboardFront);
-        object SetField(string name, object value)
+        // 保留された Ctrl の解放・再押下のあとも Ctrl+U を本体で処理し、未確定文字を確定したりアプリへ通したりしない (#2386)。
+        Application.EnableVisualStyles();
+        var settings = new Config.Settings { Mode = Config.InputMode.Keyboard, AutoDetection = false };
+        using var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(80, 80), Size = new Size(300, 100) };
+        using var app = new TextBox { Dock = DockStyle.Fill };
+        form.Controls.Add(app);
+        form.Show();
+        form.Activate();
+        app.Focus();
+        Application.DoEvents();
+
+        using var invoker = new Control();
+        invoker.CreateControl();
+        using var runtime = TestRuntime.Create(settings);
+        using var composition = new Composition.CompositionService(invoker, runtime, () => settings);
+        var injector = new RecordingKeyInjector();
+        typeof(Composition.CompositionService).GetField("_injector", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .SetValue(composition, injector);
+        using var front = new Keyboard.KeyboardFront(invoker, composition, environment => composition.CreateHost(environment, () => settings), () => null);
+        front.OnForegroundChanged(form.Handle);
+        front.OnTextInputEntered();
+        Application.DoEvents();
+        var frontType = typeof(Keyboard.KeyboardFront);
+
+        // Focus inspection is asynchronous and unrelated here. Seed a real ImeHost composition, then
+        // feed the keys under regression through the normal OnKey/Pump path using that focus snapshot.
+        var host = (Ime.ImeHost)frontType.GetField("_host", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(front)!;
+        var field = new Ime.ImeField { Before = "", After = "", App = "test.exe", CanRemove = true };
+        frontType.GetField("_fieldAtComposition", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(front, field);
+        void Seed(Ime.ImeEvent e)
         {
-            var field = frontType.GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-            field.SetValue(front, value);
-            return value;
+            var output = host.Handle(e with { Instance = "keyboard", Field = field });
+            frontType.GetField("_state", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(front, output.State);
+            var composing = output.Result.View is not null;
+            frontType.GetField("_composing", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(front, composing);
+            if (output.Result.View is { } view) composition.Show(view);
         }
-        SetField("_gate", new object());
-        SetField("_held", new HashSet<int>());
-        SetField("_state", new Meltype.Ime.ImeState { HandlesInput = true, Capture = new Meltype.Ime.ImeCapture() });
-        SetField("_composing", true);
-        using var invoker = (Control)SetField("_invoker", new Control());
-        var inputType = frontType.GetNestedType("Input", System.Reflection.BindingFlags.NonPublic)!;
-        var queue = SetField("_queue", Activator.CreateInstance(typeof(Queue<>).MakeGenericType(inputType))!);
+        foreach (var (vk, ch) in new[] { (0x41, 'a'), (0x49, 'i'), (0x55, 'u'), (0x45, 'e'), (0x4F, 'o') })
+            Seed(new Ime.ImeEvent.KeyPressed(new Ime.ImeKey { Vk = vk, Ch = ch }));
 
-        var ctrlDown = new Meltype.Input.KeyEvent(Meltype.Input.VirtualKeys.LControl, 0x1D, false, false, false, 0);
-        var ctrlUp = ctrlDown with { IsUp = true };
-        Assert.True(front.OnKey(ctrlDown), "変換中の Ctrl 押下は順番に本体へ送る");
-        Assert.True(front.OnKey(ctrlUp), "Ctrl 解放はキューに残す");
-        Assert.True(front.OnKey(ctrlDown), "保留中の解放後の Ctrl 再押下もキューに残す");
-        Assert.True(front.OnKey(new Meltype.Input.KeyEvent(0x55, 0x16, false, false, false, 0)), "変換中の Ctrl+U は本体へ並べる");
+        void QueueKey(int vk, bool up = false)
+        {
+            var scan = vk switch { VirtualKeys.LControl => 0x1D, 0x49 => 0x17, 0x55 => 0x16, 0x45 => 0x12, 0x4F => 0x18, 0x41 => 0x1E, _ => 0 };
+            var key = new KeyEvent(vk, scan,
+                Extended: false, IsUp: up, Injected: false, TimeMs: Environment.TickCount64);
+            Assert.True(front.OnKey(key), $"変換中のキーをキューに入れる: 0x{vk:X2} {(up ? "解放" : "押下")}");
+        }
+        void Pump() => Application.DoEvents();
 
-        var inputs = ((System.Collections.IEnumerable)queue).Cast<object>().ToArray();
-        Assert.Equal(4, inputs.Length, "Ctrl 押下・解放・再押下・U の順を保つ");
-        var events = inputs.Select(input => input.GetType().GetProperty("Event")!.GetValue(input)).ToArray();
-        var releasedKey = inputs[1].GetType().GetProperty("Key")!.GetValue(inputs[1])!;
-        Assert.True(events[0] is Meltype.Ime.ImeKey firstCtrl && firstCtrl.Vk == Meltype.Input.VirtualKeys.LControl, "最初の Ctrl 押下を順番に送る");
-        Assert.True(events[1] is null && (bool)releasedKey.GetType().GetProperty("IsUp")!.GetValue(releasedKey)!, "Ctrl 解放を押下として扱わない");
-        Assert.True(events[2] is Meltype.Ime.ImeKey secondCtrl && secondCtrl.Vk == Meltype.Input.VirtualKeys.LControl, "再押下を解放より後にキューへ送る");
-        Assert.True(events[3] is Meltype.Ime.ImeKey ctrlU && ctrlU.Vk == 0x55 && ctrlU.Ctrl, "Ctrl+U の修飾状態を検証する");
+        var window = (Composition.CompositionWindow)typeof(Composition.CompositionService)
+            .GetField("_window", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(composition)!;
+        CompositionView? View() => (CompositionView?)typeof(Composition.CompositionWindow)
+            .GetField("_view", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window);
+        string? Showing() => View()?.Text;
+
+        form.Activate();
+        app.Focus();
+        Application.DoEvents();
+        Assert.Equal("あいうえお", Showing(), "実際の Pump 後に未確定のひらがなが表示される");
+        QueueKey(VirtualKeys.LControl);
+        QueueKey(VirtualKeys.LControl, up: true);
+        Pump();
+        Assert.Equal("あいうえお", Showing(), "Ctrl 単独では未確定文字を確定しない");
+        Assert.True(injector.Events.Any(e => e.Vk == VirtualKeys.LControl), "Ctrl 単独はアプリへ送り直す");
+
+        QueueKey(VirtualKeys.LControl);
+        QueueKey(0x49);
+        QueueKey(0x49, up: true);
+        QueueKey(VirtualKeys.LControl, up: true);
+        Pump();
+        Assert.Equal("アイウエオ", Showing(), "Ctrl+I は同じ未確定文字をカタカナにする");
+
+        QueueKey(VirtualKeys.LControl);
+        QueueKey(VirtualKeys.LControl, up: true);
+        Pump();
+        Assert.Equal("アイウエオ", Showing(), "Ctrl 単独ではカタカナも確定しない");
+        QueueKey(VirtualKeys.LControl);
+        QueueKey(VirtualKeys.LControl, up: true);
+        QueueKey(VirtualKeys.LControl);
+        QueueKey(0x55);
+        QueueKey(0x55, up: true);
+        QueueKey(VirtualKeys.LControl, up: true);
+        Pump();
+        Assert.Equal("あいうえお", Showing(), "Ctrl の解放・再押下後の Ctrl+U が未確定文字をひらがなに戻す");
+        Assert.True(!injector.Events.Any(e => e.Vk == 0x55), "Ctrl+U をアプリへ送り直さない");
+        Assert.Equal("", app.Text, "変換中の文字をアプリへ確定入力しない");
     }
 
     [Test]
