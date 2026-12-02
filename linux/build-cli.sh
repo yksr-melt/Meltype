@@ -108,10 +108,12 @@ if [[ $setup -eq 1 ]]; then
     case "$distro" in
         apt)
             sudo apt-get update
+            # fcitx5-modules-dev・libfcitx5*-dev は fcitx5 のアドオンのビルドに使う
             sudo apt-get install -y \
                 build-essential cmake clang lld curl git ibus libibus-1.0-dev pkg-config python3 python3-gi \
                 gir1.2-ibus-1.0 zlib1g-dev libdbus-1-dev libglib2.0-dev libgtk-3-dev \
-                libxcb-xfixes0-dev qt6-base-dev
+                libxcb-xfixes0-dev qt6-base-dev \
+                fcitx5-modules-dev libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev
             ;;
         dnf)
             # rpm-build は --install、cmake は Zenzai の llama-server と fcitx5 のアドオン、fcitx5-devel は fcitx5 のアドオンのビルドに使う
