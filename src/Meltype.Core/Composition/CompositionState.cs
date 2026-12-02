@@ -8,6 +8,7 @@ using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;
@@ -35,6 +36,9 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
         if (History?.Get(stem) == stem) return null;
         return Detector.ProperNouns.AutoCanonical(raw);
     }
+
+    /// <summary>書き換えの規則に渡す文脈。</summary>
+    internal RewriteContext Rewriting => new(ProperNoun);
 }
 
 /// <summary>
@@ -67,6 +71,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// false なら答えるまで待つ (--repro・--self-test)。
     /// </summary>
     public bool LateResults { get; init; }
+
+    /// <summary>フロントが入力中の文節の候補も出すか。</summary>
+    public bool ShowTypingCandidates { get; init; }
 
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;

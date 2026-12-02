@@ -1,6 +1,6 @@
 # Meltype 日本人の姓・名の読みの一覧
 # 日英の区切りで、大文字で始めてローマ字で打った日本人名 (Takahashi) を、頭で切って日本語を続けず (T|赤橋) 1 つの英語の語にするのに使う。
-# SKK 辞書 SKK-JISYO.jinmei の送り仮名の無い語の読みから tools/make-names.mjs で作成。元データ: https://github.com/skk-dev/dict
+# SKK 辞書 SKK-JISYO.jinmei の送り仮名の無い語の読みから tools/make-names.ts で作成。元データ: https://github.com/skk-dev/dict
 # Copyright (C) 1993 Wnn Consortium
 # Copyright (C) 2002, 2003, 2004 SKK Development Team <skk@ring.gr.jp>
 # ライセンス: GPL-2.0-or-later (ファイルの先頭の「version 2, or (at your option) any later version」)。Meltype では GPL-3.0-or-later で使う。

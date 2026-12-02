@@ -8,15 +8,15 @@ runs:
   using: composite
   steps:
     # x64 と arm64 で、キャッシュの名前・Bazelisk・manylinux のコンテナを選ぶ
+    # manylinux のコンテナはタグを付け替えられるので、digest で固定する (タグを上げるときは digest も取り直す)
     - name: Select architecture
       shell: bash
       run: |
         case "$RUNNER_ARCH" in
-          X64) echo "NATIVE_ASSET=linux NATIVE_BAZELISK=amd64 NATIVE_BAZELISK_SHA256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992 NATIVE_BAZELISK_ASSET_ID=406879103" ;;
-          ARM64) echo "NATIVE_ASSET=linux-arm64 NATIVE_BAZELISK=arm64 NATIVE_BAZELISK_SHA256=e20e8b0f4f240091b7a55bf17b9398bd4f40ee70ae0208dff95dd4c445fb4010 NATIVE_BAZELISK_ASSET_ID=406879161" ;;
+          X64) echo "NATIVE_ASSET=linux NATIVE_BAZELISK=amd64 NATIVE_BAZELISK_SHA256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992 NATIVE_BAZELISK_ASSET_ID=406879103 NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_x86_64:2026.11.01-2@sha256:e0b7a1bdb4a0b7d519b29b301e2d3c626a33ea78e9bb5bb1590ce2d99d0ae62f" ;;
+          ARM64) echo "NATIVE_ASSET=linux-arm64 NATIVE_BAZELISK=arm64 NATIVE_BAZELISK_SHA256=e20e8b0f4f240091b7a55bf17b9398bd4f40ee70ae0208dff95dd4c445fb4010 NATIVE_BAZELISK_ASSET_ID=406879161 NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_aarch64:2026.11.01-2@sha256:453a065b44f8dc9fe9da95e132f9cddc4ec850804f3f3f47d744a96c5db61622" ;;
           *) echo "対応していない CPU です: $RUNNER_ARCH" >&2; exit 1 ;;
         esac | tr ' ' '\n' >> "$GITHUB_ENV"
-        echo "NATIVE_MANYLINUX_IMAGE=quay.io/pypa/manylinux_2_34_$(uname -m):2026.11.01-2" >> "$GITHUB_ENV"
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

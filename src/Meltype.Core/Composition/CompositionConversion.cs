@@ -10,6 +10,7 @@ using Meltype.Dictionary;
 using Meltype.Engine;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
 
 namespace Meltype.Composition;
@@ -128,7 +129,7 @@ internal static class CompositionConversion
             List<string> registered = [.. env.Services.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Services.Candidates?.Lookup(lower) ?? [] : []];
             var reading = RomajiReading(env, typedRaw);
             List<string> romaji = reading is null ? [] : JapaneseCandidates(env, reading, null, SegmentBefore(env, ""), zenzai: true);
-            var english = EnglishCandidates(env, typedRaw, NotationRules.Word(typedRaw, env.ProperNoun));
+            var english = EnglishCandidates(env, RewriteRules.Word(typedRaw, env.Rewriting));
             return new Conversion([new Clause.English(typedRaw, preferJapanese
                 ? Distinct([.. registered, .. romaji, .. english])
                 : Distinct([.. registered, .. english, .. romaji])) { Raw = typedRaw, RomajiKana = reading }], trigger, preferJapanese);
@@ -145,6 +146,43 @@ internal static class CompositionConversion
         // 打ち始めの ・ は、Space で / にする。
         if (CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && clauses is [var slash]) clauses = [Prefer(slash, "/")];
         return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
+    }
+
+    /// <summary>
+    /// 入力中に出す、最後の日本語文節の候補の変換。表示したライブ変換の文節 (控えにある答え) をそのまま文節にするので、
+    /// タップで確定する文字は表示と同じになり、変換エンジンには何も頼まない。候補は、その文節と一緒に届いた変換エンジンの候補と辞書の語。
+    /// 英語や記号だけの文節は飛ばす。最後の日本語文節の答えがまだ無い (入力途中の子音・変換待ち・1 拍) 間は、前の文節に戻らず null。
+    /// </summary>
+    internal static Conversion? BuildTypingConversion(CompositionInput input, CompositionEnv env)
+    {
+        // フロントに見せるのは確定するときの形 (SessionResult.ForFront)。入力途中の子音 (k) は確定の形でも残る
+        var shown = CompositionPresentation.AutoClauses(input, env, final: true, shownOnly: true);
+        if (shown.Any(c => c is TypingClause.Japanese { Pending.Length: > 0 })) return null;
+        var clauses = new List<Clause>(shown.Count);
+        foreach (var typing in shown)
+        {
+            Clause? clause = typing switch
+            {
+                // 変換したときの文節のまま (敬語の候補を覚えない印など) にし、最初の候補を表示の文字にする
+                TypingClause.Converted { Clause: { } live } converted => live with { Built = Distinct([converted.Text, .. live.Built]) },
+                TypingClause.Converted converted => new Clause.Japanese(converted.Reading, [converted.Text]) { EngineAnswer = converted.Engine },
+                TypingClause.Kana kana => new Clause.Japanese(kana.Reading, [kana.Reading]),
+                // 後ろに未確定で残すときは、打ったままの英字 (github) で入力に戻す
+                TypingClause.Typed typed => new Clause.English(typed.Raw ?? typed.Span.Text, [typed.Span.Text]) { Raw = typed.Raw },
+                _ => null,
+            };
+            // 形を選んだ入力 (F6〜F10)・打ったまま見せる入力には出さない
+            if (clause is null) return null;
+            clauses.Add(clause);
+        }
+        // 打った記号の形は、表示と同じく並び全体で決める
+        clauses = WithSymbolWidths(input, env, clauses);
+        var selected = clauses.FindLastIndex(c => c is Clause.Japanese && c.Reading.Any(ch => ch != 'ー' && char.IsLetterOrDigit(ch)));
+        if (selected < 0 || clauses[selected] is not Clause.Japanese { EngineCandidates: { } engine } last) return null;
+        clauses[selected] = last with { Built = Distinct([.. last.Built, .. CandidateList(env, last.Reading, last.First, standalone: last.EngineAnswer)]) };
+        var conversion = new Conversion(clauses, ConversionTrigger.Other, preferJapanese: false, selected);
+        conversion = Expand(env, conversion, conversion.SelectedClause, engine);
+        return conversion.SelectedClause.Candidates.Count > 1 ? conversion : null;
     }
 
     /// <summary>変換を始めたときに選ぶ文節。</summary>
@@ -170,7 +208,7 @@ internal static class CompositionConversion
     private static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, bool zenzai)
     {
         var clauses = new List<Clause>();
-        var typed = CompositionText.TypedSpans(segments, env);
+        var rewritten = CompositionText.Rewritten(segments, env);
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -181,7 +219,7 @@ internal static class CompositionConversion
                     clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
-                var english = Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. EnglishCandidates(env, segment.Raw, typed[s].Text)]);
+                var english = Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. EnglishCandidates(env, rewritten[s])]);
                 // 子音の略入力 (ast → 明日): 英字のまま見える語にも、candidates.txt の英字の読みの候補を足す (issue #62)
                 if (env.Settings.ConsonantAbbreviations && segment.Raw.Length >= 2 && segment.Raw.All(char.IsAsciiLetter) && env.Services.Candidates is { } abbreviations)
                 {
@@ -205,7 +243,8 @@ internal static class CompositionConversion
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
-            var japanese = ConvertJapaneseSegment(input, env, segment.Kana, s > 0 && segments[s - 1].IsEnglish, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), zenzai);
+            var before = SegmentBefore(env, string.Concat(clauses.Select(c => c.First)));
+            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env, segment.Kana, s > 0 && segments[s - 1].IsEnglish, before, zenzai), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
             foreach (var converted in japanese)
@@ -430,6 +469,12 @@ internal static class CompositionConversion
     }
 
     /// <summary>
+    /// 日本語変換の文節列に対する後処理 (文節の列 → 文節の列の純粋関数)。
+    /// </summary>
+    internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, CompositionEnv env, string? before) =>
+        env.Settings.KeigoMode ? KeigoConverter.Convert(clauses, before) : [.. clauses];
+
+    /// <summary>
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// afterEnglish は、区間が英語の区間のすぐ後ろか (英単語の後ろの付属語の直し)。
     /// </summary>
@@ -471,7 +516,8 @@ internal static class CompositionConversion
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
     private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool zenzai)
     {
-        IReadOnlyList<ConversionClause> parts = Engine(env, kana, before, zenzai) ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
+        var result = Engine(env, kana, before, zenzai);
+        IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
         var context = new AnswerContext(CueBefore(env) + EnglishInComposition(input, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(input),
             ContextRule: (reading, surrounding, text) => env.Services.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
             Learned: env.Learning.LearnedConversion,
@@ -479,7 +525,11 @@ internal static class CompositionConversion
             IsListedReading: reading => env.Services.Candidates?.Contains(reading) == true,
             Convert: (reading, text) => Convert(env, reading, text, zenzai),
             StartsWithSuruForm: reading => WordJudge.SuruForms.Any(reading.StartsWith));
-        return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates]) { EngineAnswer = a.Engine, Zenzai = a.Zenzai })];
+        return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
+        {
+            EngineAnswer = a.Engine, Zenzai = a.Zenzai,
+            EngineCandidates = result is not null ? a.EngineCandidates ?? [] : null,
+        })];
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>
@@ -569,6 +619,15 @@ internal static class CompositionConversion
     {
         // 文の中での変換結果が無いとき (文節の区切りを変えた・英語の文節をローマ字として読んだ) は、その読みだけの変換が最初の候補になるので、Zenzai も使う (Convert)
         var standalone = inContext is null ? Convert(env, reading, before, zenzai) : Standalone(env, reading);
+        return CandidateList(env, reading, inContext, standalone);
+    }
+
+    /// <summary>
+    /// 日本語の文節の候補の並び。inContext は文の中での変換結果、standalone はその読みだけの変換 (どちらも無ければ null)。
+    /// ここでは変換エンジンに頼まない (入力中の候補も、この並びに変換エンジンの候補を足して作る: <see cref="BuildTypingConversion"/>)。
+    /// </summary>
+    private static List<string> CandidateList(CompositionEnv env, string reading, string? inContext, string? standalone)
+    {
         var katakana = CompositionText.ToKatakana(reading);
         // ユーザー辞書に登録した単語は、文の中での変換結果の次に出す (文節の区切りを変えて読みが一致したときなど)。
         return DistinctShown(env, reading, english: false, [inContext, .. env.Services.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Services.Candidates?.LookupWords(reading) ?? [],
@@ -600,13 +659,13 @@ internal static class CompositionConversion
         return clause with { Built = [.. clause.Built.Where(c => !block.Contains(c)), .. block] };
     }
 
-    /// <summary>英語の文節の候補: 見せている表記 (打ったまま、iPhone など自動で大文字小文字を直す固有名詞はその形) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
-    private static List<string> EnglishCandidates(CompositionEnv env, string raw, string shown)
+    /// <summary>英語の文節の候補: 書き換えた形 (iPhone など自動で大文字小文字を直す固有名詞) → 打ったまま → 固有名詞の正しい形 → 先頭だけ大文字 → すべて大文字 → 全角。</summary>
+    private static List<string> EnglishCandidates(CompositionEnv env, Rewritten word)
     {
-        var lower = raw.ToLowerInvariant();
-        var canonical = env.Detector.ProperNouns.Canonical(lower);
+        var raw = word.Original[0].Text;
+        var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
-        return Distinct(shown, raw, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw));
+        return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw)]);
     }
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
@@ -697,7 +756,7 @@ internal static class CompositionConversion
     }
 
     /// <summary>chosen の文節に、変換エンジンの一覧を入れた並びを持たせた変換 (<see cref="Conversion.Expansions"/>)。</summary>
-    private static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen)
+    private static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen, IReadOnlyList<string>? engineCandidates = null)
     {
         // 固定の文節 (ユーティリティ変換の Replace) は候補を足さないので、変換エンジンの一覧も頼まない (候補の一覧は Built のまま)
         if (chosen.Clause is Clause.Fixed) return conversion;
@@ -708,24 +767,26 @@ internal static class CompositionConversion
                 conversion = Expand(env, conversion, new ChosenClause(only, ClauseEdit.None, conversion.Expansions));
             chosen = chosen with { Expansions = conversion.Expansions };
         }
-        return conversion with { Expansions = conversion.Expansions.SetItem(chosen.Clause, [.. Expanded(env, chosen)]) };
+        return conversion with { Expansions = conversion.Expansions.SetItem(chosen.Clause, [.. Expanded(env, chosen, engineCandidates)]) };
     }
 
     /// <summary><see cref="Expand"/> の並び。足す一覧が無ければ今の並び (キーで選んだ一覧に無い形を含む) のまま。</summary>
-    private static IReadOnlyList<string> Expanded(CompositionEnv env, ChosenClause chosen)
+    private static IReadOnlyList<string> Expanded(CompositionEnv env, ChosenClause chosen, IReadOnlyList<string>? engineCandidates)
     {
         var clause = chosen.Clause;
         var candidates = chosen.Candidates;
         // 文全体の文節は、文節が 1 つの案のその文節の一覧を足す
         if (clause is Clause.Whole whole) return WithSingleClauseCandidates(whole, candidates, chosen.Expansions);
-        if (env.Services.MoreCandidates is not { } more) return candidates;
+        var more = env.Services.MoreCandidates;
+        if (engineCandidates is null && more is null) return candidates;
         var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
         if (reading is null) return candidates;
         // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
         if (anchor < 0) return candidates;
-        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. more(reading, env.Deadline).Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
+        var engine = engineCandidates ?? more!(reading, env.Deadline);
+        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)
@@ -855,8 +916,12 @@ internal static class CompositionConversion
     }
 
     /// <summary>変換エンジンで文節に区切って変換する (待つのは env.Deadline まで)。zenzai は Zenzai にも頼むか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
-    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, bool zenzai) =>
-        env.Converter.Convert(new ConversionRequest(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = env.Deadline })?.SelectMany(SplitAtMarks).ToList();
+    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, bool zenzai)
+    {
+        var request = new ConversionRequest(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = env.Deadline };
+        var result = env.Converter.Convert(request);
+        return result?.SelectMany(SplitAtMarks).ToList();
+    }
 
     /// <summary>
     /// 変換エンジンの文節を、打った句読点 (読みの 、。) だけの文節とほかの文節に分ける。Mozc は自分で分けるので、分けるのは読み全体で 1 つの文節の Zenzai の答えなど。
@@ -866,8 +931,8 @@ internal static class CompositionConversion
     {
         if (clause.UserWord || !clause.Reading.Any(ComposedText.IsMark)) return [clause];
         var (readings, texts) = (Runs(clause.Reading), Runs(clause.Text));
-        return readings.Where(Marks).SequenceEqual(texts.Where(Marks)) && readings.Select(Marks).SequenceEqual(texts.Select(Marks))
-            ? readings.Zip(texts, (reading, text) => clause with { Reading = reading, Text = text })
+        return readings.Count > 1 && readings.Where(Marks).SequenceEqual(texts.Where(Marks)) && readings.Select(Marks).SequenceEqual(texts.Select(Marks))
+            ? readings.Zip(texts, (reading, text) => clause with { Reading = reading, Text = text, Candidates = null })
             : [clause];
 
         static List<string> Runs(string text) => [.. System.Text.RegularExpressions.Regex.Matches(text, "[、。]+|[^、。]+").Select(m => m.Value)];
@@ -902,10 +967,11 @@ internal static class CompositionConversion
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
         if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
         if (shownOnly) return env.LiveCache.TryGetValue(LiveKey(input, env, kana, afterEnglish, before), out var shown) ? shown : [new TypingClause.Kana(kana)];
-        return wait ? Converted(ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true)) : LiveClauses(input, env, kana, afterEnglish, before);
+        return wait ? Converted(PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true), env, before)) : LiveClauses(input, env, kana, afterEnglish, before);
     }
 
-    private static List<TypingClause.Converted> Converted(IEnumerable<Clause> clauses) => [.. clauses.Select(c => new TypingClause.Converted(c.Reading, c.Engine, c.First))];
+    private static List<TypingClause.Converted> Converted(IEnumerable<Clause> clauses) =>
+        [.. clauses.Select(c => new TypingClause.Converted(c.Reading, c.Engine, c.First) { Clause = c as Clause.Japanese })];
 
     /// <summary>
     /// ライブ変換するだけの拍があるか。小書きの母音・拗音は直前のかなと合わせて 1 拍 (きょ・ふゅ・しぃ は 1 拍)、っ・ん・ー は 1 拍と数える。
@@ -916,7 +982,7 @@ internal static class CompositionConversion
 
     // 辞書・学習・変換エンジンは入力の間は変わらない (控えは入力を始めるときに空にする)。打ったものに英数字があるか (KeepTypedSymbols) は入力の途中で変わる
     private static string LiveKey(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before) =>
-        string.Join("\u0001", kana, afterEnglish, before, EnglishInComposition(input, env), env.Context().FollowingText, TypedLetterOrDigit(input));
+        string.Join("\u0001", kana, afterEnglish, before, EnglishInComposition(input, env), env.Context().FollowingText, TypedLetterOrDigit(input), env.Settings.KeigoMode ? "1" : "0");
 
     /// <summary>
     /// ライブ変換の文節 (読み・変換エンジンの答え・学習などで選び直した後の文字)。予測変換で最後の文節を探すときも、同じ打鍵で変換した結果を使う。
@@ -927,7 +993,7 @@ internal static class CompositionConversion
     {
         var key = LiveKey(input, env, kana, afterEnglish, before);
         if (env.LiveCache.TryGetValue(key, out var cached)) return cached;
-        var clauses = Converted(ConvertJapaneseSegment(input, env.WithoutWaiting(), kana, afterEnglish, before, zenzai: true));
+        var clauses = Converted(PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env.WithoutWaiting(), kana, afterEnglish, before, zenzai: true), env, before));
         if (env.LiveCache.Count > 256) env.LiveCache.Clear();
         env.LiveCache[key] = clauses;
         return clauses;

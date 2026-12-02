@@ -13,6 +13,8 @@ internal sealed record ConversionClause(string Reading, string Text, bool Zenzai
 {
     /// <summary>Mozc がユーザー辞書の語を含む候補にした文節 (活用した形も含む)。</summary>
     public bool UserWord { get; init; }
+    /// <summary>この変換で文節と一緒に受け取った候補 (変換エンジンが返さなければ null)。入力中の文節の候補に使う。</summary>
+    public IReadOnlyList<string>? Candidates { get; init; }
 }
 
 /// <summary>

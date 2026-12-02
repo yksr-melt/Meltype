@@ -170,6 +170,13 @@ try {
     $env:BAZEL_VC = $VcPath
     $options = @('build', '//converter:meltype_mozc_helper', '--config', 'release_build')
     if ($DiskCache) { $options += "--disk_cache=$DiskCache" }
+    # Bazelisk が取ってくる Bazel を BAZEL_SHA256 の SHA-256 で確かめる (build-mozc-helper.sh と同じ)
+    $bazelVersion = ((Get-Content -LiteralPath '.bazeliskrc') -match '^USE_BAZEL_VERSION=' | Select-Object -First 1) -replace '^USE_BAZEL_VERSION=', ''
+    $bazelCpu = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'x86_64' } 'ARM64' { 'arm64' } default { throw "対応していない CPU です: $env:PROCESSOR_ARCHITECTURE" } }
+    $bazelFile = "bazel-$bazelVersion-windows-$bazelCpu.exe"
+    $bazelSha = Get-Content -LiteralPath (Join-Path $here 'BAZEL_SHA256') | ForEach-Object { $f = -split $_; if ($f.Count -eq 2 -and $f[1] -eq $bazelFile) { $f[0] } } | Select-Object -First 1
+    if (-not $bazelSha) { throw "$here\BAZEL_SHA256 に $bazelFile の SHA-256 がありません (Mozc の Bazel の版が変わったら、BAZEL_SHA256 の先頭のコメントに従って足してください)。" }
+    $env:BAZELISK_VERIFY_SHA256 = $bazelSha
     # シンボリックリンクは Windows の開発者モードか管理者権限が要るので使わない。
     Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'ビルドに失敗しました。'
 }
