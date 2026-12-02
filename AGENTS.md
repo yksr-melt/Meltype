@@ -128,6 +128,8 @@ node tools/check-dictionaries.ts
 mise install
 ```
 
+失敗したら飛ばさずに、直してから作業を始める。
+
 
 ## 作業後の確認
 
