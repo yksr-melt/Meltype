@@ -5,9 +5,21 @@ using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
-/// <summary>数字を含む固有名詞 (yachi8000) を、数字の前で区切ってかなにしない (issue #1013)。</summary>
-internal static class ProperNounDigitsTests
+/// <summary>数字・記号を含む固有名詞 (yachi8000・.NET) を、数字・記号の前で区切ってかなや句読点にしない (issue #1013・#2660)。</summary>
+internal static class ProperNounSymbolsTests
 {
+    [Test]
+    public static void Issue2660_ProperNounWithSymbols()
+    {
+        TypingHarness.AssertCommitted(
+            ("imatukutteru.NETnoba-jonntte", "いまつくってる.NETのばーじょんって"), ("kore.NETde", "これ.NETで"), (".NETde", ".NETで"),
+            ("korehaASP.NETde", "これはASP.NETで"), ("korehaNode.jsde", "これはNode.jsで"), ("korehaC++de", "これはC++で"),
+            // 一覧に無い大文字で始まる語の前の . は句点 (次の文の頭)
+            ("kyouha.GitHubde", "きょうは。GitHubで"),
+            // 小文字の拡張子・ドメインは、ローマ字として読める語とまとめたまま
+            ("llama.cpp", "llama.cpp"), ("hoge.io", "hoge.io"));
+    }
+
     [Test]
     public static void Issue1013_ProperNounWithDigits()
     {
