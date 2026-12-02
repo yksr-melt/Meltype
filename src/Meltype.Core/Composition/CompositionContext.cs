@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using static Meltype.Libraries.Chars.TextChars;
 
@@ -22,7 +20,7 @@ internal static class CompositionContext
     /// </summary>
     internal static TextContext ContextOf(CompositionState state, CompositionEnv env)
     {
-        var before = state.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(state.Out, env);
+        var before = state.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(env);
         var after = CompositionOutput.After(env);
         return new TextContext(before, LanguageBefore(before), IsEnglishSentence(before), IsEnglishNameContext(before), after, LanguageOfStart(after));
     }
@@ -35,6 +33,14 @@ internal static class CompositionContext
     {
         if (before is [.., > ' ' and < '\x7F'] && IsJapaneseText(before[(before.LastIndexOfAny(['\r', '\n']) + 1)..])) return null;
         return LanguageOf(before);
+    }
+
+    /// <summary>入力欄の末尾に Meltype が直前に確定したパスがあるか。</summary>
+    internal static bool AfterCommittedPath(CompositionState state, string before)
+    {
+        if (state.Own is not { } own || !before.EndsWith(own.Text, StringComparison.Ordinal)) return false;
+        return ProtectedSpanScanner.Scan(before).Any(span => span.End == before.Length &&
+            span.Kind is ProtectedKind.PosixPath or ProtectedKind.WindowsPath);
     }
 
     /// <summary>確定する text を記録する。text を入れる前に、キャレットの前を deleteBefore 文字だけ消す。</summary>

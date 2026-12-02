@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition.Utility;
 using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -40,7 +40,13 @@ internal static class UtilityConversionTests
         var types = typeof(IUtilityConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IUtilityConversion).IsAssignableFrom(t));
         foreach (var type in types)
             Assert.True(UtilityConversions.All.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.All に無い");
+        var functions = typeof(IFunctionConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IFunctionConversion).IsAssignableFrom(t));
+        foreach (var type in functions)
+            Assert.True(UtilityConversions.Functions.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.Functions に無い");
     }
+
+    private static IEnumerable<string> FunctionCandidates(string raw) =>
+        UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
 
     [Test]
     public static void Today_IsOfferedOnlyForTheWholeInput()
@@ -241,7 +247,7 @@ internal static class UtilityConversionTests
         Assert.Equal("Meltype-1.5.1 (Windows / Meltype IME、Zenzai: ON)", VersionConversion.Text("1.5.1", "Windows / Meltype IME", zenzai: true, otherTipVersion: null));
         Assert.Equal("Meltype-1.5.1+abc1234 (Linux / fcitx5、Zenzai: OFF)", VersionConversion.Text("1.5.1+abc1234", "Linux / fcitx5", zenzai: false, otherTipVersion: null));
         Assert.True(Predictor.IsVersionText(VersionConversion.Text("1.5.1+abc1234", "Linux", zenzai: true, otherTipVersion: null)), "学習・予測には使わない");
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Settings.UseZenzai = false;
         k.Type("ba-jonn ");
         Assert.True(k.Host.View!.Candidates.Contains(k.VersionCandidate), string.Join(" ", k.Host.View.Candidates));
@@ -255,10 +261,10 @@ internal static class UtilityConversionTests
         // 登録済みの Meltype IME が別のビルドのときだけ、そのことと、その Meltype IME を同梱した Meltype の版を付ける
         Assert.Equal("Meltype-1.6.0 (Windows / Meltype キーボード、Zenzai: ON、Meltype IME は別の版: 1.5.1)",
             VersionConversion.Text("1.6.0", "Windows / Meltype キーボード", zenzai: true, otherTipVersion: "1.5.1"));
-        var stale = new CompositionTests.Keyboard { OtherTipVersion = "1.5.1+abc1234" };
+        var stale = new TypingHarness.Keyboard { OtherTipVersion = "1.5.1+abc1234" };
         stale.Type("ba-jonn ");
         Assert.True(stale.Host.View!.Candidates.Any(c => c.EndsWith("、Meltype IME は別の版: 1.5.1+abc1234)", StringComparison.Ordinal)), string.Join(" ", stale.Host.View.Candidates));
-        var same = new CompositionTests.Keyboard();
+        var same = new TypingHarness.Keyboard();
         same.Type("ba-jonn ");
         Assert.True(!same.Host.View!.Candidates.Any(c => c.Contains("別の版", StringComparison.Ordinal)), "同じビルドなら付けない");
     }
@@ -271,5 +277,70 @@ internal static class UtilityConversionTests
         Assert.Equal("IBus", VersionConversion.LinuxFrontOf(["python3", "/opt/meltype/ibus-engine-meltype", "--ibus"]));
         Assert.Equal("端末", VersionConversion.LinuxFrontOf(["/usr/bin/python3", "/home/u/Meltype-tty/meltype-tty"]));
         Assert.Equal(null, VersionConversion.LinuxFrontOf(["python3", "src/Meltype.Core.CApi/tests/test-native-boundaries.py", "libMeltypeNative.so"]));
+    }
+
+    [Test]
+    public static void ColorConversion_ConvertsHexRgbAndHsl()
+    {
+        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("hex(dadada)")));
+        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("HEX(dadada)")));
+        Assert.Equal("#000000|rgb(0, 0, 0)|hsl(0, 0%, 0%)", string.Join("|", FunctionCandidates("hex(000000)")));
+        Assert.Equal("#f00|#ff0000|#FF0000|rgb(255, 0, 0)|hsl(0, 100%, 50%)", string.Join("|", FunctionCandidates("hex(f00)")));
+        Assert.Equal("#f008|#ff000088|#FF000088|rgba(255, 0, 0, 0.533)|hsla(0, 100%, 50%, 0.533)", string.Join("|", FunctionCandidates("hex(f008)")));
+        Assert.Equal("#3b82f6|#3B82F6|rgb(59, 130, 246)|hsl(217, 91%, 60%)", string.Join("|", FunctionCandidates("rgb(59,130,246)")));
+        Assert.Equal("#3c83f6|#3C83F6|rgb(60, 131, 246)|hsl(217, 91%, 60%)", string.Join("|", FunctionCandidates("hsl(217,91%,60%)")));
+        Assert.Equal("#ff000080|#FF000080|rgba(255, 0, 0, 0.5)|hsla(0, 100%, 50%, 0.5)", string.Join("|", FunctionCandidates("rgba(255,0,0,0.5)")));
+
+        // 逆向きの例: 裸の #・未登録の関数名・不正な引数は色変換しない
+        foreach (var nonColor in new[] { "#cafe", "#2422", "#dadada", "#3b82f6", "#123456", "myhex(dadada)", "rgb(akamidoriao)", "rgb(256,0,0)", "hex(12345)" })
+            Assert.Equal("", string.Join("|", FunctionCandidates(nonColor)), $"{nonColor} は色変換しない");
+
+        // hex(dadada) で Space 1 回押すと #dadada が第一候補になり確定できる
+        var spaceHex = new Keyboard();
+        spaceHex.Type("hex(dadada) ");
+        Assert.Equal("#dadada", spaceHex.Host.View!.Candidates[0], "Space 1 回で #dadada が第一候補");
+        Assert.Equal("#dadadaff|#dadadaff|#dadadaff|#d9d9d9ff|", string.Join("|", spaceHex.Host.View.Colors!));
+        spaceHex.Press(VirtualKeys.Return);
+        Assert.Equal("#dadada", spaceHex.Host.Document);
+
+        // 予測候補 ON でも、Tab は予測を出さずに変換を始める
+        var tabHex = new Keyboard(tabConversion: true);
+        tabHex.Settings.PredictiveCandidates = true;
+        tabHex.Type("hex(dadada)");
+        tabHex.Press(VirtualKeys.Tab);
+        Assert.Equal("#dadada", tabHex.Host.View?.Candidates[0], "Tab で #dadada が第一候補");
+
+        // rgb(59,130,246)・HEX(dadada) も Space 1 回で変換候補が開き、括弧内の途中 Space は色変換にしない
+        var spaceRgb = new Keyboard();
+        spaceRgb.Type("rgb(59,130,246) ");
+        Assert.Equal("#3b82f6", spaceRgb.Host.View!.Candidates[0]);
+        var upperHex = new Keyboard();
+        upperHex.Type("HEX(dadada) ");
+        Assert.Equal("#dadada", upperHex.Host.View!.Candidates[0]);
+        var midSpace = new Keyboard();
+        midSpace.Type("rgb(59, ");
+        Assert.True(midSpace.Host.View?.Colors is null, "括弧内の途中 Space では色変換にしない");
+
+        // #2422 や #dadada には予測候補も変換候補も色変換を出さず、色見本も付けない
+        var issueHistory = new ConversionHistory(null);
+        var issuePhrases = new PhraseHistory(null);
+        var titles = new GitHubIssueTitles((repo, number) => Task.FromResult<string?>(repo == "yksr-melt/Meltype" && number == 2422 ? "テストIssue" : null));
+        var issueKey = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory)) { GitHubRepository = "yksr-melt/Meltype", GitHubTitles = titles };
+        issueKey.Type("#2422");
+        Assert.True(issueKey.Host.View!.Predictions is null && issueKey.Host.View.Colors is null, "#2422 の予測候補に色変換を出さない");
+        issueKey.Press(VirtualKeys.Convert);
+        Assert.Equal("#2422", issueKey.Host.View!.Candidates[0]);
+        Assert.True(issueKey.Host.View.Candidates.Contains("#2422 テストIssue"), "GitHub Issue 候補を維持する");
+        Assert.True(issueKey.Host.View.Colors is null, "Issue 参照の候補に色見本を付けない");
+
+        var dadada = new Keyboard();
+        dadada.Type("#dadada ");
+        Assert.True(dadada.Host.View?.Colors is null, "#dadada で色変換を出さない");
+
+        var learnCheck = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory));
+        learnCheck.Type("hex(dadada) ");
+        learnCheck.Press(VirtualKeys.Return);
+        Assert.Equal("#dadada", learnCheck.Host.Document);
+        Assert.True(issueHistory.Get("hex(dadada)") is null && !issuePhrases.StartingWith("hex(").Any(), "カラーコード変換は学習しない");
     }
 }

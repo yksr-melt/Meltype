@@ -11,7 +11,6 @@
 <p align="center">
   <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
   <img src="https://img.shields.io/badge/macOS-13.3%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 13.3 以降">
-  <img src="https://img.shields.io/badge/プレビュー版-7a96f0" alt="プレビュー版">
 </p>
 
 <p align="center">
@@ -29,8 +28,6 @@
 </p>
 
 Mac 版のインストール・設定・困ったときの説明です。キー操作と、どの OS でも共通の機能は [USAGE.md](USAGE.md) にあります。
-
-> **プレビュー版です。** 動かないところやビルドエラーがあれば、エラーの全文とあわせて [Issues](https://github.com/yksr-melt/Meltype/issues) で教えてください！
 
 <a name="動く環境"></a>
 
@@ -110,7 +107,7 @@ brew install --cask yksr-melt/Meltype/meltype
 - Meltype が入力ソースに選ばれている間に使えます。前面のアプリによっては、ショートカットが届かないことや、アプリのショートカットとぶつかることがあります
 - 割り当てが反映されないときは、アプリを開き直すか、ログアウトしてログインし直してください
 - 切り替えると、入力カーソルの下 (位置が分からないときは画面の中央) に「あ」か「A」を約 1 秒出します。JIS の 英数 / かな キーで切り替えたときも出ます。出すかは設定 `ModeIndicator` で決めます (Windows 版と同じ。入力欄に入ったときも出すには `OnSwitchAndFocus`)
-- VS Code・ターミナルなど「コード」のアプリでは、コメント・文字列の外は英数のまま入ります (Windows 版と同じアプリ別設定。既定で主なエディター・ターミナルが入っています)
+- VS Code・ターミナルなど「コード」のアプリでは、コメント・文字列の外は英数のまま入ります (Windows 版と同じアプリ別設定。既定で主なエディター・ターミナルが入っています。[共通の使い方](USAGE.md#コードエディターとターミナル))
 
 ### 空の括弧の中にカーソルを移動
 

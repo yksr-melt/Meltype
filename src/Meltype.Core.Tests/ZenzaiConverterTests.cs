@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Net;
 using System.Text;
@@ -99,6 +99,14 @@ internal static class ZenzaiConverterTests
     }
 
     [Test]
+    public static void Clean_RejectsModelOutputWithInvalidText()
+    {
+        foreach (var output in new[] { "今日は\0で", "今日は\uFFFDで", "今日は\uE001で", "今日は\u200Bで", "今日は\u2028で" })
+            Assert.Equal<string?>(null, ZenzaiConverter.Clean(output), output);
+        Assert.Equal("𠮷野", ZenzaiConverter.Clean(" 𠮷野 </s> "), "補助面の有効な漢字は変換候補に使える");
+    }
+
+    [Test]
     public static void IsPlausible_RejectsRunawayRepeats()
     {
         // 答えのかなが読みと合わないものは使わない
@@ -120,6 +128,14 @@ internal static class ZenzaiConverterTests
         Assert.True(ZenzaiConverter.IsPlausible("さんかげつ", "三ヶ月"), "ヶ は漢字と同じ");
         Assert.True(ZenzaiConverter.IsPlausible("ほんとう?", "本当？"), "全角の記号");
         Assert.True(ZenzaiConverter.IsPlausible("2026ねん", "2026年"), "数字");
+        // #2563: 知らない綴りの英字に書き換えた答え (Zen の後ろの ざい → Zei、macOS の後ろの なー → ner、検索バーの かじゅある → cageal)
+        Assert.True(!ZenzaiConverter.IsPlausible("ざい", "Zei"), "知らない綴り");
+        Assert.True(!ZenzaiConverter.IsPlausible("なー", "ner"), "知らない綴り (長音)");
+        Assert.True(!ZenzaiConverter.IsPlausible("かじゅある", "cageal"), "知らない綴り (語)");
+        Assert.True(!ZenzaiConverter.IsPlausible("みれびゅー", "mileview"), "知らない綴り (2 語をつないだ形)");
+        Assert.True(ZenzaiConverter.IsPlausible("ゆーちゅーぶのみるかー", "YouTubeのミルカー"), "固有名詞");
+        Assert.True(ZenzaiConverter.IsPlausible("かじゅある", "casual"), "英単語");
+        Assert.True(ZenzaiConverter.IsPlausible("macOSなー", "macOSなー"), "読みの英字はそのまま");
     }
 
     [Test]
@@ -367,18 +383,6 @@ internal static class ZenzaiConverterTests
     }
 
     [Test]
-    public static void Deadline_DoesNotNotifyWhenThereIsNoNewText()
-    {
-        using var server = new FakeServer { Answer = p => "かんたん</s>" };
-        using var zenzai = new ZenzaiConverter(server.Endpoint);
-        var notified = 0;
-        zenzai.ResultReady += () => Interlocked.Increment(ref notified);
-        // 読みのまま (変換していない) の答えは表示を変えない
-        Assert.True(zenzai.ConvertClauses("かんたん", null, deadline: Environment.TickCount64 + 3000) is null, "変換していない");
-        Assert.Equal(0, Volatile.Read(ref notified));
-    }
-
-    [Test]
     public static void NoContext_UsesNeutralSentenceStart()
     {
         // 前の文脈が無い入力は、モデルが迷う (文脈なしの きょう → 強) ので、文の始まりの合図「。」を文脈として渡す
@@ -392,12 +396,19 @@ internal static class ZenzaiConverterTests
     }
 
     [Test]
-    public static void UnchangedAnswer_IsNotUsed_AndDoesNotCountAsFailure()
+    public static void UnchangedAnswer_IsUsedWhenMozcHasTheKana()
     {
-        using var server = new FakeServer { Answer = p => "かんたんなもんだい" };
+        // #1975: 読みのままが正しい答え (python + なら、になってしまう) を、Mozc の 1 番目 (奈良・担ってしまう) にしない
+        using var server = new FakeServer { Answer = p => "なら" };
         using var zenzai = new ZenzaiConverter(server.Endpoint);
-        for (var i = 0; i < 4; i++) Assert.True(zenzai.ConvertClauses("かんたんなもんだい", "前の文") is null, "読みのままなら null");
-        Assert.True(zenzai.IsAvailable, "変換しなかっただけでは諦めない");
+        var kana = zenzai.ConvertClauses("なら", "python")!;
+        Assert.True(kana is [{ Text: "なら" }], "読みのままの答えも返す");
+        Assert.Equal("なら", HybridConverter.Choose("なら", [(new("なら", "奈良"), ["奈良", "なら"])], kana)!.Single().Text);
+        Assert.Equal("になってしまう", HybridConverter.Choose("になってしまう", [(new("になってしまう", "担ってしまう"), ["担ってしまう", "になってしまう"])],
+            [new ConversionClause("になってしまう", "になってしまう", Zenzai: true)])!.Single().Text);
+        // 逆向き: Zenzai が漢字にした答えは今までどおり使う
+        Assert.Equal("簡単", HybridConverter.Choose("かんたん", [(new("かんたん", "かんたん"), ["かんたん", "簡単"])],
+            [new ConversionClause("かんたん", "簡単", Zenzai: true)])!.Single().Text);
     }
 
     [Test]
@@ -515,7 +526,7 @@ internal static class ZenzaiConverterTests
         // 文節が残るので、選び直して覚えた文節 (きしゃが → 帰社が) は Zenzai の結果の上から効く。1 文節だと効かなかった
         var history = new ConversionHistory(null);
         history.Remember("きしゃが", "帰社が");
-        var k = new CompositionTests.Keyboard(history: history, converter: hybrid);
+        var k = new TypingHarness.Keyboard(history: history, converter: hybrid);
         k.Type("kishagakita ");
         Assert.Equal("帰社が着た", k.Showing ?? "", "覚えた文節は覚えた語、ほかは Zenzai の結果");
         // 文節ごとの候補に足す「その読みだけの変換」は Zenzai に頼まない (頼むと文節の数だけ待たされる)
@@ -526,7 +537,7 @@ internal static class ZenzaiConverterTests
         // 助詞だけの文節 (に) は、かな以外の候補 (2) で当てはめない。当てはめると、助詞をかなに戻す決まりで 荷物をに階に運ぶ になる
         var cargoClauses = hybrid.ConvertClauses("にもつをにかいにはこぶ", "前の文");
         Assert.True(cargoClauses is [{ Text: "荷物を2階に運ぶ" }], "助詞の文節を数字にして当てはめない: " + Joined(cargoClauses));
-        var cargo = new CompositionTests.Keyboard(converter: hybrid);
+        var cargo = new TypingHarness.Keyboard(converter: hybrid);
         cargo.Type("nimotsuwonikainihakobu ");
         Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "助詞の文節を数字にしない (1 つの文節のまま)");
     }
@@ -542,13 +553,13 @@ internal static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => useZenzai ? zenzai : null);
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } z && z.All(c => c.Zenzai), "Zenzai の答えの文節に印を付ける");
         // 変換ボックスの説明の行に出す。Zenzai の答えを出しているときだけ
-        var k = new CompositionTests.Keyboard(converter: hybrid);
+        var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("nihongowokaku ");
         Assert.True(k.Host.View!.Hint.StartsWith("Zenzai", StringComparison.Ordinal), k.Host.View.Hint);
         Assert.Equal("Zenzai", k.Host.View.ContextHint, "固定ガイドを隠す表示にも、変換エンジンの案内だけを残す");
         useZenzai = false;
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } m && !m.Any(c => c.Zenzai), "Zenzai を使わなければ印を付けない");
-        var plain = new CompositionTests.Keyboard(converter: hybrid);
+        var plain = new TypingHarness.Keyboard(converter: hybrid);
         plain.Type("nihongowokaku ");
         Assert.True(!plain.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "Zenzai の答えでなければ出さない: " + plain.Host.View.Hint);
         Assert.True(plain.Host.View.ContextHint is null, "Zenzai の答えでなければ文脈の案内にも出さない");
@@ -557,7 +568,7 @@ internal static class ZenzaiConverterTests
         var history = new ConversionHistory(null);
         history.Remember("かく", "描く");
         history.Remember("にほんごを", "日本語お");
-        var learned = new CompositionTests.Keyboard(converter: hybrid, history: history);
+        var learned = new TypingHarness.Keyboard(converter: hybrid, history: history);
         learned.Type("nihongowokaku ");
         Assert.Equal("日本語お描く", learned.Showing ?? "", "学習した変換を出す");
         Assert.True(!learned.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "学習で変わった文節には出さない: " + learned.Host.View.Hint);
@@ -591,7 +602,7 @@ internal static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => holder.Get("server", "model"));
         Assert.True(hybrid.ConvertClauses("たんいをとる", null) is [{ Text: "単位を" }, { Text: "取る" }], "文節に分けた変換は、ほかの変換エンジンで");
         Assert.Equal("今日", hybrid.ConvertText("きょう", null) ?? "", "1 回の変換も、ほかの変換エンジンで");
-        var k = new CompositionTests.Keyboard(converter: hybrid);
+        var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("tanniwotoru ");
         Assert.Equal("単位を取る", k.Showing ?? "", "打っても入力が止まらない");
     }
@@ -798,7 +809,7 @@ internal static class ZenzaiConverterTests
             ("zisyono", "辞書の", "辞書の"),
         })
         {
-            var keyboard = new CompositionTests.Keyboard(converter: hybrid);
+            var keyboard = new TypingHarness.Keyboard(converter: hybrid);
             keyboard.Host.PrecedingText = context;
             keyboard.Type(typed + " ");
             Assert.Equal(expected, keyboard.Host.View?.Candidates[0] ?? "", "最初の候補: " + typed);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Input;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -20,29 +20,28 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult Press(CompositionState state, CompositionEnv env, KeyPress key, bool releaseFollows = false)
     {
-        CompositionOutput.Begin(state.Out);
-        CompositionDirectInput.Tick(state, env, key.TimeMs);
+        var passNext = CompositionDirectInput.Tick(state, env, key.TimeMs);
         env = env.WaitingForInput();
-        var consumed = CompositionKeys.Handle(state, env, key);
-        if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk);
+        // フロントは保留中なのでキーを送ったが、通常の英数判定ではこの続きのキーはアプリに通っていた。
+        var englishContinuation = key.Ch is { } ch && (char.IsAsciiLetterOrDigit(ch) || ch is '@' or '_');
+        var consumed = !(passNext && englishContinuation) && CompositionKeys.Handle(state, env, key);
+        if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return Result(state, env, consumed);
+        return CompositionOutput.Result(state.Out, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
-    public static SessionResult Release(CompositionState state, CompositionEnv env, int vk)
+    public static SessionResult Release(CompositionState state, CompositionEnv env, int vk, int position)
     {
-        CompositionOutput.Begin(state.Out);
-        CompositionKeys.HandleRelease(state, env, vk);
+        CompositionKeys.HandleRelease(state, env, vk, position);
         Settle(state, env);
-        // 離したことはフロントが押下のとおりに通す。Consumed が false なら、離したことで今のキーの働きをした (文字に使わずに離した親指キー)
+        // 文字に使わずに離した親指キーが元の働きでも使われなければ、フロントは保留していた押下と解放を通せる
         return Result(state, env, consumed: true);
     }
 
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない (英数状態で判定中の語は、しばらく打たなければ英語とみなす)。</summary>
     public static SessionResult Pass(CompositionState state, CompositionEnv env, long nowMs)
     {
-        CompositionOutput.Begin(state.Out);
         CompositionDirectInput.Tick(state, env, nowMs);
         return Result(state, env, consumed: false);
     }
@@ -50,11 +49,10 @@ internal static class CompositionController
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま。</summary>
     public static SessionResult Current(CompositionState state, CompositionEnv env)
     {
-        CompositionOutput.Begin(state.Out);
         return Result(state, env, consumed: true) with { Consumed = false };
     }
 
-    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state.Out, env, consumed && !state.Out.PassedCurrent, env.Settings);
+    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state.Out, env, consumed);
 
     /// <summary>出来事を処理した後。表示を作り直し、入力が終わったら押したキーを忘れる。</summary>
     private static void Settle(CompositionState state, CompositionEnv env)
@@ -69,39 +67,49 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult? RefreshConversion(CompositionState state, CompositionEnv env)
     {
-        CompositionOutput.Begin(state.Out);
         return CompositionRefresh.Refresh(state, env) ? Result(state, env, consumed: true) : null;
     }
 
-    /// <summary>変換中の文節の候補を番号で選ぶ (Mac の候補ウィンドウをクリックしたときなど)。</summary>
-    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index)
+    /// <summary>変換中の文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
+    public static SessionResult SelectCandidate(CompositionState state, CompositionEnv env, int index, bool commitThroughClause = false)
     {
-        CompositionOutput.Begin(state.Out);
-        SelectCandidateAt(state, env, index);
+        if (state.Scene is CompositionScene.Converting converting &&
+            converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
+        {
+            var chosen = CompositionLifecycle.Update(state, converting, ClauseCandidates.Choose(converting.Input, converting.Conversion, env, candidates[index]));
+            if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
+            CompositionPresentation.UpdateView(state, env);
+        }
         return Result(state, env, consumed: true);
-    }
-
-    private static void SelectCandidateAt(CompositionState state, CompositionEnv env, int index)
-    {
-        if (state.Scene is not CompositionScene.Converting converting) return;
-        var clause = converting.Conversion.SelectedClause;
-        if (index < 0 || index >= clause.Candidates.Count) return;
-        clause.Index = index;
-        clause.Changed = true;
-        CompositionPresentation.UpdateView(state, env);
     }
 
     /// <summary>予測変換の候補を番号で選んで確定する (Meltype IME の候補の一覧をクリックしたとき)。</summary>
     public static SessionResult CommitPredictionAt(CompositionState state, CompositionEnv env, int index)
     {
-        CompositionOutput.Begin(state.Out);
-        if (state.Scene is CompositionScene.Typing { Input: var input } && CompositionPresentation.CurrentPredictions(input, env) is var predictions && index >= 0 && index < predictions.Count)
+        // 予測の候補 (表示したときの入力が持っている) の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
+        if (state.Scene is CompositionScene.Typing { Input: var shown } && shown.Predictions?.Items.Count is var listed && index >= (listed ?? 0))
+            return TypingCandidates.TypingConversion(shown, env) is { } clauseCandidates
+                ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
+                : Current(state, env);
+        if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
-            input.Text = CompositionText.MergeTail(input.Text);
+            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = CompositionText.MergeTail(typing.Text) }).Input;
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
             CompositionPresentation.UpdateView(state, env);
         }
         return Result(state, env, consumed: true);
+    }
+
+    /// <summary>
+    /// 入力中に予測の候補の後ろに並べた、最後の日本語文節の候補の index 番目を選び、先頭からその文節までを確定する。
+    /// 表示したときの文節と候補のまま変換に入る (タップまでに別の変換の答えが控えに入っても、表示と違う文字にしない)。
+    /// </summary>
+    private static SessionResult SelectTypingCandidate(CompositionState state, CompositionEnv env, CompositionInput input, Conversion typing, int index)
+    {
+        if (index >= typing.SelectedClause.Candidates.Count) return Current(state, env);
+        // Space と同じように読みを固定して変換に入る
+        CompositionLifecycle.Convert(state, input with { Text = CompositionText.Settle(input.Text) }, typing);
+        return SelectCandidate(state, env, index, commitThroughClause: true);
     }
 
     /// <summary>
@@ -110,7 +118,6 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult CommitPending(CompositionState state, CompositionEnv env, bool consumed = true, bool preserveLatinRaw = false, bool preserveText = false)
     {
-        CompositionOutput.Begin(state.Out);
         CommitAll(state, env, preserveLatinRaw, preserveText);
         return Result(state, env, consumed);
     }
@@ -118,7 +125,7 @@ internal static class CompositionController
     private static void CommitAll(CompositionState state, CompositionEnv env, bool preserveLatinRaw, bool preserveText)
     {
         env = env.WaitingForInput();
-        if (state.Scene is CompositionScene.WithInput { Input: var editing }) editing.Text = CompositionText.MergeTail(editing.Text);
+        if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = CompositionText.MergeTail(editing.Text) });
         if (state.Scene is CompositionScene.Judging) CompositionDirectInput.ReleaseAsEnglish(state);
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補・かな入力は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
@@ -146,6 +153,12 @@ internal static class CompositionController
 
     internal static bool InEnglishWord(CompositionState state) => CompositionLifecycle.InEnglishWord(state);
 
+    /// <summary>同じ英単語への打鍵が続いたら、保留中の打鍵は捨て、英数判定を保つ。</summary>
+    internal static void KeepEnglishWord(CompositionState state)
+    {
+        if (state.Scene is CompositionScene.Judging { InEnglishWord: true }) CompositionLifecycle.StartEnglishWord(state);
+    }
+
     internal static void LeaveEnglishWord(CompositionState state) => CompositionLifecycle.LeaveEnglishWord(state);
 
     internal static void ForgetDirectInput(CompositionState state) => CompositionLifecycle.ForgetDirectInput(state);
@@ -156,5 +169,5 @@ internal static class CompositionController
 
     internal static void CancelPending(CompositionState state) => CompositionLifecycle.CancelPending(state);
 
-    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => CompositionKeys.ComposingControlKeys(state, env);
+    internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => ControlShortcuts.ComposingControlKeys(state, env);
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
 using Meltype.Composition;
@@ -804,6 +804,111 @@ internal static class SessionFacadeTests
     }
 
     [Test]
+    public static void Terminal_GeneralProfileAllowsJapaneseInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = true,
+                    Profile = AppProfile.General
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.Equal("いま", Type(session, "ima")[^1].View?.Text);
+    }
+
+    [Test]
+    public static void Terminal_CodeProfileKeepsCodeInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = true,
+                    Profile = AppProfile.Code
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "コードモードでは英字をそのまま通す"
+        );
+    }
+
+    [Test]
+    public static void Terminal_WithoutProfileKeepsCodeInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules = []
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "設定がないターミナルでは英字をそのまま通す"
+        );
+    }
+
+    [Test]
+    public static void Terminal_DisabledAppDoesNotAcceptInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = false,
+                    Profile = AppProfile.General
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "無効化されたアプリでは入力を受け持たない"
+        );
+    }
+
+    [Test]
     public static void CodeInput_ClosingQuoteStaysAscii()
     {
         var session = Create();
@@ -892,6 +997,148 @@ internal static class SessionFacadeTests
     }
 
     [Test]
+    public static void CodeInput_CommentSettingsControlEachMarker()
+    {
+        (Action<Settings, bool> Set, string[] Prefixes)[] comments =
+        [
+            ((s, on) => s.CodeCommentSlash = on, ["// ", "kome // "]),
+            ((s, on) => s.CodeCommentHash = on, ["# ", "kome # "]),
+            ((s, on) => s.CodeCommentDash = on, ["-- ", "kome -- "]),
+            ((s, on) => s.CodeCommentBlock = on, ["/* ", "/* a\n ", "/* a\r\n * ", " * "]),
+            ((s, on) => s.CodeCommentHtml = on, ["<!-- ", "<!--\n "]),
+            ((s, on) => s.CodeCommentRem = on, ["REM ", "  rem "]),
+        ];
+        foreach (var terminal in new[] { false, true })
+            foreach (var enabled in new[] { false, true })
+                foreach (var (set, prefixes) in comments)
+                    foreach (var prefix in prefixes)
+                    {
+                        var settings = new Settings { LiveConversion = false };
+                        set(settings, enabled);
+                        var session = new TestSession(() => settings) { CodeInput = true, CodeTerminal = terminal };
+                        session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, prefix);
+                        Assert.Equal(!enabled, session.CodeEnglishAt(prefix), $"{prefix}, ON: {enabled}, terminal: {terminal}");
+                        var field = new Field(prefix);
+                        var results = Type(session, "ima", field);
+                        if (enabled) Assert.Equal("いま", results[^1].View?.Text, prefix);
+                        else
+                        {
+                            Assert.True(results.All(r => !r.Consumed && r.View is null && r.Commits.Count == 0), prefix);
+                            Assert.Equal(prefix + "ima", field.Text, prefix);
+                        }
+                    }
+
+        // ほかを OFF にしても、選んだ記号だけでコメントを書ける。
+        foreach (var (set, prefixes) in comments)
+        {
+            var settings = WithoutCodeComments();
+            set(settings, true);
+            var session = new TestSession(() => settings) { CodeInput = true };
+            Assert.Equal("いま", Type(session, "ima", new Field(prefixes[0]))[^1].View?.Text, prefixes[0]);
+        }
+    }
+
+    [Test]
+    public static void CodeInput_DisabledDashCommentsPassCommandArguments()
+    {
+        // 引数の区切りの -- と、その後ろのファイル名・オプションを、Enter まで直接入力する。
+        foreach (var command in new[] { "git checkout -- src/main.c", "npm run build -- --watch" })
+        {
+            var settings = new Settings { CodeCommentDash = false };
+            var session = new TestSession(() => settings) { CodeInput = true, CodeTerminal = true };
+            var field = new Field();
+            Assert.True(Type(session, command + "\n", field).All(r => !r.Consumed && r.View is null && r.Commits.Count == 0), command);
+            Assert.Equal(command + "\n", field.Text);
+        }
+    }
+
+    [Test]
+    public static void CodeInput_CommentSettingsPreserveStringsPromptsAndManualJapanese()
+    {
+        var settings = WithoutCodeComments();
+        foreach (var prefix in new[] { "x = \"", "x = '", "echo `", "x = \"\"\"\n", "x = '''\n", "> ", "│ > ", "› ", "// \"" })
+        {
+            var session = new TestSession(() => settings) { CodeInput = true, CodeTerminal = true };
+            session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, prefix);
+            Assert.True(!session.CodeEnglishAt(prefix), prefix);
+            Assert.Equal("いま", Type(session, "ima", new Field(prefix))[^1].View?.Text, prefix);
+        }
+        foreach (var quote in new[] { '"', '\'', '`' })
+        {
+            var session = new TestSession(() => settings) { CodeInput = true };
+            var field = new Field("x = " + quote);
+            Type(session, "ima", field);
+            Assert.True(!Type(session, quote.ToString(), field).Single().Consumed, "閉じる引用符はアプリへ渡す");
+            Assert.Equal("x = " + quote + "いま" + quote, field.Text);
+            Assert.True(session.CodeEnglishAt(field.Text), "閉じた後は英数");
+        }
+        var manual = new TestSession(() => settings) { CodeInput = true };
+        var comment = new Field("// ");
+        manual.HandleKey(VirtualKeys.Shift, null, true, false, false, false, comment.Text);
+        Assert.True(manual.CodeEnglishAt(comment.Text), "全 OFF でもコメントをコードとして扱う");
+        manual.Toggle(comment.Text);
+        Type(manual, "ima\n", comment);
+        Assert.Equal("// いま", comment.Text, "手動で日本語にして入力できる");
+        manual.CaretMoved(VirtualKeys.Left);
+        Assert.True(manual.CodeEnglishAt(comment.Text), "キャレットを移動すると英数に戻る");
+    }
+
+    [Test]
+    public static void CodeInput_CommentSettingsApplyWithoutRefocusing()
+    {
+        var settings = new Settings { LiveConversion = false };
+        var session = new TestSession(() => settings) { CodeInput = true };
+        session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, "// ");
+        Assert.True(!session.CodeEnglishAt("// "), "既定は日本語");
+        settings = settings.Clone();
+        settings.CodeCommentSlash = false;
+        Assert.True(session.CodeEnglishAt("// "), "設定を変えると表示も英数に変わる");
+        var field = new Field("// ");
+        Assert.True(Type(session, "ima", field).All(r => !r.Consumed), "入力も直接通す");
+        settings.CodeCommentSlash = true;
+        Assert.True(!session.CodeEnglishAt(field.Text), "ON に戻すと同じ入力欄で日本語に戻る");
+        Assert.Equal("いま", Type(session, "ima", field)[^1].View?.Text);
+    }
+
+    [Test]
+    public static void CodeInput_CommentSettingsKeepOtherMarkersAndBlockBoundaries()
+    {
+        // OFF の記号の後ろでも、別の ON の記号や文字列を調べる。
+        // 次の行も、前の行の OFF の記号の後ろで開いた /* … */ の中 (ターミナルの /* は後に本文が要る)。
+        foreach (var terminal in new[] { false, true })
+            foreach (var prefix in new[] { "// /* a\n", "# /* a\n", "-- /* a\n", "REM /* a\n", "<!-- /* a\n" })
+            {
+                var settings = WithoutCodeComments();
+                settings.CodeCommentBlock = true;
+                var session = new TestSession(() => settings) { CodeInput = true, CodeTerminal = terminal };
+                Assert.Equal("いま", Type(session, "ima", new Field(prefix))[^1].View?.Text, $"{prefix}, terminal: {terminal}");
+            }
+        foreach (var prefix in new[] { "/* */ ", "/*\n */ ", "<!-- --> ", "<!--\n --> " })
+        {
+            var session = Create();
+            session.CodeInput = true;
+            Assert.True(Type(session, "ima", new Field(prefix)).All(r => !r.Consumed), "閉じた後は英数: " + prefix);
+        }
+        foreach (var prefix in new[] { "curl https://x/*\n", "bazel build //src/work/*\n" })
+        {
+            var settings = new Settings { CodeCommentSlash = false };
+            var session = new TestSession(() => settings) { CodeInput = true, CodeTerminal = true };
+            Assert.True(Type(session, "ima", new Field(prefix)).All(r => !r.Consumed), "引数の /* は次の行のコメントを始めない: " + prefix);
+        }
+    }
+
+    private static Settings WithoutCodeComments() => new()
+    {
+        LiveConversion = false,
+        CodeCommentSlash = false,
+        CodeCommentHash = false,
+        CodeCommentDash = false,
+        CodeCommentBlock = false,
+        CodeCommentHtml = false,
+        CodeCommentRem = false,
+    };
+
+    [Test]
     public static void CodeInput_SlashCommentBodyWithoutSpace()
     {
         foreach (var prefix in new[] { "", " ", "\t", "kome", "kome " })
@@ -906,9 +1153,181 @@ internal static class SessionFacadeTests
     }
 
     [Test]
+    public static void CodeInput_HashPrefixSymbolsReachTheEditor()
+    {
+        foreach (var terminal in new[] { false, true })
+            foreach (var prefix in new[] { "", "  ", "\t", "/* 説明 */ ", " /* a */ /* b */ ", "int x;\n  " })
+                foreach (var code in new[] { "#!/usr/bin/env bash", "#[derive(Clone)]", "#![allow(unused)]" })
+                {
+                    var session = Create();
+                    session.CodeInput = true;
+                    session.CodeTerminal = terminal;
+                    var field = new Field(prefix);
+                    var results = Type(session, code, field);
+                    Assert.True(results.All(r => !r.Consumed && r.View is null && r.Commits.Count == 0), prefix + code);
+                    Assert.Equal(prefix + code, field.Text);
+                }
+    }
+
+    [Test]
+    public static void CodeInput_HashSymbolsInsideTextComposeNormally()
+    {
+        foreach (var before in new[] { "x #", "# ", "#コメント #", "str = \"word: #", "/* 説明 #", "/* 前の行\n #", "/* 前の行\n */ #", "/* outer\n/* text */ #", "<!-- 説明 --> #" })
+            foreach (var key in new[] { "!", "[" })
+            {
+                var session = Create();
+                session.CodeInput = true;
+                var result = Type(session, key, new Field(before)).Single();
+                Assert.True(result.Consumed && result.View is not null, "本文の記号は未確定入力に入れる: " + before + key);
+                if (key == "[") Assert.Equal("「", result.View?.Text, before + key);
+            }
+        // 未確定の本文を書いているときは、確定済みテキストの末尾が # でも属性の記号にしない。
+        var composing = Create();
+        composing.CodeInput = true;
+        var field = new Field("#");
+        Type(composing, "ima", field);
+        Assert.True(Type(composing, "[", field).Single().Consumed, "本文の途中の括弧は変換ボックスに入れる");
+
+        // かな配列では [ のキーも本文のかな (JIS の濁点) に使う。
+        var kana = new TestSession(() => new Settings { LiveConversion = false, InputStyle = InputStyle.Kana }) { CodeInput = true };
+        Assert.True(kana.HandleKey(0xDB, '[', false, false, false, false, "#").Consumed, "かな入力の記号キーは本文に使う");
+    }
+
+    [Test]
+    public static void CodeInput_HashRulesRespectCommentSettings()
+    {
+        // 指令の見出し・診断文は両方で日本語。それ以外の # は上流のコメントの規則を使う。
+        (string Before, bool EditorJapanese, bool TerminalJapanese)[] cases =
+        [
+            ("#", true, false), ("#foo", false, false), ("#region ", true, true),
+            ("#error ", true, true), ("#warning ", true, true),
+            ("kome #TODO ", false, false), ("kome#コメント", true, false), ("#コメント", true, true), ("# ", true, true),
+            ("r#type", false, false), ("#![", false, false), ("#include ", false, false),
+        ];
+        foreach (var terminal in new[] { false, true })
+            foreach (var enabled in new[] { false, true })
+                foreach (var (before, editorJapanese, terminalJapanese) in cases)
+                {
+                    var session = new TestSession(() => new Settings { LiveConversion = false, CodeCommentHash = enabled }) { CodeInput = true, CodeTerminal = terminal };
+                    session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, before);
+                    var japanese = enabled && (terminal ? terminalJapanese : editorJapanese);
+                    Assert.Equal(!japanese, session.CodeEnglishAt(before), $"{before}, hash: {enabled}, terminal: {terminal}");
+                    var results = Type(session, "ima", new Field(before));
+                    if (japanese) Assert.Equal("いま", results[^1].View?.Text, before);
+                    else Assert.True(results.All(r => !r.Consumed && r.View is null), before);
+                }
+        foreach (var enabled in new[] { false, true })
+            foreach (var previous in new[] { "", "int x;\n" })
+            {
+                // /* … */ が OFF なら、その文字列もコードなので、後ろの # は行頭ではない。
+                var session = new TestSession(() => new Settings { LiveConversion = false, CodeCommentBlock = enabled }) { CodeInput = true };
+                var message = previous + "/* 説明 */ #region ";
+                session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, message);
+                Assert.Equal(!enabled, session.CodeEnglishAt(message), message);
+                var before = previous + "/* 説明 */ #";
+                var result = Type(session, "[", new Field(before)).Single();
+                Assert.Equal(!enabled, result.Consumed, before);
+            }
+    }
+
+    [Test]
+    public static void CodeInput_DirectiveMessagesStartAfterCommittedSpace()
+    {
+        foreach (var terminal in new[] { false, true })
+            foreach (var word in new[] { "include", "define", "TODO", "pragma once", "region", "endregion", "error", "warning", "pragma region", "pragma endregion" })
+            {
+                var session = Create();
+                session.CodeInput = true;
+                session.CodeTerminal = terminal;
+                // 指令名は確定済みの文字列として渡し、辞書による語の判定とは分ける。
+                var field = new Field("#" + word);
+                session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, field.Text);
+                Assert.True(session.CodeEnglishAt(field.Text), word);
+                Assert.True(!Type(session, " ", field).Single().Consumed, "半角空白はアプリへ渡す: " + word);
+                var next = Type(session, "ima", field);
+                if (word is "region" or "endregion" or "error" or "warning" or "pragma region" or "pragma endregion")
+                    Assert.Equal("いま", next[^1].View?.Text, word);
+                else
+                {
+                    Assert.True(next.All(r => !r.Consumed && r.View is null), word);
+                    Assert.Equal("#" + word + " ima", field.Text);
+                }
+            }
+    }
+
+    [Test]
+    public static void CodeInput_HashCommentsContinueAfterCommit()
+    {
+        foreach (var terminal in new[] { false, true })
+            foreach (var before in new[] { "#region ", "#error ", "#warning ", "#コメント", "# ", "/* 説明 */ #region " })
+            {
+                var session = Create();
+                session.CodeInput = true;
+                session.CodeTerminal = terminal;
+                var field = new Field(before);
+                Assert.Equal("いま", Type(session, "ima", field)[^1].View?.Text, before);
+                Assert.True(Type(session, "\n", field).Single().Consumed, before);
+                Assert.Equal(before + "いま", field.Text);
+                Assert.Equal("あ", Type(session, "a", field).Single().View?.Text, before);
+            }
+    }
+
+    [Test]
+    public static void CodeInput_DirectivesFollowExistingCommentBoundaries()
+    {
+        (string Before, bool EditorJapanese, bool TerminalJapanese)[] cases =
+        [
+            ("  #region ", true, true), ("/* 説明 */#region ", true, false),
+            (" /* a */ /* b */ #region ", true, true),
+            ("/*/ abc */ #region ", true, true), ("/*x*/ #region ", true, true),
+            ("/* a *//* b */ #region ", true, true),
+            ("x #region ", false, true), ("<!-- 説明 --> #region ", false, true),
+            ("user@host:~$ #region ", false, true), ("$ #error ", false, true),
+            ("user@host:~$ kome #warning ", false, true), ("kome#region ", false, false),
+            ("/* 前の行\n */ #region ", false, false),
+            ("/* outer\n/* text */ #region ", false, false),
+            ("#region_extra ", false, false), ("#warning2 ", false, false), ("#Region ", false, false),
+            ("#region\t", false, false), ("#region\u00a0", false, false),
+            ("# コメント #region ", true, true), ("str = \"#region ", true, true),
+        ];
+        foreach (var terminal in new[] { false, true })
+            foreach (var (before, editorJapanese, terminalJapanese) in cases)
+            {
+                var session = Create();
+                session.CodeInput = true;
+                session.CodeTerminal = terminal;
+                session.HandleKey(VirtualKeys.Shift, null, true, false, false, false, before);
+                var japanese = terminal ? terminalJapanese : editorJapanese;
+                Assert.Equal(!japanese, session.CodeEnglishAt(before), $"{before}, terminal: {terminal}");
+                var results = Type(session, "ima", new Field(before));
+                if (japanese) Assert.Equal("いま", results[^1].View?.Text, before);
+                else Assert.True(results.All(r => !r.Consumed && r.View is null), before);
+            }
+    }
+
+    [Test]
+    public static void CodeInput_HashRulesAllowManualModeChanges()
+    {
+        var session = new TestSession(() => new Settings { LiveConversion = false, DirectModeAutoDetect = false }) { CodeInput = true };
+        var field = new Field("#TODO ");
+        Type(session, "a", field);
+        session.Toggle(field.Text);
+        Assert.Equal("いま", Type(session, "ima", field)[^1].View?.Text);
+        Type(session, "\n", field);
+        session.Toggle(field.Text);
+        Assert.True(Type(session, "abc", field).All(r => !r.Consumed), "手動でコードの英数入力へ戻す");
+
+        field = new Field("str = \"word: ");
+        session.Direct = true;
+        Assert.True(Type(session, "#{word}", field).All(r => !r.Consumed), "文字列の中でも手動で直接入力できる");
+        session.Direct = false;
+        Assert.Equal("いま", Type(session, "ima", field)[^1].View?.Text);
+    }
+
+    [Test]
     public static void CodeInput_ExistingHashCommentsSurviveCaretAndFocusChanges()
     {
-        foreach (var comment in new[] { "#こめんと", "#コメント", "#説明", "#ｺﾒﾝﾄ", "#「説明」", "#※注意", "#１つめ", "kome#コメント" })
+        foreach (var comment in new[] { "#こめんと", "#コメント", "#説明", "#ｺﾒﾝﾄ", "#「説明」", "#※注意", "#１つめ", "kome#コメント", "#region Foo", "#error 設定", "#warning 旧形式" })
         {
             var session = Create();
             session.CodeInput = true;
@@ -940,7 +1359,7 @@ internal static class SessionFacadeTests
     [Test]
     public static void CodeInput_ExistingDirectivesRemainCode()
     {
-        foreach (var before in new[] { "#include <stdio.h>", "#region Foo", "r#type", "#include日本語" })
+        foreach (var before in new[] { "#include <stdio.h>", "#include<stdio.h>", "#if(FOO)", "#define NAME", "#TODO ", "#foo", "r#type", "#include日本語", "kome #TODO " })
         {
             var session = Create();
             session.CodeInput = true;
@@ -1185,6 +1604,53 @@ internal static class SessionFacadeTests
             field.Text += c;
         }
         Assert.Equal("///", field.Text);
+    }
+
+    [Test]
+    public static void CodeInput_TerminalDirectiveMessagesAfterShellPrompt()
+    {
+        foreach (var prefix in new[] { "user@host:~$ ", "Last login: Mon Jan  1 00:00:00\nuser@host:~$ " })
+            foreach (var word in new[] { "region", "error", "warning" })
+            {
+                var session = Create();
+                session.CodeInput = true;
+                session.CodeTerminal = true;
+                var field = new Field(prefix);
+                Assert.True(Type(session, "#" + word + " ", field).All(r => !r.Consumed), word);
+                Assert.Equal("いま", Type(session, "ima", field)[^1].View?.Text, word);
+                Type(session, "\n", field);
+                Assert.Equal(prefix + "#" + word + " いま", field.Text, word);
+                Assert.Equal("あ", Type(session, "a", field).Single().View?.Text, word);
+            }
+    }
+
+    [Test]
+    public static void CodeInput_TerminalHashSymbolsInsideCommentsComposeNormally()
+    {
+        foreach (var before in new[] { "user@host:~$ # コメント #", "user@host:~$ #region 見出し #", "// コメント #", "str = \"#" })
+            foreach (var symbol in new[] { "!", "[" })
+            {
+                var session = Create();
+                session.CodeInput = true;
+                session.CodeTerminal = true;
+                var result = Type(session, symbol, new Field(before)).Single();
+                Assert.True(result.Consumed && result.View is not null, before + symbol);
+            }
+    }
+
+    [Test]
+    public static void CodeInput_TerminalWithoutSurroundingTextRecognizesDirectiveMessages()
+    {
+        foreach (var before in new string?[] { null, "" })
+            foreach (var word in new[] { "region", "error", "warning" })
+            {
+                var session = Create();
+                session.CodeInput = true;
+                session.CodeTerminal = true;
+                Assert.True(Type(session, "#" + word, before).All(r => !r.Consumed), word);
+                Assert.True(!session.HandleKey(VirtualKeys.Space, ' ', false, false, false, false, before).Consumed, word);
+                Assert.Equal("いま", Type(session, "ima", before)[^1].View?.Text, word);
+            }
     }
 
     [Test]
@@ -1473,7 +1939,7 @@ internal static class SessionFacadeTests
         try
         {
             using var runtime = new MeltypeRuntime(directory);
-            var parts = runtime.SessionParts(new CompositionTests.FakeConverter(), null, _ => null);
+            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
             var session = new TestSession(parts, () => runtime.Settings.Current);
             Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
             var config = Path.Combine(directory, "config.json");
@@ -1503,7 +1969,7 @@ internal static class SessionFacadeTests
                 _ => [],
             };
             using var runtime = new MeltypeRuntime(directory);
-            var parts = runtime.SessionParts(new CompositionTests.FakeConverter(), (reading, _) => More(reading), _ => null);
+            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), (reading, _) => More(reading), _ => null);
             var a = new TestSession(parts, () => runtime.Settings.Current);
             var b = new TestSession(parts, () => runtime.Settings.Current);
             void Choose(TestSession session, string typed, string word)

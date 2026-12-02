@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meltype.Composition;
+using Meltype.Input;
 
 namespace Meltype.Ime;
 
@@ -129,6 +130,10 @@ public abstract record ImeEvent
     /// <summary>前の応答の一覧 (view.candidates) の Index 番目をクリックした。予測変換の候補なら確定する。</summary>
     public sealed record CandidateClicked(int Index) : ImeEvent
     {
+        /// <summary>候補を選び、その文節までを確定する操作か。省略時は変換の候補を選ぶだけ。</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CommitThroughClause { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.CandidateClicked(this);
     }
 
@@ -177,6 +182,8 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
+    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、かな配列・SKY 配列は Vk の位置のキーとみなす。</summary>
+    public PhysicalKey? Physical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }
     public bool Alt { get; init; }
@@ -194,7 +201,8 @@ public sealed record ImeKey
 
 /// <summary>離したキー。</summary>
 /// <param name="Interrupted">離すまでのあいだに、ほかのキー (修飾キーを含む)・マウスのボタンを押していた (このキーより先に押していたものも含む)。</param>
-public sealed record ImeKeyRelease(int Vk, bool Interrupted = false);
+/// <param name="Physical">離した物理キー (押したときの <see cref="ImeKey.Physical"/> と同じもの)。</param>
+public sealed record ImeKeyRelease(int Vk, bool Interrupted = false, PhysicalKey? Physical = null);
 
 /// <summary>OS (・Windows のフロントが調べた) 入力欄の性質。JSON の名前はメンバー名のまま。知らない性質のある出来事は、警告をログに出して受け持たない。</summary>
 public enum ImeTrait
@@ -222,6 +230,12 @@ public enum ImeTrait
     Unreachable,
     /// <summary>入力先で日本語以外の入力言語 (キーボード) を選んでいる (キーボードフックのフロント)。</summary>
     OtherLanguage,
+    /// <summary>
+    /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
+    /// </summary>
+    ImeContext,
 }
 
 /// <summary>UI Automation で調べたフォーカスのある要素 (Windows)。</summary>
@@ -240,6 +254,9 @@ public sealed record ImeField
     public string? Selection { get; init; }
     /// <summary>フロントの入力欄に変換中の文字がある。</summary>
     public bool Composing { get; init; }
+    /// <summary>フロントが入力中の文節の候補も表示できるか。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShowTypingCandidates { get; init; }
     /// <summary>
     /// アプリ。アプリ別設定の名前と同じ形にする: Windows はプロセスの実行ファイル名 (Code.exe)、macOS は bundle ID (com.microsoft.VSCode)、
     /// Linux は fcitx5 の program・IBus のクライアント名のプログラムの部分 (code)、Android はパッケージ名 (com.example.app)。分からなければ null。
@@ -263,6 +280,8 @@ public sealed record ImeCaret
     public bool Moved { get; init; }
     /// <summary>キャレットを動かした、フロントがアプリに通したキー。0 はキーなし (クリックなど)。null は文字が変わっただけ。</summary>
     public int? PassedKey { get; init; }
+    /// <summary>キャレット通知に対応する印字文字のコード。文字の事実が無ければ 0。</summary>
+    public int PassedChar { get; init; }
     /// <summary>PassedKey のとき Ctrl を押していたか。</summary>
     public bool Ctrl { get; init; }
     /// <summary>フォーカスが入力欄に入った (設定によっては入力モードを表示する)。</summary>
@@ -338,6 +357,8 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補で meaningDelayMs 止まったら出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>
+/// <item>field.showTypingCandidates を送ったフロントには、入力中に最後の日本語文節の候補を view.candidates の予測変換の候補の後ろに並べる。
+/// その候補の CandidateClicked は、先頭からその文節までを確定する。</item>
 /// </list>
 /// state.modeIndicatorMs が 0 でなければ、「あ / A」をキャレットの近くにその時間だけ出す。
 /// </summary>

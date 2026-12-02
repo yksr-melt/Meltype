@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
+// Copyright (C) 2026 Meltype Contributors
 //
 // 変換の候補の一覧 (Windows 11 の Microsoft IME に近い見た目)。アプリのプロセスの中に出す、フォーカスを奪わないウィンドウ。
 // 候補を自分で描くアプリ (UILess。ゲームなど) には、TSF の UI Element (ITfCandidateListUIElement) として候補を渡し、窓は出さない。
@@ -16,7 +16,8 @@ namespace meltype {
 
 struct CandidateView {
     std::vector<std::wstring> candidates;
-    std::vector<std::wstring> notes;  // 候補ごとの注釈 (英訳など)。無ければ空
+    std::vector<std::wstring> notes;   // 候補ごとの注釈 (英訳など)。無ければ空
+    std::vector<std::wstring> colors;  // 候補ごとの色見本 (#rrggbbaa)。無ければ空
     int selected = -1;
     std::wstring suggestion;  // もしかして (無ければ空)
     std::wstring meaning;     // 選んでいる候補の意味 (無ければ空)

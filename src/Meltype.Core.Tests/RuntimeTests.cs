@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -96,10 +96,17 @@ internal static class RuntimeTests
     public static void DirectModeDetection_ReturnsRomajiToJapanese()
     {
         // 英数状態で打ち始めた語がローマ字なら日本語に戻す (設定「英数状態で自動判定」)。Mac・Linux ではまだ判定しない (#1724)
-        if (!OperatingSystem.IsWindows()) return;
         WithRuntime((runtime, _) =>
         {
-            var parts = runtime.SessionParts(new CompositionTests.FakeConverter(), null, _ => null);
+            Assert.True(!runtime.Settings.Current.DirectModeAutoDetect, "既定では英数状態を維持する");
+            if (!OperatingSystem.IsWindows()) return;
+            runtime.Settings.Edit(current =>
+            {
+                var settings = current.Clone();
+                settings.DirectModeAutoDetect = true;
+                return settings;
+            });
+            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
             var session = new TestSession(parts, () => runtime.Settings.Current);
             session.Direct = true;
             foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
@@ -124,7 +131,7 @@ internal static class RuntimeTests
                 <?xml version="1.0" encoding="UTF-8"?>
                 <plist version="1.0"><array><dict><key>phrase</key><string>雪代</string><key>shortcut</key><string>ゆきしろ</string></dict></array></plist>
                 """);
-            new TestSession(runtime.SessionParts(new CompositionTests.FakeConverter(), null, _ => null), () => runtime.Settings.Current)
+            new TestSession(runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null), () => runtime.Settings.Current)
                 .HandleKey('A', 'a', false, false, false, false);
             Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)");
         });

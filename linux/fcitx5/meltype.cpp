@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 //
 // Meltype の fcitx5 のアドオン (issue #99)。fcitx5 から読んだ事実 (キー・キャレットの前後の文字・入力欄の種類) を
 // 本体 (libMeltypeNative.so の ImeHost) に渡し、返ってきた指示 (確定・変換中の表示・候補・入力モードの表示) を入力欄に出す。
@@ -120,11 +119,14 @@ struct Json {
     double number = 0;
     std::string string;
     std::vector<Json> items;
-    std::vector<std::pair<std::string, Json>> members;
+    // 名前は要素の key に持つ。std::pair<std::string, Json> の vector にすると、
+    // C++20 (fcitx5 5.1.16 以降) の clang で Json が完成する前に pair を実体化して、ビルドできない (#2633)
+    std::vector<Json> members;
+    std::string key;
 
     const Json *get(const std::string &name) const {
-        for (const auto &[key, value] : members)
-            if (key == name) return &value;
+        for (const auto &member : members)
+            if (member.key == name) return &member;
         return nullptr;
     }
     std::string str(const std::string &name) const {
@@ -242,7 +244,8 @@ private:
                 if (i_ >= s_.size() || s_[i_++] != ':') return false;
                 Json member;
                 if (!value(member)) return false;
-                out.members.emplace_back(std::move(key), std::move(member));
+                member.key = std::move(key);
+                out.members.push_back(std::move(member));
                 space();
                 if (i_ < s_.size() && s_[i_] == ',') { i_++; continue; }
                 if (i_ < s_.size() && s_[i_] == '}') { i_++; return true; }
@@ -478,7 +481,10 @@ public:
         const auto states = key.states();
         // Shift を離したことが伝わらず shiftHeld が残っていても、Space 以外には付けない (Tab や矢印が Shift 付きにならないように)
         const bool shift = states.test(fcitx::KeyState::Shift) || (vk == 0x20 && state->shiftHeld);
-        const std::string fields = std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":" + std::to_string(character) +
+        // code() は XKB のキーコード (evdev のキーコード + 8)。ソフトが送ったキーは 0
+        const int code = event.rawKey().code();
+        const std::string physical = code > 8 ? ",\"physical\":{\"type\":\"Evdev\",\"code\":" + std::to_string(code - 8) + "}" : "";
+        const std::string fields = std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":" + std::to_string(character) + physical +
             ",\"shift\":" + boolean(shift) + ",\"ctrl\":" + boolean(states.test(fcitx::KeyState::Ctrl)) +
             ",\"alt\":" + boolean(states.test(fcitx::KeyState::Alt)) + ",\"command\":" + boolean(states.test(fcitx::KeyState::Super)) +
             ",\"capsLock\":" + boolean(event.rawKey().states().test(fcitx::KeyState::CapsLock)) +

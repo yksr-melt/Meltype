@@ -32,7 +32,7 @@
 
 - `Ime/`: `ImeHost`・`ImeSession` (入力の判断を受け持ち、各 OS のフロントはこれを呼ぶ)・部品の組み立て (`MeltypeRuntime`)・コードの行の判定
 - `Composition/`: 変換ボックスの中身 (変換の流れ・候補・文脈・確定・学習の呼び出し)。`Composition/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)
-- `Detection/`: ローマ字・英語・辞書・かな・打ち間違いの判定と、英語か日本語かの学習
+- `Detection/`: ローマ字・英語・辞書・かなの判定と、英語か日本語かの学習
 - `Learning/`: 変換の学習と予測変換
 - `Engine/`: 変換エンジン (Mozc・Zenzai)
 - `Dictionary/`: ユーザー辞書・補助辞書・英訳・意味・もしかしての辞書・スニペット
@@ -89,7 +89,7 @@ Meltype IME の DLL と、それに要る Visual Studio Installer の「個別�
 ```powershell
 dotnet build Meltype.sln
 dotnet run --project src/Meltype.Windows.Tests                                   # すべてのテスト (Windows)
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests               # 名前に一致するテストだけ
+dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests                # 名前に一致するテストだけ
 dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello      # 1 文字ずつの判定理由 (英数状態の検知)
 dotnet run --project src/Meltype.Windows.Tests -- --eval                          # 品質テスト
 ```
@@ -106,10 +106,10 @@ dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter   # �
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json       # 日本語の文の中の英単語が正しく分かれるか (約 550 例)
 dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json  # 報告された誤変換 (MELTYPE_MOZC が要る)
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 変換エンジンの遅延 (p95 / p99)・候補の数・控え・メモリ・正解率 (MELTYPE_MOZC が無ければ判定のみ)
+dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 変換エンジンの遅延 (p95 / p99)・候補の数・控え・メモリ・正解率
 ```
 
-漢字変換を含めて調べるときは、環境変数 `MELTYPE_MOZC` に実行可能なヘルパーのパスを指定します。未指定の `--repro` はかなのまま確定し、`--expect` はエラーになります。`--perf` は未指定なら判定のみの計測です。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
+打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、環境変数 `MELTYPE_MOZC` に指定したヘルパーで漢字に変換します。未指定ならエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
 
 `--repro` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します。
 
@@ -143,7 +143,7 @@ Summary には 200 語まで出し、全件はログと、成果物 `judged-word
 ```
 dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus before.tsv              # 変える前
 dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus after.tsv before.tsv    # 変えたあと (変える前の語も判定する)
-node .github/bot/pr-checks.mjs impact before.tsv after.tsv changes.tsv
+node bots/github/pr-checks.ts impact before.tsv after.tsv changes.tsv
 ```
 
 ## 配布用のパッケージを作る
@@ -235,7 +235,7 @@ Meltype IME は TSF の DLL が入力を受け、名前付きパイプで Meltyp
 
 ### 変更後の確認
 
-文書だけを変更した場合は、相対リンク・見出しへのリンク・図の構文を確認します。[公式サイトのガイド](../../web/scripts/make-guide.mjs) に使う `USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md` は、`web/` で `npm ci` の後に `npm test` と `npm run guide` を実行します。ガイドの生成物はコミットしません。
+文書だけを変更した場合は、相対リンク・見出しへのリンク・図の構文を確認します。[公式サイトのガイド](../../web/scripts/make-guide.mjs) に使う `USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md` は、`web/` で `pnpm install` の後に `pnpm test` と `pnpm run guide` を実行します。ガイドの生成物はコミットしません。
 
 C# を変更した場合のフォーマットと静的解析は次のとおりです。
 

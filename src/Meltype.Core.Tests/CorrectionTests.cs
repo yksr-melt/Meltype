@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Diagnostics;
 using Meltype.Input;
@@ -13,7 +13,7 @@ internal static class CorrectionTests
     public static void FunctionKeyCorrection_IsRecorded()
     {
         // sushi と打つと すし → F10 で sushi にして確定: 打ったもの sushi / 出たもの すし / 期待 sushi
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         var log = k.Corrections;
         k.Host.PrecedingText = "これは";
         k.Type("sushi");
@@ -32,7 +32,7 @@ internal static class CorrectionTests
     public static void AutomaticCommit_IsNotRecorded()
     {
         // 直さずに確定したもの・漢字を選び直しただけのものは記録しない
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         var log = k.Corrections;
         k.Type("kyouha\n");
         k.Type("hashiwo ");

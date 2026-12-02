@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Composition.Utility;
 
@@ -27,7 +27,7 @@ internal sealed class SeasonalGreetingConversion : IUtilityConversion
     ];
 
     public UtilityCandidates? Convert(UtilityInput input) =>
-        input.Reading is "じこう" or "じこうのあいさつ" ? new([.. Greetings(input.Context.Now.Month)], UtilityPlacement.Append) : null;
+        input.Reading is "じこう" or "じこうのあいさつ" ? UtilityCandidates.Rankable("seasonal-greeting", [.. Greetings(input.Context.Now.Month).Select(g => (g, g))]) : null;
 
     internal static IEnumerable<string> Greetings(int month)
     {

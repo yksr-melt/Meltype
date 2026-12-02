@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 HarukiKubota
+// Copyright (C) 2026 Meltype Contributors
 
 import ApplicationServices
 import Carbon
@@ -195,6 +193,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         let flags = event.modifierFlags
         // flagsChanged (CapsLock) の isARepeat・characters は例外になる。characters は KeyMapping.text が読まない
         var key: [String: Any] = ["vk": KeyMapping.virtualKey(for: event),
+                                  "physical": ["type": "Mac", "keyCode": Int(event.keyCode)],
                                   "shift": flags.contains(.shift), "ctrl": flags.contains(.control),
                                   "alt": flags.contains(.option), "command": flags.contains(.command), "capsLock": flags.contains(.capsLock), "repeat": event.type == .keyDown && event.isARepeat]
         // event.characters は「見た目の 1 文字」で、UTF-16 要素が複数のことがある
@@ -243,7 +242,7 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         let settingsItem = menu.addItem(withTitle: "Meltype の設定…", action: #selector(openSettings(_:)), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(withTitle: "Meltype のデータフォルダを開く (設定・ユーザー辞書)", action: #selector(openDataFolder(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: "不具合の報告・提案… (Mac 版はプレビュー版です)", action: #selector(openReport(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "不具合の報告・提案…", action: #selector(openReport(_:)), keyEquivalent: "")
         return menu
     }
 

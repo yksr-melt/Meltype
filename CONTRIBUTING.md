@@ -46,7 +46,6 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 自動の判定を自分で直したとき (F6〜F10・変換の候補で英字 / かなを選び直したとき) は、トレイの「直した誤判定を報告...」から、打ったもの・出たもの・直した結果が入った状態で「変換・判定の間違い」の報告を始められます (Meltype キーボード。記録は Meltype を終了すると消え、押すまで送りません)。
 
 [Issue](https://github.com/yksr-melt/Meltype/issues/new/choose) のひな形 (不具合 / 変換・判定の間違い / 辞書 / 提案) から選んで書いてください。
-Mac 版・Linux 版はプレビュー版です。気づいたことは小さなことでも報告してもらえると助かります。
 どのひな形でも、大事なのは次の 3 つです。
 
 1. どのアプリで (メモ帳 / Chrome / Discord など)
@@ -124,11 +123,11 @@ Pull Request を作ると、チェックが流れたあとに bot がこの文�
 <img src="docs/images/headings/contributing/s01.svg" alt="ソースファイルの先頭の表記" height="40">
 
 
-新しく作ったソースファイルの先頭には、ライセンスと著作権の行を入れてください。著作権は書いた人に残るので (上の 3)、名前は **自分の名前** (GitHub のユーザー名など) にしてください。既存のファイルをまねて作者の名前 (Yukishiro) のままにしないよう気をつけてください。
+新しく作ったソースファイルの先頭には、ライセンスと著作権の行を入れてください。名前は誰が書いても `Meltype Contributors` にします。著作権は書いた人に残り (上の 3)、誰がどこを書いたかは Git の履歴に残ります。
 
 ```
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 あなたの名前
+// Copyright (C) 2026 Meltype Contributors
 ```
 
 Pull Request を作ると「license-header」のチェックが確かめます。

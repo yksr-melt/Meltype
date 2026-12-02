@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 
@@ -63,7 +63,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// <summary>使えるか。何度も失敗したら、しばらく諦める。</summary>
     public bool IsAvailable => IsInstalled && (_failures < 3 || Environment.TickCount64 >= Interlocked.Read(ref _retryAt));
 
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => ConvertWithCandidates(request)?.Select(s => s.Clause).ToList();
+    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => ConvertWithCandidates(request)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
     /// <summary>
     /// Convert と同じ文節と、この変換で受け取った文節ごとの候補。
