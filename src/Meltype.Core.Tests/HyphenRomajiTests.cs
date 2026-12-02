@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -11,7 +11,7 @@ internal static class HyphenRomajiTests
     [Test]
     public static void Issue705_HyphenPrefixDoesNotCutInsideRomaji()
     {
-        CompositionTests.AssertCommitted(
+        TypingHarness.AssertCommitted(
             // - の後ろが読める語で、英字が続く: 長音を挟んだ日本語
             ("re-torimitto", "れーとりみっと"),
             // 同梱の一覧にもある語 (make・take・name・age・made) + 名詞・付属語は今までどおり英語

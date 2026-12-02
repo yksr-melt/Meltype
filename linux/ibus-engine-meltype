@@ -197,7 +197,7 @@ class MeltypeEngine(IBus.Engine):
                                             symbol=IBus.Text.new_from_string("あ"), sensitive=False, visible=True)
         self._properties.append(self._mode_property)
         self._properties.append(IBus.Property.new(
-            "report", IBus.PropType.NORMAL, IBus.Text.new_from_string("不具合の報告・提案… (Linux 版はプレビュー版です)"),
+            "report", IBus.PropType.NORMAL, IBus.Text.new_from_string("不具合の報告・提案…"),
             "", IBus.Text.new_from_string(""), True, True, IBus.PropState.UNCHECKED, IBus.PropList()))
 
     # ---- 本体とのやり取り ----

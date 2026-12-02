@@ -8,6 +8,7 @@ using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;
@@ -35,6 +36,9 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
         if (History?.Get(stem) == stem) return null;
         return Detector.ProperNouns.AutoCanonical(raw);
     }
+
+    /// <summary>書き換えの規則に渡す文脈。</summary>
+    internal TypedContext Rewriting => new(ProperNoun);
 }
 
 /// <summary>
@@ -68,8 +72,14 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// </summary>
     public bool LateResults { get; init; }
 
+    /// <summary>フロントが入力中の文節の候補も出すか。</summary>
+    public bool ShowTypingCandidates { get; init; }
+
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
+
+    /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
+    public EventOutput Output { get; init; } = new();
 
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
     private const int InputBudgetMs = 400;
@@ -158,7 +168,7 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
         : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
     /// <summary>
-    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="CompositionConversion.ExpandSelected"/>)。
+    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="ClauseCandidates.ExpandSelected"/>)。
     /// 変換エンジンから届いた一覧なので、ユーザーの操作 (<see cref="Edits"/>) でなく変換の側に、文節の参照ごとに持つ。文全体の文節の案の中の文節の一覧も入る。
     /// </summary>
     public ImmutableDictionary<Clause, IReadOnlyList<string>> Expansions { get; init; } = ImmutableDictionary<Clause, IReadOnlyList<string>>.Empty.WithComparers(ReferenceEqualityComparer.Instance);
@@ -298,7 +308,7 @@ internal sealed class CompositionState
     // かな配列 (JIS かな以外。設定が変わったら作り直す。issue #1415)
     public KanaLayoutEngine KanaLayout = new(Input.KanaLayout.Jis);
 
-    /// <summary>ライブ変換の控え (<see cref="CompositionConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
+    /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
     public readonly Dictionary<string, List<TypingClause.Converted>> LiveCache = new(StringComparer.Ordinal);
 
     // 最後に押したキーの修飾キー (Shift は大文字・文節の区切り・Shift+Space に使う)。

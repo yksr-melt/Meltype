@@ -1,4 +1,4 @@
-Meltype for Mac (プレビュー版)
+Meltype for Mac
 
 Meltype はアプリではなく「入力ソース」(日本語入力) です。Meltype.app をダブルクリックしても何も起きません。
 設定は、インストールすると Launchpad に出る「Meltype の設定」で変えます。

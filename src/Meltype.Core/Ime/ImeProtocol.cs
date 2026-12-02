@@ -254,6 +254,9 @@ public sealed record ImeField
     public string? Selection { get; init; }
     /// <summary>フロントの入力欄に変換中の文字がある。</summary>
     public bool Composing { get; init; }
+    /// <summary>フロントが入力中の文節の候補も表示できるか。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShowTypingCandidates { get; init; }
     /// <summary>
     /// アプリ。アプリ別設定の名前と同じ形にする: Windows はプロセスの実行ファイル名 (Code.exe)、macOS は bundle ID (com.microsoft.VSCode)、
     /// Linux は fcitx5 の program・IBus のクライアント名のプログラムの部分 (code)、Android はパッケージ名 (com.example.app)。分からなければ null。
@@ -277,6 +280,8 @@ public sealed record ImeCaret
     public bool Moved { get; init; }
     /// <summary>キャレットを動かした、フロントがアプリに通したキー。0 はキーなし (クリックなど)。null は文字が変わっただけ。</summary>
     public int? PassedKey { get; init; }
+    /// <summary>キャレット通知に対応する印字文字のコード。文字の事実が無ければ 0。</summary>
+    public int PassedChar { get; init; }
     /// <summary>PassedKey のとき Ctrl を押していたか。</summary>
     public bool Ctrl { get; init; }
     /// <summary>フォーカスが入力欄に入った (設定によっては入力モードを表示する)。</summary>
@@ -352,6 +357,8 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補で meaningDelayMs 止まったら出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>
+/// <item>field.showTypingCandidates を送ったフロントには、入力中に最後の日本語文節の候補を view.candidates の予測変換の候補の後ろに並べる。
+/// その候補の CandidateClicked は、先頭からその文節までを確定する。</item>
 /// </list>
 /// state.modeIndicatorMs が 0 でなければ、「あ / A」をキャレットの近くにその時間だけ出す。
 /// </summary>

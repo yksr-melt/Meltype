@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
+using Meltype.Notation;
+
+namespace Meltype.Composition;
+
+/// <summary>打っている間の変換ボックスの表示 (予測の候補・入力中の文節の候補・案内も)。</summary>
+internal static class TypingPresentation
+{
+    internal static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
+    {
+        var input = scene.Input;
+        var suggestion = CompositionText.Suggestion(CompositionText.Read(input.Text, env), env);
+        var misspelling = CompositionSpelling.MisspellingSuggestion(input, env);
+        // 手動の英字提案・訂正提案がある間は予測を出さないため、contextHint の両方の案内は同時に出ない。
+        var predicted = CompositionPredictions.WithPredictions(input, env, blocked: misspelling is not null || suggestion is not null);
+        if (!ReferenceEquals(predicted, input)) input = CompositionLifecycle.UpdateInput(state, input, predicted).Input;
+        // 書き間違いの修正・英字の提案・予測の候補があれば、Tab はそちらに使う (HandleKey の Tab の順)
+        var predictions = input.Predictions?.Items ?? [];
+        var predictionIndex = input.Predictions?.Index ?? -1;
+        var tabConverts = env.Settings.TabConversion && misspelling is null && suggestion is null && predictions.Count == 0;
+        var baseHint = CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) ? "Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : (tabConverts ? "Space/Tab 変換" : "Space 変換") + "　←→ 文節　Enter 確定　F7 カタカナ　F10 英字";
+        var actionHint = predictions.Count > 0 ? "Tab 予測の候補を選ぶ" : suggestion is null ? null : $"Tab → {suggestion} (英字に)";
+        var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, actionHint);
+        var hint = ViewParts.PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");
+        var selected = predictionIndex >= 0 ? CompositionPredictions.PredictionText(predictions[predictionIndex]) : null;
+        var display = selected ?? LiveConversion.CurrentComposed(input, env, final: false);
+        var committed = selected ?? LiveConversion.CurrentComposed(input, env, final: true);
+        // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CommitPredictionAt で読み分ける
+        List<ComposedText> listed = [.. predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)),
+            .. TypingCandidates.TypingConversion(input, env) is { SelectedClause: var clause } ? clause.Candidates.Select(c => ClauseText.Candidate(clause.Clause, c)) : []];
+        return new ComposedView(display, [], -1, false, hint,
+            Suggestion: ViewParts.Suggestion(misspelling),
+            Predictions: listed.Count > 0 ? listed : null, SelectedPrediction: predictionIndex, Typed: ViewParts.TypedKeys(input, null, env),
+            Committed: committed, ContextHint: contextHint,
+            CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0);
+    }
+}

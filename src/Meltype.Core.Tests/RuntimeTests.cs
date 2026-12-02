@@ -106,7 +106,7 @@ internal static class RuntimeTests
                 settings.DirectModeAutoDetect = true;
                 return settings;
             });
-            var parts = runtime.SessionParts(new CompositionTests.FakeConverter(), null, _ => null);
+            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
             var session = new TestSession(parts, () => runtime.Settings.Current);
             session.Direct = true;
             foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
@@ -131,7 +131,7 @@ internal static class RuntimeTests
                 <?xml version="1.0" encoding="UTF-8"?>
                 <plist version="1.0"><array><dict><key>phrase</key><string>雪代</string><key>shortcut</key><string>ゆきしろ</string></dict></array></plist>
                 """);
-            new TestSession(runtime.SessionParts(new CompositionTests.FakeConverter(), null, _ => null), () => runtime.Settings.Current)
+            new TestSession(runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null), () => runtime.Settings.Current)
                 .HandleKey('A', 'a', false, false, false, false);
             Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)");
         });
