@@ -8,6 +8,8 @@
 //   node pr-checks.ts impact <main の一覧> <Pull Request の一覧> [全件の出力]  … よく使う語の判定 (--judge-corpus) を比べ、変わった語を出す (失敗にはしない)
 // Pull Request の本文は値として扱うだけ (コマンドとして実行しない)。
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { Lexer } from 'marked';
 import * as v from 'valibot';
 import { cell, codeCell as code } from './markdown.ts';
 
@@ -23,24 +25,32 @@ type JudgedChange = { word: string; before: string; now: string };
 
 const summary = (text: string) => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? '/dev/stdout', text + '\n');
 
-function cases(output: string) {
-  // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
-  const event = v.parse(PullRequestEvent, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8')));
-  const body = event.pull_request?.body ?? '';
-  const list: { typed: string; expected: string }[] = [];
-
-  // 「## 期待する打鍵と変換」の下の「入力 → 期待」の行
+/** Pull Request の本文の「## 期待する打鍵と変換」の下の「入力 → 期待」の行。 */
+export function expectationCases(body: string) {
   // 「## 確かめること」は改名前の見出し (#2165)。改名前に開いた PR の本文がこの見出しのままなので、
   // 読まないと例が 0 個になり、確かめずに成功する。開いている PR の本文を書き換え終えたら消す
-  // HTML コメントの中の行 (テンプレートの例) は例にしない。閉じていないコメントは、GitHub の表示と同じく本文の終わりまで
-  const visible = body.split('<!--').map((part, i) => i === 0 ? part : part.split('-->').slice(1).join('-->')).join('');
-  const section = visible.split(/^##\s*(?:期待する打鍵と変換|確かめること)\s*$/m)[1]?.split(/^##\s/m)[0] ?? '';
+  const headings = ['期待する打鍵と変換', '確かめること'];
+  const tokens = new Lexer().lex(body);
+  const start = tokens.findIndex(t => t.type === 'heading' && t.depth === 2 && headings.includes(t.text.trim()));
+  if (start < 0) return [];
+  const end = tokens.findIndex((t, i) => i > start && t.type === 'heading' && t.depth === 2);
+  // HTML のブロック (テンプレートの例を入れた HTML コメント) の中の行は例にしない。
+  // コードフェンスの中の `<!--` はコメントの始まりではない
+  const section = tokens.slice(start + 1, end < 0 ? undefined : end).filter(t => t.type !== 'html').map(t => t.raw).join('');
+  const list: { typed: string; expected: string }[] = [];
   for (const line of section.split('\n')) {
     const match = line.replace(/^\s*[-*]\s*/, '').match(/^(.+?)\s*(?:→|->)\s*(.+)$/);
     if (!match) continue;
     // 正規表現の 2 つのグループは、一致したときは必ず値がある
     list.push({ typed: match[1]!.replace(/`/g, '').trim(), expected: match[2]!.replace(/`/g, '').trim() });
   }
+  return list;
+}
+
+function cases(output: string) {
+  // GITHUB_EVENT_PATH は Actions が必ず設定する。無ければ readFileSync が例外を投げる
+  const event = v.parse(PullRequestEvent, JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH as string, 'utf8')));
+  const list = expectationCases(event.pull_request?.body ?? '');
 
   fs.writeFileSync(output, list.map(c => `${c.typed}\t${c.expected}`).join('\n') + '\n');
   fs.appendFileSync(process.env.GITHUB_OUTPUT ?? '/dev/null', `count=${list.length}\n`);
@@ -156,11 +166,13 @@ function impact(baseFile: string, prFile: string, allFile: string | undefined) {
   console.log(`判定が変わった語: ${changes.length} 語\n${lines.join('\n')}`);
 }
 
-// 引数が足りないときは fs が例外を投げる
-const [mode, a, b] = process.argv.slice(2) as [string, string, string];
-if (mode === 'cases') cases(a);
-else if (mode === 'expect') expect(a);
-else if (mode === 'compare') compare(a, b);
-else if (mode === 'impact') impact(a, b, process.argv[5]);
-// 知らないモードを何もせずに成功にしない (#1842)
-else throw new Error(`知らないモードです: ${mode}`);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // 引数が足りないときは fs が例外を投げる
+  const [mode, a, b] = process.argv.slice(2) as [string, string, string];
+  if (mode === 'cases') cases(a);
+  else if (mode === 'expect') expect(a);
+  else if (mode === 'compare') compare(a, b);
+  else if (mode === 'impact') impact(a, b, process.argv[5]);
+  // 知らないモードを何もせずに成功にしない (#1842)
+  else throw new Error(`知らないモードです: ${mode}`);
+}
