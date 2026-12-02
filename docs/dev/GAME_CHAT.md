@@ -39,8 +39,18 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 
 | フレームワーク | X11 | Wayland | macOS |
 | --- | --- | --- | --- |
-| SDL3 (`SDL_StopTextInput`) | `SDL_x11events.c`: 止めている間はキーを XIM に渡さない。XIM のフォーカスは変えない | `SDL_waylandkeyboard.c`: text-input-v3 の `disable` (IBus・fcitx5 には focus out として届く) | `SDL_cocoakeyboard.m`: 入力用の responder (`fieldEdit`) を外す |
+| SDL3 (`SDL_StopTextInput`) | `SDL_x11events.c`: 止めている間はキーを XIM に渡さない。XIM のフォーカスは変えない | `SDL_waylandkeyboard.c`: text-input-v3 の `disable` (IBus に届く形は下の実測) | `SDL_cocoakeyboard.m`: 入力用の responder (`fieldEdit`) を外す |
 | LWJGL 版 GLFW (`GLFW_IME`) | `x11_window.c`: `XUnsetICFocus`。over-the-spot では何もしない | `wl_window.c`: 何もしない | `cocoa_window.m`: 止めると ASCII の入力ソースに、始めると `TISCopyInputSourceForLanguage` (優先言語の入力ソース) に切り替える。Meltype が選ばれるとは限らない |
+
+Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で実測した (2026-12)。IBus のエンジンが受け取ったもの:
+
+| 操作 | エンジンが受け取ったもの |
+| --- | --- |
+| ゲーム中 (メニュー・移動) | 何も届かない。キーもエンジンを通らない |
+| T でチャット欄を開く | `focus_out` → `focus_in`・`set_capabilities(9)`・`set_content_type(0, 69)`。以降のキーが届き、Meltype で日本語を打てる |
+| 送信・Esc で閉じる | `reset`・`set_content_type(0, 0)`・`focus_out` → `focus_in`・`set_capabilities(41)` |
+
+閉じたときも `focus_in` が来るので、`focus_out` だけでは閉じたと分からない。閉じた後の入力コンテキスト (capabilities 41 = SURROUNDING_TEXT あり) が何のものかは未確認。`focus_in_id` は呼ばれず、クライアント名は分からない。
 
 ## 値の読み方
 
