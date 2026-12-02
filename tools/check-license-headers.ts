@@ -21,11 +21,13 @@ const HeaderLines = 8;
 
 // 行の頭 (コメントの記号の後ろ) が Copyright の行だけ。コードの中の文字列 ('// Copyright (C) 2026 ${name}' など) は見ない
 const copyrightOf = (line: string) => /^[\s#/;*!<>-]*(rem\s+)?copyright\s*(\(c\)|©)?\s*\d{4}/i.test(line) ? line.replace(/^[\s#/;*!<>-]*(rem\s+)?/i, '').trim() : null;
+// コメントの行の SPDX の識別子。値は GPL-3.0-or-later だけを通す。行末の */ はブロックコメントの閉じ。先頭の ﻿ は BOM (.ps1)
+const license = /^﻿?[\s#/;*!<>-]*(rem\s+)?SPDX-License-Identifier:\s*GPL-3\.0-or-later\s*(\*\/)?\s*$/i;
 
 function check(text: string) {
   const head = text.split('\n').slice(0, HeaderLines);
   const problems: string[] = [];
-  if (!head.some(l => l.includes('SPDX-License-Identifier'))) problems.push('先頭に `SPDX-License-Identifier: GPL-3.0-or-later` がありません');
+  if (!head.some(l => license.test(l))) problems.push('先頭に `SPDX-License-Identifier: GPL-3.0-or-later` がありません');
   const copyrights = head.map(copyrightOf).filter(c => c !== null);
   if (!copyrights.length) problems.push('先頭に `Copyright (C) <年> Meltype Contributors` がありません');
   for (const copyright of copyrights.filter(c => !Holder.test(c))) problems.push(`著作権の名前を Meltype Contributors にしてください (${copyright})`);

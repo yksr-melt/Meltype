@@ -122,11 +122,23 @@ jobs:
             exit 0
           fi
 
-          git switch --quiet -C "$branch" origin/main
-          cp "$cask" Casks/meltype.rb
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "Update Homebrew cask to $version" -- Casks/meltype.rb
-          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$branch"
+          # 更新 PR のブランチがあれば、その上に cask だけの commit を足す (PR に後から入れた commit を残す)。
+          # push が先を越されて fast-forward でなくなったら、取り直してやり直す
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3; do
+            base=origin/main
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              git fetch --quiet --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+              base="origin/$branch"
+            fi
+            if git show "$base:Casks/meltype.rb" | cmp -s - "$cask"; then break; fi
+            git switch --quiet -C "$branch" "$base"
+            cp "$cask" Casks/meltype.rb
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Update Homebrew cask to $version" -- Casks/meltype.rb
+            if git push --quiet "$remote" "$branch"; then break; fi
+            if [[ $attempt == 3 ]]; then echo "::error::$branch に push できませんでした。" >&2; exit 1; fi
+          done
 
           existing_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" \
             --head "$GITHUB_REPOSITORY_OWNER:$branch" --base main --state open \
