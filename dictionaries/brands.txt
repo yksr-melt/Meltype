@@ -253,3 +253,6 @@
 ふれぷら Friends+
 ふれんずぷらす Friends+
 おす osu!
+
+# Issue #2608 (VRChat は phrases.txt で最初の候補にする)
+ぶいちゃ VRChat VRC
