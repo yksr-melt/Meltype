@@ -38,6 +38,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private ReportDialog? _reportDialog;
     private KeyCountForm? _keyCountForm;
     private WelcomeForm? _welcomeForm;
+    private CorrectionReportDialog? _correctionDialog;
     private readonly Updater _updater;
     private readonly ToolStripMenuItem _updateItem;
     private readonly ToolStripMenuItem _autoUpdateItem;
@@ -111,7 +112,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("データフォルダを開く", null, (_, _) => OpenDataFolder());
         menu.Items.Add("不具合の報告・提案...", null, (_, _) => OpenReport());
-        menu.Items.Add("直した誤判定を報告...", null, (_, _) => new CorrectionReportDialog(_composition.Corrections, _engine.Running).Show());
+        menu.Items.Add("直した誤判定を報告...", null, (_, _) => ShowCorrectionReport());
         menu.Items.Add("Meltype について...", null, (_, _) => MessageBox.Show(AppInfo.AboutText, "Meltype について", MessageBoxButtons.OK, MessageBoxIcon.Information));
         menu.Items.Add("打鍵数...", null, (_, _) => ShowKeyCount());
         if (!AppPaths.IsPortable) menu.Items.Add("アンインストール...", null, (_, _) => Uninstall());
@@ -451,6 +452,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (_engine.Settings.ShowNotifications) ShowBalloonTip(1500, "Meltype", _engine.Enabled ? "Meltype を有効にしました" : "Meltype を一時停止しました");
     }
 
+    /// <summary>「直した誤判定を報告...」。終了時に閉じられるようフィールドに保持する。</summary>
+    private void ShowCorrectionReport()
+    {
+        if (_correctionDialog is { IsDisposed: false })
+        {
+            _correctionDialog.Activate();
+            return;
+        }
+        _correctionDialog = new CorrectionReportDialog(_composition.Corrections, _engine.Running);
+        _correctionDialog.Show();
+    }
+
     /// <summary>
     /// 不具合の報告の画面 (GitHub のアカウントが無くても報告できる)。実行環境とログを見せ、ログはコピーボタンで、フォームはボタンで開く。
     /// ログは URL に入れない (履歴に残る・長さの上限がある)。
@@ -651,10 +664,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _engine.Keyboard = null;
         _keyboard.Dispose();
         Config.LearningSaves.FlushAll();
-        _composition.Dispose();
+        // フォームは、見せているものが参照する _composition より先に閉じる
         _logForm?.Close();
         _reportDialog?.Close();
         _welcomeForm?.Close();
+        _keyCountForm?.Close();
+        _correctionDialog?.Close();
+        _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
         _registerHotkey.Dispose();
