@@ -27,6 +27,19 @@ on:
       - '.github/workflows/mac.yml'
   workflow_dispatch:
   workflow_call:
+    secrets:
+      MAC_CERT_P12_BASE64:
+        required: false
+      MAC_CERT_PASSWORD:
+        required: false
+      MAC_IDENTITY:
+        required: false
+      NOTARY_APPLE_ID:
+        required: false
+      NOTARY_TEAM_ID:
+        required: false
+      NOTARY_PASSWORD:
+        required: false
 
 permissions:
   contents: read

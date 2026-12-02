@@ -92,6 +92,20 @@ git -C "$mozc" checkout -q HEAD -- src/converter/BUILD.bazel
 printf '\n%s\n' "$(cat "$here/BUILD.fragment")" >> "$src/converter/BUILD.bazel"
 
 cd "$src"
+# Bazelisk が取ってくる Bazel を BAZEL_SHA256 の SHA-256 で確かめる
+bazel_version="$(sed -n 's/^USE_BAZEL_VERSION=//p' .bazeliskrc)"
+case "$(uname -m)" in
+    x86_64) bazel_cpu=x86_64 ;;
+    arm64 | aarch64) bazel_cpu=arm64 ;;
+    *) echo "対応していない CPU です: $(uname -m)" >&2; exit 1 ;;
+esac
+bazel_file="bazel-$bazel_version-$(uname -s | tr '[:upper:]' '[:lower:]')-$bazel_cpu"
+BAZELISK_VERIFY_SHA256="$(awk -v file="$bazel_file" '$2 == file { print $1 }' "$here/BAZEL_SHA256")"
+if [[ -z "$BAZELISK_VERIFY_SHA256" ]]; then
+    echo "エラー: $here/BAZEL_SHA256 に $bazel_file の SHA-256 がありません (Mozc の Bazel の版が変わったら、BAZEL_SHA256 の先頭のコメントに従って足してください)。" >&2
+    exit 1
+fi
+export BAZELISK_VERIFY_SHA256
 options=(build //converter:meltype_mozc_helper --config "$bazel_config" --config release_build)
 # 最低の macOS を Meltype.app (mac/Resources/Info.plist の LSMinimumSystemVersion) に合わせる (指定しないと、ビルドした Mac の SDK の版になる)
 if [[ $platform == mac ]]; then options+=(--macos_minimum_os=13.3); fi

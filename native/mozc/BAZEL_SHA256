@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# Bazelisk が取ってくる Bazel の SHA-256。build-mozc-helper.sh・Build-MozcHelper.ps1 が BAZELISK_VERIFY_SHA256 に渡す。
+# 版は MOZC_COMMIT の Mozc の src/.bazeliskrc (USE_BAZEL_VERSION) で決まる。MOZC_COMMIT を上げて版が変わったら、
+# https://github.com/bazelbuild/bazel/releases/download/<版>/bazel-<版>-<OS>-<CPU>.sha256 の中身で置き換える。
+525cfcbf9790af7319ea78c9ff2053b8a5634013c41783440b5d82433f14d280  bazel-9.0.2-darwin-arm64
+982cfb5ef4fac51aca3520ce03aca19eed5492090b410d1e35cb81c4fd8a7ce8  bazel-9.0.2-darwin-x86_64
+e9fc2c7b0027619058acae81c063e5ced683cb0f1598e9373b4f752820c03adb  bazel-9.0.2-linux-arm64
+422e7a1690b76d7e615c29091d3aca28d0bd3a93fe3c93cbefb8f72d774926d5  bazel-9.0.2-linux-x86_64
+81dce50faf8d9060bf3c7b294704031a02306254f0ddf9854ba89b99f80f2010  bazel-9.0.2-windows-arm64.exe
+e45277210da3fc1999e474edce5d9e73b37a6fdc0b78418880d9adad12276c4e  bazel-9.0.2-windows-x86_64.exe

@@ -6,7 +6,6 @@
 //   node pr-checks.ts expect <結果の JSON>        … 例の結果を表にし、外れがあれば失敗
 //   node pr-checks.ts compare <main の JSON> <Pull Request の JSON>  … 品質テストを比べ、新しく外れた例があれば失敗
 //   node pr-checks.ts impact <main の一覧> <Pull Request の一覧> [全件の出力]  … よく使う語の判定 (--judge-corpus) を比べ、変わった語を出す (失敗にはしない)
-// Pull Request の本文は値として扱うだけ (コマンドとして実行しない)。
 import fs from 'node:fs';
 import * as v from 'valibot';
 import { cell, codeCell as code } from './markdown.ts';

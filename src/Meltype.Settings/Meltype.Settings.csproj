@@ -25,7 +25,7 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
     <PackageReference Include="FluentAvaloniaUI" Version="3.1.0" />
   </ItemGroup>
   <ItemGroup>
