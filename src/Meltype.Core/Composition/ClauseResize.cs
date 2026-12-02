@@ -18,13 +18,15 @@ internal static class ClauseResize
     /// </summary>
     internal static Conversion Resize(CompositionInput input, Conversion conversion, CompositionEnv env, int delta)
     {
-        conversion = ConversionStart.SplitWholeSentence(conversion with { Edits = conversion.Edits with { Resized = true } });
+        conversion = ConversionStart.SplitWholeSentence(conversion);
         var clauses = conversion.Clauses.ToList();
         var selected = conversion.Selected;
         var current = clauses[selected];
-        // ユーティリティ変換の Replace の文節 (空の括弧のペアなど) は、1 つの単位として選んで確定する。
-        if (current is Clause.Fixed) return conversion;
         var next = selected + 1 < clauses.Count ? clauses[selected + 1] : null;
+        // 1 つのまとまりの文節 (ユーティリティ変換の Replace の空の括弧のペア・書き換えた文節) は、区切りを動かさない。書き換えた文節には、前の文節を伸ばしても食い込まない。
+        // 動かさないときは区切りを動かしたことにしない (後から届いた答えを当て続ける)
+        if (current.IsUnit || delta > 0 && next is Clause.Rewritten) return conversion;
+        conversion = conversion with { Edits = conversion.Edits with { Resized = true } };
         // 区切りを動かせないときは、英語の文節を読み直さずにそのままにする
         if (current.IsEnglish && !CanReadAsJapanese(current)) return conversion;
         // 打った句読点と対になる記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする
@@ -37,7 +39,7 @@ internal static class ClauseResize
             ReadAsJapanese(input, clauses, conversion, env, selected);
             current = clauses[selected];
         }
-        if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next))) next = null;
+        if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next) || next is Clause.Rewritten)) next = null;
         if (next is { IsEnglish: true })
         {
             if (delta < 0) next = null;

@@ -38,7 +38,7 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     }
 
     /// <summary>書き換えの規則に渡す文脈。</summary>
-    internal RewriteContext Rewriting => new(ProperNoun);
+    internal TypedContext Rewriting => new(ProperNoun);
 }
 
 /// <summary>

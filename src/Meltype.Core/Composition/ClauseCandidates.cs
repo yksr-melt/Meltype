@@ -275,8 +275,8 @@ internal static class ClauseCandidates
     /// <summary>chosen の文節に、変換エンジンの一覧を入れた並びを持たせた変換 (<see cref="Conversion.Expansions"/>)。</summary>
     internal static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen, IReadOnlyList<string>? engineCandidates = null)
     {
-        // 固定の文節 (ユーティリティ変換の Replace) は候補を足さないので、変換エンジンの一覧も頼まない (候補の一覧は Built のまま)
-        if (chosen.Clause is Clause.Fixed) return conversion;
+        // 1 つのまとまりの文節 (ユーティリティ変換の Replace・書き換えた文節) は候補を足さないので、変換エンジンの一覧も頼まない (候補の一覧は Built のまま)
+        if (chosen.Clause.IsUnit) return conversion;
         // 文全体の文節は、文節が 1 つの案のその文節の一覧を先に開いて、その候補を足す
         if (chosen.Clause is Clause.Whole { Alternatives: var alternatives })
         {

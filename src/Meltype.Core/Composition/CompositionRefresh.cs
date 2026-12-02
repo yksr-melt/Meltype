@@ -50,6 +50,8 @@ internal static class CompositionRefresh
         foreach (var (fresh, previous) in freshClauses.Zip(old))
         {
             if (!previous.Changed) continue;
+            // 選び直した文節が、新しい答えでは別の種類 (書き換えた文節と、書き換えなかった文節) になったら、新しい答えを当てない
+            if (fresh.Clause.GetType() != previous.Clause.GetType()) return open;
             var clause = fresh.Clause with
             {
                 Built = ClauseCandidates.Distinct([.. fresh.Candidates, .. previous.Candidates]),
