@@ -14,7 +14,8 @@ internal static class SettingsApp
 {
     /// <summary>
     /// トレイのアイコンを押した: 開いている設定アプリがあれば前に出し、無ければ起動する (押すたびに窓を増やさない)。
-    /// 設定アプリは多重起動を防がないので、ここで探す。
+    /// 設定アプリは多重起動を防がないので、ここで探す。窓がまだ無い設定アプリは起動の途中なので、何もしない
+    /// (起動に失敗して終わったプロセスは一覧に出ないので、次に押せば起動し直す)。
     /// </summary>
     public static void Show()
     {
@@ -22,11 +23,13 @@ internal static class SettingsApp
         var processes = Process.GetProcessesByName("MeltypeSettings");
         try
         {
-            if (processes.FirstOrDefault(p => p.SessionId == session && p.MainWindowHandle != IntPtr.Zero)?.MainWindowHandle is not { } window)
+            var running = processes.Where(p => p.SessionId == session).ToList();
+            if (running.Count == 0)
             {
                 Open();
                 return;
             }
+            if (running.FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero)?.MainWindowHandle is not { } window) return;
             if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
             SetForegroundWindow(window);
         }
