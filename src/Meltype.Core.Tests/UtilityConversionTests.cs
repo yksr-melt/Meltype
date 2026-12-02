@@ -5,7 +5,7 @@ using Meltype.Composition.Utility;
 using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -247,7 +247,7 @@ internal static class UtilityConversionTests
         Assert.Equal("Meltype-1.5.1 (Windows / Meltype IME、Zenzai: ON)", VersionConversion.Text("1.5.1", "Windows / Meltype IME", zenzai: true, otherTipVersion: null));
         Assert.Equal("Meltype-1.5.1+abc1234 (Linux / fcitx5、Zenzai: OFF)", VersionConversion.Text("1.5.1+abc1234", "Linux / fcitx5", zenzai: false, otherTipVersion: null));
         Assert.True(Predictor.IsVersionText(VersionConversion.Text("1.5.1+abc1234", "Linux", zenzai: true, otherTipVersion: null)), "学習・予測には使わない");
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Settings.UseZenzai = false;
         k.Type("ba-jonn ");
         Assert.True(k.Host.View!.Candidates.Contains(k.VersionCandidate), string.Join(" ", k.Host.View.Candidates));
@@ -261,10 +261,10 @@ internal static class UtilityConversionTests
         // 登録済みの Meltype IME が別のビルドのときだけ、そのことと、その Meltype IME を同梱した Meltype の版を付ける
         Assert.Equal("Meltype-1.6.0 (Windows / Meltype キーボード、Zenzai: ON、Meltype IME は別の版: 1.5.1)",
             VersionConversion.Text("1.6.0", "Windows / Meltype キーボード", zenzai: true, otherTipVersion: "1.5.1"));
-        var stale = new CompositionTests.Keyboard { OtherTipVersion = "1.5.1+abc1234" };
+        var stale = new TypingHarness.Keyboard { OtherTipVersion = "1.5.1+abc1234" };
         stale.Type("ba-jonn ");
         Assert.True(stale.Host.View!.Candidates.Any(c => c.EndsWith("、Meltype IME は別の版: 1.5.1+abc1234)", StringComparison.Ordinal)), string.Join(" ", stale.Host.View.Candidates));
-        var same = new CompositionTests.Keyboard();
+        var same = new TypingHarness.Keyboard();
         same.Type("ba-jonn ");
         Assert.True(!same.Host.View!.Candidates.Any(c => c.Contains("別の版", StringComparison.Ordinal)), "同じビルドなら付けない");
     }

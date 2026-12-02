@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -11,7 +11,7 @@ internal static class ModelNumberTests
     [Test]
     public static void Issue1417_VowelAfterDigit()
     {
-        CompositionTests.AssertCommitted(
+        TypingHarness.AssertCommitted(
             ("4o", "4o"), ("10o", "10o"), ("2e", "2e"), ("gpt4o", "gpt4o"), ("gpt-4o", "gpt-4o"),
             // 境界: 順位の 位 (1i)・続けて打つ語 (4oku = 4億)・辞書の英字 1 文字 + 数字 + 英字 1 文字の略語 (e2e)
             ("1i", "1い"), ("4oku", "4おく"), ("e2e", "e2e"),

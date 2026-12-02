@@ -45,7 +45,7 @@ internal static class MozcConverterTests
                     // (\x1f の後ろに 2 を続けて書くと \x1f2 という 1 文字になるので、区切りは別の文字として足す)
                     output.WriteLine("にもつを\x1f荷物を" + '\x1e' + "に\x1fに" + '\x1f' + "2" + '\x1f' + "二" + '\x1e' + "かいに\x1f階に\x1f回に" + '\x1e' + "はこぶ\x1f運ぶ");
                     break;
-                // CompositionTests.FakeConverter と同じ答え (Zenzai を組み合わせるテスト: ZenzaiConverterTests)
+                // TypingHarness.FakeConverter と同じ答え (Zenzai を組み合わせるテスト: ZenzaiConverterTests)
                 case "C" when fields[2] == "たんいをとる":
                     output.WriteLine("たんいを\x1f単位を" + '\x1e' + "とる\x1f取る");
                     break;

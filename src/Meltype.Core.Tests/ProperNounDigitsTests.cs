@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -11,7 +11,7 @@ internal static class ProperNounDigitsTests
     [Test]
     public static void Issue1013_ProperNounWithDigits()
     {
-        CompositionTests.AssertCommitted(
+        TypingHarness.AssertCommitted(
             ("yachi8000", "yachi8000"), ("yachi8000desu", "yachi8000です"),
             // 数字の無い固有名詞 (neovide) と同じく、文の途中でも英字
             ("korehayachi8000desu", "これはyachi8000です"),

@@ -11,7 +11,7 @@ namespace Meltype.Tests;
 /// </summary>
 internal static class ProtectionPropertyTests
 {
-    private static readonly CompositionEnv Env = TestSupport.Env(CompositionTests.Detector);
+    private static readonly CompositionEnv Env = TestSupport.Env(TypingHarness.Detector);
 
     private static readonly string[] Alphabet =
     [
