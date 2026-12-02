@@ -22,18 +22,28 @@ internal static class ClipboardRestoreTests
         var composition = new CompositionService(invoker, runtime, () => new Settings());
         const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
 
-        // TryPaste と同じ状態を作る (Ctrl+V は送らない)
-        Clipboard.SetText("元の中身");
-        var saved = typeof(CompositionService).GetMethod("CopyClipboard", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null);
-        typeof(CompositionService).GetField("_savedClipboard", flags)!.SetValue(composition, saved);
-        Clipboard.SetText("確定文字列");
-        typeof(CompositionService).GetField("_pastedSequence", flags)!.SetValue(composition, GetClipboardSequenceNumber());
-        var timer = new System.Windows.Forms.Timer { Interval = 500 };
-        timer.Start();
-        typeof(CompositionService).GetField("_restoreClipboard", flags)!.SetValue(composition, timer);
+        // テストが実行者のクリップボードを上書きしないように、実行前の中身を保存して最後に戻す
+        var before = CompositionService.CopyClipboard();
+        try
+        {
+            // TryPaste と同じ状態を作る (Ctrl+V は送らない)
+            Clipboard.SetText("元の中身");
+            var saved = typeof(CompositionService).GetMethod("CopyClipboard", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, null);
+            typeof(CompositionService).GetField("_savedClipboard", flags)!.SetValue(composition, saved);
+            Clipboard.SetText("確定文字列");
+            typeof(CompositionService).GetField("_pastedSequence", flags)!.SetValue(composition, GetClipboardSequenceNumber());
+            var timer = new System.Windows.Forms.Timer { Interval = 500 };
+            timer.Start();
+            typeof(CompositionService).GetField("_restoreClipboard", flags)!.SetValue(composition, timer);
 
-        composition.Dispose();
+            composition.Dispose();
 
-        Assert.Equal("元の中身", Clipboard.GetText(), "終了時に、貼り付けの復元を待たずに元の中身へ戻す");
+            Assert.Equal("元の中身", Clipboard.GetText(), "終了時に、貼り付けの復元を待たずに元の中身へ戻す");
+        }
+        finally
+        {
+            if (before is not null) Clipboard.SetDataObject(before, copy: true);
+            else Clipboard.Clear();
+        }
     }
 }
