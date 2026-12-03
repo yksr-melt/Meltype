@@ -20,7 +20,6 @@
 | `native/` | Meltype IME (Windows の TSF の DLL)・Mozc ヘルパー・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)。Mozc-UT の辞書は [MOZC-UT.md](MOZC-UT.md)) |
 | `src/Meltype.Core.Tests/` | 共通部分のテスト (判定・変換ボックス・学習・品質テスト)。Mac・Linux でも動く |
 | `src/Meltype.Windows.Tests/` | Windows 版のテストと調査用の道具 (共通部分のテストもまとめて流す) |
-| `src/Meltype.Benchmark/` | 打鍵の処理の計測 ([README](../../src/Meltype.Benchmark/README.md)) |
 | `dictionaries/` | 組み込みの辞書 |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |
@@ -104,9 +103,8 @@ dotnet run --project src/Meltype.Core.Tests -- --eval       # 品質テスト
 dotnet run --project src/Meltype.Core.Tests -- --version    # 版 (Meltype.Core)
 dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
-dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json       # 日本語の文の中の英単語が正しく分かれるか (約 550 例)
-dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json  # 報告された誤変換 (MELTYPE_MOZC が要る)
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 変換エンジンの遅延 (p95 / p99)・候補の数・控え・メモリ・正解率
+dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json  # 報告された誤変換
+dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
 打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、環境変数 `MELTYPE_MOZC` に指定したヘルパーで漢字に変換します。未指定ならエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
@@ -117,11 +115,31 @@ Windows のアプリ本体・Mac / Linux の IME も同じ形で版を出せま�
 Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版がプロンプトの後に出ます。
 コンソールアプリ (Exe) にすると、エクスプローラーやタスク スケジューラから起動したときにコンソールの窓が一瞬フォーカスを取り、その間に打ったキーが消えるので、WinExe のままにしています。
 
-`src/Meltype.Core.Tests/data/issue-cases.tsv` は、GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。判定の作り方に関係なく同じ物差しで比べられるので、判定を変えるときは `--eval` と合わせて `--expect` で流します。
+変更の前と後の性能は、両方の版で `--perf` を動かして `--perf-compare 前.json 後.json` で比べます。手順と測る項目は [src/Meltype.Core.Tests/PERFORMANCE.md](../../src/Meltype.Core.Tests/PERFORMANCE.md) にあります。
 
-`--mixed-bench` は `MELTYPE_BENCH_OFFSET=31` などで調べる語を変えられます。
+<a name="精度の比較"></a>
 
-機能を足す前と後で変換エンジンの速さ・精度を比べるときは、両方の版で `--perf` を動かして `--perf-compare 前.json 後.json` で比べます。測る項目と比べ方は [src/Meltype.Benchmark](../../src/Meltype.Benchmark/README.md) にあります。
+### 精度の比較
+
+Pull Request のチェック「精度の比較」は、`--accuracy` で次の 3 種類の例を main と Pull Request の両方で確かめます。
+期待のある例 (品質テスト・報告の例) で、main で通っていて外れた例と、新しく足して外れた例があれば失敗にします。
+期待の無い例 (よく使う語) を含めて、正解・不正解は同じで結果が変わった例は、Summary に 200 個まで一覧にします (失敗にはしません。全件はログと、成果物 `accuracy` の `changes.tsv` にあります)。
+
+- **品質テスト** の例 ([品質テスト](#品質テスト))
+- **報告の例** (`src/Meltype.Core.Tests/data/issue-cases.tsv`): GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。Mozc で変換し、[期待する打鍵と変換](../../AGENTS.md#pr-の期待する打鍵と変換) と同じ比べ方で確かめます
+- **よく使う語** ([下の説明](#よく使う語の判定の変化)): 期待は無く、判定だけで確定した見え方を比べます
+
+`--accuracy 出力 [相手の版の結果 …]` に相手の版の結果を渡すと、その報告の例とよく使う語もこの版で確かめます。チェックでは、main の側に Pull Request の結果を、Pull Request の側に main の結果を渡すので、まだ直していない報告を足しても、辞書から語を足した・消しても、同じ例どうしを比べます。
+手元では次のように比べます (`MELTYPE_MOZC` が要ります)。
+
+```bash
+tmp=$(mktemp -d)
+git worktree add ../meltype-base main
+dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/first.json"
+(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/base.json" "$tmp/first.json")
+dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/current.json" "$tmp/base.json"
+node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
+```
 
 ### 品質テスト
 
@@ -135,16 +153,8 @@ Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版�
 
 <a name="よく使う語の判定の変化"></a>
 **よく使う語の判定の変化 (影響範囲の確認)**: 品質テストの例は数百個なので、そこに無い語が変わっても気づけません。
-「精度の比較」のチェックは、よく使う語の読み (`dictionaries/readings.txt` をローマ字にしたもの) と英単語 (`dictionaries/english-words.txt`) を 1 語ずつ打って確定し、main と見え方が変わった語を Summary に一覧にします。
-変わった語が間違いとは限らない (直したかった語は変わって当然) ので失敗にはせず、意図しない語が変わっていないかを人が確かめるための参考にします。
-辞書から消した語・足した語も比べられるように、変えたあとは変える前の一覧も渡して、その語も判定します (チェックでは main の側にも Pull Request の一覧を渡します)。
-Summary には 200 語まで出し、全件はログと、成果物 `judged-words` の `changes.tsv` に出します。手元では次のように比べられます。
-
-```
-dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus before.tsv              # 変える前
-dotnet run --project src/Meltype.Core.Tests -c Release -- --judge-corpus after.tsv before.tsv    # 変えたあと (変える前の語も判定する)
-node bots/github/pr-checks.ts impact before.tsv after.tsv changes.tsv
-```
+「精度の比較」は、よく使う語の読み (`dictionaries/readings.txt` をローマ字にしたもの)・英単語 (`dictionaries/english-words.txt`)・日本語の文の中に英単語を入れた入力 (`soredealcoholicwotsukau` など約 550 例) を 1 つずつ打って確定し、main と見え方が変わった語を「結果が変わった例」に出します。
+変わった語が間違いとは限らない (直したかった語は変わって当然) ので期待を持たず、意図しない語が変わっていないかを人が確かめるための参考にします。
 
 ## 配布用のパッケージを作る
 

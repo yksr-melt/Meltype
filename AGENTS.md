@@ -105,7 +105,6 @@ dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "nit
 dotnet run --project src/Meltype.Core.Tests -- --explain konnichiwa hello # 1文字ずつの判定理由
 dotnet run --project src/Meltype.Core.Tests -- --segments kyouhagoogle # 単位と英日区間分け
 dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json # 報告された誤変換
-dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json # 日本語文中の英単語の区切り
 dotnet run --project src/Meltype.Core.Tests -- --version
 
 # Windows 専用（src/Meltype.Windows.Tests）
@@ -119,7 +118,12 @@ node tools/check-dictionaries.ts
 
 `--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
-その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
+その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
+
+変更の前と後の比較:
+
+- 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.Tests/PERFORMANCE.md](src/Meltype.Core.Tests/PERFORMANCE.md))
+- 精度: チェック「精度の比較」が、品質テスト・`issue-cases.tsv` の例 (Mozc で変換)・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
 
 ## 作業前の準備
 
@@ -157,7 +161,7 @@ node tools/check-license-headers.ts
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
 
-PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、品質テスト (`--eval`) の正解率とよく使う語の判定の変化を main と比較して Summary に出力する。判定の変化した語の一覧は Artifacts の `judged-words` にある。
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、精度の例 (`--accuracy`) を main と比較し、期待のある例が新しく外れたら失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
 
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
