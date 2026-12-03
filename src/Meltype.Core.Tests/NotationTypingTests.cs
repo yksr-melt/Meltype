@@ -102,19 +102,26 @@ internal static class NotationTypingTests
         }
     }
     [Test]
-    public static void Issue2698_RepeatedCommasOfferJapaneseCommas()
+    public static void Issue2698_RepeatedPeriodsAreJapanesePunctuation()
     {
-        // #2698: カンマを 3 つ以上打って変換すると、同じ数の読点も選べる (4 つ以上で 、、、 が候補から消えていた)。ピリオドは句点
-        foreach (var (raw, expected) in new[] { (",,,", "、、、"), (",,,,", "、、、、"), (",,,,,,", "、、、、、、"), ("....", "。。。。") })
+        // #2698: 3 つ以上続けた , . は、打った数の 、 。 で入る (。。。 が ... になり、,,,, は .... になっていた)。打ったままの半角は変換の候補に出す
+        foreach (var (raw, expected) in new[] { ("...", "。。。"), ("....", "。。。。"), (",,,", "、、、"), (",,,,", "、、、、"), (",,,,,,", "、、、、、、") })
         {
+            var typed = new Keyboard();
+            typed.Type(raw + "\n");
+            Assert.Equal(expected, typed.Host.Document, raw);
             var keyboard = new Keyboard();
             keyboard.Type(raw + " ");
             var candidates = keyboard.Host.View!.Candidates;
-            Assert.True(candidates.Contains(expected), raw + ": " + string.Join(", ", candidates));
-            keyboard.SelectCandidate(candidates.ToList().IndexOf(expected));
+            Assert.True(candidates.Contains(raw), raw + ": " + string.Join(", ", candidates));
+            keyboard.SelectCandidate(candidates.ToList().IndexOf(raw));
             keyboard.Type("\n");
-            Assert.Equal(expected, keyboard.Host.Document);
+            Assert.Equal(raw, keyboard.Host.Document);
         }
+        // 英語の中は打ったまま
+        var english = new Keyboard();
+        english.Type("hello...\n");
+        Assert.Equal("hello...", english.Host.Document);
     }
 
     [Test]
@@ -529,7 +536,7 @@ internal static class NotationTypingTests
             ["uikitsune"] = "ういきつね",
             ["github."] = "GitHub.",
             ["github..."] = "GitHub...",
-            ["...github"] = "...GitHub",
+            ["...github"] = "。。。GitHub",
             ["iphone's"] = "iPhone's",
             ["github.example.com"] = "github.example.com",
             ["google.github"] = "google.github",
@@ -668,7 +675,7 @@ internal static class NotationTypingTests
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = "...", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = "、、、", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
