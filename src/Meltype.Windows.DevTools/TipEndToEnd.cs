@@ -4,11 +4,11 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 調査用: 登録した Meltype IME (TSF の DLL) を、このプロセスの入力欄で実際に動かして確かめる。
-///   Meltype.Windows.Tests --tip-e2e
+///   Meltype.Windows.DevTools --tip-e2e
 /// サーバー (TipServer) は別のスレッドで動かす (DLL は UI スレッドで同期的にサーバーを待つため)。
 /// 打鍵は SendInput で送るので、数秒間このウィンドウが前面に出る。
 /// </summary>

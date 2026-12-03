@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>変換中のキー (文節の移動・番号キー・候補の送り・続けて打つ)。</summary>
-internal static class ConvertingKeysTests
+public static class ConvertingKeysTests
 {
-    [Test]
+    [Fact]
     public static void Emoji_AreLastAndReachedByUp()
     {
         // #133: 絵文字・顔文字は候補の最後に逆順でまとめる。変換してすぐ ↑ で、いちばんよく使う絵文字 (えがお → 😊) になる
@@ -35,7 +35,7 @@ internal static class ConvertingKeysTests
         k.Press(VirtualKeys.Up);
         Assert.Equal("😄", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void ShiftSpace_DuringConversion_GoesBack()
     {
         // #140: 変換中の Shift+Space は前の候補へ (Space と同じに進んでいた)
@@ -54,7 +54,7 @@ internal static class ConvertingKeysTests
         k.Key(VirtualKeys.LShift, up: true);
         Assert.Equal(k.Host.View!.Candidates.Count - 1, k.Host.View!.SelectedIndex, "先頭から戻ると最後の候補へ");
     }
-    [Test]
+    [Fact]
     public static void DigitKey_SelectsCandidateByNumber()
     {
         // #35: 変換中に候補の番号 (1〜9) を押すと、その候補を選ぶ (打った数字が入るのではなく)。
@@ -67,7 +67,7 @@ internal static class ConvertingKeysTests
         Assert.Equal(second, k.Host.Document);
         Assert.True(!k.Captured, "最後の文節を番号で選んだら確定する");
     }
-    [Test]
+    [Fact]
     public static void DigitKey_MovesToNextClause()
     {
         var k = new Keyboard();
@@ -79,9 +79,9 @@ internal static class ConvertingKeysTests
         Assert.True(view.Converting, "途中の文節なら確定せずに次の文節へ");
         Assert.Equal(1, view.SelectedClause);
         Assert.Equal(first[1], view.Clauses![0]);
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
     }
-    [Test]
+    [Fact]
     public static void DigitKey_WithoutCandidateTypesDigit()
     {
         // 候補の数ちょうど (最後の候補) は選べて、その次の番号 (候補の無い番号) は打った数字になる (境界を必ず確かめる)。
@@ -101,7 +101,7 @@ internal static class ConvertingKeysTests
         k.Press(digit);
         Assert.True(k.Host.Document.EndsWith(digit) || k.Showing == digit.ToString(), "番号の無い数字は普通に打った数字: " + k.Host.Document + " / " + k.Showing);
     }
-    [Test]
+    [Fact]
     public static void KanaInput_DigitRowKeyTypesKana_WhileConverting()
     {
         // かな入力では数字の段のキーは ぬふあうえおやゆよ。変換中に打っても番号で選ばず、今の候補で確定して打ったかなを入れる。
@@ -113,7 +113,7 @@ internal static class ConvertingKeysTests
         Assert.Equal(current, k.Host.Document, "今の候補で確定する");
         Assert.Equal("あ", k.Showing, "3 のキーは あ");
     }
-    [Test]
+    [Fact]
     public static void KanaInput_WoAtStart()
     {
         // Issue #2703: JIS かな入力の を (Shift+0) は、打ち始めでも入る。途中の を は今までどおり
@@ -129,7 +129,7 @@ internal static class ConvertingKeysTests
         after.Key(VirtualKeys.LShift, up: true);
         Assert.Equal("かを", after.Showing);
     }
-    [Test]
+    [Fact]
     public static void KanaInput_NumpadSelectsCandidateByNumber()
     {
         // かな入力でも、テンキーの数字なら候補の番号で選べる。
@@ -143,7 +143,7 @@ internal static class ConvertingKeysTests
         Assert.Equal(second, k.Host.Document);
         Assert.True(!k.Captured, "最後の文節を番号で選んだら確定する");
     }
-    [Test]
+    [Fact]
     public static void ConvertKey_ConvertsInputAndCyclesCandidates()
     {
         var k = new Keyboard();
@@ -157,7 +157,7 @@ internal static class ConvertingKeysTests
         k.Press(VirtualKeys.Return);
         Assert.Equal(selected, k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void Clauses_SelectWithArrowsAndConvertEach()
     {
         var k = new Keyboard();
@@ -173,7 +173,7 @@ internal static class ConvertingKeysTests
         k.Type("\n");
         Assert.Equal("日本語をかく", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
     public static void ConversionStartsAtTheFirstOrLastClause()
     {
         foreach (var last in new[] { false, true })
@@ -202,7 +202,7 @@ internal static class ConvertingKeysTests
                 Assert.Equal(expected, view.SelectedClause, $"{key} {last}");
             }
     }
-    [Test]
+    [Fact]
     public static void Arrows_BeforeSpace_EnterClauseSelection()
     {
         // 報告: 矢印キーで文節を選ぼうとすると確定してしまう → 変換前でも矢印で文節の選択に入る。
@@ -210,7 +210,7 @@ internal static class ConvertingKeysTests
         k.Type("tanniwotoru");
         k.Press(VirtualKeys.Left);
         Assert.True(k.Host.View!.Converting, "← で文節の選択に入る (確定しない)");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
         Assert.Equal(1, k.Host.View.SelectedClause, "← なら最後の文節から");
         k.Press(VirtualKeys.Left);
         Assert.Equal(0, k.Host.View.SelectedClause);
@@ -241,7 +241,7 @@ internal static class ConvertingKeysTests
                 Assert.Equal("単位を", arrow.Host.View.Clauses[0], "↓ は最初の候補を選ぶ");
         }
     }
-    [Test]
+    [Fact]
     public static void Space_ConvertsThenCyclesCandidates()
     {
         var k = new Keyboard();
@@ -257,7 +257,7 @@ internal static class ConvertingKeysTests
         k.Type("\n");
         Assert.Equal("ｷｮｳ", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
     public static void TypingAfterConversion_CommitsAndStartsNew()
     {
         var k = new Keyboard();
@@ -265,7 +265,7 @@ internal static class ConvertingKeysTests
         Assert.Equal("日本語", k.Host.Output.Single(), "変換中に次の文字を打つと確定");
         Assert.Equal("を", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void ContinueAfterConversion_KeepsTheConvertedPartComposing()
     {
         // #123: 設定を ON にすると、Space で変換したあとに続けて打っても確定せず、続けて打った文字と一緒に変換ボックスに残る

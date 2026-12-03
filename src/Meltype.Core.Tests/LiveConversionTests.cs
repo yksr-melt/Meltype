@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>ライブ変換。</summary>
-internal static class LiveConversionTests
+public static class LiveConversionTests
 {
-    [Test]
+    [Fact]
     public static void LiveConversion_ConvertsWhileTyping()
     {
         var k = new Keyboard(live: true);
@@ -50,7 +50,7 @@ internal static class LiveConversionTests
         k.Type("dekensaku\n");
         Assert.Equal("今日はgoogleで検索", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
     public static void LiveConversion_NextInputUsesWordRegisteredAfterInput()
     {
         // ライブ変換の控えを次の入力に持ち越さないことを確かめる。1 回目の入力の後に登録した語は、次の入力で同じ読みを打てば使う
@@ -77,7 +77,7 @@ internal static class LiveConversionTests
     {
         public override string? Convert(string hiragana, string? before) => hiragana == "にょろ" ? "～" : null;
     }
-    [Test]
+    [Fact]
     public static void LiveConversion_SpaceShowsAlternatives()
     {
         var k = new Keyboard(live: true);
