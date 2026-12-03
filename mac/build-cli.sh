@@ -20,7 +20,7 @@ usage() {
 Usage: mac/build-cli.sh [options]
 
 Options:
-  --setup       Install .NET 10 SDK into ~/.dotnet if dotnet is missing.
+  --setup       Install .NET 11 SDK into ~/.dotnet if dotnet is missing.
   --test        Run Meltype.Core.Tests and the Mac shortcut tests.
   --build       Build mac/build/Meltype.app without installing it.
   --install     Build and install Meltype.app into ~/Library/Input Methods.
@@ -92,7 +92,7 @@ if [[ $setup -eq 1 ]]; then
         dotnet_tmp="$(mktemp -d)"
         trap 'rm -rf "$dotnet_tmp"' EXIT
         curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$dotnet_tmp/dotnet-install.sh"
-        bash "$dotnet_tmp/dotnet-install.sh" --channel 10.0 --install-dir "$HOME/.dotnet"
+        bash "$dotnet_tmp/dotnet-install.sh" --channel 11.0 --install-dir "$HOME/.dotnet"
         rm -rf "$dotnet_tmp"
         trap - EXIT
         export PATH="$HOME/.dotnet:$PATH"

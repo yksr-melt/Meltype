@@ -20,7 +20,7 @@ internal static class CompositionContext
     /// </summary>
     internal static TextContext ContextOf(CompositionState state, CompositionEnv env)
     {
-        var before = state.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(state.Out, env);
+        var before = state.Last.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(env);
         var after = CompositionOutput.After(env);
         return new TextContext(before, LanguageBefore(before), IsEnglishSentence(before), IsEnglishNameContext(before), after, LanguageOfStart(after));
     }
@@ -38,7 +38,7 @@ internal static class CompositionContext
     /// <summary>入力欄の末尾に Meltype が直前に確定したパスがあるか。</summary>
     internal static bool AfterCommittedPath(CompositionState state, string before)
     {
-        if (state.Own is not { } own || !before.EndsWith(own.Text, StringComparison.Ordinal)) return false;
+        if (state.Last.Own is not { } own || !before.EndsWith(own.Text, StringComparison.Ordinal)) return false;
         return ProtectedSpanScanner.Scan(before).Any(span => span.End == before.Length &&
             span.Kind is ProtectedKind.PosixPath or ProtectedKind.WindowsPath);
     }
@@ -48,7 +48,7 @@ internal static class CompositionContext
     {
         var before = env.Context().PrecedingText ?? "";
         var committed = before[..^Math.Min(deleteBefore, before.Length)] + NotationRules.Read(NotationRules.Write(text, env.Settings.Punctuation), env.Settings.Punctuation);
-        state.Own = new OwnCommit(env.Before, committed.Length > OwnTextLength ? committed[^OwnTextLength..] : committed);
+        state.Last = state.Last with { Own = new OwnCommit(env.Before, committed.Length > OwnTextLength ? committed[^OwnTextLength..] : committed) };
     }
 
     /// <summary>

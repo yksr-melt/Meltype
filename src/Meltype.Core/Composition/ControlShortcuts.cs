@@ -59,7 +59,7 @@ internal static class ControlShortcuts
         {
             // ほかのショートカット (Ctrl+C・Ctrl+Z …) は、確定してから Ctrl と一緒にアプリへ送る。
             CompositionCommit.Commit(state, withInput, env);
-            KeyStrokes.PassKey(state);
+            KeyStrokes.PassKey(state, env);
             return null;
         }
         return vk;

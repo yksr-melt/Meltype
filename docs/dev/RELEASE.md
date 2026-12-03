@@ -65,13 +65,13 @@ Actions の画面で release.yml をブランチに対して手で実行 (Run wo
 
 ## 同梱の .NET の更新
 
-配布物の .NET の版は、どこにも固定していません。ビルドのたびに setup-dotnet (`10.0.x`) がその時の最新の SDK とランタイムを入れます。
+配布物の .NET の版は、どこにも固定していません。ビルドのたびに setup-dotnet (`11.0.x`) がその時の最新の SDK とランタイムを入れます。
 Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタイムを `app\dotnet` に同梱し、Mac・Linux は NativeAOT で組み込みます。
 なので、.NET に新しいパッチ (セキュリティの修正など) が出たら、コードを変えずに版を上げてリリースし直せば済みます。
 
 `.github/workflows/dotnet-update.yml` が毎週水曜日に、最新のリリースのポータブル版 zip に入っている版と、Microsoft が公開している最新の版を比べます。
 新しい版が出ていれば「同梱の .NET を <版> に更新する (リリースし直す)」の Issue を立てます (Actions の画面から手で実行することもできます)。
-.NET のメジャー版を上げる (net10.0 → net11.0) ときは、`*.csproj` の `TargetFramework` と、ワークフローの `dotnet-version` を手で変えます。
+.NET のメジャー版を上げる (net11.0 → net12.0) ときは、`*.csproj` の `TargetFramework` と、ワークフローの `dotnet-version`、`linux/build-cli.sh`・`mac/build-cli.sh` の `--channel` を手で変えます。
 
 ## Windows の署名
 

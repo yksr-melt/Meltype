@@ -20,20 +20,6 @@ internal static class Impact
             .Where(w => w.Length >= 2 && w.All(char.IsAsciiLetter)).Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>
-    /// --judge-corpus 出力ファイル [ほかの一覧 …]: 「語[Tab]見え方」の一覧を書き出す (Pull Request のチェックで main と比べる。bots/github/pr-checks.ts impact)。
-    /// ほかの一覧を渡すと、その語も判定する (main と Pull Request の両方で、互いの一覧の語も判定して同じ語を比べる)。
-    /// </summary>
-    public static void JudgeCorpus(string output, IEnumerable<string> extraLists)
-    {
-        var detector = CompositionDetector.CreateDefault();
-        // 渡した一覧を読めなければ、その語を比べられないので止める (File.ReadAllLines が例外を出す)
-        var extra = extraLists.SelectMany(File.ReadAllLines).Select(line => line.Split('\t')[0].Trim());
-        var words = Words(detector, extra);
-        File.WriteAllText(output, string.Concat(words.Select(w => $"{w}\t{Judge(detector, w)}\n")), new UTF8Encoding(false));
-        Console.WriteLine($"判定した語: {words.Count} 語");
-    }
-
-    /// <summary>
     /// 1 つ打って確定したときの見え方 (漢字にはせず、英字 / かなのまま。前後の文脈は無いものとする)。
     /// detector は学習を付けないもの (版による自動の判定の違いを見るため)。
     /// </summary>

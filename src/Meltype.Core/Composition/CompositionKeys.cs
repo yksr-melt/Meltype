@@ -41,7 +41,7 @@ internal static class CompositionKeys
     {
         var pressed = state.Pressed.Remove(vk);
         if (!CompositionLifecycle.IsComposing(state) && !state.KanaLayout.ThumbHeld) return;
-        var kanaUp = state.KanaLayout.Up(position);
+        (state.KanaLayout, var kanaUp) = state.KanaLayout.Up(position);
         // 中指NICOLA: シフトのキーを押したまま先に離した文字キーを、シフト面で打ち直す
         if (kanaUp.Stroke.Handled && state.Scene is CompositionScene.WithInput) ApplyKanaStroke(state, env, kanaUp.Stroke);
         // 親指シフト: 文字に使わずに離した親指キーは、もとの働き (変換・無変換) をする
@@ -70,16 +70,10 @@ internal static class CompositionKeys
             if (vk == VirtualKeys.OemMinus && !state.Shift && !state.Modifier && part.Length > 0 &&
                 env.Detector.Romaji.AnalyzeFragment(part) is { IsValid: true, Partial: "" })
             {
-                var prefix = !judging.Letters.ToString().Contains('-') && WordJudge.IsHyphenPrefix(part);
-                judging.Letters.Append('-');
-                judging.Positions.Add(0);
-                judging.LastKeyTime = e.TimeMs;
-                if (prefix)
-                {
-                    CompositionDirectInput.Send(state, judging, passedChar);
-                    return;
-                }
-                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Letters.ToString())} (母音の後の長音)");
+                var prefix = !judging.Word.Letters.Contains('-') && WordJudge.IsHyphenPrefix(part);
+                judging = CompositionDirectInput.AddKey(state, judging, env, '-', 0, e.TimeMs, sent: prefix, passedChar);
+                if (prefix) return;
+                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters)} (母音の後の長音)");
                 CompositionDirectInput.SwitchToJapanese(state, judging, env);
                 return;
             }
@@ -95,14 +89,14 @@ internal static class CompositionKeys
         if (VirtualKeys.IsModifier(vk))
         {
             if (vk is VirtualKeys.LWin or VirtualKeys.RWin) CompositionCommit.CommitIfAny(state, env);
-            CompositionOutput.PassCurrent(state.Out);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         // 何も打っていないときのテンキーの数字・記号は、変換ボックスに入れず、そのまま通す (半角で入る。Excel・CAD などで数値を打つとき: issue #460)。
         // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)
         if (state.Scene is not CompositionScene.WithInput && !state.Control && !state.Modifier && vk is >= 0x60 and <= 0x6F)
         {
-            KeyStrokes.PassKey(state);
+            KeyStrokes.PassKey(state, env);
             return;
         }
         if (state.Control && state.Scene is CompositionScene.WithInput withInput)
@@ -114,7 +108,7 @@ internal static class CompositionKeys
         {
             // Ctrl / Alt / Command のショートカットの前に確定する。
             CompositionCommit.CommitIfAny(state, env);
-            KeyStrokes.PassKey(state);
+            KeyStrokes.PassKey(state, env);
             return;
         }
         if (!env.BypassKanaLayout && HandleKanaLayout(state, env, e, position)) return;
@@ -133,7 +127,7 @@ internal static class CompositionKeys
         if (e.Vk == VirtualKeys.Convert)
         {
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
-            state.Correctable.Clear();
+            CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
             if (ConversionStart.IsRomajiText(selection.Text))
             {
@@ -177,10 +171,10 @@ internal static class CompositionKeys
             if (env.ClassifyDirect is null || state.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
                 Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!)}は大文字 / Shift なので英語のまま");
-                KeyStrokes.PassKey(state);
+                KeyStrokes.PassKey(state, env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
-            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state), env, e, position, passedChar);
+            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, e, position, passedChar);
             return;
         }
         // 句読点・かぎかっこ・長音・中黒・数字でも入力を始める (、。「」ー・)。英数状態ではそのまま通す。
@@ -190,7 +184,7 @@ internal static class CompositionKeys
             CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.Append(begun.Text, c!.Value) });
             return;
         }
-        KeyStrokes.PassKey(state);
+        KeyStrokes.PassKey(state, env);
     }
 
     /// <summary>
@@ -217,15 +211,15 @@ internal static class CompositionKeys
         // 前置シフトの直後の BackSpace は、シフトのキーを打ち消す (前の文字は消さない)
         if (e.Vk == VirtualKeys.Back && state.KanaLayout.HasPrefix)
         {
-            state.KanaLayout.Reset();
+            state.KanaLayout = state.KanaLayout.WithoutPending();
             return true;
         }
         var shift = state.Shift;
-        var stroke = state.KanaLayout.Down(position, shift, e.TimeMs);
+        (state.KanaLayout, var stroke) = state.KanaLayout.Down(position, shift, e.TimeMs);
         if (!stroke.Handled)
         {
             // 配列のキー以外 (BackSpace・Enter・Esc・Space など): 打ちかけの前置シフトを忘れる
-            state.KanaLayout.Reset();
+            state.KanaLayout = state.KanaLayout.WithoutPending();
             // 配列の表で空いているかなのキー (月配列の 1 や ]) は何も入れない (JIS かなの文字を入れない)
             return !shift && Detection.KanaDetector.IsKanaKey(position);
         }
