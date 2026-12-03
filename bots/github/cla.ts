@@ -6,7 +6,7 @@
 // 同意した人は、別のブランチ (cla-signatures) の signatures.json に、見せた本文の版・SHA-256・固定のリンクと一緒に記録し、次からは聞かない
 // (CLA 第2条第3項・第16条第3項。本文を後で変えても、同意した本文を特定できるようにする)。
 // 過去の貢献者は、自分の Pull Request (クローズ済みでもよい) に同意文をコメントすれば記録される。
-// Pull Request の head に「CLA」の status を出す (同意するまで失敗)。必須チェックではなく、マージの前の確認はレビューする人がする。
+// Pull Request の head に版付きの CLA status を出す (同意するまで失敗)。必須チェックではなく、マージの前の確認はレビューする人がする。
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
 // 終わったとき (workflow_run) に、その head を確かめる。Pull Request のコードは動かさない (このスクリプトは main のものを使う)。
 import crypto from 'node:crypto';
@@ -42,6 +42,7 @@ const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.r
 
 /** 同意の文面の版。CLA.md を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第15条: 前の版への同意は新しい版への同意にならない)。 */
 const ClaVersion = 2;
+const ClaStatus = `CLA v${ClaVersion}.0`;
 const Branch = 'cla-signatures';
 const File = 'signatures.json';
 const Marker = '<!-- meltype-bot --><!-- cla -->';
@@ -52,7 +53,7 @@ const Agreements = [
 ];
 const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/g, '').replace(/[。.!]+$/, '').toLowerCase();
 const isAgreement = (text: string) => Agreements.map(normalize).includes(normalize(text));
-// 本文は main をチェックアウトしたものを読む。GITHUB_SHA は workflow_run・issue_comment では main の最新のコミットなので、リンクをそのコミットに固定できる
+// cla.yml は workflow_run・issue_comment のイベント時点の main (GITHUB_SHA) をチェックアウトする
 const claText = fs.readFileSync(new URL('../../CLA.md', import.meta.url), 'utf8');
 const claRecord = {
   url: `https://github.com/${repo}/blob/${process.env.GITHUB_SHA}/CLA.md`,
@@ -79,13 +80,13 @@ async function readSignatures(): Promise<{ signatures: Signatures; sha: string }
 }
 
 const hasSigned = (signatures: Signatures, userId: number) =>
-  signatures.signed.some(s => s.id === userId && s.version >= ClaVersion && !s.stoppedAt);
+  signatures.signed.some(s => s.id === userId && s.version === ClaVersion && s.text?.sha256 === claRecord.sha256 && !s.stoppedAt);
 
-/** head の「CLA」の status を出す (unsigned は同意がまだの人)。 */
+/** 古い版の成功が再同意の証拠に見えないよう、版付きの status を出す。 */
 async function setStatus(sha: string, unsigned: string[]) {
   await gh('POST', `/statuses/${sha}`, {
     state: unsigned.length ? 'failure' : 'success',
-    context: 'CLA',
+    context: ClaStatus,
     description: (unsigned.length ? `${unsigned.join('・')} さんの CLA v2.0 への同意が必要です (bot のコメントの同意文をコメント)` : 'CLA v2.0 に同意済みです').slice(0, 140),
   });
 }
@@ -103,7 +104,7 @@ async function openPulls() {
 /** 開いている Pull Request のうち、head が sha のもの。status は SHA ごとに 1 つなので、ブランチやフォークが違っても全部見る。 */
 const pullsAt = async (sha: string) => (await openPulls()).filter(p => p.head.sha === sha);
 
-/** sha の「CLA」の status を出す。sha を head にする Pull Request の作者が全員同意済みなら成功。同意がまだの Pull Request を返す。
+/** sha の CLA status を出す。sha を head にする Pull Request の作者が全員同意済みなら成功。同意がまだの Pull Request を返す。
  *  signatures を渡さなければ、cla-signatures ブランチから読む。 */
 async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
   signatures ??= (await readSignatures()).signatures;
@@ -148,7 +149,7 @@ const greeting = (login: string) => [
   `<sub>英語なら \`${Agreements[1]}\` でも大丈夫です。</sub>`,
 ].join('\n');
 
-/** Pull Request の core.yml が終わった: その head の「CLA」の status を出し、同意がまだならお願いのコメントを出す。 */
+/** Pull Request の core.yml が終わった: その head の CLA status を出し、同意がまだならお願いのコメントを出す。 */
 async function onWorkflowRun({ workflow_run: run }: v.InferOutput<typeof WorkflowRunEvent>) {
   const pulls = await pullsAt(run.head_sha);
   if (!pulls.length) {
@@ -165,6 +166,8 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   const user = comment.user;
   if (user.id !== pr.user.id) return; // 本人以外の同意は受け付けない
   const { signatures, sha } = await readSignatures();
+  // 適用停止前の同意イベントを再実行しても、停止後の新規同意にはならない
+  if (signatures.signed.some(s => s.id === user.id && s.stoppedAt && !(Date.parse(comment.created_at) > Date.parse(s.stoppedAt)))) return;
   if (!hasSigned(signatures, user.id)) {
     signatures.signed.push({
       login: user.login,
