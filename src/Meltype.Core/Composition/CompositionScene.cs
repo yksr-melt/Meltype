@@ -2,9 +2,27 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
-using System.Text;
 
 namespace Meltype.Composition;
+
+/// <summary>
+/// 英数で打ち始めた語の判定中の値。Keys は打った順のキー。ResumeAt は、英語と早く判定したときに通常の判定を再開する位置 (延長していなければ null)。
+/// Private は学習しない入力 (<see cref="CompositionInput.Private"/>)。InEnglishWord は英語と判定した語の続きか
+/// (打鍵の間が空いて語を英語と判定した (<see cref="CompositionDirectInput.Tick"/>) そのキーが英字なら、そのキーから新しい判定も始まる)。
+/// </summary>
+internal sealed record JudgedWord(ImmutableList<JudgedKey> Keys, long LastKeyTime, int? ResumeAt, bool Private, bool InEnglishWord)
+{
+    public string Letters => string.Concat(Keys.Select(k => k.Letter));
+
+    /// <summary>アプリに通した文字 (文字の無いキーは \0)。</summary>
+    public string Sent => string.Concat(Keys.Where(k => k.Sent is not null).Select(k => k.Sent!.Value));
+}
+
+/// <summary>
+/// 判定中に打ったキー。Letter は英字か -、Position は打ったキーの位置 (<see cref="KeyPress.Position"/>。かな入力で日本語に戻すとき、かなを位置で決める。- は 0)、
+/// Sent はアプリに通した文字 (文字の無いキーは \0。通していなければ null)。
+/// </summary>
+internal readonly record struct JudgedKey(char Letter, int Position, char? Sent);
 
 /// <summary>
 /// 入力欄の場面。場面と一緒に終わる値は、その場面の型が持つ。場面を移すのは <see cref="CompositionLifecycle"/> だけ。
@@ -39,29 +57,9 @@ internal abstract class CompositionScene
     }
 
     /// <summary>英数で打ち始めた語がローマ字かを判定している。打鍵はすぐアプリに送り (待たせない)、ローマ字と分かったら消して変換ボックスに入れ直す。</summary>
-    internal sealed class Judging : CompositionScene
+    internal sealed class Judging(JudgedWord word) : CompositionScene
     {
-        public readonly StringBuilder Letters = new();
-
-        /// <summary>Letters の各文字を打ったキーの位置 (<see cref="KeyPress.Position"/>)。かな入力で日本語に戻すとき、かなを位置で決める。- は 0。</summary>
-        public readonly List<int> Positions = [];
-
-        /// <summary>アプリに通した文字 (文字の無いキーは \0)。</summary>
-        public readonly StringBuilder Sent = new();
-
-        public long LastKeyTime;
-
-        // 英語と早く判定した場合に、通常の判定を再開する位置。0 は保留の延長なし。
-        public int ResumeAt;
-
-        /// <summary>学習しない入力 (<see cref="CompositionInput.Private"/>)。</summary>
-        public bool Private;
-
-        /// <summary>
-        /// 英語と判定した語の続きか。打鍵の間が空いて語を英語と判定した (<see cref="CompositionDirectInput.Tick"/>) そのキーが英字なら、
-        /// そのキーから新しい判定も始まる。
-        /// </summary>
-        public required bool InEnglishWord;
+        public JudgedWord Word { get; } = word;
 
         internal override T Match<T>(Cases<T> cases) => cases.Judging(this);
     }

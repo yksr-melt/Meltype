@@ -39,7 +39,7 @@ internal static class ImeSession
         field ??= state.Field;
         if (!IsComposing(state) || IsPassword(field)) return;
         state.Field = field;
-        CompositionController.SetPrivate(state.Composition, ForbidsLearning(field));
+        if (ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         CommitPending(state, ForField(state, env));
     }
 
@@ -94,7 +94,7 @@ internal static class ImeSession
     public static ImeOutput Handle(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
         var field = e.Field ?? state.Field;
-        CompositionController.SetPrivate(state.Composition, ForbidsLearning(field));
+        if (ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         if (IsPassword(field))
         {
             if (!IsPassword(state.Field))
@@ -295,12 +295,9 @@ internal static class ImeSession
             if (caret.FocusLeft || caret.FocusEntered) ForgetCodeLine(state);
         }
         if (e.Field is not { } field) return;
+        // エディターとターミナルを行き来した (VS Code など、同じ入力欄の本体のまま)・コードの入力欄でなくなった: 日本語にしていたら英数に戻す
         if (CodeFocusOf(field, settings) is { } focus)
-        {
-            var code = focus != CodeFocus.None;
-            if (CodeInput(state) != code) SetCodeInput(state, code);
-            SetCodeTerminal(state, focus == CodeFocus.Terminal);
-        }
+            state.Code = focus == CodeFocus.None ? null : state.Code is { } code && code.Terminal == (focus == CodeFocus.Terminal) ? code : new CodeField(focus == CodeFocus.Terminal);
         // コードの入力欄でキャレットの前を読めないと、コードの行として英数にする。読めない入力欄を調べられるように、変わったときだけ書く
         var unreadable = CodeInput(state) && field.Before is null;
         if (unreadable != state.UnreadableCode)
@@ -618,6 +615,7 @@ internal static class ImeSession
         {
             PrintableAscii = !direct || detects,
             PrintableAsciiExcept = direct && directEnglishWord ? EnglishWordCharacters : "",
+            KanaKeys = japanese && settings.InputStyle == InputStyle.Kana ? JisKeys.Vks : [],
             Shortcuts = keys.Distinct().ToList(),
             CtrlKeysWhileComposing = composingControlKeys.Select(key => new ImeShortcut(key, (int)ShortcutModifiers.Control)).ToList(),
             KeyReleases = settings.InputStyle == InputStyle.Kana && settings.KanaLayout is KanaLayout.Nicola or KanaLayout.NakayubiNicola or KanaLayout.Tron,
@@ -651,6 +649,7 @@ internal static class ImeSession
         composition = new(env.Parts.Detector, env.Parts.Converter, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
             ReadingOf = env.Parts.ReadingOf,
+            PrivateField = ForbidsLearning(state.Field),
             ClassifyDirect = env.Parts.ClassifyDirect is { } classify ? (letters, final) => classify(letters, final, settings) : null,
             NowMs = env.TimeMs(),
             Selection = state.Field?.Selection,
@@ -658,7 +657,8 @@ internal static class ImeSession
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,
             NowPlaying = env.Parts.NowPlaying,
-            Corrected = env.Parts.Corrected,
+            // 直した誤判定の記録 (トレイの「直した誤判定を報告...」) は打った文字を残すので、学習しない入力欄 (シークレットウィンドウ) では残さない
+            Corrected = ForbidsLearning(state.Field) ? null : env.Parts.Corrected,
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,
@@ -677,25 +677,10 @@ internal static class ImeSession
 
     public static bool DirectEnglishWord(ImeSessionState state) => CompositionController.InEnglishWord(state.Composition);
 
-    /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない。</summary>
-    public static bool Private(ImeSessionState state) => CompositionController.Private(state.Composition);
-    public static bool CodeInput(ImeSessionState state) => state.CodeInput;
-
-    /// <summary>エディターとターミナルを行き来した (VS Code など、同じ入力欄の本体のまま): 日本語にしていたら英数に戻す。</summary>
-    private static void SetCodeTerminal(ImeSessionState state, bool value)
-    {
-        if (state.CodeTerminal != value) state.CodeJapanese = false;
-        state.CodeTerminal = value;
-    }
-
-    private static void SetCodeInput(ImeSessionState state, bool value)
-    {
-        state.CodeInput = value;
-        state.CodeJapanese = false;
-    }
+    public static bool CodeInput(ImeSessionState state) => state.Code is not null;
 
     /// <summary>コードの入力欄がターミナルか。</summary>
-    public static bool CodeTerminal(ImeSessionState state) => state.CodeTerminal;
+    public static bool CodeTerminal(ImeSessionState state) => state.Code?.Terminal == true;
 
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
@@ -704,16 +689,16 @@ internal static class ImeSession
     /// </summary>
     private static bool SetCodeLine(ImeSessionState state, bool japanese, string? before, Settings settings)
     {
-        if (!CodeInput(state) || Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
+        if (state.Code is not { } code || Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
         if (!japanese)
         {
-            if (!state.CodeJapanese) return false;
-            state.CodeJapanese = false;
+            if (!code.JapaneseLine) return false;
+            state.Code = code with { JapaneseLine = false };
             Diagnostics.Log.Info("コードの行: 英数に戻す");
             return true;
         }
-        if (state.CodeJapanese || CodeLineKind(state, before, settings) != LineKind.Code) return false;
-        state.CodeJapanese = true;
+        if (code.JapaneseLine || CodeLineKind(state, before, settings) != LineKind.Code) return false;
+        state.Code = code with { JapaneseLine = true };
         Diagnostics.Log.Info("コードの行: 日本語で入力 (改行しても続ける。キャレットが別の場所に移るか、もう一度押すまで)");
         return true;
     }
@@ -724,8 +709,8 @@ internal static class ImeSession
     /// </summary>
     private static bool CodeEnglishAt(ImeSessionState state, string? before, Settings settings)
     {
-        if (!CodeInput(state) || Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
-        return !state.CodeJapanese && CodeLineKind(state, before, settings) == LineKind.Code;
+        if (state.Code is not { } code || Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
+        return !code.JapaneseLine && CodeLineKind(state, before, settings) == LineKind.Code;
     }
 
     /// <summary>
@@ -735,7 +720,7 @@ internal static class ImeSession
     /// </summary>
     public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
     {
-        if (!state.CodeJapanese) return;
+        if (state.Code is not { JapaneseLine: true }) return;
         var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) or 0x2E || !CodeTerminal(state) && passedVk == 0;
         if (moved) ForgetCodeLine(state);
     }
@@ -743,8 +728,8 @@ internal static class ImeSession
     /// <summary>コードの行を日本語にしていたのをやめる (キャレットが別の場所に移った・フォーカスが外れた)。</summary>
     public static void ForgetCodeLine(ImeSessionState state)
     {
-        if (!state.CodeJapanese) return;
-        state.CodeJapanese = false;
+        if (state.Code is not { JapaneseLine: true } code) return;
+        state.Code = code with { JapaneseLine = false };
         Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
     }
 
@@ -805,7 +790,7 @@ internal static class ImeSession
             return CompositionController.Pass(state.Composition, Env(state, env), now);
         }
         // コードの中とターミナルの AI の入力行では /command を使うので、打ち始めの / を ・ にしない。
-        var passesSlash = !state.CodeJapanese && lineKind is LineKind.Code or LineKind.Prompt;
+        var passesSlash = state.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
         var slashAtStart = !modifier && !CompositionController.IsComposing(state.Composition) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment) && settings.SigilWordsDirect &&
             SigilWord.PassesAfter(before, '/', comment);
         // 自分で確定したパスの後ろは、アプリへ直接入力中の補完名の続きではない。
@@ -817,7 +802,7 @@ internal static class ImeSession
         // 行頭の # の次の !・[ はシバン・属性の記号なので、元のキーをアプリへ渡す (括弧補完もアプリが行う)。
         // かな入力では記号キーも本文のかなに使う。既存のコメント・文字列の中では指令にしない。
         // ターミナルの裸の # は既にコードなので例外は不要。コメント本文の # に同じ例外を使うと、本文の記号まで通してしまう。
-        if (!state.CodeJapanese && (lineKind == LineKind.Code ||
+        if (state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
             lineKind == LineKind.Comment && !CodeTerminal(state) && !modifier && settings.InputStyle == InputStyle.Romaji && ch is { } hashMark &&
             before is { } hashLine && LineContext.ContinuesHashDirectiveMarker(hashLine, hashMark, settings)))
         {
@@ -886,8 +871,7 @@ internal static class ImeSession
     internal static void CancelPending(ImeSessionState state)
     {
         CompositionController.CancelPending(state.Composition);
-        SetCodeInput(state, false);
-        SetCodeTerminal(state, false);
+        state.Code = null;
     }
 
     /// <summary>
