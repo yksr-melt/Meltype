@@ -612,6 +612,8 @@ internal static class ImeSession
         {
             keys.Add(new ImeShortcut(VirtualKeys.Space, (int)ShortcutModifiers.Shift));
             if (settings.SpaceWidth == SpaceWidth.FullWidth) keys.Add(new ImeShortcut(VirtualKeys.Space, 0));
+            // JIS かな入力の を (Shift+0) は ASCII の文字を出さないので、PrintableAscii では受け取れない。打ち始めの を が入らなかった (#2703)
+            if (settings.InputStyle == InputStyle.Kana && settings.KanaLayout == KanaLayout.Jis) keys.Add(new ImeShortcut('0', (int)ShortcutModifiers.Shift));
         }
         keys.AddRange(snippetKeys.Select(key => new ImeShortcut(key, 0)));
         return new ImeCapture
