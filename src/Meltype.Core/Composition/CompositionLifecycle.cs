@@ -220,7 +220,7 @@ internal static class CompositionLifecycle
         Finish(state);
         ForgetLastCommit(state);
         state.Pressed.Clear();
-        state.KanaLayout.Reset();
+        state.KanaLayout = state.KanaLayout.WithoutPending();
         CompositionOutput.Hide(state.Out);
     }
 
@@ -248,7 +248,7 @@ internal static class CompositionLifecycle
     /// </remarks>
     internal static void ForgetLastCommit(CompositionState state)
     {
-        state.KanaLayout.Reset();
+        state.KanaLayout = state.KanaLayout.WithoutPending();
         state.Last = LastCommit.None;
     }
 }

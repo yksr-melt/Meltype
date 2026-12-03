@@ -4,7 +4,7 @@ Meltype はアプリではなく「入力ソース」(日本語入力) です。
 設定は、インストールすると Launchpad に出る「Meltype の設定」で変えます。
 
 ■ 動く環境
-  macOS 13.3 以降、Apple シリコン (M1 / M2 / M3 / M4 …) の Mac
+  macOS 14.0 以降、Apple シリコン (M1 / M2 / M3 / M4 …) の Mac
 
 ■ インストール
   1. この zip を全体ごと展開する

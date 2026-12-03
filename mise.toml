@@ -1,7 +1,7 @@
 #:schema https://mise.jdx.dev/schema/mise.json
 
 [tools]
-dotnet = "10"
+dotnet = "11"
 
 node = "26"
 pnpm = "12"
