@@ -512,34 +512,44 @@ function assetFor(release, suffix) {
   return release && release.assets.find((asset) => asset.name.endsWith(suffix));
 }
 
+function renderRelease(release, latest) {
+  const badges = [];
+  if (release === latest) badges.push('<span class="badge is-sky">最新の版</span>');
+  if (release.prerelease) badges.push('<span class="badge is-pink">プレビュー版</span>');
+  const assets = release.assets
+    .map((asset) => `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`)
+    .join("");
+  return `<article class="release${release === latest ? " is-latest" : ""}">
+    <div class="release-head">
+      <h3><a href="${escapeHtml(release.url)}">${escapeHtml(release.name)}</a></h3>
+      ${badges.join("")}
+      <span class="release-date">${formatDate(release.publishedAt)}</span>
+    </div>
+    <div class="release-notes">${markdown(release.notes || "")}</div>
+    <button class="release-more" type="button" aria-expanded="false">続きを読む</button>
+    <ul class="assets">${assets}</ul>
+  </article>`;
+}
+
+// 通常版とプレビュー版は、混ぜて日付順に並べると版の流れが分かりにくいので、タブで分ける (#2618)
 function renderReleases(data) {
   const box = document.querySelector("[data-releases]");
   if (!box || !data.releases.length) return;
   const stable = data.releases.filter((r) => !r.prerelease);
-  const latest = stable[0];
-  const preview = data.releases.find((r) => r.prerelease && (!latest || new Date(r.publishedAt) > new Date(latest.publishedAt)));
-  // 更新情報は 3 件まで (最新の版・新しいプレビュー版・その前の版)
-  const shown = [latest, preview, ...stable.slice(1)].filter(Boolean).slice(0, 3);
-  box.innerHTML = shown
-    .map((release) => {
-      const badges = [];
-      if (release === latest) badges.push('<span class="badge is-sky">最新の版</span>');
-      if (release.prerelease) badges.push('<span class="badge is-pink">プレビュー版</span>');
-      const assets = release.assets
-        .map((asset) => `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`)
-        .join("");
-      return `<article class="release${release === latest ? " is-latest" : ""}">
-        <div class="release-head">
-          <h3><a href="${escapeHtml(release.url)}">${escapeHtml(release.name)}</a></h3>
-          ${badges.join("")}
-          <span class="release-date">${formatDate(release.publishedAt)}</span>
-        </div>
-        <div class="release-notes">${markdown(release.notes || "")}</div>
-        <button class="release-more" type="button" aria-expanded="false">続きを読む</button>
-        <ul class="assets">${assets}</ul>
-      </article>`;
-    })
+  const preview = data.releases.filter((r) => r.prerelease);
+  const lists = [
+    { id: "releases-stable", label: "通常版", releases: stable },
+    { id: "releases-preview", label: "プレビュー版", releases: preview },
+  ].filter((list) => list.releases.length);
+  const tabs = lists.length > 1
+    ? `<div class="pills is-tabs" role="tablist" aria-label="版の種類">${lists
+        .map((list, i) => `<button type="button" role="tab" id="tab-${list.id}" aria-controls="${list.id}" aria-selected="${i === 0}"${i === 0 ? ' class="is-current"' : ' tabindex="-1"'}>${list.label}</button>`)
+        .join("")}</div>`
+    : "";
+  box.innerHTML = tabs + lists
+    .map((list) => `<div class="release-list" id="${list.id}"${tabs ? ` role="tabpanel" aria-labelledby="tab-${list.id}"` : ""}>${list.releases.map((release) => renderRelease(release, stable[0])).join("")}</div>`)
     .join("");
+  // 「続きを読む」が要るかは、どちらのタブも見えているうちに測る
   box.querySelectorAll(".release").forEach((article) => {
     const notes = article.querySelector(".release-notes");
     const more = article.querySelector(".release-more");
@@ -554,6 +564,27 @@ function renderReleases(data) {
       more.setAttribute("aria-expanded", String(open));
     });
   });
+  const buttons = [...box.querySelectorAll('[role="tab"]')];
+  const select = (index, focus) => {
+    buttons.forEach((button, i) => {
+      const on = i === index;
+      button.setAttribute("aria-selected", String(on));
+      button.tabIndex = on ? 0 : -1;
+      button.classList.toggle("is-current", on);
+      document.getElementById(button.getAttribute("aria-controls")).hidden = !on;
+    });
+    if (focus) buttons[index].focus();
+  };
+  buttons.forEach((button, index) => {
+    button.addEventListener("click", () => select(index, false));
+    button.addEventListener("keydown", (event) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (!step) return;
+      select((index + step + buttons.length) % buttons.length, true);
+      event.preventDefault();
+    });
+  });
+  if (buttons.length) select(0, false);
 }
 
 function renderPeople(data) {
