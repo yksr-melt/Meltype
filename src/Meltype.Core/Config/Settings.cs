@@ -688,12 +688,24 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・ログ・更新と、内部で使う値。
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
+    /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
+    /// </summary>
+    private static readonly string[] LocalKeys =
+    [
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+    ];
+
+    /// <summary>
+    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
     /// </summary>
     private static readonly HashSet<string> SharedKeys =
     [
         SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
-        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AllowInjectedInput), nameof(FileLog), nameof(LogTypedText), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
+        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
+        .. LocalKeys,
         // 入力の方式 (Windows の IME として入力するか) は PC 全体の選び方なので、プロファイルで変えない
         nameof(Mode),
         // 打鍵数 (keycount.json) は全プロファイルの合計
@@ -774,7 +786,7 @@ public sealed class Settings
     private const string ProfileFileFormat = "meltype-profile";
 
     /// <summary>
-    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新) は入れない。
+    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新・Zenzai の場所) は入れない。
     /// アプリ別設定 (プロセス名) は入るので、渡す前に見られてもよいか確かめてもらう。
     /// </summary>
     public string ExportProfile()
@@ -1338,6 +1350,26 @@ public sealed class Settings
                 return reader.Read() && reader.TokenType == JsonTokenType.String && string.Equals(reader.GetString(), value, StringComparison.OrdinalIgnoreCase);
         }
         return false;
+    }
+
+    /// <summary>
+    /// バックアップの config.json の、この PC で決める項目 (<see cref="LocalKeys"/>) を今の設定 (current) の値にした中身。読めなければ null。
+    /// プロファイルの値に入っている同じ項目は、切り替えても読まない (<see cref="SharedKeys"/>) ので一番上だけを置き換える。
+    /// </summary>
+    internal static byte[]? KeepLocalValues(byte[] restored, Settings current)
+    {
+        try
+        {
+            if (JsonNode.Parse(restored, documentOptions: DocumentOptions) is not JsonObject values) return null;
+            var local = JsonSerializer.SerializeToNode(current, JsonType)!.AsObject();
+            foreach (var key in LocalKeys) values[key] = local[key]?.DeepClone();
+            return System.Text.Encoding.UTF8.GetBytes(values.ToJsonString(JsonOptions));
+        }
+        // 同じ項目が 2 つある JSON は、JsonObject が InvalidOperationException・ArgumentException を投げる
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     /// <summary>config.json と同じ形式の文字列 (変更があったかを比べるのに使う)。</summary>

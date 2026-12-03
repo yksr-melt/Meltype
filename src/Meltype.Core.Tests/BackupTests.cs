@@ -102,6 +102,40 @@ internal static class BackupTests
     }
 
     [Test]
+    public static void Restore_KeepsThisPcValues()
+    {
+        // 起動する llama-server・モデル・GPU と、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
+        var target = Path.Combine(Path.GetTempPath(), "meltype-backup-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(target);
+            var config = Path.Combine(target, "config.json");
+            new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
+            const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
+                "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
+            Assert.Equal(1, Contents(Restored).Restore(target));
+            var settings = Settings.Load(config);
+            Assert.Equal(InputMode.Keyboard, settings.Mode, "ほかの設定は戻す");
+            Assert.Equal("B:\\server.exe", settings.ZenzaiServerPath, "llama-server の場所は今のまま");
+            Assert.True(settings.ZenzaiModelPath == "" && settings.ZenzaiDevice == "", "モデル・GPU は今のまま");
+            Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
+
+            // 同じ項目が 2 つある・JSON でない設定は戻さない (どちらの値が使われるかに頼らない)
+            foreach (var broken in new[] { "{\"FileLog\":false,\"FileLog\":true}", "not json" })
+            {
+                Assert.Equal(0, Contents(broken).Restore(target), broken);
+                Assert.True(!Settings.Load(config).FileLog, broken);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(target, recursive: true); } catch { }
+        }
+
+        static BackupContents Contents(string config) => new("x", "x", [("config.json", Encoding.UTF8.GetBytes(config))]);
+    }
+
+    [Test]
     public static void Read_BrokenBackup_IsInvalidData()
     {
         // 1 つ目のファイルは読める。壊れたファイルが 1 つでもあれば、読めるファイルも戻さない
