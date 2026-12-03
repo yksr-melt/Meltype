@@ -2513,11 +2513,11 @@ void TextService::ShowCandidates(TfEditCookie ec, ITfContext* context, const Jso
                 if (FAILED(contextView->GetTextExt(ec, target, &anchor, &clipped))) anchor = {};
                 // 折り返して複数行になった範囲に、最初の行の位置だけを返すアプリがある。そのまま下に出すと、2 行目からの打っている文字に
                 // 候補の一覧が重なって見えなくなる (#2249)。範囲の終わりの行の下に出す
-                ITfRange* end = nullptr;
-                if (anchor.bottom > anchor.top && SUCCEEDED(target->Clone(&end))) {
+                if (anchor.bottom > anchor.top && SUCCEEDED(target->Collapse(ec, TF_ANCHOR_END))) {
                     RECT last = {};
-                    if (SUCCEEDED(end->Collapse(ec, TF_ANCHOR_END)) && SUCCEEDED(contextView->GetTextExt(ec, end, &last, &clipped)) && last.bottom > anchor.bottom) anchor.bottom = last.bottom;
-                    end->Release();
+                    // 見えていない範囲は GetTextExt が成功しても (0, 0, 0, 0) を返す。
+                    if (SUCCEEDED(contextView->GetTextExt(ec, target, &last, &clipped)) && last.bottom > last.top && last.bottom > anchor.bottom)
+                        anchor.bottom = last.bottom;
                 }
                 contextView->Release();
             }
