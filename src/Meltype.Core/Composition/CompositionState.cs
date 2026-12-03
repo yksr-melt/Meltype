@@ -81,6 +81,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
     public EventOutput Output { get; init; } = new();
 
+    /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
+    public bool PrivateField { get; init; }
+
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
     private const int InputBudgetMs = 400;
 
@@ -335,7 +338,4 @@ internal sealed class CompositionState
 
     /// <summary>直前の確定。</summary>
     public LastCommit Last = LastCommit.None;
-
-    /// <summary>入力を覚えないように求める入力欄か。</summary>
-    public bool PrivateField;
 }

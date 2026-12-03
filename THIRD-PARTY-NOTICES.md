@@ -121,7 +121,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ### よく使う英単語 (dictionaries/english-words.txt)
 
-全 OS で英単語を知るのに使います。[SCOWL](http://wordlist.aspell.net/) (Spell Checker Oriented Word Lists、2020.12.07) の大きさ 35 までの english / american の語のうち、小文字の英字だけの語を `tools/make-english-words.ts` で取り出して作りました。SCOWL の Copyright ファイルの全文:
+全 OS で英単語を知るのに使います。[SCOWL](http://wordlist.aspell.net/) (Spell Checker Oriented Word Lists、2020.12.07) の大きさ 80 までの english / american の語のうち、小文字の英字だけの語を `tools/make-english-words.ts` で取り出して作りました (大きさ 40 からは一部の語だけ)。SCOWL の Copyright ファイルの全文:
 
 ```
 The collective work is Copyright 2000-2018 by Kevin Atkinson as well

@@ -110,30 +110,35 @@ def width(text):
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 0 if unicodedata.combining(c) else 1 for c in text)
 
 
+def printable(text):
+    """端末に出す文字だけ残す。制御文字 (C0・DEL・C1) は、端末が改行やエスケープシーケンスとして解釈し、重ねる表示が崩れる。"""
+    return "".join(c for c in text if unicodedata.category(c) != "Cc")
+
+
 def overlay(view):
     """変換中の表示と候補を、カーソルの位置に重ねる 1 行にする。(エスケープシーケンス付きの文字列, 桁数) を返す。"""
     if not view:
         return "", 0
     parts = []
-    clauses = view["clauses"]
+    clauses = [printable(clause) for clause in view["clauses"]]
     if view["converting"] and clauses:
         # 変換中: 文節ごとに下線。選んでいる文節は反転する
         for index, clause in enumerate(clauses):
             parts.append(("\x1b[7m" if index == view["selectedClause"] else "\x1b[4m") + clause + "\x1b[0m")
     elif view["text"]:
-        parts.append("\x1b[4m" + view["text"] + "\x1b[0m")
-    plain = "".join(clauses) if view["converting"] and clauses else view["text"]
+        parts.append("\x1b[4m" + printable(view["text"]) + "\x1b[0m")
+    plain = "".join(clauses) if view["converting"] and clauses else printable(view["text"])
     extra = []
     listed = view["candidates"]
     if listed:
         for index, item in enumerate(listed["items"]):
             label = f"{index + 1}." if listed["numbered"] else ""
-            text = label + item
+            text = label + printable(item)
             extra.append(f"\x1b[7m{text}\x1b[0m" if index == listed["selected"] else text)
             plain += " " + text
     else:
         # 案内 (hint) はキーの説明で長く、端末に届かないキー (半角/全角など) も書くので出さない
-        aux = " ".join(part for part in (view["typedKeys"], view["spellingSuggestion"]) if part)
+        aux = printable(" ".join(part for part in (view["typedKeys"], view["spellingSuggestion"]) if part))
         if aux:
             extra.append("\x1b[2m" + aux + "\x1b[0m")
             plain += " " + aux
