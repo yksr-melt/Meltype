@@ -102,6 +102,22 @@ internal static class NotationTypingTests
         }
     }
     [Test]
+    public static void Issue2698_RepeatedCommasOfferJapaneseCommas()
+    {
+        // #2698: カンマを 3 つ以上打って変換すると、同じ数の読点も選べる (4 つ以上で 、、、 が候補から消えていた)。ピリオドは句点
+        foreach (var (raw, expected) in new[] { (",,,", "、、、"), (",,,,", "、、、、"), (",,,,,,", "、、、、、、"), ("....", "。。。。") })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(raw + " ");
+            var candidates = keyboard.Host.View!.Candidates;
+            Assert.True(candidates.Contains(expected), raw + ": " + string.Join(", ", candidates));
+            keyboard.SelectCandidate(candidates.ToList().IndexOf(expected));
+            keyboard.Type("\n");
+            Assert.Equal(expected, keyboard.Host.Document);
+        }
+    }
+
+    [Test]
     public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
     {
         foreach (var (count, style, period) in new[] { (3, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.Japanese, '。'), (6, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.FullWidthCommaPeriod, '．') })
