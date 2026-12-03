@@ -153,6 +153,17 @@ internal enum ConversionTrigger { Other, Space, Tab }
 internal sealed record OwnCommit(string? Shown, string Text);
 
 /// <summary>
+/// 直前の確定 (出来事をまたいで残す)。
+/// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
+/// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
+/// Committed は続けて確定した文字の終わりの部分 (確定し直しで消す文字を、フロントで確かめられるように)。
+/// </summary>
+internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable, string Committed)
+{
+    public static readonly LastCommit None = new(null, [], "");
+}
+
+/// <summary>
 /// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
 /// 文の案 (<see cref="Clauses"/>: 変換エンジンの答えから作った文節の並び) と、ユーザーの操作 (<see cref="Edits"/>) に分けて持つ。
 /// 区切りを動かしたときは、変換し直した文節の並びを新しい文の案にする (並びを区切りの位置から毎回作り直すと、変換エンジンへの要求が増える)。
@@ -322,12 +333,9 @@ internal sealed class CompositionState
     // 押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)
     public readonly HashSet<int> Pressed = [];
 
-    /// <summary>最後の確定の記録。キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。キャレットが動いたら忘れる。</summary>
-    public OwnCommit? Own;
+    /// <summary>直前の確定。</summary>
+    public LastCommit Last = LastCommit.None;
 
     /// <summary>入力を覚えないように求める入力欄か。</summary>
     public bool PrivateField;
-
-    /// <summary>続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。</summary>
-    public readonly List<CommitRecord> Correctable = [];
 }
