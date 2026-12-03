@@ -1023,7 +1023,7 @@ em {
 }
 
 .pills :is(a, button):hover,
-.pills :is(a, button).is-current {
+.pills [aria-selected="true"] {
   border-color: var(--sky);
   color: var(--sky-deep);
   background: var(--sky-soft);
