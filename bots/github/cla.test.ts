@@ -46,7 +46,7 @@ const agree = (number: number, body = Agreement, created_at = '2026-12-01T12:00:
 type Write = { method: string; route: string; body: { state?: string; context?: string; content?: string } };
 
 /** 本物の cla.ts を動かし、終了コードと API の書き込みを返す。 */
-function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: (ReturnType<typeof signed> & { stoppedAt?: string })[] }) {
+function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: object[] }) {
   const log = path.join(dir, `${crypto.randomUUID()}.log`), eventFile = `${log}.json`;
   fs.writeFileSync(log, '');
   fs.writeFileSync(eventFile, JSON.stringify(event));
