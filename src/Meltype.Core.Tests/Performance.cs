@@ -265,10 +265,13 @@ internal static class Performance
             candidateRequests == 0 ? 0 : (double)candidateHits / candidateRequests, calls, helper, calls == 0 ? 0 : helper / calls);
     }
 
+    // 前の版の perf-cases.tsv (打ったもの<Tab>期待) を渡すと、期待までキーとして打って別の条件で測るのでエラーにする
     private static List<Case> Load(string file) =>
         File.ReadAllLines(file)
             .Where(line => line.Length > 0 && !line.StartsWith('#'))
-            .Select(line => new Case(line.Trim()))
+            .Select(line => line.Contains('\t')
+                ? throw new FormatException($"{file}: 例文は 1 行に 1 つの打ったものだけを書きます (タブを含む行: {line})。前の版の perf-cases.tsv は `cut -f1` で打ったものの列だけにしてください")
+                : new Case(line.Trim()))
             .ToList();
 
     private static string? Git(params string[] args)
