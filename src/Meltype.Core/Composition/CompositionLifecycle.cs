@@ -17,13 +17,9 @@ internal static class CompositionLifecycle
         state.Pressed.Clear();
     }
 
-    /// <summary>入力を覚えないように求める入力欄か。</summary>
-    internal static bool Private(CompositionState state) => state.PrivateField;
-
-    internal static void SetPrivate(CompositionState state, bool value)
+    /// <summary>入力を覚えないように求める入力欄に入った: 今の入力を、欄を離れて確定しても学習しない入力にする。</summary>
+    internal static void MarkPrivate(CompositionState state)
     {
-        state.PrivateField = value;
-        if (!value) return;
         CompositionScene WithPrivateInput(CompositionScene.WithInput scene) => scene.With(scene.Input with { Private = true });
         state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
         {
@@ -39,7 +35,7 @@ internal static class CompositionLifecycle
     /// <summary>場面を移さない。</summary>
     private static CompositionScene Keep(CompositionScene scene) => scene;
 
-    internal static bool Learning(CompositionState state, CompositionInput input, CompositionEnv env) => env.Settings.LearningEnabled && !Private(state) && !input.Private;
+    internal static bool Learning(CompositionState state, CompositionInput input, CompositionEnv env) => env.Settings.LearningEnabled && !env.PrivateField && !input.Private;
 
     internal static bool KanaInput(CompositionEnv env) => env.Settings.InputStyle == Config.InputStyle.Kana;
 
@@ -101,9 +97,9 @@ internal static class CompositionLifecycle
     private static CompositionScene Idle(bool direct) => direct ? new CompositionScene.Direct() : new CompositionScene.Japanese();
 
     /// <summary>英数状態で打ち始めた語の判定を始める。</summary>
-    internal static CompositionScene.Judging StartJudging(CompositionState state)
+    internal static CompositionScene.Judging StartJudging(CompositionState state, CompositionEnv env)
     {
-        var judging = new CompositionScene.Judging(new JudgedWord([], 0, null, Private(state), InEnglishWord(state)));
+        var judging = new CompositionScene.Judging(new JudgedWord([], 0, null, env.PrivateField, InEnglishWord(state)));
         state.Scene = judging;
         return judging;
     }
@@ -158,7 +154,7 @@ internal static class CompositionLifecycle
                 SquareBrackets = env.Settings.SquareBrackets,
             },
             Direct = IsDirect(state),
-            Private = Private(state) || privateInput,
+            Private = env.PrivateField || privateInput,
             Reconversion = reconversion,
         };
         // ライブ変換の控えは 1 回の入力の間だけ使う (前の入力の後に登録した語・変わった設定・変換エンジンの失敗を持ち越さない)

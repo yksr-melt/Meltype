@@ -139,9 +139,7 @@ internal static class CompositionController
         CompositionPresentation.UpdateView(state, env);
     }
 
-    internal static bool Private(CompositionState state) => CompositionLifecycle.Private(state);
-
-    internal static void SetPrivate(CompositionState state, bool value) => CompositionLifecycle.SetPrivate(state, value);
+    internal static void MarkPrivate(CompositionState state) => CompositionLifecycle.MarkPrivate(state);
 
     internal static bool IsComposing(CompositionState state) => CompositionLifecycle.IsComposing(state);
 
