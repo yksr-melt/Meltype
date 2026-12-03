@@ -699,6 +699,26 @@ int main(int argc, char** argv) {
             check(takesKey('U'), "ordinary input receives U again after leaving the taskbar");
             check(takesKey(VK_SPACE), "ordinary input captures Space again after leaving the taskbar");
             DestroyWindow(taskbar);
+            // IME を使わない文書 (ブラウザーの入力欄でない要素): 受け取ると送り直しの押下に repeat が付き、
+            // YouTube のプレイヤーが Space を長押しとみなす (#1947)
+            ComPtr<ITfCompartmentMgr> contextCompartments;
+            if (FAILED(context.As(&contextCompartments))) return 1;
+            auto disableKeyboard = [&](bool disabled) {
+                ComPtr<ITfCompartment> compartment;
+                VARIANT value{};
+                value.vt = VT_I4;
+                value.lVal = disabled ? 1 : 0;
+                return SUCCEEDED(contextCompartments->GetCompartment(GUID_COMPARTMENT_KEYBOARD_DISABLED, &compartment)) &&
+                    SUCCEEDED(compartment->SetValue(client, &value));
+            };
+            if (!disableKeyboard(true)) return 1;
+            check(!takesKey(VK_SPACE), "Space goes to a document without IME even when configured as a shortcut");
+            const int requestsBefore = eventRequests;
+            eaten = TRUE;
+            service->OnKeyDown(context.Get(), VK_SPACE, 1, &eaten);
+            check(!eaten && eventRequests == requestsBefore, "the actual Space key reaches a document without IME without a request to Meltype.exe");
+            if (!disableKeyboard(false)) return 1;
+            check(takesKey(VK_SPACE), "ordinary input captures Space again after IME is enabled");
             document->Pop(TF_POPF_ALL);
 
             for (int i = 1; i <= 5; ++i) {
