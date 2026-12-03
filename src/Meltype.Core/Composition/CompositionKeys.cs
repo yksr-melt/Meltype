@@ -211,7 +211,7 @@ internal static class CompositionKeys
         // 前置シフトの直後の BackSpace は、シフトのキーを打ち消す (前の文字は消さない)
         if (e.Vk == VirtualKeys.Back && state.KanaLayout.HasPrefix)
         {
-            state.KanaLayout = state.KanaLayout.Reset();
+            state.KanaLayout = state.KanaLayout.WithoutPending();
             return true;
         }
         var shift = state.Shift;
@@ -219,7 +219,7 @@ internal static class CompositionKeys
         if (!stroke.Handled)
         {
             // 配列のキー以外 (BackSpace・Enter・Esc・Space など): 打ちかけの前置シフトを忘れる
-            state.KanaLayout = state.KanaLayout.Reset();
+            state.KanaLayout = state.KanaLayout.WithoutPending();
             // 配列の表で空いているかなのキー (月配列の 1 や ]) は何も入れない (JIS かなの文字を入れない)
             return !shift && Detection.KanaDetector.IsKanaKey(position);
         }

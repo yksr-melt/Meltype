@@ -172,7 +172,7 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
     };
 
     /// <summary>打ちかけ (前置シフト・同時打鍵の打ち直し) を忘れた状態。入力を確定・取り消したときに使う。押したままの親指キーは離すまで覚えておく。</summary>
-    public KanaLayoutEngine Reset() => this with { Sequence = "", LastOutput = null, HeldKeys = HeldKeys.RemoveAll(key => !IsThumb(key.Vk)) };
+    public KanaLayoutEngine WithoutPending() => this with { Sequence = "", LastOutput = null, HeldKeys = HeldKeys.RemoveAll(key => !IsThumb(key.Vk)) };
 
     /// <summary>キーを押した。shift は Shift キー (小指シフト) を押しているか。Shift を押したキーはふつうの英字・記号。</summary>
     public (KanaLayoutEngine Next, KanaStroke Stroke) Down(int vk, bool shift, long time)
