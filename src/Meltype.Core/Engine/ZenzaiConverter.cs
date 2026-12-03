@@ -473,8 +473,10 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
 
     // ---- llama-server を残さない ----
 
-    // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く
-    internal static string PidDirectory => Path.Combine(Path.GetTempPath(), "meltype-zenzai");
+    // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く。
+    // 置き場所はユーザーのデータフォルダー。一時フォルダーは Linux ではすべてのユーザーが書ける /tmp なので、ほかのユーザーが置いた記録を読まないように使わない。
+    // 前の版が一時フォルダー (meltype-zenzai) に書いた記録は読まない
+    internal static string PidDirectory => Path.Combine(Meltype.Config.AppPaths.DataDirectory, "zenzai-servers");
 
     private string? _pidFile;
 
