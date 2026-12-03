@@ -152,6 +152,7 @@ internal static class CompositionLifecycle
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput && !kana ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
                 KanaInput = kana,
+                JapaneseMentions = env.Settings.JapaneseMentions,
                 SlashAtStart = env.SlashAtStart,
                 FullWidthParentheses = env.Settings.FullWidthParentheses,
                 SquareBrackets = env.Settings.SquareBrackets,

@@ -810,7 +810,7 @@ internal static class ImeSession
             SigilWord.PassesAfter(before, '/', comment);
         // 自分で確定したパスの後ろは、アプリへ直接入力中の補完名の続きではない。
         if (!slashAtStart && !modifier && !CompositionController.IsComposing(state.Composition) && ch is { } c && settings.SigilWordsDirect &&
-            before is not null && SigilWord.PassesAfter(before, c, comment) && !CompositionContext.AfterCommittedPath(state.Composition, before))
+            before is not null && SigilWord.PassesAfter(before, c, comment, settings.JapaneseMentions) && !CompositionContext.AfterCommittedPath(state.Composition, before))
         {
             return CompositionController.Pass(state.Composition, Env(state, env), now);
         }
