@@ -174,7 +174,7 @@ internal static class CompositionKeys
                 KeyStrokes.PassKey(state, env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
-            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state), env, e, position, passedChar);
+            else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, e, position, passedChar);
             return;
         }
         // 句読点・かぎかっこ・長音・中黒・数字でも入力を始める (、。「」ー・)。英数状態ではそのまま通す。
