@@ -495,12 +495,17 @@ public:
         if (send(ic, "KeyPressed", fields, output) && output.get("result")->flag("consumed")) event.filterAndAccept();
     }
 
-    // 左右の Alt。単独押しかは本体が決めるので、押下は本体に知らせてアプリに通し、解放は本体が consumed にしたら止める
+    // 左右の Alt。単独押しかは本体が決める。押下は止め、解放は本体が consumed にしたら止める。
+    // 押下をアプリに通して解放だけ止めると、アプリの修飾キーの状態に Alt が残る。解放を forwardKey で送り直しても、
+    // X11 の Chromium (Electron) には届かない (issue #2560)。Alt と一緒に押したキーは、X11 ではキーの state、Wayland では
+    // コンポジターの修飾キーの状態で Alt 付きになるので、アプリが押下を受け取らなくてもショートカットとして届く
     void altKey(fcitx::InputContext *ic, MeltypeState *state, int vk, fcitx::KeyStates states, fcitx::KeyEvent &event) {
         Json output;
         if (!event.isRelease()) {
+            if (!altKeys_) return;
+            event.filterAndAccept();
             // 押したままの自動の繰り返しは、最初の押下だけを送る
-            if (!altKeys_ || state->altDown == vk) return;
+            if (state->altDown == vk) return;
             state->altInterrupted = state->altDown != 0;
             state->altDown = vk;
             send(ic, "KeyPressed", std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":0,\"shift\":" + boolean(states.test(fcitx::KeyState::Shift)) +
@@ -511,17 +516,9 @@ public:
         const bool interrupted = state->altInterrupted;
         state->altDown = 0;
         state->altInterrupted = false;
-        if (!send(ic, "KeyReleased", std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"interrupted\":" + boolean(interrupted) + "}", output) ||
-            !output.get("result")->flag("consumed"))
-            return;
-        event.filterAndAccept();
-        // ワークアラウンド: 止めた Alt の解放を、何もしないキー (F19) の押下・解放のあとに送り直す (Windows の 0xE8 と同じ)。
-        // Alt の単独押しで入力モードを切り替える限り恒久的に必要で、消せない。止めたままだと、次のキーがアプリに届くまで
-        // アプリの修飾キーの状態に Alt が残り、その間のクリックが Alt 付きになる。F19 を挟まずに送り直すと、アプリが Alt の単独押し (メニュー) と受け取る。
-        // GNOME は送られたキーを keysym から keymap のキーに引き直すので、keymap にあって何も割り当てられていない F19 にする
-        ic->forwardKey(fcitx::Key(FcitxKey_F19), false);
-        ic->forwardKey(fcitx::Key(FcitxKey_F19), true);
-        ic->forwardKey(event.rawKey(), true);
+        if (send(ic, "KeyReleased", std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"interrupted\":" + boolean(interrupted) + "}", output) &&
+            output.get("result")->flag("consumed"))
+            event.filterAndAccept();
     }
 
     // 入力欄にフォーカスが入った・入力メソッドを Meltype にした

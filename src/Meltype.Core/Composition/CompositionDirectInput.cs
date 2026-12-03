@@ -16,55 +16,47 @@ internal static class CompositionDirectInput
     /// <summary>無入力で保留を終える。通常の英数判定で次の打鍵を通すはずだった位置なら true。</summary>
     internal static bool Tick(CompositionState state, CompositionEnv env, long nowMs)
     {
-        if (state.Scene is not CompositionScene.Judging judging || nowMs - judging.LastKeyTime < DirectHoldIdleMs) return false;
-        var passNext = judging.ResumeAt > judging.Letters.Length;
-        ResumeNormalHold(state);
-        if (judging.Letters.Length > 0) Decide(state, judging, env, final: true);
+        if (state.Scene is not CompositionScene.Judging judging || nowMs - judging.Word.LastKeyTime < DirectHoldIdleMs) return false;
+        var passNext = judging.Word.ResumeAt > judging.Word.Keys.Count;
+        judging = ResumeNormalHold(state, judging);
+        if (judging.Word.Keys.Count > 0) Decide(state, judging, env, final: true);
         return passNext;
     }
 
-    // - を付けて使う英語の接頭辞 (e-mail、re-do、co-op、x-ray)
-
-    internal static void Hold(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyEvent e, int position, char? passedChar)
-    {
-        judging.Letters.Append(VirtualKeys.ToLetter(e.Vk));
-        judging.Positions.Add(position);
-        judging.LastKeyTime = e.TimeMs;
-        Send(state, judging, env, passedChar);
-        Decide(state, judging, env, final: false);
-    }
+    internal static void Hold(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyEvent e, int position, char? passedChar) =>
+        Decide(state, AddKey(state, judging, env, VirtualKeys.ToLetter(e.Vk), position, e.TimeMs, sent: true, passedChar), env, final: false);
 
     /// <summary>
-    /// 判定中の語の打鍵を、判定を待たずにアプリへ送る。前は判定できるまで保留していたので、英単語 (can・game・today) は
+    /// 判定中の語にキーを足す。sent なら、そのキーを判定を待たずにアプリへ送る。前は判定できるまで保留していたので、英単語 (can・game・today) は
     /// Space を押すまで画面に出ず、英数状態の入力が遅れて見えた。ローマ字と分かったら、送った分を BackSpace で消す。
     /// </summary>
-    internal static void Send(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, char? passedChar)
+    internal static CompositionScene.Judging AddKey(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, char letter, int position, long timeMs, bool sent, char? passedChar)
     {
-        CompositionOutput.PassCurrent(env);
-        judging.Sent.Append(passedChar ?? '\0');
+        if (sent) CompositionOutput.PassCurrent(env);
+        var key = new JudgedKey(letter, position, sent ? passedChar ?? '\0' : null);
+        return CompositionLifecycle.UpdateJudging(state, judging.Word with { Keys = judging.Word.Keys.Add(key), LastKeyTime = timeMs });
     }
 
     /// <summary>判定中の英字の、最後の - より後ろ (e-ma → ma)。- が無ければ全体。</summary>
     internal static string LastHyphenPart(CompositionScene.Judging judging)
     {
-        var letters = judging.Letters.ToString();
+        var letters = judging.Word.Letters;
         return letters[(letters.LastIndexOf('-') + 1)..];
     }
 
     private static void Decide(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, bool final)
     {
         var part = LastHyphenPart(judging);
-        var verdict = judging.ResumeAt == 0 ? Classify(env, part, judging.Letters.ToString(), final) : Verdict.Undecided;
-        if (!final && (judging.ResumeAt > 0 || verdict == Verdict.English && CanWaitForRomaji(judging, env, part)))
+        var verdict = judging.Word.ResumeAt is null ? Classify(env, part, judging.Word.Letters, final) : Verdict.Undecided;
+        if (!final && (judging.Word.ResumeAt is not null || verdict == Verdict.English && CanWaitForRomaji(judging, env, part)))
         {
-            if (judging.ResumeAt == 0)
+            if (judging.Word.ResumeAt is not { } resume)
             {
                 // 英語と判定した直後の文字キーはアプリに通る。延長に失敗したら、その次からの打鍵を使う。
-                judging.ResumeAt = judging.Letters.Length + 1;
+                CompositionLifecycle.UpdateJudging(state, judging.Word with { ResumeAt = judging.Word.Keys.Count + 1 });
                 return;
             }
 
-            var resume = judging.ResumeAt;
             var suffix = part[Math.Min(resume, part.Length)..];
             verdict = Classify(env, suffix, suffix, final: false);
             var analysis = env.Detector.Romaji.Analyze(RomajiDetector.ReadCRow(part));
@@ -85,7 +77,7 @@ internal static class CompositionDirectInput
             if (before is not null && verdict != Verdict.Japanese && analysis.IsValid && part.Length < ScoreEngine.MaxPendingKeys + 2 &&
                 CommonReadings.Words.HasPrefix(reading))
             {
-                if (verdict is Verdict.English or Verdict.Unknown) judging.ResumeAt = part.Length + 1;
+                if (verdict is Verdict.English or Verdict.Unknown) CompositionLifecycle.UpdateJudging(state, judging.Word with { ResumeAt = part.Length + 1 });
                 return;
             }
 
@@ -95,9 +87,9 @@ internal static class CompositionDirectInput
                 ReleaseAsEnglish(state);
                 return;
             }
-            ResumeNormalHold(state);
+            judging = ResumeNormalHold(state, judging);
         }
-        Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Letters.ToString())}→ {verdict}{(final ? " (打ち終わり)" : "")}");
+        Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Word.Letters)}→ {verdict}{(final ? " (打ち終わり)" : "")}");
         if (verdict == Verdict.Japanese) SwitchToJapanese(state, judging, env);
         else if (verdict != Verdict.Undecided || final) ReleaseAsEnglish(state);
     }
@@ -117,7 +109,7 @@ internal static class CompositionDirectInput
     private static bool CanWaitForRomaji(CompositionScene.Judging judging, CompositionEnv env, string part)
     {
         // 英単語の途中を拾い直した部分や、完成した英単語は通常の判定に任せる。
-        if (env.Settings.InputStyle != InputStyle.Romaji || part.Length != judging.Letters.Length ||
+        if (env.Settings.InputStyle != InputStyle.Romaji || part.Length != judging.Word.Keys.Count ||
             part.Length >= ScoreEngine.MaxPendingKeys || BuiltInWordChecker.Shared.IsWord(part) ||
             MatchingPrefix(judging, env) is not { } before) return false;
         if (before.Length > 0 && (char.IsAsciiLetterOrDigit(before[^1]) || before[^1] is '@' or '_')) return false;
@@ -128,30 +120,38 @@ internal static class CompositionDirectInput
     private static string? MatchingPrefix(CompositionScene.Judging judging, CompositionEnv env)
     {
         // 最後のキーはまだ送っていない。すでに送った分を、今回実際に読めた前文と照合する。
-        var echoed = judging.Sent.ToString(0, judging.Sent.Length - 1);
+        var echoed = judging.Word.Sent[..^1];
         return env.EditableBefore is { } before && before.EndsWith(echoed, StringComparison.Ordinal) ? before[..^echoed.Length] : null;
     }
 
+    /// <summary>英語と早く判定して延長していたら、通常の判定に戻す。</summary>
     internal static void ResumeNormalHold(CompositionState state)
     {
-        if (state.Scene is not CompositionScene.Judging { ResumeAt: > 0 } judging) return;
-        var skip = Math.Min(judging.ResumeAt, judging.Letters.Length);
+        if (state.Scene is CompositionScene.Judging judging) ResumeNormalHold(state, judging);
+    }
+
+    /// <summary>
+    /// 延長していたら、再開する位置より前のキーを除いて通常の判定に戻した判定中の語。キーが残らなければ判定をやめる
+    /// (やめたときも、キーの無い語を返す)。
+    /// </summary>
+    private static CompositionScene.Judging ResumeNormalHold(CompositionState state, CompositionScene.Judging judging)
+    {
+        if (judging.Word.ResumeAt is not { } resume) return judging;
         // 英字はすでにアプリに届いている。再送せず通常判定に残る末尾だけを持つ。
-        judging.Letters.Remove(0, skip);
-        judging.Sent.Remove(0, skip);
-        judging.Positions.RemoveRange(0, skip);
-        judging.ResumeAt = 0;
-        if (judging.Letters.Length == 0) CompositionLifecycle.ForgetDirectInput(state);
+        var word = judging.Word with { Keys = judging.Word.Keys.RemoveRange(0, Math.Min(resume, judging.Word.Keys.Count)), ResumeAt = null };
+        if (word.Keys.Count > 0) return CompositionLifecycle.UpdateJudging(state, word);
+        CompositionLifecycle.ForgetDirectInput(state);
+        return new CompositionScene.Judging(word);
     }
 
     /// <summary>ローマ字だった: 日本語入力に戻し、判定中の英字を変換ボックスに入れる。</summary>
     internal static void SwitchToJapanese(CompositionState state, CompositionScene.Judging judging, CompositionEnv env)
     {
         // 判定を待たずに送っていた英字を消して、変換ボックスに入れ直す。
-        CompositionOutput.DeleteHeld(env, judging.Sent.ToString());
+        CompositionOutput.DeleteHeld(env, judging.Word.Sent);
         var input = CompositionLifecycle.BeginFromJudging(state, judging, env);
         var text = input.Text;
-        foreach (var (c, position) in judging.Letters.ToString().Zip(judging.Positions))
+        foreach (var (c, position, _) in judging.Word.Keys)
         {
             text = text.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
                 ? CompositionText.AppendKana(text, c, kana) : CompositionText.Append(text, c);
@@ -162,7 +162,7 @@ internal static class CompositionDirectInput
     /// <summary>英語だった: 打鍵はもう送ってあるので、判定をやめるだけ。</summary>
     internal static void ReleaseAsEnglish(CompositionState state)
     {
-        state.Correctable.Clear();
+        CompositionLifecycle.ForgetCorrectable(state);
         CompositionLifecycle.StartEnglishWord(state);
     }
 }
