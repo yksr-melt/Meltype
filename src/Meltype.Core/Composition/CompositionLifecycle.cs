@@ -29,11 +29,7 @@ internal static class CompositionLifecycle
         {
             Japanese = Keep,
             Direct = Keep,
-            Judging = judging =>
-            {
-                judging.Private = true;
-                return judging;
-            },
+            Judging = judging => new CompositionScene.Judging(judging.Word with { Private = true }),
             EnglishWord = Keep,
             Typing = WithPrivateInput,
             Converting = WithPrivateInput,
@@ -80,7 +76,7 @@ internal static class CompositionLifecycle
     {
         Japanese = _ => false,
         Direct = _ => false,
-        Judging = judging => judging.InEnglishWord,
+        Judging = judging => judging.Word.InEnglishWord,
         EnglishWord = _ => true,
         Typing = _ => false,
         Converting = _ => false,
@@ -107,7 +103,16 @@ internal static class CompositionLifecycle
     /// <summary>英数状態で打ち始めた語の判定を始める。</summary>
     internal static CompositionScene.Judging StartJudging(CompositionState state)
     {
-        var judging = new CompositionScene.Judging { InEnglishWord = InEnglishWord(state), Private = Private(state) };
+        var judging = new CompositionScene.Judging(new JudgedWord([], 0, null, Private(state), InEnglishWord(state)));
+        state.Scene = judging;
+        return judging;
+    }
+
+    /// <summary>判定中の語を word にした場面にする。</summary>
+    internal static CompositionScene.Judging UpdateJudging(CompositionState state, JudgedWord word)
+    {
+        if (state.Scene is not CompositionScene.Judging) throw new InvalidOperationException("英数の判定中ではない");
+        var judging = new CompositionScene.Judging(word);
         state.Scene = judging;
         return judging;
     }
@@ -131,11 +136,7 @@ internal static class CompositionLifecycle
     {
         Japanese = Keep,
         Direct = Keep,
-        Judging = judging =>
-        {
-            judging.InEnglishWord = false;
-            return judging;
-        },
+        Judging = judging => new CompositionScene.Judging(judging.Word with { InEnglishWord = false }),
         EnglishWord = _ => Idle(true),
         Typing = Keep,
         Converting = Keep,
@@ -170,7 +171,7 @@ internal static class CompositionLifecycle
     internal static CompositionInput BeginFromJudging(CompositionState state, CompositionScene.Judging judging, CompositionEnv env)
     {
         state.Scene = Idle(false);
-        return Begin(state, env, judging.Private);
+        return Begin(state, env, judging.Word.Private);
     }
 
     /// <summary>変換して候補を選ぶ場面にする。conversion が null (変換する文節が無い) なら、打っている場面。</summary>
@@ -241,9 +242,13 @@ internal static class CompositionLifecycle
     internal static bool NonConvertCyclesKana(CompositionScene.WithInput scene, Config.Settings settings) =>
         settings.NonConvertCyclesKana && !IsProtectedInput(scene);
 
-    /// <summary>キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。直前の語は確定し直さない。</summary>
+    /// <summary>
+    /// キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。直前の語は確定し直さない。
+    /// かな配列の前置シフトの打ちかけも忘れる (月配列で D を押してクリックした後の J を、お にしない)。
+    /// </summary>
     internal static void ForgetLastCommit(CompositionState state)
     {
+        state.KanaLayout.Reset();
         CompositionOutput.ForgetCommitted(state.Out);
         // キャレットが動いた・アプリが文字を入れた: キャレットの前は自分が確定した語ではないので、読めたらアプリの文字を使う。
         // 読めなければ前の文字は分からないものとして扱う (消した後・行の先頭に、英単語の前後の空白を足さない)
