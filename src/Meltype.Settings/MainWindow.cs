@@ -28,7 +28,7 @@ internal sealed class MainWindow : Window
 
     private readonly SettingsStore _store = new();
     private readonly IReadOnlyList<(string Category, IReadOnlyList<SettingItem> Items)> _catalog = [.. SettingsCatalog.ForThisPlatform().OrderBy(g => PageIndex(g.Category))];
-    private readonly IReadOnlyList<Page> _pages;
+    private readonly Page[] _pages;
     private readonly TextBox _search = new() { PlaceholderText = "設定を検索" };
     private readonly ListBox _navigation = new();
     private readonly ScrollViewer _content = new();
@@ -41,25 +41,40 @@ internal sealed class MainWindow : Window
         MinWidth = 640;
         MinHeight = 400;
         // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
-        Page[] others = [.. Pages.All(this, _store, () => _addWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this)),
+        Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this)),
             new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, search: false), ShowsSettings: true))
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select(p => p.Title).ToList();
+        // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
+        _view = args is ["--add-word", .. var word]
+            ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
+            : new View.Browsing(_pages[0]);
+        Show(keepOffset: false);
         _navigation.SelectionChanged += (_, _) =>
         {
-            // ほかのページに移ったら、起動の引数の語は使い終わり
-            if (_navigation.SelectedItem as string != UserDictionaryPage.Title) _addWord = null;
-            ShowPage();
+            // 検索を始めて一覧の選択を外したときは -1
+            if (_navigation.SelectedIndex < 0) return;
+            var page = _pages[_navigation.SelectedIndex];
+            if (_view is not View.Browsing { Page: var current } || current != page) Go(new View.Browsing(page));
         };
-        _search.TextChanged += (_, _) => ShowPage();
+        _search.TextChanged += (_, _) =>
+        {
+            var words = (_search.Text ?? "").Split(' ', '　', StringSplitOptions.RemoveEmptyEntries);
+            switch (_view, words.Length)
+            {
+                case (View.Browsing browsing, > 0): Go(new View.Searching(words, browsing.Page)); break;
+                case (View.Searching searching, > 0): Go(searching with { Words = words }); break;
+                case (View.Searching searching, 0): Go(new View.Browsing(searching.Back)); break;
+            }
+        };
         // ほかのプロセスが config.json を書いたら、出している値を読み直す
         // 設定を出していないページ (ユーザー辞書・定型文など) は、打ちかけの入力を消さないように作り直さない
         _store.Changed += () =>
         {
-            if (!string.IsNullOrWhiteSpace(_search.Text) || _content.Tag is Page { ShowsSettings: true }) ShowPage();
+            if (_view is View.Searching or View.Browsing { Page.ShowsSettings: true }) Show(keepOffset: true);
         };
         _store.Failed += message => _ = Dialogs.Inform(this, "設定を保存できませんでした", $"{AppPaths.ConfigFile}\n\n{message}");
 
@@ -77,18 +92,27 @@ internal sealed class MainWindow : Window
         right.Children.Add(preview);
         root.Children.Add(right);
         Content = root;
-
-        // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
-        if (args is ["--add-word", .. var word])
-        {
-            _addWord = new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? "");
-            _navigation.SelectedIndex = _pages.ToList().FindIndex(p => p.Title == UserDictionaryPage.Title);
-        }
-        else _navigation.SelectedIndex = 0;
     }
 
-    /// <summary>起動の引数で登録欄に入れる語。ほかのページに移ったら捨てる。</summary>
-    private UserWord? _addWord;
+    /// <summary>右に出しているもの。一覧の選択と検索欄の文字は、この値から決める。</summary>
+    private View _view;
+
+    private abstract record View
+    {
+        private View() { }
+
+        /// <summary>一覧で選んだページ。AddWord は起動の引数でユーザー辞書の登録欄に入れる語 (ほかのページに移ったら捨てる)。</summary>
+        public sealed record Browsing(Page Page, UserWord? AddWord = null) : View;
+
+        /// <summary>すべての分類から Words に一致する設定。検索欄を空にしたら Back のページに戻る。</summary>
+        public sealed record Searching(string[] Words, Page Back) : View;
+    }
+
+    private void Go(View next)
+    {
+        _view = next;
+        Show(keepOffset: false);
+    }
 
     /// <summary>
     /// 入力プレビュー: 変えた設定を、入力している Meltype でそのまま試す欄。ページの外に置くので、ページを移っても打った文章が残る。
@@ -117,28 +141,34 @@ internal sealed class MainWindow : Window
         return control;
     }
 
-    /// <summary>検索の文字があれば、すべての分類から一致する項目を出す。無ければ一覧で選んだページを出す。</summary>
-    private void ShowPage()
+    /// <summary>
+    /// _view を右に出し、一覧の選択と検索欄を _view に合わせる。keepOffset は同じものを作り直すとき、見ていた位置のままにする。
+    /// 一覧の選択と検索欄を書き換えると SelectionChanged・TextChanged が呼ばれるが、どちらも _view と同じ状態なので Go しない。
+    /// </summary>
+    private void Show(bool keepOffset)
     {
         var offset = _content.Offset;
-        var words = (_search.Text ?? "").Split(' ', '　', StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length > 0)
+        switch (_view)
         {
-            _content.Tag = null;
-            var found = _catalog.Select(g => (g.Category, (IReadOnlyList<SettingItem>)g.Items.Where(i => SettingsPage.Matches(i, words)).ToList()))
-                .Where(g => g.Item2.Count > 0).ToList();
-            _content.Content = found.Count > 0
-                ? SettingsPage.Build(found, _store, this, search: true)
-                : new TextBlock { Text = "一致する設定がありません。", Margin = new Thickness(32, 24), Opacity = 0.7 };
-            return;
+            case View.Browsing browsing:
+                // 検索中にページを選んだら、検索の文字を消す
+                _search.Text = "";
+                _navigation.SelectedIndex = Array.IndexOf(_pages, browsing.Page);
+                _content.Content = browsing.Page.Build();
+                break;
+            case View.Searching searching:
+                // 選択を外す: 外さないと、検索の前に開いていたページを選び直せない (選択が変わらない)
+                _navigation.SelectedIndex = -1;
+                var found = _catalog.Select(g => (g.Category, (IReadOnlyList<SettingItem>)g.Items.Where(i => SettingsPage.Matches(i, searching.Words)).ToList()))
+                    .Where(g => g.Item2.Count > 0).ToList();
+                _content.Content = found.Count > 0
+                    ? SettingsPage.Build(found, _store, this, search: true)
+                    : new TextBlock { Text = "一致する設定がありません。", Margin = new Thickness(32, 24), Opacity = 0.7 };
+                break;
+            default:
+                throw new System.Diagnostics.UnreachableException();
         }
-        if (_navigation.SelectedIndex < 0) return;
-        var page = _pages[_navigation.SelectedIndex];
-        var changedPage = !ReferenceEquals(_content.Tag, page);
-        _content.Content = page.Build();
-        _content.Tag = page;
-        // 同じページを読み直したときは、見ていた位置のままにする
-        _content.Offset = changedPage ? default : offset;
+        _content.Offset = keepOffset ? offset : default;
     }
 }
 

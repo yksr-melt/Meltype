@@ -17,7 +17,7 @@ internal static class InputRegressionTests
     public static void EnterCommit_AllowsTheNextInput()
     {
         // Issue #255: 確定後に 2 回目の入力が止まる報告。変換ボックスでは次の入力も確定できる。
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Type("aiueo\n");
         Assert.True(k.Showing is null, "1回目の確定後は未確定文字がない");
         k.Type("aiueo");
@@ -32,7 +32,7 @@ internal static class InputRegressionTests
     public static void LongComposition_CommitsAndAllowsTheNextInput()
     {
         // Issue #221: 100 文字を超える入力の報告。長い未確定文字も保持し、確定後に続けて入力できる。
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         var input = string.Concat(Enumerable.Repeat("aiueo", 30));
         var expected = string.Concat(Enumerable.Repeat("あいうえお", 30));
         k.Type(input);
@@ -71,7 +71,7 @@ internal static class InputRegressionTests
             foreach (var live in new[] { false, true })
                 foreach (var (reading, word) in pairs.Append((controlReading, controlWord)))
                 {
-                    var k = new CompositionTests.Keyboard(live: live, userDictionary: restored);
+                    var k = new TypingHarness.Keyboard(live: live, userDictionary: restored);
                     k.Type(reading + " ");
                     Assert.Equal(word, k.Host.View!.Clauses![0], reading + "の候補");
                     k.Press(VirtualKeys.Return);

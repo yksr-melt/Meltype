@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Runtime.InteropServices;
+
 namespace Meltype.UI;
 
 /// <summary>画面で共通の部品と、画面の出し方。</summary>
@@ -23,16 +25,30 @@ internal static class FormControls
     public static Label ErrorLabel() => new() { AutoSize = true, ForeColor = Color.Firebrick, Padding = new Padding(0, 6, 0, 0) };
 
     /// <summary>
-    /// 画面をいちばん手前に出す (設定アプリ「Meltype」から開いた画面が、その後ろに隠れないように)。
-    /// ワークアラウンド: 前面を切り替える権利は設定アプリが渡すが (WindowsCards.AllowMeltypeToForeground)、トレイのクリックで「Meltype」を
-    /// 前に出した直後は、1 回目に開いた画面が後ろに出た。TopMost の切り替えは前面の権利が無くても重なりの順を変えられる。
+    /// 画面を前面に出す (設定アプリ「Meltype」から開いた画面が、その後ろに隠れないように)。
+    /// ワークアラウンド: Meltype.exe には前面を切り替える権利が無く、Activate だけでは後ろに出た
+    /// (トレイのクリックで「Meltype」を前に出したあとは、権利を設定アプリから渡しても、TopMost を切り替えても後ろのままだった)。
+    /// 前面の窓のスレッドの入力につないでいる間は、権利が無くても前面を切り替えられる。
     /// </summary>
     public static void Raise(Form form)
     {
-        form.TopMost = true;
-        form.TopMost = false;
-        form.Activate();
+        var foreground = GetWindowThreadProcessId(GetForegroundWindow(), out _);
+        var self = GetCurrentThreadId();
+        var attached = foreground != self && AttachThreadInput(self, foreground, true);
+        try
+        {
+            form.Activate();
+        }
+        finally
+        {
+            if (attached) AttachThreadInput(self, foreground, false);
+        }
     }
+
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] private static extern bool AttachThreadInput(uint attach, uint attachTo, bool on);
 
     /// <summary>出たときに <see cref="Raise"/> する画面にする (Show・ShowDialog のどちらで出しても)。</summary>
     public static T RaiseWhenShown<T>(T form) where T : Form

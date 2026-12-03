@@ -30,7 +30,7 @@ internal static class AnswerFixes
         var clauses = parts.Select(p =>
         {
             var text = TextChars.NormalizeHalfWidth(p.Text, p.Reading);
-            return new FixedAnswer(p.Reading, text, [text], p.Zenzai ? text : null);
+            return new FixedAnswer(p.Reading, text, [text], p.Zenzai ? text : null) { EngineCandidates = p.Candidates };
         }).ToList();
         for (var i = 0; i < clauses.Count; i++)
         {
@@ -163,6 +163,9 @@ internal static class AnswerFixes
 /// <summary>直した文節。Candidates の先頭が最初に見せる文字、Engine は変換エンジンの答え、Zenzai は Zenzai の答え (Zenzai の答えでなければ null)。</summary>
 internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<string> Candidates, string? Zenzai)
 {
+    /// <summary>同じ読みのまま残った文節の、変換エンジンが返した候補。</summary>
+    public IReadOnlyList<string>? EngineCandidates { get; init; }
+
     public string Text => Candidates[0];
 }
 

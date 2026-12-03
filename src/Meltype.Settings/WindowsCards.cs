@@ -3,7 +3,6 @@
 
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Avalonia;
 using Avalonia.Automation;
@@ -55,7 +54,8 @@ internal static class WindowsCards
 
     private static string MeltypeExe => Path.Combine(AppContext.BaseDirectory, "Meltype.exe");
 
-    // 終了の合図 (Meltype.exe --exit) は、学習データを書いて終わるまで待つ。終わったら設定アプリも閉じる (Meltype.exe が動いていなかったときも)
+    // 終了の合図 (Meltype.exe --exit) は、学習データを書いて終わるまで待つ。終わったら設定アプリも閉じる (Meltype.exe が動いていなかったときも)。
+    // 終わらなければ、入力の処理が動き続けていることを出して、設定アプリは閉じない
     private static async void Exit(TextBlock message)
     {
         Pages.Show(message, "");
@@ -63,7 +63,12 @@ internal static class WindowsCards
         {
             using var process = Process.Start(new ProcessStartInfo(MeltypeExe, ["--exit"]) { UseShellExecute = false })!;
             await process.WaitForExitAsync();
-            (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+            switch (process.ExitCode)
+            {
+                case 0 or 1: (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(); break;
+                case 2: Pages.Show(message, "Meltype が終了しませんでした。入力の処理は動いたままです。もう一度押すか、タスク マネージャーで Meltype.exe を終了してください。", error: true); break;
+                default: Pages.Show(message, $"Meltype.exe が終了の合図を送れませんでした (終了コード {process.ExitCode})。Meltype を入れ直してください。", error: true); break;
+            }
         }
         catch (Win32Exception ex)
         {
@@ -164,30 +169,10 @@ internal static class WindowsCards
         return new Border { Classes = { "card" }, Child = grid };
     }
 
-    /// <summary>
-    /// 動いている Meltype.exe に、画面を前面に出す権利を渡す (押した設定アプリの後ろに開かないように)。
-    /// 権利を渡せるのは前面にいるプロセスだけで、--open を送るだけの Meltype.exe (このプロセスが起動する) からは渡せないことがあった。
-    /// </summary>
-    private static void AllowMeltypeToForeground()
-    {
-        var session = Process.GetCurrentProcess().SessionId;
-        foreach (var process in Process.GetProcessesByName("Meltype"))
-        {
-            using (process)
-            {
-                if (process.SessionId == session) AllowSetForegroundWindow((uint)process.Id);
-            }
-        }
-    }
-
-    [DllImport("user32.dll")]
-    private static extern bool AllowSetForegroundWindow(uint processId);
-
     /// <summary>動いている Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
     private static async void Open(AppWindow window, TextBlock message)
     {
         Pages.Show(message, "");
-        AllowMeltypeToForeground();
         try
         {
             var start = new ProcessStartInfo(MeltypeExe, ["--open", window.ToString()]) { UseShellExecute = false };

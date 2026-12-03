@@ -28,7 +28,7 @@ internal static class CurrencyConversionTests
         Assert.Equal(1m, rates.Rates["EUR"], "ユーロは 1");
         Assert.Equal(177.18m, rates.Rates["JPY"]);
         Assert.True(ExchangeRates.Parse("EUR\t1\nJPY\t177.18\n") is null, "日付が無ければ使わない");
-        // 同梱した表 (tools/make-exchange-rates.mjs で作ったもの) を読める
+        // 同梱した表 (tools/make-exchange-rates.ts で作ったもの) を読める
         Assert.True(ExchangeRates.Bundled is { } bundled && bundled.Rates.ContainsKey("JPY") && bundled.Rates.ContainsKey("USD"), "同梱した表");
     }
 
@@ -63,7 +63,7 @@ internal static class CurrencyConversionTests
     [Test]
     public static void Conversion_UsesTheBundledRates()
     {
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Type("100doru ");
         var date = ExchangeRates.Bundled!.Date.ToString("yyyy/MM/dd", System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(k.Host.View!.Candidates.Any(c => c.StartsWith('約') && c.EndsWith($"円（{date} のレート）", StringComparison.Ordinal)), string.Join(" ", k.Host.View.Candidates));
