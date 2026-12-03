@@ -45,6 +45,8 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
       - name: git の設定 (手元で merge の commit を作るため。push はしない)
         run: |
           git config user.name meltype-bot
