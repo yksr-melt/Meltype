@@ -434,7 +434,7 @@ function initScrollSpy() {
 
 // Linux はディストリビューションごとに入れ方が違うので、パッケージは直接落とさずに docs/LINUX.md の手順へ案内する。
 const OS_ASSET = { windows: "setup.exe", mac: "mac.zip" };
-const OS_LABEL = { windows: "Windows 版をダウンロード", mac: "Mac 版 (プレビュー) をダウンロード", linux: "Linux 版 (プレビュー) の入れ方" };
+const OS_LABEL = { windows: "Windows 版をダウンロード", mac: "Mac 版をダウンロード", linux: "Linux 版の入れ方" };
 
 function inline(text) {
   const codes = [];

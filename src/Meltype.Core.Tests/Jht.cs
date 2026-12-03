@@ -134,7 +134,7 @@ internal static class Jht
         return patterns.Distinct().Take(MaxPatterns).ToList();
     }
 
-    public static void Run(string expected, string? reading, Func<string, string?>? readingOf, Func<CompositionTests.Keyboard> keyboard, string engine)
+    public static void Run(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine)
     {
         try { RunCore(expected, reading, readingOf, keyboard, engine); }
         catch (InvalidDataException ex)
@@ -144,7 +144,7 @@ internal static class Jht
         }
     }
 
-    public static void Batch(Func<string, string?>? readingOf, Func<CompositionTests.Keyboard> keyboard, Func<string> engine)
+    public static void Batch(Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, Func<string> engine)
     {
         Console.InputEncoding = new UTF8Encoding(false);
         Console.OutputEncoding = new UTF8Encoding(false);
@@ -158,7 +158,7 @@ internal static class Jht
         }
     }
 
-    private static void RunCore(string expected, string? reading, Func<string, string?>? readingOf, Func<CompositionTests.Keyboard> keyboard, string engine)
+    private static void RunCore(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         expected = expected.Trim();

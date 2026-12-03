@@ -23,7 +23,7 @@ MELTYPE_MOZC=/path/to/meltype_mozc_helper dotnet run -c Release --project src/Me
 ```
 
 `--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.Tests/data/perf-cases.tsv` (1 行に「打ったもの<Tab>期待」)、回数は 5 回です。
-`MELTYPE_MOZC` が無いと判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
+`MELTYPE_MOZC` が無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
 <a name="前と後を比べる"></a>
@@ -83,7 +83,7 @@ dotnet run -c Release --project src/Meltype.Core.Tests -- --perf-compare $env:TE
 ### 測らないもの
 
 Windows のキーボードフック・TSF・IMK・IBus とのやり取りと、画面に描くまでの時間は含みません (`Meltype.Core` の中だけ)。
-`--perf` は Mozc を使う計測です。Mozc が無いときは判定だけで測るため、漢字変換ありの結果とは比較しません。Zenzai を含む実際の入力は `--repro` で別に確認します ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。
+`--perf` は Mozc を使う計測です。`--judge-only` で判定だけで測った結果は、漢字変換ありの結果とは比較しません。Zenzai を含む実際の入力は `--repro` で別に確認します ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。
 
 <a name="打鍵の処理の計測-benchmark-compositionpy"></a>
 <a name="composition-performance-check"></a>
