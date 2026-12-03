@@ -29,6 +29,17 @@ internal static class CorrectionTests
     }
 
     [Test]
+    public static void PrivateField_IsNotRecorded()
+    {
+        // 学習しない入力欄 (シークレットウィンドウ) で直したものは、打った文字を残さない
+        var k = new TypingHarness.Keyboard { Private = true };
+        k.Type("sushi");
+        k.Press(VirtualKeys.F10);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal(0, k.Corrections.Count);
+    }
+
+    [Test]
     public static void AutomaticCommit_IsNotRecorded()
     {
         // 直さずに確定したもの・漢字を選び直しただけのものは記録しない

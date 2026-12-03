@@ -27,7 +27,7 @@ internal static class CompositionController
         var consumed = !(passNext && englishContinuation) && CompositionKeys.Handle(state, env, key);
         if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return CompositionOutput.Result(state.Out, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
+        return CompositionOutput.Result(state, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
@@ -52,7 +52,7 @@ internal static class CompositionController
         return Result(state, env, consumed: true) with { Consumed = false };
     }
 
-    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state.Out, env, consumed);
+    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state, env, consumed);
 
     /// <summary>出来事を処理した後。表示を作り直し、入力が終わったら押したキーを忘れる。</summary>
     private static void Settle(CompositionState state, CompositionEnv env)
@@ -132,16 +132,14 @@ internal static class CompositionController
         if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
             CompositionText.Raw(CompositionText.Read(text, env)).All(char.IsAsciiLetter))
         {
-            state.Correctable.Clear();
+            CompositionLifecycle.ForgetCorrectable(state);
             CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(text, env))), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
         }
         else CompositionCommit.CommitIfAny(state, env, preserveText);
         CompositionPresentation.UpdateView(state, env);
     }
 
-    internal static bool Private(CompositionState state) => CompositionLifecycle.Private(state);
-
-    internal static void SetPrivate(CompositionState state, bool value) => CompositionLifecycle.SetPrivate(state, value);
+    internal static void MarkPrivate(CompositionState state) => CompositionLifecycle.MarkPrivate(state);
 
     internal static bool IsComposing(CompositionState state) => CompositionLifecycle.IsComposing(state);
 
