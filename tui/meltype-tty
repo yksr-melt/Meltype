@@ -105,6 +105,13 @@ def split_keys(data):
     return keys, ""
 
 
+def traits(lflag):
+    """子の端末の lflag (termios) から、入力欄の traits を決める。
+    sudo・ssh・getpass はパスワードを尋ねていることを知らせず、エコーを止めて 1 行ずつ読む (ICANON) ので、それをパスワード欄とする。
+    エコーを止める vim・less・シェル (readline) は 1 行ずつ読まない (ICANON も止める) ので、パスワード欄にならない。"""
+    return ["Terminal", "Password"] if lflag & (termios.ECHO | termios.ICANON) == termios.ICANON else ["Terminal"]
+
+
 def width(text):
     """端末で表示したときの桁数 (全角は 2 桁)。"""
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 0 if unicodedata.combining(c) else 1 for c in text)
@@ -218,8 +225,10 @@ def main(argv):
         composing = bool(view and view["text"])
 
     def send(event_type, **fields):
+        # 子がエコーを切り替えるのは見えないので、送るたびに読む (pty の master から子の側の termios を読める)
+        lflag = termios.tcgetattr(master)[3]
         event = {"version": IME_VERSION, "type": event_type, "instance": "tty",
-                 "field": {"composing": composing, "traits": ["Terminal"], "canRemove": False}, **fields}
+                 "field": {"composing": composing, "traits": traits(lflag), "canRemove": False}, **fields}
         reply = take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
             return False

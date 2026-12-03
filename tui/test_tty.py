@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
-"""meltype-tty の、端末のバイト列をキーに分ける処理と重ねる表示を、共有ライブラリなしで確かめる。"""
+"""meltype-tty の、端末のバイト列をキーに分ける処理・パスワード欄の判定・重ねる表示を、共有ライブラリなしで確かめる。"""
 
 import importlib.machinery
 import importlib.util
+import os
+import termios
 import unittest
 from pathlib import Path
 
@@ -50,6 +52,31 @@ class SplitKeysTests(unittest.TestCase):
     def test_escape_and_alt(self):
         self.assertEqual(keys_of("\x1b"), [("\x1b", {"vk": 0x1B})])
         self.assertEqual(keys_of("\x1bx"), [("\x1bx", {"ch": ord("x"), "alt": True})])
+
+
+class TraitsTests(unittest.TestCase):
+    def lflag_after(self, *changes):
+        """pty の子の側で lflag を変え、親が持つ master から読んだ lflag を返す (meltype-tty が読むのと同じ所)。"""
+        master, child = os.openpty()
+        try:
+            attrs = termios.tcgetattr(child)
+            for flag, on in changes:
+                attrs[3] = attrs[3] | flag if on else attrs[3] & ~flag
+            termios.tcsetattr(child, termios.TCSANOW, attrs)
+            return termios.tcgetattr(master)[3]
+        finally:
+            os.close(master)
+            os.close(child)
+
+    def test_password_prompt(self):
+        # sudo・ssh・getpass: エコーを止めて 1 行ずつ読む
+        self.assertEqual(tty_front.traits(self.lflag_after((termios.ECHO, False))), ["Terminal", "Password"])
+
+    def test_shell_and_editor_are_not_password(self):
+        # ふつうの行入力 (cat など)
+        self.assertEqual(tty_front.traits(self.lflag_after()), ["Terminal"])
+        # vim・less・readline: エコーも行入力も止める
+        self.assertEqual(tty_front.traits(self.lflag_after((termios.ECHO, False), (termios.ICANON, False))), ["Terminal"])
 
 
 class OverlayTests(unittest.TestCase):
