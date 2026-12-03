@@ -280,6 +280,18 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void FocusLog_TrimmingDoesNotSplitSurrogatePairs()
+    {
+        const string supplementary = "\U0001F9E0";
+        var fits = new string('a', 28) + supplementary;
+        var crossesBoundary = new string('a', 29);
+
+        Assert.Equal(fits, FocusInspector.TrimElementName(fits), "上限内の補助平面文字はそのまま残す");
+        Assert.Equal(fits + "…", FocusInspector.TrimElementName(fits + "入力欄"), "切り詰めても上限内のサロゲートペアは残す");
+        Assert.Equal(crossesBoundary + "…", FocusInspector.TrimElementName(crossesBoundary + supplementary + "入力欄"), "上限をまたぐペアは途中で切らない");
+    }
+
+    [Test]
     public static void FirstLetter_AfterClickAndAutofill()
     {
         // クリックの直後 (1 秒以内) の打ち始めだけ、フォーカスを調べ直す

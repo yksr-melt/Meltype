@@ -452,7 +452,7 @@ public sealed class FocusInspector : IDisposable
             if (Input.ForegroundTracker.TypingAllowedWindows.ContainsKey(_inspectedForeground) &&
                 Input.ForegroundTracker.DirectInputControls.ContainsKey(new IntPtr(element.NativeWindowHandle))) return new FocusInfo(false, false, null, "Meltype の画面 (横取りしない欄)");
             var type = element.ControlType;
-            var description = $"{ControlTypeName(type)} \"{Trim(element.Name)}\" ({element.ClassName})";
+            var description = $"{ControlTypeName(type)} \"{TrimElementName(element.Name)}\" ({element.ClassName})";
             if (element.IsPassword) return new FocusInfo(true, true, element.Bounds, description);
 
             var editable = false;
@@ -614,7 +614,14 @@ public sealed class FocusInspector : IDisposable
     /// <summary>自己診断用: UI Automation でデスクトップの要素を取れるか。</summary>
     public static string Probe() => new UiAutomation().Root() is { } root ? ControlTypeName(root.ControlType) : "(取れない)";
 
-    private static string Trim(string text) => text.Length > 30 ? text[..30] + "…" : text;
+    internal static string TrimElementName(string text)
+    {
+        const int limit = 30;
+        if (text.Length <= limit) return text;
+        // 上限がサロゲートペアの間にあるときは、上位サロゲートをログに残さない (#2668)。
+        var end = char.IsSurrogatePair(text, limit - 1) ? limit - 1 : limit;
+        return text[..end] + "…";
+    }
 
     public void Dispose()
     {
