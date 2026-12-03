@@ -301,5 +301,5 @@ DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る
 
 ## ビルドに要るもの
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Visual Studio Build Tools の「C++ によるデスクトップ開発」(MSVC と Windows SDK)。通常版の `Build-Package.ps1` は x64・ARM64X・x86 の DLL を必ず作り、1 つでも失敗したら止まる。手元の `Install-Meltype.ps1` は、その PC に必要なアーキテクチャを作る。必要なコンポーネントは [DEVELOPMENT.md](DEVELOPMENT.md#windows-でビルドして試す) を参照。ポータブル版は DLL を作らない
