@@ -207,7 +207,7 @@ private:
     FieldKind ReadFieldScope(TfEditCookie ec, ITfContext* context);
     std::string FieldJson(TfEditCookie ec, ITfContext* context, FieldKind kind);
     // キーを受け取る前の読み取り専用セッション。セッションを開けなければキーの処理の中で読み直す。
-    FieldScope ProbeFieldScope(ITfContext* context);
+    FieldKind ProbeFieldScope(ITfContext* context);
     void SetOpen(bool open);
     void UpdateLangBar();
     bool ForgetAbandoned(ITfComposition* composition);
@@ -284,7 +284,7 @@ private:
     UINT secretVk_ = 0;            // OnTestKeyDown で入力欄の種類を読んだキー・入力欄・時刻・結果 (続く OnKeyDown で 1 回だけ使う)
     Microsoft::WRL::ComPtr<ITfContext> secretContext_;
     ULONGLONG secretTime_ = 0;
-    FieldScope secretResult_ = FieldScope::Regular;
+    FieldKind secretResult_;
     std::wstring lastSecretScopes_;  // 調べるとき用: 前にパスワードとみなした入力欄の種類 (同じならログに書かない)
     const wchar_t* scopeSource_ = nullptr;  // 入力欄の種類を前に読んだところ (ログ用)
     bool keepAppCaret_ = false;    // 確定したあと、キャレットを動かさない (クリック・別の入力欄で確定したとき)

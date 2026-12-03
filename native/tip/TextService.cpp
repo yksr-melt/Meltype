@@ -848,15 +848,15 @@ TextService::FieldKind TextService::ReadFieldScope(TfEditCookie ec, ITfContext* 
     return {FieldScope::Regular, traits};
 }
 
-TextService::FieldScope TextService::ProbeFieldScope(ITfContext* context) {
+TextService::FieldKind TextService::ProbeFieldScope(ITfContext* context) {
     // キーごとに読み直す (同じ入力欄のまま、アプリが入力欄の種類をパスワードに変えることがあるので)。
-    // キーを受け取る前に分かれば、パスワード欄のキーは受け取らずにアプリへそのまま渡せる (送り直さずに済む)
-    auto scope = FieldScope::Regular;
+    // パスワード・数字・メール欄のキーを最初からアプリに通す (送り直しではキーが届かないアプリがある)。
+    FieldKind kind;
     RunEditSession(context, clientId_, TF_ES_SYNC | TF_ES_READ, [&](TfEditCookie ec) {
-        scope = ReadFieldScope(ec, context).scope;
+        kind = ReadFieldScope(ec, context);
         return S_OK;
     });
-    return scope;
+    return kind;
 }
 
 // ---- 日本語 / 英数 ----
@@ -1391,26 +1391,27 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
     ch = CharOf(vk, 0);
     // 受け取る文字は Meltype.exe が決める (英数では打っている英語の語の続きを通すなど)
     if (!state_.text || ch < L'!' || ch > L'~' || state_.except.find(ch) != std::wstring::npos) return pass(L"受け取らない文字");
-    // パスワード欄か。OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
+    // 入力欄の種類を調べる。OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
     ULONGLONG now = GetTickCount64();
-    FieldScope scope;
+    FieldKind kind;
     if (!test && vk == secretVk_ && context == secretContext_.Get() && now - secretTime_ < 200) {
-        scope = secretResult_;
+        kind = secretResult_;
     } else {
-        scope = ProbeFieldScope(context);
+        kind = ProbeFieldScope(context);
     }
     ForgetSecretField();
     if (test) {
         secretVk_ = vk;
         secretContext_ = context;
         secretTime_ = now;
-        secretResult_ = scope;
+        secretResult_ = kind;
     }
-    if (scope == FieldScope::Password) {
+    if (kind.scope == FieldScope::Password) {
         CommittedOutside(kPasswordField);
         return pass(L"パスワードの入力欄");
     }
-    if (scope == FieldScope::Unreadable) return pass(L"種類を読めない入力欄");
+    if (kind.scope == FieldScope::Unreadable) return pass(L"種類を読めない入力欄");
+    if ((kind.traits & (kTraitNumeric | kTraitEmail)) != 0) return pass(L"数字かメールの入力欄");
     passReason_ = nullptr;
     return true;
 }
