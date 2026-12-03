@@ -89,8 +89,8 @@ internal sealed record CompositionTextState
     /// <summary>かな入力 (JIS) か。</summary>
     public bool KanaInput { get; init; }
 
-    /// <summary>@ の後ろのローマ字も日本語にするか (設定「@ の後ろも日本語にする」)。false ならメンション (@kuraido) を英字のまま守る。</summary>
-    public bool JapaneseMentions { get; init; }
+    /// <summary>メンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語にする。</summary>
+    public bool EnglishMentions { get; init; } = true;
 
     /// <summary>
     /// この入力の打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた: 本体が入力を始めるときに決める)。
@@ -144,7 +144,7 @@ internal sealed class TextReading(CompositionTextState state)
     public LetterCase Case => State.Case;
     public bool SuggestionAccepted => State.SuggestionAccepted;
     public bool KanaInput => State.KanaInput;
-    public bool JapaneseMentions => State.JapaneseMentions;
+    public bool EnglishMentions => State.EnglishMentions;
     public bool SlashAtStart => State.SlashAtStart;
     public bool FullWidthParentheses => State.FullWidthParentheses;
     public bool SquareBrackets => State.SquareBrackets;
