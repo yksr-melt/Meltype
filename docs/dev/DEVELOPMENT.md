@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File .\Install-Meltype.ps1
 必要なもの:
 
 - Windows 10 / 11 (x64)、Windows 11 (ARM64)
-- .NET 10 SDK
+- .NET 11 SDK
 - Inno Setup 6 (インストーラーを作ります。無ければ Chocolatey で入れます)
 - Visual Studio (Build Tools でもよい) の「C++ によるデスクトップ開発」(Meltype IME の DLL を作ります)
 
@@ -96,7 +96,7 @@ dotnet run --project src/Meltype.Windows.Tests -- --eval                        
 
 ### Mac・Linux でのテスト
 
-OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 10 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
+OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 11 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
 
 ```bash
 dotnet run --project src/Meltype.Core.Tests                 # すべてのテスト

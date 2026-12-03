@@ -149,6 +149,7 @@ internal static class CompositionLifecycle
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput && !kana ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
                 KanaInput = kana,
+                EnglishMentions = env.Settings.EnglishMentions,
                 SlashAtStart = env.SlashAtStart,
                 FullWidthParentheses = env.Settings.FullWidthParentheses,
                 SquareBrackets = env.Settings.SquareBrackets,
@@ -219,7 +220,7 @@ internal static class CompositionLifecycle
         Finish(state);
         ForgetLastCommit(state);
         state.Pressed.Clear();
-        state.KanaLayout.Reset();
+        state.KanaLayout = state.KanaLayout.WithoutPending();
         CompositionOutput.Hide(state.Out);
     }
 
@@ -247,7 +248,7 @@ internal static class CompositionLifecycle
     /// </remarks>
     internal static void ForgetLastCommit(CompositionState state)
     {
-        state.KanaLayout.Reset();
+        state.KanaLayout = state.KanaLayout.WithoutPending();
         state.Last = LastCommit.None;
     }
 }

@@ -791,11 +791,11 @@ internal static class ImeSession
         }
         // コードの中とターミナルの AI の入力行では /command を使うので、打ち始めの / を ・ にしない。
         var passesSlash = state.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
-        var slashAtStart = !modifier && !CompositionController.IsComposing(state.Composition) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment) && settings.SigilWordsDirect &&
-            SigilWord.PassesAfter(before, '/', comment);
+        var slashAtStart = !modifier && !CompositionController.IsComposing(state.Composition) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment, settings.EnglishMentions) && settings.SigilWordsDirect &&
+            SigilWord.PassesAfter(before, '/', comment, settings.EnglishMentions);
         // 自分で確定したパスの後ろは、アプリへ直接入力中の補完名の続きではない。
         if (!slashAtStart && !modifier && !CompositionController.IsComposing(state.Composition) && ch is { } c && settings.SigilWordsDirect &&
-            before is not null && SigilWord.PassesAfter(before, c, comment) && !CompositionContext.AfterCommittedPath(state.Composition, before))
+            before is not null && SigilWord.PassesAfter(before, c, comment, settings.EnglishMentions) && !CompositionContext.AfterCommittedPath(state.Composition, before))
         {
             return CompositionController.Pass(state.Composition, Env(state, env), now);
         }
