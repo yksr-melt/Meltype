@@ -452,16 +452,25 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private ImeField ReadFacts()
     {
         var app = _foreground.Current;
-        var text = _composition.Focus.CanCaptureWaiting();
-        var focus = _composition.Focus.Current;
-        var (before, after, selection) = _composition.Focus.ReadField(50);
+        var inspector = _composition.Focus;
+        var process = app.ProcessName.Length > 0 ? app.ProcessName : null;
+        // フォーカスの確認を待つ間も、IME コンテキストによるゲームの入力モードは維持する。
         var traits = new List<ImeTrait>();
+        if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
+        if (_imeContext) traits.Add(ImeTrait.ImeContext);
+        // 未確認の欄にはまだ安全に送れない。「入力欄ではない」だけではアプリ別設定やゲームのチャット欄などが受け持つ。
+        ImeField Unconfirmed() => new() { Traits = [.. traits, ImeTrait.Unreachable], App = process, Composing = _composing };
+        var text = inspector.CanCaptureWaiting(out var focus);
+        if (focus is null) return Unconfirmed();
+        var (before, after, selection) = inspector.ReadField(50);
+        var title = KeyText.WindowTitle(app.Window);
+        var windowClass = WindowClass(app.Window);
+        // 周辺の文字を読んでいる間に別の欄へ移ったら、元の欄の判定も読んだ文字も使わない。
+        if (!inspector.IsCurrent(focus)) return Unconfirmed();
         if (focus.IsPassword) traits.Add(ImeTrait.Password);
         if (!text) traits.Add(ImeTrait.NonText);
         if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app)) traits.Add(ImeTrait.Unreachable);
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
-        if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
-        if (_imeContext) traits.Add(ImeTrait.ImeContext);
         if (app.IsFullscreen) traits.Add(ImeTrait.Fullscreen);
         return new ImeField
         {
@@ -469,9 +478,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             After = after,
             Selection = selection is { Length: > 0 } ? selection : null,
             Composing = _composing,
-            App = app.ProcessName.Length > 0 ? app.ProcessName : null,
-            Title = KeyText.WindowTitle(app.Window),
-            WindowClass = WindowClass(app.Window),
+            App = process,
+            Title = title,
+            WindowClass = windowClass,
             Element = new ImeElement(focus.Name, focus.ClassName),
             Traits = traits,
         };

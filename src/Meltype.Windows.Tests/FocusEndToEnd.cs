@@ -9,18 +9,18 @@ namespace Meltype.Tests;
 /// <summary>
 /// 調査用: クリックの直後に打ち始めたときのフォーカスの判定を、実際のウィンドウで確かめる。
 ///   Meltype.Windows.Tests --focus-e2e
+///   Meltype.Windows.Tests --focus-e2e --pending-only (未確認のフォーカスだけを確かめる)
 /// マウスを SendInput で動かしてクリックするので、数秒間このウィンドウが前面に出る (キーは送らない)。
-/// キーを押したときの判定は MeltypeEngine と同じ順 (CanCaptureWaiting → RecheckAfterClick) で呼び、
-/// 変換ボックスに入れるか (= キーを横取りするか) と、フックで止まった時間を測る。
+/// フォーカスの確認とクリック直後の再確認を直接呼び、入力欄と判定するかと待ち時間を測る。
 /// </summary>
 internal static class FocusEndToEnd
 {
     private sealed record Result(bool Captured, bool CapturedBeforeFix, bool ByRecheck, long Waited, long TotalMs, int DelayMs = 0, string Focus = "");
 
-    public static int Run()
+    public static int Run(bool pendingOnly)
     {
         Application.EnableVisualStyles();
-        var form = new Form { Text = "Meltype focus test", Width = 520, Height = 320, StartPosition = FormStartPosition.Manual, Location = new Point(200, 200), TopMost = true };
+        using var form = new Form { Text = "Meltype focus test", Width = 520, Height = 320, StartPosition = FormStartPosition.Manual, Location = new Point(200, 200), TopMost = true };
         var input = new TextBox { Left = 20, Top = 20, Width = 220 };
         var button = new Button { Left = 260, Top = 18, Width = 120, Text = "送信" };
         var password = new TextBox { Left = 20, Top = 70, Width = 220, UseSystemPasswordChar = true };
@@ -28,25 +28,33 @@ internal static class FocusEndToEnd
         var slow = new TextBox { Left = 20, Top = 120, Width = 220 };
         slow.Enter += (_, _) => Thread.Sleep(300);
         var slowPassword = new TextBox { Left = 260, Top = 120, Width = 220, UseSystemPasswordChar = true };
-        slowPassword.Enter += (_, _) => Thread.Sleep(300);
         form.Controls.AddRange([input, button, password, slow, slowPassword]);
         // 入力欄の無いウィンドウ (ゲームの代わり)
-        var game = new Form { Text = "Meltype focus test (no input)", Width = 300, Height = 200, StartPosition = FormStartPosition.Manual, Location = new Point(760, 200), TopMost = true };
+        using var game = new Form { Text = "Meltype focus test (no input)", Width = 300, Height = 200, StartPosition = FormStartPosition.Manual, Location = new Point(760, 200), TopMost = true };
         var gameButton = new Button { Left = 20, Top = 20, Width = 200, Height = 100, Text = "操作" };
         game.Controls.Add(gameButton);
 
-        var failures = 0;
+        // 実行中にウィンドウが閉じ、シナリオが終わらなければ成功にしない。
+        var failures = 1;
         form.Shown += (_, _) =>
         {
-            game.Show();
+            if (!pendingOnly)
+            {
+                game.Show();
+                Input.ForegroundTracker.TypingAllowedWindows[game.Handle] = true;
+            }
+            form.Activate();
             Input.ForegroundTracker.TypingAllowedWindows[form.Handle] = true;
-            Input.ForegroundTracker.TypingAllowedWindows[game.Handle] = true;
             Task.Run(() =>
             {
                 using var focus = new FocusInspector();
-                try { failures = Scenarios(focus, form, input, button, password, slow, slowPassword, gameButton); }
+                try
+                {
+                    failures = pendingOnly ? PendingFocus(focus, input, slowPassword)
+                        : Scenarios(focus, input, button, password, slow, gameButton) + PendingFocus(focus, input, slowPassword);
+                }
                 catch (Exception ex) { Console.WriteLine($"例外: {ex}"); failures++; }
-                form.BeginInvoke(() => { game.Close(); form.Close(); });
+                if (form.IsHandleCreated) form.BeginInvoke(() => { game.Close(); form.Close(); });
             });
         };
         Application.Run(form);
@@ -54,7 +62,7 @@ internal static class FocusEndToEnd
         return failures == 0 ? 0 : 1;
     }
 
-    private static int Scenarios(FocusInspector focus, Form form, TextBox input, Button button, TextBox password, TextBox slow, TextBox slowPassword, Button gameButton)
+    private static int Scenarios(FocusInspector focus, TextBox input, Button button, TextBox password, TextBox slow, Button gameButton)
     {
         var failures = 0;
         void Expect(bool ok, string what)
@@ -142,27 +150,57 @@ internal static class FocusEndToEnd
         Report(results);
         Expect(results.All(r => r.Waited == -1 && !r.Captured), "調べ直さず (待たず)、横取りもしない");
         Expect(results.All(r => r.TotalMs <= 5), $"フックで止まった時間は最大 {results.Max(r => r.TotalMs)} ms");
+        return failures;
+    }
 
-        Console.WriteLine("7. 入力欄から、調べるのが遅いパスワード欄にフォーカスを移して、調べ終わる前に打つ (5 回)");
-        var captured = new List<bool>();
-        for (var i = 0; i < 5; i++)
+    private static int PendingFocus(FocusInspector focus, TextBox input, TextBox slowPassword)
+    {
+        var failures = 0;
+        void Expect(bool ok, string what)
         {
-            Settle(focus, input);
-            slowPassword.BeginInvoke(() => slowPassword.Focus());
-            // フォーカスが移り、slowPassword の Enter で UI スレッドが止まるのを待ってから、フォーカスの通知を受けたことにする
-            Thread.Sleep(50);
-            focus.Invalidate();
-            captured.Add(focus.CanCaptureWaiting());
-            Thread.Sleep(400);
+            Console.WriteLine($"  {(ok ? "OK " : "NG ")} {what}");
+            if (!ok) failures++;
         }
-        // 調べ終わる前のキーに前の欄 (入力欄) の判定を使うと、パスワード欄で打った文字を変換ボックスに入れていた
-        Expect(captured.All(c => !c), $"調べ終わる前のキーを、変換ボックスに入れない (入れた {captured.Count(c => c)}/{captured.Count} 回)");
-        Expect(Settled(focus, slowPassword) == false, "落ち着いた後、パスワード欄は入力欄ではない");
+        Console.WriteLine("7. 入力欄から、調べるのが遅いパスワード欄にフォーカスを移して、調べ終わる前に打つ");
+        // Windows が別プロセスからの Activate を認めなくても前面に出るよう、最初の欄は実際にクリックする。
+        Expect(Settled(focus, input), "移動の前は入力欄の判定がある");
+        var blocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // UI スレッドを止めても UI Automation が答えることがあるため、調査側の先行処理を止めて未確認の状態を作る。
+        focus.Enqueue(() =>
+        {
+            blocked.SetResult();
+            resume.Task.Wait(TimeSpan.FromSeconds(5));
+        });
+        try
+        {
+            if (!blocked.Task.Wait(TimeSpan.FromSeconds(3)))
+            {
+                Expect(false, "フォーカスの調査が待機に入った");
+                return failures;
+            }
+            if (!slowPassword.Invoke(() => slowPassword.Focus()))
+            {
+                Expect(false, "パスワード欄にフォーカスが移った");
+                return failures;
+            }
+            // フォーカスの通知が来たものとして、調査が終わる前に判定する。
+            focus.Invalidate();
+            var captured = focus.CanCaptureWaiting(out var current);
+            Expect(!focus.Resolved, "フォーカスの確認がまだ終わっていない");
+            Expect(!captured && current is null, "確認が終わる前は前の入力欄の判定を使わない");
+        }
+        finally
+        {
+            resume.SetResult();
+        }
+        Expect(SpinWait.SpinUntil(() => focus.Resolved, TimeSpan.FromSeconds(3)) && !focus.CanCapture && focus.Current.IsPassword,
+            "落ち着いた後、パスワード欄として確認できる");
         return failures;
     }
 
     /// <summary>
-    /// MeltypeEngine と同じ順にする: マウスのフックがボタンを押したのを受け取り (NoteClick・Invalidate)、アプリがクリックを処理し、
+    /// マウスのフックがボタンを押したのを受け取り (NoteClick・Invalidate)、アプリがクリックを処理し、
     /// keyDelayMs 後にキーを押した (CanCaptureWaiting → RecheckAfterClick)。
     /// </summary>
     private static Result KeyAfterClick(FocusInspector focus, Control target, int keyDelayMs)
