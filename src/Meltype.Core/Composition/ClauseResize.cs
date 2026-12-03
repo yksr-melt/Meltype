@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Immutable;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
@@ -34,36 +33,24 @@ internal static class ClauseResize
         if (delta > 0 && (next is null || next.IsEnglish && !CanReadAsJapanese(next))) return conversion;
         if (delta < 0 && (current.IsEnglish ? current.Kana! : current.Reading).Length <= 1) return conversion;
 
-        if (current.IsEnglish)
-        {
-            ReadAsJapanese(input, clauses, conversion, env, selected);
-            current = clauses[selected];
-        }
-        if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next) || next is Clause.Rewritten)) next = null;
-        if (next is { IsEnglish: true })
-        {
-            if (delta < 0) next = null;
-            else
-            {
-                ReadAsJapanese(input, clauses, conversion, env, selected + 1);
-                next = clauses[selected + 1];
-            }
-        }
+        var currentReading = current.IsEnglish ? current.Kana! : current.Reading;
+        if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next) || next is Clause.Rewritten || next.IsEnglish)) next = null;
+        var nextReading = next is null ? "" : next.IsEnglish ? next.Kana! : next.Reading;
 
         if (delta > 0)
         {
-            var rest = next!.Reading[1..];
-            Reconvert(input, clauses, conversion, env, selected, current.Reading + next.Reading[0]);
+            var rest = nextReading[1..];
+            clauses[selected] = Reconvert(input, clauses, conversion, env, selected, currentReading + nextReading[0]);
             if (rest.Length == 0) clauses.RemoveAt(selected + 1);
-            else Reconvert(input, clauses, conversion, env, selected + 1, rest);
+            else clauses[selected + 1] = Reconvert(input, clauses, conversion, env, selected + 1, rest);
         }
         else
         {
-            var moved = current.Reading[^1];
-            var nextReading = moved + (next?.Reading ?? "");
-            if (next is null) clauses.Insert(selected + 1, new Clause.Japanese(nextReading, []));
-            Reconvert(input, clauses, conversion, env, selected, current.Reading[..^1]);
-            Reconvert(input, clauses, conversion, env, selected + 1, nextReading);
+            var moved = currentReading[^1];
+            clauses[selected] = Reconvert(input, clauses, conversion, env, selected, currentReading[..^1]);
+            var reconvertedNext = Reconvert(input, clauses, conversion, env, selected + 1, moved + nextReading);
+            if (next is null) clauses.Insert(selected + 1, reconvertedNext);
+            else clauses[selected + 1] = reconvertedNext;
         }
         // 読み直した文節の打った記号の幅も、文節を作るときと同じく並び全体で決める
         var decided = EngineClauses.WithSymbolWidths(input, env, clauses);
@@ -94,38 +81,25 @@ internal static class ClauseResize
         return conversion;
     }
 
-    /// <summary>英語の文節を、打ったローマ字のかなを読みにした日本語の文節に置き換える。かなに読めない英字だけ (xyz) なら置き換えずに false。</summary>
-    private static bool ReadAsJapanese(CompositionInput input, List<Clause> clauses, Conversion conversion, CompositionEnv env, int index)
-    {
-        if (!CanReadAsJapanese(clauses[index])) return false;
-        clauses[index] = new Clause.Japanese(clauses[index].Kana!, []);
-        Reconvert(input, clauses, conversion, env, index, clauses[index].Reading);
-        return true;
-    }
-
     private static bool IsMarks(Clause clause) => !clause.IsEnglish && clause.Reading.All(ComposedText.IsMark);
 
     private static bool CanReadAsJapanese(Clause clause) => clause is { IsEnglish: true, Kana: { } kana } && kana.Any(KanaChars.IsKana);
 
     /// <summary>
-    /// index の文節を、読み reading だけで変換し直した新しい文節にする (選んでいた候補は引き継がない)。文脈は、変換ボックスの中でその文節より前に見えている文字まで。
-    /// 候補の一覧と打った英字は前の読みのものなので持たない (一覧は文節を選んだときに新しい読みで取り直し、英字は RestoreRaw が取り直す)。
+    /// index の文節を、読み reading だけで変換し直した新しい日本語の文節にする (選んでいた候補や、前の読みの変換結果は引き継がない)。
+    /// 文脈は、変換ボックスの中でその文節より前に見えている文字まで。
+    /// 候補の一覧は文節を選んだときに新しい読みで取り直し、打った英字は RestoreRaw が取り直す。
     /// </summary>
-    private static void Reconvert(CompositionInput input, List<Clause> clauses, Conversion conversion, CompositionEnv env, int index, string reading)
+    private static Clause Reconvert(CompositionInput input, List<Clause> clauses, Conversion conversion, CompositionEnv env, int index, string reading)
     {
-        var old = clauses[index];
         var before = string.Concat(clauses.Take(index).Select(c => conversion.Chosen(c).Text));
-        // 文節の種類と、変換エンジンの答え・注記・学習しない候補などは引き継ぎ、前の読みで決めたもの (打った英字・最初に並ぶ候補・書式・英訳) は持たない
-        var clause = old with
+        var (converted, zenzai) = EngineClauses.ConvertWithAttribution(env, reading, EngineClauses.SegmentBefore(env, before), zenzai: true);
+        Clause clause = new Clause.Japanese(reading, ClauseCandidates.CandidateList(env, reading, inContext: null, standalone: converted))
         {
-            Reading = reading,
-            Built = ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, before), zenzai: true),
-            Raw = null,
-            Leading = 0,
-            UtilityRankingKeys = [],
-            Translations = [],
+            EngineAnswer = converted,
+            Zenzai = zenzai,
         };
         if (env.Learning.LearnedConversion(clause.Reading) is { } learned) clause = ClauseCandidates.Prefer(clause, learned);
-        clauses[index] = EngineClauses.KeepTypedSymbols(input, clause, clause.Reading);
+        return EngineClauses.KeepTypedSymbols(input, clause, clause.Reading);
     }
 }

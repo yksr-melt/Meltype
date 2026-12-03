@@ -252,6 +252,15 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void Engine_SavesKeyboardWhenTsfIsKnownUnusable()
+    {
+        // 使えない Meltype IME を config.json に残すと、設定アプリに「Meltype IME」と出て、選び直しても登録を聞かれない (#2547)
+        using var engine = new MeltypeEngine(TestRuntime.Create(new Settings { Mode = InputMode.Tsf }));
+        var expected = Tip.TipServer.IsKnownUnusable ? InputMode.Keyboard : InputMode.Tsf;
+        Assert.Equal(expected, engine.Settings.Mode, "config.json の動作モード");
+    }
+
+    [Test]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)

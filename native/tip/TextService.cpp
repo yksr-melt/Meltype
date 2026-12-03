@@ -1058,6 +1058,10 @@ void TextService::ApplyState(const JsonValue& state, const std::string& field) {
     const JsonValue& capture = state[L"capture"];
     next.text = capture[L"printableAscii"].Bool();
     next.except = capture[L"printableAsciiExcept"].Str();
+    for (const JsonValue& key : capture[L"kanaKeys"].array) {
+        const int vk = key.Int();
+        if (vk > 0 && vk < 256) next.kana.push_back(static_cast<UINT>(vk));
+    }
     next.keys.clear();
     for (const JsonValue& key : capture[L"shortcuts"].array) {
         const int vk = key[L"vk"].Int(), mods = key[L"modifiers"].Int();
@@ -1390,7 +1394,8 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
     if (vk >= VK_NUMPAD0 && vk <= VK_DIVIDE) return pass(L"テンキー");
     ch = CharOf(vk, 0);
     // 受け取る文字は Meltype.exe が決める (英数では打っている英語の語の続きを通すなど)
-    if (!state_.text || ch < L'!' || ch > L'~' || state_.except.find(ch) != std::wstring::npos) return pass(L"受け取らない文字");
+    const bool kana = std::find(state_.kana.begin(), state_.kana.end(), vk) != state_.kana.end();
+    if (!kana && (!state_.text || ch < L'!' || ch > L'~' || state_.except.find(ch) != std::wstring::npos)) return pass(L"受け取らない文字");
     // 入力欄の種類を調べる。OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
     ULONGLONG now = GetTickCount64();
     FieldKind kind;
