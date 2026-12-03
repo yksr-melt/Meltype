@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cwctype>
+#include <utility>
 
 #include "DisplayAttributes.h"
 #include "LangBar.h"
@@ -496,7 +497,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
         if (composition_ != nullptr) {
             RunEditSession(context.Get(), clientId_, TF_ES_SYNC | TF_ES_READ, [&](TfEditCookie ec) {
                 const HRESULT hr = SelectionInComposition(ec, context.Get(), inside);
-                if (SUCCEEDED(hr) && (ContextDisabled(context.Get()) || ReadFieldScope(ec, context.Get()) == FieldScope::Password)) inside = false;
+                if (SUCCEEDED(hr) && (ContextDisabled(context.Get()) || ReadFieldScope(ec, context.Get()).scope == FieldScope::Password)) inside = false;
                 return hr;
             });
         }
@@ -670,12 +671,12 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* context, TfEditCookie ec, ITfEdi
     ULONG updated = 0;
     if (SUCCEEDED(record->GetTextAndPropertyUpdates(0, properties, 1, &updates)) && updates &&
         SUCCEEDED(updates->Next(1, &updatedRange, &updated)) && updated != 0 &&
-        ReadFieldScope(ec, context) == FieldScope::Password) {
+        ReadFieldScope(ec, context).scope == FieldScope::Password) {
         Microsoft::WRL::ComPtr<ITfContext> targetContext = context;
         Microsoft::WRL::ComPtr<ITfComposition> target = composition_;
         Microsoft::WRL::ComPtr<TextService> self = this;
         RunEditSession(context, clientId_, TF_ES_ASYNC | TF_ES_READWRITE, [self, targetContext, target](TfEditCookie edit) {
-            if (self->composition_ == target.Get() && self->ReadFieldScope(edit, targetContext.Get()) == FieldScope::Password)
+            if (self->composition_ == target.Get() && self->ReadFieldScope(edit, targetContext.Get()).scope == FieldScope::Password)
                 self->FinishPasswordTransition(edit, targetContext.Get());
             return S_OK;
         });
@@ -758,7 +759,7 @@ void TextService::SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord*
     }
 }
 
-TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext* context) {
+TextService::FieldKind TextService::ReadFieldScope(TfEditCookie ec, ITfContext* context) {
     // 入力欄の種類 (InputScope) がパスワード・暗証番号か。
     // (入力欄が開いたときに非同期の編集セッションで読むと、それが終わるまでキーが届かなくなるアプリがあるので、キーの編集セッションの中で読む)
     // 種類は 2 か所にある: Windows が持つもの (SetInputScope などで決めたもの) と、アプリが自分で知らせるもの (自前で TSF に対応したアプリ。
@@ -768,8 +769,7 @@ TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext*
     // 問い合わせ自体ができないとき (対応していないアプリ・選択が無い) は、種類を決めていない入力欄と同じにする
     // (止めると、そのアプリでは Meltype IME がまったく使えなくなるため)
     // 入力を覚えないように求める入力欄 (IS_PRIVATE。ブラウザーのシークレット / InPrivate ウィンドウ) もここで読む
-    bool privateField = false;
-    scopeTraits_.clear();
+    unsigned traits = 0;
     Microsoft::WRL::ComPtr<ITfProperty> windowsProperty;
     Microsoft::WRL::ComPtr<ITfReadOnlyProperty> appProperty;
     if (FAILED(context->GetProperty(kPropInputScope, &windowsProperty))) windowsProperty.Reset();
@@ -778,10 +778,10 @@ TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext*
     const wchar_t* source = windowsProperty && appProperty ? L"Windows とアプリ" : windowsProperty ? L"Windows" : appProperty ? L"アプリ" : L"無い";
     if (scopeSource_ != source) TipLog(L"入力欄の種類を読むところ: %s", source);
     scopeSource_ = source;
-    if (!windowsProperty && !appProperty) return FieldScope::Regular;
+    if (!windowsProperty && !appProperty) return {};
     TF_SELECTION selection = {};
     ULONG fetched = 0;
-    if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &fetched)) || fetched == 0) return FieldScope::Regular;
+    if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &fetched)) || fetched == 0) return {};
     const wchar_t* failed = nullptr;
     bool secret = false;
     bool appSaysSecret = false;
@@ -810,11 +810,11 @@ TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext*
                         secretScopes += (secretScopes.empty() ? L"" : L", ") + std::wstring(fromApp ? L"アプリ " : L"Windows ") + std::to_wstring(static_cast<int>(scopes[i]));
                     }
                     if (scopes[i] == IS_PRIVATE) {
-                        privateField = true;
+                        traits |= kTraitPrivate;
                         if (fromApp) appPrivate = true;
                     }
-                    if (IsNumericScope(scopes[i]) && scopeTraits_.find("Numeric") == std::string::npos) scopeTraits_ += ",\"Numeric\"";
-                    if (IsEmailScope(scopes[i]) && scopeTraits_.find("Email") == std::string::npos) scopeTraits_ += ",\"Email\"";
+                    if (IsNumericScope(scopes[i])) traits |= kTraitNumeric;
+                    if (IsEmailScope(scopes[i])) traits |= kTraitEmail;
                 }
             }
             if (scopes != nullptr) CoTaskMemFree(scopes);
@@ -840,12 +840,12 @@ TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext*
     }
     if (secret && lastSecretScopes_ != secretScopes) TipLog(L"パスワードの入力欄の種類: %s", secretScopes.c_str());
     lastSecretScopes_ = secretScopes;
-    if (secret) return FieldScope::Password;
+    if (secret) return {FieldScope::Password};
     if (failed != nullptr) {
         TipLog(L"入力欄の種類を読めないので、キーや周辺文字を送りません (%s)", failed);
-        return FieldScope::Unreadable;
+        return {FieldScope::Unreadable};
     }
-    return privateField ? FieldScope::Private : FieldScope::Regular;
+    return {FieldScope::Regular, traits};
 }
 
 TextService::FieldScope TextService::ProbeFieldScope(ITfContext* context) {
@@ -853,7 +853,7 @@ TextService::FieldScope TextService::ProbeFieldScope(ITfContext* context) {
     // キーを受け取る前に分かれば、パスワード欄のキーは受け取らずにアプリへそのまま渡せる (送り直さずに済む)
     auto scope = FieldScope::Regular;
     RunEditSession(context, clientId_, TF_ES_SYNC | TF_ES_READ, [&](TfEditCookie ec) {
-        scope = ReadFieldScope(ec, context);
+        scope = ReadFieldScope(ec, context).scope;
         return S_OK;
     });
     return scope;
@@ -1023,23 +1023,24 @@ void TextService::QueryAndSendCaretAsync() {
 }
 
 bool TextService::ReadField(TfEditCookie ec, ITfContext* context, std::string& field) {
-    const auto scope = ReadFieldScope(ec, context);
-    field = FieldJson(ec, context, scope);
-    return scope == FieldScope::Regular || scope == FieldScope::Private;
+    const auto kind = ReadFieldScope(ec, context);
+    field = FieldJson(ec, context, kind);
+    return kind.scope == FieldScope::Regular;
 }
 
-// ,"A","B" の並びを "traits" の項目にする (空なら書かない)
-static std::string Traits(const std::string& list) { return list.empty() ? "" : ",\"traits\":[" + list.substr(1) + "]"; }
-
-std::string TextService::FieldJson(TfEditCookie ec, ITfContext* context, FieldScope scope) {
-    if (scope == FieldScope::Password) return kPasswordField;
-    if (scope == FieldScope::Unreadable) return {};
+std::string TextService::FieldJson(TfEditCookie ec, ITfContext* context, FieldKind kind) {
+    if (kind.scope == FieldScope::Password) return kPasswordField;
+    if (kind.scope == FieldScope::Unreadable) return {};
+    std::string traits;
+    static constexpr std::pair<unsigned, const char*> kTraitNames[] = {{kTraitPrivate, "Private"}, {kTraitNumeric, "Numeric"}, {kTraitEmail, "Email"}};
+    for (const auto& [trait, name] : kTraitNames)
+        if (kind.traits & trait) traits += std::string(traits.empty() ? "" : ",") + "\"" + name + "\"";
     std::wstring before, after, selection;
     // 読めなければ before を送らない (空の文字列だと、本体は行の頭とみなす)
     const bool read = !ContextDisabled(context) && SurroundingText(ec, context, before, after, selection);
     return std::string("{") + (read ? "\"before\":" + JsonString(before) + ",\"after\":" + JsonString(after) + "," : "") + "\"composing\":" +
             (composition_ != nullptr ? "true" : "false") + (selection.empty() ? "" : ",\"selection\":" + JsonString(selection)) +
-            Traits(scope == FieldScope::Private ? ",\"Private\"" + scopeTraits_ : scopeTraits_) + "}";
+            (traits.empty() ? "" : ",\"traits\":[" + traits + "]") + "}";
 }
 
 void TextService::ApplyState(const JsonValue& state, const std::string& field) {
@@ -1204,7 +1205,7 @@ void TextService::FinishConversionWait() {
             if (!self->ContextHasFocus(context.Get())) return S_OK;
             bool inside = true;
             if (SUCCEEDED(self->SelectionInComposition(ec, context.Get(), inside)) && !inside) return S_OK;
-            const auto scope = self->ReadFieldScope(ec, context.Get());
+            const auto scope = self->ReadFieldScope(ec, context.Get()).scope;
             if (scope == FieldScope::Password) self->FinishPasswordTransition(ec, context.Get());
             if (scope == FieldScope::Password || scope == FieldScope::Unreadable || self->ContextDisabled(context.Get())) return S_OK;
             JsonValue reply;
@@ -2196,11 +2197,11 @@ STDMETHODIMP TextService::OnCompositionTerminated(TfEditCookie ec, ITfCompositio
     resumeContext_.Reset();
     resumeText_.clear();
     const bool canReadField = !disabled_ && !deactivated_ && compositionContext_ != nullptr;
-    const auto scope = canReadField ? ReadFieldScope(ec, compositionContext_) : FieldScope::Unreadable;
+    const auto kind = canReadField ? ReadFieldScope(ec, compositionContext_) : FieldKind{FieldScope::Unreadable};
     std::string field;
-    if (scope == FieldScope::Private || scope == FieldScope::Password) field = FieldJson(ec, compositionContext_, scope);
-    else if (canReadField && scope == FieldScope::Unreadable) field = kPrivateField;
-    if ((scope == FieldScope::Regular || scope == FieldScope::Private) && !lastConverting_ && !ContextDisabled(compositionContext_)) {
+    if ((kind.traits & kTraitPrivate) || kind.scope == FieldScope::Password) field = FieldJson(ec, compositionContext_, kind);
+    else if (canReadField && kind.scope == FieldScope::Unreadable) field = kPrivateField;
+    if (kind.scope == FieldScope::Regular && !lastConverting_ && !ContextDisabled(compositionContext_)) {
         Microsoft::WRL::ComPtr<ITfRange> range;
         if (SUCCEEDED(composition->GetRange(&range))) {
             wchar_t buffer[65];
@@ -2246,10 +2247,10 @@ void TextService::ResumeOrCommit(ITfContext* context) {
     std::string field;
     if (context != nullptr && SameObject(resumeContext.Get(), context) && composition_ == nullptr) {
         RunEditSession(context, clientId_, TF_ES_SYNC | TF_ES_READWRITE, [&](TfEditCookie ec) {
-            const auto scope = ReadFieldScope(ec, context);
-            if (scope == FieldScope::Private || scope == FieldScope::Password) field = FieldJson(ec, context, scope);
-            else if (scope == FieldScope::Unreadable) field = kPrivateField;
-            if (scope == FieldScope::Password || scope == FieldScope::Unreadable || ContextDisabled(context)) return S_OK;
+            const auto kind = ReadFieldScope(ec, context);
+            if ((kind.traits & kTraitPrivate) || kind.scope == FieldScope::Password) field = FieldJson(ec, context, kind);
+            else if (kind.scope == FieldScope::Unreadable) field = kPrivateField;
+            if (kind.scope != FieldScope::Regular || ContextDisabled(context)) return S_OK;
             // 文字がアプリに確定されたときのままで、キャレットがその後ろにある (選んでいない) ときだけ
             wchar_t buffer[65];
             ULONG length = 0;

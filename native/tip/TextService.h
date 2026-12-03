@@ -197,9 +197,15 @@ private:
     void CommitOnFocusLoss();
     void AdviseTextEditSink(ITfDocumentMgr* documentMgr);
     void UnadviseTextEditSink();
-    enum class FieldScope { Regular, Private, Password, Unreadable };
-    FieldScope ReadFieldScope(TfEditCookie ec, ITfContext* context);
-    std::string FieldJson(TfEditCookie ec, ITfContext* context, FieldScope scope);
+    enum class FieldScope { Regular, Password, Unreadable };
+    // 入力欄の種類から分かる、本体に知らせる性質 (Core の ImeTrait と同じ名前。JSON にする順もこの順)
+    enum FieldTrait : unsigned { kTraitPrivate = 1, kTraitNumeric = 2, kTraitEmail = 4 };
+    struct FieldKind {
+        FieldScope scope = FieldScope::Regular;
+        unsigned traits = 0;  // FieldTrait の組み合わせ
+    };
+    FieldKind ReadFieldScope(TfEditCookie ec, ITfContext* context);
+    std::string FieldJson(TfEditCookie ec, ITfContext* context, FieldKind kind);
     // キーを受け取る前の読み取り専用セッション。セッションを開けなければキーの処理の中で読み直す。
     FieldScope ProbeFieldScope(ITfContext* context);
     void SetOpen(bool open);
@@ -281,7 +287,6 @@ private:
     FieldScope secretResult_ = FieldScope::Regular;
     std::wstring lastSecretScopes_;  // 調べるとき用: 前にパスワードとみなした入力欄の種類 (同じならログに書かない)
     const wchar_t* scopeSource_ = nullptr;  // 入力欄の種類を前に読んだところ (ログ用)
-    std::string scopeTraits_;  // 前に読んだ入力欄の種類のうち、本体に知らせる性質 (,"Numeric",...)。ReadFieldScope が書き、FieldJson が読む
     bool keepAppCaret_ = false;    // 確定したあと、キャレットを動かさない (クリック・別の入力欄で確定したとき)
     const wchar_t* passReason_ = nullptr;  // 最後にキーを通した理由 (ログに同じ理由を続けて書かない)
 
