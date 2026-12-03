@@ -1078,6 +1078,23 @@ internal static class IssueReproTests
         Assert.True(first >= 20 && watch.ElapsedMilliseconds < 20, $"最初の 1 回だけ待つ: 1 回目 {first}ms、2 回目 {watch.ElapsedMilliseconds}ms");
     }
     [Test]
+    public static void GitHubTitleWithControlCharactersIsNotOffered()
+    {
+        // タイトルは誰でも決められる。改行・ESC の入ったタイトルは、確定すると入力欄や端末に届くので出さない (#123 だけ出す)
+        foreach (var bad in (string[])["行\n2 行目", "題\u001b]0;x\u0007", "題\u009b2J"])
+        {
+            var titles = new GitHubIssueTitles((_, _) => Task.FromResult<string?>(bad));
+            var k = new Keyboard { GitHubRepository = "a/b", GitHubTitles = titles };
+            k.Type("#5 ");
+            var candidates = k.Host.View!.Candidates;
+            Assert.True(candidates.Contains("#5") && !candidates.Any(c => c.Contains('行') || c.Contains('題')), string.Join(",", candidates));
+        }
+        // 絵文字 (ZWJ を含む) のタイトルはそのまま出す
+        var emoji = new Keyboard { GitHubRepository = "a/b", GitHubTitles = new GitHubIssueTitles((_, _) => Task.FromResult<string?>("👩‍💻 修正")) };
+        emoji.Type("#6 ");
+        Assert.True(emoji.Host.View!.Candidates.Contains("#6 👩‍💻 修正"), string.Join(",", emoji.Host.View.Candidates));
+    }
+    [Test]
     public static void Issue865_HashNumberIsOneClause()
     {
         // #123 は # と 123 を別々の文節に変換しない (タイトルが無い・リポジトリが空でも)
@@ -1126,7 +1143,7 @@ internal static class IssueReproTests
         off.Host.ClipboardText = "コピーした語";
         off.Type("kurippubo-do ");
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("コピーした語"), "OFF はクリップボードを読まない");
-        Assert.True(ClipboardConversion.Line("a\nb") is null && ClipboardConversion.Line(new string('あ', 201)) is null && ClipboardConversion.Line(" ") is null, "複数行・長い・空は出さない");
+        Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
     }
     [Test]
     public static void Issue810_PauseHotkeySettingIsParsed()
