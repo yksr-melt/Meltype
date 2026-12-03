@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Test
         run: dotnet run --project src/Meltype.Core.Tests/Meltype.Core.Tests.csproj -c Release
       - name: Linux Unicode key mapping (without IBus)
@@ -103,7 +103,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - uses: ./.github/actions/linux-mozc
       - name: 精度 (Pull Request)
         run: dotnet run --project src/Meltype.Core.Tests -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"

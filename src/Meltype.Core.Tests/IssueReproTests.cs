@@ -479,14 +479,25 @@ internal static class IssueReproTests
         }
     }
     [Test]
-    public static void Issue1132_KnownLimitation_ReadableEnglishAfterShortPrefix()
+    public static void Issue1132_ReadableEnglishAfterShortPrefix()
     {
-        // 既知の問題: 本来は pronate のまま英字にしたいが、pro + なて と読めるため日本語との区別がつかない。
+        // pro + なて と読めても、pronate は英単語の一覧にあるので英字のまま
         var k = new Keyboard();
         k.Type("pronate");
-        Assert.Equal("proなて", k.Showing, "既知の問題の現在の表示");
+        Assert.Equal("pronate", k.Showing);
         k.Type("\n");
-        Assert.Equal("proなて", k.Host.Document, "本来の期待は pronate。判定を改善したときに更新する");
+        Assert.Equal("pronate", k.Host.Document);
+    }
+    [Test]
+    public static void Issue2705_RareEnglishWordStaysEnglish()
+    {
+        // #2705: あまり使わない英単語 (SCOWL の大きさ 80 の interrobang) が インてっろbang になっていた
+        foreach (var (typed, expected) in new[] { ("interrobang", "interrobang"), ("interrobangwotukau", "interrobangをつかう") })
+        {
+            var k = new Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
     }
     [Test]
     public static void Issue505_LiveConvertIgnoresSymbolsInLength()
@@ -1527,6 +1538,14 @@ internal static class IssueReproTests
         AssertCommitted(
             ("hogezl", "ほげ→"), ("hogezlfuga", "ほげ→ふが"), ("hogezk", "ほげ↑"), ("truezlfalse", "true→false"),
             ("hogezo", "ほげぞ"));
+    }
+    [Test]
+    public static void Issue2704_UpperZIsLetter()
+    {
+        // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
+        AssertCommitted(
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z."),
+            ("zj", "↓"), ("z.", "…"));
     }
     [Test]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()

@@ -15,7 +15,7 @@
 必要なもの:
 
 - Swift 6.1 以降を含む Xcode、またはコマンドライン ツール (`xcode-select --install`)
-- .NET 10 SDK (<https://dotnet.microsoft.com/download>。または `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0`)
+- .NET 11 SDK (<https://dotnet.microsoft.com/download>。または `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0`)
 - Mozc の変換ヘルパーとライセンスの 3 ファイル (`native/mozc/bin/mac/`)。以下の手順で用意します
 
 Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から取得します。ソースから Mozc をビルドする必要はありません。

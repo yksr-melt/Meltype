@@ -54,7 +54,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 確定した後でも、続きを打つと直ることがあります (`i` → `want` と打つと「I want」)。
 
-`/review`・`$skill`・`@src/app.ts` のように `/` `$` `@` で始まる語は、そのまま入ります。Discord などの絵文字コード (例: `:pregnant_man:`) も打ったまま入ります。
+`/review`・`$skill`・`@src/app.ts` のように `/` `$` `@` で始まる語は、そのまま入ります。日本語の名前でメンションするとき (`@tanakasan` → `@田中さん`) は、設定「@ の後ろを英語にする」を OFF にします。Discord などの絵文字コード (例: `:pregnant_man:`) も打ったまま入ります。
 
 <a name="自動判定を使わない"></a>
 
@@ -248,6 +248,8 @@ U=F6;I=F7;O=F8;P=F9;T=F10
 | Mac | `~/Library/Application Support/Meltype` |
 | Linux・TTY | `~/.local/share/Meltype` (通常。`XDG_DATA_HOME` があればその下の `Meltype`) |
 | Android | アプリ専用の領域。デスクトップ版の設定画面・バックアップとは別に扱います |
+
+ブラウザーのシークレット / InPrivate ウィンドウなど、アプリが「入力を覚えないで」と知らせる入力欄では学習しません。Windows では Meltype IME のときだけ見分けられます (Meltype キーボードでは見分けられないので学習します)。Mac では見分けられません。
 
 デスクトップ版では、学習した語は「Meltype の設定」の「学習」で消せます。「バックアップ」では設定・辞書・学習データを書き出し、復元できます。TTY には設定画面がありません。
 
