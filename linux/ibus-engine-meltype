@@ -133,9 +133,6 @@ ALT_KEYS = (0xA4, 0xA5)
 
 # 矢印キー (←) のキーコード (確定したあとにキャレットを戻す)
 KEYCODE_LEFT = 105
-# 本体が使った Alt の解放の前に挟む、何もしないキー (MeltypeEngine._alt_key のワークアラウンド)。GNOME は送られたキーを keysym から
-# keymap のキーに引き直すので、keymap にあって何も割り当てられていない F19 にする
-KEYCODE_F19 = 189
 
 
 # ---- 入力エンジン ----
@@ -277,30 +274,28 @@ class MeltypeEngine(IBus.Engine):
                 "capsLock": bool(state & IBus.ModifierType.LOCK_MASK)}
 
     def _alt_key(self, vk, keyval, keycode, state, released):
-        """左右の Alt。単独押しかは本体が決めるので、押下は本体に知らせてアプリに通し、解放は本体が consumed にしたら止める。"""
+        """左右の Alt。単独押しかは本体が決める。押下は止め、解放は本体が consumed にしたら止める。
+
+        押下をアプリに通して解放だけ止めると、アプリの修飾キーの状態に Alt が残る。解放を forward_key_event で送り直しても、
+        X11 の Chromium (Electron) には届かない (issue #2560)。Alt と一緒に押したキーは、X11 ではキーの state、Wayland では
+        コンポジターの修飾キーの状態で Alt 付きになるので、アプリが押下を受け取らなくてもショートカットとして届く。
+        """
         if not released:
-            # 押したままの自動の繰り返しは、最初の押下だけを送る
-            if not self._alt_keys or self._alt_down == vk:
+            if not self._alt_keys:
                 return False
-            self._alt_interrupted = self._alt_down != 0
-            self._alt_down = vk
-            self.send("KeyPressed", key=self._key(vk, 0, keycode, state))
-            return False
+            # 押したままの自動の繰り返しは、最初の押下だけを送る
+            if self._alt_down != vk:
+                self._alt_interrupted = self._alt_down != 0
+                self._alt_down = vk
+                self.send("KeyPressed", key=self._key(vk, 0, keycode, state))
+            return True
         if self._alt_down != vk:
             return False
         interrupted = self._alt_interrupted
         self._alt_down = 0
         self._alt_interrupted = False
         output = self.send("KeyReleased", key={"vk": vk, "interrupted": interrupted})
-        if not (output and output["result"]["consumed"]):
-            return False
-        # ワークアラウンド: 止めた Alt の解放を、何もしないキー (F19) の押下・解放のあとに送り直す (Windows の 0xE8 と同じ)。
-        # Alt の単独押しで入力モードを切り替える限り恒久的に必要で、消せない。止めたままだと、次のキーがアプリに届くまで
-        # アプリの修飾キーの状態に Alt が残り、その間のクリックが Alt 付きになる。F19 を挟まずに送り直すと、アプリが Alt の単独押し (メニュー) と受け取る。
-        self.forward_key_event(IBus.KEY_F19, KEYCODE_F19, 0)
-        self.forward_key_event(IBus.KEY_F19, KEYCODE_F19, IBus.ModifierType.RELEASE_MASK)
-        self.forward_key_event(keyval, keycode, state)
-        return True
+        return bool(output and output["result"]["consumed"])
 
     def _leave(self, focus_out):
         """フォーカスが外れる・Reset (クリックなど)。キャレットはこの入力欄の外か、クリックした所に移る。

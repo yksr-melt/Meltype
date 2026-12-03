@@ -11,6 +11,9 @@
 - fail-fast
 - Parse, don't validate
 - stringly typed
+- Structure-insensitive (Test Desiderata)
+- change-detector test
+- YAGNI
 
 ## 構成
 
@@ -146,6 +149,7 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 ## 判定・変換を修正するとき
 
 - 報告された入力は症状の 1 例。原因を特定し、同じ原因で起きる入力をまとめて修正する。
+- 辞書には、今の実装で正しく判定される語も追加する。
 - 条件を過剰に一般化しない。`i18n`・`p2p` を英語にするために「英字 + 数字 + 英字」を英語と判定したら、`huusoku6me-toru` が `ふうそku6meーとる` になった。
 
 ## テストと CI
@@ -154,10 +158,19 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
 
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、品質テスト (`--eval`) の正解率とよく使う語の判定の変化を main と比較して Summary に出力する。判定の変化した語の一覧は Artifacts の `judged-words` にある。
+
+次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
+
+- `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
+- `linux` の `app` の `.deb` の作成と `rpm` (`rpm-el9` を含む)
+- `mac` の署名・公証
+- `android-preview` (Android のビルド。手動実行だけ)
+
 判定・変換を変更したら、次をテストに追加する。
 
 - 報告された例
-- リグレッションのありそうなもの（修正した語の逆向きで似た入力。`issueni` → `issueに` に対して `issune` → `いっすね` など）
+- 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
 報告された例は `src/Meltype.Core.Tests/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
@@ -167,11 +180,11 @@ CI は、前提 (署名の鍵などのシークレット) が無くて手順を�
 
 ## PR の「期待する打鍵と変換」
 
-`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードで検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。
+`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードと Mozc で検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。main で既に通る例 (リグレッションの検出用) も含める。期待する結果は Mozc で変換した結果を書く (`MELTYPE_MOZC` が未指定の `--repro` が出す、かなのままの結果は書かない)。
 
 ```
-- issueni → issueに
-- issune → いっすね
+- midi → midi
+- midika → 身近
 - kyouhagoogle → 今日はgoogle
 - きょうは → 今日は
 ```
