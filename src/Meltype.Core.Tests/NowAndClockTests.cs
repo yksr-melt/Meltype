@@ -50,6 +50,42 @@ internal static class NowAndClockTests
         Assert.True(k.Host.View!.Candidates.Contains("ラジオ番組") && !k.Host.View.Candidates.Any(c => c.StartsWith("ラジオ番組 /", StringComparison.Ordinal)), "アーティストが無ければ曲名だけ (/ を付けない)");
     }
 
+    [Test]
+    public static void SongWithControlCharactersIsNotOffered()
+    {
+        // 曲名は Web ページなどが決められる。改行・ESC・行の区切りの入った曲名は、確定すると入力欄や端末に届くので出さない
+        foreach (var title in (string[])["曲\n名", "曲\u001b[2J", "曲\u0085名", "曲\u2028名"])
+        {
+            var k = new Keyboard { NowPlayingCandidates = true };
+            k.Host.NowPlaying = (title, "人");
+            k.Type("nau ");
+            Assert.True(!k.Host.View!.Candidates.Any(c => c.Contains('曲')), $"{title.Length} 文字の曲名: " + string.Join(",", k.Host.View.Candidates));
+        }
+        var artist = new Keyboard { NowPlayingCandidates = true };
+        artist.Host.NowPlaying = ("曲", "人\r\n");
+        artist.Type("nau ");
+        Assert.True(artist.Host.View!.Candidates.Contains("曲 / 人"), "末尾の改行は前後の空白として除く: " + string.Join(",", artist.Host.View.Candidates));
+        var bad = new Keyboard { NowPlayingCandidates = true };
+        bad.Host.NowPlaying = ("曲", "人\u001b名");
+        bad.Type("nau ");
+        Assert.True(bad.Host.View!.Candidates.Contains("曲") && !bad.Host.View.Candidates.Any(c => c.Contains('人')), "出せないアーティストは付けない: " + string.Join(",", bad.Host.View.Candidates));
+        var tooLong = new Keyboard { NowPlayingCandidates = true };
+        tooLong.Host.NowPlaying = (new string('曲', 257), "");
+        tooLong.Type("nau ");
+        Assert.True(!tooLong.Host.View!.Candidates.Any(c => c.Contains('曲')), "長すぎる曲名は出さない");
+    }
+
+    [Test]
+    public static void SongWithEmojiIsOffered()
+    {
+        // ZWJ・異体字セレクタ・国旗のタグ文字 (書式文字) を含む絵文字の曲名は、そのまま出す
+        const string title = "家族👨‍👩‍👧 ❤️ 🏴󠁧󠁢󠁥󠁮󠁧󠁿";
+        var k = new Keyboard { NowPlayingCandidates = true };
+        k.Host.NowPlaying = (title, "é");
+        k.Type("nau ");
+        Assert.True(k.Host.View!.Candidates.Contains($"{title} / é"), string.Join(",", k.Host.View.Candidates));
+    }
+
 
 
 
