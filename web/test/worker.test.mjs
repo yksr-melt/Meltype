@@ -622,6 +622,20 @@ describe("タイピング調査", async () => {
     assert.equal(left.results.length, 1);
   });
 
+  it("参加者は自分のトークンで、送った記録を参加ごと消せる。同意文が変わる前の参加も消せる", async () => {
+    const { token } = await (await start()).json();
+    const other = (await (await start()).json()).token;
+    assert.equal((await trial(token)).status, 201);
+    assert.equal((await trial(other)).status, 201);
+    await env.TYPING_DB.prepare("UPDATE typing_sessions SET consent_version = 0").run();
+    const remove = (bearer) => call("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${bearer}` } });
+    assert.equal((await remove("wrong")).status, 404);
+    assert.deepEqual(await (await remove(token)).json(), { deleted: 1 });
+    assert.equal((await remove(token)).status, 404);
+    assert.equal((await env.TYPING_DB.prepare("SELECT COUNT(*) AS n FROM typing_sessions").first()).n, 1);
+    assert.equal((await env.TYPING_DB.prepare("SELECT COUNT(*) AS n FROM typing_trials").first()).n, 1);
+  });
+
   it("英語が混ざった文も、お手本どおりならかけ離れた送信に出ない", async () => {
     const mixed = SENTENCES.find((sentence) => sentence.reading === "きょうはgoogleでしらべた。");
     const { token } = await (await start()).json();

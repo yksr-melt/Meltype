@@ -81,6 +81,20 @@ export async function createSession(request, env) {
   return json({ id, token }, { status: 201 });
 }
 
+// 参加者が自分の送った記録を、参加ごと消す (同意文で約束している)。参加の番号は画面に出さず、メンテナーも参加者を見分けられないので、
+// 参加を作ったブラウザーが持つトークンで消す。前の版の同意文で始めた参加も消せるように、同意文の版は確かめない
+export async function deleteSession(request, env) {
+  const missing = noDatabase(env);
+  if (missing) return missing;
+  const session = await sessionFor(request, env);
+  if (!session) return error(404, "送った記録が見つかりません。もう消してあるかもしれません");
+  const [trials] = await env.TYPING_DB.batch([
+    env.TYPING_DB.prepare("DELETE FROM typing_trials WHERE session_id = ?").bind(session.id),
+    env.TYPING_DB.prepare("DELETE FROM typing_sessions WHERE id = ?").bind(session.id),
+  ]);
+  return json({ deleted: trials.meta.changes });
+}
+
 const isInt = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 
 // 打鍵は [code, key, 押した時刻 ms, 離した時刻 ms か null] の並び。時刻は文を打ち始めてからの経過。

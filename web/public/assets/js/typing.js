@@ -23,16 +23,17 @@ const result = $("result");
 const board = $("board");
 const sendForm = $("send");
 
-// 覚えること: いま使える参加 (session)、打った文の id (done)、続けて送るか (auto)、文の種類 (kind)。
+// 覚えること: いま使える参加 (session)、同意文が変わる前の参加のトークン (past。送った記録を消せるように残す)、
+// 打った文の id (done)、続けて送るか (auto)、文の種類 (kind)。
 // localStorage が使えない環境 (プライベートモードなど) では、開いているあいだだけ覚える
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && Array.isArray(saved.done)) return saved;
+    if (saved && Array.isArray(saved.done)) return { past: [], ...saved };
   } catch {
     /* 読めなければ初めから */
   }
-  return { session: null, done: [], auto: true, kind: ALL_KINDS };
+  return { session: null, past: [], done: [], auto: true, kind: ALL_KINDS };
 }
 
 const saved = load();
@@ -75,6 +76,13 @@ function nextRound() {
 
 // 同意した参加は、同意文が変わるまで使い続ける (同じ人の打ち方をまとめて見られるように)
 const sessionAlive = () => Boolean(saved.session && saved.session.consent === CONSENT_VERSION);
+const tokens = () => [...(saved.session ? [saved.session.token] : []), ...saved.past];
+
+// 同意文が変わって使えなくなった参加は、送った記録を消せるようにトークンだけ残す
+function retireSession() {
+  if (saved.session) saved.past = [...saved.past, saved.session.token];
+  saved.session = null;
+}
 const hasEnglish = (sentence) => /[a-z]/.test(sentence.reading);
 
 // ---- 1. はじめる ----
@@ -325,9 +333,11 @@ sendForm.addEventListener("submit", async (event) => {
         },
       }),
     });
+    retireSession();
     saved.session = { id: created.id, token: created.token, consent: CONSENT_VERSION };
     saved.auto = true;
     save();
+    $("forget-wrap").hidden = false;
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
     $("auto").checked = true;
@@ -358,7 +368,7 @@ async function sendRound() {
       round.sent = false;
       if (e.status === 410) {
         // 同意文が変わった。同意からやり直してもらう
-        saved.session = null;
+        retireSession();
         save();
         showSendForm();
       }
@@ -376,7 +386,37 @@ $("choose").addEventListener("click", () => {
   $("kind").focus();
 });
 
+// ---- 送った記録を消す (同意文で約束している) ----
+
+$("forget").addEventListener("click", async () => {
+  if (!window.confirm("このブラウザーから送った記録を、すべて消しますか？")) return;
+  const status = $("forget-status");
+  $("forget").disabled = true;
+  let deleted = 0;
+  try {
+    for (const token of tokens()) {
+      try {
+        deleted += (await getJson("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).deleted;
+      } catch (e) {
+        // 404 はもう消えている参加なので、消せたものとして進める
+        if (e.status !== 404) throw e;
+      }
+      saved.past = saved.past.filter((past) => past !== token);
+      if (saved.session && saved.session.token === token) saved.session = null;
+      save();
+    }
+    $("forget-wrap").hidden = true;
+    // 参加が無くなったので、続けて送る欄も閉じる (次の回は同意から聞き直す)
+    $("auto-wrap").hidden = true;
+    status.textContent = `送った記録 ${deleted} 文を消しました。`;
+  } catch (e) {
+    $("forget").disabled = false;
+    status.textContent = e.message;
+  }
+});
+
 // ---- はじめ ----
 
 initHeader();
+$("forget-wrap").hidden = !tokens().length;
 if (detectOs() === "mobile") $("mobile-note").hidden = false;
