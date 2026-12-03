@@ -306,6 +306,11 @@ public sealed class Settings
      Description("Keyboard モードで、入力欄・行の先頭か空白の直後に打った / $ @ と、続く名前 (空白まで) は変換せず、打つたびにそのままアプリに渡します (AI エージェントの /command・$skill・@ファイル名 の補完を選びやすく)。名前の後に空白を打つと、普通の自動判定に戻ります。文章の入力欄 (コードエディターのコード以外) の / は「・」として入り、Space で / にしてから名前を打つと、名前はそのまま渡します。")]
     public bool SigilWordsDirect { get; set; } = true;
 
+    // 英字の名前のメンション (@kuraido) を英字のまま入れるのが既定。日本語の名前でメンションするチャット (LINE WORKS・Discord) のために OFF にできるようにする
+    [Category("英語 / 日本語の判定"), DisplayName("@ の後ろを英語にする"),
+     Description("ON では @ の後ろの名前は英字のまま入り、「/ $ @ で始まる語はそのまま入力」の @ も使います。OFF にすると、@ の後ろのローマ字も日本語に判定します (@tanakasan → @田中さん)。日本語の名前でメンションするときに使います。")]
+    public bool EnglishMentions { get; set; } = true;
+
     // コード入力のコメントの記号は、設定画面でこの順に並ぶ。言語ごとに探せるよう、組で使う // と /* を並べ、使う人の少ない REM を最後にする
     [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント"),
      Description("アプリの種類「コード」で、// の後ろを日英判定します (C・Java・JavaScript・Go・Rust など)。")]
