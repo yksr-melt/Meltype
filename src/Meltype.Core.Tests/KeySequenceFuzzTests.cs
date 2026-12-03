@@ -33,7 +33,7 @@ internal static class KeySequenceFuzzTests
             var shown = string.Join(" ", keys.Select(k => (k.Shift ? "S+" : "") + VkName(k.Vk)));
             try
             {
-                var k = new CompositionTests.Keyboard();
+                var k = new TypingHarness.Keyboard();
                 k.TypeKeys(keys);
                 // 候補を選んでいる・予測を選んでいるときの Enter も確定するので、2 回までで空になる
                 k.TypeKeys((VirtualKeys.Return, false));

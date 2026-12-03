@@ -24,9 +24,9 @@ internal static class KeyStrokes
     internal static char? CharOf(KeyEvent e) => e.Scan is > 0 and < 0x10000 ? (char)e.Scan : null;
 
     /// <summary>今のキーをアプリに通す。キャレットが動くかもしれないので、直前の語はもう確定し直さない。</summary>
-    internal static void PassKey(CompositionState state)
+    internal static void PassKey(CompositionState state, CompositionEnv env)
     {
-        state.Correctable.Clear();
-        CompositionOutput.PassCurrent(state.Out);
+        CompositionLifecycle.ForgetCorrectable(state);
+        CompositionOutput.PassCurrent(env);
     }
 }

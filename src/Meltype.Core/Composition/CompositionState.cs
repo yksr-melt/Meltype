@@ -78,6 +78,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
 
+    /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
+    public EventOutput Output { get; init; } = new();
+
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
     private const int InputBudgetMs = 400;
 
@@ -148,6 +151,17 @@ internal enum ConversionTrigger { Other, Space, Tab }
 
 /// <summary>自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。</summary>
 internal sealed record OwnCommit(string? Shown, string Text);
+
+/// <summary>
+/// 直前の確定 (出来事をまたいで残す)。
+/// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
+/// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
+/// Committed は続けて確定した文字の終わりの部分 (確定し直しで消す文字を、フロントで確かめられるように)。
+/// </summary>
+internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable, string Committed)
+{
+    public static readonly LastCommit None = new(null, [], "");
+}
 
 /// <summary>
 /// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
@@ -319,12 +333,9 @@ internal sealed class CompositionState
     // 押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)
     public readonly HashSet<int> Pressed = [];
 
-    /// <summary>最後の確定の記録。キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。キャレットが動いたら忘れる。</summary>
-    public OwnCommit? Own;
+    /// <summary>直前の確定。</summary>
+    public LastCommit Last = LastCommit.None;
 
     /// <summary>入力を覚えないように求める入力欄か。</summary>
     public bool PrivateField;
-
-    /// <summary>続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。</summary>
-    public readonly List<CommitRecord> Correctable = [];
 }

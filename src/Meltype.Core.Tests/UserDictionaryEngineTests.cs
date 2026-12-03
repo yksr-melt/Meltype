@@ -30,7 +30,7 @@ internal static class UserDictionaryEngineTests
         Assert.True(dictionary.EngineWords().Words.Any(w => w.Word == "一学期"), "同梱の語句も渡す");
         dictionary.Add("いちがっき", "壱学期");
         Assert.True(dictionary.EngineWords().Words.Where(w => w.Reading == "いちがっき").Select(w => w.Word).SequenceEqual(["壱学期"]), "同じ読みの語句は渡さない");
-        var k = new CompositionTests.Keyboard(converter: new Engine(new() { ["いちがっき"] = [new("いちがっき", "壱学期")] }), userDictionary: dictionary);
+        var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["いちがっき"] = [new("いちがっき", "壱学期")] }), userDictionary: dictionary);
         k.Type("ichigakki ");
         Assert.Equal("壱学期", string.Concat(k.Host.View!.Clauses!));
     }
@@ -49,13 +49,13 @@ internal static class UserDictionaryEngineTests
             ["へんかんこうりつがよくない"] = [new("へんかんこうりつが", "変換効率が"), new("よくない", "良くない")],
             ["にこ"] = [new("にこ", "(*>ω<*)")],
         });
-        var k = new CompositionTests.Keyboard(converter: engine, userDictionary: dictionary);
+        var k = new TypingHarness.Keyboard(converter: engine, userDictionary: dictionary);
         k.Type("nikomihannba-gu ");
         Assert.Equal("煮込みハンバーグ", string.Concat(k.Host.View!.Clauses!));
-        k = new CompositionTests.Keyboard(converter: engine, userDictionary: dictionary);
+        k = new TypingHarness.Keyboard(converter: engine, userDictionary: dictionary);
         k.Type("hennkannkouritugayokunai ");
         Assert.Equal("変換効率が良くない", string.Concat(k.Host.View!.Clauses!));
-        k = new CompositionTests.Keyboard(converter: engine, userDictionary: dictionary);
+        k = new TypingHarness.Keyboard(converter: engine, userDictionary: dictionary);
         k.Type("niko ");
         Assert.Equal("(*>ω<*)", string.Concat(k.Host.View!.Clauses!), "登録した読みだけなら、変換エンジンが選んだ登録語");
     }
@@ -66,7 +66,7 @@ internal static class UserDictionaryEngineTests
         // 記号だけの変換結果 (から → ～) はかなに戻すが、ユーザー辞書の語 (なかてん → ・) は戻さない
         var dictionary = new UserDictionary(null, builtIn: false);
         dictionary.Add("なかてん", "・");
-        var k = new CompositionTests.Keyboard(converter: new Engine(new() { ["なかてん"] = [new("なかてん", "・")] }), userDictionary: dictionary);
+        var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["なかてん"] = [new("なかてん", "・")] }), userDictionary: dictionary);
         k.Type("nakaten ");
         Assert.Equal("・", string.Concat(k.Host.View!.Clauses!));
     }
