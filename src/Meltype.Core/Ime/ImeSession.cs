@@ -658,7 +658,8 @@ internal static class ImeSession
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,
             NowPlaying = env.Parts.NowPlaying,
-            Corrected = env.Parts.Corrected,
+            // 直した誤判定の記録 (トレイの「直した誤判定を報告...」) は打った文字を残すので、学習しない入力欄 (シークレットウィンドウ) では残さない
+            Corrected = ForbidsLearning(state.Field) ? null : env.Parts.Corrected,
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,

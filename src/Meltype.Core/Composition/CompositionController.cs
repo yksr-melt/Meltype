@@ -27,7 +27,7 @@ internal static class CompositionController
         var consumed = !(passNext && englishContinuation) && CompositionKeys.Handle(state, env, key);
         if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return CompositionOutput.Result(state.Out, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
+        return CompositionOutput.Result(state, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
@@ -52,7 +52,7 @@ internal static class CompositionController
         return Result(state, env, consumed: true) with { Consumed = false };
     }
 
-    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state.Out, env, consumed);
+    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state, env, consumed);
 
     /// <summary>出来事を処理した後。表示を作り直し、入力が終わったら押したキーを忘れる。</summary>
     private static void Settle(CompositionState state, CompositionEnv env)
@@ -132,7 +132,7 @@ internal static class CompositionController
         if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
             CompositionText.Raw(CompositionText.Read(text, env)).All(char.IsAsciiLetter))
         {
-            state.Correctable.Clear();
+            CompositionLifecycle.ForgetCorrectable(state);
             CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(text, env))), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
         }
         else CompositionCommit.CommitIfAny(state, env, preserveText);
@@ -156,7 +156,7 @@ internal static class CompositionController
     /// <summary>同じ英単語への打鍵が続いたら、保留中の打鍵は捨て、英数判定を保つ。</summary>
     internal static void KeepEnglishWord(CompositionState state)
     {
-        if (state.Scene is CompositionScene.Judging { InEnglishWord: true }) CompositionLifecycle.StartEnglishWord(state);
+        if (state.Scene is CompositionScene.Judging { Word.InEnglishWord: true }) CompositionLifecycle.StartEnglishWord(state);
     }
 
     internal static void LeaveEnglishWord(CompositionState state) => CompositionLifecycle.LeaveEnglishWord(state);
