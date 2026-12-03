@@ -46,6 +46,7 @@ std::wstring FromUtf8(const std::string& text) {
     return result;
 }
 void PipeClient::Close() {}
+DWORD PipeClient::ServerProcessId() { return 0; }
 // Meltype.exe の代わり: 開閉の事実をそのまま返し、toggle なら開閉を入れ替えて、入力モードの表示を求める
 bool PipeClient::Transact(const std::string& request, std::string& response, DWORD, bool) {
     if (request.find("\"wait\"") != std::string::npos) return false;

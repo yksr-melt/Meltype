@@ -101,6 +101,8 @@ public:
     bool IsOpen() const { return state_.known && state_.Active() ? state_.japanese : open_; }
     // タスクバーのボタンから日本語 ⇔ 英数を切り替える。context が null なら、フォーカスのある入力欄を使う
     void ToggleInputMode(ITfContext* context);
+    // タスクバーのボタンの右クリック: Meltype.exe に「Meltype」(設定アプリ) を開かせる
+    void OpenSettings();
 
 private:
     ~TextService();

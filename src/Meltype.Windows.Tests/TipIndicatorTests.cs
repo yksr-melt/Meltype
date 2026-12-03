@@ -28,6 +28,9 @@ internal static class TipIndicatorTests
         var caretOnly = Tip.TipRequest.Parse("{\"impl\":\"abc\",\"thread\":42,\"caret\":[100,200,102,218]}");
         Assert.True(caretOnly is { CaretOnly: true, Thread: 42 } && caretOnly.Caret == new Rectangle(100, 200, 2, 18), "編集後の位置単独通知を読む");
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"thread\":42,\"caret\":[100,200,102,200]}") is null, "高さ 0 の不正な矩形は読まない");
+
+        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":true}") is { OpenSettings: true }, "入力モードの表示の右クリックを読む");
+        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":1}") is null, "true でない値は読まない");
     }
 
     [Test]
