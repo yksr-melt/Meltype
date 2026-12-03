@@ -127,7 +127,7 @@ internal static class CompositionKeys
         if (e.Vk == VirtualKeys.Convert)
         {
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
-            state.Correctable.Clear();
+            CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
             if (ConversionStart.IsRomajiText(selection.Text))
             {
