@@ -825,17 +825,18 @@ internal static class ZenzaiConverterTests
         if (OperatingSystem.IsWindows()) return;
         using var stale = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
-        var file = ZenzaiConverter.RecordServer(stale.Id, "sleep", Ticks(stale), ownerPid, ownerTicks);
+        var directory = Directory.CreateTempSubdirectory("meltype-zenzai-test-");
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            var file = ZenzaiConverter.RecordServer(stale.Id, "sleep", Ticks(stale), ownerPid, ownerTicks, directory.FullName);
+            ZenzaiConverter.EndStaleServers(directory.FullName);
             Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
             Assert.True(!File.Exists(file), "終わらせたサーバーの記録は消す");
         }
         finally
         {
             if (!stale.HasExited) stale.Kill();
-            if (file is not null) File.Delete(file);
+            directory.Delete(recursive: true);
         }
     }
 
@@ -845,17 +846,19 @@ internal static class ZenzaiConverterTests
         // 自己診断 (--self-test) などで別の Meltype が Zenzai を起動しても、動いている IME の llama-server は止めない
         if (OperatingSystem.IsWindows()) return;
         using var server = Sleep();
-        var file = ZenzaiConverter.RecordServer(server.Id, "sleep", Ticks(server), Environment.ProcessId, Ticks(System.Diagnostics.Process.GetCurrentProcess()));
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var directory = Directory.CreateTempSubdirectory("meltype-zenzai-test-");
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            var file = ZenzaiConverter.RecordServer(server.Id, "sleep", Ticks(server), self.Id, Ticks(self), directory.FullName);
+            ZenzaiConverter.EndStaleServers(directory.FullName);
             Assert.True(!server.WaitForExit(2000), "持ち主が動いているサーバーは終わらせない");
             Assert.True(File.Exists(file), "持ち主が動いている間は記録を残す");
         }
         finally
         {
             if (!server.HasExited) server.Kill();
-            if (file is not null) File.Delete(file);
+            directory.Delete(recursive: true);
         }
     }
 
@@ -866,16 +869,18 @@ internal static class ZenzaiConverterTests
         if (OperatingSystem.IsWindows()) return;
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
-        var file = ZenzaiConverter.RecordServer(other.Id, "sleep", Ticks(other) - 1, ownerPid, ownerTicks);
+        var directory = Directory.CreateTempSubdirectory("meltype-zenzai-test-");
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            var file = ZenzaiConverter.RecordServer(other.Id, "sleep", Ticks(other) - 1, ownerPid, ownerTicks, directory.FullName);
+            Assert.True(File.Exists(file), "起動時刻が古い記録を書いた");
+            ZenzaiConverter.EndStaleServers(directory.FullName);
             Assert.True(!other.WaitForExit(2000), "起動した時刻が違うプロセスは終わらせない");
         }
         finally
         {
             if (!other.HasExited) other.Kill();
-            if (file is not null) File.Delete(file);
+            directory.Delete(recursive: true);
         }
     }
 
@@ -889,11 +894,12 @@ internal static class ZenzaiConverterTests
         using var server = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess(UtcTicks);
         using var self = System.Diagnostics.Process.GetCurrentProcess();
-        var staleFile = PreviousVersionRecord(stale.Id, UtcTicks(stale), ownerPid, ownerTicks);
-        var serverFile = PreviousVersionRecord(server.Id, UtcTicks(server), self.Id, UtcTicks(self));
+        var directory = Directory.CreateTempSubdirectory("meltype-zenzai-test-");
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            var staleFile = PreviousVersionRecord(directory.FullName, stale.Id, UtcTicks(stale), ownerPid, ownerTicks);
+            var serverFile = PreviousVersionRecord(directory.FullName, server.Id, UtcTicks(server), self.Id, UtcTicks(self));
+            ZenzaiConverter.EndStaleServers(directory.FullName);
             if (OperatingSystem.IsLinux()) Assert.True(!stale.WaitForExit(2000), "Linux の旧版の記録のサーバーは終わらせない");
             else Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
             Assert.True(!File.Exists(staleFile), "持ち主が終わった記録は消す");
@@ -904,40 +910,48 @@ internal static class ZenzaiConverterTests
         {
             if (!stale.HasExited) stale.Kill();
             if (!server.HasExited) server.Kill();
-            File.Delete(staleFile);
-            File.Delete(serverFile);
+            directory.Delete(recursive: true);
         }
     }
 
     [Test]
-    public static void RecordsInTheSharedTempFolder_AreNotRead()
+    public static void PidDirectory_IsInsideTheDataDirectory()
     {
-        // 記録はユーザーのデータフォルダーに置き、一時フォルダー (Linux ではすべてのユーザーが書ける /tmp) の記録は読まない
-        Assert.True(ZenzaiConverter.PidDirectory.StartsWith(AppPaths.DataDirectory, StringComparison.Ordinal), ZenzaiConverter.PidDirectory);
+        Assert.Equal(Path.Combine(AppPaths.DataDirectory, "zenzai-servers"), ZenzaiConverter.PidDirectory);
+    }
+
+    [Test]
+    public static void SharedPidDirectory_IsSkipped()
+    {
         if (OperatingSystem.IsWindows()) return;
-        using var other = Sleep();
-        var (ownerPid, ownerTicks) = EndedProcess();
-        var shared = Path.Combine(Path.GetTempPath(), "meltype-zenzai");
-        Directory.CreateDirectory(shared);
-        var file = Path.Combine(shared, $"{other.Id}.pid");
-        File.WriteAllText(file, $"{other.Id}\nsleep\n{Ticks(other)}\n{ownerPid}\n{ownerTicks}\n{(OperatingSystem.IsLinux() ? "proc-starttime" : "utc-ticks")}");
+        var data = Directory.CreateTempSubdirectory("meltype-zenzai-test-");
         try
         {
-            ZenzaiConverter.EndStaleServers();
-            Assert.True(!other.WaitForExit(2000), "一時フォルダーの記録のプロセスは終わらせない");
-            Assert.True(File.Exists(file), "一時フォルダーの記録は読まない");
+            var directory = Path.Combine(data.FullName, "zenzai-servers");
+            const UnixFileMode userOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            var ticks = Ticks(process);
+            var record = ZenzaiConverter.RecordServer(process.Id, process.ProcessName, ticks, process.Id, ticks, directory);
+            Assert.True(File.Exists(record), "専用のフォルダーを作って記録を残す");
+            Assert.Equal(userOnly, File.GetUnixFileMode(directory));
+
+            // 共有されたフォルダーに変わったら、読めるままでも記録には触れない。
+            File.SetUnixFileMode(directory, userOnly | UnixFileMode.GroupWrite);
+            var incomplete = Path.Combine(directory, "incomplete.pid");
+            File.WriteAllText(incomplete, "");
+            ZenzaiConverter.EndStaleServers(directory);
+            Assert.True(File.Exists(incomplete), "共有フォルダーの記録は削除しない");
+            Assert.True(ZenzaiConverter.RecordServer(process.Id, process.ProcessName, ticks, process.Id, ticks, directory) is null, "共有フォルダーに書かない");
         }
         finally
         {
-            if (!other.HasExited) other.Kill();
-            File.Delete(file);
+            data.Delete(recursive: true);
         }
     }
 
-    private static string PreviousVersionRecord(int pid, long startTicks, int ownerPid, long ownerStartTicks)
+    private static string PreviousVersionRecord(string directory, int pid, long startTicks, int ownerPid, long ownerStartTicks)
     {
-        Directory.CreateDirectory(ZenzaiConverter.PidDirectory);
-        var file = Path.Combine(ZenzaiConverter.PidDirectory, $"{pid}.pid");
+        var file = Path.Combine(directory, $"{pid}.pid");
         File.WriteAllText(file, $"{pid}\nsleep\n{startTicks}\n{ownerPid}\n{ownerStartTicks}");
         return file;
     }
