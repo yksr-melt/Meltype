@@ -1529,6 +1529,14 @@ internal static class IssueReproTests
             ("hogezo", "ほげぞ"));
     }
     [Test]
+    public static void Issue2704_UpperZIsLetter()
+    {
+        // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
+        AssertCommitted(
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z."),
+            ("zj", "↓"), ("z.", "…"));
+    }
+    [Test]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
         // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にしない)
