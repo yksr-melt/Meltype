@@ -98,8 +98,7 @@ test('同意のコメントで記録し、status を成功にする', () => {
 });
 
 test('前の版 (v1) に同意した人・将来の適用を停止した人には、もう一度お願いする', () => {
-  for (const record of [signed(5, 1), { ...signed(5), stoppedAt: '2026-12-02T12:00:00Z' },
-    { ...signed(5), text: undefined }, { ...signed(5), text: { ...signed(5).text, sha256: 'different' } }]) {
+  for (const record of [signed(5, 1), { ...signed(5), stoppedAt: '2026-12-02T12:00:00Z' }]) {
     const { writes } = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
     assert.deepEqual(statuses(writes), ['failure']);
     assert.deepEqual(comments(writes), ['/issues/7/comments']);
@@ -131,4 +130,11 @@ test('同意した本文を特定できるように、固定のリンクと SHA-
   const put = writes.find(w => w.method === 'PUT')!;
   const record = JSON.parse(Buffer.from(put.body.content!, 'base64').toString('utf8')).signed[0];
   assert.deepEqual(record.text, signed(5).text);
+});
+
+test('同じ版に同意済みなら、本文の SHA-256 が違っても (誤字の修正など) 同意を求め直さない', () => {
+  const record = { ...signed(5), text: { ...signed(5).text, sha256: 'different' } };
+  const { writes } = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
+  assert.deepEqual(statuses(writes), ['success']);
+  assert.deepEqual(comments(writes), []);
 });

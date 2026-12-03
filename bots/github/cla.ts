@@ -40,7 +40,9 @@ const CommentEvent = v.object({
 // GITHUB_EVENT_PATH は Actions が必ず渡す
 const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
 
-/** 同意の文面の版。CLA.md を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第15条: 前の版への同意は新しい版への同意にならない)。 */
+/** 同意の文面の版。版を識別するのはこの値だけ (記録の SHA-256 は、同意した本文を後から特定するための証拠で、照合には使わない)。
+ *  CLA.md の内容を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第15条: 前の版への同意は新しい版への同意にならない)。
+ *  誤字の修正など内容を変えない修正では上げない。 */
 const ClaVersion = 2;
 const ClaStatus = `CLA v${ClaVersion}.0`;
 const Branch = 'cla-signatures';
@@ -80,7 +82,7 @@ async function readSignatures(): Promise<{ signatures: Signatures; sha: string }
 }
 
 const hasSigned = (signatures: Signatures, userId: number) =>
-  signatures.signed.some(s => s.id === userId && s.version === ClaVersion && s.text?.sha256 === claRecord.sha256 && !s.stoppedAt);
+  signatures.signed.some(s => s.id === userId && s.version === ClaVersion && !s.stoppedAt);
 
 /** 古い版の成功が再同意の証拠に見えないよう、版付きの status を出す。 */
 async function setStatus(sha: string, unsigned: string[]) {
