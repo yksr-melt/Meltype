@@ -45,7 +45,7 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 | Minecraft 26.4-pre-2 (SDL3・LWJGL 3.4.3) | 外す | 実測 (2026-12)。ゲーム中は開閉が閉・変換モード 0。T でチャット欄を開くと開・25 になり、TIP が `Activate` する。送信・Esc で閉じると 40〜80 ms で閉・0 に戻る。クラス名は 26.3 と同じ `SDL_app` |
 | GLFW (Minecraft 26.2 まで・LWJGL3・raylib など) | 外さない | `src` に `ImmAssociateContext` がない。常に既定のコンテキストのまま |
 | LWJGL 版 GLFW (`LWJGL-CI/glfw`) | 外さない。開閉を変えられる | `win32_window.c`: 本家にない `GLFW_IME` の入力モードがあり、`_glfwSetIMEStatusWin32` で `ImmSetOpenStatus` を呼ぶ。Minecraft 1.21.5・1.21.8・25w36b などが使う LWJGL 3.3.3 の `glfw.dll` は IMM の関数を呼ばない (バイナリに `ImmGetContext`・`ImmSetOpenStatus` がない) ので、これらの版は開閉も変えない。26.1・26.2 の LWJGL の版は未確認 |
-| Unreal | 未確認 | |
+| Unreal (UE4) | 外す | ソースのミラー (`WindowsTextInputMethodSystem.cpp`) を読んだ。起動時に空の document manager (`TSFDisabledDocumentManager`) を作る。入力欄の `ActivateContext` で `ImmAssociateContext(hwnd, IMMContextId)`・`AssociateFocus(hwnd, 入力欄の document manager)`、`DeactivateContext` で変換中の文字を `CPS_COMPLETE` してから全ウィンドウを `AssociateFocus(hwnd, TSFDisabledDocumentManager)`・`ImmAssociateContext(hwnd, nullptr)` にする。UE5 は未確認。EULA のコードなので Meltype に流用しない |
 
 外さないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
 その場合は今までどおり止まる。そうしたゲームでチャットを打つには、アプリ別設定で種類を「ゲーム」にして「入力欄とみなす」を ON にする (#2403)。
@@ -58,6 +58,9 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 | --- | --- | --- | --- |
 | SDL3 (`SDL_StopTextInput`) | `SDL_x11events.c`: 止めている間はキーを XIM に渡さない。XIM のフォーカスは変えない | `SDL_waylandkeyboard.c`: text-input-v3 の `disable` (IBus に届く形は下の実測) | `SDL_cocoakeyboard.m`: 入力用の responder (`fieldEdit`) を外す |
 | LWJGL 版 GLFW (`GLFW_IME`) | `x11_window.c`: `XUnsetICFocus`。over-the-spot では何もしない | `wl_window.c`: 何もしない | `cocoa_window.m`: 止めると ASCII の入力ソースに、始めると `TISCopyInputSourceForLanguage` (優先言語の入力ソース) に切り替える。Meltype が選ばれるとは限らない |
+| Godot (`window_set_ime_active`) | `display_server_x11.cpp`: `XSetICFocus`・`XUnsetICFocus` | `wayland_thread.cpp`: text-input-v3 の `enable`・`disable` | `display_server_macos.mm`: フラグを立てて `cancelComposition` するだけ |
+| winit (`set_ime_allowed`) | `winit-x11/src/ime/context.rs`: XIC を別の input style で作り直す | `winit-wayland/src/seat/text_input/mod.rs`: text-input-v3 の `enable`・`disable` | 未確認 |
+| 本家 GLFW | IC のフォーカスはウィンドウのフォーカスのまま | text-input-v3 を実装していない (IME の API の PR glfw/glfw#2130 は 2022 年から open) | NSTextInputClient を常に有効にしている |
 
 Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で実測した (2026-12)。IBus のエンジンが受け取ったもの:
 
@@ -91,3 +94,68 @@ Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で�
 VRChat は #539 (署名) のため TIP が読み込まれず、実機で確かめられない。
 
 実装するなら、Meltype キーボードと同じ判定を Meltype.exe に 1 か所置き、`TipServer` が TSF の入力欄にも `ImeContext` を足す。TIP は外れている間は呼ばれないので、呼ばれた時点でゲートを通っていれば、チャット欄が開いている。
+
+## vim
+
+vim のモードを IME に届ける既存の経路は 2 つある。端末が制御シーケンスを text-input-v3 の `enable`・`disable` に変換する経路 (foot だけ) と、vim の autocmd が IME の IPC を呼ぶ経路。
+
+### 端末
+
+| 端末 | 内容 | 出典 |
+| --- | --- | --- |
+| foot (1.6.0〜) | 独自の DECSET `CSI ? 737769 h` で text-input-v3 の `enable` (purpose は terminal)、`l` で `disable` を送る。DECRQM・XTSAVE・XTRESTORE にも対応する。CHANGELOG に用途として vim の挿入モードの出入りが書かれている | `doc/foot-ctlseqs.7.scd`・`csi.c`・`ime.c` (`ime_enable`・`ime_disable`) |
+| kitty | Wayland の text-input の enable・disable はウィンドウのフォーカスだけで送る | `glfw/wl_text_input.c` |
+| Windows Terminal | Esc・Enter で IME を英数にする要望 microsoft/terminal#1304 は未実装。実装の PR #15590 は WIP のまま close | |
+| wezterm・ghostty・alacritty | アプリが IME を制御するシーケンスは見つからなかった | |
+| tmux | 知らない private mode を捨てるので、737769 は外側の端末に届かない (`input.c` の `input_csi_dispatch_sm_private`)。`allow-passthrough` で包めば届くかは未確認 | |
+
+foot 以外で 737769 を実装した端末は見つからなかった。
+
+カーソルの形 (DECSCUSR) からモードを推測する方法:
+
+- Neovim の既定の `guicursor` は、モードが変わるたびに DECSCUSR を出す (挿入は `ver25`、ノーマル・ビジュアル・コマンドラインは `block`)。Vim は `t_SI`・`t_EI` を設定しないと出さない。
+- `block` ではノーマルとコマンドライン (`/` の検索など、日本語を打つ場面) を区別できない。
+- Esc から `ttimeoutlen` だけ遅れて届く (defaults.vim の Vim で 126 ms。wchoco/herdr-plugins#43・#48 の計測)。
+- DECSCUSR を IME に伝える端末は見つからなかった。`meltype-tty` は pty の出力を読めるので、自分で DECSCUSR を読める。
+
+### エディターから IME を切り替える既存のプラグイン
+
+どれも、挿入モード (とコマンドラインの `/`・`?`) に入ったら IME を ON、出たら OFF にする。
+
+| プラグイン | IME への経路 |
+| --- | --- |
+| fcitx.vim | fcitx5 の D-Bus `org.fcitx.Fcitx.Controller1` の `Activate`・`Deactivate` (または `fcitx5-remote -o`・`-c`)。ON・OFF はバッファごとに覚える |
+| fcitx5.nvim・fcitx.nvim・im-select.nvim (Linux) | `fcitx5-remote`・`ibus engine <name>` |
+| VSCodeVim `vim.autoSwitchInputMethod` | 利用者が設定した外部コマンド。挿入モードを出るときに今の IM を記録して既定の IM にし、入るときに戻す |
+| im-select (Windows) | 前面のウィンドウに `WM_INPUTLANGCHANGEREQUEST` を送り、キーボードレイアウト (HKL) を切り替える。IME の開閉は変えない |
+| zenhan・spzenhan.vim (Windows) | 前面のウィンドウの既定の IME ウィンドウに `WM_IME_CONTROL` の `IMC_SETOPENSTATUS` を送る |
+| im-select・macism (macOS) | `TISSelectInputSource`。macism は、CJKV の入力ソースへの切り替えが表示だけ変わって効かない macOS の不具合を、一時的なウィンドウを出して回避する |
+| Neovide `g:neovide_input_ime` | winit の `set_ime_allowed` (上の「Windows 以外」の表)。IPC でなく、アプリが入力欄の開閉を IME に知らせる経路になる |
+
+fcitx5 の `Controller1.Activate` は、直近にフォーカスがあった入力コンテキスト (端末の vim なら端末の入力コンテキスト) を有効にする (`Instance::activate`)。
+Meltype は fcitx5 の上では入力メソッドの 1 つなので、fcitx.vim の `Activate`・`Deactivate` は Meltype と他の入力メソッドの切り替えとして届く。Meltype の英数・日本語は変わらない (推測。未確認)。
+
+Vim の `'imactivatefunc'`・`'imstatusfunc'` は Neovim で削除された。skkeleton は Vim の中で動く SKK で、OS の IME を使わない。
+
+## OS が IME に知らせる事実
+
+| OS | 事実 | 出典 |
+| --- | --- | --- |
+| Windows (TSF) | `ITfThreadMgrEventSink::OnSetFocus` の `pdimFocus` は、どの document にもフォーカスがないとき NULL。Unreal のように空の document manager にフォーカスを移すアプリでは NULL にならず、`GetTop` が context を返さない document manager になる (推測) | Microsoft Learn の `OnSetFocus` |
+| Windows (InputScope) | `SetInputScope` は同じスレッドのウィンドウにしか設定できない。Microsoft は Windows 8 以降、IME のモードを変えたいアプリに `ImmSetConversionStatus` でなく InputScope を使うよう求めている | Microsoft Learn の `SetInputScope`・hh994466 |
+| Wayland (text-input-v3) | `enable` はフォーカスのある入力欄が変わるたび、`disable` は入力フォーカスがなくなったときに送る。content purpose に「日本語を入力する」を表す値はない (normal・alpha・digits・password・pin・terminal など) | `text-input-unstable-v3.xml` |
+| X11 (XIM) | IC のフォーカス (`XSetICFocus`) だけを知らせる。入力欄かどうかを表す属性はない | fcitx5 `src/frontend/xim/xim.cpp` |
+| macOS (IMK) | クライアントのフォーカスを `activateServer:`・`deactivateServer:` で知らせる。アプリは `NSTextInputContext.allowedInputSourceLocales` で使える入力ソースを制限できる | Apple Developer・Mozc `mozc_imk_input_controller.mm` |
+
+## 他の IME の自動切り替え
+
+| IME | 機能 | 出典 |
+| --- | --- | --- |
+| Mozc・Google 日本語入力 (Windows) | 入力欄の InputScope でモードを上書きする。`IS_HIRAGANA` ならひらがなで ON、`IS_URL`・`IS_EMAIL_*`・`IS_DIGITS`・`IS_PASSWORD`・`IS_ALPHANUMERIC_HALFWIDTH` などは OFF。複数のモードが混ざっていれば上書きしない。上書きは TSF の状態 (Windows 8 以降は全アプリで共有) と別に Mozc の中だけで持つ | `src/win32/tip/tip_input_mode_manager.cc` (`GetOverriddenState`) |
+| Mozc (IBus) | purpose が `PASSWORD`・`PIN` なら無効 | `src/unix/ibus/property_handler.cc` |
+| fcitx5 | 状態を共有する範囲 (`ShareInputState`: しない・全体・アプリごと)、フォーカスが入ったら状態を戻す (`resetStateWhenFocusIn`)、`ActiveByDefault`。Wayland の input-method-v2 は compositor ごとに 1 つの入力コンテキストなので、wlroots・Plasma・COSMIC の app monitor でアプリを判別して、アプリごとの仮想の入力コンテキストを作る | `src/lib/fcitx/globalconfig.cpp`・`src/frontend/virtualinputcontext/`・`src/frontend/waylandim/*appmonitor.cpp` |
+| Microsoft IME | 変換モードをアプリごとに持ち、アプリを切り替えるとひらがなとして扱う。Windows 8 以降の入力方式の切り替えは利用者単位で、設定「アプリウィンドウごとに異なる入力方式を設定する」でスレッド単位に戻せる | Microsoft Learn hh994466 |
+| macOS 標準 | 設定「書類の入力ソースに自動的に切り替える」。何を書類とみなすかは非公開。SDL のアプリでは効かないという報告がある | Apple サポート mchl84525d76・SDL Discourse |
+| macSKK | Bundle ID ごとに直接入力にする設定 | macSKK のドキュメント |
+| AquaSKK・azooKey (macOS) | アプリごとのモードの機能は見つからなかった | |
+| ATOK | 一次ソースが見つからなかった | |
