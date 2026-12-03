@@ -510,44 +510,31 @@ internal static class WindowsTests
     [Test]
     public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
     {
-        // パイプにはストアアプリ・整合性レベル Low のプロセスもつなげる。前面でないプロセスのつながりに、Meltype.exe が読んだクリップボードを渡さない
-        for (var attempt = 1; ; attempt++)
+        uint focused = 100;
+        var reads = 0;
+        const string text = "コピーした語";
+        string Read()
         {
-            try
-            {
-                CheckTipClipboard();
-                return;
-            }
-            catch (Exception) when (attempt < 5)
-            {
-                Thread.Sleep(500);
-            }
+            reads++;
+            return text;
         }
-    }
 
-    private static void CheckTipClipboard()
-    {
-        using var invoker = new Control();
-        invoker.CreateControl();
-        using var runtime = TestRuntime.Create();
-        using var composition = new CompositionService(invoker, runtime, () => new Settings());
-        using var server = new Tip.TipServer(invoker, composition, environment => composition.CreateHost(environment, () => new Settings()));
-        var focused = Tip.TipServer.TipConnection.FocusedProcess();
-        Assert.True(focused != 0, "フォーカスのあるプロセスがある");
-        var before = CompositionService.CopyClipboard();
-        try
+        string? ClipboardFor(uint process) => Tip.TipServer.TipConnection.ReadFocusedClipboard(process, () => focused, Read);
+        Assert.Equal<string?>(null, ClipboardFor(104), "前面でないプロセスには渡さない");
+        Assert.Equal<string?>(null, ClipboardFor(0), "つないできたプロセスが分からなければ渡さない");
+        focused = 0;
+        Assert.Equal<string?>(null, ClipboardFor(100), "フォーカスのあるプロセスが分からなければ渡さない");
+        Assert.Equal(0, reads, "渡せないときはクリップボードを読まない");
+
+        focused = 100;
+        Assert.Equal(text, ClipboardFor(100), "フォーカスのあるプロセスには渡す");
+        Assert.Equal(1, reads, "クリップボードは一度だけ読む");
+        var afterFocusChange = Tip.TipServer.TipConnection.ReadFocusedClipboard(100, () => focused, () =>
         {
-            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, "コピーした語"), copy: true);
-            Thread.Sleep(200);
-            Assert.Equal("コピーした語", server.Connect("focused", focused).ClipboardText, "フォーカスのあるプロセスには渡す");
-            Assert.Equal<string?>(null, server.Connect("background", focused + 4).ClipboardText, "前面でないプロセスには渡さない");
-            Assert.Equal<string?>(null, server.Connect(null, 0).ClipboardText, "つないできたプロセスが分からなければ渡さない");
-        }
-        finally
-        {
-            if (before is not null) Clipboard.SetDataObject(before, copy: true);
-            else Clipboard.Clear();
-        }
+            focused = 104;
+            return Read();
+        });
+        Assert.Equal<string?>(null, afterFocusChange, "読んでいる間にフォーカスが移ったら渡さない");
     }
 
     private static IEnumerable<Control> Descendants(Control root)
