@@ -108,7 +108,6 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-          # 指定しなければ App の全権限になる。ブランチを push し、Pull Request を出すだけ
           permission-contents: write
           permission-pull-requests: write
       # main は PR 必須のため、リリースごとに更新 PR を作る。

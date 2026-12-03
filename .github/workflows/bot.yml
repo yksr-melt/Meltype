@@ -55,7 +55,6 @@ jobs:
         with:
           sparse-checkout: bots/github
           persist-credentials: false
-      # App のトークンは、指定しなければ App の全権限 (contents: write を含む) になる。job の permissions と同じだけにする
       - id: app
         if: vars.BOT_APP_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
