@@ -97,14 +97,15 @@ internal sealed class MeltypeEngine : IDisposable
     }
 
     /// <summary>
-    /// 動作モードが Meltype IME なのに使えずに Meltype キーボードで動かしているなら、config.json も Meltype キーボードにする。
+    /// 動作モードが Meltype IME なのに使えないと確かに分かる (<see cref="Tip.TipServer.IsKnownUnusable"/>) なら、config.json も Meltype キーボードにする。
     /// 設定アプリは config.json の動作モードを出すので、書き換えないと Meltype キーボードで動いているのに「Meltype IME」と出て、
     /// 選び直しても値が変わらず登録を聞かれなかった (#2547)。登録すると EnableTsf が Meltype IME に戻す。
-    /// 別ビルドの Meltype IME が登録されているときは、更新を聞く (OfferTsfUpdate) ので書き換えない。ポータブル版は動作モードを選べないので書き換えない
+    /// レジストリを読めないときは、次に読めたら Meltype IME で動くように書き換えない。別ビルドの Meltype IME が登録されているときは、
+    /// 更新を聞く (OfferTsfUpdate) ので書き換えない。ポータブル版は動作モードを選べないので書き換えない
     /// </summary>
     private void SaveKeyboardIfTsfUnusable()
     {
-        if (_settings.Mode != InputMode.Tsf || _running.Mode == InputMode.Tsf || AppPaths.IsPortable || Tip.TipServer.IsOtherBuildRegistered) return;
+        if (_settings.Mode != InputMode.Tsf || AppPaths.IsPortable || !Tip.TipServer.IsKnownUnusable) return;
         Log.Info("Meltype IME を使えないので、動作モードを Meltype キーボードにしました。");
         EditSettings(settings => settings.Mode = InputMode.Keyboard);
     }
