@@ -507,6 +507,49 @@ internal static class WindowsTests
         }
     }
 
+    [Test]
+    public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
+    {
+        // パイプにはストアアプリ・整合性レベル Low のプロセスもつなげる。前面でないプロセスのつながりに、Meltype.exe が読んだクリップボードを渡さない
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                CheckTipClipboard();
+                return;
+            }
+            catch (Exception) when (attempt < 5)
+            {
+                Thread.Sleep(500);
+            }
+        }
+    }
+
+    private static void CheckTipClipboard()
+    {
+        using var invoker = new Control();
+        invoker.CreateControl();
+        using var runtime = TestRuntime.Create();
+        using var composition = new CompositionService(invoker, runtime, () => new Settings());
+        using var server = new Tip.TipServer(invoker, composition, environment => composition.CreateHost(environment, () => new Settings()));
+        var focused = Tip.TipServer.TipConnection.FocusedProcess();
+        Assert.True(focused != 0, "フォーカスのあるプロセスがある");
+        var before = CompositionService.CopyClipboard();
+        try
+        {
+            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, "コピーした語"), copy: true);
+            Thread.Sleep(200);
+            Assert.Equal("コピーした語", server.Connect("focused", focused).ClipboardText, "フォーカスのあるプロセスには渡す");
+            Assert.Equal<string?>(null, server.Connect("background", focused + 4).ClipboardText, "前面でないプロセスには渡さない");
+            Assert.Equal<string?>(null, server.Connect(null, 0).ClipboardText, "つないできたプロセスが分からなければ渡さない");
+        }
+        finally
+        {
+            if (before is not null) Clipboard.SetDataObject(before, copy: true);
+            else Clipboard.Clear();
+        }
+    }
+
     private static IEnumerable<Control> Descendants(Control root)
     {
         foreach (Control child in root.Controls)

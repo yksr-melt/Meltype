@@ -425,7 +425,7 @@ internal sealed class TipServer : IDisposable
     {
         var ownClient = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientProcess) && clientProcess == (uint)Environment.ProcessId;
         // このつながりの入力の本体 (UI スレッドからだけ触る。Meltype.exe 自身の UI スレッドのつながりは、UI スレッドが止まっている間に触る)
-        var host = ownClient ? Connect(null, 0) : Connect(ProcessName(clientProcess), clientProcess);
+        var host = Connect(ownClient ? null : ProcessName(clientProcess), clientProcess);
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();
         // この接続で、別ビルドの impl に初めて応答した時刻 (0 = まだ)
@@ -541,8 +541,8 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>
-    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はアプリ別の判定に使う
-    /// (調べないなら 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
+    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はつないできたプロセス
+    /// (ゲームらしさの判定とクリップボードを渡すかに使う。分からなければ 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
     /// </summary>
     internal TipConnection Connect(string? process, uint processId) => new(this, process, processId);
 
@@ -759,7 +759,21 @@ internal sealed class TipServer : IDisposable
 
         public SnippetStore Snippets => _server._composition.Snippets;
 
-        public string? ClipboardText => CompositionService.ClipboardText;
+        /// <summary>
+        /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
+        /// パイプにはストアアプリ (AppContainer) や整合性レベル Low のプロセスもつなげるが、それらは Windows の上では前面でないとクリップボードを読めないので、
+        /// Meltype.exe が代わりに読んで渡すときも同じ条件にする。
+        /// ストアアプリ (UWP) の前面のウィンドウは ApplicationFrameHost のものなので、前面のスレッドのフォーカスのウィンドウ (CoreWindow はアプリのプロセス) で見る。
+        /// </summary>
+        public string? ClipboardText => _processId != 0 && _processId == FocusedProcess() ? CompositionService.ClipboardText : null;
+
+        /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウのプロセス。分からなければ 0。</summary>
+        internal static uint FocusedProcess()
+        {
+            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
+            var window = Native.GetGUIThreadInfo(0, ref info) && info.hwndFocus != IntPtr.Zero ? info.hwndFocus : Native.GetForegroundWindow();
+            return Native.GetWindowThreadProcessId(window, out var process) != 0 ? process : 0;
+        }
 
         // 別ビルドの impl とは通信しない (TipBuild.Matches) ので、つながっている impl はこの Meltype.exe と同じビルド
         public string? OtherTipVersion => null;
