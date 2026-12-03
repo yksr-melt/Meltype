@@ -223,7 +223,7 @@ internal static class CompositionLifecycle
         Finish(state);
         ForgetLastCommit(state);
         state.Pressed.Clear();
-        state.KanaLayout.Reset();
+        state.KanaLayout = state.KanaLayout.Reset();
         CompositionOutput.Hide(state.Out);
     }
 

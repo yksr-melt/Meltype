@@ -41,7 +41,7 @@ internal static class CompositionKeys
     {
         var pressed = state.Pressed.Remove(vk);
         if (!CompositionLifecycle.IsComposing(state) && !state.KanaLayout.ThumbHeld) return;
-        var kanaUp = state.KanaLayout.Up(position);
+        (state.KanaLayout, var kanaUp) = state.KanaLayout.Up(position);
         // 中指NICOLA: シフトのキーを押したまま先に離した文字キーを、シフト面で打ち直す
         if (kanaUp.Stroke.Handled && state.Scene is CompositionScene.WithInput) ApplyKanaStroke(state, env, kanaUp.Stroke);
         // 親指シフト: 文字に使わずに離した親指キーは、もとの働き (変換・無変換) をする
@@ -211,15 +211,15 @@ internal static class CompositionKeys
         // 前置シフトの直後の BackSpace は、シフトのキーを打ち消す (前の文字は消さない)
         if (e.Vk == VirtualKeys.Back && state.KanaLayout.HasPrefix)
         {
-            state.KanaLayout.Reset();
+            state.KanaLayout = state.KanaLayout.Reset();
             return true;
         }
         var shift = state.Shift;
-        var stroke = state.KanaLayout.Down(position, shift, e.TimeMs);
+        (state.KanaLayout, var stroke) = state.KanaLayout.Down(position, shift, e.TimeMs);
         if (!stroke.Handled)
         {
             // 配列のキー以外 (BackSpace・Enter・Esc・Space など): 打ちかけの前置シフトを忘れる
-            state.KanaLayout.Reset();
+            state.KanaLayout = state.KanaLayout.Reset();
             // 配列の表で空いているかなのキー (月配列の 1 や ]) は何も入れない (JIS かなの文字を入れない)
             return !shift && Detection.KanaDetector.IsKanaKey(position);
         }
