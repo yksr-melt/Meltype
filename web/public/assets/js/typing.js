@@ -26,24 +26,37 @@ const sendForm = $("send");
 // 覚えること: いま使える参加 (session)、同意文が変わる前の参加のトークン (past。送った記録を消せるように残す)、
 // 打った文の id (done)、続けて送るか (auto)、文の種類 (kind)。
 // localStorage が使えない環境 (プライベートモードなど) では、開いているあいだだけ覚える
+let storageAvailable = true;
+
 function load() {
   try {
+    if (!storageAvailable) return null;
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && Array.isArray(saved.done)) return { past: [], ...saved };
+    if (saved && Array.isArray(saved.done)) return { session: null, past: [], ...saved };
   } catch {
     /* 読めなければ初めから */
   }
-  return { session: null, past: [], done: [], auto: true, kind: ALL_KINDS };
+  return null;
 }
 
-const saved = load();
+const saved = load() ?? { session: null, past: [], done: [], auto: true, kind: ALL_KINDS };
 
-function save() {
+function save(changes) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    if (storageAvailable) localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, ...load(), ...changes }));
   } catch {
-    /* 覚えられなくても遊べる */
+    storageAvailable = false;
   }
+}
+
+// 参加の作成・削除をまたいで、別のタブが古いトークンで保存内容を上書きしないようにする
+function withStorageLock(action) {
+  return navigator.locks ? navigator.locks.request(STORAGE_KEY, action) : action();
+}
+
+function savePreferences(changes) {
+  Object.assign(saved, changes);
+  withStorageLock(() => save(changes));
 }
 
 const state = { queue: [], index: 0, round: [], trial: null };
@@ -74,15 +87,48 @@ function nextRound() {
   return [...shuffle(pool.filter((s) => !done.has(s.id))), ...shuffle(pool.filter((s) => done.has(s.id)))].slice(0, ROUND);
 }
 
-// 同意した参加は、同意文が変わるまで使い続ける (同じ人の打ち方をまとめて見られるように)
+// 同意した参加は、同意を取り直すまで使い続ける (同じ人の打ち方をまとめて見られるように)
 const sessionAlive = () => Boolean(saved.session && saved.session.consent === CONSENT_VERSION);
 const tokens = () => [...(saved.session ? [saved.session.token] : []), ...saved.past];
+let changingSession = false;
 
-// 同意文が変わって使えなくなった参加は、送った記録を消せるようにトークンだけ残す
-function retireSession() {
-  if (saved.session) saved.past = [...saved.past, saved.session.token];
-  saved.session = null;
+function refreshSessions() {
+  const current = load();
+  if (current) {
+    saved.session = current.session;
+    saved.past = current.past;
+  }
+  updateSessionControls();
 }
+
+function updateSessionControls() {
+  $("forget-wrap").hidden = !tokens().length;
+  $("forget").disabled = changingSession;
+  $("send-button").disabled = changingSession || !$("consent").checked;
+  if (!sessionAlive()) $("auto-wrap").hidden = true;
+}
+
+function saveSession(session, past, preferences = {}) {
+  const changes = { session, past, ...preferences };
+  Object.assign(saved, changes);
+  save(changes);
+  updateSessionControls();
+}
+
+async function changeSession(action) {
+  changingSession = true;
+  updateSessionControls();
+  try {
+    await withStorageLock(() => {
+      refreshSessions();
+      return action();
+    });
+  } finally {
+    changingSession = false;
+    updateSessionControls();
+  }
+}
+
 const hasEnglish = (sentence) => /[a-z]/.test(sentence.reading);
 
 // ---- 1. はじめる ----
@@ -93,8 +139,7 @@ $("kind").value = kindOptions.some((kind) => kind.id === saved.kind) ? saved.kin
 
 intro.addEventListener("submit", (event) => {
   event.preventDefault();
-  saved.kind = $("kind").value;
-  save();
+  savePreferences({ kind: $("kind").value });
   startRound();
 });
 
@@ -194,8 +239,7 @@ function finishSentence() {
   if (trial.ime || !replay(trial.keys, sentence.reading)) return;
   const duration = Math.max(1, Math.round(performance.now() - trial.startedAt));
   state.round.push({ sentence, keys: trial.keys, duration });
-  saved.done = [...new Set([...saved.done, sentence.id])];
-  save();
+  savePreferences({ done: [...new Set([...saved.done, sentence.id])] });
   next();
 }
 
@@ -282,6 +326,7 @@ function showResult() {
   result.focus();
   showScores();
   setStatus("", "");
+  refreshSessions();
   if (!state.round.length) {
     sendForm.hidden = true;
     $("auto-wrap").hidden = true;
@@ -299,51 +344,49 @@ function showResult() {
 }
 
 $("auto").addEventListener("change", (event) => {
-  saved.auto = event.target.checked;
-  save();
-  if (saved.auto && state.round.length && !state.round.sent) sendRound();
+  savePreferences({ auto: event.target.checked });
+  if (saved.auto && state.round.length) sendRound();
 });
 
-$("consent").addEventListener("change", (event) => {
-  $("send-button").disabled = !event.target.checked;
-});
+$("consent").addEventListener("change", updateSessionControls);
 
 sendForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!$("consent").checked) return;
+  if (changingSession || !$("consent").checked) return;
   if (turnstileWidget === null) {
     setStatus("danger", TURNSTILE_ERROR);
     return;
   }
-  $("send-button").disabled = true;
+  const round = state.round;
   setStatus("info", "準備しています");
   const os = detectOs();
   const field = (name) => intro.elements.namedItem(name).value;
   try {
-    const created = await getJson("/api/typing/sessions", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        consent: true,
-        turnstile: window.turnstile.getResponse(turnstileWidget),
-        profile: {
-          touch: field("touch"),
-          layout: field("layout"),
-          os: ["windows", "mac", "linux"].includes(os) ? os : /CrOS/.test(navigator.userAgent) ? "chromeos" : "other",
-        },
-      }),
+    await changeSession(async () => {
+      if (!sessionAlive()) {
+        const created = await getJson("/api/typing/sessions", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            consent: true,
+            turnstile: window.turnstile.getResponse(turnstileWidget),
+            profile: {
+              touch: field("touch"),
+              layout: field("layout"),
+              os: ["windows", "mac", "linux"].includes(os) ? os : /CrOS/.test(navigator.userAgent) ? "chromeos" : "other",
+            },
+          }),
+        });
+        // 新しい参加に切り替えても、前の参加の記録を消せるようにする
+        saveSession({ id: created.id, token: created.token, consent: CONSENT_VERSION }, tokens(), { auto: true });
+        $("forget-status").textContent = "";
+      }
     });
-    retireSession();
-    saved.session = { id: created.id, token: created.token, consent: CONSENT_VERSION };
-    saved.auto = true;
-    save();
-    $("forget-wrap").hidden = false;
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
-    $("auto").checked = true;
-    await sendRound();
+    $("auto").checked = saved.auto;
+    if (state.round === round) await sendRound();
   } catch (e) {
-    $("send-button").disabled = false;
     window.turnstile.reset(turnstileWidget);
     setStatus("danger", e.message);
   }
@@ -352,6 +395,7 @@ sendForm.addEventListener("submit", async (event) => {
 // この回の文を順に送る。途中で失敗したら、そこで止めて知らせる
 async function sendRound() {
   const round = state.round;
+  if (changingSession || !sessionAlive() || round.sent) return;
   const token = saved.session.token;
   round.sent = true;
   setStatus("info", "送っています");
@@ -360,24 +404,29 @@ async function sendRound() {
   const sendable = round.filter((entry) => !suspicious(entry.sentence.reading, replay(entry.keys, entry.sentence.reading)));
   const skipped = round.length - sendable.length;
   for (const entry of sendable) {
+    if (saved.session?.token !== token) return;
     const body = JSON.stringify({ sentence: entry.sentence.id, keys: entry.keys, duration: entry.duration, version: TYPING_VERSION });
     try {
       await getJson("/api/typing/trials", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body });
       sent += 1;
     } catch (e) {
       round.sent = false;
-      if (e.status === 410) {
-        // 同意文が変わった。同意からやり直してもらう
-        retireSession();
-        save();
-        showSendForm();
+      if (e.status === 401 || e.status === 410) {
+        await withStorageLock(() => {
+          refreshSessions();
+          if (saved.session?.token === token) {
+            // 同意を取り直す参加は削除用に残す。すでに消えた参加は残さない
+            saveSession(null, e.status === 410 ? tokens() : saved.past);
+          }
+        });
+        if (state.round === round && !sessionAlive()) showSendForm();
       }
-      setStatus(sent ? "warn" : "danger", sent ? `${sent} 文を送ったところで止まりました: ${e.message}` : e.message);
+      if (state.round === round) setStatus(sent ? "warn" : "danger", sent ? `${sent} 文を送ったところで止まりました: ${e.message}` : e.message);
       return;
     }
   }
   const note = skipped ? ` お手本と関係ない入力が続いた ${skipped} 文は送りませんでした。` : "";
-  setStatus("ok", `${sent} 文の記録を送りました。ありがとうございます！${note}`);
+  if (state.round === round && saved.session?.token === token) setStatus("ok", `${sent} 文の記録を送りました。ありがとうございます！${note}`);
 }
 
 $("again").addEventListener("click", startRound);
@@ -389,28 +438,25 @@ $("choose").addEventListener("click", () => {
 // ---- 送った記録を消す (同意文で約束している) ----
 
 $("forget").addEventListener("click", async () => {
-  if (!window.confirm("このブラウザーから送った記録を、すべて消しますか？")) return;
+  if (changingSession || !window.confirm("このブラウザーから送った記録を、すべて消しますか？")) return;
   const status = $("forget-status");
-  $("forget").disabled = true;
-  let deleted = 0;
+  status.textContent = "消しています。";
   try {
-    for (const token of tokens()) {
-      try {
-        deleted += (await getJson("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).deleted;
-      } catch (e) {
-        // 404 はもう消えている参加なので、消せたものとして進める
-        if (e.status !== 404) throw e;
+    await changeSession(async () => {
+      let deleted = 0;
+      for (const token of tokens()) {
+        try {
+          deleted += (await getJson("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).deleted;
+        } catch (e) {
+          // 404 はもう消えている参加なので、消せたものとして進める
+          if (e.status !== 404) throw e;
+        }
+        const session = saved.session?.token === token ? null : saved.session;
+        saveSession(session, saved.past.filter((past) => past !== token));
       }
-      saved.past = saved.past.filter((past) => past !== token);
-      if (saved.session && saved.session.token === token) saved.session = null;
-      save();
-    }
-    $("forget-wrap").hidden = true;
-    // 参加が無くなったので、続けて送る欄も閉じる (次の回は同意から聞き直す)
-    $("auto-wrap").hidden = true;
-    status.textContent = `送った記録 ${deleted} 文を消しました。`;
+      status.textContent = `送った記録 ${deleted} 文を消しました。`;
+    });
   } catch (e) {
-    $("forget").disabled = false;
     status.textContent = e.message;
   }
 });
@@ -418,5 +464,8 @@ $("forget").addEventListener("click", async () => {
 // ---- はじめ ----
 
 initHeader();
-$("forget-wrap").hidden = !tokens().length;
+updateSessionControls();
+window.addEventListener("storage", (event) => {
+  if (event.key === STORAGE_KEY) refreshSessions();
+});
 if (detectOs() === "mobile") $("mobile-note").hidden = false;
