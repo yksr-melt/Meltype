@@ -286,3 +286,5 @@ unlicense licence
 efibootmgr
 # ばぐ (readings-extra.txt、Issue #1984) を足すと バグ絵って になる
 baguette
+# Issue #2705
+interrobang
