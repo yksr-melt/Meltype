@@ -615,6 +615,7 @@ internal static class ImeSession
         {
             PrintableAscii = !direct || detects,
             PrintableAsciiExcept = direct && directEnglishWord ? EnglishWordCharacters : "",
+            KanaKeys = japanese && settings.InputStyle == InputStyle.Kana ? JisKeys.Vks : [],
             Shortcuts = keys.Distinct().ToList(),
             CtrlKeysWhileComposing = composingControlKeys.Select(key => new ImeShortcut(key, (int)ShortcutModifiers.Control)).ToList(),
             KeyReleases = settings.InputStyle == InputStyle.Kana && settings.KanaLayout is KanaLayout.Nicola or KanaLayout.NakayubiNicola or KanaLayout.Tron,
@@ -656,7 +657,8 @@ internal static class ImeSession
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,
             NowPlaying = env.Parts.NowPlaying,
-            Corrected = env.Parts.Corrected,
+            // 直した誤判定の記録 (トレイの「直した誤判定を報告...」) は打った文字を残すので、学習しない入力欄 (シークレットウィンドウ) では残さない
+            Corrected = ForbidsLearning(state.Field) ? null : env.Parts.Corrected,
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,
