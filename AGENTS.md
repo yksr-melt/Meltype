@@ -98,7 +98,7 @@ dotnet build Meltype.sln
 
 # コアのテスト（Linux / macOS / Windows どれでも）
 dotnet run --project src/Meltype.Core.Tests
-dotnet run --project src/Meltype.Core.Tests -- CompositionTests # 名前に一致するテストだけ
+dotnet run --project src/Meltype.Core.Tests -- TypingKeysTests # 名前に一致するテストだけ
 dotnet run --project src/Meltype.Core.Tests -- --eval # 品質テスト（正解率と外れた例）
 dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
@@ -110,14 +110,14 @@ dotnet run --project src/Meltype.Core.Tests -- --version
 
 # Windows 専用（src/Meltype.Windows.Tests）
 dotnet run --project src/Meltype.Windows.Tests
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests
+dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests
 dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello
 
 # 辞書を変更したとき
-node tools/check-dictionaries.mjs
+node tools/check-dictionaries.ts
 ```
 
-`--repro`・`--perf` などで漢字変換するには、環境変数 `MELTYPE_MOZC` に Mozc 変換ヘルパーのパスを指定する（未指定だと判定のみで、かなのまま確定する。`--expect` は未指定だとエラーになる）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
 その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
 
@@ -126,6 +126,8 @@ node tools/check-dictionaries.mjs
 ```bash
 mise install
 ```
+
+失敗したら飛ばさずに、直してから作業を始める。
 
 
 ## 作業後の確認

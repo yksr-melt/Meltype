@@ -21,7 +21,7 @@ internal static unsafe class NativeBoundaryTests
         private readonly GCHandle _handle;
 
         public NativeSession() =>
-            _handle = GCHandle.Alloc(new ImeHost(this, new SessionParts(CompositionTests.Detector, new CompositionTests.FakeConverter(), new CompositionServices()), () => Settings));
+            _handle = GCHandle.Alloc(new ImeHost(this, new SessionParts(TypingHarness.Detector, new TypingHarness.FakeConverter(), new CompositionServices()), () => Settings));
 
         public Settings Settings { get; } = new() { SpaceAroundEnglish = true, LiveConversion = false };
 

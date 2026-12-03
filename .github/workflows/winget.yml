@@ -17,6 +17,9 @@ on:
       tag:
         type: string
         required: true
+    secrets:
+      WINGET_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tag:

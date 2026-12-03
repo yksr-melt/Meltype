@@ -76,8 +76,8 @@ body:
       label: OS
       options:
         - Windows
-        - Mac (プレビュー版)
-        - Linux (プレビュー版)
+        - Mac
+        - Linux
 
   - type: input
     id: version

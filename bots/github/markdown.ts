@@ -3,7 +3,8 @@
 
 const oneLine = (text: unknown): string => String(text ?? '').replace(/\r\n|[\r\n]/g, ' ');
 
-// 表の区切り・リンク・HTML・メンションとして読まれないようにする。\ 自体もエスケープする。
+// 書いたとおりの文字で表示する (| で表のセルが切れず、記号が Markdown の構文にならない)。\ 自体もエスケープする。
+// @ の後ろに幅の無い空白を入れて、bot のコメントからメンションの通知を出さない。
 export const cell = (text: unknown): string => oneLine(text).replace(/[!-/:-?[-`{-~]/g, '\\$&').replace(/@/g, '@\u200b');
 
 // コードスパン内では \ のエスケープが効かないため、表のコードは HTML の文字参照で表す。

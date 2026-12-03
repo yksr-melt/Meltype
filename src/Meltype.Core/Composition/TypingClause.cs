@@ -48,19 +48,23 @@ internal abstract record TypingClause
         internal override T Match<T>(Cases<T> cases) => cases.Kana(this);
     }
 
-    /// <summary>ライブ変換で変換した文節。Engine は変換エンジンの答え。</summary>
+    /// <summary>
+    /// ライブ変換で変換した文節。Engine は変換エンジンの答え。Clause は変換したときの文節 (覚えない候補・変換エンジンの候補などを持つ。入力中の文節の候補に使う)。
+    /// </summary>
     public sealed record Converted(string Reading, string? Engine, string Text, string Pending = "") : Japanese
     {
         public override string Reading { get; } = Reading;
         public override string Pending { get; } = Pending;
-        public override Japanese WithPending(string pending) => new Converted(Reading, Engine, Text, pending);
+        public Clause.Japanese? Clause { get; init; }
+        public override Japanese WithPending(string pending) => new Converted(Reading, Engine, Text, pending) { Clause = Clause };
         internal override T Match<T>(Cases<T> cases) => cases.Converted(this);
     }
 
-    /// <summary>英語・保護区間の区間。Span は打った文字に見せる表記を当てたもの。</summary>
+    /// <summary>英語・保護区間の区間。Span は打った文字に見せる表記を当てたもの、Raw は打ったままの英字 (github。Span は GitHub)。</summary>
     public sealed record Typed(string Reading, TextSpan Span) : TypingClause
     {
         public override string Reading { get; } = Reading;
+        public string? Raw { get; init; }
         internal override T Match<T>(Cases<T> cases) => cases.Typed(this);
     }
 

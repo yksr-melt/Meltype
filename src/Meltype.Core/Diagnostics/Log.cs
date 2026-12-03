@@ -21,8 +21,11 @@ public static class Log
 {
     private const int Capacity = 1000;
     private static readonly object Gate = new();
+    private static readonly object FileGate = new();
     private static readonly LogEntry[] Ring = new LogEntry[Capacity];
     private static readonly ConcurrentQueue<LogEntry> FileQueue = new();
+    // ログに外部の文字列が混ざっても、孤立サロゲートだけを U+FFFD に置き換えてバッチ全体を保存する (#2668)。
+    private static readonly UTF8Encoding FileEncoding = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: false);
     private static int _next;
     private static int _count;
     private static long _version;
@@ -87,20 +90,24 @@ public static class Log
 
     public static void FlushFile()
     {
-        var path = Volatile.Read(ref _filePath);
-        if (FileQueue.IsEmpty) return;
-        var builder = new StringBuilder();
-        while (FileQueue.TryDequeue(out var entry)) builder.AppendLine(entry.ToString());
-        if (path is null) return;
-        try
+        // タイマーと終了時などの明示的な書き出しが、同じファイルの追記・ローテーションを同時に行わないようにする。
+        lock (FileGate)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            if (File.Exists(path) && new FileInfo(path).Length > 5 * 1024 * 1024) File.Move(path, path + ".old", overwrite: true);
-            File.AppendAllText(path, builder.ToString());
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // ログを書けない (ディスクがいっぱい・権限が無い) ときも、入力処理を止めない。
+            var path = Volatile.Read(ref _filePath);
+            if (FileQueue.IsEmpty) return;
+            var builder = new StringBuilder();
+            while (FileQueue.TryDequeue(out var entry)) builder.AppendLine(entry.ToString());
+            if (path is null) return;
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                if (File.Exists(path) && new FileInfo(path).Length > 5 * 1024 * 1024) File.Move(path, path + ".old", overwrite: true);
+                File.AppendAllText(path, builder.ToString(), FileEncoding);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 書けないときもタイマーから例外を漏らさず、ログへの再帰を避ける。元のログはメモリに残る (#2667)。
+            }
         }
     }
 }
