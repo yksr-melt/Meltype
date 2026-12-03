@@ -3,7 +3,7 @@
 
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
