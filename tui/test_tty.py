@@ -55,28 +55,33 @@ class SplitKeysTests(unittest.TestCase):
 
 
 class TraitsTests(unittest.TestCase):
-    def lflag_after(self, *changes):
-        """pty の子の側で lflag を変え、親が持つ master から読んだ lflag を返す (meltype-tty が読むのと同じ所)。"""
+    def test_password_prompt_and_return_to_shell(self):
         master, child = os.openpty()
         try:
             attrs = termios.tcgetattr(child)
-            for flag, on in changes:
-                attrs[3] = attrs[3] | flag if on else attrs[3] & ~flag
+            # sudo・ssh・getpass: エコーを止めて 1 行ずつ読む。
+            attrs[3] = (attrs[3] | termios.ICANON) & ~termios.ECHO
             termios.tcsetattr(child, termios.TCSANOW, attrs)
-            return termios.tcgetattr(master)[3]
+            self.assertEqual(tty_front.field_traits(master), ["Terminal", "Password"])
+            # ふつうの行入力 (cat など) に戻る。
+            attrs[3] |= termios.ECHO
+            termios.tcsetattr(child, termios.TCSANOW, attrs)
+            self.assertEqual(tty_front.field_traits(master), ["Terminal"])
+            # vim・less・readline: エコーも行入力も止める。
+            attrs[3] &= ~(termios.ECHO | termios.ICANON)
+            termios.tcsetattr(child, termios.TCSANOW, attrs)
+            self.assertEqual(tty_front.field_traits(master), ["Terminal"])
         finally:
             os.close(master)
             os.close(child)
 
-    def test_password_prompt(self):
-        # sudo・ssh・getpass: エコーを止めて 1 行ずつ読む
-        self.assertEqual(tty_front.traits(self.lflag_after((termios.ECHO, False))), ["Terminal", "Password"])
-
-    def test_shell_and_editor_are_not_password(self):
-        # ふつうの行入力 (cat など)
-        self.assertEqual(tty_front.traits(self.lflag_after()), ["Terminal"])
-        # vim・less・readline: エコーも行入力も止める
-        self.assertEqual(tty_front.traits(self.lflag_after((termios.ECHO, False), (termios.ICANON, False))), ["Terminal"])
+    def test_unavailable_terminal_mode_is_treated_as_password(self):
+        reader, writer = os.pipe()
+        try:
+            self.assertEqual(tty_front.field_traits(reader), ["Terminal", "Password"])
+        finally:
+            os.close(reader)
+            os.close(writer)
 
 
 class OverlayTests(unittest.TestCase):
