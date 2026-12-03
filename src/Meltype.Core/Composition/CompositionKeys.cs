@@ -70,16 +70,10 @@ internal static class CompositionKeys
             if (vk == VirtualKeys.OemMinus && !state.Shift && !state.Modifier && part.Length > 0 &&
                 env.Detector.Romaji.AnalyzeFragment(part) is { IsValid: true, Partial: "" })
             {
-                var prefix = !judging.Letters.ToString().Contains('-') && WordJudge.IsHyphenPrefix(part);
-                judging.Letters.Append('-');
-                judging.Positions.Add(0);
-                judging.LastKeyTime = e.TimeMs;
-                if (prefix)
-                {
-                    CompositionDirectInput.Send(state, judging, env, passedChar);
-                    return;
-                }
-                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Letters.ToString())} (母音の後の長音)");
+                var prefix = !judging.Word.Letters.Contains('-') && WordJudge.IsHyphenPrefix(part);
+                judging = CompositionDirectInput.AddKey(state, judging, env, '-', 0, e.TimeMs, sent: prefix, passedChar);
+                if (prefix) return;
+                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters)} (母音の後の長音)");
                 CompositionDirectInput.SwitchToJapanese(state, judging, env);
                 return;
             }

@@ -156,7 +156,7 @@ internal static class CompositionController
     /// <summary>同じ英単語への打鍵が続いたら、保留中の打鍵は捨て、英数判定を保つ。</summary>
     internal static void KeepEnglishWord(CompositionState state)
     {
-        if (state.Scene is CompositionScene.Judging { InEnglishWord: true }) CompositionLifecycle.StartEnglishWord(state);
+        if (state.Scene is CompositionScene.Judging { Word.InEnglishWord: true }) CompositionLifecycle.StartEnglishWord(state);
     }
 
     internal static void LeaveEnglishWord(CompositionState state) => CompositionLifecycle.LeaveEnglishWord(state);
