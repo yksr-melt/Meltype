@@ -21,4 +21,7 @@ internal sealed class EventOutput
 
     /// <summary>今のキーをアプリに通すか。</summary>
     public bool PassedCurrent;
+
+    /// <summary>この出来事で確定して学習すること (確定した順)。</summary>
+    public readonly List<LearningEffect> Learned = [];
 }
