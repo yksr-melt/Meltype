@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Meltype.Config;
@@ -476,7 +475,7 @@ internal sealed class ClipboardHistoryStore(string directory)
                 if (file.LinkTarget is not null || !file.Exists || file.Length is <= 0 or > ClipboardLimits.MaxMediaBytes)
                     return null;
                 using var stream = file.OpenRead();
-                hash = SHA256.HashData(stream);
+                hash = ClipboardSha256.Hash(stream);
             }
             catch (Exception ex) when (DataFile.IsFileError(ex))
             {
@@ -487,7 +486,8 @@ internal sealed class ClipboardHistoryStore(string directory)
         else
         {
             var content = clip.Html is null ? clip.Text : clip.Text + "\0" + clip.Html;
-            hash = SHA256.HashData(ClipboardUtf8.GetBytes(content));
+            using var stream = new MemoryStream(ClipboardUtf8.GetBytes(content), writable: false);
+            hash = ClipboardSha256.Hash(stream);
         }
         return clip.Kind.ToString().ToLowerInvariant() + ":" + Convert.ToHexStringLower(hash);
     }

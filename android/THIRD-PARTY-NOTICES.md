@@ -27,6 +27,14 @@
 - ライセンス: Apache License 2.0（https://www.apache.org/licenses/LICENSE-2.0）
 - 著作権表示: Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
 
+## Material Symbols
+
+- 名前: Material Symbols（Google のアイコン。Outlined、太さ 400）
+- 入手元: https://github.com/google/material-design-icons （npm の `@material-symbols/svg-400` 0.49.0 の SVG）
+- 使っているもの: `app/src/main/res/drawable/ms_*.xml`（使うアイコンだけを SVG から Android の VectorDrawable に形を変えたもの。各ファイルの先頭にアイコンの名前を書いてある）。クリップボード履歴のボタンとアイコンに使う。
+- ライセンス: Apache License 2.0（https://www.apache.org/licenses/LICENSE-2.0）
+- 著作権表示: Copyright 2022 Google LLC
+
 ## Unicode の絵文字の一覧
 
 - 名前: Unicode Emoji 18.0 の `emoji-test.txt`（Emoji Keyboard/Display Test Data for UTS #51、Date: 2026-04-30）

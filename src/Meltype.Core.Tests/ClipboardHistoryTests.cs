@@ -15,6 +15,19 @@ internal static class ClipboardHistoryTests
     private const string Editor = "example.editor";
 
     [Test]
+    public static void ClipboardFingerprintMatchesSha256AroundEveryPaddingBoundary()
+    {
+        // 既存履歴のハッシュ形式を維持する。末尾の長さが同じブロックに収まる境界も照合する。
+        foreach (int size in new[] { 0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 4097 })
+        {
+            byte[] bytes = Enumerable.Range(0, size).Select(i => (byte)(i % 251)).ToArray();
+            using var stream = new MemoryStream(bytes);
+            Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)),
+                Convert.ToHexString(ClipboardSha256.Hash(stream)));
+        }
+    }
+
+    [Test]
     public static void ClipboardStartsOffAndMigratesOnlyOnce()
     {
         using var fixture = new ClipboardFixture();
