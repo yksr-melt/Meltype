@@ -367,7 +367,7 @@ internal static class ClauseCandidatesTests
         }
     }
     [Test]
-    public static void SymbolConversionOffersEllipsisAndTypedPeriods()
+    public static void SymbolConversionOffersEllipsisWithoutChangingLiteralPunctuation()
     {
         var k = new Keyboard();
         k.Type("...");
@@ -375,9 +375,8 @@ internal static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("…"), string.Join(",", k.Host.View.Candidates));
         Assert.True(k.Host.View.Candidates.Contains("..."), "打ったままのピリオドも残す");
         var literal = new Keyboard();
-        // 3 つ続けた . は句点で入る (#2698)
         literal.Type("...\n");
-        Assert.Equal("。。。", literal.Host.Document);
+        Assert.Equal("...", literal.Host.Document);
     }
     [Test]
     public static void ReportedWords_AreCandidates()

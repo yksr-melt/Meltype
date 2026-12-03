@@ -102,35 +102,16 @@ internal static class NotationTypingTests
         }
     }
     [Test]
-    public static void Issue2698_RepeatedPeriodsAreJapanesePunctuation()
-    {
-        // #2698: 3 つ以上続けた , . は、打った数の 、 。 で入る (。。。 が ... になり、,,,, は .... になっていた)。打ったままの半角は変換の候補に出す
-        foreach (var (raw, expected) in new[] { ("...", "。。。"), ("....", "。。。。"), (",,,", "、、、"), (",,,,", "、、、、"), (",,,,,,", "、、、、、、") })
-        {
-            var typed = new Keyboard();
-            typed.Type(raw + "\n");
-            Assert.Equal(expected, typed.Host.Document, raw);
-            var keyboard = new Keyboard();
-            keyboard.Type(raw + " ");
-            var candidates = keyboard.Host.View!.Candidates;
-            Assert.True(candidates.Contains(raw), raw + ": " + string.Join(", ", candidates));
-            keyboard.SelectCandidate(candidates.ToList().IndexOf(raw));
-            keyboard.Type("\n");
-            Assert.Equal(raw, keyboard.Host.Document);
-        }
-        // 英語の中は打ったまま
-        var english = new Keyboard();
-        english.Type("hello...\n");
-        Assert.Equal("hello...", english.Host.Document);
-    }
-
-    [Test]
     public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
     {
-        foreach (var (count, style, period) in new[] { (3, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.Japanese, '。'), (6, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.FullWidthCommaPeriod, '．') })
+        // #2698: 続けた , も打ったまま入り (,,,, が .... になっていた)、打った数の読点を候補に出す
+        foreach (var (mark, count, style, punctuation) in new[] { ('.', 3, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.Japanese, '。'), ('.', 6, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.FullWidthCommaPeriod, '．'), (',', 3, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.FullWidthCommaPeriod, '，') })
         {
-            var raw = new string('.', count);
-            var expected = new string(period, count);
+            var raw = new string(mark, count);
+            var expected = new string(punctuation, count);
+            var typed = new Keyboard { Punctuation = style };
+            typed.Type(raw + "\n");
+            Assert.Equal(raw, typed.Host.Document);
             var keyboard = new Keyboard { Punctuation = style };
             keyboard.Type(raw + " ");
             var candidates = keyboard.Host.View!.Candidates;
@@ -536,7 +517,7 @@ internal static class NotationTypingTests
             ["uikitsune"] = "ういきつね",
             ["github."] = "GitHub.",
             ["github..."] = "GitHub...",
-            ["...github"] = "。。。GitHub",
+            ["...github"] = "...GitHub",
             ["iphone's"] = "iPhone's",
             ["github.example.com"] = "github.example.com",
             ["google.github"] = "google.github",
@@ -675,7 +656,7 @@ internal static class NotationTypingTests
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = "、、、", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
