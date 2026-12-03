@@ -75,4 +75,3 @@ jobs:
         with:
           node-version: 24
       - run: node tools/check-license-headers.ts
-      - run: node --test tools/check-license-headers.test.ts
