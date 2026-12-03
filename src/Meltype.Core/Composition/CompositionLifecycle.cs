@@ -242,9 +242,13 @@ internal static class CompositionLifecycle
     internal static bool NonConvertCyclesKana(CompositionScene.WithInput scene, Config.Settings settings) =>
         settings.NonConvertCyclesKana && !IsProtectedInput(scene);
 
-    /// <summary>キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。直前の語は確定し直さない。</summary>
+    /// <summary>
+    /// キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。直前の語は確定し直さない。
+    /// かな配列の前置シフトの打ちかけも忘れる (月配列で D を押してクリックした後の J を、お にしない)。
+    /// </summary>
     internal static void ForgetLastCommit(CompositionState state)
     {
+        state.KanaLayout.Reset();
         CompositionOutput.ForgetCommitted(state.Out);
         // キャレットが動いた・アプリが文字を入れた: キャレットの前は自分が確定した語ではないので、読めたらアプリの文字を使う。
         // 読めなければ前の文字は分からないものとして扱う (消した後・行の先頭に、英単語の前後の空白を足さない)
