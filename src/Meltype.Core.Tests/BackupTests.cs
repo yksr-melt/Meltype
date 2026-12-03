@@ -120,11 +120,19 @@ internal static class BackupTests
             Assert.True(settings.ZenzaiModelPath == "" && settings.ZenzaiDevice == "", "モデル・GPU は今のまま");
             Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
 
-            // 同じ項目が 2 つある・JSON でない設定は戻さない (どちらの値が使われるかに頼らない)
+            // v8 の移行 (MigrateToV9) は、この PC の場所でなくバックアップの場所で決める: 場所を書いて Zenzai を OFF にしていたなら、場所が空の PC に戻しても OFF のまま
+            new Settings().Save(config);
+            Assert.Equal(1, Contents("{\"SettingsVersion\":8,\"UseZenzai\":false,\"ZenzaiServerPath\":\"A:\\\\server.exe\"}").Restore(target));
+            settings = Settings.Load(config);
+            Assert.True(!settings.UseZenzai && settings.ZenzaiServerPath == "", "v8 の OFF は OFF のまま、場所は今のまま");
+
+            // 同じ項目が 2 つある・JSON でない設定は、どのファイルも書かずに失敗にする (どちらの値が使われるかに頼らない)
             foreach (var broken in new[] { "{\"FileLog\":false,\"FileLog\":true}", "not json" })
             {
-                Assert.Equal(0, Contents(broken).Restore(target), broken);
-                Assert.True(!Settings.Load(config).FileLog, broken);
+                var userDict = Path.Combine(target, "userdict.txt");
+                var contents = new BackupContents("x", "x", [("userdict.txt", Encoding.UTF8.GetBytes("x")), ("config.json", Encoding.UTF8.GetBytes(broken))]);
+                Assert.True(Throws<InvalidDataException>(() => contents.Restore(target)), broken);
+                Assert.True(!File.Exists(userDict) && !Settings.Load(config).FileLog, broken);
             }
         }
         finally
@@ -133,6 +141,11 @@ internal static class BackupTests
         }
 
         static BackupContents Contents(string config) => new("x", "x", [("config.json", Encoding.UTF8.GetBytes(config))]);
+        static bool Throws<T>(Action action) where T : Exception
+        {
+            try { action(); return false; }
+            catch (T) { return true; }
+        }
     }
 
     [Test]

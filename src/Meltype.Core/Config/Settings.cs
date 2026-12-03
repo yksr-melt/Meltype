@@ -1353,22 +1353,32 @@ public sealed class Settings
     }
 
     /// <summary>
-    /// バックアップの config.json の、この PC で決める項目 (<see cref="LocalKeys"/>) を今の設定 (current) の値にした中身。読めなければ null。
+    /// バックアップの config.json を前の版の形から移行し、この PC で決める項目 (<see cref="LocalKeys"/>) を今の設定 (current) の値にした中身。
+    /// keyCount は、戻す先のデータフォルダーにある keycount.json の中身 (バックアップには入れない。前の版は打鍵数を数えるかをそこに書いた)。読めなければ InvalidDataException。
     /// プロファイルの値に入っている同じ項目は、切り替えても読まない (<see cref="SharedKeys"/>) ので一番上だけを置き換える。
     /// </summary>
-    internal static byte[]? KeepLocalValues(byte[] restored, Settings current)
+    internal static byte[] KeepLocalValues(byte[] restored, byte[]? keyCount, Settings current)
     {
+        // 移行 (MigrateToV9 は llama-server・モデルの場所を見る) をバックアップの値で済ませてから置き換えるので、LoadOrThrow が読む形に一時フォルダーへ置く
+        var scratch = Directory.CreateTempSubdirectory("meltype-restore-").FullName;
         try
         {
-            if (JsonNode.Parse(restored, documentOptions: DocumentOptions) is not JsonObject values) return null;
+            var path = Path.Combine(scratch, "config.json");
+            File.WriteAllBytes(path, restored);
+            if (keyCount is not null) File.WriteAllBytes(Path.Combine(scratch, KeyCounter.FileName), keyCount);
+            Settings settings;
+            // 中身は利用者が書き換えられるので、型で絞らない (DataFile)
+            try { settings = LoadOrThrow(path); }
+            catch (Exception ex) when (!DataFile.IsFileError(ex)) { throw new InvalidDataException($"バックアップの config.json を読めません ({ex.Message})", ex); }
+            var values = JsonSerializer.SerializeToNode(settings, JsonType)!.AsObject();
             var local = JsonSerializer.SerializeToNode(current, JsonType)!.AsObject();
             foreach (var key in LocalKeys) values[key] = local[key]?.DeepClone();
             return System.Text.Encoding.UTF8.GetBytes(values.ToJsonString(JsonOptions));
         }
-        // 同じ項目が 2 つある JSON は、JsonObject が InvalidOperationException・ArgumentException を投げる
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or ArgumentException)
+        finally
         {
-            return null;
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (Exception ex) when (DataFile.IsFileError(ex)) { Diagnostics.Log.Warn($"復元に使った一時フォルダーを消せませんでした: {ex.Message}"); }
         }
     }
 
