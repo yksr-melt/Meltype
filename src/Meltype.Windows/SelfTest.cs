@@ -41,6 +41,14 @@ internal static class SelfTest
             return Config.AppPaths.DataDirectory;
         });
         foreach (var (name, run) in SelfCheck.Checks(AppContext.BaseDirectory)) Check(name, run);
+        Check("自動更新の SHA-256 照合", () =>
+        {
+            // 自動更新で使うハッシュ計算のアセンブリを、配布用 .NET ランタイムから削らないようにする。
+            using var installer = new MemoryStream();
+            if (!Updater.MatchesSha256(installer, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
+                throw new InvalidOperationException("空のファイルの SHA-256 が一致しません。");
+            return "OK";
+        });
         Check("UI Automation", () => { var result = ""; var thread = new Thread(() => result = FocusInspector.Probe()); thread.SetApartmentState(ApartmentState.MTA); thread.Start(); thread.Join(); return result; });
         Check("画面", () =>
         {

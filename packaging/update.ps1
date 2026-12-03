@@ -1,11 +1,11 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 
-# Meltype の更新を確認して、新しい版があればダウンロードして展開しておく (Meltype が定期的に呼ぶ)。
+# Meltype の更新を確認して、新しい版があればインストーラーをダウンロードしておく (Meltype が定期的に呼ぶ)。
 #   update.ps1 -Repository yksr-melt/Meltype -CurrentVersion 0.1.2 -Directory %LOCALAPPDATA%\Meltype\update [-Prerelease]
 # -Prerelease を付けると、プレリリース版 (v1.3.1-pre.4 など) も含めて一番新しい版を見る (付けなければ正式版の最新だけ)。
 # GitHub の最新のリリースにインストーラー (Meltype-<版>-setup.exe) があり、版 (タグ v0.1.3) が今の版より新しければ、
-# <Directory> にダウンロードし、<Directory>\ready.txt に「版 TAB インストーラーの場所」を書く。インストールは Meltype がインストーラーを /VERYSILENT で実行して行う。
+# <Directory> にダウンロードし、<Directory>\ready.txt に「版 TAB SHA-256 (16 進数)」を書く。Meltype は実行直前にも照合する。
 # 結果は標準出力に 1 行で返す: none (更新なし) / ready <版> / error <理由>
 
 param(
@@ -60,33 +60,39 @@ try {
         $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repository/releases/latest" -Headers $headers -TimeoutSec 30
     }
     $latest = $release.tag_name -replace '^v', ''
+    if ($latest -notmatch '\A[0-9]+(\.[0-9]+){1,3}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?\z') { Write-Output 'error リリースタグを版として読めません'; exit 0 }
     if ((Compare-MeltypeVersion $latest $CurrentVersion) -le 0) { Write-Output 'none'; exit 0 }
 
-    $asset = $release.assets | Where-Object { $_.name -like 'Meltype-*-setup.exe' } | Select-Object -First 1
+    # タグの版と違う版のインストーラーを入れないよう、名前が完全に一致するものだけを使う
+    $asset = $release.assets | Where-Object { $_.name -ceq "Meltype-$latest-setup.exe" } | Select-Object -First 1
     if (-not $asset) { Write-Output "error リリース $latest にインストーラーがありません"; exit 0 }
+    # 照合できないファイルは実行しない (GitHub がリリースの配布物に付ける digest。公開済みの setup.exe にはすべて付いている)
+    if ($asset.digest -isnot [string] -or $asset.digest -notmatch '\Asha256:[0-9a-f]{64}\z') { Write-Output "error リリース $latest のインストーラーに有効な SHA-256 がありません"; exit 0 }
 
+    $expected = $asset.digest.Substring(7)
     $setup = Join-Path $Directory $asset.name
     $ready = Join-Path $Directory 'ready.txt'
-    # 1.6.0 以前の Meltype が書いた ready.txt (2 列目が zip を展開したフォルダー) は、同じ版でもダウンロードし直す
-    if ((Test-Path -LiteralPath $ready) -and ((Get-Content -LiteralPath $ready -Raw).Trim() -eq "$latest`t$setup") -and (Test-Path -LiteralPath $setup -PathType Leaf)) { Write-Output "ready $latest"; exit 0 }
+    $readyState = "$latest`t$expected"
+    # 以前の ready.txt には SHA-256 がないので、同じ版でもダウンロードし直す。
+    if ((Test-Path -LiteralPath $ready) -and ([IO.File]::ReadAllText($ready) -ceq $readyState) -and (Test-Path -LiteralPath $setup -PathType Leaf) -and
+        ((Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash -eq $expected)) { Write-Output "ready $latest"; exit 0 }
 
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
     $download = "$setup.download"
     Invoke-WebRequest -Uri $asset.browser_download_url -Headers @{ 'User-Agent' = 'Meltype-Updater' } -OutFile $download -UseBasicParsing -TimeoutSec 600
 
     # GitHub が公開している SHA-256 と同じか (ダウンロードの途中で壊れていないか) を確かめる。
-    if ($asset.digest -like 'sha256:*') {
-        $expected = $asset.digest.Substring(7).ToLowerInvariant()
-        $actual = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne $expected) { Remove-Item -LiteralPath $download -Force; Write-Output 'error ダウンロードしたインストーラーのハッシュが違います'; exit 0 }
-    }
+    $actual = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash
+    if ($actual -ne $expected) { Remove-Item -LiteralPath $download -Force; Write-Output 'error ダウンロードしたインストーラーのハッシュが違います'; exit 0 }
     Move-Item -LiteralPath $download -Destination $setup -Force
     # インターネットから落とした印 (Zone.Identifier) を外す (実行したときの SmartScreen の確認を出さない)
     Unblock-File -LiteralPath $setup -ErrorAction SilentlyContinue
 
     # 前の版のインストーラーと、1.6.0 以前の Meltype が展開した zip を片付ける
     Get-ChildItem -LiteralPath $Directory | Where-Object { $_.FullName -ne $setup -and $_.Name -notin 'ready.txt', 'applying.txt', 'install.log' } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-    [IO.File]::WriteAllText($ready, "$latest`t$setup", (New-Object Text.UTF8Encoding $false))
+    $readyDownload = "$ready.download"
+    [IO.File]::WriteAllText($readyDownload, $readyState)
+    Move-Item -LiteralPath $readyDownload -Destination $ready -Force
     Write-Output "ready $latest"
 }
 catch {
