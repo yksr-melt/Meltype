@@ -132,7 +132,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// <param name="reasons">渡したら、選んだ道と、言語の割り当てが違う一番軽い道 (次点) を書く関数を足す (確定のログ用。issue #1644)。
     /// キーを打つたびに呼ばれるので、次点を探して文字列にするのは、ログに書くときだけにする。</param>
     internal List<List<CompositionSegment>> FindSpanAlternatives(Prepared prepared, LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
-        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, double englishBias, int count, List<Func<string>>? reasons = null, bool japaneseMentions = false)
+        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool japaneseMentions, double englishBias, int count, List<Func<string>>? reasons = null)
     {
         var text = prepared.Raw + pending;
         var lowerText = text.ToLowerInvariant();
@@ -773,8 +773,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         }
         var name = prepared.RawRange(start, end) + (end == n ? pending : "");
         if (!name.Any(char.IsAsciiLetter)) return -1;
-        // @ が語の頭 (前が空白か入力の頭) なら、メールアドレスでなくメンション
-        var mentionAtStart = mention && (start == 1 || units[start - 2].Raw is " ");
+        // 語の頭の @ (前が入力の頭・空白・括弧など) なら、メールアドレスでなくメンション
+        var mentionAtStart = mention && MentionChars.StartsAfter(start == 1 ? null : units[start - 2].Raw is [.., var last] ? last : null);
         if (mention && !(japaneseMentions && mentionAtStart) || name.Contains('_')) return end;
         // メールアドレスの @ より前 (tanaka@、yamada.taro@): @ を打ったら、その前も英字のまま。
         // @ の後ろのドメインは、上の @ の後ろの決まりで英字になる (たなか@gmail.com になっていた: issue #59)。

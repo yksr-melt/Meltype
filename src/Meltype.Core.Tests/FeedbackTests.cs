@@ -27,7 +27,7 @@ internal static class FeedbackTests
     public static void Issue2463_JapaneseMentionsCanBeTurnedOn()
     {
         // #2463: 設定「@ の後ろも日本語にする」を ON にすると、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
-        foreach (var (typed, expected) in new[] { ("@tanakasan", "@たなかさん"), ("@kuraido", "@くらいど") })
+        foreach (var (typed, expected) in new[] { ("@tanakasan", "@たなかさん"), ("@kuraido", "@くらいど"), ("(@tanakasan)", "(@たなかさん)"), ("kyouha(@tanakasan", "きょうは(@たなかさん") })
         {
             var k = new TypingHarness.Keyboard();
             k.Settings.JapaneseMentions = true;
