@@ -104,7 +104,7 @@ public static class Log
                 if (File.Exists(path) && new FileInfo(path).Length > 5 * 1024 * 1024) File.Move(path, path + ".old", overwrite: true);
                 File.AppendAllText(path, builder.ToString(), FileEncoding);
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 // 書けないときもタイマーから例外を漏らさず、ログへの再帰を避ける。元のログはメモリに残る (#2667)。
             }

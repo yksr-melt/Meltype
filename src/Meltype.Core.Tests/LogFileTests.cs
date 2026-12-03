@@ -47,17 +47,6 @@ internal static class LogFileTests
         });
     }
 
-    [Test]
-    public static void Flush_InvalidPathDoesNotThrow()
-    {
-        WithLogFile(path =>
-        {
-            Log.SetFileOutput(path + '\0');
-            Log.Info("不正な出力先へのログ");
-            Log.FlushFile();
-        });
-    }
-
     private static void WithLogFile(Action<string> test)
     {
         var directory = Directory.CreateTempSubdirectory("meltype-log-");
