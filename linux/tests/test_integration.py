@@ -36,7 +36,7 @@ class IntegrationTests(unittest.TestCase):
         os.environ["MELTYPE_DATA_DIR"] = cls.data.name
         (Path(cls.data.name) / "config.json").write_text(json.dumps({
             "SpaceAroundEnglish": True, "LiveConversion": False, "SigilWordsDirect": False,
-            "ModeIndicator": "OnSwitchAndFocus", "SettingsVersion": 10}),
+            "ModeIndicator": "OnSwitchAndFocus", "AltKeysSwitchKeyboard": True, "SettingsVersion": 10}),
             encoding="utf-8")
         loader = importlib.machinery.SourceFileLoader(
             "meltype_integration_product", str(cls.package / "ibus-engine-meltype"))
@@ -531,6 +531,21 @@ class IntegrationTests(unittest.TestCase):
         self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
         self.engine._apply({"commits": [{"text": "「」", "removeBefore": None, "currentWord": None, "moveCaretBack": 1, "insertByPaste": False}], "view": None})
         self.assertEqual([(IBus.KEY_Left, 0), (IBus.KEY_Left, IBus.ModifierType.RELEASE_MASK)], forwarded)
+
+    def test_alt_keys_are_not_forwarded(self):
+        # X11 の Chromium には forward_key_event のキーが届かない (issue #2560)。単独押しの Alt は押下も解放もアプリに通さない
+        forwarded = []
+        self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
+        release = IBus.ModifierType.RELEASE_MASK
+        self.type_text("ka")
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_R, 108, 0))
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_R, 108, release))
+        self.assertEqual(("か", ""), (self.engine.document, self.engine.marked))
+        # Alt と一緒に押したキーはアプリに通す。押下を止めた Alt の解放もアプリに通す
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, 0))
+        self.assertFalse(self.scalar("f", IBus.ModifierType.MOD1_MASK))
+        self.assertFalse(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, release | IBus.ModifierType.MOD1_MASK))
+        self.assertEqual([], forwarded)
 
     def test_aux_shows_typed_suggestion_and_hint(self):
         shown = []
