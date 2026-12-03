@@ -98,7 +98,7 @@ dotnet build Meltype.sln
 
 # コアのテスト（Linux / macOS / Windows どれでも）
 dotnet run --project src/Meltype.Core.Tests
-dotnet run --project src/Meltype.Core.Tests -- CompositionTests # 名前に一致するテストだけ
+dotnet run --project src/Meltype.Core.Tests -- TypingKeysTests # 名前に一致するテストだけ
 dotnet run --project src/Meltype.Core.Tests -- --eval # 品質テスト（正解率と外れた例）
 dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
@@ -110,7 +110,7 @@ dotnet run --project src/Meltype.Core.Tests -- --version
 
 # Windows 専用（src/Meltype.Windows.Tests）
 dotnet run --project src/Meltype.Windows.Tests
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests
+dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests
 dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello
 
 # 辞書を変更したとき

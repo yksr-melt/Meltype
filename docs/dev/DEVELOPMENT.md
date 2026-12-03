@@ -89,7 +89,7 @@ Meltype IME の DLL と、それに要る Visual Studio Installer の「個別�
 ```powershell
 dotnet build Meltype.sln
 dotnet run --project src/Meltype.Windows.Tests                                   # すべてのテスト (Windows)
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests               # 名前に一致するテストだけ
+dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests                # 名前に一致するテストだけ
 dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello      # 1 文字ずつの判定理由 (英数状態の検知)
 dotnet run --project src/Meltype.Windows.Tests -- --eval                          # 品質テスト
 ```

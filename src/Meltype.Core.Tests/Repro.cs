@@ -62,7 +62,7 @@ internal static class Repro
         var history = new Meltype.Learning.ConversionHistory(null);
         var languages = new Meltype.Detection.LanguageMemory(null);
         // Mozc があればライブ変換付きキーボード、--judge-only なら判定だけの偽物。手順のほかは覚えない (Henkan.Keyboard と同じ)
-        CompositionTests.Keyboard Create(bool zenzai) => hasMozc ? Henkan.Keyboard(zenzai, history, languages)
+        TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? Henkan.Keyboard(zenzai, history, languages)
             : new(history: history, languages: languages) { Private = true };
         var learned = Learn(() => Create(zenzai: false), lessons);
         var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc);
@@ -96,7 +96,7 @@ internal static class Repro
         if (hasMozc) Henkan.Shutdown();
     }
 
-    internal static Result Run(Func<CompositionTests.Keyboard> create, string typed, string last, bool convert)
+    internal static Result Run(Func<TypingHarness.Keyboard> create, string typed, string last, bool convert)
     {
         var k = create();
         k.Type(typed);
@@ -126,7 +126,7 @@ internal static class Repro
     /// 手順を 1 つずつ、覚える入力欄で打って確定する。手順ごとに確定したものを返す (手順が無ければ null)。
     /// 確定したものが次に打つものの前の文にならないように、手順ごとに入力欄を分ける。
     /// </summary>
-    internal static IReadOnlyList<string>? Learn(Func<CompositionTests.Keyboard> create, IReadOnlyList<Lesson> lessons)
+    internal static IReadOnlyList<string>? Learn(Func<TypingHarness.Keyboard> create, IReadOnlyList<Lesson> lessons)
     {
         if (lessons.Count == 0) return null;
         return lessons.Select(lesson =>
@@ -264,7 +264,7 @@ internal static class Checks
     /// </summary>
     public static void MixedBench(string output)
     {
-        var romaji = CompositionTests.Detector.Romaji;
+        var romaji = TypingHarness.Detector.Romaji;
         // MELTYPE_BENCH_OFFSET で選ぶ語をずらす (調整に使っていない語で確かめる)
         var offset = int.TryParse(Environment.GetEnvironmentVariable("MELTYPE_BENCH_OFFSET"), out var o) ? o % 97 : 0;
         string[] prefixes = ["sorede", "kinouha", "chotto", "atode", "kyoumo", "sugoku", "mottekita", "tsukatte", "watashino", "minnani", "zenbu", "korekara"];
@@ -282,7 +282,7 @@ internal static class Checks
                 var suffix = suffixes[(i * 3 + frame * 5) % suffixes.Length];
                 var typed = prefix + words[i] + suffix;
                 var expected = romaji.ConvertLenient(prefix, final: true) + words[i] + romaji.ConvertLenient(suffix, final: true);
-                var k = new CompositionTests.Keyboard();
+                var k = new TypingHarness.Keyboard();
                 k.Type(typed + "\n");
                 var ok = Hiragana(k.Host.Document) == expected;
                 if (ok) pass++;
@@ -384,14 +384,14 @@ internal static class Henkan
     public static Func<string, string?>? ReadingOf => Mozc.Value is { } mozc ? mozc.Reading : null;
 
     /// <summary>アプリと同じ設定の Meltype キーボード (ライブ変換 ON、--judge-only でなければ Mozc で変換)。</summary>
-    public static CompositionTests.Keyboard Keyboard() => Keyboard(zenzai: false);
+    public static TypingHarness.Keyboard Keyboard() => Keyboard(zenzai: false);
 
     /// <summary>
     /// <see cref="Keyboard()"/> の、zenzai なら Zenzai の答えも使うもの。history・languages は学習データ (無ければ新しく作る)。
     /// 確定しても Meltype に覚えさせない (覚えないように求める入力欄で打つ。覚えたものは読む)。覚えさせると、前の打ち方・前の文で確定した
     /// 変換が次の打ち方の結果を変えてしまう (確かめたいのは、まだ何も覚えていない人か、--repro の --learn の手順だけを覚えた人の変換)。
     /// </summary>
-    public static CompositionTests.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
+    public static TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
     {
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
         var converter = Mozc.Value is { } engine ? new Engine.HybridConverter(engine, zenzai ? () => Zenzai.Value : null) : null;
@@ -406,7 +406,7 @@ internal static class Henkan
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var typed = new string(keys.Where(c => c is >= ' ' and <= '~').Take(MaxKeys).ToArray()).Trim();
-        CompositionTests.Keyboard Create() => Keyboard();
+        TypingHarness.Keyboard Create() => Keyboard();
 
         // そのまま打った表示と、Enter で確定した結果
         var k = Create();

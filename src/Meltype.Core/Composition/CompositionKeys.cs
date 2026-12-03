@@ -76,7 +76,7 @@ internal static class CompositionKeys
                 judging.LastKeyTime = e.TimeMs;
                 if (prefix)
                 {
-                    CompositionDirectInput.Send(state, judging, passedChar);
+                    CompositionDirectInput.Send(state, judging, env, passedChar);
                     return;
                 }
                 Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Letters.ToString())} (母音の後の長音)");
@@ -95,14 +95,14 @@ internal static class CompositionKeys
         if (VirtualKeys.IsModifier(vk))
         {
             if (vk is VirtualKeys.LWin or VirtualKeys.RWin) CompositionCommit.CommitIfAny(state, env);
-            CompositionOutput.PassCurrent(state.Out);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         // 何も打っていないときのテンキーの数字・記号は、変換ボックスに入れず、そのまま通す (半角で入る。Excel・CAD などで数値を打つとき: issue #460)。
         // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)
         if (state.Scene is not CompositionScene.WithInput && !state.Control && !state.Modifier && vk is >= 0x60 and <= 0x6F)
         {
-            KeyStrokes.PassKey(state);
+            KeyStrokes.PassKey(state, env);
             return;
         }
         if (state.Control && state.Scene is CompositionScene.WithInput withInput)
@@ -114,7 +114,7 @@ internal static class CompositionKeys
         {
             // Ctrl / Alt / Command のショートカットの前に確定する。
             CompositionCommit.CommitIfAny(state, env);
-            KeyStrokes.PassKey(state);
+            KeyStrokes.PassKey(state, env);
             return;
         }
         if (!env.BypassKanaLayout && HandleKanaLayout(state, env, e, position)) return;
@@ -177,7 +177,7 @@ internal static class CompositionKeys
             if (env.ClassifyDirect is null || state.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
                 Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!)}は大文字 / Shift なので英語のまま");
-                KeyStrokes.PassKey(state);
+                KeyStrokes.PassKey(state, env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
             else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state), env, e, position, passedChar);
@@ -190,7 +190,7 @@ internal static class CompositionKeys
             CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.Append(begun.Text, c!.Value) });
             return;
         }
-        KeyStrokes.PassKey(state);
+        KeyStrokes.PassKey(state, env);
     }
 
     /// <summary>
