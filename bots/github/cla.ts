@@ -2,11 +2,14 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // 貢献者ライセンス同意 (CLA) の bot (.github/workflows/cla.yml から呼ぶ)。
-// 初めて Pull Request を出した人に同意の文面を見せ、「CLA に同意します」とコメントしてもらう。
-// 同意した人は、別のブランチ (cla-signatures) の signatures.json に記録し、次からは聞かない。
+// 初めて Pull Request を出した人に CLA.md の全文を見せ、第16条の同意文をコメントしてもらう。
+// 同意した人は、別のブランチ (cla-signatures) の signatures.json に、見せた本文の版・SHA-256・固定のリンクと一緒に記録し、次からは聞かない
+// (CLA 第2条第3項・第16条第3項。本文を後で変えても、同意した本文を特定できるようにする)。
+// 過去の貢献者は、自分の Pull Request (クローズ済みでもよい) に同意文をコメントすれば記録される。
 // Pull Request の head に「CLA」の status を出す (同意するまで失敗)。必須チェックではなく、マージの前の確認はレビューする人がする。
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
 // 終わったとき (workflow_run) に、その head を確かめる。Pull Request のコードは動かさない (このスクリプトは main のものを使う)。
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import * as v from 'valibot';
 
@@ -21,6 +24,10 @@ type Pull = v.InferOutput<typeof Pull>;
 const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()) });
 const Signature = v.object({
   login: v.string(), id: v.number(), version: v.number(), pullRequest: v.number(), comment: v.string(), createdAt: v.string(),
+  // v1 の記録には無い
+  text: v.optional(v.object({ url: v.string(), sha256: v.string() })),
+  // CLA 第14条の将来の適用の停止。通知を受けたメンテナーが手で書く。停止したあとに同意し直せば、新しい記録を足す
+  stoppedAt: v.optional(v.string()),
 });
 const Signatures = v.object({ signed: v.array(Signature) });
 type Signatures = v.InferOutput<typeof Signatures>;
@@ -33,12 +40,24 @@ const CommentEvent = v.object({
 // GITHUB_EVENT_PATH は Actions が必ず渡す
 const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
 
-/** 同意の文面の版。文面を変えたら上げる (前の版に同意した人にも、もう一度同意してもらう)。 */
-const ClaVersion = 1;
+/** 同意の文面の版。CLA.md を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第15条: 前の版への同意は新しい版への同意にならない)。 */
+const ClaVersion = 2;
 const Branch = 'cla-signatures';
 const File = 'signatures.json';
 const Marker = '<!-- meltype-bot --><!-- cla -->';
-const Agree = /^\s*(CLA に同意します|CLAに同意します|I agree to the CLA)[。.!！]?\s*$/i;
+// CLA 第16条第1項の同意文と、その英訳。打ち間違いで同意が記録されないことを避けるため、全角半角・空白・大文字小文字・末尾の句読点の差は無視する
+const Agreements = [
+  '本契約で定める過去・現在・将来の貢献への適用を含め、Meltype CLA v2.0 の全文に同意します。',
+  'I agree to the full text of Meltype CLA v2.0, including its application to past, present and future contributions.',
+];
+const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/g, '').replace(/[。.!]+$/, '').toLowerCase();
+const isAgreement = (text: string) => Agreements.map(normalize).includes(normalize(text));
+// 本文は main をチェックアウトしたものを読む。GITHUB_SHA は workflow_run・issue_comment では main の最新のコミットなので、リンクをそのコミットに固定できる
+const claText = fs.readFileSync(new URL('../../CLA.md', import.meta.url), 'utf8');
+const claRecord = {
+  url: `https://github.com/${repo}/blob/${process.env.GITHUB_SHA}/CLA.md`,
+  sha256: crypto.createHash('sha256').update(claText).digest('hex'),
+};
 const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
 async function gh(method: string, url: string, body?: unknown): Promise<unknown> {
@@ -53,29 +72,21 @@ async function gh(method: string, url: string, body?: unknown): Promise<unknown>
 
 const get = async <T extends v.GenericSchema>(schema: T, url: string) => v.parse(schema, await gh('GET', url));
 
-const ClaText = [
-  '> 私は、この Pull Request で提供する貢献 (コード・辞書・文書など) について、次のことに同意します。',
-  '>',
-  '> 1. 貢献は私自身が作成したもので、私にはそれを提供する権利がある。',
-  '> 2. 私は Meltype の作者に対し、貢献を複製・改変・配布・サブライセンスする、無償で取り消し不能な、世界的・非独占的な権利を許諾する。',
-  '>    これには、GNU GPL v3 以外の条件 (作者が個別に認める利用を含む) で配布することを含む。',
-  '> 3. 貢献の著作権は私に残り、私は自分の貢献を自由に利用できる。',
-].join('\n');
-
 /** 同意の記録。sha は書き込むときに要る。 */
 async function readSignatures(): Promise<{ signatures: Signatures; sha: string }> {
   const file = await get(v.object({ content: v.string(), sha: v.string() }), `/contents/${File}?ref=${Branch}`);
   return { signatures: v.parse(Signatures, JSON.parse(Buffer.from(file.content, 'base64').toString('utf8'))), sha: file.sha };
 }
 
-const hasSigned = (signatures: Signatures, userId: number) => signatures.signed.some(s => s.id === userId && s.version >= ClaVersion);
+const hasSigned = (signatures: Signatures, userId: number) =>
+  signatures.signed.some(s => s.id === userId && s.version >= ClaVersion && !s.stoppedAt);
 
 /** head の「CLA」の status を出す (unsigned は同意がまだの人)。 */
 async function setStatus(sha: string, unsigned: string[]) {
   await gh('POST', `/statuses/${sha}`, {
     state: unsigned.length ? 'failure' : 'success',
     context: 'CLA',
-    description: (unsigned.length ? `${unsigned.join('・')} さんの CLA への同意が必要です (コメントで「CLA に同意します」)` : 'CLA に同意済みです').slice(0, 140),
+    description: (unsigned.length ? `${unsigned.join('・')} さんの CLA v2.0 への同意が必要です (bot のコメントの同意文をコメント)` : 'CLA v2.0 に同意済みです').slice(0, 140),
   });
 }
 
@@ -116,18 +127,26 @@ const exempt = (association: string, type: string) => Maintainers.includes(assoc
 const greeting = (login: string) => [
   `@${login} さん、Pull Request ありがとうございます！`,
   '',
-  'Meltype は GNU GPL v3 で公開していますが、GPL v3 の条件で使えない方には作者が個別に利用を認めることがあります。これを続けられるように、初めての方には次の貢献者ライセンス同意 (CLA) をお願いしています ([詳しく](https://github.com/yksr-melt/Meltype/blob/main/CONTRIBUTING.md))。',
+  'Meltype は GNU GPL v3 で公開していますが、GPL v3 の条件で使えない方には作者が個別に利用を認めることがあります。これを続けられるように、貢献者ライセンス契約 (CLA) v2.0 への同意をお願いしています ([詳しく](https://github.com/yksr-melt/Meltype/blob/main/CONTRIBUTING.md))。前の版 (v1) に同意した方にも、改めてお願いしています。',
   '',
-  ClaText,
+  '- 貢献の著作権はあなたに残ります。作者への許諾は非独占的です。',
+  '- 作者は、貢献を GPL 以外の条件でも (有償・ソースを公開しない製品を含む) 利用・配布・再許諾できます。',
+  '- 過去の貢献にも、同意した時から適用されます。今後の貢献への適用は、通知すれば止められます。',
   '',
-  '同意していただける場合は、この Pull Request に次の 1 行だけをコメントしてください (一度同意すれば、次の Pull Request からは不要です)。',
+  `<details><summary>CLA v2.0 の全文 (<a href="${claRecord.url}">固定のリンク</a>・SHA-256 <code>${claRecord.sha256}</code>)</summary>`,
+  '',
+  claText,
+  '',
+  '</details>',
+  '',
+  '全文を読んで同意していただける場合は、この Pull Request に次の 1 行だけをコメントしてください (一度同意すれば、次の Pull Request からは不要です)。',
   '',
   '```',
-  'CLA に同意します',
+  Agreements[0],
   '```',
   '',
-  '<sub>英語なら `I agree to the CLA` でも大丈夫です。</sub>',
-  ].join('\n');
+  `<sub>英語なら \`${Agreements[1]}\` でも大丈夫です。</sub>`,
+].join('\n');
 
 /** Pull Request の core.yml が終わった: その head の「CLA」の status を出し、同意がまだならお願いのコメントを出す。 */
 async function onWorkflowRun({ workflow_run: run }: v.InferOutput<typeof WorkflowRunEvent>) {
@@ -141,7 +160,7 @@ async function onWorkflowRun({ workflow_run: run }: v.InferOutput<typeof Workflo
 
 /** コメント: Pull Request を出した本人が同意の 1 行を書いたら記録する。 */
 async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>) {
-  if (!issue.pull_request || !Agree.test(comment.body ?? '')) return;
+  if (!issue.pull_request || !isAgreement(comment.body ?? '')) return;
   const pr = await get(Pull, `/pulls/${issue.number}`);
   const user = comment.user;
   if (user.id !== pr.user.id) return; // 本人以外の同意は受け付けない
@@ -154,6 +173,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
       pullRequest: pr.number,
       comment: comment.html_url,
       createdAt: comment.created_at,
+      text: claRecord,
     });
     await gh('PUT', `/contents/${File}`, {
       message: `CLA: ${user.login} さんが同意 (#${pr.number})`,
@@ -165,7 +185,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   await gh('POST', `/issues/comments/${comment.id}/reactions`, { content: 'heart' }).catch(() => {});
   const pulls = await pullsAt(pr.head.sha);
   await checkHead(pr.head.sha, pulls.some(p => p.number === pr.number) ? pulls : [...pulls, pr], signatures);
-  await upsertComment(pr.number, `✅ @${user.login} さん、CLA への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`, true);
+  await upsertComment(pr.number, `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`, true);
 }
 
 try {

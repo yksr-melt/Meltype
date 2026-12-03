@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,25 +30,26 @@ globalThis.fetch = async (url, init = {}) => {
 const pull = (number: number, id: number, sha = 'abc', association = 'CONTRIBUTOR') => ({
   number, author_association: association, head: { sha }, user: { id, login: `user${id}`, type: 'User' },
 });
-const signed = (id: number) => ({ login: `user${id}`, id, version: 1, pullRequest: 1, comment: 'u', createdAt: 't' });
+const signed = (id: number, version = 2) => ({ login: `user${id}`, id, version, pullRequest: 1, comment: 'u', createdAt: 't' });
 const workflowRun = { workflow_run: { head_sha: 'abc' } };
-const agree = (number: number) => ({
+const Agreement = '本契約で定める過去・現在・将来の貢献への適用を含め、Meltype CLA v2.0 の全文に同意します。';
+const agree = (number: number, body = Agreement) => ({
   issue: { number, pull_request: {} },
-  comment: { id: 99, body: 'CLA に同意します', user: { id: 5, login: 'user5', type: 'User' }, html_url: 'u', created_at: 't' },
+  comment: { id: 99, body, user: { id: 5, login: 'user5', type: 'User' }, html_url: 'u', created_at: 't' },
 });
 
 /** fetch の差し替えが記録した、API への書き込み。 */
-type Write = { method: string; route: string; body: { state?: string } };
+type Write = { method: string; route: string; body: { state?: string; content?: string } };
 
 /** 本物の cla.ts を動かし、終了コードと API の書き込みを返す。 */
-function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: ReturnType<typeof signed>[] }) {
+function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: (ReturnType<typeof signed> & { stoppedAt?: string })[] }) {
   const log = path.join(dir, `${crypto.randomUUID()}.log`), eventFile = `${log}.json`;
   fs.writeFileSync(log, '');
   fs.writeFileSync(eventFile, JSON.stringify(event));
   const result = spawnSync(process.execPath, ['--import', preload, script], {
     encoding: 'utf8',
     env: {
-      ...process.env, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 'job', GITHUB_EVENT_PATH: eventFile,
+      ...process.env, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 'job', GITHUB_SHA: 'main', GITHUB_EVENT_PATH: eventFile,
       CLA_TEST_STATE: JSON.stringify(state), CLA_TEST_LOG: log,
     },
   });
@@ -88,4 +90,32 @@ test('同意のコメントで記録し、status を成功にする', () => {
   const { writes } = run(agree(7), { pulls: [pull(7, 5)], signed: [] });
   assert.ok(writes.some(w => w.method === 'PUT' && w.route === '/contents/signatures.json'));
   assert.deepEqual(statuses(writes), ['success']);
+});
+
+test('前の版 (v1) に同意した人・将来の適用を停止した人には、もう一度お願いする', () => {
+  for (const record of [signed(5, 1), { ...signed(5), stoppedAt: 't' }]) {
+    const { writes } = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
+    assert.deepEqual(statuses(writes), ['failure']);
+    assert.deepEqual(comments(writes), ['/issues/7/comments']);
+  }
+});
+
+test('同意文は全角半角・空白・句読点の差を許し、v1 の同意文や別の文は受け付けない', () => {
+  for (const body of [Agreement, ` ${Agreement.replace('CLA v2.0', 'ＣＬＡ　ｖ２．０').replace('。', '')}\n`,
+    'I agree to the full text of Meltype CLA v2.0, including its application to past, present and future contributions.']) {
+    const { writes } = run(agree(7, body), { pulls: [pull(7, 5)], signed: [] });
+    assert.deepEqual(statuses(writes), ['success'], body);
+  }
+  for (const body of ['CLA に同意します', 'I agree to the CLA', `${Agreement} ただし辞書は除く`]) {
+    const { writes } = run(agree(7, body), { pulls: [pull(7, 5)], signed: [] });
+    assert.deepEqual(writes, [], body);
+  }
+});
+
+test('同意した本文を特定できるように、固定のリンクと SHA-256 を記録する', () => {
+  const { writes } = run(agree(7), { pulls: [pull(7, 5)], signed: [] });
+  const put = writes.find(w => w.method === 'PUT')!;
+  const record = JSON.parse(Buffer.from(put.body.content!, 'base64').toString('utf8')).signed[0];
+  const sha256 = crypto.createHash('sha256').update(fs.readFileSync(new URL('../../CLA.md', import.meta.url))).digest('hex');
+  assert.deepEqual(record.text, { url: 'https://github.com/o/r/blob/main/CLA.md', sha256 });
 });
