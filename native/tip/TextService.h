@@ -34,9 +34,11 @@ struct ServerState {
     bool Active() const { return input == Input::Active; }
     bool open = true;
     bool japanese = true;
-    // 変換していないときに受け取るキー (ImeCapture)。text は ! から ~ までの文字 (except を除く)、keys はそれ以外に受け取るキー
+    // 変換していないときに受け取るキー (ImeCapture)。text は ! から ~ までの文字 (except を除く)、kana は文字によらず受け取るかな入力のキー、
+    // keys はそれ以外に受け取るキー
     bool text = true;
     std::wstring except;
+    std::vector<UINT> kana;
     std::vector<ToggleShortcut> keys = {{0x19, 0}, {0xC0, 4}, {0xF3, 0}, {0xF4, 0}, {0xF0, 0}, {0x15, 0}, {0x20, 1}};
     // 変換中に Ctrl と一緒に押しても Meltype.exe に送るキー (ほかの Ctrl・Alt・Windows キーとの組み合わせは、確定して通す)
     std::vector<UINT> composing;
