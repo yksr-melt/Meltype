@@ -54,14 +54,24 @@ internal sealed class AppSignal : NativeWindow, IDisposable
         base.WndProc(ref m);
     }
 
-    /// <summary>動いている Meltype に終了の合図を送り、学習データを書いて窓を閉じるまで (最長 5 秒) 待つ。送れたら true。</summary>
-    public static bool SendExit()
+    /// <summary>Meltype.exe --exit の結果 (終了コード)。</summary>
+    public enum ExitResult
+    {
+        Exited = 0,
+        NotRunning = 1,
+        /// <summary>合図を送れなかったか、送ってから 5 秒たっても窓が残っている。</summary>
+        StillRunning = 2,
+    }
+
+    /// <summary>動いている Meltype に終了の合図を送り、学習データを書いて窓を閉じるまで (最長 5 秒) 待つ。</summary>
+    public static ExitResult SendExit()
     {
         var window = FindWindow(null, Caption);
-        if (window == IntPtr.Zero || !PostMessage(window, ExitMessage, IntPtr.Zero, IntPtr.Zero)) return false;
+        if (window == IntPtr.Zero) return ExitResult.NotRunning;
+        if (!PostMessage(window, ExitMessage, IntPtr.Zero, IntPtr.Zero)) return ExitResult.StillRunning;
         // インストーラーはこの後すぐに強制終了する
         for (var i = 0; i < 50 && IsWindow(window); i++) Thread.Sleep(100);
-        return true;
+        return IsWindow(window) ? ExitResult.StillRunning : ExitResult.Exited;
     }
 
     /// <summary>--open の引数の画面の名前 (<see cref="AppWindow"/> の名前と完全に一致するものだけ。数字・大文字小文字の違いは受け取らない)。</summary>

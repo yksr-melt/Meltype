@@ -54,7 +54,8 @@ internal static class WindowsCards
 
     private static string MeltypeExe => Path.Combine(AppContext.BaseDirectory, "Meltype.exe");
 
-    // 終了の合図 (Meltype.exe --exit) は、学習データを書いて終わるまで待つ。終わったら設定アプリも閉じる (Meltype.exe が動いていなかったときも)
+    // 終了の合図 (Meltype.exe --exit) は、学習データを書いて終わるまで待つ。終わったら設定アプリも閉じる (Meltype.exe が動いていなかったときも)。
+    // 終わらなければ、入力の処理が動き続けていることを出して、設定アプリは閉じない
     private static async void Exit(TextBlock message)
     {
         Pages.Show(message, "");
@@ -62,7 +63,12 @@ internal static class WindowsCards
         {
             using var process = Process.Start(new ProcessStartInfo(MeltypeExe, ["--exit"]) { UseShellExecute = false })!;
             await process.WaitForExitAsync();
-            (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+            switch (process.ExitCode)
+            {
+                case 0 or 1: (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(); break;
+                case 2: Pages.Show(message, "Meltype が終了しませんでした。入力の処理は動いたままです。もう一度押すか、タスク マネージャーで Meltype.exe を終了してください。", error: true); break;
+                default: Pages.Show(message, $"Meltype.exe が終了の合図を送れませんでした (終了コード {process.ExitCode})。Meltype を入れ直してください。", error: true); break;
+            }
         }
         catch (Win32Exception ex)
         {
