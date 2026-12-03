@@ -55,8 +55,10 @@ internal sealed class MeltypeEngine : IDisposable
             Load(next);
             SettingsChanged?.Invoke(previous, _running);
             if (choseTsf && _running.Mode != InputMode.Tsf) TsfUnavailable?.Invoke();
+            SaveKeyboardIfTsfUnusable();
         };
         Load(runtime.Settings.Current);
+        SaveKeyboardIfTsfUnusable();
         _monitor = new KeyboardMonitor(OnKey, OnMouseButton, OnForegroundChanged, OnFocusChanged);
         KeyCounter = runtime.StartKeyCount();
     }
@@ -84,8 +86,7 @@ internal sealed class MeltypeEngine : IDisposable
     }
 
     // 動作モードが Meltype IME なのに使えなければ (ポータブル版・登録されていない・登録済みの Meltype IME がこの Meltype.exe と別ビルド・
-    // キーボードの一覧に無い)、Meltype キーボードで動かす。
-    // config.json は書き換えないので、Meltype IME を入れ直してから読み直すと Meltype IME で動く
+    // キーボードの一覧に無い)、Meltype キーボードで動かす。config.json を書き換えるのは SaveKeyboardIfTsfUnusable
     private static Settings RunningSettings(Settings? previous, Settings next)
     {
         if (next.Mode != InputMode.Tsf || (!AppPaths.IsPortable && Tip.TipServer.IsUsable)) return next;
@@ -93,6 +94,20 @@ internal sealed class MeltypeEngine : IDisposable
         var running = next.Clone();
         running.Mode = InputMode.Keyboard;
         return running;
+    }
+
+    /// <summary>
+    /// 動作モードが Meltype IME なのに使えないと確かに分かる (<see cref="Tip.TipServer.IsKnownUnusable"/>) なら、config.json も Meltype キーボードにする。
+    /// 設定アプリは config.json の動作モードを出すので、書き換えないと Meltype キーボードで動いているのに「Meltype IME」と出て、
+    /// 選び直しても値が変わらず登録を聞かれなかった (#2547)。登録すると EnableTsf が Meltype IME に戻す。
+    /// レジストリを読めないときは、次に読めたら Meltype IME で動くように書き換えない。別ビルドの Meltype IME が登録されているときは、
+    /// 更新を聞く (OfferTsfUpdate) ので書き換えない。ポータブル版は動作モードを選べないので書き換えない
+    /// </summary>
+    private void SaveKeyboardIfTsfUnusable()
+    {
+        if (_settings.Mode != InputMode.Tsf || AppPaths.IsPortable || !Tip.TipServer.IsKnownUnusable) return;
+        Log.Info("Meltype IME を使えないので、動作モードを Meltype キーボードにしました。");
+        EditSettings(settings => settings.Mode = InputMode.Keyboard);
     }
 
     /// <summary>前面のアプリの独自の種類 (自動判定・ライブ変換) を反映した設定。</summary>
