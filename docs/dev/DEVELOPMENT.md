@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File .\Install-Meltype.ps1
 必要なもの:
 
 - Windows 10 / 11 (x64)、Windows 11 (ARM64)
-- .NET 10 SDK
+- .NET 11 SDK
 - Inno Setup 6 (インストーラーを作ります。無ければ Chocolatey で入れます)
 - Visual Studio (Build Tools でもよい) の「C++ によるデスクトップ開発」(Meltype IME の DLL を作ります)
 
@@ -89,14 +89,14 @@ Meltype IME の DLL と、それに要る Visual Studio Installer の「個別�
 ```powershell
 dotnet build Meltype.sln
 dotnet run --project src/Meltype.Windows.Tests                                   # すべてのテスト (Windows)
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests               # 名前に一致するテストだけ
+dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests                # 名前に一致するテストだけ
 dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello      # 1 文字ずつの判定理由 (英数状態の検知)
 dotnet run --project src/Meltype.Windows.Tests -- --eval                          # 品質テスト
 ```
 
 ### Mac・Linux でのテスト
 
-OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 10 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
+OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 11 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
 
 ```bash
 dotnet run --project src/Meltype.Core.Tests                 # すべてのテスト
@@ -106,10 +106,10 @@ dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter   # �
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json       # 日本語の文の中の英単語が正しく分かれるか (約 550 例)
 dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json  # 報告された誤変換 (MELTYPE_MOZC が要る)
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 変換エンジンの遅延 (p95 / p99)・候補の数・控え・メモリ・正解率 (MELTYPE_MOZC が無ければ判定のみ)
+dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 変換エンジンの遅延 (p95 / p99)・候補の数・控え・メモリ・正解率
 ```
 
-漢字変換を含めて調べるときは、環境変数 `MELTYPE_MOZC` に実行可能なヘルパーのパスを指定します。未指定の `--repro` はかなのまま確定し、`--expect` はエラーになります。`--perf` は未指定なら判定のみの計測です。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
+打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、環境変数 `MELTYPE_MOZC` に指定したヘルパーで漢字に変換します。未指定ならエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
 
 `--repro` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します。
 
@@ -131,7 +131,7 @@ Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版�
 - 通常のテストでは、全体 95% 以上・どのカテゴリーも 80% 以上を基準にしています (ある直しで別の場所が壊れたら気づけるように)
 - Pull Request では「精度の比較」のチェックが main と比べ、新しく外れた例があれば失敗にします
 - 新しい不具合の報告を受けたら、まずここに例を足してから直すのがおすすめです
-- 直した語だけでなく、**逆向き・似た入力の例** も足してください。たとえば `midi` を英語にする直し (#1122) は、`midika` (身近) を `midiか` にしてしまいました (#1179)。英語にする直しなら、その語で始まる日本語の語を、日本語にする直しなら、その語を含む英単語を足します
+- 直した語だけでなく、**偽陽性になりそうな似た入力の例** も足してください。たとえば `midi` を英語にする直し (#1122) は、`midika` (身近) を `midiか` にしてしまいました (#1179)。英語にする直しなら、その語で始まる日本語の語を、日本語にする直しなら、その語を含む英単語を足します
 
 <a name="よく使う語の判定の変化"></a>
 **よく使う語の判定の変化 (影響範囲の確認)**: 品質テストの例は数百個なので、そこに無い語が変わっても気づけません。

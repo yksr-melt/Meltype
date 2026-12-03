@@ -63,7 +63,7 @@ def main():
                 core.write_text(core.read_text().replace('..\\..\\dictionaries\\*.txt', str(repo / 'dictionaries/*.txt')))
             (directory / 'Program.cs').write_bytes((repo / 'src/Meltype.Benchmark/Program.cs').read_bytes())
             project = directory / 'Benchmark.csproj'
-            project.write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework>
+            project.write_text('''<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework>
 <OutputType>Exe</OutputType><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
 <EnableDefaultCompileItems>false</EnableDefaultCompileItems></PropertyGroup><ItemGroup><Compile Include="Program.cs"/>
 <ProjectReference Include="%s"/></ItemGroup></Project>''' % escape(str(core)))

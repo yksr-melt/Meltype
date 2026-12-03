@@ -4,7 +4,7 @@
     Windows 版 (src/Meltype) のほか、Mac 版・Linux 版からも使う。キー入力の受け取り・画面・漢字変換エンジンは各 OS 側で用意する。
   -->
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- OS の API を COM の関数表で直接呼ぶため (Composition/Utility/NowPlaying/WindowsMediaSession.cs) -->

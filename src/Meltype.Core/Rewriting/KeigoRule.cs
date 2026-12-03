@@ -5,13 +5,14 @@ using System.Buffers;
 using System.Text;
 using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Composition;
+namespace Meltype.Rewriting;
 
 /// <summary>
-/// 敬語モード: ライブ変換・通常変換の日本語文節列を、丁寧語・謙譲語・ビジネス敬語へ変換する純粋後処理。
+/// 敬語モード: 変換した後の日本語の文節の並びを、丁寧語・謙譲語・ビジネス敬語に書き換える規則。
+/// 隣り合う 2〜3 文節の定型句は 1 文節にまとめて書き換える ([うちの, 会社] → 弊社)。
 /// 語彙や変換表は dictionaries/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
 /// </summary>
-internal static class KeigoConverter
+internal static class KeigoRule
 {
     private static readonly Rules LoadedRules = LoadRules();
 
@@ -190,27 +191,52 @@ internal static class KeigoConverter
         return [.. list];
     }
 
-    /// <summary>文節の列と直前文脈を受け取り、敬語を先頭候補に置いた新しい文節の列を返す純粋関数。</summary>
-    public static List<Clause> Convert(IReadOnlyList<Clause> clauses, string? before = null)
+    /// <summary>
+    /// 書き換える途中の、元の文節の Start から Count 文節のまとまり。Text は書き換えた形 (書き換えていなければ元の文字)。
+    /// Forms は書き換えた形の新しい順 (定型句でまとめた形をさらに書き換えると 2 つ)。
+    /// </summary>
+    private sealed class Span(int start, int count, string reading, string text, bool english)
+    {
+        public int Start { get; } = start;
+        public int Count { get; } = count;
+        public string Reading { get; } = reading;
+        public string Original { get; } = text;
+        public List<string> Forms { get; } = [];
+        public string Text
+        {
+            get => Forms.Count > 0 ? Forms[0] : Original;
+            set => Forms.Insert(0, value);
+        }
+        public bool IsEnglish { get; } = english;
+    }
+
+    /// <summary>文節の並びと直前の文脈 (確定した文字) から、敬語に書き換える案を返す。</summary>
+    public static IEnumerable<Rewrite> Propose(IReadOnlyList<RewriteClause> clauses, string? before)
     {
         if (clauses.Count == 0) return [];
+        var spans = Convert([.. clauses.Select((c, i) => new Span(i, 1, c.Reading, c.Text, c.Kind != RewriteClauseKind.Japanese))], before);
+        return spans.Where(s => s.Count > 1 || s.Text != s.Original).Select(s => new Rewrite(s.Start, s.Count, s.Forms.Count > 0 ? s.Forms : [s.Original], RewriteClauseKind.Japanese));
+    }
 
+    /// <summary>まとめた定型句と、書き換えた形を入れたまとまりの並び。</summary>
+    private static List<Span> Convert(List<Span> clauses, string? before)
+    {
         // 隣接する 2〜3 文節を連結した読みが定型句に一致する場合、1 文節に統合して変換する
         // (例: [うちの, 会社] → 弊社、[忙しい, ところ] → お忙しいところ恐れ入りますが、[ちょっと, 待ってて] → 少々お待ちください)
         var result = MergeMultiClauseIdioms(clauses);
 
         var lastContentIndex = result.Count - 1;
-        while (lastContentIndex >= 0 && IsPunctuationOnly(result[lastContentIndex].First))
+        while (lastContentIndex >= 0 && IsPunctuationOnly(result[lastContentIndex].Text))
             lastContentIndex--;
 
         // 単文節かつ先行文脈なしの高頻度ケースは StringBuilder を確保せず処理する
         if (result.Count == 1 && string.IsNullOrEmpty(before))
         {
             var c = result[0];
-            if (IsPunctuationOnly(c.First) && IsPunctuationOnly(c.Reading)) return result;
-            var role = DetectSubjectRole(c.First);
-            if (ConvertClause(c.Reading, c.First, isSentenceEnd: true, nextIsQuestion: false, gratitudeFollows: false, role, prevReading: "", hasNextContent: false) is { } singleConverted && singleConverted != c.First)
-                result[0] = WithKeigo(c, singleConverted);
+            if (IsPunctuationOnly(c.Text) && IsPunctuationOnly(c.Reading)) return result;
+            var role = DetectSubjectRole(c.Text);
+            if (ConvertClause(c.Reading, c.Text, isSentenceEnd: true, nextIsQuestion: false, gratitudeFollows: false, role, prevReading: "", hasNextContent: false) is { } singleConverted && singleConverted != c.Text)
+                c.Text = singleConverted;
             return result;
         }
 
@@ -221,7 +247,7 @@ internal static class KeigoConverter
 
         for (var i = 0; i < result.Count; i++)
         {
-            var clauseText = result[i].First;
+            var clauseText = result[i].Text;
             var clauseReading = result[i].Reading;
             currentSentence.Append(clauseText);
 
@@ -232,7 +258,7 @@ internal static class KeigoConverter
 
             if (IsPunctuationOnly(clauseText) && IsPunctuationOnly(clauseReading))
             {
-                if (HasSentenceBreak(clauseText) || (HasClauseComma(clauseText) && (i == 0 || !EndsWithSubjectToken(result[i - 1].First))))
+                if (HasSentenceBreak(clauseText) || (HasClauseComma(clauseText) && (i == 0 || !EndsWithSubjectToken(result[i - 1].Text))))
                     currentSentence.Clear();
                 continue;
             }
@@ -241,16 +267,16 @@ internal static class KeigoConverter
             if ((startsInQuote && quoteDepth > 0) || IsFullyQuoted(clauseText)) continue;
 
             var hasSentenceBreak = HasSentenceBreak(clauseText) || HasSentenceBreak(clauseReading);
-            var nextIsPunct = i + 1 < result.Count && IsPunctuationOnly(result[i + 1].First);
-            var nextIsSentenceBreak = nextIsPunct && HasSentenceBreak(result[i + 1].First);
+            var nextIsPunct = i + 1 < result.Count && IsPunctuationOnly(result[i + 1].Text);
+            var nextIsSentenceBreak = nextIsPunct && HasSentenceBreak(result[i + 1].Text);
             var hasNextContent = i < lastContentIndex;
             // 読点 (、) の後ろに続きの文節があるときは途中節なので文末扱いにしない (「見て、連絡する」を「ご覧ください、ご連絡いたします」にしない)
             var isSentenceEnd = !hasNextContent || hasSentenceBreak || nextIsSentenceBreak;
-            var nextIsQuestion = nextIsPunct && IsQuestion(result[i + 1].First);
+            var nextIsQuestion = nextIsPunct && IsQuestion(result[i + 1].Text);
 
             var prevReading = i > 0 ? result[i - 1].Reading : "";
             var nextReading = i + 1 < result.Count ? result[i + 1].Reading : "";
-            var nextText = i + 1 < result.Count ? result[i + 1].First : "";
+            var nextText = i + 1 < result.Count ? result[i + 1].Text : "";
 
             // 次の文節と合わせてすでに敬語になっている場合は二重敬語を防ぐ
             if (!nextIsPunct && IsAlreadyFollowedByPolite(clauseReading, nextReading, nextText)) continue;
@@ -260,7 +286,7 @@ internal static class KeigoConverter
 
             if (ConvertClause(clauseReading, clauseText, isSentenceEnd, nextIsQuestion, gratitudeFollows, subjectRole, prevReading, hasNextContent) is { } converted && converted != clauseText)
             {
-                result[i] = WithKeigo(result[i], converted);
+                result[i].Text = converted;
             }
 
             if (HasSentenceBreak(clauseText) || HasSentenceBreak(clauseReading) ||
@@ -269,13 +295,12 @@ internal static class KeigoConverter
                 currentSentence.Clear();
             }
         }
-
         return result;
     }
 
-    private static List<Clause> MergeMultiClauseIdioms(IReadOnlyList<Clause> clauses)
+    private static List<Span> MergeMultiClauseIdioms(IReadOnlyList<Span> clauses)
     {
-        var mergedList = new List<Clause>(clauses);
+        var mergedList = new List<Span>(clauses);
         for (var i = 0; i < mergedList.Count - 1; i++)
         {
             var maxSpan = Math.Min(3, mergedList.Count - i);
@@ -285,21 +310,15 @@ internal static class KeigoConverter
                 var (core, trail) = SplitTrailingPunctuation(reading);
                 if (IsQuestion(trail)) continue;
 
-                var isAtEnd = i + span == mergedList.Count || IsPunctuationOnly(mergedList[i + span].First) || HasSentenceBreak(trail);
+                var isAtEnd = i + span == mergedList.Count || IsPunctuationOnly(mergedList[i + span].Text) || HasSentenceBreak(trail);
                 string? matched = null;
                 if (ReadingWords.TryGetValue(core, out var w)) matched = w;
                 else if (isAtEnd && TailReadingMap.TryGetValue(core, out var t)) matched = t;
 
                 if (matched is null) continue;
 
-                var original = string.Concat(mergedList.Skip(i).Take(span).Select(c => c.First));
-                var keigo = matched + trail;
-                var merged = new Clause.Japanese(reading, keigo == original ? [keigo] : [keigo, original])
-                {
-                    EngineAnswer = original,
-                    Leading = 1,
-                    NotLearned = [keigo],
-                };
+                var parts = mergedList.Skip(i).Take(span).ToList();
+                var merged = new Span(parts[0].Start, parts.Sum(p => p.Count), reading, string.Concat(parts.Select(c => c.Text)), english: false) { Text = matched + trail };
                 mergedList.RemoveRange(i, span);
                 mergedList.Insert(i, merged);
                 break;
@@ -924,21 +943,5 @@ internal static class KeigoConverter
         while (end > 0 && IsPunctuationChar(text[end - 1]))
             end--;
         return (text[..end], text[end..]);
-    }
-
-    private static Clause WithKeigo(Clause source, string keigo)
-    {
-        var built = new List<string>(source.Built.Count + 1) { keigo };
-        foreach (var candidate in source.Built)
-        {
-            if (!string.Equals(candidate, keigo, StringComparison.Ordinal))
-                built.Add(candidate);
-        }
-        return source with
-        {
-            Built = built,
-            Leading = Math.Max(source.Leading, 1),
-            NotLearned = source.NotLearned.Add(keigo),
-        };
     }
 }

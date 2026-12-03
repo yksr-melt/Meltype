@@ -11,6 +11,9 @@
 - fail-fast
 - Parse, don't validate
 - stringly typed
+- Structure-insensitive (Test Desiderata)
+- change-detector test
+- YAGNI
 
 ## 構成
 
@@ -95,7 +98,7 @@ dotnet build Meltype.sln
 
 # コアのテスト（Linux / macOS / Windows どれでも）
 dotnet run --project src/Meltype.Core.Tests
-dotnet run --project src/Meltype.Core.Tests -- CompositionTests # 名前に一致するテストだけ
+dotnet run --project src/Meltype.Core.Tests -- TypingKeysTests # 名前に一致するテストだけ
 dotnet run --project src/Meltype.Core.Tests -- --eval # 品質テスト（正解率と外れた例）
 dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
 dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
@@ -107,14 +110,14 @@ dotnet run --project src/Meltype.Core.Tests -- --version
 
 # Windows 専用（src/Meltype.Windows.Tests）
 dotnet run --project src/Meltype.Windows.Tests
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests
+dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests
 dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello
 
 # 辞書を変更したとき
-node tools/check-dictionaries.mjs
+node tools/check-dictionaries.ts
 ```
 
-`--repro`・`--perf` などで漢字変換するには、環境変数 `MELTYPE_MOZC` に Mozc 変換ヘルパーのパスを指定する（未指定だと判定のみで、かなのまま確定する。`--expect` は未指定だとエラーになる）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
 その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
 
@@ -123,6 +126,8 @@ node tools/check-dictionaries.mjs
 ```bash
 mise install
 ```
+
+失敗したら飛ばさずに、直してから作業を始める。
 
 
 ## 作業後の確認
@@ -143,6 +148,7 @@ node tools/check-license-headers.ts
 ## 判定・変換を修正するとき
 
 - 報告された入力は症状の 1 例。原因を特定し、同じ原因で起きる入力をまとめて修正する。
+- 辞書には、今の実装で正しく判定される語も追加する。
 - 条件を過剰に一般化しない。`i18n`・`p2p` を英語にするために「英字 + 数字 + 英字」を英語と判定したら、`huusoku6me-toru` が `ふうそku6meーとる` になった。
 
 ## テストと CI
@@ -151,10 +157,19 @@ node tools/check-license-headers.ts
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
 
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、品質テスト (`--eval`) の正解率とよく使う語の判定の変化を main と比較して Summary に出力する。判定の変化した語の一覧は Artifacts の `judged-words` にある。
+
+次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
+
+- `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
+- `linux` の `app` の `.deb` の作成と `rpm` (`rpm-el9` を含む)
+- `mac` の署名・公証
+- `android-preview` (Android のビルド。手動実行だけ)
+
 判定・変換を変更したら、次をテストに追加する。
 
 - 報告された例
-- リグレッションのありそうなもの（修正した語の逆向きで似た入力。`issueni` → `issueに` に対して `issune` → `いっすね` など）
+- 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
 報告された例は `src/Meltype.Core.Tests/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
@@ -164,11 +179,11 @@ CI は、前提 (署名の鍵などのシークレット) が無くて手順を�
 
 ## PR の「期待する打鍵と変換」
 
-`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードで検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。
+`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードと Mozc で検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。main で既に通る例 (リグレッションの検出用) も含める。期待する結果は Mozc で変換した結果を書く (`MELTYPE_MOZC` が未指定の `--repro` が出す、かなのままの結果は書かない)。
 
 ```
-- issueni → issueに
-- issune → いっすね
+- midi → midi
+- midika → 身近
 - kyouhagoogle → 今日はgoogle
 - きょうは → 今日は
 ```
