@@ -281,6 +281,7 @@ private:
     FieldScope secretResult_ = FieldScope::Regular;
     std::wstring lastSecretScopes_;  // 調べるとき用: 前にパスワードとみなした入力欄の種類 (同じならログに書かない)
     const wchar_t* scopeSource_ = nullptr;  // 入力欄の種類を前に読んだところ (ログ用)
+    std::string scopeTraits_;  // 前に読んだ入力欄の種類のうち、本体に知らせる性質 (,"Numeric",...)。ReadFieldScope が書き、FieldJson が読む
     bool keepAppCaret_ = false;    // 確定したあと、キャレットを動かさない (クリック・別の入力欄で確定したとき)
     const wchar_t* passReason_ = nullptr;  // 最後にキーを通した理由 (ログに同じ理由を続けて書かない)
 

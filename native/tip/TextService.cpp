@@ -62,6 +62,21 @@ bool IsSecretScope(InputScope scope) {
     }
 }
 
+// 数字・電話番号の入力欄か (ブラウザーの type=number・type=tel・inputmode=numeric。確認コードの欄など)。
+// 本体は受け持たない (ImeTrait.Numeric。Android の inputType と同じ)。受け持つと数字が変換中の文字になり、1 桁ずつの欄に入らない (#2603)
+bool IsNumericScope(InputScope scope) {
+    switch (scope) {
+        case IS_DIGITS: case IS_NUMBER: case IS_NUMBER_FULLWIDTH: case IS_TELEPHONE_FULLTELEPHONENUMBER: case IS_TELEPHONE_COUNTRYCODE:
+        case IS_TELEPHONE_AREACODE: case IS_TELEPHONE_LOCALNUMBER:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// メールアドレスの入力欄か (ブラウザーの type=email)。本体は受け持たない (ImeTrait.Email)
+bool IsEmailScope(InputScope scope) { return scope == IS_EMAIL_SMTPEMAILADDRESS || scope == IS_EMAIL_USERNAME; }
+
 // 送り直したキーに付ける印 (SendInput の dwExtraInfo)。'MLTP' (Meltype.exe のキーボードフックが送る印 'MELT' とは別にする)
 constexpr ULONG_PTR kReinjectMarker = 0x4D4C5450;
 
@@ -754,6 +769,7 @@ TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext*
     // (止めると、そのアプリでは Meltype IME がまったく使えなくなるため)
     // 入力を覚えないように求める入力欄 (IS_PRIVATE。ブラウザーのシークレット / InPrivate ウィンドウ) もここで読む
     bool privateField = false;
+    scopeTraits_.clear();
     Microsoft::WRL::ComPtr<ITfProperty> windowsProperty;
     Microsoft::WRL::ComPtr<ITfReadOnlyProperty> appProperty;
     if (FAILED(context->GetProperty(kPropInputScope, &windowsProperty))) windowsProperty.Reset();
@@ -797,6 +813,8 @@ TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext*
                         privateField = true;
                         if (fromApp) appPrivate = true;
                     }
+                    if (IsNumericScope(scopes[i]) && scopeTraits_.find("Numeric") == std::string::npos) scopeTraits_ += ",\"Numeric\"";
+                    if (IsEmailScope(scopes[i]) && scopeTraits_.find("Email") == std::string::npos) scopeTraits_ += ",\"Email\"";
                 }
             }
             if (scopes != nullptr) CoTaskMemFree(scopes);
@@ -1010,6 +1028,9 @@ bool TextService::ReadField(TfEditCookie ec, ITfContext* context, std::string& f
     return scope == FieldScope::Regular || scope == FieldScope::Private;
 }
 
+// ,"A","B" の並びを "traits" の項目にする (空なら書かない)
+static std::string Traits(const std::string& list) { return list.empty() ? "" : ",\"traits\":[" + list.substr(1) + "]"; }
+
 std::string TextService::FieldJson(TfEditCookie ec, ITfContext* context, FieldScope scope) {
     if (scope == FieldScope::Password) return kPasswordField;
     if (scope == FieldScope::Unreadable) return {};
@@ -1018,7 +1039,7 @@ std::string TextService::FieldJson(TfEditCookie ec, ITfContext* context, FieldSc
     const bool read = !ContextDisabled(context) && SurroundingText(ec, context, before, after, selection);
     return std::string("{") + (read ? "\"before\":" + JsonString(before) + ",\"after\":" + JsonString(after) + "," : "") + "\"composing\":" +
             (composition_ != nullptr ? "true" : "false") + (selection.empty() ? "" : ",\"selection\":" + JsonString(selection)) +
-            (scope == FieldScope::Private ? ",\"traits\":[\"Private\"]" : "") + "}";
+            Traits(scope == FieldScope::Private ? ",\"Private\"" + scopeTraits_ : scopeTraits_) + "}";
 }
 
 void TextService::ApplyState(const JsonValue& state, const std::string& field) {
