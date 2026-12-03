@@ -27,7 +27,9 @@ internal static class FocusEndToEnd
         // 調べるのが遅いアプリの代わり: フォーカスが来ると UI スレッドが 300ms 止まる (その間 UI Automation の問い合わせも返らない)
         var slow = new TextBox { Left = 20, Top = 120, Width = 220 };
         slow.Enter += (_, _) => Thread.Sleep(300);
-        form.Controls.AddRange([input, button, password, slow]);
+        var slowPassword = new TextBox { Left = 260, Top = 120, Width = 220, UseSystemPasswordChar = true };
+        slowPassword.Enter += (_, _) => Thread.Sleep(300);
+        form.Controls.AddRange([input, button, password, slow, slowPassword]);
         // 入力欄の無いウィンドウ (ゲームの代わり)
         var game = new Form { Text = "Meltype focus test (no input)", Width = 300, Height = 200, StartPosition = FormStartPosition.Manual, Location = new Point(760, 200), TopMost = true };
         var gameButton = new Button { Left = 20, Top = 20, Width = 200, Height = 100, Text = "操作" };
@@ -42,7 +44,7 @@ internal static class FocusEndToEnd
             Task.Run(() =>
             {
                 using var focus = new FocusInspector();
-                try { failures = Scenarios(focus, form, input, button, password, slow, gameButton); }
+                try { failures = Scenarios(focus, form, input, button, password, slow, slowPassword, gameButton); }
                 catch (Exception ex) { Console.WriteLine($"例外: {ex}"); failures++; }
                 form.BeginInvoke(() => { game.Close(); form.Close(); });
             });
@@ -52,7 +54,7 @@ internal static class FocusEndToEnd
         return failures == 0 ? 0 : 1;
     }
 
-    private static int Scenarios(FocusInspector focus, Form form, TextBox input, Button button, TextBox password, TextBox slow, Button gameButton)
+    private static int Scenarios(FocusInspector focus, Form form, TextBox input, Button button, TextBox password, TextBox slow, TextBox slowPassword, Button gameButton)
     {
         var failures = 0;
         void Expect(bool ok, string what)
@@ -97,7 +99,6 @@ internal static class FocusEndToEnd
         }
         Report(results);
         Expect(results.All(r => !r.ByRecheck), "クリック直後の調べ直しで、ボタンを入力欄にしたことは無い");
-        // 直す前からの動き: 調べ終わる前に打つと、クリックする前の判定 (入力欄) のまま変換ボックスに入れることがある (この変更では変わらない)
         Expect(Settled(focus, button) == false, "落ち着いた後、ボタンは入力欄ではない");
 
         Console.WriteLine("4. 入力欄からパスワード欄をクリックして、すぐ打つ (各 10 回)");
@@ -141,6 +142,22 @@ internal static class FocusEndToEnd
         Report(results);
         Expect(results.All(r => r.Waited == -1 && !r.Captured), "調べ直さず (待たず)、横取りもしない");
         Expect(results.All(r => r.TotalMs <= 5), $"フックで止まった時間は最大 {results.Max(r => r.TotalMs)} ms");
+
+        Console.WriteLine("7. 入力欄から、調べるのが遅いパスワード欄にフォーカスを移して、調べ終わる前に打つ (5 回)");
+        var captured = new List<bool>();
+        for (var i = 0; i < 5; i++)
+        {
+            Settle(focus, input);
+            slowPassword.BeginInvoke(() => slowPassword.Focus());
+            // フォーカスが移り、slowPassword の Enter で UI スレッドが止まるのを待ってから、フォーカスの通知を受けたことにする
+            Thread.Sleep(50);
+            focus.Invalidate();
+            captured.Add(focus.CanCaptureWaiting());
+            Thread.Sleep(400);
+        }
+        // 調べ終わる前のキーに前の欄 (入力欄) の判定を使うと、パスワード欄で打った文字を変換ボックスに入れていた
+        Expect(captured.All(c => !c), $"調べ終わる前のキーを、変換ボックスに入れない (入れた {captured.Count(c => c)}/{captured.Count} 回)");
+        Expect(Settled(focus, slowPassword) == false, "落ち着いた後、パスワード欄は入力欄ではない");
         return failures;
     }
 

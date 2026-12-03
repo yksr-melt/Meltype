@@ -74,9 +74,9 @@ public sealed class FocusInspector : IDisposable
 
     /// <summary>
     /// 打ち始めのキーで変換ボックスを開いてよいか。フォーカスを調べている最中なら、調べ終わるのを少しだけ (最大 waitMs) 待つ。
-    /// それでも終わらなければ、直前に調べた結果を使う。
+    /// それでも終わらなければ、入力欄ではないとする。
     /// Discord で # を打つとチャンネルの候補が開き、キーを打つたびにフォーカスの通知が来る (入力欄は同じまま) ので、
-    /// 調べ終わるまで「入力欄ではない」にすると、# の後の英字がすべて変換ボックスを通らずに入ってしまっていた。
+    /// 待たずに「入力欄ではない」にすると、# の後の英字がすべて変換ボックスを通らずに入ってしまっていた。
     /// </summary>
     public bool CanCaptureWaiting(int waitMs = 80)
     {
@@ -101,8 +101,9 @@ public sealed class FocusInspector : IDisposable
         var deadline = Environment.TickCount64 + waitMs;
         while (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) && Environment.TickCount64 < deadline) Thread.Sleep(5);
         if (moved && Interlocked.Read(ref _resolvedSequence) != sequence) Interlocked.Exchange(ref _gaveUpSequence, sequence);
-        // 調べ終わらなかったときに直前の結果を使うのは、前面のウィンドウが同じときだけ (別のアプリのパスワード欄などに移った直後は使わない)。
-        if (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) && Native.GetForegroundWindow() != _inspectedForeground) return false;
+        // 調べ終わらなかったら、前に調べた欄の結果は使わない。同じウィンドウの中でも、移った先がパスワード欄かもしれない
+        // (前の欄の結果を使うと、パスワード欄に移った直後に打った文字を変換ボックスに入れて表示していた)。
+        if (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence)) return false;
         return AllowsCapture(_state);
     }
 
