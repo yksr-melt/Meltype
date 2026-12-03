@@ -93,8 +93,8 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         var other = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
         if (other is not null && string.Concat(other.Select(c => c.Text)) == z[0].Text) return other.Select(c => c with { Zenzai = true }).ToList();
-        // 読みのかなを英字に書き換えた答え (へいろー → Halo、ふりっかー → Flickr、かじゅある → cageal) は使わない。
-        // かなで打った語はかなのまま変換する。英字は、読みにある英字と、Mozc が英字にしたものだけ (#2563)
+        // 読みのかなを英字に書き換えた答え (へいろー → Halo、ふりっかー → Flickr、ゆーちゅーぶ → YouTube、まっくおーえす → macOS) は使わない。
+        // かなで打った語はかなのまま変換する。英字は、読みにある英字と、Mozc が英字にしたものだけ (#2604)
         if (Letters(z[0].Text) != Letters(hiragana) && (other is null || Letters(z[0].Text) != Letters(string.Concat(other.Select(c => c.Text))))) return other;
         // 候補は、この変換で文節と一緒に受け取ったものを使う (ヘルパーには聞き直さない)。
         // 文節の読みは Mozc が返したまま (全角の（ を ( にするなど、読み全体と少し違うことがある。Mozc だけで変換するときと同じ)

@@ -93,14 +93,14 @@ internal static class UserDictionaryEngineTests
     [Test]
     public static void Zenzai_DoesNotTurnKanaIntoLetters()
     {
-        // #2604・#2563: かなで打った語を、Zenzai が英字にした答え (へいろー → Halo、ふりっかー → Flickr) は使わない。
+        // #2604: かなで打った語を、Zenzai が英字にした答え (へいろー → Halo、ふりっかー → Flickr) は使わない。
         // Mozc の候補に英字があっても (ふりっかー → flicker)、Mozc の答えのカタカナにする
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> halo = [(new("へいろー", "ヘイロー"), ["ヘイロー", "へいろー"])];
         Assert.Equal("ヘイロー", Text(HybridConverter.Choose("へいろー", halo, [new("へいろー", "Halo")])));
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> flicker = [(new("ふりっかー", "フリッカー"), ["フリッカー", "flicker"])];
         Assert.Equal("フリッカー", Text(HybridConverter.Choose("ふりっかー", flicker, [new("ふりっかー", "flicker")])));
-        IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> casual = [(new("かじゅある", "カジュアル"), ["カジュアル"])];
-        Assert.Equal("カジュアル", Text(HybridConverter.Choose("かじゅある", casual, [new("かじゅある", "cageal")])));
+        IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> youtube = [(new("ゆーちゅーぶ", "ユーチューブ"), ["ユーチューブ", "YouTube"])];
+        Assert.Equal("ユーチューブ", Text(HybridConverter.Choose("ゆーちゅーぶ", youtube, [new("ゆーちゅーぶ", "YouTube")])));
         // 読みの英字 (打った英字) はそのまま使う。Mozc も英字にした答えも使う
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> typed = [(new("haloを", "haloを"), ["haloを"]), (new("みた", "見た"), ["見た", "観た"])];
         Assert.Equal("haloを|観た", Text(HybridConverter.Choose("haloをみた", typed, [new("haloをみた", "haloを観た")])));
