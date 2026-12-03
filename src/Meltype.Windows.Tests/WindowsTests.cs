@@ -261,6 +261,17 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void Hook_PassesThroughKeysFromLowerIntegrityLevel()
+    {
+        // 整合性レベルの低いプロセスが送ったキーを Meltype が送り直すと、UIPI を越える。設定や遠隔操作の接続にかかわらず通す
+        static Native.KBDLLHOOKSTRUCT Key(uint flags, UIntPtr extra = default) => new() { vkCode = 0x41, flags = flags, dwExtraInfo = extra };
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED)), "低い整合性レベルから送られたキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.InjectedMarker)), "Meltype 自身が送り直したキー");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED)), "同じ整合性レベルのソフト (遠隔操作など) が送ったキーは判定する");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(0)), "手で打ったキー");
+    }
+
+    [Test]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
