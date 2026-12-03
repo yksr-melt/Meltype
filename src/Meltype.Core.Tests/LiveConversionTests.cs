@@ -78,6 +78,28 @@ internal static class LiveConversionTests
         public override string? Convert(string hiragana, string? before) => hiragana == "にょろ" ? "～" : null;
     }
     [Test]
+    public static void LiveConversion_KeepsKanaInsteadOfEnglishOnlyAnswers()
+    {
+        var k = new Keyboard(live: true, converter: new LoanwordConverter());
+        k.Type("heiro-");
+        Assert.Equal("ヘイロー", k.Showing);
+        k.Type("\n");
+        Assert.Equal("ヘイロー", k.Host.Document);
+
+        k = new Keyboard(live: true, converter: new LoanwordConverter());
+        k.Type("thi-shatu");
+        Assert.Equal("Tシャツ", k.Showing);
+    }
+    private sealed class LoanwordConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana switch
+        {
+            "へいろー" => "Halo",
+            "てぃーしゃつ" => "Tシャツ",
+            _ => null,
+        };
+    }
+    [Test]
     public static void LiveConversion_SpaceShowsAlternatives()
     {
         var k = new Keyboard(live: true);

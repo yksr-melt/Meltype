@@ -93,9 +93,6 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         var other = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
         if (other is not null && string.Concat(other.Select(c => c.Text)) == z[0].Text) return other.Select(c => c with { Zenzai = true }).ToList();
-        // 読みのかなを英字に書き換えた答え (へいろー → Halo、ふりっかー → Flickr、ゆーちゅーぶ → YouTube、まっくおーえす → macOS) は使わない。
-        // かなで打った語はかなのまま変換する。英字は、読みにある英字と、Mozc が英字にしたものだけ (#2604)
-        if (Letters(z[0].Text) != Letters(hiragana) && (other is null || Letters(z[0].Text) != Letters(string.Concat(other.Select(c => c.Text))))) return other;
         // 候補は、この変換で文節と一緒に受け取ったものを使う (ヘルパーには聞き直さない)。
         // 文節の読みは Mozc が返したまま (全角の（ を ( にするなど、読み全体と少し違うことがある。Mozc だけで変換するときと同じ)
         if (fromMozc is not null && fromMozc.Any(s => s.Clause.UserWord))
@@ -107,10 +104,6 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         return (fromMozc is not null ? Align(fromMozc, z[0].Text)?.Select(c => c with { Zenzai = true }).ToList() : null)
             ?? (ZenzaiConverter.KeepsSymbols(hiragana, z[0].Text) && ZenzaiConverter.IsPlausible(hiragana, z[0].Text) ? z : other);
     }
-
-    /// <summary>英字を小文字にしてつなげたもの (全角の英字も半角にする)。</summary>
-    private static string Letters(string text) =>
-        string.Concat(text.Select(c => c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ' ? (char)(c - 0xFEE0) : c).Where(char.IsAsciiLetter).Select(char.ToLowerInvariant));
 
     /// <summary>
     /// text を、文節ごとに候補を 1 つずつ選んでつなげて作れるなら、文節の区切りはそのままで、選んだ候補を文字列にした文節の並び。
