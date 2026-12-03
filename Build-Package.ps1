@@ -15,10 +15,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# リリースの指定は、同梱ランタイムの版を $version に入れる前に確かめる。
-$strictNuGetAudit = $Version -or $env:CI -or $env:GITHUB_ACTIONS -or $env:GITHUB_REF_TYPE -eq 'tag' -or $Step -ne 'All' -or
-    -not [Environment]::UserInteractive -or [Console]::IsInputRedirected
-
 # 版を付けなければ、協力者に渡すテスト版を作る: dist\Meltype-test-<日付>-setup.exe
 # 通常版は、ビルド済みの app フォルダー (.NET ランタイム同梱) から Inno Setup でインストーラーを作る (packaging\Meltype.iss)。
 # あわせて、1.6.0 以前の Meltype の自動更新用の zip (dist\Meltype-<版>-windows.zip) も作る (下の「互換の zip」)。
@@ -58,30 +54,6 @@ $dotnetRoot = Split-Path -Parent (Get-Command dotnet).Source
 $runtime = Join-Path $app 'dotnet'
 $version = $null
 $signtool = $null
-
-# ローカルのテスト版では重大な脆弱性の警告を確認してからビルドする。CI・リリース・非対話環境では止める。
-function Publish-MeltypeProject([string]$project, [string[]]$options) {
-    if ($strictNuGetAudit) {
-        dotnet publish $project -c Release -o $app -p:DebugType=none @options '-p:WarningsAsErrors=NU1903%3BNU1904'
-    }
-    else {
-        # 警告だけのログを使い、出力の言語によらず NuGet の警告番号で判断する。
-        $auditLog = New-TemporaryFile
-        try {
-            dotnet restore $project --force -p:Configuration=Release -p:DebugType=none @options "-flp:logfile=$($auditLog.FullName);warningsonly"
-            if ($LASTEXITCODE -ne 0) { throw "復元に失敗しました (exit code $LASTEXITCODE)。" }
-            if (Select-String -LiteralPath $auditLog.FullName -Pattern '\bNU190[34]\b' -Quiet) {
-                Write-Warning '重大な脆弱性 (NU1903 / NU1904) が検出されました。.NET SDK や依存パッケージの更新を推奨します。'
-                Write-Warning 'このまま作ったパッケージは脆弱性を含む可能性があります。'
-                if ((Read-Host 'ビルドを続行しますか？ [y/N]') -ne 'y') { throw 'ビルドを中止しました。' }
-            }
-        } finally {
-            Remove-Item -LiteralPath $auditLog.FullName -Force
-        }
-        dotnet publish $project -c Release -o $app -p:DebugType=none @options --no-restore
-    }
-    if ($LASTEXITCODE -ne 0) { throw "$project のビルドに失敗しました (exit code $LASTEXITCODE)。" }
-}
 
 # 同梱したランタイムで自己診断を走らせる。通常版・ポータブル版の両方の最終配置で使う。
 function Invoke-SelfTest([string]$label, [string]$executable) {
@@ -128,11 +100,14 @@ if ($Step -eq 'Sign') {
     $version = (Get-ChildItem (Join-Path $runtime 'shared\Microsoft.NETCore.App') -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1).Name
 }
 else {
-Publish-MeltypeProject (Join-Path $root 'src\Meltype.Windows\Meltype.Windows.csproj') @('-p:AppHostDotNetSearch=AppRelative', '-p:AppHostRelativeDotNet=dotnet')
+dotnet publish (Join-Path $root 'src\Meltype.Windows\Meltype.Windows.csproj') -c Release -o $app -p:DebugType=none `
+    -p:AppHostDotNetSearch=AppRelative -p:AppHostRelativeDotNet=dotnet '-p:WarningsAsErrors=NU1903%3BNU1904'
+if ($LASTEXITCODE -ne 0) { throw "ビルドに失敗しました (exit code $LASTEXITCODE)。" }
 
 # 設定アプリ (src\Meltype.Settings)。NativeAOT でビルドし、同梱の .NET ランタイムを使わない (ランタイムは下で Meltype.exe が使うものだけに削るため)。
 # Meltype.exe と同じフォルダーに置く (ポータブル版の印 Meltype.portable を同じフォルダーから見て、同じデータフォルダーを使うため)
-Publish-MeltypeProject (Join-Path $root 'src\Meltype.Settings\Meltype.Settings.csproj') @('-r', 'win-x64')
+dotnet publish (Join-Path $root 'src\Meltype.Settings\Meltype.Settings.csproj') -c Release -r win-x64 -o $app -p:DebugType=none '-p:WarningsAsErrors=NU1903%3BNU1904'
+if ($LASTEXITCODE -ne 0) { throw "設定アプリのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 
 # Mozc の変換ヘルパー (native\mozc\Build-MozcHelper.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
 if (Test-Path -LiteralPath (Join-Path $mozcBin 'meltype_mozc_helper.exe')) {
