@@ -6,9 +6,9 @@ using Meltype.Diagnostics;
 
 namespace Meltype.Tests;
 
-internal static class LogFileTests
+public static class LogFileTests
 {
-    [Test]
+    [Fact]
     public static void Flush_PreservesPairsAndReplacesIsolatedSurrogates()
     {
         WithLogFile(path =>
@@ -25,7 +25,7 @@ internal static class LogFileTests
         });
     }
 
-    [Test]
+    [Fact]
     public static void Flush_IoFailureKeepsMemoryLogAndLaterWritesSucceed()
     {
         WithLogFile(path =>

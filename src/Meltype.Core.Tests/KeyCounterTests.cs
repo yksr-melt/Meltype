@@ -7,12 +7,12 @@ using Meltype.Input;
 namespace Meltype.Tests;
 
 /// <summary>打鍵数のカウンターと、typect (タイプ数カウンター) からの引き継ぎ。</summary>
-internal static class KeyCounterTests
+public static class KeyCounterTests
 {
     private static KeyEvent Down(int vk) => new(vk, 0, false, false, false, 0);
     private static KeyEvent Up(int vk) => new(vk, 0, false, true, false, 0);
 
-    [Test]
+    [Fact]
     public static void Count_IgnoresAutoRepeatAndMergesModifiers()
     {
         var counter = new KeyCounter(null);
@@ -30,7 +30,7 @@ internal static class KeyCounterTests
         Assert.Equal(2L, keys["Shift"]);
     }
 
-    [Test]
+    [Fact]
     public static void Count_PairsDownAndUpByPhysicalKey()
     {
         // 押下と解放で仮想キーコードが変わっても (同じスキャンコード)、離したことにして次の打鍵を数える
@@ -42,7 +42,7 @@ internal static class KeyCounterTests
         Assert.Equal(2L, counter.Total);
     }
 
-    [Test]
+    [Fact]
     public static void Count_DoesNothingWhenNotAllowed()
     {
         // 一時停止中などは数えないが、離したことは覚えるので、次の打鍵は数える
@@ -55,7 +55,7 @@ internal static class KeyCounterTests
         Assert.Equal(1L, counter.Total);
     }
 
-    [Test]
+    [Fact]
     public static void Import_ReadsKeysDaysAndTotal()
     {
         var counter = new KeyCounter(null);
@@ -70,7 +70,7 @@ internal static class KeyCounterTests
         Assert.Equal(800L, counter.OnDay(new DateTime(2026, 10, 18)));
     }
 
-    [Test]
+    [Fact]
     public static void Import_WithoutTotalUsesSumOfKeys()
     {
         var counter = new KeyCounter(null);
@@ -80,7 +80,7 @@ internal static class KeyCounterTests
         Assert.Equal(8L, counter.TopKeys().First(p => p.Key == "B").Value);
     }
 
-    [Test]
+    [Fact]
     public static void Import_SameTextTwice_CountsOnce()
     {
         var counter = new KeyCounter(null);
@@ -92,7 +92,7 @@ internal static class KeyCounterTests
         Assert.Equal(10L, counter.TopKeys().First(p => p.Key == "A").Value);
     }
 
-    [Test]
+    [Fact]
     public static void Reset_ClearsCounts()
     {
         var counter = new KeyCounter(null);
@@ -101,7 +101,7 @@ internal static class KeyCounterTests
         Assert.Equal(0L, counter.Total);
     }
 
-    [Test]
+    [Fact]
     public static void SaveAndLoad_RoundTrips()
     {
         var path = Path.Combine(Path.GetTempPath(), $"meltype-keycount-{Guid.NewGuid():N}.json");
@@ -118,7 +118,7 @@ internal static class KeyCounterTests
         finally { File.Delete(path); }
     }
 
-    [Test]
+    [Fact]
     public static void Analyze_SummarizesDaysHoursAndHands()
     {
         var counter = new KeyCounter(null);
@@ -139,7 +139,7 @@ internal static class KeyCounterTests
         Assert.Equal(0.2, a.CorrectionShare);
     }
 
-    [Test]
+    [Fact]
     public static void Count_NamesTypedCharactersLikeKeys()
     {
         // フックの無い OS: 文字を入力するキーは仮想キーコードが無い
@@ -166,7 +166,7 @@ internal static class KeyCounterTests
         return bytes;
     }
 
-    [Test]
+    [Fact]
     public static void ImportFile_ReadsTypectBinary()
     {
         var hours = new uint[24];
@@ -183,7 +183,7 @@ internal static class KeyCounterTests
         Assert.True(counter.ImportFile(Typect(hours, new() { [0x41] = 120, [VirtualKeys.LShift] = 25, [VirtualKeys.RShift] = 5, [0] = 10 })).Duplicate, "同じファイルは二重に足さない");
     }
 
-    [Test]
+    [Fact]
     public static void ImportFile_TypectWithoutKeyTableCountsTotalOnly()
     {
         // キーごとに数えない版はキーの表が無い・和が合わない
@@ -191,10 +191,10 @@ internal static class KeyCounterTests
         hours[12] = 50;
         var counter = new KeyCounter(null);
         Assert.Equal(50L, counter.ImportFile(Typect(hours, null)).Total);
-        Assert.Equal(0, counter.TopKeys().Count);
+        Assert.Empty(counter.TopKeys());
     }
 
-    [Test]
+    [Fact]
     public static void ImportFile_ReadsTextOtherwise()
     {
         var counter = new KeyCounter(null);

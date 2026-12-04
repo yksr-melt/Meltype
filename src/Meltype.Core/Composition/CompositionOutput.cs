@@ -42,7 +42,16 @@ internal static class CompositionOutput
         if (!consumed && typed) state.Last = state.Last with { Committed = "" };
         // 操作ガイドを出さない設定では、入力に応じた案内 (手動判定の提案・予測など) だけ。どのフロントもこの表示を受け取る
         var view = state.Out.View is { } shown ? SessionResult.ForFront(shown, env.Settings.ShowsGuide, env.Settings.NumberKeysSelectCandidates) : null;
-        return new SessionResult(consumed, output.Commits.ToList(), view);
+        var result = new SessionResult(consumed, output.Commits.ToList(), view);
+        // 確定して学習することは、応答を作った後にまとめて学習する (同じ出来事の中では学習した結果を読まない)。
+        // ライブ変換の控えは学習する前の答えなので、学習したら捨てる (Shift+Enter で選んだ文節まで確定した後、残りの文節を次の打鍵で学習した答えにする)
+        if (output.Learned.Count > 0)
+        {
+            foreach (var learned in output.Learned) learned.Apply(env.Learning);
+            output.Learned.Clear();
+            env.LiveCache.Clear();
+        }
+        return result;
     }
 
     public static void PassCurrent(CompositionEnv env) => env.Output.PassedCurrent = true;

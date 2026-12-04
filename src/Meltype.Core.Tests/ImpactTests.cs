@@ -4,9 +4,9 @@
 namespace Meltype.Tests;
 
 /// <summary>影響範囲の確認に使う、読みのローマ字 (issue #1196)。</summary>
-internal static class ImpactTests
+public static class ImpactTests
 {
-    [Test]
+    [Fact]
     public static void Readings_BecomeTypableRomaji()
     {
         foreach (var (reading, romaji) in new[]

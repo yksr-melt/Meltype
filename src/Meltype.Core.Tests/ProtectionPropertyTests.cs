@@ -9,7 +9,7 @@ namespace Meltype.Tests;
 /// A-PROP-01..04: 保護範囲の境界が常に正しい (非重複・サロゲートを割らない) ことと、
 /// 編集して作った状態が、同じ原文を最初から打ち直した状態と一致すること (incremental == reference)。
 /// </summary>
-internal static class ProtectionPropertyTests
+public static class ProtectionPropertyTests
 {
     private static readonly CompositionEnv Env = TestSupport.Env(TypingHarness.Detector);
 
@@ -19,7 +19,7 @@ internal static class ProtectionPropertyTests
         "#", "?", "=", "&", "%", "\\", "C", "U", "1", "9", "~", "n",
     ];
 
-    [Test]
+    [Fact]
     public static void Protection_SpansAreWellFormed()
     {
         var random = new Random(20261005);
@@ -57,7 +57,7 @@ internal static class ProtectionPropertyTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protection_ScannerBoundariesIncludeUnicodeAndAdjacentTokens()
     {
         foreach (var raw in new[]
@@ -70,7 +70,7 @@ internal static class ProtectionPropertyTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protection_IncrementalEqualsReference()
     {
         var random = new Random(20261005);
@@ -98,7 +98,7 @@ internal static class ProtectionPropertyTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protection_NormalJapaneseBackspaceKeepsOneMora()
     {
         // 普通の日本語は、保護範囲内の Backspace と違って 1 音ずつ消える。
