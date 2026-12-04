@@ -4,7 +4,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>調査用: WinMD から型の GUID とメソッドの並び (vtable の順) を読む。</summary>
 internal static class WinMdProbe

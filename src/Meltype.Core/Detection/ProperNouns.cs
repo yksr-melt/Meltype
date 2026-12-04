@@ -36,7 +36,8 @@ internal sealed class ProperNouns
         {
             foreach (var word in line.Split([' ', '\t', '\r', ','], StringSplitOptions.RemoveEmptyEntries))
             {
-                if (!word.All(char.IsAsciiLetterOrDigit)) continue;
+                // 記号を含む名前 (.NET・Node.js・C++) も入れる。英字のほかに数字・記号を含む語は、ReadingLattice が前後の日本語と区切って英字にする
+                if (!word.All(c => c is > ' ' and < '\x7f')) continue;
                 var lower = word.ToLowerInvariant();
                 if (accept?.Invoke(lower) == false) continue;
                 _canonical[lower] = word;

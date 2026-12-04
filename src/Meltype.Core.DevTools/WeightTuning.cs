@@ -3,7 +3,7 @@
 
 using Meltype.Detection;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// --tune-weights: 日英の区切りの辺をつなぐ重み (<see cref="LinkWeights"/>) を 1 つずつ動かして、品質テストの打鍵の例を流す。

@@ -8,7 +8,7 @@ using Meltype.Input;
 namespace Meltype.Tests;
 
 /// <summary>入力欄の文脈 (キャレットの前の文字) で変わる英日の判定。同じ文字なら、確定してからの時間・読めるかによらず同じになる。</summary>
-internal static class TextContextTests
+public static class TextContextTests
 {
     /// <summary>確定・通したキーを文字にするアプリ。Shown を入れると、その文字を渡し続ける (確定した文字の反映が遅いアプリ)。</summary>
     private sealed class App
@@ -72,7 +72,7 @@ internal static class TextContextTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SameText_SameResult()
     {
         // 日本語の文の中の英単語・数字のすぐ後ろは、英語とも日本語とも読める語は日本語、英語の語は英語
@@ -90,7 +90,7 @@ internal static class TextContextTests
         AssertFollows("google\n", "demo\n", "demo");
     }
 
-    [Test]
+    [Fact]
     public static void Numbers_AreNotEnglish()
     {
         AssertFollows("100\n", ",\n", "、");
@@ -98,7 +98,7 @@ internal static class TextContextTests
         foreach (var text in new[] { "100", "1,000", "100 " }) Assert.Equal(text + "、", new App(text).Type(",\n").Text, text);
     }
 
-    [Test]
+    [Fact]
     public static void Issue1542_PreviousLine_IsNotContext()
     {
         Assert.Equal("macOS\n、", new App().Type("macOS\n\n,\n").Text);
@@ -106,7 +106,7 @@ internal static class TextContextTests
         Assert.Equal("日本語\nver1.1", new App("日本語\n").Type("ver1.1\n").Text);
     }
 
-    [Test]
+    [Fact]
     public static void Typing_IsCommittedAsShown_AfterAPause()
     {
         foreach (var first in new[] { "kyouhagoogle\n", "google\n", "100\n" })
@@ -120,7 +120,7 @@ internal static class TextContextTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SlowApp_UsesTheOwnCommit()
     {
         // 確定の前の文字を渡し続けるアプリ (Meltype キーボードは、変換中は変換を始めたときに読んだ文字を渡す)
@@ -135,7 +135,7 @@ internal static class TextContextTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void OwnCommit_IsForgotten_WhenAKeyGoesToTheApp()
     {
         // Enter で送信・全選択して削除。欄は確定の前と同じ空に戻る

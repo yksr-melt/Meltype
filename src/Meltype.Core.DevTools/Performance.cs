@@ -8,19 +8,19 @@ using System.Text.Json.Nodes;
 using Meltype.Dictionary;
 using Meltype.Engine;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 変換エンジンの性能の計測 (#279)。Meltype キーボードで決まった例文を打ち、1 キーごとの遅延・Space で変換する遅延・
 /// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
-///   dotnet run -c Release --project src/Meltype.Core.Tests -- --perf 出力ファイル [例文のファイル] [回数]
-///   dotnet run -c Release --project src/Meltype.Core.Tests -- --perf-compare 前.json 後.json
+///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf 出力ファイル [例文のファイル] [回数]
+///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare 前.json 後.json
 /// アプリと同じく Mozc (MELTYPE_MOZC) で変換する (--judge-only なら判定だけ)。
 /// アプリ本体には計測を組み込まない (ふだんの入力では何も測らず、何も残さない)。例文はファイルのものだけを使い、結果にもそれだけが入る。
 /// </summary>
 internal static class Performance
 {
-    private const string DefaultCases = "src/Meltype.Core.Tests/data/perf-cases.txt";
+    private const string DefaultCases = "src/Meltype.Core.DevTools/data/perf-cases.txt";
     public const int DefaultSamples = 5;
 
     private static readonly JsonSerializerOptions Json = new()
