@@ -7,8 +7,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const script = new URL('./cla.ts', import.meta.url).pathname;
+const script = fileURLToPath(new URL('./cla.ts', import.meta.url));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cla-test-'));
 const preload = path.join(dir, 'preload.mjs');
 // fetch をインメモリの GitHub API に差し替え、書き込みを記録する
@@ -23,7 +24,10 @@ globalThis.fetch = async (url, init = {}) => {
   if (route === '/pulls') return json(state.pulls.slice((u.searchParams.get('page') - 1) * 100, u.searchParams.get('page') * 100));
   if (route.startsWith('/pulls/')) return json(state.pulls.find(p => p.number === Number(route.split('/')[2])));
   if (route === '/contents/signatures.json') return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
-  if (route.endsWith('/comments')) return json(state.comments ?? []);
+  if (route.endsWith('/comments')) {
+    const start = (Number(u.searchParams.get('page') ?? '1') - 1) * 100;
+    return json((state.comments ?? []).slice(start, start + 100));
+  }
   throw new Error('未対応: ' + method + ' ' + route);
 };`);
 
@@ -50,23 +54,25 @@ function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: o
   const log = path.join(dir, `${crypto.randomUUID()}.log`), eventFile = `${log}.json`;
   fs.writeFileSync(log, '');
   fs.writeFileSync(eventFile, JSON.stringify(event));
-  const result = spawnSync(process.execPath, ['--import', preload, script], {
+  // --import の引数はモジュール指定子なので、Windows のドライブ文字も扱える file URL にする。
+  const result = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, script], {
     encoding: 'utf8',
     env: {
       ...process.env, GITHUB_REPOSITORY: 'o/r', GITHUB_TOKEN: 'job', GITHUB_SHA: '0000000000000000000000000000000000000001', GITHUB_EVENT_PATH: eventFile,
       CLA_TEST_STATE: JSON.stringify(state), CLA_TEST_LOG: log,
     },
   });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
   const writes = fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((l): Write => JSON.parse(l));
-  return { status: result.status, writes };
+  return writes;
 }
 const statuses = (writes: Write[]) => writes.filter(w => w.route.startsWith('/statuses/')).map(w => w.body.state);
 const comments = (writes: Write[]) => writes.filter(w => /^\/issues\/\d+\/comments$/.test(w.route)).map(w => w.route);
 
 test('同じ SHA の Pull Request に同意がまだの作者がいれば、一覧の順番によらず失敗にし、その作者にだけお願いする', () => {
   for (const pulls of [[pull(7, 5), pull(8, 6)], [pull(8, 6), pull(7, 5)]]) {
-    const { status, writes } = run(workflowRun, { pulls, signed: [signed(6)] });
-    assert.equal(status, 0);
+    const writes = run(workflowRun, { pulls, signed: [signed(6)] });
     assert.deepEqual(statuses(writes), ['failure']);
     assert.deepEqual(comments(writes), ['/issues/7/comments']);
   }
@@ -74,24 +80,24 @@ test('同じ SHA の Pull Request に同意がまだの作者がいれば、一�
 
 test('同じ SHA の作者が全員同意済み・メンテナーなら成功にする。ほかの SHA の作者は見ない', () => {
   const pulls = [pull(7, 6), pull(8, 7, 'abc', 'COLLABORATOR'), pull(9, 5, 'other')];
-  const { writes } = run(workflowRun, { pulls, signed: [signed(6)] });
+  const writes = run(workflowRun, { pulls, signed: [signed(6)] });
   assert.deepEqual(statuses(writes), ['success']);
   assert.deepEqual(comments(writes), []);
 });
 
 test('開いている Pull Request の 2 ページ目も見る', () => {
   const fillers = Array.from({ length: 100 }, (_, i) => pull(100 + i, 6, 'other'));
-  const { writes } = run(workflowRun, { pulls: [...fillers, pull(7, 5)], signed: [] });
+  const writes = run(workflowRun, { pulls: [...fillers, pull(7, 5)], signed: [] });
   assert.deepEqual(statuses(writes), ['failure']);
 });
 
 test('同意しても、同じ SHA にほかの同意がまだの作者がいれば失敗のままにする', () => {
-  const { writes } = run(agree(7), { pulls: [pull(7, 5), pull(8, 6)], signed: [] });
+  const writes = run(agree(7), { pulls: [pull(7, 5), pull(8, 6)], signed: [] });
   assert.deepEqual(statuses(writes), ['failure']);
 });
 
 test('同意のコメントで記録し、status を成功にする', () => {
-  const { writes } = run(agree(7), { pulls: [pull(7, 5)], signed: [] });
+  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [] });
   assert.ok(writes.some(w => w.method === 'PUT' && w.route === '/contents/signatures.json'));
   assert.deepEqual(statuses(writes), ['success']);
   assert.deepEqual(writes.filter(w => w.route.startsWith('/statuses/')).map(w => w.body.context), ['CLA v2.0']);
@@ -99,7 +105,7 @@ test('同意のコメントで記録し、status を成功にする', () => {
 
 test('前の版 (v1) に同意した人・将来の適用を停止した人には、もう一度お願いする', () => {
   for (const record of [signed(5, 1), { ...signed(5), stoppedAt: '2026-12-02T12:00:00Z' }]) {
-    const { writes } = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
+    const writes = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
     assert.deepEqual(statuses(writes), ['failure']);
     assert.deepEqual(comments(writes), ['/issues/7/comments']);
   }
@@ -107,8 +113,8 @@ test('前の版 (v1) に同意した人・将来の適用を停止した人に�
 
 test('適用停止前の同意コメントを再実行しても、停止後の新規同意として記録しない', () => {
   const state = { pulls: [pull(7, 5)], signed: [{ ...signed(5), stoppedAt: '2026-12-02T12:00:00Z' }] };
-  assert.deepEqual(run(agree(7), state).writes, []);
-  const { writes } = run(agree(7, Agreement, '2026-12-03T12:00:00Z'), state);
+  assert.deepEqual(run(agree(7), state), []);
+  const writes = run(agree(7, Agreement, '2026-12-03T12:00:00Z'), state);
   assert.ok(writes.some(w => w.method === 'PUT' && w.route === '/contents/signatures.json'));
   assert.deepEqual(statuses(writes), ['success']);
 });
@@ -116,17 +122,17 @@ test('適用停止前の同意コメントを再実行しても、停止後の�
 test('同意文は全角半角・空白・句読点の差を許し、v1 の同意文や別の文は受け付けない', () => {
   for (const body of [Agreement, ` ${Agreement.replace('CLA v2.0', 'ＣＬＡ　ｖ２．０').replace('。', '')}\n`,
     'I agree to the full text of Meltype CLA v2.0, including its application to past, present and future contributions.']) {
-    const { writes } = run(agree(7, body), { pulls: [pull(7, 5)], signed: [] });
+    const writes = run(agree(7, body), { pulls: [pull(7, 5)], signed: [] });
     assert.deepEqual(statuses(writes), ['success'], body);
   }
   for (const body of ['CLA に同意します', 'I agree to the CLA', `${Agreement} ただし辞書は除く`]) {
-    const { writes } = run(agree(7, body), { pulls: [pull(7, 5)], signed: [] });
+    const writes = run(agree(7, body), { pulls: [pull(7, 5)], signed: [] });
     assert.deepEqual(writes, [], body);
   }
 });
 
 test('同意した本文を特定できるように、固定のリンクと SHA-256 を記録する', () => {
-  const { writes } = run(agree(7), { pulls: [pull(7, 5)], signed: [] });
+  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [] });
   const put = writes.find(w => w.method === 'PUT')!;
   const record = JSON.parse(Buffer.from(put.body.content!, 'base64').toString('utf8')).signed[0];
   assert.deepEqual(record.text, signed(5).text);
@@ -134,19 +140,38 @@ test('同意した本文を特定できるように、固定のリンクと SHA-
 
 test('同じ版に同意済みなら、本文の SHA-256 が違っても (誤字の修正など) 同意を求め直さない', () => {
   const record = { ...signed(5), text: { ...signed(5).text, sha256: 'different' } };
-  const { writes } = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
+  const writes = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
   assert.deepEqual(statuses(writes), ['success']);
   assert.deepEqual(comments(writes), []);
 });
 
 
+const invitationCommit = 'a'.repeat(40);
+const invitationHash = 'b'.repeat(64);
+const invitation = (created_at: string) => ({
+  id: 4, user: { type: 'Bot' }, created_at,
+  body: `<!-- meltype-bot --><!-- cla -->\n<!-- meltype-cla-text 2 ${invitationCommit} ${invitationHash} -->`,
+});
+
+test('同じ版の案内は、本文を修正して CI が再実行されても書き換えない', () => {
+  const oldComments = Array.from({ length: 100 }, (_, id) => ({ id: id + 100, user: { type: 'User' }, created_at: '2026-11-01T00:00:00Z' }));
+  const writes = run(workflowRun, { pulls: [pull(7, 5)], signed: [], comments: [...oldComments, invitation('2026-11-30T12:00:00Z')] });
+  assert.deepEqual(statuses(writes), ['failure']);
+  assert.deepEqual(writes.filter(w => w.route.includes('/comments')), []);
+});
+
 test('案内後に同じ版の本文が変わっても、同意をお願いした本文のリンクと SHA-256 を記録する', () => {
-  const commit = 'a'.repeat(40), hash = 'b'.repeat(64);
-  const body = `<!-- meltype-bot --><!-- cla -->\n<!-- meltype-cla-text 2 ${commit} ${hash} -->`;
-  const { status, writes } = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [{ id: 4, user: { type: 'Bot' }, body }] });
-  assert.equal(status, 0);
+  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [invitation('2026-11-30T12:00:00Z')] });
   const save = writes.find(w => w.method === 'PUT' && w.route === '/contents/signatures.json');
   assert.ok(save?.body.content);
   const entry = JSON.parse(Buffer.from(save.body.content, 'base64').toString('utf8')).signed[0];
-  assert.deepEqual(entry.text, { url: `https://github.com/o/r/blob/${commit}/CLA.md`, sha256: hash });
+  assert.deepEqual(entry.text, { url: `https://github.com/o/r/blob/${invitationCommit}/CLA.md`, sha256: invitationHash });
+});
+
+test('同意のコメントより後に案内した場合は、同意時点の本文を記録する', () => {
+  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [invitation('2026-12-02T12:00:00Z')] });
+  const save = writes.find(w => w.method === 'PUT' && w.route === '/contents/signatures.json');
+  assert.ok(save?.body.content);
+  const entry = JSON.parse(Buffer.from(save.body.content, 'base64').toString('utf8')).signed[0];
+  assert.deepEqual(entry.text, signed(5).text);
 });

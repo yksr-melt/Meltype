@@ -21,7 +21,7 @@ const token = process.env.GITHUB_TOKEN;
 const User = v.object({ id: v.number(), login: v.string(), type: v.string() });
 const Pull = v.object({ number: v.number(), author_association: v.string(), head: v.object({ sha: v.string() }), user: User });
 type Pull = v.InferOutput<typeof Pull>;
-const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()) });
+const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()), created_at: v.string() });
 const Signature = v.object({
   login: v.string(), id: v.number(), version: v.number(), pullRequest: v.number(), comment: v.string(), createdAt: v.string(),
   // v1 の記録には無い
@@ -114,18 +114,21 @@ async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
   return unsigned;
 }
 
-/** bot が同意をお願いしたコメント。 */
-async function claComment(issue: number) {
-  const comments = await get(v.array(IssueComment), `/issues/${issue}/comments?per_page=100`);
-  return comments.find(c => c.user?.type === 'Bot' && c.body?.includes(Marker));
+/** この版で最初に同意をお願いしたコメント。古い版の案内や、案内なしで同意した人へのお礼には本文の記録がない。 */
+async function claInvitation(issue: number) {
+  for (let page = 1; ; page++) {
+    const comments = await get(v.array(IssueComment), `/issues/${issue}/comments?per_page=100&page=${page}`);
+    for (const comment of comments) {
+      if (comment.user?.type !== 'Bot' || !comment.body?.startsWith(Marker)) continue;
+      const [, version, commit, hash] = comment.body.match(/^<!-- meltype-cla-text (\d+) ([a-f0-9]{40}) ([a-f0-9]{64}) -->$/m) ?? [];
+      if (Number(version) === ClaVersion && commit && hash) return { comment, text: claRecord(commit, hash) };
+    }
+    if (comments.length < 100) return undefined;
+  }
 }
 
-/** bot の CLA のコメントを書く。登録時は、同意をお願いした文面を残して下に足す。 */
-async function upsertComment(issue: number, body: string, appendTo?: v.InferOutput<typeof IssueComment>) {
-  const mine = appendTo ?? await claComment(issue);
-  if (mine && appendTo) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${mine.body}\n\n---\n\n${body}` });
-  else if (mine) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${Marker}\n${body}` });
-  else await gh('POST', `/issues/${issue}/comments`, { body: `${Marker}\n${body}` });
+async function postComment(issue: number, body: string) {
+  await gh('POST', `/issues/${issue}/comments`, { body: `${Marker}\n${body}` });
 }
 
 const exempt = (association: string, type: string) => Maintainers.includes(association) || type === 'Bot';
@@ -163,7 +166,10 @@ async function onWorkflowRun({ workflow_run: run }: v.InferOutput<typeof Workflo
     console.log(`${run.head_sha} を head にする、開いている Pull Request がありません`);
     return;
   }
-  for (const pr of await checkHead(run.head_sha, pulls)) await upsertComment(pr.number, greeting(pr.user.login));
+  for (const pr of await checkHead(run.head_sha, pulls)) {
+    // 同じ版の案内を書き換えると、既に読んだ人の同意を、誤字を直した後の本文に結び付けてしまう。
+    if (!(await claInvitation(pr.number))) await postComment(pr.number, greeting(pr.user.login));
+  }
 }
 
 /** コメント: Pull Request を出した本人が同意の 1 行を書いたら記録する。 */
@@ -175,12 +181,12 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   const { signatures, sha } = await readSignatures();
   // 適用停止前の同意イベントを再実行しても、停止後の新規同意にはならない
   if (signatures.signed.some(s => s.id === user.id && s.stoppedAt && !(Date.parse(comment.created_at) > Date.parse(s.stoppedAt)))) return;
-  const invitation = await claComment(pr.number);
+  const invitation = await claInvitation(pr.number);
   if (!hasSigned(signatures, user.id)) {
-    // 誤字を直して同じ版の本文が変わっても、同意をお願いしたコメントに載せた本文を記録する。
-    // bot の案内が無い過去の PR では、同意時点の本文を使う。
-    const [, shownVersion, shownCommit, shownHash] = invitation?.body?.match(/<!-- meltype-cla-text (\d+) ([a-f0-9]{40}) ([a-f0-9]{64}) -->/) ?? [];
-    const text = shownCommit && shownHash && Number(shownVersion) === ClaVersion ? claRecord(shownCommit, shownHash) : claRecord(claCommit, claHash);
+    // 案内より前に同意した人には、その PR の案内は見えていなかったので、同意イベントの本文を記録する。
+    const text = invitation && Date.parse(invitation.comment.created_at) <= Date.parse(comment.created_at)
+      ? invitation.text
+      : claRecord(claCommit, claHash);
     signatures.signed.push({
       login: user.login,
       id: user.id,
@@ -200,7 +206,12 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   await gh('POST', `/issues/comments/${comment.id}/reactions`, { content: 'heart' }).catch(() => {});
   const pulls = await pullsAt(pr.head.sha);
   await checkHead(pr.head.sha, pulls.some(p => p.number === pr.number) ? pulls : [...pulls, pr], signatures);
-  await upsertComment(pr.number, `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`, invitation);
+  const thanks = `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`;
+  if (invitation) {
+    const { id, body } = invitation.comment;
+    await gh('PATCH', `/issues/comments/${id}`, { body: `${body}\n\n---\n\n${thanks}` });
+  }
+  else await postComment(pr.number, thanks);
 }
 
 try {
