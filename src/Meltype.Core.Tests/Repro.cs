@@ -297,8 +297,7 @@ internal static class Henkan
     private static readonly Lazy<Engine.ZenzaiConverter?> Zenzai = new(() =>
         Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
         Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model
-            // アプリ (MeltypeRuntime) と同じ直しを渡す。Zenzai は Mozc があるときだけ使う (Keyboard)
-            ? new Engine.ZenzaiConverter(server, model, ZenzaiTimeoutMs, refine: (hiragana, answer) => Meltype.Engine.HybridConverter.DropUntypedReading(Mozc.Value!, hiragana, answer))
+            ? new Engine.ZenzaiConverter(server, model, ZenzaiTimeoutMs, mozc: Mozc.Value)
             : null);
 
     /// <summary>MELTYPE_ZENZAI_SERVER と MELTYPE_ZENZAI_MODEL があるか (ファイルがあるかは <see cref="StartZenzai"/> で確かめる)。</summary>
