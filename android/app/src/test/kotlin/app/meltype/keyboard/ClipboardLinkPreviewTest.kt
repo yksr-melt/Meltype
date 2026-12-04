@@ -48,11 +48,11 @@ class ClipboardLinkPreviewTest {
             if (it.host == "first.example") ClipboardPreviewHop.Redirect(it, allowed[1])
             else ClipboardPreviewHop.Body(it, byteArrayOf(1))
         }
-        val html = assertNotNull(readClipboardPreview(URL(allowed.first()), { true }, safe, fetch))
+        val html = assertNotNull(readClipboardPreview(URL(allowed.first()), { true }, safe, { true }, fetch))
         assertEquals(allowed[2], html.resolve("cover.png").toExternalForm())
-        assertNotNull(readClipboardPreview(html.resolve("cover.png"), { true }, safe, fetch))
+        assertNotNull(readClipboardPreview(html.resolve("cover.png"), { true }, safe, { true }, fetch))
         val rejected = html.resolve("//other.example/cover.png")
-        assertNull(readClipboardPreview(rejected, { true }, safe, fetch))
+        assertNull(readClipboardPreview(rejected, { true }, safe, { true }, fetch))
         assertEquals(allowed, fetched)
         assertEquals(allowed + rejected.toExternalForm(), checks)
     }
@@ -61,16 +61,34 @@ class ClipboardLinkPreviewTest {
         var visible = true
         var requests = 0
         val url = URL("https://first.example/index.html")
-        val result = readClipboardPreview(url, { visible }, { true }) {
+        val result = readClipboardPreview(url, { visible }, { true }, { true }) {
             requests++
             visible = false
             ClipboardPreviewHop.Redirect(it, "https://second.example/index.html")
         }
         assertNull(result)
-        assertNull(readClipboardPreview(URL(url, "image.png"), { visible }, { true }) {
+        assertNull(readClipboardPreview(URL(url, "image.png"), { visible }, { true }, { true }) {
             error("閉じたカードの画像を取得しない")
         })
         assertEquals(1, requests)
+    }
+
+    @Test fun configuredProxyStopsPagesRedirectsAndImagesBeforeConnecting() {
+        val page = URL("https://first.example/index.html")
+        var proxyConfigured = true
+        fun read(url: URL, fetch: (URL) -> ClipboardPreviewHop) =
+            readClipboardPreview(url, { true }, { true }, { !proxyConfigured }, fetch)
+
+        assertNull(read(page) { error("プロキシ設定中はページへ直接接続しない") })
+        proxyConfigured = false
+        var requests = 0
+        assertNull(read(page) {
+            requests++
+            proxyConfigured = true
+            ClipboardPreviewHop.Redirect(it, "https://second.example/index.html")
+        })
+        assertEquals(1, requests)
+        assertNull(read(URL(page, "image.png")) { error("プロキシ設定中は画像へ直接接続しない") })
     }
 
     @Test fun closedAndRevokedQueuedCardsNeverFetchAndOldResultsAreNotReused() {

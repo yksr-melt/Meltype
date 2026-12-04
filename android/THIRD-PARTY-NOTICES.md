@@ -33,6 +33,7 @@
 - 使っているもの: クリップボードのリンクプレビューで、接続先 IP を確認してから HTTPS で取得する。
 - ライセンス: Apache License 2.0（全文は同梱の [LICENSE-APACHE-2.0.txt](LICENSE-APACHE-2.0.txt)）
 - 著作権表示: Copyright Square, Inc.
+- OkHttp が同梱する Public Suffix List は Mozilla Public License 2.0。表示は APK 内の `okhttp3/internal/publicsuffix/NOTICE` にある。
 
 ## Material Symbols
 

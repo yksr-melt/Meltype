@@ -38,7 +38,8 @@ internal static class ClipboardLimits
 
 internal sealed record ClipboardSettings(
     bool? Enabled = null, long Generation = 0, long EnabledAtMs = 0, bool Migrated = false,
-    bool LegacyMigrated = false, int? RetentionDays = null, string? ConsumedCopyToken = null)
+    bool LegacyMigrated = false, int? RetentionDays = null, string? ConsumedCopyToken = null,
+    bool LegacyEnablePending = false)
 {
     public ClipboardState Snapshot() => new(
         Enabled, Generation, EnabledAtMs, Migrated, LegacyMigrated,

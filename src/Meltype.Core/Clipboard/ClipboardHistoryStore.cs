@@ -55,6 +55,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     Generation = previous.Generation + 1,
                     EnabledAtMs = enabled ? now : 0,
                     Migrated = false,
+                    LegacyEnablePending = false,
                 };
         }
         SaveSettings();
@@ -82,11 +83,10 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         {
             if (!Settings().LegacyMigrated)
             {
-                // 空の履歴ファイルも、現行形式で一度使った印。許可設定を復旧できなくても旧設定で復活させない。
-                bool enableFromLegacy = request.HasLegacyDatabase &&
-                    !File.Exists(Path.Combine(directory, HistoryFileName)) &&
-                    !File.Exists(Path.Combine(directory, SettingsFileName + ".broken")) &&
-                    (request.LegacyEnabled ?? request.HasExistingClips);
+                // History() が破損したファイルを退避する前に、現行形式を使った形跡を調べる。
+                bool freshHistory = !File.Exists(Path.Combine(directory, HistoryFileName)) &&
+                    !File.Exists(Path.Combine(directory, HistoryFileName + ".broken")) &&
+                    !File.Exists(Path.Combine(directory, SettingsFileName + ".broken"));
                 var history = History();
                 var entries = history.Entries.ToList();
                 long nextId = history.NextId;
@@ -116,7 +116,17 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     imported++;
                 }
 
-                // 設定の完了印より先に履歴を保存する。途中で止まっても、再試行は同じ内容を重複登録しない。
+                bool legacyAllows = request.HasLegacyDatabase && (request.LegacyEnabled ?? request.HasExistingClips);
+                // 履歴を書いた直後に終了しても、移行が始めた履歴だと分かるように許可の判断を先に保存する。
+                // 完了するまでは履歴を有効にせず、その間に現行版で設定を変更した場合は現行の設定を使う。
+                if (imported > 0 && freshHistory && legacyAllows)
+                {
+                    lock (_stateLock)
+                        if (_settings!.Enabled is null) _settings = _settings with { LegacyEnablePending = true };
+                    SaveSettings();
+                }
+
+                // 完了印より先に履歴を保存する。再試行では同じ内容を重複登録しない。
                 if (imported > 0)
                     Commit(new(nextId, entries.ToArray()));
 
@@ -126,10 +136,11 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     migrated = true;
                     _settings = previous with
                     {
-                        Enabled = previous.Enabled ?? enableFromLegacy,
+                        Enabled = previous.Enabled ?? (legacyAllows && (freshHistory || previous.LegacyEnablePending)),
                         Generation = previous.Enabled is null ? previous.Generation + 1 : previous.Generation,
                         Migrated = previous.Enabled is null || previous.Migrated,
                         LegacyMigrated = true,
+                        LegacyEnablePending = false,
                         RetentionDays = previous.RetentionDays ??
                             ValidRetention(request.HasLegacyDatabase ? request.LegacyRetentionDays : null),
                         ConsumedCopyToken = previous.ConsumedCopyToken ?? legacyToken,

@@ -9,7 +9,7 @@ package app.meltype.keyboard.clipboard
 internal class ClipboardPillGate {
     private var eligible = false
     private var consumedCopyToken: String? = null
-    @Volatile private var pendingDeletion: Any? = null
+    @Volatile private var pendingEmptyCheck: Any? = null
 
     /** Store only an opaque database ID and copy time, never clipboard content. */
     fun restoreConsumedCopyToken(token: String?) {
@@ -37,7 +37,7 @@ internal class ClipboardPillGate {
     }
 
     fun opened(restarting: Boolean) {
-        cancelDeletion()
+        cancelEmptyCheck()
         if (!restarting) eligible = true
     }
 
@@ -49,26 +49,20 @@ internal class ClipboardPillGate {
 
     fun edited() {
         eligible = false
-        cancelDeletion()
+        cancelEmptyCheck()
     }
 
-    /** Re-arm only after a real deletion emptied the whole editor. */
-    fun beginDeletion(hasCandidate: Boolean) {
-        pendingDeletion = if (hasCandidate) Any() else null
-    }
+    fun beginEmptyCheck(): Any = Any().also { pendingEmptyCheck = it }
 
-    fun deletionToCheck(selectionMayBeEmpty: Boolean): Any? =
-        if (selectionMayBeEmpty) pendingDeletion else null
+    fun isPending(ticket: Any): Boolean = pendingEmptyCheck === ticket
 
-    fun isPending(ticket: Any): Boolean = pendingDeletion === ticket
+    fun cancelEmptyCheck() { pendingEmptyCheck = null }
 
-    fun cancelDeletion() { pendingDeletion = null }
-
-    fun confirmDeletion(ticket: Any, editorEmpty: Boolean): Boolean {
-        if (!isPending(ticket) || !editorEmpty) return false
-        cancelDeletion()
-        eligible = true
-        return true
+    fun finishEmptyCheck(ticket: Any, editorEmpty: Boolean): Boolean {
+        if (!isPending(ticket)) return false
+        cancelEmptyCheck()
+        if (editorEmpty) eligible = true
+        return editorEmpty
     }
 
     fun closed() {

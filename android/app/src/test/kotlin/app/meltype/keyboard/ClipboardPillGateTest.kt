@@ -5,8 +5,6 @@ package app.meltype.keyboard
 import app.meltype.keyboard.clipboard.ClipboardPillGate
 import kotlin.test.Test
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ClipboardPillGateTest {
@@ -20,9 +18,8 @@ class ClipboardPillGateTest {
         assertFalse(gate.visible())
         gate.edited() // Enter, space, live conversion and native candidate click
         assertFalse(gate.visible())
-        gate.beginDeletion(hasCandidate = true)
-        val deletion = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
-        gate.confirmDeletion(deletion, editorEmpty = false)
+        val deletion = gate.beginEmptyCheck()
+        gate.finishEmptyCheck(deletion, editorEmpty = false)
         assertFalse(gate.visible())
     }
 
@@ -30,12 +27,12 @@ class ClipboardPillGateTest {
         val gate = ClipboardPillGate()
         gate.opened(restarting = false)
         gate.edited()
-        gate.beginDeletion(hasCandidate = true)
-        assertNull(gate.deletionToCheck(selectionMayBeEmpty = false))
-        val deletion = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
-        gate.confirmDeletion(deletion, editorEmpty = false)
+        val deletion = gate.beginEmptyCheck()
+        gate.finishEmptyCheck(deletion, editorEmpty = false)
         assertFalse(gate.visible())
-        gate.confirmDeletion(deletion, editorEmpty = true)
+        assertFalse(gate.finishEmptyCheck(deletion, editorEmpty = true)) // 後で送信して空にしても対象外。
+        assertFalse(gate.visible())
+        gate.finishEmptyCheck(gate.beginEmptyCheck(), editorEmpty = true)
         assertTrue(gate.visible())
         gate.edited() // paste the chip
         assertFalse(gate.visible())
@@ -55,8 +52,7 @@ class ClipboardPillGateTest {
         gate.opened(restarting = false)
         assertTrue(gate.canOffer(14L, 2_000L, 3_000L, offerAgeMs))
         val token = gate.pasted(14L, 2_000L)
-        gate.beginDeletion(gate.hasCandidate(14L, 2_000L, 4_000L, offerAgeMs))
-        assertNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        assertFalse(gate.hasCandidate(14L, 2_000L, 4_000L, offerAgeMs))
         assertFalse(gate.canOffer(14L, 2_000L, 4_000L, offerAgeMs))
         gate.closed()
         gate.opened(restarting = false)
@@ -76,8 +72,7 @@ class ClipboardPillGateTest {
         gate.opened(restarting = false)
         gate.edited()
         assertFalse(gate.canOffer(16L, 5_000L, 5_001L, offerAgeMs))
-        gate.beginDeletion(hasCandidate = true)
-        gate.confirmDeletion(assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true)), editorEmpty = true)
+        gate.finishEmptyCheck(gate.beginEmptyCheck(), editorEmpty = true)
         assertTrue(gate.canOffer(16L, 5_000L, 5_002L, offerAgeMs))
     }
 
@@ -109,21 +104,20 @@ class ClipboardPillGateTest {
         assertFalse(gate.visible())
     }
 
-    @Test fun deleteOnlyProbesWithACandidateAndDiscardsResultsAfterTypingOrLeaving() {
+    @Test fun pendingCheckIsDiscardedAfterTypingLeavingOrRestarting() {
         val gate = ClipboardPillGate()
-        gate.beginDeletion(hasCandidate = false)
-        assertNull(gate.deletionToCheck(selectionMayBeEmpty = true))
-        gate.beginDeletion(hasCandidate = true)
-        val beforeTyping = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        val beforeTyping = gate.beginEmptyCheck()
         gate.edited()
-        assertFalse(gate.confirmDeletion(beforeTyping, editorEmpty = true))
-        gate.beginDeletion(hasCandidate = true)
-        val beforeLeaving = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        assertFalse(gate.finishEmptyCheck(beforeTyping, editorEmpty = true))
+        val beforeLeaving = gate.beginEmptyCheck()
         gate.closed()
-        assertFalse(gate.confirmDeletion(beforeLeaving, editorEmpty = true))
-        gate.beginDeletion(hasCandidate = true)
-        val beforeRevocation = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
-        gate.cancelDeletion()
-        assertFalse(gate.confirmDeletion(beforeRevocation, editorEmpty = true))
+        assertFalse(gate.finishEmptyCheck(beforeLeaving, editorEmpty = true))
+        val beforeRevocation = gate.beginEmptyCheck()
+        gate.cancelEmptyCheck()
+        assertFalse(gate.finishEmptyCheck(beforeRevocation, editorEmpty = true))
+        val beforeRestart = gate.beginEmptyCheck()
+        gate.opened(restarting = true)
+        assertFalse(gate.finishEmptyCheck(beforeRestart, editorEmpty = true))
+        assertFalse(gate.visible())
     }
 }

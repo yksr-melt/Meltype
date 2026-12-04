@@ -350,7 +350,6 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val clipboardField get() = clipboardFieldSession.field
     private var screenshotsAllowedFromMs = 0L
     private val clipboardPillGate = ClipboardPillGate()
-    private var clipboardDeletionProbe: Any? = null
     private val clipboardPillExpiry = Runnable { refreshClipboardPill() }
     private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
 
@@ -667,6 +666,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     override fun onStartInput(info: EditorInfo, restarting: Boolean) {
+        clipboardPillGate.cancelEmptyCheck()
         // 入力欄の無い画面 (NO_FIELD) でも packageName を保持し、そこでのコピーにコピー元アプリを残す。
         val transition = clipboardFieldSession.onStartInput(
             info.inputType, info.imeOptions, info.packageName, restarting, info.fieldId,
@@ -770,7 +770,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
-        if (newSelStart == 0 && newSelEnd == 0) checkClipboardDeletion()
         // An app-level send can clear the entire editor while leaving IME focus here.
         if (forgetCompositionIfEditorWasCleared()) return
         // Core の書き換えでないキャレットの移動は、Core に知らせる（変換中なら、出ている文字のまま確定させる）。
@@ -796,13 +795,6 @@ class KeyboardService : InputMethodService(), KeyListener {
             handleKey(action, direction, timeMs)
         } finally {
             connection?.endBatchEdit()
-        }
-        if (action == KeyAction.Delete) {
-            val operation = clipboardOperation()
-            val candidate = clipboardDeletionCandidate(operation)
-            clipboardPillGate.beginDeletion(candidate != null)
-            // カーソルが動かない削除では選択通知が来ない。打鍵を返した後にだけ照会する。
-            if (candidate != null && selStart <= 0 && selEnd <= 0) mainHandler.post(::checkClipboardDeletion)
         }
         refreshClipboardPill()
         if (PerfLog.enabled) {
@@ -831,9 +823,21 @@ class KeyboardService : InputMethodService(), KeyListener {
                 typeCharacter((if (shifted) action.char.uppercaseChar() else action.char).code, shift = shifted)
                 setShift(shift.onCharTyped())
             }
-            KeyAction.Delete -> if (!coreVirtualKey(0x08) && core != null) {
-                if (selStart != selEnd) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL) else bridge.deleteBeforeCursor()
-                caretWatch.lose()
+            KeyAction.Delete -> {
+                clipboardPillGate.cancelEmptyCheck()
+                val wasComposing = coreInput.composing
+                val mayHaveEmptied = if (coreVirtualKey(0x08)) {
+                    wasComposing && !coreInput.composing
+                } else if (core != null) {
+                    val mayHaveEmptied = if (selStart != selEnd) {
+                        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                        true
+                    } else bridge.deleteBeforeCursor()
+                    caretWatch.lose()
+                    mayHaveEmptied
+                } else false
+                // 選択通知を省く入力先もある。バッチ編集が終わった後にこの削除の結果を一度だけ照会する。
+                if (mayHaveEmptied) checkClipboardPillAfterEdit()
             }
             KeyAction.Space -> typeCharacter(' '.code)
             KeyAction.Enter -> if (!coreVirtualKey(ImeJson.VK_RETURN) && core != null) {
@@ -897,7 +901,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             !coreInput.composing
     }
 
-    private fun clipboardDeletionCandidate(operation: ClipboardOperation): HistoryClip? {
+    private fun clipboardEmptyCheckCandidate(operation: ClipboardOperation): HistoryClip? {
         val clip = clipboardCache.latest?.first ?: return null
         if (nativeCoreUnavailable || clipboardPillGate.visible() || coreInput.composing ||
             !canUseClipboardItem(clip, operation) || !editorAcceptsClipboard(clip) ||
@@ -906,32 +910,36 @@ class KeyboardService : InputMethodService(), KeyListener {
         return clip
     }
 
-    private fun checkClipboardDeletion() {
-        val ticket = clipboardPillGate.deletionToCheck(selStart <= 0 && selEnd <= 0) ?: return
-        if (clipboardDeletionProbe === ticket) return
+    private fun checkClipboardPillAfterEdit(copiedAt: Long? = null) {
         val operation = clipboardOperation()
         val field = clipboardViewField() ?: return
-        val candidate = clipboardDeletionCandidate(operation) ?: return
+        val candidate = clipboardEmptyCheckCandidate(operation) ?: return
+        if (copiedAt != null && candidate.createdAt != copiedAt) return
         val connection = currentInputConnection ?: return
-        clipboardDeletionProbe = ticket
-        clipboardTask {
-            fun active() = clipboardPillGate.isPending(ticket) && clipboardAllowed(operation) &&
-                clipboardViewField() === field
-            // キャレットが先頭へ移動しただけの欄と空欄を区別する。同期 IPC は打鍵スレッドから外す。
-            val empty = active() && runCatching {
-                connection.getTextBeforeCursor(1, 0)?.isEmpty() == true && active() &&
-                    connection.getTextAfterCursor(1, 0)?.isEmpty() == true
-            }.getOrDefault(false)
-            mainHandler.post {
-                if (clipboardDeletionProbe === ticket) clipboardDeletionProbe = null
-                if (active() && selStart <= 0 && selEnd <= 0 && clipboardDeletionCandidate(operation) == candidate &&
-                    clipboardPillGate.confirmDeletion(ticket, empty)) refreshClipboardPill()
+        val ticket = clipboardPillGate.beginEmptyCheck()
+        mainHandler.post {
+            clipboardTask {
+                    fun active() = clipboardPillGate.isPending(ticket) && clipboardAllowed(operation) &&
+                        clipboardViewField() === field
+                    // 先頭への移動や全選択と空欄を区別する。同期 IPC は打鍵スレッドから外す。
+                    val empty = active() && runCatching {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            connection.getSurroundingText(1, 1, 0)?.let { return@runCatching it.text.isEmpty() }
+                        }
+                        if (!active() || !connection.getSelectedText(0).isNullOrEmpty() || !active()) return@runCatching false
+                        connection.getTextBeforeCursor(1, 0)?.isEmpty() == true && active() &&
+                            connection.getTextAfterCursor(1, 0)?.isEmpty() == true
+                    }.getOrDefault(false)
+                    mainHandler.post {
+                        val stillCurrent = active() && clipboardEmptyCheckCandidate(operation) == candidate
+                        if (clipboardPillGate.finishEmptyCheck(ticket, empty && stillCurrent)) refreshClipboardPill()
+                    }
             }
         }
     }
 
     private fun applyClipboardFieldTransition(transition: ClipboardFieldSession.Transition) {
-        if (transition.fieldChanged) clipboardPillGate.cancelDeletion()
+        if (transition.fieldChanged) clipboardPillGate.cancelEmptyCheck()
         if (transition.leftBlockedField) {
             // MediaStore の登録時刻は秒単位。保護欄を離れた秒までに撮られた画像は候補に出さない。
             screenshotsAllowedFromMs = System.currentTimeMillis() / 1000 * 1000 + 1000
@@ -1018,7 +1026,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun clipboardAccessChanged() {
-        clipboardPillGate.cancelDeletion()
+        clipboardPillGate.cancelEmptyCheck()
         clipboardPillGate.restoreConsumedCopyToken(clipboardAccess.current.consumedCopyToken)
         clipboardCache.clear()
         refreshClipboardPill()
@@ -1175,13 +1183,14 @@ class KeyboardService : InputMethodService(), KeyListener {
             }
             if (saved == true) {
                 val operation = observed.copy(permission = clipboardAccess.current)
-                clipboardChanged(clipboardField, operation)
+                val currentField = clipboardField
+                clipboardChanged(currentField, operation, copiedAt.takeIf { field === currentField })
             }
         }
     }
 
     /** 欄を離れた場合は一覧だけキャッシュし、開始した欄にまだいる場合だけ候補バーとパネルを更新する。 */
-    private fun clipboardChanged(field: ClipboardFieldState?, operation: ClipboardOperation) {
+    private fun clipboardChanged(field: ClipboardFieldState?, operation: ClipboardOperation, copiedAt: Long? = null) {
         if (!clipboardAllowed(operation)) return
         val items = clipboardCore.list()
         val newest = items.firstOrNull()
@@ -1191,6 +1200,8 @@ class KeyboardService : InputMethodService(), KeyListener {
             clipboardCache.replace(items)
             if (clipboardViewField() !== field || field == null) return@post
             clipboardCache.latest = newest?.let { it to preview }
+            // 履歴の読み直しや同じ入力欄の再起動では復帰させず、実際のコピー通知だけで空欄を確認する。
+            if (copiedAt != null) checkClipboardPillAfterEdit(copiedAt)
             refreshClipboardPill()
             if (clipboardOpening == operation.opening) showClipboardHistory()
         }

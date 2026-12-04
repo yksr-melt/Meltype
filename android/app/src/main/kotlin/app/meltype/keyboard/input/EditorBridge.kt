@@ -14,13 +14,16 @@ class EditorBridge(private val connection: () -> InputConnection?) {
      * カーソルの前の1文字を消す。サロゲートペアや、符号を組み合わせて1文字に見せているもの（絵文字、結合する濁点）は
      * まとめて消す。読めないときは削除キーを送る。読んだ文字は残さない。
      */
-    fun deleteBeforeCursor() {
-        val ic = connection() ?: return
-        val n = deleteLength(ic.getTextBeforeCursor(DELETE_READ_LENGTH, 0))
+    fun deleteBeforeCursor(): Boolean {
+        val ic = connection() ?: return false
+        val before = ic.getTextBeforeCursor(DELETE_READ_LENGTH, 0)
+        val n = deleteLength(before)
         if (n > 0) {
-            ic.deleteSurroundingText(n, 0)
+            // 既存の読み取りだけで、削除してもカーソル前に文字が残る場合を除ける。
+            return ic.deleteSurroundingText(n, 0) && n == before?.length
         } else {
             sendKey(ic, KeyEvent.KEYCODE_DEL)
+            return false
         }
     }
 

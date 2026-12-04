@@ -8,6 +8,7 @@ import android.graphics.Outline
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
+import android.net.ConnectivityManager
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -473,7 +474,10 @@ class ClipboardPanelView(
         // リンク先への通信は、画面に見えるカードだけに限る。
         previews += PreviewTarget(card, thumbnailSlot(thumbnail), 0) { request, ready ->
             val scope = previewScope?.invoke() ?: return@PreviewTarget
-            ClipboardLinkPreviewLoader.load(ClipboardAccess.get(context).core, clip.text, scope, { request.active }) { result ->
+            ClipboardLinkPreviewLoader.load(
+                ClipboardAccess.get(context).core, context.getSystemService(ConnectivityManager::class.java),
+                clip.text, scope, { request.active },
+            ) { result ->
                 (result.title ?: result.host)?.let { title.text = it }
                 ready(result.image)
             }

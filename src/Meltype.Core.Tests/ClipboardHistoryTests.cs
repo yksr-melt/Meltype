@@ -6,7 +6,7 @@ using Meltype.Clipboard;
 
 namespace Meltype.Tests;
 
-internal static class ClipboardHistoryTests
+public static class ClipboardHistoryTests
 {
     private const long Now = 1_800_000_000_000;
     private const long Day = 86_400_000;
@@ -14,7 +14,7 @@ internal static class ClipboardHistoryTests
     private const string Browser = "example.browser";
     private const string Editor = "example.editor";
 
-    [Test]
+    [Fact]
     public static void ClipboardFingerprintMatchesSha256AroundEveryPaddingBoundary()
     {
         // 既存履歴のハッシュ形式を維持する。末尾の長さが同じブロックに収まる境界も照合する。
@@ -27,19 +27,19 @@ internal static class ClipboardHistoryTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardStartsOffAndMigratesOnlyOnce()
     {
         using var fixture = new ClipboardFixture();
         Assert.Equal(ClipboardAccessState.Initializing, fixture.Store.GetState(null, true, false).Access);
-        Assert.Equal(false, fixture.Copy(0, "許可前").Saved);
+        Assert.False(fixture.Copy(0, "許可前").Saved);
         var state = fixture.Store.FinishMigration(new()).State!;
-        Assert.Equal(false, state.Enabled);
-        Assert.Equal(false, fixture.Store.FinishMigration(new() { HasLegacyDatabase = true, HasExistingClips = true }).Migrated);
-        Assert.Equal(false, fixture.Store.GetState(null, true, false).State!.Enabled);
+        Assert.False(state.Enabled);
+        Assert.False(fixture.Store.FinishMigration(new() { HasLegacyDatabase = true, HasExistingClips = true }).Migrated);
+        Assert.False(fixture.Store.GetState(null, true, false).State!.Enabled);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardMigratesV1AndV2AndKeepsCopyTokensAndIds()
     {
         using var fixture = new ClipboardFixture();
@@ -55,7 +55,7 @@ internal static class ClipboardHistoryTests
             LegacyClips = [text, image],
         });
         Assert.Equal(2, migration.ImportedCount);
-        Assert.Equal(true, migration.State!.Enabled);
+        Assert.True(migration.State!.Enabled);
         Assert.Equal(14, migration.State.RetentionDays);
         Assert.Equal("9:1800000000000", migration.State.ConsumedCopyToken);
         var reopened = new ClipboardHistoryStore(fixture.Path);
@@ -67,29 +67,29 @@ internal static class ClipboardHistoryTests
         var duplicate = fixture.WriteMedia("画像");
         Assert.Equal(9L, fixture.Capture(migration.State.Generation, Now + 2,
             [new(Mime: "image/png", StoredName: duplicate)]).Clips![0].Id);
-        Assert.Equal(false, File.Exists(fixture.MediaPath(duplicate)));
+        Assert.False(File.Exists(fixture.MediaPath(duplicate)));
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardMigrationRespectsAnExplicitToggleAndAllowsOnlyTheFirstObservedGeneration()
     {
         using var fixture = new ClipboardFixture();
         var original = fixture.Store.GetState(null, true, false).State!;
         var changed = fixture.Store.SetEnabled(false, Now).State!;
         var migrated = fixture.Store.FinishMigration(new() { HasLegacyDatabase = true, HasExistingClips = true, LegacyEnabled = true }).State!;
-        Assert.Equal(false, migrated.Enabled);
+        Assert.False(migrated.Enabled);
         Assert.Equal(changed.Generation, migrated.Generation);
-        Assert.Equal(false, fixture.Capture(original.Generation, Now, [new("初期化中")], observedEnabled: null).Saved);
+        Assert.False(fixture.Capture(original.Generation, Now, [new("初期化中")], observedEnabled: null).Saved);
 
         using var auto = new ClipboardFixture();
         var pending = auto.Store.GetState(null, true, false).State!;
         var result = auto.Store.FinishMigration(new() { HasLegacyDatabase = true, HasExistingClips = true }).State!;
-        Assert.Equal(true, auto.Capture(pending.Generation, Now, [new("初期化中")], observedEnabled: null).Saved);
-        Assert.Equal(false, auto.Copy(pending.Generation, "古い世代").Saved);
-        Assert.Equal(true, auto.Copy(result.Generation, "新しい世代").Saved);
+        Assert.True(auto.Capture(pending.Generation, Now, [new("初期化中")], observedEnabled: null).Saved);
+        Assert.False(auto.Copy(pending.Generation, "古い世代").Saved);
+        Assert.True(auto.Copy(result.Generation, "新しい世代").Saved);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardMigrationCanRetryAfterMediaOrSettingsWriteFailure()
     {
         using var fixture = new ClipboardFixture();
@@ -98,8 +98,8 @@ internal static class ClipboardHistoryTests
         File.Delete(path);
         var clip = new HistoryClip(8, ClipboardKind.Image, "shot", null, "image/png", "shot", media, Now);
         var request = new ClipboardRequest { HasLegacyDatabase = true, HasExistingClips = true, LegacyClips = [clip] };
-        Assert.Equal(false, fixture.Store.FinishMigration(request).Migrated);
-        Assert.Equal(false, fixture.Store.GetState(null, true, false).State!.LegacyMigrated);
+        Assert.False(fixture.Store.FinishMigration(request).Migrated);
+        Assert.False(fixture.Store.GetState(null, true, false).State!.LegacyMigrated);
 
         File.WriteAllText(path, "画像");
         var temporary = System.IO.Path.Combine(fixture.Path, "clipboard-settings.json.tmp");
@@ -107,43 +107,81 @@ internal static class ClipboardHistoryTests
         try
         {
             fixture.Store.FinishMigration(request);
-            Assert.True(false, "完了印の保存に失敗したことを通知する");
+            Assert.Fail("移行設定の保存に失敗したことを通知する");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Assert.Equal(false, fixture.Store.GetState(null, true, false).State!.LegacyMigrated);
+            Assert.False(fixture.Store.GetState(null, true, false).State!.LegacyMigrated);
         }
 
         Directory.Delete(temporary);
         var reopened = new ClipboardHistoryStore(fixture.Path);
         var retried = reopened.FinishMigration(request);
-        Assert.Equal(true, retried.Migrated);
-        Assert.Equal(false, retried.State!.Enabled);
-        reopened.SetEnabled(true, Now);
+        Assert.True(retried.Migrated);
+        Assert.True(retried.State!.Enabled);
         Assert.Equal(clip, reopened.List(Now, ClipboardFilter.Image).Clips!.Single());
     }
 
-    [Test]
+    [Fact]
+    public static void ClipboardMigrationResumesAfterHistoryWasSaved()
+    {
+        foreach (var legacyEnabled in new[] { true, false })
+        {
+            using var fixture = new ClipboardFixture();
+            // 履歴の置換後、完了印を保存できずに終了した場合を再現する。
+            var temporary = System.IO.Path.Combine(fixture.Path, "clipboard-settings.json.tmp");
+            var store = new ClipboardHistoryStore(fixture.Path, () => Directory.CreateDirectory(temporary));
+            var clip = new HistoryClip(8, ClipboardKind.Text, "旧版のメモ", null, "text/plain", null, null, Now);
+            var request = new ClipboardRequest
+            {
+                HasLegacyDatabase = true, LegacyEnabled = legacyEnabled, HasExistingClips = true,
+                LegacyClips = [clip], LegacyRetentionDays = 14, LegacyConsumedCopyToken = clip.CopyToken(),
+            };
+            try
+            {
+                store.FinishMigration(request);
+                Assert.Fail("完了印の保存に失敗したことを通知する");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Assert.False(store.GetState(null, true, false).State!.LegacyMigrated);
+            }
+            Directory.Delete(temporary);
+
+            var reopened = new ClipboardHistoryStore(fixture.Path);
+            Assert.Null(reopened.GetState(null, true, false).State!.Enabled);
+            var retried = reopened.FinishMigration(request);
+            Assert.Equal(0, retried.ImportedCount);
+            Assert.Equal(legacyEnabled, retried.State!.Enabled);
+            Assert.Equal(14, retried.State.RetentionDays);
+            Assert.Equal(clip.CopyToken(), retried.State.ConsumedCopyToken);
+            Assert.True(retried.State.LegacyMigrated);
+            if (!legacyEnabled) reopened.SetEnabled(true, Now);
+            Assert.Equal(clip, reopened.List(Now, ClipboardFilter.All).Clips!.Single());
+        }
+    }
+
+    [Fact]
     public static void ClipboardRevocationInvalidatesQueuedCopiesAndActionsAfterReenable()
     {
         using var fixture = new ClipboardFixture();
         var generation = fixture.Enable();
-        Assert.Equal(false, fixture.Capture(generation, Now, [new("許可の直前")], copiedAt: Now - 1).Saved);
+        Assert.False(fixture.Capture(generation, Now, [new("許可の直前")], copiedAt: Now - 1).Saved);
         var original = fixture.Copy(generation, "許可後").Clips![0];
         fixture.Store.SetEnabled(false, Now + 1);
-        Assert.Equal(null, fixture.Store.Get(original.Id, Now + 1).Clip);
-        Assert.Equal(0, fixture.Store.List(Now + 1, ClipboardFilter.All).Clips!.Length);
+        Assert.Null(fixture.Store.Get(original.Id, Now + 1).Clip);
+        Assert.Empty(fixture.Store.List(Now + 1, ClipboardFilter.All).Clips!);
 
         var current = fixture.Enable(Now + 2);
         var staleFile = fixture.WriteMedia("旧世代");
-        Assert.Equal(false, fixture.Capture(generation, Now + 2, [new(StoredName: staleFile)]).Saved);
-        Assert.Equal(false, File.Exists(fixture.MediaPath(staleFile)));
-        Assert.Equal(false, fixture.Store.Edit(original.Id, generation, "古い編集", Now + 2).Ok);
-        Assert.Equal(false, fixture.Store.Delete(original.Id, generation, Now + 2).Ok);
-        Assert.Equal(true, fixture.Copy(current, "再許可後", Now + 2).Saved);
+        Assert.False(fixture.Capture(generation, Now + 2, [new(StoredName: staleFile)]).Saved);
+        Assert.False(File.Exists(fixture.MediaPath(staleFile)));
+        Assert.False(fixture.Store.Edit(original.Id, generation, "古い編集", Now + 2).Ok);
+        Assert.False(fixture.Store.Delete(original.Id, generation, Now + 2).Ok);
+        Assert.True(fixture.Copy(current, "再許可後", Now + 2).Saved);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardProtectsPasswordPrivateAndSensitiveCopiesAndTracksNoFieldSource()
     {
         using var fixture = new ClipboardFixture();
@@ -154,16 +192,16 @@ internal static class ClipboardHistoryTests
         var privateNoField = new ClipboardField(IsNoField: true, IsPrivate: true);
         foreach (var blocked in new[] { password, privateNoField })
         {
-            Assert.Equal(false, fixture.Capture(generation, Now, [new("秘密")], blocked, allowed).Saved);
-            Assert.Equal(false, fixture.Capture(generation, Now, [new("秘密")], noField, blocked).Saved);
+            Assert.False(fixture.Capture(generation, Now, [new("秘密")], blocked, allowed).Saved);
+            Assert.False(fixture.Capture(generation, Now, [new("秘密")], noField, blocked).Saved);
         }
-        Assert.Equal(false, fixture.Capture(generation, Now, [new("機密")], allowed, allowed, sensitive: true).Saved);
-        Assert.Equal(false, fixture.Capture(generation, Now, [new("別の欄")], allowed, allowed with { EditorId = 11 }).Saved);
+        Assert.False(fixture.Capture(generation, Now, [new("機密")], allowed, allowed, sensitive: true).Saved);
+        Assert.False(fixture.Capture(generation, Now, [new("別の欄")], allowed, allowed with { EditorId = 11 }).Saved);
         Assert.Equal(Browser, fixture.Capture(generation, Now, [new("ページから")], noField, allowed).Clips![0].SourcePackage);
         Assert.Equal(ClipboardAccessState.OsDenied, fixture.Store.GetState(allowed, false, false).Access);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardKeepsOriginalTimestampAndLimitsItems()
     {
         using var fixture = new ClipboardFixture();
@@ -176,7 +214,7 @@ internal static class ClipboardHistoryTests
         Assert.Equal(Now, fixture.Capture(generation, Now, [new("未来の時刻")], copiedAt: Now + 1).Clips![0].CreatedAtMs);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardExpiresAtTheRetentionBoundaryAndPrunesOwnedAndOrphanMedia()
     {
         using var fixture = new ClipboardFixture();
@@ -188,15 +226,15 @@ internal static class ClipboardHistoryTests
         File.SetLastWriteTimeUtc(fixture.MediaPath(staging), DateTimeOffset.FromUnixTimeMilliseconds(Now).UtcDateTime);
         var clip = fixture.Capture(generation, Now, [new(StoredName: media, Mime: "image/png")], copiedAt: Now - Day).Clips![0];
         Assert.Equal(clip, fixture.Store.Get(clip.Id, Now + 29 * Day).Clip);
-        Assert.Equal(null, fixture.Store.Get(clip.Id, Now + 29 * Day + 1).Clip);
-        Assert.Equal(true, File.Exists(fixture.MediaPath(media)));
+        Assert.Null(fixture.Store.Get(clip.Id, Now + 29 * Day + 1).Clip);
+        Assert.True(File.Exists(fixture.MediaPath(media)));
         Assert.Equal(1, fixture.Store.SetRetention(1, Now + 1).PrunedCount);
-        Assert.Equal(false, File.Exists(fixture.MediaPath(media)));
-        Assert.Equal(false, File.Exists(fixture.MediaPath(orphan)));
-        Assert.Equal(true, File.Exists(fixture.MediaPath(staging)));
+        Assert.False(File.Exists(fixture.MediaPath(media)));
+        Assert.False(File.Exists(fixture.MediaPath(orphan)));
+        Assert.True(File.Exists(fixture.MediaPath(staging)));
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardRefusesPathTraversalAndRetainsOwnedMediaOnDuplicate()
     {
         using var fixture = new ClipboardFixture();
@@ -204,7 +242,7 @@ internal static class ClipboardHistoryTests
         string invalid = "../other";
         string outside = System.IO.Path.Combine(fixture.Path, "other");
         File.WriteAllText(outside, "外部ファイル");
-        Assert.Equal(false, fixture.Capture(generation, Now, [new(StoredName: invalid)]).Saved);
+        Assert.False(fixture.Capture(generation, Now, [new(StoredName: invalid)]).Saved);
         Assert.Equal("外部ファイル", File.ReadAllText(outside));
 
         string first = fixture.WriteMedia("同じファイル");
@@ -213,13 +251,13 @@ internal static class ClipboardHistoryTests
         var duplicate = fixture.Capture(generation, Now + 1, [new(StoredName: second)]).Clips![0];
         Assert.Equal(existing.Id, duplicate.Id);
         Assert.Equal(first, duplicate.StoredName);
-        Assert.Equal(true, File.Exists(fixture.MediaPath(first)));
-        Assert.Equal(false, File.Exists(fixture.MediaPath(second)));
-        Assert.Equal(true, fixture.Store.Delete(existing.Id, generation, Now + 1).Ok);
-        Assert.Equal(false, File.Exists(fixture.MediaPath(first)));
+        Assert.True(File.Exists(fixture.MediaPath(first)));
+        Assert.False(File.Exists(fixture.MediaPath(second)));
+        Assert.True(fixture.Store.Delete(existing.Id, generation, Now + 1).Ok);
+        Assert.False(File.Exists(fixture.MediaPath(first)));
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardRejectsDuplicateEditsButCleanLinkCanUpdateTheCleanCopy()
     {
         using var fixture = new ClipboardFixture();
@@ -228,21 +266,21 @@ internal static class ClipboardHistoryTests
         var original = fixture.Copy(generation, clean, Now).Clips![0];
         var tracking = fixture.Capture(generation, Now + 1, [new(clean + "?utm=1#top")],
             new(PackageName: Browser), new(PackageName: Browser)).Clips![0];
-        Assert.Equal(true, tracking.CanCleanUrl);
-        Assert.Equal(false, fixture.Store.Edit(tracking.Id, generation, clean, Now + 1).Ok);
+        Assert.True(tracking.CanCleanUrl);
+        Assert.False(fixture.Store.Edit(tracking.Id, generation, clean, Now + 1).Ok);
 
         var result = fixture.Store.CleanLink(tracking.Id, generation, Now + 2);
-        Assert.Equal(true, result.Ok);
+        Assert.True(result.Ok);
         Assert.Equal(clean, result.NormalizedText);
         Assert.Equal(Browser, result.SourcePackage);
         Assert.Equal(2, result.Clips!.Length);
         Assert.Equal(original.Id, result.Clips[0].Id);
         Assert.Equal(Browser, result.Clips[0].SourcePackage);
         Assert.Equal(Now + 2, result.Clips[0].CreatedAtMs);
-        Assert.Equal(true, fixture.Store.Get(tracking.Id, Now + 2).Clip!.CanCleanUrl);
+        Assert.True(fixture.Store.Get(tracking.Id, Now + 2).Clip!.CanCleanUrl);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardTracksInternalEditorAndExternalSameTextCopies()
     {
         using var fixture = new ClipboardFixture();
@@ -252,27 +290,27 @@ internal static class ClipboardHistoryTests
         fixture.Store.Source.RegisterInternalCopy("internal", Browser);
         Assert.Equal(Editor, fixture.Capture(generation, Now, [new("同じ本文")], target, target).Clips![0].SourcePackage);
         Assert.Equal(Browser, fixture.Capture(generation, Now + 1, [new("同じ本文")], target, target, token: "internal").Clips![0].SourcePackage);
-        Assert.Equal(false, fixture.Capture(generation, Now + 2, [new("同じ本文")], target, target, token: "internal").Saved);
+        Assert.False(fixture.Capture(generation, Now + 2, [new("同じ本文")], target, target, token: "internal").Saved);
         Assert.Equal(Editor, fixture.Capture(generation, Now + 3, [new("同じ本文")], target, target).Clips![0].SourcePackage);
 
         fixture.Store.Source.EnterEditor(Browser);
         Assert.Equal(Browser, fixture.Capture(generation, Now + 4, [new("編集中")], ownEditor, ownEditor).Clips![0].SourcePackage);
         fixture.Store.Source.LeaveEditor();
-        Assert.Equal(null, fixture.Capture(generation, Now + 5, [new("設定内", ProviderPackage: Editor)], ownEditor, ownEditor).Clips![0].SourcePackage);
-        Assert.Equal(null, fixture.Capture(generation, Now + 6, [new("自アプリ提供", ProviderPackage: SelfPackage)]).Clips![0].SourcePackage);
+        Assert.Null(fixture.Capture(generation, Now + 5, [new("設定内", ProviderPackage: Editor)], ownEditor, ownEditor).Clips![0].SourcePackage);
+        Assert.Null(fixture.Capture(generation, Now + 6, [new("自アプリ提供", ProviderPackage: SelfPackage)]).Clips![0].SourcePackage);
         Assert.Equal(Browser, fixture.Capture(generation, Now + 7, [new("別アプリ提供", ProviderPackage: Browser)]).Clips![0].SourcePackage);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardChecksLinkPreviewUrlsAndParsesMetadata()
     {
-        Assert.Equal(true, ClipboardUrl.IsSafePreviewHttpsUrl("https://example.com:8443/記事"));
+        Assert.True(ClipboardUrl.IsSafePreviewHttpsUrl("https://example.com:8443/記事"));
         foreach (var url in new[]
         {
             "https://localhost", "https://localhost.", "https://foo.local.", "https://foo.internal",
             "https://127.0.0.1", "https://127.1", "https://2130706433", "https://[::1]",
             "http://example.com", "https://user@example.com", "https://@example.com", "https://intranet",
-        }) Assert.Equal(false, ClipboardUrl.IsSafePreviewHttpsUrl(url), url);
+        }) Assert.False(ClipboardUrl.IsSafePreviewHttpsUrl(url), url);
 
         var metadata = ClipboardUrl.ParseHtml("""
             <!-- <meta property="og:title" content="コメント"> -->
@@ -287,19 +325,19 @@ internal static class ClipboardHistoryTests
         Assert.Equal("https://example.com/p", ClipboardUrl.StripParameters("https://example.com/p#top?q=x"));
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardScreenshotChecksAgeSourceAndDuplicates()
     {
-        Assert.Equal(true, ClipboardPolicy.IsScreenshotEligible("スクリーンショット1.png", "", 4, 3, Now - 10, Now - 60, Now));
-        Assert.Equal(true, ClipboardPolicy.IsScreenshotEligible("image.png", "Pictures/Screenshots/", 4, 3, Now, Now, Now));
-        Assert.Equal(false, ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 4, Now, Now, Now));
-        Assert.Equal(false, ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 3, Now - 1, Now, Now));
-        Assert.Equal(false, ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 3, Now - 120_001, 0, Now));
-        Assert.Equal(false, ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 3, Now + 1, 0, Now));
-        Assert.Equal(false, ClipboardPolicy.IsScreenshotEligible("portrait.jpg", "DCIM/Camera/", 4, 3, Now, 0, Now));
+        Assert.True(ClipboardPolicy.IsScreenshotEligible("スクリーンショット1.png", "", 4, 3, Now - 10, Now - 60, Now));
+        Assert.True(ClipboardPolicy.IsScreenshotEligible("image.png", "Pictures/Screenshots/", 4, 3, Now, Now, Now));
+        Assert.False(ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 4, Now, Now, Now));
+        Assert.False(ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 3, Now - 1, Now, Now));
+        Assert.False(ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 3, Now - 120_001, 0, Now));
+        Assert.False(ClipboardPolicy.IsScreenshotEligible("Screenshot.png", "", 4, 3, Now + 1, 0, Now));
+        Assert.False(ClipboardPolicy.IsScreenshotEligible("portrait.jpg", "DCIM/Camera/", 4, 3, Now, 0, Now));
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardKeepsBrokenJsonAndContinuesWithNewData()
     {
         using var fixture = new ClipboardFixture();
@@ -307,15 +345,15 @@ internal static class ClipboardHistoryTests
         string historyPath = System.IO.Path.Combine(fixture.Path, "clipboard-history.json");
         File.WriteAllText(settingsPath, "{");
         File.WriteAllText(historyPath, "{");
-        Assert.Equal(null, fixture.Store.GetState(null, true, false).State!.Enabled);
+        Assert.Null(fixture.Store.GetState(null, true, false).State!.Enabled);
         var generation = fixture.Enable();
-        Assert.Equal(true, fixture.Copy(generation, "復旧").Saved);
+        Assert.True(fixture.Copy(generation, "復旧").Saved);
         Assert.Equal("{", File.ReadAllText(settingsPath + ".broken"));
         Assert.Equal("{", File.ReadAllText(historyPath + ".broken"));
         Assert.Equal("復旧", new ClipboardHistoryStore(fixture.Path).List(Now, ClipboardFilter.Text).Clips![0].Text);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardFailedWriteLeavesExistingMediaReadable()
     {
         using var fixture = new ClipboardFixture();
@@ -327,7 +365,7 @@ internal static class ClipboardHistoryTests
         try
         {
             fixture.Store.Delete(clip.Id, generation, Now);
-            Assert.True(false, "保存が失敗すると通知する");
+            Assert.Fail("保存が失敗すると通知する");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -336,7 +374,7 @@ internal static class ClipboardHistoryTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardAllowsConcurrentReadsWritesAndToggles()
     {
         using var fixture = new ClipboardFixture();
@@ -352,15 +390,15 @@ internal static class ClipboardHistoryTests
             }
         });
         var generation = fixture.Enable();
-        Assert.Equal(true, fixture.Copy(generation, "最後").Saved);
+        Assert.True(fixture.Copy(generation, "最後").Saved);
         var reopened = new ClipboardHistoryStore(fixture.Path);
         var clips = reopened.List(Now, ClipboardFilter.All).Clips!;
         Assert.Equal(1, clips.Count(clip => clip.Text == "最後"));
-        Assert.Equal(true, clips.Count(clip => clip.Text == "同じコピー") <= 1);
+        Assert.True(clips.Count(clip => clip.Text == "同じコピー") <= 1);
         Assert.Equal(generation, reopened.GetState(null, true, false).State!.Generation);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardRequestsUseOneDirectoryAndPersistPillConsumption()
     {
         using var fixture = new ClipboardFixture();
@@ -377,14 +415,14 @@ internal static class ClipboardHistoryTests
         Assert.Equal("1:1800000000000", new ClipboardHistoryStore(directory).GetState(null, true, false).State!.ConsumedCopyToken);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardDoesNotRecoverConsentFromCurrentHistoryOrStaleLegacyPreferences()
     {
         foreach (var hasLegacyDatabase in new[] { false, true })
         {
             using var fixture = new ClipboardFixture();
             fixture.Store.FinishMigration(new());
-            Assert.Equal(true, fixture.Copy(fixture.Enable(), "許可中の履歴").Saved);
+            Assert.True(fixture.Copy(fixture.Enable(), "許可中の履歴").Saved);
             fixture.Store.SetEnabled(false, Now);
             var settings = System.IO.Path.Combine(fixture.Path, "clipboard-settings.json");
             if (hasLegacyDatabase) File.WriteAllText(settings, "{");
@@ -392,30 +430,30 @@ internal static class ClipboardHistoryTests
 
             var reopened = new ClipboardHistoryStore(fixture.Path);
             var recovered = reopened.FinishMigration(new() { HasLegacyDatabase = hasLegacyDatabase, LegacyEnabled = true }).State!;
-            Assert.Equal(false, recovered.Enabled);
-            Assert.Equal(0, reopened.List(Now, ClipboardFilter.All).Clips!.Length);
+            Assert.False(recovered.Enabled);
+            Assert.Empty(reopened.List(Now, ClipboardFilter.All).Clips!);
             reopened.SetEnabled(true, Now);
             Assert.Equal("許可中の履歴", reopened.List(Now, ClipboardFilter.All).Clips!.Single().Text);
         }
 
         using var fresh = new ClipboardFixture();
         var newInstall = fresh.Store.FinishMigration(new() { LegacyEnabled = true, LegacyRetentionDays = 14 }).State!;
-        Assert.Equal(false, newInstall.Enabled);
+        Assert.False(newInstall.Enabled);
         Assert.Equal(30, newInstall.RetentionDays);
 
         using var emptied = new ClipboardFixture();
         var generation = emptied.Enable();
         var previous = emptied.Copy(generation, "削除済みの履歴").Clips!.Single();
-        Assert.Equal(true, emptied.Store.Delete(previous.Id, generation, Now).Ok);
+        Assert.True(emptied.Store.Delete(previous.Id, generation, Now).Ok);
         emptied.Store.SetEnabled(false, Now);
         File.Delete(System.IO.Path.Combine(emptied.Path, "clipboard-settings.json"));
-        Assert.Equal(false, new ClipboardHistoryStore(emptied.Path).FinishMigration(new()
+        Assert.False(new ClipboardHistoryStore(emptied.Path).FinishMigration(new()
         {
             HasLegacyDatabase = true, LegacyEnabled = true,
         }).State!.Enabled);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardPermissionRevocationAndHistoryRenameAreOrdered()
     {
         using var directory = new ClipboardFixture();
@@ -443,7 +481,7 @@ internal static class ClipboardHistoryTests
                 return store.SetEnabled(false, Now);
             });
             Assert.True(revoking.Wait(TimeSpan.FromSeconds(10)), "解除が開始する");
-            Assert.Equal(false, revoke.Wait(TimeSpan.FromMilliseconds(100)));
+            Assert.False(revoke.Wait(TimeSpan.FromMilliseconds(100)));
         }
         finally
         {
@@ -451,9 +489,9 @@ internal static class ClipboardHistoryTests
             capture.GetAwaiter().GetResult();
             revoke?.GetAwaiter().GetResult();
         }
-        Assert.Equal(true, capture.Result.Saved);
-        Assert.Equal(false, store.GetState(null, true, false).State!.Enabled);
-        Assert.Equal(false, store.Capture(new()
+        Assert.True(capture.Result.Saved);
+        Assert.False(store.GetState(null, true, false).State!.Enabled);
+        Assert.False(store.Capture(new()
         {
             ObservedGeneration = generation, ObservedEnabled = true,
             NowMs = Now, Items = [new("解除が先のコピー")],
@@ -462,7 +500,7 @@ internal static class ClipboardHistoryTests
         Assert.Equal("先に保存したコピー", store.List(Now, ClipboardFilter.All).Clips!.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void ClipboardChecksEveryResolvedAddressBeforeLinkPreviewRequests()
     {
         foreach (var address in new[]
@@ -470,14 +508,14 @@ internal static class ClipboardHistoryTests
             "127.0.0.1", "0.0.0.0", "10.2.3.4", "192.168.0.1", "172.31.0.1", "100.64.0.1",
             "169.254.169.254", "198.18.0.1", "192.0.0.1", "224.0.0.1", "255.255.255.255",
             "::", "::1", "::ffff:127.0.0.1", "fc00::1", "fe80::1", "2001:db8::1", "2002::1", "not-an-address",
-        }) Assert.Equal(false, ClipboardUrl.IsPublicPreviewAddress(address));
-        Assert.Equal(true, ClipboardUrl.IsPublicPreviewAddress("1.1.1.1"));
-        Assert.Equal(true, ClipboardUrl.IsPublicPreviewAddress("2606:4700:4700::1111"));
+        }) Assert.False(ClipboardUrl.IsPublicPreviewAddress(address));
+        Assert.True(ClipboardUrl.IsPublicPreviewAddress("1.1.1.1"));
+        Assert.True(ClipboardUrl.IsPublicPreviewAddress("2606:4700:4700::1111"));
 
         using var fixture = new ClipboardFixture();
         using var mixed = JsonDocument.Parse(ClipboardRequests.Handle(fixture.Path,
             """{"op":"checkLinkAddresses","addresses":["1.1.1.1","100.64.0.1"]}"""));
-        Assert.Equal(false, mixed.RootElement.GetProperty("safe").GetBoolean());
+        Assert.False(mixed.RootElement.GetProperty("safe").GetBoolean());
     }
 
     private sealed class ClipboardFixture : IDisposable

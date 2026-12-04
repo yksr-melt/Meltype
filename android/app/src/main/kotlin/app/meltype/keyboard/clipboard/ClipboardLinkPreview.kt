@@ -4,6 +4,7 @@ package app.meltype.keyboard.clipboard
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
 import android.os.Handler
 import android.os.Looper
 import okhttp3.Dns
@@ -85,12 +86,13 @@ internal data class ClipboardPreviewBody(val url: URL, val bytes: ByteArray) {
 }
 
 internal fun readClipboardPreview(
-    url: URL, active: () -> Boolean, safe: (String) -> Boolean, fetch: (URL) -> ClipboardPreviewHop?,
+    url: URL, active: () -> Boolean, safe: (String) -> Boolean, directAllowed: () -> Boolean,
+    fetch: (URL) -> ClipboardPreviewHop?,
 ): ClipboardPreviewBody? {
     var target = url
     // ページと画像それぞれで、追跡するリダイレクトを 2 回までに抑える。
     repeat(3) {
-        if (!active() || !safe(target.toExternalForm()) || !active()) return null
+        if (!active() || !safe(target.toExternalForm()) || !directAllowed() || !active()) return null
         when (val response = fetch(target)) {
             is ClipboardPreviewHop.Redirect -> target = URL(response.url, response.location)
             is ClipboardPreviewHop.Body -> return if (active()) ClipboardPreviewBody(response.url, response.bytes) else null
@@ -107,7 +109,8 @@ internal object ClipboardLinkPreviewLoader {
         Executors.newFixedThreadPool(2), Executor { handler.post(it) },
     )
     private val transport = OkHttpClient.Builder()
-        // HTTP プロキシ側での再解決を避ける。TLS の名前検証と SNI は URL のホスト名を使う。
+        // OS にプロキシがある間は readClipboardPreview が接続を省略する。
+        // 接続する場合は検査済みの IP を使い、TLS の名前検証と SNI には URL のホスト名を使う。
         .proxy(Proxy.NO_PROXY)
         .followRedirects(false)
         .followSslRedirects(false)
@@ -124,14 +127,19 @@ internal object ClipboardLinkPreviewLoader {
         .build()
 
     fun load(
-        core: CoreClipboardClient, value: String, scope: ClipboardPreviewScope, visible: () -> Boolean,
+        core: CoreClipboardClient, connectivity: ConnectivityManager?, value: String,
+        scope: ClipboardPreviewScope, visible: () -> Boolean,
         ready: (ClipboardLinkPreview) -> Unit,
-    ) = queue.load(value, scope, visible, { active -> fetch(core, value, active) }, ready)
+    ) = queue.load(value, scope, visible, { active ->
+        // PAC の判定サービスが応答できず DIRECT を返す場合もあるので、設定の有無を OS に直接確認する。
+        fetch(core, value, active) { connectivity != null && connectivity.defaultProxy == null }
+    }, ready)
 
     private class ClipboardPreviewRequest(val active: () -> Boolean)
 
     private fun read(
         core: CoreClipboardClient, url: URL, maxBytes: Int, expectedMime: String, active: () -> Boolean,
+        directAllowed: () -> Boolean,
     ): ClipboardPreviewBody? {
         val client = transport.newBuilder()
             // OkHttp がこの解決結果へ接続する。DNS で検査したあとホスト名を再解決しない。
@@ -140,7 +148,7 @@ internal object ClipboardLinkPreviewLoader {
                 Dns.SYSTEM.lookup(host)
             }, { addresses -> active() && core.checkLinkAddresses(addresses) }))
             .build()
-        return readClipboardPreview(url, active, { core.checkLink(it).getBoolean("safe") }) { target ->
+        return readClipboardPreview(url, active, { core.checkLink(it).getBoolean("safe") }, directAllowed) { target ->
             val request = Request.Builder().url(target)
                 .tag(ClipboardPreviewRequest::class.java, ClipboardPreviewRequest(active))
                 .header("User-Agent", "Meltype/1.0 (Android clipboard preview)")
@@ -174,19 +182,21 @@ internal object ClipboardLinkPreviewLoader {
         }
     }
 
-    private fun fetch(core: CoreClipboardClient, value: String, active: () -> Boolean): ClipboardLinkPreview {
+    private fun fetch(
+        core: CoreClipboardClient, value: String, active: () -> Boolean, directAllowed: () -> Boolean,
+    ): ClipboardLinkPreview {
         val checked = core.checkLink(value)
         val host = checked.stringOrNull("host")?.removePrefix("www.")
         val fallback = ClipboardLinkPreview(null, null, host)
         if (!active() || !checked.getBoolean("safe")) return fallback
-        val html = runCatching { read(core, URL(value.trim()), 196_608, "text/html", active) }.getOrNull()
+        val html = runCatching { read(core, URL(value.trim()), 196_608, "text/html", active, directAllowed) }.getOrNull()
             ?: return fallback
         if (!active()) return fallback
         val meta = core.parseLinkHtml(html.bytes.toString(Charsets.UTF_8))
         val image = runCatching {
             if (!active()) return@runCatching null
             val address = meta.stringOrNull("imageUrl")?.let(html::resolve) ?: return@runCatching null
-            val bytes = read(core, address, 1_572_864, "image/", active)?.bytes ?: return@runCatching null
+            val bytes = read(core, address, 1_572_864, "image/", active, directAllowed)?.bytes ?: return@runCatching null
             decodeClipboardThumbnail(192, 192) { options ->
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
             }
