@@ -20,7 +20,12 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+    <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- タスクトレイのアイコン。ApplicationIcon は Win32 リソースなので、16px などトレイの大きさの画像を選んで読むために埋め込む -->
+    <EmbeddedResource Include="..\..\native\tip\meltype.ico" LogicalName="Meltype.icon.ico" />
   </ItemGroup>
   <ItemGroup>
     <!-- 今の版のリリースノート (docs/release-notes/<版>.md) を配布物の release-notes に入れる。更新したあとの初めての起動で見せる (issue #1207) -->

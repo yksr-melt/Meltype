@@ -61,6 +61,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private volatile int _failures;
     private volatile bool _hasAnswered;
     private readonly LatestRequestWorker<LiveRequest> _worker;
+    private readonly MozcConverter? _mozc;
 
     // 打鍵が続く間は最後の読みだけを推論する (CPU のみのときに推論が積み重ならないように)
     private const int CpuSettleMs = 60, GpuSettleMs = 10;
@@ -78,8 +79,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="device">使う GPU (llama-server の --device)。空なら CPU だけで計算する。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "")
+    /// <param name="mozc">答えを確かめる Mozc (<see cref="DropUntypedReading"/>)。null なら確かめない。止めるのは持ち主。</param>
+    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "", MozcConverter? mozc = null)
     {
+        _mozc = mozc;
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
@@ -191,6 +194,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var answer = Complete(Prompt(hiragana, context), timeout.Token);
         // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
         var slow = timeout.IsCancellationRequested;
+        if (answer is not null && _mozc is not null) answer = DropUntypedReading(_mozc, hiragana, answer);
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + PauseMs);
@@ -206,6 +210,21 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             if (answer is not null && !slow) _cache[key] = answer;
         }
         return answer is null ? null : [new ConversionClause(hiragana, answer)];
+    }
+
+    /// <summary>
+    /// Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻す (issue #1511)。
+    /// 漢字は読みの何文字にも当たるので、<see cref="IsPlausible"/> では分からない。
+    /// Mozc の候補で作れる答えは、逆変換の読みが打った読みより長くても正しい (ぶんぴ → 分泌 の逆変換は ぶんぴつ)。
+    /// Mozc が答えるまで待つので、ワーカーから呼ぶ。
+    /// </summary>
+    internal static string DropUntypedReading(MozcConverter mozc, string hiragana, string answer)
+    {
+        // かなが読みと合わない答えは、HybridConverter が使わずに Mozc に任せる
+        if (!IsPlausible(hiragana, answer) || mozc.IsBuiltFromCandidatesNow(hiragana, answer) != false || mozc.Reading(answer) is not { } reading
+            || reading.Length <= hiragana.Length || !reading.StartsWith(hiragana, StringComparison.Ordinal)) return answer;
+        var head = answer[..(answer.AsSpan().LastIndexOfAnyInRange('ぁ', 'ヿ') + 1)];
+        return mozc.Reading(head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>

@@ -105,7 +105,8 @@ ensure_dotnet_path
 
 if [[ $test_core -eq 1 ]]; then
     need dotnet
-    dotnet run --project "$root/src/Meltype.Core.Tests"
+    # dotnet test は、カレントディレクトリから探す global.json でテストの実行方法 (Microsoft.Testing.Platform) を決める
+    (cd "$root" && dotnet test --project src/Meltype.Core.Tests)
     need swift
     swift test --package-path "$here"
 fi

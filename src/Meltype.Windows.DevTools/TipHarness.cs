@@ -4,12 +4,12 @@
 using System.IO.Pipes;
 using System.Text;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 調査用: Meltype IME (TSF) のサーバーを、学習データを保存しない設定で単独で動かす / パイプにキーを送ってみる。
-///   Meltype.Windows.Tests --tip-server [秒]     … サーバーだけを動かす (DLL を試すとき。Meltype.exe は止めておく)
-///   Meltype.Windows.Tests --tip-client kyouha   … サーバーを動かし、打鍵を送って応答を出す
+///   Meltype.Windows.DevTools --tip-server [秒]     … サーバーだけを動かす (DLL を試すとき。Meltype.exe は止めておく)
+///   Meltype.Windows.DevTools --tip-client kyouha   … サーバーを動かし、打鍵を送って応答を出す
 /// </summary>
 internal static class TipHarness
 {
