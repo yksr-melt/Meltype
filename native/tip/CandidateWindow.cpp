@@ -268,6 +268,7 @@ struct CandidateWindow::Impl {
     CandidateView view;
     RECT anchor = {};
     int first = 0;
+    int visibleRows = kPageSize;
     int hover = -1;
     float scale = 1;
     float width = kMinWidth;  // DIP
@@ -280,13 +281,21 @@ struct CandidateWindow::Impl {
     float SuggestionHeight() const { return view.suggestion.empty() ? 0 : RowHeight() + (view.candidates.empty() ? 0 : 5); }
     // 候補の行より上 (打ったキー・もしかして) の高さ
     float HeaderHeight() const { return (view.typed.empty() ? 0 : TypedHeight()) + SuggestionHeight(); }
-    int Rows() const { return std::min(static_cast<int>(view.candidates.size()) - first, kPageSize); }
-    bool Paged() const { return view.candidates.size() > kPageSize; }
+    int Rows() const { return std::min({static_cast<int>(view.candidates.size()) - first, visibleRows, kPageSize - first % kPageSize}); }
+    bool Paged() const { return static_cast<int>(view.candidates.size()) > visibleRows; }
+
+    // 画面の高さに収まる行数。文字を大きくすると、9 行が画面より高くなることがある
+    int MeasureRows() const {
+        MONITORINFO info = {sizeof(info)};
+        GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &info);
+        const float others = kPadding * 2 + HeaderHeight() + FooterHeight() + (view.hint.empty() ? 0 : TypedHeight());
+        return std::clamp(static_cast<int>(((info.rcWork.bottom - info.rcWork.top) / scale - others) / RowHeight()), 1, kPageSize);
+    }
 
     float Height() const {
         float height = kPadding * 2 + HeaderHeight();
-        // ページを送っても大きさが変わらないように、2 ページ以上あるときは 9 行分
-        int rows = Paged() ? kPageSize : static_cast<int>(view.candidates.size());
+        // 続きを出しても大きさが変わらないように、全部は出せないときは最大の行数分
+        int rows = Paged() ? visibleRows : static_cast<int>(view.candidates.size());
         height += rows * RowHeight();
         if (Paged()) height += FooterHeight();
         if (!view.hint.empty()) height += TypedHeight();
@@ -379,7 +388,8 @@ struct CandidateWindow::Impl {
             }
             if (view.numbered) {
                 wchar_t number[4];
-                swprintf_s(number, L"%d", i + 1);
+                // 数字キーは、本体が 9 件ずつのページの何番目かで選ぶ
+                swprintf_s(number, L"%d", index % kPageSize + 1);
                 DrawText(target, note, number, D2D1::RectF(row.left + kTextInset, row.top, row.left + kTextInset + kNumberWidth, row.bottom), p.secondary);
             }
             float noteWidth = 0;
@@ -403,7 +413,7 @@ struct CandidateWindow::Impl {
         }
 
         if (Paged()) {
-            y = kPadding + HeaderHeight() + kPageSize * RowHeight();
+            y = kPadding + HeaderHeight() + visibleRows * RowHeight();
             wchar_t page[32];
             swprintf_s(page, L"%d / %d", std::max(0, view.selected) + 1, static_cast<int>(view.candidates.size()));
             float pageWidth = TextWidth(note, page);
@@ -804,7 +814,6 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
                      d.view.fontScale == view.fontScale && d.view.fontFamily == view.fontFamily && scale == d.scale;
     d.view = view;
     d.anchor = anchor;
-    d.first = std::max(0, view.selected) / kPageSize * kPageSize;
     d.scale = scale;
 
     if (!samePlace) {
@@ -815,6 +824,7 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
         // DPI の違うモニターへ移すと、ウィンドウの DPI も変わる。変わったら、その DPI で大きさを決め直す
         for (int i = 0; i < 2; i++) {
             d.width = d.Measure();
+            d.visibleRows = d.MeasureRows();
             int width = static_cast<int>(d.width * d.scale + 0.5f);
             int height = static_cast<int>(d.Height() * d.scale + 0.5f);
             // 候補の文字の左端を、選んでいる文節の左端にそろえる
@@ -829,6 +839,8 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
             d.scale = moved;
         }
     }
+    const int selected = std::max(0, view.selected);
+    d.first = selected - selected % kPageSize % d.visibleRows;
     InvalidateRect(d.hwnd, nullptr, FALSE);
     d.ScheduleMeaning();
 }
