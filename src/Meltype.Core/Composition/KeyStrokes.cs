@@ -26,7 +26,7 @@ internal static class KeyStrokes
     /// <summary>今のキーをアプリに通す。キャレットが動くかもしれないので、直前の語はもう確定し直さない。</summary>
     internal static void PassKey(CompositionState state, CompositionEnv env)
     {
-        state.Correctable.Clear();
+        CompositionLifecycle.ForgetCorrectable(state);
         CompositionOutput.PassCurrent(env);
     }
 }

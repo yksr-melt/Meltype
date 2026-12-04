@@ -135,7 +135,7 @@ Pull Request を作ると、チェックが流れたあとに bot が全文と�
 // Copyright (C) 2026 Meltype Contributors
 ```
 
-Pull Request を作ると「license-header」のチェックが確かめます。
+Pull Request を作ると「license-header」のチェックが確かめます。手元では `node tools/check-license-headers.ts` で確かめられます。
 
 <br>
 

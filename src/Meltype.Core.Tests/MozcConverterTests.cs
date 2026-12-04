@@ -134,7 +134,7 @@ internal static class MozcConverterTests
     }
 
     /// <summary>同じプロセスで答えるヘルパー。受け取った要求を Requests に残す。</summary>
-    private sealed class AnsweringHelper(Func<string, string, string?> convert) : IMozcHelper
+    private sealed class AnsweringHelper(Func<string, string, string?> convert, Func<string, string?>? readingOf = null) : IMozcHelper
     {
         public List<string> Requests { get; } = [];
         public bool IsInstalled => true;
@@ -145,7 +145,7 @@ internal static class MozcConverterTests
         {
             Requests.Add(request);
             var fields = request.Split('\t');
-            return fields[0] == "C" ? convert(fields[1], fields[2]) : "OK";
+            return fields[0] switch { "C" => convert(fields[1], fields[2]), "R" when readingOf is not null => readingOf(fields[1]), _ => "OK" };
         }
 
         public void Reset() { }
@@ -164,6 +164,25 @@ internal static class MozcConverterTests
         var same = new AnsweringHelper((context, reading) => context.Length > 0 ? "あつい\x1f厚い" : "あつい\x1f暑い");
         using var book = new MozcConverter(same);
         Assert.Equal("厚い", book.ConvertClauses("あつい", "この本は")![0].Text);
+    }
+
+    [Test]
+    public static void ZenzaiAnswer_DropsReadingNotTypedYet()
+    {
+        // Issue #1511: - の後の にゅうりょ を、Zenzai が 入力 と続きまで補って変換する。実際の Mozc の候補と逆変換の読み
+        var helper = new AnsweringHelper(
+            (_, reading) => reading switch
+            {
+                "ぶんぴ" => "ぶんぴ\x1f分泌",
+                "せっていをへんこ" => "せっていを\x1f設定を\x1eへん\x1f変\x1eこ\x1f娘",
+                _ => reading + '\x1f' + reading,
+            },
+            text => text switch { "入力" => "にゅうりょく", "設定を変更" => "せっていをへんこう", "設定を" => "せっていを", "分泌" => "ぶんぴつ", _ => "" });
+        using var mozc = new MozcConverter(helper);
+        Assert.Equal("にゅうりょ", ZenzaiConverter.DropUntypedReading(mozc, "にゅうりょ", "入力"), "打っていない く まで補った答え");
+        Assert.Equal("設定をへんこ", ZenzaiConverter.DropUntypedReading(mozc, "せっていをへんこ", "設定を変更"), "打ち終えた前の文節は変換したまま");
+        Assert.Equal("入力", ZenzaiConverter.DropUntypedReading(mozc, "にゅうりょく", "入力"), "打ち終えた語");
+        Assert.Equal("分泌", ZenzaiConverter.DropUntypedReading(mozc, "ぶんぴ", "分泌"), "逆変換の読みが長くても、Mozc の候補にある");
     }
 
     [Test]

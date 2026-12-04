@@ -246,9 +246,16 @@ internal static class EngineClauses
         static bool Marks(string run) => ComposedText.IsMark(run[0]);
     }
 
+    /// <summary>読み全体を変換した文字列と、Zenzai の答え (すべての文節が Zenzai の答えのとき。そうでなければ null)。変換できなければかなのまま。</summary>
+    internal static (string Text, string? Zenzai) ConvertWithAttribution(CompositionEnv env, string kana, string? before, bool zenzai)
+    {
+        var clauses = Engine(env, kana, before, zenzai);
+        var text = NormalizeHalfWidth(clauses is { Count: > 0 } ? string.Concat(clauses.Select(c => c.Text)) : kana, kana);
+        return (text, clauses is { Count: > 0 } && clauses.All(c => c.Zenzai) ? text : null);
+    }
+
     /// <summary>読み全体を変換した文字列。変換できなければかなのまま。</summary>
-    internal static string Convert(CompositionEnv env, string kana, string? before, bool zenzai) =>
-        NormalizeHalfWidth(Engine(env, kana, before, zenzai) is { Count: > 0 } clauses ? string.Concat(clauses.Select(c => c.Text)) : kana, kana);
+    internal static string Convert(CompositionEnv env, string kana, string? before, bool zenzai) => ConvertWithAttribution(env, kana, before, zenzai).Text;
 
     /// <summary>
     /// 文の中での変換結果がある文節の候補に足す「その読みだけの変換」(前の文脈なし)。Zenzai には頼まない (<see cref="ConversionRequest.Zenzai"/>)。

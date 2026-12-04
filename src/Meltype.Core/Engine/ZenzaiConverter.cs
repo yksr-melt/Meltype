@@ -4,10 +4,11 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meltype.Libraries.Lexicon;
@@ -22,7 +23,7 @@ namespace Meltype.Engine;
 /// 起動はバックグラウンドで行い、準備できるまでの変換は待たずに null を返す。
 /// 結果は文節に区切らず、読み全体 1 つの文節で返す。
 /// </summary>
-internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
+internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 {
     private const char InputMark = '';
     private const char OutputMark = '';
@@ -50,6 +51,8 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _cache = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    // llama-server の API キー。起動するたびに作り、ほかのプロセス (ブラウザーで開いたページなど) から変換を頼めないようにする
+    private readonly string _apiKey = System.Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
     private Process? _process;
     private Uri? _endpoint;
     private Task? _starting;
@@ -58,6 +61,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     private volatile int _failures;
     private volatile bool _hasAnswered;
     private readonly LatestRequestWorker<LiveRequest> _worker;
+    private readonly MozcConverter? _mozc;
 
     // 打鍵が続く間は最後の読みだけを推論する (CPU のみのときに推論が積み重ならないように)
     private const int CpuSettleMs = 60, GpuSettleMs = 10;
@@ -75,8 +79,10 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="device">使う GPU (llama-server の --device)。空なら CPU だけで計算する。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "")
+    /// <param name="mozc">答えを確かめる Mozc (<see cref="DropUntypedReading"/>)。null なら確かめない。止めるのは持ち主。</param>
+    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "", MozcConverter? mozc = null)
     {
+        _mozc = mozc;
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
@@ -88,10 +94,12 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     /// llama-server に渡す引数 (issue #1307: 使う GPU)。
     /// 使う GPU が空なら、今までどおり -ngl 0 で CPU だけで計算する (--device none を受け付けない古い llama-server でも動くように)。
     /// 使う GPU を書いたら --device だけを渡し、GPU に載せる層の数は llama-server に任せる (-ngl の既定は auto で、空いている VRAM に合わせる)。
+    /// ポートは 0 にして llama-server に選ばせ、選んだポートは出力から読む (<see cref="ListeningEndpoint"/>)。Meltype が空きを調べてから渡すと、llama-server が待ち受けるまでにほかのプロセスがそのポートを取れる。
+    /// Meltype は /completion しか使わないので、スロットの情報 (/slots) と Web UI は出さない。
     /// </summary>
-    internal static List<string> ServerArguments(string modelPath, int port, string device)
+    internal static List<string> ServerArguments(string modelPath, string device)
     {
-        var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", port.ToString(CultureInfo.InvariantCulture), "-c", "1024", "--parallel", "1",
+        var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "1024", "--parallel", "1",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
             "--override-kv", "tokenizer.ggml.pre=str:gpt-2" };
         if (device.Trim() is { Length: > 0 } name) arguments.AddRange(["--device", name]);
@@ -186,6 +194,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
         var answer = Complete(Prompt(hiragana, context), timeout.Token);
         // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
         var slow = timeout.IsCancellationRequested;
+        if (answer is not null && _mozc is not null) answer = DropUntypedReading(_mozc, hiragana, answer);
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + PauseMs);
@@ -201,6 +210,21 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             if (answer is not null && !slow) _cache[key] = answer;
         }
         return answer is null ? null : [new ConversionClause(hiragana, answer)];
+    }
+
+    /// <summary>
+    /// Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻す (issue #1511)。
+    /// 漢字は読みの何文字にも当たるので、<see cref="IsPlausible"/> では分からない。
+    /// Mozc の候補で作れる答えは、逆変換の読みが打った読みより長くても正しい (ぶんぴ → 分泌 の逆変換は ぶんぴつ)。
+    /// Mozc が答えるまで待つので、ワーカーから呼ぶ。
+    /// </summary>
+    internal static string DropUntypedReading(MozcConverter mozc, string hiragana, string answer)
+    {
+        // かなが読みと合わない答えは、HybridConverter が使わずに Mozc に任せる
+        if (!IsPlausible(hiragana, answer) || mozc.IsBuiltFromCandidatesNow(hiragana, answer) != false || mozc.Reading(answer) is not { } reading
+            || reading.Length <= hiragana.Length || !reading.StartsWith(hiragana, StringComparison.Ordinal)) return answer;
+        var head = answer[..(answer.AsSpan().LastIndexOfAnyInRange('ぁ', 'ヿ') + 1)];
+        return mozc.Reading(head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
     }
 
     /// <summary>zenz v3 系に渡す文は、文脈を先に置く。v2 の順序では前の文章が変換結果に混ざることがある。</summary>
@@ -245,6 +269,7 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                Headers = { Authorization = new AuthenticationHeaderValue("Bearer", _apiKey) },
             };
             using var response = _http.Send(request, timeout);
             if (!response.IsSuccessStatusCode) return null;
@@ -374,7 +399,6 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         try
         {
-            var port = FreePort();
             var info = new ProcessStartInfo(_serverPath)
             {
                 UseShellExecute = false,
@@ -382,8 +406,10 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var argument in ServerArguments(_modelPath, port, _device))
+            foreach (var argument in ServerArguments(_modelPath, _device))
                 info.ArgumentList.Add(argument);
+            // API キーは引数でなく環境変数で渡す (引数はほかのユーザーのプロセスからも読める)
+            info.Environment["LLAMA_API_KEY"] = _apiKey;
             // Windows 版の llama.cpp は既定で全物理コアを使い、計算後も 200ms ほど CPU を使用し続ける。ライブ変換では打鍵のたびに変換するため、入力中はこの状態が続く。
             // そこでスレッド数を 4 までに制限し (zenz は小さいモデルなので、4 より増やしてもほとんど速くならない)、計算後に CPU を使い続ける時間を短くする。どの設定を読むかはビルドにより異なる:
             // LLVM / Intel の OpenMP でビルドしたもの (本家の Windows の CPU 版) は KMP_BLOCKTIME を読むので、5ms にする。
@@ -407,9 +433,11 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
             {
                 _pidFile = RecordServer(process.Id, Path.GetFileNameWithoutExtension(_serverPath), StartStamp(process), self.Id, StartStamp(self));
             }
-            // 出力を読み捨てる (読まないとパイプが詰まってサーバーが止まる)
-            process.OutputDataReceived += static (_, _) => { };
-            process.ErrorDataReceived += static (_, _) => { };
+            // 出力は待ち受けたアドレスの行だけを見て、ほかは読み捨てる (読まないとパイプが詰まってサーバーが止まる)
+            var listening = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
+            DataReceivedEventHandler read = (_, e) => { if (ListeningEndpoint(e.Data) is { } address) listening.TrySetResult(address); };
+            process.OutputDataReceived += read;
+            process.ErrorDataReceived += read;
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
             lock (_gate)
@@ -422,53 +450,35 @@ internal sealed class ZenzaiConverter : IKanjiConverter, IDisposable
                 }
                 _process = process;
             }
-            var endpoint = new Uri($"http://127.0.0.1:{port}/");
+            // llama-server は、モデルを読み込んで変換を受けられるようになってから待ち受けたアドレスを書く
             var deadline = Environment.TickCount64 + StartTimeoutMs;
             while (Environment.TickCount64 < deadline && !process.HasExited && !_disposed)
             {
-                if (Ping(endpoint))
+                if (listening.Task.Wait(200))
                 {
-                    lock (_gate) { _endpoint = endpoint; _ready = true; }
+                    lock (_gate) { _endpoint = listening.Task.Result; _ready = true; }
                     ResultReady?.Invoke();
                     return;
                 }
-                Thread.Sleep(200);
             }
             Fail();
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or SocketException or ObjectDisposedException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException)
         {
             Fail();
         }
     }
 
-    private bool Ping(Uri endpoint)
-    {
-        try
-        {
-            using var cts = new CancellationTokenSource(1000);
-            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(endpoint, "health"));
-            using var response = _http.Send(request, cts.Token);
-            return response.IsSuccessStatusCode;
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or ObjectDisposedException)
-        {
-            return false;
-        }
-    }
+    /// <summary>llama-server の出力の 1 行が待ち受けたアドレスの行 (… listening on http://127.0.0.1:54986) なら、そのアドレス。</summary>
+    internal static Uri? ListeningEndpoint(string? line) =>
+        line is not null && ListeningLine().Match(line) is { Success: true } match ? new Uri($"http://127.0.0.1:{match.Groups[1].Value}/") : null;
+
+    [GeneratedRegex(@"listening on http://127\.0\.0\.1:([1-9][0-9]*)")]
+    private static partial Regex ListeningLine();
 
     private void Fail()
     {
         lock (_gate) { _failures = 3; }
-    }
-
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 
     // ---- llama-server を残さない ----

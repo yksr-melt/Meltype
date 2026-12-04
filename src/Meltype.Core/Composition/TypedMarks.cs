@@ -11,7 +11,7 @@ internal enum MarkRole
     /// <summary>小数点・桁区切り (1.5、1,000)。</summary>
     Number,
 
-    /// <summary>3 つ以上続けて打った (...)。</summary>
+    /// <summary>3 つ以上続けて打った (... ,,,,)。打ったまま入り、句読点 (。。。 、、、、) は変換の候補に出す (RepeatedPeriodsConversion)。</summary>
     Ellipsis,
 
     /// <summary>英数字の名前の中の . (tetr.io)。</summary>
@@ -40,8 +40,8 @@ internal static class TypedMarks
 
     private static string Text(MarkRole role, string raw) => role switch
     {
-        MarkRole.Number or MarkRole.Name => raw,
-        MarkRole.Ellipsis => ".",
+        // 続けた , は打ったまま (#2698: ,,,, が .... になっていた)
+        MarkRole.Number or MarkRole.Name or MarkRole.Ellipsis => raw,
         // 読みでは設定によらず 、 。 (設定の句読点は文字列にするときに当てる)
         MarkRole.Punctuation => raw == "," ? "、" : "。",
         _ => throw new InvalidOperationException($"不明な MarkRole: {role}"),
