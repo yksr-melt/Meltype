@@ -108,6 +108,8 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       # main は PR 必須のため、リリースごとに更新 PR を作る。
       - name: Create Homebrew cask update PR
         env:
