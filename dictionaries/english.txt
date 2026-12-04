@@ -27,7 +27,7 @@ release config configure setup start stop restart reset revert cherry pick tag t
 apis rest graphql grpc sdk cli gui ide vscode vim neovim emacs nano code coding vibe visual studio dotnet csharp cpp
 rust golang kotlin swift swiftui uikit ruby rails php laravel django flask fastapi spring boot maven gradle cargo pip
 pipenv poetry conda venv jupyter notebook pandas numpy scipy matplotlib tensorflow pytorch keras openai
-anthropic claude chatgpt gpt llm discord slack teams zoom notion figma jira confluence trello asana
+anthropic claude chatgpt gpt llm zenz discord slack teams zoom notion figma jira confluence trello asana
 google youtube twitter facebook instagram amazon microsoft apple iphone ipad chrome firefox edge safari
 email gmail outlook excel word powerpoint onedrive dropbox admin root sudo chmod chown mkdir rmdir grep
 sed awk env curl wget ssh scp sftp ftp tcp udp dns vpn url uri uuid token tokens auth oauth login logout

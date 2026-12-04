@@ -141,6 +141,15 @@ internal static class FeedbackTests
     }
 
     [Test]
+    public static void Issue2651_ZenzModelNameStaysEnglish()
+    {
+        // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
+        Assert.Equal("zenz", Showing("zenz"));
+        Assert.Equal("ぜんぜん", Showing("zenzenn"));
+        TypingHarness.AssertCommitted(("zenz", "zenz"), ("zenzwotukau", "zenzをつかう"));
+    }
+
+    [Test]
     public static void Issue376_SuruAfterEnglishAndParticle_IsJapanese()
     {
         // Issue #376: 英単語 + 助詞 + する の活用 (password|ni|site) を、英単語 + 助詞 + 英単語 (api|no|error) と見て site を英字にしていた
