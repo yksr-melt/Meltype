@@ -40,6 +40,19 @@ public static class CorrectionTests
     }
 
     [Fact]
+    public static void PrivateInput_IsNotRecordedAfterLeavingPrivateField()
+    {
+        // #2737: 確定するときに入力欄の属性が変わっていても、打ち始めた欄での非公開指定を守る
+        var k = new TypingHarness.Keyboard { Private = true };
+        k.Type("sushi");
+        k.Press(VirtualKeys.F10);
+        k.Private = false;
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("sushi", k.Host.Document);
+        Assert.Equal(0, k.Corrections.Count);
+    }
+
+    [Fact]
     public static void AutomaticCommit_IsNotRecorded()
     {
         // 直さずに確定したもの・漢字を選び直しただけのものは記録しない
