@@ -7,7 +7,7 @@ namespace Meltype.Composition;
 
 /// <summary>
 /// 英数で打ち始めた語の判定中の値。Keys は打った順のキー。ResumeAt は、英語と早く判定したときに通常の判定を再開する位置 (延長していなければ null)。
-/// Private は学習しない入力 (<see cref="CompositionInput.Private"/>)。InEnglishWord は英語と判定した語の続きか
+/// Private は学習しない入力 (<see cref="LearningRecord.Private"/>)。InEnglishWord は英語と判定した語の続きか
 /// (打鍵の間が空いて語を英語と判定した (<see cref="CompositionDirectInput.Tick"/>) そのキーが英字なら、そのキーから新しい判定も始まる)。
 /// </summary>
 internal sealed record JudgedWord(ImmutableList<JudgedKey> Keys, long LastKeyTime, int? ResumeAt, bool Private, bool InEnglishWord)
@@ -25,7 +25,8 @@ internal sealed record JudgedWord(ImmutableList<JudgedKey> Keys, long LastKeyTim
 internal readonly record struct JudgedKey(char Letter, int Position, char? Sent);
 
 /// <summary>
-/// 入力欄の場面。場面と一緒に終わる値は、その場面の型が持つ。場面を移すのは <see cref="CompositionLifecycle"/> だけ。
+/// 入力欄でしていること。日本語 / 英数 (<see cref="CompositionState.Direct"/>) とは別に持つ。場面と一緒に終わる値は、その場面の型が持つ。
+/// 場面を移すのは <see cref="CompositionLifecycle"/> だけ。英数の判定 (<see cref="Judging"/>・<see cref="EnglishWord"/>) は英数のときだけ。
 /// すべての場面で場合分けするときは <see cref="Match"/> を使う (場面を足すと、直していない所がコンパイルエラーになる)。
 /// </summary>
 internal abstract class CompositionScene
@@ -36,24 +37,21 @@ internal abstract class CompositionScene
 
     internal readonly record struct Cases<T>
     {
-        public required Func<Japanese, T> Japanese { get; init; }
-        public required Func<Direct, T> Direct { get; init; }
+        public required Func<Idle, T> Idle { get; init; }
         public required Func<Judging, T> Judging { get; init; }
         public required Func<EnglishWord, T> EnglishWord { get; init; }
         public required Func<Typing, T> Typing { get; init; }
         public required Func<Converting, T> Converting { get; init; }
     }
 
-    /// <summary>日本語で、何も打っていない。</summary>
-    internal sealed class Japanese : CompositionScene
+    /// <summary>何も打っていない。英数ならキーをアプリに渡す (Mac の「英数」キー、「かな」キーで戻す)。</summary>
+    internal sealed class Idle : CompositionScene
     {
-        internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
-    }
+        public static readonly Idle Instance = new();
 
-    /// <summary>英数 (直接入力) で、何も打っていない。キーをアプリに渡す (Mac の「英数」キー、「かな」キーで戻す)。</summary>
-    internal sealed class Direct : CompositionScene
-    {
-        internal override T Match<T>(Cases<T> cases) => cases.Direct(this);
+        private Idle() { }
+
+        internal override T Match<T>(Cases<T> cases) => cases.Idle(this);
     }
 
     /// <summary>英数で打ち始めた語がローマ字かを判定している。打鍵はすぐアプリに送り (待たせない)、ローマ字と分かったら消して変換ボックスに入れ直す。</summary>
@@ -67,6 +65,10 @@ internal abstract class CompositionScene
     /// <summary>英数で打ち始めた語を英語と判定して、その続きを打っている。</summary>
     internal sealed class EnglishWord : CompositionScene
     {
+        public static readonly EnglishWord Instance = new();
+
+        private EnglishWord() { }
+
         internal override T Match<T>(Cases<T> cases) => cases.EnglishWord(this);
     }
 
@@ -108,9 +110,6 @@ internal abstract class CompositionScene
 internal sealed record CompositionInput
 {
     public required CompositionTextState Text { get; init; }
-
-    /// <summary>入力が終わったら英数に戻る (英数で再変換した・入力中に OS が IME を閉じた・ゲームに移った)。</summary>
-    public required bool Direct { get; init; }
 
     /// <summary>再変換で置き換える、選択していた文字。</summary>
     public ReconversionSelection? Reconversion { get; init; }

@@ -23,8 +23,7 @@ internal static class CompositionLifecycle
         CompositionScene WithPrivateInput(CompositionScene.WithInput scene) => scene.With(scene.Input with { Learning = scene.Input.Learning with { Private = true } });
         state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
         {
-            Japanese = Keep,
-            Direct = Keep,
+            Idle = Keep,
             Judging = judging => new CompositionScene.Judging(judging.Word with { Private = true }),
             EnglishWord = Keep,
             Typing = WithPrivateInput,
@@ -48,8 +47,7 @@ internal static class CompositionLifecycle
     /// <summary>変換ボックスに入力中か、英数状態で打ち始めの語を判定中か。</summary>
     internal static bool IsComposing(CompositionState state) => state.Scene.Match(new CompositionScene.Cases<bool>
     {
-        Japanese = _ => false,
-        Direct = _ => false,
+        Idle = _ => false,
         Judging = _ => true,
         EnglishWord = _ => false,
         Typing = _ => true,
@@ -59,49 +57,30 @@ internal static class CompositionLifecycle
     /// <summary>変換して候補を選んでいるか。</summary>
     internal static bool IsConverting(CompositionState state) => state.Scene is CompositionScene.Converting;
 
-    /// <summary>英数 (直接入力) か。</summary>
-    internal static bool IsDirect(CompositionState state) => state.Scene.Match(new CompositionScene.Cases<bool>
-    {
-        Japanese = _ => false,
-        Direct = _ => true,
-        Judging = _ => true,
-        EnglishWord = _ => true,
-        Typing = typing => typing.Input.Direct,
-        Converting = converting => converting.Input.Direct,
-    });
+    /// <summary>英数 (直接入力) か。入力中なら、入力が終わったときに英数に戻るか。</summary>
+    internal static bool IsDirect(CompositionState state) => state.Direct;
 
     /// <summary>英数状態で英語と判定した語の続きを打っているか。</summary>
     internal static bool InEnglishWord(CompositionState state) => state.Scene.Match(new CompositionScene.Cases<bool>
     {
-        Japanese = _ => false,
-        Direct = _ => false,
+        Idle = _ => false,
         Judging = judging => judging.Word.InEnglishWord,
         EnglishWord = _ => true,
         Typing = _ => false,
         Converting = _ => false,
     });
 
-    /// <summary>英数 (直接入力) にする・やめる。入力中なら、入力が終わったときの英数 / 日本語を変える。</summary>
+    /// <summary>英数 (直接入力) にする・やめる。入力中なら、入力が終わったときの英数 / 日本語を変える。日本語にしたら、英数の判定はやめる。</summary>
     internal static void SetDirect(CompositionState state, bool direct)
     {
-        CompositionScene Return(CompositionScene.WithInput scene) => scene.With(scene.Input with { Direct = direct });
-        state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
-        {
-            Japanese = scene => direct ? Idle(true) : Keep(scene),
-            Direct = scene => direct ? Keep(scene) : Idle(false),
-            Judging = scene => direct ? Keep(scene) : Idle(false),
-            EnglishWord = scene => direct ? Keep(scene) : Idle(false),
-            Typing = Return,
-            Converting = Return,
-        });
+        state.Direct = direct;
+        if (!direct) ForgetDirectInput(state);
     }
-
-    /// <summary>何も打っていない場面。</summary>
-    private static CompositionScene Idle(bool direct) => direct ? new CompositionScene.Direct() : new CompositionScene.Japanese();
 
     /// <summary>英数状態で打ち始めた語の判定を始める。</summary>
     internal static CompositionScene.Judging StartJudging(CompositionState state, CompositionEnv env)
     {
+        if (!state.Direct) throw new InvalidOperationException("英数でない");
         var judging = new CompositionScene.Judging(new JudgedWord([], 0, null, env.PrivateField, InEnglishWord(state)));
         state.Scene = judging;
         return judging;
@@ -117,15 +96,18 @@ internal static class CompositionLifecycle
     }
 
     /// <summary>英数状態で打ち始めた語が英語だった。</summary>
-    internal static void StartEnglishWord(CompositionState state) => state.Scene = new CompositionScene.EnglishWord();
+    internal static void StartEnglishWord(CompositionState state)
+    {
+        if (!state.Direct) throw new InvalidOperationException("英数でない");
+        state.Scene = CompositionScene.EnglishWord.Instance;
+    }
 
     /// <summary>英数状態で打っている語を忘れる (キャレットが動いた・入力モードが変わった)。</summary>
     internal static void ForgetDirectInput(CompositionState state) => state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
     {
-        Japanese = Keep,
-        Direct = Keep,
-        Judging = _ => Idle(true),
-        EnglishWord = _ => Idle(true),
+        Idle = Keep,
+        Judging = _ => CompositionScene.Idle.Instance,
+        EnglishWord = _ => CompositionScene.Idle.Instance,
         Typing = Keep,
         Converting = Keep,
     });
@@ -133,10 +115,9 @@ internal static class CompositionLifecycle
     /// <summary>英語と判定した語の続きではなくなった (英数字でない文字を打った)。</summary>
     internal static void LeaveEnglishWord(CompositionState state) => state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
     {
-        Japanese = Keep,
-        Direct = Keep,
+        Idle = Keep,
         Judging = judging => new CompositionScene.Judging(judging.Word with { InEnglishWord = false }),
-        EnglishWord = _ => Idle(true),
+        EnglishWord = _ => CompositionScene.Idle.Instance,
         Typing = Keep,
         Converting = Keep,
     });
@@ -153,7 +134,6 @@ internal static class CompositionLifecycle
                 Mode = env.Settings.EnglishFirstInput && !kana ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
                 Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, env.Settings.FullWidthParentheses, env.Settings.SquareBrackets),
             },
-            Direct = IsDirect(state),
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
         };
@@ -166,7 +146,8 @@ internal static class CompositionLifecycle
     /// <summary>英数状態で打った語がローマ字だった: 日本語に戻し、変換ボックスの入力を始める。</summary>
     internal static CompositionInput BeginFromJudging(CompositionState state, CompositionScene.Judging judging, CompositionEnv env)
     {
-        state.Scene = Idle(false);
+        state.Direct = false;
+        state.Scene = CompositionScene.Idle.Instance;
         return Begin(state, env, judging.Word.Private);
     }
 
@@ -211,7 +192,7 @@ internal static class CompositionLifecycle
     }
 
     /// <summary>入力を終える (確定した・取り消した)。</summary>
-    internal static void Finish(CompositionState state) => state.Scene = Idle(IsDirect(state));
+    internal static void Finish(CompositionState state) => state.Scene = CompositionScene.Idle.Instance;
 
     /// <summary>パスワード欄に移ったとき、未確定入力と前の欄の文脈を確定せずに捨てる。</summary>
     internal static void CancelPending(CompositionState state)

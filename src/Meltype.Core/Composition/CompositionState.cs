@@ -331,7 +331,10 @@ internal sealed record PredictionList(string Key, List<Prediction> Items)
 internal sealed class CompositionState
 {
     /// <summary>今の場面。移すのは <see cref="CompositionLifecycle"/> だけ。</summary>
-    public CompositionScene Scene = new CompositionScene.Japanese();
+    public CompositionScene Scene = CompositionScene.Idle.Instance;
+
+    /// <summary>英数 (直接入力) か。入力中なら、入力が終わったときに英数に戻るか (英数で再変換した・入力中に OS が IME を閉じた・ゲームに移った)。</summary>
+    public bool Direct;
 
     /// <summary>物理キーの層。</summary>
     public KeyLayer Keys = KeyLayer.Initial;

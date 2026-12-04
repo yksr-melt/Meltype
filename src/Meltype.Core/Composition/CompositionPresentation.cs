@@ -15,8 +15,7 @@ internal static class CompositionPresentation
     {
         var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
         {
-            Japanese = _ => null,
-            Direct = _ => null,
+            Idle = _ => null,
             Judging = _ => null,
             EnglishWord = _ => null,
             Typing = typing => TypingView(state, typing, env),
