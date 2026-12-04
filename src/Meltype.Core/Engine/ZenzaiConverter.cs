@@ -138,6 +138,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     public event Action? ResultReady;
 
+    /// <summary>読みと答えから、使う答えを決める (<see cref="HybridConverter"/> が Mozc で確かめる)。ワーカーのスレッドで呼ぶ。</summary>
+    internal Func<string, string, string> Refine { get; set; } = (_, answer) => answer;
+
     /// <summary>サーバーの起動をバックグラウンドで始める (入力を始める前に呼ぶ)。</summary>
     public void WarmUp()
     {
@@ -191,6 +194,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var answer = Complete(Prompt(hiragana, context), timeout.Token);
         // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
         var slow = timeout.IsCancellationRequested;
+        if (answer is not null) answer = Refine(hiragana, answer);
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + PauseMs);
