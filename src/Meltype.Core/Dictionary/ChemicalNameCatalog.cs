@@ -24,6 +24,7 @@ internal static class ChemicalNameCatalog
             Add(fields[0], compound);
             if (TryHydrateReadingAlias(fields[0], out var hydrateReadingAlias)) Add(hydrateReadingAlias, compound);
             if (TryUnqualifiedReadingAlias(fields[0], fields[1], out var readingAlias)) Add(readingAlias, compound);
+            foreach (var ionReadingAlias in IonReadingAliases(fields[0], fields[1])) Add(ionReadingAlias, compound);
         }
 
         return names.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.SelectMany(compound => Format(compound.Formula, compound.Kind)).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
@@ -86,6 +87,41 @@ internal static class ChemicalNameCatalog
         }
         readingAlias = "";
         return false;
+    }
+
+    private static IEnumerable<string> IonReadingAliases(string reading, string name)
+    {
+        name = Normalize(name);
+        var romanStart = name.LastIndexOf('(');
+        var romanEnd = name.IndexOf(')', romanStart + 1);
+        if (romanStart < 0 || romanEnd < 0 || !name.EndsWith("いおん", StringComparison.Ordinal)) yield break;
+
+        var (valence, spokenValence) = name[(romanStart + 1)..romanEnd] switch
+        {
+            "i" => ("1", "いち"),
+            "ii" => ("2", "に"),
+            "iii" => ("3", "さん"),
+            "iv" => ("4", "よん"),
+            "v" => ("5", "ご"),
+            "vi" => ("6", "ろく"),
+            "vii" => ("7", "なな"),
+            "viii" => ("8", "はち"),
+            "ix" => ("9", "きゅう"),
+            "x" => ("10", "じゅう"),
+            _ => ("", ""),
+        };
+        if (valence.Length == 0) yield break;
+
+        reading = Normalize(reading);
+        var ending = name.EndsWith("さんいおん", StringComparison.Ordinal) ? "さんいおん" : "いおん";
+        if (!reading.EndsWith(ending, StringComparison.Ordinal)) yield break;
+        var numberStart = reading.Length - ending.Length;
+        while (numberStart > 0 && char.IsAsciiDigit(reading[numberStart - 1])) numberStart--;
+        if (numberStart == reading.Length - ending.Length || reading[numberStart..^ending.Length] != valence) yield break;
+
+        var stem = reading[..numberStart];
+        yield return stem + ending;
+        if (spokenValence.Length > 0) yield return stem + spokenValence + ending;
     }
 
     private static string Normalize(string text) => string.Concat(text.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant()

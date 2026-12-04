@@ -61,6 +61,20 @@ internal static class ChemicalCompoundDictionaryTests
     }
 
     [Test]
+    public static void Catalog_UnqualifiedIonReadingsIncludeAllValences()
+    {
+        var copper = ChemicalNameCatalog.Lookup("どういおん");
+        Assert.True(copper.Contains("Cu⁺") && copper.Contains("Cu²⁺"), "価数を省いた銅イオン読みでは両方の価数を出す");
+        Assert.True(ChemicalNameCatalog.Lookup("どう1いおん").Contains("Cu⁺"), "数字の価数指定を引く");
+        Assert.True(ChemicalNameCatalog.Lookup("どういちいおん").Contains("Cu⁺"), "読みの価数指定も引く");
+        Assert.True(ChemicalNameCatalog.Lookup("どうにいおん").Contains("Cu²⁺"), "二価の読みの候補を出す");
+
+        var ferrocyanides = ChemicalNameCatalog.Lookup("へきさしあのてつさんいおん");
+        Assert.True(ferrocyanides.Contains("[Fe(CN)₆]⁴⁻") && ferrocyanides.Contains("[Fe(CN)₆]³⁻"), "価数を省いた錯イオン読みでは両方の価数を出す");
+        Assert.True(ChemicalNameCatalog.Lookup("へきさしあのてつにさんいおん").Contains("[Fe(CN)₆]⁴⁻"), "錯イオンでも読みの価数指定を引く");
+    }
+
+    [Test]
     public static void ChemicalFormulaUtility_AddsFormulaCandidatesToConversion()
     {
         TestSession NewSession() => new(() => new Settings { LiveConversion = false }, new SplitCopperOxideConverter());
