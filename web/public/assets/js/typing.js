@@ -338,6 +338,7 @@ sendForm.addEventListener("submit", async (event) => {
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
     $("auto").checked = true;
+    $("again").focus();
     await sendRound();
   } catch (e) {
     $("send-button").disabled = false;
