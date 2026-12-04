@@ -301,6 +301,18 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void FirefoxText_KeepsTheLineBreakBeforeTheCurrentParagraph()
+    {
+        // #2154: Firefox が返した、キャレットの前の文字と、今の段落のキャレットまでの文字
+        const string url = "https://example.com/abc";
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url, ""), "URL の次の、まだ打っていない行");
+        Assert.Equal(url + "\nxy", UiAutomation.Element.WithLineBreak(url + "xy", "xy"), "URL の次の行で打った文字の後ろ");
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url + "\n", ""), "改行があれば足さない");
+        Assert.Equal(url, UiAutomation.Element.WithLineBreak(url, url), "URL と同じ行");
+        Assert.Equal("", UiAutomation.Element.WithLineBreak("", ""), "空の欄");
+    }
+
+    [Test]
     public static void FirstLetter_AfterClickAndAutofill()
     {
         // クリックの直後 (1 秒以内) の打ち始めだけ、フォーカスを調べ直す
