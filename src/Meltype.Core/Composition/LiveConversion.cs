@@ -37,18 +37,26 @@ internal static class LiveConversion
 
     private static TypingClause.Converted LiveClause(Clause clause, CompositionEnv env)
     {
-        // かなの読みを英字だけに変えると、打った途中で表記が変わり続ける (#2604)。
-        // Tシャツなど日本語を含む文節、打った英字、辞書に登録した変換はそのまま見せる。
+        // ライブ変換は、かなで打った部分を英字にしない (#2604)。英字表記にするかは変換エンジンの辞書でなく打ち方で決まり、
+        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と辞書に登録した変換だけ。
         var text = clause.First;
-        if (clause.Reading.Any(KanaChars.IsKana) && !clause.Reading.Any(IsLatinLetter) &&
-            text.Any(IsLatinLetter) && !TextChars.IsJapaneseText(text) &&
+        if (clause.Reading.Any(KanaChars.IsKana) && !clause.Reading.Any(IsLatinLetter) && text.Any(IsLatinLetter) &&
             env.Services.UserDictionary?.Lookup(clause.Reading).Contains(text) != true)
         {
-            var fallback = clause.Built.FirstOrDefault(candidate => candidate != clause.Reading && TextChars.IsJapaneseText(candidate))
-                ?? KanaChars.ToKatakana(clause.Reading);
-            return new TypingClause.Converted(clause.Reading, null, fallback);
+            return new TypingClause.Converted(clause.Reading, null, WithoutLetters(clause, text));
         }
         return new TypingClause.Converted(clause.Reading, clause.Engine, text) { Clause = clause as Clause.Japanese };
+    }
+
+    /// <summary>
+    /// 英字を含まない候補。無ければ読みをカタカナにする。Haloを のように文節の終わりが読みと同じかな (助詞) なら、そこはかなのまま残す。
+    /// </summary>
+    private static string WithoutLetters(Clause clause, string text)
+    {
+        if (clause.Built.FirstOrDefault(candidate => candidate != clause.Reading && !candidate.Any(IsLatinLetter)) is { } built) return built;
+        var suffix = 0;
+        while (suffix < text.Length && suffix < clause.Reading.Length && text[^(suffix + 1)] == clause.Reading[^(suffix + 1)]) suffix++;
+        return KanaChars.ToKatakana(clause.Reading[..^suffix]) + clause.Reading[^suffix..];
     }
 
     private static bool IsLatinLetter(char c) => char.IsAsciiLetter(c) || c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ';
