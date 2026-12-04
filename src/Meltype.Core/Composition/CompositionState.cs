@@ -162,8 +162,23 @@ internal sealed record KeyLayer(KanaLayoutEngine KanaLayout, ImmutableHashSet<in
 {
     public static readonly KeyLayer Initial = new(new KanaLayoutEngine(Input.KanaLayout.Jis), [], default);
 
+    /// <summary>親指キーを押したままか。離したことを受け取るまで、変換ボックスが空でもキーを受け取り続ける (文頭で親指キーだけを押したとき)。</summary>
+    public bool Holding => KanaLayout.ThumbHeld;
+
     /// <summary>かな配列の前置シフトの打ちかけを忘れたもの。</summary>
     public KeyLayer WithoutPending() => this with { KanaLayout = KanaLayout.WithoutPending() };
+
+    /// <summary>キーを押した (受け取らなかったキーも、修飾キーは覚える)。captured なら、離したことを受け取るまで押したキーに入れる。</summary>
+    public KeyLayer Press(KeyPress key, bool captured) => this with { LastPress = key, Pressed = captured ? Pressed.Add(key.Vk) : Pressed };
+
+    /// <summary>キーを離した。Pressed は、そのキーを押したことを受け取っていたか。</summary>
+    public (KeyLayer Keys, bool Pressed) Release(int vk) => (this with { Pressed = Pressed.Remove(vk) }, Pressed.Contains(vk));
+
+    /// <summary>かな配列を layout にしたもの (変わったら打ちかけを捨てて作り直す)。</summary>
+    public KeyLayer WithLayout(Input.KanaLayout layout) => KanaLayout.Layout == layout ? this : this with { KanaLayout = new KanaLayoutEngine(layout) };
+
+    /// <summary>出来事の最後。キーを受け取り続けていなければ (captured でも <see cref="Holding"/> でもなければ)、押したキーを忘れる。</summary>
+    public KeyLayer AfterEvent(bool captured) => captured || Holding ? this : this with { Pressed = [] };
 }
 
 internal enum ConversionTrigger { Other, Space, Tab }

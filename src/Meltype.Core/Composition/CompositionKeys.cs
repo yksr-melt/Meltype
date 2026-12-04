@@ -13,12 +13,15 @@ internal static class CompositionKeys
     /// <summary>キーを 1 つ処理する。アプリに通さないなら true。</summary>
     internal static bool Handle(CompositionState state, CompositionEnv env, KeyPress key)
     {
-        state.Keys = state.Keys with { LastPress = key };
-        if (!CompositionLifecycle.IsComposing(state) && !state.Keys.KanaLayout.ThumbHeld && (key.Modifier || !StartsComposition(state, env, key))) return false;
-        state.Keys = state.Keys with { Pressed = state.Keys.Pressed.Add(key.Vk) };
+        var captured = CapturesKeys(state) || !key.Modifier && StartsComposition(state, env, key);
+        state.Keys = state.Keys.Press(key, captured);
+        if (!captured) return false;
         HandleKey(state, env, key);
         return true;
     }
+
+    /// <summary>入力中か、親指キーを押したままなので、キーを受け取るか。</summary>
+    internal static bool CapturesKeys(CompositionState state) => CompositionLifecycle.IsComposing(state) || state.Keys.Holding;
 
     /// <summary>変換ボックスを開くキーか。変換キーは選んだ文字の再変換、親指シフトのかな配列の 無変換・変換 は親指キー。</summary>
     private static bool StartsComposition(CompositionState state, CompositionEnv env, KeyPress key)
@@ -39,9 +42,8 @@ internal static class CompositionKeys
 
     internal static void HandleRelease(CompositionState state, CompositionEnv env, int vk, int position)
     {
-        var pressed = state.Keys.Pressed.Contains(vk);
-        state.Keys = state.Keys with { Pressed = state.Keys.Pressed.Remove(vk) };
-        if (!CompositionLifecycle.IsComposing(state) && !state.Keys.KanaLayout.ThumbHeld) return;
+        (state.Keys, var pressed) = state.Keys.Release(vk);
+        if (!CapturesKeys(state)) return;
         var (kanaLayout, kanaUp) = state.Keys.KanaLayout.Up(position);
         state.Keys = state.Keys with { KanaLayout = kanaLayout };
         // 中指NICOLA: シフトのキーを押したまま先に離した文字キーを、シフト面で打ち直す
@@ -205,7 +207,7 @@ internal static class CompositionKeys
             return true;
         }
         var layout = CompositionLifecycle.KanaInput(env) && !direct ? env.Settings.KanaLayout : KanaLayout.Jis;
-        if (state.Keys.KanaLayout.Layout != layout) state.Keys = state.Keys with { KanaLayout = new KanaLayoutEngine(layout) };
+        state.Keys = state.Keys.WithLayout(layout);
         if (layout == KanaLayout.Jis) return false;
         // 親指キーは (入力していないとき・変換中も) 受け取っておき、文字に使わずに離したらもとの働き (再変換・変換・無変換) をする
         // (文頭の 変換 + W を再変換にしない・変換中の 変換 + W をシフト面にする。親指シフトの配列では親指キーで変換ボックスを開く: StartsComposition)

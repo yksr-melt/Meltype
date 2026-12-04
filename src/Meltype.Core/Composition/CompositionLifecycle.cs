@@ -10,12 +10,7 @@ namespace Meltype.Composition;
 internal static class CompositionLifecycle
 {
     /// <summary>出来事の最後。入力が終わったら、押したキーを忘れる。</summary>
-    internal static void EndEvent(CompositionState state)
-    {
-        // 親指キーを押したままなら、離したことを受け取るまで受け取り続ける (文頭で親指キーだけを押したとき。変換ボックスは空)
-        if (IsComposing(state) || state.Keys.KanaLayout.ThumbHeld) return;
-        state.Keys = state.Keys with { Pressed = [] };
-    }
+    internal static void EndEvent(CompositionState state) => state.Keys = state.Keys.AfterEvent(IsComposing(state));
 
     /// <summary>入力を覚えないように求める入力欄に入った: 今の入力を、欄を離れて確定しても学習しない入力にする。</summary>
     internal static void MarkPrivate(CompositionState state)
