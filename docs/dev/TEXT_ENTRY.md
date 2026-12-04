@@ -108,7 +108,7 @@ VRChat は #539 (署名) のため TIP が読み込まれず、実機で確か�
 | Windows Terminal | Esc・Enter で IME を英数にする要望 microsoft/terminal#1304 は未実装。実装の PR #15590 は WIP のまま close | |
 | Ghostty (GTK) | IM の `focusIn`・`focusOut` はウィジェットのフォーカスでだけ呼ぶ (`surface.zig` の `updateFocus`)。`input-purpose` は `terminal` で固定 (`surface.blp`)。ghostty-org/ghostty の Issue・Discussion に、アプリが IME を制御するシーケンスの要望はない (2026-12-04 に検索) | `3e18912` |
 | wezterm・alacritty | アプリが IME を制御するシーケンスは見つからなかった | |
-| tmux | 知らない private mode を捨てるので、737769 は外側の端末に届かない (`input.c` の `input_csi_dispatch_sm_private`)。`allow-passthrough` で包めば届くかは未確認 | |
+| tmux | 知らない private mode を捨てるので、737769 は外側の端末に届かない (`input.c` の `input_csi_dispatch_sm_private`)。`set -g allow-passthrough on` にして `\ePtmux;\e\e[?737769h\e\\` と包めば届く (tmux 3.8 で実測、2026-12-04)。ペインやウィンドウを切り替えても、tmux は 737769 を出し直さない (推測) | |
 
 foot 以外で 737769 を実装した端末は見つからなかった。
 
