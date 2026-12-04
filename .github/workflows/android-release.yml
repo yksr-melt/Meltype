@@ -89,7 +89,7 @@ jobs:
           dotnet-version: '11.0.x'
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: 共有 Core のテスト
-        run: dotnet run --project src/Meltype.Core.Tests -c Release
+        run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: ビルドに必要なものを入れる
         run: |
           sudo apt-get -o Acquire::Retries=3 update

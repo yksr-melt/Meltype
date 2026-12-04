@@ -9,12 +9,12 @@ using Meltype.Learning;
 namespace Meltype.Tests;
 
 /// <summary>入力している Meltype と別のプロセス (設定アプリ) が、同じ学習データ・定型文を書き換える。</summary>
-internal static class ExternalEditTests
+public static class ExternalEditTests
 {
     // ファイルの更新時刻は OS の粗い時計 (Linux は数ミリ秒刻み) で付くので、2 つのプロセスの書き込みの間を空ける (実際は人の操作の間が空く)
     private static void Tick() => Thread.Sleep(30);
 
-    [Test]
+    [Fact]
     public static void LearningForgottenByAnotherProcess_IsNotWrittenBack()
     {
         var directory = Directory.CreateTempSubdirectory("meltype-external-").FullName;
@@ -56,7 +56,7 @@ internal static class ExternalEditTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void FilesThatCannotBeReadForAWhile_KeepTheirContents()
     {
         // ほかのプロセスが開いていて一時的に読めないだけなら、中身を空にせず、.broken にも残さない。読めるようになったら読み直す。
@@ -98,7 +98,7 @@ internal static class ExternalEditTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void BrokenSnippets_KeepTheSnippetsInUse()
     {
         // 動いているあいだにファイルが壊れても、使っている定型文は消さない (壊れたファイルは .broken に残る)
@@ -120,7 +120,7 @@ internal static class ExternalEditTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void KeyCountThatCannotBeReadAtStart_IsNotOverwritten()
     {
         // 起動したときに読めなかった打鍵数を、0 から数えた数で上書きしない
@@ -146,7 +146,7 @@ internal static class ExternalEditTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SnippetsEditedByAnotherProcess_AreReloadedAndKept()
     {
         var directory = Directory.CreateTempSubdirectory("meltype-external-").FullName;

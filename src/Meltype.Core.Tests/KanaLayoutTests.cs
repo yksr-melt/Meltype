@@ -2,18 +2,18 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>JIS かな以外のかな配列と SKY 配列 (issue #1415)。</summary>
-internal static class KanaLayoutTests
+public static class KanaLayoutTests
 {
     private const int NonConvert = 0x1D, Convert = 0x1C;
 
     private static Keyboard Layout(KanaLayout layout) => new() { Kana = true, KanaLayout = layout };
 
-    [Test]
+    [Fact]
     public static void KanaLayout_DisplaysKeysAndRecognizesEnglishFromNicola()
     {
         var nicola = new Keyboard(typedKeys: Meltype.Config.TypedKeysStyle.Keys) { Kana = true, KanaLayout = KanaLayout.Nicola };
@@ -31,7 +31,7 @@ internal static class KanaLayoutTests
         Assert.True(tsuki.Showing is null, "消した読みのキーを残さない");
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Tsuki_PrefixShift()
     {
         // 月配列: W = と。D・K は 2 段目、S・L は 3 段目の前置シフト。D の次の J = お、K の次の E = ね、L の次の E = じ
@@ -40,7 +40,7 @@ internal static class KanaLayoutTests
         Assert.Equal("とおねじ", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Tsuki_PrefixAppliesOnlyToNextKey()
     {
         // 前置シフトは次の 1 打鍵だけ (D J J → お う)
@@ -49,7 +49,7 @@ internal static class KanaLayoutTests
         Assert.Equal("おう", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Tsuki_PrefixIsForgottenWhenCaretMoves()
     {
         // 前置シフトのキー (D) を押した後にクリックしてキャレットを動かしたら、次の J は前置シフトなしの う
@@ -63,7 +63,7 @@ internal static class KanaLayoutTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Hana_PrefixShift()
     {
         // 花配列: A = す、D の次の A = ぁ、K の次の C = あ
@@ -72,7 +72,7 @@ internal static class KanaLayoutTests
         Assert.Equal("すぁあ", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_PrefixIsForgottenByOtherKeys()
     {
         // 前置シフトの後の BackSpace は、シフトのキーを打ち消す (W D BackSpace J → と う。「お」にしない・と も消さない)
@@ -89,7 +89,7 @@ internal static class KanaLayoutTests
         Assert.Equal("う", esc.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_EmptyKeysTypeNothing()
     {
         // 配列の表で空いているキーは何も入れない (月配列の 1 と ] で、JIS かなの ぬ む を入れない)
@@ -99,7 +99,7 @@ internal static class KanaLayoutTests
         Assert.Equal("と", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Hana_DakutenKeyCombines()
     {
         // 花配列の L は濁点。直前の かな に付く (S = か + ゛ = が)
@@ -108,7 +108,7 @@ internal static class KanaLayoutTests
         Assert.Equal("が", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_JisIsUnchanged()
     {
         var k = Layout(KanaLayout.Jis);
@@ -116,7 +116,7 @@ internal static class KanaLayoutTests
         Assert.Equal("かな", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_IgnoredForRomajiInput()
     {
         // ローマ字入力のときは、かな配列の設定を使わない
@@ -124,7 +124,7 @@ internal static class KanaLayoutTests
         k.Type("kana");
         Assert.Equal("かな", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbHeldBeforeKey()
     {
         // NICOLA: 変換 (右親指) を押したまま W = が。無変換 (左親指) を押したまま S = あ
@@ -139,7 +139,7 @@ internal static class KanaLayoutTests
         Assert.Equal("かがあ", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbRightAfterKeyIsChord()
     {
         // 文字キーを押している間に押した親指キーも同時打鍵 (か → が に打ち直す)
@@ -151,7 +151,7 @@ internal static class KanaLayoutTests
         Assert.Equal("きが", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_LateThumbTapStillConverts()
     {
         // 時間を空けて親指キーだけを押して離すと、ふつうの変換 (打ち直さない)
@@ -163,7 +163,7 @@ internal static class KanaLayoutTests
         Assert.True(!k.Host.View!.Clauses!.Any(c => c.Contains('が')), "か を が にしない");
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbAfterReleaseIsNotChord()
     {
         // 文字キーを離してから押した親指キーは、すぐでも同時打鍵にしない (か のまま。親指キーは押したまま次の文字に効く)
@@ -175,7 +175,7 @@ internal static class KanaLayoutTests
         Assert.Equal("かる", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_SpaceStillConverts()
     {
         var k = Layout(KanaLayout.Nicola);
@@ -184,7 +184,7 @@ internal static class KanaLayoutTests
         Assert.True(k.Host.View is { Converting: true }, "Space はふつうの変換");
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_NakayubiNicola_MiddleFingerShift()
     {
         // 中指NICOLA: K を押したまま A (左手) = を (左シフト)、D を押したまま J (右手) = お (右シフト)
@@ -198,7 +198,7 @@ internal static class KanaLayoutTests
         Assert.Equal("をお", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_NakayubiNicola_SameHandIsNotShift()
     {
         // K を押したままでも、右手のキーはシフトしない (き の)。離してから打った左手のキーもシフトしない
@@ -210,7 +210,7 @@ internal static class KanaLayoutTests
         Assert.Equal("きいきう", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_NakayubiNicola_DoesNotRewriteEarlierText()
     {
         var k = Layout(KanaLayout.NakayubiNicola);
@@ -231,7 +231,7 @@ internal static class KanaLayoutTests
         Assert.Equal("きはを", next.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_HeldLetterRepeats()
     {
         foreach (var (layout, expected) in new[]
@@ -259,7 +259,7 @@ internal static class KanaLayoutTests
     }
 
 
-    [Test]
+    [Fact]
     public static void KanaLayout_OverlappingThumbsUseMostRecent()
     {
         foreach (var layout in new[] { KanaLayout.Nicola, KanaLayout.NakayubiNicola, KanaLayout.Tron })
@@ -289,7 +289,7 @@ internal static class KanaLayoutTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_LateThumbDoesNotRewriteAnEarlierHeldLetter()
     {
         var k = Layout(KanaLayout.Nicola);
@@ -303,7 +303,7 @@ internal static class KanaLayoutTests
         Assert.True(k.Host.View is { Converting: true }, "最後の文字を離した後の親指キーは変換する");
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_NakayubiNicola_ContinuousShiftSurvivesLetterRollover()
     {
         var k = Layout(KanaLayout.NakayubiNicola);
@@ -317,7 +317,7 @@ internal static class KanaLayoutTests
         Assert.Equal("をしな", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Tron_ThumbShift()
     {
         // TRON: Q = ら、右親指 + Q = び、左親指 + F = よ
@@ -332,7 +332,7 @@ internal static class KanaLayoutTests
         Assert.Equal("らびよ", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_DakutenKeyCombines()
     {
         // TRON の左親指 + H は濁点。直前の かな に付く (か + ゛ = が)
@@ -344,7 +344,7 @@ internal static class KanaLayoutTests
         Assert.Equal("が", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void SkyLayout_ConsonantVowelKeys()
     {
         // SKY: F J = か、A J = な、S L = ち、F G K I = きょう (K = o、I = ou)
@@ -356,7 +356,7 @@ internal static class KanaLayoutTests
         Assert.Equal("きょう", j.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void SkyLayout_NasalKeysBeforeVowel()
     {
         // UN (N のキー) の後に母音のキーが来ても う + な にしない (ほんあ ではなく うんあ)
@@ -365,7 +365,7 @@ internal static class KanaLayoutTests
         Assert.Equal("うんあ", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void SkyLayout_WordsLookingEnglishStayJapanese()
     {
         // 打ったキーの英字 (h j → u a) は英単語として見ない
@@ -373,7 +373,7 @@ internal static class KanaLayoutTests
         k.Type("sh");
         Assert.Equal("つ", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbAutoRepeatKeepsChord()
     {
         // 親指キーを押し続けたときのリピートで、文字に使ったことを忘れない (離しても変換しない)
@@ -387,7 +387,7 @@ internal static class KanaLayoutTests
         Assert.True(k.Host.View?.Candidates is not { Count: > 1 }, "変換していない");
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_RightThumbAtStartIsShift()
     {
         // 文頭の 右親指 (変換) + W は、右シフト面の「が」 (再変換にしない)
@@ -398,7 +398,7 @@ internal static class KanaLayoutTests
         Assert.Equal("が", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_NakayubiNicola_RolloverIsNotShift()
     {
         // D を押したまま K を押しても、D を先に離したら、速く打って重なっただけ (て き のまま)
@@ -409,7 +409,7 @@ internal static class KanaLayoutTests
         k.Key(0x4B, up: true);
         Assert.Equal("てき", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbTapAtStartKeepsOriginalAndDoesNotStick()
     {
         // 文頭で 無変換 だけを押して離したら、次の S はシフト面にしない (し。「あ」にしない)
@@ -420,7 +420,7 @@ internal static class KanaLayoutTests
         Assert.Equal("し", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbDuringConversionIsShift()
     {
         // 変換中に 変換 を押したまま W は、右シフト面の「が」 (次の候補にしない)
@@ -433,7 +433,7 @@ internal static class KanaLayoutTests
         Assert.True(k.Showing?.EndsWith('が') == true, k.Showing ?? "");
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_RightThumbTapAtStartDoesNotStick()
     {
         // 文頭で変換キーだけを押して離した後は、次の W が通常面の「か」になる。
@@ -443,7 +443,7 @@ internal static class KanaLayoutTests
         Assert.Equal("か", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaLayout_Nicola_ThumbTapDuringConversionKeepsOriginalAction()
     {
         // 変換中の変換キー単独タップは候補送り。次の文字はシフトされない。

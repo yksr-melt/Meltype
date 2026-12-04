@@ -4,14 +4,14 @@
 using Meltype.Composition.Utility;
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>「なう」の再生中の曲 (issue #1400) と、「とけい」「じこく」のタイムゾーンの時刻 (issue #1401)。</summary>
-internal static class NowAndClockTests
+public static class NowAndClockTests
 {
-    [Test]
+    [Fact]
     public static void Issue1400_NowPlayingIsOfferedFirst()
     {
         var k = new Keyboard { NowPlayingCandidates = true };
@@ -25,7 +25,7 @@ internal static class NowAndClockTests
         Assert.True(candidates.Contains("夜に駆ける"), "曲名だけも出す");
     }
 
-    [Test]
+    [Fact]
     public static void Issue1400_NoSongOrOffKeepsTimes()
     {
         var none = new Keyboard { NowPlayingCandidates = true };
@@ -41,7 +41,7 @@ internal static class NowAndClockTests
         Assert.True(!ima.Host.View!.Candidates.Any(c => c.Contains("曲 /")), "いま には曲を出さない");
     }
 
-    [Test]
+    [Fact]
     public static void Issue1400_ArtistUnknownShowsTitle()
     {
         var k = new Keyboard { NowPlayingCandidates = true };
@@ -50,7 +50,7 @@ internal static class NowAndClockTests
         Assert.True(k.Host.View!.Candidates.Contains("ラジオ番組") && !k.Host.View.Candidates.Any(c => c.StartsWith("ラジオ番組 /", StringComparison.Ordinal)), "アーティストが無ければ曲名だけ (/ を付けない)");
     }
 
-    [Test]
+    [Fact]
     public static void SongWithControlCharactersIsNotOffered()
     {
         // 曲名は Web ページなどが決められる。改行・ESC・行の区切りの入った曲名は、確定すると入力欄や端末に届くので出さない
@@ -75,7 +75,7 @@ internal static class NowAndClockTests
         Assert.True(!tooLong.Host.View!.Candidates.Any(c => c.Contains('曲')), "長すぎる曲名は出さない");
     }
 
-    [Test]
+    [Fact]
     public static void SongWithEmojiIsOffered()
     {
         // ZWJ・異体字セレクタ・国旗のタグ文字 (書式文字) を含む絵文字の曲名は、そのまま出す
@@ -90,7 +90,7 @@ internal static class NowAndClockTests
 
 
 
-    [Test]
+    [Fact]
     public static void Issue1400_ChosenSongIsNotLearned()
     {
         // 選んだ曲は学習しない (次の「なう」で前の曲が最初に出ないように)
@@ -106,7 +106,7 @@ internal static class NowAndClockTests
         Assert.Equal(null, history.Get("なう"), "学習しない");
     }
 
-    [Test]
+    [Fact]
     public static void Issue1401_DefaultUsesLocalNow()
     {
         var k = new Keyboard(now: () => new DateTime(2026, 11, 2, 14, 7, 0));

@@ -109,20 +109,19 @@ test('propernouns: 同じ綴りを繰り返すのは通す (Core の正規形は
   assert.deepEqual(warnings, []);
 });
 
-test('propernouns: Core が捨てる語 (英数字以外を含む・全角空白で繋がる) はエラー、, は Core と同じく区切り', () => {
-  const { errors } = checkDictionary('propernouns.txt', 'Foo,Bar\nC++ Notion+\nPayPal　Stripe\nGitHub, GitLab\n');
+test('propernouns: ASCII の記号を含む語 (C++・.NET) は通し、Core が捨てる語 (全角空白で繋がる・英字を含まない) はエラー、, は Core と同じく区切り', () => {
+  const { errors } = checkDictionary('propernouns.txt', 'Foo,Bar\nC++ .NET Notion+\nPayPal　Stripe ++\nGitHub, GitLab\n');
   assert.deepEqual(messages(errors), [
-    '2: 「C++」が英字で始まる英数字だけの語でない (Core は登録しない)',
-    '2: 「Notion+」が英字で始まる英数字だけの語でない (Core は登録しない)',
-    '3: 「PayPal　Stripe」が英字で始まる英数字だけの語でない (Core は登録しない)',
+    '3: 「PayPal　Stripe」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)',
+    '3: 「++」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)',
   ]);
 });
 
 test('propernouns: 行頭・行末の全角空白はエラー (Core は全角空白で区切らず、その語を登録しない)。半角空白・タブは区切りなので通す', () => {
   const { errors } = checkDictionary('propernouns.txt', '　ExampleBrand\nExampleOther　\n \tGitHub\tGitLab\n');
   assert.deepEqual(messages(errors), [
-    '1: 「　ExampleBrand」が英字で始まる英数字だけの語でない (Core は登録しない)',
-    '2: 「ExampleOther　」が英字で始まる英数字だけの語でない (Core は登録しない)',
+    '1: 「　ExampleBrand」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)',
+    '2: 「ExampleOther　」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)',
   ]);
 });
 
