@@ -31,14 +31,13 @@ internal static class ClauseResize
         // 打った句読点と対になる記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする
         if (IsMarks(current) || EngineClauses.IsPairedSymbol(current) || delta > 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next))) return conversion;
         if (delta > 0 && (next is null || next.IsEnglish && !CanReadAsJapanese(next))) return conversion;
-        if (delta < 0 && (current.IsEnglish ? current.Kana! : current.Reading).Length <= 1) return conversion;
 
         var currentReading = current.IsEnglish ? current.Kana! : current.Reading;
         if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next) || next is Clause.Rewritten || next.IsEnglish)) next = null;
         var nextReading = next is null ? "" : next.IsEnglish ? next.Kana! : next.Reading;
 
         // 英語との区切りが 1 音の途中にあると (pond|あし の da)、別々に読んだかなをつないでも打った語にならない (ぽんdあし) ので、まとめて読み直す (issue #2230)
-        var reading = (current.IsEnglish || next is { IsEnglish: true } ? ReadTogether(input, clauses, env, selected, next is null ? 1 : 2) : null) ?? currentReading + nextReading;
+        var reading = ReadTogether(input, clauses, env, selected, next is null ? 1 : 2) ?? currentReading + nextReading;
         var kept = currentReading.AsSpan().CommonPrefixLength(reading);
         var boundary = delta > 0 ? Math.Min(kept + 1, reading.Length) : Math.Min(kept, currentReading.Length - 1);
         if (boundary == 0) return conversion;

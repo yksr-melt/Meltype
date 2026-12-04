@@ -67,6 +67,19 @@ internal static class ClauseResizeTests
         Assert.Equal("たんいをとる", k.Host.Output.Single());
     }
     [Test]
+    public static void Clauses_ShiftArrowKeepsOneCharacterClause()
+    {
+        var k = new Keyboard();
+        k.Type("tanniwotoru ");
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        var clauses = string.Join("|", k.Host.View!.Clauses!);
+        Assert.Equal(1, k.Host.View.Clauses![0].Length, clauses);
+        ShiftArrow(k, VirtualKeys.Left);
+        Assert.Equal(clauses, string.Join("|", k.Host.View.Clauses!), "1 文字の文節は縮めない");
+    }
+    [Test]
     public static void Clauses_ShiftArrowResize_ExpandsWithWindowsCandidatesAgain()
     {
         // 区切りを変えた文節も、新しい読みで変換エンジンの候補の一覧を取り直す。
