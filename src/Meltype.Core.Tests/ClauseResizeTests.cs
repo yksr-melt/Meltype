@@ -170,6 +170,25 @@ internal static class ClauseResizeTests
         k.Key(VirtualKeys.LShift, up: true);
     }
     [Test]
+    public static void Issue2230_ShiftArrowReadsTheSoundSplitByEnglishTogether()
+    {
+        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても、打ったとおりの だ に読み直す
+        var k = new Keyboard();
+        k.Type("pondaki ");
+        Assert.Equal("pondあき", k.Host.View!.Candidates[0]);
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("ぽん|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
+
+        k = new Keyboard();
+        k.Type("pondaki ");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
+    }
+    [Test]
     public static void Clauses_ShiftArrowKeepsEnglishWhenItCannotMove()
     {
         // 区切りを動かせないときは、選んだ英語の文節を日本語に読み直さない (日本語の文節と同じく何も変えない)
