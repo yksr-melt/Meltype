@@ -523,6 +523,17 @@ int main(int argc, char** argv) {
               "an unavailable selection without an error also keeps input continuous");
         store->emptySelection = false;
 
+        // リッチエディットのパスワード欄の代わり: 伏せ字にするだけで、入力欄の種類も IME の無効化も知らせない (#2782)
+        resetInput();
+        SendMessageW(normal, EM_SETPASSWORDCHAR, L'*', 0);
+        service->OnTestKeyDown(context.Get(), 'T', 1, &keyEaten);
+        check(!keyEaten, "a field that hides its text receives keys directly");
+        press('T');
+        check(!keyEaten && pendingText.empty() && composingKeys.empty() && store->text.empty(), "keys in a field that hides its text are not sent to Meltype.exe");
+        SendMessageW(normal, EM_SETPASSWORDCHAR, 0, 0);
+        press('E');
+        check(keyEaten && pendingText == L"e" && store->text == L"e", "input resumes when the field shows its text again");
+
         resetInput();
         press('T');
         service->OnSetFocus(nullptr, document.Get());

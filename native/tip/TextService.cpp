@@ -136,6 +136,13 @@ HWND ContextWindow(ITfContext* context) {
     return window;
 }
 
+// 打った文字を伏せ字で表示する欄か。リッチエディットのパスワード欄は、入力欄の種類でも IME の無効化でも知らせてこない (#2782)。
+// ほかのスレッドの窓には聞かない (そのスレッドが応答するまで、打鍵が止まる)
+bool HidesText(HWND window) {
+    return window != nullptr && GetWindowThreadProcessId(window, nullptr) == GetCurrentThreadId() &&
+           SendMessageW(window, EM_GETPASSWORDCHAR, 0, 0) != 0;
+}
+
 // - ASCII は WM_CHAR で送る (WM_UNICHAR だと、IME の確定と同じく仮想キーとしても引かれる)。
 //   それ以外は WM_UNICHAR で送る (WM_CHAR だと、U+0080〜U+00FF を今のコード ページのバイトとして読み、× が ﾗ になる)
 // - SendMessage にするのは、Tk がその場で自分の列に積むため。ポストすると、キーを処理する Tk に ANSI で取り出されて文字が欠けることがあり、
@@ -744,6 +751,12 @@ void TextService::SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord*
 }
 
 TextService::FieldScope TextService::ReadFieldScope(TfEditCookie ec, ITfContext* context) {
+    if (HidesText(ContextWindow(context))) {
+        const wchar_t* hidden = L"伏せ字";
+        if (lastSecretScopes_ != hidden) TipLog(L"パスワードの入力欄の種類: %s", hidden);
+        lastSecretScopes_ = hidden;
+        return FieldScope::Password;
+    }
     // 入力欄の種類 (InputScope) がパスワード・暗証番号か。
     // (入力欄が開いたときに非同期の編集セッションで読むと、それが終わるまでキーが届かなくなるアプリがあるので、キーの編集セッションの中で読む)
     // 種類は 2 か所にある: Windows が持つもの (SetInputScope などで決めたもの) と、アプリが自分で知らせるもの (自前で TSF に対応したアプリ。
