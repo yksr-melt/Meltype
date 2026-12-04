@@ -141,20 +141,21 @@ internal static class CompositionCommit
         if (scene is CompositionScene.Converting { Conversion: var conversion }) return [.. conversion.ChosenClauses.Select(c => new CommittedClause(c.Reading, c.Engine, c.Text))];
         var input = scene.Input;
         var mode = input.Text.Mode;
-        var left = ClausesBeforeForm(input, env, final: true).Select(c => c.Clause).ToList();
+        var left = (KeptBeforeForm(input) ?? AutoClauses(LiveConversion.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final: true))).Select(c => c.Clause).ToList();
         if (!IsKanaMode(mode)) return [.. left.Select(c => c with { Text = mode == DisplayMode.Auto ? c.Text : null })];
         var matches = ReadingsMatch(input, env, left);
         return [.. left.Select(c => c with { Text = matches ? KanaForm(mode, c.Reading) : null })];
     }
 
-    /// <summary>
-    /// 形を当てる前の文節 (F6〜F8 を押す前の変換。変換していなければ自動の表示のライブ変換) と、日本語の文節か・変換した文節か。
-    /// final が false なら、打っている間に見えていた並び (末尾の n は ん にしない)。ライブ変換の答えは待たない (変換エンジンが答えていなければかなのまま)。
-    /// </summary>
-    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env, bool final) =>
+    /// <summary>F6〜F8 を押す前の変換の文節と、日本語の文節か・変換した文節か。変換していなければ null。</summary>
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)>? KeptBeforeForm(CompositionInput input) =>
         input.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
             ? [.. kept.Conversion.ChosenClauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
-            : AutoClauses(input, env, final);
+            : null;
+
+    /// <summary>F6〜F8 を押す前に見えていた文節 (変換、変換していなければ自動の表示のライブ変換)。どちらも残っていなければ null。</summary>
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)>? ShownBeforeForm(CompositionInput input) =>
+        KeptBeforeForm(input) ?? (input.ShownAutoClauses is { } shown && shown.Raw == input.Text.TypedRaw ? AutoClauses(shown.Clauses) : null);
 
     /// <summary>文節の読みをつなげたものが、入力全体のかなと合うか (合わなければ、文節ごとのかなの形が分からない)。</summary>
     private static bool ReadingsMatch(CompositionInput input, CompositionEnv env, IEnumerable<CommittedClause> clauses) =>
@@ -165,15 +166,15 @@ internal static class CompositionCommit
     /// 文節が 2 つ以上なら、どの文節を直したのか分からないので覚えない (記憶して言ってくれる を F6 にすると、直したい 言って のほかに 記憶 もかなになる)。
     /// 変換していないかな (ライブ変換が OFF・1 拍の区間) は、句読点・数字も入った読みのまま 1 つの文節なので覚えない。読みがかなだけでない文節 (へっぉ、・5きょう) も覚えない。
     /// 見えていた文字に漢字が無ければ (変換エンジンがかなを返した です)、漢字を直したのではないので覚えない。
-    /// 見えていた並び (final: false) で決める。確定の並び (final: true) は末尾の n を ん にするので、見えていない かん・かんたん から覚えてしまう。
+    /// F6〜F8 を押したときに見えていた並び (<see cref="ShownBeforeForm"/>) で決める。確定の並びは末尾の n を ん にするので、見えていない かん・かんたん から覚えてしまう。
+    /// F6〜F8 の後に届いた変換エンジンの答えからも覚えない。
     /// F8 の半角カタカナは F9・F10 と同じく幅の形なので覚えない。
     /// </summary>
     private static void LearnKanaForm(CompositionInput input, CompositionEnv env)
     {
         var mode = input.Text.Mode;
         if (mode is not (DisplayMode.Hiragana or DisplayMode.Katakana)) return;
-        var shown = ClausesBeforeForm(input, env, final: false);
-        if (shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
+        if (ShownBeforeForm(input) is not { } shown || shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
             clause.Text?.Any(KanaChars.IsKanji) != true || !ReadingsMatch(input, env, shown.Select(c => c.Clause))) return;
         var kana = KanaForm(mode, clause.Reading);
         if (kana != clause.Text) env.Output.Learned.Add(new LearningEffect.Kana(clause.Reading, kana));
@@ -188,13 +189,9 @@ internal static class CompositionCommit
         _ => hiragana,
     };
 
-    // 自動の表示の文節: 確定するときと同じ並び (自動の表示で確定したときの文字。F6〜F8 なら当てる前の形)
-    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final)
-    {
-        // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
-        var clauses = LiveConversion.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final);
-        return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
-    }
+    // 自動の表示の文節 (自動の表示で確定したときの文字。F6〜F8 なら当てる前の形) と、日本語の文節か・変換した文節か
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(IEnumerable<TypingClause> clauses) =>
+        [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
 
     /// <summary>
     /// 保護区間 (メンション・URL・メール・パス) を、自動変換・かな化・幅変換・誤字補正・学習・確定後補正に

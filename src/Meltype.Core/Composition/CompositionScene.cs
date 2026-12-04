@@ -135,4 +135,10 @@ internal sealed record CompositionInput
     /// 打った文字が変わっていたら使わない。
     /// </summary>
     public (Conversion Conversion, string Raw)? LeftConversion { get; init; }
+
+    /// <summary>
+    /// F6〜F10 (と同じ表示の形を選ぶキー) で自動の表示を抜けたときに見えていた文節 (<see cref="LiveConversion.AutoClauses"/>、末尾の n は ん にしない) と、そのときの打った文字。
+    /// #1570 の学習に使う。変換エンジンの答えが後から届いても、見せていない答えから覚えない。打った文字が変わっていたら使わない。
+    /// </summary>
+    public (IReadOnlyList<TypingClause> Clauses, string Raw)? ShownAutoClauses { get; init; }
 }

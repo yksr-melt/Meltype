@@ -152,6 +152,27 @@ public static class CommittedClausesTests
         }
     }
 
+    [Fact]
+    public static void WholeKanaOfAnswerAfterF6_IsNotLearned()
+    {
+        // 変換エンジンの答えが F6 の後 (Enter の前) に届いても、F6 を押したときに見えていたのはかななので覚えない
+        var history = new ConversionHistory(null);
+        var converter = new LateConverter();
+        var (state, env) = Composing("itte", liveConversion: true, converter, new CompositionServices { History = history });
+        Press(state, env, VirtualKeys.F6);
+        converter.Answered = true;
+        Press(state, env, VirtualKeys.Return, '\r');
+        Assert.Equal(0, history.Count);
+    }
+
+    private sealed class LateConverter : TestConverter
+    {
+        public bool Answered { get; set; }
+
+        public override IReadOnlyList<Engine.ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            Answered && hiragana == "いって" ? [new("いって", "言って")] : null;
+    }
+
     private sealed class ItteConverter : TestConverter
     {
         public override IReadOnlyList<Engine.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch

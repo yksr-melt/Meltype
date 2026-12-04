@@ -17,7 +17,7 @@ internal static class FormKeys
         {
             case VirtualKeys.NonConvert when CompositionLifecycle.NonConvertCyclesKana(scene, env.Settings):
                 // ひらがな → 全角カタカナ → 半角カタカナ → ひらがな の順に循環する。自動判定中は、表示中の文字列にひらがな (長音を含む) があれば全角カタカナにし、なければひらがなにする。
-                CompositionLifecycle.StopConverting(state, WithMode(scene, NextKanaCycleMode(scene, env)) with { ModeByKey = true });
+                CompositionLifecycle.StopConverting(state, WithMode(scene, env, NextKanaCycleMode(scene, env)) with { ModeByKey = true });
                 return true;
             case VirtualKeys.NonConvert when env.Settings.SeparateKeyRoles:
                 // 無変換: 今までの入力を英字にする (F10 と同じ。続けて押すと大文字・小文字も切り替わる)
@@ -25,11 +25,11 @@ internal static class FormKeys
                 return true;
             case VirtualKeys.Kana when env.Settings.SeparateKeyRoles:
                 // ひらがな / カタカナ キー: 押すたびに ひらがな ⇔ カタカナ (漢字・英字の状態からは、まずひらがな)
-                CompositionLifecycle.StopConverting(state, WithMode(scene, input.Text.Mode == DisplayMode.Hiragana && scene is CompositionScene.Typing ? DisplayMode.Katakana : DisplayMode.Hiragana) with { ModeByKey = true });
+                CompositionLifecycle.StopConverting(state, WithMode(scene, env, input.Text.Mode == DisplayMode.Hiragana && scene is CompositionScene.Typing ? DisplayMode.Katakana : DisplayMode.Hiragana) with { ModeByKey = true });
                 return true;
-            case VirtualKeys.F6: CompositionLifecycle.StopConverting(state, WithMode(scene, DisplayMode.Hiragana) with { ModeByKey = true }); return true;
-            case VirtualKeys.F7: CompositionLifecycle.StopConverting(state, WithMode(scene, DisplayMode.Katakana) with { ModeByKey = true }); return true;
-            case VirtualKeys.F8: CompositionLifecycle.StopConverting(state, WithMode(scene, DisplayMode.HalfWidthKatakana) with { ModeByKey = true }); return true;
+            case VirtualKeys.F6: CompositionLifecycle.StopConverting(state, WithMode(scene, env, DisplayMode.Hiragana) with { ModeByKey = true }); return true;
+            case VirtualKeys.F7: CompositionLifecycle.StopConverting(state, WithMode(scene, env, DisplayMode.Katakana) with { ModeByKey = true }); return true;
+            case VirtualKeys.F8: CompositionLifecycle.StopConverting(state, WithMode(scene, env, DisplayMode.HalfWidthKatakana) with { ModeByKey = true }); return true;
             case VirtualKeys.F9: CompositionLifecycle.StopConverting(state, AlphanumericMode(scene, env, DisplayMode.FullWidthAlphanumeric) with { ModeByKey = true }); return true;
             case VirtualKeys.F10: CompositionLifecycle.StopConverting(state, AlphanumericMode(scene, env, DisplayMode.HalfWidthAlphanumeric) with { ModeByKey = true }); return true;
         }
@@ -37,7 +37,7 @@ internal static class FormKeys
         if (VirtualKeys.IsHankakuZenkaku(vk))
         {
             // 確定せずに日本語／英字へ切り替える
-            CompositionLifecycle.StopConverting(state, WithMode(scene, CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
+            CompositionLifecycle.StopConverting(state, WithMode(scene, env, CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
             return true;
         }
         return false;
@@ -60,7 +60,7 @@ internal static class FormKeys
             DisplayMode.Auto when CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) => [],
             _ => [DisplayMode.Hiragana, DisplayMode.HalfWidthAlphanumeric],
         };
-        var left = LeaveConversion(scene);
+        var left = LeaveConversion(scene, env);
         foreach (var mode in steps)
         {
             var next = left with { Text = left.Text with { Mode = mode, Case = LetterCase.AsTyped }, EscReverted = true, ModeByKey = true };
@@ -91,15 +91,19 @@ internal static class FormKeys
     }
 
     /// <summary>表示の形を mode にした入力 (変換中なら変換を抜けた入力)。</summary>
-    private static CompositionInput WithMode(CompositionScene.WithInput scene, DisplayMode mode)
+    private static CompositionInput WithMode(CompositionScene.WithInput scene, CompositionEnv env, DisplayMode mode)
     {
-        var input = LeaveConversion(scene);
+        var input = LeaveConversion(scene, env);
         return input with { Text = input.Text with { Mode = mode, Case = LetterCase.AsTyped } };
     }
 
-    // 変換を抜けて表示の形を選ぶ入力。抜けた変換は確定の記録のために残す
-    private static CompositionInput LeaveConversion(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Converting { Input: var input, Conversion: var conversion } ? input with { LeftConversion = (conversion, input.Text.TypedRaw) } : scene.Input;
+    // 変換・自動の表示を抜けて表示の形を選ぶ入力。抜けた変換と、自動の表示で見えていた文節は、確定の記録と学習のために残す
+    private static CompositionInput LeaveConversion(CompositionScene.WithInput scene, CompositionEnv env) => scene switch
+    {
+        CompositionScene.Converting { Input: var input, Conversion: var conversion } => input with { LeftConversion = (conversion, input.Text.TypedRaw) },
+        { Input: { Text.Mode: DisplayMode.Auto } input } => input with { ShownAutoClauses = (LiveConversion.AutoClauses(input, env, final: false), input.Text.TypedRaw) },
+        _ => scene.Input,
+    };
 
     /// <summary>
     /// F9 / F10: 英字にする。もう英字で見せているときに押すと、大文字・小文字を 打ったまま → すべて大文字 → 先頭だけ大文字 → … と切り替える
@@ -109,7 +113,7 @@ internal static class FormKeys
     {
         var before = scene is CompositionScene.Converting ? null : LiveConversion.CurrentDisplay(scene.Input, env, final: false);
         var sameMode = scene is CompositionScene.Typing && scene.Input.Text.Mode == mode;
-        var input = LeaveConversion(scene);
+        var input = LeaveConversion(scene, env);
         if (!sameMode)
         {
             input = input with { Text = input.Text with { Mode = mode, Case = LetterCase.AsTyped } };
