@@ -113,7 +113,7 @@ internal static class ChemicalNameCatalog
         if (valence.Length == 0) yield break;
 
         reading = Normalize(reading);
-        var ending = name.EndsWith("さんいおん", StringComparison.Ordinal) ? "さんいおん" : "いおん";
+        var ending = reading.EndsWith("さんいおん", StringComparison.Ordinal) ? "さんいおん" : "いおん";
         if (!reading.EndsWith(ending, StringComparison.Ordinal)) yield break;
         var numberStart = reading.Length - ending.Length;
         while (numberStart > 0 && char.IsAsciiDigit(reading[numberStart - 1])) numberStart--;
