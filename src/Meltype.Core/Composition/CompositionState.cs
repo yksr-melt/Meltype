@@ -78,6 +78,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
 
+    /// <summary>前の出来事までに出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す。持つのはホスト (<see cref="Ime.ImeSessionState.ShownView"/>)。</summary>
+    public CompositionView? Shown { get; init; }
+
     /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
     public EventOutput Output { get; init; } = new();
 
@@ -327,8 +330,6 @@ internal sealed record PredictionList(string Key, List<Prediction> Items)
 /// </summary>
 internal sealed class CompositionState
 {
-    public readonly CompositionOutputState Out = new();
-
     /// <summary>今の場面。移すのは <see cref="CompositionLifecycle"/> だけ。</summary>
     public CompositionScene Scene = new CompositionScene.Japanese();
 

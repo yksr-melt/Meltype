@@ -223,7 +223,6 @@ internal static class CompositionLifecycle
         Finish(state);
         ForgetLastCommit(state);
         state.Keys = state.Keys.WithoutPending() with { Pressed = [] };
-        CompositionOutput.Hide(state.Out);
     }
 
     /// <summary>フォーカスが変わったときなど。前の入力欄の文脈を持ち越さない。</summary>
