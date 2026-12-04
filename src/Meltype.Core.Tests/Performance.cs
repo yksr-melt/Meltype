@@ -5,7 +5,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 using Meltype.Dictionary;
 using Meltype.Engine;
 
@@ -13,7 +12,7 @@ namespace Meltype.Tests;
 
 /// <summary>
 /// 変換エンジンの性能の計測 (#279)。Meltype キーボードで決まった例文を打ち、1 キーごとの遅延・Space で変換する遅延・
-/// 段階ごとの時間・候補の数・控えの使い回し・メモリ・正解率を JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
+/// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
 ///   dotnet run -c Release --project src/Meltype.Core.Tests -- --perf 出力ファイル [例文のファイル] [回数]
 ///   dotnet run -c Release --project src/Meltype.Core.Tests -- --perf-compare 前.json 後.json
 /// アプリと同じく Mozc (MELTYPE_MOZC) で変換する (--judge-only なら判定だけ)。
@@ -21,7 +20,7 @@ namespace Meltype.Tests;
 /// </summary>
 internal static class Performance
 {
-    private const string DefaultCases = "src/Meltype.Core.Tests/data/perf-cases.tsv";
+    private const string DefaultCases = "src/Meltype.Core.Tests/data/perf-cases.txt";
     public const int DefaultSamples = 5;
 
     private static readonly JsonSerializerOptions Json = new()
@@ -30,7 +29,7 @@ internal static class Performance
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    private sealed record Case(string Typed, string Expected);
+    private sealed record Case(string Typed);
 
     /// <summary>1 回打った結果。時間はミリ秒。</summary>
     private sealed record Run(List<double> Keys, double Conversion, double Total, double Converter, int ConverterCalls,
@@ -41,9 +40,6 @@ internal static class Performance
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var cases = Load(casesFile ?? DefaultCases);
         if (cases.Count == 0) throw new InvalidOperationException("例文がありません");
-
-        // 判定の正解率 (品質テスト)
-        var quality = Quality.Run();
 
         var mozc = Henkan.Engine;
         var converter = mozc is null ? null : new TimedConverter(mozc);
@@ -107,15 +103,10 @@ internal static class Performance
         var peakWorkingSet = Process.GetCurrentProcess().PeakWorkingSet64;
         var heapEnd = GC.GetTotalMemory(forceFullCollection: true);
 
-        // 正解率は 1 回目の cold の結果で数える (何回打っても同じ結果になるはず)
-        var first = cold.Take(cases.Count).ToList();
-        var results = first.Select(r => new
+        var results = cold.Take(cases.Count).Select(r => new
         {
             typed = r.Case.Typed,
-            expected = r.Case.Expected,
             output = r.Run.Output,
-            ok = Normalize(r.Run.Output) == Normalize(r.Case.Expected),
-            brokenEnglish = BrokenEnglish(r.Case.Expected, r.Run.Output),
             candidates = r.Run.CandidateCount,
             keyP95Ms = Summary(cold.Where(x => x.Case == r.Case).SelectMany(x => x.Run.Keys)).P95,
             conversionColdMs = Summary(cold.Where(x => x.Case == r.Case).Select(x => x.Run.Conversion)).P50,
@@ -163,15 +154,7 @@ internal static class Performance
                 helperWorkingSetBytes = after?.HelperWorkingSet ?? 0,
                 allocatedBytesPerKey = Summary(cold.Concat(warm).Select(r => (double)r.Run.Allocated / (r.Case.Typed.Length + 1))),
             },
-            accuracy = new
-            {
-                conversion = Rate(results.Count(r => r.ok), results.Count),
-                brokenEnglish = Rate(results.Count(r => r.brokenEnglish), results.Count(r => EnglishWords(r.expected).Count > 0)),
-                quality = Rate(quality.Pass, quality.Total),
-                qualityByCategory = quality.ByCategory.ToDictionary(p => p.Key, p => Rate(p.Value.Pass, p.Value.Total)),
-            },
             results,
-            qualityFailures = quality.Cases.Where(c => !c.Ok).Select(c => c.Key).ToList(),
         };
         File.WriteAllText(output, JsonSerializer.Serialize(report, Json));
 
@@ -180,11 +163,10 @@ internal static class Performance
         Console.WriteLine($"1 キー (cold)   p50 {summary.latency.keyCold.P50:F3} / p95 {summary.latency.keyCold.P95:F3} / p99 {summary.latency.keyCold.P99:F3} ms");
         Console.WriteLine($"変換 (cold)     p50 {summary.latency.conversionCold.P50:F3} / p95 {summary.latency.conversionCold.P95:F3} / p99 {summary.latency.conversionCold.P99:F3} ms");
         Console.WriteLine($"変換 (warm)     p50 {summary.latency.conversionWarm.P50:F3} / p95 {summary.latency.conversionWarm.P95:F3} / p99 {summary.latency.conversionWarm.P99:F3} ms");
-        Console.WriteLine($"変換の正解 {summary.accuracy.conversion.Pass}/{summary.accuracy.conversion.Total}、英単語を崩した {summary.accuracy.brokenEnglish.Pass}/{summary.accuracy.brokenEnglish.Total}、品質テスト {summary.accuracy.quality.Rate:P1}");
         Console.WriteLine($"→ {output}");
     }
 
-    /// <summary>2 つの結果を比べて表にする (前 → 後、倍率)。正解・不正解が変わった例文も出す。</summary>
+    /// <summary>2 つの結果を比べて表にする (前 → 後、倍率)。</summary>
     public static void Compare(string baseFile, string currentFile)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -203,23 +185,6 @@ internal static class Performance
             if (x is null && y is null) continue;
             var ratio = x is > 0 && y is not null ? $"{y / x:F2}x" : "";
             Console.WriteLine($"| {name} | {Format(x)} | {Format(y)} | {ratio} |");
-        }
-
-        var baseResults = (a["results"] as JsonArray ?? []).ToDictionary(n => n!["typed"]!.ToString(), n => n!["ok"]!.GetValue<bool>());
-        var changed = (b["results"] as JsonArray ?? []).Where(n => baseResults.TryGetValue(n!["typed"]!.ToString(), out var ok) && ok != n!["ok"]!.GetValue<bool>()).ToList();
-        if (changed.Count > 0)
-        {
-            Console.WriteLine();
-            Console.WriteLine("正解・不正解が変わった例文:");
-            foreach (var n in changed) Console.WriteLine($"  {(n!["ok"]!.GetValue<bool>() ? "直った" : "外れた")} {n["typed"]} → {n["output"]} (期待: {n["expected"]})");
-        }
-        var baseFailures = (a["qualityFailures"] as JsonArray ?? []).Select(n => n!.ToString()).ToHashSet();
-        var newFailures = (b["qualityFailures"] as JsonArray ?? []).Select(n => n!.ToString()).Where(k => !baseFailures.Contains(k)).ToList();
-        if (newFailures.Count > 0)
-        {
-            Console.WriteLine();
-            Console.WriteLine("品質テストで新しく外れた例:");
-            foreach (var key in newFailures) Console.WriteLine("  " + key);
         }
     }
 
@@ -245,9 +210,6 @@ internal static class Performance
         ("ワーキングセットの最大 (MB)", "memory.peakWorkingSetBytes"),
         ("変換ヘルパーのメモリ (MB)", "memory.helperWorkingSetBytes"),
         ("1 キーの一時メモリ p50 (KB)", "memory.allocatedBytesPerKey.P50"),
-        ("変換の正解率", "accuracy.conversion.Rate"),
-        ("英単語を崩した率", "accuracy.brokenEnglish.Rate"),
-        ("品質テストの正解率", "accuracy.quality.Rate"),
     ];
 
     private static double? Number(JsonNode root, string path)
@@ -303,29 +265,14 @@ internal static class Performance
             candidateRequests == 0 ? 0 : (double)candidateHits / candidateRequests, calls, helper, calls == 0 ? 0 : helper / calls);
     }
 
-    public sealed record Ratio(int Pass, int Total, double Rate);
-
-    private static Ratio Rate(int pass, int total) => new(pass, total, total == 0 ? 0 : (double)pass / total);
-
+    // 前の版の perf-cases.tsv (打ったもの<Tab>期待) を渡すと、期待までキーとして打って別の条件で測るのでエラーにする
     private static List<Case> Load(string file) =>
         File.ReadAllLines(file)
             .Where(line => line.Length > 0 && !line.StartsWith('#'))
-            .Select(line => line.Split('\t'))
-            .Where(parts => parts.Length == 2)
-            .Select(parts => new Case(parts[0].Trim(), parts[1].Trim()))
+            .Select(line => line.Contains('\t')
+                ? throw new FormatException($"{file}: 例文は 1 行に 1 つの打ったものだけを書きます (タブを含む行: {line})。前の版の perf-cases.tsv は `cut -f1` で打ったものの列だけにしてください")
+                : new Case(line.Trim()))
             .ToList();
-
-    private static string Normalize(string text) => new(text.Where(c => !char.IsWhiteSpace(c)).Select(char.ToLowerInvariant).ToArray());
-
-    private static List<string> EnglishWords(string text) =>
-        Regex.Matches(text, "[A-Za-z][A-Za-z0-9._'+#-]*").Select(m => m.Value.ToLowerInvariant()).ToList();
-
-    /// <summary>誤った修正: 期待にある英単語が、結果では英字のまま残っていない (かな・カタカナにした、つづりを変えた)。</summary>
-    private static bool BrokenEnglish(string expected, string output)
-    {
-        var words = EnglishWords(output);
-        return EnglishWords(expected).Any(w => !words.Contains(w));
-    }
 
     private static string? Git(params string[] args)
     {

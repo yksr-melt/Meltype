@@ -211,7 +211,9 @@ internal static class UserDictionaryFileTests
         var dictionary = new UserDictionary(null, builtIn: false);
         Assert.Equal(1, dictionary.AddRange([new UserWord("ゆきしろ", "雪代"), new UserWord("こまんど", "ls\r-la"), new UserWord("えすけーぷ", "a\u001Bb")]), "AddRange も制御文字を含む語を飛ばす");
         Assert.True(dictionary.Add("こまんど", "ls\u0015") is not null, "Add も制御文字を含む語を断る");
-        Assert.Equal(1, dictionary.Count);
+        Assert.True(dictionary.Add("くぎり", "a\u2028b") is not null, "行の区切り (U+2028) も改行になるので断る");
+        Assert.True(dictionary.Add("かぞく", "👨‍👩‍👧") is null, "ZWJ を含む絵文字は登録できる");
+        Assert.Equal(2, dictionary.Count);
     }
 
     [Test]

@@ -3,9 +3,9 @@
 lockfile_version = 5
 
 [[tools.dotnet]]
-version = "10.0.404"
+version = "11.0.100"
 backend = "core:dotnet"
-specifiers = ["10"]
+specifiers = ["11"]
 
 [[tools.node]]
 version = "26.13.1"

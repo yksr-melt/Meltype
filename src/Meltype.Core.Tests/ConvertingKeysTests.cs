@@ -114,6 +114,22 @@ internal static class ConvertingKeysTests
         Assert.Equal("あ", k.Showing, "3 のキーは あ");
     }
     [Test]
+    public static void KanaInput_WoAtStart()
+    {
+        // Issue #2703: JIS かな入力の を (Shift+0) は、打ち始めでも入る。途中の を は今までどおり
+        var k = new Keyboard { Kana = true };
+        k.Key(VirtualKeys.LShift);
+        k.Press(0x30);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("を", k.Showing);
+        var after = new Keyboard { Kana = true };
+        after.TypeKanaKeys("t");
+        after.Key(VirtualKeys.LShift);
+        after.Press(0x30);
+        after.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("かを", after.Showing);
+    }
+    [Test]
     public static void KanaInput_NumpadSelectsCandidateByNumber()
     {
         // かな入力でも、テンキーの数字なら候補の番号で選べる。

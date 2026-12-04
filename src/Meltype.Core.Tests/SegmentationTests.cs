@@ -462,6 +462,12 @@ internal static class SegmentationTests
             ["arigatougozaimasu.dehaonegaishimasu"] = "ありがとうございます。ではおねがいします",
             ["junbigadekita.dehashuppatsushiyou"] = "じゅんびができた。ではしゅっぱつしよう",
             ["kyouhaame.demo"] = "きょうはあめ。でも",
+            // 句点で区切った 3 つ以上の文を、. でつないだ名前 (go.work.sum) として英字にしていた (#1923)
+            ["ro-majinyuuryoku.oyayubisifuto.kananyuu"] = "ろーまじにゅうりょく。おやゆびしふと。かなにゅう",
+            ["kyouha.hare.desu"] = "きょうは。はれ。です",
+            ["tokyo.guide.jp"] = "tokyo.guide.jp",
+            ["kore.tar.gz"] = "kore.tar.gz",
+            ["Meltype.go.work.sum"] = "Meltype.go.work.sum",
             ["hoge.io"] = "hoge.io",
             ["hogehoge.io"] = "hogehoge.io",
         };
