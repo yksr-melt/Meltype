@@ -127,7 +127,7 @@ internal static class ConversionStart
         if (clauses.Count == 0) return null;
         if (alternatives.Count > 1 && WholeSentenceClause(input, env, [clauses, .. OtherAlternatives(input, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
-        if (utility is not null) clauses = [WithUtility(input, env, clauses, utility, segments[0].Kana)];
+        if (utility is not null) clauses = [WithUtility(input, env, clauses, utility, utility.Reading ?? segments[0].Kana)];
         // 変換したあとに続けて打っていたら、前に選んでいた候補を同じ読みの文節で使う
         clauses = [.. clauses.Select(c => input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
         // 打ち始めの ・ は、Space で / にする。

@@ -18,7 +18,7 @@ internal interface IUtilityConversion
 }
 
 /// <summary>
-/// 変換を始めたときの入力。Reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
+/// 変換を始めたときの入力。Reading は入力全体が日本語の区間 1 つのときの読み。
 /// 打った英字は Text.Raw (かな入力では物理キーの表記)。
 /// </summary>
 internal sealed record UtilityInput(TextReading Text, string? Reading, bool Direct, UtilityContext Context);
@@ -56,6 +56,7 @@ internal sealed record UtilityCandidates(IReadOnlyList<string> Candidates, Utili
 {
     private readonly IReadOnlyList<string>? _notLearned;
 
+    /// <summary>Replace の文節読み、または自動区切りをまたいで照合した候補の全体読み。</summary>
     public string? Reading { get; init; }
 
     public IReadOnlyList<CandidateNote>? Notes { get; init; }
@@ -115,6 +116,7 @@ internal static class UtilityConversions
         new ClipboardConversion(),
         new UuidConversion(),
         new VersionConversion(),
+        new ChemicalFormulaConversion(),
         new RelatedTermsConversion(),
         new KanjiPartsConversion(),
     ];
@@ -149,7 +151,7 @@ internal static class UtilityConversions
         var placement = replace?.Placement ?? (matches.Any(m => m.Placement == UtilityPlacement.Prepend) ? UtilityPlacement.Prepend : UtilityPlacement.Append);
         return WithoutDuplicates(new UtilityCandidates(matches.SelectMany(m => m.Candidates).ToList(), placement)
         {
-            Reading = replace?.Reading,
+            Reading = replace is null ? matches.Select(m => m.Reading).FirstOrDefault(reading => reading is not null) : replace.Reading,
             NotLearned = matches.SelectMany(m => m.NotLearned).ToList(),
             RankingKeys = matches.SelectMany(m => m.RankingKeys).GroupBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<UtilityFormat>)g.SelectMany(pair => pair.Value).Distinct().ToList(), StringComparer.Ordinal),
