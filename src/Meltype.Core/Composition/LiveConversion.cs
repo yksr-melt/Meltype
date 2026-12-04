@@ -6,7 +6,7 @@ using Meltype.Notation;
 
 namespace Meltype.Composition;
 
-/// <summary>打っている間の文節の並びと文字 (表示・確定する文字)。ライブ変換の答え (区間ごとの文節) と、その控え。</summary>
+/// <summary>打っている間の文節の並びと文字 (表示・確定する文字)。ライブ変換の答え (区間ごとの文節)。</summary>
 internal static class LiveConversion
 {
     /// <summary>
@@ -17,16 +17,14 @@ internal static class LiveConversion
 
     /// <summary>
     /// ライブ変換: Space を押したときと同じく、文脈・手がかり辞書・学習を使って、変換していない入力の日本語の区間を文節ごとに変換する。
-    /// wait なら変換エンジンの答えを env.Deadline まで待つ (答えを後から受け取れるフロントの確定)。待たないときは、打つたびに呼ばれるので、1 回の入力の間だけ控えを使う。
-    /// shownOnly なら変換エンジンに頼まず、控えにある (見せた) 答えだけを使う。控えに無ければかなのまま。
-    /// 控えには表示と予測の答えしか入れない前提 (表示しない用途で控えに書くと、見せていない答えから覚えるようになる)。
+    /// wait なら変換エンジンの答えを env.Deadline まで待つ (答えを後から受け取れるフロントの確定)。待たないときは、変換エンジンが答えていれば (変換エンジンの控えにあれば) その答え、
+    /// まだなら答えを頼んでかなのまま。同じ読みを 1 キーの表示・確定の文字・予測が何度も頼むが、答えた読みは変換エンジンの控えから返る。
     /// </summary>
-    internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool wait, bool shownOnly = false)
+    internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool wait)
     {
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
         if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
-        if (shownOnly) return env.LiveCache.TryGetValue(LiveKey(input, env, kana, afterEnglish, before), out var shown) ? shown : [new TypingClause.Kana(kana)];
-        return wait ? ConvertLive(input, env, kana, afterEnglish, before) : LiveClauses(input, env, kana, afterEnglish, before);
+        return ConvertLive(input, wait ? env : env.WithoutWaiting(), kana, afterEnglish, before);
     }
 
     private static List<TypingClause.Converted> ConvertLive(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before)
@@ -68,25 +66,6 @@ internal static class LiveConversion
     internal static bool CountsAsLive(string kana) =>
         kana.Where((c, i) => KanaChars.IsKana(c) && !(i > 0 && KanaChars.IsSmallKana(c) && KanaChars.IsKana(kana[i - 1]))).Count() >= LiveConversionMinLength;
 
-    // 辞書・学習・変換エンジンは入力の間は変わらない (控えは入力を始めるときに空にする)。打ったものに英数字があるか (KeepTypedSymbols) は入力の途中で変わる
-    private static string LiveKey(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before) =>
-        string.Join("\u0001", kana, afterEnglish, before, EngineClauses.EnglishInComposition(input, env), env.Context().FollowingText, EngineClauses.TypedLetterOrDigit(input), env.Settings.KeigoMode ? "1" : "0");
-
-    /// <summary>
-    /// ライブ変換の文節 (読み・変換エンジンの答え・学習などで選び直した後の文字)。予測変換で最後の文節を探すときも、同じ打鍵で変換した結果を使う。
-    /// 1 キーの表示・確定の文字・予測が同じ読みを何度も頼むので控える。Mozc・Zenzai は最後に頼まれた 1 件だけを処理する (LatestRequestWorker) ので、
-    /// 控えずに頼み直すと、変換エンジンへの要求が増えて答えの届く順が変わる。
-    /// </summary>
-    private static List<TypingClause.Converted> LiveClauses(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before)
-    {
-        var key = LiveKey(input, env, kana, afterEnglish, before);
-        if (env.LiveCache.TryGetValue(key, out var cached)) return cached;
-        var clauses = ConvertLive(input, env.WithoutWaiting(), kana, afterEnglish, before);
-        if (env.LiveCache.Count > 256) env.LiveCache.Clear();
-        env.LiveCache[key] = clauses;
-        return clauses;
-    }
-
     /// <summary>今の表示 (確定するときと同じ読み。ライブ変換が有効なら日本語区間は漢字に変換済み)。</summary>
     internal static ComposedText CurrentComposed(CompositionInput input, CompositionEnv env, bool final) =>
         ComposedBeforeCaret(input, env, final) + ComposedText.Kana(CompositionText.TailText(input.Text));
@@ -95,12 +74,12 @@ internal static class LiveConversion
     private static ComposedText ComposedBeforeCaret(CompositionInput input, CompositionEnv env, bool final) =>
         CompositionText.Compose(CompositionText.Read(input.Text, env), env, final, Answer(input, env, wait: false));
 
-    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。shownOnly なら、見せた (控えにある) 答えだけを使う。</summary>
-    internal static IReadOnlyList<TypingClause> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly = false) =>
-        CompositionText.Clauses(CompositionText.Read(input.Text, env), env, final, Answer(input, env, wait: false, shownOnly));
+    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。</summary>
+    internal static IReadOnlyList<TypingClause> AutoClauses(CompositionInput input, CompositionEnv env, bool final) =>
+        CompositionText.Clauses(CompositionText.Read(input.Text, env), env, final, Answer(input, env, wait: false));
 
-    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionInput input, CompositionEnv env, bool wait, bool shownOnly = false) => env.Settings.LiveConversion
-        ? (kana, afterEnglish, shown) => LiveAnswer(input, env, kana, afterEnglish, EngineClauses.SegmentBefore(env, shown), wait, shownOnly)
+    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionInput input, CompositionEnv env, bool wait) => env.Settings.LiveConversion
+        ? (kana, afterEnglish, shown) => LiveAnswer(input, env, kana, afterEnglish, EngineClauses.SegmentBefore(env, shown), wait)
         : null;
 
     /// <summary><see cref="CurrentComposed"/> の文字。</summary>

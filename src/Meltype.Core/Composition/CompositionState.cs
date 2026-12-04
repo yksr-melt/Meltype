@@ -116,9 +116,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
 
-    /// <summary>ライブ変換の控え (<see cref="CompositionState.LiveCache"/>)。</summary>
-    public required Dictionary<string, List<TypingClause.Converted>> LiveCache { get; init; }
-
     /// <summary>
     /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
     /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
@@ -321,9 +318,6 @@ internal sealed class CompositionState
 
     // かな配列 (JIS かな以外。設定が変わったら作り直す。issue #1415)
     public KanaLayoutEngine KanaLayout = new(Input.KanaLayout.Jis);
-
-    /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
-    public readonly Dictionary<string, List<TypingClause.Converted>> LiveCache = new(StringComparer.Ordinal);
 
     // 最後に押したキーの修飾キー (Shift は大文字・文節の区切り・Shift+Space に使う)。
     // 次のキーを押すまで、ほかの出来事 (離した親指キーのもとの働きなど) もこの値で処理する。

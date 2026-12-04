@@ -1041,19 +1041,13 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void TypingCandidates_DoNotRequestConversionsOrReorderWhenOneFinishes()
+    public static void TypingCandidates_DoNotReorderWhenOneFinishes()
     {
         var converter = new TypingCandidatesConverter();
         var front = TypingCandidatesFront(converter: converter);
         front.Document = "毎日";
         var typing = front.Type("nihongowokaku")[^1];
         var shown = Candidates(typing);
-        // 候補はライブ変換の答えから作るので、候補を出さないフロントと同じ要求で済む
-        var baselineConverter = new TypingCandidatesConverter();
-        var baseline = TypingCandidatesFront(showTypingCandidates: false, converter: baselineConverter);
-        baseline.Document = front.Document;
-        baseline.Type("nihongowokaku");
-        Assert.True(converter.Requested.SequenceEqual(baselineConverter.Requested), string.Join(", ", converter.Requested));
 
         converter.Standalone = "掻く";
         var refreshed = front.Event("ConversionFinished");

@@ -171,7 +171,6 @@ public static class CommittedClausesTests
         var env = new CompositionEnv(TypingHarness.Detector, converter ?? new TypingHarness.FakeConverter(), services ?? new CompositionServices(), new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,
-            LiveCache = state.LiveCache,
         };
         foreach (var c in typed) Press(state, env, char.ToUpperInvariant(c), c);
         return (state, env);
