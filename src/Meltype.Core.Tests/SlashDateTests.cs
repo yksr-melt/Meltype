@@ -3,14 +3,14 @@
 
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>月/日 を変換したときの日付の候補 (issue #935)。</summary>
-internal static class SlashDateTests
+public static class SlashDateTests
 {
-    [Test]
+    [Fact]
     public static void Issue935_ConvertKeyOffersDates()
     {
         var k = new Keyboard(now: () => new DateTime(2026, 10, 1));
@@ -22,7 +22,7 @@ internal static class SlashDateTests
             Assert.True(candidates.Contains(expected), expected + ": " + string.Join(",", candidates));
     }
 
-    [Test]
+    [Fact]
     public static void DateCandidates_AreDistinctAndDownAdvances()
     {
         // 10/20 は {m}/{d} と {m:D2}/{d:D2} が同じ文字になる。同じ文字の候補が 2 つあると、↓ で同じ文字に進んで見た目が変わらない
@@ -41,7 +41,7 @@ internal static class SlashDateTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue935_SpaceAndCalculatorUnchanged()
     {
         // Space は今までどおり確定して空白
@@ -61,7 +61,7 @@ internal static class SlashDateTests
         Assert.True(other.Host.View?.Candidates.Any(c => c.Contains('月')) != true, "日付でなければ出さない");
     }
 
-    [Test]
+    [Fact]
     public static void Issue935_SameFormatsAsTypedDate()
     {
         // 10/20 と 10がつ20にち で、同じ日付の書き方を出す (片方だけに足して食い違わないように)。
@@ -78,7 +78,7 @@ internal static class SlashDateTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue935_YearPrefersFuture()
     {
         // 先の日付を優先する。過ぎてから 30 日以内だけ今年 (6 月 15 日に打つ 12/20 は今年、6/1 は今年、1/5 は来年)
@@ -101,7 +101,7 @@ internal static class SlashDateTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue935_ChosenDateIsNotLearned()
     {
         // 日付の候補 (2026年1月2日 など、書き方によらず) を選んでも学習しない (来年に打つと古い年が最初に出るので)

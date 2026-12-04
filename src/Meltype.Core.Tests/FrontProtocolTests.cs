@@ -11,7 +11,7 @@ namespace Meltype.Tests;
 /// 本体の応答 (<see cref="ImeOutput"/> の JSON) の項目と、JSON を読むフロントのソースが読む名前を突き合わせる。
 /// 本体に項目を足したら、フロントごとに読むか Unused に入れるかを決める。Meltype キーボードは C# の型で受け取るので対象にしない。
 /// </summary>
-internal static class FrontProtocolTests
+public static class FrontProtocolTests
 {
     /// <summary>
     /// JSON の項目を読む書き方。ソースを字句に分けてから当てはめるので、コメントと文字列の中身・空白・改行の違いに左右されない。
@@ -63,7 +63,7 @@ internal static class FrontProtocolTests
             Others: []),
     ];
 
-    [Test]
+    [Fact]
     public static void Fronts_ReadOrDeclareEveryFieldTheCoreSends()
     {
         var sent = SentNames();
@@ -83,7 +83,7 @@ internal static class FrontProtocolTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SourceLexer_SkipsCommentsAndTellsIndexFromListLiteral()
     {
         var tokens = SourceLexer.Tokenize("""

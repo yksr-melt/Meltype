@@ -61,7 +61,7 @@ jobs:
       # publish の構成も確かめた後、テスト成功を Artifact 保存と署名の必須条件にする。
       - name: Test application before uploading
         run: |
-          dotnet run --project src/Meltype.Windows.Tests -c Release --no-build
+          dotnet test --solution Meltype.sln -c Release --no-build
       - name: Upload unsigned input for origin verification
         id: unsigned
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -6,7 +6,7 @@ using Meltype.Composition.Utility;
 namespace Meltype.Tests;
 
 /// <summary>通貨の換算 (100どる → 約1.6万円。issue #342)。</summary>
-internal static class CurrencyConversionTests
+public static class CurrencyConversionTests
 {
     private const string Table = """
         # Meltype 通貨の換算に使うレート (1 ユーロあたりの各通貨の額)
@@ -20,7 +20,7 @@ internal static class CurrencyConversionTests
 
     private static ExchangeRates.Snapshot Rates => ExchangeRates.Parse(Table)!;
 
-    [Test]
+    [Fact]
     public static void Parse_ReadsTheBundledTable()
     {
         var rates = Rates;
@@ -32,7 +32,7 @@ internal static class CurrencyConversionTests
         Assert.True(ExchangeRates.Bundled is { } bundled && bundled.Rates.ContainsKey("JPY") && bundled.Rates.ContainsKey("USD"), "同梱した表");
     }
 
-    [Test]
+    [Fact]
     public static void Candidates_ConvertWithTheRateDate()
     {
         // 100 ドル = 100 / 1.1127 * 177.18 = 15,923.42… 円。有効数字 2 桁に丸める
@@ -47,7 +47,7 @@ internal static class CurrencyConversionTests
         Assert.Equal(0, CurrencyConversion.Candidates(100, ("THB", "バーツ"), null, Rates).Count, "レートの無い通貨は出さない");
     }
 
-    [Test]
+    [Fact]
     public static void Parse_ReadsAmountAndCurrencies()
     {
         Assert.True(CurrencyConversion.Parse("100どる") is { Amount: 100, From.Code: "USD", To: null }, "通貨だけ");
@@ -60,7 +60,7 @@ internal static class CurrencyConversionTests
         Assert.True(CurrencyConversion.Parse("100えんをえん") is null, "同じ通貨");
     }
 
-    [Test]
+    [Fact]
     public static void Conversion_UsesTheBundledRates()
     {
         var k = new TypingHarness.Keyboard();
@@ -69,7 +69,7 @@ internal static class CurrencyConversionTests
         Assert.True(k.Host.View!.Candidates.Any(c => c.StartsWith('約') && c.EndsWith($"円（{date} のレート）", StringComparison.Ordinal)), string.Join(" ", k.Host.View.Candidates));
     }
 
-    [Test]
+    [Fact]
     public static void Format_RoundsToTwoSignificantDigits()
     {
         // 古いレートの概算なので、精度があるように見せない
