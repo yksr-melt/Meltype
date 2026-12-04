@@ -295,6 +295,37 @@ int main(int argc, char** argv) {
         automatic(true);
         check(toggleRequests == 0, "password-field exit and automatic open are not explicit toggles");
 
+        {
+            // 9 行が画面に収まらない大きさの文字でも、一覧は画面に収まり、選んでいる候補が見えて押せる (#2151)
+            int clicked = -1;
+            CandidateWindow candidates(manager.Get(), [&](int index) { clicked = index; });
+            CandidateView view;
+            view.candidates.assign(11, L"候補");
+            view.fontScale = 8;
+            MONITORINFO monitor = {sizeof(monitor)};
+            GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
+            const RECT& area = monitor.rcWork;
+            bool fits = true, reachable = true;
+            for (view.selected = 0; view.selected < 11; ++view.selected) {
+                candidates.Show(view, {area.right - 20, area.bottom - 40, area.right - 10, area.bottom - 20});
+                // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけを見る
+                HWND list = nullptr;
+                do list = FindWindowExW(nullptr, list, L"MeltypeCandidateWindow", nullptr);
+                while (list != nullptr && GetWindowThreadProcessId(list, nullptr) != GetCurrentThreadId());
+                RECT rect = {};
+                fits = fits && GetWindowRect(list, &rect) && rect.top >= area.top && rect.bottom <= area.bottom && rect.right <= area.right;
+                bool found = false;
+                for (int y = 0; y < rect.bottom - rect.top; y += 8) {
+                    clicked = -1;
+                    SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
+                    found = found || clicked == view.selected;
+                }
+                reachable = reachable && found;
+            }
+            check(fits, "a candidate list with huge text stays inside the work area");
+            check(reachable, "every selected candidate is visible and clickable with huge text");
+        }
+
         ComPtr<ITfDocumentMgr> document;
         ComPtr<ITfContext> context;
         ComPtr<TextStore> store;
@@ -593,36 +624,6 @@ int main(int argc, char** argv) {
         }
         service->Deactivate();
         service->Release();
-        {
-            // 9 行が画面に収まらない大きさの文字でも、一覧は画面に収まり、選んでいる候補が見えて押せる (#2151)
-            int clicked = -1;
-            CandidateWindow candidates(manager.Get(), [&](int index) { clicked = index; });
-            CandidateView view;
-            view.candidates.assign(11, L"候補");
-            view.fontScale = 8;
-            MONITORINFO monitor = {sizeof(monitor)};
-            GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
-            const RECT& area = monitor.rcWork;
-            bool fits = true, reachable = true;
-            for (view.selected = 0; view.selected < 11; ++view.selected) {
-                candidates.Show(view, {area.right - 20, area.bottom - 40, area.right - 10, area.bottom - 20});
-                // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけを見る
-                HWND list = nullptr;
-                do list = FindWindowExW(nullptr, list, L"MeltypeCandidateWindow", nullptr);
-                while (list != nullptr && GetWindowThreadProcessId(list, nullptr) != GetCurrentThreadId());
-                RECT rect = {};
-                fits = fits && GetWindowRect(list, &rect) && rect.top >= area.top && rect.bottom <= area.bottom && rect.right <= area.right;
-                bool found = false;
-                for (int y = 0; y < rect.bottom - rect.top; y += 8) {
-                    clicked = -1;
-                    SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
-                    found = found || clicked == view.selected;
-                }
-                reachable = reachable && found;
-            }
-            check(fits, "a candidate list with huge text stays inside the work area");
-            check(reachable, "every selected candidate is visible and clickable with huge text");
-        }
         manager->Deactivate();
     }
     DestroyWindow(window);
