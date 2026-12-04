@@ -276,7 +276,20 @@ internal static class EngineClauses
     {
         var segments = CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env);
         var own = segments.ToList().FindIndex(s => !s.IsEnglish && s.Kana.Contains(kana, StringComparison.Ordinal));
-        return string.Concat(segments.Select((s, i) => s.IsEnglish ? s.Raw : own < 0 || i == own ? " " : Standalone(env, s.Kana.TrimEnd(PendingLetters))));
+        return string.Concat(segments.Select((s, i) => s.IsEnglish ? s.Raw : own < 0 || i == own ? " " : CueText(env, s.Kana.TrimEnd(PendingLetters))));
+    }
+
+    /// <summary>
+    /// 手がかりにする区間の変換結果。答えがまだなら、答えのある一番長い先頭の部分 (いんさつする の答えを待つ間は いんさつす) の変換結果。
+    /// 打つたびに手がかりが消えると、前の区間の表示が揺れる (紙 → 神 → 紙)。
+    /// </summary>
+    private static string CueText(CompositionEnv env, string kana)
+    {
+        for (var length = kana.Length; length > 0; length--)
+        {
+            if (Engine(env, kana[..length], null, zenzai: false) is { } clauses) return string.Concat(clauses.Select(c => c.Text));
+        }
+        return " ";
     }
 
     /// <summary>

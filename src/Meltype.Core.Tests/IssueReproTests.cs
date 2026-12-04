@@ -1275,6 +1275,49 @@ internal static class IssueReproTests
         shown.Type("kamihaPDFwoinnsatusuru");
         Assert.Equal("紙はPDFを印刷する", shown.Showing);
     }
+    /// <summary>Deliver を呼ぶまで答えず、最後に頼まれた 1 件だけに答える変換エンジン (Mozc と LatestRequestWorker の代わり)。</summary>
+    private sealed class LateKamiConverter : IKanjiConverter
+    {
+        private readonly HashSet<string> _answered = [];
+        private string? _pending;
+
+        public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+        {
+            if (_answered.Contains(request.Hiragana)) return [new(request.Hiragana, request.Hiragana.Replace("かみ", "神").Replace("いんさつ", "印刷"))];
+            _pending = request.Hiragana;
+            return null;
+        }
+
+        public bool Deliver()
+        {
+            if (_pending is not { } reading) return false;
+            _pending = null;
+            return _answered.Add(reading);
+        }
+    }
+    [Test]
+    public static void Issue2701_CueStaysWhileTheNextAnswerIsPending()
+    {
+        // 後ろの区間の答えを待つ間も手がかりを残し、打つたびに前の区間が 紙 → 神 → 紙 と揺れないようにする
+        var converter = new LateKamiConverter();
+        var session = new TestSession(() => new Meltype.Config.Settings { LiveConversion = true }, converter, new CompositionServices { ContextRules = ContextRules.Load(null) }, lateResults: true);
+        var shown = new List<string>();
+        void Record(string? text) { if (text?.Contains("PDF") == true && (shown.Count == 0 || shown[^1] != text[..1])) shown.Add(text[..1]); }
+        void Answer() { while (converter.Deliver()) Record(session.RefreshConversion()?.View?.Text); }
+        foreach (var c in "kamihaPDFwoinnsatusurutokini")
+        {
+            Record(SessionFacadeTests.Type(session, c.ToString())[^1].View?.Text);
+            Answer();
+        }
+        Assert.Equal("神 紙", string.Join(" ", shown), "印刷 と分かったときに 1 回だけ変わる");
+        // 手がかりを消したら、残さずに変換エンジンの答えに戻す
+        for (var i = 0; i < "いんさつするときに".Length; i++)
+        {
+            Record(session.HandleKey(VirtualKeys.Back, null, false, false, false, false).View?.Text);
+            Answer();
+        }
+        Assert.Equal("神 紙 神", string.Join(" ", shown), "印刷 を消したら戻る");
+    }
     /// <summary>さいき を 再起 にする変換エンジン (issue #1681)。</summary>
     private sealed class SaikiConverter : TestConverter
     {
