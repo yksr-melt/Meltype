@@ -353,6 +353,8 @@ internal static class ClauseCandidatesTests
             ("sessi", "せっし", "℃"),
             ("mugenndai", "むげんだい", "∞"),
             ("batu", "ばつ", "×"),
+            ("omega", "おめが", "Ω"),
+            ("omega", "おめが", "ω"),
             ("koronn", "ころん", "："),
             ("semikoronn", "せみころん", "；"),
             ("surassyu", "すらっしゅ", "／"),
