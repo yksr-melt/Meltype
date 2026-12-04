@@ -131,6 +131,31 @@ public static class BackgroundConversionTests
     }
 
     [Fact]
+    public static void Live_ShowsTheAnsweredHead_UntilTheWholeReadingIsAnswered()
+    {
+        // #2797: 1 文字打つと、読み全体 (きょうは) の答えが届くまで、前の打鍵で漢字にして見せた所 (きょう) までかなに戻っていた
+        using var head = new ManualResetEventSlim();
+        using var whole = new ManualResetEventSlim();
+        using var converter = new BackgroundCallbackConverter(
+            (reading, _) =>
+            {
+                if (reading == "きょう") head.Wait(10000);
+                if (reading == "きょうは") whole.Wait(10000);
+                return [new ConversionClause(reading, reading switch { "きょう" => "強", "きょうは" => "今日は", _ => reading })];
+            },
+            _ => []);
+        var session = Session(converter);
+        Assert.Equal("きょう", SessionFacadeTests.Type(session, "kyou")[^1].View?.Text);
+        head.Set();
+        Assert.Equal("強", RefreshUntil(session, v => v.Text == "強")?.Text);
+
+        Assert.Equal("強は", SessionFacadeTests.Type(session, "ha")[^1].View?.Text);
+
+        whole.Set();
+        Assert.Equal("今日は", RefreshUntil(session, v => v.Text == "今日は")?.Text);
+    }
+
+    [Fact]
     public static void Refresh_RebuildsPredictionsFromTheArrivedClauses()
     {
         // 最後の文節 (とる) の予測は、文節が届くまで出せない (Prediction_FromLastClause の非同期の経路)

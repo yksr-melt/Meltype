@@ -61,6 +61,13 @@ internal interface IKanjiConverter
     IReadOnlyList<ConversionClause>? Convert(ConversionRequest request);
 
     /// <summary>
+    /// <see cref="Convert"/> と同じ答えのうち、控えにあるものだけ。無ければ null で、変換エンジンには頼まない (<see cref="ResultReady"/> も起きない)。
+    /// Mozc・Zenzai は最後に頼まれた 1 件だけを処理する (LatestRequestWorker) ので、見せられる答えを探すだけの問い合わせで、本当に要る依頼を上書きしない。
+    /// 答えを同期で返す変換エンジンは、Convert と同じ答え。
+    /// </summary>
+    IReadOnlyList<ConversionClause>? Cached(ConversionRequest request);
+
+    /// <summary>
     /// Deadline の後に変換エンジンのキャッシュに結果が入った (または変換エンジンが使えるようになった)。ワーカーのスレッドで呼ぶ。
     /// 受け取った側は入力スレッドに移して RefreshConversion を呼ぶ。結果を渡さないので、古い読みの結果は表示に使われない。
     /// </summary>

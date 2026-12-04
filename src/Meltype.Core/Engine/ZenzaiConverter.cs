@@ -151,20 +151,31 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <summary>文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。</summary>
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
     {
-        var (hiragana, before) = (request.Hiragana, request.Before);
-        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || Environment.TickCount64 < Interlocked.Read(ref _pausedUntil)) return null;
-        var context = EngineContext.Passage(before) ?? NeutralContext;
-        var key = context + "\u0000" + hiragana;
+        if (Live(request) is not { } live) return null;
         lock (_gate)
         {
-            if (_cache.TryGetValue(key, out var cached)) return [new ConversionClause(hiragana, cached)];
+            if (_cache.TryGetValue(live.Key, out var cached)) return [new ConversionClause(live.Hiragana, cached)];
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
-        var live = new LiveRequest(hiragana, context, key);
         _worker.Submit(live);
         if (!_worker.Wait(live, ConversionRequest.RemainingMs(request.Deadline))) return null;
-        lock (_gate) return _cache.TryGetValue(key, out var answered) ? [new ConversionClause(hiragana, answered)] : null;
+        lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? [new ConversionClause(live.Hiragana, answered)] : null;
+    }
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
+    {
+        if (Live(request) is not { } live) return null;
+        lock (_gate) return _cache.TryGetValue(live.Key, out var cached) ? [new ConversionClause(live.Hiragana, cached)] : null;
+    }
+
+    /// <summary>request の控えのキー。変換しない読み・使えない・休んでいる間は null。</summary>
+    private LiveRequest? Live(ConversionRequest request)
+    {
+        var (hiragana, before) = (request.Hiragana, request.Before);
+        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || Environment.TickCount64 < Interlocked.Read(ref _pausedUntil)) return null;
+        var context = EngineContext.Passage(before) ?? NeutralContext;
+        return new LiveRequest(hiragana, context, context + "\u0000" + hiragana);
     }
 
     private readonly record struct LiveRequest(string Hiragana, string Context, string Key);

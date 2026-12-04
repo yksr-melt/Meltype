@@ -1379,6 +1379,9 @@ public static class IssueReproTests
             (request.Zenzai ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
             return _inner.Convert(request);
         }
+
+        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
     }
     [Fact]
     public static void Issue1737_OtherAlternativesDoNotAskZenzai()

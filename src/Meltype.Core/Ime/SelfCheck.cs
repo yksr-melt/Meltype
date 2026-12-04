@@ -143,5 +143,6 @@ public static class SelfCheck
     private sealed class NoConverter : IKanjiConverter
     {
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => null;
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => null;
     }
 }
