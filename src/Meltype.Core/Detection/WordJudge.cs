@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
@@ -139,7 +138,7 @@ internal sealed class WordJudge
         if (lower.Length < 3 || !lower.All(char.IsAsciiLetterLower)) return false;
         if (learning.Get(lower) is { } learned) return learned;
         if (_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || (lower.Length >= 4 && IsCommonEnglishWord(lower))) return true;
-        // english-readable.txt / -pedia。打ち間違い直しが英字の語を崩さないようにする。
+        // english-readable.txt / -pedia (ローマ字としても読める英単語)
         if (lower.Length >= 4 && ReadableEnglish.Value.ContainsWord(lower)) return true;
         return IsPediaEnglishWord(lower);
     }
@@ -221,6 +220,15 @@ internal sealed class WordJudge
             lower.Length >= 4 && lower[^1] == 's' && _english.Words.ContainsWord(lower[..^1]) ||
             IsPediaEnglishWord(lower);
     }
+
+    private static readonly Lazy<HashSet<string>> BrandSpellings = new(() => DictionarySource.DataLines(DictionarySource.ReadEmbedded("brands.txt"))
+        .SelectMany(line => line.Split(' ').Skip(1)).ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>
+    /// brands.txt の英字と大文字・小文字まで同じか (Zenzai)。日本語の語と同じ綴りの名前 (ぜんざい) は propernouns.txt に入れないので、
+    /// 書いた形のときだけ英単語にする (zenzai は ぜんざい。#1907)。
+    /// </summary>
+    internal static bool IsBrandSpelling(string span) => BrandSpellings.Value.Contains(span);
 
     /// <summary>同梱の英単語の辞書 (english.txt と固有名詞の小文字) の語か。</summary>
     internal bool IsDictionaryWord(string lower) => _english.Words.ContainsWord(lower);

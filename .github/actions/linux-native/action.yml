@@ -24,13 +24,14 @@ runs:
           native/zenzai/build-llama-server.sh
     # NativeAOT (本体・設定アプリ) は、同じ manylinux のコンテナの中身を sysroot にしてリンクする (MELTYPE_SYSROOT は src/Directory.Build.props が読む)。
     # ランナーの glibc (Ubuntu 24.04 は 2.39) に対してリンクすると、RHEL 9 系で動かない (設定アプリが fmod@GLIBC_2.38 を要求した)。
-    # 展開するのは、リンクに要るヘッダー・ライブラリ・gcc-toolset の crt を含むフォルダーだけ (/opt/_internal の Python などは要らない)
+    # 展開するのは、リンクに要るヘッダーとライブラリのフォルダーだけ。clang は --sysroot の中の gcc-toolset (/opt/rh) を探さず、
+    # crt と libgcc はランナーの gcc のものを使う (libgcc_s・libstdc++ には動的リンクしない)
     - name: Sysroot
       shell: bash
       run: |
         sysroot="$RUNNER_TEMP/manylinux-sysroot"
         mkdir -p "$sysroot"
         container="$(docker create "$NATIVE_MANYLINUX_IMAGE")"
-        docker export "$container" | tar -x -C "$sysroot" usr/include usr/lib usr/lib64 lib lib64 opt/rh
+        docker export "$container" | tar -x -C "$sysroot" usr/include usr/lib usr/lib64 lib lib64
         docker rm "$container" > /dev/null
         echo "MELTYPE_SYSROOT=$sysroot" >> "$GITHUB_ENV"

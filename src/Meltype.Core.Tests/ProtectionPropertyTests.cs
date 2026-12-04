@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 0924haruto12
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 
@@ -11,7 +11,7 @@ namespace Meltype.Tests;
 /// </summary>
 internal static class ProtectionPropertyTests
 {
-    private static readonly CompositionEnv Env = TestSupport.Env(CompositionTests.Detector);
+    private static readonly CompositionEnv Env = TestSupport.Env(TypingHarness.Detector);
 
     private static readonly string[] Alphabet =
     [
