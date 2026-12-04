@@ -205,5 +205,6 @@ Vim の `'imactivatefunc'`・`'imstatusfunc'` は Neovim で削除された。sk
 | 入力欄に入ったら日本語で始める | `FocusEntered` で、`FieldModes` に覚えたモードがなければ日本語にする (今は前のモードのまま)。Linux のゲームのチャット欄は、開くたびに `focus_in` が来るので日本語で始まる。ターミナルはコードの行の判定が先に効くので、vim・Helix は変わらない | 要相談 |
 | 外から入力モードを切り替える CLI | fcitx5-remote のように、Meltype の日本語・英数を外のプロセスから切り替える。Helix の `[keys]` から呼べば、端末によらず動く | 要相談 (変更が大きい) |
 | foot の 737769 | 端末が 737769 を text-input-v3 の `enable`・`disable` に変換し、Meltype はそれを入力欄の出入りとして受け取る。Helix は `[keys]` の `:sh` で出せる。Ghostty に実装がない。ターミナルの `enable` でコードの行を日本語にする処理が Meltype に要る | 端末の対応待ち |
+| Meltype IME が TSF の通知で入力欄の開閉を知る | `OnSetFocus` で、`GUID_COMPARTMENT_EMPTYCONTEXT` が 1 の context (Unreal) か、前面のウィンドウが自分のままの NULL (SDL・Godot) を、入力欄が閉じた事実として Meltype.exe に送る (上の「Meltype IME (TSF)」) | 未検討。キーボードの Alt+Tab とちらつきの扱いが未確認 |
 | `meltype-tty` が DECSCUSR を読む | pty の出力のカーソルの形から挿入モードを推測する。`meltype-tty` の中で動くエディターだけが対象 | 未検討 |
 | 打ったキーから vim のモードを推測する | アプリに通した `i`・`a`・`o`・Esc などを追う | 取らない。数・オペレーター (`ci(`)・`f` の後の文字・キーの割り当ての変更を追えない |
