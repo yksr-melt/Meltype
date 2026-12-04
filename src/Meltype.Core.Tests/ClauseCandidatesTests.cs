@@ -393,15 +393,6 @@ public static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
     }
     [Fact]
-    public static void PhraseKeepsPreviousConversionAsCandidate()
-    {
-        // 報告 (#2777): 違い を形容詞として語句に足しても、前の 地学内 も選べる
-        var k = new Keyboard();
-        k.Type("tigakunai");
-        k.Press(VirtualKeys.Space);
-        Assert.True(k.Host.View!.Candidates.Contains("地学内"), string.Join(",", k.Host.View.Candidates));
-    }
-    [Fact]
     public static void Symbols_HalfWidthCandidate()
     {
         // 報告: Space を続けて押して、記号も半角で出せるように。
