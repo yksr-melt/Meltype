@@ -30,7 +30,7 @@ internal static class CompositionCommit
         // 確定のログ (CommitText が今の場面から書く) に、確定する文節だけを出す
         CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
         CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
-        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private, scene.Input.Reconversion);
+        var input = CompositionLifecycle.Begin(state, env, scene.Input.Learning.Private, scene.Input.Reconversion);
         var text = input.Text;
         foreach (var clause in rest)
         {
@@ -100,7 +100,7 @@ internal static class CompositionCommit
         }
         CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
         if (clauses is not null) LearnClauses(state, input, clauses, env);
-        else if (CompositionLifecycle.Learning(state, input, env) && !input.EscReverted)
+        else if (CompositionLifecycle.Learning(state, input, env) && !input.Learning.EscReverted)
         {
             env.Output.Learned.Add(new LearningEffect.Language(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env)));
             LearnKanaForm(input, env);
@@ -152,7 +152,7 @@ internal static class CompositionCommit
     /// final が false なら、打っている間に見えていた並び (末尾の n は ん にしない)。shownOnly なら変換エンジンに頼まず、見せたライブ変換の答え (1 回の入力の間の控え) だけを使う。
     /// </summary>
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env, bool final, bool shownOnly) =>
-        input.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
+        input.Learning.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
             ? [.. kept.Conversion.ChosenClauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
             : AutoClauses(input, env, final, shownOnly);
 

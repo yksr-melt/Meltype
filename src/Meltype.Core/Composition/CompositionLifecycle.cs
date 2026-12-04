@@ -20,7 +20,7 @@ internal static class CompositionLifecycle
     /// <summary>入力を覚えないように求める入力欄に入った: 今の入力を、欄を離れて確定しても学習しない入力にする。</summary>
     internal static void MarkPrivate(CompositionState state)
     {
-        CompositionScene WithPrivateInput(CompositionScene.WithInput scene) => scene.With(scene.Input with { Private = true });
+        CompositionScene WithPrivateInput(CompositionScene.WithInput scene) => scene.With(scene.Input with { Learning = scene.Input.Learning with { Private = true } });
         state.Scene = state.Scene.Match(new CompositionScene.Cases<CompositionScene>
         {
             Japanese = Keep,
@@ -36,7 +36,7 @@ internal static class CompositionLifecycle
     private static CompositionScene Keep(CompositionScene scene) => scene;
 
     // #2737: 欄の属性が確定前に変わっても、学習しない欄で打った入力を学習や誤判定の報告に残さない。
-    internal static bool IsPrivate(CompositionInput input, CompositionEnv env) => input.Private || env.PrivateField;
+    internal static bool IsPrivate(CompositionInput input, CompositionEnv env) => input.Learning.Private || env.PrivateField;
 
     internal static bool Learning(CompositionState state, CompositionInput input, CompositionEnv env) => env.Settings.LearningEnabled && !IsPrivate(input, env);
 
@@ -158,7 +158,7 @@ internal static class CompositionLifecycle
                 SquareBrackets = env.Settings.SquareBrackets,
             },
             Direct = IsDirect(state),
-            Private = env.PrivateField || privateInput,
+            Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
         };
         // ライブ変換の控えは 1 回の入力の間だけ使う (前の入力の後に登録した語・変わった設定・変換エンジンの失敗を持ち越さない)

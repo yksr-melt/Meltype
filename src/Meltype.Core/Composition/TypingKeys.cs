@@ -189,7 +189,7 @@ internal static class TypingKeys
         }
         var kept = input.KeptChoices;
         foreach (var clause in scene.Conversion.ChosenClauses.Where(c => !c.IsEnglish)) kept = kept.SetItem(clause.Reading, clause.Text);
-        var next = input with { ModeByKey = false, EscReverted = false, KeptChoices = kept };
+        var next = input with { ModeByKey = false, Learning = input.Learning with { EscReverted = false }, KeptChoices = kept };
         CompositionLifecycle.StopConverting(state, next);
         return next;
     }
@@ -252,5 +252,5 @@ internal static class TypingKeys
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
     private static bool EditsReading(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Typing { Input: { EscReverted: true, Reconversion: null, Text: { Mode: DisplayMode.Hiragana, KanaInput: false } } };
+        scene is CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: { Mode: DisplayMode.Hiragana, KanaInput: false } } };
 }

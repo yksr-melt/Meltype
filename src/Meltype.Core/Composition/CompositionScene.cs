@@ -102,7 +102,7 @@ internal abstract class CompositionScene
 
 /// <summary>
 /// 変換ボックスの入力 1 つ分 (打ち始めてから、確定するか取り消すまで) の値。変えるときは、変えた値で場面を作り直す (<see cref="CompositionLifecycle.UpdateInput"/>)。
-/// 予測・ModeByKey・EscReverted は打っている間の値だが、Space で変換して Esc で戻っても残す (Tab で選んだ予測は選んだまま、F6 の後なら次に打つと確定する、
+/// 予測・ModeByKey・Learning.EscReverted は打っている間の値だが、Space で変換して Esc で戻っても残す (Tab で選んだ予測は選んだまま、F6 の後なら次に打つと確定する、
 /// Esc で戻した読みは ← → で直せる) ので、打っている場面でなく入力に置く。
 /// </summary>
 internal sealed record CompositionInput
@@ -115,24 +115,26 @@ internal sealed record CompositionInput
     /// <summary>再変換で置き換える、選択していた文字。</summary>
     public ReconversionSelection? Reconversion { get; init; }
 
-    /// <summary>学習しない入力か。入力を覚えないように求める入力欄で打った入力は、欄を離れて確定しても学習しない。</summary>
-    public required bool Private { get; init; }
-
     /// <summary>予測変換の候補。null なら、次に表示するときに今の打ちかけから作る。</summary>
     public PredictionList? Predictions { get; init; }
 
     /// <summary>F6〜F10 (Ctrl+U/I/O/P・無変換・ひらがなキーも) でかな・英字にしたか。次に文字を打ったら確定する。</summary>
     public bool ModeByKey { get; init; }
 
-    /// <summary>Esc で戻した語は、判定として覚えない。</summary>
-    public bool EscReverted { get; init; }
-
     /// <summary>続けて打つ前に選んでいた候補 (読み → 文字)。</summary>
     public ImmutableDictionary<string, string> KeptChoices { get; init; } = ImmutableDictionary<string, string>.Empty;
 
-    /// <summary>
-    /// F6〜F10 (と同じ表示の形を選ぶキー) で抜けた変換と、そのときの打った文字。確定の記録 (<see cref="CompositionCommit.CommittedClauses"/>) に使う。
-    /// 打った文字が変わっていたら使わない。
-    /// </summary>
-    public (Conversion Conversion, string Raw)? LeftConversion { get; init; }
+    /// <summary>確定するときに、確定の記録と学習が読む事実。</summary>
+    public required LearningRecord Learning { get; init; }
+}
+
+/// <summary>
+/// 入力 1 つ分の、確定の記録と学習が読む事実 (打ち始めてから、確定するか取り消すまで)。
+/// Private は学習しない入力か (入力を覚えないように求める入力欄で打った入力は、欄を離れて確定しても学習しない)。
+/// EscReverted は Esc で戻したか (戻した語は判定として覚えない。戻した読みは ← → で直せる)。
+/// LeftConversion は F6〜F10 (と同じ表示の形を選ぶキー) で抜けた変換と、そのときの打った文字 (確定の記録 <see cref="CompositionCommit.CommittedClauses"/> に使う。打った文字が変わっていたら使わない)。
+/// </summary>
+internal sealed record LearningRecord(bool Private, bool EscReverted, (Conversion Conversion, string Raw)? LeftConversion)
+{
+    public static LearningRecord Of(bool @private) => new(@private, false, null);
 }
