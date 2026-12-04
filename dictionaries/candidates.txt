@@ -405,8 +405,6 @@
 みかんせい 蜜柑星
 # Issue #1286 (VTuber グループ。最初の候補は phrases.txt の ぶいすぽ)
 ぶいすぽ ぶいすぽっ！
-# Issue #2781 (VTuber グループ)。語句 (phrases.txt) にすると 午後2時3時の間 が 午後にじさんじの間 になるので、候補だけにする
-にじさんじ にじさんじ
 
 # Issue #1364
 めたでーた メタデータ Metadata metadata

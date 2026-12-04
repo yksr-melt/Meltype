@@ -411,15 +411,6 @@ public static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
     }
     [Fact]
-    public static void ReportedName_IsCandidateWhenEngineSplitsIt()
-    {
-        // 報告 (#2781): Mozc が に|時|三|時 と区切っても、にじさんじ を Space の候補から選べる
-        var k = new Keyboard(converter: new SplitConverter(new() { ["にじさんじ"] = [new("に", "に"), new("じ", "時"), new("さん", "三"), new("じ", "時")] }));
-        k.Type("nijisanji");
-        k.Press(VirtualKeys.Space);
-        Assert.True(k.Host.View!.Candidates.Contains("にじさんじ"), string.Join(",", k.Host.View.Candidates));
-    }
-    [Fact]
     public static void Symbols_HalfWidthCandidate()
     {
         // 報告: Space を続けて押して、記号も半角で出せるように。
