@@ -105,6 +105,18 @@ def split_keys(data):
     return keys, ""
 
 
+def field_traits(master):
+    """子の端末の状態を master から読み、入力欄の traits を返す。"""
+    try:
+        lflag = termios.tcgetattr(master)[3]
+    except termios.error:
+        # 子の端末の状態が読めなければ、未確定文字を捨ててキーを通す方に倒す。
+        return ["Terminal", "Password"]
+    # sudo・ssh・getpass は通常、エコーを止めて 1 行ずつ読む (ICANON)。
+    # vim・less・シェル (readline) はエコーと行入力を両方止めるので、パスワード欄にならない。
+    return ["Terminal", "Password"] if lflag & (termios.ECHO | termios.ICANON) == termios.ICANON else ["Terminal"]
+
+
 def width(text):
     """端末で表示したときの桁数 (全角は 2 桁)。"""
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 0 if unicodedata.combining(c) else 1 for c in text)
@@ -223,8 +235,9 @@ def main(argv):
         composing = bool(view and view["text"])
 
     def send(event_type, **fields):
+        # 子がエコーを切り替える通知は受け取らないので、送るたびに読む。
         event = {"version": IME_VERSION, "type": event_type, "instance": "tty",
-                 "field": {"composing": composing, "traits": ["Terminal"], "canRemove": False}, **fields}
+                 "field": {"composing": composing, "traits": field_traits(master), "canRemove": False}, **fields}
         reply = take(_lib.meltype_ime_handle(host, json.dumps(event).encode()))
         if reply is None:
             return False
@@ -247,8 +260,8 @@ def main(argv):
     tty.setraw(stdin)
     decoder = codecs.getincrementaldecoder("utf-8")("replace")
     pending = ""  # 前に読んだ文字列の、途中で切れたエスケープシーケンス・貼り付け
-    send("CaretMoved", caret={"moved": True, "passedKey": 0, "focusEntered": True})
     try:
+        send("CaretMoved", caret={"moved": True, "passedKey": 0, "focusEntered": True})
         while True:
             try:
                 readable, _, _ = select.select([stdin, master, ready_read], [], [])

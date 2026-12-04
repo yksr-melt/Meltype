@@ -67,6 +67,19 @@ internal static class ClauseResizeTests
         Assert.Equal("たんいをとる", k.Host.Output.Single());
     }
     [Test]
+    public static void Clauses_ShiftArrowKeepsOneCharacterClause()
+    {
+        var k = new Keyboard();
+        k.Type("tanniwotoru ");
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        var clauses = string.Join("|", k.Host.View!.Clauses!);
+        Assert.Equal(1, k.Host.View.Clauses![0].Length, clauses);
+        ShiftArrow(k, VirtualKeys.Left);
+        Assert.Equal(clauses, string.Join("|", k.Host.View.Clauses!), "1 文字の文節は縮めない");
+    }
+    [Test]
     public static void Clauses_ShiftArrowResize_ExpandsWithWindowsCandidatesAgain()
     {
         // 区切りを変えた文節も、新しい読みで変換エンジンの候補の一覧を取り直す。
@@ -168,6 +181,25 @@ internal static class ClauseResizeTests
         k.Press(VirtualKeys.Right);
         Assert.Equal("日本語|Github|で", string.Join("|", k.Host.View.Clauses!), "伸ばして戻す");
         k.Key(VirtualKeys.LShift, up: true);
+    }
+    [Test]
+    public static void Issue2230_ShiftArrowReadsTheSoundSplitByEnglishTogether()
+    {
+        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても、打ったとおりの だ に読み直す
+        var k = new Keyboard();
+        k.Type("pondaki ");
+        Assert.Equal("pondあき", k.Host.View!.Candidates[0]);
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("ぽん|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
+
+        k = new Keyboard();
+        k.Type("pondaki ");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
     }
     [Test]
     public static void Clauses_ShiftArrowKeepsEnglishWhenItCannotMove()
