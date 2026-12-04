@@ -391,6 +391,8 @@ internal static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
         Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
+        // 報告 (#2777): 違くない を語句に足しても、前の 地学内 も選べる
+        Assert.True(CandidateDictionary.Load(null).Lookup("ちがくない").Contains("地学内"), "ちがくない → 地学内 (#2777)");
     }
     [Test]
     public static void Symbols_HalfWidthCandidate()
