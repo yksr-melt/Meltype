@@ -470,6 +470,11 @@ internal static class SegmentationTests
             ["Meltype.go.work.sum"] = "Meltype.go.work.sum",
             ["hoge.io"] = "hoge.io",
             ["hogehoge.io"] = "hogehoge.io",
+            // 句点の後ろの日本語を打っている途中 (最後が打ちかけの子音) に、. の前から英字にしていた (#2659)
+            ["oyayubisifuto.kanany"] = "おやゆびしふと。かなny",
+            ["ryoukai.kakuninns"] = "りょうかい。かくにんs",
+            // 拡張子の長さの語と英単語は、最後の子音まで読めても拡張子のまま
+            ["tesuto.bas"] = "tesuto.bas", ["hoge.aab"] = "hoge.aab", ["hoge.torrent"] = "hoge.torrent",
         };
         foreach (var (typed, expected) in cases)
         {

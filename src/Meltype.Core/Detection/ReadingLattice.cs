@@ -827,7 +827,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var suffix = DotSuffixEnd(prepared, learning, units, dot + 1, pending);
         // 1.5 のような小数は拡張子ではない (soudesu.1.5 → そうです。1.5)。cpp のような英字の拡張子だけをまとめる。
         var suffixStart = prepared.RawOffsets[dot + 1];
-        return suffix > suffixStart && !char.IsAsciiDigit((prepared.Raw + pending)[suffixStart]) ? suffix : -1;
+        if (suffix <= suffixStart) return -1;
+        var name = (prepared.Raw + pending)[suffixStart..suffix];
+        // 拡張子より長い、打ちかけの子音までローマ字として読める語 (oyayubisifuto.|kanany) は、句点の後ろの日本語を打っている途中 (#2659)。
+        // 4 文字以下は拡張子 (tesuto.bas・hoge.aab) と見分けられない。英単語は拡張子になる (hoge.torrent)
+        var label = name[(name.LastIndexOf('.') + 1)..];
+        if (label.Length > 4 && words.Romaji.Analyze(label).IsValid && !words.IsKnownEnglishWord(learning, label)) return -1;
+        return char.IsAsciiDigit(name[0]) ? -1 : suffix;
     }
 
     /// <summary>
