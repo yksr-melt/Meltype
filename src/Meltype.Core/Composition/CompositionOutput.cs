@@ -43,9 +43,14 @@ internal static class CompositionOutput
         // 操作ガイドを出さない設定では、入力に応じた案内 (手動判定の提案・予測など) だけ。どのフロントもこの表示を受け取る
         var view = state.Out.View is { } shown ? SessionResult.ForFront(shown, env.Settings.ShowsGuide, env.Settings.NumberKeysSelectCandidates) : null;
         var result = new SessionResult(consumed, output.Commits.ToList(), view);
-        // 確定して学習することは、応答を作った後にまとめて学習する (同じ出来事の中では学習した結果を読まない)
-        foreach (var learned in output.Learned) learned.Apply(env.Learning);
-        output.Learned.Clear();
+        // 確定して学習することは、応答を作った後にまとめて学習する (同じ出来事の中では学習した結果を読まない)。
+        // ライブ変換の控えは学習する前の答えなので、学習したら捨てる (Shift+Enter で選んだ文節まで確定した後、残りの文節を次の打鍵で学習した答えにする)
+        if (output.Learned.Count > 0)
+        {
+            foreach (var learned in output.Learned) learned.Apply(env.Learning);
+            output.Learned.Clear();
+            env.LiveCache.Clear();
+        }
         return result;
     }
 
