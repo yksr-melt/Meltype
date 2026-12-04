@@ -5,9 +5,9 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class SettingsFileTests
+public static class SettingsFileTests
 {
-    [Test]
+    [Fact]
     public static void Settings_OldNullAppRulesPreserveUserSettings()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-null-rules-" + Guid.NewGuid().ToString("N"));
@@ -27,7 +27,7 @@ internal static class SettingsFileTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void Settings_WithAValueOfTheWrongType_LoadsDefaults()
     {
         // 手で書いた値の型が違う (Process が数) と、古い版の設定の読み替えが InvalidOperationException を投げる。起動できなくせず、既定値で動く
@@ -47,7 +47,7 @@ internal static class SettingsFileTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsFile_ChecksWriteTimeOncePerInterval()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-file-" + Guid.NewGuid().ToString("N"));
@@ -103,7 +103,7 @@ internal static class SettingsFileTests
     }
 
     /// <summary>設定アプリで 1 項目を変えて保存しても、直前にほかのプロセス (トレイ) が書いた値を、間隔の間の古い設定で戻さない。</summary>
-    [Test]
+    [Fact]
     public static void SettingsFile_EditReadsLatestFileBeforeSaving()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-file-" + Guid.NewGuid().ToString("N"));

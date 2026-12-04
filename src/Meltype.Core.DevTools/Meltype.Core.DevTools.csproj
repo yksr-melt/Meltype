@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Meltype.Core の調査・計測の CLI (repro・perf・accuracy など。Program.cs) と、テストと CLI が共有する打鍵の土台 (TypingHarness など)。
+    テスト (Meltype.Core.Tests・Meltype.Windows.Tests) はこのプロジェクトを参照する。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
+    <PackageReference Include="xunit.v3.assert" Version="4.0.3" />
+    <Using Include="Xunit" />
+    <InternalsVisibleTo Include="Meltype.Core.Tests" />
+    <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
+    <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+  </ItemGroup>
+</Project>

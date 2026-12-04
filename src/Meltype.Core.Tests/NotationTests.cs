@@ -7,7 +7,7 @@ using Meltype.Notation;
 namespace Meltype.Tests;
 
 /// <summary>見せる表記の規則 (<see cref="NotationRules"/>) の表。</summary>
-internal static class NotationTests
+public static class NotationTests
 {
     private static TextSpan E(string text) => new(SpanKind.English, text);
 
@@ -17,7 +17,7 @@ internal static class NotationTests
 
     private static ComposedText Text(params TextSpan[] spans) => ComposedText.Concat(spans.Select(s => ComposedText.Of(s.Kind, s.Text)));
 
-    [Test]
+    [Fact]
     public static void Stars_AreHalfWidth_WhenTypedTwice()
     {
         foreach (var (text, typed, expected) in new[]
@@ -29,7 +29,7 @@ internal static class NotationTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Spaces_FollowTheSettings()
     {
         foreach (var (text, before, after, english, numbers, expected) in new (string, string?, string?, bool, bool, string)[]
@@ -48,14 +48,14 @@ internal static class NotationTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Spaces_KeepTheKindsOfSpans()
     {
         var spaced = NotationRules.Commit(Text(J("今日は"), E("GitHub")) + ComposedText.Kana("、"), null, null, new Settings { SpaceAroundEnglish = true });
         Assert.Equal("今日は GitHub，", NotationRules.Write(spaced, PunctuationStyle.FullWidthCommaPeriod));
     }
 
-    [Test]
+    [Fact]
     public static void Spaces_AreNotAddedInsideEnglishAndProtectedSpans()
     {
         var settings = new Settings { SpaceAroundEnglish = true, SpaceAroundNumbers = true };
@@ -90,7 +90,7 @@ internal static class NotationTests
         Assert.Equal("今日は 3,000en", NotationRules.Commit(Text(J("今日は"), E("3,000en")), null, null, new Settings { SpaceAroundEnglish = true }).Text);
     }
 
-    [Test]
+    [Fact]
     public static void Punctuation_IsWrittenOnlyInTypedMarks_AndReadBack()
     {
         foreach (var (style, written) in new[]

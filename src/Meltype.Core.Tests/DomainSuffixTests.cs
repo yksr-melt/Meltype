@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>.moe のドメイン (issue #1356)。</summary>
-internal static class DomainSuffixTests
+public static class DomainSuffixTests
 {
-    [Test]
+    [Fact]
     public static void Issue1356_MoeDomain()
     {
         TypingHarness.AssertCommitted(
