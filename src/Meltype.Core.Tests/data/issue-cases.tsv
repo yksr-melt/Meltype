@@ -190,6 +190,7 @@ riyuu	理由
 reflectsita	reflectした
 cve	cve
 Zenzai	Zenzai
+zenz	zenz
 linpeas	linpeas
 repro	repro
 yachi	やち
@@ -302,6 +303,9 @@ toguru	トグル
 konomitv	KonomiTV
 kousinnmati	更新待ち
 suukenshuppan	数研出版
+kokkaikaisetunotyokuyu	国会開設の勅諭
+kokkainokaisetu	国会の解説
+tyokuyutohiyu	直喩と比喩
 mattehosii	待ってほしい
 korewomiro	これを見ろ
 bukkakeru	ぶっかける
@@ -368,3 +372,28 @@ printf("nihongo")	printf("日本語")
 {a{nihon}b}	{a{日本}b}
 imanoAGENTS.md	今のAGENTS.md
 pasachiki	パサチキ
+ublockwo	uBlockを
+buichade	VRChatで
+ぶいちゃ	VRC
+efibootmgrde	efibootmgrで
+paruma	パルマ
+barukude	バルクで
+guranyura-na	グラニュラーな
+baguhoukoku	バグ報告
+baguette	baguette
+barde	barで
+bagwo	bagを
+おとす	墜とす
+おとす	堕とす
+sirubesuta	シルベスタ
+barukushori	バルク処理
+heiro-	ヘイロー
+heiro-womita	ヘイローを見た
+thi-shatu	ティーシャツ
+...	...
+,,,,	,,,,
+interrobang	interrobang
+interrobangwotukau	interrobangを使う
+- gojishuusei	- 誤字修正
+gojishuusei	誤字修正
+Zjiku	Z軸

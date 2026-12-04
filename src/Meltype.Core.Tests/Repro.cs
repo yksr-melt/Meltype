@@ -62,7 +62,7 @@ internal static class Repro
         var history = new Meltype.Learning.ConversionHistory(null);
         var languages = new Meltype.Detection.LanguageMemory(null);
         // Mozc があればライブ変換付きキーボード、--judge-only なら判定だけの偽物。手順のほかは覚えない (Henkan.Keyboard と同じ)
-        CompositionTests.Keyboard Create(bool zenzai) => hasMozc ? Henkan.Keyboard(zenzai, history, languages)
+        TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? Henkan.Keyboard(zenzai, history, languages)
             : new(history: history, languages: languages) { Private = true };
         var learned = Learn(() => Create(zenzai: false), lessons);
         var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc);
@@ -96,7 +96,7 @@ internal static class Repro
         if (hasMozc) Henkan.Shutdown();
     }
 
-    internal static Result Run(Func<CompositionTests.Keyboard> create, string typed, string last, bool convert)
+    internal static Result Run(Func<TypingHarness.Keyboard> create, string typed, string last, bool convert)
     {
         var k = create();
         k.Type(typed);
@@ -126,7 +126,7 @@ internal static class Repro
     /// 手順を 1 つずつ、覚える入力欄で打って確定する。手順ごとに確定したものを返す (手順が無ければ null)。
     /// 確定したものが次に打つものの前の文にならないように、手順ごとに入力欄を分ける。
     /// </summary>
-    internal static IReadOnlyList<string>? Learn(Func<CompositionTests.Keyboard> create, IReadOnlyList<Lesson> lessons)
+    internal static IReadOnlyList<string>? Learn(Func<TypingHarness.Keyboard> create, IReadOnlyList<Lesson> lessons)
     {
         if (lessons.Count == 0) return null;
         return lessons.Select(lesson =>
@@ -152,18 +152,6 @@ internal static class Checks
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
     private const string ReportCases = "src/Meltype.Core.Tests/data/issue-cases.tsv";
-
-    /// <summary>品質テストの例ごとの結果を JSON で出す (main と Pull Request の結果を比べて、新しく外れた例を見つける)。</summary>
-    public static void EvalJson(string path)
-    {
-        var result = Quality.Run();
-        File.WriteAllText(path, JsonSerializer.Serialize(new
-        {
-            pass = result.Pass,
-            total = result.Total,
-            cases = result.Cases.Select(c => new { key = c.Key, ok = c.Ok, detail = c.Detail }),
-        }, Json));
-    }
 
     /// <summary>
     /// 精度の例ごとの結果を JSON で出す (チェック「精度の比較」が main と Pull Request の結果を比べる)。kind は例の種類で、種類ごとに打ち方が決まっている。
@@ -256,47 +244,6 @@ internal static class Checks
         if (mozc is not null && mozc.ConvertText("にほんご", null) is null) throw new InvalidOperationException("Mozc を起動できないか、Mozc が応答しませんでした");
         return results;
     }
-
-    /// <summary>
-    /// 日本語の文の中に英単語を入れて打ち (sorede + alcoholic + wotsukau)、確定した結果が「かな + 英単語 + かな」になるかを数える。
-    /// 英単語は、同梱の英単語の一覧のうち、ローマ字としては読めない (英語としか読めない) 4〜10 文字の語から決まった間隔で選ぶ。
-    /// 前後の日本語は、英単語とくっつきやすい形 (te・ni で終わる、母音で始まる助詞など) を混ぜてある。
-    /// </summary>
-    public static void MixedBench(string output)
-    {
-        var romaji = CompositionTests.Detector.Romaji;
-        // MELTYPE_BENCH_OFFSET で選ぶ語をずらす (調整に使っていない語で確かめる)
-        var offset = int.TryParse(Environment.GetEnvironmentVariable("MELTYPE_BENCH_OFFSET"), out var o) ? o % 97 : 0;
-        string[] prefixes = ["sorede", "kinouha", "chotto", "atode", "kyoumo", "sugoku", "mottekita", "tsukatte", "watashino", "minnani", "zenbu", "korekara"];
-        string[] suffixes = ["wotsukau", "gasuki", "dekensaku", "nitsuite", "toiu", "mademiru", "kamo", "nanode", "ha", "wo", "ga", "ni", "de"];
-        var words = Libraries.Lexicon.DictionarySource.ReadEmbedded("english-words.txt").Split('\n').Select(w => w.Trim())
-            .Where(w => w.Length is >= 4 and <= 10 && w.All(char.IsAsciiLetterLower) && !romaji.Analyze(w).IsValid)
-            .Where((_, index) => index % 97 == offset).ToList();
-        var results = new List<object>();
-        var pass = 0;
-        for (var i = 0; i < words.Count; i++)
-        {
-            for (var frame = 0; frame < 2; frame++)
-            {
-                var prefix = prefixes[(i * 2 + frame) % prefixes.Length];
-                var suffix = suffixes[(i * 3 + frame * 5) % suffixes.Length];
-                var typed = prefix + words[i] + suffix;
-                var expected = romaji.ConvertLenient(prefix, final: true) + words[i] + romaji.ConvertLenient(suffix, final: true);
-                var k = new CompositionTests.Keyboard();
-                k.Type(typed + "\n");
-                var ok = Hiragana(k.Host.Document) == expected;
-                if (ok) pass++;
-                results.Add(new { typed, expected, actual = k.Host.Document, ok });
-            }
-        }
-        File.WriteAllText(output, JsonSerializer.Serialize(new { pass, total = results.Count, cases = results }, Json));
-        Console.WriteLine($"{pass}/{results.Count}");
-    }
-
-    /// <summary>カタカナをひらがなに直す (テストの変換エンジンはカタカナにしないため)。</summary>
-    private static string Hiragana(string text) =>
-        new(text.Select(c => c is >= 'ァ' and <= 'ヶ' ? (char)(c - 0x60) : c).ToArray());
-
 }
 
 /// <summary>
@@ -384,14 +331,14 @@ internal static class Henkan
     public static Func<string, string?>? ReadingOf => Mozc.Value is { } mozc ? mozc.Reading : null;
 
     /// <summary>アプリと同じ設定の Meltype キーボード (ライブ変換 ON、--judge-only でなければ Mozc で変換)。</summary>
-    public static CompositionTests.Keyboard Keyboard() => Keyboard(zenzai: false);
+    public static TypingHarness.Keyboard Keyboard() => Keyboard(zenzai: false);
 
     /// <summary>
     /// <see cref="Keyboard()"/> の、zenzai なら Zenzai の答えも使うもの。history・languages は学習データ (無ければ新しく作る)。
     /// 確定しても Meltype に覚えさせない (覚えないように求める入力欄で打つ。覚えたものは読む)。覚えさせると、前の打ち方・前の文で確定した
     /// 変換が次の打ち方の結果を変えてしまう (確かめたいのは、まだ何も覚えていない人か、--repro の --learn の手順だけを覚えた人の変換)。
     /// </summary>
-    public static CompositionTests.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
+    public static TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
     {
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
         var converter = Mozc.Value is { } engine ? new Engine.HybridConverter(engine, zenzai ? () => Zenzai.Value : null) : null;
@@ -406,7 +353,7 @@ internal static class Henkan
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var typed = new string(keys.Where(c => c is >= ' ' and <= '~').Take(MaxKeys).ToArray()).Trim();
-        CompositionTests.Keyboard Create() => Keyboard();
+        TypingHarness.Keyboard Create() => Keyboard();
 
         // そのまま打った表示と、Enter で確定した結果
         var k = Create();

@@ -252,6 +252,15 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void Engine_SavesKeyboardWhenTsfIsKnownUnusable()
+    {
+        // 使えない Meltype IME を config.json に残すと、設定アプリに「Meltype IME」と出て、選び直しても登録を聞かれない (#2547)
+        using var engine = new MeltypeEngine(TestRuntime.Create(new Settings { Mode = InputMode.Tsf }));
+        var expected = Tip.TipServer.IsKnownUnusable ? InputMode.Keyboard : InputMode.Tsf;
+        Assert.Equal(expected, engine.Settings.Mode, "config.json の動作モード");
+    }
+
+    [Test]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
@@ -277,6 +286,18 @@ internal static class WindowsTests
         Assert.Equal(held[0] with { IsUp = true }, release[2]);
         Assert.Equal(held[1] with { IsUp = true }, release[3]);
         Assert.Equal(0, Keyboard.KeyboardFront.ModifierRelease([]).Count);
+    }
+
+    [Test]
+    public static void FocusLog_TrimmingDoesNotSplitSurrogatePairs()
+    {
+        const string supplementary = "\U0001F9E0";
+        var fits = new string('a', 28) + supplementary;
+        var crossesBoundary = new string('a', 29);
+
+        Assert.Equal(fits, FocusInspector.TrimElementName(fits), "上限内の補助平面文字はそのまま残す");
+        Assert.Equal(fits + "…", FocusInspector.TrimElementName(fits + "入力欄"), "切り詰めても上限内のサロゲートペアは残す");
+        Assert.Equal(crossesBoundary + "…", FocusInspector.TrimElementName(crossesBoundary + supplementary + "入力欄"), "上限をまたぐペアは途中で切らない");
     }
 
     [Test]

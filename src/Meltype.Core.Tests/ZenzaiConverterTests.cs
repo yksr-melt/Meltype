@@ -21,6 +21,9 @@ internal static class ZenzaiConverterTests
     {
         private readonly HttpListener _listener;
         public List<string> Prompts { get; } = [];
+
+        /// <summary>受け取った要求の Authorization ヘッダー (Prompts と同じ順)。</summary>
+        public List<string?> Authorizations { get; } = [];
         public int Status { get; set; } = 200;
         public Func<string, string> Answer { get; set; } = _ => "";
 
@@ -64,7 +67,11 @@ internal static class ZenzaiConverterTests
                     var body = new StreamReader(context.Request.InputStream, Encoding.UTF8).ReadToEnd();
                     var prompt = "";
                     if (body.Length > 0) prompt = JsonElement.Parse(body).GetProperty("prompt").GetString() ?? "";
-                    lock (Prompts) Prompts.Add(prompt);
+                    lock (Prompts)
+                    {
+                        Prompts.Add(prompt);
+                        Authorizations.Add(context.Request.Headers["Authorization"]);
+                    }
                     context.Response.StatusCode = Status;
                     var answer = Answer(prompt);
                     var probabilities = answer.Select(ch => new { content = ch.ToString(), probs = new[] { new { tok_str = ch.ToString(), prob = Probability } } }).ToArray();
@@ -526,7 +533,7 @@ internal static class ZenzaiConverterTests
         // 文節が残るので、選び直して覚えた文節 (きしゃが → 帰社が) は Zenzai の結果の上から効く。1 文節だと効かなかった
         var history = new ConversionHistory(null);
         history.Remember("きしゃが", "帰社が");
-        var k = new CompositionTests.Keyboard(history: history, converter: hybrid);
+        var k = new TypingHarness.Keyboard(history: history, converter: hybrid);
         k.Type("kishagakita ");
         Assert.Equal("帰社が着た", k.Showing ?? "", "覚えた文節は覚えた語、ほかは Zenzai の結果");
         // 文節ごとの候補に足す「その読みだけの変換」は Zenzai に頼まない (頼むと文節の数だけ待たされる)
@@ -537,7 +544,7 @@ internal static class ZenzaiConverterTests
         // 助詞だけの文節 (に) は、かな以外の候補 (2) で当てはめない。当てはめると、助詞をかなに戻す決まりで 荷物をに階に運ぶ になる
         var cargoClauses = hybrid.ConvertClauses("にもつをにかいにはこぶ", "前の文");
         Assert.True(cargoClauses is [{ Text: "荷物を2階に運ぶ" }], "助詞の文節を数字にして当てはめない: " + Joined(cargoClauses));
-        var cargo = new CompositionTests.Keyboard(converter: hybrid);
+        var cargo = new TypingHarness.Keyboard(converter: hybrid);
         cargo.Type("nimotsuwonikainihakobu ");
         Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "助詞の文節を数字にしない (1 つの文節のまま)");
     }
@@ -553,13 +560,13 @@ internal static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => useZenzai ? zenzai : null);
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } z && z.All(c => c.Zenzai), "Zenzai の答えの文節に印を付ける");
         // 変換ボックスの説明の行に出す。Zenzai の答えを出しているときだけ
-        var k = new CompositionTests.Keyboard(converter: hybrid);
+        var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("nihongowokaku ");
         Assert.True(k.Host.View!.Hint.StartsWith("Zenzai", StringComparison.Ordinal), k.Host.View.Hint);
         Assert.Equal("Zenzai", k.Host.View.ContextHint, "固定ガイドを隠す表示にも、変換エンジンの案内だけを残す");
         useZenzai = false;
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } m && !m.Any(c => c.Zenzai), "Zenzai を使わなければ印を付けない");
-        var plain = new CompositionTests.Keyboard(converter: hybrid);
+        var plain = new TypingHarness.Keyboard(converter: hybrid);
         plain.Type("nihongowokaku ");
         Assert.True(!plain.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "Zenzai の答えでなければ出さない: " + plain.Host.View.Hint);
         Assert.True(plain.Host.View.ContextHint is null, "Zenzai の答えでなければ文脈の案内にも出さない");
@@ -568,7 +575,7 @@ internal static class ZenzaiConverterTests
         var history = new ConversionHistory(null);
         history.Remember("かく", "描く");
         history.Remember("にほんごを", "日本語お");
-        var learned = new CompositionTests.Keyboard(converter: hybrid, history: history);
+        var learned = new TypingHarness.Keyboard(converter: hybrid, history: history);
         learned.Type("nihongowokaku ");
         Assert.Equal("日本語お描く", learned.Showing ?? "", "学習した変換を出す");
         Assert.True(!learned.Host.View!.Hint.Contains("Zenzai", StringComparison.Ordinal), "学習で変わった文節には出さない: " + learned.Host.View.Hint);
@@ -602,7 +609,7 @@ internal static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => holder.Get("server", "model"));
         Assert.True(hybrid.ConvertClauses("たんいをとる", null) is [{ Text: "単位を" }, { Text: "取る" }], "文節に分けた変換は、ほかの変換エンジンで");
         Assert.Equal("今日", hybrid.ConvertText("きょう", null) ?? "", "1 回の変換も、ほかの変換エンジンで");
-        var k = new CompositionTests.Keyboard(converter: hybrid);
+        var k = new TypingHarness.Keyboard(converter: hybrid);
         k.Type("tanniwotoru ");
         Assert.Equal("単位を取る", k.Showing ?? "", "打っても入力が止まらない");
     }
@@ -671,15 +678,76 @@ internal static class ZenzaiConverterTests
     public static void Issue1307_ServerArguments_PassDevice()
     {
         // 使う GPU が空 (既定) なら、今までと同じ引数 (-ngl 0 で CPU だけ。--device は渡さない)
-        var cpu = ZenzaiConverter.ServerArguments("model.gguf", 8080, "");
+        var cpu = ZenzaiConverter.ServerArguments("model.gguf", "");
         Assert.Equal("0", cpu[cpu.IndexOf("-ngl") + 1]);
         Assert.True(!cpu.Contains("--device"), string.Join(" ", cpu));
         // 使う GPU を書いたら --device だけを渡し、載せる層の数は llama-server に任せる (-ngl を渡さない)
-        var gpu = ZenzaiConverter.ServerArguments("model.gguf", 8080, " Vulkan0 ");
+        var gpu = ZenzaiConverter.ServerArguments("model.gguf", " Vulkan0 ");
         Assert.Equal("Vulkan0", gpu[gpu.IndexOf("--device") + 1]);
         Assert.True(!gpu.Contains("-ngl"), string.Join(" ", gpu));
         Assert.True(gpu.Contains("--override-kv"), "zenz の前処理の差し替えは残す");
         Assert.Equal("", new Meltype.Config.Settings { ZenzaiDevice = "  " }.Normalize().ZenzaiDevice, "空白だけなら空");
+    }
+
+    [Test]
+    public static void ServerArguments_ServeOnlyCompletionOnAPortTheServerChooses()
+    {
+        var arguments = ZenzaiConverter.ServerArguments("model.gguf", "");
+        Assert.Equal("0", arguments[arguments.IndexOf("--port") + 1], "ポートは llama-server が選ぶ");
+        Assert.True(arguments.Contains("--no-slots") && arguments.Contains("--no-webui"), "使わない機能は出さない: " + string.Join(" ", arguments));
+        Assert.True(!arguments.Contains("--api-key"), "API キーは引数で渡さない");
+    }
+
+    [Test]
+    public static void ListeningEndpoint_ReadsThePortFromTheServerOutput()
+    {
+        Assert.Equal<Uri?>(new Uri("http://127.0.0.1:54986/"), ZenzaiConverter.ListeningEndpoint("0.01.079.978 I srv  llama_server: listening on http://127.0.0.1:54986"), "b11719 の形");
+        Assert.Equal<Uri?>(new Uri("http://127.0.0.1:8080/"), ZenzaiConverter.ListeningEndpoint("main: server is listening on http://127.0.0.1:8080 - starting the main loop"), "前の版の llama-server の形");
+        foreach (var line in new[] { null, "", "srv  llama_server: model loaded", "listening on http://127.0.0.1:0", "listening on http://0.0.0.0:8080" })
+            Assert.Equal<Uri?>(null, ZenzaiConverter.ListeningEndpoint(line), line ?? "(null)");
+    }
+
+    [Test]
+    public static void Requests_CarryTheApiKey()
+    {
+        using var server = new FakeServer { Answer = _ => "橋" };
+        using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
+        zenzai.ConvertClauses("はし", null);
+        zenzai.ConvertClauses("かわ", null);
+        Assert.True(server.Authorizations is [{ Length: > 40 } first, var second] && first.StartsWith("Bearer ", StringComparison.Ordinal) && first == second, string.Join(",", server.Authorizations));
+        using var other = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
+        other.ConvertClauses("やま", null);
+        Assert.True(server.Authorizations[^1] != server.Authorizations[0], "API キーは ZenzaiConverter ごとに作る");
+    }
+
+    [Test]
+    public static void StartedServer_GetsTheApiKeyFromTheEnvironment()
+    {
+        // 起動した llama-server (偽物) が書いたアドレスに、環境変数で渡した API キーを付けて頼む
+        if (OperatingSystem.IsWindows()) return;
+        using var fake = new FakeServer { Answer = _ => "橋" };
+        var app = Path.Combine(Path.GetTempPath(), "meltype-zenzai-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(app);
+        var server = Path.Combine(app, "llama-server");
+        var key = Path.Combine(app, "key");
+        File.WriteAllText(server, $"#!/bin/sh\nprintf %s \"$LLAMA_API_KEY\" > '{key}'\necho \"$*\" > '{key}.args'\necho 'srv  llama_server: listening on http://127.0.0.1:{fake.Endpoint.Port}'\nexec sleep 120\n");
+        File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.WriteAllText(Path.Combine(app, "model.gguf"), "");
+        try
+        {
+            using (var zenzai = new ZenzaiConverter(server, Path.Combine(app, "model.gguf"), timeoutMs: 5000))
+            {
+                zenzai.WarmUp();
+                for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(50);
+                Assert.True(zenzai.IsReady, "出力に書いたアドレスで使えるようになる");
+                zenzai.ConvertClauses("はし", null);
+            }
+            var expected = File.ReadAllText(key);
+            Assert.True(expected.Length > 0, "API キーを環境変数で渡す");
+            Assert.True(!File.ReadAllText(key + ".args").Contains(expected, StringComparison.Ordinal), "API キーは引数に入れない");
+            Assert.Equal("Bearer " + expected, fake.Authorizations.LastOrDefault() ?? "", "同じキーを付けて頼む");
+        }
+        finally { Directory.Delete(app, recursive: true); }
     }
 
     [Test]
@@ -809,7 +877,7 @@ internal static class ZenzaiConverterTests
             ("zisyono", "辞書の", "辞書の"),
         })
         {
-            var keyboard = new CompositionTests.Keyboard(converter: hybrid);
+            var keyboard = new TypingHarness.Keyboard(converter: hybrid);
             keyboard.Host.PrecedingText = context;
             keyboard.Type(typed + " ");
             Assert.Equal(expected, keyboard.Host.View?.Candidates[0] ?? "", "最初の候補: " + typed);
@@ -822,7 +890,7 @@ internal static class ZenzaiConverterTests
     public static void StaleServerFromAKilledMeltype_IsEnded()
     {
         // Meltype が強制終了されて llama-server が残ったときは、次の Meltype が終わらせる (PID と名前と起動した時刻が合うときだけ)
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/sleep")) return;
+        if (OperatingSystem.IsWindows()) return;
         using var stale = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
         var file = ZenzaiConverter.RecordServer(stale.Id, "sleep", Ticks(stale), ownerPid, ownerTicks);
@@ -843,7 +911,7 @@ internal static class ZenzaiConverterTests
     public static void ServerOfARunningMeltype_IsNotEnded()
     {
         // 自己診断 (--self-test) などで別の Meltype が Zenzai を起動しても、動いている IME の llama-server は止めない
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/sleep")) return;
+        if (OperatingSystem.IsWindows()) return;
         using var server = Sleep();
         var file = ZenzaiConverter.RecordServer(server.Id, "sleep", Ticks(server), Environment.ProcessId, Ticks(System.Diagnostics.Process.GetCurrentProcess()));
         try
@@ -863,10 +931,10 @@ internal static class ZenzaiConverterTests
     public static void ProcessWithReusedPid_IsNotEnded()
     {
         // PID が使い回されて、同じ名前の別のプロセス (ユーザーが自分で動かしている llama-server など) になっていたら終わらせない
-        if (OperatingSystem.IsWindows() || !File.Exists("/bin/sleep")) return;
+        if (OperatingSystem.IsWindows()) return;
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
-        var file = ZenzaiConverter.RecordServer(other.Id, "sleep", other.StartTime.ToUniversalTime().AddMinutes(-5).Ticks, ownerPid, ownerTicks);
+        var file = ZenzaiConverter.RecordServer(other.Id, "sleep", Ticks(other) - 1, ownerPid, ownerTicks);
         try
         {
             ZenzaiConverter.EndStaleServers();
@@ -879,16 +947,56 @@ internal static class ZenzaiConverterTests
         }
     }
 
-    private static System.Diagnostics.Process Sleep() =>
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sleep", "120") { UseShellExecute = false })!;
+    [Test]
+    public static void RecordOfThePreviousVersion_IsComparedInItsUnit()
+    {
+        // 起動した時刻を StartTime (UTC の tick) で書いていた版の記録 (5 行) も、その単位で持ち主を照合する。持ち主が動いている記録は残す。
+        // Linux ではその単位でサーバーが同じプロセスか確かめられないので、持ち主が終わった記録は消すだけで、サーバーは終わらせない
+        if (OperatingSystem.IsWindows()) return;
+        using var stale = Sleep();
+        using var server = Sleep();
+        var (ownerPid, ownerTicks) = EndedProcess(UtcTicks);
+        using var self = System.Diagnostics.Process.GetCurrentProcess();
+        var staleFile = PreviousVersionRecord(stale.Id, UtcTicks(stale), ownerPid, ownerTicks);
+        var serverFile = PreviousVersionRecord(server.Id, UtcTicks(server), self.Id, UtcTicks(self));
+        try
+        {
+            ZenzaiConverter.EndStaleServers();
+            if (OperatingSystem.IsLinux()) Assert.True(!stale.WaitForExit(2000), "Linux の旧版の記録のサーバーは終わらせない");
+            else Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
+            Assert.True(!File.Exists(staleFile), "持ち主が終わった記録は消す");
+            Assert.True(!server.WaitForExit(2000), "持ち主が動いているサーバーは終わらせない");
+            Assert.True(File.Exists(serverFile), "持ち主が動いている間は記録を残す");
+        }
+        finally
+        {
+            if (!stale.HasExited) stale.Kill();
+            if (!server.HasExited) server.Kill();
+            File.Delete(staleFile);
+            File.Delete(serverFile);
+        }
+    }
 
-    private static long Ticks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
+    private static string PreviousVersionRecord(int pid, long startTicks, int ownerPid, long ownerStartTicks)
+    {
+        Directory.CreateDirectory(ZenzaiConverter.PidDirectory);
+        var file = Path.Combine(ZenzaiConverter.PidDirectory, $"{pid}.pid");
+        File.WriteAllText(file, $"{pid}\nsleep\n{startTicks}\n{ownerPid}\n{ownerStartTicks}");
+        return file;
+    }
+
+    private static long UtcTicks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
+
+    private static System.Diagnostics.Process Sleep() =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "120") { UseShellExecute = false })!;
+
+    private static long Ticks(System.Diagnostics.Process process) => ZenzaiConverter.StartStamp(process);
 
     /// <summary>終わったプロセス (強制終了された持ち主の Meltype の代わり) の PID と起動した時刻。</summary>
-    private static (int Pid, long Ticks) EndedProcess()
+    private static (int Pid, long Ticks) EndedProcess(Func<System.Diagnostics.Process, long>? stamp = null)
     {
-        using var ended = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sleep", "0.2") { UseShellExecute = false })!;
-        var ticks = Ticks(ended);
+        using var ended = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "0.2") { UseShellExecute = false })!;
+        var ticks = (stamp ?? Ticks)(ended);
         ended.WaitForExit();
         return (ended.Id, ticks);
     }

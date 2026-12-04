@@ -25,6 +25,18 @@ internal static class CommittedClausesTests
     }
 
     [Test]
+    public static void F6AfterResizingClauses_UsesTheResizedEngineAnswers()
+    {
+        var (state, env) = Composing("tanniwotoru", liveConversion: false);
+        Press(state, env, VirtualKeys.Space, ' ');
+        Press(state, env, VirtualKeys.Left);
+        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, VirtualKeys.Left, null, Shift: true, false, false, false, _now += 100));
+        Assert.Equal("たんい|単位|単位 / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
+        Press(state, env, VirtualKeys.F6);
+        Assert.Equal("たんい|単位|たんい / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
+    }
+
+    [Test]
     public static void F6OnLiveConversion_RebuildsTheAutoClauses()
     {
         var (state, env) = Composing("kyouha", liveConversion: true);
@@ -156,7 +168,7 @@ internal static class CommittedClausesTests
     private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engine.IKanjiConverter? converter = null, CompositionServices? services = null)
     {
         var state = new CompositionState();
-        var env = new CompositionEnv(CompositionTests.Detector, converter ?? new CompositionTests.FakeConverter(), services ?? new CompositionServices(), new Settings { LiveConversion = liveConversion })
+        var env = new CompositionEnv(TypingHarness.Detector, converter ?? new TypingHarness.FakeConverter(), services ?? new CompositionServices(), new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,
             LiveCache = state.LiveCache,
