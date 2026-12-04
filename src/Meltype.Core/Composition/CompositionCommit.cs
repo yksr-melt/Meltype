@@ -77,7 +77,7 @@ internal static class CompositionCommit
         var text = clauses is not null ? ClauseText.Composed(clauses) : LiveConversion.CommittedDisplay(input, env);
         // 英語の文脈で英字だけに見えていた入力 (hello mata) は、確定するときに判定し直してかなにしない: 見えているとおりに確定する (issue #127)。
         // 文脈がない単独の語 (mine → みね) は、今までどおり確定時の判定に任せる
-        if (clauses is null && input.Text.Mode == DisplayMode.Auto && !input.Text.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
+        if (clauses is null && input.Text.Mode == DisplayMode.Auto && !input.Text.Options.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
             shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F))
         {
             text = ComposedText.English(shown);

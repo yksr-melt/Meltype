@@ -153,7 +153,7 @@ internal static class CompositionDirectInput
         var text = input.Text;
         foreach (var (c, position, _) in judging.Word.Keys)
         {
-            text = text.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
+            text = text.Options.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
                 ? CompositionText.AppendKana(text, c, kana) : CompositionText.Append(text, c);
         }
         CompositionLifecycle.UpdateInput(state, input, input with { Text = text });

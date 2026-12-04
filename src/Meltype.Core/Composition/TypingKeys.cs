@@ -148,7 +148,7 @@ internal static class TypingKeys
                 return;
         }
 
-        if (input.Text.KanaInput && KeyStrokes.KanaOf(key) is { } kana)
+        if (input.Text.Options.KanaInput && KeyStrokes.KanaOf(key) is { } kana)
         {
             input = CommitBeforeTyping(state, scene, env);
             Set(input with { Text = CompositionText.AppendKana(input.Text, kana.Raw, kana.Kana) });
@@ -248,9 +248,9 @@ internal static class TypingKeys
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
         ConversionStart.HasRegisteredReading(text, env) ||
-        (!text.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
+        (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
     private static bool EditsReading(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: { Mode: DisplayMode.Hiragana, KanaInput: false } } };
+        scene is CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: { Mode: DisplayMode.Hiragana, Options.KanaInput: false } } };
 }

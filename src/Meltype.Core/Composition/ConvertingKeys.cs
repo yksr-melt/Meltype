@@ -90,7 +90,7 @@ internal static class ConvertingKeys
                 // 変換を取り消して、かなの入力に戻る。
                 CompositionLifecycle.StopConverting(state, input);
                 return true;
-            case >= 0x31 and <= 0x39 when !shift && !input.Text.KanaInput && env.Settings.NumberKeysSelectCandidates:
+            case >= 0x31 and <= 0x39 when !shift && !input.Text.Options.KanaInput && env.Settings.NumberKeysSelectCandidates:
             case >= 0x61 and <= 0x69 when !shift && env.Settings.NumberKeysSelectCandidates:
                 // 候補の一覧の番号 (1〜9) で選ぶ。番号の無い候補 (一覧より後ろ) なら、普通に打った数字として扱う。
                 // かな入力では数字の段のキーは ぬふあうえおやゆよ なので、テンキーだけで選ぶ。
