@@ -54,7 +54,23 @@ internal static class WindowsCards
 
     private static string MeltypeExe => Path.Combine(AppContext.BaseDirectory, "Meltype.exe");
 
-    // 終了の合図 (Meltype.exe --exit) は、学習データを書いて終わるまで待つ。終わったら設定アプリも閉じる (Meltype.exe が動いていなかったときも)。
+    /// <summary>
+    /// このフォルダーの Meltype.exe が終わったら、設定アプリも閉じる。終了はどの設定アプリ (スタートメニューから 2 つ開いたとき・単語の登録の窓)
+    /// からも、インストーラーからも届くので、合図を送った設定アプリだけでなく、全部の設定アプリがそれぞれ閉じる。
+    /// Meltype.exe が動いていなければ (ほかのフォルダーの Meltype.exe が動いている・起動できなかった) 閉じない。画面を開くカードが知らせる。
+    /// 管理者として動いている Meltype.exe はプロセスを開いて待てないので、合図の窓が無くなるのを見る。
+    /// </summary>
+    public static async void CloseWithMeltype()
+    {
+        var window = await Task.Run(() => WindowsAppProcesses.FindSignal(TimeSpan.FromSeconds(10)));
+        if (window == IntPtr.Zero) return;
+        while (WindowsAppProcesses.IsAlive(window)) await Task.Delay(1000);
+        Shutdown();
+    }
+
+    private static void Shutdown() => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+
+    // 終了の合図 (Meltype.exe --exit) は、学習データを書いて終わるまで待つ。終わったら設定アプリも閉じる (このフォルダーの Meltype.exe が動いていなかったときも)。
     // 終わらなければ、入力の処理が動き続けていることを出して、設定アプリは閉じない
     private static async void Exit(TextBlock message)
     {
@@ -65,7 +81,7 @@ internal static class WindowsCards
             await process.WaitForExitAsync();
             switch (process.ExitCode)
             {
-                case 0 or 1: (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(); break;
+                case 0 or 1: Shutdown(); break;
                 case 2: Pages.Show(message, "Meltype が終了しませんでした。入力の処理は動いたままです。もう一度押すか、タスク マネージャーで Meltype.exe を終了してください。", error: true); break;
                 default: Pages.Show(message, $"Meltype.exe が終了の合図を送れませんでした (終了コード {process.ExitCode})。Meltype を入れ直してください。", error: true); break;
             }
@@ -169,7 +185,7 @@ internal static class WindowsCards
         return new Border { Classes = { "card" }, Child = grid };
     }
 
-    /// <summary>動いている Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
+    /// <summary>このフォルダーの Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
     private static async void Open(AppWindow window, TextBlock message)
     {
         Pages.Show(message, "");
@@ -182,6 +198,7 @@ internal static class WindowsCards
             {
                 case 0: break;
                 case 1: Pages.Show(message, "Meltype が動いていません。この画面を閉じて、スタートメニューの「Meltype」を開き直してください。", error: true); break;
+                case 3: Pages.Show(message, $"ほかのフォルダーの Meltype (インストール版か、ほかのポータブル版) が動いています。そちらを終了してから、この画面を閉じて {AppContext.BaseDirectory} の Meltype を開き直してください。", error: true); break;
                 // Meltype.exe と設定アプリの版が違う (Meltype.exe がこの画面を知らない)
                 default: Pages.Show(message, $"Meltype.exe がこの画面を開けませんでした (終了コード {process.ExitCode})。Meltype を入れ直してください。", error: true); break;
             }
