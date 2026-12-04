@@ -95,9 +95,9 @@ VRChat は #539 (署名) のため TIP が読み込まれず、実機で確か�
 
 実装するなら、Meltype キーボードと同じ判定を Meltype.exe に 1 か所置き、`TipServer` が TSF の入力欄にも `ImeContext` を足す。TIP は外れている間は呼ばれないので、呼ばれた時点でゲートを通っていれば、チャット欄が開いている。
 
-## vim
+## vim・Helix
 
-vim のモードを IME に届ける既存の経路は 2 つある。端末が制御シーケンスを text-input-v3 の `enable`・`disable` に変換する経路 (foot だけ) と、vim の autocmd が IME の IPC を呼ぶ経路。
+モード付きエディターのモードを IME に届ける既存の経路は 2 つある。端末が制御シーケンスを text-input-v3 の `enable`・`disable` に変換する経路 (foot だけ) と、vim の autocmd が IME の IPC を呼ぶ経路。
 
 ### 端末
 
@@ -106,7 +106,8 @@ vim のモードを IME に届ける既存の経路は 2 つある。端末が�
 | foot (1.6.0〜) | 独自の DECSET `CSI ? 737769 h` で text-input-v3 の `enable` (purpose は terminal)、`l` で `disable` を送る。DECRQM・XTSAVE・XTRESTORE にも対応する。CHANGELOG に用途として vim の挿入モードの出入りが書かれている | `doc/foot-ctlseqs.7.scd`・`csi.c`・`ime.c` (`ime_enable`・`ime_disable`) |
 | kitty | Wayland の text-input の enable・disable はウィンドウのフォーカスだけで送る | `glfw/wl_text_input.c` |
 | Windows Terminal | Esc・Enter で IME を英数にする要望 microsoft/terminal#1304 は未実装。実装の PR #15590 は WIP のまま close | |
-| wezterm・ghostty・alacritty | アプリが IME を制御するシーケンスは見つからなかった | |
+| Ghostty (GTK) | IM の `focusIn`・`focusOut` はウィジェットのフォーカスでだけ呼ぶ (`surface.zig` の `updateFocus`)。`input-purpose` は `terminal` で固定 (`surface.blp`)。ghostty-org/ghostty の Issue・Discussion に、アプリが IME を制御するシーケンスの要望はない (2026-12-04 に検索) | `3e18912` |
+| wezterm・alacritty | アプリが IME を制御するシーケンスは見つからなかった | |
 | tmux | 知らない private mode を捨てるので、737769 は外側の端末に届かない (`input.c` の `input_csi_dispatch_sm_private`)。`allow-passthrough` で包めば届くかは未確認 | |
 
 foot 以外で 737769 を実装した端末は見つからなかった。
@@ -135,6 +136,14 @@ foot 以外で 737769 を実装した端末は見つからなかった。
 fcitx5 の `Controller1.Activate` は、直近にフォーカスがあった入力コンテキスト (端末の vim なら端末の入力コンテキスト) を有効にする (`Instance::activate`)。
 Meltype は fcitx5 の上では入力メソッドの 1 つなので、fcitx.vim の `Activate`・`Deactivate` は Meltype と他の入力メソッドの切り替えとして届く。Meltype の英数・日本語は変わらない (推測。未確認)。
 
+### Helix
+
+- 25.07 にはモードが変わったときに処理を実行する仕組みがない。Steel のプラグインシステム (helix-editor/helix#8675) は未マージで、それを使う fcitx5 のプラグイン (`helix-fcitx-focus`、Discussion #15773) はこの PR でビルドした Helix でだけ動く。
+- 要望 helix-editor/helix#5086「IME control」が 2022-12 から open。メンテナー (pickfire) は、fcitx 以外 (IBus など) と共通のプロトコルがないとコメントした。
+- 回避策は、`[keys.insert]` の `esc` と `[keys.normal]` の `i`・`a`・`o` などに、`:sh` で `macism`・`fcitx5-remote`・`busctl` (fcitx5-rime の D-Bus) を割り当てる方式 (#5086・Discussion #8797・#14937)。
+- `:sh` の子プロセスは標準入力が tty でないが、制御端末の `/dev/tty` には書ける。`:sh printf '\033[?737769h' > /dev/tty` の出力は Helix の外の pty に届く (Helix 25.07.1 で実測、2026-12-04)。`[keys]` の設定だけで foot の 737769 を出せる。
+- 既定のカーソルの形はモードによらず `block`。`[editor.cursor-shape]` を設定すると、モードごとに DECSCUSR を出す。
+
 Vim の `'imactivatefunc'`・`'imstatusfunc'` は Neovim で削除された。skkeleton は Vim の中で動く SKK で、OS の IME を使わない。
 
 ## OS が IME に知らせる事実
@@ -159,3 +168,15 @@ Vim の `'imactivatefunc'`・`'imstatusfunc'` は Neovim で削除された。sk
 | macSKK | Bundle ID ごとに直接入力にする設定 | macSKK のドキュメント |
 | AquaSKK・azooKey (macOS) | アプリごとのモードの機能は見つからなかった | |
 | ATOK | 一次ソースが見つからなかった | |
+
+## 検討した案
+
+どれも未決定。
+
+| 案 | 内容 | 状態 |
+| --- | --- | --- |
+| 入力欄に入ったら日本語で始める | `FocusEntered` で、`FieldModes` に覚えたモードがなければ日本語にする (今は前のモードのまま)。Linux のゲームのチャット欄は、開くたびに `focus_in` が来るので日本語で始まる。ターミナルはコードの行の判定が先に効くので、vim・Helix は変わらない | 要相談。実装はブランチ `feat/focus-starts-japanese` |
+| 外から入力モードを切り替える CLI | fcitx5-remote のように、Meltype の日本語・英数を外のプロセスから切り替える。Helix の `[keys]` から呼べば、端末によらず動く | 要相談 (変更が大きい) |
+| foot の 737769 | 端末が 737769 を text-input-v3 の `enable`・`disable` に変換し、Meltype はそれを入力欄の出入りとして受け取る。Helix は `[keys]` の `:sh` で出せる。Ghostty に実装がない。ターミナルの `enable` でコードの行を日本語にする処理が Meltype に要る | 端末の対応待ち |
+| `meltype-tty` が DECSCUSR を読む | pty の出力のカーソルの形から挿入モードを推測する。`meltype-tty` の中で動くエディターだけが対象 | 未検討 |
+| 打ったキーから vim のモードを推測する | アプリに通した `i`・`a`・`o`・Esc などを追う | 取らない。数・オペレーター (`ci(`)・`f` の後の文字・キーの割り当ての変更を追えない |
