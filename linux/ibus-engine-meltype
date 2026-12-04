@@ -548,8 +548,9 @@ class MeltypeEngine(IBus.Engine):
         if value[:cursor] == expected:
             return
         self._delete_failed = True
+        # ibus-daemon の stderr は journald に残るので、入力欄の文字は出さずに文字数だけを出す (本体の Log.Text の既定と同じ)
         print("Meltype: この入力欄は文字を消せないため、確定し直しをやめます "
-              f"(期待 {expected!r} / 実際 {value[:cursor]!r})", file=sys.stderr)
+              f"(期待 {len(expected)} 文字 / 実際 {cursor} 文字)", file=sys.stderr)
 
 
 # ---- 起動 ----
