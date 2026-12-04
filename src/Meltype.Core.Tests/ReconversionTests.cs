@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>選択した文字の再変換。</summary>
-internal static class ReconversionTests
+public static class ReconversionTests
 {
-    [Test]
+    [Fact]
     public static void Reconversion_RomajiTextBecomesJapanese()
     {
         // #288: ローマ字のまま入った文を選んで変換キー → Meltype の判定で日本語の所だけを日本語にして候補に出す。Enter で置き換える
@@ -54,7 +54,7 @@ internal static class ReconversionTests
         english.Press(VirtualKeys.Convert);
         Assert.True(english.Showing is null || !english.Showing.Any(c => c is >= 'ぁ' and <= 'ゖ'), "英文を日本語にしない: " + english.Showing);
     }
-    [Test]
+    [Fact]
     public static void Reconversion_ReplacesSelectedTextOnlyOnCommit()
     {
         var k = new Keyboard();
@@ -63,7 +63,7 @@ internal static class ReconversionTests
         k.Press(VirtualKeys.Convert);
         Assert.True(k.Host.View?.Converting == true, "選択文字の候補を表示する");
         Assert.True(ReferenceEquals(selection, k.Host.Selection), "確定前は選択文字を維持する");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
         var candidate = k.Showing;
         k.Press(VirtualKeys.Return);
         Assert.Equal(candidate, k.Host.Document);
@@ -78,7 +78,7 @@ internal static class ReconversionTests
         Assert.Equal(0, k.Host.View.SelectedClause, "先頭の文節を選ぶ");
         Assert.Equal(0, k.Host.Output.Count, "確定までは選択範囲を置き換えない");
     }
-    [Test]
+    [Fact]
     public static void Reconversion_EscapeLeavesSelectionUntouched()
     {
         var k = new Keyboard();
@@ -94,16 +94,16 @@ internal static class ReconversionTests
         k.Press(VirtualKeys.Return);
         Assert.True(k.Host.Output.Count > 0, "取消後も通常入力できる");
     }
-    [Test]
+    [Fact]
     public static void Reconversion_WithoutSelectionDoesNothing()
     {
         var k = new Keyboard();
         k.Press(VirtualKeys.Convert);
         Assert.True(!k.Captured, "選択文字なしでは変換を開始しない");
         Assert.True(!k.Host.Events.Contains("down:1C"), "Windows IME に変換キーを渡さない");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
     }
-    [Test]
+    [Fact]
     public static void Reconversion_DeletingReadingDoesNotAffectNextInput()
     {
         var k = new Keyboard();

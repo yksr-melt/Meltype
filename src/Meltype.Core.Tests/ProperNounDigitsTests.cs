@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>数字を含む固有名詞 (yachi8000) を、数字の前で区切ってかなにしない (issue #1013)。</summary>
-internal static class ProperNounDigitsTests
+public static class ProperNounDigitsTests
 {
-    [Test]
+    [Fact]
     public static void Issue1013_ProperNounWithDigits()
     {
         TypingHarness.AssertCommitted(
@@ -19,7 +19,7 @@ internal static class ProperNounDigitsTests
             ("heisei31nenn", "へいせい31ねん"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue1013_ManualLevelKeepsKana()
     {
         // 自動判定が OFF なら、ほかの固有名詞 (neovide) と同じく英字にしない

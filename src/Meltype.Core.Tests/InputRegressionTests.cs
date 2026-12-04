@@ -11,9 +11,9 @@ namespace Meltype.Tests;
 /// Keyboardはテスト用ホストを使う。OSのキー配送・実IME・実アプリへの入力は保証しない。
 /// ケースの背景は各テストに記し、操作と期待値はテスト本体を正本とする。
 /// </remarks>
-internal static class InputRegressionTests
+public static class InputRegressionTests
 {
-    [Test]
+    [Fact]
     public static void EnterCommit_AllowsTheNextInput()
     {
         // Issue #255: 確定後に 2 回目の入力が止まる報告。変換ボックスでは次の入力も確定できる。
@@ -28,7 +28,7 @@ internal static class InputRegressionTests
         Assert.True(k.Showing is null, "2回目も未確定文字を残さない");
     }
 
-    [Test]
+    [Fact]
     public static void LongComposition_CommitsAndAllowsTheNextInput()
     {
         // Issue #221: 100 文字を超える入力の報告。長い未確定文字も保持し、確定後に続けて入力できる。
@@ -44,7 +44,7 @@ internal static class InputRegressionTests
         Assert.Equal(expected + "あいうえお", k.Host.Document, "確定後も入力できる");
     }
 
-    [Test]
+    [Fact]
     public static void UserDictionary_AllArrowReadingsRoundTrip()
     {
         // Issue #54: zh・zj・zk・zl に矢印を登録する。ユーザー辞書を保存して読み直しても候補に出る。
@@ -81,7 +81,7 @@ internal static class InputRegressionTests
         finally { File.Delete(path); }
     }
 
-    [Test]
+    [Fact]
     public static void SnippetAfterCaretMove_UsesTheNewLineContext()
     {
         // Issue #463 / PR #586: キャレットを移動したら、移動先の行頭でスニペットを展開する。単語の途中では展開しない。

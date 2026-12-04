@@ -1,4 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows 版 (Meltype.Windows) のテスト。OS に依存しない部分のテストは Meltype.Core.Tests。 -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0-windows</TargetFramework>
@@ -9,6 +10,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Meltype.Windows\Meltype.Windows.csproj" />
-    <ProjectReference Include="..\Meltype.Core.Tests\Meltype.Core.Tests.csproj" />
+    <ProjectReference Include="..\Meltype.Windows.DevTools\Meltype.Windows.DevTools.csproj" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <PackageReference Include="Xunit.StaFact" Version="4.0.24" />
+    <Using Include="Xunit" />
+    <Using Include="Meltype.DevTools" />
   </ItemGroup>
 </Project>
