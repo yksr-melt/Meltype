@@ -1553,6 +1553,7 @@ em {
 .release-notes {
   position: relative;
   font-size: 0.93rem;
+  overflow-wrap: anywhere;
   max-height: 260px;
   overflow: hidden;
 }
