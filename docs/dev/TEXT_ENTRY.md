@@ -90,8 +90,25 @@ Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で�
 ### Meltype IME (TSF)
 
 外れると、TIP に document focus の `null` が届く (Godot で、変換モードが 0 になる 47 ms 前)。外れている間は `OnTestKeyDown` の記録がなかったが、その間にキーを押したかは未確認。
-ちらつき (`あり` → `null` → `あり` が 80 ms 以内) があり、ウィンドウの切り替え (Alt+Tab) でも `null` が来る。通知の時点では、切り替えと外れたことを区別できない。
+ちらつき (`あり` → `null` → `あり` が 80 ms 以内) があり、ウィンドウの切り替え (Alt+Tab) でも `null` が来る。`null` だけでは、切り替えと外れたことを区別できない (前面のウィンドウで区別できるかは下の実測)。
 VRChat は #539 (署名) のため TIP が読み込まれず、実機で確かめられない。
+
+`ITfThreadMgrEventSink::OnSetFocus` はスレッドごとの通知なので、テスト用のウィンドウが自分のスレッドで受けた通知は、そのスレッドに読み込まれた TIP が受ける通知と同じ。
+入力欄の開閉の手順ごとに、azalea の Windows (10.0.26300) で実測した (2026-12-04)。`textDm` は context を 1 つ `Push` した document manager、`emptyDm` は何も `Push` していない document manager:
+
+| 手順 | `OnSetFocus` の `pdimFocus` | `GetTop` の context | 通知の時点の前面のウィンドウ |
+| --- | --- | --- | --- |
+| 入力欄を開く (`AssociateFocus(hwnd, textDm)`) | `textDm` | アプリの context | 自分 |
+| Unreal の閉じ方 (`AssociateFocus(hwnd, emptyDm)`) | `emptyDm` | TSF が作った空の context。`GUID_COMPARTMENT_EMPTYCONTEXT` が 1 | 自分 |
+| ほかのアプリを `SetForegroundWindow` で前面にする | NULL | なし | ほか |
+| 前面に戻す | 切り替える前の document manager (`textDm` か `emptyDm`) | 切り替える前と同じ | 自分 |
+| `AssociateFocus(hwnd, NULL)` (IMM だけのウィンドウにする) | NULL | なし | 自分 |
+| IMM だけのウィンドウで `ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)` | IMM32 の互換層の document manager | 静的フラグが `TF_SS_TRANSITORY` の context | 自分 |
+| `AssociateFocus` したウィンドウで `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)` | 通知なし | | |
+
+- Unreal の閉じ方は、`GUID_COMPARTMENT_EMPTYCONTEXT` が 1 の context で、ウィンドウの切り替え (NULL) と区別できる。
+- IMM だけのアプリ (SDL・Godot) の閉じ方とウィンドウの切り替えは、どちらも NULL。`SetForegroundWindow` での切り替えでは、通知の時点で前面のウィンドウがほかのアプリになっていた。キーボードの Alt+Tab (タスクの切り替えの画面が出る) で同じかは未確認。
+- IMM だけのアプリで、閉じた状態から `ImmAssociateContext` の結び付けを外すところは測れていない (`AssociateFocus(hwnd, NULL)` の時点で NULL になっていた)。Godot で外れると NULL が届くのは上の実測。
 
 実装するなら、Meltype キーボードと同じ判定を Meltype.exe に 1 か所置き、`TipServer` が TSF の入力欄にも `ImeContext` を足す。TIP は外れている間は呼ばれないので、呼ばれた時点でゲートを通っていれば、チャット欄が開いている。
 
