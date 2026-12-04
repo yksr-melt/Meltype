@@ -21,6 +21,24 @@ namespace Meltype.Tests;
 public static class ConvertingKeysTests
 {
     [Fact]
+    public static void PartialCommit_RestUsesTheLearnedChoiceFromTheNextKey()
+    {
+        // Shift+Enter で選び直した文節まで確定すると、学習は応答の後にするので、同じ応答の残りの文節は学習する前の答え。
+        // 次の打鍵 (Enter) からは学習した答えになる (学習する前のライブ変換の控えを使わない)
+        var converter = new SplitConverter(new() { ["はしをはしを"] = [new("はしを", "橋を"), new("はしを", "橋を")], ["はしを"] = [new("はしを", "橋を")] });
+        var k = new Keyboard(live: true, converter: converter, moreCandidates: reading => reading == "はしを" ? ["橋を", "箸を"] : []) { PartialCommit = true };
+        k.Type("hashiwohashiwo ");
+        Assert.Equal("橋を|橋を", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal(0, k.Host.View.SelectedClause);
+        k.SelectCandidate(k.Host.View.Candidates.ToList().IndexOf("箸を"));
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("箸を", k.Host.Document);
+        Assert.Equal("橋を", k.Showing, "同じ応答の残りの文節は、学習する前の答え");
+        k.Type("\n");
+        Assert.Equal("箸を箸を", k.Host.Document, "次の打鍵からは学習した答え");
+    }
+
+    [Fact]
     public static void Emoji_AreLastAndReachedByUp()
     {
         // #133: 絵文字・顔文字は候補の最後に逆順でまとめる。変換してすぐ ↑ で、いちばんよく使う絵文字 (えがお → 😊) になる
