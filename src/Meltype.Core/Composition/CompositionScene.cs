@@ -132,8 +132,12 @@ internal sealed record CompositionInput
 /// Private は学習しない入力か (入力を覚えないように求める入力欄で打った入力は、欄を離れて確定しても学習しない)。
 /// EscReverted は Esc で戻したか (戻した語は判定として覚えない。戻した読みは ← → で直せる)。
 /// LeftConversion は F6〜F10 (と同じ表示の形を選ぶキー) で抜けた変換と、そのときの打った文字 (確定の記録 <see cref="CompositionCommit.CommittedClauses"/> に使う。打った文字が変わっていたら使わない)。
+/// KanaForm は F6〜F10 で変換・自動の表示を抜けたときに見えていた、かなにして確定したら覚える文節 (<see cref="CompositionCommit.FindKanaForm"/>)。
 /// </summary>
-internal sealed record LearningRecord(bool Private, bool EscReverted, (Conversion Conversion, string Raw)? LeftConversion)
+internal sealed record LearningRecord(bool Private, bool EscReverted, (Conversion Conversion, string Raw)? LeftConversion, ShownKanaForm? KanaForm)
 {
-    public static LearningRecord Of(bool @private) => new(@private, false, null);
+    public static LearningRecord Of(bool @private) => new(@private, false, null, null);
 }
+
+/// <summary>変換して見せていた文節 1 つの読み (Reading) と見せていた文字 (Text)、そのときの打った文字 (Raw。打った文字が変わっていたら使わない)。</summary>
+internal sealed record ShownKanaForm(string Reading, string Text, string Raw);

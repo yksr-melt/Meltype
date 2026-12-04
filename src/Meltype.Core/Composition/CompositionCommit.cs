@@ -141,43 +141,51 @@ internal static class CompositionCommit
         if (scene is CompositionScene.Converting { Conversion: var conversion }) return [.. conversion.ChosenClauses.Select(c => new CommittedClause(c.Reading, c.Engine, c.Text))];
         var input = scene.Input;
         var mode = input.Text.Mode;
-        var left = ClausesBeforeForm(input, env, final: true, shownOnly: false).Select(c => c.Clause).ToList();
+        var left = ClausesBeforeForm(input, env).Select(c => c.Clause).ToList();
         if (!IsKanaMode(mode)) return [.. left.Select(c => c with { Text = mode == DisplayMode.Auto ? c.Text : null })];
         var matches = ReadingsMatch(input, env, left);
         return [.. left.Select(c => c with { Text = matches ? KanaForm(mode, c.Reading) : null })];
     }
 
-    /// <summary>
-    /// 形を当てる前の文節 (F6〜F8 を押す前の変換。変換していなければ自動の表示のライブ変換) と、日本語の文節か・変換した文節か。
-    /// final が false なら、打っている間に見えていた並び (末尾の n は ん にしない)。shownOnly なら変換エンジンに頼まず、見せたライブ変換の答え (1 回の入力の間の控え) だけを使う。
-    /// </summary>
-    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env, bool final, bool shownOnly) =>
-        input.Learning.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
-            ? [.. kept.Conversion.ChosenClauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
-            : AutoClauses(input, env, final, shownOnly);
+    /// <summary>形を当てる前の文節 (F6〜F8 を押す前の変換。変換していなければ自動の表示のライブ変換。ライブ変換の答えは待たない)。</summary>
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env) =>
+        input.Learning.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw ? ConversionClauses(kept.Conversion) : AutoClauses(input, env, final: true, shownOnly: false);
+
+    private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ConversionClauses(Conversion conversion) =>
+        [.. conversion.ChosenClauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))];
 
     /// <summary>文節の読みをつなげたものが、入力全体のかなと合うか (合わなければ、文節ごとのかなの形が分からない)。</summary>
     private static bool ReadingsMatch(CompositionInput input, CompositionEnv env, IEnumerable<CommittedClause> clauses) =>
         string.Concat(clauses.Select(c => c.Reading)) == CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true);
 
     /// <summary>
-    /// F6〜F8 で入力全体をかなにして確定したとき、日本語の文節が 1 つで、その文節を変換して見せていたなら、見えていた文字と違えばその読みをかなの形で覚える (#1570)。
+    /// F6〜F10 (と同じ表示の形を選ぶキー) で変換・自動の表示を抜けるときに見えていた文節から、かなにして確定したら覚える文節を決める (#1570)。覚えないなら null。
+    /// 日本語の文節が 1 つで、その文節を変換して見せていたときだけ。
     /// 文節が 2 つ以上なら、どの文節を直したのか分からないので覚えない (記憶して言ってくれる を F6 にすると、直したい 言って のほかに 記憶 もかなになる)。
     /// 変換していないかな (ライブ変換が OFF・1 拍の区間) は、句読点・数字も入った読みのまま 1 つの文節なので覚えない。読みがかなだけでない文節 (へっぉ、・5きょう) も覚えない。
     /// 見えていた文字に漢字が無ければ (変換エンジンがかなを返した です)、漢字を直したのではないので覚えない。
-    /// 見えていた並び (final: false) と、見せたライブ変換の答えだけで決める。確定の並び (final: true) は末尾の n を ん にするので、見えていない かん・かんたん から覚えてしまう。
-    /// 見せていない答えを変換エンジンに頼むと、確定のたびに要求が増える。
+    /// 自動の表示は見えていた並び (末尾の n は ん にしない) で、変換エンジンには頼まずに控えにある答えで決める (抜けるたびに要求を増やさない)。確定の並びは末尾の n を ん にするので、見えていない かん・かんたん から覚えてしまう。
+    /// 抜けた後に届いた変換エンジンの答えからは覚えないので、抜けるときに決める。
+    /// </summary>
+    internal static ShownKanaForm? FindKanaForm(CompositionScene.WithInput scene, CompositionEnv env)
+    {
+        var input = scene.Input;
+        var shown = scene is CompositionScene.Converting { Conversion: var conversion } ? ConversionClauses(conversion) : AutoClauses(input, env, final: false, shownOnly: true);
+        if (shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
+            clause.Text is not { } text || !text.Any(KanaChars.IsKanji) || !ReadingsMatch(input, env, shown.Select(c => c.Clause))) return null;
+        return new ShownKanaForm(clause.Reading, text, input.Text.TypedRaw);
+    }
+
+    /// <summary>
+    /// F6・F7 で入力全体をかなにして確定したとき、F6〜F10 で抜けるときに決めた文節 (<see cref="LearningRecord.KanaForm"/>) を、見えていた文字と違えばかなの形で覚える (#1570)。
     /// F8 の半角カタカナは F9・F10 と同じく幅の形なので覚えない。
     /// </summary>
     private static void LearnKanaForm(CompositionInput input, CompositionEnv env)
     {
         var mode = input.Text.Mode;
-        if (mode is not (DisplayMode.Hiragana or DisplayMode.Katakana)) return;
-        var shown = ClausesBeforeForm(input, env, final: false, shownOnly: true);
-        if (shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
-            clause.Text?.Any(KanaChars.IsKanji) != true || !ReadingsMatch(input, env, shown.Select(c => c.Clause))) return;
-        var kana = KanaForm(mode, clause.Reading);
-        if (kana != clause.Text) env.Output.Learned.Add(new LearningEffect.Kana(clause.Reading, kana));
+        if (mode is not (DisplayMode.Hiragana or DisplayMode.Katakana) || input.Learning.KanaForm is not { } shown || shown.Raw != input.Text.TypedRaw) return;
+        var kana = KanaForm(mode, shown.Reading);
+        if (kana != shown.Text) env.Output.Learned.Add(new LearningEffect.Kana(shown.Reading, kana));
     }
 
     private static bool IsKanaMode(DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
