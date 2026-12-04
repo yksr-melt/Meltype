@@ -12,7 +12,7 @@ internal sealed class ChemicalFormulaConversion : IUtilityConversion
     {
         var reading = input.Reading;
         return reading is not null && ChemicalNameCatalog.Lookup(reading) is { Count: > 0 } candidates
-            ? new(candidates, UtilityPlacement.Append) { Reading = reading }
+            ? new(candidates, UtilityPlacement.Append)
             : null;
     }
 }

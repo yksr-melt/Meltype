@@ -22,6 +22,7 @@ internal static class ChemicalNameCatalog
             if (fields.Length != 4) throw new InvalidDataException("chemical-compounds.txt は読み・日本語名・化学式・質量種別の4列が必要です。");
             var compound = (fields[2].Replace('・', '·'), fields[3]);
             Add(fields[0], compound);
+            if (TryHydrateReadingAlias(fields[0], out var hydrateReadingAlias)) Add(hydrateReadingAlias, compound);
             if (TryUnqualifiedReadingAlias(fields[0], fields[1], out var readingAlias)) Add(readingAlias, compound);
         }
 
@@ -39,9 +40,39 @@ internal static class ChemicalNameCatalog
     private static IReadOnlyList<string> Format(string formula, string kind)
     {
         var shown = ChemicalFormula.ToSubscript(formula);
-        return kind is ("MW" or "FW") && ChemicalFormula.TryCalculateMass(formula, out var mass)
-            ? [shown, $"{shown} ({kind}={mass.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)})"]
-            : [shown];
+        if (kind is not ("MW" or "FW")) return [shown];
+        if (!ChemicalFormula.TryCalculateMass(formula, out var mass))
+            throw new InvalidDataException($"chemical-compounds.txt: 質量種別 {kind} の式「{formula}」を計算できません。");
+        return [shown, $"{shown} ({kind}={mass.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)})"];
+    }
+
+    private static bool TryHydrateReadingAlias(string reading, out string readingAlias)
+    {
+        readingAlias = "";
+        const string ending = "すいわぶつ";
+        if (!reading.EndsWith(ending, StringComparison.Ordinal)) return false;
+        // 辞書には水和数の数字表記だけを置き、読みの違いはここで別名にする。十水和物は「じゅっすいわぶつ」と読む。
+        var numberStart = reading.Length - ending.Length;
+        while (numberStart > 0 && char.IsAsciiDigit(reading[numberStart - 1])) numberStart--;
+        if (numberStart == reading.Length - ending.Length) return false;
+        var number = reading[numberStart..^ending.Length];
+        var spokenNumber = number switch
+        {
+            "1" => "いち",
+            "2" => "に",
+            "3" => "さん",
+            "4" => "よん",
+            "5" => "ご",
+            "6" => "ろく",
+            "7" => "なな",
+            "8" => "はち",
+            "9" => "きゅう",
+            "10" => "じゅっ",
+            _ => "",
+        };
+        if (spokenNumber.Length == 0) return false;
+        readingAlias = reading[..numberStart] + spokenNumber + ending;
+        return true;
     }
 
     private static bool TryUnqualifiedReadingAlias(string reading, string name, out string readingAlias)

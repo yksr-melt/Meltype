@@ -34,6 +34,18 @@ internal static class ChemicalFormula
     public static bool TryCalculateMass(string formula, out decimal mass)
     {
         mass = 0;
+        const string halfHydrateMarker = "·½";
+        var halfHydrate = formula.IndexOf(halfHydrateMarker, StringComparison.Ordinal);
+        if (halfHydrate >= 0)
+        {
+            if (formula.IndexOf("·½", halfHydrate + 1, StringComparison.Ordinal) >= 0 ||
+                !TryCalculateMass(formula[..halfHydrate], out var baseMass) ||
+                !TryCalculateMass(formula[(halfHydrate + halfHydrateMarker.Length)..], out var waterMass)) return false;
+            // 半水和物では、付加された水分子の質量だけを 1/2 として式量に足す。
+            try { mass = checked(baseMass + waterMass / 2m); }
+            catch (OverflowException) { mass = 0; return false; }
+            return true;
+        }
         if (!TryParse(formula, out var counts)) return false;
         foreach (var (symbol, count) in counts)
         {
@@ -92,6 +104,7 @@ internal static class ChemicalFormula
             {
                 var current = text[_position];
                 if (current == terminator && terminator != '\0') { _position++; return true; }
+                if (current == ':') { _position++; continue; } // カルベンのルイス式に付く孤立電子対の記号。
                 if (current is '-' or '=' or '≡') { _position++; continue; }
                 if (current is '(' or '[')
                 {

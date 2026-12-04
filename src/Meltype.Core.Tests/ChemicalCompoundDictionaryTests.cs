@@ -5,6 +5,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Engine;
+using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Tests;
 
@@ -22,9 +23,41 @@ internal static class ChemicalCompoundDictionaryTests
             ("さくさんなとりうむ", "CH₃COONa (FW=82.034)"), ("さくさん", "CH₃COOH"),
             ("えんかすいぎん", "Hg₂Cl₂ (FW=472.08)"), ("あえんか", "ZnO (FW=81.379)"),
             ("さくさんめちる", "CH₃COOCH₃ (MW=74.079)"),
+            ("あしょうさん", "HNO₂ (MW=47.013)"),
+            ("あしょうさんあんもにうむ", "NH₄NO₂ (FW=64.044)"),
+            ("あしょうさんなとりうむ", "NaNO₂ (FW=68.995)"),
+            ("あしょうさんかりうむ", "KNO₂ (FW=85.103)"),
+            ("あしょうさんかるしうむ", "Ca(NO₂)₂ (FW=132.088)"),
+            ("あしょうさんぎん", "AgNO₂ (FW=153.875)"),
+            ("あしょうさんばりうむ", "Ba(NO₂)₂ (FW=229.34)"),
+            ("やきせっこう", "CaSO₄·½H₂O (FW=145.1415)"),
+            ("かるべん", ":CH₂ (MW=14.027)"),
         };
         foreach (var (reading, expected) in cases)
             Assert.True(ChemicalNameCatalog.Lookup(reading).Contains(expected), $"{reading} → {expected}: {string.Join(", ", ChemicalNameCatalog.Lookup(reading))}");
+    }
+
+    [Test]
+    public static void Catalog_AllMassEntriesHaveCalculableFormulas()
+    {
+        var invalid = DictionarySource.DataLines(DictionarySource.ReadEmbedded("chemical-compounds.txt"))
+            .Select(line => line.Split('\t'))
+            .Where(fields => fields.Length == 4 && (fields[3] is "MW" or "FW") && !ChemicalFormula.TryCalculateMass(fields[2].Replace('・', '·'), out _))
+            .Select(fields => $"{fields[0]} / {fields[1]} / {fields[2]} ({fields[3]})")
+            .ToArray();
+        Assert.True(invalid.Length == 0, $"質量を計算できない辞書行: {string.Join("; ", invalid)}");
+    }
+
+    [Test]
+    public static void Catalog_HydrateNumberSpellingsResolveToTheSameSingleEntry()
+    {
+        var numeric = ChemicalNameCatalog.Lookup("たんさんなとりうむ7すいわぶつ");
+        var spoken = ChemicalNameCatalog.Lookup("たんさんなとりうむななすいわぶつ");
+        Assert.True(numeric.Contains("Na₂CO₃·7H₂O (FW=232.093)"), "数字で入力した水和数を引く");
+        Assert.True(spoken.Contains("Na₂CO₃·7H₂O (FW=232.093)"), "水和数の日本語読みも同じ候補を引く");
+        Assert.True(ChemicalNameCatalog.Lookup("たんさんなとりうむ2すいわぶつ").Count == 0, "出典で確認できない二水和物は出さない");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどう1すいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "数字で入力した水和数を引く");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどういちすいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "水和数の日本語読みも同じ候補を引く");
     }
 
     [Test]
