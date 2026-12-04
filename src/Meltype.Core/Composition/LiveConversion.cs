@@ -41,7 +41,7 @@ internal static class LiveConversion
 
     // 辞書・学習・変換エンジンは入力の間は変わらない (控えは入力を始めるときに空にする)。打ったものに英数字があるか (KeepTypedSymbols) は入力の途中で変わる
     private static string LiveKey(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before) =>
-        string.Join("\u0001", kana, afterEnglish, before, EngineClauses.EnglishInComposition(input, env), env.Context().FollowingText, EngineClauses.TypedLetterOrDigit(input), env.Settings.KeigoMode ? "1" : "0");
+        string.Join("\u0001", kana, afterEnglish, before, EngineClauses.CueSegments(input, env), env.Context().FollowingText, EngineClauses.TypedLetterOrDigit(input), env.Settings.KeigoMode ? "1" : "0");
 
     /// <summary>
     /// ライブ変換の文節 (読み・変換エンジンの答え・学習などで選び直した後の文字)。予測変換で最後の文節を探すときも、同じ打鍵で変換した結果を使う。

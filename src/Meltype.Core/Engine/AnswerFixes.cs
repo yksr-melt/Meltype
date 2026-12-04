@@ -170,7 +170,7 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 }
 
 /// <summary>
-/// <see cref="AnswerFixes.Fix"/> が読む文脈。Surrounding は文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)、Following はキャレットの後ろ、
+/// <see cref="AnswerFixes.Fix"/> が読む文脈。Surrounding は文脈の手がかりに渡す前の文字 (キャレットの前と、変換ボックスのほかの区間)、Following はキャレットの後ろ、
 /// PrecedingText はキャレットの前の文字。AfterEnglish は直す読みが英語の区間のすぐ後ろか、TypedLetterOrDigit は打ったものに英数字があるか。
 /// </summary>
 /// <param name="ContextRule">文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</param>

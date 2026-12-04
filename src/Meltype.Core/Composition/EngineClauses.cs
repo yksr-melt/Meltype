@@ -146,7 +146,7 @@ internal static class EngineClauses
     {
         var result = Engine(env, kana, before, zenzai);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
-        var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(input, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(input),
+        var context = new AnswerContext(EngineClauses.CueBefore(env) + OtherSegments(input, env, kana), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(input),
             ContextRule: (reading, surrounding, text) => env.Services.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
             Learned: env.Learning.LearnedConversion,
             UserWords: reading => env.Services.UserDictionary?.Lookup(reading) ?? [],
@@ -263,12 +263,27 @@ internal static class EngineClauses
     /// </summary>
     internal static string Standalone(CompositionEnv env, string kana) => Convert(env, kana, null, zenzai: false);
 
+    // 打ちかけのローマ字 (いんさつすr の r)。付けたまま頼むと、区間そのものの変換と別の要求になり、子音を打つたびに手がかりの答えを待つ
+    private static readonly char[] PendingLetters = [.. "abcdefghijklmnopqrstuvwxyz"];
+
     /// <summary>
-    /// 同じ変換ボックスの英字の区間 (ph|しけんし の ph)。日本語の区間は区間ごとに変換するので、文脈の手がかりに足す (issue #1276)。
-    /// 続いた英字の区間 (gra|ph) は 1 語のままにし、日本語の区間を空白にする (英字の手がかりは英単語の境界で当てるため)。
+    /// 同じ変換ボックスの、kana を含む区間のほかの区間 (ph|しけんし の ph、かみは|PDF|をいんさつする の PDFを印刷する)。
+    /// 日本語の区間は区間ごとに変換するので、文脈の手がかりに足す (issue #1276・#2701)。
+    /// 続いた英字の区間 (gra|ph) は 1 語のままにし、kana を含む区間は空白にする (英字の手がかりは英単語の境界で当てるため)。
+    /// kana を含む区間が分からなければ、日本語の区間はすべて空白にする (その区間の変換結果を、その区間の手がかりにしないため)。
     /// </summary>
-    internal static string EnglishInComposition(CompositionInput input, CompositionEnv env) =>
-        string.Concat(CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env).Select(s => s.IsEnglish ? s.Raw : " "));
+    internal static string OtherSegments(CompositionInput input, CompositionEnv env, string kana)
+    {
+        var segments = CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env);
+        var own = segments.ToList().FindIndex(s => !s.IsEnglish && s.Kana.Contains(kana, StringComparison.Ordinal));
+        return string.Concat(segments.Select((s, i) => s.IsEnglish ? s.Raw : own < 0 || i == own ? " " : Standalone(env, s.Kana.TrimEnd(PendingLetters))));
+    }
+
+    /// <summary>
+    /// <see cref="OtherSegments"/> の結果を決める、変換する前の区間の並び。ライブ変換の控えの key に入れる (変換エンジンに頼まずに控えを引くため)。
+    /// </summary>
+    internal static string CueSegments(CompositionInput input, CompositionEnv env) =>
+        string.Join('|', CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env).Select(s => s.IsEnglish ? s.Raw : s.Kana));
 
     /// <summary>
     /// 変換ボックスの日本語の区間を変換するときの、キャレットの前の文字列: 入力欄のキャレットの前に、変換ボックスの中でその区間より前に出ている文字

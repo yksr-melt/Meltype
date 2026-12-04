@@ -1243,6 +1243,38 @@ internal static class IssueReproTests
         Assert.Equal(null, ChooseKana(rules, "しけんし", "graphと alphaの"), "確定済みの英単語の中の ph も手がかりにしない");
         Assert.Equal("試験紙", ChooseKana(rules, "しけんし", "pHの"), "英単語の境界にある pH は手がかり");
     }
+    /// <summary>かみは を 神は にする変換エンジン (issue #2701)。</summary>
+    private sealed class KamiConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana switch
+        {
+            "かみは" => "神は",
+            "をいんさつする" => "を印刷する",
+            "をつくった" => "を作った",
+            _ => null,
+        };
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            Convert(hiragana, before) is { } text ? [new(hiragana, text)] : null;
+    }
+    [Test]
+    public static void Issue2701_JapaneseAcrossEnglishIsAContextCue()
+    {
+        // #2701: かみは|PDF|をいんさつする の かみは は、英字の後ろの 印刷 を手がかりに 紙は にする (手がかりが無ければ変換エンジンのまま)
+        foreach (var live in new[] { false, true })
+        {
+            foreach (var (typed, expected) in new[] { ("kamihaPDFwoinnsatusuru ", "紙はPDFを印刷する"), ("kamihaPDFwotukutta ", "神はPDFを作った") })
+            {
+                var k = new Keyboard(live: live, converter: new KamiConverter());
+                k.Type(typed);
+                Assert.Equal(expected, k.Host.View?.Text, $"{typed}(ライブ変換 {live})");
+            }
+        }
+        // ライブ変換の表示も Space の変換と同じ
+        var shown = new Keyboard(live: true, converter: new KamiConverter());
+        shown.Type("kamihaPDFwoinnsatusuru");
+        Assert.Equal("紙はPDFを印刷する", shown.Showing);
+    }
     /// <summary>さいき を 再起 にする変換エンジン (issue #1681)。</summary>
     private sealed class SaikiConverter : TestConverter
     {
