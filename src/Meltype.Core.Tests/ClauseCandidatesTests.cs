@@ -395,7 +395,7 @@ internal static class ClauseCandidatesTests
     [Test]
     public static void PhraseKeepsPreviousConversionAsCandidate()
     {
-        // 報告 (#2777): 違くない を語句に足しても、前の 地学内 も選べる
+        // 報告 (#2777): 違い を形容詞として語句に足しても、前の 地学内 も選べる
         var k = new Keyboard();
         k.Type("tigakunai");
         k.Press(VirtualKeys.Space);
