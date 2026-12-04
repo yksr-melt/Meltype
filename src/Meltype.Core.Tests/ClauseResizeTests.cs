@@ -235,6 +235,7 @@ internal static class ClauseResizeTests
             "は" => [new("は", "は", Zenzai && request.Zenzai)],
             _ => null,
         };
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
     }
     [Test]
     public static void Clauses_ResizedClausesReflectCurrentZenzaiAttribution()

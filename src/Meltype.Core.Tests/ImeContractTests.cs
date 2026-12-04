@@ -955,6 +955,12 @@ internal static class ImeContractTests
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
             Requested.Add(request.Hiragana);
+            return Cached(request);
+        }
+
+        // 控えを見るだけの問い合わせは、頼んだ読み (Requested) に数えない
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
+        {
             if (request.Hiragana == "かく" && Standalone is { } text) return [new ConversionClause(request.Hiragana, text)];
             return Answer(request);
         }

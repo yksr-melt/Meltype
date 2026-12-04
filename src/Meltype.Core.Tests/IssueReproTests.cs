@@ -1280,13 +1280,19 @@ internal static class IssueReproTests
     {
         private readonly HashSet<string> _answered = [];
         private string? _pending;
+        public List<string> Requests { get; } = [];
 
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
-            if (_answered.Contains(request.Hiragana)) return [new(request.Hiragana, request.Hiragana.Replace("かみ", "神").Replace("いんさつ", "印刷"))];
+            if (Cached(request) is { } cached) return cached;
+            Requests.Add(request.Hiragana);
             _pending = request.Hiragana;
             return null;
         }
+
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _answered.Contains(request.Hiragana)
+            ? [new(request.Hiragana, request.Hiragana.Replace("かみ", "神").Replace("いんさつ", "印刷"))]
+            : null;
 
         public bool Deliver()
         {
@@ -1295,6 +1301,19 @@ internal static class IssueReproTests
             return _answered.Add(reading);
         }
     }
+    [Test]
+    public static void Issue2701_CueLookupDoesNotSubmitShorterReadings()
+    {
+        var converter = new LateKamiConverter();
+        var session = new TestSession(() => new Meltype.Config.Settings { LiveConversion = true }, converter, new CompositionServices { ContextRules = ContextRules.Load(null) }, lateResults: true);
+        SessionFacadeTests.Type(session, "kamihaPDFwoinnsatusur");
+        converter.Requests.Clear();
+        SessionFacadeTests.Type(session, "u");
+        Assert.True(converter.Requests.Contains("をいんさつする"), "表示のための読み全体を頼む");
+        Assert.True(!converter.Requests.Any(r => r.StartsWith("をい", StringComparison.Ordinal) && r.Length < "をいんさつする".Length),
+            "手がかりを探すときは控えだけを見る: " + string.Join(", ", converter.Requests));
+    }
+
     [Test]
     public static void Issue2701_CueStaysWhileTheNextAnswerIsPending()
     {
@@ -1454,6 +1473,9 @@ internal static class IssueReproTests
             (request.Zenzai ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
             return _inner.Convert(request);
         }
+
+        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
     }
     [Test]
     public static void Issue1737_OtherAlternativesDoNotAskZenzai()

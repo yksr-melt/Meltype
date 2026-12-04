@@ -285,9 +285,14 @@ internal static class EngineClauses
     /// </summary>
     private static string CueText(CompositionEnv env, string kana)
     {
+        if (!env.LateResults || env.Deadline != 0)
+            return Engine(env, kana, null, zenzai: false) is { } answer ? string.Concat(answer.Select(c => c.Text)) : " ";
+
+        // ライブ変換は、表示する区間の変換で読み全体を頼む。手がかりを探すだけの問い合わせでその依頼を上書きしない。
         for (var length = kana.Length; length > 0; length--)
         {
-            if (Engine(env, kana[..length], null, zenzai: false) is { } clauses) return string.Concat(clauses.Select(c => c.Text));
+            var request = new ConversionRequest(kana[..length], null) { Zenzai = false, Deadline = 0 };
+            if (env.Converter.Cached(request) is { } clauses) return string.Concat(clauses.Select(c => c.Text));
         }
         return " ";
     }
