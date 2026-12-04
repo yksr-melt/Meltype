@@ -40,7 +40,7 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - name: Test
-        run: dotnet run --project src/Meltype.Core.Tests/Meltype.Core.Tests.csproj -c Release
+        run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)
         run: python3 linux/tests/test_virtual_key.py
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も辞書も要らない。
@@ -69,7 +69,7 @@ jobs:
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; fi
           # 比べ方 (このワークフローと pr-checks.ts・それが読む markdown.ts と依存の package.json) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
 
   dictionaries:
     name: 辞書の形式
@@ -106,7 +106,7 @@ jobs:
           dotnet-version: 11.0.x
       - uses: ./.github/actions/linux-mozc
       - name: 精度 (Pull Request)
-        run: dotnet run --project src/Meltype.Core.Tests -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
+        run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
       - name: 精度 (main)
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -114,12 +114,12 @@ jobs:
           git worktree add "$RUNNER_TEMP/base" "$BASE"
           # main をビルドできなければ比べない (pr-checks.ts が「比べられません」と出す)。
           # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
-          if ! dotnet build "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release; then
+          if ! dotnet build "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
             exit 0
           fi
           # Pull Request の例も確かめる (Pull Request で足した例も比べる)
-          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.Tests" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
+          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
           # フラグの名前を変えたときなど、結果が無いまま比べずに成功にしない (#1842)
           if [ ! -f "$RUNNER_TEMP/base.json" ]; then
             echo "::error::main ($BASE) の --accuracy が結果を出しませんでした"
@@ -129,7 +129,7 @@ jobs:
         run: |
           # main の例も Pull Request で確かめ直す (Pull Request で消した例も比べる)
           if [ -f "$RUNNER_TEMP/base.json" ]; then
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --accuracy "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/base.json"
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/base.json"
           else
             cp "$RUNNER_TEMP/pr-first.json" "$RUNNER_TEMP/pr.json"
           fi

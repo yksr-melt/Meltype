@@ -18,8 +18,10 @@
 | `mac/` | Mac 版の IME (Swift、Input Method Kit) |
 | `linux/` | Linux 版 (IBus・fcitx5 のエンジン) |
 | `native/` | Meltype IME (Windows の TSF の DLL)・Mozc ヘルパー・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)。Mozc-UT の辞書は [MOZC-UT.md](MOZC-UT.md)) |
-| `src/Meltype.Core.Tests/` | 共通部分のテスト (判定・変換ボックス・学習・品質テスト)。Mac・Linux でも動く |
-| `src/Meltype.Windows.Tests/` | Windows 版のテストと調査用の道具 (共通部分のテストもまとめて流す) |
+| `src/Meltype.Core.Tests/` | 共通部分のテスト (判定・変換ボックス・学習・品質テスト。xUnit)。Mac・Linux でも動く |
+| `src/Meltype.Core.DevTools/` | 共通部分の調査・計測の CLI (`--repro`・`--perf`・`--accuracy` など) と、テストと共有する打鍵の土台 |
+| `src/Meltype.Windows.Tests/` | Windows 版のテスト (xUnit) |
+| `src/Meltype.Windows.DevTools/` | Windows 版の調査・パッケージ作成の CLI (`--tip-e2e`・`--runtime-closure` など) |
 | `dictionaries/` | 組み込みの辞書 |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |
@@ -86,11 +88,8 @@ Meltype IME の DLL と、それに要る Visual Studio Installer の「個別�
 ## テスト
 
 ```powershell
-dotnet build Meltype.sln
-dotnet run --project src/Meltype.Windows.Tests                                   # すべてのテスト (Windows)
-dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests                # 名前に一致するテストだけ
-dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello      # 1 文字ずつの判定理由 (英数状態の検知)
-dotnet run --project src/Meltype.Windows.Tests -- --eval                          # 品質テスト
+dotnet test --solution Meltype.sln                                              # すべてのテスト (Windows。共通部分と Windows 版)
+dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests'   # クラスの名前で絞る (--filter-method でメソッドの名前)
 ```
 
 ### Mac・Linux でのテスト
@@ -98,13 +97,14 @@ dotnet run --project src/Meltype.Windows.Tests -- --eval                        
 OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 11 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
 
 ```bash
-dotnet run --project src/Meltype.Core.Tests                 # すべてのテスト
-dotnet run --project src/Meltype.Core.Tests -- --eval       # 品質テスト
-dotnet run --project src/Meltype.Core.Tests -- --version    # 版 (Meltype.Core)
-dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
-dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
-dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json  # 報告された誤変換
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
+dotnet test --project src/Meltype.Core.Tests                    # すべてのテスト
+dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
+dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello   # 1 文字ずつの判定理由
+dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.Core)
+dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
+dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
+dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json  # 報告された誤変換
+dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
 打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、環境変数 `MELTYPE_MOZC` に指定したヘルパーで漢字に変換します。未指定ならエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
@@ -115,7 +115,7 @@ Windows のアプリ本体・Mac / Linux の IME も同じ形で版を出せま�
 Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版がプロンプトの後に出ます。
 コンソールアプリ (Exe) にすると、エクスプローラーやタスク スケジューラから起動したときにコンソールの窓が一瞬フォーカスを取り、その間に打ったキーが消えるので、WinExe のままにしています。
 
-変更の前と後の性能は、両方の版で `--perf` を動かして `--perf-compare 前.json 後.json` で比べます。手順と測る項目は [src/Meltype.Core.Tests/PERFORMANCE.md](../../src/Meltype.Core.Tests/PERFORMANCE.md) にあります。
+変更の前と後の性能は、両方の版で `--perf` を動かして `--perf-compare 前.json 後.json` で比べます。手順と測る項目は [src/Meltype.Core.DevTools/PERFORMANCE.md](../../src/Meltype.Core.DevTools/PERFORMANCE.md) にあります。
 
 <a name="精度の比較"></a>
 
@@ -126,7 +126,7 @@ Pull Request のチェック「精度の比較」は、`--accuracy` で次の 3 
 期待の無い例 (よく使う語) を含めて、正解・不正解は同じで結果が変わった例は、Summary に 200 個まで一覧にします (失敗にはしません。全件はログと、成果物 `accuracy` の `changes.tsv` にあります)。
 
 - **品質テスト** の例 ([品質テスト](#品質テスト))
-- **報告の例** (`src/Meltype.Core.Tests/data/issue-cases.tsv`): GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。Mozc で変換し、[期待する打鍵と変換](../../AGENTS.md#pr-の期待する打鍵と変換) と同じ比べ方で確かめます
+- **報告の例** (`src/Meltype.Core.DevTools/data/issue-cases.tsv`): GitHub の issue (open / closed) から「打ったもの」と「期待した結果」を取り出したコーパスです。Mozc で変換し、[期待する打鍵と変換](../../AGENTS.md#pr-の期待する打鍵と変換) と同じ比べ方で確かめます
 - **よく使う語** ([下の説明](#よく使う語の判定の変化)): 期待は無く、判定だけで確定した見え方を比べます
 
 `--accuracy 出力 [相手の版の結果 …]` に相手の版の結果を渡すと、その報告の例とよく使う語もこの版で確かめます。チェックでは、main の側に Pull Request の結果を、Pull Request の側に main の結果を渡すので、まだ直していない報告を足しても、辞書から語を足した・消しても、同じ例どうしを比べます。
@@ -135,15 +135,15 @@ Pull Request のチェック「精度の比較」は、`--accuracy` で次の 3 
 ```bash
 tmp=$(mktemp -d)
 git worktree add ../meltype-base main
-dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/first.json"
-(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/base.json" "$tmp/first.json")
-dotnet run -c Release --project src/Meltype.Core.Tests -- --accuracy "$tmp/current.json" "$tmp/base.json"
+dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/first.json"
+(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/base.json" "$tmp/first.json")
+dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/current.json" "$tmp/base.json"
 node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
 ```
 
 ### 品質テスト
 
-`src/Meltype.Core.Tests/QualityTests.cs` に、日本語の文・英文・混在・英語とも日本語とも読める語・英語の後の短い語・記号と数字・小書き文字・大文字・かな入力・コードの行・文章ファイル・絵文字・もしかして の例をまとめてあります。
+`src/Meltype.Core.DevTools/Quality.cs` に、日本語の文・英文・混在・英語とも日本語とも読める語・英語の後の短い語・記号と数字・小書き文字・大文字・かな入力・コードの行・文章ファイル・絵文字・もしかして の例をまとめてあります。
 期待値は説明できる仕様と実装が満たす結果に合わせ、未実装の理想はコメントに残します。`--eval` でカテゴリーごとの正解率と外れた例を表示します。
 
 - 通常のテストでは、全体 95% 以上・どのカテゴリーも 80% 以上を基準にしています (ある直しで別の場所が壊れたら気づけるように)
@@ -170,7 +170,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
 
 - .NET のランタイムを `app\dotnet` に同梱しているので、使う人の PC に .NET は要りません (`Meltype.exe` がそこを使う: `AppHostDotNetSearch=AppRelative`)
 - 同梱ランタイムを小さくするために、ランタイムから Meltype が使わない部品を削ります
-  1. Meltype.dll が使う型から参照をたどり、要らないアセンブリを削る (`Meltype.Windows.Tests -- --runtime-closure`)
+  1. Meltype.dll が使う型から参照をたどり、要らないアセンブリを削る (`Meltype.Windows.DevTools -- --runtime-closure`)
   2. 自己診断 (`Meltype.exe --selftest`) を走らせ、実際に読み込まれなかった大きなアセンブリを削る
   3. もう一度自己診断を走らせ、削りすぎていないことを確かめる (失敗したらインストーラーを作らない)
 - 自己診断は、設定・判定・辞書・変換エンジン・Windows の候補 API・UI Automation・各画面・タスクトレイ・データの保存を、キーボードフックを掛けずに一通り動かします

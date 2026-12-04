@@ -17,6 +17,8 @@
 ふぇどら Fedora
 ぎっとはぶ GitHub
 ぎっとらぼ GitLab
+ぷるりく PR
+ぷるりくえすと PR
 どっかー Docker
 くばねてぃす Kubernetes
 くーばねてぃす Kubernetes

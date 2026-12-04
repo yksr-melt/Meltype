@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>予測変換。</summary>
-internal static class PredictionTests
+public static class PredictionTests
 {
-    [Test]
+    [Fact]
     public static void Prediction_RemembersCommittedPhrase()
     {
         // #38: 確定した語句を覚え、次に読みを打ちかけたら予測の候補に出す。Tab で選んで Enter で確定
@@ -36,7 +36,7 @@ internal static class PredictionTests
         k.Press(VirtualKeys.Return);
         Assert.Equal("今日今日", k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void Prediction_FromLastClause()
     {
         // 読み全体 (たんいをとる) の続きが無くても、最後の文節 (とる) の続きを出す。選ぶと前の文節は見えているとおりに残す
@@ -58,7 +58,7 @@ internal static class PredictionTests
         off.Type("tanniwotoru");
         Assert.True(off.Host.View!.Predictions is null, "OFF: " + string.Join(",", off.Host.View.Predictions ?? []));
     }
-    [Test]
+    [Fact]
     public static void Prediction_EnglishAtEndUsesWholeReading()
     {
         // 英語として見せている語で終わるとき (きょうはMake) は、前に残す文字が分からないので、最後の文節 (まけ) の続きは出さずに読み全体の続きだけにする
@@ -76,7 +76,7 @@ internal static class PredictionTests
         Assert.Equal("今日は負け", japanese.Showing);
         Assert.True(japanese.Host.View!.Predictions?.Contains("負け惜しみ") == true, "最後の文節の続き: " + string.Join(",", japanese.Host.View.Predictions ?? []));
     }
-    [Test]
+    [Fact]
     public static void Prediction_TypingAfterTabCommitsIt()
     {
         // Tab で予測の候補を選んだあと、Enter を押さずに続けて打ったら、その候補で確定して続きを入力する (選ぶ前の打ちかけに戻さない)
@@ -90,7 +90,7 @@ internal static class PredictionTests
         Assert.Equal("今日の予定", k.Host.Document);
         Assert.Equal("は", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void Prediction_BackSpaceAfterTabDoesNotCommit()
     {
         // Tab で予測の候補を選んだあとの BackSpace は、確定せずに、選ぶ前の打ちかけから 1 文字消す
@@ -104,7 +104,7 @@ internal static class PredictionTests
         Assert.Equal("", k.Host.Document);
         Assert.Equal("きょ", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void Prediction_CompletesEnglishWord()
     {
         // #38: 英単語の打ちかけ (decis) から続きの候補 (decision, decisions …)
@@ -124,14 +124,14 @@ internal static class PredictionTests
         k.Press(VirtualKeys.Return);
         Assert.Equal(first, k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void Prediction_OffWithoutPredictor()
     {
         var k = new Keyboard();
         k.Type("decis");
         Assert.True(k.Host.View!.Predictions is null, "予測の元が無ければ出さない");
     }
-    [Test]
+    [Fact]
     public static void Predictions_DoNotConvertTheRomajiOfAnEnglishTail()
     {
         // 予測の続きは見えている文節の並びの最後の文節から探す。英字で見せている goo を ごお と読んだ読み全体は変換エンジンに頼まない
@@ -151,7 +151,7 @@ internal static class PredictionTests
             return null;
         }
     }
-    [Test]
+    [Fact]
     public static void Predictions_DoNotRememberTheKanaOfAnEnglishSegment()
     {
         // 変換していない入力の読みは英語の区間もかなに読む (hello → へっぉ) ので、英語の区間がある入力は予測のために覚えない

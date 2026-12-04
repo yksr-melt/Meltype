@@ -5,7 +5,7 @@ using System.Text;
 using Meltype.Composition;
 using Meltype.Detection;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 変更の影響を見るための、よく使う語の判定 (issue #1196。--accuracy の word の例)。

@@ -184,12 +184,12 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           if ($env:ACTION -eq 'explain') {
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt
             exit 0
           }
           if ($env:ACTION -eq 'jht') {
             # KEYS は「出てほしい文」または「文 / 読み」(空白付きでも 1 引数)
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
             exit 0
           }
           # repro と ca (Mozc があれば漢字も。ca も repro と同じく打つ。last は space)。REPROS の i 番目の結果は results/<i>/repro-<版の名前>.json
@@ -199,7 +199,7 @@ jobs:
           $versions = if ($env:VERSIONS) { @($env:VERSIONS | ConvertFrom-Json) } else {
             [pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) }
             $tag = git tag -l 'v*' --sort=-v:refname | Select-Object -First 1
-            if ($tag -and (git ls-tree --name-only $tag src/Meltype.Core.Tests/Repro.cs)) { [pscustomobject]@{ name = $tag; sha = (git rev-parse "$tag^{commit}") } }
+            if ($tag -and (git ls-tree --name-only $tag src/Meltype.Core.DevTools/Repro.cs src/Meltype.Core.Tests/Repro.cs)) { [pscustomobject]@{ name = $tag; sha = (git rev-parse "$tag^{commit}") } }
           }
           $head = git rev-parse HEAD
           $done = @{}
@@ -212,13 +212,15 @@ jobs:
               git fetch --quiet --no-tags origin $v.sha
               git worktree add --quiet --detach $root $v.sha
             }
+            # src/Meltype.Core.DevTools に分ける前の版 (リリースのタグなど) は、--repro が src/Meltype.Core.Tests にある
+            $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
             $i = 0
             foreach ($r in ($env:REPROS | ConvertFrom-Json)) {
               $build = if ($i -gt 0) { '--no-build' }
               New-Item -ItemType Directory -Force "results/$i" | Out-Null
               # /learn の手順 (学習に対応する前の版は --learn を読まない。結果に learned が無いことで report が見分ける)
               $learn = @($r.learn | Where-Object { $_ } | ForEach-Object { '--learn'; $_ })
-              dotnet run --project "$root/src/Meltype.Core.Tests" -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
+              dotnet run --project $devTools -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
               $i++
             }
           }
@@ -261,9 +263,14 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           dotnet build Meltype.sln -c Release *> results/build.txt
-          # src/Meltype.Windows.Tests に名前を変える前の PR は、Windows のテストが src/Meltype.Tests にある
-          $windowsTests = if (Test-Path src/Meltype.Windows.Tests) { 'src/Meltype.Windows.Tests' } else { 'src/Meltype.Tests' }
-          dotnet run --project $windowsTests -c Release --no-build *> results/test.txt
+          if (Test-Path src/Meltype.Core.DevTools) {
+            dotnet test --solution Meltype.sln -c Release --no-build *> results/test.txt
+          } else {
+            # テストを xUnit に移す前の PR は、Windows のテストの実行ファイルが Core のテストもまとめて流す。
+            # src/Meltype.Windows.Tests に名前を変える前の PR は、Windows のテストが src/Meltype.Tests にある
+            $windowsTests = if (Test-Path src/Meltype.Windows.Tests) { 'src/Meltype.Windows.Tests' } else { 'src/Meltype.Tests' }
+            dotnet run --project $windowsTests -c Release --no-build *> results/test.txt
+          }
       - name: Package
         if: needs.parse.outputs.action == 'pack'
         shell: powershell
@@ -278,9 +285,9 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           if ($env:ACTION -eq 'test-explain') {
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt -Encoding utf8
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt -Encoding utf8
           } else {
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
           }
       # テストの失敗も結果として返すので、step が失敗しても上げる
       - if: ${{ !cancelled() && needs.parse.outputs.action != 'pack' }}
