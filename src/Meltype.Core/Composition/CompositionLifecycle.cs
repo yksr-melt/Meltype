@@ -35,7 +35,10 @@ internal static class CompositionLifecycle
     /// <summary>場面を移さない。</summary>
     private static CompositionScene Keep(CompositionScene scene) => scene;
 
-    internal static bool Learning(CompositionState state, CompositionInput input, CompositionEnv env) => env.Settings.LearningEnabled && !env.PrivateField && !input.Private;
+    // #2737: 欄の属性が確定前に変わっても、学習しない欄で打った入力を学習や誤判定の報告に残さない。
+    internal static bool IsPrivate(CompositionInput input, CompositionEnv env) => input.Private || env.PrivateField;
+
+    internal static bool Learning(CompositionState state, CompositionInput input, CompositionEnv env) => env.Settings.LearningEnabled && !IsPrivate(input, env);
 
     internal static bool KanaInput(CompositionEnv env) => env.Settings.InputStyle == Config.InputStyle.Kana;
 
