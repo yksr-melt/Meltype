@@ -25,6 +25,18 @@ internal static class CommittedClausesTests
     }
 
     [Test]
+    public static void F6AfterResizingClauses_UsesTheResizedEngineAnswers()
+    {
+        var (state, env) = Composing("tanniwotoru", liveConversion: false);
+        Press(state, env, VirtualKeys.Space, ' ');
+        Press(state, env, VirtualKeys.Left);
+        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, VirtualKeys.Left, null, Shift: true, false, false, false, _now += 100));
+        Assert.Equal("たんい|単位|単位 / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
+        Press(state, env, VirtualKeys.F6);
+        Assert.Equal("たんい|単位|たんい / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
+    }
+
+    [Test]
     public static void F6OnLiveConversion_RebuildsTheAutoClauses()
     {
         var (state, env) = Composing("kyouha", liveConversion: true);

@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
-  <img src="https://img.shields.io/badge/macOS-13.3%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 13.3 以降">
+  <img src="https://img.shields.io/badge/macOS-14.0%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 14.0 以降">
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ Mac 版のインストール・設定・困ったときの説明です。キー�
 
 ## 動く環境
 
-- macOS 13.3 以降
+- macOS 14.0 以降
 - 配布している zip と DMG は Apple シリコン (M1 / M2 / M3 / M4 …) の Mac 用です。Intel の Mac では、[ソースからビルド](../mac/README.md#ビルドする)してください (ビルドした CPU 向けのアプリができるので、Apple シリコン版と Intel 版は互換ではありません)
 
 <a name="インストール"></a>

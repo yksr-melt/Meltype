@@ -104,10 +104,14 @@ internal static class NotationTypingTests
     [Test]
     public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
     {
-        foreach (var (count, style, period) in new[] { (3, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.Japanese, '。'), (6, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.FullWidthCommaPeriod, '．') })
+        // #2698: 続けた , も打ったまま入り (,,,, が .... になっていた)、打った数の読点を候補に出す
+        foreach (var (mark, count, style, punctuation) in new[] { ('.', 3, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.Japanese, '。'), ('.', 6, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.FullWidthCommaPeriod, '．'), (',', 3, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.FullWidthCommaPeriod, '，') })
         {
-            var raw = new string('.', count);
-            var expected = new string(period, count);
+            var raw = new string(mark, count);
+            var expected = new string(punctuation, count);
+            var typed = new Keyboard { Punctuation = style };
+            typed.Type(raw + "\n");
+            Assert.Equal(raw, typed.Host.Document);
             var keyboard = new Keyboard { Punctuation = style };
             keyboard.Type(raw + " ");
             var candidates = keyboard.Host.View!.Candidates;
@@ -652,7 +656,7 @@ internal static class NotationTypingTests
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = "...", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
@@ -699,20 +703,47 @@ internal static class NotationTypingTests
         }
     }
     [Test]
-    public static void MarkdownMarker_EnterCommitsAsBefore()
+    public static void MarkdownMarker_EnterCommitsWithoutSpace()
     {
+        // #2224: * + だけの Enter は、検索のワイルドカード・演算子として空白なしの半角で確定する
         foreach (var (typed, committed) in new Dictionary<string, string>
         {
             ["-"] = "ー",
             [">"] = "＞",
-            ["*"] = "＊",
-            ["+"] = "＋",
+            ["*"] = "*",
+            ["+"] = "+",
         })
         {
             var k = new Keyboard();
             k.Type(typed + "\n");
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
         }
+    }
+    [Test]
+    public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
+    {
+        foreach (var (typed, committed) in new Dictionary<string, string>
+        {
+            ["*excel\n"] = "*excel",
+            ["+excel\n"] = "+excel",
+            ["*excel "] = "*excel ",
+            // 日本語の前後・数字の前・式の中は全角のまま
+            ["*chuui\n"] = "＊ちゅうい",
+            ["+chuui\n"] = "＋ちゅうい",
+            ["kyou+\n"] = "きょう＋",
+            ["+81\n"] = "＋81",
+            ["1+2\n"] = "1＋2",
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
+        }
+        // 長音を足すときと見分けられない - だけの入力は変えない (サーバ の後にカーソルを置いて -)
+        var server = new Keyboard();
+        server.Host.PrecedingText = "サーバ";
+        server.Type("-\n");
+        Assert.Equal("ー", server.Host.Output.Single());
     }
     [Test]
     public static void MarkdownMarker_FullWidthCandidatesViaTabAndShiftSpace()

@@ -4,8 +4,8 @@
 // Pull Request のチェック (.github/workflows/core.yml・pr-expectations.yml) の補助。結果は GitHub の「Summary」に表で出す。
 //   node pr-checks.ts cases <出力ファイル>        … Pull Request の「期待する打鍵と変換」から、確かめる例を集める
 //   node pr-checks.ts expect <結果の JSON>        … 例の結果を表にし、外れがあれば失敗
-//   node pr-checks.ts compare <main の JSON> <Pull Request の JSON>  … 品質テストを比べ、新しく外れた例があれば失敗
-//   node pr-checks.ts impact <main の一覧> <Pull Request の一覧> [全件の出力]  … よく使う語の判定 (--judge-corpus) を比べ、変わった語を出す (失敗にはしない)
+//   node pr-checks.ts compare <main の JSON> <Pull Request の JSON> [変わった例の出力]  … 精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。
+//                                                                                     結果が変わった例も出す (期待の無い例が変わっても失敗にはしない)
 import fs from 'node:fs';
 import * as v from 'valibot';
 import { cell, codeCell as code } from './markdown.ts';
@@ -13,12 +13,19 @@ import { cell, codeCell as code } from './markdown.ts';
 const PullRequestEvent = v.object({ pull_request: v.optional(v.object({ body: v.optional(v.nullable(v.string())) })) });
 /** --expect の結果の JSON の 1 件。 */
 const ExpectResult = v.object({ ok: v.boolean(), typed: v.string(), expected: v.string(), actual: v.string(), kind: v.string() });
-/** --eval の結果の JSON。 */
-const EvalCase = v.object({ key: v.string(), ok: v.boolean(), detail: v.string() });
-type EvalCase = v.InferOutput<typeof EvalCase>;
-const EvalResult = v.object({ pass: v.number(), total: v.number(), cases: v.array(EvalCase) });
-type EvalResult = v.InferOutput<typeof EvalResult>;
-type JudgedChange = { word: string; before: string; now: string };
+/** --accuracy の結果の JSON の 1 件。ok は期待のある例だけが持つ (期待の無い例は null)。 */
+const AccuracyCase = v.object({
+  key: v.string(),
+  kind: v.picklist(['quality', 'report', 'word']),
+  typed: v.nullable(v.string()),
+  expected: v.nullable(v.string()),
+  actual: v.string(),
+  ok: v.nullable(v.boolean()),
+  detail: v.string(),
+});
+type AccuracyCase = v.InferOutput<typeof AccuracyCase>;
+const AccuracyResult = v.object({ pass: v.number(), total: v.number(), cases: v.array(AccuracyCase) });
+type AccuracyResult = v.InferOutput<typeof AccuracyResult>;
 
 const summary = (text: string) => fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY ?? '/dev/stdout', text + '\n');
 
@@ -61,21 +68,21 @@ function expect(resultFile: string) {
   }
 }
 
-function compare(baseFile: string, prFile: string) {
-  const pr = v.parse(EvalResult, JSON.parse(fs.readFileSync(prFile, 'utf8')));
+function compare(baseFile: string, prFile: string, changesFile: string | undefined) {
+  const pr = v.parse(AccuracyResult, JSON.parse(fs.readFileSync(prFile, 'utf8')));
   // ファイルが無いのは main をビルドできなかったときだけ (core.yml)。壊れた JSON などは失敗にする (#1842)
   const baseText = readIfExists(baseFile);
-  const base = baseText === null ? null : v.parse(EvalResult, JSON.parse(baseText));
-  const baseCases = new Map((base?.cases ?? []).map((c): [string, EvalCase] => [c.key, c]));
-  const broken = pr.cases.filter(c => !c.ok && baseCases.get(c.key)?.ok === true);
-  const fixed = pr.cases.filter(c => c.ok && baseCases.get(c.key)?.ok === false);
-  const added = base ? pr.cases.filter(c => !baseCases.has(c.key)) : [];
-  const addedFailing = added.filter(c => !c.ok);
-  const rate = (r: EvalResult) => `${r.pass}/${r.total} (${(r.pass / r.total * 100).toFixed(1)}%)`;
+  const base = baseText === null ? null : v.parse(AccuracyResult, JSON.parse(baseText));
+  const baseCases = new Map((base?.cases ?? []).map((c): [string, AccuracyCase] => [c.key, c]));
+  const broken = pr.cases.filter(c => c.ok === false && baseCases.get(c.key)?.ok === true);
+  const fixed = pr.cases.filter(c => c.ok === true && baseCases.get(c.key)?.ok === false);
+  const added = base ? pr.cases.filter(c => c.ok !== null && !baseCases.has(c.key)) : [];
+  const addedFailing = added.filter(c => c.ok === false);
+  const rate = (r: AccuracyResult) => `${r.pass}/${r.total} (${(r.pass / r.total * 100).toFixed(1)}%)`;
 
   summary(`## 精度の比較 ${broken.length + addedFailing.length === 0 ? '✅' : '❌'}\n`);
-  summary(`| | 品質テスト |\n|---|---|\n| main | ${base ? rate(base) : '(比べられません)'} |\n| Pull Request | ${rate(pr)} |\n`);
-  const list = (title: string, items: EvalCase[]) => {
+  summary(`| | 正解した例 |\n|---|---|\n| main | ${base ? rate(base) : '(比べられません)'} |\n| Pull Request | ${rate(pr)} |\n`);
+  const list = (title: string, items: AccuracyCase[]) => {
     if (items.length === 0) return;
     summary(`### ${title} (${items.length})\n`);
     for (const c of items.slice(0, 50)) summary(`- ${cell(c.detail)}`);
@@ -85,11 +92,34 @@ function compare(baseFile: string, prFile: string) {
   list('❌ 新しく外れた例', broken);
   list('❌ 新しく足した例で外れたもの', addedFailing);
   list('✅ 直った例', fixed);
-  list('➕ 新しく足した例', added.filter(c => c.ok));
+  list('➕ 新しく足した例', added.filter(c => c.ok === true));
+  if (base) changes(baseCases, pr, changesFile);
   if (broken.length + addedFailing.length > 0) {
     console.error(`新しく外れた例が ${broken.length + addedFailing.length} 個あります`);
     process.exitCode = 1;
   }
+}
+
+/** 両方にある例のうち、正解・不正解は変わらずに結果が変わったもの (参考)。 */
+function changes(baseCases: Map<string, AccuracyCase>, pr: AccuracyResult, changesFile: string | undefined) {
+  const changed = pr.cases.flatMap(c => {
+    const before = baseCases.get(c.key);
+    return before && before.ok === c.ok && before.actual !== c.actual ? [{ key: c.key, before: before.actual, now: c.actual }] : [];
+  }).sort((x, y) => x.key.localeCompare(y.key));
+  summary('### 結果が変わった例 (参考)\n');
+  summary('よく使う語の読み (ローマ字)・英単語・日本語の文の中に英単語を入れた入力 (期待は無く、判定だけで確定した見え方) などの例を、main と比べました。'
+    + '**変わった例が間違いとは限りません。** 直したかった例のほかに、意図しない例が変わっていないか確かめてください (失敗にはしません)。\n');
+  if (changed.length === 0) {
+    summary('結果が変わった例はありません。');
+    return;
+  }
+  summary('| 例 | main | Pull Request |\n|---|---|---|');
+  for (const c of changed.slice(0, 200)) summary(`| ${code(c.key)} | ${cell(c.before)} | ${cell(c.now)} |`);
+  if (changed.length > 200) summary(`\n…ほか ${changed.length - 200} 個 (全件はログと、成果物の accuracy の changes.tsv にあります)`);
+  // Summary に出しきれない分も見られるように、全件をログと TSV に出す
+  const lines = changed.map(c => `${c.key}\t${c.before}\t${c.now}`);
+  if (changesFile) fs.writeFileSync(changesFile, ['例\tmain\tPull Request', ...lines].join('\n') + '\n');
+  console.log(`結果が変わった例: ${changed.length} 個\n${lines.join('\n')}`);
 }
 
 /** ファイルを読む。無いときだけ null (ほかの読めない理由は例外のまま気付けるようにする)。 */
@@ -103,61 +133,10 @@ function readIfExists(file: string): string | null {
   }
 }
 
-/** 「語[Tab]見え方」の行を読む (無ければ null)。 */
-function readJudged(file: string) {
-  const text = readIfExists(file);
-  if (text === null) return null;
-  const map = new Map<string, string>();
-  for (const line of text.split('\n')) {
-    if (!line) continue;
-    const tab = line.indexOf('\t');
-    if (tab <= 0) throw new Error(`「語[Tab]見え方」の形ではない行があります (${file}): ${line}`);
-    map.set(line.slice(0, tab), line.slice(tab + 1));
-  }
-  return map;
-}
-
-/** 変わった語の一覧。両方にある語だけを比べる (辞書に足した・消した語は数えない)。 */
-function judgedChanges(base: Map<string, string>, pr: Map<string, string>) {
-  const changes: JudgedChange[] = [];
-  for (const [word, now] of pr) {
-    const before = base.get(word);
-    if (before !== undefined && before !== now) changes.push({ word, before, now });
-  }
-  return changes.sort((x, y) => x.word.localeCompare(y.word));
-}
-
-function impact(baseFile: string, prFile: string, allFile: string | undefined) {
-  // Pull Request の一覧はいつも作るので、無ければ異常として失敗にする。無くてよいのは main の一覧だけ (main をビルドできないとき)
-  const pr = readJudged(prFile), base = readJudged(baseFile);
-  if (!pr) throw new Error(`Pull Request の一覧がありません: ${prFile}`);
-  summary('## よく使う語の判定の変化 (参考)\n');
-  if (!base) {
-    summary('main をビルドできないため、比べられません。');
-    return;
-  }
-  const changes = judgedChanges(base, pr);
-  summary(`よく使う語の読み (ローマ字) と英単語 ${pr.size} 語を 1 語ずつ打って確定し、main と比べました。`
-    + '**変わった語が間違いとは限りません。** 直したかった語のほかに、意図しない語が変わっていないか確かめてください (このチェックは失敗にしません)。\n');
-  if (changes.length === 0) {
-    summary('判定が変わった語はありません。');
-    return;
-  }
-  summary(`### 判定が変わった語 (${changes.length})\n`);
-  summary('| 打った英字 | main | Pull Request |\n|---|---|---|');
-  for (const c of changes.slice(0, 200)) summary(`| ${code(c.word)} | ${cell(c.before)} | ${cell(c.now)} |`);
-  if (changes.length > 200) summary(`\n…ほか ${changes.length - 200} 語 (全件はログと、成果物の judged-words の changes.tsv にあります)`);
-  // Summary に出しきれない分も見られるように、全件をログと TSV に出す
-  const lines = changes.map(c => `${c.word}\t${c.before}\t${c.now}`);
-  if (allFile) fs.writeFileSync(allFile, ['打った英字\tmain\tPull Request', ...lines].join('\n') + '\n');
-  console.log(`判定が変わった語: ${changes.length} 語\n${lines.join('\n')}`);
-}
-
 // 引数が足りないときは fs が例外を投げる
-const [mode, a, b] = process.argv.slice(2) as [string, string, string];
+const [mode, a, b, c] = process.argv.slice(2) as [string, string, string, string | undefined];
 if (mode === 'cases') cases(a);
 else if (mode === 'expect') expect(a);
-else if (mode === 'compare') compare(a, b);
-else if (mode === 'impact') impact(a, b, process.argv[5]);
+else if (mode === 'compare') compare(a, b, c);
 // 知らないモードを何もせずに成功にしない (#1842)
 else throw new Error(`知らないモードです: ${mode}`);
