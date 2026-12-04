@@ -60,7 +60,7 @@ internal sealed class WelcomeForm : Form
         body.Controls.Add(Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。"));
 
         body.Controls.Add(Heading("困ったら"));
-        var last = Paragraph("画面右下のタスクトレイの Meltype のアイコン (あ / A) をクリックして開く「Meltype」に、設定・ユーザー辞書 (ほかの日本語入力の辞書の取り込みもここ)・学習データ・不具合の報告があります。この画面は「Meltype」の最初のページの「使い方」でまた開けます。");
+        var last = Paragraph("画面右下のタスクトレイの Meltype のアイコンをクリックして開く「Meltype」に、設定・ユーザー辞書 (ほかの日本語入力の辞書の取り込みもここ)・学習データ・不具合の報告があります。この画面は「Meltype」の最初のページの「使い方」でまた開けます。");
         // 自動スクロールの枠は下の余白 (Padding) を含めないので、最後の段落の下に余白を取って見切れないようにする
         last.Margin = new Padding(0, 0, 0, 24);
         body.Controls.Add(last);
