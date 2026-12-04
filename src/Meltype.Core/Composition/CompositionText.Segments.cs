@@ -182,13 +182,13 @@ internal static partial class CompositionText
         return selected;
     }
 
-    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド)。</summary>
+    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド、検索の *excel・+excel)。</summary>
     // 語の途中の - (こーひー|shop) と、かなの後ろの / (設定「かなの後ろの /」) は対象にしない
-    private static readonly HashSet<string> WordPrefixes = ["-", "/"];
+    private static readonly HashSet<string> WordPrefixes = ["-", "/", "*", "+"];
 
     /// <summary>
-    /// 語の頭に付ける記号 (- /) は、打った時点ではまだ後ろが分からないので長音・中黒になる。続けて打った同じ記号ごと、
-    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736)。半角にする単位の番号を返す。
+    /// 語の頭に付ける記号 (- / * +) は、打った時点ではまだ後ろが分からないので長音・中黒・全角になる。続けて打った同じ記号ごと、
+    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736、＊excel: issue #2224)。半角にする単位の番号を返す。
     /// 対になる記号の幅は、表示・確定するときに決める (<see cref="Meltype.Notation.NotationRules.Show"/>)。
     /// </summary>
     private static HashSet<int> HalfWidthWordPrefixes(TextReading state, IReadOnlyList<CompositionSegment> segments)

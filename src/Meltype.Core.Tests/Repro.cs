@@ -297,7 +297,7 @@ internal static class Henkan
     private static readonly Lazy<Engine.ZenzaiConverter?> Zenzai = new(() =>
         Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
         Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model
-            ? new Engine.ZenzaiConverter(server, model, ZenzaiTimeoutMs)
+            ? new Engine.ZenzaiConverter(server, model, ZenzaiTimeoutMs, mozc: Mozc.Value)
             : null);
 
     /// <summary>MELTYPE_ZENZAI_SERVER と MELTYPE_ZENZAI_MODEL があるか (ファイルがあるかは <see cref="StartZenzai"/> で確かめる)。</summary>

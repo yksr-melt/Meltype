@@ -78,6 +78,36 @@ internal static class LiveConversionTests
         public override string? Convert(string hiragana, string? before) => hiragana == "にょろ" ? "～" : null;
     }
     [Test]
+    public static void LiveConversion_KeepsKanaTypedPartsOutOfLetters()
+    {
+        var k = new Keyboard(live: true, converter: new LoanwordConverter());
+        k.Type("heiro-");
+        Assert.Equal("ヘイロー", k.Showing);
+        k.Type("\n");
+        Assert.Equal("ヘイロー", k.Host.Document);
+
+        k = new Keyboard(live: true, converter: new LoanwordConverter());
+        k.Type("thi-shatu");
+        Assert.Equal("ティーシャツ", k.Showing);
+
+        k = new Keyboard(live: true, converter: new LoanwordConverter());
+        k.Type("heiro-womita");
+        Assert.Equal("ヘイローを見た", k.Showing);
+    }
+    private sealed class LoanwordConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana switch
+        {
+            "へいろー" => "Halo",
+            "てぃーしゃつ" => "Tシャツ",
+            _ => null,
+        };
+
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana == "へいろーをみた"
+            ? [new("へいろーを", "Haloを"), new("みた", "見た")]
+            : base.ConvertClauses(hiragana, before);
+    }
+    [Test]
     public static void LiveConversion_SpaceShowsAlternatives()
     {
         var k = new Keyboard(live: true);
