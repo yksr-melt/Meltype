@@ -134,7 +134,17 @@ foot 以外で 737769 を実装した端末は見つからなかった。
 | Neovide `g:neovide_input_ime` | winit の `set_ime_allowed` (上の「Windows 以外」の表)。IPC でなく、アプリが入力欄の開閉を IME に知らせる経路になる |
 
 fcitx5 の `Controller1.Activate` は、直近にフォーカスがあった入力コンテキスト (端末の vim なら端末の入力コンテキスト) を有効にする (`Instance::activate`)。
-Meltype は fcitx5 の上では入力メソッドの 1 つなので、fcitx.vim の `Activate`・`Deactivate` は Meltype と他の入力メソッドの切り替えとして届く。Meltype の英数・日本語は変わらない (推測。未確認)。
+Meltype は fcitx5 の上では入力メソッドの 1 つなので、fcitx.vim の `Activate`・`Deactivate` は Meltype と他の入力メソッド (`keyboard-us` など) の切り替えとして届く。
+fcitx5 5.1.23 の dbusfrontend で入力コンテキストを作り、azalea で実測した (2026-12-04):
+
+| 操作 | 結果 |
+| --- | --- |
+| `Activate` | 入力メソッドが Meltype になり、`ka` が「か」になる |
+| 無変換で英数にしてから `Deactivate` → `Activate` | Meltype に戻り、英数のまま (`ka` はアプリに通る) |
+| 英数のまま `FocusOut` → `FocusIn`・`Reset`・Meltype のときの `Activate` | 英数のまま |
+
+fcitx.vim を使えば、ノーマルモードでは `keyboard-us` がキーを通し、挿入モードでは Meltype が前のモードで受け持つ。
+<kbd>半角/全角</kbd> (`Zenkaku_Hankaku`) は fcitx5 の既定のトリガーキーなので、Meltype の英数・日本語の切り替えでなく fcitx5 の入力メソッドの切り替えになる。
 
 ### Helix
 
