@@ -9,8 +9,10 @@ daemon event delivery and desktop IME registration are outside this test.
 All settings and learning data are temporary.
 """
 import argparse
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import selectors
@@ -385,12 +387,20 @@ class IntegrationTests(unittest.TestCase):
         # Wayland + Chromium では delete_surrounding_text が無視される。消せないのに確定し直すと
         # 前の語が残ったまま書き足されて文書が壊れるので、1回失敗したら以降は確定し直さない。
         self.engine.ignore_delete_surrounding = True
-        first = self.reconvert_attempt()
-        self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
-        self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                        "削除は要求している")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            first = self.reconvert_attempt()
+            self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
+            self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
+                            "削除は要求している")
+            second = self.reconvert_attempt()
 
-        second = self.reconvert_attempt()
+        # 診断は残すが、期待値と実際の値に共通する入力欄の文字は残さない。
+        diagnostic = stderr.getvalue()
+        self.assertRegex(diagnostic, r"\(期待 \d+ 文字 / 実際 \d+ 文字\)")
+        self.assertNotIn("I love", diagnostic)
+        self.assertNotIn("すし", diagnostic)
+
         self.assertEqual("I love sushi がすき", second, "2回目は確定し直さない (二重にならない)")
         self.assertFalse(any(e[0] == "delete_surrounding" for e in self.engine.events),
                          "消せないと分かったので削除を送らない")

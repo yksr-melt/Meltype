@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
-"""meltype-tty の、端末のバイト列をキーに分ける処理と重ねる表示を、共有ライブラリなしで確かめる。"""
+"""meltype-tty の、端末のバイト列をキーに分ける処理・パスワード欄の判定・重ねる表示を、共有ライブラリなしで確かめる。"""
 
 import importlib.machinery
 import importlib.util
+import os
+import termios
 import unittest
 from pathlib import Path
 
@@ -50,6 +52,36 @@ class SplitKeysTests(unittest.TestCase):
     def test_escape_and_alt(self):
         self.assertEqual(keys_of("\x1b"), [("\x1b", {"vk": 0x1B})])
         self.assertEqual(keys_of("\x1bx"), [("\x1bx", {"ch": ord("x"), "alt": True})])
+
+
+class TraitsTests(unittest.TestCase):
+    def test_password_prompt_and_return_to_shell(self):
+        master, child = os.openpty()
+        try:
+            attrs = termios.tcgetattr(child)
+            # sudo・ssh・getpass: エコーを止めて 1 行ずつ読む。
+            attrs[3] = (attrs[3] | termios.ICANON) & ~termios.ECHO
+            termios.tcsetattr(child, termios.TCSANOW, attrs)
+            self.assertEqual(tty_front.field_traits(master), ["Terminal", "Password"])
+            # ふつうの行入力 (cat など) に戻る。
+            attrs[3] |= termios.ECHO
+            termios.tcsetattr(child, termios.TCSANOW, attrs)
+            self.assertEqual(tty_front.field_traits(master), ["Terminal"])
+            # vim・less・readline: エコーも行入力も止める。
+            attrs[3] &= ~(termios.ECHO | termios.ICANON)
+            termios.tcsetattr(child, termios.TCSANOW, attrs)
+            self.assertEqual(tty_front.field_traits(master), ["Terminal"])
+        finally:
+            os.close(master)
+            os.close(child)
+
+    def test_unavailable_terminal_mode_is_treated_as_password(self):
+        reader, writer = os.pipe()
+        try:
+            self.assertEqual(tty_front.field_traits(reader), ["Terminal", "Password"])
+        finally:
+            os.close(reader)
+            os.close(writer)
 
 
 class OverlayTests(unittest.TestCase):
