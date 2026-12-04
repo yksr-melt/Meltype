@@ -57,10 +57,9 @@ const normalize = (text: string) => text.normalize('NFKC').replace(/\s+/g, '').r
 const isAgreement = (text: string) => Agreements.map(normalize).includes(normalize(text));
 // cla.yml は workflow_run・issue_comment のイベント時点の main (GITHUB_SHA) をチェックアウトする
 const claText = fs.readFileSync(new URL('../../CLA.md', import.meta.url), 'utf8');
-const claRecord = {
-  url: `https://github.com/${repo}/blob/${process.env.GITHUB_SHA}/CLA.md`,
-  sha256: crypto.createHash('sha256').update(claText).digest('hex'),
-};
+const claCommit = process.env.GITHUB_SHA;
+const claHash = crypto.createHash('sha256').update(claText).digest('hex');
+const claRecord = (commit: string | undefined, sha256: string) => ({ url: `https://github.com/${repo}/blob/${commit}/CLA.md`, sha256 });
 const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
 async function gh(method: string, url: string, body?: unknown): Promise<unknown> {
@@ -115,11 +114,16 @@ async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
   return unsigned;
 }
 
-/** bot の CLA のコメントを書く。append なら、前の文 (同意をお願いした文面) を残して下に足す。 */
-async function upsertComment(issue: number, body: string, append = false) {
+/** bot が同意をお願いしたコメント。 */
+async function claComment(issue: number) {
   const comments = await get(v.array(IssueComment), `/issues/${issue}/comments?per_page=100`);
-  const mine = comments.find(c => c.user?.type === 'Bot' && c.body?.includes(Marker));
-  if (mine && append) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${mine.body}\n\n---\n\n${body}` });
+  return comments.find(c => c.user?.type === 'Bot' && c.body?.includes(Marker));
+}
+
+/** bot の CLA のコメントを書く。登録時は、同意をお願いした文面を残して下に足す。 */
+async function upsertComment(issue: number, body: string, appendTo?: v.InferOutput<typeof IssueComment>) {
+  const mine = appendTo ?? await claComment(issue);
+  if (mine && appendTo) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${mine.body}\n\n---\n\n${body}` });
   else if (mine) await gh('PATCH', `/issues/comments/${mine.id}`, { body: `${Marker}\n${body}` });
   else await gh('POST', `/issues/${issue}/comments`, { body: `${Marker}\n${body}` });
 }
@@ -136,7 +140,8 @@ const greeting = (login: string) => [
   '- 作者は、貢献を GPL 以外の条件でも (有償・ソースを公開しない製品を含む) 利用・配布・再許諾できます。',
   '- 過去の貢献にも、同意した時から適用されます。今後の貢献への適用は、通知すれば止められます。',
   '',
-  `<details><summary>CLA v2.0 の全文 (<a href="${claRecord.url}">固定のリンク</a>・SHA-256 <code>${claRecord.sha256}</code>)</summary>`,
+  `<!-- meltype-cla-text ${ClaVersion} ${claCommit} ${claHash} -->`,
+  `<details><summary>CLA v2.0 の全文 (<a href="${claRecord(claCommit, claHash).url}">固定のリンク</a>・SHA-256 <code>${claHash}</code>)</summary>`,
   '',
   claText,
   '',
@@ -170,7 +175,12 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   const { signatures, sha } = await readSignatures();
   // 適用停止前の同意イベントを再実行しても、停止後の新規同意にはならない
   if (signatures.signed.some(s => s.id === user.id && s.stoppedAt && !(Date.parse(comment.created_at) > Date.parse(s.stoppedAt)))) return;
+  const invitation = await claComment(pr.number);
   if (!hasSigned(signatures, user.id)) {
+    // 誤字を直して同じ版の本文が変わっても、同意をお願いしたコメントに載せた本文を記録する。
+    // bot の案内が無い過去の PR では、同意時点の本文を使う。
+    const shown = invitation?.body?.match(/<!-- meltype-cla-text (\d+) ([a-f0-9]{40}) ([a-f0-9]{64}) -->/);
+    const text = shown && Number(shown[1]) === ClaVersion ? claRecord(shown[2], shown[3]) : claRecord(claCommit, claHash);
     signatures.signed.push({
       login: user.login,
       id: user.id,
@@ -178,7 +188,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
       pullRequest: pr.number,
       comment: comment.html_url,
       createdAt: comment.created_at,
-      text: claRecord,
+      text,
     });
     await gh('PUT', `/contents/${File}`, {
       message: `CLA: ${user.login} さんが同意 (#${pr.number})`,
@@ -190,7 +200,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   await gh('POST', `/issues/comments/${comment.id}/reactions`, { content: 'heart' }).catch(() => {});
   const pulls = await pullsAt(pr.head.sha);
   await checkHead(pr.head.sha, pulls.some(p => p.number === pr.number) ? pulls : [...pulls, pr], signatures);
-  await upsertComment(pr.number, `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`, true);
+  await upsertComment(pr.number, `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`, invitation);
 }
 
 try {

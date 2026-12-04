@@ -23,7 +23,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (route === '/pulls') return json(state.pulls.slice((u.searchParams.get('page') - 1) * 100, u.searchParams.get('page') * 100));
   if (route.startsWith('/pulls/')) return json(state.pulls.find(p => p.number === Number(route.split('/')[2])));
   if (route === '/contents/signatures.json') return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
-  if (route.endsWith('/comments')) return json([]);
+  if (route.endsWith('/comments')) return json(state.comments ?? []);
   throw new Error('未対応: ' + method + ' ' + route);
 };`);
 
@@ -46,7 +46,7 @@ const agree = (number: number, body = Agreement, created_at = '2026-12-01T12:00:
 type Write = { method: string; route: string; body: { state?: string; context?: string; content?: string } };
 
 /** 本物の cla.ts を動かし、終了コードと API の書き込みを返す。 */
-function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: object[] }) {
+function run(event: object, state: { pulls: ReturnType<typeof pull>[]; signed: object[]; comments?: object[] }) {
   const log = path.join(dir, `${crypto.randomUUID()}.log`), eventFile = `${log}.json`;
   fs.writeFileSync(log, '');
   fs.writeFileSync(eventFile, JSON.stringify(event));
@@ -137,4 +137,16 @@ test('同じ版に同意済みなら、本文の SHA-256 が違っても (誤字
   const { writes } = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
   assert.deepEqual(statuses(writes), ['success']);
   assert.deepEqual(comments(writes), []);
+});
+
+
+test('案内後に同じ版の本文が変わっても、同意をお願いした本文のリンクと SHA-256 を記録する', () => {
+  const commit = 'a'.repeat(40), hash = 'b'.repeat(64);
+  const body = `<!-- meltype-bot --><!-- cla -->\n<!-- meltype-cla-text 2 ${commit} ${hash} -->`;
+  const { status, writes } = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [{ id: 4, user: { type: 'Bot' }, body }] });
+  assert.equal(status, 0);
+  const save = writes.find(w => w.method === 'PUT' && w.route === '/contents/signatures.json');
+  assert.ok(save?.body.content);
+  const entry = JSON.parse(Buffer.from(save.body.content, 'base64').toString('utf8')).signed[0];
+  assert.deepEqual(entry.text, { url: `https://github.com/o/r/blob/${commit}/CLA.md`, sha256: hash });
 });
