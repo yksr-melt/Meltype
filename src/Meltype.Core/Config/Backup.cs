@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Meltype.Input;
 
 namespace Meltype.Config;
 
@@ -101,12 +102,18 @@ public sealed record BackupContents(string Created, string App, IReadOnlyList<(s
     /// <summary>
     /// データフォルダーに戻す (同じ名前のファイルは上書き。今のファイルは .before-restore として残す)。戻したファイルの数を返す。
     /// 設定・ユーザー辞書・学習データ・定型文は、入力している Meltype が書き換えに気づいて読み直す。dictionaries/ と state.json は、Meltype を起動し直すまで読まない。
+    /// 設定のうち、この PC で決める項目 (llama-server・モデルの場所、ログ・記録など) は今の値のままにする。
+    /// 設定を読めなければ、どのファイルも書かずに InvalidDataException。
     /// </summary>
     public int Restore(string dataDirectory)
     {
         var root = Path.GetFullPath(dataDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var configPath = Path.Combine(dataDirectory, "config.json");
+        var keyCountPath = Path.Combine(dataDirectory, KeyCounter.FileName);
+        var keyCount = File.Exists(keyCountPath) ? File.ReadAllBytes(keyCountPath) : null;
+        var files = Files.Select(file => file.Name == "config.json" ? (file.Name, Settings.KeepLocalValues(file.Bytes, keyCount, Settings.Load(configPath))) : file).ToList();
         var restored = 0;
-        foreach (var (name, bytes) in Files)
+        foreach (var (name, bytes) in files)
         {
             var path = Path.GetFullPath(Path.Combine(dataDirectory, name));
             if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;

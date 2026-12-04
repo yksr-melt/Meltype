@@ -187,7 +187,7 @@ public sealed class MeltypeRuntime : IDisposable
         ZenzaiConverter.EndStaleServers();
         var helper = Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "meltype_mozc_helper.exe" : "meltype_mozc_helper");
         var mozc = new MozcConverter(mozcHelper ?? new MozcHelperProcess(helper, MozcProfile()));
-        var zenzai = new ZenzaiHolder();
+        var zenzai = new ZenzaiHolder(refine: (hiragana, answer) => HybridConverter.DropUntypedReading(mozc, hiragana, answer));
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
