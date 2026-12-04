@@ -6,14 +6,14 @@ using Meltype.Config;
 namespace Meltype.Tests;
 
 /// <summary>プロファイル (仕事用・趣味用・SNS 用など): 設定の値をまとめて切り替える。</summary>
-internal static class ProfileTests
+public static class ProfileTests
 {
-    [Test]
+    [Fact]
     public static void Profiles_SwitchValuesAndKeepSharedOnes()
     {
         var settings = new Settings().Normalize();
         Assert.Equal("標準", settings.ActiveProfile, "最初は「標準」だけ");
-        Assert.Equal(1, settings.Profiles.Count);
+        Assert.Single(settings.Profiles);
 
         // 「仕事用」を足す (今の値を写す) → 仕事用だけ自動判定・ライブ変換 OFF にする
         var work = settings.AddProfile("仕事用")!;
@@ -52,7 +52,7 @@ internal static class ProfileTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Profiles_RenameAndRemove()
     {
         var settings = new Settings().Normalize().AddProfile("SNS")!;
@@ -65,10 +65,10 @@ internal static class ProfileTests
         // 使っているものを消すと、残りの最初のものに切り替わる。最後の 1 つは消せない
         var removed = renamed.RemoveProfile("SNS 用")!;
         Assert.Equal("標準", removed.ActiveProfile);
-        Assert.Equal(1, removed.Profiles.Count);
+        Assert.Single(removed.Profiles);
         Assert.True(removed.RemoveProfile("標準") is null, "最後の 1 つは消せない");
     }
-    [Test]
+    [Fact]
     public static void Profiles_ExportAndImportBetweenUsers()
     {
         // A さんが「配信用」を作って書き出す
@@ -110,7 +110,7 @@ internal static class ProfileTests
         Assert.Equal(SlashStyle.Slash, current.Slash, "v8 の書き出しは移さない (前の項目名は無視する)");
     }
 
-    [Test]
+    [Fact]
     public static void Profiles_KeepThisPcValues()
     {
         // 起動する llama-server・モデル・GPU はこの PC で決める値。書き出さず、読み込んでも切り替えても今の値のまま
@@ -131,7 +131,7 @@ internal static class ProfileTests
         Assert.Equal("B:\\server.exe", old.SwitchProfile("前の版").ZenzaiServerPath, "切り替えても今の値");
     }
 
-    [Test]
+    [Fact]
     public static void ProfileNames_AreNotWrittenToJson()
     {
         // プロファイルの名前の一覧は Profiles から作るので、config.json にも書き出したファイルにも入れない
@@ -139,7 +139,7 @@ internal static class ProfileTests
         Assert.True(!settings.ToJson().Contains("ProfileNames"), "config.json に入れない");
         Assert.True(!settings.ExportProfile().Contains("ProfileNames"), "書き出したファイルに、ほかのプロファイルの名前を入れない");
     }
-    [Test]
+    [Fact]
     public static void PasteApps_MatchProcessNames()
     {
         // #5: DaVinci Resolve は 1 文字ずつ送ると取り違えるので、最初から貼り付けで入れる
@@ -147,7 +147,7 @@ internal static class ProfileTests
         Assert.True(settings.CommitMethodFor("Resolve.exe") == CommitMethod.Paste && settings.CommitMethodFor("resolve.EXE") == CommitMethod.Paste, "Resolve は最初から (大文字小文字は問わない)");
         Assert.True(settings.CommitMethodFor("notepad.exe") == CommitMethod.Auto && settings.CommitMethodFor(null) == CommitMethod.Auto, "ほかのアプリは自動");
     }
-    [Test]
+    [Fact]
     public static void TextInputApps_MatchProcessNames()
     {
         // #52: Premiere Pro は入力欄と判定されないので、アプリ別設定で「入力欄とみなす」にしたアプリではフォーカスのある所を入力欄として扱う

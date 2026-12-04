@@ -50,5 +50,5 @@ jobs:
       - if: steps.cases.outputs.count != '0'
         run: |
           export MELTYPE_MOZC="$PWD/native/mozc/bin/linux/meltype_mozc_helper"
-          dotnet run --project src/Meltype.Core.Tests -c Release -- --expect "$RUNNER_TEMP/cases.txt" "$RUNNER_TEMP/cases.json"
+          dotnet run --project src/Meltype.Core.DevTools -c Release -- --expect "$RUNNER_TEMP/cases.txt" "$RUNNER_TEMP/cases.json"
           node bots/github/pr-checks.ts expect "$RUNNER_TEMP/cases.json"

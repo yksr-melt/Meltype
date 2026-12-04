@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
-/// Windows 版のテストと調査用の道具。Meltype.Core.Tests のテスト (OS に依存しない部分) もまとめて流す。
+/// Windows 版の調査・パッケージ作成の CLI。OS に依存しない調査 (--repro・--explain・--eval など) は Meltype.Core.DevTools。
 /// </summary>
-internal static class TestRunner
+internal static class WindowsDevTools
 {
     [STAThread]
     public static int Main(string[] args)
@@ -42,15 +42,9 @@ internal static class TestRunner
             Henkan.Shutdown();
             return 0;
         }
-        if (args.FirstOrDefault() == "--repro")
-        {
-            // GitHub の bot 用: 報告された打鍵を打ってみて JSON で返す (Meltype.Core.Tests の --repro と同じ)。
-            Repro.Type(args[1..]);
-            return 0;
-        }
         if (args.FirstOrDefault() == "--type")
         {
-            // dotnet run --project src/Meltype.Windows.Tests -- --type "ke-kiwotabeta "
+            // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの (Zenzai は使わない)。
             using var mozc = new Engine.MozcConverter(new Engine.MozcHelperProcess(MozcHelper() ?? "", Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
@@ -82,7 +76,6 @@ internal static class TestRunner
         }
         if (args.FirstOrDefault() == "--winmd") { WinMdProbe.Run(args[1], args.Skip(2)); return 0; }
         if (args.FirstOrDefault() == "--gen-emoji") { EmojiGenerator.Run(args[1], args[2], args[3]); return 0; }
-        if (args.FirstOrDefault() == "--eval") { Quality.Print(Quality.Run()); return 0; }
         if (args.FirstOrDefault() == "--tip-server") return TipHarness.Server(int.TryParse(args.ElementAtOrDefault(1), out var seconds) ? seconds : 600);
         if (args.FirstOrDefault() == "--focus-e2e") return FocusEndToEnd.Run();
         if (args.FirstOrDefault() == "--tip-e2e")
@@ -125,9 +118,10 @@ internal static class TestRunner
             return 0;
         }
         if (args.FirstOrDefault() == "--runtime-closure") { RuntimeClosure.Run(args[1]); return 0; }
-        if (args.FirstOrDefault() == "--explain") { TestHost.Explain(args.Skip(1)); return 0; }
 
-        return TestHost.Run([typeof(TestSupport).Assembly, typeof(TestRunner).Assembly], args.FirstOrDefault());
+        // テストはここに無い (dotnet test src/Meltype.Windows.Tests)
+        Console.Error.WriteLine($"コマンドが分かりません: {string.Join(" ", args)} (使えるコマンドは src/Meltype.Windows.DevTools/WindowsDevTools.cs)");
+        return 2;
     }
 
     /// <summary>Mozc の変換ヘルパー (MELTYPE_MOZC、無ければ native\mozc\bin のもの)。どちらも無ければ null。</summary>

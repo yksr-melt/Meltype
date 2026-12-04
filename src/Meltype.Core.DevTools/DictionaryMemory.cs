@@ -10,7 +10,7 @@ using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 組み込み辞書の持ち方を変える前と後で、保持メモリと検索結果を比較する。両方で実行できるよう、辞書の持ち方には依存しない。

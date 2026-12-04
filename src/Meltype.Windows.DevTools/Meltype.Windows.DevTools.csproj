@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windows 版の調査・パッケージ作成の CLI (Program.cs) と、Windows のテストと共有する土台 (TestRuntime)。 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Meltype.Windows\Meltype.Windows.csproj" />
+    <ProjectReference Include="..\Meltype.Core.DevTools\Meltype.Core.DevTools.csproj" />
+    <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+  </ItemGroup>
+</Project>
