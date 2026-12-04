@@ -61,6 +61,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private volatile int _failures;
     private volatile bool _hasAnswered;
     private readonly LatestRequestWorker<LiveRequest> _worker;
+    private readonly Func<string, string, string>? _refine;
 
     // 打鍵が続く間は最後の読みだけを推論する (CPU のみのときに推論が積み重ならないように)
     private const int CpuSettleMs = 60, GpuSettleMs = 10;
@@ -78,8 +79,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="device">使う GPU (llama-server の --device)。空なら CPU だけで計算する。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "")
+    /// <param name="refine">読みと答えから、使う答えを決める (<see cref="HybridConverter.DropUntypedReading"/>)。ワーカーのスレッドで呼ぶ。</param>
+    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "", Func<string, string, string>? refine = null)
     {
+        _refine = refine;
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
@@ -138,9 +141,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     public event Action? ResultReady;
 
-    /// <summary>読みと答えから、使う答えを決める (<see cref="HybridConverter"/> が Mozc で確かめる)。ワーカーのスレッドで呼ぶ。</summary>
-    internal Func<string, string, string> Refine { get; set; } = (_, answer) => answer;
-
     /// <summary>サーバーの起動をバックグラウンドで始める (入力を始める前に呼ぶ)。</summary>
     public void WarmUp()
     {
@@ -194,7 +194,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var answer = Complete(Prompt(hiragana, context), timeout.Token);
         // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
         var slow = timeout.IsCancellationRequested;
-        if (answer is not null) answer = Refine(hiragana, answer);
+        if (answer is not null && _refine is not null) answer = _refine(hiragana, answer);
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedUntil, Environment.TickCount64 + PauseMs);

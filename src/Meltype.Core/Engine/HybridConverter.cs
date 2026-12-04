@@ -46,7 +46,6 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         if (_subscribedZenzai is not null) _subscribedZenzai.ResultReady -= OnZenzaiReady;
         _subscribedZenzai = z;
         z.ResultReady += OnZenzaiReady;
-        z.Refine = DropUntypedReading;
     }
 
     private void OnZenzaiReady() => _zenzaiReady?.Invoke();
@@ -55,15 +54,15 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     /// Zenzai の答えが、まだ打っていない読みまで補っていれば (にゅうりょ → 入力、せっていをへんこ → 設定を変更)、最後の漢字の並びを打った読みのかなに戻す (issue #1511)。
     /// 漢字は読みの何文字にも当たるので、IsPlausible では分からない。
     /// Mozc の候補で作れる答えは、逆変換の読みが打った読みより長くても正しい (ぶんぴ → 分泌 の逆変換は ぶんぴつ)。
-    /// ヘルパーが答えるまで待つので、Zenzai のワーカーから呼ぶ。
+    /// ヘルパーが答えるまで待つので、Zenzai のワーカーから呼ぶ (MeltypeRuntime が ZenzaiConverter の refine に渡す)。
     /// </summary>
-    internal string DropUntypedReading(string hiragana, string answer)
+    internal static string DropUntypedReading(MozcConverter mozc, string hiragana, string answer)
     {
         // かなが読みと合わない答えは、Choose が使わずに Mozc に任せる
-        if (!ZenzaiConverter.IsPlausible(hiragana, answer) || IsBuiltFromMozcCandidatesNow(hiragana, answer) != false || Reading(answer) is not { } reading
+        if (!ZenzaiConverter.IsPlausible(hiragana, answer) || IsBuiltFromMozcCandidatesNow(mozc, hiragana, answer) != false || Reading(mozc, answer) is not { } reading
             || reading.Length <= hiragana.Length || !reading.StartsWith(hiragana, StringComparison.Ordinal)) return answer;
         var head = answer[..(answer.AsSpan().LastIndexOfAnyInRange('ぁ', 'ヿ') + 1)];
-        return Reading(head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
+        return Reading(mozc, head) is { } typed && hiragana.StartsWith(typed, StringComparison.Ordinal) ? head + hiragana[typed.Length..] : hiragana;
     }
 
     /// <summary>
@@ -81,7 +80,9 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     /// Zenzai の答え (answer) を、Mozc の文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。Mozc が答えなかったら null。
     /// ヘルパーが答えるまで待つので、入力スレッドでは呼ばない (Ime の MeltypeRuntime.ForgetZenzaiHallucinations が裏のスレッドで呼ぶ)。
     /// </summary>
-    public bool? IsBuiltFromMozcCandidatesNow(string hiragana, string answer) =>
+    public bool? IsBuiltFromMozcCandidatesNow(string hiragana, string answer) => IsBuiltFromMozcCandidatesNow(mozc, hiragana, answer);
+
+    private static bool? IsBuiltFromMozcCandidatesNow(MozcConverter mozc, string hiragana, string answer) =>
         mozc.ConvertWithCandidatesNow(hiragana) is { } fromMozc ? Align(fromMozc, answer) is not null : null;
 
     /// <summary>
@@ -168,6 +169,8 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     public IReadOnlyList<string> Candidates(string reading, long deadline) => mozc.Candidates(reading, deadline);
 
     /// <summary>文字列 (漢字かな混じり) の読み。かなだけならそのまま (カタカナはひらがなに)。再変換とユーザー辞書の登録で使う。分からなければ null。</summary>
-    public string? Reading(string text) =>
+    public string? Reading(string text) => Reading(mozc, text);
+
+    private static string? Reading(MozcConverter mozc, string text) =>
         text.All(c => KanaChars.IsHiraganaOrLongMark(c) || KanaChars.IsKatakana(c)) ? KanaChars.ToHiragana(text) : mozc.Reading(text);
 }

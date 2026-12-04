@@ -179,11 +179,10 @@ internal static class MozcConverterTests
             },
             text => text switch { "入力" => "にゅうりょく", "設定を変更" => "せっていをへんこう", "設定を" => "せっていを", "分泌" => "ぶんぴつ", _ => "" });
         using var mozc = new MozcConverter(helper);
-        var hybrid = new HybridConverter(mozc);
-        Assert.Equal("にゅうりょ", hybrid.DropUntypedReading("にゅうりょ", "入力"), "打っていない く まで補った答え");
-        Assert.Equal("設定をへんこ", hybrid.DropUntypedReading("せっていをへんこ", "設定を変更"), "打ち終えた前の文節は変換したまま");
-        Assert.Equal("入力", hybrid.DropUntypedReading("にゅうりょく", "入力"), "打ち終えた語");
-        Assert.Equal("分泌", hybrid.DropUntypedReading("ぶんぴ", "分泌"), "逆変換の読みが長くても、Mozc の候補にある");
+        Assert.Equal("にゅうりょ", HybridConverter.DropUntypedReading(mozc, "にゅうりょ", "入力"), "打っていない く まで補った答え");
+        Assert.Equal("設定をへんこ", HybridConverter.DropUntypedReading(mozc, "せっていをへんこ", "設定を変更"), "打ち終えた前の文節は変換したまま");
+        Assert.Equal("入力", HybridConverter.DropUntypedReading(mozc, "にゅうりょく", "入力"), "打ち終えた語");
+        Assert.Equal("分泌", HybridConverter.DropUntypedReading(mozc, "ぶんぴ", "分泌"), "逆変換の読みが長くても、Mozc の候補にある");
     }
 
     [Test]
