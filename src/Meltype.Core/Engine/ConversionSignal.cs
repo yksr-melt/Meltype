@@ -19,6 +19,7 @@ public sealed class ConversionSignal
         lock (_gate)
         {
             _generation++;
+            Meltype.Diagnostics.PerfTrace.Mark("signal.notify", _generation);
             changed = _changed;
             _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
         }

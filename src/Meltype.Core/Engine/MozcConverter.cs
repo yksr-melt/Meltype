@@ -233,7 +233,9 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         // 受け取っていないヘルパーには、先にユーザー辞書を送る。答えなかったら要求は送らない (辞書の無い結果を控えない。次の要求で送り直す)
         if (_dictionary is not null && !DeliverDictionary() && _dictionary is not null) return null;
         var started = Stopwatch.GetTimestamp();
+        Meltype.Diagnostics.PerfTrace.Mark("mozc.send", request.Length);
         var line = _helper.Send(request);
+        Meltype.Diagnostics.PerfTrace.Mark("mozc.recv", line?.Length ?? -1);
         _helperCalls++;
         _helperTicks += Stopwatch.GetTimestamp() - started;
         if (line is null) Fail();
@@ -246,9 +248,13 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     {
         if (string.IsNullOrEmpty(reading) || !IsAvailable) return null;
         var request = (Clean(context), Clean(reading));
-        if (TryCached(request, out var result)) return result;
+        if (TryCached(request, out var result)) { Meltype.Diagnostics.PerfTrace.Mark("mozc.query.hit"); return result; }
         _worker.Submit(request);
-        return _worker.Wait(request, ConversionRequest.RemainingMs(deadline)) && TryCached(request, out result) ? result : null;
+        var budget = ConversionRequest.RemainingMs(deadline);
+        Meltype.Diagnostics.PerfTrace.Mark("mozc.query.wait", budget);
+        var answered = _worker.Wait(request, budget) && TryCached(request, out result);
+        Meltype.Diagnostics.PerfTrace.Mark("mozc.query.waited", answered ? 1 : 0);
+        return answered ? result : null;
     }
 
     private bool TryCached((string Context, string Reading) request, out List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? result)

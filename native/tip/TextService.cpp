@@ -14,6 +14,25 @@
 #include "LangBar.h"
 
 namespace meltype {
+
+// 計測用 (perf/tip-latency-trace): QPC の µs と出来事を %LOCALAPPDATA%\Meltype\perf-tip.log に書く
+void PerfMark(const char* what, long long extra = 0) {
+    static HANDLE file = [] {
+        wchar_t path[MAX_PATH] = {};
+        GetEnvironmentVariableW(L"LOCALAPPDATA", path, MAX_PATH);
+        wcscat_s(path, L"\\Meltype\\perf-tip.log");
+        return CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }();
+    static LARGE_INTEGER frequency = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
+    if (file == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    char line[256];
+    int n = sprintf_s(line, "%lld\ttip\t%lu\t%lu\t%s\t%lld\r\n", now.QuadPart * 1000000 / frequency.QuadPart, GetCurrentProcessId(), GetCurrentThreadId(), what, extra);
+    DWORD written = 0;
+    if (n > 0) WriteFile(file, line, n, &written, nullptr);
+}
+
 namespace {
 
 // Meltype.exe のプロトコルの版 (ImeHost.Version)
@@ -957,8 +976,11 @@ bool TextService::Send(const char* type, const std::string& field, const std::st
     request += std::string(",\"event\":{\"version\":") + std::to_string(kImeVersion) + ",\"type\":\"" + type + "\",\"instance\":\"" + instance_ +
                "\",\"imeOpen\":" + (open_ ? "true" : "false") + (field.empty() ? "" : ",\"field\":" + field) + fields + "}}";
     std::string response;
-    if (!pipe_.Transact(request, response, timeoutMs, optional)) return false;
+    PerfMark(type, static_cast<long long>(request.size()));
+    if (!pipe_.Transact(request, response, timeoutMs, optional)) { PerfMark("Transact.failed"); return false; }
+    PerfMark("Transact.done", static_cast<long long>(response.size()));
     const bool parsed = ParseJson(response, reply);
+    PerfMark("Parse.done");
     if (parsed && reply[L"stale"].Bool()) {
         // この impl は Meltype.exe と別ビルド: stub に差し替えを要求する (差し替わるまでは、タイムアウトと同じ扱い)
         if (stub_) PostMessageW(stub_, kStubImplStale, 0, 0);
@@ -1156,6 +1178,7 @@ void TextService::StartConversionWait() {
                     generation = reply[L"generation"].Int();
             } catch (...) {
             }
+            PerfMark("ConversionWait.reply", generation);
             PostMessageW(window, kConversionWaitDone, 0, 0);
             return generation;
         });
@@ -1166,6 +1189,7 @@ void TextService::StartConversionWait() {
 
 void TextService::FinishConversionWait() {
     if (!conversionWait_.valid()) return;
+    PerfMark("ConversionWait.message");
     const int generation = conversionWait_.get();
     // つながらないときは次の Apply までやり直さない (Meltype.exe が無いときに空回りしない)
     if (generation < 0) return;
@@ -1192,10 +1216,12 @@ void TextService::FinishConversionWait() {
             if (scope == FieldScope::Password || scope == FieldScope::Unreadable || self->ContextDisabled(context.Get())) return S_OK;
             JsonValue reply;
             // 更新を使わなかったときも、復帰時には現在の候補を再表示できる。
+            PerfMark("ConversionFinished.session.begin");
             if (self->Send("ConversionFinished", "", "", reply)) {
                 if (reply[L"result"][L"consumed"].Bool()) {
                     self->ownEdit_ = true;
                     self->ApplyOutput(ec, context.Get(), reply);
+                    PerfMark("ConversionFinished.applied");
                     if (self->smoothCaret_ && self->state_.Active()) self->PostCaretPosition(self->CaretRect(ec, context.Get()));
                 } else if (!reply[L"result"][L"view"].IsNull()) {
                     // 候補選択中は背景変換を使わず、現在の表示を返す。同じ欄への復帰で隠した候補だけを戻す。
@@ -1423,6 +1449,8 @@ bool TextService::IsReinjected(UINT vk) {
 
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten) {
     UINT vk = static_cast<UINT>(wParam);
+    PerfMark("TestKeyDown.begin", vk);
+    struct End { UINT vk; ~End() { PerfMark("TestKeyDown.end", vk); } } end{vk};
     if (IsReinjected(vk)) {
         passVk_ = vk;  // アプリによっては、このあと OnKeyDown も呼ぶ
         passTime_ = GetTickCount64();
@@ -1440,6 +1468,8 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wParam, LPAR
 
 STDMETHODIMP TextService::OnKeyDown(ITfContext* context, WPARAM wParam, LPARAM lParam, BOOL* eaten) {
     UINT vk = static_cast<UINT>(wParam);
+    PerfMark("KeyDown.begin", vk);
+    struct End { UINT vk; ~End() { PerfMark("KeyDown.end", vk); } } end{vk};
     if ((vk == passVk_ && GetTickCount64() - passTime_ < 500) || IsReinjected(vk)) {
         passVk_ = 0;
         *eaten = FALSE;
@@ -1495,7 +1525,9 @@ void TextService::HandleKey(ITfContext* context, UINT vk, LPARAM lParam, wchar_t
     RECT beforeCaret = {};
     RECT afterCaret = {};
     bool sendAfterCaret = false;
+    PerfMark("HandleKey.session.request", vk);
     HRESULT hr = RunEditSession(context, clientId_, TF_ES_SYNC | TF_ES_READWRITE, [&](TfEditCookie ec) {
+        PerfMark("HandleKey.session.begin", vk);
         // 復帰通知中に読めなかった場合も、Core に次のキーを送る前に未確定範囲からの離脱を確かめる。
         PrepareComposition(ec, context);
         // 受け取る前に読んだ属性は変わることがある。編集セッションで読み直してから打鍵を送る。
@@ -1526,7 +1558,9 @@ void TextService::HandleKey(ITfContext* context, UINT vk, LPARAM lParam, wchar_t
                                 ((GetKeyState(VK_CAPITAL) & 1) ? ",\"capsLock\":true" : "") +
                                 (repeat ? ",\"repeat\":true" : "") + "}";
         JsonValue reply;
+        PerfMark("HandleKey.send", vk);
         if (!Send("KeyPressed", field, key, reply, 800, false, listed ? &anchor : nullptr)) {
+            PerfMark("HandleKey.sendFailed", vk);
             // Meltype.exe が応答しない: 変換中の文字はそのまま確定する。打った文字はここで入れる
             // (送り直すと、その間に打った次のキーより後に届いて順番が入れ替わる)
             failed = true;
@@ -1543,7 +1577,9 @@ void TextService::HandleKey(ITfContext* context, UINT vk, LPARAM lParam, wchar_t
             }
             return S_OK;
         }
+        PerfMark("HandleKey.reply", vk);
         consumed = ApplyOutput(ec, context, reply, field);
+        PerfMark("HandleKey.applied", vk);
         // 英数で使わなかった文字は、送り直さずにここで入れる (送り直しが届かないアプリがある)
         const JsonValue& result = reply[L"result"];
         if (!consumed && !open_ && ch >= L' ' && ch <= L'~' && vk != VK_SPACE && !control && !alt && !command &&
@@ -1563,6 +1599,7 @@ void TextService::HandleKey(ITfContext* context, UINT vk, LPARAM lParam, wchar_t
         return S_OK;
     });
     // 同期の編集セッションの終わりの通知 (OnEndEdit) はもう来ている。何も変えなかったときに印が残らないように戻す
+    PerfMark("HandleKey.session.end", vk);
     ownEdit_ = false;
     if (sendAfterCaret) {
         if (afterCaret.bottom > afterCaret.top && !EqualRect(&afterCaret, &beforeCaret)) {
@@ -2472,6 +2509,8 @@ void TextService::SelectCandidate(int index) {
 // ---- 候補 ----
 
 void TextService::ShowCandidates(TfEditCookie ec, ITfContext* context, const JsonValue& view) {
+    PerfMark("ShowCandidates.begin");
+    struct End { ~End() { PerfMark("ShowCandidates.end"); } } end;
     if (!candidates_) return;
     if (!ContextHasFocus(context)) {
         candidates_->Hide();

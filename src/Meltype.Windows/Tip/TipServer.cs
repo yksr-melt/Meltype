@@ -443,6 +443,7 @@ internal sealed class TipServer : IDisposable
                     if (message.Length > MaxRequestBytes) throw new IOException("要求が大きすぎます");
                 }
                 while (!pipe.IsMessageComplete);
+                Meltype.Diagnostics.PerfTrace.Mark("read", message.Length);
 
                 string reply;
                 try
@@ -476,6 +477,7 @@ internal sealed class TipServer : IDisposable
                     else if (request.WaitSince is { } since)
                     {
                         reply = $"{{\"generation\":{await _conversion.WaitAsync(since, ConversionWaitMs, _stop.Token).ConfigureAwait(false)}}}";
+                        Meltype.Diagnostics.PerfTrace.Mark("wait.reply", since);
                     }
                     else if (request.CaretOnly && request.Caret is { } caretRect)
                     {
@@ -489,8 +491,9 @@ internal sealed class TipServer : IDisposable
                         string Run()
                         {
                             began = Environment.TickCount64;
+                            Meltype.Diagnostics.PerfTrace.Mark("ui.begin:" + request.Type);
                             try { return Handle(host, request); }
-                            finally { ended = Environment.TickCount64; }
+                            finally { ended = Environment.TickCount64; Meltype.Diagnostics.PerfTrace.Mark("ui.end:" + request.Type); }
                         }
                         // Meltype.exe 自身の UI スレッドから来た要求: UI スレッドは DLL の中でこの応答を待って止まっているので、
                         // UI スレッドに頼むとお互いに待ち合って固まる。代わりにこのスレッドで処理する (ほかの処理と同時には動かない)
@@ -506,8 +509,10 @@ internal sealed class TipServer : IDisposable
                     reply = Inactive;
                 }
                 var bytes = Encoding.UTF8.GetBytes(reply);
+                Meltype.Diagnostics.PerfTrace.Mark("write.begin", bytes.Length);
                 await pipe.WriteAsync(bytes, _stop.Token).ConfigureAwait(false);
                 await pipe.FlushAsync(_stop.Token).ConfigureAwait(false);
+                Meltype.Diagnostics.PerfTrace.Mark("write.end", bytes.Length);
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
@@ -556,7 +561,9 @@ internal sealed class TipServer : IDisposable
         if (_stop.IsCancellationRequested) return Inactive;
         var e = request.Event;
         if (e.Field is { } field) e = e with { Field = connection.WithFacts(field) };
+        Meltype.Diagnostics.PerfTrace.Mark("facts.done");
         var output = connection.Host.Handle(e);
+        Meltype.Diagnostics.PerfTrace.Mark("host.done");
         if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
         if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
@@ -574,7 +581,9 @@ internal sealed class TipServer : IDisposable
             var caret = e is ImeEvent.KeyPressed ? null : request.Caret;
             _composition.NotifyImeCaret(request.Thread, caret, isInput, focusEntered);
         }
+        Meltype.Diagnostics.PerfTrace.Mark("post.done");
         var json = output.ToJson();
+        Meltype.Diagnostics.PerfTrace.Mark("json.done", json.Length);
         if (output.State.HandlesInput && _composition.UsesSmoothCaret)
             json = "{\"smoothCaret\":true," + json[1..];
         return json;

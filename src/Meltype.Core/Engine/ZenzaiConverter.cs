@@ -157,9 +157,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         var key = context + "\u0000" + hiragana;
         lock (_gate)
         {
-            if (_cache.TryGetValue(key, out var cached)) return [new ConversionClause(hiragana, cached)];
+            if (_cache.TryGetValue(key, out var cached)) { Meltype.Diagnostics.PerfTrace.Mark("zenzai.query.hit"); return [new ConversionClause(hiragana, cached)]; }
             EnsureStarting();
-            if (!_ready || _endpoint is null) return null;
+            if (!_ready || _endpoint is null) { Meltype.Diagnostics.PerfTrace.Mark("zenzai.notready"); return null; }
         }
         var live = new LiveRequest(hiragana, context, key);
         _worker.Submit(live);
@@ -191,7 +191,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         using var timeout = new CancellationTokenSource(_timeoutMs);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も使う (#1975)。
         // 壊れた答え (はーどうぇ → ハードウェアウェア…) かは、Mozc の候補と比べられる HybridConverter が決める
+        Meltype.Diagnostics.PerfTrace.Mark("zenzai.send", hiragana.Length);
         var answer = Complete(Prompt(hiragana, context), timeout.Token);
+        Meltype.Diagnostics.PerfTrace.Mark("zenzai.recv", answer is null ? -1 : 1);
         // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
         var slow = timeout.IsCancellationRequested;
         if (answer is not null && _mozc is not null) answer = DropUntypedReading(_mozc, hiragana, answer);
