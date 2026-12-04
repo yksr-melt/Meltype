@@ -9,9 +9,10 @@ namespace Meltype.Composition;
 /// <summary>変換ボックスに入力があるときのキー: 打つ・消す・Space・Enter・Tab・Esc・予測の候補。変換中のキー (ConvertingKeys) と表示の形を選ぶキー (FormKeys) は、先にそちらに渡す。</summary>
 internal static class TypingKeys
 {
-    /// <summary>変換ボックスに入力があるときのキー。vk は、Ctrl のショートカットを読み替えたキー。</summary>
-    internal static void Handle(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyEvent e, int vk, int position)
+    /// <summary>変換ボックスに入力があるときのキー。key.Vk は、Ctrl のショートカットを読み替えたキー。</summary>
+    internal static void Handle(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyPress key)
     {
+        var vk = key.Vk;
         var input = scene.Input;
         void Set(CompositionInput next)
         {
@@ -26,10 +27,10 @@ internal static class TypingKeys
 
         // 読みの途中を直している間も、カーソルを動かす・打つ・消す以外のキーは、カーソルを末尾に戻してから処理する
         if (CompositionText.HasTail(input.Text) && !(vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End or VirtualKeys.Back or VirtualKeys.Delete ||
-                                          KeyStrokes.CharOf(e) is { } typed && !char.IsControl(typed) && !state.Modifier))
+                                          KeyStrokes.CharOf(key) is { } typed && !char.IsControl(typed) && !key.Modifier))
             Set(input with { Text = CompositionText.MergeTail(input.Text) });
 
-        if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, vk)) return;
+        if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, vk, key.Shift)) return;
         if (FormKeys.Handle(state, scene, env, vk)) return;
 
         switch (vk)
@@ -51,7 +52,7 @@ internal static class TypingKeys
                 ConversionStart.StartConversion(state, input, env, preferJapanese: true);
                 return;
             case VirtualKeys.Space when env.Settings.EnglishFirstInput && input.Text.Mode == DisplayMode.HalfWidthAlphanumeric && !input.ModeByKey && !CompositionLifecycle.IsProtectedInput(scene) &&
-                                        !state.Shift:
+                                        !key.Shift:
                 // 設定「英字を主に入力」: Space は変換ではなく、ふつうの空白として入力中の文字に足す (ls -la)
                 Set(input with { Text = CompositionText.Append(input.Text, ' ') });
                 return;
@@ -68,7 +69,7 @@ internal static class TypingKeys
                 Set(input with { Text = CompositionText.Settle(input.Text) });
                 CompositionCommit.Commit(state, scene, env);
                 return;
-            case VirtualKeys.Space when state.Shift:
+            case VirtualKeys.Space when key.Shift:
                 // Shift+Space: 英語と判定した語でも、ローマ字として読んで変換する (go → 語、camera → かめら)。
                 Set(input with { Text = CompositionText.Settle(input.Text) });
                 ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space, preferJapanese: true);
@@ -133,28 +134,28 @@ internal static class TypingKeys
                 return;
             case VirtualKeys.Tab when CompositionPredictions.WithCurrentPredictions(input, env) is { Predictions: { Items.Count: > 0 } list } predicted:
                 // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
-                var step = state.Shift ? -1 : 1;
+                var step = key.Shift ? -1 : 1;
                 Set(predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
                 return;
-            case VirtualKeys.Tab when scene is CompositionScene.Typing && !state.Shift && env.Settings.TabConversion && TabStartsConversion(input.Text, env):
+            case VirtualKeys.Tab when scene is CompositionScene.Typing && !key.Shift && env.Settings.TabConversion && TabStartsConversion(input.Text, env):
                 // Space なら変換を始める場面の Tab は、Space と同じく変換を始める (Microsoft IME と同じ。空白を打とうとした意味ではない: issue #219)。
                 Set(input with { Text = CompositionText.Settle(input.Text) });
                 ConversionStart.StartConversion(state, input, env, ConversionTrigger.Tab);
                 return;
             case VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Up or VirtualKeys.Down when !CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env):
                 // 変換前でも矢印キーで文節の選択に入る (Mac のライブ変換と同じ)。
-                ConvertingKeys.EnterClauseSelection(state, input, env, vk);
+                ConvertingKeys.EnterClauseSelection(state, input, env, vk, key.Shift);
                 return;
         }
 
-        if (input.Text.KanaInput && KeyStrokes.KanaOf(state, e, position) is { } key)
+        if (input.Text.KanaInput && KeyStrokes.KanaOf(key) is { } kana)
         {
             input = CommitBeforeTyping(state, scene, env);
-            Set(input with { Text = CompositionText.AppendKana(input.Text, key.Raw, key.Kana) });
+            Set(input with { Text = CompositionText.AppendKana(input.Text, kana.Raw, kana.Kana) });
             return;
         }
 
-        if (KeyStrokes.CharOf(e) is { } ch && !char.IsControl(ch) && ch != ' ')
+        if (KeyStrokes.CharOf(key) is { } ch && !char.IsControl(ch) && ch != ' ')
         {
             // 打ち始めの ・ を Space で / にしてから打った名前 (/help) は、/ を確定して半角のままアプリへ渡す。
             if (scene is CompositionScene.Converting { Conversion.ChosenClauses: [{ Text: "/" }] } && CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && SigilWord.IsNameChar(ch))

@@ -13,8 +13,8 @@ internal static class CompositionLifecycle
     internal static void EndEvent(CompositionState state)
     {
         // 親指キーを押したままなら、離したことを受け取るまで受け取り続ける (文頭で親指キーだけを押したとき。変換ボックスは空)
-        if (IsComposing(state) || state.KanaLayout.ThumbHeld) return;
-        state.Pressed.Clear();
+        if (IsComposing(state) || state.Keys.KanaLayout.ThumbHeld) return;
+        state.Keys = state.Keys with { Pressed = [] };
     }
 
     /// <summary>入力を覚えないように求める入力欄に入った: 今の入力を、欄を離れて確定しても学習しない入力にする。</summary>
@@ -222,8 +222,7 @@ internal static class CompositionLifecycle
     {
         Finish(state);
         ForgetLastCommit(state);
-        state.Pressed.Clear();
-        state.KanaLayout = state.KanaLayout.WithoutPending();
+        state.Keys = state.Keys.WithoutPending() with { Pressed = [] };
         CompositionOutput.Hide(state.Out);
     }
 
@@ -251,7 +250,7 @@ internal static class CompositionLifecycle
     /// </remarks>
     internal static void ForgetLastCommit(CompositionState state)
     {
-        state.KanaLayout = state.KanaLayout.WithoutPending();
+        state.Keys = state.Keys.WithoutPending();
         state.Last = LastCommit.None;
     }
 }

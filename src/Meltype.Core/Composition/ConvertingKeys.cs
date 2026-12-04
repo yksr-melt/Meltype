@@ -9,11 +9,10 @@ namespace Meltype.Composition;
 internal static class ConvertingKeys
 {
     /// <summary>変換中だけ意味を持つキー。処理したら true。</summary>
-    internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int vk)
+    internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int vk, bool shift)
     {
         var (input, conversion) = (scene.Input, scene.Conversion);
         void Set(Conversion changed) => CompositionLifecycle.Update(state, scene, changed);
-        var shift = state.Shift;
         if (env.Settings.AtokConversionKeys)
         {
             // ATOK と同じ: ← → で文節の区切りを変え、Shift + ← → で文節を移る。↓ で選んだ文節までを確定する
@@ -124,11 +123,10 @@ internal static class ConvertingKeys
     }
 
     /// <summary>変換前に矢印キーを押したとき: 文節に区切って、← なら最後の文節、→ なら最初の文節、↑ ↓ なら変換を始めたときの文節を選ぶ。</summary>
-    internal static void EnterClauseSelection(CompositionState state, CompositionInput input, CompositionEnv env, int vk)
+    internal static void EnterClauseSelection(CompositionState state, CompositionInput input, CompositionEnv env, int vk, bool shift)
     {
         if (ConversionStart.StartConversion(state, input, env) is not { } scene) return;
         var conversion = ConversionStart.SplitWholeSentence(scene.Conversion);
-        var shift = state.Shift;
         conversion = conversion.WithSelected(vk switch
         {
             VirtualKeys.Left => conversion.Clauses.Count - 1,
