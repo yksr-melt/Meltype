@@ -333,32 +333,25 @@ internal sealed class CompositionWindow : PopupForm
         if (view is null) return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var border = new Pen(Accent)) g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 
-        const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-        int MeasureText(string text) => TextRenderer.MeasureText(g, text, _textFont, Size.Empty, flags).Width;
         var y = 8;
-        var visibleWidth = Math.Max(1, ClientSize.Width - 20);
-        var clip = g.Save();
-        g.SetClip(new Rectangle(10, y - 2, visibleWidth, _textFont.Height + 8), CombineMode.Intersect);
+        // 変換ボックスの幅には上限があるので、入りきらない入力行は、選択中の文節の終わりかカーソルが見えるように左へずらす (#2249)
+        int LineStart(int visibleEnd) => 10 - Math.Max(0, visibleEnd - (Width - 20));
         if (view.Clauses is { Count: > 0 } clauses)
         {
-            // 変換中は、選択中の文節が入るよう入力行だけを横にずらす。
-            var widths = clauses.Select(MeasureText).ToArray();
-            var selectedEnd = widths.Take(Math.Clamp(view.SelectedClause + 1, 0, widths.Length)).Sum(w => w + 4);
-            var overflow = widths.Sum(w => w + 4) > visibleWidth;
-            var x = 10 - Math.Max(0, selectedEnd - visibleWidth);
+            // 変換中: 文節ごとに下線を引き、選択中の文節は背景を付けて太線にする。
+            const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            var x = LineStart(clauses.Take(view.SelectedClause + 1).Sum(c => TextWidth(c) + 4));
             for (var i = 0; i < clauses.Count; i++)
             {
-                var width = widths[i];
+                var width = TextRenderer.MeasureText(g, clauses[i], _textFont, Size.Empty, flags).Width;
                 var selected = i == view.SelectedClause;
                 if (selected)
                 {
                     using var highlight = new SolidBrush(Color.FromArgb(90, Accent));
                     g.FillRectangle(highlight, x - 1, y - 1, width + 2, _textFont.Height + 2);
                 }
-                if (overflow) TextRenderer.DrawText(g, clauses[i], _textFont, new Point(x, y), _palette.Text, flags | TextFormatFlags.PreserveGraphicsClipping);
-                else DrawText(g, clauses[i], _textFont, new Point(x, y), _palette.Text, selected ? Blend(Background, Color.FromArgb(90, Accent)) : Background, flags);
+                DrawText(g, clauses[i], _textFont, new Point(x, y), _palette.Text, selected ? Blend(Background, Color.FromArgb(90, Accent)) : Background, flags);
                 using (var underline = new Pen(selected ? Accent : _palette.Underline, selected ? 3 : 1))
                 {
                     g.DrawLine(underline, x + 1, y + _textFont.Height + 1, x + width - 2, y + _textFont.Height + 1);
@@ -369,19 +362,15 @@ internal sealed class CompositionWindow : PopupForm
         }
         else
         {
-            var textWidth = MeasureText(view.Text);
-            var hasCaret = view.CaretBack > 0 && view.CaretBack <= view.Text.Length;
-            var cursor = hasCaret ? MeasureText(view.Text[..^view.CaretBack]) : textWidth;
-            var x = textWidth > visibleWidth ? 10 - Math.Max(0, cursor - visibleWidth + 2) : 10;
-            if (textWidth > visibleWidth)
-                TextRenderer.DrawText(g, view.Text, _textFont, new Point(x, y), _palette.Text, flags | TextFormatFlags.PreserveGraphicsClipping);
-            else
-                DrawText(g, view.Text, _textFont, new Point(10, y), _palette.Text, Background, TextFormatFlags.NoPrefix);
-            if (hasCaret)
+            var caretOffset = TextWidth(view.Text[..Math.Max(0, view.Text.Length - view.CaretBack)]);
+            var x = LineStart(caretOffset);
+            DrawText(g, view.Text, _textFont, new Point(x, y), _palette.Text, Background, TextFormatFlags.NoPrefix);
+            var textWidth = TextRenderer.MeasureText(g, view.Text, _textFont).Width;
+            if (view.CaretBack > 0 && view.CaretBack <= view.Text.Length)
             {
-                // 読みを途中で直していてもキャレットを入力行の中に出す。
+                // 読みの途中を直している間は、カーソルの位置に縦線を引く
                 using var caret = new Pen(Accent, 2);
-                g.DrawLine(caret, x + cursor, y, x + cursor, y + _textFont.Height);
+                g.DrawLine(caret, x + caretOffset, y, x + caretOffset, y + _textFont.Height);
             }
             y += _textFont.Height;
             using (var underline = new Pen(_palette.Text, 1) { DashStyle = DashStyle.Dot })
@@ -390,8 +379,8 @@ internal sealed class CompositionWindow : PopupForm
             }
             y += 8;
         }
-
-        g.Restore(clip);
+        // 左へずらした入力行が枠に重なるので、枠は後に描く
+        using (var border = new Pen(Accent)) g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 
         if (view.Typed is { Length: > 0 } typed)
         {
