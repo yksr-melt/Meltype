@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 HarukiKubota
+// Copyright (C) 2026 Meltype Contributors
 
 import Cocoa
 import Carbon.HIToolbox
@@ -50,9 +50,12 @@ final class ModeServices: NSObject {
     }
 
     private static func currentInputSourceIsMeltype() -> Bool {
+        currentInputSourceID() == InputSourceRegistration.identifier + ".Japanese"
+    }
+
+    static func currentInputSourceID() -> String? {
         guard let source = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
-              let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID),
-              let identifier = unsafeBitCast(pointer, to: CFTypeRef.self) as? String else { return false }
-        return identifier == InputSourceRegistration.identifier + ".Japanese"
+              let pointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return nil }
+        return unsafeBitCast(pointer, to: CFTypeRef.self) as? String
     }
 }

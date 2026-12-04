@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 //
 // Meltype IME のテキストサービス本体。TSF から読んだ事実 (キー・キャレットの前後の文字・入力欄の種類・IME の開閉) を
 // Meltype.exe (TipServer の ImeHost) に渡し、返ってきた指示 (確定する文字・未確定の文字・候補・IME の開閉) を入力欄に反映する。
@@ -35,9 +34,11 @@ struct ServerState {
     bool Active() const { return input == Input::Active; }
     bool open = true;
     bool japanese = true;
-    // 変換していないときに受け取るキー (ImeCapture)。text は ! から ~ までの文字 (except を除く)、keys はそれ以外に受け取るキー
+    // 変換していないときに受け取るキー (ImeCapture)。text は ! から ~ までの文字 (except を除く)、kana は文字によらず受け取るかな入力のキー、
+    // keys はそれ以外に受け取るキー
     bool text = true;
     std::wstring except;
+    std::vector<UINT> kana;
     std::vector<ToggleShortcut> keys = {{0x19, 0}, {0xC0, 4}, {0xF3, 0}, {0xF4, 0}, {0xF0, 0}, {0x15, 0}, {0x20, 1}};
     // 変換中に Ctrl と一緒に押しても Meltype.exe に送るキー (ほかの Ctrl・Alt・Windows キーとの組み合わせは、確定して通す)
     std::vector<UINT> composing;
@@ -118,7 +119,7 @@ private:
     void HandleAltKey(UINT vk, UINT flags);
     bool IsReinjected(UINT vk);
     bool Reinject(UINT vk);
-    void RememberPassed(ITfContext* context, UINT vk);
+    void RememberPassed(ITfContext* context, UINT vk, wchar_t ch);
     void ForgetSecretField();
     // Meltype.exe から受け取った切り替えキーのうち、修飾キー付きのものを TSF (PreserveKey) に登録し直す
     void RefreshPreservedKeys();
@@ -137,7 +138,7 @@ private:
     // 確定 (commit) の出来事の追加の項目
     static std::string CaretMoved(bool left);
     // 前の入力欄の、日本語にしていたコードの行などを忘れさせる (キャレットが動いた)
-    void SendCaret(TfEditCookie ec, ITfContext* context, bool selectionChanged);
+    void SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord* record, bool selectionChanged);
     // スムーズカーソルが有効なとき、編集後のキャレット位置だけを Meltype.exe に知らせる
     void SendCaretPosition(const RECT& caret);
     // 編集セッション (文書ロック) の中からは直接パイプを待たず、メッセージ経由でロック解放後に送る
@@ -244,6 +245,7 @@ private:
     int conversionGeneration_ = -1;    // 知っている世代 (Meltype.exe の ConversionSignal)。-1 は未取得
 
     UINT passedVk_ = 0;            // 最後にアプリに通したキー (キャレットが動いたときに Meltype.exe に伝える)
+    wchar_t passedChar_ = 0;       // そのキーで入力する文字 (ショートカットなら 0)
     bool passedControl_ = false;   // そのとき Ctrl を押していたか
     ULONGLONG passedTime_ = 0;
     bool eatenDown_[256] = {};     // 受け取って、まだ離していないキー (離したことも受け取る。押したままなら自動の繰り返し)

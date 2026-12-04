@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Tests;
 
@@ -63,7 +63,7 @@ internal static class TestRunner
                 var bar = text.IndexOf('|');
                 // MELTYPE_DIRECT=1 なら英数 (直接入力) の状態から打ち始める。
                 var direct = Environment.GetEnvironmentVariable("MELTYPE_DIRECT") == "1";
-                var keyboard = new CompositionTests.Keyboard(live: true, direct: direct, converter: converter, moreCandidates: reading => converter.Candidates(reading, long.MaxValue), userDictionary: new Dictionary.UserDictionary(null), translations: translations);
+                var keyboard = new TypingHarness.Keyboard(live: true, direct: direct, converter: converter, moreCandidates: reading => converter.Candidates(reading, long.MaxValue), userDictionary: new Dictionary.UserDictionary(null), translations: translations);
                 if (bar >= 0) keyboard.Host.PrecedingText = text[..bar];
                 foreach (var c in bar >= 0 ? text[(bar + 1)..] : text)
                 {

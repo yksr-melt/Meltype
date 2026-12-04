@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.Tests.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -47,6 +47,20 @@ internal static class KanaLayoutTests
         var k = Layout(KanaLayout.Tsuki);
         k.TypeKanaKeys("djj");
         Assert.Equal("おう", k.Showing);
+    }
+
+    [Test]
+    public static void KanaLayout_Tsuki_PrefixIsForgottenWhenCaretMoves()
+    {
+        // 前置シフトのキー (D) を押した後にクリックしてキャレットを動かしたら、次の J は前置シフトなしの う
+        foreach (var typed in new[] { "", "w" })
+        {
+            var k = Layout(KanaLayout.Tsuki);
+            k.TypeKanaKeys(typed + "d");
+            k.Click();
+            k.TypeKanaKeys("j");
+            Assert.Equal(typed == "" ? "う" : "とう", k.Showing, $"{typed}d クリック j");
+        }
     }
 
     [Test]

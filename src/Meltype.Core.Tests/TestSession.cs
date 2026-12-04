@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -24,7 +24,7 @@ internal sealed class TestSession : IImeEnvironment
     /// <param name="lateResults">変換エンジンの答えを待たず、後から RefreshConversion で受け取るか (<see cref="SessionParts.LateResults"/>)。</param>
     public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
         Func<string, bool, Detection.Verdict>? classifyDirect = null, Func<long>? timeMs = null, bool lateResults = false)
-        : this(new SessionParts(detector ?? CompositionTests.Detector, converter ?? new CompositionTests.FakeConverter(), services ?? new CompositionServices())
+        : this(new SessionParts(detector ?? TypingHarness.Detector, converter ?? new TypingHarness.FakeConverter(), services ?? new CompositionServices())
         {
             ClassifyDirect = classifyDirect is null ? null : (letters, final, _) => classifyDirect(letters, final),
             TimeMs = timeMs ?? (() => Environment.TickCount64),
@@ -54,6 +54,9 @@ internal sealed class TestSession : IImeEnvironment
     /// <summary>コードエディター (VS Code) の入力欄か。</summary>
     public bool CodeInput { get; set; }
 
+    /// <summary>入力先のアプリ名。</summary>
+    public string? AppName { get; set; }
+
     /// <summary>ターミナルの入力欄か。</summary>
     public bool CodeTerminal { get; set; }
 
@@ -81,7 +84,7 @@ internal sealed class TestSession : IImeEnvironment
         var output = _host.Handle(e with
         {
             Instance = "test",
-            Field = new ImeField { Before = before, After = after, Composing = IsComposing, App = CodeInput ? "Code.exe" : null, Traits = traits },
+            Field = new ImeField { Before = before, After = after, Composing = IsComposing, App = AppName ?? (CodeInput ? "Code.exe" : null), Traits = traits },
         });
         State = output.State;
         _last = output.Result;

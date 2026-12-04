@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
 using System.Text;
@@ -386,7 +386,8 @@ internal static partial class CompositionText
             }
             state.Pending.Insert(0, pulled.ToString());
             // zh / zj / zk / zl → ← ↓ ↑ →。z が 1 文字のときだけ (puzzle の zz の次の l は英単語)。
-            if (state.Pending.Length == 1 && char.ToLowerInvariant(state.Pending[0]) == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } arrow)
+            // 大文字の Z は英字 (Zjiku → Z軸。#2704)。
+            if (state.Pending.Length == 1 && state.Pending[0] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } arrow)
             {
                 var raw = state.Pending[0].ToString() + c;
                 state.Pending.Clear();
@@ -399,7 +400,7 @@ internal static partial class CompositionText
             CompositionText.Normalize(state, env, final: false);
             return;
         }
-        if (state.Pending.Length > 0 && char.ToLowerInvariant(state.Pending[^1]) == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } z)
+        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } z)
         {
             var raw = state.Pending[^1].ToString() + c;
             state.Pending.Length--;
@@ -432,7 +433,7 @@ internal static partial class CompositionText
                 return;
             }
         }
-        state.Units.Add(new CompositionUnit(CompositionText.Symbol(state, c).ToString(), c.ToString()));
+        state.Units.Add(new CompositionUnit(CompositionText.Symbol(c).ToString(), c.ToString()));
     }
 
     /// <summary>打ち始めの / だけを ・ にして入れているか。</summary>
@@ -454,7 +455,9 @@ internal static partial class CompositionText
         var keys = state.Keys.RemoveRange(state.Keys.Count - count, count);
         if (keys.IsEmpty) return state with { Keys = keys, Settled = null, Mode = DisplayMode.Auto, Case = LetterCase.AsTyped, SuggestionAccepted = false };
         var shortened = state.Settled is { } range && range.Count > keys.Count ? range with { Count = keys.Count } : state.Settled;
-        return CompositionText.KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits);
+        // 範囲が入力途中の子音で終わっていれば (-nihon の Tab の n)、範囲の後ろの単位はその子音の打った要素から始まる (続けて打った , と読んだ ん)
+        var settledEnd = state.Settled is { } settledRange ? settledRange.Count - CompositionText.SettledReading(state, settledRange, env, CompositionText.ReadingKeyOf(env)).Pending.Length : 0;
+        return CompositionText.KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits, settledEnd);
     }
 
     /// <summary>
@@ -476,7 +479,8 @@ internal static partial class CompositionText
     /// 消した後に残した単位 kept を、見えていたときの音のまま残す。読み直して変わる 1 文字のかなの単位 (後ろのキーを見て決めた っ・ん) を <see cref="TypedKey.Kept"/> にする。
     /// 英字のままの単位 (abc の b) は、読み直して入力途中の子音になっても同じ文字に見えるので残さない。
     /// </summary>
-    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits)
+    /// <param name="settledEnd">確定・変換に進んだ範囲の後ろの単位が始まる、打った要素の位置。</param>
+    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits, int settledEnd)
     {
         for (var i = settledUnits; i < kept.Count;)
         {
@@ -487,7 +491,7 @@ internal static partial class CompositionText
                 continue;
             }
             // 確定・変換に進んだ範囲の後ろの単位は、打った要素と位置が揃う
-            var offset = (state.Settled?.Count ?? 0) + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
+            var offset = settledEnd + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
             if (kept[i].Raw.Length != 1 || kept[i].Kana == kept[i].Raw || state.Keys[offset] is TypedKey.Kept)
             {
                 i++;
@@ -662,10 +666,13 @@ internal static partial class CompositionText
     public static bool IsHorizontalRule(TextReading state) => !state.KanaInput && CompositionText.Raw(state).Length >= 3 && CompositionText.Raw(state).All(c => c == '-');
 
     /// <summary>表記の規則が見る打った文字。かな入力では、打ったキーの英字・記号は入力した文字でないので空。</summary>
-    private static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
+    internal static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
+
+    /// <summary>設定の記号の幅 (入力を始めたときの設定)。</summary>
+    internal static SymbolStyle Symbols(TextReading state) => new(state.FullWidthParentheses, state.SquareBrackets);
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(TextReading state, string candidate, string? clauseRaw) =>
-        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state)).Text;
+        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), Symbols(state)).Text;
 
 }

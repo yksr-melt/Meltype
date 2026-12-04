@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 0924haruto12
+# Copyright (C) 2026 Meltype Contributors
 """Exercise product InputController.handle with NSEvent and a synthetic IMKTextInput client.
 
 The IME is not installed or registered, and no conversion helper is bundled (kana stays kana).
@@ -50,6 +50,7 @@ def main():
         (data / 'config.json').write_text(json.dumps({
             'SpaceAroundEnglish': True, 'LiveConversion': False, 'SigilWordsDirect': False,
             'TypedKeys': 'Keys', 'PredictiveCandidates': True,
+            'CursorIntoBrackets': True,
         }))
         (data / 'snippets.json').write_text(json.dumps({'tes': 'テスト'}))
         # 「こう」で予測候補が開き、「こうほ」まで打つと閉じるようにする。

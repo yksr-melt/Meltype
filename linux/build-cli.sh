@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 hrmcngs
+# Copyright (C) 2026 Meltype Contributors
 #
 # WSL / Linux (Ubuntu・Debian・Fedora) の CLI から Meltype をビルドするための入口。
 #   linux/build-cli.sh --setup --test --package
@@ -108,10 +108,12 @@ if [[ $setup -eq 1 ]]; then
     case "$distro" in
         apt)
             sudo apt-get update
+            # fcitx5-modules-dev・libfcitx5*-dev は fcitx5 のアドオンのビルドに使う
             sudo apt-get install -y \
                 build-essential cmake clang lld curl git ibus libibus-1.0-dev pkg-config python3 python3-gi \
                 gir1.2-ibus-1.0 zlib1g-dev libdbus-1-dev libglib2.0-dev libgtk-3-dev \
-                libxcb-xfixes0-dev qt6-base-dev
+                libxcb-xfixes0-dev qt6-base-dev \
+                fcitx5-modules-dev libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev
             ;;
         dnf)
             # rpm-build は --install、cmake は Zenzai の llama-server と fcitx5 のアドオン、fcitx5-devel は fcitx5 のアドオンのビルドに使う
@@ -126,7 +128,7 @@ if [[ $setup -eq 1 ]]; then
         dotnet_tmp="$(mktemp -d)"
         trap 'rm -rf "$dotnet_tmp"' EXIT
         curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$dotnet_tmp/dotnet-install.sh"
-        bash "$dotnet_tmp/dotnet-install.sh" --channel 10.0 --install-dir "$HOME/.dotnet"
+        bash "$dotnet_tmp/dotnet-install.sh" --channel 11.0 --install-dir "$HOME/.dotnet"
         rm -rf "$dotnet_tmp"
         trap - EXIT
         echo 'Add this to your shell profile if dotnet is still not found:'

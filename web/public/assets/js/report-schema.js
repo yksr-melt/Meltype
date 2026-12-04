@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Copyright (C) 2026 Konayukiw */
+/* Copyright (C) 2026 Meltype Contributors */
 
 export const LIMITS = {
   maxFiles: 3,
@@ -33,7 +33,7 @@ export function fileTypeOf(name) {
 }
 
 const FRONTENDS = ["Windows (Meltype IME)", "Windows (Meltype キーボード)", "macOS", "Linux (fcitx5)", "Linux (IBus)", "分からない・まだ入れていない"];
-const OS_SIMPLE = ["Windows", "Mac (プレビュー版)", "Linux (プレビュー版)"];
+const OS_SIMPLE = ["Windows", "Mac", "Linux"];
 
 const CONTACT = {
   id: "contact",

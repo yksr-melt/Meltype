@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 asutarisucu
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 using System.Text;
@@ -45,7 +45,7 @@ internal static class MozcConverterTests
                     // (\x1f の後ろに 2 を続けて書くと \x1f2 という 1 文字になるので、区切りは別の文字として足す)
                     output.WriteLine("にもつを\x1f荷物を" + '\x1e' + "に\x1fに" + '\x1f' + "2" + '\x1f' + "二" + '\x1e' + "かいに\x1f階に\x1f回に" + '\x1e' + "はこぶ\x1f運ぶ");
                     break;
-                // CompositionTests.FakeConverter と同じ答え (Zenzai を組み合わせるテスト: ZenzaiConverterTests)
+                // TypingHarness.FakeConverter と同じ答え (Zenzai を組み合わせるテスト: ZenzaiConverterTests)
                 case "C" when fields[2] == "たんいをとる":
                     output.WriteLine("たんいを\x1f単位を" + '\x1e' + "とる\x1f取る");
                     break;
@@ -57,6 +57,15 @@ internal static class MozcConverterTests
                     break;
                 case "C" when fields[2] == "きょう":
                     output.WriteLine("きょう\x1f今日");
+                    break;
+                // 文脈によって候補が変わっても、同じ区切りなら文脈付きの候補を表示する。
+                case "C" when fields[2] == "かわいいね":
+                    output.WriteLine(fields[1] == "猫は"
+                        ? "かわいい\x1fかわいい\x1f可愛い" + '\x1e' + "ね\x1fね"
+                        : "かわいい\x1f可愛い\x1fカワイイ" + '\x1e' + "ね\x1fね");
+                    break;
+                case "C" when fields[1] == "猫は" && fields[2] == "かわいいよ":
+                    output.WriteLine();
                     break;
                 case "C":
                     output.WriteLine(fields[2] + '\x1f' + fields[2]);
@@ -77,6 +86,16 @@ internal static class MozcConverterTests
 
     /// <summary>偽のヘルパーで動く Mozc (最初の変換は起動を待つ)。</summary>
     public static MozcConverter Fake() => new(new MozcHelperProcess(Environment.ProcessPath!, Path.Combine(Path.GetTempPath(), FakeHelperProfile)));
+
+    [Test]
+    public static void Mozc_ConvertReturnsTheCandidatesReceivedWithEachClause()
+    {
+        // 入力中の文節の候補は、ライブ変換と一緒に届いたこの候補から作る (候補のために別の要求を出さない)
+        using var mozc = Fake();
+        var plain = new ConversionRequest("かわいいね", null);
+        Assert.Equal("可愛い", mozc.Convert(plain)![0].Candidates![0]);
+        Assert.Equal("かわいい", mozc.Convert(plain with { Before = "猫は" })![0].Candidates![0]);
+    }
 
     [Test]
     public static void Mozc_StartsInBackground_AndDoesNotWaitForIt()

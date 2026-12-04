@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
+using Meltype.Dictionary;
 using Meltype.Diagnostics;
 using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
+using Meltype.Rewriting;
+using System.Collections.Immutable;
 
 namespace Meltype.Composition;
 
@@ -33,6 +36,9 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
         if (History?.Get(stem) == stem) return null;
         return Detector.ProperNouns.AutoCanonical(raw);
     }
+
+    /// <summary>書き換えの規則に渡す文脈。</summary>
+    internal TypedContext Rewriting => new(ProperNoun);
 }
 
 /// <summary>
@@ -66,8 +72,17 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// </summary>
     public bool LateResults { get; init; }
 
+    /// <summary>フロントが入力中の文節の候補も出すか。</summary>
+    public bool ShowTypingCandidates { get; init; }
+
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
+
+    /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
+    public EventOutput Output { get; init; } = new();
+
+    /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
+    public bool PrivateField { get; init; }
 
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
     private const int InputBudgetMs = 400;
@@ -88,6 +103,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
 
     /// <summary>フロントが送ってきた、キャレットの前の確定済みの文字 (この出来事の前のもの。読めなければ null)。</summary>
     public string? Before { get; init; }
+
+    /// <summary>今回の打鍵で実際に読めた前文。前の文字を安全に置き換えられる場合に限る。</summary>
+    public string? EditableBefore { get; init; }
 
     /// <summary>フロントが送ってきた、キャレットの後ろの確定済みの文字 (読めなければ null)。</summary>
     public string? After { get; init; }
@@ -137,37 +155,157 @@ internal enum ConversionTrigger { Other, Space, Tab }
 /// <summary>自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。</summary>
 internal sealed record OwnCommit(string? Shown, string Text);
 
-/// <summary>1 回の変換 (Space などで始めてから、確定するか取り消すまで) の状態。</summary>
-internal sealed class Conversion(List<Clause> clauses, ConversionTrigger startedBy, bool preferJapanese)
+/// <summary>
+/// 直前の確定 (出来事をまたいで残す)。
+/// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
+/// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
+/// Committed は続けて確定した文字の終わりの部分 (確定し直しで消す文字を、フロントで確かめられるように)。
+/// </summary>
+internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable, string Committed)
 {
-    public List<Clause> Clauses { get; set; } = clauses;
+    public static readonly LastCommit None = new(null, [], "");
+}
 
-    /// <summary>選んでいる文節の番号。</summary>
-    public int Selected { get; set; }
-
-    public Clause SelectedClause => Clauses[Selected];
+/// <summary>
+/// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
+/// 文の案 (<see cref="Clauses"/>: 変換エンジンの答えから作った文節の並び) と、ユーザーの操作 (<see cref="Edits"/>) に分けて持つ。
+/// 区切りを動かしたときは、変換し直した文節の並びを新しい文の案にする (並びを区切りの位置から毎回作り直すと、変換エンジンへの要求が増える)。
+/// </summary>
+/// <param name="StartedBy">
+/// 変換を始めたキー。Space なら語の後に空白を打とうとした、とも取れる (確定し直して英語にするときに空白を足す)。
+/// Tab なら変換中の Tab で候補を送る (issue #219)。
+/// </param>
+/// <param name="PreferJapanese">Shift+Space で、英語と判定した語もローマ字として読んで変換した。届いた答えで作り直すときも同じにする。</param>
+internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigger StartedBy, bool PreferJapanese, ConversionEdits Edits)
+{
+    public Conversion(IReadOnlyList<Clause> clauses, ConversionTrigger startedBy, bool preferJapanese, int selected = 0)
+        : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
     /// <summary>
-    /// 変換を始めたキー。Space なら語の後に空白を打とうとした、とも取れる (確定し直して英語にするときに空白を足す)。
-    /// Tab なら変換中の Tab で候補を送る (issue #219)。
+    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="ClauseCandidates.ExpandSelected"/>)。
+    /// 変換エンジンから届いた一覧なので、ユーザーの操作 (<see cref="Edits"/>) でなく変換の側に、文節の参照ごとに持つ。文全体の文節の案の中の文節の一覧も入る。
     /// </summary>
-    public ConversionTrigger StartedBy { get; } = startedBy;
+    public ImmutableDictionary<Clause, IReadOnlyList<string>> Expansions { get; init; } = ImmutableDictionary<Clause, IReadOnlyList<string>>.Empty.WithComparers(ReferenceEqualityComparer.Instance);
 
-    /// <summary>Shift+Space で、英語と判定した語もローマ字として読んで変換した。届いた答えで作り直すときも同じにする。</summary>
-    public bool PreferJapanese { get; } = preferJapanese;
+    /// <summary>選んでいる文節の番号。</summary>
+    public int Selected => Edits.Selected;
 
-    /// <summary>文節の区切りを動かした。届いた答えで作り直すと、ユーザーの操作が消える。</summary>
-    public bool Edited { get; set; }
+    /// <summary>index の文節に、ユーザーの操作を当てたもの。</summary>
+    public ChosenClause Chosen(int index) => Chosen(Clauses[index]);
+
+    /// <summary>clause に、ユーザーの操作と変換エンジンの一覧を当てたもの。</summary>
+    public ChosenClause Chosen(Clause clause) => new(clause, Edits.Of(clause), Expansions);
+
+    /// <summary>文節の並びに、ユーザーの操作を当てたもの。</summary>
+    public IReadOnlyList<ChosenClause> ChosenClauses => [.. Clauses.Select(Chosen)];
+
+    public ChosenClause SelectedClause => Chosen(Selected);
+
+    public Conversion WithSelected(int selected) => this with { Edits = Edits with { Selected = selected } };
+
+    /// <summary>clause の操作を edit にする。</summary>
+    public Conversion WithEdit(Clause clause, ClauseEdit edit) => this with { Edits = Edits with { Clauses = Edits.Clauses.SetItem(clause, edit) } };
+
+    /// <summary>文節の並びの old を replacement にし、old の操作と変換エンジンの一覧を replacement に付け替える。</summary>
+    public Conversion Replace(Clause old, Clause replacement) => this with
+    {
+        Clauses = [.. Clauses.Select(c => ReferenceEquals(c, old) ? replacement : c)],
+        Edits = Edits.Replace(old, replacement),
+        Expansions = Expansions.TryGetValue(old, out var expansion) ? Expansions.Remove(old).SetItem(replacement, expansion) : Expansions,
+    };
+}
+
+/// <summary>
+/// 変換中のユーザーの操作。Clauses は文節ごとの選んだ候補 (文節は参照で見分ける。区切りを動かして変換し直した文節は新しい文節なので、操作は引き継がない)。
+/// Resized は文節の区切りを動かしたか (届いた答えで作り直すと、ユーザーの操作が消える)。
+/// </summary>
+internal sealed record ConversionEdits(int Selected, bool Resized, ImmutableDictionary<Clause, ClauseEdit> Clauses)
+{
+    public ClauseEdit Of(Clause clause) => Clauses.TryGetValue(clause, out var edit) ? edit : ClauseEdit.None;
+
+    /// <summary>old の操作を、old に代わる文節 replacement に付け替える (文節を書き換えずに中身を変えた新しい文節にしたとき)。</summary>
+    public ConversionEdits Replace(Clause old, Clause replacement) =>
+        Clauses.TryGetValue(old, out var edit) ? this with { Clauses = Clauses.Remove(old).SetItem(replacement, edit) } : this;
+}
+
+/// <summary>
+/// 文節 1 つの操作。Choice は選んでいる候補 (null なら最初の候補)、Changed は候補を選び直したか (確定時に学習する)、
+/// Added は一覧に無い形をキーで選んだもの (文節だけの F6〜F10・Esc のかな。一覧の最後に並べ、選び直しても消さない: ↑↓ で戻れる)。
+/// </summary>
+internal sealed record ClauseEdit(string? Choice, bool Changed, ImmutableList<string> Added)
+{
+    public static readonly ClauseEdit None = new(null, false, []);
+}
+
+/// <summary>
+/// 文節と、その文節のユーザーの操作。候補の一覧・選んでいる候補は、ここから作る。
+/// Expansions は変換の変換エンジンの一覧 (<see cref="Conversion.Expansions"/>)。変換の外の文節 (作っている途中) は null。
+/// </summary>
+internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, ImmutableDictionary<Clause, IReadOnlyList<string>>? Expansions = null)
+{
+    /// <summary>文節を選んだときに入れた変換エンジンの一覧。まだ頼んでいなければ null。</summary>
+    public IReadOnlyList<string>? Expansion => Expansions?.GetValueOrDefault(Clause);
+
+    /// <summary>候補の一覧のうち変換エンジンと文節を作るときに決まる分: <see cref="Expansion"/> (無ければ <see cref="Clause.Built"/>)。</summary>
+    public IReadOnlyList<string> Listed => Expansion ?? Clause.Built;
+
+    /// <summary>候補の一覧: <see cref="Listed"/> の後ろに、キーで選んだ一覧に無い形。</summary>
+    public IReadOnlyList<string> Candidates
+    {
+        get
+        {
+            var listed = Listed;
+            if (Edit.Added.Count == 0) return listed;
+            var added = Edit.Added.Where(a => !listed.Contains(a)).ToList();
+            return added.Count == 0 ? listed : [.. listed, .. added];
+        }
+    }
+
+    public int Index
+    {
+        get
+        {
+            if (Edit.Choice is null) return 0;
+            var candidates = Candidates;
+            for (var i = 0; i < candidates.Count; i++)
+            {
+                if (candidates[i] == Edit.Choice) return i;
+            }
+            return -1;
+        }
+    }
+
+    public string Text => Edit.Choice ?? Listed[0];
+
+    public bool Changed => Edit.Changed;
+
+    public string Reading => Clause.Reading;
+
+    public bool IsEnglish => Clause.IsEnglish;
+
+    public string? Raw => Clause.Raw;
+
+    public string? Kana => Clause.Kana;
+
+    public string? Engine => Clause.Engine;
+
+    public string? ZenzaiText => Clause.ZenzaiText;
+
+    public IReadOnlyList<CandidateNote>? Notes => Clause.Notes;
+
+    public IReadOnlyList<string?>? Colors => Clause.Colors;
+
+    public ImmutableHashSet<string> NotLearned => Clause.NotLearned;
+
+    public ImmutableHashSet<string> Translations => Clause.Translations;
+
+    public ImmutableList<(string Text, IReadOnlyList<Composition.Utility.UtilityFormat> Formats)> UtilityRankingKeys => Clause.UtilityRankingKeys;
 }
 
 /// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>
-internal sealed class PredictionList(string key, List<Prediction> items)
+internal sealed record PredictionList(string Key, List<Prediction> Items)
 {
-    public string Key { get; } = key;
-
-    public List<Prediction> Items { get; } = items;
-
-    public int Index { get; set; } = -1;
+    public int Index { get; init; } = -1;
 }
 
 /// <summary>
@@ -184,7 +322,7 @@ internal sealed class CompositionState
     // かな配列 (JIS かな以外。設定が変わったら作り直す。issue #1415)
     public KanaLayoutEngine KanaLayout = new(Input.KanaLayout.Jis);
 
-    /// <summary>ライブ変換の控え (<see cref="CompositionConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
+    /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
     public readonly Dictionary<string, List<TypingClause.Converted>> LiveCache = new(StringComparer.Ordinal);
 
     // 最後に押したキーの修飾キー (Shift は大文字・文節の区切り・Shift+Space に使う)。
@@ -198,12 +336,6 @@ internal sealed class CompositionState
     // 押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)
     public readonly HashSet<int> Pressed = [];
 
-    /// <summary>最後の確定の記録。キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。キャレットが動いたら忘れる。</summary>
-    public OwnCommit? Own;
-
-    /// <summary>入力を覚えないように求める入力欄か。</summary>
-    public bool PrivateField;
-
-    /// <summary>続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。</summary>
-    public readonly List<CommitRecord> Correctable = [];
+    /// <summary>直前の確定。</summary>
+    public LastCommit Last = LastCommit.None;
 }

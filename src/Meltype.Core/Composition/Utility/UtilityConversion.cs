@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -106,9 +106,11 @@ internal static class UtilityConversions
         new KanjiNumberConversion(),
         new TodayConversion(),
         new NowConversion(),
+        new TimestampConversion(),
         new ClockConversion(),
         new SeasonalGreetingConversion(),
         new TraditionalUnitConversion(),
+        new ElementConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),
@@ -122,6 +124,7 @@ internal static class UtilityConversions
     [
         new ColorConversion(),
         new UuidConversion(),
+        new TimestampConversion(),
     ];
 
     /// <summary>打った英字の全体が関数記法 (英字の名前 + (引数)) なら、最初に解釈できた変換の、候補を作る関数。そうでなければ null。</summary>

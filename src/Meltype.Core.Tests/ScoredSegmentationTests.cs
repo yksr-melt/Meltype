@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -99,5 +99,29 @@ internal static class ScoredSegmentationTests
             ("subewomotanai", "すべをもたない"), ("ronpa", "ろんぱ"), ("cve", "cve"), ("he-", "へー"), ("USENsama", "USENさま"), ("beepon", "beepおん"), ("meni", "めに"), ("maenogo", "まえのご"),
             ("Xnopost", "Xのpost"), ("AInomodel", "AIのmodel"), ("Goderewrite", "Goでrewrite"), ("jsnocode", "jsのcode"), ("lsshite", "lsして") })
             Assert.Equal(expected, Type(typed), typed);
+    }
+
+    [Test]
+    public static void ShortEnglishWord_BeforeParticle_IsNotCutOutOfKanaWord()
+    {
+        // 辞書にないかなの語の頭が、2 文字の英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)。
+        // ローマ字として読めない 2 文字の語 (pc・js) の後ろの付属語は英語のまま
+        foreach (var (typed, expected) in new[] {
+            ("pasachiki", "ぱさちき"), ("pasachikiwo", "ぱさちきを"), ("pcha", "pcは"), ("jsnocode", "jsのcode") })
+            Assert.Equal(expected, Type(typed), typed);
+    }
+
+    [Test]
+    public static void FileName_AfterJapanese_IsNotJoinedToRomaji()
+    {
+        // 日本語の後ろの英単語 + 拡張子 (imano|AGENTS.md・imano|readme.txt) を、ローマ字として読める語 + 拡張子として 1 つにまとめていた (#2581)。
+        // 英単語が大文字で始まる (kore|README.md) か、頭が助詞で終わるときに区切り、どちらでもない小文字の名前 (tokyo|guide.jp) はまとめたまま。拡張子の前の . は日本語の後ろでも半角のまま。拡張子でない語の前の . は句点のまま
+        foreach (var (typed, expected) in new[] {
+            ("imanoAGENTS.md", "いまのAGENTS.md"), ("korehaREADME.md", "これはREADME.md"), ("imanoAGENTS.mdnokoto", "いまのAGENTS.mdのこと"),
+            ("korehaPython.desune", "これはPython。ですね"), ("llama.cpp", "llama.cpp"),
+            ("imanoreadme.txt", "いまのreadme.txt"), ("kinounoconfig.json", "きのうのconfig.json"), ("wakatte.tv", "wakatte.tv"), ("hoge.io", "hoge.io"), ("tokyoguide.jp", "tokyoguide.jp"),
+            ("koreREADME.mdnikakanaitona", "これREADME.mdにかかないとな") })
+            Assert.Equal(expected, Type(typed), typed);
+        // 既知の制限: 境目の手がかりが無い小文字のファイル名 (kinou|readme.txt) は区切れず、kinoureadme.txt のまま (ReadableStemDotSuffixEnd)
     }
 }

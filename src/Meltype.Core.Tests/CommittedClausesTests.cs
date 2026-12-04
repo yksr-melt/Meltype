@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -22,6 +22,18 @@ internal static class CommittedClausesTests
         Assert.Equal("きょうは|今日は|きょうは", Joined(CompositionCommit.CommittedClauses(Scene(state), env)), "F6 の前の変換の答えに、ひらがなの形を当てる");
         Press(state, env, VirtualKeys.F7);
         Assert.Equal("きょうは|今日は|キョウハ", Joined(CompositionCommit.CommittedClauses(Scene(state), env)), "F7 でもその前の変換のまま");
+    }
+
+    [Test]
+    public static void F6AfterResizingClauses_UsesTheResizedEngineAnswers()
+    {
+        var (state, env) = Composing("tanniwotoru", liveConversion: false);
+        Press(state, env, VirtualKeys.Space, ' ');
+        Press(state, env, VirtualKeys.Left);
+        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, VirtualKeys.Left, null, Shift: true, false, false, false, _now += 100));
+        Assert.Equal("たんい|単位|単位 / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
+        Press(state, env, VirtualKeys.F6);
+        Assert.Equal("たんい|単位|たんい / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
     }
 
     [Test]
@@ -156,7 +168,7 @@ internal static class CommittedClausesTests
     private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engine.IKanjiConverter? converter = null, CompositionServices? services = null)
     {
         var state = new CompositionState();
-        var env = new CompositionEnv(CompositionTests.Detector, converter ?? new CompositionTests.FakeConverter(), services ?? new CompositionServices(), new Settings { LiveConversion = liveConversion })
+        var env = new CompositionEnv(TypingHarness.Detector, converter ?? new TypingHarness.FakeConverter(), services ?? new CompositionServices(), new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,
             LiveCache = state.LiveCache,

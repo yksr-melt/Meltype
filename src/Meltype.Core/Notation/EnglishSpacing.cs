@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Notation;
 
@@ -60,7 +59,7 @@ internal static class EnglishSpacing
             }
             else
             {
-                var english = span.Kind is SpanKind.English or SpanKind.Typed;
+                var english = span.Kind == SpanKind.English;
                 if (start >= 0 && !(IsWordChar(text.Text[offset - 1]) && IsWordChar(span.Text[0]))) Close(offset);
                 for (var i = 0; i < span.Text.Length; i++)
                 {

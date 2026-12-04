@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
 using Meltype.Composition;
@@ -801,6 +801,111 @@ internal static class SessionFacadeTests
         Assert.True(!session.CodeEnglishAt("// "), "コメントの中は日本語");
         session.CodeInput = false;
         Assert.True(!session.CodeEnglishAt(line), "コードの入力欄でなければ日本語");
+    }
+
+    [Test]
+    public static void Terminal_GeneralProfileAllowsJapaneseInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = true,
+                    Profile = AppProfile.General
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.Equal("いま", Type(session, "ima")[^1].View?.Text);
+    }
+
+    [Test]
+    public static void Terminal_CodeProfileKeepsCodeInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = true,
+                    Profile = AppProfile.Code
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "コードモードでは英字をそのまま通す"
+        );
+    }
+
+    [Test]
+    public static void Terminal_WithoutProfileKeepsCodeInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules = []
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "設定がないターミナルでは英字をそのまま通す"
+        );
+    }
+
+    [Test]
+    public static void Terminal_DisabledAppDoesNotAcceptInput()
+    {
+        var settings = new Settings
+        {
+            LiveConversion = false,
+            AppRules =
+            [
+                new AppRule
+                {
+                    Process = "foot",
+                    Enabled = false,
+                    Profile = AppProfile.General
+                }
+            ]
+        };
+
+        var session = new TestSession(() => settings)
+        {
+            AppName = "foot",
+            CodeTerminal = true
+        };
+
+        Assert.True(
+            Type(session, "ima").All(r => !r.Consumed && r.View is null),
+            "無効化されたアプリでは入力を受け持たない"
+        );
     }
 
     [Test]
@@ -1834,7 +1939,7 @@ internal static class SessionFacadeTests
         try
         {
             using var runtime = new MeltypeRuntime(directory);
-            var parts = runtime.SessionParts(new CompositionTests.FakeConverter(), null, _ => null);
+            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
             var session = new TestSession(parts, () => runtime.Settings.Current);
             Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
             var config = Path.Combine(directory, "config.json");
@@ -1864,7 +1969,7 @@ internal static class SessionFacadeTests
                 _ => [],
             };
             using var runtime = new MeltypeRuntime(directory);
-            var parts = runtime.SessionParts(new CompositionTests.FakeConverter(), (reading, _) => More(reading), _ => null);
+            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), (reading, _) => More(reading), _ => null);
             var a = new TestSession(parts, () => runtime.Settings.Current);
             var b = new TestSession(parts, () => runtime.Settings.Current);
             void Choose(TestSession session, string typed, string word)
