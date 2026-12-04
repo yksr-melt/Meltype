@@ -7,10 +7,10 @@ using Meltype.UI;
 namespace Meltype.Tests;
 
 /// <summary>入力モード切り替えキーの検証と、除外の通知のテスト。</summary>
-internal static class ShortcutSettingsTests
+public static class ShortcutSettingsTests
 {
     /// <summary>Control の割り当てと競合するキーは、競合の種類を示して拒否し、割り当てを外すと許可すること。</summary>
-    [Test]
+    [StaFact]
     public static void Shortcut_ValidatorReportsControlKeyBindingConflicts()
     {
         var settings = new Settings { ControlKeyBindings = "T=F7" };
@@ -24,7 +24,7 @@ internal static class ShortcutSettingsTests
     }
 
     /// <summary>トレイから競合を含むプロファイルへ切り替えたときは、通常の切替通知を省略して除外警告を優先すること。</summary>
-    [Test]
+    [StaFact]
     public static void Shortcut_ProfileSwitchPrioritizesExclusionWarning()
     {
         Meltype.Diagnostics.ShortcutExclusions.Drain();
@@ -47,7 +47,7 @@ internal static class ShortcutSettingsTests
     }
 
     /// <summary>トレイ生成前の除外をまとめて通知し、通知 OFF で消費した情報は ON に戻しても再通知しないこと。</summary>
-    [Test]
+    [StaFact]
     public static void Shortcut_ExclusionNotificationsConsumeStartupAndDisabledBatches()
     {
         Meltype.Diagnostics.ShortcutExclusions.Drain();
@@ -65,7 +65,7 @@ internal static class ShortcutSettingsTests
     }
 
     /// <summary>除外通知にキー名と不正な登録を表示し、表示しきれない件数とログ画面への案内を添えること。</summary>
-    [Test]
+    [StaFact]
     public static void Shortcut_ExclusionNotificationShowsKeysAndRemainingCount()
     {
         var item = new Meltype.Diagnostics.ShortcutExclusion(new() { Key = 28 }, ShortcutValidationError.UnmodifiedKey, "仕事");
@@ -75,7 +75,7 @@ internal static class ShortcutSettingsTests
     }
 
     /// <summary>重複・修飾キー単独・既存操作との衝突を拒否し、Ctrl+Space や Alt+Tab は登録できること。</summary>
-    [Test]
+    [StaFact]
     public static void Shortcut_ValidatorRejectsConflicts()
     {
         var settings = new Settings { AltKeysSwitchKeyboard = true };

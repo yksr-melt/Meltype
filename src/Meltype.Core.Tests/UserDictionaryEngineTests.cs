@@ -8,9 +8,9 @@ using Meltype.Ime;
 namespace Meltype.Tests;
 
 /// <summary>ユーザー辞書の語を変換エンジン (Mozc) のユーザー辞書に渡す (#1262)。</summary>
-internal static class UserDictionaryEngineTests
+public static class UserDictionaryEngineTests
 {
-    [Test]
+    [Fact]
     public static void BuiltInPhrases_AreGivenToTheEngine()
     {
         var dictionary = new UserDictionary(null);
@@ -19,10 +19,10 @@ internal static class UserDictionaryEngineTests
         Assert.True(words.Contains(new UserWord("あげあしとる", "揚げ足取る", "動詞ラ行五段")), "同梱の語句を品詞と一緒に Mozc に渡す");
         Assert.Equal(1, words.Count(w => w is { Reading: "ほんあか", Word: "本垢" }), "ユーザーの語と同じ語句は 1 つだけ渡す");
         Assert.Equal("ほんあか", string.Join(" ", dictionary.Words.Select(w => w.Reading)), "同梱の語句はユーザー辞書の一覧に出さない");
-        Assert.Equal(0, new UserDictionary(null, builtIn: false).EngineWords().Words.Count);
+        Assert.Empty(new UserDictionary(null, builtIn: false).EngineWords().Words);
     }
 
-    [Test]
+    [Fact]
     public static void UserReading_HidesTheSamePhrase()
     {
         // いちがっき → 壱学期 を登録すると、同梱の語句 いち|がっき → 一|学期 で上書きしていた
@@ -35,7 +35,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal("壱学期", string.Concat(k.Host.View!.Clauses!));
     }
 
-    [Test]
+    [Fact]
     public static void UserWordInsideAnEngineClause_KeepsTheEngineResult()
     {
         // #2019: にこ → (*>ω<*) を登録すると、にこみはんばーぐ が (*>ω<*)みハンバーグ になっていた。
@@ -60,7 +60,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal("(*>ω<*)", string.Concat(k.Host.View!.Clauses!), "登録した読みだけなら、変換エンジンが選んだ登録語");
     }
 
-    [Test]
+    [Fact]
     public static void UserSymbolWord_IsNotTurnedBackIntoKana()
     {
         // 記号だけの変換結果 (から → ～) はかなに戻すが、ユーザー辞書の語 (なかてん → ・) は戻さない
@@ -71,7 +71,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal("・", string.Concat(k.Host.View!.Clauses!));
     }
 
-    [Test]
+    [Fact]
     public static void Zenzai_DoesNotReplaceUserWords()
     {
         // ヘルパーは、ユーザー辞書の語を含む候補 (活用した形も) の頭に GS を付けて返す
@@ -90,7 +90,7 @@ internal static class UserDictionaryEngineTests
         static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
     }
 
-    [Test]
+    [Fact]
     public static void Zenzai_KeepsTheMozcCandidatesOfEachClause()
     {
         // 入力中の文節の候補は、変換と一緒に返る候補から作る。Zenzai の答えに合わせた文節も、登録語の文節も、Mozc の候補の一覧を持つ
@@ -103,7 +103,7 @@ internal static class UserDictionaryEngineTests
         static string Candidates(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => string.Join(",", c.Candidates ?? [])) ?? []);
     }
 
-    [Test]
+    [Fact]
     public static void SetUserDictionary_ResentAfterAFailedSend()
     {
         var helper = new FakeHelper("OK");
@@ -116,7 +116,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal(4, helper.Requests.Count, "受け取ったらもう送らない");
     }
 
-    [Test]
+    [Fact]
     public static void FailedResend_DoesNotCacheResultsWithoutTheDictionary()
     {
         var helper = new FakeHelper("OK") { Conversion = "しの\x1f紫乃" };
@@ -130,7 +130,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal("D|D|D|C", string.Join("|", helper.Requests.Select(r => r[..1])));
     }
 
-    [Test]
+    [Fact]
     public static void FailedUpdate_DoesNotKeepResultsOfTheOldWords()
     {
         var helper = new FakeHelper("OK") { Conversion = "しの\x1f篠" };
@@ -148,7 +148,7 @@ internal static class UserDictionaryEngineTests
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => answers.GetValueOrDefault(hiragana);
     }
 
-    [Test]
+    [Fact]
     public static void SetUserDictionary_SendsWordsAndAcceptsOnlyOk()
     {
         var helper = new FakeHelper("OK");
@@ -159,7 +159,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal(false, old.SetUserDictionary([("しの", "紫乃", "名詞")]), "要求を知らない前の版のヘルパー (空行) は受け取っていない");
     }
 
-    [Test]
+    [Fact]
     public static void SetUserDictionary_ResentAfterHelperRestarts()
     {
         var helper = new FakeHelper("OK");
@@ -173,7 +173,7 @@ internal static class UserDictionaryEngineTests
         Assert.Equal("D\tしの\x1f紫乃\x1f名詞|R\t紫乃", string.Join("|", helper.Requests.Skip(2)));
     }
 
-    [Test]
+    [Fact]
     public static void Runtime_SendsUserWordsWhenStartedAndChanged()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-userdict-" + Guid.NewGuid().ToString("N"));
@@ -192,7 +192,7 @@ internal static class UserDictionaryEngineTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void Mozc_ThatGaveUp_TriesAgainAfterAWhile()
     {
         // 一時的に答えなかっただけで、再起動までかなのままにしない

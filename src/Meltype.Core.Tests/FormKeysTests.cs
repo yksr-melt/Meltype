@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>表示の形を選ぶキー (F6〜F10・無変換・ひらがな・半角/全角)。</summary>
-internal static class FormKeysTests
+public static class FormKeysTests
 {
-    [Test]
+    [Fact]
     public static void SeparateKeyRoles_SpaceAlwaysOpensCandidates()
     {
         // #199: 設定「入力中のキーの役割を分ける」。英字で見えている語でも、Space で確定して空白を入れずに候補を開く
@@ -43,7 +43,7 @@ internal static class FormKeysTests
         normal.Type("made ");
         Assert.Equal("made ", normal.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void SeparateKeyRoles_ConvertNonConvertAndKanaKeys()
     {
         // 変換: 日本語を優先して変換する
@@ -69,7 +69,7 @@ internal static class FormKeysTests
         Assert.Equal("かな", k.Showing);
         Assert.Equal(0, k.Host.Output.Count, "確定しない");
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_BeforeConversion()
     {
         // 未変換: 全角カタカナ → 半角カタカナ → ひらがな → 全角カタカナ
@@ -85,7 +85,7 @@ internal static class FormKeysTests
         Assert.Equal("カナ", k.Showing);
         Assert.Equal(0, k.Host.Output.Count, "確定しない");
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_AfterConversion()
     {
         // 変換後: ひらがな → 全角カタカナ → 半角カタカナ → ひらがな
@@ -102,7 +102,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.NonConvert);
         Assert.Equal("まで", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_StartsWithHiraganaWhenNotShownAsHiragana()
     {
         // 英字で見えているとき (ひらがなではないとき) は、まずひらがな。そのあとは輪の次へ
@@ -114,7 +114,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.NonConvert);
         Assert.Equal("カメラ", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_DigitsDoNotPreventKatakana()
     {
         // 数字が混ざっていても、ひらがなが含まれていれば最初の無変換で全角カタカナにする
@@ -126,7 +126,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.NonConvert);
         Assert.Equal("123ｶ", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_WorksWithoutSeparateKeyRoles()
     {
         var k = new Keyboard { SeparateKeyRoles = false, NonConvertCyclesKana = true };
@@ -138,7 +138,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.NonConvert);
         Assert.Equal("かな", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_AfterHalfWidthKatakanaKeyReturnsToHiragana()
     {
         // F8 で半角カタカナにしたあとに押すと、輪の次のひらがなへ
@@ -149,7 +149,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.NonConvert);
         Assert.Equal("かな", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void NonConvertCyclesKana_OffKeepsAlphanumeric()
     {
         // 「役割を分ける」だけ ON で循環が OFF なら、今までどおり無変換で英字にする
@@ -158,7 +158,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.NonConvert);
         Assert.Equal("kana", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void FunctionKeyOnClauseIsLearned()
     {
         // 文節だけを F6 でかなにして確定したら、候補からかなを選んだのと同じく覚える
@@ -173,7 +173,7 @@ internal static class FormKeysTests
         next.Type("tanniwotoru ");
         Assert.Equal("たんいを取る", next.Showing, "かなにした文節を覚える");
     }
-    [Test]
+    [Fact]
     public static void EscOnClauseIsLearned()
     {
         // 設定「変換中の Esc は選んだ文節だけをかなに戻す」で戻して確定したのも、かなを選んだのと同じく覚える
@@ -187,7 +187,7 @@ internal static class FormKeysTests
         next.Type("tanniwotoru ");
         Assert.Equal("たんいを取る", next.Showing, "かなに戻した文節を覚える");
     }
-    [Test]
+    [Fact]
     public static void F10_CyclesLetterCase()
     {
         // #58 #61: F10 を続けて押すと ai → AI → Ai → ai
@@ -205,7 +205,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.Return);
         Assert.Equal("AIUEO", k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void F9_CyclesLetterCase_FullWidth()
     {
         var k = new Keyboard();
@@ -218,7 +218,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.F10);
         Assert.Equal("aiueo", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void F10_OnEnglishWord_GoesStraightToUpperCase()
     {
         // 英単語と判定して英字で見せている語は、1 回目の F10 で大文字にする (押しても何も変わらないように見えないように)
@@ -232,7 +232,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.F10);
         Assert.Equal("hello", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void F10_CaseKeepsDigitsAndSymbols()
     {
         // 英字に数字・記号が混ざっていても、変わるのは英字だけ (api2.0 → API2.0 → Api2.0 → api2.0)
@@ -246,7 +246,7 @@ internal static class FormKeysTests
         }
         Assert.Equal("API2.0,Api2.0,api2.0", string.Join(",", shown));
     }
-    [Test]
+    [Fact]
     public static void F9F10_SwitchingResetsCase()
     {
         // F10 で大文字にした後に F9 (全角) にすると、打ったまま (小文字) から。F9 の大文字の後に F10 でも同じ
@@ -261,7 +261,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.F10);
         Assert.Equal("abc", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void F10_CaseResetsAfterCommit()
     {
         var k = new Keyboard();
@@ -273,7 +273,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.F10);
         Assert.Equal("aiueo", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void HalfWidthBinding_ChoosesKanaOrAlphanumericFromTheDisplayedText()
     {
         foreach (var (raw, display, expected) in new[] {
@@ -292,7 +292,7 @@ internal static class FormKeysTests
             Assert.Equal(expected, k.Showing, raw);
         }
     }
-    [Test]
+    [Fact]
     public static void ModeKeys_AfterMark_ShowTheTypedLetters()
     {
         // 記号の前の英字の F6〜F10 は、記号を打たずに F6〜F10 を押したときと同じ (後ろに記号の形を足した形)
@@ -314,13 +314,13 @@ internal static class FormKeysTests
             Assert.Equal(plain.Host.Document + shownMark, marked.Host.Document, typed + mark + ": 確定");
         }
     }
-    [Test]
+    [Fact]
     public static void HalfWidthKatakana_HandlesDakutenAndSmallKana()
     {
         Assert.Equal("ｶﾞｯﾂﾎﾟｰｽﾞ", CompositionText.ToHalfWidthKatakana("ガッツポーズ"));
         Assert.Equal("ｷｮｳ", CompositionText.ToHalfWidthKatakana("キョウ"));
     }
-    [Test]
+    [Fact]
     public static void FunctionKeys_ChangeDisplay()
     {
         var k = new Keyboard();
@@ -332,7 +332,7 @@ internal static class FormKeysTests
         k.Press(VirtualKeys.OemAuto); // 半角/全角 で日本語⇔英字
         Assert.Equal("てすと", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void FunctionKeys_TypingAfterCommits()
     {
         // F7 でカタカナにしたあと続けて打つと、カタカナを確定して新しく入力する (続きまでカタカナにしない)
@@ -353,7 +353,7 @@ internal static class FormKeysTests
         Assert.Equal("TESUTO", string.Concat(k.Host.Output));
         Assert.Equal("です", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void F8_HalfWidthKatakana()
     {
         // Issue #74: F8 で半角カタカナ (Microsoft IME と同じ)。濁点・半濁点は ﾞ ﾟ に分ける
