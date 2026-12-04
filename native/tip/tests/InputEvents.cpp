@@ -442,6 +442,38 @@ int main(int argc, char** argv) {
             }
             check(fits, "a candidate list with huge text stays inside the work area");
             check(reachable, "every selected candidate is visible and clickable with huge text");
+
+            // 選んでいる候補を変えずに、ホイールだけで全部の候補を押せる
+            const RECT anchor = {area.right - 20, area.bottom - 40, area.right - 10, area.bottom - 20};
+            view.selected = 0;
+            candidates.Show(view, anchor);
+            HWND list = nullptr;
+            do list = FindWindowExW(nullptr, list, L"MeltypeCandidateWindow", nullptr);
+            while (list != nullptr && GetWindowThreadProcessId(list, nullptr) != GetCurrentThreadId());
+            const auto wheel = [&](int delta) { SendMessageW(list, WM_MOUSEWHEEL, MAKEWPARAM(0, delta), 0); };
+            const auto firstRow = [&] {
+                clicked = -1;
+                for (int y = 0; clicked < 0 && y < 400; y += 8) SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
+                return clicked;
+            };
+            RECT rect = {};
+            GetWindowRect(list, &rect);
+            std::vector<bool> clickable(view.candidates.size());
+            for (int i = 0; i < 11; ++i) {
+                for (int y = 0; y < rect.bottom - rect.top; y += 8) {
+                    clicked = -1;
+                    SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
+                    if (clicked >= 0) clickable[clicked] = true;
+                }
+                wheel(-WHEEL_DELTA);
+            }
+            check(std::count(clickable.begin(), clickable.end(), true) == 11, "the mouse wheel alone reaches every candidate");
+            const int scrolled = firstRow();
+            candidates.Show(view, anchor);
+            check(scrolled > 0 && firstRow() == scrolled, "showing the same list again keeps the scrolled position");
+            for (int i = 0; i < 11; ++i) wheel(WHEEL_DELTA);
+            wheel(-WHEEL_DELTA / 4);
+            check(firstRow() == 0, "scrolling back returns to the top, and a slight touch does not move the list");
         }
 
         ComPtr<ITfDocumentMgr> document;

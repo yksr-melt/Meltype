@@ -269,6 +269,7 @@ struct CandidateWindow::Impl {
     RECT anchor = {};
     int first = 0;
     int visibleRows = kPageSize;
+    int wheel = 0;  // まだ動かしていないホイールの量
     int hover = -1;
     float scale = 1;
     float width = kMinWidth;  // DIP
@@ -283,6 +284,25 @@ struct CandidateWindow::Impl {
     float HeaderHeight() const { return (view.typed.empty() ? 0 : TypedHeight()) + SuggestionHeight(); }
     int Rows() const { return std::min({static_cast<int>(view.candidates.size()) - first, visibleRows, kPageSize - first % kPageSize}); }
     bool Paged() const { return static_cast<int>(view.candidates.size()) > visibleRows; }
+
+    // index の候補を出すときの、一番上の候補
+    int FirstFor(int index) const { return index - index % kPageSize % visibleRows; }
+
+    // 選んでいる候補は変えずに、一覧の続き (前) を出す。キーボードで選び直さなくても、隠れた候補をクリックできるように
+    void Scroll(int delta) {
+        // タッチパッドは 1 段より細かく送ってくるので、1 段分たまってから動かす (少し触れただけで、押す前に一覧が入れ替わらないように)
+        wheel += delta;
+        const int steps = wheel / WHEEL_DELTA;
+        wheel %= WHEEL_DELTA;
+        const int next = steps > 0 ? first - 1 : first + Rows();
+        if (steps == 0 || next < 0 || next >= static_cast<int>(view.candidates.size())) return;
+        first = FirstFor(next);
+        hover = -1;
+        // 意味は選んでいる候補の横に出すので、その行が動いたら隠す
+        KillTimer(hwnd, kMeaningTimer);
+        if (meaningHwnd != nullptr) ShowWindow(meaningHwnd, SW_HIDE);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
 
     // 画面の高さに収まる行数。文字を大きくすると、9 行が画面より高くなることがある
     int MeasureRows() const {
@@ -580,6 +600,9 @@ struct CandidateWindow::Impl {
                 self->hover = -1;
                 InvalidateRect(hwnd, nullptr, FALSE);
                 return 0;
+            case WM_MOUSEWHEEL:
+                self->Scroll(GET_WHEEL_DELTA_WPARAM(wParam));
+                return 0;
             case WM_LBUTTONUP: {
                 int hit = self->HitTest(GET_Y_LPARAM_SAFE(lParam) / self->scale);
                 if (hit >= 0 && self->onSelect) self->onSelect(hit);
@@ -812,6 +835,8 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
     bool samePlace = d.hwnd != nullptr && IsWindowVisible(d.hwnd) && EqualRect(&d.anchor, &anchor) && d.view.candidates == view.candidates && d.view.suggestion == view.suggestion &&
                      d.view.numbered == view.numbered && d.view.typed == view.typed && d.view.hint == view.hint &&
                      d.view.fontScale == view.fontScale && d.view.fontFamily == view.fontFamily && scale == d.scale;
+    // 同じ一覧が送り直されただけなら、ホイールで出した所のままにする (押す直前に別の候補に入れ替わらないように)
+    const bool keepScroll = samePlace && d.view.selected == view.selected;
     d.view = view;
     d.anchor = anchor;
     d.scale = scale;
@@ -839,8 +864,7 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
             d.scale = moved;
         }
     }
-    const int selected = std::max(0, view.selected);
-    d.first = selected - selected % kPageSize % d.visibleRows;
+    if (!keepScroll) d.first = d.FirstFor(std::max(0, view.selected));
     InvalidateRect(d.hwnd, nullptr, FALSE);
     d.ScheduleMeaning();
 }
