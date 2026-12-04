@@ -353,8 +353,6 @@ internal static class ClauseCandidatesTests
             ("sessi", "せっし", "℃"),
             ("mugenndai", "むげんだい", "∞"),
             ("batu", "ばつ", "×"),
-            ("omega", "おめが", "Ω"),
-            ("omega", "おめが", "ω"),
             ("koronn", "ころん", "："),
             ("semikoronn", "せみころん", "；"),
             ("surassyu", "すらっしゅ", "／"),
@@ -366,6 +364,24 @@ internal static class ClauseCandidatesTests
             k.Type(raw);
             k.Press(VirtualKeys.Space);
             Assert.True(k.Host.View!.Candidates.Contains(symbol), raw + ": " + string.Join(",", k.Host.View.Candidates));
+        }
+    }
+    [Test]
+    public static void NamedGreekLettersPreserveKanaCandidates()
+    {
+        foreach (var (keys, kana, uppercase, lowercase) in new[]
+        {
+            ("omega", "おめが", "Ω", "ω"),
+            ("epushiron", "えぷしろん", "Ε", "ε"),
+            ("kaiwo", "かいを", "Χを", "χを"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(keys + " ");
+            var candidates = k.Host.View!.Candidates.ToList();
+            var kanaIndex = candidates.IndexOf(kana);
+            Assert.True(kanaIndex >= 0 && candidates.IndexOf(uppercase) > kanaIndex && candidates.IndexOf(lowercase) > kanaIndex,
+                keys + ": " + string.Join(", ", candidates));
         }
     }
     [Test]
