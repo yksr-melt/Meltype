@@ -5,7 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Meltype.Input;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// japanese-henkan-test (jht): 出てほしい文 (私はgoogleが好きです) を、考えられるローマ字の打ち方
