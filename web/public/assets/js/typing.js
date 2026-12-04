@@ -290,6 +290,7 @@ function showResult() {
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
     $("auto").checked = saved.auto;
+    $("again").focus();
     if (saved.auto) sendRound();
   } else {
     showSendForm();
