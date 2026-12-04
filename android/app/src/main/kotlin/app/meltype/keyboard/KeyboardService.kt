@@ -584,6 +584,9 @@ class KeyboardService : InputMethodService(), KeyListener {
         val modeButton = FloatingModeButton(this).apply {
             japanese = coreInput.japanese
             setOnClickListener { openOrToggleFloatingMenu(this) }
+            addOnLayoutChangeListener { button, _, _, _, _, _, _, _, _ ->
+                button.post { refreshHardwareCompositionPopup() }
+            }
         }
         floatingModeButton = modeButton
 
@@ -708,7 +711,8 @@ class KeyboardService : InputMethodService(), KeyListener {
                 nav.closeEmoji()
                 emojiPanel?.cancelTouch()
             }
-            keyColumn?.visibility = View.GONE
+            // 分割画面では IME ウィンドウの高さを変えると、親の描画位置が収納前の位置に残ることがある。
+            keyColumn?.visibility = View.INVISIBLE
             topEdgeHighlight?.visibility = View.GONE
             floatingContainer?.visibility = View.VISIBLE
             floatingModeButton?.japanese = coreInput.japanese
@@ -831,11 +835,24 @@ class KeyboardService : InputMethodService(), KeyListener {
             hardwareCompositionPopup.dismiss()
             return
         }
+        val restoreButton = floatingModeButton
+        if (restoreButton == null || !restoreButton.isShown || !restoreButton.isLaidOut || restoreButton.isLayoutRequested) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        // IME が取得できる座標は入力欄の位置まで。画面キーへ戻れるよう、実際の復帰ボタンの上端を表示範囲の下限にする。
+        val buttonPosition = IntArray(2)
+        restoreButton.getLocationOnScreen(buttonPosition)
+        val popupBottom = minOf(safeRect.bottom, buttonPosition[1].toFloat())
+        if (popupBottom <= safeRect.top) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
         hardwareCompositionPopup.showOrUpdate(
             anchorView = anchorView,
             view = view,
             anchorRect = anchorRect,
-            safeRect = safeRect,
+            safeRect = safeRect.copy(bottom = popupBottom),
         )
     }
 
