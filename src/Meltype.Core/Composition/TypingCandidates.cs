@@ -9,7 +9,7 @@ internal static class TypingCandidates
 {
     /// <summary>
     /// 入力中に予測の候補の後ろに並べる、最後の日本語文節の候補の変換 (<see cref="BuildTypingConversion"/>)。
-    /// 表示した答え (ライブ変換の控え) だけから作るので、表示のときとタップのときで同じ変換になる。Tab で予測の候補を選んでいる間は出さない。
+    /// 変換エンジンの控えにある答えだけから作る (変換エンジンには頼まない) ので、表示のときとタップのときで同じ変換になる。Tab で予測の候補を選んでいる間は出さない。
     /// </summary>
     internal static Conversion? TypingConversion(CompositionInput input, CompositionEnv env)
     {

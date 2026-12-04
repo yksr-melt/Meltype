@@ -24,7 +24,7 @@ public static class ConvertingKeysTests
     public static void PartialCommit_RestUsesTheLearnedChoiceFromTheNextKey()
     {
         // Shift+Enter で選び直した文節まで確定すると、学習は応答の後にするので、同じ応答の残りの文節は学習する前の答え。
-        // 次の打鍵 (Enter) からは学習した答えになる (学習する前のライブ変換の控えを使わない)
+        // 次の打鍵 (Enter) からは学習した答えになる
         var converter = new SplitConverter(new() { ["はしをはしを"] = [new("はしを", "橋を"), new("はしを", "橋を")], ["はしを"] = [new("はしを", "橋を")] });
         var k = new Keyboard(live: true, converter: converter, moreCandidates: reading => reading == "はしを" ? ["橋を", "箸を"] : []) { PartialCommit = true };
         k.Type("hashiwohashiwo ");

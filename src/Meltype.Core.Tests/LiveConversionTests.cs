@@ -53,7 +53,7 @@ public static class LiveConversionTests
     [Fact]
     public static void LiveConversion_NextInputUsesWordRegisteredAfterInput()
     {
-        // ライブ変換の控えを次の入力に持ち越さないことを確かめる。1 回目の入力の後に登録した語は、次の入力で同じ読みを打てば使う
+        // 1 回目の入力の後に登録した語は、次の入力で同じ読みを打てば使う
         // (変換エンジンの答えが記号だけ (にょろ → ～) のときは、ユーザー辞書の語でなければかなにする)。
         // 前の文字と学習を変えないために、1 回目は確定せずに Esc で取り消す
         var path = Path.Combine(Path.GetTempPath(), "meltype-live-cache-" + Guid.NewGuid().ToString("N") + ".txt");

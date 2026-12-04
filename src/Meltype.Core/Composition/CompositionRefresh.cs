@@ -8,7 +8,6 @@ internal static class CompositionRefresh
 {
     internal static bool Refresh(CompositionState state, CompositionEnv env)
     {
-        state.LiveCache.Clear();
         if (state.Scene is not CompositionScene.WithInput { Input: var input } scene || scene is CompositionScene.Converting open && !RefreshOpenConversion(state, open, env)) return false;
         // 文節が分かると最後の文節の予測が出せる。予測を選んでいる間は、選んでいる候補を置き換えない
         if (input.Predictions is not { Index: >= 0 }) CompositionLifecycle.UpdateInput(state, input, input with { Predictions = null });
