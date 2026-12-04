@@ -26,11 +26,40 @@ internal static class LiveConversion
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
         if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
         if (shownOnly) return env.LiveCache.TryGetValue(LiveKey(input, env, kana, afterEnglish, before), out var shown) ? shown : [new TypingClause.Kana(kana)];
-        return wait ? Converted(EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true), env, before)) : LiveClauses(input, env, kana, afterEnglish, before);
+        return wait ? ConvertLive(input, env, kana, afterEnglish, before) : LiveClauses(input, env, kana, afterEnglish, before);
     }
 
-    private static List<TypingClause.Converted> Converted(IEnumerable<Clause> clauses) =>
-        [.. clauses.Select(c => new TypingClause.Converted(c.Reading, c.Engine, c.First) { Clause = c as Clause.Japanese })];
+    private static List<TypingClause.Converted> ConvertLive(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before)
+    {
+        var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true), env, before);
+        return [.. clauses.Select(clause => LiveClause(clause, env))];
+    }
+
+    private static TypingClause.Converted LiveClause(Clause clause, CompositionEnv env)
+    {
+        // ライブ変換は、かなで打った部分を英字にしない (#2604)。英字表記にするかは変換エンジンの辞書でなく打ち方で決まり、
+        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と辞書に登録した変換だけ。
+        var text = clause.First;
+        if (clause.Reading.Any(KanaChars.IsKana) && !clause.Reading.Any(IsLatinLetter) && text.Any(IsLatinLetter) &&
+            env.Services.UserDictionary?.Lookup(clause.Reading).Contains(text) != true)
+        {
+            return new TypingClause.Converted(clause.Reading, null, WithoutLetters(clause, text));
+        }
+        return new TypingClause.Converted(clause.Reading, clause.Engine, text) { Clause = clause as Clause.Japanese };
+    }
+
+    /// <summary>
+    /// 英字を含まない候補。無ければ読みをカタカナにする。Haloを のように文節の終わりが読みと同じかな (助詞) なら、そこはかなのまま残す。
+    /// </summary>
+    private static string WithoutLetters(Clause clause, string text)
+    {
+        if (clause.Built.FirstOrDefault(candidate => candidate != clause.Reading && !candidate.Any(IsLatinLetter)) is { } built) return built;
+        var suffix = 0;
+        while (suffix < text.Length && suffix < clause.Reading.Length && text[^(suffix + 1)] == clause.Reading[^(suffix + 1)]) suffix++;
+        return KanaChars.ToKatakana(clause.Reading[..^suffix]) + clause.Reading[^suffix..];
+    }
+
+    private static bool IsLatinLetter(char c) => char.IsAsciiLetter(c) || c is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ';
 
     /// <summary>
     /// ライブ変換するだけの拍があるか。小書きの母音・拗音は直前のかなと合わせて 1 拍 (きょ・ふゅ・しぃ は 1 拍)、っ・ん・ー は 1 拍と数える。
@@ -52,7 +81,7 @@ internal static class LiveConversion
     {
         var key = LiveKey(input, env, kana, afterEnglish, before);
         if (env.LiveCache.TryGetValue(key, out var cached)) return cached;
-        var clauses = Converted(EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(input, env.WithoutWaiting(), kana, afterEnglish, before, zenzai: true), env, before));
+        var clauses = ConvertLive(input, env.WithoutWaiting(), kana, afterEnglish, before);
         if (env.LiveCache.Count > 256) env.LiveCache.Clear();
         env.LiveCache[key] = clauses;
         return clauses;
