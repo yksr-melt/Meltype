@@ -75,6 +75,12 @@ internal sealed class TipServer : IDisposable
     public static bool IsOtherBuildRegistered => InstalledBuild() == false;
 
     /// <summary>
+    /// 動作モードに Meltype IME を選べないと確かに分かるか (登録されていない・この Meltype.exe と同じビルドが登録されているのにキーボードの一覧に無い)。
+    /// レジストリを読めないとき・別ビルドが登録されているとき (<see cref="IsOtherBuildRegistered"/>) は false。
+    /// </summary>
+    public static bool IsKnownUnusable => Registration() == false || (InstalledBuild() == true && UserLanguageList() == false);
+
+    /// <summary>
     /// 登録済みの impl がこの Meltype.exe と別ビルドなら、その Meltype IME を同梱した Meltype の版 (Register-Tip.ps1 が置く version.txt。1.5.1+abc1234)。
     /// version.txt が無い (置く前の Meltype が登録した)・読めなければ "?"。同じビルド・登録されていなければ null。
     /// </summary>
@@ -121,24 +127,25 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>今のユーザーの「言語と地域」のキーボードの一覧に Meltype IME が入っているか (Win + Space で選べるか)。</summary>
-    public static bool IsInUserLanguageList
+    public static bool IsInUserLanguageList => UserLanguageList() == true;
+
+    // 今のユーザーのキーボードの一覧に Meltype IME が入っているか。レジストリを読めなければ null
+    private static bool? UserLanguageList()
     {
-        get
+        try
         {
-            try
+            using var profiles = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
+            if (profiles is null) return false;
+            foreach (var language in profiles.GetSubKeyNames())
             {
-                using var profiles = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
-                if (profiles is null) return false;
-                foreach (var language in profiles.GetSubKeyNames())
-                {
-                    using var key = profiles.OpenSubKey(language);
-                    if (key?.GetValueNames().Any(name => name.Contains("{417D801B-A9BD-4C26-BD16-356A825A6998}", StringComparison.OrdinalIgnoreCase)) == true) return true;
-                }
-            }
-            catch
-            {
+                using var key = profiles.OpenSubKey(language);
+                if (key?.GetValueNames().Any(name => name.Contains("{417D801B-A9BD-4C26-BD16-356A825A6998}", StringComparison.OrdinalIgnoreCase)) == true) return true;
             }
             return false;
+        }
+        catch
+        {
+            return null;
         }
     }
 

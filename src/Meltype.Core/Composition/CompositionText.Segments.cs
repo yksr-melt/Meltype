@@ -125,7 +125,7 @@ internal static partial class CompositionText
     {
         var spans = CompositionText.ProtectedSpans(state);
         if (spans.Count == 0)
-            return env.Detector.SegmentAlternatives(LearnedLanguages(env), units, CompositionText.Pending(state), env.Context().PrecedingEnglish, env.Context().FollowingEnglish, CompositionText.EffectiveManual(state, env), env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env), count, reasons);
+            return env.Detector.SegmentAlternatives(LearnedLanguages(env), units, CompositionText.Pending(state), env.Context().PrecedingEnglish, env.Context().FollowingEnglish, CompositionText.EffectiveManual(state, env), env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env), state.EnglishMentions, count, reasons);
         var raw = CompositionText.Raw(state);
         var result = new List<CompositionSegment>();
         var start = 0;
@@ -146,7 +146,7 @@ internal static partial class CompositionText
             var gapUnits = CompositionText.UnitsInRawRange(state, env, units, from, to, out var pending);
             var segments = env.Detector.Segment(LearnedLanguages(env), gapUnits, pending, from == 0 ? env.Context().PrecedingEnglish : false,
                 to == raw.Length ? env.Context().FollowingEnglish : false, CompositionText.EffectiveManual(state, env),
-                from == 0 && env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env), reasons);
+                from == 0 && env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env), state.EnglishMentions, reasons);
             // 内部の区切りの子音は後の保護文字列とは結合しない。末尾の Pending は表示側が扱う。
             if (to < raw.Length && pending.Length > 0 && !segments[^1].IsEnglish)
                 segments = [.. segments.Take(segments.Count - 1), segments[^1] with
@@ -182,13 +182,13 @@ internal static partial class CompositionText
         return selected;
     }
 
-    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド)。</summary>
+    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド、検索の *excel・+excel)。</summary>
     // 語の途中の - (こーひー|shop) と、かなの後ろの / (設定「かなの後ろの /」) は対象にしない
-    private static readonly HashSet<string> WordPrefixes = ["-", "/"];
+    private static readonly HashSet<string> WordPrefixes = ["-", "/", "*", "+"];
 
     /// <summary>
-    /// 語の頭に付ける記号 (- /) は、打った時点ではまだ後ろが分からないので長音・中黒になる。続けて打った同じ記号ごと、
-    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736)。半角にする単位の番号を返す。
+    /// 語の頭に付ける記号 (- / * +) は、打った時点ではまだ後ろが分からないので長音・中黒・全角になる。続けて打った同じ記号ごと、
+    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736、＊excel: issue #2224)。半角にする単位の番号を返す。
     /// 対になる記号の幅は、表示・確定するときに決める (<see cref="Meltype.Notation.NotationRules.Show"/>)。
     /// </summary>
     private static HashSet<int> HalfWidthWordPrefixes(TextReading state, IReadOnlyList<CompositionSegment> segments)
@@ -220,7 +220,7 @@ internal static partial class CompositionText
     public static string? Suggestion(TextReading state, TextEnv env)
     {
         if (state.Mode != DisplayMode.Auto || !CompositionText.EffectiveManual(state, env) || CompositionText.IsNumeric(state)) return null;
-        var suggested = env.Detector.Segment(LearnedLanguages(env), TypedMarks.Read(state, env), CompositionText.Pending(state), env.Context().PrecedingEnglish, env.Context().FollowingEnglish, false, env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env));
+        var suggested = env.Detector.Segment(LearnedLanguages(env), TypedMarks.Read(state, env), CompositionText.Pending(state), env.Context().PrecedingEnglish, env.Context().FollowingEnglish, false, env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env), state.EnglishMentions);
         if (!suggested.Any(s => s.IsEnglish) || suggested.SequenceEqual(CompositionText.Segments(state, env))) return null;
         return string.Join(" ", TypedSpans(suggested, env).Where(s => s.Kind != SpanKind.Japanese).Select(s => s.Text));
     }
@@ -237,18 +237,19 @@ internal static partial class CompositionText
 
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(TextReading state) =>
-        CompositionText.ProtectedSpans(state.KanaInput, CompositionText.Raw(state), state.Units is [{ Kana: "・", Raw: "/" }, ..]);
+        CompositionText.ProtectedSpans(state.KanaInput, CompositionText.Raw(state), state.Units is [{ Kana: "・", Raw: "/" }, ..], state.EnglishMentions);
 
     /// <summary>打った文字の保護区間。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(CompositionTextState state) =>
-        CompositionText.ProtectedSpans(state.KanaInput, state.TypedRaw, state.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..]);
+        CompositionText.ProtectedSpans(state.KanaInput, state.TypedRaw, state.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.EnglishMentions);
 
-    private static IReadOnlyList<ProtectedSpan> ProtectedSpans(bool kanaInput, string raw, bool slashAtStart)
+    private static IReadOnlyList<ProtectedSpan> ProtectedSpans(bool kanaInput, string raw, bool slashAtStart, bool englishMentions)
     {
         // かな入力では "@" は濁点などのキーで、ローマ字の原文とは意味が違う。保護判定はローマ字入力だけにする。
         if (kanaInput) return [];
         // 打ち始めの / を ・ にしたときは、続けて打った文字と合わせて / から始まるパス (/kyou) にしない。
-        return slashAtStart ? ProtectedSpanScanner.Scan(raw[1..]).Select(s => s with { Start = s.Start + 1 }).ToList() : ProtectedSpanScanner.Scan(raw);
+        var spans = slashAtStart ? ProtectedSpanScanner.Scan(raw[1..]).Select(s => s with { Start = s.Start + 1 }).ToList() : ProtectedSpanScanner.Scan(raw);
+        return englishMentions ? spans : spans.Where(s => s.Kind != ProtectedKind.Mention).ToList();
     }
 
     /// <summary>原文全体が 1 つの保護区間か (自動変換・幅変換・誤字補正の対象外)。</summary>

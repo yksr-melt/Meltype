@@ -479,14 +479,25 @@ internal static class IssueReproTests
         }
     }
     [Test]
-    public static void Issue1132_KnownLimitation_ReadableEnglishAfterShortPrefix()
+    public static void Issue1132_ReadableEnglishAfterShortPrefix()
     {
-        // 既知の問題: 本来は pronate のまま英字にしたいが、pro + なて と読めるため日本語との区別がつかない。
+        // pro + なて と読めても、pronate は英単語の一覧にあるので英字のまま
         var k = new Keyboard();
         k.Type("pronate");
-        Assert.Equal("proなて", k.Showing, "既知の問題の現在の表示");
+        Assert.Equal("pronate", k.Showing);
         k.Type("\n");
-        Assert.Equal("proなて", k.Host.Document, "本来の期待は pronate。判定を改善したときに更新する");
+        Assert.Equal("pronate", k.Host.Document);
+    }
+    [Test]
+    public static void Issue2705_RareEnglishWordStaysEnglish()
+    {
+        // #2705: あまり使わない英単語 (SCOWL の大きさ 80 の interrobang) が インてっろbang になっていた
+        foreach (var (typed, expected) in new[] { ("interrobang", "interrobang"), ("interrobangwotukau", "interrobangをつかう") })
+        {
+            var k = new Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
     }
     [Test]
     public static void Issue505_LiveConvertIgnoresSymbolsInLength()
@@ -1067,6 +1078,23 @@ internal static class IssueReproTests
         Assert.True(first >= 20 && watch.ElapsedMilliseconds < 20, $"最初の 1 回だけ待つ: 1 回目 {first}ms、2 回目 {watch.ElapsedMilliseconds}ms");
     }
     [Test]
+    public static void GitHubTitleWithControlCharactersIsNotOffered()
+    {
+        // タイトルは誰でも決められる。改行・ESC の入ったタイトルは、確定すると入力欄や端末に届くので出さない (#123 だけ出す)
+        foreach (var bad in (string[])["行\n2 行目", "題\u001b]0;x\u0007", "題\u009b2J"])
+        {
+            var titles = new GitHubIssueTitles((_, _) => Task.FromResult<string?>(bad));
+            var k = new Keyboard { GitHubRepository = "a/b", GitHubTitles = titles };
+            k.Type("#5 ");
+            var candidates = k.Host.View!.Candidates;
+            Assert.True(candidates.Contains("#5") && !candidates.Any(c => c.Contains('行') || c.Contains('題')), string.Join(",", candidates));
+        }
+        // 絵文字 (ZWJ を含む) のタイトルはそのまま出す
+        var emoji = new Keyboard { GitHubRepository = "a/b", GitHubTitles = new GitHubIssueTitles((_, _) => Task.FromResult<string?>("👩‍💻 修正")) };
+        emoji.Type("#6 ");
+        Assert.True(emoji.Host.View!.Candidates.Contains("#6 👩‍💻 修正"), string.Join(",", emoji.Host.View.Candidates));
+    }
+    [Test]
     public static void Issue865_HashNumberIsOneClause()
     {
         // #123 は # と 123 を別々の文節に変換しない (タイトルが無い・リポジトリが空でも)
@@ -1115,7 +1143,7 @@ internal static class IssueReproTests
         off.Host.ClipboardText = "コピーした語";
         off.Type("kurippubo-do ");
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("コピーした語"), "OFF はクリップボードを読まない");
-        Assert.True(ClipboardConversion.Line("a\nb") is null && ClipboardConversion.Line(new string('あ', 201)) is null && ClipboardConversion.Line(" ") is null, "複数行・長い・空は出さない");
+        Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
     }
     [Test]
     public static void Issue810_PauseHotkeySettingIsParsed()
@@ -1527,6 +1555,14 @@ internal static class IssueReproTests
         AssertCommitted(
             ("hogezl", "ほげ→"), ("hogezlfuga", "ほげ→ふが"), ("hogezk", "ほげ↑"), ("truezlfalse", "true→false"),
             ("hogezo", "ほげぞ"));
+    }
+    [Test]
+    public static void Issue2704_UpperZIsLetter()
+    {
+        // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
+        AssertCommitted(
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z."),
+            ("zj", "↓"), ("z.", "…"));
     }
     [Test]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()

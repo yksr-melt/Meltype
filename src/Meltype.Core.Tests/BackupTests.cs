@@ -102,6 +102,53 @@ internal static class BackupTests
     }
 
     [Test]
+    public static void Restore_KeepsThisPcValues()
+    {
+        // 起動する llama-server・モデル・GPU と、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
+        var target = Path.Combine(Path.GetTempPath(), "meltype-backup-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(target);
+            var config = Path.Combine(target, "config.json");
+            new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
+            const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
+                "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
+            Assert.Equal(1, Contents(Restored).Restore(target));
+            var settings = Settings.Load(config);
+            Assert.Equal(InputMode.Keyboard, settings.Mode, "ほかの設定は戻す");
+            Assert.Equal("B:\\server.exe", settings.ZenzaiServerPath, "llama-server の場所は今のまま");
+            Assert.True(settings.ZenzaiModelPath == "" && settings.ZenzaiDevice == "", "モデル・GPU は今のまま");
+            Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
+
+            // v8 の移行 (MigrateToV9) は、この PC の場所でなくバックアップの場所で決める: 場所を書いて Zenzai を OFF にしていたなら、場所が空の PC に戻しても OFF のまま
+            new Settings().Save(config);
+            Assert.Equal(1, Contents("{\"SettingsVersion\":8,\"UseZenzai\":false,\"ZenzaiServerPath\":\"A:\\\\server.exe\"}").Restore(target));
+            settings = Settings.Load(config);
+            Assert.True(!settings.UseZenzai && settings.ZenzaiServerPath == "", "v8 の OFF は OFF のまま、場所は今のまま");
+
+            // 同じ項目が 2 つある・JSON でない設定は、どのファイルも書かずに失敗にする (どちらの値が使われるかに頼らない)
+            foreach (var broken in new[] { "{\"FileLog\":false,\"FileLog\":true}", "not json" })
+            {
+                var userDict = Path.Combine(target, "userdict.txt");
+                var contents = new BackupContents("x", "x", [("userdict.txt", Encoding.UTF8.GetBytes("x")), ("config.json", Encoding.UTF8.GetBytes(broken))]);
+                Assert.True(Throws<InvalidDataException>(() => contents.Restore(target)), broken);
+                Assert.True(!File.Exists(userDict) && !Settings.Load(config).FileLog, broken);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(target, recursive: true); } catch { }
+        }
+
+        static BackupContents Contents(string config) => new("x", "x", [("config.json", Encoding.UTF8.GetBytes(config))]);
+        static bool Throws<T>(Action action) where T : Exception
+        {
+            try { action(); return false; }
+            catch (T) { return true; }
+        }
+    }
+
+    [Test]
     public static void Read_BrokenBackup_IsInvalidData()
     {
         // 1 つ目のファイルは読める。壊れたファイルが 1 つでもあれば、読めるファイルも戻さない

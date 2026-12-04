@@ -50,6 +50,20 @@ internal static class KanaLayoutTests
     }
 
     [Test]
+    public static void KanaLayout_Tsuki_PrefixIsForgottenWhenCaretMoves()
+    {
+        // 前置シフトのキー (D) を押した後にクリックしてキャレットを動かしたら、次の J は前置シフトなしの う
+        foreach (var typed in new[] { "", "w" })
+        {
+            var k = Layout(KanaLayout.Tsuki);
+            k.TypeKanaKeys(typed + "d");
+            k.Click();
+            k.TypeKanaKeys("j");
+            Assert.Equal(typed == "" ? "う" : "とう", k.Showing, $"{typed}d クリック j");
+        }
+    }
+
+    [Test]
     public static void KanaLayout_Hana_PrefixShift()
     {
         // 花配列: A = す、D の次の A = ぁ、K の次の C = あ

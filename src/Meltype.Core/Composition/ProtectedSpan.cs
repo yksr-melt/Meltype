@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Libraries.Chars;
+
 namespace Meltype.Composition;
 
 /// <summary>自動変換してはいけない区間の種類。</summary>
@@ -141,17 +143,14 @@ internal static class ProtectedSpanScanner
     private static ProtectedSpan? TryMention(string raw, int start)
     {
         if (raw[start] != '@') return null;
-        // @ が語の先頭にある (直前が識別子文字でない)
-        if (start > 0 && IsMentionChar(raw[start - 1])) return null;
+        if (!MentionChars.StartsAfter(start > 0 ? raw[start - 1] : null)) return null;
         if (start + 1 >= raw.Length) return null;
         var first = raw[start + 1];
         if (!(char.IsAsciiLetterOrDigit(first) || first == '_')) return null;
         var end = start + 2;
-        while (end < raw.Length && IsMentionChar(raw[end])) end++;
+        while (end < raw.Length && MentionChars.IsNameChar(raw[end])) end++;
         return new ProtectedSpan(start, end - start, ProtectedKind.Mention);
     }
-
-    private static bool IsMentionChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '_' or '-';
 
     // ---- Discord・Slack などの :emoji_name: ----
     private static ProtectedSpan? TryEmojiShortcode(string raw, int start)
@@ -159,7 +158,7 @@ internal static class ProtectedSpanScanner
         if (raw[start] != ':') return null;
         var end = start + 1;
         var hasLetterOrDigit = false;
-        while (end < raw.Length && (IsMentionChar(raw[end]) || raw[end] == '+'))
+        while (end < raw.Length && (MentionChars.IsNameChar(raw[end]) || raw[end] == '+'))
         {
             hasLetterOrDigit |= char.IsAsciiLetterOrDigit(raw[end]);
             end++;
