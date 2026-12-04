@@ -385,6 +385,20 @@ public static class ClauseCandidatesTests
         }
     }
     [Fact]
+    public static void ClosingLenticularBracket_IsTheLastCandidateOfKakko()
+    {
+        // #1591: かっこ の候補に 【 はあるのに 】 が無かった。() や【】を押し下げないように最後に出し、↑ 1 回で選べる
+        var k = new Keyboard();
+        k.Type("kakko ");
+        k.Press(VirtualKeys.Up);
+        k.Type("\n");
+        Assert.Equal("】", k.Host.Document);
+
+        var other = new Keyboard();
+        other.Type("kakkoii ");
+        Assert.True(!other.Host.View!.Candidates.Any(c => c.Contains('】')), string.Join(",", other.Host.View.Candidates));
+    }
+    [Fact]
     public static void SymbolConversionOffersEllipsisWithoutChangingLiteralPunctuation()
     {
         var k = new Keyboard();
