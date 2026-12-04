@@ -1376,7 +1376,7 @@ public static class IssueReproTests
 
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
-            (request.Zenzai ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
+            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
             return _inner.Convert(request);
         }
 

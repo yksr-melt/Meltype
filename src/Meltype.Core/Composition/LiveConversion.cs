@@ -28,26 +28,30 @@ internal static class LiveConversion
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
         if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
         if (shownOnly) return env.LiveCache.TryGetValue(LiveKey(input, env, kana, afterEnglish, before), out var shown) ? shown : [new TypingClause.Kana(kana)];
-        return wait ? ConvertLive(input, env, kana, afterEnglish, before) : LiveClauses(input, env, kana, afterEnglish, before);
+        return wait ? ConvertLive(input, env, kana, afterEnglish, before, ZenzaiUse.Prefer) : LiveClauses(input, env, kana, afterEnglish, before);
     }
 
-    private static List<TypingClause.Converted> ConvertLive(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before)
+    private static List<TypingClause.Converted> ConvertLive(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ZenzaiUse zenzai)
     {
-        var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai: true), env, before);
+        var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(input, env, kana, afterEnglish, before, zenzai), env, before);
         return [.. clauses.Select(clause => LiveClause(clause, env))];
     }
 
     /// <summary>
     /// 答えを待たずに見せる文節。変換エンジンが答えていれば (変換エンジンの控えにあれば) その答え。
-    /// 答えを後から受け取れるフロント (env.LateResults) で読み全体の答えがまだ届いていなければ、変換エンジンの控えに答えがある最長の前の部分の答えに、残りの読みをかなのまま続ける。
-    /// 答えが届くまで読み全体をかなに戻すと、1 文字打つたびに前の打鍵で漢字にして見せた所がかなに戻り、答えが届くと漢字に戻る (#2797)。前の部分の答えは、前の打鍵が頼んだもの。
+    /// 答えを後から受け取れるフロント (env.LateResults) では、見せる文字が答えの届く順で揺れないように次のようにする。
+    /// <list type="bullet">
+    /// <item>Zenzai が答えられるなら、Mozc と Zenzai の答えが揃うまで読み全体の答えを使わない (<see cref="ZenzaiUse.Require"/>)。Mozc の答えを見せてから Zenzai の答えに替えると、見せた漢字が揺れる。</item>
+    /// <item>読み全体の答えがまだ届いていなければ、変換エンジンの控えに答えがある最長の前の部分の答えに、残りの読みをかなのまま続ける。読み全体をかなに戻すと、
+    /// 1 文字打つたびに前の打鍵で漢字にして見せた所がかなに戻り、答えが届くと漢字に戻る (#2797)。前の部分の答えは、前の打鍵が頼んだもの。</item>
+    /// </list>
     /// 答えを待つフロントでは、答えが無いのは届いていないのでなく変換できない読みなので、前の部分の答えに替えない (読み全体から作る敬語の書き換えなどを失う)。
     /// </summary>
     private static List<TypingClause.Japanese> Shown(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before)
     {
-        if (!env.LateResults) return [.. ConvertLive(input, env, kana, afterEnglish, before)];
+        if (!env.LateResults) return [.. ConvertLive(input, env, kana, afterEnglish, before, ZenzaiUse.Prefer)];
         var probe = new AnswerProbe(env.Converter, kana, cachedOnly: false);
-        var clauses = ConvertLive(input, env.WithoutWaiting() with { Converter = probe }, kana, afterEnglish, before);
+        var clauses = ConvertLive(input, env.WithoutWaiting() with { Converter = probe }, kana, afterEnglish, before, ZenzaiUse.Require);
         if (probe.Outcome != AnswerOutcome.Missed) return [.. clauses];
         return AnsweredHead(input, env, kana, afterEnglish, before) is var (head, end) ? [.. head, new TypingClause.Kana(kana[end..])] : [.. clauses];
     }
@@ -62,7 +66,7 @@ internal static class LiveConversion
         {
             if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
             var probe = new AnswerProbe(env.Converter, kana[..end], cachedOnly: true);
-            var head = ConvertLive(input, env with { Converter = probe }, kana[..end], afterEnglish, before);
+            var head = ConvertLive(input, env with { Converter = probe }, kana[..end], afterEnglish, before, ZenzaiUse.Require);
             if (probe.Outcome == AnswerOutcome.Answered) return (head, end);
         }
         return null;

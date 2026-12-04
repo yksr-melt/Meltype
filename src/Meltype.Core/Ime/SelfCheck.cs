@@ -57,7 +57,7 @@ public static class SelfCheck
                 var converter = runtime.CreateConverter(appDirectory);
                 if (!converter.MozcInstalled) return "(Mozc のヘルパーが無い)";
                 // Zenzai (llama-server) は起動しない
-                return $"{(converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = false }) is { } clauses ? string.Concat(clauses.Select(c => c.Text)) : "(変換できない)")} / 漢字 → {converter.Reading("漢字") ?? "(逆変換できない)"}";
+                return $"{(converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly }) is { } clauses ? string.Concat(clauses.Select(c => c.Text)) : "(変換できない)")} / 漢字 → {converter.Reading("漢字") ?? "(逆変換できない)"}";
             }
             finally
             {

@@ -169,6 +169,13 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         lock (_gate) return _cache.TryGetValue(live.Key, out var cached) ? [new ConversionClause(live.Hiragana, cached)] : null;
     }
 
+    /// <summary>request に答えられるか (控えにある・起動していて頼める)。読みが長すぎる・使えない・休んでいる・起動していない間は false。</summary>
+    public bool CanAnswer(ConversionRequest request)
+    {
+        if (Live(request) is not { } live) return false;
+        lock (_gate) return _ready || _cache.ContainsKey(live.Key);
+    }
+
     /// <summary>request の控えのキー。変換しない読み・使えない・休んでいる間は null。</summary>
     private LiveRequest? Live(ConversionRequest request)
     {
