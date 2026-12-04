@@ -69,6 +69,25 @@ public static class MozcConverterTests
     }
 
     [Fact]
+    public static void ZenzaiAnswer_DropsReadingNotTypedYet()
+    {
+        // Issue #1511: - の後の にゅうりょ を、Zenzai が 入力 と続きまで補って変換する。実際の Mozc の候補と逆変換の読み
+        var helper = new FakeMozcHelper(
+            (_, reading) => reading switch
+            {
+                "ぶんぴ" => "ぶんぴ\x1f分泌",
+                "せっていをへんこ" => "せっていを\x1f設定を\x1eへん\x1f変\x1eこ\x1f娘",
+                _ => reading + '\x1f' + reading,
+            },
+            text => text switch { "入力" => "にゅうりょく", "設定を変更" => "せっていをへんこう", "設定を" => "せっていを", "分泌" => "ぶんぴつ", _ => "" });
+        using var mozc = new MozcConverter(helper);
+        Assert.Equal("にゅうりょ", ZenzaiConverter.DropUntypedReading(mozc, "にゅうりょ", "入力"), "打っていない く まで補った答え");
+        Assert.Equal("設定をへんこ", ZenzaiConverter.DropUntypedReading(mozc, "せっていをへんこ", "設定を変更"), "打ち終えた前の文節は変換したまま");
+        Assert.Equal("入力", ZenzaiConverter.DropUntypedReading(mozc, "にゅうりょく", "入力"), "打ち終えた語");
+        Assert.Equal("分泌", ZenzaiConverter.DropUntypedReading(mozc, "ぶんぴ", "分泌"), "逆変換の読みが長くても、Mozc の候補にある");
+    }
+
+    [Fact]
     public static void Mozc_GetsTheSentenceAsContext()
     {
         var helper = new FakeMozcHelper((_, reading) => reading + '\x1f' + reading);

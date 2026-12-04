@@ -9,8 +9,9 @@ namespace Meltype.Tests;
 /// Mozc の変換ヘルパーの代わりに、同じプロセスで答える。変換 (C) は <paramref name="convert"/> (文脈, 読み) の答えを返し、
 /// 答えが null ならヘルパーが落ちたとして扱う (次の <see cref="Start"/> で起動し直す)。受け取った要求は <see cref="Requests"/> に残す。
 /// </summary>
+/// <param name="readingOf">逆変換 (R) の答え。null なら 漢字 だけ読める。</param>
 /// <param name="startupMs">起動にかかる時間 (起動を待たずに変換するかのテスト用)。</param>
-internal sealed class FakeMozcHelper(Func<string, string, string?> convert, int startupMs = 0) : IMozcHelper
+internal sealed class FakeMozcHelper(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, int startupMs = 0) : IMozcHelper
 {
     private bool _running;
 
@@ -38,8 +39,7 @@ internal sealed class FakeMozcHelper(Func<string, string, string?> convert, int 
         var answer = fields[0] switch
         {
             "C" => convert(fields[1], fields[2]),
-            // 逆変換は 漢字 だけ読める
-            "R" => fields[1] == "漢字" ? "かんじ" : "",
+            "R" => readingOf is not null ? readingOf(fields[1]) : fields[1] == "漢字" ? "かんじ" : "",
             _ => "OK",
         };
         _running = answer is not null;

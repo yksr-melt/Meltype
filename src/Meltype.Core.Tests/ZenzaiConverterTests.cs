@@ -483,24 +483,24 @@ public static class ZenzaiConverterTests
     {
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> clauses =
             [(new("きしゃが", "記者が"), ["記者が", "汽車が", "帰社が"]), (new("きた", "来た"), ["来た", "着た", "北"])];
-        var aligned = HybridConverter.Align(clauses, "汽車が着た");
+        var aligned = MozcConverter.Align(clauses, "汽車が着た");
         Assert.True(aligned is [{ Reading: "きしゃが", Text: "汽車が" }, { Reading: "きた", Text: "着た" }], "文節ごとの候補でできる: " + Joined(aligned));
-        Assert.True(HybridConverter.Align(clauses, "記者が北") is [{ Text: "記者が" }, { Text: "北" }], "1 番目の候補もそのまま使う");
-        Assert.True(HybridConverter.Align(clauses, "汽車が着たよ") is null, "候補をつないでも作れない (余る)");
-        Assert.True(HybridConverter.Align(clauses, "喫茶が来た") is null, "候補に無い字がある");
+        Assert.True(MozcConverter.Align(clauses, "記者が北") is [{ Text: "記者が" }, { Text: "北" }], "1 番目の候補もそのまま使う");
+        Assert.True(MozcConverter.Align(clauses, "汽車が着たよ") is null, "候補をつないでも作れない (余る)");
+        Assert.True(MozcConverter.Align(clauses, "喫茶が来た") is null, "候補に無い字がある");
         // Mozc が候補を返さなかった文節は、読みのままの文字列になる (MozcConverter.ConvertWithCandidates)。それも候補として使う
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> noCandidates = [(new("きしゃが", "記者が"), ["記者が"]), (new("きた", "きた"), [])];
-        Assert.True(HybridConverter.Align(noCandidates, "記者がきた") is [{ Text: "記者が" }, { Text: "きた" }], "候補が無い文節は読みのまま: " + Joined(HybridConverter.Align(noCandidates, "記者がきた")));
-        Assert.True(HybridConverter.Align(noCandidates, "記者が来た") is null, "候補が無い文節は、読みのまま以外にはしない");
+        Assert.True(MozcConverter.Align(noCandidates, "記者がきた") is [{ Text: "記者が" }, { Text: "きた" }], "候補が無い文節は読みのまま: " + Joined(MozcConverter.Align(noCandidates, "記者がきた")));
+        Assert.True(MozcConverter.Align(noCandidates, "記者が来た") is null, "候補が無い文節は、読みのまま以外にはしない");
         // 半角の数字を打った読みは、Mozc が全角の候補 (１５日に) を返す。半角にそろえて比べ、半角で返す (TextChars.NormalizeHalfWidth と同じ)
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> digits = [(new("15にちに", "１５日に"), ["１５日に", "十五日に"]), (new("きた", "来た"), ["来た", "着た"])];
-        var halfWidth = HybridConverter.Align(digits, "15日に着た");
+        var halfWidth = MozcConverter.Align(digits, "15日に着た");
         Assert.True(halfWidth is [{ Text: "15日に" }, { Text: "着た" }], "半角の数字: " + Joined(halfWidth));
-        Assert.True(HybridConverter.Align(digits, "１５日に着た") is [{ Text: "15日に" }, { Text: "着た" }], "全角で返ってきても半角にそろえる");
+        Assert.True(MozcConverter.Align(digits, "１５日に着た") is [{ Text: "15日に" }, { Text: "着た" }], "全角で返ってきても半角にそろえる");
         // 前の文節で長い候補を先に選ぶと後ろが作れないときは、短い候補に戻って試す
         // (候補は仮のもの。本物の Mozc で、同じ文節の候補の一方が他方の頭と同じになることはまれ)
         IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> overlap = [(new("あ", "AB"), ["AB", "A"]), (new("い", "BC"), ["BC"])];
-        var shorter = HybridConverter.Align(overlap, "ABC");
+        var shorter = MozcConverter.Align(overlap, "ABC");
         Assert.True(shorter is [{ Text: "A" }, { Text: "BC" }], "戻って試す: " + Joined(shorter));
     }
 
