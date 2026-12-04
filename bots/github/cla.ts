@@ -179,8 +179,8 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   if (!hasSigned(signatures, user.id)) {
     // 誤字を直して同じ版の本文が変わっても、同意をお願いしたコメントに載せた本文を記録する。
     // bot の案内が無い過去の PR では、同意時点の本文を使う。
-    const shown = invitation?.body?.match(/<!-- meltype-cla-text (\d+) ([a-f0-9]{40}) ([a-f0-9]{64}) -->/);
-    const text = shown && Number(shown[1]) === ClaVersion ? claRecord(shown[2], shown[3]) : claRecord(claCommit, claHash);
+    const [, shownVersion, shownCommit, shownHash] = invitation?.body?.match(/<!-- meltype-cla-text (\d+) ([a-f0-9]{40}) ([a-f0-9]{64}) -->/) ?? [];
+    const text = shownCommit && shownHash && Number(shownVersion) === ClaVersion ? claRecord(shownCommit, shownHash) : claRecord(claCommit, claHash);
     signatures.signed.push({
       login: user.login,
       id: user.id,
