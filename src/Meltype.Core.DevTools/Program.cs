@@ -2,18 +2,15 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
-/// OS に依存しない部分 (Meltype.Core) のテスト。Windows 以外 (Mac・Linux) でも動く。
-///   dotnet run --project src/Meltype.Core.Tests                 … すべてのテスト
-///   dotnet run --project src/Meltype.Core.Tests -- Composition  … 名前に一致するテストだけ
-///   dotnet run --project src/Meltype.Core.Tests -- --eval       … 品質テストの正解率と外れた例
-///   dotnet run --project src/Meltype.Core.Tests -- --version    … 版 (Meltype.Core)
-///   dotnet run --project src/Meltype.Core.Tests -- --explain konnichiwa hello … 1 文字ずつの判定理由
+/// OS に依存しない部分 (Meltype.Core) の調査・計測の CLI。どの OS でも動く。
+///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
+///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
+///   dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello … 1 文字ずつの判定理由
 /// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (環境変数 MELTYPE_MOZC の変換ヘルパー) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
-/// Windows では src/Meltype.Windows.Tests から実行すると、Windows 専用のテストもまとめて流す。
 /// </summary>
 internal static class Program
 {
@@ -62,7 +59,7 @@ internal static class Program
                 Henkan.Shutdown();
                 return 0;
             case "--perf":
-                // --perf 出力ファイル [例文のファイル] [回数]: 遅延・段階ごとの時間・候補の数・控えの使い回し・メモリ (src/Meltype.Core.Tests/PERFORMANCE.md)
+                // --perf 出力ファイル [例文のファイル] [回数]: 遅延・段階ごとの時間・候補の数・控えの使い回し・メモリ (src/Meltype.Core.DevTools/PERFORMANCE.md)
                 Performance.Measure(args[1], args.ElementAtOrDefault(2), args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : Performance.DefaultSamples);
                 Henkan.Shutdown();
                 return 0;
@@ -103,10 +100,12 @@ internal static class Program
                 return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                TestHost.Explain(args.Skip(1));
+                Explain.Run(args.Skip(1));
                 return 0;
             default:
-                return TestHost.Run([typeof(Program).Assembly], args.FirstOrDefault());
+                // テストはここに無い (dotnet test src/Meltype.Core.Tests)
+                Console.Error.WriteLine($"コマンドが分かりません: {string.Join(" ", args)} (使えるコマンドは src/Meltype.Core.DevTools/Program.cs)");
+                return 2;
         }
     }
 }

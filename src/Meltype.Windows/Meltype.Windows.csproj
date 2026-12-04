@@ -20,6 +20,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+    <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

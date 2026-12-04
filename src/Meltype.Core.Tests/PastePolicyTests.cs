@@ -5,9 +5,9 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class PastePolicyTests
+public static class PastePolicyTests
 {
-    [Test]
+    [Fact]
     public static void IsQtWindowClass_SeesQtWindows()
     {
         Assert.True(PastePolicy.IsQtWindowClass("Qt663QWindowIcon"), "LINE のウィンドウ");
@@ -16,7 +16,7 @@ internal static class PastePolicyTests
         Assert.True(PastePolicy.IsQtWindowClass("Qt5152QWindowIcon"), "Qt 5.15.2 の形");
     }
 
-    [Test]
+    [Fact]
     public static void IsQtWindowClass_RejectsOthers()
     {
         Assert.True(!PastePolicy.IsQtWindowClass("Notepad"), "メモ帳");
@@ -29,7 +29,7 @@ internal static class PastePolicyTests
         Assert.True(!PastePolicy.IsQtWindowClass(null), "null");
     }
 
-    [Test]
+    [Fact]
     public static void ShouldPaste_QtAppUsesPasteByDefault()
     {
         var settings = new Settings();
@@ -40,7 +40,7 @@ internal static class PastePolicyTests
         Assert.True(PastePolicy.ShouldPaste(settings, "resolve.EXE", isQtApp: false), "大文字小文字は問わない");
     }
 
-    [Test]
+    [Fact]
     public static void ShouldPaste_KeysWinsOverQt()
     {
         var settings = new Settings();

@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>英語とも日本語とも読める語を、次の語に合わせて確定し直す。</summary>
-internal static class AutoCorrectTests
+public static class AutoCorrectTests
 {
-    [Test]
+    [Fact]
     public static void AutoCorrect_JapaneseToEnglishAfterCommit()
     {
         // i を Space で変換して確定した後に、はっきり英語の語 (want) が続いたら「I 」に確定し直す。
@@ -28,7 +28,7 @@ internal static class AutoCorrectTests
         k.Type("i want ");
         Assert.Equal("I want ", k.Host.Document, string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_NotToEnglishWithoutSpaceBetween()
     {
         // Enter で確定した日本語の語の後ろに英語の語を続けても、英語に確定し直さない (英語にすると、空白なしで前の語とつながる)
@@ -44,7 +44,7 @@ internal static class AutoCorrectTests
         spaced.Type("are ON ");
         Assert.Equal("are ON ", spaced.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_KeepsSuruFormBeforeEnglish()
     {
         // site → して のあと英字 (PR) が続いても、する活用を英単語 site に確定し直さない。
@@ -65,7 +65,7 @@ internal static class AutoCorrectTests
         sushi.Type("sushi PR\n");
         Assert.Equal("sushi PR", sushi.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_EnglishToJapaneseAfterCommit()
     {
         var k = new Keyboard();
@@ -76,7 +76,7 @@ internal static class AutoCorrectTests
         k.Type("gasuki\n");
         Assert.Equal("すしがすき", k.Host.Document, "後ろに日本語が続いたので日本語に確定し直す");
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_KeepsEnglishWordInsideEnglishSentence()
     {
         // #265: 英文の中の普通の英単語 (Are you の you) は、後ろに日本語 (すし？) が続いても よう に確定し直さない。
@@ -93,7 +93,7 @@ internal static class AutoCorrectTests
         start.Type("you ninaru\n");
         Assert.Equal("ようになる", start.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_SendsReplacementTogetherWithNextText()
     {
         // #258: 確定し直し (消して すし を入れ直す) と、続けて確定する がすき を 1 回で送る
@@ -108,7 +108,7 @@ internal static class AutoCorrectTests
         var edits = k.Host.Events.Where(e => e.StartsWith("bs:", StringComparison.Ordinal) || e.StartsWith("text:", StringComparison.Ordinal)).ToList();
         Assert.Equal("bs:6 text:すしがすき", string.Join(" ", edits));
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_NotWhenHostCannotDelete()
     {
         // #124: 確定済みの文字を消せない入力欄 (Linux で周りの文字に対応していないアプリ) では確定し直さない (sushi が残って すし が足されないように)
@@ -121,7 +121,7 @@ internal static class AutoCorrectTests
         Assert.Equal("sushi がすき", k.Host.Document);
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("bs:", StringComparison.Ordinal)), "消さない");
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_KeepsExplicitlyChosenLanguage()
     {
         // #124: F10 で英字にして確定した語 (sushi) は、後ろに日本語が続いても かな に確定し直さない
@@ -132,7 +132,7 @@ internal static class AutoCorrectTests
         k.Type("tte\n");
         Assert.Equal("sushiって", k.Host.Document, string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_KeepsEnglishWordThatIsNotJapanese()
     {
         // #121: issue を確定した後に たてた と続けても、issue を いっすえ に確定し直さない (いっすえ は日本語の語ではない)
@@ -147,7 +147,7 @@ internal static class AutoCorrectTests
             Assert.Equal(expected, k.Host.Document, string.Join("|", k.Host.Events));
         }
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_NotAfterCaretMoved()
     {
         var k = new Keyboard();
@@ -157,7 +157,7 @@ internal static class AutoCorrectTests
         k.Type("ant ");
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("bs:", StringComparison.Ordinal)), "キャレットが動いたかもしれないので消さない");
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_NotWhenCaretMovedOnMac()
     {
         // 報告 (#137): 確定した後に別の場所をクリックしてから英語の語を確定すると、前の語ではなく
@@ -175,7 +175,7 @@ internal static class AutoCorrectTests
         k.Type("want ");
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("bs:", StringComparison.Ordinal)), $"前の語が今のキャレットの位置に無いので消さない: {string.Join("|", k.Host.Events)}");
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_StillCorrectsWhenCaretStaysAtTheWord()
     {
         // Mac (入力欄の文字をその場で読める) でも、キャレットの直前に前の語があるなら今までどおり直す。
@@ -183,7 +183,7 @@ internal static class AutoCorrectTests
         k.Type("i want ");
         Assert.Equal("I want ", k.Host.Document, string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void AutoCorrect_NotWhenUserChoseCandidate()
     {
         var k = new Keyboard();
