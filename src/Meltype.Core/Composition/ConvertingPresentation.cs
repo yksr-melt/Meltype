@@ -38,12 +38,6 @@ internal static class ConvertingPresentation
     private static string ToHalfWidth(string text) =>
         new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
 
-    /// <summary>選んでいる文節は、最初から候補の一覧をすべて出す (Space を 1 回押しただけでは一部しか出ず、選び間違えやすかった)。</summary>
-    internal static CompositionScene.Converting ExpandSelected(CompositionState state, CompositionScene.Converting scene, CompositionEnv env) =>
-        ClauseCandidates.ExpandSelected(scene.Conversion, env) is var expanded && !ReferenceEquals(expanded, scene.Conversion)
-            ? CompositionLifecycle.Update(state, scene, expanded)
-            : scene;
-
     internal static ComposedView ConvertingView(CompositionScene.Converting scene, CompositionEnv env)
     {
         var (input, conversion) = (scene.Input, scene.Conversion);
