@@ -652,6 +652,19 @@ internal sealed class TipServer : IDisposable
         if (_alt != 0 && e.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN) _altInterrupted = true;
     }
 
+    /// <summary>DLL の TextService::kSettingsChanged。</summary>
+    private const uint SettingsChangedMessage = 0x8000 + 4;
+
+    /// <summary>
+    /// 設定が変わったことを、前面の入力スレッドの DLL に知らせる。DLL は、フォーカスが移るまで前の状態のまま使う
+    /// (Ctrl + 半角/全角 で一時停止を解いても、同じ入力欄では打てないままだった: #2675)。ほかのスレッドは、フォーカスが移ったときに状態を受け取り直す。
+    /// </summary>
+    public static void NotifySettingsChanged()
+    {
+        var thread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _);
+        if (MessageWindow(thread) is { } window) Native.PostMessageW(window, SettingsChangedMessage, 0, 0);
+    }
+
     /// <summary>DLL がそのスレッドに作ったメッセージ用のウィンドウ (TextService::CreateMessageWindow)。</summary>
     private static IntPtr? MessageWindow(uint thread)
     {
