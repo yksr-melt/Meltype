@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // 貢献者ライセンス同意 (CLA) の bot (.github/workflows/cla.yml から呼ぶ)。
-// 初めて Pull Request を出した人に CLA.md の全文を見せ、第16条の同意文をコメントしてもらう。
+// 初めて Pull Request を出した人に CLA.md の全文を見せ、第2条第2項の同意文をコメントしてもらう。
 // 同意した人は、別のブランチ (cla-signatures) の signatures.json に、見せた本文の版・SHA-256・固定のリンクと一緒に記録し、次からは聞かない
-// (CLA 第2条第3項・第16条第3項。本文を後で変えても、同意した本文を特定できるようにする)。
+// (CLA 第2条第3項。本文を後で変えても、同意した本文を特定できるようにする)。
 // 過去の貢献者は、自分の Pull Request (クローズ済みでもよい) に同意文をコメントすれば記録される。
 // Pull Request の head に版付きの CLA status を出す (同意するまで失敗)。必須チェックではなく、マージの前の確認はレビューする人がする。
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
@@ -26,7 +26,7 @@ const Signature = v.object({
   login: v.string(), id: v.number(), version: v.number(), pullRequest: v.number(), comment: v.string(), createdAt: v.string(),
   // v1 の記録には無い
   text: v.optional(v.object({ url: v.string(), sha256: v.string() })),
-  // CLA 第14条の将来の適用の停止。通知を受けたメンテナーが手で書く。停止したあとに同意し直せば、新しい記録を足す
+  // CLA 第11条の将来の適用の停止。通知を受けたメンテナーが手で書く。停止したあとに同意し直せば、新しい記録を足す
   stoppedAt: v.optional(v.string()),
 });
 const Signatures = v.object({ signed: v.array(Signature) });
@@ -41,14 +41,14 @@ const CommentEvent = v.object({
 const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
 
 /** 同意の文面の版。版を識別するのはこの値だけ (記録の SHA-256 は、同意した本文を後から特定するための証拠で、照合には使わない)。
- *  CLA.md の内容を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第15条: 前の版への同意は新しい版への同意にならない)。
+ *  CLA.md の内容を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第12条: 前の版への同意は新しい版への同意にならない)。
  *  誤字の修正など内容を変えない修正では上げない。 */
 const ClaVersion = 2;
 const ClaStatus = `CLA v${ClaVersion}.0`;
 const Branch = 'cla-signatures';
 const File = 'signatures.json';
 const Marker = '<!-- meltype-bot --><!-- cla -->';
-// CLA 第16条第1項の同意文と、その英訳。打ち間違いで同意が記録されないことを避けるため、全角半角・空白・大文字小文字・末尾の句読点の差は無視する
+// CLA 第2条第2項の同意文と、その英訳。打ち間違いで同意が記録されないことを避けるため、全角半角・空白・大文字小文字・末尾の句読点の差は無視する
 const Agreements = [
   '本契約で定める過去・現在・将来の貢献への適用を含め、Meltype CLA v2.0 の全文に同意します。',
   'I agree to the full text of Meltype CLA v2.0, including its application to past, present and future contributions.',

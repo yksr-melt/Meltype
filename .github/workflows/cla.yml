@@ -1,6 +1,6 @@
 # 貢献者ライセンス同意 (CLA) の bot。初めて Pull Request を出した人に、コメントで同意してもらう (bots/github/cla.ts)。
 #   core.yml が Pull Request で終わったとき … head に「CLA v2.0」の status を出し、同意がまだならお願いのコメントを書く
-#   Pull Request へのコメント              … 第16条の同意文を記録し、「CLA v2.0」の status を成功にする
+#   Pull Request へのコメント              … 第2条第2項の同意文を記録し、「CLA v2.0」の status を成功にする
 # 「CLA v2.0」は必須チェックではない。マージの前の確認はレビューする人がする。
 # workflow_run・issue_comment は main のワークフローで動き、書き込みの権限を持つので、Pull Request のコードはチェックアウトしない
 # (main の bot のスクリプトだけを使う)。
