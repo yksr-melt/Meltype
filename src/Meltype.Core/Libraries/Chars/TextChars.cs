@@ -1,11 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Globalization;
+using System.Text;
+
 namespace Meltype.Libraries.Chars;
 
-/// <summary>文字列の言語 (英語か日本語か) と、半角・全角の文字の扱い。</summary>
+/// <summary>文字列の言語 (英語か日本語か)、半角・全角の文字の扱いと、確定してよい文字。</summary>
 internal static class TextChars
 {
+    /// <summary>
+    /// 制御文字 (C0・C1。タブ・改行・ESC など) と行・段落の区切り (U+2028・U+2029) が無いか。
+    /// これらは確定すると、入力欄や端末に改行・キー操作として届く。
+    /// 書式文字 (ZWJ・国旗のタグ文字など) は絵文字の一部なので許す。
+    /// </summary>
+    public static bool IsOneLine(string text) => !text.EnumerateRunes().Any(r =>
+        Rune.GetUnicodeCategory(r) is UnicodeCategory.Control or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator);
+
+    /// <summary>
+    /// 外から来た文字列 (クリップボード・再生中の曲名・Issue のタイトル) が候補に出してよい 1 行なら、前後の空白を除いたもの。
+    /// 曲名は Web ページなどが自由に決められるので、どれも同じ条件で調べる。
+    /// 長さの上限は、GitHub の Issue のタイトルの上限 (256 文字) に合わせる。
+    /// </summary>
+    public static string? CandidateLine(string? text) =>
+        text?.Trim() is { Length: > 0 and <= 256 } line && IsOneLine(line) ? line : null;
+
     /// <summary>文字列にかな・漢字が含まれるか。変換と学習で、選んだ候補が日本語かを同じ条件で見る。</summary>
     public static bool IsJapaneseText(string text) => text.Any(c => c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '䶿' or >= '一' and <= '鿿');
 
