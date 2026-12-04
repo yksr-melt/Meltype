@@ -209,7 +209,7 @@ public enum ImeTrait
 {
     /// <summary>ターミナル (IBus の InputPurpose.TERMINAL・fcitx5 の CapabilityFlag::Terminal)。</summary>
     Terminal,
-    /// <summary>パスワード・暗証番号 (IBus の InputPurpose.PASSWORD / PIN・fcitx5 の CapabilityFlag::Password・TSF の IS_PASSWORD・UI Automation の IsPassword・Android の inputType のパスワード)。</summary>
+    /// <summary>パスワード・暗証番号 (IBus の InputPurpose.PASSWORD / PIN・fcitx5 の CapabilityFlag::Password・TSF の IS_PASSWORD・UI Automation の IsPassword・Android の inputType のパスワード・meltype-tty のエコーを止めた行入力)。</summary>
     Password,
     /// <summary>メールアドレスの入力欄 (Android の inputType の EMAIL_ADDRESS)。受け持たない。</summary>
     Email,

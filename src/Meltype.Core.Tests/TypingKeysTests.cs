@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>打っている間のキー (BackSpace・Enter・Space・Tab・Esc で戻した読み・確定・変換に進んだ範囲)。</summary>
-internal static class TypingKeysTests
+public static class TypingKeysTests
 {
-    [Test]
+    [Fact]
     public static void ShiftSpace_WhenIdle_TypesFullWidthSpace()
     {
         // #24: 何も打っていないときの Shift+Space は全角スペース (名前の間など)。Space だけなら今までどおり半角
@@ -35,7 +35,7 @@ internal static class TypingKeysTests
         Assert.Equal("たなか　たろう", k.Host.Document);
         Assert.True(!k.Captured, "全角スペースの後は横取りしない");
     }
-    [Test]
+    [Fact]
     public static void ShiftSpace_InDirectMode_IsNotFullWidth()
     {
         var k = new Keyboard(direct: true);
@@ -45,7 +45,7 @@ internal static class TypingKeysTests
         k.Key(VirtualKeys.LShift, up: true);
         Assert.True(!k.Host.Document.Contains('　'), "英数状態では全角スペースにしない");
     }
-    [Test]
+    [Fact]
     public static void Romaji_IsShownAsKanaAndCommittedWithEnter()
     {
         var k = new Keyboard();
@@ -57,7 +57,7 @@ internal static class TypingKeysTests
         Assert.True(k.Showing is null, "確定したら変換ボックスを閉じる");
         Assert.True(!k.Captured, "確定後はキーを横取りしない");
     }
-    [Test]
+    [Fact]
     public static void EscRevertedReading_TypedAfterKeptLaughter_IsTheSameAtEndAndAfterArrows()
     {
         // Space で笑いの w を残した読みの後ろに打った w は、前の w と合わせて っ にしない。End で末尾に戻しても、← → で戻しても同じ
@@ -73,7 +73,7 @@ internal static class TypingKeysTests
             Assert.Equal("わろたwww", k.Host.Document, label);
         }
     }
-    [Test]
+    [Fact]
     public static void EscRevertedReading_CanBeEditedInTheMiddle()
     {
         // #972: Esc でひらがなに戻した読みは、← → でカーソルを動かして途中だけを打ち直せる
@@ -98,7 +98,7 @@ internal static class TypingKeysTests
         k.Type("\n");
         Assert.Equal("みじがりにいきます", k.Host.Document, "確定は直した読みのまま");
     }
-    [Test]
+    [Fact]
     public static void EscRevertedReading_KeepsPendingRomajiAtTheCaret()
     {
         // 打ちかけのローマ字があるまま確定しても、見えていた位置 (カーソル) に残す
@@ -132,7 +132,7 @@ internal static class TypingKeysTests
         Assert.Equal("", end.Host.Document, "確定しない");
         Assert.Equal("きょうは", end.Showing);
     }
-    [Test]
+    [Fact]
     public static void WindowsKey_CommitsBeforePassing()
     {
         // Windows キーは単独で離すとスタートメニューに移るので、押したときに確定する (Shift・Ctrl は確定しない)
@@ -142,7 +142,7 @@ internal static class TypingKeysTests
         Assert.Equal("かな", k.Host.Document);
         Assert.True(!k.Captured, "確定した");
     }
-    [Test]
+    [Fact]
     public static void Enter_CommitsWhatIsShown()
     {
         // 入力途中の子音 (bookoff の ff) で、表示 (booこっf) と確定 (bookoff) の区切りが違っていた
@@ -155,7 +155,7 @@ internal static class TypingKeysTests
             Assert.Equal(showing, k.Host.Document, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void Settled_ReadingIsKept_ByModeKeysAndContinuedTyping()
     {
         // Space で変換に進んだときの読み (笑いの w) は、F6〜F10 を押しても、続けて打っても戻らない
@@ -169,7 +169,7 @@ internal static class TypingKeysTests
         continued.Type("sushiww desu \n");
         Assert.Equal("すしwwです", continued.Host.Document, "変換の後も続けて打つ");
     }
-    [Test]
+    [Fact]
     public static void Settled_EndingWithPendingConsonant_BackspaceKeepsTheShownSound()
     {
         // Space で変換に進んだ範囲が入力途中の子音で終わる (kan の n) と、続けて打った , と読んだ ん は範囲の中の n から始まる。
@@ -185,7 +185,7 @@ internal static class TypingKeysTests
             Assert.Equal("かんあ", k.Host.Document, next);
         }
     }
-    [Test]
+    [Fact]
     public static void Settled_Backspace_RemovesOneSoundOfTheSettledReading()
     {
         // Space で変換に進んだ範囲の中を BackSpace で消すと、その範囲の読みから 1 音消える。範囲の最後の入力途中の子音を消すと、残った打った文字を読み直す
@@ -202,7 +202,7 @@ internal static class TypingKeysTests
             Assert.Equal(expected, k.Host.Document.TrimEnd(' ', '\n'), keys + string.Join(",", after));
         }
     }
-    [Test]
+    [Fact]
     public static void Backspace_ThenRetype_RereadsRomaji()
     {
         // 報告: test の最後の t を消して u → 「てsう」になる。
@@ -210,7 +210,7 @@ internal static class TypingKeysTests
         k.Type("test\bu");
         Assert.Equal("てす", k.Showing, "読めなかった s も次の文字と合わせて読み直す");
     }
-    [Test]
+    [Fact]
     public static void Backspace_RetypesTheRemainingRaw()
     {
         // BackSpace で消した後の状態は、残った原文を打ち直して作る (#1636)。消す量は見えている 1 音 (打ちかけの子音があればその 1 文字)
@@ -234,7 +234,7 @@ internal static class TypingKeysTests
             Assert.Equal(expected, k.Host.View?.Text, keys.Replace("\b", "⌫"));
         }
     }
-    [Test]
+    [Fact]
     public static void Space_AfterEnglishWord_InsertsSpace()
     {
         var k = new Keyboard(live: true);
@@ -245,7 +245,7 @@ internal static class TypingKeysTests
         k.Type("kyouhagoogle ");
         Assert.Equal("きょうはgoogle ", k.Host.Output.Single(), "ライブ変換 OFF なら かなのまま");
     }
-    [Test]
+    [Fact]
     public static void Backspace_DeletesOneKanaAtATime()
     {
         var k = new Keyboard();
@@ -265,14 +265,14 @@ internal static class TypingKeysTests
         k.Type("google\b");
         Assert.Equal("googl", k.Showing, "英字は 1 文字ずつ");
     }
-    [Test]
+    [Fact]
     public static void FinalN_BecomesN_OnCommit()
     {
         var k = new Keyboard();
         k.Type("nihon\n");
         Assert.Equal("にほん", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
     public static void TypedNn_IsNotSplitBetweenJapaneseWords()
     {
         // 打った nn は ん。日本語の語のあいだで ん|な と読み直さない (issue #2526)。nnn は ん + n、英語の後ろの単位は読み直す。
@@ -289,14 +289,14 @@ internal static class TypingKeysTests
             Assert.Equal(kana, k.Showing, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void Space_OnEnglish_CommitsWithSpace()
     {
         var k = new Keyboard();
         k.Type("hello world\n");
         Assert.Equal("hello |world", string.Join("|", k.Host.Output));
     }
-    [Test]
+    [Fact]
     public static void Space_OnEnglishEnding_CorrectsThePreviousCommitLikeEnter()
     {
         // 英語で終わる入力を Space で確定したときも、Enter と同じ確定の決まりを通す: 英語で確定した make を、後ろの日本語に合わせて まけ に確定し直す
@@ -307,7 +307,7 @@ internal static class TypingKeysTests
             Assert.Equal("まけきょうはhello" + commit.Trim('\n'), k.Host.Document, commit);
         }
     }
-    [Test]
+    [Fact]
     public static void Backspace_EditsAndEscapeCancels()
     {
         var k = new Keyboard();
@@ -315,14 +315,14 @@ internal static class TypingKeysTests
         Assert.Equal("か", k.Showing);
         k.Type("\b\b");
         Assert.True(k.Showing is null && !k.Captured, "空になったら閉じる");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
 
         k.Type("abc");
         k.Press(VirtualKeys.Escape);
         Assert.True(k.Showing is null, "Esc で取り消し");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
     }
-    [Test]
+    [Fact]
     public static void OtherKeys_CommitFirstThenPassThroughInOrder()
     {
         var k = new Keyboard();
@@ -338,13 +338,13 @@ internal static class TypingKeysTests
         k.Key(VirtualKeys.LShift, up: true);
         k.Host.PhysicalShift = false;
     }
-    [Test]
+    [Fact]
     public static void TabConversion_IsOnByDefault()
     {
         // #219: 設定「Tab で変換」は既定で ON
         Assert.True(new Meltype.Config.Settings().TabConversion, "既定で ON");
     }
-    [Test]
+    [Fact]
     public static void TabConversion_StartsConversionLikeSpace()
     {
         // #219: 設定 ON なら変換前の Tab で、Space と同じ表示・候補の変換が始まり、Tab はアプリに渡らない
@@ -358,7 +358,7 @@ internal static class TypingKeysTests
         Assert.Equal(string.Join(",", space.Host.View!.Candidates), string.Join(",", k.Host.View!.Candidates));
         Assert.True(!k.Host.Events.Any(e => e == "down:09"), "Tab は渡さない: " + string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void TabConversion_TabMovesToNextAndShiftTabToPreviousCandidate()
     {
         // #219: Tab で始めた変換の中では Tab が次の候補 (Space と同じ)、Shift+Tab が前の候補
@@ -374,7 +374,7 @@ internal static class TypingKeysTests
         ShiftTab(k);
         Assert.Equal(first, k.Showing, "前の候補に戻る");
     }
-    [Test]
+    [Fact]
     public static void TabConversion_EnterCommitsFirstCandidateWithoutPassingTab()
     {
         // #219: Tab で始めた変換は Enter で 1 番目の候補を確定し、Tab はアプリに渡らない
@@ -388,7 +388,7 @@ internal static class TypingKeysTests
         Assert.Equal(space.Host.Document, k.Host.Document);
         Assert.True(!k.Host.Events.Any(e => e == "down:09"), string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void TabConversion_TabInsideSpaceConversion_CommitsAndPassesTab()
     {
         // #219: Space で始めた変換の中の Tab は、今までどおり確定して Tab を渡す
@@ -401,7 +401,7 @@ internal static class TypingKeysTests
         Assert.Equal(string.Join("|", off.Host.Events), string.Join("|", k.Host.Events));
         Assert.True(k.Host.Events.Contains("down:09"), string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void TabConversion_EndingInEnglish_CommitsAndPassesTabWithoutSpace()
     {
         // #219: 英語で終わっているときは変換せず、確定して Tab を渡す (空白は入れない)
@@ -410,7 +410,7 @@ internal static class TypingKeysTests
         k.Press(VirtualKeys.Tab);
         Assert.Equal("text:hello|down:09", string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void TabConversion_PredictionTakesTabFirst()
     {
         // #219: 予測変換の候補が出ているときの Tab は、今までどおり予測を選ぶ
@@ -423,7 +423,7 @@ internal static class TypingKeysTests
         Assert.Equal("今日", k.Showing);
         Assert.Equal(0, k.Host.View!.SelectedPrediction);
     }
-    [Test]
+    [Fact]
     public static void TabConversion_MisspellingTakesTabFirst()
     {
         // #219: もしかしての提案が出ているときの Tab は、今までどおり書き間違いを直す
@@ -445,7 +445,7 @@ internal static class TypingKeysTests
         Assert.Equal("ブレス|レット", string.Join("|", k.Host.View!.Clauses!));
         Assert.Equal(0, k.Host.View.SelectedClause, "先頭の文節を選ぶ");
     }
-    [Test]
+    [Fact]
     public static void TabConversion_EscThenTab_StartsConversionAgain()
     {
         // #219: Esc で変換を取り消してかなに戻ったあとの Tab は、また変換を始める
@@ -458,7 +458,7 @@ internal static class TypingKeysTests
         Assert.True(k.Host.View?.Converting == true, "再び変換が始まる");
         Assert.True(!k.Host.Events.Any(e => e == "down:09"), string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void TabConversion_ShiftTabWithoutPrediction_CommitsAndPassesTab()
     {
         // #219: Shift+Tab は変換を始めず、今までどおり確定して通す
@@ -468,7 +468,7 @@ internal static class TypingKeysTests
         Assert.True(k.Host.View?.Converting != true, "変換にはならない");
         Assert.True(k.Host.Events.Contains("down:09"), string.Join("|", k.Host.Events));
     }
-    [Test]
+    [Fact]
     public static void ShiftArrow_KeepsShift()
     {
         var k = new Keyboard();
@@ -478,7 +478,7 @@ internal static class TypingKeysTests
         k.Key(VirtualKeys.LShift, up: true);
         Assert.Equal("down:A0|text:hello|down:25", string.Join("|", k.Host.Events), "Shift を通し、確定してから Shift+← (範囲選択) を通す");
     }
-    [Test]
+    [Fact]
     public static void KeysBeforeCapture_AreNotSwallowed()
     {
         var k = new Keyboard();
@@ -486,7 +486,7 @@ internal static class TypingKeysTests
         Assert.True(!k.Key(VirtualKeys.Tab), "Tab など文字を生まないキーは素通し");
         Assert.True(k.Key(0x31), "数字は変換ボックスに入る (数字だけなら半角のまま、Space で空白)");
     }
-    [Test]
+    [Fact]
     public static void SigilWord_AtStartPassesNameToTheApp()
     {
         // #193: AI エージェントの /command・$skill・@ファイル名 は、変換ボックスに溜めずに打つたびにアプリへ渡す (補完を選べるように)。
@@ -500,7 +500,7 @@ internal static class TypingKeysTests
             Assert.True(k.InSigilWord, $"{word}: 名前の途中");
         }
     }
-    [Test]
+    [Fact]
     public static void SigilWord_SpaceAfterNameReturnsToNormal()
     {
         // ターミナルの AI の入力行 (Claude Code の「> 」の後)
@@ -511,7 +511,7 @@ internal static class TypingKeysTests
         Assert.Equal("きょうは", k.Host.Output.Single());
         Assert.Equal("> /review きょうは", k.Host.Document, "/ と空白はアプリへ");
     }
-    [Test]
+    [Fact]
     public static void SigilWord_AfterCommittedEnglishWordAndSpace()
     {
         // ターミナルの AI の入力行で、google を Space で確定した (google + 空白) 後の /help も名前として通す。
@@ -524,7 +524,7 @@ internal static class TypingKeysTests
         k.Type("$deploy");
         Assert.True(!k.Captured && k.InSigilWord, "Enter の後の $deploy も通す");
     }
-    [Test]
+    [Fact]
     public static void SigilWord_NotAfterLetters()
     {
         // メールアドレスの @ (前が英字) は対象外。変換ボックスの中で打った @ もそのまま変換ボックスで扱う。
@@ -547,7 +547,7 @@ internal static class TypingKeysTests
         k.Type("/");
         Assert.True(!k.Captured, "前の文字が空白と分かれば、キャレットを動かした後でも / を通す");
     }
-    [Test]
+    [Fact]
     public static void SigilWord_DirectModeDoesNotDetectRomaji()
     {
         // 英数状態でも、/ の後ろの名前はローマ字として判定しない (/kensaku を日本語にしない)。
@@ -556,14 +556,14 @@ internal static class TypingKeysTests
         Assert.True(k.Direct, "英数状態のまま");
         Assert.True(!k.Captured && k.Host.Output.Count == 0, "打ったキーはそのままアプリへ");
     }
-    [Test]
+    [Fact]
     public static void SigilWord_SettingOff()
     {
         var k = new Keyboard { SigilWords = false };
         k.Type("/review");
         Assert.True(k.Captured, "OFF なら今までどおり変換ボックスに入れる");
     }
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_PendingDisplayShowsTypedLetters()
     {
         // issue #979 レビュー: 打ちかけの表示が んg から ng に変わり、続けて打つと登録した読みになることを、

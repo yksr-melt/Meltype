@@ -10,7 +10,7 @@ namespace Meltype.Tests;
 /// 例外にならず、最後に Enter を押せば変換ボックスが空になる。報告を待たずに、キーの組み合わせで起きる状態の食い違いを見つける。
 /// 種を固定しているので、外れたら同じ並びで再現できる。
 /// </summary>
-internal static class KeySequenceFuzzTests
+public static class KeySequenceFuzzTests
 {
     private static readonly int[] Keys =
     [
@@ -21,7 +21,7 @@ internal static class KeySequenceFuzzTests
         0x2E /* Delete */, '1', '2', 0xBD /* - */, 0xBE /* . */,
     ];
 
-    [Test]
+    [Fact]
     public static void RandomKeys_NeverThrow_AndEnterEmptiesTheBox()
     {
         var random = new Random(20261123);
