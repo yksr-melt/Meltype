@@ -3,7 +3,9 @@
 package app.meltype.keyboard.clipboard
 
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -17,22 +19,31 @@ internal class LegacyClipboardDbMigrator(private val context: Context, private v
 
     fun migrate(state: ClipboardState): ClipboardState {
         val dbFile = context.getDatabasePath(DATABASE)
-        val migrated = if (state.legacyMigrated) state else {
-            val clips = if (dbFile.isFile) readClips(dbFile) else emptyList()
-            val settings = context.getSharedPreferences("clipboard_settings", Context.MODE_PRIVATE)
-            val enabled = if ("access_allowed" in settings.all) settings.getBoolean("access_allowed", false) else null
-            val days = if ("retention_days" in settings.all) settings.getInt("retention_days", 0) else null
-            val token = context.getSharedPreferences("clipboard_pill", Context.MODE_PRIVATE).getString("consumed_copy", null)
-            core.finishMigration(JSONObject(legacyClipboardPayload(clips, enabled, days, token)))
+        val migrated = when {
+            state.legacyMigrated -> state
+            !dbFile.exists() -> core.finishMigration(JSONObject(legacyClipboardPayload(emptyList(), null, null, null, false)))
+            else -> {
+                val clips = readClips(dbFile)
+                val settings = context.getSharedPreferences("clipboard_settings", Context.MODE_PRIVATE)
+                val enabled = if ("access_allowed" in settings.all) settings.getBoolean("access_allowed", false) else null
+                val days = if ("retention_days" in settings.all) settings.getInt("retention_days", 0) else null
+                val token = context.getSharedPreferences("clipboard_pill", Context.MODE_PRIVATE).getString("consumed_copy", null)
+                core.finishMigration(JSONObject(legacyClipboardPayload(clips, enabled, days, token, true)))
+            }
         }
-        if (migrated.legacyMigrated && (!dbFile.exists() || context.deleteDatabase(DATABASE))) {
-            oldMedia.deleteRecursively()
+        // 旧 DB を残した状態で媒体を先に消す。途中で止まったら移行済みの印を使って掃除を再開する。
+        if (migrated.legacyMigrated && dbFile.exists() && oldMedia.deleteRecursively()) {
+            context.deleteDatabase(DATABASE)
         }
         return migrated
     }
 
     private fun readClips(dbFile: File): List<Map<String, Any?>> =
-        SQLiteDatabase.openDatabase(dbFile.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
+        SQLiteDatabase.openDatabase(
+            dbFile.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+            // 既定の破損ハンドラーは読み取り専用で開くときも元の DB を削除する。
+            DatabaseErrorHandler { throw SQLiteDatabaseCorruptException("旧クリップボード DB が破損しています。") },
+        ).use { db ->
             val columns = db.rawQuery("PRAGMA table_info(clips)", null).use { cursor ->
                 val name = cursor.getColumnIndexOrThrow("name")
                 buildSet { while (cursor.moveToNext()) add(cursor.getString(name)) }
@@ -81,8 +92,11 @@ internal fun legacyClipboardRow(
     "fileName" to fileName, "storedName" to storedName, "createdAtMs" to createdAt, "sourcePackage" to sourcePackage,
 )
 
-internal fun legacyClipboardPayload(rows: List<Map<String, Any?>>, enabled: Boolean?, days: Int?, token: String?) =
+internal fun legacyClipboardPayload(
+    rows: List<Map<String, Any?>>, enabled: Boolean?, days: Int?, token: String?, hasLegacyDatabase: Boolean,
+) =
     mapOf(
-        "op" to "finishMigration", "hasExistingClips" to rows.isNotEmpty(), "legacyClips" to rows,
+        "op" to "finishMigration", "hasLegacyDatabase" to hasLegacyDatabase,
+        "hasExistingClips" to rows.isNotEmpty(), "legacyClips" to rows,
         "legacyEnabled" to enabled, "legacyRetentionDays" to days, "legacyConsumedCopyToken" to token,
     )

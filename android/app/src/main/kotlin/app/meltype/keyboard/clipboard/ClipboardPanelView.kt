@@ -66,6 +66,7 @@ class ClipboardPanelView(
     var onAction: ((HistoryClip, String) -> Unit)? = null
     var onClose: (() -> Unit)? = null
     var onRequestPermission: (() -> Unit)? = null
+    internal var previewScope: (() -> ClipboardPreviewScope?)? = null
 
     private val density = resources.displayMetrics.density
     private val colors = Palette.of(context)
@@ -471,7 +472,8 @@ class ClipboardPanelView(
         card.addView(link, fixedBodyLayout(clip.kind))
         // リンク先への通信は、画面に見えるカードだけに限る。
         previews += PreviewTarget(card, thumbnailSlot(thumbnail), 0) { request, ready ->
-            ClipboardLinkPreviewLoader.load(ClipboardAccess.get(context).core, clip.text, { request.active }) { result ->
+            val scope = previewScope?.invoke() ?: return@PreviewTarget
+            ClipboardLinkPreviewLoader.load(ClipboardAccess.get(context).core, clip.text, scope, { request.active }) { result ->
                 (result.title ?: result.host)?.let { title.text = it }
                 ready(result.image)
             }

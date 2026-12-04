@@ -19,11 +19,21 @@ internal fun computeImageSampleSize(
 ): Int {
     if (width <= 0 || height <= 0 || maxWidth <= 0 || maxHeight <= 0) return 1
     var sample = 1
-    while (width / sample > maxWidth || height / sample > maxHeight) {
+    while (sample < 1 shl 30 && ((width - 1) / sample >= maxWidth || (height - 1) / sample >= maxHeight)) {
         sample *= 2
     }
     return sample
 }
+
+internal fun decodeClipboardThumbnail(maxWidth: Int, maxHeight: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? =
+    runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        decode(bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val sample = computeImageSampleSize(bounds.outWidth, bounds.outHeight, maxWidth, maxHeight)
+        val bitmap = decode(BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        bitmap.takeIf { it.width <= maxWidth && it.height <= maxHeight }
+    }.getOrNull()
 
 /** スクロール範囲を離れた要求を取り消し、遅れて届いた画像で枠を埋め直さない。 */
 internal class ClipboardThumbnailSlot<T>(private val show: (T?) -> Unit) {
@@ -73,21 +83,13 @@ internal object ClipboardImageLoader {
         cache.get(key)?.let { callback(it); return }
         worker.execute {
             if (!request.active) return@execute
-            val bitmap = cache.get(key) ?: ClipboardMedia(context).mediaFile(clip)?.path?.let(::decode)
+            val bitmap = cache.get(key) ?: ClipboardMedia(context).mediaFile(clip)?.path?.let { path ->
+                decodeClipboardThumbnail(800, 400) { BitmapFactory.decodeFile(path, it) }
+            }
             if (!request.active) return@execute
             if (bitmap != null) cache.put(key, bitmap)
             handler.post { callback(bitmap) }
         }
     }
 
-    private fun decode(path: String): Bitmap? {
-        return runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
-            val sample = computeImageSampleSize(bounds.outWidth, bounds.outHeight)
-            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply {
-                inSampleSize = sample
-            })
-        }.getOrNull()
-    }
 }

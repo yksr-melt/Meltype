@@ -8,7 +8,7 @@ using Meltype.Diagnostics;
 
 namespace Meltype.Clipboard;
 
-internal sealed class ClipboardHistoryStore(string directory)
+internal sealed class ClipboardHistoryStore(string directory, Action? beforeHistoryReplace = null)
 {
     private const string HistoryFileName = "clipboard-history.json";
     private const string SettingsFileName = "clipboard-settings.json";
@@ -17,8 +17,7 @@ internal sealed class ClipboardHistoryStore(string directory)
     private static readonly Encoding ClipboardUtf8 = Encoding.GetEncoding(
         "UTF-8", new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback);
 
-    // 履歴の操作は直列化する。設定の状態・コピー元のロックはメモリだけを保護する。
-    // 許可の切り替えが大きな画像の読み取りや履歴 JSON の書き出しを待つことはない。
+    // 履歴の操作は直列化する。許可の切り替えと排他にするディスク操作は履歴の rename だけ。
     private readonly Lock _historyLock = new();
     private readonly Lock _settingsFileLock = new();
     private readonly Lock _stateLock = new();
@@ -83,12 +82,17 @@ internal sealed class ClipboardHistoryStore(string directory)
         {
             if (!Settings().LegacyMigrated)
             {
+                // 空の履歴ファイルも、現行形式で一度使った印。許可設定を復旧できなくても旧設定で復活させない。
+                bool enableFromLegacy = request.HasLegacyDatabase &&
+                    !File.Exists(Path.Combine(directory, HistoryFileName)) &&
+                    !File.Exists(Path.Combine(directory, SettingsFileName + ".broken")) &&
+                    (request.LegacyEnabled ?? request.HasExistingClips);
                 var history = History();
                 var entries = history.Entries.ToList();
                 long nextId = history.NextId;
-                var legacyToken = request.LegacyConsumedCopyToken;
+                var legacyToken = request.HasLegacyDatabase ? request.LegacyConsumedCopyToken : null;
                 // 非公開の旧版 SQLite から変換済みの行を受け取る。v1 のコピー元は null のまま引き継ぐ。
-                foreach (var clip in request.LegacyClips ?? [])
+                foreach (var clip in (request.HasLegacyDatabase ? request.LegacyClips : null) ?? [])
                 {
                     if (clip is null || clip.Id <= 0 || clip.Id == long.MaxValue || !Enum.IsDefined(clip.Kind)) continue;
                     var fingerprint = Fingerprint(clip);
@@ -122,11 +126,12 @@ internal sealed class ClipboardHistoryStore(string directory)
                     migrated = true;
                     _settings = previous with
                     {
-                        Enabled = previous.Enabled ?? request.LegacyEnabled ?? (request.HasExistingClips || entries.Count > 0),
+                        Enabled = previous.Enabled ?? enableFromLegacy,
                         Generation = previous.Enabled is null ? previous.Generation + 1 : previous.Generation,
                         Migrated = previous.Enabled is null || previous.Migrated,
                         LegacyMigrated = true,
-                        RetentionDays = previous.RetentionDays ?? ValidRetention(request.LegacyRetentionDays),
+                        RetentionDays = previous.RetentionDays ??
+                            ValidRetention(request.HasLegacyDatabase ? request.LegacyRetentionDays : null),
                         ConsumedCopyToken = previous.ConsumedCopyToken ?? legacyToken,
                     };
                 }
@@ -387,17 +392,21 @@ internal sealed class ClipboardHistoryStore(string directory)
         var path = Path.Combine(directory, HistoryFileName);
         try
         {
-            DataFile.Write(path, temporary =>
+            if (!DataFile.Write(path, temporary =>
             {
-                using (var stream = File.Create(temporary))
-                    JsonSerializer.Serialize(stream, updated, ClipboardJsonContext.Default.ClipboardHistory);
-                // 時間のかかるシリアライズ後、DataFile が可視の履歴に置き換える直前に許可を照合する。
-                if (canWrite?.Invoke() == false) throw new OperationCanceledException();
-            });
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
+                using var stream = File.Create(temporary);
+                JsonSerializer.Serialize(stream, updated, ClipboardJsonContext.Default.ClipboardHistory);
+            }, replace =>
+            {
+                // 世代照合と rename の間に許可解除が確定しないようにする。
+                lock (_stateLock)
+                {
+                    if (canWrite?.Invoke() == false) return false;
+                    beforeHistoryReplace?.Invoke();
+                    replace();
+                    return true;
+                }
+            })) return false;
         }
         finally
         {

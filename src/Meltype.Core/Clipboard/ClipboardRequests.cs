@@ -34,6 +34,9 @@ public static class ClipboardRequests
             case "checkLinkUrl" when r.Url is { } url:
                 return new(Safe: ClipboardUrl.IsSafePreviewHttpsUrl(url),
                     StrippedUrl: ClipboardUrl.StripParameters(url), Host: ClipboardUrl.ExtractHost(url));
+            case "checkLinkAddresses":
+                return new(Safe: r.Addresses is { Length: > 0 } addresses &&
+                    addresses.All(ClipboardUrl.IsPublicPreviewAddress));
             case "parseLinkHtml" when r.Html is { } html:
                 var meta = ClipboardUrl.ParseHtml(html);
                 return new(Title: meta.Title, ImageUrl: meta.ImageUrl);
@@ -94,6 +97,7 @@ internal sealed record ClipboardRequest
     public bool? Enabled { get; init; }
     public int? Days { get; init; }
     public bool HasExistingClips { get; init; }
+    public bool HasLegacyDatabase { get; init; }
     public bool? LegacyEnabled { get; init; }
     public int? LegacyRetentionDays { get; init; }
     public string? LegacyConsumedCopyToken { get; init; }
@@ -116,6 +120,7 @@ internal sealed record ClipboardRequest
     public string? Text { get; init; }
     public long? CreatedAtMs { get; init; }
     public string? Url { get; init; }
+    public string[]? Addresses { get; init; }
     public string? Html { get; init; }
     public string? Name { get; init; }
     public string? Folder { get; init; }

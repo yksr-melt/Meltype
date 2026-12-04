@@ -63,7 +63,7 @@ internal fun isClipboardAppOpAllowed(
 
 /** IME と設定画面で同じ許可状態と初回 DB 照会を使う。リスナーの登録・通知はメインスレッドで行う。 */
 internal class ClipboardAccess private constructor(private val app: Context) {
-    val core = CoreClipboardClient(app)
+    val core = CoreClipboardClient(app, ::nativeUnavailable)
     private val worker = Executors.newSingleThreadExecutor()
     // 許可解除を長いメディア読み取りやハッシュの後ろに並べない。
     private val settingsWorker = Executors.newSingleThreadExecutor()
@@ -81,13 +81,19 @@ internal class ClipboardAccess private constructor(private val app: Context) {
         private set
     @Volatile private var state = ClipboardState()
     @Volatile private var revoking = false
-    val current: ClipboardState get() = state.let { if (revoking) it.copy(enabled = false) else it }
+    @Volatile private var unavailable = false
+    val current: ClipboardState get() = state.let { if (revoking || unavailable) it.copy(enabled = false) else it }
+
+    private fun nativeUnavailable() {
+        unavailable = true
+        mainHandler.post { notifyListeners() }
+    }
 
     fun addListener(listener: () -> Unit) { listeners += listener }
     fun removeListener(listener: () -> Unit) { listeners -= listener }
 
     fun initialize() {
-        if (initializing || state.legacyMigrated) return
+        if (unavailable || initializing || state.legacyMigrated) return
         initializing = true
         val revision = permissionRevision
         execute {
@@ -103,6 +109,7 @@ internal class ClipboardAccess private constructor(private val app: Context) {
     fun execute(task: () -> Unit) { worker.execute { attempt(task) } }
 
     fun setEnabled(enabled: Boolean, onEnabled: () -> Unit = {}) {
+        if (unavailable) return
         val revision = ++permissionRevision
         val now = System.currentTimeMillis()
         if (!enabled) {

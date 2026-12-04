@@ -46,6 +46,31 @@ internal static partial class ClipboardUrl
             !IPAddress.TryParse(host, out _);
     }
 
+    public static bool IsPublicPreviewAddress(string value)
+    {
+        if (!IPAddress.TryParse(value, out var address)) return false;
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        var bytes = address.GetAddressBytes();
+        byte first = bytes[0], second = bytes[1], third = bytes[2];
+        // IANA の特別用途範囲を除く。IPv6 はグローバルユニキャストに限り、変換・トンネルと文書用も除外する。
+        if (bytes.Length == 16)
+            return address.ScopeId == 0 && first is >= 0x20 and <= 0x3f &&
+                !(first == 0x20 && second == 1 && (third <= 1 || (third == 0x0d && bytes[3] == 0xb8))) &&
+                !(first == 0x20 && second == 2) &&
+                !(first == 0x3f && second == 0xff && third < 0x10);
+        return first switch
+        {
+            0 or 10 or 127 or >= 224 => false,
+            100 => second is < 64 or > 127,
+            169 => second != 254,
+            172 => second is < 16 or > 31,
+            192 => second != 168 && !(second == 0 && third is 0 or 2) && !(second == 88 && third == 99),
+            198 => second is not (18 or 19) && !(second == 51 && third == 100),
+            203 => second != 0 || third != 113,
+            _ => true,
+        };
+    }
+
     public static ClipboardLinkMeta ParseHtml(string html)
     {
         string? title = null;

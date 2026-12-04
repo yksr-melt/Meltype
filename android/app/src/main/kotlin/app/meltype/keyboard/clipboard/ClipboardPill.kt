@@ -45,6 +45,7 @@ internal fun computeClipboardPillGeometry(
 
 internal const val CLIPBOARD_PILL_HEIGHT_DP = 36f
 internal const val CLIPBOARD_PILL_MAX_WIDTH_DP = 280f
+internal fun clipboardPillThumbnailPx(density: Float): Int = (18 * density + .5f).toInt().coerceAtLeast(1)
 
 /**
  * 5 分以内にコピーしたもの (文字かスクリーンショット) を、候補バーの空いているときに出す 1 つのピル型ボタン。
@@ -70,7 +71,7 @@ data class ClipboardPill(val text: String, val image: Boolean, val thumbnail: Bi
             addState(intArrayOf(android.R.attr.state_pressed), pressedBg)
             addState(intArrayOf(), normalBg)
         }
-        val icon = dp(18)
+        val icon = clipboardPillThumbnailPx(density)
         return object : LinearLayout(context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val availHeight = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {

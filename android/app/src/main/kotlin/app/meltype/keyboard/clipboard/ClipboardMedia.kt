@@ -4,7 +4,10 @@ package app.meltype.keyboard.clipboard
 
 import android.content.ClipData
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import app.meltype.keyboard.core.coreDataDirectory
 import org.json.JSONArray
 import java.io.File
@@ -21,7 +24,8 @@ internal class ClipboardMedia(private val context: Context) {
             ?.let { File(directory, it) }
 
     fun <T> transfer(
-        clip: ClipData, canRead: () -> Boolean, resolveProvider: Boolean = true, submit: (JSONArray) -> T,
+        clip: ClipData, canRead: () -> Boolean, fromScreenshot: Boolean = false, ownCopy: Uri? = null,
+        submit: (JSONArray) -> T,
     ): T? {
         // URI の権限があるうちにコピーする。Core に渡す前にも OS から読む量を制限する。
         val items = JSONArray()
@@ -31,20 +35,29 @@ internal class ClipboardMedia(private val context: Context) {
                 if (!canRead()) return null
                 val item = clip.getItemAt(index)
                 val uri = item.uri
-                val stored = uri?.takeIf { it.scheme == "content" || it.scheme == "file" }?.let { stage(it, canRead) }
+                val readable = uri?.takeIf { candidate ->
+                    canReadClipboardContent(candidate.scheme) {
+                        // MediaStore の監視と IME 自身が再コピーした URI は、外部クリップの権限付与とは別の経路。
+                        fromScreenshot || candidate == ownCopy ||
+                            context.checkUriPermission(candidate, Process.myPid(), Process.myUid(),
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+                    }
+                }
+                val stored = readable?.let { stage(it, canRead) }
                 if (stored != null) staged += stored
                 val mime = if (stored != null) {
                     runCatching { context.contentResolver.getType(uri!!) }.getOrNull()
                         ?: (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
                             .firstOrNull { it.startsWith("image/") || it.startsWith("application/") || it == "text/plain" }
                 } else null
-                val provider = if (resolveProvider && uri?.scheme == "content") uri.authority?.let {
+                val provider = if (!fromScreenshot) readable?.authority?.let {
                     context.packageManager.resolveContentProvider(it, 0)?.packageName
                 } else null
+                val acceptedUri = readable ?: uri?.takeIf { it.scheme == "https" || it.scheme == "http" }
                 items.put(clipboardJson(
-                    "uri" to uri?.toString(), "text" to item.text?.toString()?.take(MAX_TEXT),
+                    "uri" to acceptedUri?.toString(), "text" to item.text?.toString()?.take(MAX_TEXT),
                     "html" to item.htmlText?.take(MAX_TEXT), "mime" to mime, "storedName" to stored?.name,
-                    "fileName" to uri?.lastPathSegment, "providerPackage" to provider,
+                    "fileName" to readable?.lastPathSegment, "providerPackage" to provider,
                 ))
             }
             if (!canRead()) return null
@@ -88,3 +101,6 @@ internal class ClipboardMedia(private val context: Context) {
         const val MAX_TEXT = 200_000
     }
 }
+
+internal fun canReadClipboardContent(scheme: String?, hasReadPermission: () -> Boolean): Boolean =
+    scheme == "content" && hasReadPermission()

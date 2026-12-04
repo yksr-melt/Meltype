@@ -56,10 +56,14 @@ import app.meltype.keyboard.clipboard.ClipboardPanelView
 import app.meltype.keyboard.clipboard.ClipboardPermissionActivity
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.clipboard.ClipboardPillGate
+import app.meltype.keyboard.clipboard.ClipboardPreviewGeneration
+import app.meltype.keyboard.clipboard.ClipboardPreviewScope
 import app.meltype.keyboard.clipboard.HistoryClip
 import app.meltype.keyboard.clipboard.RecentScreenshotSource
 import app.meltype.keyboard.clipboard.resolveClipboardAccessState
 import app.meltype.keyboard.clipboard.shouldLaunchPhotoPermissionDialog
+import app.meltype.keyboard.clipboard.clipboardPillThumbnailPx
+import app.meltype.keyboard.clipboard.decodeClipboardThumbnail
 import app.meltype.keyboard.core.CaretWatch
 import app.meltype.keyboard.core.CoreInputAdapter
 import app.meltype.keyboard.core.CoreMozcCallbacks
@@ -346,6 +350,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val clipboardField get() = clipboardFieldSession.field
     private var screenshotsAllowedFromMs = 0L
     private val clipboardPillGate = ClipboardPillGate()
+    private var clipboardDeletionProbe: Any? = null
     private val clipboardPillExpiry = Runnable { refreshClipboardPill() }
     private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
 
@@ -524,6 +529,13 @@ class KeyboardService : InputMethodService(), KeyListener {
             onPick = { if (visibility == View.VISIBLE) pasteClipboardItem(it) }
             onAction = ::clipboardAction
             onRequestPermission = ::requestClipboardPermission
+            previewScope = {
+                val operation = clipboardOperation()
+                if (!clipboardAllowed(operation)) null else ClipboardPreviewScope(
+                    ClipboardPreviewGeneration(operation.permission.generation, operation.osGeneration,
+                        operation.permissionRevision),
+                ) { clipboardAllowed(operation) }
+            }
         }
         clipboardPanel = clipboard
         val normal = LinearLayout(this).apply {
@@ -758,6 +770,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
+        if (newSelStart == 0 && newSelEnd == 0) checkClipboardDeletion()
         // An app-level send can clear the entire editor while leaving IME focus here.
         if (forgetCompositionIfEditorWasCleared()) return
         // Core の書き換えでないキャレットの移動は、Core に知らせる（変換中なら、出ている文字のまま確定させる）。
@@ -784,15 +797,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         } finally {
             connection?.endBatchEdit()
         }
-        if (field != null && action == KeyAction.Delete) {
-            // 入力欄によっては、消したあとの中身を遅れて知らせるので、知らせのあとにも確かめる。
-            if (editorIsCompletelyEmpty()) clipboardPillGate.deleted(true)
-            else mainHandler.post {
-                if (clipboardViewField() === field && editorIsCompletelyEmpty()) {
-                    clipboardPillGate.deleted(true)
-                    refreshClipboardPill()
-                }
-            }
+        if (action == KeyAction.Delete) {
+            val operation = clipboardOperation()
+            val candidate = clipboardDeletionCandidate(operation)
+            clipboardPillGate.beginDeletion(candidate != null)
+            // カーソルが動かない削除では選択通知が来ない。打鍵を返した後にだけ照会する。
+            if (candidate != null && selStart <= 0 && selEnd <= 0) mainHandler.post(::checkClipboardDeletion)
         }
         refreshClipboardPill()
         if (PerfLog.enabled) {
@@ -887,7 +897,41 @@ class KeyboardService : InputMethodService(), KeyListener {
             !coreInput.composing
     }
 
+    private fun clipboardDeletionCandidate(operation: ClipboardOperation): HistoryClip? {
+        val clip = clipboardCache.latest?.first ?: return null
+        if (nativeCoreUnavailable || clipboardPillGate.visible() || coreInput.composing ||
+            !canUseClipboardItem(clip, operation) || !editorAcceptsClipboard(clip) ||
+            !clipboardPillGate.hasCandidate(clip.id, clip.createdAt, System.currentTimeMillis(),
+                operation.permission.pillMaxOfferAgeMs)) return null
+        return clip
+    }
+
+    private fun checkClipboardDeletion() {
+        val ticket = clipboardPillGate.deletionToCheck(selStart <= 0 && selEnd <= 0) ?: return
+        if (clipboardDeletionProbe === ticket) return
+        val operation = clipboardOperation()
+        val field = clipboardViewField() ?: return
+        val candidate = clipboardDeletionCandidate(operation) ?: return
+        val connection = currentInputConnection ?: return
+        clipboardDeletionProbe = ticket
+        clipboardTask {
+            fun active() = clipboardPillGate.isPending(ticket) && clipboardAllowed(operation) &&
+                clipboardViewField() === field
+            // キャレットが先頭へ移動しただけの欄と空欄を区別する。同期 IPC は打鍵スレッドから外す。
+            val empty = active() && runCatching {
+                connection.getTextBeforeCursor(1, 0)?.isEmpty() == true && active() &&
+                    connection.getTextAfterCursor(1, 0)?.isEmpty() == true
+            }.getOrDefault(false)
+            mainHandler.post {
+                if (clipboardDeletionProbe === ticket) clipboardDeletionProbe = null
+                if (active() && selStart <= 0 && selEnd <= 0 && clipboardDeletionCandidate(operation) == candidate &&
+                    clipboardPillGate.confirmDeletion(ticket, empty)) refreshClipboardPill()
+            }
+        }
+    }
+
     private fun applyClipboardFieldTransition(transition: ClipboardFieldSession.Transition) {
+        if (transition.fieldChanged) clipboardPillGate.cancelDeletion()
         if (transition.leftBlockedField) {
             // MediaStore の登録時刻は秒単位。保護欄を離れた秒までに撮られた画像は候補に出さない。
             screenshotsAllowedFromMs = System.currentTimeMillis() / 1000 * 1000 + 1000
@@ -909,15 +953,17 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun clipboardViewField(): ClipboardFieldState? = clipboardFieldSession.viewField
 
+    private fun editorAcceptsClipboard(clip: HistoryClip): Boolean =
+        !clip.isMedia || currentInputEditorInfo?.contentMimeTypes.orEmpty().any { ClipDescription.compareMimeTypes(clip.mime, it) }
+
     /** コピーしてから 5 分以内で、まだ打っていない (または消して空にした) 入力欄なら、候補バーにコピーしたものを出す。 */
     private fun refreshClipboardPill() {
         val bar = candidateBar ?: return
         val latest = clipboardCache.latest
         val clip = latest?.first
         val pill = if (clip == null || !canUseClipboardItem(clip) || selStart != selEnd || coreInput.composing ||
+            !editorAcceptsClipboard(clip) ||
             !clipboardPillGate.canOffer(clip.id, clip.createdAt, System.currentTimeMillis(), clipboardAccess.current.pillMaxOfferAgeMs)) null
-        else if (clip.isMedia && currentInputEditorInfo?.contentMimeTypes.orEmpty()
-                .none { ClipDescription.compareMimeTypes(clip.mime, it) }) null
         else ClipboardPill(clip.text.take(70), clip.kind == "image", latest.second)
         bar.showClipboard(pill)
         mainHandler.removeCallbacks(clipboardPillExpiry)
@@ -930,7 +976,8 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun loadPillThumbnail(clip: HistoryClip?): Bitmap? =
         if (clip?.kind == "image") {
             clipboardMedia.mediaFile(clip)?.absolutePath?.let {
-                BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 8 })
+                val size = clipboardPillThumbnailPx(resources.displayMetrics.density)
+                decodeClipboardThumbnail(size, size) { options -> BitmapFactory.decodeFile(it, options) }
             }
         } else null
 
@@ -971,6 +1018,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun clipboardAccessChanged() {
+        clipboardPillGate.cancelDeletion()
         clipboardPillGate.restoreConsumedCopyToken(clipboardAccess.current.consumedCopyToken)
         clipboardCache.clear()
         refreshClipboardPill()
@@ -1033,7 +1081,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             if (!canWrite() || !screenshots.enabled()) return@clipboardTask
             // 撮った画面もコピーした画像と同じ経路で保存する。貼り付け先をコピー元にしない。
             val data = ClipData.newUri(contentResolver, "Screenshot", image.uri)
-            val saved = clipboardMedia.transfer(data, ::canWrite, resolveProvider = false) { items ->
+            val saved = clipboardMedia.transfer(data, ::canWrite, fromScreenshot = true) { items ->
                 clipboardCore.capture(operation.permission, items, image.capturedAtMs, null, clipboardField,
                     packageName, null, canWrite())
             }
@@ -1084,6 +1132,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private var clipboardManager: ClipboardManager? = null
+    private var lastInternalMediaCopy: Pair<String, Uri>? = null
 
     // クリップを読むのは通知を受けたときだけ。許可ボタンや入力欄の移動で既存クリップを取り込まない。
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -1109,6 +1158,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val extras = clip.description.extras
         val sensitive = extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true
         val token = extras?.getString(INTERNAL_COPY_TOKEN)
+        val ownCopy = lastInternalMediaCopy?.takeIf { it.first == token }?.second
         val copiedAt = clip.description.timestamp
         clipboardTask {
             fun canRead() = clipboardAccess.current.enabled != false && clipboardOsAllowed(observed) &&
@@ -1118,7 +1168,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                 clipboardCore.capture(observed.permission, org.json.JSONArray(), copiedAt, field, clipboardField,
                     packageName, token, osAllowed = true, sensitive = true)
             } else {
-                clipboardMedia.transfer(clip, ::canRead) { items ->
+                clipboardMedia.transfer(clip, ::canRead, ownCopy = ownCopy) { items ->
                     clipboardCore.capture(observed.permission, items, copiedAt, field, clipboardField,
                         packageName, token, canRead() && clipboardAccess.isOsAccessAllowed())
                 }
@@ -1308,9 +1358,11 @@ class KeyboardService : InputMethodService(), KeyListener {
             mainHandler.post {
                 if (clipboardField !== field || !clipboardAllowed(operation) || !clipboardAccess.isOsAccessAllowed()) return@post
                 try {
+                    lastInternalMediaCopy = data.getItemAt(0).uri?.let { token to it }
                     clipboardManager?.setPrimaryClip(data)
                     onCopied()
                 } catch (_: SecurityException) {
+                    lastInternalMediaCopy = null
                     notice("クリップボードにコピーできませんでした")
                 }
             }

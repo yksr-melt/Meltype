@@ -9,6 +9,7 @@ package app.meltype.keyboard.clipboard
 internal class ClipboardPillGate {
     private var eligible = false
     private var consumedCopyToken: String? = null
+    @Volatile private var pendingDeletion: Any? = null
 
     /** Store only an opaque database ID and copy time, never clipboard content. */
     fun restoreConsumedCopyToken(token: String?) {
@@ -16,7 +17,10 @@ internal class ClipboardPillGate {
     }
 
     fun canOffer(copyId: Long, copiedAtMs: Long, nowMs: Long, maxOfferAgeMs: Long): Boolean =
-        eligible && copiedAtMs > 0L && nowMs >= copiedAtMs &&
+        eligible && hasCandidate(copyId, copiedAtMs, nowMs, maxOfferAgeMs)
+
+    fun hasCandidate(copyId: Long, copiedAtMs: Long, nowMs: Long, maxOfferAgeMs: Long): Boolean =
+        copiedAtMs > 0L && nowMs >= copiedAtMs &&
             nowMs - copiedAtMs < maxOfferAgeMs &&
             consumedCopyToken != copyToken(copyId, copiedAtMs)
 
@@ -24,7 +28,7 @@ internal class ClipboardPillGate {
     fun pasted(copyId: Long, copiedAtMs: Long): String {
         val token = copyToken(copyId, copiedAtMs)
         consumedCopyToken = token
-        eligible = false
+        edited()
         return token
     }
 
@@ -33,6 +37,7 @@ internal class ClipboardPillGate {
     }
 
     fun opened(restarting: Boolean) {
+        cancelDeletion()
         if (!restarting) eligible = true
     }
 
@@ -44,15 +49,30 @@ internal class ClipboardPillGate {
 
     fun edited() {
         eligible = false
+        cancelDeletion()
     }
 
     /** Re-arm only after a real deletion emptied the whole editor. */
-    fun deleted(editorEmpty: Boolean) {
-        if (editorEmpty) eligible = true
+    fun beginDeletion(hasCandidate: Boolean) {
+        pendingDeletion = if (hasCandidate) Any() else null
+    }
+
+    fun deletionToCheck(selectionMayBeEmpty: Boolean): Any? =
+        if (selectionMayBeEmpty) pendingDeletion else null
+
+    fun isPending(ticket: Any): Boolean = pendingDeletion === ticket
+
+    fun cancelDeletion() { pendingDeletion = null }
+
+    fun confirmDeletion(ticket: Any, editorEmpty: Boolean): Boolean {
+        if (!isPending(ticket) || !editorEmpty) return false
+        cancelDeletion()
+        eligible = true
+        return true
     }
 
     fun closed() {
-        eligible = false
+        edited()
     }
 
     fun visible(): Boolean = eligible

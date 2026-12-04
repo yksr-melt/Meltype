@@ -8,10 +8,16 @@ import app.meltype.keyboard.core.coreDataDirectory
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetAddress
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Core の履歴を操作する。IME のメインスレッドからは呼ばない。 */
-internal class CoreClipboardClient(context: Context) {
+internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> Unit) {
     private val directory = coreDataDirectory(context).absolutePath.encodeToByteArray()
+    private val native = ClipboardNativeCall(
+        { request -> NativeApi.clipboard(directory, request) },
+        onNativeUnavailable,
+    )
 
     fun state() = call("getState").state()
     fun setEnabled(enabled: Boolean, now: Long) = call("setEnabled", "enabled" to enabled, "nowMs" to now).state()
@@ -50,6 +56,9 @@ internal class CoreClipboardClient(context: Context) {
     ).getBoolean("saved")
 
     fun checkLink(url: String) = call("checkLinkUrl", "url" to url)
+    fun checkLinkAddresses(addresses: List<InetAddress>) = call(
+        "checkLinkAddresses", "addresses" to JSONArray(addresses.map { it.hostAddress }),
+    ).getBoolean("safe")
     fun parseLinkHtml(html: String) = call("parseLinkHtml", "html" to html)
     fun checkScreenshot(name: String, folder: String, id: Long, capturedAt: Long, now: Long, allowedFrom: Long, lastId: Long) = call(
         "checkScreenshot", "name" to name, "folder" to folder, "id" to id,
@@ -60,7 +69,7 @@ internal class CoreClipboardClient(context: Context) {
         call(clipboardJson("op" to op, *args), allowRejection)
 
     private fun call(request: JSONObject, allowRejection: Boolean = false): JSONObject {
-        val result = NativeApi.clipboard(directory, request.toString().encodeToByteArray())
+        val result = native.invoke(request.toString().encodeToByteArray())
             ?: throw IOException("クリップボードの処理に失敗しました。")
         return JSONObject(result.decodeToString()).also {
             if (!allowRejection && !it.isNull("error")) throw IOException("クリップボードの処理に失敗しました。")
@@ -77,6 +86,24 @@ internal class CoreClipboardClient(context: Context) {
             retentionMs = state.getLong("retentionMs"), retentionOptions = List(options.length(), options::getInt),
             consumedCopyToken = state.stringOrNull("consumedCopyToken"), pillMaxOfferAgeMs = state.getLong("pillMaxOfferAgeMs"),
         )
+    }
+}
+
+/** NativeApi の初期化とシンボル解決は呼び出し時に失敗することがある。 */
+internal class ClipboardNativeCall(
+    private val call: (ByteArray) -> ByteArray?,
+    private val stopped: () -> Unit,
+) {
+    private val unavailable = AtomicBoolean()
+
+    fun invoke(request: ByteArray): ByteArray? {
+        if (unavailable.get()) return null
+        return try {
+            call(request)
+        } catch (_: LinkageError) {
+            if (unavailable.compareAndSet(false, true)) stopped()
+            null
+        }
     }
 }
 

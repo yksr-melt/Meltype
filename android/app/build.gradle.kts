@@ -39,7 +39,7 @@ android {
     }
 }
 
-// ライセンスの全文（リポジトリ直下の LICENSE）と android/THIRD-PARTY-NOTICES.md を、ビルドのたびにアセットへ写す（複製はコミットしない）。
+// ライセンスの全文とサードパーティの表示をアセットへ写す（複製はコミットしない）。
 abstract class CopyNotices : DefaultTask() {
     @get:InputFiles abstract val sources: ConfigurableFileCollection
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
@@ -54,7 +54,8 @@ abstract class CopyNotices : DefaultTask() {
 androidComponents {
     onVariants { variant ->
         val task = tasks.register<CopyNotices>("copyNotices${variant.name.replaceFirstChar { it.uppercase() }}") {
-            sources.from(rootProject.file("../LICENSE"), rootProject.file("THIRD-PARTY-NOTICES.md"))
+            sources.from(rootProject.file("../LICENSE"), rootProject.file("LICENSE-APACHE-2.0.txt"),
+                rootProject.file("THIRD-PARTY-NOTICES.md"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(task, CopyNotices::outputDir)
     }
@@ -66,6 +67,7 @@ kotlin {
 
 dependencies {
     implementation(project(":mozc"))
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)

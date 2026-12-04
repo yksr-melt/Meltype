@@ -347,6 +347,11 @@ class ClipboardNativeTests(unittest.TestCase):
         self.assertEqual([], self.clipboard("list")["clips"])
         self.assertTrue(self.clipboard("capture", observedGeneration=current, **request)["saved"])
 
+    def test_clipboard_preview_validates_all_dns_answers(self):
+        self.assertTrue(self.clipboard("checkLinkAddresses", addresses=["1.1.1.1", "2606:4700:4700::1111"])["safe"])
+        self.assertFalse(self.clipboard("checkLinkAddresses", addresses=["1.1.1.1", "100.64.0.1"])["safe"])
+        self.assertFalse(self.clipboard("checkLinkAddresses", addresses=[])["safe"])
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

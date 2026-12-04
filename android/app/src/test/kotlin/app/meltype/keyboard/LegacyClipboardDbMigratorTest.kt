@@ -16,7 +16,8 @@ class LegacyClipboardDbMigratorTest {
         val v1 = legacyClipboardRow(2, "text", "旧データ", null, "text/plain", null, null, 100, null)
         val v2 = legacyClipboardRow(3, "image", "画像", null, "image/png", "画像", "media-id", 200, "test.editor")
         val rows = listOf(v1, v2)
-        val payload = legacyClipboardPayload(rows, false, 14, "3:200")
+        val payload = legacyClipboardPayload(rows, false, 14, "3:200", hasLegacyDatabase = true)
+        assertEquals(true, payload["hasLegacyDatabase"])
         assertEquals(null, v1["sourcePackage"])
         assertEquals("test.editor", v2["sourcePackage"])
         assertEquals("media-id", v2["storedName"])
@@ -29,7 +30,8 @@ class LegacyClipboardDbMigratorTest {
     }
 
     @Test fun emptyInstallDoesNotInventLegacySettingsOrClips() {
-        val payload = legacyClipboardPayload(emptyList(), null, null, null)
+        val payload = legacyClipboardPayload(emptyList(), null, null, null, hasLegacyDatabase = false)
+        assertEquals(false, payload["hasLegacyDatabase"])
         assertEquals(false, payload["hasExistingClips"])
         assertEquals(null, payload["legacyEnabled"])
     }

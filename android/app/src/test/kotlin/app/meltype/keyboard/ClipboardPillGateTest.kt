@@ -5,6 +5,8 @@ package app.meltype.keyboard
 import app.meltype.keyboard.clipboard.ClipboardPillGate
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ClipboardPillGateTest {
@@ -18,7 +20,9 @@ class ClipboardPillGateTest {
         assertFalse(gate.visible())
         gate.edited() // Enter, space, live conversion and native candidate click
         assertFalse(gate.visible())
-        gate.deleted(editorEmpty = false) // backspace did not clear all text
+        gate.beginDeletion(hasCandidate = true)
+        val deletion = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        gate.confirmDeletion(deletion, editorEmpty = false)
         assertFalse(gate.visible())
     }
 
@@ -26,9 +30,12 @@ class ClipboardPillGateTest {
         val gate = ClipboardPillGate()
         gate.opened(restarting = false)
         gate.edited()
-        gate.deleted(editorEmpty = false)
+        gate.beginDeletion(hasCandidate = true)
+        assertNull(gate.deletionToCheck(selectionMayBeEmpty = false))
+        val deletion = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        gate.confirmDeletion(deletion, editorEmpty = false)
         assertFalse(gate.visible())
-        gate.deleted(editorEmpty = true)
+        gate.confirmDeletion(deletion, editorEmpty = true)
         assertTrue(gate.visible())
         gate.edited() // paste the chip
         assertFalse(gate.visible())
@@ -48,7 +55,8 @@ class ClipboardPillGateTest {
         gate.opened(restarting = false)
         assertTrue(gate.canOffer(14L, 2_000L, 3_000L, offerAgeMs))
         val token = gate.pasted(14L, 2_000L)
-        gate.deleted(editorEmpty = true)
+        gate.beginDeletion(gate.hasCandidate(14L, 2_000L, 4_000L, offerAgeMs))
+        assertNull(gate.deletionToCheck(selectionMayBeEmpty = true))
         assertFalse(gate.canOffer(14L, 2_000L, 4_000L, offerAgeMs))
         gate.closed()
         gate.opened(restarting = false)
@@ -68,7 +76,8 @@ class ClipboardPillGateTest {
         gate.opened(restarting = false)
         gate.edited()
         assertFalse(gate.canOffer(16L, 5_000L, 5_001L, offerAgeMs))
-        gate.deleted(editorEmpty = true)
+        gate.beginDeletion(hasCandidate = true)
+        gate.confirmDeletion(assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true)), editorEmpty = true)
         assertTrue(gate.canOffer(16L, 5_000L, 5_002L, offerAgeMs))
     }
 
@@ -98,5 +107,23 @@ class ClipboardPillGateTest {
         gate.edited()
         gate.windowShown(activatedView = false) { error("表示中の重複通知で入力欄を読まない") }
         assertFalse(gate.visible())
+    }
+
+    @Test fun deleteOnlyProbesWithACandidateAndDiscardsResultsAfterTypingOrLeaving() {
+        val gate = ClipboardPillGate()
+        gate.beginDeletion(hasCandidate = false)
+        assertNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        gate.beginDeletion(hasCandidate = true)
+        val beforeTyping = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        gate.edited()
+        assertFalse(gate.confirmDeletion(beforeTyping, editorEmpty = true))
+        gate.beginDeletion(hasCandidate = true)
+        val beforeLeaving = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        gate.closed()
+        assertFalse(gate.confirmDeletion(beforeLeaving, editorEmpty = true))
+        gate.beginDeletion(hasCandidate = true)
+        val beforeRevocation = assertNotNull(gate.deletionToCheck(selectionMayBeEmpty = true))
+        gate.cancelDeletion()
+        assertFalse(gate.confirmDeletion(beforeRevocation, editorEmpty = true))
     }
 }
