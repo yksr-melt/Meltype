@@ -7,9 +7,9 @@ using Meltype.Dictionary;
 namespace Meltype.Tests;
 
 /// <summary>ユーザー辞書の登録・編集の検査と、Android の設定画面からの頼み (<see cref="UserDictionaryRequests"/>)。</summary>
-internal static class UserDictionaryEditTests
+public static class UserDictionaryEditTests
 {
-    [Test]
+    [Fact]
     public static void ReadingStartingWithHash_IsRefusedBecauseTheLineWouldBeAComment()
     {
         // #123 を登録できたことにすると、保存した行は次に読むときにコメントとして飛ばされ、一覧にも変換にも出ない
@@ -24,19 +24,19 @@ internal static class UserDictionaryEditTests
         });
     }
 
-    [Test]
+    [Fact]
     public static void Edit_KeepsThePartOfSpeechAndThePosition()
     {
         WithFile("めるたいぷ\tMeltype\nはしる\t走る\t動詞ラ行五段\nしの\t紫乃\n", path =>
         {
             var dictionary = new UserDictionary(path, builtIn: false);
-            Assert.Equal(null, dictionary.Edit(new UserWord("はしる", "走る", "動詞ラ行五段"), "はしる", "奔る"));
+            Assert.Null(dictionary.Edit(new UserWord("はしる", "走る", "動詞ラ行五段"), "はしる", "奔る"));
             var words = new UserDictionary(path, builtIn: false).Words;
             Assert.Equal("めるたいぷ:Meltype:名詞 はしる:奔る:動詞ラ行五段 しの:紫乃:名詞", string.Join(" ", words.Select(w => $"{w.Reading}:{w.Word}:{w.Pos}")));
         });
     }
 
-    [Test]
+    [Fact]
     public static void Edit_RefusesDuplicatesMissingWordsAndTheSameChecksAsAdd()
     {
         WithFile("めるたいぷ\tMeltype\nめるたいぷ\tメルタイプ\n", path =>
@@ -52,7 +52,7 @@ internal static class UserDictionaryEditTests
         });
     }
 
-    [Test]
+    [Fact]
     public static void Requests_ListAddEditRemove()
     {
         var directory = Directory.CreateTempSubdirectory("meltype-userdict-requests-").FullName;

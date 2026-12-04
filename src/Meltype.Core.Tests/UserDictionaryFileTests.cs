@@ -7,9 +7,9 @@ using Meltype.Dictionary;
 namespace Meltype.Tests;
 
 /// <summary>ユーザー辞書の取り込み・書き出し (ほかの日本語入力からの乗り換え)。</summary>
-internal static class UserDictionaryFileTests
+public static class UserDictionaryFileTests
 {
-    [Test]
+    [Fact]
     public static void Export_TimestampUsesTheSameFormatInEveryLocale()
     {
         var previous = System.Globalization.CultureInfo.CurrentCulture;
@@ -25,7 +25,7 @@ internal static class UserDictionaryFileTests
         finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
     }
 
-    [Test]
+    [Fact]
     public static void Import_MicrosoftImeAndGoogleFormats()
     {
         // Microsoft IME の「一覧の出力」(UTF-16 LE、BOM 付き)
@@ -49,7 +49,7 @@ internal static class UserDictionaryFileTests
         Assert.Equal(1, UserDictionaryFile.Parse(Encoding.Unicode.GetBytes("ゆきしろ\t雪代\t名詞\r\n")).Words.Count, "BOM の無い UTF-16");
     }
 
-    [Test]
+    [Fact]
     public static void Category_IsKeptInUserdictAndDoesNotChangeConversion()
     {
         // #856: 語を分類に分けて管理する。分類は変換に使わない
@@ -59,7 +59,7 @@ internal static class UserDictionaryFileTests
         {
             var path = Path.Combine(directory, "userdict.txt");
             var dictionary = new UserDictionary(path, builtIn: false);
-            Assert.Equal(null, dictionary.Add("ほしの", "星野", "配信者"));
+            Assert.Null(dictionary.Add("ほしの", "星野", "配信者"));
             dictionary.Add("きごうとう", "記号等");
             var lines = File.ReadAllLines(path);
             Assert.True(lines.Contains("ほしの\t星野\t名詞\t配信者"), "分類は 4 列目");
@@ -74,7 +74,7 @@ internal static class UserDictionaryFileTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void PartOfSpeech_IsKeptInUserdictAndExport()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-userdict-pos-" + Guid.NewGuid().ToString("N"));
@@ -99,7 +99,7 @@ internal static class UserDictionaryFileTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void Export_RoundTrips_AndSkipsDuplicates()
     {
         var dictionary = new UserDictionary(null, builtIn: false);
@@ -150,7 +150,7 @@ internal static class UserDictionaryFileTests
         </plist>
         """;
 
-    [Test]
+    [Fact]
     public static void Import_MacPlist()
     {
         var result = UserDictionaryFile.Parse(Encoding.UTF8.GetBytes(MacPlist));
@@ -164,7 +164,7 @@ internal static class UserDictionaryFileTests
         Assert.True(Throws(() => UserDictionaryFile.Parse(Encoding.ASCII.GetBytes("bplist00\0\0"))), "バイナリの plist は読めないと伝える");
     }
 
-    [Test]
+    [Fact]
     public static void UserDictionary_ReadsPlistInFolder_AndKeepsUserdict()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"meltype-plist-{Guid.NewGuid():N}");
@@ -194,7 +194,7 @@ internal static class UserDictionaryFileTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Import_SkipsWordsWithControlChars()
     {
         // 語の途中の CR・ESC・C1 は、確定するとアプリにキー操作として届く (ターミナルで CR が Enter になる)
@@ -216,7 +216,7 @@ internal static class UserDictionaryFileTests
         Assert.Equal(2, dictionary.Count);
     }
 
-    [Test]
+    [Fact]
     public static void UserDictionary_SkipsControlCharsInUserdict()
     {
         var path = Path.Combine(Path.GetTempPath(), $"meltype-userdict-{Guid.NewGuid():N}.txt");
@@ -225,7 +225,7 @@ internal static class UserDictionaryFileTests
             File.WriteAllText(path, "ゆきしろ\t雪代\nえすけーぷ\ta\u001Bb\n");
             var dictionary = new UserDictionary(path, builtIn: false);
             Assert.Equal(1, dictionary.Count, "前に取り込んだ制御文字を含む語は読まない");
-            Assert.Equal(0, dictionary.Lookup("えすけーぷ").Count);
+            Assert.Empty(dictionary.Lookup("えすけーぷ"));
         }
         finally
         {

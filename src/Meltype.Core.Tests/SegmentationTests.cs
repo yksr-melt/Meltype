@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>英語と日本語の区間分け (打っている間に英字で見せるか・かなにするか)。</summary>
-internal static class SegmentationTests
+public static class SegmentationTests
 {
-    [Test]
+    [Fact]
     public static void Google_IsShownAsEnglish_NotGoogle_Kana()
     {
         var k = new Keyboard();
@@ -31,7 +31,7 @@ internal static class SegmentationTests
         k.Type("\n");
         Assert.Equal("google", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
     public static void OnlyTheEnglishWordBecomesEnglish()
     {
         // 前に日本語があっても、英単語の部分だけが英字になる。
@@ -53,7 +53,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Showing, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void EnglishParticle_SpaceCommitEndingWithEnglish_KeepsKana()
     {
         // 英語で終わる入力は Space で変換せずに確定する。そのときも英単語の後ろの付属語はかなのまま (python奈良github になっていた)
@@ -61,7 +61,7 @@ internal static class SegmentationTests
         k.Type("pythonnaragithub ");
         Assert.Equal("pythonならGitHub ", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
     public static void NAndSmallKanaSpellings()
     {
         var cases = new Dictionary<string, string>
@@ -79,7 +79,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Showing, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void ReadableEnglishWords_DoNotSwallowJapanese()
     {
         // 英単語と同じ綴りの日本語 (mite = 見て、kite = 来て) が、英単語の辞書・よく使う英単語の一覧の語より日本語として読まれる
@@ -109,7 +109,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Host.Document, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void EnglishWord_StaysBeforeWordStartingWithParticleKana()
     {
         // カタカナ語の読みもある英単語 (java = じゃゔぁ) の後ろで、助詞と同じかなで始まる語 (のこ・でかく) が続いても、英単語のまま
@@ -131,7 +131,7 @@ internal static class SegmentationTests
         typing.Type("ko");
         Assert.Equal("javaのこ", typing.Showing);
     }
-    [Test]
+    [Fact]
     public static void HyphenatedEnglishWords_StayEnglish()
     {
         // えーmail、こーおp になっていた
@@ -140,7 +140,7 @@ internal static class SegmentationTests
             ("e-to", "えーと"), ("su-pa-", "すーぱー"), ("o-bun", "おーぶん"));
     }
     /// <summary>報告された誤判定 (Issue の番号) と、同じ原因で崩れやすい入力。</summary>
-    [Test]
+    [Fact]
     public static void ReportedInputs_AreCommittedAsExpected() => AssertCommitted(
         ("Gemma4", "Gemma4"), // #404
         ("holoX", "holoX"), // #469
@@ -177,7 +177,7 @@ internal static class SegmentationTests
         ("Blu-ray", "Blu-ray"), // #435
         ("kameramotteschoolheiku", "かめらもってschoolへいく"), // 後ろの長い英単語が短い英単語に勝つ (motteschoolhe が mottes + ちょおl + へ になっていた)
         ("abctodef", "abcとdef")); // #154 英字のあいだの と は助詞 (全体を 1 つの英単語にしない)
-    [Test]
+    [Fact]
     public static void MixiStaysEnglish()
     {
         // みぃ (mi + xi)
@@ -193,7 +193,7 @@ internal static class SegmentationTests
         k.Type("mixidetomodachi\n");
         Assert.Equal("mixiでともだち", k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void DictionaryAdditions_ReportedWordsStayEnglish()
     {
         // #1541・#1637・#1530・#1638: IME や OS の名前がかなに割れる
@@ -233,7 +233,7 @@ internal static class SegmentationTests
             Assert.True(k.Host.Document.All(c => c >= 0x3000), $"{typed} → {k.Host.Document} (期待: {expected} のような日本語)");
         }
     }
-    [Test]
+    [Fact]
     public static void DictionaryAdditions2_ReportedWords()
     {
         // #1609: 固有名詞がかなに割れる
@@ -290,7 +290,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, r.Host.Document);
         }
     }
-    [Test]
+    [Fact]
     public static void DictionaryAdditions3_ReportedWords()
     {
         // #1696・#499: 固有名詞がかなに割れる
@@ -344,24 +344,24 @@ internal static class SegmentationTests
             Assert.Equal(expected, r.Host.Document);
         }
     }
-    [Test]
+    [Fact]
     public static void FunaboriStaysTogetherAsJapanese()
     {
         AssertCommitted(("funabori", "ふなぼり"), ("funaborideau", "ふなぼりであう"), ("nab", "nab"));
     }
-    [Test]
+    [Fact]
     public static void SingleCapital_ThenParticle_IsSplit()
     {
         // Anisiyouka が英字のままになっていた (A にしようか)。名前 (Tanaka) は区切らない。
         AssertCommitted(("Anisiyouka", "Aにしようか"), ("Xgawakaru", "Xがわかる"), ("Tanaka", "Tanaka"));
     }
-    [Test]
+    [Fact]
     public static void DehaRemainsACompleteParticleAfterAnEnglishWord()
     {
         AssertCommitted(("dokkanoverdeha", "どっかのverでは"), ("watashideha", "わたしでは"),
             ("verdekara", "verdeから"), ("googledeha", "googleでは"));
     }
-    [Test]
+    [Fact]
     public static void ShortProperNoun_AfterJapanese_IsJapanese()
     {
         // ある程度は (aruteidoha) の doha を固有名詞 (Doha) として英字にしていた
@@ -372,7 +372,7 @@ internal static class SegmentationTests
         k.Type("doha\n");
         Assert.Equal("doha", k.Host.Document, "単独なら固有名詞のまま");
     }
-    [Test]
+    [Fact]
     public static void Ambiguous_UsesBothSides()
     {
         (string? Before, string? After, string Expected)[] cases =
@@ -393,7 +393,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Showing, $"前=「{before}」 後ろ=「{after}」");
         }
     }
-    [Test]
+    [Fact]
     public static void CapitalI_IsEnglish()
     {
         // 報告: I want の I が「い」になる。
@@ -403,13 +403,13 @@ internal static class SegmentationTests
         k.Type(" want ");
         Assert.Equal("I want ", k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void N8n_IsKeptBeforeJapanese()
     {
         AssertCommitted(("n8n", "n8n"), ("n8nwotukau", "n8nをつかう"), ("n8nnitunagu", "n8nにつなぐ"),
             ("8nin", "8にん"));
     }
-    [Test]
+    [Fact]
     public static void DotSuffix_FileExtensionsStayEnglish()
     {
         // 報告 (#260・#254): 英語の語.拡張子 の拡張子がひらがなになる (MeltypeTip.dっl、Meltype.coんふぃg、Meltype.ご。mod)
@@ -482,7 +482,7 @@ internal static class SegmentationTests
         desu.Type("Meltype.desu\n");
         Assert.True(desu.Host.Document.EndsWith("です", StringComparison.Ordinal), desu.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void EmojiShortcodesAreKeptBetweenJapaneseWords()
     {
         AssertCommitted(("reibunn:pregnant_man:", "れいぶん:pregnant_man:"),
@@ -491,7 +491,7 @@ internal static class SegmentationTests
         Assert.True(!ProtectedSpanScanner.CoversWhole(":arigatou"), "片方のコロンだけでは保護しない");
         Assert.True(ProtectedSpanScanner.CoversWhole("https://example.com/:wave:"), "URL の保護を優先する");
     }
-    [Test]
+    [Fact]
     public static void ReadableToolNames_StayEnglish()
     {
         // 報告 (#301 / #457): おぺんこで・tむx に割れず、ツール名のまま英字にする
@@ -509,7 +509,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Host.Document, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void CapitalizedWord_FollowedByJapanese()
     {
         // 報告: 今日はAutoIMEnotesutowosimasu が全部英字になる。大文字で始まる語の後ろの日本語は日本語にする。
@@ -529,7 +529,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Showing, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void UnitThenKanaThenNumber_KeepsTypedOrder()
     {
         // 数字・単位・かな・数字の順に打つと、かなが後ろの数字の後ろに回っていた (100mlnomizu2 → 100ml2のみず)
@@ -542,7 +542,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Host.Document, typed);
         }
     }
-    [Test]
+    [Fact]
     public static void LetterThenJapanese_IsNotWholeEnglish()
     {
         // 報告: sだけが と打つと sdakega になる。
@@ -552,7 +552,7 @@ internal static class SegmentationTests
         Assert.Equal("stackoverflow", new Func<string?>(() => { var s = new Keyboard(); s.Type("stackoverflow"); return s.Showing; })(),
             "続きもローマ字として読めない語は英単語のまま");
     }
-    [Test]
+    [Fact]
     public static void AmbiguousWord_FollowsEnglishContext()
     {
         var k = new Keyboard();
@@ -562,7 +562,7 @@ internal static class SegmentationTests
         k.Type(" ");
         Assert.Equal("hello |sushi ", string.Join("|", k.Host.Output), "英語なので Space は空白");
     }
-    [Test]
+    [Fact]
     public static void AmbiguousWord_FollowsJapaneseContext()
     {
         var k = new Keyboard();
@@ -575,7 +575,7 @@ internal static class SegmentationTests
         k.Type("sushiga");
         Assert.Equal("すしが", k.Showing, "英語の後でも、後ろに日本語が続けば日本語");
     }
-    [Test]
+    [Fact]
     public static void JapaneseSentences_StayJapanese()
     {
         foreach (var sentence in new[]
@@ -590,7 +590,7 @@ internal static class SegmentationTests
             Assert.True(k.Host.Output.Single().All(c => !char.IsAsciiLetter(c)), $"「{sentence}」に英字が混ざった: {k.Host.Output.Single()}");
         }
     }
-    [Test]
+    [Fact]
     public static void EnglishWords_AreShownAsEnglish()
     {
         foreach (var (word, expected) in new[] { ("github", "GitHub"), ("hello", "hello"), ("typescript", "TypeScript"), ("npm", "npm"), ("localhost", "localhost"), ("zoom", "zoom"), ("git", "git"), ("test", "test"), ("iphone", "iPhone"), ("stackoverflow", "stackoverflow") })
@@ -600,7 +600,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, k.Showing, $"「{word}」");
         }
     }
-    [Test]
+    [Fact]
     public static void JapaneseWords_AreShownAsKana()
     {
         var expected = new Dictionary<string, string>
@@ -616,14 +616,14 @@ internal static class SegmentationTests
             Assert.Equal(kana, k.Showing, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void Capitalized_IsEnglish()
     {
         var k = new Keyboard();
         k.Type("Tokyo");
         Assert.Equal("Tokyo", k.Showing);
     }
-    [Test]
+    [Fact]
     public static void EnglishVerb_PlusSuru()
     {
         // Twitter の報告: 「commitしてpushして」が こっみつぃてぷっして になる
@@ -643,7 +643,7 @@ internal static class SegmentationTests
             // #422: declutter が辞書に無いと、助詞 de + clutter に割れて「むだをでclutterする」になる
             ("mudawodecluttersuru", "むだをdeclutterする"));
     }
-    [Test]
+    [Fact]
     public static void DLsite_IsVerbOnlyAfterJapanese()
     {
         // #886: dl + して は shite と打てば dlして。dlsite はサイト名 (DLsite) のまま。
@@ -663,7 +663,7 @@ internal static class SegmentationTests
             Assert.Equal(expected, before + k.Host.Document, typed);
         }
     }
-    [Test]
+    [Fact]
     public static void EnglishVerb_PlusSuru_PendingConsonantIsShownOnce()
     {
         // 英単語 + する の活用の打ちかけの子音が 2 回出ていた (googleしまss)。Space で変換する読みも同じ
