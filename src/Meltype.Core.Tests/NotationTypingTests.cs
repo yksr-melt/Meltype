@@ -703,20 +703,47 @@ internal static class NotationTypingTests
         }
     }
     [Test]
-    public static void MarkdownMarker_EnterCommitsAsBefore()
+    public static void MarkdownMarker_EnterCommitsWithoutSpace()
     {
+        // #2224: * + だけの Enter は、検索のワイルドカード・演算子として空白なしの半角で確定する
         foreach (var (typed, committed) in new Dictionary<string, string>
         {
             ["-"] = "ー",
             [">"] = "＞",
-            ["*"] = "＊",
-            ["+"] = "＋",
+            ["*"] = "*",
+            ["+"] = "+",
         })
         {
             var k = new Keyboard();
             k.Type(typed + "\n");
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
         }
+    }
+    [Test]
+    public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
+    {
+        foreach (var (typed, committed) in new Dictionary<string, string>
+        {
+            ["*excel\n"] = "*excel",
+            ["+excel\n"] = "+excel",
+            ["*excel "] = "*excel ",
+            // 日本語の前後・数字の前・式の中は全角のまま
+            ["*chuui\n"] = "＊ちゅうい",
+            ["+chuui\n"] = "＋ちゅうい",
+            ["kyou+\n"] = "きょう＋",
+            ["+81\n"] = "＋81",
+            ["1+2\n"] = "1＋2",
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
+        }
+        // 長音を足すときと見分けられない - だけの入力は変えない (サーバ の後にカーソルを置いて -)
+        var server = new Keyboard();
+        server.Host.PrecedingText = "サーバ";
+        server.Type("-\n");
+        Assert.Equal("ー", server.Host.Output.Single());
     }
     [Test]
     public static void MarkdownMarker_FullWidthCandidatesViaTabAndShiftSpace()
