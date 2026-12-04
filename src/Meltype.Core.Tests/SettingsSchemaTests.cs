@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Reflection;
 using System.Text.Json.Nodes;
@@ -40,6 +40,25 @@ internal static class SettingsSchemaTests
         var platforms = SettingsSchema.PlatformNames(Platform.Windows | Platform.Mac);
         Assert.Equal("Windows,Mac", string.Join(",", platforms), "x-platforms に使う OS をすべて出す");
         Assert.Equal("Windows・Mac のみ。", SettingsSchema.PlatformNote(platforms), "OS が複数なら・でつなぐ");
+    }
+
+    [Test]
+    public static void Descriptions_ShowThisPcDataDirectoryOnlyOnScreen()
+    {
+        // Linux 版の設定画面に Windows のパス (%LOCALAPPDATA%\Meltype) が出ていた (#2109)
+        // 設定画面にはこの PC の実際の場所を出す。schema はほかの PC に渡ることがあるので、PC ごとのパスを書かずに「データフォルダー」とだけ書く
+        var schema = JsonNode.Parse(SettingsSchema.Create())!["properties"]!.AsObject();
+        var catalog = SettingsCatalog.ForThisPlatform().SelectMany(c => c.Items).ToDictionary(i => i.Property.Name, i => i.Description);
+        foreach (var key in new[] { nameof(Settings.FileLog), nameof(Settings.PredictiveCandidates) })
+        {
+            var screen = catalog[key];
+            Assert.True(screen.Contains($"データフォルダー ({AppPaths.DataDirectory}) の"), $"{key}: 設定画面の説明にこの PC のデータフォルダーを出す");
+            var shared = schema[key]!["description"]!.GetValue<string>();
+            Assert.True(shared.Contains("データフォルダーの"), $"{key}: schema の説明は共通の「データフォルダー」で書く");
+            Assert.True(!shared.Contains(AppPaths.DataDirectory), $"{key}: schema の説明にこの PC のパスを出さない");
+            foreach (var description in new[] { screen, shared })
+                Assert.True(!description.Contains("%LOCALAPPDATA%") && !description.Contains(AppPaths.DataDirectoryMark), $"{key}: OS ごとに違うパスや印のまま出さない");
+        }
     }
 
     [Test]

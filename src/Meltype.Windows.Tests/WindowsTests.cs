@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 using Meltype.Composition;
@@ -120,6 +120,31 @@ internal static class WindowsTests
         settings.AppRules.Add(new AppRule { Process = "minecraft.exe", Enabled = true, Profile = AppProfile.Game });
         Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
+
+    [Test]
+    public static void RunDialog_IsDetectedFromItsComboBox()
+    {
+        const uint popup = 0x80000000, child = 0x40000000;
+        foreach (var (dialogClass, itemClass, id, expected) in new[]
+        {
+            ("#32770", "ComboBox", 12298, true), ("#32770", "ComboBox", 1001, false), ("#32770", "Edit", 12298, false), ("Static", "ComboBox", 12298, false),
+        })
+        {
+            var dialog = CreateWindowExW(0, dialogClass, null, popup, 0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            try
+            {
+                CreateWindowExW(0, itemClass, null, child, 0, 0, 10, 10, dialog, id, IntPtr.Zero, IntPtr.Zero);
+                Assert.Equal(expected, ForegroundTracker.IsRunDialog(dialog), $"{dialogClass} の {itemClass} {id}");
+            }
+            finally { DestroyWindow(dialog); }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr CreateWindowExW(uint exStyle, string className, string? text, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr id, IntPtr instance, IntPtr param);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyWindow(IntPtr window);
 
     [Test]
     public static void Foreground_RechecksFullscreenOnTheSameWindow()
@@ -252,6 +277,15 @@ internal static class WindowsTests
     }
 
     [Test]
+    public static void Engine_SavesKeyboardWhenTsfIsKnownUnusable()
+    {
+        // 使えない Meltype IME を config.json に残すと、設定アプリに「Meltype IME」と出て、選び直しても登録を聞かれない (#2547)
+        using var engine = new MeltypeEngine(TestRuntime.Create(new Settings { Mode = InputMode.Tsf }));
+        var expected = Tip.TipServer.IsKnownUnusable ? InputMode.Keyboard : InputMode.Tsf;
+        Assert.Equal(expected, engine.Settings.Mode, "config.json の動作モード");
+    }
+
+    [Test]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
@@ -260,6 +294,35 @@ internal static class WindowsTests
         Assert.Equal(3, events.Length);
         Assert.True(events[0] is { Vk: 0xE8, IsUp: false } && events[1] is { Vk: 0xE8, IsUp: true }, "先に 0xE8 を押して離す");
         Assert.True(events[2] is { Vk: VirtualKeys.RMenu, Scan: 0x38, Extended: true, IsUp: true }, "解放は右 Alt の拡張キーのまま");
+    }
+
+    [Test]
+    public static void Commit_ModifierReleaseMasksCtrlTapAndPreservesPhysicalKeys()
+    {
+        var held = new KeyEvent[]
+        {
+            new(0xA3, 0, true, false, false, 0),
+            new(0xA0, 0, false, false, false, 0),
+        };
+        var release = Keyboard.KeyboardFront.ModifierRelease(held);
+        Assert.Equal(4, release.Count);
+        Assert.Equal(0xE8, release[0].Vk);
+        Assert.True(release[0].IsDown && release[1].IsUp, "修飾キーの解放前にマスクキーを送る");
+        Assert.Equal(held[0] with { IsUp = true }, release[2]);
+        Assert.Equal(held[1] with { IsUp = true }, release[3]);
+        Assert.Equal(0, Keyboard.KeyboardFront.ModifierRelease([]).Count);
+    }
+
+    [Test]
+    public static void FocusLog_TrimmingDoesNotSplitSurrogatePairs()
+    {
+        const string supplementary = "\U0001F9E0";
+        var fits = new string('a', 28) + supplementary;
+        var crossesBoundary = new string('a', 29);
+
+        Assert.Equal(fits, FocusInspector.TrimElementName(fits), "上限内の補助平面文字はそのまま残す");
+        Assert.Equal(fits + "…", FocusInspector.TrimElementName(fits + "入力欄"), "切り詰めても上限内のサロゲートペアは残す");
+        Assert.Equal(crossesBoundary + "…", FocusInspector.TrimElementName(crossesBoundary + supplementary + "入力欄"), "上限をまたぐペアは途中で切らない");
     }
 
     [Test]

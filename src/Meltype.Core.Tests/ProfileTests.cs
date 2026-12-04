@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 
@@ -108,6 +108,27 @@ internal static class ProfileTests
         Assert.Equal(CommitMethod.Paste, old.CommitMethodFor("foo.exe"), "貼り付けで入力するアプリ → アプリ別設定");
         var current = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":8,\"name\":\"new\",\"values\":{\"SlashAsMiddleDot\":true}}")!;
         Assert.Equal(SlashStyle.Slash, current.Slash, "v8 の書き出しは移さない (前の項目名は無視する)");
+    }
+
+    [Test]
+    public static void Profiles_KeepThisPcValues()
+    {
+        // 起動する llama-server・モデル・GPU はこの PC で決める値。書き出さず、読み込んでも切り替えても今の値のまま
+        var a = new Settings { ZenzaiServerPath = "A:\\server.exe", ZenzaiModelPath = "A:\\model.gguf", ZenzaiDevice = "Vulkan0" }.Normalize();
+        var file = a.ExportProfile();
+        Assert.True(!file.Contains("A:\\\\server.exe") && !file.Contains("A:\\\\model.gguf") && !file.Contains("Vulkan0"), "書き出さない");
+
+        var b = new Settings { ZenzaiServerPath = "B:\\server.exe" }.Normalize();
+        var imported = b.ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"x\",\"values\":{\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\",\"LogTypedText\":true,\"AllowInjectedInput\":true}}")!;
+        Assert.Equal("B:\\server.exe", imported.ZenzaiServerPath, "llama-server の場所は読み込まない");
+        Assert.Equal("", imported.ZenzaiModelPath, "モデルの場所は読み込まない");
+        Assert.Equal("", imported.ZenzaiDevice, "GPU は読み込まない");
+        Assert.True(!imported.LogTypedText && !imported.AllowInjectedInput, "記録・ほかのアプリが送ったキーの扱いは読み込まない");
+
+        // 前の版が保存したプロファイルに入っている場所も、切り替えで読まない
+        var old = new Settings { ZenzaiServerPath = "B:\\server.exe" }.Normalize();
+        old.Profiles.Add(new SettingsProfile { Name = "前の版", Values = new System.Text.Json.Nodes.JsonObject { ["ZenzaiServerPath"] = "A:\\server.exe" } });
+        Assert.Equal("B:\\server.exe", old.SwitchProfile("前の版").ZenzaiServerPath, "切り替えても今の値");
     }
 
     [Test]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -24,6 +24,12 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
 
     /// <summary>Windows の IME の ON/OFF を切り替えるときに、応答を待つ時間。</summary>
     private const int ImeTimeoutMs = 300;
+
+    /// <summary>
+    /// Windows の IME の状態を読む間隔。ゲームのチャット欄が開いたことを、チャットで打ち始める最初の文字より先に知るために短くする
+    /// (チャットを開いてから最初の文字を打つまでは、早くても 0.3 秒ほどかかる)。
+    /// </summary>
+    private const int PollMs = 100;
 
     private readonly Control _invoker;
     private readonly CompositionService _composition;
@@ -55,6 +61,10 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     private volatile bool _stale = true;
     private int _pumpScheduled;
     private int _polling;
+    // 前面のウィンドウに IME の入力コンテキストが結び付いているか (PollSystemIme が読む。ImeTrait.ImeContext)
+    private volatile bool _imeContext;
+    // IME の入力コンテキストが外れているのを最後に見たウィンドウ。PollSystemIme のスレッドだけが使う
+    private IntPtr _detachedSeenIn;
     private IntPtr _lastLayout;
     private long _lastForcedClose;
     private int _forcedCloses;
@@ -91,7 +101,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             if (_composing) Send(new ImeEvent.ConversionFinished());
         });
-        _pollTimer = new System.Threading.Timer(_ => PollSystemIme(), null, 250, 250);
+        _pollTimer = new System.Threading.Timer(_ => PollSystemIme(), null, PollMs, PollMs);
     }
 
     /// <summary>入力モード (トレイのアイコン)。</summary>
@@ -151,7 +161,16 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             }
             if (input.Event is { } key && Captures(e, key)) return Enqueue(input);
             // アプリに通したキーはキャレットを動かすかもしれない (後のキーより先に本体に知らせる)
-            if (!VirtualKeys.IsModifier(e.Vk)) Enqueue(new Input(Caret: new ImeCaret { Moved = true, PassedKey = e.Vk, Ctrl = input.Event?.Ctrl == true }));
+            if (!VirtualKeys.IsModifier(e.Vk))
+            {
+                Enqueue(new Input(Caret: new ImeCaret
+                {
+                    Moved = true,
+                    PassedKey = e.Vk,
+                    PassedChar = input.Event?.Ch ?? 0,
+                    Ctrl = input.Event?.Ctrl == true,
+                }));
+            }
         }
         return false;
     }
@@ -206,8 +225,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
-            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && key.Ch is > ' ' and <= '~' &&
-                state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch);
+            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && (state.Capture.KanaKeys.Contains(e.Vk) ||
+                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch));
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
@@ -378,11 +397,43 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         return output;
     }
 
+    /// <summary>
+    /// 確定した文字を入れる。押している Ctrl・Shift は、入れる間だけ離す。変換中の修飾キーの押下はアプリに通すので、Ctrl+Enter・Ctrl+C・Shift+← の前の確定では押したままになり、
+    /// 確定し直しの BackSpace が Ctrl+BackSpace (語ごと消す) に、貼り付けが Ctrl+Shift+V に、キャレットを戻す ← が範囲選択になり、ブラウザーは Ctrl 付きの文字を入れない。
+    /// 確定はキーの処理の中で入れ、その間に離した物理キーはフックが並べて後から送るので、押し直したまま残らない。
+    /// </summary>
     private void Commit(TextEdit edit)
     {
-        _composition.Insert(edit.DeleteBefore, edit.Text, edit.Paste);
-        _composition.MoveCaretBackward(edit.CaretBack);
+        var held = LiftedModifiers.Where(key => (Native.GetAsyncKeyState(key.Vk) & 0x8000) != 0).ToList();
+        _injector.Inject(ModifierRelease(held));
+        try
+        {
+            _composition.Insert(edit.DeleteBefore, edit.Text, edit.Paste);
+            _composition.MoveCaretBackward(edit.CaretBack);
+        }
+        finally
+        {
+            _injector.Inject(held);
+        }
     }
+
+    // Ctrl 単独の解放として OS に見せると「Ctrl でポインター位置を表示」が働く。
+    // Alt の単独押しと同じく、未割り当てのキーを挟んでから修飾キーを離す。
+    internal static IReadOnlyList<KeyEvent> ModifierRelease(IReadOnlyList<KeyEvent> held) => held.Count == 0 ? [] :
+    [
+        new KeyEvent(0xE8, 0, false, false, false, 0),
+        new KeyEvent(0xE8, 0, false, true, false, 0),
+        .. held.Select(key => key with { IsUp = true }),
+    ];
+
+    /// <summary>確定した文字を入れる間だけ離す修飾キー (押下)。Alt・Windows キーは、離すとメニュー・スタートメニューに移るので離さない。</summary>
+    private static readonly KeyEvent[] LiftedModifiers =
+    [
+        new(VirtualKeys.LControl, 0, false, false, false, 0),
+        new(VirtualKeys.RControl, 0, true, false, false, 0),
+        new(VirtualKeys.LShift, 0, false, false, false, 0),
+        new(VirtualKeys.RShift, 0, false, false, false, 0),
+    ];
 
     /// <summary>
     /// 入力欄の事実。フォーカスを調べている最中なら、調べ終わるのを少し待つ。入力欄の文字は、UI Automation で読めたときだけ。
@@ -410,7 +461,9 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app)) traits.Add(ImeTrait.Unreachable);
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
+        if (_imeContext) traits.Add(ImeTrait.ImeContext);
         if (app.IsFullscreen) traits.Add(ImeTrait.Fullscreen);
+        if (ForegroundTracker.IsRunDialog(app.Window)) traits.Add(ImeTrait.RunDialog);
         return new ImeField
         {
             Before = before,
@@ -528,7 +581,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// <summary>入力先のスレッドで選んでいる入力言語が日本語か (物理配列ではない。HKL の下位ワードが言語 ID で、上位ワード (配列・IME の識別子) と開閉状態には依存しない)。</summary>
     internal static bool IsJapaneseLayout(IntPtr layout) => (layout.ToInt64() & 0xFFFF) == 0x0411;
 
-    internal static string? WindowClass(IntPtr window)
+    private static string? WindowClass(IntPtr window)
     {
         if (window == IntPtr.Zero) return null;
         var className = new char[256];
@@ -551,6 +604,15 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             if (ForegroundTracker.IsOwnWindow(Native.GetForegroundWindow()) || WindowsIme.ImeTarget.FromForeground() is not { } target) return;
             var state = WindowsIme.Imm32ImeController.GetState(target);
             SystemImeState = state;
+            // 外れているのを見たウィンドウだけ、結び付いたことを知らせる。入力欄の外でも外さないアプリ・ゲーム (Minecraft 26.3 の SDL3 や Unreal など) は、
+            // 常に結び付いているので、知らせると、ゲームではずっとチャット欄が開いているとみなして移動のキーまで取ってしまう
+            // 読めなかった (相手が忙しくて時間内に答えない) ときは、外れたのか分からないので、何も判断しない
+            if (state.Mode != WindowsIme.ImeMode.Unknown)
+            {
+                var attached = state.Mode == WindowsIme.ImeMode.Open || state.ConversionMode != 0;
+                if (!attached) _detachedSeenIn = target.TopLevel;
+                SetImeContext(attached && _detachedSeenIn == target.TopLevel);
+            }
             var layout = Native.GetKeyboardLayout(target.ThreadId);
             if (layout != _lastLayout)
             {
@@ -562,6 +624,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             var now = Environment.TickCount64;
             if (now - _lastForcedClose > 10000) _forcedCloses = 0;
             if (_forcedCloses >= 3) return;
+            // IME の状態を問い合わせている間に入力先が変わることがある。前の入力先の判断で IME を閉じない。
+            if (_stale || !_state.HandlesInput || WindowsIme.ImeTarget.FromForeground() != target) return;
             _forcedCloses++;
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);
@@ -576,6 +640,30 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             Volatile.Write(ref _polling, 0);
         }
+    }
+
+    /// <summary>
+    /// IME の入力コンテキストが前面のウィンドウに結び付いているかが変わった。Unity などのゲームは、入力欄にフォーカスがあるときだけ結び付け、閉じると外す
+    /// (ImeTrait.ImeContext)。外れている間は、既定の IME ウィンドウに聞くと変換モードが 0・IME は閉じている。VRChat では、チャット欄の開閉の 35〜146 ms 後に変わる。
+    /// ゲームかどうかは本体が決めるので、ここではどのアプリでも、変わったら本体の状態を受け取り直す。
+    /// フレームワークによって、入力欄がないときに外すかが違う (コードを読んで確かめたもの):
+    /// 外す: Unity (VRChat で実測)・Godot (ウィンドウを作るときに外し、入力欄にフォーカスがあるときだけ結び付ける)・
+    /// winit (Rust の Bevy など。set_ime_allowed(false))・SDL3 (SDL_StopTextInput)。
+    /// 外さない: GLFW (Minecraft 26.2 まで・LWJGL3・raylib など。IME のコンテキストを触らない)。
+    /// SDL3 でもゲームが SDL_StopTextInput を呼ばなければ外さない (Minecraft 26.3 は開閉に関係なく常に結び付いていた)。Unreal は未確認。
+    /// </summary>
+    private void SetImeContext(bool attached)
+    {
+        if (_imeContext == attached) return;
+        _imeContext = attached;
+        _stale = true;
+        Post(() =>
+        {
+            // 変換を始めたときに読んだ入力欄でなく、今の入力欄で判断する
+            _fieldAtComposition = null;
+            if (_composing && !Send(new ImeEvent.StateRequested(), apply: false).State.HandlesInput) Abandon();
+            else if (!_composing) Send(new ImeEvent.StateRequested(), apply: false);
+        });
     }
 
     /// <summary>設定が変わった (UI スレッド)。本体の状態を受け取り直す (受け持つか・受け取るキーが変わる)。</summary>

@@ -1,6 +1,6 @@
 # Meltype 英訳の候補 (漢字かなの書き方 [TAB] 品詞 [TAB] 英訳,英訳…)
 # 品詞: na = な形容詞、i = い形容詞、v = 動詞、adv = 副詞、n = 名詞など
-# JMdict (Electronic Dictionary Research and Development Group) のよく使う語から tools/make-translations.mjs で作成。
+# JMdict (Electronic Dictionary Research and Development Group) のよく使う語から tools/make-translations.ts で作成。
 # JMdict は Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://www.edrdg.org/edrdg/licence.html
 ＣＤプレーヤー	n	CD player
 Ｔシャツ	n	T-shirt,tee shirt

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -228,24 +228,6 @@ internal static class DetectionTests
     }
 
     [Test]
-    public static void Typo_Levenshtein()
-    {
-        Assert.Equal(0, TypoDetector.Levenshtein("abc", "abc"));
-        Assert.Equal(1, TypoDetector.Levenshtein("konnichia", "konnichiwa"));
-        Assert.Equal(2, TypoDetector.Levenshtein("kitten", "sitting", 1), "上限を超えたら max+1");
-    }
-
-    [Test]
-    public static void Typo_AloneDoesNotSwitch()
-    {
-        var settings = DefaultSettings();
-        var engine = CreateEngine(settings);
-        var result = engine.Evaluate(new DetectionInput("konic", [], false));
-        var typo = result.Contributions.Where(c => c.Source == "Typo").Sum(c => c.Japanese);
-        Assert.True(typo > 0 && typo < ScoreEngine.JapaneseThreshold, $"Typo の加点は閾値未満であるべき: {result.Describe()}");
-    }
-
-    [Test]
     public static void Describe_HidesTypedText_UnlessRecordTextIsOn()
     {
         // ログに出す判定の説明に、打った文字を出さない (入力した文字をログに出す設定が OFF のとき)
@@ -379,6 +361,41 @@ internal static class DetectionTests
             var env = TestSupport.Env(detector);
             foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
             Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Test]
+    public static void PresetRomajiTable_Azik()
+    {
+        // 設定「ローマ字の表」が AZIK: kz = かん、q = ん、kt = こと。っ は今までどおり子音を 2 回打つ (katta)
+        var azik = RomajiDetector.CreateDefault(null, Config.RomajiTable.Azik);
+        Assert.Equal("かんじ", azik.AnalyzeFragment("kzji").Kana);
+        Assert.Equal("ことば", azik.AnalyzeFragment("ktba").Kana);
+        Assert.Equal("かった", azik.AnalyzeFragment("katta").Kana);
+        // 標準では kz は読めない
+        Assert.True(!RomajiDetector.CreateDefault(null).AnalyzeFragment("kzji").IsValid, "標準では kz を読まない");
+    }
+
+    [Test]
+    public static void PresetRomajiTable_EveryValueHasTable()
+    {
+        // RomajiTable に値を足したら、PresetTable に組み込みの表を足す
+        foreach (var table in Enum.GetValues<RomajiTable>()) _ = RomajiDetector.PresetTable(table);
+    }
+
+    [Test]
+    public static void PresetRomajiTable_UserTableWins()
+    {
+        // romaji.txt の綴りは組み込みの表より優先する (AZIK の kz = かん を くず にする)
+        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tくず\n");
+            var romaji = RomajiDetector.CreateDefault(dir, Config.RomajiTable.Azik);
+            Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
+            Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

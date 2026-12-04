@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
 using Meltype.Engine;
@@ -30,7 +30,7 @@ internal static class UserDictionaryEngineTests
         Assert.True(dictionary.EngineWords().Words.Any(w => w.Word == "一学期"), "同梱の語句も渡す");
         dictionary.Add("いちがっき", "壱学期");
         Assert.True(dictionary.EngineWords().Words.Where(w => w.Reading == "いちがっき").Select(w => w.Word).SequenceEqual(["壱学期"]), "同じ読みの語句は渡さない");
-        var k = new CompositionTests.Keyboard(converter: new Engine(new() { ["いちがっき"] = [new("いちがっき", "壱学期")] }), userDictionary: dictionary);
+        var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["いちがっき"] = [new("いちがっき", "壱学期")] }), userDictionary: dictionary);
         k.Type("ichigakki ");
         Assert.Equal("壱学期", string.Concat(k.Host.View!.Clauses!));
     }
@@ -49,13 +49,13 @@ internal static class UserDictionaryEngineTests
             ["へんかんこうりつがよくない"] = [new("へんかんこうりつが", "変換効率が"), new("よくない", "良くない")],
             ["にこ"] = [new("にこ", "(*>ω<*)")],
         });
-        var k = new CompositionTests.Keyboard(converter: engine, userDictionary: dictionary);
+        var k = new TypingHarness.Keyboard(converter: engine, userDictionary: dictionary);
         k.Type("nikomihannba-gu ");
         Assert.Equal("煮込みハンバーグ", string.Concat(k.Host.View!.Clauses!));
-        k = new CompositionTests.Keyboard(converter: engine, userDictionary: dictionary);
+        k = new TypingHarness.Keyboard(converter: engine, userDictionary: dictionary);
         k.Type("hennkannkouritugayokunai ");
         Assert.Equal("変換効率が良くない", string.Concat(k.Host.View!.Clauses!));
-        k = new CompositionTests.Keyboard(converter: engine, userDictionary: dictionary);
+        k = new TypingHarness.Keyboard(converter: engine, userDictionary: dictionary);
         k.Type("niko ");
         Assert.Equal("(*>ω<*)", string.Concat(k.Host.View!.Clauses!), "登録した読みだけなら、変換エンジンが選んだ登録語");
     }
@@ -66,7 +66,7 @@ internal static class UserDictionaryEngineTests
         // 記号だけの変換結果 (から → ～) はかなに戻すが、ユーザー辞書の語 (なかてん → ・) は戻さない
         var dictionary = new UserDictionary(null, builtIn: false);
         dictionary.Add("なかてん", "・");
-        var k = new CompositionTests.Keyboard(converter: new Engine(new() { ["なかてん"] = [new("なかてん", "・")] }), userDictionary: dictionary);
+        var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["なかてん"] = [new("なかてん", "・")] }), userDictionary: dictionary);
         k.Type("nakaten ");
         Assert.Equal("・", string.Concat(k.Host.View!.Clauses!));
     }
@@ -88,6 +88,19 @@ internal static class UserDictionaryEngineTests
         Assert.Equal("紫乃が|来た", Text(HybridConverter.Choose("しのがきた", sentence, [new("しのがきた", "篠が北")])), "登録語を残して作れなければ Mozc の結果");
 
         static string Text(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => c.Text) ?? []);
+    }
+
+    [Test]
+    public static void Zenzai_KeepsTheMozcCandidatesOfEachClause()
+    {
+        // 入力中の文節の候補は、変換と一緒に返る候補から作る。Zenzai の答えに合わせた文節も、登録語の文節も、Mozc の候補の一覧を持つ
+        IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> sentence = [(new("しのが", "紫乃が") { UserWord = true }, ["紫乃が", "篠が"]), (new("きた", "来た"), ["来た", "北"])];
+        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Choose("しのがきた", sentence, [new("しのがきた", "紫乃が北")])), "Zenzai の答えに合わせた文節");
+        Assert.Equal("紫乃が,篠が|来た,北", Candidates(HybridConverter.Choose("しのがきた", sentence, [new("しのがきた", "紫乃が来た")])), "Mozc と同じ答え");
+        IReadOnlyList<(ConversionClause, IReadOnlyList<string>)> plain = [(new("しの", "篠"), ["篠", "紫乃"])];
+        Assert.Equal("篠,紫乃", Candidates(HybridConverter.Choose("しの", plain, [new("しの", "紫乃")])), "登録語でない文節");
+
+        static string Candidates(IReadOnlyList<ConversionClause>? clauses) => string.Join("|", clauses?.Select(c => string.Join(",", c.Candidates ?? [])) ?? []);
     }
 
     [Test]

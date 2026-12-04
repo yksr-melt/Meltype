@@ -71,7 +71,7 @@ VS Code やターミナルでは英数が基本で、コメントと文字列の
 
 えがお → 😊 の絵文字変換、ブレスレッド → ブレスレット のような書き間違いの指摘、予測変換、アプリごとの設定など。
 
-<sub>Windows 10 / 11 に対応 (ARM64 は Windows 11)。Mac 版・Linux 版・Android 版はプレビュー版です。</sub>
+<sub>Windows 10 / 11 (ARM64 は Windows 11)・Mac・Linux に対応。Android 版はプレビュー版です。</sub>
 
 <br><br>
 
@@ -200,6 +200,9 @@ General Public License for more details.
   <a href="https://github.com/amanetoki7"><img src="https://github.com/amanetoki7.png?size=120" width="60" alt="@amanetoki7" title="@amanetoki7"></a>
   <a href="https://github.com/YukiWorks432"><img src="https://github.com/YukiWorks432.png?size=120" width="60" alt="@YukiWorks432" title="@YukiWorks432"></a>
   <a href="https://github.com/kagankan"><img src="https://github.com/kagankan.png?size=120" width="60" alt="@kagankan" title="@kagankan"></a>
+  <a href="https://github.com/manji6"><img src="https://github.com/manji6.png?size=120" width="60" alt="@manji6" title="@manji6"></a>
+  <a href="https://github.com/SamurAI-234"><img src="https://github.com/SamurAI-234.png?size=120" width="60" alt="@SamurAI-234" title="@SamurAI-234"></a>
+  <a href="https://github.com/takahashikzn"><img src="https://github.com/takahashikzn.png?size=120" width="60" alt="@takahashikzn" title="@takahashikzn"></a>
 </p>
 <!-- sponsors:end -->
 <sub>名前を公開にして応援してくださった方を載せています。</sub>

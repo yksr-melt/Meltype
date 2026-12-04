@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 0924haruto12
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -21,7 +21,7 @@ internal static unsafe class NativeBoundaryTests
         private readonly GCHandle _handle;
 
         public NativeSession() =>
-            _handle = GCHandle.Alloc(new ImeHost(this, new SessionParts(CompositionTests.Detector, new CompositionTests.FakeConverter(), new CompositionServices()), () => Settings));
+            _handle = GCHandle.Alloc(new ImeHost(this, new SessionParts(TypingHarness.Detector, new TypingHarness.FakeConverter(), new CompositionServices()), () => Settings));
 
         public Settings Settings { get; } = new() { SpaceAroundEnglish = true, LiveConversion = false };
 

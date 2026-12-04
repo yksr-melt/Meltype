@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 
@@ -156,14 +156,22 @@ internal sealed class ForegroundTracker
     /// Java で動くゲームのウィンドウか。Minecraft (Java 版) は、ランチャーや入れた Java の場所によらず、このウィンドウで見分ける。
     /// LWJGL 3 (GLFW。Minecraft 1.13 から) のウィンドウのクラスは GLFW30、LWJGL 2 (Minecraft 1.12.2 まで) は LWJGL
     /// </summary>
-    public static bool IsJavaGameWindow(IntPtr window)
-    {
-        var className = new char[16];
-        var length = Native.GetClassName(window, className, className.Length);
-        return length > 0 && IsJavaGameWindowClass(new string(className, 0, length));
-    }
+    public static bool IsJavaGameWindow(IntPtr window) => IsJavaGameWindowClass(ClassName(window));
 
     public static bool IsJavaGameWindowClass(string className) => className is "GLFW30" or "LWJGL";
+
+    /// <summary>
+    /// shell32 の「ファイル名を指定して実行」のダイアログか。タイトルは表示言語で変わるので、打ち込む欄の ID で見分ける。
+    /// 12298 は shell32 の中ではこのダイアログのコンボボックスだけが使う (Windows 11 の日本語・英語のリソースで確認)。
+    /// </summary>
+    public static bool IsRunDialog(IntPtr window) => ClassName(window) == "#32770" && ClassName(Native.GetDlgItem(window, 12298)) == "ComboBox";
+
+    // 見分けるクラス名より長い名前は途中で切れるが、どれとも一致しないので困らない
+    private static string ClassName(IntPtr window)
+    {
+        var className = new char[16];
+        return new string(className, 0, Native.GetClassName(window, className, className.Length));
+    }
 
     /// <summary>前面のウィンドウが、そのプロセスの Java で動くゲームのウィンドウか。</summary>
     public static bool IsForegroundJavaGame(uint processId)

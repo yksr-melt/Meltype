@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Yukishiro
+# Copyright (C) 2026 Meltype Contributors
 """meltype-tty の、端末のバイト列をキーに分ける処理と重ねる表示を、共有ライブラリなしで確かめる。"""
 
 import importlib.machinery
@@ -62,6 +62,17 @@ class OverlayTests(unittest.TestCase):
         view = {"text": "漢字", "clauses": ["漢字"], "selectedClause": 0, "converting": True,
                 "candidates": {"items": ["漢字", "感じ"], "numbered": True, "selected": 0}}
         self.assertEqual(tty_front.overlay(view)[1], 4 + len(" 1.") + 4 + len(" 2.") + 4)
+
+    def test_control_characters_are_not_written(self):
+        # 候補の制御文字 (改行・ESC・C1) は端末に出さない。ZWJ を含む絵文字はそのまま
+        view = {"text": "a\x1b[2J", "clauses": ["曲\n名"], "selectedClause": 0, "converting": True,
+                "candidates": {"items": ["曲\x9b2J", "👩‍💻"], "numbered": False, "selected": 0}}
+        shown, _ = tty_front.overlay(view)
+        self.assertNotIn("\n", shown)
+        self.assertNotIn("\x9b", shown)
+        self.assertNotIn("\x1b[2J", shown)
+        self.assertIn("曲名", shown)
+        self.assertIn("👩‍💻", shown)
 
 
 if __name__ == "__main__":
