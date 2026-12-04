@@ -310,7 +310,11 @@ struct CandidateWindow::Impl {
         if (!view.hint.empty()) result = std::max(result, kPadding * 2 + 12 + TextWidth(note, view.hint) + 16);
         if (candidate) candidate->Release();
         if (note) note->Release();
-        return std::clamp(result, kMinWidth, kMaxWidth);
+        // 最大幅が文字と一緒に広がらないと、長い候補が途中で切れる。画面より広いと、右端の注釈が画面の外に出る
+        MONITORINFO info = {sizeof(info)};
+        GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &info);
+        const float available = (info.rcWork.right - info.rcWork.left) / scale;
+        return std::min({std::max(result, kMinWidth), kMaxWidth * std::max(1.0f, view.fontScale), available});
     }
 
     // DIP の y から、候補の番号 (無ければ -1)
@@ -804,13 +808,13 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
     d.scale = scale;
 
     if (!samePlace) {
-        d.width = d.Measure();
         if (d.target != nullptr) {
             d.target->Release();
             d.target = nullptr;
         }
         // DPI の違うモニターへ移すと、ウィンドウの DPI も変わる。変わったら、その DPI で大きさを決め直す
         for (int i = 0; i < 2; i++) {
+            d.width = d.Measure();
             int width = static_cast<int>(d.width * d.scale + 0.5f);
             int height = static_cast<int>(d.Height() * d.scale + 0.5f);
             // 候補の文字の左端を、選んでいる文節の左端にそろえる
