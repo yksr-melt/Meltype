@@ -28,9 +28,22 @@ internal static class CompositionCommit
         var rest = all.Skip(conversion.Selected + 1).ToList();
         LearnClauses(state, scene.Input, done, env);
         // 確定のログ (CommitText が今の場面から書く) に、確定する文節だけを出す
-        CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
-        CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
-        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private, scene.Input.Reconversion);
+        var partial = CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
+        if (scene.Input.Reconversion is not null)
+        {
+            // 入れた文字は、アプリが選択していた文字と置き換える。残りの文節は選択範囲の後ろの通常の未確定入力になる
+            var doneText = ClauseText.Composed(done);
+            LogCommit(partial, env, doneText.Text, "選択していた文字の再変換");
+            CompositionLifecycle.ResetContext(state);
+            CompositionLifecycle.Finish(state);
+            CompositionContext.NoteCommit(state, env, 0, doneText);
+            CompositionOutput.Commit(state.Out, env, doneText);
+        }
+        else
+        {
+            CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
+        }
+        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private);
         var text = input.Text;
         foreach (var clause in rest)
         {
