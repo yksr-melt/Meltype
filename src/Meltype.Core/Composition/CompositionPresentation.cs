@@ -15,15 +15,14 @@ internal static class CompositionPresentation
     {
         var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
         {
-            Japanese = _ => null,
-            Direct = _ => null,
+            Idle = _ => null,
             Judging = _ => null,
             EnglishWord = _ => null,
             Typing = typing => TypingView(state, typing, env),
             Converting = converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
         });
-        if (view is null) CompositionOutput.Hide(state.Out);
-        else CompositionOutput.Show(state.Out, env, view);
+        if (view is null) CompositionOutput.Hide(env);
+        else CompositionOutput.Show(env, view);
     }
 
     /// <summary>予測の候補を今の打ちかけから作り直して場面に入れ、打っている間の表示を作る。</summary>
