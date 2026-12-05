@@ -154,6 +154,8 @@ private:
     // Meltype.exe (TipServer.AltKeyMessage) が送る、左右の Alt の押下・解放。wParam は仮想キーコード、lParam は次の印 (TipServer.AltFlags と同じ)
     static constexpr UINT kAltKey = WM_APP + 2;
     static constexpr UINT kSendCaret = WM_APP + 3;
+    // Meltype.exe (TipServer.SettingsChangedMessage) が送る、設定が変わった知らせ
+    static constexpr UINT kSettingsChanged = WM_APP + 4;
     static constexpr UINT_PTR kDeferredCaretTimer = 1;
     static constexpr UINT kAltShift = 1, kAltCtrl = 2, kAltCommand = 8, kAltReleased = 0x100, kAltInterrupted = 0x200;
     void CreateMessageWindow();
