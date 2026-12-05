@@ -127,12 +127,14 @@ T2 は、`block` ではノーマルとコマンドライン (`/` の検索など
 
 ### Windows の TSF の通知
 
-W1 で外れると、TIP に document focus の `null` が届く (Godot で、変換モードが 0 になる 47 ms 前)。外れている間は `OnTestKeyDown` の記録がなかったが、その間にキーを押したかは未確認。
-ちらつき (`あり` → `null` → `あり` が 80 ms 以内) があり、ウィンドウの切り替え (Alt+Tab) でも `null` が来る。
+W1 で外れると、TIP に document focus の `null` が届く (Godot で、変換モードが 0 になる 47 ms 前)。
+Godot では、ちらつき (`あり` → `null` → `あり` が 80 ms 以内) があった。
 VRChat は #539 (署名) のため TIP が読み込まれず、実機で確かめられない。
 
 `ITfThreadMgrEventSink::OnSetFocus` はスレッドごとの通知なので、テスト用のウィンドウが自分のスレッドで受けた通知は、そのスレッドに読み込まれた TIP が受ける通知と同じ。
-入力欄の開閉の手順ごとに、azalea の Windows (10.0.26300) で実測した (2026-12-04)。`textDm` は context を 1 つ `Push` した document manager、`emptyDm` は何も `Push` していない document manager:
+azalea の Windows (10.0.26300) で実測した。管理者権限のプロセスには Meltype IME が読み込まれない (`tip.log` に `Activate` がない) ので、テスト用のウィンドウは管理者権限なしで動かす。
+
+TSF の document manager を使うウィンドウの手順 (2026-12-04)。`textDm` は context を 1 つ `Push` した document manager、`emptyDm` は何も `Push` していない document manager:
 
 | 手順 | `OnSetFocus` の `pdimFocus` | `GetTop` の context | 通知の時点の前面のウィンドウ |
 | --- | --- | --- | --- |
@@ -144,9 +146,25 @@ VRChat は #539 (署名) のため TIP が読み込まれず、実機で確か�
 | IMM だけのウィンドウで `ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)` | IMM32 の互換層の document manager | 静的フラグが `TF_SS_TRANSITORY` の context | 自分 |
 | `AssociateFocus` したウィンドウで `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)` | 通知なし | | |
 
+IMM だけのウィンドウ (W1 だけのアプリと同じ形) の手順 (2026-12-06)。キーとマウスは `SendInput` で送った:
+
+| 手順 | `OnSetFocus` の `pdimFocus` | 通知の時点の前面のウィンドウ |
+| --- | --- | --- |
+| W1 で閉じる (`ImmAssociateContext(hwnd, NULL)`) | 0.5 ms 後に NULL | 自分 |
+| W1 で開く (結び付けを戻す) | 0.5 ms 後に IMM32 の互換層の document manager | 自分 |
+| キーボードの Alt+Tab (すぐ離す・800 ms 押して切り替えの画面を出す) | NULL | ほか (explorer の `ForegroundStaging`) |
+| マウスでほかのアプリのウィンドウをクリック | NULL | ほか |
+| Win キー (スタートメニュー) | NULL | ほか (`Windows.UI.Core.CoreWindow`) |
+| Win+D | NULL | ほか (`Progman`) |
+| 最小化 (`WM_SYSCOMMAND` の `SC_MINIMIZE`。最小化ボタンと同じ) | NULL | 自分。`IsIconic` も 0。12〜14 ms 後に前面がほかのアプリになる |
+| 最小化 (`ShowWindow(hwnd, SW_MINIMIZE)`) | NULL | ほか。`IsIconic` は 1 |
+| 同じスレッドの owned ウィンドウを前面にする | NULL の 1 ms 後に、owned ウィンドウの document manager | owned ウィンドウ |
+| owned ウィンドウを閉じる | NULL の 1 ms 後に、元のウィンドウの document manager | 自分 |
+| 外れている間に <kbd>A</kbd> を押す | 通知なし。ウィンドウに `WM_KEYDOWN` の `0x41` が届く。`tip.log` に記録なし | |
+| 結び付いている間に <kbd>A</kbd> を押す | 通知なし。ウィンドウに `VK_PROCESSKEY` (`0xE5`) が届く。TIP が処理した記録が `tip.log` にある | |
+
 - W2 は、ウィンドウの切り替え (NULL) と区別できる。
-- W1 だけのアプリ (SDL・Godot) の閉じ方とウィンドウの切り替えは、どちらも NULL。`SetForegroundWindow` での切り替えでは、通知の時点で前面のウィンドウがほかのアプリになっていた。キーボードの Alt+Tab (タスクの切り替えの画面が出る) で同じかは未確認。
-- W1 だけのアプリで、閉じた状態から `ImmAssociateContext` の結び付けを外すところは測れていない (`AssociateFocus(hwnd, NULL)` の時点で NULL になっていた)。Godot で外れると NULL が届くのは上の実測。
+- 通知の時点で前面のウィンドウが自分のままの NULL は、W1 の閉じ方のほかに、`SC_MINIMIZE` での最小化と、同じスレッドのウィンドウへのフォーカスの移動 (1 ms 後に document manager が来る) でも来る。ほかのアプリへの切り替えは、通知の時点で前面のウィンドウがほかのアプリになっている。
 
 ### Linux の実測
 
