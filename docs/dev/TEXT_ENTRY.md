@@ -135,7 +135,7 @@ Godot では、ちらつき (`あり` → `null` → `あり` が 80 ms 以内) 
 VRChat は #539 (署名) のため TIP が読み込まれず、実機で確かめられない。
 
 `ITfThreadMgrEventSink::OnSetFocus` はスレッドごとの通知なので、テスト用のウィンドウが自分のスレッドで受けた通知は、そのスレッドに読み込まれた TIP が受ける通知と同じ。
-Windows 11 (10.0.26300) で実測した。管理者権限のプロセスには Meltype IME が読み込まれない (`tip.log` に `Activate` がない) ので、テスト用のウィンドウは管理者権限なしで動かす。
+Windows 11 (10.0.26300) で実測した。管理者として動くプロセスでは、Meltype IME は `tip.log` を書かず、Meltype.exe にもつながらない (`native/tip/Common.cpp`・`Pipe.cpp`) ので、テスト用のウィンドウはふつうの権限で動かす。
 
 TSF の document manager を使うウィンドウの手順 (2026-12-04)。`textDm` は context を 1 つ `Push` した document manager、`emptyDm` は何も `Push` していない document manager:
 
