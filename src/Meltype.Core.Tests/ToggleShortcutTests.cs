@@ -451,6 +451,19 @@ public static class ToggleShortcutTests
             new() { Key = 0x20, Modifiers = ShortcutModifiers.Control }, new Settings(), []));
     }
 
+    [Fact]
+    public static void Shortcut_AllowsUnmodifiedF13ThroughF24()
+    {
+        for (var key = 0x7C; key <= 0x87; key++)
+        {
+            var shortcut = new ToggleShortcut { Key = key };
+            var settings = new Settings { ToggleShortcuts = [shortcut] }.Normalize();
+            Assert.Equal(shortcut, Assert.Single(settings.EffectiveToggleShortcuts));
+            Assert.Equal(ShortcutValidationError.UnmodifiedKey,
+                ToggleShortcutValidator.Validate(shortcut with { Modifiers = ShortcutModifiers.Shift }, settings, []));
+        }
+    }
+
     /// <summary>Windows の操作に使うキー (Alt+Tab、Win+L 等) を理由に登録を拒否せず、設定・プロファイル・インポートで割り当てを維持すること。</summary>
     [Fact]
     public static void Shortcut_OsShortcutsAreAllowedAcrossSettingsAndProfiles()
