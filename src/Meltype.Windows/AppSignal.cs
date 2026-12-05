@@ -59,6 +59,8 @@ internal sealed class AppSignal : NativeWindow, IDisposable
         NotRunning = 1,
         /// <summary>合図を送れなかったか、送ってから 5 秒たっても窓が残っている。</summary>
         StillRunning = 2,
+        /// <summary>このフォルダーの Meltype は動いておらず、ほかのフォルダー (インストール版・ほかのポータブル版) の Meltype が動いている。そちらは止めない。</summary>
+        OtherFolderRunning = 3,
     }
 
     // 起動の途中の Meltype が合図の窓を作るまで待つ時間 (起動の直後に設定アプリから終了・画面を開くとき)
@@ -68,7 +70,7 @@ internal sealed class AppSignal : NativeWindow, IDisposable
     public static ExitResult SendExit()
     {
         var window = WindowsAppProcesses.FindSignal(StartupWait);
-        if (window == IntPtr.Zero) return ExitResult.NotRunning;
+        if (window == IntPtr.Zero) return WindowsAppProcesses.SignalExists() ? ExitResult.OtherFolderRunning : ExitResult.NotRunning;
         if (!PostMessage(window, ExitMessage, IntPtr.Zero, IntPtr.Zero)) return ExitResult.StillRunning;
         // インストーラーはこの後すぐに強制終了する
         for (var i = 0; i < 50 && IsWindow(window); i++) Thread.Sleep(100);

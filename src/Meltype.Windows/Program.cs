@@ -24,7 +24,7 @@ internal static class Program
         // Meltype.exe --selftest [結果ファイル]: キーボードフックを掛けずに、主な機能が動くかだけを確かめる。
         if (args.FirstOrDefault() == "--selftest") return SelfTest.Run(args.ElementAtOrDefault(1));
         // Meltype.exe --exit: このフォルダーの Meltype を終了させる (インストール・アンインストールと設定アプリ用。管理者として動いていても止められる)。
-        // 終わったら 0、動いていなければ 1、終わらなければ 2 (AppSignal.ExitResult)。
+        // 終了コードは AppSignal.ExitResult。
         if (args.FirstOrDefault() == "--exit") return (int)AppSignal.SendExit();
         // Meltype.exe --open <AppWindow の名前>: このフォルダーの Meltype に画面を開いてもらう (設定アプリ用)。終了コードは AppSignal.OpenResult。
         if (args.FirstOrDefault() == "--open")
