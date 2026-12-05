@@ -261,6 +261,18 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void Hook_PassesThroughKeysFromLowerIntegrityLevel()
+    {
+        // 整合性レベルの低いプロセスが送ったキーを Meltype が送り直すと、UIPI を越える。設定や遠隔操作の接続にかかわらず通す
+        static Native.KBDLLHOOKSTRUCT Key(uint flags, UIntPtr extra = default) => new() { vkCode = 0x41, flags = flags, dwExtraInfo = extra };
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED)), "低い整合性レベルから送られたキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED | Native.LLKHF_UP)), "低い整合性レベルから送られたキーの解放");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.InjectedMarker)), "Meltype 自身が送り直したキー");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED)), "同じ整合性レベルのソフト (遠隔操作など) が送ったキーは判定する");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(0)), "手で打ったキー");
+    }
+
+    [StaFact]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
@@ -298,6 +310,18 @@ public static class WindowsTests
         Assert.Equal(fits, FocusInspector.TrimElementName(fits), "上限内の補助平面文字はそのまま残す");
         Assert.Equal(fits + "…", FocusInspector.TrimElementName(fits + "入力欄"), "切り詰めても上限内のサロゲートペアは残す");
         Assert.Equal(crossesBoundary + "…", FocusInspector.TrimElementName(crossesBoundary + supplementary + "入力欄"), "上限をまたぐペアは途中で切らない");
+    }
+
+    [StaFact]
+    public static void FirefoxText_KeepsTheLineBreakBeforeTheCurrentParagraph()
+    {
+        // #2154: Firefox が返した、キャレットの前の文字と、今の段落のキャレットまでの文字
+        const string url = "https://example.com/abc";
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url, ""), "URL の次の、まだ打っていない行");
+        Assert.Equal(url + "\nxy", UiAutomation.Element.WithLineBreak(url + "xy", "xy"), "URL の次の行で打った文字の後ろ");
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url + "\n", ""), "改行があれば足さない");
+        Assert.Equal(url, UiAutomation.Element.WithLineBreak(url, url), "URL と同じ行");
+        Assert.Equal("", UiAutomation.Element.WithLineBreak("", ""), "空の欄");
     }
 
     [StaFact]
