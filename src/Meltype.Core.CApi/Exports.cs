@@ -59,8 +59,8 @@ public static unsafe class Exports
         try
         {
             if (mozcRequest == null) return 0;
-            // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
-            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozcHelper(mozcRequest));
+            // Android 版には llama-server がなく、Zenzai の API キー生成に必要な OpenSSL も APK に同梱していない。
+            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozcHelper(mozcRequest), enableZenzai: false);
             return 1;
         }
         catch (Exception ex)

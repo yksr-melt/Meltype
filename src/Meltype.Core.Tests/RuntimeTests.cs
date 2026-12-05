@@ -25,6 +25,21 @@ public static class RuntimeTests
     }
 
     [Fact]
+    public static void StartConverter_MozcHelperDoesNotDetermineZenzaiAvailability()
+    {
+        WithRuntime((runtime, directory) =>
+        {
+            Assert.True(runtime.StartConverter(directory, new FakeMozcHelper(FakeMozcHelper.Answer)));
+            Assert.NotNull(runtime.ZenzaiStatus());
+        });
+        WithRuntime((runtime, directory) =>
+        {
+            Assert.True(runtime.StartConverter(directory, new FakeMozcHelper(FakeMozcHelper.Answer), enableZenzai: false));
+            Assert.Null(runtime.ZenzaiStatus());
+        });
+    }
+
+    [Fact]
     public static void Dispose_EndsTheZenzaiServer()
     {
         // Mac・Linux には Windows のジョブオブジェクトが無いので、終了するとき (meltype_shutdown) に解放して llama-server を終わらせる
