@@ -44,8 +44,10 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | Minecraft 26.3 (SDL3・LWJGL 3.4.3) | なし | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9、開閉は常に開。クラス名は `SDL_app` で、ゲームとは判定されない |
 | Unreal (UE4) | W1・W2 | ソースのミラー (`WindowsTextInputMethodSystem.cpp`)。入力欄の `ActivateContext` で `ImmAssociateContext(hwnd, IMMContextId)`・`AssociateFocus(hwnd, 入力欄の document manager)`、`DeactivateContext` で変換中の文字を `CPS_COMPLETE` してから全ウィンドウを `AssociateFocus(hwnd, TSFDisabledDocumentManager)`・`ImmAssociateContext(hwnd, nullptr)` にする。EULA のコードなので Meltype に流用しない |
 | Unreal (UE5) | 未確認 | |
-| 本家 GLFW (Minecraft 26.2 まで・raylib など) | なし | `src` に `ImmAssociateContext` がない |
-| LWJGL 版 GLFW (`GLFW_IME`) | W3 | `win32_window.c` の `_glfwSetIMEStatusWin32`。Minecraft 1.21.5・1.21.8・25w36b などが使う LWJGL 3.3.3 の `glfw.dll` は IMM の関数を呼ばない (バイナリに `ImmGetContext`・`ImmSetOpenStatus` がない)。26.1・26.2 の LWJGL の版は未確認 |
+| 本家 GLFW (raylib など) | なし | `src` に `ImmAssociateContext` がない |
+| LWJGL 版 GLFW (`GLFW_IME`) | W3 | `win32_window.c` の `_glfwSetIMEStatusWin32`。LWJGL 3.3.3 の `glfw.dll` は IMM の関数を import しない。3.4.1 の `glfw.dll` は `ImmSetOpenStatus`・`ImmGetOpenStatus` などを import する。`ImmAssociateContext` はどちらも import しない (Maven Central の `lwjgl-glfw-<版>-natives-windows.jar`) |
+| Minecraft 1.20.5〜26.1-snapshot-7 (LWJGL 3.3.3) | なし | version json の LWJGL の版 |
+| Minecraft 26.1-snapshot-8〜26.2 (LWJGL 3.4.1) | W3 | `client.jar` の `com.mojang.blaze3d.platform.TextInputManager`: テキスト入力の外では、毎 tick、ウィンドウにフォーカスがあり IME が開いていれば `GLFW_IME` で閉じる。テキスト入力の間は IME が開いているかを覚え、次にテキスト入力を始めるとき、開いていたなら開く。26.2 の実測 (2026-12-06、Microsoft IME): ワールドの作成画面・ゲーム中・T で開いたチャット欄のどれも、開閉は閉・変換モード 25 のまま。クラス名は `GLFW30` |
 | zenhan・spzenhan.vim | W5 | |
 | im-select (Windows) | W6 | |
 | Windows Terminal | なし | Esc・Enter で IME を英数にする要望 microsoft/terminal#1304 は未実装。実装の PR #15590 は WIP のまま close |
