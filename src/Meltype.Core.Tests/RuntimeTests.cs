@@ -25,17 +25,14 @@ public static class RuntimeTests
     }
 
     [Fact]
-    public static void StartConverter_MozcHelperDoesNotDetermineZenzaiAvailability()
+    public static void MissingZenzai_ConvertsWithInProcessMozc()
     {
         WithRuntime((runtime, directory) =>
         {
-            Assert.True(runtime.StartConverter(directory, new FakeMozcHelper(FakeMozcHelper.Answer)));
-            Assert.NotNull(runtime.ZenzaiStatus());
-        });
-        WithRuntime((runtime, directory) =>
-        {
-            Assert.True(runtime.StartConverter(directory, new FakeMozcHelper(FakeMozcHelper.Answer), enableZenzai: false));
-            Assert.Null(runtime.ZenzaiStatus());
+            Assert.True(runtime.Settings.Current.UseZenzai);
+            var converter = runtime.CreateConverter(directory, new FakeMozcHelper(FakeMozcHelper.Answer));
+            Assert.True(converter.ConvertClauses("きょう", null) is [{ Text: "今日", Zenzai: false }]);
+            Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
         });
     }
 
