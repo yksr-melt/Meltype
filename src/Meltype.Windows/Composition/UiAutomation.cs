@@ -239,13 +239,14 @@ internal sealed class UiAutomation
             before.GetText(count * 2, out var beforeText);
             // ワークアラウンド: Firefox は、別の要素 (div・p) に分かれた行の間に改行を入れずに返す。
             // 改行した直後も前の行の続きに見え、URL の次の行で打ち始めた あ が a のままになっていた (#2154)
-            if (beforeText is not null && Get(FrameworkIdProperty) is "Gecko")
+            if (beforeText is not null && Get(FrameworkIdProperty) is "Gecko" &&
+                selection.Clone(out var paragraph) >= 0 && paragraph is not null &&
+                paragraph.MoveEndpointByRange(EndpointEnd, paragraph, EndpointStart) >= 0 &&
+                paragraph.ExpandToEnclosingUnit(TextUnitParagraph) >= 0 &&
+                paragraph.MoveEndpointByRange(EndpointEnd, selection, EndpointStart) >= 0 &&
+                paragraph.GetText(count * 2, out var paragraphText) >= 0 && paragraphText is not null)
             {
-                selection.Clone(out var paragraph);
-                paragraph.MoveEndpointByRange(EndpointEnd, paragraph, EndpointStart);
-                if (paragraph.ExpandToEnclosingUnit(TextUnitParagraph) >= 0 && paragraph.MoveEndpointByRange(EndpointEnd, selection, EndpointStart) >= 0 &&
-                    paragraph.GetText(count * 2, out var paragraphText) >= 0 && paragraphText is not null)
-                    beforeText = WithLineBreak(beforeText, paragraphText);
+                beforeText = WithLineBreak(beforeText, paragraphText);
             }
 
             selection.Clone(out var after);
