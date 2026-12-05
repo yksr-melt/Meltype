@@ -43,10 +43,6 @@
 またぎはあつ またぎ歯厚
 
 # よく使う同音異義語
-# https://github.com/yksr-melt/Meltype/issues/2828
-びっぐかめら ビックカメラ
-# https://github.com/yksr-melt/Meltype/issues/2207
-すもうかんけいよわいね 相撲関係弱いね
 # https://github.com/yksr-melt/Meltype/issues/2833
 いもすほう いもす法 imos法
 ちえんでんぱはんてんかのうらんたくへいこうにぶんぎ 遅延伝搬反転可能乱択平衡二分木
