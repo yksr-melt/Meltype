@@ -176,18 +176,42 @@ public static class UserDictionaryEngineTests
     [Fact]
     public static void Runtime_SendsUserWordsWhenStartedAndChanged()
     {
+        WithRuntime((runtime, _) =>
+        {
+            runtime.UserDictionary.Add("しの", "紫乃");
+            var helper = new FakeHelper("OK");
+            runtime.StartConverter(AppContext.BaseDirectory, helper);
+            helper.WaitForDictionary("しの\x1f紫乃\x1f名詞", "変換エンジンを作ったら、登録した語を名詞として渡す");
+            runtime.UserDictionary.Add("きごうとう", "記号等");
+            helper.WaitForDictionary("きごうとう\x1f記号等", "語が変わったら渡し直す");
+            runtime.UserDictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段")]);
+            helper.WaitForDictionary("ぐぐる\x1fググる\x1f動詞ラ行五段", "登録した品詞を渡す");
+        });
+    }
+
+    [Fact]
+    public static void InProcessMozc_ConvertsWithoutStartingZenzai()
+    {
+        WithRuntime((runtime, directory) =>
+        {
+            var helper = new FakeHelper("OK") { Conversion = "ねこ\x1f猫" };
+            var converter = runtime.CreateConverter(directory, helper);
+            // 初回の辞書同期が変換結果の控えを消すので、辞書の要求を受け取ってから変換する。
+            helper.WaitForDictionary("D\t", "初回のユーザー辞書を渡す");
+
+            Assert.True(runtime.Settings.Current.UseZenzai);
+            Assert.Equal("猫", Assert.Single(converter.ConvertClauses("ねこ", null)!).Text);
+            Assert.Null(runtime.ZenzaiStatus());
+        });
+    }
+
+    private static void WithRuntime(Action<MeltypeRuntime, string> body)
+    {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-userdict-" + Guid.NewGuid().ToString("N"));
         try
         {
             using var runtime = new MeltypeRuntime(directory);
-            runtime.UserDictionary.Add("しの", "紫乃");
-            var helper = new FakeHelper("OK");
-            runtime.StartConverter(AppContext.BaseDirectory, helper);
-            Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("しの\x1f紫乃\x1f名詞"), 5000), "変換エンジンを作ったら、登録した語を名詞として渡す: " + helper.Dictionary());
-            runtime.UserDictionary.Add("きごうとう", "記号等");
-            Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("きごうとう\x1f記号等"), 5000), "語が変わったら渡し直す: " + helper.Dictionary());
-            runtime.UserDictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段")]);
-            Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("ぐぐる\x1fググる\x1f動詞ラ行五段"), 5000), "登録した品詞を渡す: " + helper.Dictionary());
+            body(runtime, directory);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
@@ -219,8 +243,11 @@ public static class UserDictionaryEngineTests
 
         public List<string> Requests { get; } = [];
 
+        public void WaitForDictionary(string entry, string message) =>
+            Assert.True(SpinWait.SpinUntil(() => Dictionary().Contains(entry, StringComparison.Ordinal), 5000), message + ": " + Dictionary());
+
         /// <summary>最後に受け取ったユーザー辞書の要求。</summary>
-        public string Dictionary()
+        private string Dictionary()
         {
             lock (_gate) return Requests.LastOrDefault(r => r.StartsWith("D\t", StringComparison.Ordinal)) ?? "";
         }

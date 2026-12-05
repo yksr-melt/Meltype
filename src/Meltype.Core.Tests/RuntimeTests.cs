@@ -60,19 +60,6 @@ public static class RuntimeTests
     }
 
     [Fact]
-    public static void InProcessMozc_ConvertsWithoutStartingZenzai()
-    {
-        WithRuntime((runtime, directory) =>
-        {
-            var converter = runtime.CreateConverter(directory, new FakeMozcHelper((_, _) => "ねこ\x1f猫"));
-
-            Assert.True(runtime.Settings.Current.UseZenzai);
-            Assert.Equal("猫", Assert.Single(converter.ConvertClauses("ねこ", null)!).Text);
-            Assert.Null(runtime.ZenzaiStatus());
-        });
-    }
-
-    [Fact]
     public static void Issue2014_MozcLearningOfOlderVersions_IsDiscarded()
     {
         // 前の版が Mozc に覚えさせた区切り (boundary.db・segment.db) は、読みを誤った位置で区切る変換 (しょうひ → ショウ日) を固定する。変換エンジンを作るときに捨てる
