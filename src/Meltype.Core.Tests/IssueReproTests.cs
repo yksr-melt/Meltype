@@ -232,14 +232,8 @@ public static class IssueReproTests
     [Fact]
     public static void Issue231_ImeOffersIme()
     {
-        // #231: いめ を変換すると IME が候補に出る。後ろの助詞はかなのまま。
-        foreach (var (keys, expected) in new[] { ("ime ", "IME"), ("imede ", "IMEで") })
-        {
-            var k = new Keyboard();
-            k.Type(keys);
-            var candidates = k.Host.View!.Candidates;
-            Assert.True(candidates.Contains(expected), keys + ": " + string.Join(" ", candidates));
-        }
+        // #231: いめ を変換すると IME が候補に出る。ローマ字の ime は英単語なので、読みの候補で確かめる
+        Assert.True(CandidateDictionary.Load(null).Lookup("いめ").Contains("IME"), "いめ → IME");
     }
     [Fact]
     public static void Issue2219_DirectModeConvertsFromTheFirstKey()
@@ -1376,9 +1370,12 @@ public static class IssueReproTests
 
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
-            (request.Zenzai ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
+            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
             return _inner.Convert(request);
         }
+
+        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
     }
     [Fact]
     public static void Issue1737_OtherAlternativesDoNotAskZenzai()

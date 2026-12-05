@@ -18,6 +18,8 @@ internal abstract class TestConverter : IKanjiConverter
 
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) =>
         ConvertClauses(request.Hiragana, request.Before) ?? (Convert(request.Hiragana, request.Before) is { } text ? [new ConversionClause(request.Hiragana, text)] : null);
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
 }
 
 /// <summary>テストから変換エンジンを呼ぶ。deadline (Environment.TickCount64) を渡さなければ、答えるまで待つ。</summary>

@@ -52,12 +52,14 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     /// 設定で Zenzai が使えるとき、その変換結果 (読み全体で 1 つの文節)。使えない・変換できなければ null (Mozc で変換する)。
     /// Zenzai の失敗 (作れない・答えない・壊れた答え) は例外にならない。続けて失敗した Zenzai は自分で諦め (GaveUp)、持ち主 (ZenzaiHolder) が止めて作り直す。
     /// </summary>
-    private List<ConversionClause>? Zenzai(ConversionRequest request)
+    private List<ConversionClause>? Zenzai(ConversionRequest request, bool cached)
     {
-        if (zenzai?.Invoke() is not { IsAvailable: true } z) return null;
+        if (Usable() is not { } z) return null;
         Subscribe(z);
-        return z.Convert(request)?.Select(c => c with { Zenzai = true }).ToList();
+        return (cached ? z.Cached(request) : z.Convert(request))?.Select(c => c with { Zenzai = true }).ToList();
     }
+
+    private ZenzaiConverter? Usable() => zenzai?.Invoke() is { IsAvailable: true } z ? z : null;
 
     /// <summary>
     /// Zenzai の答え (answer) を、Mozc の文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。Mozc が答えなかったら null。
@@ -74,13 +76,25 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     /// 壊れた答え (はーどうぇ → ハードウェアウェア) は使わず、表記が読みと違う語 (きずく → 気づく、あんはさうぇい → アン・ハサウェイ) は Mozc の候補にあれば使う。
     /// Mozc がユーザー辞書の語を含む候補にした文節 (しのが → 紫乃が、とった → 撮った) は、Zenzai の答えで置き換えない (Mozc のコストで選んだ登録語を優先する)。
     /// その文節を Mozc の答えのままにして Zenzai の答えを作れなければ、Mozc の結果を使う。
-    /// request.Zenzai が false なら Mozc だけで変換する。
+    /// request.Zenzai で、Zenzai の答えの使い方を選ぶ (<see cref="ZenzaiUse"/>)。
     /// </summary>
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
+    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Combine(request, mozc.ConvertWithCandidates(request), cached: false);
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Combine(request, mozc.CachedWithCandidates(request), cached: true);
+
+    private IReadOnlyList<ConversionClause>? Combine(ConversionRequest request, IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? fromMozc, bool cached)
     {
-        var fromMozc = mozc.ConvertWithCandidates(request);
-        if (!request.Zenzai || Zenzai(request) is not { Count: > 0 } z) return fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
-        return Choose(request.Hiragana, fromMozc, z);
+        var mozcOnly = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
+        return request.Zenzai switch
+        {
+            ZenzaiUse.MozcOnly => mozcOnly,
+            ZenzaiUse.Prefer => Zenzai(request, cached) is { Count: > 0 } z ? Choose(request.Hiragana, fromMozc, z) : mozcOnly,
+            // 先に Zenzai に頼む (起動していなければ、ここで起動する)
+            ZenzaiUse.Require => Zenzai(request, cached) is { Count: > 0 } z
+                ? fromMozc is not null ? Choose(request.Hiragana, fromMozc, z) : null
+                : Usable()?.CanAnswer(request) == true ? null : mozcOnly,
+            var use => throw new InvalidOperationException($"不明な ZenzaiUse: {use}"),
+        };
     }
 
     /// <summary><see cref="Convert"/> の、Zenzai の答え z と Mozc の結果 fromMozc から使う結果を選ぶところ。</summary>
