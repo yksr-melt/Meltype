@@ -286,3 +286,5 @@ unlicense licence
 efibootmgr
 # ばぐ (readings-extra.txt、Issue #1984) を足すと バグ絵って になる
 baguette
+# これはngrok が これhangrok になっていた (#2781)
+ngrok
