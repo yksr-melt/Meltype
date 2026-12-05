@@ -669,7 +669,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 if (!IsContraction(learning, span)) continue;
                 cost = KnownEnglishCost;
             }
-            else if ((words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant()) || learning.Get(span.ToLowerInvariant()) is null && WordJudge.IsBrandSpelling(span)) &&
+            else if (words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, span.ToLowerInvariant()) &&
                      (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
                      !words.IsLowercaseJapaneseProperNoun(learning, span))
             {

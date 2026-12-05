@@ -38,11 +38,13 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 | OS | 開き方 |
 | --- | --- |
-| Windows | スタートメニューの「Meltype」。タスクバーの右のタスクトレイにある Meltype のアイコンをクリックしても開けます (見当たらなければ「^」の中にあります) |
+| Windows | スタートメニューの「Meltype」。タスクバーの右の「^」を開き、Meltype のアイコンをクリックしても開けます (「^」の外に出ていることもあります) |
 | Mac | Launchpad の「Meltype」。メニューバーの入力メニュー →「Meltype を開く…」でも開けます |
 | Linux | アプリの一覧の「Meltype」 |
 
-ユーザー辞書・定型文・学習データ・バックアップも、この「Meltype」で扱います。変えた設定は、下の「入力プレビュー」に打って試せます。Windows の入力モードの表示 (「あ」「A」と、Meltype IME のときの Meltype のロゴ) はタスクトレイのアイコンとは別のもので、クリックしても「Meltype」は開きません。
+![Windows のタスクバーの「^」を開き、Meltype のアイコンをクリックする](images/windows-settings-tray.svg)
+
+ユーザー辞書・定型文・学習データ・バックアップも、この「Meltype」で扱います。変えた設定は、下の「入力プレビュー」に打って試せます。タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示で、クリックしても「Meltype」は開きません。
 
 <a name="英語と日本語の判定"></a>
 

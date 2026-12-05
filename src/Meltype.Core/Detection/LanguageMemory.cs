@@ -86,7 +86,7 @@ internal sealed class LanguageMemory
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, "英語 / 日本語の学習データ", content =>
         {
-            var loaded = JsonSerializer.Deserialize(content, Config.LearningJsonContext.Default.Languages);
+            var loaded = JsonSerializer.Deserialize(content, LanguageJsonContext.Default.Languages);
             // 値が null の語は捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (word, entry) in loaded)
@@ -256,7 +256,7 @@ internal sealed class LanguageMemory
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_entries, Config.LearningJsonContext.Default.Languages);
+                lock (_gate) json = JsonSerializer.Serialize(_entries, LanguageJsonContext.Default.Languages);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }

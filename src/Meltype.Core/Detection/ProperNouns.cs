@@ -17,6 +17,8 @@ internal sealed class ProperNouns
     public static ProperNouns Load(string? userDirectory)
     {
         var nouns = new ProperNouns();
+        // propernouns.txt を後に読み、同じ語の大文字・小文字は propernouns.txt の形にする (Asus・Nvidia)
+        nouns.AddText(DictionarySource.ReadEmbedded("brands.txt"));
         nouns.AddText(DictionarySource.ReadEmbedded("propernouns.txt"));
         // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)。
         // ワークアラウンド (#1869): ローマ字として最後まで読める語 (Oman・San・Mayotte) は入れない。
