@@ -531,6 +531,36 @@ public static class WindowsTests
         }
     }
 
+    [StaFact]
+    public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
+    {
+        uint focused = 100;
+        var reads = 0;
+        const string text = "コピーした語";
+        string Read()
+        {
+            reads++;
+            return text;
+        }
+
+        string? ClipboardFor(uint process) => Tip.TipServer.TipConnection.ReadFocusedClipboard(process, () => focused, Read);
+        Assert.Equal<string?>(null, ClipboardFor(104), "前面でないプロセスには渡さない");
+        Assert.Equal<string?>(null, ClipboardFor(0), "つないできたプロセスが分からなければ渡さない");
+        focused = 0;
+        Assert.Equal<string?>(null, ClipboardFor(100), "フォーカスのあるプロセスが分からなければ渡さない");
+        Assert.Equal(0, reads, "渡せないときはクリップボードを読まない");
+
+        focused = 100;
+        Assert.Equal(text, ClipboardFor(100), "フォーカスのあるプロセスには渡す");
+        Assert.Equal(1, reads, "クリップボードは一度だけ読む");
+        var afterFocusChange = Tip.TipServer.TipConnection.ReadFocusedClipboard(100, () => focused, () =>
+        {
+            focused = 104;
+            return Read();
+        });
+        Assert.Equal<string?>(null, afterFocusChange, "読んでいる間にフォーカスが移ったら渡さない");
+    }
+
     private static IEnumerable<Control> Descendants(Control root)
     {
         foreach (Control child in root.Controls)
