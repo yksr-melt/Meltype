@@ -322,32 +322,48 @@ function initReveal() {
   if (releases) new MutationObserver(() => releases.querySelectorAll(".release").forEach(watch)).observe(releases, { childList: true });
 }
 
-function initTabs(os) {
-  const list = document.querySelector("[data-tabs]");
-  if (!list) return;
-  const tabs = [...list.querySelectorAll('[role="tab"]')];
-  const select = (tab, focus) => {
-    tabs.forEach((t) => {
-      const on = t === tab;
-      t.setAttribute("aria-selected", String(on));
-      t.tabIndex = on ? 0 : -1;
-      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+// role="tab" の並び (tabs) と、それぞれで開く panels の切り替え。キー操作は WAI-ARIA のタブのとおり (矢印・Home・End)。
+// OS・機能の種類・更新情報のタブで同じ動きにするため、切り替えはここだけで行う。
+// shown は隠れていた panel を開いたとき、clicked はタブを押したときに呼ぶ。選んだ番号で切り替える関数を返す。
+function initTablist(tabs, panels, { shown, clicked } = {}) {
+  const select = (index, focus) => {
+    tabs.forEach((tab, i) => {
+      const on = i === index;
+      tab.setAttribute("aria-selected", String(on));
+      tab.tabIndex = on ? 0 : -1;
+      if (on && panels[i].hidden) {
+        panels[i].hidden = false;
+        if (shown) shown(panels[i]);
+      } else if (!on) {
+        panels[i].hidden = true;
+      }
     });
-    if (focus) tab.focus();
+    if (focus) tabs[index].focus();
   };
   tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => select(tab, false));
+    tab.addEventListener("click", (event) => {
+      select(index, false);
+      if (clicked) clicked(event, tab);
+    });
     tab.addEventListener("keydown", (event) => {
       const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-      if (event.key === "Home") select(tabs[0], true);
-      else if (event.key === "End") select(tabs[tabs.length - 1], true);
-      else if (step) select(tabs[(index + step + tabs.length) % tabs.length], true);
+      if (event.key === "Home") select(0, true);
+      else if (event.key === "End") select(tabs.length - 1, true);
+      else if (step) select((index + step + tabs.length) % tabs.length, true);
       else return;
       event.preventDefault();
     });
   });
-  const preferred = tabs.find((tab) => tab.dataset.os === os);
-  if (preferred) select(preferred, false);
+  return select;
+}
+
+function initTabs(os) {
+  const list = document.querySelector("[data-tabs]");
+  if (!list) return;
+  const tabs = [...list.querySelectorAll('[role="tab"]')];
+  const select = initTablist(tabs, tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls"))));
+  const preferred = tabs.findIndex((tab) => tab.dataset.os === os);
+  if (preferred >= 0) select(preferred, false);
 }
 
 // 「混ぜて打つ」「変換」などの機能の種類をタブにして、選んだ 1 つだけを出す。
@@ -368,41 +384,19 @@ function initFeatureTabs() {
     panel.setAttribute("role", "tabpanel");
     panel.setAttribute("aria-labelledby", tab.id);
   });
-  const select = (index, focus) => {
-    tabs.forEach((tab, i) => {
-      const on = i === index;
-      tab.setAttribute("aria-selected", String(on));
-      tab.tabIndex = on ? 0 : -1;
-      tab.classList.toggle("is-current", on);
-      const panel = panels[i];
-      if (on && panel.hidden) {
-        panel.hidden = false;
-        // 開いた節の中身はスクロールで出す動きを待たずに見せ、節ごとふわっと出す
-        panel.querySelectorAll("[data-reveal]").forEach((element) => element.classList.add("is-in"));
-        panel.classList.remove("is-entering");
-        void panel.offsetWidth;
-        panel.classList.add("is-entering");
-      } else if (!on) {
-        panel.hidden = true;
-      }
-    });
-    if (focus) tabs[index].focus();
-  };
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", (event) => {
+  const select = initTablist(tabs, panels, {
+    shown: (panel) => {
+      // 開いた節の中身はスクロールで出す動きを待たずに見せ、節ごとふわっと出す
+      panel.querySelectorAll("[data-reveal]").forEach((element) => element.classList.add("is-in"));
+      panel.classList.remove("is-entering");
+      void panel.offsetWidth;
+      panel.classList.add("is-entering");
+    },
+    clicked: (event, tab) => {
       event.preventDefault();
-      select(index, false);
       history.replaceState(null, "", tab.getAttribute("href"));
       tab.scrollIntoView({ block: "nearest", inline: "nearest" });
-    });
-    tab.addEventListener("keydown", (event) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
-      if (event.key === "Home") select(0, true);
-      else if (event.key === "End") select(tabs.length - 1, true);
-      else if (step) select((index + step + tabs.length) % tabs.length, true);
-      else return;
-      event.preventDefault();
-    });
+    },
   });
   panels.forEach((panel) => (panel.hidden = true));
   const fromHash = panels.findIndex((panel) => `#${panel.id}` === location.hash);
@@ -512,34 +506,45 @@ function assetFor(release, suffix) {
   return release && release.assets.find((asset) => asset.name.endsWith(suffix));
 }
 
+function renderRelease(release, latest) {
+  const badges = [];
+  if (release === latest) badges.push('<span class="badge is-sky">最新の版</span>');
+  if (release.prerelease) badges.push('<span class="badge is-pink">プレビュー版</span>');
+  const assets = release.assets
+    .map((asset) => `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`)
+    .join("");
+  return `<article class="release${release === latest ? " is-latest" : ""}">
+    <div class="release-head">
+      <h3><a href="${escapeHtml(release.url)}">${escapeHtml(release.name)}</a></h3>
+      ${badges.join("")}
+      <span class="release-date">${formatDate(release.publishedAt)}</span>
+    </div>
+    <div class="release-notes">${markdown(release.notes || "")}</div>
+    <button class="release-more" type="button" aria-expanded="false">続きを読む</button>
+    <ul class="assets">${assets}</ul>
+  </article>`;
+}
+
+// 通常版とプレビュー版は、混ぜて日付順に並べると版の流れが分かりにくいので、タブで分ける (#2618)
 function renderReleases(data) {
   const box = document.querySelector("[data-releases]");
   if (!box || !data.releases.length) return;
   const stable = data.releases.filter((r) => !r.prerelease);
-  const latest = stable[0];
-  const preview = data.releases.find((r) => r.prerelease && (!latest || new Date(r.publishedAt) > new Date(latest.publishedAt)));
-  // 更新情報は 3 件まで (最新の版・新しいプレビュー版・その前の版)
-  const shown = [latest, preview, ...stable.slice(1)].filter(Boolean).slice(0, 3);
-  box.innerHTML = shown
-    .map((release) => {
-      const badges = [];
-      if (release === latest) badges.push('<span class="badge is-sky">最新の版</span>');
-      if (release.prerelease) badges.push('<span class="badge is-pink">プレビュー版</span>');
-      const assets = release.assets
-        .map((asset) => `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`)
-        .join("");
-      return `<article class="release${release === latest ? " is-latest" : ""}">
-        <div class="release-head">
-          <h3><a href="${escapeHtml(release.url)}">${escapeHtml(release.name)}</a></h3>
-          ${badges.join("")}
-          <span class="release-date">${formatDate(release.publishedAt)}</span>
-        </div>
-        <div class="release-notes">${markdown(release.notes || "")}</div>
-        <button class="release-more" type="button" aria-expanded="false">続きを読む</button>
-        <ul class="assets">${assets}</ul>
-      </article>`;
-    })
+  // 最新の通常版より古いプレビュー版は、その通常版に含まれるので出さない
+  const preview = data.releases.filter((r) => r.prerelease && (!stable[0] || new Date(r.publishedAt) > new Date(stable[0].publishedAt)));
+  const lists = [
+    { id: "releases-stable", label: "通常版", releases: stable },
+    { id: "releases-preview", label: "プレビュー版", releases: preview },
+  ].filter((list) => list.releases.length);
+  const tablist = lists.length > 1
+    ? `<div class="pills is-tabs" role="tablist" aria-label="版の種類">${lists
+        .map((list) => `<button type="button" role="tab" id="tab-${list.id}" aria-controls="${list.id}">${list.label}</button>`)
+        .join("")}</div>`
+    : "";
+  box.innerHTML = tablist + lists
+    .map((list) => `<div class="release-list" id="${list.id}"${tablist ? ` role="tabpanel" aria-labelledby="tab-${list.id}"` : ""}>${list.releases.map((release) => renderRelease(release, stable[0])).join("")}</div>`)
     .join("");
+  // 「続きを読む」が要るかは、どちらのタブも見えているうちに測る
   box.querySelectorAll(".release").forEach((article) => {
     const notes = article.querySelector(".release-notes");
     const more = article.querySelector(".release-more");
@@ -554,6 +559,8 @@ function renderReleases(data) {
       more.setAttribute("aria-expanded", String(open));
     });
   });
+  const tabs = [...box.querySelectorAll('[role="tab"]')];
+  if (tabs.length) initTablist(tabs, [...box.querySelectorAll(".release-list")])(0, false);
 }
 
 function renderPeople(data) {
