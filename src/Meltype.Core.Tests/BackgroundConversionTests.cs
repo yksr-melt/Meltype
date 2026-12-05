@@ -8,6 +8,7 @@ using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Ime;
 using Meltype.Learning;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Tests;
 
@@ -128,6 +129,73 @@ public static class BackgroundConversionTests
         SessionResult? refreshed = null;
         Assert.True(SpinWait.SpinUntil(() => (refreshed = session.RefreshConversion())?.View?.Text == "日本語", 5000), $"再描画で結果を見せる ({refreshed?.View?.Text})");
         Assert.True(refreshed!.Consumed && refreshed.Commits.Count == 0, "再描画は確定しない");
+    }
+
+    [Fact]
+    public static void Live_ShowsTheAnsweredHead_UntilTheWholeReadingIsAnswered()
+    {
+        // #2797: 1 文字打つと、読み全体 (きょうは) の答えが届くまで、前の打鍵で漢字にして見せた所 (きょう) までかなに戻っていた
+        using var head = new ManualResetEventSlim();
+        using var whole = new ManualResetEventSlim();
+        using var converter = new BackgroundCallbackConverter(
+            (reading, _) =>
+            {
+                if (reading == "きょう") head.Wait(10000);
+                if (reading == "きょうは") whole.Wait(10000);
+                return [new ConversionClause(reading, reading switch { "きょう" => "強", "きょうは" => "今日は", _ => reading })];
+            },
+            _ => []);
+        var session = Session(converter);
+        Assert.Equal("きょう", SessionFacadeTests.Type(session, "kyou")[^1].View?.Text);
+        head.Set();
+        Assert.Equal("強", RefreshUntil(session, v => v.Text == "強")?.Text);
+
+        Assert.Equal("強は", SessionFacadeTests.Type(session, "ha")[^1].View?.Text);
+
+        whole.Set();
+        Assert.Equal("今日は", RefreshUntil(session, v => v.Text == "今日は")?.Text);
+    }
+
+    [Fact]
+    public static void Live_TypingASentence_KeepsTheShownKanji()
+    {
+        // 文を 1 キーずつ打ち、打った直後 (読み全体の答えはまだ届いていない) と答えが届いた後の表示を並べる。
+        // 前の表示で見せた漢字は、読みが伸びても同じ所に残る (#2797: 読み全体の答えが届くまで、かなに戻っていた)
+        static string Answer(string reading) => reading.Replace("きょう", "今日").Replace("てんき", "天気").Replace("あめ", "雨");
+        using var open = new ManualResetEventSlim();
+        using var converter = new BackgroundCallbackConverter((reading, _) =>
+        {
+            open.Wait(10000);
+            return [new ConversionClause(reading, Answer(reading))];
+        }, _ => []);
+        var session = Session(converter);
+        // 答えを待つフロントの表示 (答えが届いた後の正解)
+        var waiting = new TestSession(() => new Settings { LiveConversion = true }, new Replacing(Answer));
+        var shown = new List<string>();
+        foreach (var key in "kyounotenkihaamedesu")
+        {
+            var expected = SessionFacadeTests.Type(waiting, key.ToString())[^1].View?.Text ?? "";
+            var current = SessionFacadeTests.Type(session, key.ToString())[^1].View?.Text ?? "";
+            shown.Add(current);
+            open.Set();
+            Assert.True(SpinWait.SpinUntil(() => (current = session.RefreshConversion()?.View?.Text ?? current) == expected, 5000),
+                $"答えが届いたら、答えを待つフロントと同じ表示 ({expected}): " + string.Join(" → ", [.. shown, current]));
+            open.Reset();
+            shown.Add(current);
+        }
+        for (var i = 1; i < shown.Count; i++)
+        {
+            var (before, after) = (shown[i - 1], shown[i]);
+            Assert.True(Enumerable.Range(0, before.Length).All(c => !KanaChars.IsKanji(before[c]) || c < after.Length && after[c] == before[c]),
+                $"見せた漢字が消えない: {before} → {after} (" + string.Join(" → ", shown) + ")");
+        }
+        Assert.Equal("今日の天気は雨です", shown[^1]);
+    }
+
+    /// <summary>読み全体を answer で変換して、同期で答える変換エンジン。</summary>
+    private sealed class Replacing(Func<string, string> answer) : TestConverter
+    {
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => [new ConversionClause(hiragana, answer(hiragana))];
     }
 
     [Fact]
@@ -522,8 +590,8 @@ public static class BackgroundConversionTests
 
         var hybrid = new HybridConverter(mozc);
         var session = Session(hybrid);
-        Assert.Equal("きしゃがきた", SessionFacadeTests.Type(session, "kishagakita")[^1].View?.Text);
-        Assert.True(SpinWait.SpinUntil(() => session.RefreshConversion()?.View?.Text == "記者が来た", 5000), "届いたら表示が更新される");
+        Assert.Equal("おそくきた", SessionFacadeTests.Type(session, "osokukita")[^1].View?.Text);
+        Assert.True(SpinWait.SpinUntil(() => session.RefreshConversion()?.View?.Text == "遅く来た", 5000), "届いたら表示が更新される");
     }
 
     [Fact]
