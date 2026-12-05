@@ -1184,6 +1184,13 @@ public sealed class Settings
     /// </summary>
     internal static void MigrateToV8(JsonObject values)
     {
+        MigrateChoicesToV8(values);
+        MigrateDetectionLevelToV8(values);
+        MigrateAppListsToV8(values);
+    }
+
+    private static void MigrateChoicesToV8(JsonObject values)
+    {
         bool Flag(string key, bool fallback) => values[key] is JsonValue value && value.TryGetValue<bool>(out var on) ? on : fallback;
         void Replace(string key, string[] legacy, Func<Enum> choose)
         {
@@ -1200,7 +1207,10 @@ public sealed class Settings
             () => Flag("MacControlKeys", false) ? ControlKeyLayout.Mac : Flag("CompatibleShortcuts", false) ? ControlKeyLayout.Atok : ControlKeyLayout.Standard);
         Replace(nameof(ModeIndicator), ["ShowModeIndicator", "ShowModeIndicatorOnFocus"],
             () => !Flag("ShowModeIndicator", true) ? ModeIndicatorTiming.Never : Flag("ShowModeIndicatorOnFocus", true) ? ModeIndicatorTiming.OnSwitchAndFocus : ModeIndicatorTiming.OnSwitch);
+    }
 
+    private static void MigrateDetectionLevelToV8(JsonObject values)
+    {
         // 自動判定の強さ (積極的・標準・慎重・手動) は、手動だけを AutoDetection の OFF にする (積極的・慎重は標準として読む: #1232)。数値で書いたものは 3 が手動
         static bool? Manual(JsonNode? level) => level is not JsonValue value ? null
             : value.TryGetValue<string>(out var name) ? string.Equals(name, "Manual", StringComparison.OrdinalIgnoreCase)
@@ -1210,7 +1220,10 @@ public sealed class Settings
         {
             if (kind.Remove("DetectionLevel", out var kindLevel) && Manual(kindLevel) is { } manual) kind[nameof(AppKind.AutoDetection)] = !manual;
         }
+    }
 
+    private static void MigrateAppListsToV8(JsonObject values)
+    {
         string[] lists = ["PasteApps", "NoPasteApps", "TextInputApps"];
         if (!lists.Any(values.ContainsKey)) return;
         if (values[nameof(AppRules)] is not JsonArray rules)
@@ -1288,37 +1301,15 @@ public sealed class Settings
         var json = File.ReadAllText(path);
         if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject values) throw new JsonException("config.json の一番上が { } ではありません");
         var version = values[nameof(SettingsVersion)] is JsonValue number && number.TryGetValue<int>(out var v) ? v : 1;
-        if (version < 8)
-        {
-            MigrateToV8(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV8(profileValues);
-        }
-        if (version < 9)
-        {
-            MigrateToV9(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV9(profileValues);
-        }
+        if (version < 8) MigrateWithProfiles(values, MigrateToV8);
+        if (version < 9) MigrateWithProfiles(values, MigrateToV9);
         if (version < 10)
         {
             var keyboard = IsKeyboardMode(values);
-            MigrateToV10(values, OperatingSystem.IsWindows(), keyboard);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV10(profileValues, OperatingSystem.IsWindows(), keyboard);
+            MigrateWithProfiles(values, v => MigrateToV10(v, OperatingSystem.IsWindows(), keyboard));
         }
-        if (version < 11)
-        {
-            MigrateToV11(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV11(profileValues);
-        }
-        if (version < 13)
-        {
-            MigrateToV13(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV13(profileValues);
-        }
+        if (version < 11) MigrateWithProfiles(values, MigrateToV11);
+        if (version < 13) MigrateWithProfiles(values, MigrateToV13);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();
@@ -1331,6 +1322,14 @@ public sealed class Settings
         settings.Normalize();
         if (migrated || autoSwitch || legacyKeyCount is not null) settings.SaveMigrated(path);
         return settings;
+    }
+
+    /// <summary>config.json の一番上と、プロファイルの値 (同じ形) を migrate で移行する。</summary>
+    private static void MigrateWithProfiles(JsonObject values, Action<JsonObject> migrate)
+    {
+        migrate(values);
+        foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
+            if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) migrate(profileValues);
     }
 
     // 保存できなくても、読み込んだ設定は使う (既定値に戻すと、次の保存でユーザーの設定が消える)。
