@@ -7,9 +7,9 @@ using Meltype.Config;
 namespace Meltype.Tests;
 
 /// <summary>設定・学習データ・ユーザー辞書のバックアップ (別の PC への移行)。</summary>
-internal static class BackupTests
+public static class BackupTests
 {
-    [Test]
+    [Fact]
     public static void Backup_TimestampUsesGregorianCalendarInEveryLocale()
     {
         var previous = System.Globalization.CultureInfo.CurrentCulture;
@@ -30,7 +30,7 @@ internal static class BackupTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Backup_RoundTrips_AndStaysInsideDataFolder()
     {
         var root = Path.Combine(Path.GetTempPath(), "meltype-backup-test-" + Guid.NewGuid().ToString("N"));
@@ -76,7 +76,7 @@ internal static class BackupTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Backup_IncludesPhraseHistory()
     {
         var root = Path.Combine(Path.GetTempPath(), "meltype-backup-test-" + Guid.NewGuid().ToString("N"));
@@ -101,7 +101,7 @@ internal static class BackupTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Restore_KeepsThisPcValues()
     {
         // 起動する llama-server・モデル・GPU と、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
@@ -148,7 +148,7 @@ internal static class BackupTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Read_BrokenBackup_IsInvalidData()
     {
         // 1 つ目のファイルは読める。壊れたファイルが 1 つでもあれば、読めるファイルも戻さない

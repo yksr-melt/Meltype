@@ -4,7 +4,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 配布用パッケージの .NET ランタイムを小さくするための道具 (Build-Package.ps1 から呼ぶ)。

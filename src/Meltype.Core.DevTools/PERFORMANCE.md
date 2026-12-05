@@ -7,14 +7,14 @@ Meltype キーボードで決まった例文を打ち、1 キーの遅延・Spac
 
 ```powershell
 $env:MELTYPE_MOZC = "$PWD\native\mozc\bin\meltype_mozc_helper.exe"
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json
+dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
 ```
 
 ```bash
-MELTYPE_MOZC=/path/to/meltype_mozc_helper dotnet run -c Release --project src/Meltype.Core.Tests -- --perf perf.json
+MELTYPE_MOZC=/path/to/meltype_mozc_helper dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
 ```
 
-`--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.Tests/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
+`--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.DevTools/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
 `MELTYPE_MOZC` が無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
@@ -23,9 +23,9 @@ MELTYPE_MOZC=/path/to/meltype_mozc_helper dotnet run -c Release --project src/Me
 ```bash
 tmp=$(mktemp -d)
 git worktree add ../meltype-base main
-(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.Tests -- --perf "$tmp/base.json")
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf "$tmp/current.json"
-dotnet run -c Release --project src/Meltype.Core.Tests -- --perf-compare "$tmp/base.json" "$tmp/current.json"
+(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf "$tmp/base.json")
+dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf "$tmp/current.json"
+dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare "$tmp/base.json" "$tmp/current.json"
 ```
 
 `--perf-compare` は、項目ごとの前・後・倍率を Markdown の表で出します。性能に影響する Pull Request には、この表を貼ってください。
@@ -35,7 +35,7 @@ dotnet run -c Release --project src/Meltype.Core.Tests -- --perf-compare "$tmp/b
 
 - ほかに重い処理が動いていないときに、同じ PC・同じ電源の設定で測る
 - 前 → 後 → 前 → 後 のように交互に 2 回ずつ測り、同じ版どうしのずれより大きいかを見る
-- 回数を増やす (`--perf perf.json src/Meltype.Core.Tests/data/perf-cases.txt 20`) と p99 が安定する
+- 回数を増やす (`--perf perf.json src/Meltype.Core.DevTools/data/perf-cases.txt 20`) と p99 が安定する
 - 回数・控えの使い回し率・候補の数はばらつかないので、変わっていればそれは変更のせいです
 
 ## 測るもの

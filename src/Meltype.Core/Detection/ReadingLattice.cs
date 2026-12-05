@@ -15,7 +15,7 @@ namespace Meltype.Detection;
 /// - 知っている英単語は、英単語の書き方の大文字・小文字 (its・Its・ITS・GitHub) のときだけノードにする (iTs は its にしない)。
 /// - 1 文字の英単語 (a・i・u・r) は、前後を英字以外で区切ったときだけノードにする。
 /// - 自動判定を使わないなら、Shift を押して打った大文字で始まる語だけを英語のノードにする。
-/// - 記号・数字の決まり (ドメイン・拡張子・ユーザー名・\ + 英字・- の入った語・数字を含む固有名詞・英文の中の記号) は、コストで比べずにその区間を英語にする。
+/// - 記号・数字の決まり (ドメイン・拡張子・ユーザー名・\ + 英字・- の入った語・数字や記号を含む固有名詞・英文の中の記号) は、コストで比べずにその区間を英語にする。
 /// - 技術用語の綴りのすぐ後ろが する の活用 (share|して・make|します) なら、その綴りを日本語の語 (しゃれ・まけ) として読まない (しゃれする・まけします は日本語でない)。ただし一段動詞の使役形 (make|させた) は日本語のまま。
 /// - ローマ字入力では 1 文字ずつを区切りの位置にする (単位の途中で区切れる: get|Element、medal|s|ha)。かな入力では打った単位の境目だけ。
 /// </summary>
@@ -104,7 +104,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>コストで比べずに、その区間を英語にする記号・数字の決まり (このクラスの説明の「コストで比べない決まり」)。</summary>
-    private enum LexemeRule { None, Dotfile, UserName, Escape, HyphenatedWord, ProperNounWithDigits, VersionSuffix }
+    private enum LexemeRule { None, Dotfile, UserName, Escape, HyphenatedWord, ProperNounWithSymbols, VersionSuffix }
 
     /// <summary>
     /// 1 つの位置から始まる字句。Rule が None でなければ、End (打った文字の位置) までを英語にする。
@@ -302,7 +302,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (!englishLevel) return new(LexemeRule.None, -1, domain, technical);
             if (EscapeEnd(learning, text, p) is >= 0 and var escape) return new(LexemeRule.Escape, escape, domain, technical);
             if (HyphenatedWordEnd(prepared, learning, units, unit, pending) is >= 0 and var hyphenated) return new(LexemeRule.HyphenatedWord, RawEnd(hyphenated), domain, technical);
-            if (ProperNounWithDigitsEnd(lowerText, p) is >= 0 and var proper) return new(LexemeRule.ProperNounWithDigits, proper, domain, technical);
+            if (ProperNounWithSymbolsEnd(lowerText, p) is >= 0 and var proper) return new(LexemeRule.ProperNounWithSymbols, proper, domain, technical);
             if (VersionSuffixEnd(units, unit, pending) is >= 0 and var version) return new(LexemeRule.VersionSuffix, RawEnd(version), domain, technical);
             return new(LexemeRule.None, -1, domain, technical);
         }
@@ -797,7 +797,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     /// <summary>
     /// ローマ字として読める英字のすぐ後ろに、読めない拡張子が続くとき (llama.cpp → っぁま。cpp)。
-    /// 語の先頭から拡張子までを 1 つの英語区間の候補にする (句点の後ろの日本語 ryoukaidesu.|deha とは重みで比べる)。大文字や知っている英単語 (Meltype.amr) は、拡張子を別区間のままにする。
+    /// 語の先頭から拡張子までを 1 つの英語区間の候補にする (句点の後ろの日本語 ryoukaidesu.|deha とは重みで比べる)。大文字で始まる語や知っている英単語 (Meltype.amr) と、大文字で始まる . の後ろ (kyouha.GitHub) は、拡張子を別区間のままにする。
     /// 数字の前 (3.14desu)・小数 (soudesu.1.5)・最後まで読める語 (Meltype.desu) は対象外。
     /// </summary>
     private int ReadableStemDotSuffixEnd(Prepared prepared, LanguageLearning learning, IReadOnlyList<CompositionUnit> units, int start, string pending)
@@ -808,6 +808,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         if (char.IsAsciiLetterUpper(units[dot].Raw[0])) return -1;
         while (dot < units.Count && units[dot].Raw.Length > 0 && units[dot].Raw.All(char.IsAsciiLetter)) dot++;
         if (dot >= units.Count || units[dot].Raw != ".") return -1;
+        // . の後ろも、大文字で始まる語 (GitHub・.NET の NET) は拡張子でなく名前なので、句点の後ろの文の頭として別区間のままにする (#2660)
+        if (char.IsAsciiLetterUpper((prepared.Raw + pending).ElementAtOrDefault(prepared.RawOffsets[dot + 1]))) return -1;
         var stem = prepared.RawRange(start, dot);
         // ローマ字の頭 + 知っている英単語 + 拡張子は、頭と英単語の境目がはっきりしているとき、日本語 + ファイル名に区切る。
         // まとめると、. の前の 1 文字ごとの重みが軽いので、日本語 + 英単語 + 拡張子の道より軽くなっていた (#2581)。
@@ -903,23 +905,24 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>
-    /// 数字を含む固有名詞 (propernouns.txt の yachi8000) の終わり。start からの英字・数字が一覧にあるとき (前後に日本語が続いてもよい)。
+    /// 英字のほかに数字・記号を含む固有名詞 (propernouns.txt の yachi8000・.NET・Node.js) の終わり。start からの文字が一覧にあるとき (前後に日本語が続いてもよい)。
     /// 英字の部分がローマ字として読めても、数字の前で区切ってかなにしない (やち8000 にしない: issue #1013)。
+    /// 名前の . は句点にしない (いまつくってる。NET にしない: #2660)。
     /// </summary>
-    private int ProperNounWithDigitsEnd(string text, int start)
+    private int ProperNounWithSymbolsEnd(string text, int start)
     {
         // 固有名詞の末尾はローマ字の単位の途中に来ることがある (n8n|ni の nn)。
         // 生の文字で一覧を引いて、見つかった一番長い固有名詞の直後で区切る。
         var end = -1;
-        var digit = false;
+        var nonLetter = false;
         var letter = false;
-        for (var i = start; i < text.Length && char.IsAsciiLetterOrDigit(text[i]); i++)
+        for (var i = start; i < text.Length && text[i] is > ' ' and < '\x7f'; i++)
         {
             var prefix = text.AsSpan(start, i - start + 1);
             if (!words.ProperNouns.HasPrefix(prefix)) break;
-            digit |= char.IsAsciiDigit(text[i]);
+            nonLetter |= !char.IsAsciiLetter(text[i]);
             letter |= char.IsAsciiLetter(text[i]);
-            if (digit && letter && words.ProperNouns.Contains(prefix)) end = i + 1;
+            if (nonLetter && letter && words.ProperNouns.Contains(prefix)) end = i + 1;
         }
         return end;
     }

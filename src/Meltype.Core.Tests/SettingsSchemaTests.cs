@@ -8,9 +8,9 @@ using Meltype.Ime;
 
 namespace Meltype.Tests;
 
-internal static class SettingsSchemaTests
+public static class SettingsSchemaTests
 {
-    [Test]
+    [Fact]
     public static void SettingsSchema_DescribesConfigKeysWithTitlesAndChoices()
     {
         var schema = JsonNode.Parse(SettingsSchema.Create())!.AsObject();
@@ -33,7 +33,7 @@ internal static class SettingsSchemaTests
         Assert.True(!properties["Punctuation"]!["description"]!.GetValue<string>().Contains("のみ。"), "どの OS でも使う項目には書かない");
     }
 
-    [Test]
+    [Fact]
     public static void PlatformNote_JoinsPlatforms()
     {
         // 今の Settings には OS が複数の項目が無いので、組を直接渡す
@@ -42,7 +42,7 @@ internal static class SettingsSchemaTests
         Assert.Equal("Windows・Mac のみ。", SettingsSchema.PlatformNote(platforms), "OS が複数なら・でつなぐ");
     }
 
-    [Test]
+    [Fact]
     public static void Descriptions_ShowThisPcDataDirectoryOnlyOnScreen()
     {
         // Linux 版の設定画面に Windows のパス (%LOCALAPPDATA%\Meltype) が出ていた (#2109)
@@ -61,7 +61,7 @@ internal static class SettingsSchemaTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Platforms_AreSomeButNotAllPlatforms()
     {
         var all = Enum.GetValues<Platform>().Aggregate((a, b) => a | b);
@@ -73,7 +73,7 @@ internal static class SettingsSchemaTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_KeepsSchemaReferenceAcrossSaveAndOutOfProfiles()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));
@@ -91,7 +91,7 @@ internal static class SettingsSchemaTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void Runtime_WritesSchemaNextToConfig()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));

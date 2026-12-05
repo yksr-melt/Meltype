@@ -9,11 +9,11 @@ using Meltype.Learning;
 namespace Meltype.Tests;
 
 /// <summary>設定の句読点は打った句読点にだけ当て、語の中の 、。 (モーニング娘。・顔文字) は変えない (#1735)。</summary>
-internal static class PunctuationSpanTests
+public static class PunctuationSpanTests
 {
     private const PunctuationStyle Period = PunctuationStyle.FullWidthCommaPeriod;
 
-    [Test]
+    [Fact]
     public static void WordMarks_StayWithTheSetting()
     {
         var k = new TypingHarness.Keyboard(converter: new MorningConverter()) { Punctuation = Period };
@@ -28,7 +28,7 @@ internal static class PunctuationSpanTests
         Assert.Equal("モーニング娘。", live.Showing, "ライブ変換");
     }
 
-    [Test]
+    [Fact]
     public static void TypedMarks_FollowTheSetting_NextToWordMarks()
     {
         var k = new TypingHarness.Keyboard(converter: new MorningConverter()) { Punctuation = Period };
@@ -47,7 +47,7 @@ internal static class PunctuationSpanTests
         Assert.Equal("モーニング娘。．", doubled.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KaomojiCandidate_KeepsItsMarks()
     {
         var k = new TypingHarness.Keyboard(converter: new MorningConverter(), moreCandidates: reading => reading == "かおもじ" ? ["(。・ω・。)"] : []) { Punctuation = Period };
@@ -58,7 +58,7 @@ internal static class PunctuationSpanTests
         Assert.Equal("(。・ω・。)", k.Host.Output.Single());
     }
 
-    [Test]
+    [Fact]
     public static void PredictedPhrase_TypedMarksFollowTheSetting()
     {
         // 予測変換の語句は、確定した文字 (設定の句読点・語の中の 。) のまま覚えて出す
@@ -74,7 +74,7 @@ internal static class PunctuationSpanTests
         Assert.Equal("モーニング娘。は，好きモーニング娘。は，好き", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void ShiftEnter_RestKeepsTypedMarks()
     {
         var k = new TypingHarness.Keyboard(converter: new MorningConverter()) { PartialCommit = true, Punctuation = Period };
@@ -89,7 +89,7 @@ internal static class PunctuationSpanTests
         Assert.Equal("，すき", k.Showing, "残した文節の打った 、 も設定の句読点");
     }
 
-    [Test]
+    [Fact]
     public static void WordWithCommaMark_CanBeCorrected()
     {
         // 語の中の ， (胃，) は入力欄にそのまま入るので、確定し直すときは入力欄の文字 (設定の句読点を戻す前) と比べる
@@ -103,7 +103,7 @@ internal static class PunctuationSpanTests
         public override string? Convert(string hiragana, string? before) => hiragana == "い" ? "胃，" : null;
     }
 
-    [Test]
+    [Fact]
     public static void EngineAnswers_AreSplitAtTypedMarks()
     {
         static string Split(string reading, string text, bool userWord = false) =>
@@ -115,7 +115,7 @@ internal static class PunctuationSpanTests
         Assert.Equal("おつ、:お疲れ様です、", Split("おつ、", "お疲れ様です、", userWord: true), "ユーザー辞書の語は分けない");
     }
 
-    [Test]
+    [Fact]
     public static void WholeAnswer_TypedMarksFollowTheSetting()
     {
         // 読み全体で 1 つの文節の答え (Zenzai) も、打った句読点で分ける
@@ -135,7 +135,7 @@ internal static class PunctuationSpanTests
         public override string? Convert(string hiragana, string? before) => hiragana == "わたしは、りんごを、たべた。" ? "私は、林檎を、食べた。" : null;
     }
 
-    [Test]
+    [Fact]
     public static void SegmentationAlternatives_ShowWhatIsCommitted()
     {
         // 英日の区切りの別案があると文全体が 1 つの文節になる。文の途中の打った 。 (娘。 の後ろ) も、確定と同じ文字を見せる

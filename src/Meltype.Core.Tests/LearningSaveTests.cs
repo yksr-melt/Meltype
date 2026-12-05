@@ -11,9 +11,9 @@ using Meltype.Learning;
 
 namespace Meltype.Tests;
 
-internal static class LearningSaveTests
+public static class LearningSaveTests
 {
-    [Test]
+    [Fact]
     public static void DeferredSaves_WriteLaterAndOnFlush()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-deferred-" + Guid.NewGuid().ToString("N"));
@@ -69,7 +69,7 @@ internal static class LearningSaveTests
             Directory.CreateDirectory(Path.Combine(directory, "conversions.json.tmp"));
             conversions.Remember("うみ", "海");
             LearningSaves.FlushAll();
-            Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"));
+            Assert.Null(new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"));
             Directory.Delete(Path.Combine(directory, "conversions.json.tmp"));
             LearningSaves.FlushAll();
             Assert.Equal("海", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"), "書けなかった分を後で書く");
@@ -87,7 +87,7 @@ internal static class LearningSaveTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void FlushAll_WaitsForTimerWrite()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-flush-" + Guid.NewGuid().ToString("N"));
@@ -118,7 +118,7 @@ internal static class LearningSaveTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void PhrasePrediction_SameAsScanningAllPhrases()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-phrases-" + Guid.NewGuid().ToString("N"));
@@ -153,7 +153,7 @@ internal static class LearningSaveTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ConversionPrediction_SameAsScanningAllEntries()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-conversions-" + Guid.NewGuid().ToString("N"));

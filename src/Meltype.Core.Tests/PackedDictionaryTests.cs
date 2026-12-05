@@ -8,9 +8,9 @@ using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Tests;
 
-internal static class PackedDictionaryTests
+public static class PackedDictionaryTests
 {
-    [Test]
+    [Fact]
     public static void PackedWordSet_ContainsExactlyTheListedWords()
     {
         // 並んでいない行・同じ語・前後の空白・空行・# の行があっても、書いた語だけを引ける
@@ -21,7 +21,7 @@ internal static class PackedDictionaryTests
         foreach (var word in (string[])["すずき", "あお", "たな", "たなかさん", "", "# 見出し"]) Assert.True(!set.Contains(word), word);
     }
 
-    [Test]
+    [Fact]
     public static void PackedWordSet_EmptyTextHasNoWords()
     {
         var set = PackedWordSet.FromLines("");
@@ -29,7 +29,7 @@ internal static class PackedDictionaryTests
         Assert.True(!set.Contains("あ"), "あ");
     }
 
-    [Test]
+    [Fact]
     public static void PackedWordSet_FirstFieldTakesTheTextBeforeTheTab()
     {
         // readings.txt の形 (読み [TAB] 活用の種類、行末の \r)
@@ -39,7 +39,7 @@ internal static class PackedDictionaryTests
         foreach (var word in (string[])["v5k", "かく\tv5k", "きょう\r"]) Assert.True(!set.Contains(word), word);
     }
 
-    [Test]
+    [Fact]
     public static void PackedWordSet_HasPrefixOfListedWords()
     {
         var set = PackedWordSet.FromLines("たなか\nあおき\nあい\nあおきの\n");
@@ -48,7 +48,7 @@ internal static class PackedDictionaryTests
         Assert.True(!PackedWordSet.FromLines("").HasPrefix(""), "空の集合");
     }
 
-    [Test]
+    [Fact]
     public static void PackedWordSet_FromWordsDropsRepeatedWords()
     {
         var words = Enumerable.Range(0, 5000).Select(i => $"w{i % 3000}").ToList();
@@ -58,7 +58,7 @@ internal static class PackedDictionaryTests
         Assert.True(!set.Contains("") && !set.Contains("w3000") && !set.Contains("w"), "無い語は引けない");
     }
 
-    [Test]
+    [Fact]
     public static void PackedLines_FindsLinesByKeyInTextOrder()
     {
         // 同じ見出しの行は本文の順。欄が足りない行・# の行・空行は飛ばす
@@ -77,7 +77,7 @@ internal static class PackedDictionaryTests
         Assert.Equal(1, lines.Find("あ").Count);
     }
 
-    [Test]
+    [Fact]
     public static void WordList_KeepsEveryPrefix()
     {
         var words = Enumerable.Range(0, 2000).Select(i => "w" + i.ToString("x", CultureInfo.InvariantCulture)).ToList();
@@ -94,7 +94,7 @@ internal static class PackedDictionaryTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Meanings_StemPicksTheWordWrittenFirst()
     {
         // 同じ語幹 (持) の語がいくつかあれば、本文で先に書いてある語の意味を出す
@@ -105,7 +105,7 @@ internal static class PackedDictionaryTests
         Assert.Equal("C", MeaningDictionary.Parse("持つ\t\tA\n持\t\tC\n").Lookup("持って", null));
     }
 
-    [Test]
+    [Fact]
     public static void Meanings_SelectReadingsBeforeLimitingSenses()
     {
         var meanings = MeaningDictionary.Parse("橋\t\t共通\n橋\tはし\t渡る\n橋\tはし\t架かる\n橋\tきょう\t脳\n");
@@ -118,22 +118,22 @@ internal static class PackedDictionaryTests
         Assert.Equal("① 京\n② 印なし", oneMatch.Lookup("橋", "きょう"));
     }
 
-    [Test]
+    [Fact]
     public static void Meanings_DoNotUseKatakanaOnlyStems()
     {
         var meanings = MeaningDictionary.Parse("ナウい\t\t流行に合っている\n");
         Assert.Equal("流行に合っている", meanings.Lookup("ナウい", null));
-        Assert.Equal(null, meanings.Lookup("ナウかった", null));
+        Assert.Null(meanings.Lookup("ナウかった", null));
     }
 
-    [Test]
+    [Fact]
     public static void Meanings_DoNotMatchPartOfAKanjiWord()
     {
-        Assert.Equal(null, MeaningDictionary.Parse("橋\t\tA\n").Lookup("橋渡し", null));
-        Assert.Equal(null, TranslationDictionary.Parse("橋\tn\tbridge\n").Meaning("橋渡し"));
+        Assert.Null(MeaningDictionary.Parse("橋\t\tA\n").Lookup("橋渡し", null));
+        Assert.Null(TranslationDictionary.Parse("橋\tn\tbridge\n").Meaning("橋渡し"));
     }
 
-    [Test]
+    [Fact]
     public static void Translations_KeepKindOrderAndDropRepeatedWords()
     {
         var translations = TranslationDictionary.Parse("複雑\tna\tcomplex,complicated\n複雑\tn\tcomplexity\n複雑\tna\tcomplex\n複雑\tv\n");
@@ -142,11 +142,11 @@ internal static class PackedDictionaryTests
         Assert.Equal("complexityを|complexを|complicatedを", string.Join("|", translations.Lookup("複雑を", "")));
         Assert.Equal("complexityです|complexです|complicatedです", string.Join("|", translations.Lookup("複雑です", "")));
         // 助詞・だ・です などでないもの (複雑|ます) が続くなら出さない
-        Assert.Equal(0, translations.Lookup("複雑ます", "").Count);
+        Assert.Empty(translations.Lookup("複雑ます", ""));
         Assert.Equal("complex, complicated, complexity", translations.Meaning("複雑を"));
     }
 
-    [Test]
+    [Fact]
     public static void Translations_LimitDistinctWordsInPriorityOrder()
     {
         var translations = TranslationDictionary.Parse("複雑\tn\tA,B,A,C,D,E,F\n複雑\tna\tG,H,G,I,J,K,L\n");
@@ -154,7 +154,7 @@ internal static class PackedDictionaryTests
         Assert.Equal("A, B, C, D", translations.Meaning("複雑"));
     }
 
-    [Test]
+    [Fact]
     public static void Candidates_KeepAddedOrderAndDropRepeatedWords()
     {
         var dictionary = new CandidateDictionary();
@@ -166,7 +166,7 @@ internal static class PackedDictionaryTests
         Assert.Equal("橋を|箸を|端を|嘴を|🌉を|🥢を", string.Join("|", dictionary.Lookup("はしを")));
     }
 
-    [Test]
+    [Fact]
     public static void JapaneseLexicon_KnowsReadingsAndTheirForms()
     {
         var romaji = new RomajiDetector(null);

@@ -5,11 +5,11 @@ using Meltype.Composition.Utility;
 using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
-internal static class UtilityConversionTests
+public static class UtilityConversionTests
 {
     private static readonly DateTime Tuesday = new(2026, 11, 10, 20, 5, 0);
 
@@ -34,7 +34,7 @@ internal static class UtilityConversionTests
         k.Press(VirtualKeys.Return);
     }
 
-    [Test]
+    [Fact]
     public static void EveryConversionIsListed()
     {
         var types = typeof(IUtilityConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IUtilityConversion).IsAssignableFrom(t));
@@ -48,7 +48,7 @@ internal static class UtilityConversionTests
     private static IEnumerable<string> FunctionCandidates(string raw) =>
         UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
 
-    [Test]
+    [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()
     {
         var k = new Keyboard(now: () => Tuesday);
@@ -60,7 +60,7 @@ internal static class UtilityConversionTests
         Assert.True(!sentence.Host.View!.Candidates.Contains("2026年11月10日"), "文の一部の きょう には日付を出さない: " + string.Join(",", sentence.Host.View.Candidates));
     }
 
-    [Test]
+    [Fact]
     public static void UtilityClause_JoinsWhatTheEngineSplit()
     {
         var converter = new SplitConverter(new() { ["じこうのあいさつ"] = [new("じこうの", "時候の"), new("あいさつ", "挨拶")] });
@@ -71,7 +71,7 @@ internal static class UtilityConversionTests
         Assert.True(k.Host.View.Candidates.Contains("晩秋の候"), string.Join(",", k.Host.View.Candidates));
     }
 
-    [Test]
+    [Fact]
     public static void ChoiceInAJoinedClause_IsUsedNextTime()
     {
         // 変換エンジンが分けた文節 (じこうの|あいさつ) を 1 つにまとめても、選び直した普通の候補は次の変換で先頭になる (#1716 のレビュー)
@@ -86,7 +86,7 @@ internal static class UtilityConversionTests
         Assert.True(next.Host.View.Candidates.Contains("晩秋の候"), "ユーティリティの候補も出る");
     }
 
-    [Test]
+    [Fact]
     public static void UtilityCandidates_AreNotLearned()
     {
         var history = new ConversionHistory(null);
@@ -100,7 +100,7 @@ internal static class UtilityConversionTests
         Assert.True(history.Get("3しゃく") is null, "尺貫法を覚えない");
     }
 
-    [Test]
+    [Fact]
     public static void EngineDateAndVersion_AreNotLearned()
     {
         // 変換エンジン (Mozc) が今日の日時・版から作る候補 (あした → 2026/11/11、ことし → 令和八年) も覚えない
@@ -129,7 +129,7 @@ internal static class UtilityConversionTests
     }
 
 
-    [Test]
+    [Fact]
     public static void KanjiNumbers_AreOfferedForDigitsOnly()
     {
         // 変換エンジンによっては打った数字を漢数字にしないので、Meltype が出す (issue #344)
@@ -150,7 +150,7 @@ internal static class UtilityConversionTests
         Assert.True(!sentence.Host.View!.Candidates.Contains("二〇二六"), "文の途中の数字には出さない");
     }
 
-    [Test]
+    [Fact]
     public static void StaleLearning_IsDroppedWhenLoaded()
     {
         // 前の版が覚えてしまった日時・版・時候の挨拶・クリップボードの文字は、読み込むときに捨てる。普通の語は残す
@@ -179,7 +179,7 @@ internal static class UtilityConversionTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void ScreenTextInACandidate_IsNotLearned()
     {
         // 画面の文字 (U+FFFC を含む) が混ざった候補は、選んでも覚えない (issue #1537)
@@ -192,7 +192,7 @@ internal static class UtilityConversionTests
         Assert.Equal("外の", history.Get("ほかの"), "普通の語は覚える");
     }
 
-    [Test]
+    [Fact]
     public static void Issue345_KanjiFromRadicalNames()
     {
         // #345: 部首の呼び名を「に」でつなぐと、それらを含む漢字を、説明どおりの字から最初の候補に出す。
@@ -220,7 +220,7 @@ internal static class UtilityConversionTests
         Assert.Equal("誰", Kanji("ことばへんにふるとり")[0]);
     }
 
-    [Test]
+    [Fact]
     public static void Issue345_EverydayWordsAreNotRadicalNames()
     {
         // 逆向き: 呼び名 1 つだけ・「と」でつないだもの・呼び名でない語は出さない
@@ -240,7 +240,7 @@ internal static class UtilityConversionTests
 
     private static List<string> Kanji(string reading) => KanjiPartsConversion.Find(reading);
 
-    [Test]
+    [Fact]
     public static void Issue1868_VersionShowsCommitFrontAndZenzai()
     {
         // リリースは版だけ、タグの無い自己ビルドはコミット ID も付ける。どれも OS とフロント・Zenzai の設定を付ける
@@ -255,7 +255,7 @@ internal static class UtilityConversionTests
             k.VersionCandidate.EndsWith("、Zenzai: OFF)", StringComparison.Ordinal), k.VersionCandidate);
     }
 
-    [Test]
+    [Fact]
     public static void Issue1868_VersionShowsOtherTipVersionOnlyWhenItDiffers()
     {
         // 登録済みの Meltype IME が別のビルドのときだけ、そのことと、その Meltype IME を同梱した Meltype の版を付ける
@@ -269,17 +269,17 @@ internal static class UtilityConversionTests
         Assert.True(!same.Host.View!.Candidates.Any(c => c.Contains("別の版", StringComparison.Ordinal)), "同じビルドなら付けない");
     }
 
-    [Test]
+    [Fact]
     public static void Issue1868_LinuxFrontFromCommandLine()
     {
         // Linux のフロントは、Core を読み込んだプロセスのコマンドラインで分かる
         Assert.Equal("fcitx5", VersionConversion.LinuxFrontOf(["/usr/bin/fcitx5", "-d"]));
         Assert.Equal("IBus", VersionConversion.LinuxFrontOf(["python3", "/opt/meltype/ibus-engine-meltype", "--ibus"]));
         Assert.Equal("端末", VersionConversion.LinuxFrontOf(["/usr/bin/python3", "/home/u/Meltype-tty/meltype-tty"]));
-        Assert.Equal(null, VersionConversion.LinuxFrontOf(["python3", "src/Meltype.Core.CApi/tests/test-native-boundaries.py", "libMeltypeNative.so"]));
+        Assert.Null(VersionConversion.LinuxFrontOf(["python3", "src/Meltype.Core.CApi/tests/test-native-boundaries.py", "libMeltypeNative.so"]));
     }
 
-    [Test]
+    [Fact]
     public static void ColorConversion_ConvertsHexRgbAndHsl()
     {
         Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("hex(dadada)")));
