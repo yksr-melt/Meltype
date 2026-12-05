@@ -121,6 +121,31 @@ public static class WindowsTests
         Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
+    [Fact]
+    public static void RunDialog_IsDetectedFromItsComboBox()
+    {
+        const uint popup = 0x80000000, child = 0x40000000;
+        foreach (var (dialogClass, itemClass, id, expected) in new[]
+        {
+            ("#32770", "ComboBox", 12298, true), ("#32770", "ComboBox", 1001, false), ("#32770", "Edit", 12298, false), ("Static", "ComboBox", 12298, false),
+        })
+        {
+            var dialog = CreateWindowExW(0, dialogClass, null, popup, 0, 0, 10, 10, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            try
+            {
+                CreateWindowExW(0, itemClass, null, child, 0, 0, 10, 10, dialog, id, IntPtr.Zero, IntPtr.Zero);
+                Assert.Equal(expected, ForegroundTracker.IsRunDialog(dialog), $"{dialogClass} の {itemClass} {id}");
+            }
+            finally { DestroyWindow(dialog); }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr CreateWindowExW(uint exStyle, string className, string? text, uint style, int x, int y, int width, int height, IntPtr parent, IntPtr id, IntPtr instance, IntPtr param);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool DestroyWindow(IntPtr window);
+
     [StaFact]
     public static void Foreground_RechecksFullscreenOnTheSameWindow()
     {

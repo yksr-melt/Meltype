@@ -463,6 +463,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
         if (app.IsFullscreen) traits.Add(ImeTrait.Fullscreen);
+        if (ForegroundTracker.IsRunDialog(app.Window)) traits.Add(ImeTrait.RunDialog);
         return new ImeField
         {
             Before = before,

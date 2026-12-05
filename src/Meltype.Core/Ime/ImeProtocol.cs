@@ -236,6 +236,8 @@ public enum ImeTrait
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,
+    /// <summary>前面のウィンドウが、shell32 の「ファイル名を指定して実行」のダイアログ (Windows)。</summary>
+    RunDialog,
 }
 
 /// <summary>UI Automation で調べたフォーカスのある要素 (Windows)。</summary>
