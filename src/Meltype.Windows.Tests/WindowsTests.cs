@@ -519,7 +519,7 @@ public static class WindowsTests
         }
     }
 
-    [Test]
+    [StaFact]
     public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
     {
         uint focused = 100;
