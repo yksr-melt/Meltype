@@ -20,3 +20,10 @@ end_of_line = lf
 csharp_new_line_before_members_in_object_initializers = false
 # TODO: CA1502 (循環的複雑度) を warning にする。Meltype.Core に既存の違反が 27 件 (FindSpanAlternatives の 176 など) あり、先にリファクタが要る
 # dotnet_diagnostic.CA1502.severity = warning
+
+[src/*.Tests/**.cs]
+# xUnit はテストのクラスとメソッドを public にする。テストの名前は 場面_期待 の形で _ を使う
+dotnet_diagnostic.CA1707.severity = none
+# テストは変換をバックグラウンドのスレッドで動かし、その完了を同期で待って確かめる (打鍵を処理するスレッドの再現)
+dotnet_diagnostic.xUnit1031.severity = none
+dotnet_diagnostic.xUnit1051.severity = none

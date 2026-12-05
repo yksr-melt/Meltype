@@ -4,7 +4,7 @@
 using Meltype.Config;
 using Meltype.Detection;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 internal static class TestSupport
 {

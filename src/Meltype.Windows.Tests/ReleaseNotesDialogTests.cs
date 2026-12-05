@@ -4,9 +4,9 @@
 namespace Meltype.Tests;
 
 /// <summary>リリースノートの画面。</summary>
-internal static class ReleaseNotesDialogTests
+public static class ReleaseNotesDialogTests
 {
-    [Test]
+    [StaFact]
     public static void ReleaseNotesDialog_LaysOutBulletsAndDoesNotSelectAll()
     {
         using var dialog = new UI.ReleaseNotesDialog("1.6.0", updated: true, "# Meltype v1.6.0\n\n- **項目** と `code`\n  - 入れ子");
@@ -22,7 +22,7 @@ internal static class ReleaseNotesDialogTests
         Assert.True(text.SelectionFont is { } heading && heading.Size > text.Font.Size, "見出しは本文より大きい");
     }
 
-    [Test]
+    [StaFact]
     public static void ReleaseNotesDialog_DontShowAgainChangesAutoShowSetting()
     {
         bool? showAfterUpdate = null;
@@ -39,7 +39,7 @@ internal static class ReleaseNotesDialogTests
         Assert.True(Descendants(off).OfType<CheckBox>().Single().Checked, "自動表示が OFF ならチェックしておく");
     }
 
-    [Test]
+    [StaFact]
     public static void ReleaseNotesDialog_DontShowAgainIsSavedThroughTheEngine()
     {
         using var engine = new MeltypeEngine(TestRuntime.Create());
@@ -67,7 +67,7 @@ internal static class ReleaseNotesDialogTests
         }
     }
 
-    [Test]
+    [StaFact]
     public static void ReleaseNotes_StartupShowsOnceAndRespectsAutoShow()
     {
         var updated = new Config.AppState { ReleaseNotesShown = "1.6.0" };

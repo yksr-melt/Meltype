@@ -8,14 +8,22 @@ namespace Meltype.Composition;
 /// <summary>打っている間の変換ボックスの表示 (予測の候補・入力中の文節の候補・案内も)。</summary>
 internal static class TypingPresentation
 {
-    internal static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
+    /// <summary>
+    /// 打っている間の案内: 手動の英字の提案 (Suggestion) と書き間違いの修正 (Misspelling)。どちらかがある間は予測を出さないため、contextHint の両方の案内は同時に出ない。
+    /// 予測の候補は、これを見て表示の前に場面に入れる (<see cref="CompositionPresentation.UpdateView"/>)。
+    /// </summary>
+    internal readonly record struct TypingHints(string? Suggestion, string? Misspelling)
     {
-        var input = scene.Input;
-        var suggestion = CompositionText.Suggestion(CompositionText.Read(input.Text, env), env);
-        var misspelling = CompositionSpelling.MisspellingSuggestion(input, env);
-        // 手動の英字提案・訂正提案がある間は予測を出さないため、contextHint の両方の案内は同時に出ない。
-        var predicted = CompositionPredictions.WithPredictions(input, env, blocked: misspelling is not null || suggestion is not null);
-        if (!ReferenceEquals(predicted, input)) input = CompositionLifecycle.UpdateInput(state, input, predicted).Input;
+        public bool BlocksPredictions => Suggestion is not null || Misspelling is not null;
+    }
+
+    internal static TypingHints Hints(CompositionInput input, CompositionEnv env) =>
+        new(CompositionText.Suggestion(CompositionText.Read(input.Text, env), env), CompositionSpelling.MisspellingSuggestion(input, env));
+
+    /// <summary>打っている間の表示。input は予測の候補を入れた入力、hints はその入力の案内 (<see cref="Hints"/>)。</summary>
+    internal static ComposedView TypingView(CompositionInput input, TypingHints hints, CompositionEnv env)
+    {
+        var (suggestion, misspelling) = hints;
         // 書き間違いの修正・英字の提案・予測の候補があれば、Tab はそちらに使う (HandleKey の Tab の順)
         var predictions = input.Predictions?.Items ?? [];
         var predictionIndex = input.Predictions?.Index ?? -1;
