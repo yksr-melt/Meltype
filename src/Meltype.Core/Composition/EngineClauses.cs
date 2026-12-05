@@ -18,9 +18,9 @@ internal static class EngineClauses
     /// <summary>
     /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は文脈を付けて変換エンジンで文節に区切って変換する。
     /// 英語区間も、ローマ字として読めれば日本語の候補 (go → 語 ご ゴ) を後ろに足す。preferJapanese (Shift+Space) なら前に出す。
-    /// zenzai は Zenzai にも頼むか (英日の区切りの案の 2 番目以降は頼まない: <see cref="ConversionStart.OtherAlternatives"/>)。
+    /// zenzai は Zenzai の答えの使い方 (英日の区切りの案の 2 番目以降は頼まない: <see cref="ConversionStart.OtherAlternatives"/>)。
     /// </summary>
-    internal static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, bool zenzai)
+    internal static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ZenzaiUse zenzai)
     {
         var clauses = new List<Clause>();
         var rewritten = CompositionText.Rewritten(segments, env);
@@ -106,7 +106,7 @@ internal static class EngineClauses
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// afterEnglish は、区間が英語の区間のすぐ後ろか (英単語の後ろの付属語の直し)。
     /// </summary>
-    internal static List<Clause> ConvertJapaneseSegment(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool zenzai)
+    internal static List<Clause> ConvertJapaneseSegment(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ZenzaiUse zenzai)
     {
         // ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、
         // そのままの文節にする。数字は、記号・英字とつながっていればそのまま (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、
@@ -142,7 +142,7 @@ internal static class EngineClauses
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
-    private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool zenzai)
+    private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ZenzaiUse zenzai)
     {
         var result = Engine(env, kana, before, zenzai);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
@@ -222,8 +222,8 @@ internal static class EngineClauses
         clause.Reading.Length > 0 && clause.Reading.All(c => ComposedText.IsMark(c) || c is >= '！' and <= '～' && !char.IsLetterOrDigit(c)) &&
         (clause.First == clause.Reading || clause.First == CompositionText.SymbolsToHalfWidth(clause.Reading).Replace('、', ',').Replace('。', '.'));
 
-    /// <summary>変換エンジンで文節に区切って変換する (待つのは env.Deadline まで)。zenzai は Zenzai にも頼むか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
-    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, bool zenzai)
+    /// <summary>変換エンジンで文節に区切って変換する (待つのは env.Deadline まで)。zenzai は Zenzai の答えの使い方 (<see cref="ConversionRequest.Zenzai"/>)。</summary>
+    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, ZenzaiUse zenzai)
     {
         var request = new ConversionRequest(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = env.Deadline };
         var result = env.Converter.Convert(request);
@@ -247,7 +247,7 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列と、Zenzai の答え (すべての文節が Zenzai の答えのとき。そうでなければ null)。変換できなければかなのまま。</summary>
-    internal static (string Text, string? Zenzai) ConvertWithAttribution(CompositionEnv env, string kana, string? before, bool zenzai)
+    internal static (string Text, string? Zenzai) ConvertWithAttribution(CompositionEnv env, string kana, string? before, ZenzaiUse zenzai)
     {
         var clauses = Engine(env, kana, before, zenzai);
         var text = NormalizeHalfWidth(clauses is { Count: > 0 } ? string.Concat(clauses.Select(c => c.Text)) : kana, kana);
@@ -255,13 +255,13 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列。変換できなければかなのまま。</summary>
-    internal static string Convert(CompositionEnv env, string kana, string? before, bool zenzai) => ConvertWithAttribution(env, kana, before, zenzai).Text;
+    internal static string Convert(CompositionEnv env, string kana, string? before, ZenzaiUse zenzai) => ConvertWithAttribution(env, kana, before, zenzai).Text;
 
     /// <summary>
     /// 文の中での変換結果がある文節の候補に足す「その読みだけの変換」(前の文脈なし)。Zenzai には頼まない (<see cref="ConversionRequest.Zenzai"/>)。
     /// 最初の候補は文の中での変換結果なので変わらない。
     /// </summary>
-    internal static string Standalone(CompositionEnv env, string kana) => Convert(env, kana, null, zenzai: false);
+    internal static string Standalone(CompositionEnv env, string kana) => Convert(env, kana, null, ZenzaiUse.MozcOnly);
 
     // 打ちかけのローマ字 (いんさつすr の r)。付けたまま頼むと、区間そのものの変換と別の要求になり、子音を打つたびに手がかりの答えを待つ
     private static readonly char[] PendingLetters = [.. "abcdefghijklmnopqrstuvwxyz"];
@@ -286,22 +286,16 @@ internal static class EngineClauses
     private static string CueText(CompositionEnv env, string kana)
     {
         if (!env.LateResults || env.Deadline != 0)
-            return Engine(env, kana, null, zenzai: false) is { } answer ? string.Concat(answer.Select(c => c.Text)) : " ";
+            return Engine(env, kana, null, ZenzaiUse.MozcOnly) is { } answer ? string.Concat(answer.Select(c => c.Text)) : " ";
 
         // ライブ変換は、表示する区間の変換で読み全体を頼む。手がかりを探すだけの問い合わせでその依頼を上書きしない。
         for (var length = kana.Length; length > 0; length--)
         {
-            var request = new ConversionRequest(kana[..length], null) { Zenzai = false, Deadline = 0 };
+            var request = new ConversionRequest(kana[..length], null) { Zenzai = ZenzaiUse.MozcOnly, Deadline = 0 };
             if (env.Converter.Cached(request) is { } clauses) return string.Concat(clauses.Select(c => c.Text));
         }
         return " ";
     }
-
-    /// <summary>
-    /// <see cref="OtherSegments"/> の結果を決める、変換する前の区間の並び。ライブ変換の控えの key に入れる (変換エンジンに頼まずに控えを引くため)。
-    /// </summary>
-    internal static string CueSegments(CompositionInput input, CompositionEnv env) =>
-        string.Join('|', CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env).Select(s => s.IsEnglish ? s.Raw : s.Kana));
 
     /// <summary>
     /// 変換ボックスの日本語の区間を変換するときの、キャレットの前の文字列: 入力欄のキャレットの前に、変換ボックスの中でその区間より前に出ている文字

@@ -28,6 +28,23 @@ internal static class JapaneseParticles
     internal static bool IsParticle(string reading) => Readings.Contains(reading);
 }
 
+/// <summary>変換エンジンへの依頼で、Zenzai の答えをどう使うか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
+internal enum ZenzaiUse
+{
+    /// <summary>Zenzai には頼まず、Mozc の答えだけを使う。</summary>
+    MozcOnly,
+
+    /// <summary>Zenzai の答えがあれば使い、無ければ Mozc の答えを使う。</summary>
+    Prefer,
+
+    /// <summary>
+    /// Zenzai が答えられる (使えて、起動している) なら、Mozc と Zenzai の両方の答えが揃うまで答えない (null)。答えられなければ Mozc の答えを使う。
+    /// 答えを待たないライブ変換の表示で使う。Prefer では、読みが伸びるたびに Mozc の答えを見せてから Zenzai の答えに替えるので、見せた漢字が揺れる。
+    /// Mozc の答えも待つのは、Zenzai の答えを使うかを Mozc の答えと比べて決める (<see cref="HybridConverter.Choose"/>) ため。
+    /// </summary>
+    Require,
+}
+
 /// <summary>変換エンジンへの依頼。</summary>
 /// <param name="Hiragana">読み。</param>
 /// <param name="Before">
@@ -36,11 +53,11 @@ internal static class JapaneseParticles
 internal sealed record ConversionRequest(string Hiragana, string? Before)
 {
     /// <summary>
-    /// Zenzai にも頼むか。英日の区切りの 2 番目以降の案と、文節ごとの候補に足す「その読みだけの変換」は頼まない。
+    /// Zenzai の答えをどう使うか。英日の区切りの 2 番目以降の案と、文節ごとの候補に足す「その読みだけの変換」は Zenzai に頼まない (<see cref="ZenzaiUse.MozcOnly"/>)。
     /// Zenzai は最後に頼まれた 1 件だけを裏で処理するので、案ごとに頼むと、いちばん良い案の依頼が後の案の依頼に上書きされて答えが遅れる。
     /// 文節ごとに頼むと、文節の数だけ待たされる (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
     /// </summary>
-    public bool Zenzai { get; init; } = true;
+    public ZenzaiUse Zenzai { get; init; } = ZenzaiUse.Prefer;
 
     /// <summary>
     /// 答えを待ってよい時刻 (Environment.TickCount64)。過ぎても答えが無ければ null を返し、答えができたら <see cref="IKanjiConverter.ResultReady"/> で知らせる。

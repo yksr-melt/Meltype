@@ -1,34 +1,35 @@
 # Meltype 英語の固有名詞 (正しい大文字小文字で書く)
 # ローマ字としても読めてしまう固有名詞 (amazon → あまぞん、adobe → あどべ) を英語として扱うための辞書。
 # 変換中の候補には、ここに書いた大文字小文字の形 (GitHub, iPhone) も出る。本来は空白や記号が入る語 (cocacola, mcdonalds, newyork) は、空白・記号なしの 1 語に自動で直さないよう小文字で書く。
+# brands.txt の英字も同じく固有名詞になるので、brands.txt にある語は書かない。大文字・小文字を brands.txt と変えるときだけ書く (Asus・Nvidia)。
 # 日本語の語 (hana, sakura …) と同じ綴りのものや、日本語で書くことが多い日本の社名・作品名 (suzuki, rakuten, mario) は入れない。
 # %LOCALAPPDATA%\Meltype\dictionaries\propernouns.txt に同じ形式で書くと追加できる。
 
 # IT・サービス
-Amazon Google Apple Microsoft Windows macOS iOS iPadOS Android Linux Ubuntu Debian Fedora
-GitHub Meltype GitLab Bitbucket Docker Kubernetes Azure AWS Heroku Vercel Netlify Firebase Supabase Cloudflare n8n
-YouTube Twitter Facebook Instagram TikTok LINE mixi pixiv Discord Slack Zoom Teams Notion Figma Canva Miro Trello Jira Confluence
-Netflix Spotify Hulu Disney Prime Twitch Reddit Pinterest LinkedIn Tumblr Medium Substack
-Yahoo Bing DuckDuckGo Baidu Naver Kakao WeChat WhatsApp Telegram Signal Messenger Skype Webex
-SBI ChatGPT OpenAI Claude Anthropic Gemini Gemma Copilot Midjourney Perplexity Bard DeepL Kaggle
-iPhone iPad iPod iMac MacBook AirPods Pixel Galaxy Xperia Surface Kindle Echo Alexa Siri Cortana
-Chrome Firefox Safari Edge Opera Brave Vivaldi
-Excel Word PowerPoint Outlook OneDrive OneNote SharePoint Access Visio Dropbox Evernote Box
-Photoshop Illustrator Premiere Lightroom Acrobat InDesign Adobe Unity Unreal Blender Maya
-Python JavaScript TypeScript Java Kotlin Swift Rust Ruby PHP Perl Haskell Scala Elixir Dart Flutter React Vue Angular Svelte
-Node Deno Bun Django Flask Rails Laravel Spring Next Nuxt Vite Webpack Tailwind Bootstrap jQuery
-MySQL PostgreSQL SQLite MongoDB Redis Oracle Elasticsearch Kafka Nginx Apache Tomcat
-Steam PlayStation Xbox Switch Minecraft Fortnite Roblox Valorant Apex Overwatch Tetris
-Uber Airbnb Tesla PayPal Stripe Shopify Etsy eBay DLsite
-Visa Mastercard JCB Amex
+Google iPadOS Linux
+Bitbucket AWS Heroku Supabase n8n
+Twitter LINE mixi pixiv Zoom Miro Jira Confluence
+Hulu Prime Tumblr Medium Substack
+DuckDuckGo Signal Messenger Webex
+SBI Gemma Perplexity Bard Kaggle
+iPod iMac Pixel Galaxy Surface Echo Siri Cortana
+Edge Opera Brave Vivaldi
+Word Access Visio Box
+InDesign Maya
+PHP Perl Scala Dart
+Node Deno Bun Spring Next Nuxt Vite Bootstrap jQuery
+SQLite Oracle Elasticsearch Kafka Apache Tomcat
+Steam Switch Apex Tetris
+Etsy DLsite
+Visa JCB Amex
 
 # 企業・ブランド
-Adidas Nike Puma Reebok Converse Vans Gucci Prada Chanel Hermes Rolex Omega Citizen
-Sony Panasonic Sharp Canon Nikon Fujifilm Olympus Epson Brother
- Lexus Mercedes BMW Audi Volkswagen Porsche Ferrari Lamborghini Volvo Hyundai Kia
-Samsung LG Huawei Xiaomi Lenovo Dell HP Asus Acer Intel AMD Nvidia Qualcomm Arm IBM Cisco
-cocacola Pepsi Starbucks mcdonalds Burger KFC Subway Domino Nestle Kellogg Lego IKEA Costco Walmart Target
-Boeing Airbus Disney Pixar Marvel DC Netflix Warner Paramount Universal
+Adidas Nike Puma Reebok Converse Vans Gucci Prada Chanel Hermes Omega Citizen
+Sharp Fujifilm Olympus Brother
+ Kia
+LG Dell HP Asus AMD Nvidia Arm IBM
+cocacola mcdonalds Burger Subway Domino Nestle Kellogg Lego Target
+DC Warner Paramount Universal
 
 # 地名
 America Canada Mexico Brazil Argentina Peru Chile England Britain London Paris France Germany Berlin Italy Rome Milano Venice
@@ -49,24 +50,24 @@ Elon Jobs Gates Bezos Zuckerberg Musk Trump Obama Biden Lincoln Einstein Newton 
 
 # --- 追加 (2026-09) ---
 # AI・開発ツール
-OpenAI ChatGPT Anthropic Claude Gemini Copilot Perplexity Midjourney HuggingFace Ollama LangChain LlamaIndex Huihui
-Cursor Windsurf Replit CodeSandbox StackBlitz Postman Insomnia Sentry Datadog Grafana Prometheus Kibana Splunk
-Jenkins CircleCI TravisCI Terraform Ansible Pulumi Vagrant Nginx Apache Tomcat Redis MongoDB PostgreSQL MySQL MariaDB SQLite Oracle Snowflake Databricks BigQuery Elasticsearch Kafka RabbitMQ
-React Vue Angular Svelte Nextjs Nuxt Remix Astro Gatsby Vite Webpack Rollup Parcel Babel TypeScript JavaScript CoffeeScript Deno Bun Nodejs
-Django Flask FastAPI Rails Laravel Symfony Spring Express NestJS Electron Tauri Flutter Kotlin Swift SwiftUI UIKit Xamarin Unity Unreal Godot Blender
-Python Ruby Rust Golang Haskell Scala Clojure Elixir Erlang Julia Fortran COBOL Perl Lua Dart Zig Crystal Nim OCaml
-PyTorch TensorFlow Keras NumPy Pandas SciPy Jupyter Anaconda Matplotlib OpenCV
+Perplexity HuggingFace Ollama LangChain LlamaIndex Huihui
+Cursor Windsurf Replit CodeSandbox StackBlitz Postman Insomnia Sentry Datadog Prometheus Kibana Splunk
+CircleCI TravisCI Ansible Pulumi Vagrant Apache Tomcat MariaDB SQLite Oracle Snowflake Databricks BigQuery Elasticsearch Kafka RabbitMQ
+Nextjs Nuxt Remix Astro Gatsby Vite Rollup Parcel Babel CoffeeScript Deno Bun Nodejs
+FastAPI Symfony Spring Express NestJS SwiftUI UIKit Xamarin
+Scala Clojure Erlang Julia Fortran COBOL Perl Lua Dart Zig Crystal Nim OCaml
+Keras SciPy Anaconda Matplotlib OpenCV
 # 会社・サービス
-Salesforce Shopify Stripe PayPal Square Adyen Klarna Airbnb Uber Lyft DoorDash Instacart Etsy eBay Alibaba Tencent ByteDance Xiaomi Huawei Lenovo
-Samsung Intel AMD Nvidia Qualcomm Broadcom Cisco IBM Dell Asus Acer Logitech Razer Corsair Seagate Kingston
-Adobe Photoshop Illustrator Premiere Lightroom Acrobat InDesign Dropbox Evernote Slack Asana Monday ClickUp Airtable Zapier Calendly Typeform Mailchimp HubSpot Zendesk Intercom
-Tesla SpaceX Starlink Boeing Airbus Porsche Ferrari Lamborghini Volkswagen Audi BMW Mercedes Volvo Jaguar Hyundai Kia Peugeot Renault Chevrolet Cadillac
-Starbucks mcdonalds KFC Subway Dominos Costco Walmart Target IKEA Uniqlo Nike Adidas Puma Reebok Gucci Prada Chanel Hermes Louis Vuitton Rolex Cartier Tiffany
-Coca Pepsi Nestle Danone Heineken Budweiser
-Microsoft Excel Word PowerPoint Outlook OneDrive OneNote SharePoint Bing Edge Chrome Firefox Safari Opera Brave Vivaldi Thunderbird
-Wikipedia Quora Medium Discord Mastodon Bluesky Threads Snapchat Pinterest Vimeo Dailymotion SoundCloud Bandcamp Deezer Tidal
-Minecraft Fortnite Roblox Valorant Overwatch Apex Steam Epic Xbox PlayStation Nintendo Switch Twitch
-VRC BPM DTM ASMR Zorin Luna Yann Tetr IIDX Wakatte
+Square Adyen Klarna Lyft DoorDash Instacart Etsy
+AMD Nvidia Broadcom IBM Dell Asus Seagate Kingston
+InDesign Asana Monday ClickUp Airtable Zapier Calendly Typeform Mailchimp HubSpot Zendesk Intercom
+Jaguar Kia Peugeot Renault Chevrolet Cadillac
+mcdonalds Subway Dominos Target Uniqlo Nike Adidas Puma Reebok Gucci Prada Chanel Hermes
+Coca Nestle Danone Heineken Budweiser
+Word Edge Opera Brave Vivaldi Thunderbird
+Medium Threads Vimeo Dailymotion Bandcamp Deezer Tidal
+Apex Steam Epic Switch
+BPM DTM ASMR Zorin Luna Yann Tetr IIDX Wakatte
 # 地名 (英語で書くことが多いもの)
 London Paris Berlin Madrid Rome Moscow Beijing Shanghai Seoul Singapore Bangkok Sydney Melbourne Toronto Vancouver Chicago Boston Seattle Texas California Florida Hawaii Alaska
 America Europe Africa Australia Canada Mexico Brazil Germany France Italy Spain England Ireland Scotland Sweden Norway Finland Denmark Netherlands Belgium Switzerland Austria Poland Russia Ukraine India China Korea Taiwan Vietnam Thailand Philippines Indonesia Malaysia
@@ -78,12 +79,12 @@ Khalifa Ariana Grande Sheeran Marshmello Beabadoobee Chainsmokers Iann Dior Dobb
 # Issue #268
 DeVito
 # Issue #1391 (BIOS の American Megatrends)・#1319・#1402・#1276
-America American Megatrends iZotope Neovide pH
+America American Megatrends Neovide pH
 # Issue #1013 (英字・数字の名前。数字の前で区切らない)
 yachi8000
 
 # Issue #1541・#1530・#1637・#1638・#1548 (IME・OS の名前)
-fcitx5 iCloud iGPU AsahiLinux azooKey Hazkey Mozkey
+fcitx5 iCloud iGPU AsahiLinux
 
 # Issue #1615 (国名)
 Benin Bhutan Botswana Bulgaria Eswatini Czechia Dominica Ghana Grenada Haiti Liberia Libya Kiribati Namibia Madagascar Palestine Panama Suriname Rwanda Tonga Uganda

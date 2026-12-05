@@ -230,9 +230,9 @@ public static class ClauseResizeTests
         public bool Zenzai { get; set; }
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => request.Hiragana switch
         {
-            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai)],
-            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai)],
-            "は" => [new("は", "は", Zenzai && request.Zenzai)],
+            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "は" => [new("は", "は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
             _ => null,
         };
         public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
