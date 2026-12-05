@@ -183,17 +183,23 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>変換エンジン (テストでは <see cref="StartConverter"/> を通さずに作って直接使う)。</summary>
     internal HybridConverter CreateConverter(string appDirectory, IMozcHelper? mozcHelper = null)
     {
-        // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
-        ZenzaiConverter.EndStaleServers();
         var helper = Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "meltype_mozc_helper.exe" : "meltype_mozc_helper");
         var mozc = new MozcConverter(mozcHelper ?? new MozcHelperProcess(helper, MozcProfile()));
-        var zenzai = new ZenzaiHolder(mozc: mozc);
         _converters.Add(mozc);
-        _converters.Add(zenzai);
-        ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
-        var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
-            : zenzai.Get("", ""));
+        Func<ZenzaiConverter?>? getZenzai = null;
+        // アプリ内の Mozc を使う Android 版は Zenzai を同梱しない。初期化すると、Android が提供しない OpenSSL が API キーの生成に必要になる。
+        if (mozcHelper is null)
+        {
+            // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
+            ZenzaiConverter.EndStaleServers();
+            var zenzai = new ZenzaiHolder(mozc: mozc);
+            _converters.Add(zenzai);
+            ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
+            getZenzai = () => Settings.Current is { UseZenzai: true } settings
+                ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
+                : zenzai.Get("", "");
+        }
+        var converter = new HybridConverter(mozc, getZenzai);
         ForgetZenzaiHallucinations(converter);
         ConnectUserDictionary(converter);
         return converter;
