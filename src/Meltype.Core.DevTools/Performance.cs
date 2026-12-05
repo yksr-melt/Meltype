@@ -307,6 +307,8 @@ internal static class Performance
 
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Time(() => inner.Convert(request));
 
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Time(() => inner.Cached(request));
+
         private T Time<T>(Func<T> call)
         {
             var started = Stopwatch.GetTimestamp();
