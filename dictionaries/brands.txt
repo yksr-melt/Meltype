@@ -1,6 +1,7 @@
 # Meltype 英字で書く社名・サービス名・製品名とその中の用語の候補 (読み 英字 …)。しゃおみ → Xiaomi
 # JMdict (loanwords.txt) に無い語を手で補う。形式は candidates.txt と同じ。
 # 地名・人名は日本語ではカタカナで書くことが多いので入れない。
+# 英字は小文字で打っても英単語になる (propernouns.txt と同じ)。小文字の綴りが日本語の語 (zenzai = ぜんざい) なら、japanese.txt に書くと小文字では日本語になる。
 
 # IT・サービス
 あまぞん Amazon
