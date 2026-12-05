@@ -18,6 +18,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Meltype.Windows.Tests" />
     <InternalsVisibleTo Include="Meltype.Core.Tests" />
+    <InternalsVisibleTo Include="Meltype.Core.DevTools" />
+    <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <EmbeddedResource Include="..\..\dictionaries\*.txt" LogicalName="Meltype.dictionaries.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

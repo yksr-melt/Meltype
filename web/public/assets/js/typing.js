@@ -25,38 +25,43 @@ const sendForm = $("send");
 
 // 覚えること: いま使える参加 (session)、同意文が変わる前の参加のトークン (past。送った記録を消せるように残す)、
 // 打った文の id (done)、続けて送るか (auto)、文の種類 (kind)。
-// localStorage が使えない環境 (プライベートモードなど) では、開いているあいだだけ覚える
-let storageAvailable = true;
+const defaults = { session: null, past: [], done: [], auto: true, kind: ALL_KINDS };
+// 保存を拒否された場合だけ、ページを開いているあいだはメモリーに置く。
+let temporary;
 
 function load() {
+  if (temporary) return temporary;
+  let stored;
   try {
-    if (!storageAvailable) return null;
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
-    if (saved && Array.isArray(saved.done)) return { session: null, past: [], ...saved };
+    stored = localStorage.getItem(STORAGE_KEY);
   } catch {
-    /* 読めなければ初めから */
+    return temporary = defaults;
   }
-  return null;
+  try {
+    const saved = JSON.parse(stored);
+    if (saved && Array.isArray(saved.done)) return { ...defaults, ...saved };
+  } catch {
+    /* 壊れた保存内容は初めから */
+  }
+  return defaults;
 }
 
-const saved = load() ?? { session: null, past: [], done: [], auto: true, kind: ALL_KINDS };
-
 function save(changes) {
+  const next = { ...load(), ...changes };
+  if (temporary) {
+    temporary = next;
+    return;
+  }
   try {
-    if (storageAvailable) localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...saved, ...load(), ...changes }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
   } catch {
-    storageAvailable = false;
+    temporary = next;
   }
 }
 
 // 参加の作成・削除をまたいで、別のタブが古いトークンで保存内容を上書きしないようにする
 function withStorageLock(action) {
   return navigator.locks ? navigator.locks.request(STORAGE_KEY, action) : action();
-}
-
-function savePreferences(changes) {
-  Object.assign(saved, changes);
-  withStorageLock(() => save(changes));
 }
 
 const state = { queue: [], index: 0, round: [], trial: null };
@@ -82,47 +87,30 @@ function shuffle(items) {
 
 // まだ打っていない文を優先して出す (同じ人が何度も同じ文を打つと、文ごとの比べ方が偏るため)
 function nextRound() {
-  const done = new Set(saved.done);
-  const pool = SENTENCES.filter((s) => (saved.kind === ALL_KINDS || s.kind === saved.kind) && !s.retired);
+  const { done: played, kind } = load();
+  const done = new Set(played);
+  const pool = SENTENCES.filter((s) => (kind === ALL_KINDS || s.kind === kind) && !s.retired);
   return [...shuffle(pool.filter((s) => !done.has(s.id))), ...shuffle(pool.filter((s) => done.has(s.id)))].slice(0, ROUND);
 }
 
 // 同意した参加は、同意を取り直すまで使い続ける (同じ人の打ち方をまとめて見られるように)
-const sessionAlive = () => Boolean(saved.session && saved.session.consent === CONSENT_VERSION);
-const tokens = () => [...(saved.session ? [saved.session.token] : []), ...saved.past];
+const sessionAlive = ({ session }) => session?.consent === CONSENT_VERSION;
+const tokens = ({ session, past }) => [...(session ? [session.token] : []), ...past];
 let changingSession = false;
 
-function refreshSessions() {
-  const current = load();
-  if (current) {
-    saved.session = current.session;
-    saved.past = current.past;
-  }
-  updateSessionControls();
-}
-
 function updateSessionControls() {
-  $("forget-wrap").hidden = !tokens().length;
+  const saved = load();
+  $("forget-wrap").hidden = !tokens(saved).length;
   $("forget").disabled = changingSession;
   $("send-button").disabled = changingSession || !$("consent").checked;
-  if (!sessionAlive()) $("auto-wrap").hidden = true;
-}
-
-function saveSession(session, past, preferences = {}) {
-  const changes = { session, past, ...preferences };
-  Object.assign(saved, changes);
-  save(changes);
-  updateSessionControls();
+  if (!sessionAlive(saved)) $("auto-wrap").hidden = true;
 }
 
 async function changeSession(action) {
   changingSession = true;
   updateSessionControls();
   try {
-    await withStorageLock(() => {
-      refreshSessions();
-      return action();
-    });
+    await withStorageLock(action);
   } finally {
     changingSession = false;
     updateSessionControls();
@@ -135,11 +123,13 @@ const hasEnglish = (sentence) => /[a-z]/.test(sentence.reading);
 
 const kindOptions = [{ id: ALL_KINDS, label: "シャッフル (全部の種類)" }, ...KINDS];
 $("kind").innerHTML = kindOptions.map((kind) => `<option value="${kind.id}">${escapeHtml(kind.label)}</option>`).join("");
-$("kind").value = kindOptions.some((kind) => kind.id === saved.kind) ? saved.kind : ALL_KINDS;
+const savedKind = load().kind;
+$("kind").value = kindOptions.some((kind) => kind.id === savedKind) ? savedKind : ALL_KINDS;
 
-intro.addEventListener("submit", (event) => {
+intro.addEventListener("submit", async (event) => {
   event.preventDefault();
-  savePreferences({ kind: $("kind").value });
+  const kind = $("kind").value;
+  await withStorageLock(() => save({ kind }));
   startRound();
 });
 
@@ -239,7 +229,7 @@ function finishSentence() {
   if (trial.ime || !replay(trial.keys, sentence.reading)) return;
   const duration = Math.max(1, Math.round(performance.now() - trial.startedAt));
   state.round.push({ sentence, keys: trial.keys, duration });
-  savePreferences({ done: [...new Set([...saved.done, sentence.id])] });
+  withStorageLock(() => save({ done: [...new Set([...load().done, sentence.id])] }));
   next();
 }
 
@@ -276,6 +266,12 @@ function showScores() {
   $("speed").textContent = ms ? String(Math.round((chars / ms) * 60000)) : "-";
   $("accuracy").textContent = chars ? String(Math.max(0, Math.round((1 - wrong / chars) * 1000) / 10)) : "-";
   $("backspaces").textContent = String(backspaces);
+  const totalSeconds = Math.round(ms / 1000);
+  $("time").textContent = ms
+    ? totalSeconds >= 60
+      ? `${Math.floor(totalSeconds / 60)}分${totalSeconds % 60}秒`
+      : `${totalSeconds}秒`
+    : "-";
   const top = [...misses].sort((a, b) => b[1] - a[1]).slice(0, 8);
   $("misses").innerHTML = top.length
     ? `<h3>抜けた・打ち間違えた字</h3><ul>${top.map(([char, n]) => `<li><b>${escapeHtml(char)}</b><span>${n} 回</span></li>`).join("")}</ul>`
@@ -326,26 +322,30 @@ function showResult() {
   result.focus();
   showScores();
   setStatus("", "");
-  refreshSessions();
+  updateSessionControls();
+  const saved = load();
   if (!state.round.length) {
     sendForm.hidden = true;
     $("auto-wrap").hidden = true;
     return;
   }
-  if (sessionAlive()) {
+  if (sessionAlive(saved)) {
     // 同意したあとは、もう一度聞かない。続けて送るのをやめたら、その回は送らない
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
     $("auto").checked = saved.auto;
+    $("again").focus();
     if (saved.auto) sendRound();
   } else {
     showSendForm();
   }
 }
 
-$("auto").addEventListener("change", (event) => {
-  savePreferences({ auto: event.target.checked });
-  if (saved.auto && state.round.length) sendRound();
+$("auto").addEventListener("change", async (event) => {
+  const round = state.round;
+  const auto = event.target.checked;
+  await withStorageLock(() => save({ auto }));
+  if (auto && state.round === round && round.length) sendRound();
 });
 
 $("consent").addEventListener("change", updateSessionControls);
@@ -363,7 +363,7 @@ sendForm.addEventListener("submit", async (event) => {
   const field = (name) => intro.elements.namedItem(name).value;
   try {
     await changeSession(async () => {
-      if (!sessionAlive()) {
+      if (!sessionAlive(load())) {
         const created = await getJson("/api/typing/sessions", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -378,14 +378,16 @@ sendForm.addEventListener("submit", async (event) => {
           }),
         });
         // 新しい参加に切り替えても、前の参加の記録を消せるようにする
-        saveSession({ id: created.id, token: created.token, consent: CONSENT_VERSION }, tokens(), { auto: true });
+        save({ session: { id: created.id, token: created.token, consent: CONSENT_VERSION }, past: tokens(load()), auto: true });
         $("forget-status").textContent = "";
       }
     });
+    if (state.round !== round || !sessionAlive(load())) return;
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
-    $("auto").checked = saved.auto;
-    if (state.round === round) await sendRound();
+    $("auto").checked = load().auto;
+    $("again").focus();
+    await sendRound();
   } catch (e) {
     window.turnstile.reset(turnstileWidget);
     setStatus("danger", e.message);
@@ -395,7 +397,8 @@ sendForm.addEventListener("submit", async (event) => {
 // この回の文を順に送る。途中で失敗したら、そこで止めて知らせる
 async function sendRound() {
   const round = state.round;
-  if (changingSession || !sessionAlive() || round.sent) return;
+  const saved = load();
+  if (changingSession || !sessionAlive(saved) || round.sent) return;
   const token = saved.session.token;
   round.sent = true;
   setStatus("info", "送っています");
@@ -404,7 +407,7 @@ async function sendRound() {
   const sendable = round.filter((entry) => !suspicious(entry.sentence.reading, replay(entry.keys, entry.sentence.reading)));
   const skipped = round.length - sendable.length;
   for (const entry of sendable) {
-    if (saved.session?.token !== token) return;
+    if (load().session?.token !== token) return;
     const body = JSON.stringify({ sentence: entry.sentence.id, keys: entry.keys, duration: entry.duration, version: TYPING_VERSION });
     try {
       await getJson("/api/typing/trials", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body });
@@ -413,20 +416,21 @@ async function sendRound() {
       round.sent = false;
       if (e.status === 401 || e.status === 410) {
         await withStorageLock(() => {
-          refreshSessions();
-          if (saved.session?.token === token) {
+          const current = load();
+          if (current.session?.token === token) {
             // 同意を取り直す参加は削除用に残す。すでに消えた参加は残さない
-            saveSession(null, e.status === 410 ? tokens() : saved.past);
+            save({ session: null, past: e.status === 410 ? tokens(current) : current.past });
           }
         });
-        if (state.round === round && !sessionAlive()) showSendForm();
+        updateSessionControls();
+        if (state.round === round && !sessionAlive(load())) showSendForm();
       }
       if (state.round === round) setStatus(sent ? "warn" : "danger", sent ? `${sent} 文を送ったところで止まりました: ${e.message}` : e.message);
       return;
     }
   }
   const note = skipped ? ` お手本と関係ない入力が続いた ${skipped} 文は送りませんでした。` : "";
-  if (state.round === round && saved.session?.token === token) setStatus("ok", `${sent} 文の記録を送りました。ありがとうございます！${note}`);
+  if (state.round === round && load().session?.token === token) setStatus("ok", `${sent} 文の記録を送りました。ありがとうございます！${note}`);
 }
 
 $("again").addEventListener("click", startRound);
@@ -444,15 +448,15 @@ $("forget").addEventListener("click", async () => {
   try {
     await changeSession(async () => {
       let deleted = 0;
-      for (const token of tokens()) {
+      for (const token of tokens(load())) {
         try {
           deleted += (await getJson("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).deleted;
         } catch (e) {
           // 404 はもう消えている参加なので、消せたものとして進める
           if (e.status !== 404) throw e;
         }
-        const session = saved.session?.token === token ? null : saved.session;
-        saveSession(session, saved.past.filter((past) => past !== token));
+        const { session, past } = load();
+        save({ session: session?.token === token ? null : session, past: past.filter((previous) => previous !== token) });
       }
       status.textContent = `送った記録 ${deleted} 文を消しました。`;
     });
@@ -466,6 +470,6 @@ $("forget").addEventListener("click", async () => {
 initHeader();
 updateSessionControls();
 window.addEventListener("storage", (event) => {
-  if (event.key === STORAGE_KEY) refreshSessions();
+  if (event.key === STORAGE_KEY || event.key === null) updateSessionControls();
 });
 if (detectOs() === "mobile") $("mobile-note").hidden = false;

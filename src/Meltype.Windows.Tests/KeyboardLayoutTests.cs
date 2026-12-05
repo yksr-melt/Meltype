@@ -3,9 +3,9 @@
 
 namespace Meltype.Tests;
 
-internal static class KeyboardLayoutTests
+public static class KeyboardLayoutTests
 {
-    [Test]
+    [StaFact]
     public static void JapaneseLayout_ChecksLanguageRatherThanPhysicalLayout()
     {
         foreach (var hkl in new[] { 0x0411, 0x04110411, unchecked((int)0xE0010411) })

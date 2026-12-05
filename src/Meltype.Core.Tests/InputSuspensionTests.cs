@@ -5,9 +5,9 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class InputSuspensionTests
+public static class InputSuspensionTests
 {
-    [Test]
+    [Fact]
     public static void JapaneseOnly_PersistsAsSharedSetting()
     {
         var path = Path.Combine(Path.GetTempPath(), $"meltype-keyboard-{Guid.NewGuid():N}.json");

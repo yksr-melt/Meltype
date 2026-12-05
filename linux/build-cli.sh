@@ -153,7 +153,8 @@ fi
 
 if [[ $test_core -eq 1 ]]; then
     need dotnet
-    dotnet run --project "$root/src/Meltype.Core.Tests"
+    # dotnet test は、カレントディレクトリから探す global.json でテストの実行方法 (Microsoft.Testing.Platform) を決める
+    (cd "$root" && dotnet test --project src/Meltype.Core.Tests)
 fi
 
 if [[ $build_mozc -eq 1 ]]; then
