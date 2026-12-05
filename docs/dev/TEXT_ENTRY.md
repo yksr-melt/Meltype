@@ -135,7 +135,7 @@ Godot では、ちらつき (`あり` → `null` → `あり` が 80 ms 以内) 
 VRChat は #539 (署名) のため TIP が読み込まれず、実機で確かめられない。
 
 `ITfThreadMgrEventSink::OnSetFocus` はスレッドごとの通知なので、テスト用のウィンドウが自分のスレッドで受けた通知は、そのスレッドに読み込まれた TIP が受ける通知と同じ。
-azalea の Windows (10.0.26300) で実測した。管理者権限のプロセスには Meltype IME が読み込まれない (`tip.log` に `Activate` がない) ので、テスト用のウィンドウは管理者権限なしで動かす。
+Windows 11 (10.0.26300) で実測した。管理者権限のプロセスには Meltype IME が読み込まれない (`tip.log` に `Activate` がない) ので、テスト用のウィンドウは管理者権限なしで動かす。
 
 TSF の document manager を使うウィンドウの手順 (2026-12-04)。`textDm` は context を 1 つ `Push` した document manager、`emptyDm` は何も `Push` していない document manager:
 
@@ -183,7 +183,7 @@ Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で�
 
 同じ環境で、IBus の代わりに fcitx5 5.1.23 を `ibusfrontend` 経由で GNOME Shell につないで実測した。ゲーム中はキーが fcitx5 に届かない。チャット欄を開くと `activateInputMethod` で Meltype が有効になり、キーを Meltype が処理する。送信・Esc で閉じると `deactivateInputMethod event_type=4100` が来て、IBus と違い、続く有効化は来ない。チャット欄の入力コンテキストのプログラム名は `gnome-shell` で、ゲームとは分からない。
 
-L5 は、fcitx5 5.1.23 の dbusfrontend で入力コンテキストを作り、azalea で実測した (2026-12-04)。`Controller1.Activate` は、直近にフォーカスがあった入力コンテキスト (端末の vim なら端末の入力コンテキスト) を有効にする (`Instance::activate`)。
+L5 は、fcitx5 5.1.23 の dbusfrontend で入力コンテキストを作って実測した (2026-12-04)。`Controller1.Activate` は、直近にフォーカスがあった入力コンテキスト (端末の vim なら端末の入力コンテキスト) を有効にする (`Instance::activate`)。
 
 | 操作 | 結果 |
 | --- | --- |
