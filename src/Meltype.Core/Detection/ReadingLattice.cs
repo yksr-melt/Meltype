@@ -279,7 +279,16 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 (state.IsEnglish || state.Side == Side.None && edge.End < length ||
                  from.Previous is not null && from.Edge is { English: false, Neutral: false } && !JapaneseLexicon.CanFollow(from.Edge.Kana, edge.Kana)))
                 cost = UnknownKana(edge.Kana);
-            if (edge.English) cost += EnglishTieBreak + englishBias;
+            if (edge.English)
+            {
+                cost += EnglishTieBreak + englishBias;
+                // 「あたらしいOS」の末尾の iiOS で、2 つ目の i から始まるブランド iOS が い を奪わない (#2836)。1 の加算で同じ入力の「い」を含む道が勝つ。
+                // かなの後ろに iOS・iPhone などを続ける単語境界では、直前が i でないためブランドをそのまま選べる。
+                if (state.Side == Side.Japanese && edge.Start > 0 && text[edge.Start - 1] == 'i' &&
+                    edge.End - edge.Start > 1 && text[edge.Start] == 'i' && char.IsAsciiLetterUpper(text[edge.Start + 1]) &&
+                    words.ProperNouns.Canonical(text[edge.Start..edge.End].ToLowerInvariant()) == text[edge.Start..edge.End])
+                    cost += 1;
+            }
             Span<int> counts = stackalloc int[LinkWeights.Count];
             CountLinks(from, state, edge, counts);
             Offer(edge.End, Next(state, edge), new LatticeNode(from.Cost + cost + LinkCost(counts), from, edge));
