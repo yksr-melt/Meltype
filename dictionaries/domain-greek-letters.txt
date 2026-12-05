@@ -1,0 +1,33 @@
+# Meltype 分野の辞書: ギリシャ文字の基本24字 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 字名は名古屋大学の「ギリシャ文字一覧表」と高知工科大学の「ギリシャ文字(アルファベットと読み方)」で照合。
+# https://www.trans.civil.nagoya-u.ac.jp/~miwa/Greek_letter.html
+# https://www.ele.kochi-tech.ac.jp/tacibana/etc/analog-intro/greek-alpha.html
+# 「かい」の会・買いなど、同音の候補の順位を保つため、分野の候補にする。
+あるふぁ	Α	α
+いーた	Η	η
+いおた	Ι	ι
+いぷしろん	Ε	ε
+うぷしろん	Υ	υ
+えーた	Η	η
+えぷしろん	Ε	ε
+おみくろん	Ο	ο
+おめが	Ω	ω
+かい	Χ	χ
+かっぱ	Κ	κ
+がんま	Γ	γ
+くさい	Ξ	ξ
+ぐざい	Ξ	ξ
+しーた	Θ	θ
+しぐま	Σ	σ
+ぜーた	Ζ	ζ
+たう	Τ	τ
+でるた	Δ	δ
+にゅー	Ν	ν
+ぱい	Π	π
+ふぁい	Φ	φ
+ぷさい	Ψ	ψ
+べーた	Β	β
+みゅー	Μ	μ
+らむだ	Λ	λ
+ろー	Ρ	ρ

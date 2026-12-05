@@ -81,6 +81,23 @@ export async function createSession(request, env) {
   return json({ id, token }, { status: 201 });
 }
 
+const missingSession = () => error(401, "参加が見つかりません。もう一度同意してから送ってください");
+
+// 参加者が自分の送った記録を、参加ごと消す。前の版の同意文で始めた参加も消せるように、同意文の版は確かめない
+export async function deleteSession(request, env) {
+  const missing = noDatabase(env);
+  if (missing) return missing;
+  const session = await sessionFor(request, env);
+  if (session) {
+    const [trials, sessions] = await env.TYPING_DB.batch([
+      env.TYPING_DB.prepare("DELETE FROM typing_trials WHERE session_id = ?").bind(session.id),
+      env.TYPING_DB.prepare("DELETE FROM typing_sessions WHERE id = ?").bind(session.id),
+    ]);
+    if (sessions.meta.changes) return json({ deleted: trials.meta.changes });
+  }
+  return error(404, "送った記録が見つかりません。もう消してあるかもしれません");
+}
+
 const isInt = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 
 // 打鍵は [code, key, 押した時刻 ms, 離した時刻 ms か null] の並び。時刻は文を打ち始めてからの経過。
@@ -106,7 +123,7 @@ export async function addTrial(request, env) {
   const missing = noDatabase(env);
   if (missing) return missing;
   const session = await sessionFor(request, env);
-  if (!session) return error(401, "参加の番号が見つかりません。ページを読み込み直してください");
+  if (!session) return missingSession();
   if (session.consent_version !== CONSENT_VERSION) return error(410, "同意の内容が変わりました。もう一度同意してから送ってください");
   const { body, error: invalid } = await readJson(request, MAX_BODY);
   if (invalid) return invalid;
@@ -122,14 +139,17 @@ export async function addTrial(request, env) {
   if (suspicious(sentence.reading, typed)) return error(422, "お手本と関係ない入力が続いたので、この文は受け付けません");
 
   const at = now();
+  // 送信中に参加が消された場合は書き込まない。参加の確認と書き込みを同じ SQL 文で行う
   const inserted = await env.TYPING_DB.prepare(
     "INSERT INTO typing_trials (session_id, sentence_id, keys, duration_ms, version, created_at) " +
-      "SELECT ?1, ?2, ?3, ?4, ?7, ?5 WHERE (SELECT COUNT(*) FROM typing_trials WHERE session_id = ?1 AND created_at > ?5 - 86400) < ?6 RETURNING id",
+      "SELECT id, ?2, ?3, ?4, ?7, ?5 FROM typing_sessions WHERE id = ?1 " +
+      "AND (SELECT COUNT(*) FROM typing_trials WHERE session_id = ?1 AND created_at > ?5 - 86400) < ?6 RETURNING id",
   )
     .bind(session.id, sentence.id, JSON.stringify(keys), body.duration, at, DAY_TRIALS, TYPING_VERSION)
     .first();
-  if (!inserted) return error(429, `送れるのは 1 日に ${DAY_TRIALS} 文までです。ありがとうございました！また明日お願いします`);
-  return json({ id: inserted.id }, { status: 201 });
+  if (inserted) return json({ id: inserted.id }, { status: 201 });
+  if (!(await sessionFor(request, env))) return missingSession();
+  return error(429, `送れるのは 1 日に ${DAY_TRIALS} 文までです。ありがとうございました！また明日お願いします`);
 }
 
 // どれだけ集まったかを、お手本の文ごとに打たれた数で見る (ダッシュボード)

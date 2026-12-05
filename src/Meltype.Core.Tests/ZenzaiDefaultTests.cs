@@ -7,16 +7,16 @@ using Meltype.Engine;
 namespace Meltype.Tests;
 
 /// <summary>Zenzai を同梱して既定 ON にしたこと (issue #1120・#1130)。</summary>
-internal static class ZenzaiDefaultTests
+public static class ZenzaiDefaultTests
 {
-    [Test]
+    [Fact]
     public static void ZenzaiDefault_NewSettingsUseZenzai()
     {
         Assert.True(new Settings().UseZenzai, "新しい設定では Zenzai を使う");
         Assert.Equal("", new Settings().ZenzaiServerPath, "場所は空 (同梱のものを使う)");
     }
 
-    [Test]
+    [Fact]
     public static void ZenzaiDefault_MigratesOnlyUntouchedOff()
     {
         foreach (var (json, expected, why) in new[]
@@ -39,7 +39,7 @@ internal static class ZenzaiDefaultTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ZenzaiDefault_MigratesProfileValues()
     {
         // プロファイルに保存された前の既定 (UseZenzai: false) も ON にする (切り替えて OFF に戻らないように)。
@@ -64,7 +64,7 @@ internal static class ZenzaiDefaultTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void ZenzaiBundle_EmptyPathUsesBundledFiles()
     {
         var root = Path.Combine(Path.GetTempPath(), "meltype-zenzai-bundle-" + Guid.NewGuid().ToString("N"));
