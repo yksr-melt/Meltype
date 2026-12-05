@@ -59,32 +59,7 @@ internal static class CompositionKeys
     {
         var vk = key.Vk;
         if (!VirtualKeys.IsLetter(vk) || key.Shift || key.Modifier) CompositionDirectInput.ResumeNormalHold(state);
-        if (state.Scene is CompositionScene.Judging judging)
-        {
-            if (VirtualKeys.IsLetter(vk) && !key.Shift && !key.Modifier)
-            {
-                CompositionDirectInput.Hold(state, judging, env, key);
-                return;
-            }
-            // 母音の後の - は長音 (ro-maji → ろーまじ、de-ta → でーた)。英単語の途中にはまず出てこないので、ローマ字として
-            // 読めれば日本語に戻す。英語の接頭辞 (e-mail、co-op) かもしれないときは - も送って判定を続け、- の後ろで決める
-            // (e-mail → 英語、e-me-ru → えーめーる)。
-            var part = CompositionDirectInput.LastHyphenPart(judging);
-            if (vk == VirtualKeys.OemMinus && !key.Shift && !key.Modifier && part.Length > 0 &&
-                env.Detector.Romaji.AnalyzeFragment(part) is { IsValid: true, Partial: "" })
-            {
-                var prefix = !judging.Word.Letters.Contains('-') && WordJudge.IsHyphenPrefix(part);
-                judging = CompositionDirectInput.AddKey(state, judging, env, '-', 0, key.TimeMs, sent: prefix, KeyStrokes.PassedChar(key));
-                if (prefix) return;
-                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters)} (母音の後の長音)");
-                CompositionDirectInput.SwitchToJapanese(state, judging, env);
-                return;
-            }
-            // 英字以外のキー・Shift・Ctrl で判定を打ち切り、英語として出してから、そのキーを普通に処理する。
-            // 仮想キーコードは打った文字 (数字・記号) を表すので、入力した文字と同じく設定に従う。
-            Diagnostics.Log.Info($"英数状態の判定を打ち切り: {(Diagnostics.Log.RecordText ? $"キー 0x{vk:X2}" : "英字以外のキー")} (Shift {key.Shift})");
-            CompositionDirectInput.ReleaseAsEnglish(state);
-        }
+        if (state.Scene is CompositionScene.Judging judging && CompositionDirectInput.HandleKey(state, judging, env, key)) return;
 
         // 修飾キーの押下そのものは、変換ボックスを変えずにアプリに通す。Shift・Ctrl は続くキーのフラグとして届き、そこで大文字・文節の長さ・Ctrl のショートカットに使う。
         // 押下を使うと、Meltype キーボードのフックは押下を OS に届けないので、続くキーに Shift・Ctrl が付かない (#2012)。
