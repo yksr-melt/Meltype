@@ -102,7 +102,7 @@ internal static class CompositionCommit
         if (clauses is not null) LearnClauses(state, input, clauses, env);
         else if (CompositionLifecycle.Learning(state, input, env) && !input.EscReverted)
         {
-            env.Learning.LearnLanguage(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env));
+            env.Output.Learned.Add(new LearningEffect.Language(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env)));
             LearnKanaForm(input, env);
         }
         // 変換していない入力の読みは、英語の区間もかなに読んだもの (hello → へっぉ) なので、英語の区間があれば覚えない
@@ -177,7 +177,7 @@ internal static class CompositionCommit
         if (shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
             clause.Text?.Any(KanaChars.IsKanji) != true || !ReadingsMatch(input, env, shown.Select(c => c.Clause))) return;
         var kana = KanaForm(mode, clause.Reading);
-        if (kana != clause.Text) env.Learning.LearnKana(clause.Reading, kana);
+        if (kana != clause.Text) env.Output.Learned.Add(new LearningEffect.Kana(clause.Reading, kana));
     }
 
     private static bool IsKanaMode(DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
@@ -213,21 +213,21 @@ internal static class CompositionCommit
     /// <summary>確定した日本語の語句を、予測変換のために覚える (設定「予測変換」が ON のとき)。</summary>
     private static void RememberPhrase(CompositionState state, CompositionInput input, CompositionEnv env, string reading, string text, bool english)
     {
-        if (!english && CompositionLifecycle.Learning(state, input, env) && env.Settings.PredictiveCandidates) env.Learning.RememberPhrase(reading, text);
+        if (!english && CompositionLifecycle.Learning(state, input, env) && env.Settings.PredictiveCandidates) env.Output.Learned.Add(new LearningEffect.Phrase(reading, text));
     }
 
     /// <summary>確定した文節を学習する。設定「ユーザー学習を使う」が OFF なら覚えない (issue #277)</summary>
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(state, input, env)) env.Learning.Learn([.. clauses.SelectMany(Clause.SplitRewritten)], CompositionText.LearningContext(env));
+        if (CompositionLifecycle.Learning(state, input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(Clause.SplitRewritten)], CompositionText.LearningContext(env)));
     }
 
     /// <summary>予測変換の候補を確定する。日本語なら覚え直して、次からより前に出す。</summary>
     internal static void CommitPrediction(CompositionState state, CompositionInput input, CompositionEnv env, Prediction prediction)
     {
         if (!prediction.Text.All(c => c < 0x80) && CompositionLifecycle.Learning(state, input, env))
-            env.Services.Predictor?.Phrases?.Remember(PredictionReading(env, prediction.Text, prediction.Reading), prediction.Text);
+            env.Output.Learned.Add(new LearningEffect.Prediction(PredictionReading(env, prediction.Text, prediction.Reading), prediction.Text));
         // 最後の文節の続きの候補なら、前の文節 (見えているとおり) とつなげて確定する
         var text = CompositionPredictions.PredictionText(prediction);
         var english = text.Text.All(c => c < 0x80);

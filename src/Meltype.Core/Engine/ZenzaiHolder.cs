@@ -12,11 +12,11 @@ namespace Meltype.Engine;
 /// </summary>
 /// <param name="create">llama-server と GGUF の場所と使う GPU から作る (テストでは差し替える)。</param>
 /// <param name="now">今の時刻 (ミリ秒。テストでは差し替える)。</param>
-/// <param name="refine">作る ZenzaiConverter に渡す、答えの直し。</param>
-internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>? create = null, Func<long>? now = null, Func<string, string, string>? refine = null)
+/// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
+internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>? create = null, Func<long>? now = null, MozcConverter? mozc = null)
     : IDisposable
 {
-    private readonly Func<string, string, string, ZenzaiConverter> _create = create ?? ((server, model, device) => CreateAndWarmUp(server, model, device, refine));
+    private readonly Func<string, string, string, ZenzaiConverter> _create = create ?? ((server, model, device) => CreateAndWarmUp(server, model, device, mozc));
     private readonly Func<long> _now = now ?? (() => Environment.TickCount64);
     private ZenzaiConverter? _zenzai;
     private string _key = "";
@@ -121,9 +121,9 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
         return wait;
     }
 
-    private static ZenzaiConverter CreateAndWarmUp(string server, string model, string device, Func<string, string, string>? refine)
+    private static ZenzaiConverter CreateAndWarmUp(string server, string model, string device, MozcConverter? mozc)
     {
-        var zenzai = new ZenzaiConverter(server, model, device: device, refine: refine);
+        var zenzai = new ZenzaiConverter(server, model, device: device, mozc: mozc);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

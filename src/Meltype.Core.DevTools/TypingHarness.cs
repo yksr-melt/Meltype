@@ -14,7 +14,7 @@ using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>変換ボックスを打鍵でテストする補助 (ImeHost を通すキーボード・変換エンジンの代わり・確定した文字の比べ方)。</summary>
 internal static class TypingHarness

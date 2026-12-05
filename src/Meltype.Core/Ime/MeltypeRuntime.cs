@@ -187,7 +187,7 @@ public sealed class MeltypeRuntime : IDisposable
         ZenzaiConverter.EndStaleServers();
         var helper = Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "meltype_mozc_helper.exe" : "meltype_mozc_helper");
         var mozc = new MozcConverter(mozcHelper ?? new MozcHelperProcess(helper, MozcProfile()));
-        var zenzai = new ZenzaiHolder(refine: (hiragana, answer) => HybridConverter.DropUntypedReading(mozc, hiragana, answer));
+        var zenzai = new ZenzaiHolder(mozc: mozc);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
@@ -304,7 +304,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// 入力スレッドから呼ぶ (ユーザー辞書は入力スレッドで読む)。Mozc に聞いて消すのは裏のスレッドで行う。
     /// </summary>
     // TODO: 壊れた答えを学習したのは 1.5.0 以前 (#1776 は 1.5.1 から)。1.5.0 以前から更新する人がいなくなったら、
-    // これと、これだけが使う HybridConverter.IsBuiltFromMozcCandidatesNow・MozcConverter.ConvertWithCandidatesNow・PhraseHistory.Entries・PhraseHistory.Forget(reading, text) と、
+    // これと、これだけが使う HybridConverter.IsBuiltFromMozcCandidatesNow・PhraseHistory.Entries・PhraseHistory.Forget(reading, text) と、
     // ConversionHistory・PhraseHistory の読むときのロックを消す
     internal void ForgetZenzaiHallucinations(HybridConverter converter)
     {

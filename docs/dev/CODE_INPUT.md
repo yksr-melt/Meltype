@@ -82,6 +82,6 @@ Windows Terminal (TSF は文書を持たない)・iTerm2 (日本語を出した�
 
 ## 変えるとき
 
-- 行の種類の期待は `src/Meltype.Core.Tests/FeedbackTests.cs` (`CodeProfileTests`) と `QualityTests.cs` の `CodeLines`、キーの扱いと表示は `SessionFacadeTests.cs` の `CodeInput_*` に書く。
+- 行の種類の期待は `src/Meltype.Core.Tests/FeedbackTests.cs` (`CodeProfileTests`) と `src/Meltype.Core.DevTools/Quality.cs` の `CodeLines`、キーの扱いと表示は `SessionFacadeTests.cs` の `CodeInput_*` に書く。
 - 記号の決まりを変えたら、エディターとターミナルの両方、ON と OFF の両方で確かめる。
 - 利用者向けの説明は [USAGE.md](../USAGE.md#コードエディターとターミナル) にまとめ、OS ごとの文書からはそこへリンクする。
