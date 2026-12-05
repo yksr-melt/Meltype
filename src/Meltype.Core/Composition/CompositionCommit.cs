@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
@@ -291,7 +292,7 @@ internal static class CompositionCommit
     /// 日本語で確定した語を英語に直す: 代名詞の i は I にし、Space で変換していたなら空白も入れる。
     /// その前にも Space で区切って日本語にした語が続いていれば、まとめて英文に直す (make sure you have)。直さないなら null。
     /// </summary>
-    private static (List<CommitRecord> Targets, ComposedText Replacement)? ToEnglish(IReadOnlyList<CommitRecord> correctable, CompositionEnv env, string raw)
+    private static (List<CommitRecord> Targets, ComposedText Replacement)? ToEnglish(ImmutableList<CommitRecord> correctable, CompositionEnv env, string raw)
     {
         // 前の語の後ろを Space で区切らずに続けたとき (Enter で確定したときなど) は直さない。英語にすると前の語とつながる (あれ + ON → areON)
         if (!correctable[^1].SpaceIntended) return null;
