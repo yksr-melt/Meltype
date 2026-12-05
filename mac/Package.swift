@@ -10,7 +10,7 @@ import PackageDescription
 
 let package = Package(
     name: "MeltypeIME",
-    platforms: [.macOS("13.3")],
+    platforms: [.macOS("14.0")],
     targets: [
         .executableTarget(
             name: "MeltypeIME",

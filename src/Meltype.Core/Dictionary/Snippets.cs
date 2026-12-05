@@ -99,7 +99,7 @@ public sealed class SnippetStore
     {
         Dictionary<string, string> sorted;
         lock (_gate) sorted = _snippets.OrderBy(s => s.Key, StringComparer.Ordinal).ToDictionary(s => s.Key, s => s.Value);
-        return JsonSerializer.Serialize(sorted, Config.SnippetJsonContext.Default.Snippets);
+        return JsonSerializer.Serialize(sorted, SnippetJsonContext.Default.Snippets);
     }
 
     /// <summary>書き出したファイルの中身を取り込む。同じ名前は取り込んだ方にする。取り込んだ数を返す。</summary>
@@ -114,7 +114,7 @@ public sealed class SnippetStore
 
     private static IEnumerable<(string Name, string Text)> Parse(string json)
     {
-        var loaded = JsonSerializer.Deserialize(json, Config.SnippetJsonContext.Default.Snippets) ?? [];
+        var loaded = JsonSerializer.Deserialize(json, SnippetJsonContext.Default.Snippets) ?? [];
         foreach (var (name, text) in loaded)
             if (IsValidName(name) && text is not null && IsValidText(text)) yield return (name, text.ReplaceLineEndings("\n"));
     }

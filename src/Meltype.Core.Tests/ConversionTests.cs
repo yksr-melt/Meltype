@@ -13,12 +13,12 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>変換 (文脈・文節・学習・ユーザー辞書)。</summary>
-internal static class ConversionTests
+public static class ConversionTests
 {
     private sealed class ContextConverter : TestConverter
     {
@@ -31,7 +31,7 @@ internal static class ConversionTests
             return null;
         }
     }
-    [Test]
+    [Fact]
     public static void Context_IsTheTextBeforeTheCaretAsIs()
     {
         // 変換エンジンには、キャレットの前の文字をそのまま渡す。どこまで使うかは変換エンジンが決める
@@ -41,7 +41,7 @@ internal static class ConversionTests
         k.Type("kyou ");
         Assert.Equal("昨日は雨でしたが、\n今日は", converter.Before ?? "(なし)");
     }
-    [Test]
+    [Fact]
     public static void PrecedingText_PassageCrossesSentences()
     {
         // Zenzai の文脈は、改行を除いて文をまたぐ文章 (最大 100 文字)
@@ -53,7 +53,7 @@ internal static class ConversionTests
         // Mozc の文脈は、同じ文の日本語 (最大 10 文字)
         Assert.Equal("今日は", EngineContext.Sentence("昨日は雨でした。今日は") ?? "(なし)");
     }
-    [Test]
+    [Fact]
     public static void ParticleAfterACommittedPath()
     {
         const string path = "/usr/bin/php";
@@ -69,7 +69,7 @@ internal static class ConversionTests
         }
     }
     // 実機で報告: 「やあやあ、私だよ」→「やあやあ、だよ私」、「ところでgoogleって」→「ところでってgoogle」
-    [Test]
+    [Fact]
     public static void ReportedOrderSwaps()
     {
         foreach (var live in new[] { false, true })
@@ -83,7 +83,7 @@ internal static class ConversionTests
             Assert.Equal("やあやあ、わたしだよ", string.Concat(k.Host.Output), $"live={live}");
         }
     }
-    [Test]
+    [Fact]
     public static void Clauses_SokuonAfterKatakanaIsKatakana()
     {
         // 報告: すぱいだーまっ → スパイダーマっ。カタカナの語の後ろの「っ」の文節はカタカナの「ッ」にする。
@@ -91,7 +91,7 @@ internal static class ConversionTests
         k.Type("supaida-maxtu ");
         Assert.Equal("スパイダーマ|ッ", string.Join("|", k.Host.View!.Clauses!));
     }
-    [Test]
+    [Fact]
     public static void Clauses_InterjectionE_AndGachi()
     {
         // summary.json: 文頭の「え、」が 得、、がちで が 勝ちで になっていた (勝ち の読みは かち)
@@ -105,7 +105,7 @@ internal static class ConversionTests
             Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), typed);
         }
     }
-    [Test]
+    [Fact]
     public static void CorpusContextRules_PreferChatFormsWhenCued()
     {
         var rules = ContextRules.Load(null);
@@ -128,14 +128,14 @@ internal static class ConversionTests
         Assert.Equal("なに", ChooseKana(rules, "なに", "って")!);
         Assert.Equal("めるちゃん", ChooseKana(rules, "めるちゃん", "後輩")!);
     }
-    [Test]
+    [Fact]
     public static void QuestionParticle_KaStaysKana()
     {
         var k = new Keyboard();
         k.Type("hiruka ");
         Assert.Equal("昼|か", string.Join("|", k.Host.View!.Clauses!));
     }
-    [Test]
+    [Fact]
     public static void Context_FromTextBeforeCaret()
     {
         // 直前に確定済みの文字 (入力欄から読む) が英語なら英語、日本語なら日本語。
@@ -159,7 +159,7 @@ internal static class ConversionTests
         k.Type(",");
         Assert.Equal("、", k.Showing, "日本語の続きなら読点");
     }
-    [Test]
+    [Fact]
     public static void UserDictionary_EnglishReadingConvertsToTheRegisteredWord()
     {
         // #764: 英字の読み (atm) に英単語 (Atmosphere) を登録したら、その読みだけを打って変換したときに出す
@@ -172,7 +172,7 @@ internal static class ConversionTests
         sentence.Type("atmdeharau\n");
         Assert.True(!sentence.Host.Document.Contains("Atmosphere"), "文の中の atm は登録語にしない: " + sentence.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void Conversion_UsesTextBeforeCaretAsContext()
     {
         var k = new Keyboard();
@@ -180,7 +180,7 @@ internal static class ConversionTests
         k.Type("atsui ");
         Assert.Equal("この本は", k.Converter.LastContext, "キャレットの前の日本語を変換エンジンに文脈として渡す");
     }
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesIke()
     {
         var rules = ContextRules.Load(null);
@@ -199,7 +199,7 @@ internal static class ConversionTests
         "はし" => "橋",
         _ => null,
     };
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesDoNotReplacePartOfAnotherWord()
     {
         var rules = ContextRules.Load(null);
@@ -215,7 +215,7 @@ internal static class ConversionTests
         foreach (var (reading, surrounding, engine) in new[] { ("はしる", "ご飯", "走る"), ("かわいい", "財布", "可愛い"), ("かみなり", "神社", "雷"), ("いしき", "病院", "意識") })
             Assert.Equal(null, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} も語の途中で補正しない");
     }
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesDoNotReplaceVerbStems()
     {
         // 送り仮名が助詞の頭の文字 (し・さ・っ・す・せ) で始まる動詞も、語の途中で置き換えない (#1352 のレビュー)。
@@ -228,7 +228,7 @@ internal static class ConversionTests
         })
             Assert.Equal(null, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} ({engine}) の途中を置き換えない");
     }
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesKeepOpenEndedParticles()
     {
         // 語尾は列挙しない。変換エンジンが 先頭部分の語 + 残りのかな と区切っていれば補正する (#1352 のレビュー)。
@@ -244,7 +244,7 @@ internal static class ConversionTests
         })
             Assert.Equal(expected, rules.Choose(reading, surrounding, engine, ConvertStem), $"{surrounding}: {reading} ({engine}) を補正する");
     }
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesKeepParticlesAndInflections()
     {
         var rules = ContextRules.Load(null);
@@ -260,7 +260,7 @@ internal static class ConversionTests
         Assert.Equal("確認を", rules.Choose("かくにんを", "メール", "確認を", ConvertStem), "ユーザーの長い規則を優先する");
         Assert.Equal(null, rules.Choose("かくにんを", "コード", "確認を", ConvertStem), "長い規則に手がかりがなければ変換エンジンに任せる");
     }
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesPreserveKakuninAndKakutei()
     {
         // #348 のコメント: メール・コードの文脈でも「確認」「確定」を変換エンジンの結果から壊さない。
@@ -282,7 +282,7 @@ internal static class ConversionTests
             }
         }
     }
-    [Test]
+    [Fact]
     public static void Conversion_ContextRulesPickTheRightWord()
     {
         var k = new Keyboard();
@@ -299,7 +299,7 @@ internal static class ConversionTests
         k.Type("kawa ");
         Assert.Equal("川", k.Host.View!.Clauses![0], "手がかりが無ければ変換エンジンの結果");
     }
-    [Test]
+    [Fact]
     public static void Conversion_LearnsUserChoice()
     {
         var history = new ConversionHistory(null);
@@ -316,7 +316,7 @@ internal static class ConversionTests
         k.Type("hashiwo ");
         Assert.Equal("箸を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
     }
-    [Test]
+    [Fact]
     public static void LearningOff_RemembersNothing()
     {
         // #277: 設定「ユーザー学習を使う」が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
@@ -334,7 +334,7 @@ internal static class ConversionTests
         Assert.Equal(0, history.Count, "変換を覚えない");
         Assert.Equal(0, languages.Entries().Count, "英字に直した語を覚えない");
     }
-    [Test]
+    [Fact]
     public static void LearningOff_DoesNotUseLearnedData()
     {
         // 設定「ユーザー学習を使う」が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
@@ -389,7 +389,7 @@ internal static class ConversionTests
         toggled.Type("tao");
         Assert.Equal("tao", toggled.Showing, "ON に戻すと使う");
     }
-    [Test]
+    [Fact]
     public static void UserDictionary_ReadingThatStaysAscii_IsUsed()
     {
         // zh → ← のように、ローマ字として読めずに英字のまま残る読みを登録しても、変換で使われていなかった
@@ -403,7 +403,7 @@ internal static class ConversionTests
         k.Type("zh ");
         Assert.Equal("←", k.Host.View!.Clauses![0], "ライブ変換でも使う");
     }
-    [Test]
+    [Fact]
     public static void UserDictionary_WholeAsciiReading_IsOneClause()
     {
         // 打った英字全体を読みに登録した語は、英字が区間 (hello|world) に分かれても候補に出す
@@ -429,7 +429,7 @@ internal static class ConversionTests
             Assert.True(candidates.Contains("go") && candidates.Contains("碁"), $"{key}: " + string.Join(",", candidates));
         }
     }
-    [Test]
+    [Fact]
     public static void UserDictionary_AsciiReading_TabConverts()
     {
         // 英語と判定する読み (hello) を登録したら、Tab でも Space と同じく変換する
@@ -440,7 +440,7 @@ internal static class ConversionTests
         k.Press(VirtualKeys.Tab);
         Assert.Equal("登録候補", k.Host.View!.Clauses![0]);
     }
-    [Test]
+    [Fact]
     public static void UserDictionary_SavesAndLoads()
     {
         var path = Path.Combine(Path.GetTempPath(), $"meltype-userdict-{Guid.NewGuid():N}.txt");
@@ -458,7 +458,7 @@ internal static class ConversionTests
             File.Delete(path);
         }
     }
-    [Test]
+    [Fact]
     public static void Learning_SkipsSingleKana()
     {
         var history = new ConversionHistory(null);

@@ -21,9 +21,9 @@ queue_rules:
       - base = main
       - -draft
 
-# Fast / Normal は優先順位の違い。CI・レビューの免除ではない。
-# merge:fast は緊急時の修正や、文書だけの修正など動作に影響しない小さな修正に使う。
-# メンテナーが merge:fast ラベルを付けた PR は、通常の PR より先にマージする (実行中のチェックは中断しない)。
+# キューは main の 1 つだけ。merge:fast ラベルの付いた PR は、同じキューの中で優先度が high になる (付いていない PR は Mergify の既定の medium)。
+# CI・レビューの免除ではない。
+# 待っている PR より先に並び、チェックを実行中の PR の後ろに入る (実行中のチェックは中断しない)。
 priority_rules:
   - name: fast
     conditions:

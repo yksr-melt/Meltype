@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>見せる表記 (句読点・対になる記号・Markdown の記号・英語の前後の空白・固有名詞) を打鍵で確かめる。</summary>
-internal static class NotationTypingTests
+public static class NotationTypingTests
 {
-    [Test]
+    [Fact]
     public static void Brand_GitHubFromKana()
     {
         // #231: ぎっとはぶ・ギットハブ を変換すると GitHub が候補に出る
@@ -32,7 +32,7 @@ internal static class NotationTypingTests
             Assert.True(candidates.Any(c => c.StartsWith("GitHub", StringComparison.Ordinal)), keys + ": " + string.Join(" ", candidates));
         }
     }
-    [Test]
+    [Fact]
     public static void Slash_AsMiddleDot_WhenEnabled()
     {
         // #122: 設定が ON なら、かなの後ろの / は ・。英字・数字の後ろ・打ち始めは / のまま。OFF なら今までどおり /
@@ -47,7 +47,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, k.Host.Document, $"{typed} ({(on ? "ON" : "OFF")})");
         }
     }
-    [Test]
+    [Fact]
     public static void Comma_AtEnd_DoesNotBreakFollowingInput()
     {
         // 報告: 読点を最後に打つと英数に固定される。
@@ -57,14 +57,14 @@ internal static class NotationTypingTests
         Assert.Equal("きょうは、|こんにちは", string.Join("|", k.Host.Output));
     }
     // Markdown の記号を確定したあとに本文を続けて打てる
-    [Test]
+    [Fact]
     public static void MarkdownMarker_ThenContent()
     {
         var k = new Keyboard();
         k.Type("# hello ");
         Assert.Equal("# hello ", k.Host.Document);
     }
-    [Test]
+    [Fact]
     public static void PairedSymbols_OpenerAndCloserHaveTheSameWidth()
     {
         // #2221: 英語の後ろの開きの引用符が半角なら、日本語の後ろの閉じも半角。#2296: 入れ子の括弧は、外側どうし・内側どうしを組にする
@@ -73,7 +73,7 @@ internal static class NotationTypingTests
             // 日本語だけの中の記号は全角のまま
             ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
     }
-    [Test]
+    [Fact]
     public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
     {
         // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
@@ -101,13 +101,17 @@ internal static class NotationTypingTests
             Assert.Equal(committed, keyboard.Host.Document, typed);
         }
     }
-    [Test]
+    [Fact]
     public static void RepeatedPeriods_OfferOneJapaneseStopPerKey()
     {
-        foreach (var (count, style, period) in new[] { (3, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.Japanese, '。'), (6, PunctuationStyle.Japanese, '。'), (4, PunctuationStyle.FullWidthCommaPeriod, '．') })
+        // #2698: 続けた , も打ったまま入り (,,,, が .... になっていた)、打った数の読点を候補に出す
+        foreach (var (mark, count, style, punctuation) in new[] { ('.', 3, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.Japanese, '。'), ('.', 6, PunctuationStyle.Japanese, '。'), ('.', 4, PunctuationStyle.FullWidthCommaPeriod, '．'), (',', 3, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.Japanese, '、'), (',', 4, PunctuationStyle.FullWidthCommaPeriod, '，') })
         {
-            var raw = new string('.', count);
-            var expected = new string(period, count);
+            var raw = new string(mark, count);
+            var expected = new string(punctuation, count);
+            var typed = new Keyboard { Punctuation = style };
+            typed.Type(raw + "\n");
+            Assert.Equal(raw, typed.Host.Document);
             var keyboard = new Keyboard { Punctuation = style };
             keyboard.Type(raw + " ");
             var candidates = keyboard.Host.View!.Candidates;
@@ -117,7 +121,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, keyboard.Host.Document);
         }
     }
-    [Test]
+    [Fact]
     public static void Laughter_IsShownAsWWhileTyping()
     {
         // 打っている途中も、確定と同じく笑いの w で見せる (くさっっw と見せて、確定で くさwww になっていた: #2101)
@@ -131,13 +135,13 @@ internal static class NotationTypingTests
         sokuon.Type("kawwa");
         Assert.Equal("かっわ", sokuon.Showing);
     }
-    [Test]
+    [Fact]
     public static void CommaAfterDigit_IsTouten_UnlessDigitFollows()
     {
         // x64,arm64 の , は読点 (x64、arm64)。1,000 の , は桁区切りのまま。
         AssertCommitted(("x64,arm64", "x64、arm64"), ("1,000en", "1,000えん"), ("10,000", "10,000"));
     }
-    [Test]
+    [Fact]
     public static void CommaAfterDigit_AtEnd_IsTouten()
     {
         // #1989: 100, は打ち終わっても , のままだった
@@ -159,7 +163,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, k.Host.Document, before + keys);
         }
     }
-    [Test]
+    [Fact]
     public static void Marks_AfterBackspace_AreReadAsIfRetyped()
     {
         // 後ろの文字を消したら、, . は残った文字を打ち直したのと同じになる
@@ -175,7 +179,7 @@ internal static class NotationTypingTests
             Assert.Equal(fresh.Host.Document, erased.Host.Document, typed + ": 確定");
         }
     }
-    [Test]
+    [Fact]
     public static void LettersBeforeMark_AfterBackspace_AreReadAsIfRetyped()
     {
         // 記号を消したら、記号の前の英字も、記号を打たずに打ち直したのと同じになる
@@ -190,7 +194,7 @@ internal static class NotationTypingTests
             Assert.Equal(fresh.Host.Document, erased.Host.Document, typed + ": 確定");
         }
     }
-    [Test]
+    [Fact]
     public static void Laughter_IsKept_WhenArrowStartsClauseSelection()
     {
         // 矢印で文節の選択に入っても、表示と同じく最後の ww は笑いの w のまま (っw にしない)
@@ -202,7 +206,7 @@ internal static class NotationTypingTests
         Assert.Equal("すしww", shown, "表示");
         Assert.Equal("すしww", k.Host.Document, "確定");
     }
-    [Test]
+    [Fact]
     public static void Punctuation_FollowsSetting()
     {
         // 句読点の設定 (Microsoft IME と同じ 4 通り)。数字の間の . , (1.5、1,000) は半角のまま。
@@ -219,7 +223,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, k.Host.Document, style.ToString());
         }
     }
-    [Test]
+    [Fact]
     public static void Punctuation_CommaAfterDigit_FollowsSetting()
     {
         // x64,arm64 の , も設定の読点にする
@@ -252,7 +256,7 @@ internal static class NotationTypingTests
             return reading.Replace('，', ',').Replace('．', '.');
         }
     }
-    [Test]
+    [Fact]
     public static void Punctuation_SettingReachesConvertedText()
     {
         // #498: 設定の句読点が、Space の変換・ライブ変換のどちらでも変換結果に出る
@@ -280,7 +284,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, live.Host.Output.Single(), name + ": ライブ変換のまま確定");
         }
     }
-    [Test]
+    [Fact]
     public static void Punctuation_SettingKeepsHalfWidthDotsAndCommas()
     {
         // 設定の句読点を当てるのは 、。 だけ。ドメイン・数字の半角の . , は変えない
@@ -294,7 +298,7 @@ internal static class NotationTypingTests
             }
         }
     }
-    [Test]
+    [Fact]
     public static void Punctuation_SettingReachesShortAndPunctuationOnlyInput()
     {
         const Meltype.Config.PunctuationStyle Period = Meltype.Config.PunctuationStyle.FullWidthCommaPeriod;
@@ -339,7 +343,7 @@ internal static class NotationTypingTests
             _ => null,
         };
     }
-    [Test]
+    [Fact]
     public static void Punctuation_SettingDoesNotSplitDigits()
     {
         // #1712: 句読点の隣の数字も、かなと続けて変換エンジンに渡す (ringo,3ko の こ だけを渡すと「3個」にならない)
@@ -364,7 +368,7 @@ internal static class NotationTypingTests
         Assert.Equal("3個、林檎", Type("3ko,ringo", Japanese).Output);
         Assert.Equal("林檎，3個．", Type("ringo,3ko.", Period).Output);
     }
-    [Test]
+    [Fact]
     public static void Punctuation_CandidatesAreDistinctAsShown()
     {
         // 変換エンジンは 、 の候補に ， も返す。「，．」の設定ではどちらも ， になるので、一覧には 1 つだけ出す
@@ -381,7 +385,7 @@ internal static class NotationTypingTests
         japanese.Press(VirtualKeys.Space);
         Assert.True(japanese.Host.View!.Candidates.Contains("、") && japanese.Host.View.Candidates.Contains("，"), "「、。」の設定では 、 と ， の両方を出す");
     }
-    [Test]
+    [Fact]
     public static void Punctuation_ChoiceStaysOnPunctuationOnlyInput()
     {
         // 句読点だけを変換して選んだ候補 (、 → ・) は、句読点だけを変換したときにだけ出す。「わたしは、」の 、 は、覚えた変換履歴・Mozc の学習があっても 、 のまま
@@ -404,7 +408,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, live.Showing, style + ": かなと一緒に打った句読点は覚えた候補にしない");
         }
     }
-    [Test]
+    [Fact]
     public static void Punctuation_TextReadFromAppUsesKutouten()
     {
         // 入力欄から読んだキャレットの前の文字は、設定の句読点 (，) を 、 に戻して文脈にする
@@ -413,7 +417,7 @@ internal static class NotationTypingTests
         k.Type("kyou ");
         Assert.Equal("はい、", k.Converter.LastContext, "文脈");
     }
-    [Test]
+    [Fact]
     public static void Punctuation_ReconversionReadingUsesKutouten()
     {
         // 再変換する文字の読みに入った設定の句読点 (，) は、、 にして変換エンジンに渡す
@@ -424,7 +428,7 @@ internal static class NotationTypingTests
         Assert.Equal("私は，", k.Showing);
         Assert.True(converter.Received.All(r => !r.Contains('，')), "変換エンジンには 、 で渡す: " + string.Join(" / ", converter.Received));
     }
-    [Test]
+    [Fact]
     public static void Punctuation_AfterEnglish_FollowsSetting()
     {
         // #416: 英字のすぐ後ろの , . も句読点にする設定。OFF なら今までどおり半角
@@ -451,7 +455,7 @@ internal static class NotationTypingTests
         Assert.Equal(",", Type(",\n", on: true, before: "GitHub "), "空白の後は英文の続き");
         Assert.Equal("google.com", Type("google.com\n", on: true, before: "IME"), "次が英数字の . は半角");
     }
-    [Test]
+    [Fact]
     public static void Punctuation_IsSavedAsName()
     {
         // 設定ファイルにはほかの選択肢と同じく名前で保存する
@@ -469,7 +473,7 @@ internal static class NotationTypingTests
             File.Delete(path);
         }
     }
-    [Test]
+    [Fact]
     public static void ProperNouns_AreEnglishEvenIfRomajiReadable()
     {
         var cases = new Dictionary<string, string>
@@ -486,7 +490,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, k.Showing, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void ProperNouns_OfferCanonicalCasing()
     {
         var k = new Keyboard();
@@ -496,7 +500,7 @@ internal static class NotationTypingTests
         k.Type(" ");
         Assert.Equal("Google", k.Host.View!.Clauses![0], "候補に正しい大文字小文字の形がある");
     }
-    [Test]
+    [Fact]
     public static void ProperNouns_AutoCapitalizeMixedInternalUpper()
     {
         var cases = new Dictionary<string, string>
@@ -646,13 +650,13 @@ internal static class NotationTypingTests
             Directory.Delete(userDir, recursive: true);
         }
     }
-    [Test]
+    [Fact]
     public static void Symbols_StartComposition()
     {
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = "...", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
@@ -678,7 +682,7 @@ internal static class NotationTypingTests
         ramen.Type("ra-men\n");
         Assert.Equal("らーめん", ramen.Host.Document, "日本語の長音の打ち方は変えない");
     }
-    [Test]
+    [Fact]
     public static void MarkdownMarker_SpaceCommitsHalfWidth()
     {
         // #1301: 見出し・リスト・引用の記号を、変換区間の先頭で Space を押すと半角のまま確定する。
@@ -698,15 +702,16 @@ internal static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Space");
         }
     }
-    [Test]
-    public static void MarkdownMarker_EnterCommitsAsBefore()
+    [Fact]
+    public static void MarkdownMarker_EnterCommitsWithoutSpace()
     {
+        // #2224: * + だけの Enter は、検索のワイルドカード・演算子として空白なしの半角で確定する
         foreach (var (typed, committed) in new Dictionary<string, string>
         {
             ["-"] = "ー",
             [">"] = "＞",
-            ["*"] = "＊",
-            ["+"] = "＋",
+            ["*"] = "*",
+            ["+"] = "+",
         })
         {
             var k = new Keyboard();
@@ -714,7 +719,33 @@ internal static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
         }
     }
-    [Test]
+    [Fact]
+    public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
+    {
+        foreach (var (typed, committed) in new Dictionary<string, string>
+        {
+            ["*excel\n"] = "*excel",
+            ["+excel\n"] = "+excel",
+            ["*excel "] = "*excel ",
+            // 日本語の前後・数字の前・式の中は全角のまま
+            ["*chuui\n"] = "＊ちゅうい",
+            ["+chuui\n"] = "＋ちゅうい",
+            ["kyou+\n"] = "きょう＋",
+            ["+81\n"] = "＋81",
+            ["1+2\n"] = "1＋2",
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
+        }
+        // 長音を足すときと見分けられない - だけの入力は変えない (サーバ の後にカーソルを置いて -)
+        var server = new Keyboard();
+        server.Host.PrecedingText = "サーバ";
+        server.Type("-\n");
+        Assert.Equal("ー", server.Host.Output.Single());
+    }
+    [Fact]
     public static void MarkdownMarker_FullWidthCandidatesViaTabAndShiftSpace()
     {
         // Space は半角の記号 + 空白で確定するので、全角の候補は Tab か Shift+Space で出す。
@@ -735,7 +766,7 @@ internal static class NotationTypingTests
                 $"Shift+Space: 「{marker}」の候補に {full} がある: " + string.Join(",", k.Host.View.Candidates));
         }
     }
-    [Test]
+    [Fact]
     public static void MarkdownMarker_HalfWidthStars()
     {
         // #1301: 変換区間に * が 2 個以上あるときだけ、表示の ＊ を全部半角の * にする (強調 **bold**・*italic*)。
@@ -757,7 +788,7 @@ internal static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void MarkdownMarker_StarsSurviveSpaceCommit()
     {
         // Space で確定しても、表示と同じ半角のまま (Display を通らない確定の経路)
@@ -768,7 +799,7 @@ internal static class NotationTypingTests
             Assert.Equal(typed, k.Host.Document, $"「{typed}」");
         }
     }
-    [Test]
+    [Fact]
     public static void MarkdownMarker_SpaceConversionStartsWithHalfWidth()
     {
         // Space で変換したときも、最初の候補は入力中の表示と同じ半角
@@ -806,7 +837,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, k.Host.Document, $"「{typed}」+ Space → Enter");
         }
     }
-    [Test]
+    [Fact]
     public static void NotMarkdownMarker_WhenKanaBefore()
     {
         // かなのあとのマーカーは、Space で記号として確定せず、変換を始める。
@@ -818,7 +849,7 @@ internal static class NotationTypingTests
             Assert.Equal("", k.Host.Document, $"「kyou{marker}」+ Space");
         }
     }
-    [Test]
+    [Fact]
     public static void NotMarkdownMarker_TooManyHashes()
     {
         // 見出しは 6 段まで。7 つは確定せず (変換に回る)。
@@ -828,7 +859,7 @@ internal static class NotationTypingTests
         Assert.True(k.Host.View?.Converting == true, "Space で変換を始める");
         Assert.Equal("", k.Host.Document, "見出しとして確定しない");
     }
-    [Test]
+    [Fact]
     public static void MarkdownMarker_HorizontalRule()
     {
         // #1301: 3 個以上の - だけの入力は、水平線・front matter の区切りとして打った半角のまま表示・確定する。
@@ -845,7 +876,7 @@ internal static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
         }
     }
-    [Test]
+    [Fact]
     public static void Numbers_StayHalfWidth()
     {
         var k = new Keyboard();
@@ -865,7 +896,7 @@ internal static class NotationTypingTests
         Assert.Equal("2025年10月", TextChars.NormalizeHalfWidth("２０２５年１０月", "2025ねん10がつ"), "変換エンジンが全角にした数字は半角に戻す");
         Assert.Equal("１つ", TextChars.NormalizeHalfWidth("１つ", "ひとつ"), "読みに半角数字が無ければそのまま");
     }
-    [Test]
+    [Fact]
     public static void SpaceAroundEnglish_AddsHalfWidthSpaces()
     {
         // Twitter の要望: 半角英語の前後に半角スペース (設定、最初は OFF)
@@ -885,7 +916,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
         }
     }
-    [Test]
+    [Fact]
     public static void SpaceAroundEnglish_AroundKanaCandidatesOfEnglishClauses()
     {
         // 英語の文節のかな・漢字の入った候補は日本語の区間。中の英字の前後と、前の英語の区間との間に空白を入れる
@@ -897,7 +928,7 @@ internal static class NotationTypingTests
         // 互換漢字 (U+FA11 の 﨑) も日本語の文字
         Assert.Equal("\uFA11 Lab", Commit(ClauseText.Candidate(new Clause.English("zh", ["\uFA11Lab"]), "\uFA11Lab")));
     }
-    [Test]
+    [Fact]
     public static void SpaceAroundEnglish_WhenTypingInTheCompositionBox()
     {
         // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定「英単語の前後に半角スペース」が効く
@@ -916,7 +947,7 @@ internal static class NotationTypingTests
             Assert.Equal(expected, k.Host.Document, typed);
         }
     }
-    [Test]
+    [Fact]
     public static void SlashAtStart_IsMiddleDotInText()
     {
         // 文章の入力欄の打ち始めの / は ・ (Microsoft IME と同じ)。続けて打てば日本語のまま。

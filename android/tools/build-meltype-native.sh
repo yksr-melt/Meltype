@@ -10,7 +10,7 @@ NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 if [[ ! -d "$NDK/toolchains/llvm/prebuilt" ]]; then
   echo "Set ANDROID_NDK_HOME to an installed Android NDK directory" >&2; exit 1
 fi
-command -v dotnet >/dev/null || { echo "Install .NET 10 SDK" >&2; exit 1; }
+command -v dotnet >/dev/null || { echo "Install .NET 11 SDK" >&2; exit 1; }
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) HOST=linux-x86_64 ;;
   Darwin-arm64) HOST=darwin-x86_64 ;;
@@ -32,7 +32,7 @@ for spec in "arm64-v8a:linux-bionic-arm64:aarch64-linux-android" "x86_64:linux-b
     -p:PublishAot=true -p:NativeLib=Shared \
     -p:DisableUnsupportedError=true -p:PublishAotUsingRuntimePack=true \
     -p:AndroidApiLevelMin=26
-  OUTPUT_DIR="$ROOT/src/Meltype.Core.CApi/bin/Release/net10.0/$RID/publish"
+  OUTPUT_DIR="$ROOT/src/Meltype.Core.CApi/bin/Release/net11.0/$RID/publish"
   ls -lah "$OUTPUT_DIR"
   SOURCE="$(find "$OUTPUT_DIR" -maxdepth 1 -type f -name "*.so" -print -quit)"
   [[ -f "$SOURCE" ]] || { echo "NativeAOT output not found: $SOURCE" >&2; exit 1; }
