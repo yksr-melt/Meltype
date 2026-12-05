@@ -26,7 +26,7 @@ internal static class TypingCandidates
     internal static Conversion? BuildTypingConversion(CompositionInput input, CompositionEnv env)
     {
         // フロントに見せるのは確定するときの形 (SessionResult.ForFront)。入力途中の子音 (k) は確定の形でも残る
-        var shown = LiveConversion.AutoClauses(input, env, final: true, shownOnly: true);
+        var shown = LiveConversion.AutoClauses(input, env, final: true);
         if (shown.Any(c => c is TypingClause.Japanese { Pending.Length: > 0 })) return null;
         var clauses = new List<Clause>(shown.Count);
         foreach (var typing in shown)

@@ -33,8 +33,8 @@ internal static class TypingPresentation
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, actionHint);
         var hint = ViewParts.PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");
         var selected = predictionIndex >= 0 ? CompositionPredictions.PredictionText(predictions[predictionIndex]) : null;
-        var display = selected ?? LiveConversion.CurrentComposed(input, env, final: false);
-        var committed = selected ?? LiveConversion.CurrentComposed(input, env, final: true);
+        var display = selected ?? LiveConversion.CurrentComposed(input, env, final: false, request: true);
+        var committed = selected ?? LiveConversion.CurrentComposed(input, env, final: true, request: true);
         // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CommitPredictionAt で読み分ける
         List<ComposedText> listed = [.. predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)),
             .. TypingCandidates.TypingConversion(input, env) is { SelectedClause: var clause } ? clause.Candidates.Select(c => ClauseText.Candidate(clause.Clause, c)) : []];
