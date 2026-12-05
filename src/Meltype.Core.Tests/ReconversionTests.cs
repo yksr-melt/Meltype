@@ -119,7 +119,7 @@ public static class ReconversionTests
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("replace:", StringComparison.Ordinal)), "次の入力に再変換の状態を持ち越さない");
         Assert.True(k.Host.Output.Count > 0, "次の入力は普通に確定する");
     }
-    [Test]
+    [Fact]
     public static void Reconversion_PartialCommitTreatsRemainingClausesAsNormalComposition()
     {
         // 再変換で途中の文節までを確定したら、選択範囲の置換はそこで終わり、残りの文節は通常の未確定入力として扱われる
