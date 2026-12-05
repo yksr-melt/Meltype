@@ -224,6 +224,12 @@ function showScores() {
   $("speed").textContent = ms ? String(Math.round((chars / ms) * 60000)) : "-";
   $("accuracy").textContent = chars ? String(Math.max(0, Math.round((1 - wrong / chars) * 1000) / 10)) : "-";
   $("backspaces").textContent = String(backspaces);
+  const totalSeconds = Math.round(ms / 1000);
+  $("time").textContent = ms
+    ? totalSeconds >= 60
+      ? `${Math.floor(totalSeconds / 60)}分${totalSeconds % 60}秒`
+      : `${totalSeconds}秒`
+    : "-";
   const top = [...misses].sort((a, b) => b[1] - a[1]).slice(0, 8);
   $("misses").innerHTML = top.length
     ? `<h3>抜けた・打ち間違えた字</h3><ul>${top.map(([char, n]) => `<li><b>${escapeHtml(char)}</b><span>${n} 回</span></li>`).join("")}</ul>`
@@ -284,6 +290,7 @@ function showResult() {
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
     $("auto").checked = saved.auto;
+    $("again").focus();
     if (saved.auto) sendRound();
   } else {
     showSendForm();
@@ -331,6 +338,7 @@ sendForm.addEventListener("submit", async (event) => {
     sendForm.hidden = true;
     $("auto-wrap").hidden = false;
     $("auto").checked = true;
+    $("again").focus();
     await sendRound();
   } catch (e) {
     $("send-button").disabled = false;

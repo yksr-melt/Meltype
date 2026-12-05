@@ -367,6 +367,24 @@ public static class ClauseCandidatesTests
         }
     }
     [Fact]
+    public static void NamedGreekLettersPreserveKanaCandidates()
+    {
+        foreach (var (keys, kana, uppercase, lowercase) in new[]
+        {
+            ("omega", "おめが", "Ω", "ω"),
+            ("epushiron", "えぷしろん", "Ε", "ε"),
+            ("kaiwo", "かいを", "Χを", "χを"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(keys + " ");
+            var candidates = k.Host.View!.Candidates.ToList();
+            var kanaIndex = candidates.IndexOf(kana);
+            Assert.True(kanaIndex >= 0 && candidates.IndexOf(uppercase) > kanaIndex && candidates.IndexOf(lowercase) > kanaIndex,
+                keys + ": " + string.Join(", ", candidates));
+        }
+    }
+    [Fact]
     public static void SymbolConversionOffersEllipsisWithoutChangingLiteralPunctuation()
     {
         var k = new Keyboard();
