@@ -66,6 +66,8 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => ConvertWithCandidates(request)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => CachedWithCandidates(request)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
+
     /// <summary>
     /// Convert と同じ文節と、この変換で受け取った文節ごとの候補。
     /// 候補の控え (Candidates) は、ほかの変換や覚えさせたときに捨てられることがあるので使わない。
@@ -75,6 +77,10 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// </summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidates(ConversionRequest request) =>
         WithContext(request.Hiragana, request.Before, (context, reading) => Query(context, reading, request.Deadline));
+
+    /// <summary>ConvertWithCandidates と同じ文節と候補のうち、控えにあるもの (<see cref="IKanjiConverter.Cached"/>)。</summary>
+    internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? CachedWithCandidates(ConversionRequest request) =>
+        WithContext(request.Hiragana, request.Before, Peek);
 
     /// <summary>ConvertWithCandidates と同じ (前の文脈なし)。ヘルパーが答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
@@ -251,15 +257,22 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         return _worker.Wait(request, ConversionRequest.RemainingMs(deadline)) && TryCached(request, out result) ? result : null;
     }
 
-    private bool TryCached((string Context, string Reading) request, out List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? result)
+    /// <summary>Query と同じ答えのうち、キャッシュにあるもの。ワーカーには頼まない。依頼ではないので、控えの使い回し (Statistics) に数えない。</summary>
+    private List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? Peek(string context, string reading) =>
+        !string.IsNullOrEmpty(reading) && IsAvailable && TryCached((Clean(context), Clean(reading)), out var result, counted: false) ? result : null;
+
+    private bool TryCached((string Context, string Reading) request, out List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? result, bool counted = true)
     {
         result = null;
         if (_disposed) return false;
         lock (_resultsGate)
         {
             if (!_conversions.TryGetValue(request.Context + "\t" + request.Reading, out result)) return false;
-            _requests++;
-            _cacheHits++;
+            if (counted)
+            {
+                _requests++;
+                _cacheHits++;
+            }
             foreach (var (segmentReading, candidates, _) in result ?? []) _candidates[segmentReading] = candidates;
             return true;
         }
