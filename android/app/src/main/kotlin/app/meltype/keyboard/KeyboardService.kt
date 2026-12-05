@@ -975,8 +975,13 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     private fun startNormalInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        if (fieldBinding == FieldBinding.HARDWARE) fieldBinding = FieldBinding.INPUT_VIEW
-        else bindField(info, FieldBinding.INPUT_VIEW)
+        if (fieldBinding == FieldBinding.HARDWARE) {
+            fieldBinding = FieldBinding.INPUT_VIEW
+        } else {
+            // Back で隠したあとに入力欄をタップすると、Android は再開扱いにせず画面を開く。
+            if (fieldBinding == FieldBinding.NONE && !restarting) hardwareSession.onSoftKeyboardRequested()
+            bindField(info, FieldBinding.INPUT_VIEW)
+        }
         if (nativeCoreUnavailable) return
         // Also refresh this on every editor focus, not only layout changes.
         keyboardView?.hapticEnabled = Settings(this).hapticEnabled
