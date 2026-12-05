@@ -295,9 +295,67 @@ class NativeBoundaryTests(unittest.TestCase):
             self.assertEqual(2, len(self.user_dictionary(directory, op="list")[0]))
 
 
+class ClipboardNativeTests(unittest.TestCase):
+    library_path = None
+
+    @classmethod
+    def setUpClass(cls):
+        # このクラスは IME や Mozc を初期化せず、履歴の C ABI だけを呼び出す。
+        cls.lib = ctypes.CDLL(str(cls.library_path))
+        cls.lib.meltype_clipboard.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+        cls.lib.meltype_clipboard.restype = ctypes.c_void_p
+        cls.lib.meltype_free.argtypes = [ctypes.c_void_p]
+        cls.lib.meltype_free.restype = None
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory(prefix="meltype-clipboard-")
+        self.addCleanup(self.directory.cleanup)
+        self.now = 1_800_000_000_000
+
+    def clipboard(self, op, **request):
+        payload = {"op": op, "nowMs": self.now, **request}
+        pointer = self.lib.meltype_clipboard(
+            os.fsencode(self.directory.name), json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        self.assertTrue(pointer, "C ABI returned NULL")
+        try:
+            return json.loads(ctypes.string_at(pointer).decode("utf-8"))
+        finally:
+            self.lib.meltype_free(pointer)
+
+    def test_clipboard_utf8_flow(self):
+        self.assertIsNone(self.clipboard("getState")["state"]["enabled"])
+        generation = self.clipboard("setEnabled", enabled=True)["state"]["generation"]
+        text = "日本語 🌸\0終端の後ろ"
+        result = self.clipboard("capture", observedGeneration=generation, observedEnabled=True, items=[{"text": text}])
+        self.assertTrue(result["saved"])
+        clip, = result["clips"]
+        self.assertEqual((text, "text"), (clip["text"], clip["kind"]))
+        self.assertEqual([clip], self.clipboard("list", filter="text")["clips"])
+        self.assertEqual(clip, self.clipboard("get", id=clip["id"])["clip"])
+        cleaned = self.clipboard("edit", id=clip["id"], text="新しいメモ 🐈", observedGeneration=generation)
+        self.assertEqual("新しいメモ 🐈", cleaned["clip"]["text"])
+        self.assertTrue(self.clipboard("delete", id=clip["id"], observedGeneration=generation)["ok"])
+        self.assertEqual([], self.clipboard("list")["clips"])
+
+    def test_clipboard_rejects_old_generation_after_reenable(self):
+        old = self.clipboard("setEnabled", enabled=True)["state"]["generation"]
+        self.clipboard("setEnabled", enabled=False)
+        self.now += 1
+        current = self.clipboard("setEnabled", enabled=True)["state"]["generation"]
+        request = {"observedEnabled": True, "items": [{"text": "再許可"}]}
+        self.assertFalse(self.clipboard("capture", observedGeneration=old, **request)["saved"])
+        self.assertEqual([], self.clipboard("list")["clips"])
+        self.assertTrue(self.clipboard("capture", observedGeneration=current, **request)["saved"])
+
+    def test_clipboard_preview_validates_all_dns_answers(self):
+        self.assertTrue(self.clipboard("checkLinkAddresses", addresses=["1.1.1.1", "2606:4700:4700::1111"])["safe"])
+        self.assertFalse(self.clipboard("checkLinkAddresses", addresses=["1.1.1.1", "100.64.0.1"])["safe"])
+        self.assertFalse(self.clipboard("checkLinkAddresses", addresses=[])["safe"])
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("library", type=Path)
     args = parser.parse_args()
-    NativeBoundaryTests.library_path = args.library.resolve(strict=True)
+    NativeBoundaryTests.library_path = ClipboardNativeTests.library_path = args.library.resolve(strict=True)
     unittest.main(argv=[__file__], verbosity=2)

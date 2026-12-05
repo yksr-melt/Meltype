@@ -420,28 +420,28 @@ public static class WindowsTests
             text.SetText("コピーしていた文字");
             text.SetText("<b>コピーしていた文字</b>", TextDataFormat.Html);
             text.SetData("Meltype.Test", autoConvert: false, new MemoryStream([1, 2, 3]));
-            Clipboard.SetDataObject(text, copy: true);
+            System.Windows.Forms.Clipboard.SetDataObject(text, copy: true);
             RestoreAfterPaste();
-            Assert.Equal("コピーしていた文字", Read(() => Clipboard.GetText()), "文字");
-            Assert.True(Read(() => Clipboard.GetText(TextDataFormat.Html)).Contains("<b>コピーしていた文字</b>"), "HTML");
-            Assert.Equal("1,2,3", Read(() => Clipboard.GetDataObject()?.GetData("Meltype.Test") is MemoryStream stream ? string.Join(",", stream.ToArray()) : ""), "アプリ独自の形式");
+            Assert.Equal("コピーしていた文字", Read(() => System.Windows.Forms.Clipboard.GetText()), "文字");
+            Assert.True(Read(() => System.Windows.Forms.Clipboard.GetText(TextDataFormat.Html)).Contains("<b>コピーしていた文字</b>"), "HTML");
+            Assert.Equal("1,2,3", Read(() => System.Windows.Forms.Clipboard.GetDataObject()?.GetData("Meltype.Test") is MemoryStream stream ? string.Join(",", stream.ToArray()) : ""), "アプリ独自の形式");
 
             using (var bitmap = new System.Drawing.Bitmap(3, 2))
             {
                 bitmap.SetPixel(1, 1, System.Drawing.Color.Red);
-                Clipboard.SetImage(bitmap);
+                System.Windows.Forms.Clipboard.SetImage(bitmap);
             }
             RestoreAfterPaste();
-            Assert.Equal("3x2 FFFF0000", Read(() => Clipboard.GetImage() is System.Drawing.Bitmap image ? $"{image.Width}x{image.Height} {image.GetPixel(1, 1).ToArgb():X}" : ""), "画像");
+            Assert.Equal("3x2 FFFF0000", Read(() => System.Windows.Forms.Clipboard.GetImage() is System.Drawing.Bitmap image ? $"{image.Width}x{image.Height} {image.GetPixel(1, 1).ToArgb():X}" : ""), "画像");
 
-            Clipboard.SetFileDropList([Environment.ProcessPath!]);
+            System.Windows.Forms.Clipboard.SetFileDropList([Environment.ProcessPath!]);
             RestoreAfterPaste();
-            Assert.Equal(Environment.ProcessPath, Read(() => string.Join(";", Clipboard.GetFileDropList().Cast<string>())), "ファイル");
+            Assert.Equal(Environment.ProcessPath, Read(() => string.Join(";", System.Windows.Forms.Clipboard.GetFileDropList().Cast<string>())), "ファイル");
         }
         finally
         {
-            if (before is not null) Clipboard.SetDataObject(before, copy: true);
-            else Clipboard.Clear();
+            if (before is not null) System.Windows.Forms.Clipboard.SetDataObject(before, copy: true);
+            else System.Windows.Forms.Clipboard.Clear();
         }
 
         static void RestoreAfterPaste()
@@ -450,8 +450,8 @@ public static class WindowsTests
             Thread.Sleep(200);
             var saved = CompositionService.CopyClipboard();
             Assert.True(saved is not null, "中身を写せた");
-            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, "貼り付けた文字"), copy: true);
-            Clipboard.SetDataObject(saved!, copy: true);
+            System.Windows.Forms.Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, "貼り付けた文字"), copy: true);
+            System.Windows.Forms.Clipboard.SetDataObject(saved!, copy: true);
         }
 
         static string Read(Func<string> read)
@@ -488,22 +488,22 @@ public static class WindowsTests
         var before = CompositionService.CopyClipboard();
         try
         {
-            Clipboard.SetDataObject(CompositionService.PasteData("貼り付けた文字"), copy: true);
+            System.Windows.Forms.Clipboard.SetDataObject(CompositionService.PasteData("貼り付けた文字"), copy: true);
             var pasted = Native.GetClipboardSequenceNumber();
             Assert.True(pasted != 0, "番号を読めた");
-            Assert.Equal("貼り付けた文字", Clipboard.GetText(), "文字");
-            Clipboard.GetText(TextDataFormat.Text); // ANSI の文字 (Windows が作る形式)
-            Clipboard.GetDataObject()?.GetData("CanIncludeInClipboardHistory");
+            Assert.Equal("貼り付けた文字", System.Windows.Forms.Clipboard.GetText(), "文字");
+            System.Windows.Forms.Clipboard.GetText(TextDataFormat.Text); // ANSI の文字 (Windows が作る形式)
+            System.Windows.Forms.Clipboard.GetDataObject()?.GetData("CanIncludeInClipboardHistory");
             CompositionService.CopyClipboard();
             Assert.Equal(pasted, Native.GetClipboardSequenceNumber(), "読むだけでは変わらない");
 
-            Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, "ユーザーがコピーした文字"), copy: true);
+            System.Windows.Forms.Clipboard.SetDataObject(new DataObject(DataFormats.UnicodeText, "ユーザーがコピーした文字"), copy: true);
             Assert.True(Native.GetClipboardSequenceNumber() != pasted, "ほかの中身を入れたら変わる");
         }
         finally
         {
-            if (before is not null) Clipboard.SetDataObject(before, copy: true);
-            else Clipboard.Clear();
+            if (before is not null) System.Windows.Forms.Clipboard.SetDataObject(before, copy: true);
+            else System.Windows.Forms.Clipboard.Clear();
         }
     }
 
