@@ -25,7 +25,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
-| W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL | キーボード: `PollSystemIme` で読む。TIP: 読まない (下の「検討した案」) |
+| W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL | キーボード: `PollSystemIme` で読む。TIP: 読まない |
 | W2 空の document にフォーカスを移す | `ITfThreadMgr::AssociateFocus(hwnd, 空の document manager)` | TSF | TIP: `OnSetFocus` の context の `GUID_COMPARTMENT_EMPTYCONTEXT` が 1 | 読まない |
 | W3 開閉を変える | `ImmSetOpenStatus` | IMM32 | キーボード: `IMC_GETOPENSTATUS`。TIP: `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` (推測) | TIP: `ImeEvent.ImeOpen` として送る |
 | W4 入力欄の種類 | `SetInputScope`・`ITfInputScope` | TSF | TIP: InputScope のプロパティ | TIP: パスワードの判定だけ |
@@ -188,6 +188,12 @@ Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないの�
 W1 を使わないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
 その場合は今までどおり止まる。そうしたゲームでチャットを打つには、アプリ別設定で種類を「ゲーム」にして「入力欄とみなす」を ON にする (#2403)。
 
+### 取らなかった案
+
+- **OS からチャット欄を読む (UI Automation・キャレット)**: Unity・GLFW のチャット欄は OS から見えない (#2248)。
+- **変換モードが 25 のとき開いているとみなす**: 25 は IME の既定値で、W1 を使わないアプリ・ゲームでも常に 25。IME のモードが変わると 25 以外になる。
+- **Esc・長押しで英数に戻す**: 閉じたことを知らせないゲームの代替策 (#2248・#2403)。W1 を使うゲームは、外れたことで閉じたと分かる。
+
 ## Helix
 
 - 25.07 にはモードが変わったときに処理を実行する仕組みがない。Steel のプラグインシステム (helix-editor/helix#8675) は未マージで、それを使う fcitx5 のプラグイン (`helix-fcitx-focus`、Discussion #15773) はこの PR でビルドした Helix でだけ動く。
@@ -209,19 +215,3 @@ Vim の `'imactivatefunc'`・`'imstatusfunc'` は Neovim で削除された。sk
 | macSKK | Bundle ID ごとに直接入力にする設定 | macSKK のドキュメント |
 | AquaSKK・azooKey (macOS) | アプリごとのモードの機能は見つからなかった | |
 | ATOK | 一次ソースが見つからなかった | |
-
-## 検討した案
-
-どれも未決定。
-
-| 案 | 内容 | 状態 |
-| --- | --- | --- |
-| 入力欄に入ったら日本語で始める | `FocusEntered` で、`FieldModes` に覚えたモードがなければ日本語にする (今は前のモードのまま)。Linux のゲームのチャット欄は、開くたびに `focus_in` が来るので日本語で始まる。ターミナルはコードの行の判定が先に効くので、vim・Helix は変わらない | 要相談 |
-| 外から入力モードを切り替える CLI | fcitx5-remote のように、Meltype の日本語・英数を外のプロセスから切り替える。Helix の `[keys]` から呼べば、端末によらず動く | 要相談 (変更が大きい) |
-| T1 を受ける | 端末が 737769 を text-input-v3 の `enable`・`disable` に変換し、Meltype はそれを入力欄の出入りとして受け取る。Helix は `[keys]` の `:sh` で出せる。Ghostty に実装がない。ターミナルの `enable` でコードの行を日本語にする処理が Meltype に要る | 端末の対応待ち |
-| Meltype IME が W1・W2 を読む | `OnSetFocus` で、`GUID_COMPARTMENT_EMPTYCONTEXT` が 1 の context (W2) か、前面のウィンドウが自分のままの NULL (W1) を、入力欄が閉じた事実として Meltype.exe に送る。Meltype キーボードと同じ判定を Meltype.exe に 1 か所置き、`TipServer` が TSF の入力欄にも `ImeContext` を足す。TIP は外れている間は呼ばれないので、呼ばれた時点でゲートを通っていれば、チャット欄が開いている | 未検討。キーボードの Alt+Tab とちらつきの扱いが未確認 |
-| `meltype-tty` が T2 を読む | pty の出力のカーソルの形から挿入モードを推測する。`meltype-tty` の中で動くエディターだけが対象 | 未検討 |
-| OS からチャット欄を読む (UI Automation・キャレット) | | 取らない。Unity・GLFW のチャット欄は OS から見えない (#2248) |
-| 変換モードが 25 のとき開いているとみなす | | 取らない。25 は IME の既定値で、W1 を使わないアプリ・ゲームでも常に 25。IME のモードが変わると 25 以外になる |
-| Esc・長押しで英数に戻す | 閉じたことを知らせないゲームの代替策 (#2248・#2403) | W1 を使うゲームは、外れたことで閉じたと分かる |
-| 打ったキーから vim のモードを推測する | アプリに通した `i`・`a`・`o`・Esc などを追う | 取らない。数・オペレーター (`ci(`)・`f` の後の文字・キーの割り当ての変更を追えない |
