@@ -59,7 +59,6 @@ public static unsafe class Exports
         try
         {
             if (mozcRequest == null) return 0;
-            Config.Settings.IsAndroidHost = true;
             // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
             Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozcHelper(mozcRequest));
             return 1;

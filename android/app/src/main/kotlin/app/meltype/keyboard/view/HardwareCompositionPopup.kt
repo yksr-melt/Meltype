@@ -42,6 +42,7 @@ import kotlin.math.abs
 internal class HardwareCompositionPopup(
     private val context: Context,
     private val onPick: (nativeIndex: Int) -> Unit,
+    private val onMeaningReady: () -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var popup: PopupWindow? = null
@@ -54,13 +55,8 @@ internal class HardwareCompositionPopup(
     private var footerLabel: TextView? = null
     private var meaningLabel: TextView? = null
 
-    private var lastAnchorView: View? = null
-    private var lastView: ImeView? = null
-    private var lastAnchorRect: AnchorRect? = null
-    private var lastSafeRect: AnchorRect? = null
-
-    private var lockedAbove: Boolean? = null
-    private var lockedAnchorTop: Float? = null
+    private data class PlacementLock(val anchorTop: Float, val above: Boolean)
+    private var placementLock: PlacementLock? = null
 
     private data class MeaningRequest(
         val clause: Int,
@@ -70,26 +66,22 @@ internal class HardwareCompositionPopup(
         val delayMs: Int,
     )
 
-    private var meaningRequest: MeaningRequest? = null
-    private var visibleMeaning: String? = null
-    private var meaningRunnable: Runnable? = null
+    private sealed interface Meaning {
+        val request: MeaningRequest
+        data class Waiting(override val request: MeaningRequest, val show: Runnable) : Meaning
+        data class Visible(override val request: MeaningRequest) : Meaning
+    }
+    private var meaning: Meaning? = null
 
     private val density get() = context.resources.displayMetrics.density
 
-    val isShowing: Boolean
-        get() = popup?.isShowing == true
-
     /** 別の入力欄や構成変化時に、上下側の固定ヒステリシスをリセットする。 */
     fun resetPlacementMemory() {
-        lockedAbove = null
-        lockedAnchorTop = null
+        placementLock = null
     }
 
     fun dismiss() {
-        cancelMeaningTimer()
-        meaningRequest = null
-        visibleMeaning = null
-        lastView = null
+        clearMeaning()
         resetPlacementMemory()
         val p = popup
         popup = null
@@ -111,19 +103,9 @@ internal class HardwareCompositionPopup(
         view: ImeView,
         anchorRect: AnchorRect,
         safeRect: AnchorRect,
+        updateContent: Boolean,
     ) {
-        if (!view.hasPopupContent()) {
-            dismiss()
-            return
-        }
-        if (!anchorView.isAttachedToWindow) return
-
-        val contentChanged = view != lastView
-        lastAnchorView = anchorView
-        lastView = view
-        lastAnchorRect = anchorRect
-        lastSafeRect = safeRect
-        if (contentChanged) {
+        if (updateContent || popup?.isShowing != true) {
             updateMeaningTimer(view)
             renderAndPlace(anchorView, view, anchorRect, safeRect)
         } else {
@@ -144,34 +126,24 @@ internal class HardwareCompositionPopup(
         } else {
             null
         }
-        if (next == meaningRequest) return
-        cancelMeaningTimer()
-        meaningRequest = next
-        visibleMeaning = null
+        if (next == meaning?.request) return
+        clearMeaning()
         if (next == null) return
         if (next.delayMs <= 0) {
-            visibleMeaning = next.meaning
+            meaning = Meaning.Visible(next)
             return
         }
         val runnable = Runnable {
-            meaningRunnable = null
-            if (meaningRequest != next) return@Runnable
-            visibleMeaning = next.meaning
-            val av = lastAnchorView
-            val v = lastView
-            val ar = lastAnchorRect
-            val sr = lastSafeRect
-            if (av != null && v != null && ar != null && sr != null && av.isAttachedToWindow) {
-                renderAndPlace(av, v, ar, sr)
-            }
+            meaning = Meaning.Visible(next)
+            onMeaningReady()
         }
-        meaningRunnable = runnable
+        meaning = Meaning.Waiting(next, runnable)
         mainHandler.postDelayed(runnable, next.delayMs.toLong())
     }
 
-    private fun cancelMeaningTimer() {
-        meaningRunnable?.let(mainHandler::removeCallbacks)
-        meaningRunnable = null
+    private fun clearMeaning() {
+        (meaning as? Meaning.Waiting)?.let { mainHandler.removeCallbacks(it.show) }
+        meaning = null
     }
 
     private fun ensureViews() {
@@ -339,7 +311,7 @@ internal class HardwareCompositionPopup(
             }
         }
 
-        val meaning = visibleMeaning?.takeIf { it.isNotEmpty() }
+        val meaning = (meaning as? Meaning.Visible)?.request?.meaning
         meaningLabel?.apply {
             if (meaning != null) {
                 text = meaning
@@ -403,11 +375,7 @@ internal class HardwareCompositionPopup(
         val desiredHeight = root.measuredHeight.coerceAtLeast((28f * density).toInt())
 
         // 別の行へ大きく移動したら上下固定を解除する。
-        val prevTop = lockedAnchorTop
-        if (prevTop == null || abs(anchorRect.top - prevTop) > 24f * density) {
-            lockedAbove = null
-        }
-        lockedAnchorTop = anchorRect.top
+        val lockedAbove = placementLock?.takeIf { abs(anchorRect.top - it.anchorTop) <= 24f * density }?.above
 
         val placement = computeCompositionPopupPlacement(
             anchor = anchorRect,
@@ -420,7 +388,7 @@ internal class HardwareCompositionPopup(
             minimumSideHeightPx = (96f * density).toInt(),
             lockedAbove = lockedAbove,
         )
-        lockedAbove = placement.above
+        placementLock = PlacementLock(anchorRect.top, placement.above)
 
         // 高さが画面余白でクランプされたとき、候補一覧部分だけを縦スクロールさせる。
         if (origLp != null) {
@@ -506,7 +474,7 @@ internal class HardwareCompositionPopup(
             }
         }
         // 意味が遅れて表示される前に横幅を確保する。右端で幅が変わると候補窓が左へ動く。
-        val meaning = meaningRequest?.meaning
+        val meaning = this.meaning?.request?.meaning
         val mPaint = meaningLabel?.paint
         if (meaning != null && mPaint != null) {
             val w = kotlin.math.ceil(mPaint.measureText(meaning)).toInt() + (26f * density).toInt()

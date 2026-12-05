@@ -627,8 +627,9 @@ public sealed class Settings
      Description("変換中の表示に Space 変換・F7 カタカナ などの固定ガイドを表示します。OFF でも英字・予測・訂正の提案は表示します。")]
     public bool ShowGuide { get; set; } = true;
 
-    /// <summary>Android の NativeAOT (linux-bionic) では OperatingSystem.IsAndroid() が false になるため、meltype_android_init が立てる。</summary>
-    public static bool IsAndroidHost { get; set; }
+    // Android APK の NativeAOT は Bionic 向け Linux としてビルドするため、OperatingSystem.IsAndroid() だけでは判別できない。
+    private static readonly bool IsAndroidHost = OperatingSystem.IsAndroid() ||
+        System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier is "linux-bionic-arm64" or "linux-bionic-x64";
 
     /// <summary>
     /// 固定の操作ガイドを出すか。Mac・Android と Meltype IME は、表示を揃える前 (1.5.0) と同じく出さない
