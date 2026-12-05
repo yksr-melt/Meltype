@@ -78,6 +78,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
 
+    /// <summary>前の出来事までに出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す。持つのはホスト (<see cref="Ime.ImeSessionState.ShownView"/>)。</summary>
+    public CompositionView? Shown { get; init; }
+
     /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
     public EventOutput Output { get; init; } = new();
 
@@ -148,6 +151,34 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// 誤判定の報告 (トレイの「直した誤判定を報告...」) に使う。記録を作るだけで、どこにも送らない (issue #284)。
     /// </summary>
     public Action<Correction>? Corrected { get; init; }
+}
+
+/// <summary>
+/// 物理キーの層 (出来事をまたいで残す)。KanaLayout はかな配列 (JIS かな以外。設定が変わったら作り直す) の打鍵、
+/// Pressed は押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)、
+/// LastPress は最後に押したキー (文字に使わずに離した親指キーのもとの働きは、このキーの修飾キーで処理する)。
+/// </summary>
+internal sealed record KeyLayer(KanaLayoutEngine KanaLayout, ImmutableHashSet<int> Pressed, KeyPress LastPress)
+{
+    public static readonly KeyLayer Initial = new(new KanaLayoutEngine(Input.KanaLayout.Jis), [], default);
+
+    /// <summary>親指キーを押したままか。離したことを受け取るまで、変換ボックスが空でもキーを受け取り続ける (文頭で親指キーだけを押したとき)。</summary>
+    public bool Holding => KanaLayout.ThumbHeld;
+
+    /// <summary>かな配列の前置シフトの打ちかけを忘れたもの。</summary>
+    public KeyLayer WithoutPending() => this with { KanaLayout = KanaLayout.WithoutPending() };
+
+    /// <summary>キーを押した (受け取らなかったキーも、修飾キーは覚える)。captured なら、離したことを受け取るまで押したキーに入れる。</summary>
+    public KeyLayer Press(KeyPress key, bool captured) => this with { LastPress = key, Pressed = captured ? Pressed.Add(key.Vk) : Pressed };
+
+    /// <summary>キーを離した。Pressed は、そのキーを押したことを受け取っていたか。</summary>
+    public (KeyLayer Keys, bool Pressed) Release(int vk) => (this with { Pressed = Pressed.Remove(vk) }, Pressed.Contains(vk));
+
+    /// <summary>かな配列を layout にしたもの (変わったら打ちかけを捨てて作り直す)。</summary>
+    public KeyLayer WithLayout(Input.KanaLayout layout) => KanaLayout.Layout == layout ? this : this with { KanaLayout = new KanaLayoutEngine(layout) };
+
+    /// <summary>出来事の最後。キーを受け取り続けていなければ (captured でも <see cref="Holding"/> でもなければ)、押したキーを忘れる。</summary>
+    public KeyLayer AfterEvent(bool captured) => captured || Holding ? this : this with { Pressed = [] };
 }
 
 internal enum ConversionTrigger { Other, Space, Tab }
@@ -314,27 +345,17 @@ internal sealed record PredictionList(string Key, List<Prediction> Items)
 /// </summary>
 internal sealed class CompositionState
 {
-    public readonly CompositionOutputState Out = new();
-
     /// <summary>今の場面。移すのは <see cref="CompositionLifecycle"/> だけ。</summary>
-    public CompositionScene Scene = new CompositionScene.Japanese();
+    public CompositionScene Scene = CompositionScene.Idle.Instance;
 
-    // かな配列 (JIS かな以外。設定が変わったら作り直す。issue #1415)
-    public KanaLayoutEngine KanaLayout = new(Input.KanaLayout.Jis);
+    /// <summary>英数 (直接入力) か。入力中なら、入力が終わったときに英数に戻るか (英数で再変換した・入力中に OS が IME を閉じた・ゲームに移った)。</summary>
+    public bool Direct;
+
+    /// <summary>物理キーの層。</summary>
+    public KeyLayer Keys = KeyLayer.Initial;
 
     /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
     public readonly Dictionary<string, List<TypingClause.Japanese>> LiveCache = new(StringComparer.Ordinal);
-
-    // 最後に押したキーの修飾キー (Shift は大文字・文節の区切り・Shift+Space に使う)。
-    // 次のキーを押すまで、ほかの出来事 (離した親指キーのもとの働きなど) もこの値で処理する。
-    public bool Shift;
-
-    public bool Control;
-
-    public bool Modifier;
-
-    // 押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)
-    public readonly HashSet<int> Pressed = [];
 
     /// <summary>直前の確定。</summary>
     public LastCommit Last = LastCommit.None;
