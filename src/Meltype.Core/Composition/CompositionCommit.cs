@@ -40,7 +40,7 @@ internal static class CompositionCommit
         {
             CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
         }
-        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private);
+        var input = CompositionLifecycle.Begin(state, env, scene.Input.Learning.Private);
         var text = input.Text;
         foreach (var clause in rest)
         {
