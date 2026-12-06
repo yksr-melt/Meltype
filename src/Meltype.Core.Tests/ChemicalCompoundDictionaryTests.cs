@@ -9,7 +9,7 @@ using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Tests;
 
-internal static class ChemicalCompoundDictionaryTests
+public static class ChemicalCompoundDictionaryTests
 {
     [Fact]
     public static void Catalog_ContainsReportedNamesAndUnqualifiedValences()
