@@ -119,4 +119,29 @@ public static class ReconversionTests
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("replace:", StringComparison.Ordinal)), "次の入力に再変換の状態を持ち越さない");
         Assert.True(k.Host.Output.Count > 0, "次の入力は普通に確定する");
     }
+    [Fact]
+    public static void Reconversion_PartialCommitTreatsRemainingClausesAsNormalComposition()
+    {
+        // 再変換で途中の文節までを確定したら、選択範囲の置換はそこで終わり、残りの文節は通常の未確定入力として扱われる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var k = new Keyboard(converter: converter) { PartialCommit = true, ContinueAfterConversion = true };
+        k.Settings.SpaceAroundEnglish = true;
+        k.Host.Selection = new ReconversionSelection("単位を取る", "たんいをとる");
+        k.Press(VirtualKeys.Convert);
+        Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.True(k.Host.Events.Contains("replace:単位を取る:単位を"), string.Join(" ", k.Host.Events));
+        Assert.Equal("単位を", k.Host.Document);
+        Assert.Equal("とる", k.Showing);
+
+        // 残りの文節は再変換ではないので、変換したあとに続けて打っても確定せず、確定時は前後の空白の規則も効く
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("取る", k.Showing);
+        k.Type("PR\n");
+        Assert.Equal("単位をとる PR", k.Host.Document);
+    }
 }
