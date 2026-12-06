@@ -158,15 +158,16 @@ internal sealed class LanguageMemory
     /// ユーザーが英字 / かなに直した語を覚える (2 文字以上の英字だけ)。
     /// explicitChoice は F10 / F6 / Tab ではっきり直したとき (変換の候補から選んだだけなら false)。context は前の文脈 (<see cref="ContextSuffix"/>)。
     /// </summary>
-    public void Remember(string word, bool english, bool explicitChoice = false, bool? context = null)
+    /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
+    public void Remember(string word, bool english, bool explicitChoice = false, bool? context = null, bool recordText = false)
     {
         word = word.ToLowerInvariant();
         if (word.Length < 2 || !word.All(char.IsAsciiLetterLower)) return;
-        lock (_gate) RememberLocked(word, english, explicitChoice, context);
+        lock (_gate) RememberLocked(word, english, explicitChoice, context, recordText);
         _saver.Request();
     }
 
-    private void RememberLocked(string word, bool english, bool explicitChoice, bool? context)
+    private void RememberLocked(string word, bool english, bool explicitChoice, bool? context, bool recordText)
     {
         Version++;
         var entryKey = word + ContextSuffix(context);
@@ -176,15 +177,15 @@ internal sealed class LanguageMemory
             var waiting = NeedsTwice(word, old);
             old.Count = Math.Max(1, old.Count) + 1;
             old.Explicit |= explicitChoice;
-            if (waiting) Diagnostics.Log.Decision($"{Diagnostics.Log.Text(word)}は次から英語にします (2 回目の学習)。");
+            if (waiting) Diagnostics.Log.Decision($"{Diagnostics.Log.Text(word, recordText)}は次から英語にします (2 回目の学習)。");
         }
         else
         {
             var entry = new Entry { English = english, Used = DateTime.UtcNow, Count = 1, Explicit = explicitChoice };
             _entries[entryKey] = entry;
             Diagnostics.Log.Decision(NeedsTwice(word, entry)
-                ? $"{Diagnostics.Log.Text(word)}はローマ字としても読めるので、もう一度英字にして確定したら英語にします (学習)。"
-                : $"{Diagnostics.Log.Text(word)}は次から{(english ? "英語" : "日本語")}にします (学習)。");
+                ? $"{Diagnostics.Log.Text(word, recordText)}はローマ字としても読めるので、もう一度英字にして確定したら英語にします (学習)。"
+                : $"{Diagnostics.Log.Text(word, recordText)}は次から{(english ? "英語" : "日本語")}にします (学習)。");
         }
         if (_entries.Count > MaxEntries)
         {

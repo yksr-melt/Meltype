@@ -89,7 +89,7 @@ internal static class CompositionDirectInput
             }
             judging = ResumeNormalHold(state, judging);
         }
-        Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Word.Letters)}→ {verdict}{(final ? " (打ち終わり)" : "")}");
+        Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Word.Letters, env.Settings.LogTypedText)}→ {verdict}{(final ? " (打ち終わり)" : "")}");
         if (verdict == Verdict.Japanese) SwitchToJapanese(state, judging, env);
         else if (verdict != Verdict.Undecided || final) ReleaseAsEnglish(state);
     }

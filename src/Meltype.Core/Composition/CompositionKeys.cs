@@ -73,13 +73,13 @@ internal static class CompositionKeys
                 var prefix = !judging.Word.Letters.Contains('-') && WordJudge.IsHyphenPrefix(part);
                 judging = CompositionDirectInput.AddKey(state, judging, env, '-', 0, e.TimeMs, sent: prefix, passedChar);
                 if (prefix) return;
-                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters)} (母音の後の長音)");
+                Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters, env.Settings.LogTypedText)} (母音の後の長音)");
                 CompositionDirectInput.SwitchToJapanese(state, judging, env);
                 return;
             }
             // 英字以外のキー・Shift・Ctrl で判定を打ち切り、英語として出してから、そのキーを普通に処理する。
             // 仮想キーコードは打った文字 (数字・記号) を表すので、入力した文字と同じく設定に従う。
-            Diagnostics.Log.Info($"英数状態の判定を打ち切り: {(Diagnostics.Log.RecordText ? $"キー 0x{vk:X2}" : "英字以外のキー")} (Shift {state.Shift})");
+            Diagnostics.Log.Info($"英数状態の判定を打ち切り: {(env.Settings.LogTypedText ? $"キー 0x{vk:X2}" : "英字以外のキー")} (Shift {state.Shift})");
             CompositionDirectInput.ReleaseAsEnglish(state);
         }
 
@@ -170,7 +170,7 @@ internal static class CompositionKeys
             // 英数状態: ローマ字かどうか判定する (打鍵はすぐ送る)。大文字で始まる語は英語なのでそのまま通す。
             if (env.ClassifyDirect is null || state.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
-                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!)}は大文字 / Shift なので英語のまま");
+                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
                 KeyStrokes.PassKey(state, env);
                 CompositionLifecycle.StartEnglishWord(state);
             }

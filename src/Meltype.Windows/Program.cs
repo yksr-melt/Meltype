@@ -37,13 +37,14 @@ internal static class Program
         // 学習データは確定のたびに書かず、少し後にまとめて書く。終了・ログオフのときに残りを書く
         // (更新の確認 (Updater) は学習データを別に読み込んで書くので、これを渡さずにすぐ書く)
         var saves = new Config.LearningSaves(TimeSpan.FromSeconds(2));
+        MeltypeEngine? engine = null;
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Error($"UI で例外: {e.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             Log.Error($"未処理の例外: {e.ExceptionObject}");
-            Log.FlushFile();
+            engine?.Runtime.FlushLog();
             WriteCrashLog(e.ExceptionObject);
             saves.FlushAll();
         };
@@ -73,7 +74,6 @@ internal static class Program
 
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => saves.FlushAll();
 
-        MeltypeEngine engine;
         try
         {
             engine = new MeltypeEngine(Ime.MeltypeRuntime.OpenDefault(saves));

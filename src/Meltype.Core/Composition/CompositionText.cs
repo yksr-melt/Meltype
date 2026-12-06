@@ -269,7 +269,7 @@ internal static partial class CompositionText
         a.Settled == b.Settled;
 
     /// <summary>区間分けの控え。Reasons は区切りを選んだ理由 (確定のログ用)。</summary>
-    private sealed record SegmentsReading(LanguageMemory? Memory, IReadOnlyList<CompositionSegment> Segments, List<Func<string>> Reasons);
+    private sealed record SegmentsReading(LanguageMemory? Memory, IReadOnlyList<CompositionSegment> Segments, List<Func<bool, string>> Reasons);
 
     /// <summary>単位の区間分けの控え (打ったものの並びごと)。並びの読みを作る前 (読みを作る途中) は無い。</summary>
     private static Recent<string, SegmentsReading>? SegmentsCacheOf(TextReading state) => ByKeys.TryGetValue(state.State.Keys, out var keys) ? keys.Segments : null;

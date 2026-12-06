@@ -30,6 +30,8 @@ public sealed class MeltypeRuntime : IDisposable
     // 入力していない間も、ほかのプロセス (設定アプリ・エディター) による config.json・学習データ・定型文の書き換えを読む
     // (config.json を読み直したら SettingsChanged を出す)
     private readonly Timer _settingsCheck;
+    // 設定「ファイルにログを書く」が ON の間だけ作る
+    private LogFile? _logFile;
 
     /// <param name="dataDirectory">設定・辞書・学習データの置き場所 (<see cref="AppPaths.DataDirectory"/>。テストでは一時フォルダー)。</param>
     /// <param name="nowPlaying">再生中の曲を OS から読み始める (テストでは読まない)。</param>
@@ -42,8 +44,13 @@ public sealed class MeltypeRuntime : IDisposable
         SettingsSchema.Write(dataDirectory);
         Settings = new SettingsFile(Path.Combine(dataDirectory, "config.json"), loaded =>
         {
-            Diagnostics.Log.SetFileOutput(loaded.FileLog ? Path.Combine(dataDirectory, "meltype.log") : null);
-            Diagnostics.Log.RecordText = loaded.LogTypedText;
+            // SettingsFile の lock の中で呼ばれるので、_logFile を読み書きするのは 1 つのスレッドずつ
+            if (loaded.FileLog) _logFile ??= new LogFile(Path.Combine(dataDirectory, "meltype.log"));
+            else
+            {
+                _logFile?.Dispose();
+                _logFile = null;
+            }
             SettingsChanged?.Invoke(loaded);
         });
         // ログの設定を、入力の前に入れる
@@ -293,7 +300,11 @@ public sealed class MeltypeRuntime : IDisposable
         foreach (var converter in _converters) converter.Dispose();
         // Discord の応答を待つことがあるので最後
         _discordPresence?.Dispose();
+        _logFile?.Dispose();
     }
+
+    /// <summary>まだファイルに書いていないログを書く (強制終了の前)。</summary>
+    public void FlushLog() => _logFile?.Flush();
 
     /// <summary>
     /// 前の版が学習した Zenzai の壊れた答え (はーどうぇ → ハードウェアウェア、なまえは → 名前は魚のは: issue #1779) を、
@@ -345,10 +356,10 @@ public sealed class MeltypeRuntime : IDisposable
         // 同梱の辞書にない英単語 (debate, potato) はローマ字としても読めるので、よく使う英単語の一覧の語なら日本語にしない。
         if (result.Verdict == Verdict.Japanese && letters.Length >= 4 && BuiltInWordChecker.Shared.IsWord(letters.ToLowerInvariant()))
         {
-            Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(letters)}はよく使う英単語なので日本語にしない");
+            Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(letters, settings.LogTypedText)}はよく使う英単語なので日本語にしない");
             return final ? Verdict.English : Verdict.Undecided;
         }
-        if (result.Verdict == Verdict.Japanese) Diagnostics.Log.Decision($"英数状態でローマ字を検知: {result.Describe()}");
+        if (result.Verdict == Verdict.Japanese) Diagnostics.Log.Decision($"英数状態でローマ字を検知: {result.Describe(settings.LogTypedText)}");
         return result.Verdict;
     }
 }
