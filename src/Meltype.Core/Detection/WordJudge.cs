@@ -41,6 +41,8 @@ internal sealed class WordJudge
     internal IReadOnlySet<string> UserJapanesePrefixes { get; }
 
     private static readonly Lazy<WordList> ReadableEnglish = new(() => new WordList(DictionarySource.Load("english-readable.txt", null)));
+    private static readonly Lazy<HashSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
+        new(() => new HashSet<string>(DictionarySource.ParseWords(DictionarySource.ReadEmbedded("english-prefixes.txt")), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>());
 
     /// <summary>english.txt の見出し (# --- 技術用語 ---) から、次の空行までの語。</summary>
     private static HashSet<string> EnglishSection(string marker)
@@ -229,4 +231,7 @@ internal sealed class WordJudge
 
     /// <summary>english-readable.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
     internal static bool IsReadableEnglish(string lower) => ReadableEnglish.Value.ContainsWord(lower);
+
+    /// <summary>english-prefixes.txt (後ろの語と 1 語になる接頭辞: kilo・omni) の語か。</summary>
+    internal static bool IsEnglishBoundPrefix(ReadOnlySpan<char> lower) => BoundPrefixes.Value.Contains(lower);
 }

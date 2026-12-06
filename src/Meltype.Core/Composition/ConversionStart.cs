@@ -128,11 +128,16 @@ internal static class ConversionStart
         if (alternatives.Count > 1 && WholeSentenceClause(input, env, [clauses, .. OtherAlternatives(input, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
         if (utility is not null) clauses = [WithUtility(input, env, clauses, utility, segments[0].Kana)];
-        // 変換したあとに続けて打っていたら、前に選んでいた候補を同じ読みの文節で使う
-        clauses = [.. clauses.Select(c => input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
+        // 変換したあとに続けて打っていたら、前に選んでいた候補を同じ読みの文節で使う。
+        // 1 つのまとまりの文節 (Clause.Rewritten など) は候補の順 (末尾が元の文字) を変えずに選択だけ戻す
+        clauses = [.. clauses.Select(c => !c.IsUnit && input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
         // 打ち始めの ・ は、Space で / にする。
         if (CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
-        return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
+        var conversion = new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
+        foreach (var clause in clauses.Where(c => c.IsUnit))
+            if (input.KeptChoices.TryGetValue(clause.Reading, out var kept) && clause.Built.Contains(kept))
+                conversion = conversion.WithEdit(clause, ClauseEdit.None with { Choice = kept });
+        return conversion;
     }
 
     /// <summary>変換を始めたときに選ぶ文節。</summary>
