@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 0924haruto12
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -14,10 +14,10 @@ namespace Meltype.Tests;
 /// <summary>
 /// MT-001 / MT-002: メンション・URL・メール・パスの保護範囲と、確定操作ごとの契約 (acceptance/acceptance_cases.json)。
 /// </summary>
-internal static class ProtectionTests
+public static class ProtectionTests
 {
     // ---- scanner: 保護する ----
-    [Test]
+    [Fact]
     public static void Scanner_FindsUrlEmailPathMention()
     {
         foreach (var (raw, kind) in new[]
@@ -46,7 +46,7 @@ internal static class ProtectionTests
     }
 
     // ---- scanner: 保護しない ----
-    [Test]
+    [Fact]
     public static void Scanner_LeavesOrdinaryTextAlone()
     {
         foreach (var raw in new[]
@@ -60,7 +60,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Scanner_ReanalyseAfterEdit()
     {
         // @ を消すと保護が外れる (保護フラグだけが残らない)。
@@ -71,7 +71,7 @@ internal static class ProtectionTests
         Assert.Equal(0, ProtectedSpanScanner.Scan("taro.yamada").Count, "taro.yamada だけは保護しない");
     }
 
-    [Test]
+    [Fact]
     public static void Scanner_DoesNotReusePreviouslyProtectedText()
     {
         // 不完全な隣接トークンは前の保護区間を優先する。後の @ から前の文字をメールとして再利用しない。
@@ -93,10 +93,10 @@ internal static class ProtectionTests
         Assert.Equal(6, separate[1].Start);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_ReconversionDoesNothing()
     {
-        var keyboard = new CompositionTests.Keyboard();
+        var keyboard = new TypingHarness.Keyboard();
         keyboard.Host.Selection = new ReconversionSelection("@user", "@user");
         keyboard.Press(VirtualKeys.Convert);
         Assert.True(keyboard.Showing is null, "日本語にする所が無いので再変換を始めない");
@@ -116,7 +116,7 @@ internal static class ProtectionTests
             ContextRules = ContextRules.Load(null),
             History = new ConversionHistory(null),
             Misspellings = MisspellingDictionary.Load(null),
-            RomajiTypos = RomajiTypoCorrector.Load(CompositionTests.Detector.Romaji),
+            Lexicon = JapaneseLexicon.Load(TypingHarness.Detector.Romaji),
             Languages = languages,
         };
         // 行頭の @・/ (#193 の「そのままアプリへ渡す」) を切り、変換ボックスの中の保護区間の扱いを確かめる。
@@ -142,7 +142,7 @@ internal static class ProtectionTests
         foreach (var c in text) TypeOne(session, c);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_CommitsIgnoreSpaceAroundEnglish()
     {
         foreach (var raw in new[] { "@user", "taro@example.com", "https://example.com", "./src/main.ts", @"C:\Users\taro" })
@@ -160,7 +160,7 @@ internal static class ProtectionTests
             }
     }
 
-    [Test]
+    [Fact]
     public static void Protected_MentionSpaceCommitsRawPlusHalfWidthSpace()
     {
         var session = Create();
@@ -171,7 +171,7 @@ internal static class ProtectionTests
         Assert.True(space.View is null, "確定したら変換ボックスを閉じる");
     }
 
-    [Test]
+    [Fact]
     public static void Protected_EnterCommitsRawWithoutNewline()
     {
         var session = Create();
@@ -181,7 +181,7 @@ internal static class ProtectionTests
         Assert.Equal("https://example.com?q=konnichiwa", enter.Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_TabCommitsRawAndPassesThrough()
     {
         var session = Create();
@@ -192,7 +192,7 @@ internal static class ProtectionTests
         Assert.Equal("taro.yamada@example.com", tab.Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_TabDoesNotApplyKanaMisspellingToPath()
     {
         foreach (var raw in new[] { "./shumire-shon", "/tmp/buresureddo", "https://example.com/shumire-shon" })
@@ -206,7 +206,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protected_ExplicitConversionCommitsSelectedCandidate()
     {
         foreach (var operation in new[] { VirtualKeys.Return, VirtualKeys.Tab, 0 })
@@ -226,7 +226,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protected_FocusCommitsRaw()
     {
         var session = Create();
@@ -235,7 +235,7 @@ internal static class ProtectionTests
         Assert.Equal("/home/taro/project", focus.Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_WindowsPathAndEmailKeepBackslashAndAscii()
     {
         var session = Create();
@@ -243,7 +243,7 @@ internal static class ProtectionTests
         Assert.Equal("C:\\Users\\taro\\project", session.HandleKey(VirtualKeys.Return, null, false, false, false, false).Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_BackspaceDeletesRawCharacters()
     {
         var session = Create();
@@ -254,7 +254,7 @@ internal static class ProtectionTests
         Assert.Equal("@", session.HandleKey(VirtualKeys.Return, null, false, false, false, false).Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void NormalJapanese_StillConverts()
     {
         var session = Create();
@@ -263,27 +263,27 @@ internal static class ProtectionTests
         Assert.Equal("今日は", space.View?.Text, "普通の日本語の Space は変換のまま");
     }
 
-    [Test]
+    [Fact]
     public static void MixedProtectedSpans_KeepRawWhileSurroundingJapaneseConverts()
     {
         foreach (var token in new[] { "@kuraido", "https://example.com/nihongo", "taro@example.com", "./shumire-shon", @"C:\Users\taro" })
         {
             var text = new Composition.CompositionTextState();
-            var env = TestSupport.Env(CompositionTests.Detector);
-            foreach (var c in "kyouha「" + token + "」ashita") CompositionText.Append(text, env, c);
+            var env = TestSupport.Env(TypingHarness.Detector);
+            foreach (var c in "kyouha「" + token + "」ashita") text = CompositionText.Append(text, c);
             var calls = new List<string>();
-            var shown = CompositionText.Display(text, env, final: true, convert: (kana, _, _) =>
+            var shown = CompositionText.Compose(CompositionText.Read(text, env), env, final: true, answer: (kana, _, _) =>
             {
                 calls.Add(kana);
-                return kana.Replace("きょうは", "今日は").Replace("あした", "明日");
-            });
+                return [new TypingClause.Converted(kana, null, kana.Replace("きょうは", "今日は").Replace("あした", "明日"))];
+            }).Text;
             Assert.Equal("今日は「" + token + "」明日", shown, token);
             Assert.True(calls.All(kana => !kana.Contains(token)), "保護原文を漢字変換へ渡さない");
-            Assert.Equal(token, CompositionText.ConversionSegments(text, env).Single(s => s.IsProtected).Raw);
+            Assert.Equal(token, CompositionText.ConversionSegments(CompositionText.Read(text, env), env).Single(s => s.IsProtected).Raw);
         }
     }
 
-    [Test]
+    [Fact]
     public static void MixedProtectedSpans_CommitAndBackspaceKeepRaw()
     {
         foreach (var token in new[] { "@kuraido", "https://example.com/nihongo", "taro@example.com", "./shumire-shon" })
@@ -304,8 +304,8 @@ internal static class ProtectionTests
         Assert.Equal("きょうは「@kuraid", pending.CommitPending().Commits.Single().Text);
     }
 
-    [Test]
-    public static void MixedProtectedSpans_DoNotAutocorrectRomajiTypos()
+    [Fact]
+    public static void MixedProtectedSpans_StayAsTyped()
     {
         foreach (var token in new[] { "@onegaishimsu", "https://example.com/onegaishimsu", "./onegaishimsu" })
             foreach (var action in new[] { VirtualKeys.Return, VirtualKeys.Space })
@@ -318,7 +318,7 @@ internal static class ProtectionTests
             }
     }
 
-    [Test]
+    [Fact]
     public static void Backspace_PreservesProtectedPartOfCrossingUnit()
     {
         foreach (var raw in new[] { "./z]", "./z[", "@z]", "@z[" })
@@ -331,7 +331,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ExplicitOverride_WinsOverProtection()
     {
         // F10 (半角英数) を明示したら、保護していてもその指定を優先する。
@@ -348,7 +348,7 @@ internal static class ProtectionTests
         Assert.Equal(CompositionText.ToFullWidth("@kuraido"), committed);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_IsNotLearnedOrCorrected()
     {
         var languages = new LanguageMemory(null);

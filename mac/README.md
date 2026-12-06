@@ -15,7 +15,7 @@
 必要なもの:
 
 - Swift 6.1 以降を含む Xcode、またはコマンドライン ツール (`xcode-select --install`)
-- .NET 10 SDK (<https://dotnet.microsoft.com/download>。または `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0`)
+- .NET 11 SDK (<https://dotnet.microsoft.com/download>。または `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0`)
 - Mozc の変換ヘルパーとライセンスの 3 ファイル (`native/mozc/bin/mac/`)。以下の手順で用意します
 
 Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から取得します。ソースから Mozc をビルドする必要はありません。
@@ -90,8 +90,10 @@ bash mac/update.sh
 mac/build/Meltype.app/Contents/MacOS/Meltype --check-inputs mac/Resources/InputChecks.tsv
 mac/build/Meltype.app/Contents/MacOS/Meltype --self-test
 swift test --package-path mac
-sbcl --script tests/test_mac_scripts.lisp
+node --test mac/Tests/scripts.test.ts
 ```
+
+`mac/Tests/scripts.test.ts` (インストールのスクリプトのテスト) は、`.ts` をそのまま実行できる Node.js 22.18 以降で動かします (CI は Node.js 24)。
 
 `--check-inputs` と `--self-test` は、空の一時ディレクトリをデータの保存先にして実行します。利用者の Meltype の設定・学習データ・ユーザー辞書は読み書きせず、検査が終わると一時ディレクトリを削除します。
 

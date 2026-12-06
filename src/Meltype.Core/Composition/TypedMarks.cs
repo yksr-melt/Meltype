@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
 
@@ -11,31 +11,28 @@ internal enum MarkRole
     /// <summary>小数点・桁区切り (1.5、1,000)。</summary>
     Number,
 
-    /// <summary>3 つ以上続けて打った (...)。</summary>
+    /// <summary>3 つ以上続けて打った (... ,,,,)。打ったまま入り、句読点 (。。。 、、、、) は変換の候補に出す (RepeatedPeriodsConversion)。</summary>
     Ellipsis,
 
     /// <summary>英数字の名前の中の . (tetr.io)。</summary>
     Name,
-
-    /// <summary>英語を囲む記号と一緒に半角にする (<see cref="CompositionText"/> の HalfWidthOpeners)。</summary>
-    Enclosed,
 
     /// <summary>句読点。</summary>
     Punctuation,
 }
 
 /// <summary>
-/// 打った , . の役割を、打ったもの全体から決める。単位 (<see cref="CompositionTextState.Units"/>) は , . を打った文字のまま持ち、
+/// 打った , . の役割を、打ったもの全体から決める。単位 (<see cref="TextReading.Units"/>) は , . を打った文字のまま持ち、
 /// 読みにするときに、ここで役割から文字を決める。かな入力の 、 。 のキーは、単位が読みの 、 。 を持つので役割を持たない。
 /// </summary>
 internal static class TypedMarks
 {
-    /// <summary>読みを決めた単位の並び。halfWidth の単位は、打った半角のままにする。</summary>
-    public static IReadOnlyList<CompositionUnit> Read(CompositionTextState state, TextEnv env, IReadOnlySet<int>? halfWidth = null)
+    /// <summary>読みを決めた単位の並び。halfWidth の単位 (語の頭の - /) は、打った半角のままにする。</summary>
+    public static IReadOnlyList<CompositionUnit> Read(TextReading state, TextEnv env, IReadOnlySet<int>? halfWidth = null)
     {
         var units = state.Units;
         if (halfWidth is null && !units.Any(IsMark)) return units;
-        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, env, i, halfWidth), unit.Raw) }
+        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, env, i), unit.Raw) }
             : halfWidth?.Contains(i) == true ? unit with { Kana = unit.Raw } : unit)];
     }
 
@@ -43,17 +40,16 @@ internal static class TypedMarks
 
     private static string Text(MarkRole role, string raw) => role switch
     {
-        MarkRole.Number or MarkRole.Name or MarkRole.Enclosed => raw,
-        MarkRole.Ellipsis => ".",
+        // 続けた , は打ったまま (#2698: ,,,, が .... になっていた)
+        MarkRole.Number or MarkRole.Name or MarkRole.Ellipsis => raw,
         // 読みでは設定によらず 、 。 (設定の句読点は文字列にするときに当てる)
         MarkRole.Punctuation => raw == "," ? "、" : "。",
         _ => throw new InvalidOperationException($"不明な MarkRole: {role}"),
     };
 
-    private static MarkRole RoleOf(CompositionTextState state, TextEnv env, int i, IReadOnlySet<int>? halfWidth)
+    private static MarkRole RoleOf(TextReading state, TextEnv env, int i)
     {
         var units = state.Units;
-        if (halfWidth?.Contains(i) == true) return MarkRole.Enclosed;
         var (start, end) = (i, i + 1);
         while (start > 0 && IsMark(units[start - 1])) start--;
         while (end < units.Count && IsMark(units[end])) end++;
@@ -69,7 +65,7 @@ internal static class TypedMarks
     }
 
     /// <summary>i 番目の単位のすぐ後ろに打った文字。かな入力のかなのキーは、打った文字 (Raw) が入力した文字でないので除く。</summary>
-    private static char? NextChar(CompositionTextState state, int i)
+    private static char? NextChar(TextReading state, int i)
     {
         if (i + 1 == state.Units.Count) return state.Pending.Length > 0 ? state.Pending[0] : null;
         var unit = state.Units[i + 1];
@@ -86,7 +82,7 @@ internal static class TypedMarks
         var lower = word.ToLowerInvariant();
         var acronym = word.Any(char.IsAsciiLetterUpper) && word.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c));
         var readable = env.Detector.Romaji.AnalyzeFragment(lower).IsValid;
-        var knownUnambiguous = word.Length >= 3 && env.Detector.IsKnownEnglishWord(CompositionText.LearnedLanguages(env), word) && !readable;
+        var knownUnambiguous = word.Length >= 3 && env.Detector.Words.IsKnownEnglishWord(CompositionText.LearnedLanguages(env), word) && !readable;
         var properNoun = env.Detector.ProperNouns.Contains(lower) && (units[i].Raw != "-" || word.Any(char.IsAsciiLetterUpper) || !readable);
         return acronym || knownUnambiguous || properNoun;
     }

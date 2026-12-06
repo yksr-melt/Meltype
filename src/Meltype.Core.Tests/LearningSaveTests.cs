@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 haru0416-dev
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 using System.Reflection;
@@ -11,9 +11,9 @@ using Meltype.Learning;
 
 namespace Meltype.Tests;
 
-internal static class LearningSaveTests
+public static class LearningSaveTests
 {
-    [Test]
+    [Fact]
     public static void DeferredSaves_WriteLaterAndOnFlush()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-deferred-" + Guid.NewGuid().ToString("N"));
@@ -26,7 +26,7 @@ internal static class LearningSaveTests
             var languages = new LanguageMemory(Path.Combine(directory, "languages.json"));
             var conversions = new ConversionHistory(Path.Combine(directory, "conversions.json"));
             var phrases = new PhraseHistory(Path.Combine(directory, "phrases.txt"));
-            var translations = new TranslationHistory(Path.Combine(directory, "translations.json"));
+            var translations = new ChoiceCounts(Path.Combine(directory, "translations.json"), "英訳の学習データ");
 
             languages.Remember("cafe", english: false, explicitChoice: true);
             conversions.Remember("くらいど", "クラウド");
@@ -38,7 +38,7 @@ internal static class LearningSaveTests
             Assert.Equal(false, new LanguageMemory(Path.Combine(directory, "languages.json")).Get("cafe"));
             Assert.Equal("クラウド", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("くらいど"));
             Assert.Equal("今日は", new PhraseHistory(Path.Combine(directory, "phrases.txt")).StartingWith("きょ").Single());
-            Assert.Equal(1, new TranslationHistory(Path.Combine(directory, "translations.json")).Get("すし").Single().Count);
+            Assert.Equal(1, new ChoiceCounts(Path.Combine(directory, "translations.json"), "英訳の学習データ").Get("すし").Single().Count);
 
             conversions.Remember("すし", "鮨");
             Thread.Sleep(1500);
@@ -69,7 +69,7 @@ internal static class LearningSaveTests
             Directory.CreateDirectory(Path.Combine(directory, "conversions.json.tmp"));
             conversions.Remember("うみ", "海");
             LearningSaves.FlushAll();
-            Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"));
+            Assert.Null(new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"));
             Directory.Delete(Path.Combine(directory, "conversions.json.tmp"));
             LearningSaves.FlushAll();
             Assert.Equal("海", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"), "書けなかった分を後で書く");
@@ -87,7 +87,7 @@ internal static class LearningSaveTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void FlushAll_WaitsForTimerWrite()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-flush-" + Guid.NewGuid().ToString("N"));
@@ -118,7 +118,7 @@ internal static class LearningSaveTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void PhrasePrediction_SameAsScanningAllPhrases()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-phrases-" + Guid.NewGuid().ToString("N"));
@@ -153,7 +153,7 @@ internal static class LearningSaveTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ConversionPrediction_SameAsScanningAllEntries()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-conversions-" + Guid.NewGuid().ToString("N"));

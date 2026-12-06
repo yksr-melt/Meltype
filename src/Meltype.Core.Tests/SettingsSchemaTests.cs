@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Reflection;
 using System.Text.Json.Nodes;
@@ -8,9 +8,9 @@ using Meltype.Ime;
 
 namespace Meltype.Tests;
 
-internal static class SettingsSchemaTests
+public static class SettingsSchemaTests
 {
-    [Test]
+    [Fact]
     public static void SettingsSchema_DescribesConfigKeysWithTitlesAndChoices()
     {
         var schema = JsonNode.Parse(SettingsSchema.Create())!.AsObject();
@@ -21,7 +21,7 @@ internal static class SettingsSchemaTests
         Assert.Equal("句読点", properties["Punctuation"]!["title"]?.GetValue<string>(), "設定画面の名前を title に出す");
         Assert.True(properties["AutoDetection"]!["description"]?.GetValue<string>().Length > 0, "設定画面の説明を description に出す");
         Assert.Equal("Japanese", properties["Punctuation"]!["default"]?.GetValue<string>(), "既定値を default に出す");
-        Assert.Equal("4. 判定", properties["AutoDetection"]!["x-category"]?.GetValue<string>(), "設定画面の分類を x-category に出す");
+        Assert.Equal("英語 / 日本語の判定", properties["AutoDetection"]!["x-category"]?.GetValue<string>(), "設定画面の分類を x-category に出す");
         string Platforms(string key) => string.Join(",", properties[key]!["x-platforms"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal("Windows", Platforms("CompositionTheme"), "一部の OS でしか使わない項目に、使う OS を x-platforms に出す");
         Assert.True(properties["AutoDetection"]!["x-platforms"] is null, "どの OS でも使う項目には出さない");
@@ -33,7 +33,7 @@ internal static class SettingsSchemaTests
         Assert.True(!properties["Punctuation"]!["description"]!.GetValue<string>().Contains("のみ。"), "どの OS でも使う項目には書かない");
     }
 
-    [Test]
+    [Fact]
     public static void PlatformNote_JoinsPlatforms()
     {
         // 今の Settings には OS が複数の項目が無いので、組を直接渡す
@@ -42,7 +42,26 @@ internal static class SettingsSchemaTests
         Assert.Equal("Windows・Mac のみ。", SettingsSchema.PlatformNote(platforms), "OS が複数なら・でつなぐ");
     }
 
-    [Test]
+    [Fact]
+    public static void Descriptions_ShowThisPcDataDirectoryOnlyOnScreen()
+    {
+        // Linux 版の設定画面に Windows のパス (%LOCALAPPDATA%\Meltype) が出ていた (#2109)
+        // 設定画面にはこの PC の実際の場所を出す。schema はほかの PC に渡ることがあるので、PC ごとのパスを書かずに「データフォルダー」とだけ書く
+        var schema = JsonNode.Parse(SettingsSchema.Create())!["properties"]!.AsObject();
+        var catalog = SettingsCatalog.ForThisPlatform().SelectMany(c => c.Items).ToDictionary(i => i.Property.Name, i => i.Description);
+        foreach (var key in new[] { nameof(Settings.FileLog), nameof(Settings.PredictiveCandidates) })
+        {
+            var screen = catalog[key];
+            Assert.True(screen.Contains($"データフォルダー ({AppPaths.DataDirectory}) の"), $"{key}: 設定画面の説明にこの PC のデータフォルダーを出す");
+            var shared = schema[key]!["description"]!.GetValue<string>();
+            Assert.True(shared.Contains("データフォルダーの"), $"{key}: schema の説明は共通の「データフォルダー」で書く");
+            Assert.True(!shared.Contains(AppPaths.DataDirectory), $"{key}: schema の説明にこの PC のパスを出さない");
+            foreach (var description in new[] { screen, shared })
+                Assert.True(!description.Contains("%LOCALAPPDATA%") && !description.Contains(AppPaths.DataDirectoryMark), $"{key}: OS ごとに違うパスや印のまま出さない");
+        }
+    }
+
+    [Fact]
     public static void Platforms_AreSomeButNotAllPlatforms()
     {
         var all = Enum.GetValues<Platform>().Aggregate((a, b) => a | b);
@@ -54,7 +73,7 @@ internal static class SettingsSchemaTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_KeepsSchemaReferenceAcrossSaveAndOutOfProfiles()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));
@@ -72,7 +91,7 @@ internal static class SettingsSchemaTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void Runtime_WritesSchemaNextToConfig()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));

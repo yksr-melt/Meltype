@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
+using Meltype.Rewriting;
 
 namespace Meltype.Composition;
 
@@ -16,7 +17,7 @@ internal static partial class CompositionText
     /// 変換用の区間分け segments (<see cref="ConversionSegmentAlternatives"/> の 1 案) の segmentIndex 番目 (日本語の区間) の読みのうち [start, start + length) に対応する、打った英字
     /// (あぴ → api)。変換の候補に「打ったままの英字」を出すのに使う。読みの区切りが 1 音の区切りと合わないときや、かな入力では null。
     /// </summary>
-    public static string? RawForReading(CompositionTextState state, TextEnv env, IReadOnlyList<CompositionSegment> segments, int segmentIndex, int start, int length)
+    public static string? RawForReading(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments, int segmentIndex, int start, int length)
     {
         if (state.KanaInput) return null;
         if (segmentIndex < 0 || segmentIndex >= segments.Count) return null;
@@ -52,7 +53,7 @@ internal static partial class CompositionText
     /// かな入力のときと、kanas をつないだものが文全体のかな (<see cref="KanaForSegment"/> を全区間つないだもの) と一致しないときは、すべて null を返す。
     /// 変換中に文節の区切りを動かしたあとで、文節ごとの打った英字を取り直すのに使う。
     /// </summary>
-    public static IReadOnlyList<string?> RawForKanas(CompositionTextState state, TextEnv env, IReadOnlyList<string> kanas)
+    public static IReadOnlyList<string?> RawForKanas(TextReading state, TextEnv env, IReadOnlyList<string> kanas)
     {
         var none = new string?[kanas.Count];
         if (state.KanaInput) return none;
@@ -76,7 +77,7 @@ internal static partial class CompositionText
     /// 変換用の区間分け segments の segmentIndex 番目の区間を、打った英字をローマ字として読んだかな (thin → てぃん)。
     /// 英語の区間を日本語の文節として読み直すのに使う。ローマ字として読めない英字はそのまま残る。かな入力では打ったかな。
     /// </summary>
-    public static string? KanaForSegment(CompositionTextState state, TextEnv env, IReadOnlyList<CompositionSegment> segments, int segmentIndex)
+    public static string? KanaForSegment(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments, int segmentIndex)
     {
         if (segmentIndex < 0 || segmentIndex >= segments.Count) return null;
         var start = segments.Take(segmentIndex).Sum(segment => segment.Raw.Length);
@@ -86,14 +87,13 @@ internal static partial class CompositionText
         if (CompositionText.UnitIndexAt(state, start) is int first && CompositionText.UnitIndexAt(state, Math.Min(end, unitsEnd)) is int last)
         {
             foreach (var unit in TypedMarks.Read(state, env).Take(first..last)) builder.Append(unit.Kana);
-            if (end > unitsEnd) builder.Append(CompositionText.PendingText(state, env, final: true));
+            builder.Append(CompositionText.PendingText(state, env, start, end, final: true));
         }
         else
         {
             // ラティスが単位の途中で区切った (medals|ha の sha): 区間の打った英字を読み直す
-            CompositionTextState fragment = new CompositionTextState();
+            var fragment = CompositionText.Fragment(CompositionText.Raw(state)[start..end], env);
             var fragmentEnv = FragmentEnv(env);
-            foreach (var c in CompositionText.Raw(state)[start..end]) CompositionText.Append(fragment, fragmentEnv, c);
             foreach (var unit in TypedMarks.Read(fragment, fragmentEnv)) builder.Append(unit.Kana);
             builder.Append(CompositionText.PendingText(fragment, fragmentEnv, final: true));
         }
@@ -101,7 +101,7 @@ internal static partial class CompositionText
     }
 
     /// <summary>打った英字の offset 文字目が単位の境目なら、そこから始まる単位の番号 (末尾なら単位の数)。</summary>
-    private static int? UnitIndexAt(CompositionTextState state, int offset)
+    private static int? UnitIndexAt(TextReading state, int offset)
     {
         var at = 0;
         for (var i = 0; at <= offset; i++)
@@ -114,25 +114,38 @@ internal static partial class CompositionText
     }
 
     /// <summary><see cref="Compose"/> の文字。</summary>
-    public static string Display(CompositionTextState state, TextEnv env, bool final, Func<string, bool, string, string>? convert = null) =>
-        Compose(state, env, final, convert is null ? null : (kana, afterEnglish, shown) => ComposedText.Of(SpanKind.Japanese, convert(kana, afterEnglish, shown))).Text;
+    public static string Display(TextReading state, TextEnv env, bool final) => Compose(state, env, final).Text;
 
-    /// <summary>変換していないときの変換ボックスの表示 (確定するときの文字にもする)。</summary>
+    /// <summary>変換していないときの変換ボックスの表示 (確定するときの文字にもする)。<see cref="Clauses"/> の並びを見せる。</summary>
     /// <param name="final">確定・変換のときは true (語末の n を ん にする)。</param>
-    /// <param name="convert">日本語の区間 (かな, 前の区間が英語か, 変換ボックスの中でその区間より前に出ている文字) を漢字に変換する関数 (ライブ変換)。null ならかなのまま。</param>
-    public static ComposedText Compose(CompositionTextState state, TextEnv env, bool final, Func<string, bool, string, ComposedText>? convert = null) => state.Mode switch
+    /// <param name="answer"><see cref="Clauses"/> の answer。</param>
+    public static ComposedText Compose(TextReading state, TextEnv env, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer = null) =>
+        CompositionText.Shown(CompositionText.Clauses(state, env, final, answer), state);
+
+    /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
+    private static ComposedText? Formed(TextReading state, TextEnv env, bool final) => state.Mode switch
     {
         DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(CompositionText.Raw(state), state.Case)),
         DisplayMode.FullWidthAlphanumeric => ComposedText.English(ToFullWidth(ApplyCase(CompositionText.Raw(state), state.Case))),
-        DisplayMode.Hiragana => ComposedText.Kana(CompositionText.AllKana(state, env, final)),
-        DisplayMode.Katakana => ComposedText.Kana(ToKatakana(CompositionText.AllKana(state, env, final))),
-        DisplayMode.HalfWidthKatakana => ComposedText.Kana(ToHalfWidthKatakana(ToKatakana(CompositionText.AllKana(state, env, final)))),
-        _ when CompositionText.IsNumeric(state) => CompositionText.Numeric(state, env),
-        _ => CompositionText.IsHorizontalRule(state) ? ComposedText.English(CompositionText.Raw(state)) : CompositionText.RenderSegments(state, env, final, convert),
+        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana => CompositionText.KanaForm(state, env, final),
+        DisplayMode.Auto => null,
+        var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
     };
 
+    /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
+    private static ComposedText KanaForm(TextReading state, TextEnv env, bool final)
+    {
+        var hiragana = NotationRules.Show(ComposedText.Reading(CompositionText.AllKana(state, env, final)), "", CompositionText.Symbols(state)).Text;
+        return ComposedText.Kana(state.Mode switch
+        {
+            DisplayMode.Hiragana => hiragana,
+            DisplayMode.Katakana => ToKatakana(hiragana),
+            _ => ToHalfWidthKatakana(ToKatakana(hiragana)),
+        });
+    }
+
     /// <summary>数字だけの入力 (<see cref="IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
-    internal static ComposedText Numeric(CompositionTextState state, TextEnv env) =>
+    internal static ComposedText Numeric(TextReading state, TextEnv env) =>
         env.Context().EndsWithEnglishAndSpace || state.Units[0].Raw == "," ? ComposedText.English(CompositionText.Raw(state))
         : ComposedText.Concat(TypedMarks.Read(state, env).Select(unit => unit.Kana == "、" ? ComposedText.Kana(unit.Kana) : ComposedText.English(unit.Raw)));
 
@@ -144,29 +157,64 @@ internal static partial class CompositionText
         _ => text,
     };
 
-    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は見せる表記にしてある。</summary>
+    /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は書き換えてある。</summary>
     internal static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
-        NotationRules.Typed([.. segments.Select(s => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.Typed : SpanKind.Japanese, s.Raw))], env.ProperNoun);
+        [.. Rewritten(segments, env).Select(r => new TextSpan(r.Kind switch
+        {
+            RewriteClauseKind.Japanese => SpanKind.Japanese,
+            RewriteClauseKind.English => SpanKind.English,
+            RewriteClauseKind.Protected => SpanKind.Protected,
+            var kind => throw new InvalidOperationException($"不明な RewriteClauseKind: {kind}"),
+        }, r.Text))];
 
-    /// <summary>英語区間は英字のまま、日本語区間はかな (または漢字)。保護範囲は打った原文のまま。</summary>
-    private static ComposedText RenderSegments(CompositionTextState state, TextEnv env, bool final, Func<string, bool, string, ComposedText>? convert)
+    /// <summary>区間ごとの打った文字を書き換えた文節 (区間と同じ数・順)。区間を 1 つの文節として書き換えの規則に渡す (<see cref="RewriteClause"/>)。</summary>
+    internal static IReadOnlyList<Rewritten> Rewritten(IReadOnlyList<CompositionSegment> segments, TextEnv env)
     {
+        var rewritten = RewriteRules.Typed([.. segments.Select(s => new RewriteClause(s.IsProtected ? RewriteClauseKind.Protected : s.IsEnglish ? RewriteClauseKind.English : RewriteClauseKind.Japanese, s.Raw))],
+            env.Rewriting);
+        // 区間と同じ数・順で返すので、文節をまとめる書き換えは当てられない
+        if (rewritten.Count != segments.Count) throw new InvalidOperationException("書き換えが区間の数を変えた");
+        return rewritten;
+    }
+
+    /// <summary>
+    /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
+    /// 自動の表示では、英語の区間は英字のまま、日本語の区間はかな (answer があれば answer の文節)。数字だけ・水平線・保護区間だけの入力は、打ったままの 1 文節。
+    /// </summary>
+    /// <param name="answer">日本語の区間 (かな, 前の区間が英語か, 並びのその区間より前の文字) の文節を返す関数 (ライブ変換)。null ならかなのまま。</param>
+    internal static IReadOnlyList<TypingClause> Clauses(TextReading state, TextEnv env, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer)
+    {
+        if (Formed(state, env, final) is { } formed) return [new TypingClause.Formed(CompositionText.AllKana(state, env, final), formed)];
+        if (CompositionText.IsNumeric(state)) return CompositionText.Literal(state, env, final, CompositionText.Numeric(state, env));
+        if (CompositionText.IsHorizontalRule(state)) return CompositionText.Literal(state, env, final, ComposedText.English(CompositionText.Raw(state)));
         // 保護範囲 (技術的な文字列) は、幅変換・かな化・漢字変換をせずに原文のまま出す (INV-01)。
-        if (CompositionText.VerifyProtectedRaw(state)) return ComposedText.Of(SpanKind.Protected, CompositionText.Raw(state));
-        var built = ComposedText.Empty;
-        var segments = CompositionText.Segments(state, env);
+        if (CompositionText.VerifyProtectedRaw(state)) return [new TypingClause.Literal(CompositionText.Raw(state), ComposedText.Of(SpanKind.Protected, CompositionText.Raw(state)))];
+        return [.. CompositionText.SegmentClauses(state, env, CompositionText.Segments(state, env), final, answer).SelectMany(clauses => clauses)];
+    }
+
+    /// <summary>
+    /// 区間分け segments の区間ごとの文節 (区間と同じ数・順)。英語の区間は 1 つの文節、日本語の区間は answer の文節 (null ならかな)。
+    /// 入力途中の子音は、最後の区間に入っている分だけをその区間の最後の文節が持つ (#2417)。Space の変換の読み (<see cref="ConversionSegments"/>) もここから作る。
+    /// </summary>
+    private static List<IReadOnlyList<TypingClause>> SegmentClauses(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments, bool final,
+        Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer)
+    {
+        var result = new List<IReadOnlyList<TypingClause>>(segments.Count);
+        // 並びのその区間より前の文字 (answer に渡す)
+        var before = new System.Text.StringBuilder();
         var typed = TypedSpans(segments, env);
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
             if (segment.IsEnglish)
             {
-                built += ComposedText.Of(typed[i].Kind, typed[i].Text);
+                result.Add([new TypingClause.Typed(segment.Kana, typed[i]) { Raw = segment.Raw }]);
+                before.Append(typed[i].Text);
                 continue;
             }
             var isLast = i == segments.Count - 1;
             var kana = segment.Kana;
-            var pending = isLast ? CompositionText.PendingText(state, env, final) : "";
+            var pending = isLast ? CompositionText.PendingText(state, env, segment, final) : "";
             if (final && isLast && pending == "ん")
             {
                 kana += pending;
@@ -183,20 +231,34 @@ internal static partial class CompositionText
                     kana = kana[..^laughter];
                 }
             }
-            built += convert is not null && kana.Length > 0 ? convert(kana, i > 0 && segments[i - 1].IsEnglish, built.Text) : ComposedText.Kana(kana);
-            built += ComposedText.Kana(pending);
+            IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, i > 0 && segments[i - 1].IsEnglish, before.ToString()) : [new TypingClause.Kana(kana)];
+            // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
+            if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
+            result.Add(answered);
+            foreach (var clause in answered) before.Append(clause.Shown.Text);
         }
-        return NotationRules.Show(built, CompositionText.TypedForNotation(state));
+        return result;
     }
 
+    private static IReadOnlyList<TypingClause> Literal(TextReading state, TextEnv env, bool final, ComposedText text) =>
+        [new TypingClause.Literal(CompositionText.AllKana(state, env, final), text)];
+
+    /// <summary>文節の並びの見せる文字。打ったままの入力と表示の形を選んだ入力のほかは、見せる表記の規則を当てる。</summary>
+    internal static ComposedText Shown(IReadOnlyList<TypingClause> clauses, TextReading state) => clauses switch
+    {
+        [TypingClause.Literal literal] => literal.Text,
+        [TypingClause.Formed formed] => formed.Text,
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)),
+    };
+
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>
-    public static string AllKana(CompositionTextState state, TextEnv env, bool final) => string.Concat(TypedMarks.Read(state, env).Select(u => u.Kana)) + CompositionText.PendingText(state, env, final);
+    public static string AllKana(TextReading state, TextEnv env, bool final) => string.Concat(TypedMarks.Read(state, env).Select(u => u.Kana)) + CompositionText.PendingText(state, env, final);
 
     /// <summary>
     /// 日本語の部分の読みに書き間違い (ブレスレッド) があれば、その位置 (単位の範囲) と正しい読みを返す。
     /// 英語として見せている部分や、入力途中の子音は見ない。読みの区切りが単位の区切りと合わないときも null。
     /// </summary>
-    public static (int Start, int End, Misspelling Misspelling)? FindMisspelling(CompositionTextState state, TextEnv env, MisspellingDictionary dictionary)
+    public static (int Start, int End, Misspelling Misspelling)? FindMisspelling(TextReading state, TextEnv env, MisspellingDictionary dictionary)
     {
         if (state.Mode != DisplayMode.Auto || state.Units.Count == 0) return null;
         var english = CompositionText.UnitIsEnglish(state, env);
@@ -247,5 +309,41 @@ internal static partial class CompositionText
             start = end;
         }
         return null;
+    }
+
+    /// <summary>
+    /// 打ったものを読んだ単位 (<see cref="Typed"/>) の [start, end) を打った要素を、正しい読み (カタカナ) に置き換える。end が単位の数を超えるときは入力途中の子音も含む。
+    /// かなの読みにする (英字の Raw を持たないので、英語と判定されることはない)。
+    /// 単位は、確定・変換に進んだ範囲を決めずに読んだもの (<see cref="Unsettled"/>: 単位の位置が打った要素と揃う)。置き換えたら範囲も決め直す。
+    /// </summary>
+    public static CompositionTextState ReplaceReading(CompositionTextState state, TextEnv env, int start, int end, string rightKatakana)
+    {
+        state = CompositionText.Unsettled(state);
+        var typed = CompositionText.Typed(state, env);
+        var from = typed.Units.Take(start).Sum(u => u.Raw.Length);
+        var to = end > typed.Units.Count ? state.Keys.Count : typed.Units.Take(end).Sum(u => u.Raw.Length);
+        var reading = KanaChars.ToHiragana(rightKatakana).Select(c => (TypedKey)new TypedKey.Reading(c));
+        return state with { Keys = state.Keys.RemoveRange(from, to - from).InsertRange(from, reading) };
+    }
+
+    /// <summary>確定・変換に進んだ範囲を決めていない値。</summary>
+    public static CompositionTextState Unsettled(CompositionTextState state) => state.Settled is null ? state : state with { Settled = null };
+
+    /// <summary>単位ごとに、英語として見せている区間に入っているか。</summary>
+    private static bool[] UnitIsEnglish(TextReading state, TextEnv env)
+    {
+        var result = new bool[state.Units.Count];
+        var unit = 0;
+        foreach (var segment in CompositionText.Segments(state, env))
+        {
+            var remaining = segment.Raw.Length;
+            while (unit < state.Units.Count && remaining > 0)
+            {
+                result[unit] = segment.IsEnglish;
+                remaining -= state.Units[unit].Raw.Length;
+                unit++;
+            }
+        }
+        return result;
     }
 }

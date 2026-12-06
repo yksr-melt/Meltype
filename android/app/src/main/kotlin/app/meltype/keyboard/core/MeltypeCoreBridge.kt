@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 KoheiTakada
+// Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.core
 
 import java.io.File
@@ -25,6 +25,10 @@ internal object NativeApi {
     external fun destroy(host: Long)
     /** meltype_ime_handle: one ImeEvent JSON in, one ImeOutput JSON out (null if the Core failed). */
     external fun handle(host: Long, eventUtf8: ByteArray): ByteArray?
+    /** meltype_typed_reading: the reading typed on the user dictionary screen (romaji allowed) as hiragana, or null. */
+    external fun typedReading(directoryUtf8: ByteArray, inputUtf8: ByteArray): ByteArray?
+    /** meltype_user_dictionary: one user dictionary request JSON in, the words and an error JSON out, or null. */
+    external fun userDictionary(directoryUtf8: ByteArray, requestUtf8: ByteArray): ByteArray?
 }
 
 /** One ImeHost for the whole keyboard. All Android editors share its single instance ("android"). */

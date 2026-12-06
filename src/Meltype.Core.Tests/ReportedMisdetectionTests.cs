@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.CompositionTests;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>辞書に語を足して直した、報告された誤判定 (issue #1426 ほか)。打って Enter した結果 (漢字にしない) で確かめる。</summary>
-internal static class ReportedMisdetectionTests
+public static class ReportedMisdetectionTests
 {
     private static void Check(params (string Typed, string Expected)[] cases)
     {
@@ -18,7 +18,7 @@ internal static class ReportedMisdetectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Dictionary_EnglishWords()
     {
         // english.txt (metadata・mega・pre・eq)・propernouns.txt (America・American・Megatrends・iZotope・Neovide)
@@ -28,7 +28,7 @@ internal static class ReportedMisdetectionTests
             ("amerikanijyuusyo", "あめりかにじゅうしょ"), ("megane", "めがね"));
     }
 
-    [Test]
+    [Fact]
     public static void Dictionary_JapaneseWords()
     {
         // readings-extra.txt (ぱっち・ひとめぼれ)。pat + ち・ひとめ + bore にしない
@@ -36,12 +36,14 @@ internal static class ReportedMisdetectionTests
         // readings-extra.txt (とぐる・びるど・まーじ・ありゃ・ばんえつ・らぷらた・いぬがみけ)。と + guru・びる + doha・ar + や にしない
         Check(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
+        // readings-extra.txt (ちがく)。chi + がく にしない。英単語の chi は今までどおり
+        Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
             ("bottomo", "botとも"), ("dottonet", "dotとnet"));
     }
 
-    [Test]
+    [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
         // english.txt (assignee・sideload・linpeas・ver)・propernouns.txt (Mergify・Antigravity・Obsidian・KonomiTV)
@@ -49,7 +51,7 @@ internal static class ReportedMisdetectionTests
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }
 
-    [Test]
+    [Fact]
     public static void Inflections_AreJapaneseBeforeEnglishLookalikes()
     {
         // 命令形 (みろ) と音便の て 形 (まって) は 1 語: miro・matte の英単語にしない (issue #2261・#1985)
@@ -62,7 +64,7 @@ internal static class ReportedMisdetectionTests
             ("pushsaseta", "pushさせた"), ("tabesasete", "たべさせて"), ("githubdeha", "GitHubでは"));
     }
 
-    [Test]
+    [Fact]
     public static void Sokuon_BeforeVoicedKanaIsEnglishConsonant()
     {
         // 語の境目の っ の後ろに濁音は来ないので、bug + が (ぶっ + が にしない: issue #1791)。1 語の外来語 (ばっぐ) は今までどおり
@@ -73,15 +75,17 @@ internal static class ReportedMisdetectionTests
             ("seddo", "せっど"), ("buddizumu", "ぶっぢずむ"), ("budda", "ぶっだ"));
     }
 
-    [Test]
+    [Fact]
     public static void Digits_InsideJapaneseAreNotNumeronyms()
     {
-        // 前の語の続きの母音 + 数字 + かな (mou|1|tu・dai|1|dan) は日本語 (issue #1718・#2379)。略語 (i18n・e2e・k8s) は今までどおり
+        // 前の語の続きの母音 + 数字 + かな (mou|1|tu・dai|1|dan) は日本語 (issue #1718・#2379)。辞書の略語 (i18n・e2e・k8s) は英字
         Check(("mou1tu", "もう1つ"), ("dai1dan", "だい1だん"), ("i18n", "i18n"), ("e2e", "e2e"), ("k8s", "k8s"),
-            ("a11y", "a11y"), ("h2o", "h2o"), ("l10n", "l10n"));
+            ("a11y", "a11y"), ("h2o", "h2o"), ("l10n", "l10n"),
+            // 辞書の略語の後ろの日本語は、略語の直後で区切る (n8n|で)
+            ("n8nde", "n8nで"), ("k8sde", "k8sで"), ("i18nnotaiou", "i18nのたいおう"), ("e2etesuto", "e2eてすと"));
     }
 
-    [Test]
+    [Fact]
     public static void Hyphen_IsLongVowelBeforeReadableWords()
     {
         // re- の後ろがローマ字として読めるよく使う英単語 (toga) だけなら、- は長音 (issue #1841)。辞書の英単語 (re-make・e-mail) は英字
@@ -89,12 +93,23 @@ internal static class ReportedMisdetectionTests
             ("re-do", "re-do"), ("co-op", "co-op"), ("x-ray", "x-ray"));
     }
 
-    [Test]
+    [Fact]
     public static void HexColor_StaysAsTyped()
     {
         // 数字を含む 16 進の色は英字のまま (issue #2383)。英字だけ (#cafe) は今までどおり
         Check(("#30b0e8", "#30b0e8"), ("#cafe", "#cafe"), ("#abc1", "#abc1"),
             // 数字だけ・数字の後ろに英字だけが続くものは Issue の番号 (+ 日本語)
             ("#1234", "#1234"), ("#2392de", "#2392で"), ("#12de", "#12で"));
+    }
+
+    [Fact]
+    public static void TechnicalWordsMissingFromScowl_AreEnglish()
+    {
+        // SCOWL の一覧に無い技術用語 (app・cron・ops・addon・infra・wiki) は英単語 (issue #2526)
+        Check(("appswo", "appsを"), ("appga", "appが"), ("kyouhaappwotukau", "きょうはappをつかう"), ("cronwo", "cronを"), ("opswo", "opsを"),
+            ("addonswo", "addonsを"), ("infranikansuru", "infraにかんする"), ("sorehawikininotteru", "それはwikiにのってる"),
+            // 逆向き: 綴りの似たかなの語は今までどおり
+            ("appuru", "あっぷる"), ("kappa", "かっぱ"), ("appare", "あっぱれ"), ("appaku", "あっぱく"), ("kuron", "くろん"),
+            ("oppusu", "おっぷす"), ("adon", "あどん"), ("inhura", "いんふら"), ("uiki", "ういき"));
     }
 }
