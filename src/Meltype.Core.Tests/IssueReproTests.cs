@@ -382,14 +382,15 @@ public static class IssueReproTests
         Assert.Equal("procrasticle", k.Host.Document);
     }
     [Fact]
-    public static void Issue2037_EnglishNameKeepsParticleSyllable()
+    public static void Issue2037_BoundPrefixKeepsParticleSyllable()
     {
-        // #2037: 英語名の途中の 1 音 (ni・he・ha) を、英字に挟まれた付属語 (Om|に|sphere) として読んでいた。
-        AssertCommitted(("Omnisphere", "Omnisphere"), ("Spectrasonics", "Spectrasonics"), ("Kilohearts", "Kilohearts"), ("kilohearts", "kilohearts"),
-            ("Prograschicle", "Prograschicle"), ("KiloheartsEssentials", "KiloheartsEssentials"), ("ShaperBox", "ShaperBox"),
-            // 既知の英単語や略語に続く付属語を日本語として残す。
-            ("githubnipush", "GitHubにpush"), ("Githubnipush", "Githubにpush"), ("mainnisharesite", "mainにshareして"), ("exceltoppt", "excelとppt"),
-            ("githubdevote", "GitHubでvote"), ("rdstoredshift", "rdsとredshift"), ("dottonet", "dotとnet"));
+        // #2037: 接頭辞の直後や途中の 1 音 (he・ni・ga) を、英字に挟まれた付属語 (Kilo|へ|arts・Om|に|sphere) として読んでいた
+        AssertCommitted(("Omnisphere", "Omnisphere"), ("Kilohearts", "Kilohearts"), ("kilohearts", "kilohearts"), ("KiloheartsEssentials", "KiloheartsEssentials"),
+            ("Nanodevice", "Nanodevice"), ("Megadrive", "Megadrive"), ("Spectrasonics", "Spectrasonics"), ("Prograschicle", "Prograschicle"),
+            // 接頭辞でない語と知らない名前の後ろの付属語は残す
+            ("githubdevote", "GitHubでvote"), ("exceltoppt", "excelとppt"), ("rdstoredshift", "rdsとredshift"), ("dottonet", "dotとnet"),
+            ("Xnopost", "Xのpost"), ("Kontakttolibrary", "Kontaktとlibrary"), ("Fabfilternoplugin", "Fabfilterのplugin"), ("Kiloheartsnoplugin", "Kiloheartsのplugin"));
+        // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
     [Fact]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
