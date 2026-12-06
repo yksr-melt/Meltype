@@ -955,6 +955,12 @@ public static class ImeContractTests
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
             Requested.Add(request.Hiragana);
+            return Cached(request);
+        }
+
+        // 控えを見るだけの問い合わせは、頼んだ読み (Requested) に数えない
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
+        {
             if (request.Hiragana == "かく" && Standalone is { } text) return [new ConversionClause(request.Hiragana, text)];
             return Answer(request);
         }
@@ -966,7 +972,7 @@ public static class ImeContractTests
                 return [.. Answer(request with { Hiragana = "にほんごをかく" })!, new ConversionClause("。", "。") { Candidates = ["。", "．"] }];
             return _inner.Convert(request)?.Select(c => c.Reading switch
             {
-                "にほんごを" => c with { Text = ZenzaiDiffers && !request.Zenzai ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
+                "にほんごを" => c with { Text = ZenzaiDiffers && request.Zenzai == ZenzaiUse.MozcOnly ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
                 "かく" => c with { Candidates = ["書く", "描く"] },
                 _ => c,
             }).ToList();

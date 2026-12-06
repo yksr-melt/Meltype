@@ -136,7 +136,7 @@ internal sealed class ConversionHistory
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, "変換の学習データ", content =>
         {
-            var loaded = JsonSerializer.Deserialize(content, Config.ConversionJsonContext.Default.Conversions);
+            var loaded = JsonSerializer.Deserialize(content, LearningJsonContext.Default.Conversions);
             // 覚えない読み・日時や版から作る語 (StaleWords.IsStale) は、以前の版で覚えてしまったものも使わない。
             // 値・Text が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
@@ -288,7 +288,7 @@ internal sealed class ConversionHistory
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_entries, Config.ConversionJsonContext.Default.Conversions);
+                lock (_gate) json = JsonSerializer.Serialize(_entries, LearningJsonContext.Default.Conversions);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }
