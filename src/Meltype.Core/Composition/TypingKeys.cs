@@ -247,7 +247,8 @@ internal static class TypingKeys
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
         ConversionStart.HasRegisteredReading(text, env) ||
-        (!text.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
+        (!text.KanaInput && text.Mode == DisplayMode.Auto && CompositionText.Raw(CompositionText.Read(text, env)) is var raw &&
+            (Utility.UtilityConversions.Parse(raw) is not null || env.Settings.ClipboardCandidates && Utility.ClipboardConversion.IsFunctionTrigger(raw)));
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
     private static bool EditsReading(CompositionScene.WithInput scene) =>
