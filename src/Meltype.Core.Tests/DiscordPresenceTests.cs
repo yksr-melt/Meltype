@@ -8,9 +8,9 @@ using Meltype.Input;
 namespace Meltype.Tests;
 
 /// <summary>Discord のステータス (Rich Presence) に出す内容と、IPC の形。</summary>
-internal static class DiscordPresenceTests
+public static class DiscordPresenceTests
 {
-    [Test]
+    [Fact]
     public static void Frame_IsOpcodeLengthAndUtf8Json()
     {
         var frame = DiscordPresence.Frame(1, "{\"a\":\"打\"}");
@@ -19,7 +19,7 @@ internal static class DiscordPresenceTests
         Assert.Equal("{\"a\":\"打\"}", Encoding.UTF8.GetString(frame, 8, frame.Length - 8));
     }
 
-    [Test]
+    [Fact]
     public static void Activity_ShowsCountsAndStartupTime()
     {
         var startedAt = new DateTimeOffset(2009, 2, 14, 8, 31, 30, 750, TimeSpan.FromHours(9));
@@ -35,14 +35,14 @@ internal static class DiscordPresenceTests
         Assert.Equal("buttons,details,state,timestamps", string.Join(",", names));
     }
 
-    [Test]
+    [Fact]
     public static void Activity_OmitsKpmBeforeSecondUpdate()
     {
         using var doc = JsonDocument.Parse(DiscordPresence.ActivityJson(new(0, 0), null, DateTimeOffset.UnixEpoch));
         Assert.Equal("合計 0 打", doc.RootElement.GetProperty("state").GetString());
     }
 
-    [Test]
+    [Fact]
     public static void VerifyResponse_RejectsDiscordErrorAndClose()
     {
         AssertIOException(() => DiscordPresence.VerifyResponse(
@@ -51,14 +51,14 @@ internal static class DiscordPresenceTests
         AssertIOException(() => DiscordPresence.VerifyResponse(7, "{}"), "opcode");
     }
 
-    [Test]
+    [Fact]
     public static void VerifyResponse_AcceptsNormalReply()
     {
         DiscordPresence.VerifyResponse(0, "{\"evt\":\"READY\"}");
         DiscordPresence.VerifyResponse(1, "{\"cmd\":\"SET_ACTIVITY\",\"data\":{}}");
     }
 
-    [Test]
+    [Fact]
     public static void SetActivity_NullClearsPresence()
     {
         using var doc = JsonDocument.Parse(DiscordPresence.SetActivityJson(null));
@@ -66,7 +66,7 @@ internal static class DiscordPresenceTests
         Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("args").GetProperty("activity").ValueKind);
     }
 
-    [Test]
+    [Fact]
     public static void KeysPerMinute_ScalesToOneMinuteAndNeverNegative()
     {
         Assert.Equal(120L, DiscordPresence.KeysPerMinute(40, TimeSpan.FromSeconds(20)));
@@ -74,18 +74,9 @@ internal static class DiscordPresenceTests
         Assert.Equal(0L, DiscordPresence.KeysPerMinute(10, TimeSpan.Zero));
     }
 
-    private static void AssertIOException(Action action, string message)
-    {
-        try { action(); }
-        catch (IOException ex)
-        {
-            Assert.True(ex.Message.Contains(message, StringComparison.Ordinal), ex.Message);
-            return;
-        }
-        throw new AssertionException("IOException が発生しませんでした。");
-    }
+    private static void AssertIOException(Action action, string message) => Assert.Contains(message, Assert.Throws<IOException>(action).Message, StringComparison.Ordinal);
 
-    [Test]
+    [Fact]
     public static void NoDiscord_DoesNotThrowAndDisposesQuickly()
     {
         // Discord が起動していなくても例外を外に出さず、すぐ止まる

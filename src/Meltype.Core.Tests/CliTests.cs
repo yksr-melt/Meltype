@@ -3,9 +3,9 @@
 
 namespace Meltype.Tests;
 
-internal static class CliTests
+public static class CliTests
 {
-    [Test]
+    [Fact]
     public static void Version_PrintsMeltypePrefixAndExitsZero()
     {
         var previous = Console.Out;
@@ -24,7 +24,7 @@ internal static class CliTests
             Console.SetOut(previous);
         }
     }
-    [Test]
+    [Fact]
     public static void Repro_LearnsLessonsBeforeTyping()
     {
         // --learn の手順で選んだ変換を覚えてから打つ。打つ入力欄は覚えたものを読むだけで、覚えない
@@ -42,7 +42,7 @@ internal static class CliTests
         Assert.True(fresh.Converted != "箸を", "覚えていなければ変換エンジンの最初の候補: " + fresh.Converted);
     }
 
-    [Test]
+    [Fact]
     public static void Repro_LessonWithoutWordCommitsAsTyped()
     {
         var lesson = Repro.Lesson.Parse("niti");

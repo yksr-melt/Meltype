@@ -6,9 +6,9 @@ using Meltype.Config;
 namespace Meltype.Tests;
 
 /// <summary>更新したあとの初めての起動で、リリースノートを一度だけ見せる (issue #1207)。</summary>
-internal static class ReleaseNotesTests
+public static class ReleaseNotesTests
 {
-    [Test]
+    [Fact]
     public static void ReleaseNotes_AreShownOnceAfterAnUpdate()
     {
         Assert.True(ProjectInfo.ShouldShowReleaseNotes("1.3.0", "1.3.1", firstRun: false), "更新したら見せる");
@@ -21,7 +21,7 @@ internal static class ReleaseNotesTests
         Assert.True(!new Settings().ProfileValues().ContainsKey(nameof(Settings.ShowReleaseNotesAfterUpdate)), "プロファイルでは変えない");
     }
 
-    [Test]
+    [Fact]
     public static void ReleaseNotes_AreSplitIntoDecoratedLines()
     {
         const string markdown = """
@@ -74,7 +74,7 @@ internal static class ReleaseNotesTests
         static string Plain(ReleaseNotesMarkdown.Line line) => string.Concat(line.Spans.Select(s => s.Text));
     }
 
-    [Test]
+    [Fact]
     public static void ReleaseUrls_PointToTheTagAndTheList()
     {
         Assert.Equal("https://github.com/yksr-melt/Meltype/releases/tag/v1.3.1-pre.3", ProjectInfo.ReleaseUrl("1.3.1-pre.3"));

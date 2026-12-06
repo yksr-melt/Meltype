@@ -3,7 +3,7 @@
 
 using Meltype.Engine;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 偽の変換エンジンの土台。文節に区切った答え (ConvertClauses) が無ければ、読み全体の答え (Convert) を 1 つの文節にして返す。
@@ -18,6 +18,8 @@ internal abstract class TestConverter : IKanjiConverter
 
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) =>
         ConvertClauses(request.Hiragana, request.Before) ?? (Convert(request.Hiragana, request.Before) is { } text ? [new ConversionClause(request.Hiragana, text)] : null);
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
 }
 
 /// <summary>テストから変換エンジンを呼ぶ。deadline (Environment.TickCount64) を渡さなければ、答えるまで待つ。</summary>
