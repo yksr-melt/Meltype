@@ -579,6 +579,28 @@ public static class WindowsTests
         }
     }
 
+    [Fact]
+    public static void Updater_RequiresSha256ForStagedInstaller()
+    {
+        using var data = new SelfTest.TemporaryData();
+        Directory.CreateDirectory(data.Directory);
+        var ready = Path.Combine(data.Directory, "ready.txt");
+        const string version = "2.0.0-pre.1", current = "1.0.0";
+        const string hash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+        var setup = Path.Combine(data.Directory, $"Meltype-{version}-setup.exe");
+        File.WriteAllText(setup, "test");
+        File.WriteAllText(ready, $"{version}\t{setup}");
+        Assert.Equal(null, Updater.ReadStaged(data.Directory, current, allowPrerelease: true), "照合情報がない旧形式は使わない");
+        File.WriteAllText(ready, $"{version}\t{hash}");
+        Assert.Equal(null, Updater.ReadStaged(data.Directory, current, allowPrerelease: false), "設定が OFF のときプレリリースは使わない");
+        Assert.Equal((version, setup, hash), Updater.ReadStaged(data.Directory, current, allowPrerelease: true));
+        using (var installer = File.OpenRead(setup))
+            Assert.True(Updater.MatchesSha256(installer, hash), "保存された SHA-256 と一致する");
+        File.WriteAllText(setup, "truncated");
+        using (var installer = File.OpenRead(setup))
+            Assert.True(!Updater.MatchesSha256(installer, hash), "壊れたファイルは照合に失敗する");
+    }
+
     [StaFact]
     public static void UpdateReadyMessage_FollowsAutoUpdateSetting()
     {

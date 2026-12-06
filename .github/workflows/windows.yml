@@ -59,6 +59,9 @@ jobs:
       - name: Test package scan failure handling
         shell: powershell
         run: .\packaging\Test-WindowsPackageScan.ps1
+      - name: Test update downloads
+        shell: powershell
+        run: .\packaging\Test-Update.ps1
 
       - name: Test
         run: dotnet test --solution Meltype.sln -c Release --no-build
@@ -90,7 +93,6 @@ jobs:
 
   # インストーラー (packaging/Meltype.iss) を、ダミーの Meltype.exe でインストール → 更新 → アンインストールの順に通す (packaging/Test-InstallLifecycle.ps1)。
   #   Meltype IME の登録 (管理者権限が要る) は通さない。
-  #   update.ps1 のダウンロードは、ここでは確かめていない (API の URL が固定で、偽のサーバーに向けられない)。別途、CI での検証が要る。
   lifecycle:
     if: github.event_name != 'pull_request'
     runs-on: windows-latest
