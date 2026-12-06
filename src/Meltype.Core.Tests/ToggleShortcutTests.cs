@@ -467,7 +467,10 @@ public static class ToggleShortcutTests
             (VirtualKeys.Space, ShortcutModifiers.Shift, ShortcutValidationError.None),
             (VirtualKeys.Space, ShortcutModifiers.Control, ShortcutValidationError.None),
             (ToggleShortcut.CapsLock, ShortcutModifiers.None, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.None, ShortcutValidationError.None),
             (VirtualKeys.NonConvert, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Control, ShortcutValidationError.None),
             (0x7C, ShortcutModifiers.None, ShortcutValidationError.None), // F13
             (0x87, ShortcutModifiers.Shift, ShortcutValidationError.None), // Shift+F24
             (0x7C, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F13
