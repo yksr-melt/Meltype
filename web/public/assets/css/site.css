@@ -2630,40 +2630,63 @@ em {
   padding-block: 32px 80px;
 }
 
-.dash-warn {
-  margin-bottom: 24px;
+.dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 14px;
 }
 
-.stat-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
+.dash-title {
+  font-size: 1.6rem;
+  margin: 0;
 }
 
-.stat {
-  padding: 18px 20px;
-}
-
-.stat span {
-  display: block;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.stat b {
-  display: block;
-  font-family: var(--font-head);
-  font-size: 2rem;
-  line-height: 1.2;
-  color: var(--ink-strong);
+.dash-head .pills {
+  margin: 0;
 }
 
 .dash-row {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 16px;
-  margin-bottom: 28px;
+  margin-top: 40px;
+}
+
+.issue-compose {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  margin-bottom: 8px;
+  border: 1px solid var(--sky-light);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sky-soft) 40%, var(--surface));
+}
+
+.issue-compose[hidden] {
+  display: none;
+}
+
+.issue-compose .field {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.88rem;
+}
+
+.issue-preview {
+  max-height: 280px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+  line-height: 1.6;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
 }
 
 .panel {
@@ -3120,10 +3143,6 @@ em {
 
   .start-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .footer-inner {
@@ -3631,15 +3650,10 @@ em {
 }
 
 .typing-export {
-  margin-top: 32px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 20px;
-}
-
-.typing-export h3 {
-  margin: 0;
 }
 
 .typing-send {
