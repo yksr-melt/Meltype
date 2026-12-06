@@ -59,11 +59,15 @@ internal static class ImeSession
     private static bool IsTerminal(ImeField field) =>
         field.Traits.Contains(ImeTrait.Terminal) || field.App is { } app && LineContext.ClassifyFocus(app, field.Element) == CodeFocus.Terminal;
 
+    // ファイル名を指定して実行は、パスを打った後の Enter をそのままシェルへ渡す (#2264)。
+    private static bool IsShellRunDialog(ImeField? field) =>
+        field?.Traits.Contains(ImeTrait.RunDialog) == true && string.Equals(field.App, "explorer.exe", StringComparison.OrdinalIgnoreCase);
+
     private static bool ForbidsLearning(ImeField? field) => IsPassword(field) || field?.Traits.Contains(ImeTrait.Private) == true;
 
     /// <summary>
     /// この入力欄で入力を受け持つか。設定「動作モード」がこのフロントの入力方式で、一時停止中・アプリ別設定で OFF・ゲーム (Meltype キーボード)・パスワード欄・
-    /// 日本語以外の入力言語 (設定)・メールアドレスと数字の入力欄・フロントが文字を送れない所・入力欄でない所 (アプリ別設定で「入力欄とみなす」アプリとターミナルを除く) でない。
+    /// 日本語以外の入力言語 (設定)・メールアドレスと数字の入力欄・「ファイル名を指定して実行」・フロントが文字を送れない所・入力欄でない所 (アプリ別設定で「入力欄とみなす」アプリとターミナルを除く) でない。
     /// </summary>
     public static bool IsActive(IImeEnvironment environment, Settings settings, ImeField? field)
     {
@@ -71,6 +75,7 @@ internal static class ImeSession
         var app = field?.App;
         return (environment.InputMethod is not { } method || settings.Mode == method) && settings.Enabled &&
             !IsPassword(field) && !traits.Contains(ImeTrait.Email) && !traits.Contains(ImeTrait.Numeric) && !traits.Contains(ImeTrait.Unreachable) &&
+            !IsShellRunDialog(field) &&
             !(settings.JapaneseKeyboardOnly && traits.Contains(ImeTrait.OtherLanguage)) &&
             !(traits.Contains(ImeTrait.NonText) && !IsGameChat(settings, field) && !settings.TreatsAsTextInput(app) && !(app is not null && LineContext.TerminalProcesses.Contains(app))) &&
             settings.IsAppEnabled(app) && !(environment.InputMethod == InputMode.Keyboard && IsGame(settings, field));

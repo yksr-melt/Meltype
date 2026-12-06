@@ -1951,6 +1951,19 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void ShellRunDialog_LeavesTheCommandAndEnterWithWindows()
+    {
+        var run = new Front { App = "explorer.exe" };
+        run.Traits.Add("RunDialog");
+        Assert.True(!Active(run.Key('c')) && !Consumed(run.Key('c')), "打ったコマンドを Windows に渡す (#2264)\n" + run.Trace);
+        var explorer = new Front { App = "explorer.exe" };
+        Assert.True(Consumed(explorer.Key('k')), "エクスプローラーのほかの入力欄では日本語を打てる\n" + explorer.Trace);
+        var other = new Front { App = "other.exe" };
+        other.Traits.Add("RunDialog");
+        Assert.True(Consumed(other.Key('k')), "同じ ID の欄がある、ほかのアプリのダイアログでは日本語を打てる\n" + other.Trace);
+    }
+
+    [Fact]
     public static void CodeApps_ComeFromTheAppName()
     {
         // 既定で VS Code・ターミナルは「コード」(Windows・macOS・Linux の名前)

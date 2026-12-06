@@ -749,12 +749,16 @@ internal sealed class TipServer : IDisposable
         {
             if (_java && !_looksLikeGame) _looksLikeGame = ForegroundTracker.IsForegroundJavaGame(_processId);
             var focus = _server._composition.Focus.Current;
+            var foreground = Native.GetForegroundWindow();
+            var traits = new List<ImeTrait>(field.Traits);
+            if (_looksLikeGame) traits.Add(ImeTrait.Game);
+            if (ForegroundTracker.IsRunDialog(foreground)) traits.Add(ImeTrait.RunDialog);
             return field with
             {
                 App = Process is null ? null : Process + ".exe",
-                Title = KeyText.WindowTitle(Native.GetForegroundWindow()),
+                Title = KeyText.WindowTitle(foreground),
                 Element = new ImeElement(focus.Name, focus.ClassName),
-                Traits = _looksLikeGame ? [.. field.Traits, ImeTrait.Game] : field.Traits,
+                Traits = traits,
             };
         }
 
