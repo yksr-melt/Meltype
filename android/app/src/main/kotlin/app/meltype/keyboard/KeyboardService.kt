@@ -14,10 +14,10 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings as SystemSettings
-import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import android.widget.Toast
-import android.content.res.Configurationimport android.graphics.Color
+import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
@@ -402,9 +402,10 @@ class KeyboardService : InputMethodService(), KeyListener {
     private var screenshotsAllowedFromMs = 0L
     private val clipboardPillGate = ClipboardPillGate()
     private val clipboardPillExpiry = Runnable { refreshClipboardPill() }
-private var topEdgeHighlight: View? = null
+    private var topEdgeHighlight: View? = null
     private var floatingContainer: LinearLayout? = null
-    private var floatingModeButton: FloatingModeButton? = null    private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
+    private var floatingModeButton: FloatingModeButton? = null
+    private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
 
     private val hardwareSession = HardwareKeyboardSession()
     private enum class FieldBinding { NONE, HARDWARE, INPUT_VIEW }
@@ -513,6 +514,8 @@ private var topEdgeHighlight: View? = null
     }
 
     override fun onWindowHidden() {
+        clipboardPillGate.closed()
+        applyClipboardFieldTransition(clipboardFieldSession.onFinishInputView())
         floatingMenuPopup.dismiss()
         hardwareCompositionPopup.dismiss()
         stopCursorUpdates()
@@ -627,6 +630,8 @@ private var topEdgeHighlight: View? = null
         if (instance != null && choice != null) {
             coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts(), commitThroughClause = true))
         }
+        clipboardPillGate.edited()
+        refreshClipboardPill()
     }
 
     /** 物理キーボード用候補ポップアップからのタップ選択（デスクトップ版と同じく commitThroughClause = false）。 */
@@ -638,15 +643,10 @@ private var topEdgeHighlight: View? = null
     private fun buildNormalKeyboardView(): View {
         val start = System.nanoTime()
         val bar = CandidateBarView(this).apply {
-            onPick = { index ->
-                val instance = core
-                val choice = coreInput.choices.getOrNull(index)
-                if (instance != null && choice != null) coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts()))
-                clipboardPillGate.edited()
-                refreshClipboardPill()
-            }
+            onPick = ::onCandidatePicked
             onClipboardPick = { clipboardCache.latest?.first?.let(::pasteClipboardItem) }
-        }        val keys = KeyboardView(this).also { it.listener = this }
+        }
+        val keys = KeyboardView(this).also { it.listener = this }
         // 絵文字の画面は、開いているあいだ、候補バーとキーの代わりに同じ場所に出る（高さは同じ）。
         val emoji = EmojiPanelView(this).also {
             it.keys.listener = this; it.recents = { emojiRecents.list }; it.onPick = ::onEmojiPicked; it.visibility = View.GONE
@@ -860,6 +860,7 @@ private var topEdgeHighlight: View? = null
                 nav.closeEmoji()
                 emojiPanel?.cancelTouch()
             }
+            closeClipboardPanel()
             // 分割画面では IME ウィンドウの高さを変えると、親の描画位置が収納前の位置に残ることがある。
             keyColumn?.visibility = View.INVISIBLE
             topEdgeHighlight?.visibility = View.GONE
@@ -893,8 +894,7 @@ private var topEdgeHighlight: View? = null
     private fun applySoftPanelVisibility() {
         val open = nav.emojiOpen && emojiPanel != null
         emojiPanel?.visibility = if (open) View.VISIBLE else View.GONE
-        candidateBar?.visibility = if (open) View.GONE else View.VISIBLE
-        keyboardView?.visibility = if (open) View.GONE else View.VISIBLE
+        keyboardSurface?.visibility = if (open) View.GONE else View.VISIBLE
     }
 
     private fun startCursorUpdatesIfNeeded() {
@@ -1698,12 +1698,6 @@ private var topEdgeHighlight: View? = null
             startScreenshotObserver()
             if (transition.activatedView || transition.fieldChanged) updateLatestClipboard()
         }
-    }
-
-    override fun onWindowHidden() {
-        clipboardPillGate.closed()
-        applyClipboardFieldTransition(clipboardFieldSession.onFinishInputView())
-        super.onWindowHidden()
     }
 
     private var clipboardManager: ClipboardManager? = null
