@@ -26,7 +26,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
 | W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL | キーボード: `PollSystemIme` で読む。TIP: 読まない |
-| W2 空の document にフォーカスを移す | `ITfThreadMgr::AssociateFocus(hwnd, 空の document manager)` | TSF | TIP: `OnSetFocus` の context の `GUID_COMPARTMENT_EMPTYCONTEXT` が 1 | 読まない |
+| W2 空の document にフォーカスを移す | `ITfThreadMgr::AssociateFocus(hwnd, 空の document manager)` | TSF | TIP: `OnSetFocus` の context の `GUID_COMPARTMENT_EMPTYCONTEXT` が 1。アプリが `GUID_COMPARTMENT_KEYBOARD_DISABLED` も 1 にすることがある (Chromium)。キーボード: 変換モードは変わらない | 読まない |
 | W3 開閉を変える | `ImmSetOpenStatus` | IMM32 | キーボード: `IMC_GETOPENSTATUS`。TIP: `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` (推測) | TIP: `ImeEvent.ImeOpen` として送る |
 | W4 入力欄の種類 | `SetInputScope`・`ITfInputScope` | TSF | TIP: InputScope のプロパティ | TIP: パスワードの判定だけ |
 | W5 外のプロセスが開閉を変える | 外のプロセスが `WM_IME_CONTROL` の `IMC_SETOPENSTATUS` を送る | IMM32 | W3 と同じ | W3 と同じ |
@@ -46,6 +46,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | Unreal (UE5) | 未確認 | |
 | Blender 5.3.0 | W1 | `intern/ghost/intern/GHOST_ImeWin32.cc`: テキスト入力を始めると `ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)`、終えると `ImmAssociateContextEx(hwnd, NULL, 0)`。ボタンのテキストの編集と、`cursor_ime` を持つ領域 (Text Editor など) が始める。実測 (2026-12-06): 起動後の 3D ビューで変換モード 0。名前の欄の編集を始めると 25、Esc で 40 ms 以内に 0。Text Editor はマウスを乗せただけでは 0 のままで、クリックすると 25 になり、3D ビューにマウスを移しても 25 のまま。クラス名は `GHOST_WindowClass` |
 | Warframe (2026.10.28.09.54、Evolution Engine) | W1 | 実測 (2026-12-06、Microsoft IME): ログイン画面で EMAIL の欄にフォーカスがあると変換モード 25、空いているところをクリックすると 0、EMAIL の欄をクリックすると 25 に戻る。PASSWORD の欄にフォーカスがあると 0。開閉はどれも閉。ゲーム中のチャット欄はアカウントが要るので未確認。クラス名は `WarframePublicEvolutionGfxD3D11` |
+| Chromium の TSF (Electron: Figma など) | W2 | main (2026-12) の `ui/base/ime/win/tsf_bridge.cc`: フォーカスのある要素が `TEXT_INPUT_TYPE_NONE` になると、NONE 用の document manager を `AssociateFocus` する。Windows 11 以降 (`GUID_COMPARTMENT_EMPTYCONTEXT` を取れるとき) は、その context に `GUID_COMPARTMENT_KEYBOARD_DISABLED`・`GUID_COMPARTMENT_EMPTYCONTEXT` を 1 で設定する。それより前の Windows では NULL の text store にして compartment を設定しない。パスワードの欄の context にも同じ 2 つを設定する。`tsf_bridge.cc`・`input_method_win_tsf.cc` に `ImmAssociateContext` はない。実測 (2026-12-06、Figma 126.12.8): 入力欄にフォーカスがないサインイン画面で変換モード 25。クラス名は `Chrome_WidgetWin_1` |
 | 本家 GLFW (raylib など) | なし | `src` に `ImmAssociateContext` がない |
 | LWJGL 版 GLFW (`GLFW_IME`) | W3 | `win32_window.c` の `_glfwSetIMEStatusWin32`。LWJGL 3.3.3 の `glfw.dll` は IMM の関数を import しない。3.4.1 の `glfw.dll` は `ImmSetOpenStatus`・`ImmGetOpenStatus` などを import する。`ImmAssociateContext` はどちらも import しない (Maven Central の `lwjgl-glfw-<版>-natives-windows.jar`) |
 | Minecraft 1.20.5〜26.1-snapshot-7 (LWJGL 3.3.3) | なし | version json の LWJGL の版 |
