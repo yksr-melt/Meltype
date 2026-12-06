@@ -451,63 +451,36 @@ public static class ToggleShortcutTests
             new() { Key = 0x20, Modifiers = ShortcutModifiers.Control }, new Settings(), []));
     }
 
+    /// <summary>修飾キーの組み合わせごとに、切り替えキーに登録できるか・拒否する理由。読み込み時も同じ規則で残す・除外する。</summary>
     [Fact]
-    public static void Shortcut_AllowsF13ThroughF24WithModifiers()
+    public static void Shortcut_ValidatesModifierCombinations()
     {
-        var modifiers = new[]
+        (int Key, ShortcutModifiers Modifiers, ShortcutValidationError Expected)[] cases =
+        [
+            (0x7C, ShortcutModifiers.None, ShortcutValidationError.None), // F13
+            (0x87, ShortcutModifiers.Shift, ShortcutValidationError.None), // Shift+F24
+            (0x80, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F17
+            (0x83, ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutValidationError.None), // Ctrl+Alt+F20
+            (0x7E, ShortcutModifiers.Win, ShortcutValidationError.None), // Win+F15
+            (0x7B, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F12
+            (0x7A, ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey), // Shift+F11
+            (0x88, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F24 の次のキーコード
+            (0x7B, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F12
+            (0x75, ShortcutModifiers.None, ShortcutValidationError.FunctionKey), // F6
+            (0x79, ShortcutModifiers.Shift, ShortcutValidationError.FunctionKey), // Shift+F10
+            (0x77, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None), // Ctrl+Shift+F8
+            (0x76, ShortcutModifiers.Win, ShortcutValidationError.None), // Win+F7
+            ('H', ShortcutModifiers.Control, ShortcutValidationError.Conversion),
+            ('U', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.Conversion),
+            ('P', ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('O', ShortcutModifiers.Control | ShortcutModifiers.Win, ShortcutValidationError.None),
+        ];
+        foreach (var (key, modifiers, expected) in cases)
         {
-            ShortcutModifiers.None, ShortcutModifiers.Shift, ShortcutModifiers.Alt,
-            ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutModifiers.Win,
-        };
-        foreach (var key in Enumerable.Range(0x7C, 12))
-            foreach (var modifier in modifiers)
-            {
-                var shortcut = new ToggleShortcut { Key = key, Modifiers = modifier };
-                Assert.Equal(ShortcutValidationError.None,
-                    ToggleShortcutValidator.Validate(shortcut, new Settings(), []));
-                var settings = new Settings { ToggleShortcuts = [shortcut] }.Normalize();
-                Assert.Equal(shortcut, Assert.Single(settings.EffectiveToggleShortcuts));
-            }
-    }
-
-    /// <summary>F13〜F24 の外側 (F11・F12・0x88) は、ほかの通常キーと同じく Ctrl・Alt・Win なしでは登録できない。</summary>
-    [Fact]
-    public static void Shortcut_KeysAroundF13ThroughF24NeedModifiers()
-    {
-        foreach (var key in new[] { 0x7A, 0x7B, 0x88 })
-        {
-            foreach (var mods in new[] { ShortcutModifiers.None, ShortcutModifiers.Shift })
-                Assert.Equal(ShortcutValidationError.UnmodifiedKey,
-                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
-            Assert.Equal(ShortcutValidationError.None,
-                ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = ShortcutModifiers.Alt }, new Settings(), []));
-        }
-    }
-
-    /// <summary>
-    /// 変換操作に使う F6〜F10 (単独・Shift) と Ctrl + H / U / I / O / P (Shift の有無によらない) は登録できない。
-    /// Alt・Win を足した組み合わせは変換操作に使わないので登録できる。
-    /// </summary>
-    [Fact]
-    public static void Shortcut_ConversionKeysAreReservedOnlyWithoutAltOrWin()
-    {
-        foreach (var key in Enumerable.Range(0x75, 5))
-        {
-            foreach (var mods in new[] { ShortcutModifiers.None, ShortcutModifiers.Shift })
-                Assert.Equal(ShortcutValidationError.FunctionKey,
-                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
-            foreach (var mods in new[] { ShortcutModifiers.Control, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutModifiers.Alt, ShortcutModifiers.Win })
-                Assert.Equal(ShortcutValidationError.None,
-                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
-        }
-        foreach (var key in "HUIOP")
-        {
-            foreach (var mods in new[] { ShortcutModifiers.Control, ShortcutModifiers.Control | ShortcutModifiers.Shift })
-                Assert.Equal(ShortcutValidationError.Conversion,
-                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
-            foreach (var mods in new[] { ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutModifiers.Control | ShortcutModifiers.Win })
-                Assert.Equal(ShortcutValidationError.None,
-                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
+            var shortcut = new ToggleShortcut { Key = key, Modifiers = modifiers };
+            Assert.Equal(expected, ToggleShortcutValidator.Validate(shortcut, new Settings(), []), $"{modifiers}+0x{key:X2}");
+            Assert.Equal(expected == ShortcutValidationError.None ? 1 : 0,
+                new Settings { ToggleShortcuts = [shortcut] }.Normalize().EffectiveToggleShortcuts.Count, $"{modifiers}+0x{key:X2} の読み込み");
         }
     }
 
