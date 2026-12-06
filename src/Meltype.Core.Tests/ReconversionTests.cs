@@ -144,4 +144,32 @@ public static class ReconversionTests
         k.Type("PR\n");
         Assert.Equal("単位をとる PR", k.Host.Document);
     }
+    private sealed class RecordingReconversionConverter : TestConverter
+    {
+        public List<(string Hiragana, string? Before)> Calls { get; } = [];
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before)
+        {
+            Calls.Add((hiragana, before));
+            return hiragana switch
+            {
+                "たんいをとる" => [new("たんいを", "単位を"), new("とる", "取る")],
+                "とる" => [new("とる", "取る")],
+                _ => null,
+            };
+        }
+    }
+    [Fact]
+    public static void Reconversion_PartialCommitDoesNotDuplicatePrecedingContext()
+    {
+        // 再変換の部分確定では、置き換えた文字が直前の文脈に 2 重で記録されない (NoteCommit は Commit より前に呼ぶ)
+        var converter = new RecordingReconversionConverter();
+        var k = new Keyboard(live: true, converter: converter) { PartialCommit = true };
+        k.Host.PrecedingText = "今日は";
+        k.Host.Selection = new ReconversionSelection("単位を取る", "たんいをとる");
+        k.Press(VirtualKeys.Convert);
+        converter.Calls.Clear();
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("取る", k.Showing);
+        Assert.True(converter.Calls.Contains(("とる", "今日は単位を")), string.Join(", ", converter.Calls));
+    }
 }
