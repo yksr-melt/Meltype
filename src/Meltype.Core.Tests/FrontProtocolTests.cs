@@ -50,11 +50,10 @@ public static class FrontProtocolTests
             Others: ["Terminal"]),
         new("Android", "android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt", source => source,
             new(["getString", "getInt", "getBoolean", "getJSONObject", "getJSONArray", "optString", "optInt", "optBoolean", "optJSONObject", "optJSONArray", "isNull"]),
-            // Android reports field facts to Core, and handles text edits, candidate choices and the language mode from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
-            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "capture", "printableAscii", "kanaKeys",
-                "printableAsciiExcept", "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste",
-                "keyReleases", "altKeys", "hint", "spellingSuggestion", "typedKeys", "notes", "colors", "numbered",
-                "selectedMeaning", "meaningDelayMs", "caretBack"],
+            // Android reports field facts to Core, and handles text edits, candidate choices (including notes/colors/numbered/meaning), auxiliary guides (typedKeys/spellingSuggestion/hint), language mode and Alt tap capture from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
+            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "printableAscii",
+                "printableAsciiExcept", "kanaKeys", "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste",
+                "keyReleases", "caretBack"],
             Others: []),
         new("macOS", "mac/Sources/MeltypeIME/NativeCore.swift", source => source[source.IndexOf("struct ImeOutput", StringComparison.Ordinal)..source.IndexOf("/// libMeltypeNative", StringComparison.Ordinal)],
             new([], Fields: true),

@@ -27,10 +27,20 @@ internal static class CompositionCommit
         var done = all.Take(conversion.Selected + 1).ToList();
         var rest = all.Skip(conversion.Selected + 1).ToList();
         LearnClauses(state, scene.Input, done, env);
-        // 確定のログ (CommitText が今の場面から書く) に、確定する文節だけを出す
-        CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
-        CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
-        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private, scene.Input.Reconversion);
+        // 確定のログ (今の場面から書く) に、確定する文節だけを出す
+        var partial = CompositionLifecycle.Update(state, scene, conversion with { Clauses = [.. conversion.Clauses.Take(conversion.Selected + 1)] });
+        if (scene.Input.Reconversion is not null)
+        {
+            // 残りの文節は、置き換えた文字の後ろに続く通常の未確定入力になる。置き換えた文字を、残りの文節を確定するときの直前の自分の確定として覚える
+            var doneText = ClauseText.Composed(done);
+            CommitReplacingSelection(state, partial, env, doneText, "選択していた文字の再変換");
+            CompositionContext.NoteCommit(state, env, 0, doneText);
+        }
+        else
+        {
+            CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
+        }
+        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private);
         var text = input.Text;
         foreach (var clause in rest)
         {
@@ -88,14 +98,10 @@ internal static class CompositionCommit
         var chosen = clauses is not null ? chosenWhole || clauses.Any(c => c.Changed) : input.Text.Mode != DisplayMode.Auto;
         if (input.Reconversion is not null)
         {
-            // 入れた文字は、アプリが選択していた文字と置き換える。
             rules.Add("選択していた文字の再変換");
-            LogCommit(scene, env, text.Text + suffix, string.Join("、", rules));
             // 学習の文脈は確定する前のキャレットの前 (確定した文字を入れる前)
             if (clauses is not null) LearnClauses(state, input, clauses, env);
-            CompositionOutput.Commit(state, env, text + ComposedText.English(suffix));
-            CompositionLifecycle.ResetContext(state);
-            CompositionLifecycle.Finish(state);
+            CommitReplacingSelection(state, scene, env, text + ComposedText.English(suffix), string.Join("、", rules));
             return;
         }
         CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
@@ -109,6 +115,15 @@ internal static class CompositionCommit
         if (clauses is null ? !HasEnglishSegment(input.Text, env) : clauses.All(CompositionLearning.Learnable))
             RememberPhrase(state, input, env, clauses is not null ? string.Concat(clauses.Select(c => c.IsEnglish ? "" : c.Reading)) : CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true), NotationRules.Write(text, env.Settings.Punctuation), english);
         CommitText(state, env, text + ComposedText.English(suffix), english, CompositionText.Raw(CompositionText.Read(input.Text, env)), chosen, preserveText, string.Join("、", rules));
+    }
+
+    /// <summary>再変換の確定: 入れた文字は、アプリが選択していた文字と置き換える。</summary>
+    private static void CommitReplacingSelection(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, ComposedText text, string rule)
+    {
+        LogCommit(scene, env, text.Text, rule);
+        CompositionOutput.Commit(state, env, text);
+        CompositionLifecycle.ResetContext(state);
+        CompositionLifecycle.Finish(state);
     }
 
     /// <summary>
