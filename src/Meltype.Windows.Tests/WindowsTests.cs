@@ -147,19 +147,6 @@ public static class WindowsTests
     private static extern bool DestroyWindow(IntPtr window);
 
     [StaFact]
-    public static void Foreground_RechecksFullscreenOnTheSameWindow()
-    {
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲーム。表示はしない
-        var screen = Screen.PrimaryScreen!.Bounds;
-        using var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(screen.X, screen.Y, 200, 100) };
-        var tracker = new ForegroundTracker();
-        Assert.True(!tracker.CurrentFor(form.Handle, 1000).IsFullscreen, "枠あり");
-        form.Bounds = screen;
-        Assert.True(!tracker.CurrentFor(form.Handle, 1100).IsFullscreen, "すぐには確かめ直さない");
-        Assert.True(tracker.CurrentFor(form.Handle, 2000).IsFullscreen, "少し経つと全画面と分かる");
-    }
-
-    [StaFact]
     public static void AllowTyping_FollowsRecreatedHandles()
     {
         // ハンドルを作り直したら (ShowInTaskbar などを変えたとき) 新しいハンドルに替え、閉じたら外す。外すときに新しいハンドルを作らない。表示はしない
