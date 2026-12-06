@@ -41,6 +41,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | winit (`set_ime_allowed`: Bevy・Neovide など) | W1 | `ime.rs`。ゲームが呼ぶかは別 |
 | SDL3 (`SDL_StopTextInput`) | W1 | `SDL_windowskeyboard.c`。呼ばないゲームは外さない |
 | Minecraft 26.4-pre-2 (SDL3・LWJGL 3.4.3) | W1 | 実測 (2026-12)。ゲーム中は開閉が閉・変換モード 0。T でチャット欄を開くと開・25 になり、TIP が `Activate` する。送信・Esc で閉じると 40〜80 ms で閉・0 に戻る。クラス名は `SDL_app` |
+| Counter-Strike 2 (Source 2・SDL3 3.5.0) | W1 | `tier0.dll` が `SDL_StartTextInput`・`SDL_StopTextInput` を、`imemanager.dll` が `ImmAssociateContextEx` を import する。実測 (2026-12-06、Microsoft IME): ゲーム中に Y でチャット欄を開くと変換モード 9、Esc で閉じると 15〜40 ms で 0。メニューの操作中も 0 と 0 以外を行き来する。Meltype キーボード 1.8.0-pre.2 では、チャット欄が開いている間だけ受け持ち、閉じている間は移動のキーをゲームに通した。設定「ゲームでは止める」が OFF だとゲームと判定されず、受け持たない。クラス名は `SDL_app` |
 | Minecraft 26.3 (SDL3・LWJGL 3.4.3) | なし | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9、開閉は常に開。クラス名は `SDL_app` で、ゲームとは判定されない |
 | Unreal (UE4) | W1・W2 | ソースのミラー (`WindowsTextInputMethodSystem.cpp`)。入力欄の `ActivateContext` で `ImmAssociateContext(hwnd, IMMContextId)`・`AssociateFocus(hwnd, 入力欄の document manager)`、`DeactivateContext` で変換中の文字を `CPS_COMPLETE` してから全ウィンドウを `AssociateFocus(hwnd, TSFDisabledDocumentManager)`・`ImmAssociateContext(hwnd, nullptr)` にする。EULA のコードなので Meltype に流用しない |
 | Unreal (UE5) | 未確認 | |
