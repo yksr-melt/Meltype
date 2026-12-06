@@ -206,8 +206,10 @@ class IntegrationTests(unittest.TestCase):
         self.addCleanup(self.restore_config, config, original)
         self.write_config(config, json.dumps({**json.loads(original), "LiveConversion": True}))
         self.engine.do_focus_in()
-        self.type_text("kyouhaiitenkidesune")
-        expected = "今日はいい天気ですね"
+        # 前の部分の変換結果に残りのかなを足しても、読み全体の変換結果とは異なる例を使う。
+        # 「今日はいい天気ですね」は「今日はいい天気です」に「ね」を足すだけでも表示できる。
+        self.type_text("tenki")
+        expected = "天気"
         self.assertNotEqual(expected, self.engine.marked, "打鍵の処理の中では答えを待たない")
         context = GLib.MainContext.default()
         deadline = time.monotonic() + 10
