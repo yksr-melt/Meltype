@@ -478,12 +478,12 @@ public static class ClauseCandidatesTests
     {
         // 記号だけを変換して選んだ候補 (？ → ⁉) は覚えて、次に記号だけを変換したときに出す (#672)。かなと一緒に打った ？ は ？ のまま (#519)
         var history = new ConversionHistory(null);
-        var k = new Keyboard(history: history, moreCandidates: reading => reading == "？" ? ["？", "⁉"] : []);
+        var k = new Keyboard(history: history, moreCandidates: reading => reading == "?" ? ["？", "⁉"] : []);
         k.Type("? ");
         for (var i = 0; i < 10 && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "⁉"; i++) k.Press(VirtualKeys.Space);
         k.Press(VirtualKeys.Return);
         Assert.Equal("⁉", k.Host.Document);
-        Assert.Equal("⁉", history.Get("？"), "記号だけの文節で選んだ候補は覚える");
+        Assert.Equal("⁉", history.Get("?"), "記号だけの文節で選んだ候補は、打った半角の読みで覚える");
 
         var again = new Keyboard(history: history);
         again.Type("? ");

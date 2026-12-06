@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
+using Meltype.Notation;
 
 namespace Meltype.Composition;
 
@@ -98,11 +99,8 @@ internal sealed record CompositionTextState
     /// </summary>
     public bool SlashAtStart { get; init; }
 
-    /// <summary>( ) を全角にするか (設定「カッコを全角で入力」)。</summary>
-    public bool FullWidthParentheses { get; init; }
-
-    /// <summary>[ ] を「」ではなく［］にするか (設定)。</summary>
-    public bool SquareBrackets { get; init; }
+    /// <summary>設定「記号の形」。</summary>
+    public SymbolStyle Symbols { get; init; } = SymbolStyle.Auto;
 
     public bool IsEmpty => Keys.IsEmpty;
 
@@ -146,8 +144,7 @@ internal sealed class TextReading(CompositionTextState state)
     public bool KanaInput => State.KanaInput;
     public bool EnglishMentions => State.EnglishMentions;
     public bool SlashAtStart => State.SlashAtStart;
-    public bool FullWidthParentheses => State.FullWidthParentheses;
-    public bool SquareBrackets => State.SquareBrackets;
+    public SymbolStyle Symbols => State.Symbols;
 
     public TextReading Clone(CompositionTextState state)
     {

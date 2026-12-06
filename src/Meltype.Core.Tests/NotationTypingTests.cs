@@ -33,16 +33,44 @@ public static class NotationTypingTests
         }
     }
     [Fact]
+    public static void Symbols_ChosenFormIsUsedInJapanese()
+    {
+        // 設定「記号の形」で選んだ形は、日本語の中でその形にする。選んでいない記号は Meltype が決める
+        foreach (var (typed, row, form, expected) in new[]
+        {
+            ("nihongo*", "*", "*", "にほんご*"), ("nihongo*", null, null, "にほんご＊"),
+            ("3*4", "*", "*", "3*4"),
+            ("kyou!", "!", "!", "きょう!"), ("kyou!", null, null, "きょう！"),
+            ("nihongo&eigo", "&", "&", "にほんご&えいご"),
+            ("nihongo{a}", "{}", "{}", "にほんご{あ}"), ("nihongo{a}", null, null, "にほんご｛あ｝"),
+            // 対になる記号は、選んだ形なら英語を囲んでも半角にしない
+            ("nihongo{test}", "{}", "｛｝", "にほんご｛test｝"),
+            // Markdown の記号 (*太字*・`code`・見出しの #) は、全角を選んでいても半角
+            ("nihongo*bold*", "*", "＊", "にほんご*bold*"), ("nihongo*", "*", "＊", "にほんご＊"),
+            ("kore`code`desu", "`", "｀", "これ`code`です"), ("nihongo`", "`", "｀", "にほんご｀"),
+            ("## midasi", "#", "＃", "## みだし"), ("nihongo#", "#", "＃", "にほんご＃"),
+            // 英語の中の記号は打ったまま
+            ("Hello!", "!", "！", "Hello!"),
+        })
+        {
+            var k = new Keyboard();
+            if (row is not null) k.Symbols[row] = form!;
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, $"{typed} ({row} → {form})");
+        }
+    }
+    [Fact]
     public static void Slash_AsMiddleDot_WhenEnabled()
     {
-        // #122: 設定が ON なら、かなの後ろの / は ・。英字・数字の後ろ・打ち始めは / のまま。OFF なら今までどおり /
+        // #122: 設定「記号の形」で / に ・ を選んだら、かなの後ろの / は ・。英字・数字の後ろ・打ち始めは / のまま。自動なら今までどおり /
         foreach (var (typed, on, expected) in new[]
         {
             ("iron/masuku", true, "いろん・ますく"), ("iron/masuku", false, "いろん/ますく"),
             ("3/4", true, "3/4"), ("/help", true, "/help"), ("and/or", true, "and/or"),
         })
         {
-            var k = new Keyboard { SigilWords = false, Slash = on ? Meltype.Config.SlashStyle.MiddleDot : Meltype.Config.SlashStyle.Slash }; // 先頭の /help は #193 でそのまま入力になるので切って比べる
+            var k = new Keyboard { SigilWords = false }; // 先頭の /help は #193 でそのまま入力になるので切って比べる
+            if (on) k.Symbols["/"] = "・";
             k.Type(typed + "\n");
             Assert.Equal(expected, k.Host.Document, $"{typed} ({(on ? "ON" : "OFF")})");
         }
@@ -767,7 +795,7 @@ public static class NotationTypingTests
         }
     }
     [Fact]
-    public static void MarkdownMarker_HalfWidthStars()
+    public static void MarkdownMarker_HalfWidthSymbols()
     {
         // #1301: 変換区間に * が 2 個以上あるときだけ、表示の ＊ を全部半角の * にする (強調 **bold**・*italic*)。
         foreach (var (typed, committed) in new Dictionary<string, string>
@@ -805,8 +833,8 @@ public static class NotationTypingTests
         // Space で変換したときも、最初の候補は入力中の表示と同じ半角
         foreach (var (typed, expected) in new Dictionary<string, string>
         {
-            ["**kyou** "] = "**きょう**",
-            ["*kyou* "] = "*きょう*",
+            ["**kyou** "] = "**今日**",
+            ["*kyou* "] = "*今日*",
             ["--- "] = "---",
             // 条件に当たらないものは、最初の候補が今までどおり
             ["*chuui "] = "＊ちゅうい",
@@ -815,19 +843,20 @@ public static class NotationTypingTests
         {
             var k = new Keyboard();
             k.Type(typed);
-            Assert.Equal(expected, k.Host.View!.Candidates[0], $"「{typed}」の最初の候補");
+            Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), $"「{typed}」の文節の最初の候補");
         }
 
         // 全角の候補も残る
         var star = new Keyboard();
         star.Type("**kyou** ");
-        Assert.True(star.Host.View!.Candidates.Contains("＊＊きょう＊＊"), "全角の候補が残る: " + string.Join(",", star.Host.View.Candidates));
+        star.Press(VirtualKeys.Left);
+        Assert.True(star.Host.View!.Candidates.Contains("＊＊"), "全角の候補が残る: " + string.Join(",", star.Host.View.Candidates));
 
         // Space で変換して Enter で確定しても、確定結果が半角のまま
         foreach (var (typed, expected) in new[]
         {
-            ("**kyou** ", "**きょう**"),
-            ("*kyou* ", "*きょう*"),
+            ("**kyou** ", "**今日**"),
+            ("*kyou* ", "*今日*"),
             ("--- ", "---"),
         })
         {

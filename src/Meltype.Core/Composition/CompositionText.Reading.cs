@@ -135,7 +135,7 @@ internal static partial class CompositionText
     /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
     private static ComposedText KanaForm(TextReading state, TextEnv env, bool final)
     {
-        var hiragana = NotationRules.Show(ComposedText.Reading(CompositionText.AllKana(state, env, final)), "", CompositionText.Symbols(state)).Text;
+        var hiragana = NotationRules.Show(ComposedText.Reading(CompositionText.AllKana(state, env, final)), "", state.Symbols).Text;
         return ComposedText.Kana(state.Mode switch
         {
             DisplayMode.Hiragana => hiragana,
@@ -248,7 +248,7 @@ internal static partial class CompositionText
     {
         [TypingClause.Literal literal] => literal.Text,
         [TypingClause.Formed formed] => formed.Text,
-        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)),
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), CompositionText.TypedForNotation(state), state.Symbols),
     };
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>

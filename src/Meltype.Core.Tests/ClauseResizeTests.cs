@@ -24,10 +24,10 @@ public static class ClauseResizeTests
     public static void TypedSymbols_StayAfterResizingClauses()
     {
         // 文節の区切りを変えて変換し直した文節でも、かなと一緒に打った記号は打ったときの文字のまま (変換エンジン・変換履歴が 、 を ・ にしても)。
-        // 打った 、。 は、いつもそれだけの文節 (文節を伸ばしても入らず、縮めた分は 、 の前に新しい文節を作る)
+        // 打った 、。 と記号は、いつもそれだけの文節 (文節を伸ばしても入らず、縮めた分は 、 の前に新しい文節を作る)
         var history = new ConversionHistory(null);
         history.Remember("、", "・");
-        history.Remember("？", "⁉");
+        history.Remember("?", "⁉");
         var k = new Keyboard(history: history, converter: new SymbolChangingConverter(split: true));
         k.Type("watasiha,kyouha? ");
         Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!));
@@ -38,7 +38,7 @@ public static class ClauseResizeTests
         Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "、 は伸ばせない");
         k.Press(VirtualKeys.Right);
         ShiftArrow(k, VirtualKeys.Right);
-        Assert.Equal("私は|、|今日は？", string.Join("|", k.Host.View!.Clauses!), "伸ばした文節");
+        Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "？ は伸ばせない");
         k.Press(VirtualKeys.Left);
         k.Press(VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Left);
@@ -46,10 +46,8 @@ public static class ClauseResizeTests
 
         var end = new Keyboard(history: history, converter: new SymbolChangingConverter(split: true));
         end.Type("kyouha? ");
-        end.Press(VirtualKeys.Left);
-        ShiftArrow(end, VirtualKeys.Right);
         ShiftArrow(end, VirtualKeys.Left);
-        Assert.Equal("今日は|？", string.Join("|", end.Host.View!.Clauses!), "縮めてできた ？ だけの文節も、覚えた ⁉ にしない");
+        Assert.Equal("？", end.Host.View!.Clauses![^1], "区切りを変えて変換し直しても、かなと一緒に打った ？ は覚えた ⁉ にしない: " + string.Join("|", end.Host.View.Clauses));
     }
     [Fact]
     public static void Clauses_ShiftArrowResizes()
