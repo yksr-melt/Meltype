@@ -33,7 +33,8 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <param name="dataDirectory">設定・辞書・学習データの置き場所 (<see cref="AppPaths.DataDirectory"/>。テストでは一時フォルダー)。</param>
     /// <param name="nowPlaying">再生中の曲を OS から読み始める (テストでは読まない)。</param>
-    public MeltypeRuntime(string dataDirectory, bool nowPlaying = false)
+    /// <param name="saves">学習データをまとめて保存する時間と時計。null なら変わるたびにすぐ保存する。</param>
+    public MeltypeRuntime(string dataDirectory, bool nowPlaying = false, LearningSaves? saves = null)
     {
         DataDirectory = dataDirectory;
         Directory.CreateDirectory(dataDirectory);
@@ -48,7 +49,7 @@ public sealed class MeltypeRuntime : IDisposable
         // ログの設定を、入力の前に入れる
         _ = Settings.Current;
         Detector = CompositionDetector.CreateDefault(_userDirectory, Settings.Current.RomajiTable);
-        Learning = new LearningData(dataDirectory);
+        Learning = new LearningData(dataDirectory, saves);
         _shared = new CompositionServices
         {
             Candidates = CandidateDictionary.Load(_userDirectory),
@@ -79,10 +80,10 @@ public sealed class MeltypeRuntime : IDisposable
     }
 
     /// <summary>既定の保存場所 (<see cref="AppPaths.DataDirectory"/>) で作る。旧名 (AutoIME) の保存場所があれば、先に移す。</summary>
-    public static MeltypeRuntime OpenDefault(bool nowPlaying = true)
+    public static MeltypeRuntime OpenDefault(LearningSaves? saves = null)
     {
         AppPaths.MigrateFromOldName();
-        return new MeltypeRuntime(AppPaths.DataDirectory, nowPlaying);
+        return new MeltypeRuntime(AppPaths.DataDirectory, nowPlaying: true, saves);
     }
 
     public string DataDirectory { get; }

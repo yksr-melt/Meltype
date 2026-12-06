@@ -72,9 +72,9 @@ internal sealed class LanguageMemory
         entry.English && Math.Max(1, entry.Count) < 2 &&
         (IsCommonJapanese?.Invoke(word) == true || (!entry.Explicit && word.Length <= 2 && IsReadableRomaji?.Invoke(word) == true));
 
-    public LanguageMemory(string? path)
+    public LanguageMemory(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);

@@ -34,6 +34,9 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Meltype.SingleInstance", out var createdNew);
         if (!createdNew) return 0;
 
+        // 学習データは確定のたびに書かず、少し後にまとめて書く。終了・ログオフのときに残りを書く
+        // (更新の確認 (Updater) は学習データを別に読み込んで書くので、これを渡さずにすぐ書く)
+        var saves = new Config.LearningSaves(TimeSpan.FromSeconds(2));
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => Log.Error($"UI で例外: {e.Exception}");
@@ -42,8 +45,9 @@ internal static class Program
             Log.Error($"未処理の例外: {e.ExceptionObject}");
             Log.FlushFile();
             WriteCrashLog(e.ExceptionObject);
-            Config.LearningSaves.FlushAll();
+            saves.FlushAll();
         };
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => saves.FlushAll();
 
         if (!AppPaths.IsPortable) AppPaths.MigrateFromOldName();
         try
@@ -67,15 +71,12 @@ internal static class Program
         // ダウンロード済みの新しい版があれば、起動せずに更新する (インストーラーが新しい版を起動する)。
         if (!AppPaths.IsPortable && Updater.ApplyStagedAtStartup(() => settings.AutoUpdate, settings.UpdatePrerelease)) return 0;
 
-        // 学習データは確定のたびに書かず、少し後にまとめて書く。終了・ログオフのときに残りを書く
-        // (更新の確認は学習データを別に読み込んで書くので、それより後で切り替える)
-        Config.LearningSaves.Deferred = true;
-        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => Config.LearningSaves.FlushAll();
+        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => saves.FlushAll();
 
         MeltypeEngine engine;
         try
         {
-            engine = new MeltypeEngine(Ime.MeltypeRuntime.OpenDefault());
+            engine = new MeltypeEngine(Ime.MeltypeRuntime.OpenDefault(saves));
             engine.Start();
         }
         catch (Exception ex)
@@ -90,12 +91,12 @@ internal static class Program
 
         using (engine)
         {
-            using var signal = new AppSignal();
-            var tray = new TrayApplicationContext(engine, state);
+            using var signal = new AppSignal(saves);
+            var tray = new TrayApplicationContext(engine, state, saves);
             signal.OpenRequested += tray.Open;
             Application.Run(tray);
         }
-        Config.LearningSaves.FlushAll();
+        saves.FlushAll();
         return 0;
     }
 

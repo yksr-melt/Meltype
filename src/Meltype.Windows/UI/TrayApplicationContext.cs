@@ -31,11 +31,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly Updater _updater;
     private int _exclusionNotificationScheduled;
     private volatile bool _exiting;
+    private readonly Config.LearningSaves _saves;
 
-    public TrayApplicationContext(MeltypeEngine engine, AppState state)
+    public TrayApplicationContext(MeltypeEngine engine, AppState state, Config.LearningSaves saves)
     {
         _engine = engine;
         _state = state;
+        _saves = saves;
         _invoker.CreateControl();
         // 入力・表示は、動かしている設定 (Meltype IME を使えなければ Meltype キーボード) を読む
         _composition = new Composition.CompositionService(_invoker, _engine.Runtime, () => _engine.Running);
@@ -527,7 +529,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tipServer.Dispose();
         _engine.Keyboard = null;
         _keyboard.Dispose();
-        Config.LearningSaves.FlushAll();
+        _saves.FlushAll();
         _composition.Dispose();
         _logForm?.Close();
         _reportDialog?.Close();
