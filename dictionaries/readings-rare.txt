@@ -1,6 +1,6 @@
 # Meltype よく使う語でない語の読みの一覧 (読み [TAB] 活用の種類)
 # 日英の区切りで、readings.txt の語より重い日本語の語として読む (かんれんづけ・くるまどめ)。
-# JMdict (Electronic Dictionary Research and Development Group) のよく使う語の印が無い語の、ひらがなで 3 文字以上の読みから tools/make-readings.mjs で作成 (3〜4 文字は古語・廃語などを除く)。
+# JMdict (Electronic Dictionary Research and Development Group) のよく使う語の印が無い語の、ひらがなで 3 文字以上の読みから tools/make-readings.ts で作成 (3〜4 文字は古語・廃語などを除く)。
 # JMdict は Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://www.edrdg.org/edrdg/licence.html
 あああ
 ああいうふうに

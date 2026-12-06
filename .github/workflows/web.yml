@@ -9,6 +9,9 @@ on:
       - 'src/Meltype.Web/**'
       - 'docs/*.md'
       - 'docs/images/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.github/workflows/web.yml'
   push:
     branches: [main]
@@ -38,19 +41,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          cache: pnpm
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile --filter .
       - name: Check syntax
-        run: npm run check
+        run: pnpm run check
       - name: Test
-        run: npm test
+        run: pnpm test
       - name: Build guide
-        run: npm run guide
+        run: pnpm run guide
       - name: Check wrangler config
-        run: npx wrangler deploy --dry-run --outdir dist
+        run: pnpm exec wrangler deploy --dry-run --outdir dist
 
   # main に入った web/ の変更を meltype.moe に出す (#1450)。
   # /playground/・/web-engine/ の Web エンジン (Core と Mozc の WebAssembly) はコミットしないので、ここで作る。
@@ -86,12 +91,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          cache: pnpm
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: wasm-tools
         run: dotnet workload install wasm-tools
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -116,13 +123,13 @@ jobs:
         working-directory: .
         run: BAZEL="$HOME/tools/bazelisk" native/mozc/build-mozc-wasm.sh "$HOME/mozc-wasm" "$HOME/bazel-cache"
       - name: Install
-        run: npm ci
+        run: pnpm install --frozen-lockfile --filter .
       # Mozc が無いと、かなのまま確定する版になるので、できたことを確かめる。
       # Cloudflare Workers の静的なファイルは 1 つ 25 MiB まで (超えるとデプロイ全体が失敗する)。
       # mozc.wasm (辞書を含む) がいちばん大きいので、デプロイの前に分かるように調べる
       - name: Build Web engine
         run: |
-          npm run web-engine
+          pnpm run web-engine
           test -f public/web-engine/engine/mozc/mozc.wasm
           too_large="$(find public -type f -size +25M)"
           if [ -n "$too_large" ]; then
@@ -133,4 +140,4 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npm run deploy
+        run: pnpm run deploy

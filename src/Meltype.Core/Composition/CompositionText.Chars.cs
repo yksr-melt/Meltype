@@ -1,45 +1,60 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Composition;
 
 /// <summary>記号・カタカナ・全角の文字の変換。</summary>
 internal static partial class CompositionText
 {
-    private static string PendingText(CompositionTextState state, TextEnv env, bool final)
+    private static string PendingText(TextReading state, TextEnv env, bool final)
     {
         var pending = CompositionText.Pending(state);
         if (pending.Length == 0) return "";
         return env.Detector.Romaji.ConvertLenient(pending.ToLowerInvariant(), final);
     }
 
-    /// <summary>日本語の中で打った記号 (全角。テスターの報告で決めた)。英語の区間では打ったままの半角で出す。数字と括弧は半角のまま。</summary>
-    private static char Symbol(CompositionTextState state, char c) => c switch
+    /// <summary>
+    /// 打った英字の [start, end) に入っている、入力途中の子音の読み。
+    /// 区間分けは入力途中の子音の途中でも区切る (bug|w の g は英語の区間、w は日本語の区間) ので、区間には入力途中の子音の一部だけが入ることがある (#2417)。
+    /// </summary>
+    private static string PendingText(TextReading state, TextEnv env, int start, int end, bool final)
+    {
+        var pending = CompositionText.Pending(state);
+        var unitsEnd = CompositionText.Raw(state).Length - pending.Length;
+        var inRange = pending[Math.Clamp(start - unitsEnd, 0, pending.Length)..Math.Clamp(end - unitsEnd, 0, pending.Length)];
+        return inRange.Length == 0 ? "" : env.Detector.Romaji.ConvertLenient(inRange.ToLowerInvariant(), final);
+    }
+
+    /// <summary>最後の区間 last に入っている、入力途中の子音の読み。</summary>
+    private static string PendingText(TextReading state, TextEnv env, CompositionSegment last, bool final)
+    {
+        var length = CompositionText.Raw(state).Length;
+        return CompositionText.PendingText(state, env, length - last.Raw.Length, length, final);
+    }
+
+    /// <summary>
+    /// 日本語の中で打った記号 (全角。テスターの報告で決めた)。英語の区間では打ったままの半角で出す。
+    /// 対になる記号 ([ ] ( ) { } ' ") は打った半角のまま読みにし、幅は表示・確定するときに並び全体で決める (<see cref="NotationRules.Show"/>)。
+    /// </summary>
+    private static char Symbol(char c) => c switch
     {
         '-' => 'ー',
         // 読みにするときに TypedMarks が決める。
         ',' => ',',
         '.' => '.',
-        // 設定の括弧の幅は、句読点と違って文字列にするとき (NotationRules.Write) には当てられない。出口には区間の種類が届かず、英語の区間の ( や、半角を選んだ候補の () まで全角になる (#1735)
-        // TODO (#2010): 英語の区間かを状態で判別し、記号の表示の幅を読みに焼き込んでいるのがよくない。読みに全角の記号が入るので、Zenzai には半角に直して渡している (ZenzaiConverter.ToHalfWidth)
-        '[' => state.SquareBrackets ? '［' : '「',
-        ']' => state.SquareBrackets ? '］' : '」',
-        // ASCII の括弧はチャット本文でもそのまま使われるため、入力した幅を保つ。
-        '(' => state.FullWidthParentheses ? '（' : '(',
-        ')' => state.FullWidthParentheses ? '）' : ')',
+        _ when NotationRules.IsPairedSymbol(c) => c,
         // ! ? は全角 (テスターのチャットでも、日本語の後ろの ？ ！ は 96% が全角だった)。
         // : ; | はチャット本文でも半角で使うので、入力した幅を保つ。
         ':' => ':',
         ';' => ';',
         '|' => '|',
         '~' => '～',
-        '\'' => '’',
-        '"' => '”',
         // ` は Markdown 記法に使うので、日本語の中でも半角のまま (Space で ‘ ｀)。
         '`' => '`',
         // @ はメールアドレス・メンション、/ は URL・日付・パスで使うので、日本語の中でも半角のまま (Space で ＠ ／ ・)。

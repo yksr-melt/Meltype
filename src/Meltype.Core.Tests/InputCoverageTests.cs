@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 hrmcngs
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Config;
@@ -9,16 +9,16 @@ using Meltype.Notation;
 
 namespace Meltype.Tests;
 
-internal static class InputCoverageTests
+public static class InputCoverageTests
 {
-    [Test]
+    [Fact]
     public static void SpaceAroundEnglish_SeparatesEnglishFromJapanese()
     {
-        Assert.Equal("今日は google で検索", EnglishSpacing.Spaced("今日はgoogleで検索", null, null));
-        Assert.Equal("今日は google で検索", EnglishSpacing.Spaced("今日は google で検索", null, null));
+        Assert.Equal("今日は google で検索", EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, "今日はgoogleで検索"), null, null, english: true, numbers: false).Text);
+        Assert.Equal("今日は google で検索", EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, "今日は google で検索"), null, null, english: true, numbers: false).Text);
     }
 
-    [Test]
+    [Fact]
     public static void SpaceAroundEnglish_IsAppliedWhenCommitting()
     {
         foreach (var (input, expected) in new[] { ("kyouhagoogledekensaku", "きょうは google でけんさく"), ("nice to meet you", "nice to meet you") })
@@ -41,7 +41,7 @@ internal static class InputCoverageTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void GreetingsAndWords_RemainEnglish()
     {
         foreach (var phrase in new[] {

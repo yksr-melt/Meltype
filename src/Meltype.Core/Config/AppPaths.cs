@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Config;
 
@@ -34,6 +34,18 @@ public static class AppPaths
         return Path.Combine(localAppDataDirectory, "Meltype");
     }
 
+    /// <summary>
+    /// 設定の説明で「データフォルダー」の直後に置き、この PC の保存場所を入れる印。説明は属性の定数で OS ごとに変えられないので、
+    /// 設定画面に出すときに <see cref="WithDataDirectory"/> でこの PC の保存場所に置き換える
+    /// (Linux 版に %LOCALAPPDATA% の Windows のパスが出ていた。#2109)。
+    /// schema はほかの PC に渡ることがあるので、<see cref="WithoutDataDirectory"/> で印を消して「データフォルダー」とだけ書く。
+    /// </summary>
+    public const string DataDirectoryMark = "{DataDirectory}";
+
+    public static string WithDataDirectory(string text) => text.Replace(DataDirectoryMark, $" ({DataDirectory}) ", StringComparison.Ordinal);
+
+    public static string WithoutDataDirectory(string text) => text.Replace(DataDirectoryMark, "", StringComparison.Ordinal);
+
     /// <summary>旧名 (AutoIME) のときの保存場所。</summary>
     private static string OldDataDirectory =>
         Path.Combine(LocalAppData, "AutoIME");
@@ -58,7 +70,11 @@ public static class AppPaths
 
     public static string ConfigFile => Path.Combine(DataDirectory, "config.json");
     public static string StateFile => Path.Combine(DataDirectory, "state.json");
-    public static string UserDictionaryFile => Path.Combine(DataDirectory, "userdict.txt");
+    public static string UserDictionaryFile => Path.Combine(DataDirectory, UserDictionaryFileName);
+
+    /// <summary>ユーザー辞書のファイル名 (データフォルダの中)。</summary>
+    public const string UserDictionaryFileName = "userdict.txt";
+
     public static string LogFile => Path.Combine(DataDirectory, "meltype.log");
     /// <summary>落ちたときの例外 (ファイルへのログが OFF でも書く)。</summary>
     public static string CrashLogFile => Path.Combine(DataDirectory, "crash.log");

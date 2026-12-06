@@ -13,7 +13,7 @@
 
 ## ビルドする
 
-.NET 10 SDK・clang・zlib の開発用ファイルを用意し、リポジトリのルートから実行します。依存関係の準備は [Linux 版のビルド](../linux/README.md#ビルドする) も参照してください。
+.NET 11 SDK・clang・zlib の開発用ファイルを用意し、リポジトリのルートから実行します。依存関係の準備は [Linux 版のビルド](../linux/README.md#ビルドする) も参照してください。
 
 ```bash
 native/mozc/build-mozc-helper.sh

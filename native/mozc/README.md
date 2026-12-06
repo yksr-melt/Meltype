@@ -10,6 +10,7 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、ヘルパ�
 | `meltype_mozc_helper.cc` | ヘルパーのソース。標準入出力で 変換 (`C`)・学習 (`L`)・逆変換 (`R`)・ユーザー辞書 (`D`)・保存 (`S`) を受け付ける (やり取りの形式はファイルの先頭に説明) |
 | `BUILD.fragment` | Mozc の `src/converter/BUILD.bazel` に足す Bazel の定義 |
 | `MOZC_COMMIT` | ビルドする Mozc の commit (動作を確かめた版に固定)。版を上げるときは、`src/data/dictionary_oss/BUILD.bazel` に `"dictionary09.txt",` の行が 1 か所だけあることを確かめる (`dictionary_ut.txt` を足す処理が目印にしている。直す場所は `build-mozc-helper.sh` のコメントに書いてある) |
+| `BAZEL_SHA256` | Bazelisk が取得する Bazel の SHA-256。`MOZC_COMMIT` を上げて Mozc の Bazel の版が変わったら、ファイルの先頭のコメントに従って置き換える (無いとビルドが止まる) |
 | `Build-MozcHelper.ps1` | Mozc を取得してヘルパーをビルドし、`bin\` にライセンスと一緒に置く |
 | `build-mozc-helper.sh` | 同じことを Linux・macOS で行う (`bin/linux/`・`bin/mac/` に置く) |
 | `build-mozc-wasm.sh`・`BUILD.wasm.fragment`・`thread-inline.patch` | ブラウザー版 (`web-engine/`) のために、ヘルパーを Emscripten で WebAssembly にする (`bin/wasm/` に置く)。要求は標準入出力ではなく関数で受ける。スレッドを使うと埋め込むページに Cross-Origin-Opener-Policy などのヘッダーが要るので、`thread-inline.patch` でスレッドで動かす処理をその場で動かす |
@@ -32,6 +33,8 @@ GitHub Actions では `.github/workflows/windows.yml` の `mozc` ジョブが同
 Linux・macOS では `native/mozc/build-mozc-helper.sh` でビルドします (macOS は Xcode が要る。`mac.yml` の Mac 版のビルドも同じスクリプト)。GitHub Releases の依存ファイルは Bazel の公式ミラー (`mirror.bazel.build`) を先に試し、なければ元の URL から取得します。取得した内容は、依存関係の定義にあるハッシュで Bazel が検証します。
 
 Meltype は Mozc に学習させません。Mozc のユーザーデータの場所 (OS ごとの Meltype データフォルダーの `mozc/`) から、Meltype は起動のたびに学習データ (`boundary.db`・`segment.db`) だけを消します。データフォルダーの場所は [共通の使い方](../../docs/USAGE.md#データと学習) を参照してください。
+
+ヘルパーは、Mozc の設定を操作する候補 (`COMMAND_CANDIDATE`) を変換結果から除外します。「シークレットモードをオン」などは入力する文字ではなく、Meltype ではその操作も実行しないためです。
 
 ## Mozc-UT の辞書を使う (任意)
 
