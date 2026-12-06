@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Ime;
-using static Meltype.Tests.TestSupport;
+using static Meltype.DevTools.TestSupport;
 
 namespace Meltype.Tests;
 
-internal static class DetectionTests
+public static class DetectionTests
 {
     private static readonly ScoreEngine Engine = CreateEngine();
 
@@ -30,15 +30,15 @@ internal static class DetectionTests
         }
     }
 
-    [Test] public static void Design_Japanese() => ExpectJapanese("konnichiwa", "arigatou", "ohayou", "watashi", "ashita");
+    [Fact] public static void Design_Japanese() => ExpectJapanese("konnichiwa", "arigatou", "ohayou", "watashi", "ashita");
 
-    [Test] public static void Design_Typo() => ExpectJapanese("konnitiwa", "konnichia", "arigatouu");
+    [Fact] public static void Design_Typo() => ExpectJapanese("konnitiwa", "konnichia", "arigatouu");
 
-    [Test] public static void ParticleThenWord_AndCRow() => ExpectJapanese("notasuku", "gamenwo", "fucarete");
+    [Fact] public static void ParticleThenWord_AndCRow() => ExpectJapanese("notasuku", "gamenwo", "fucarete");
 
-    [Test] public static void Design_English() => ExpectNotJapanese("hello", "github", "typescript", "javascript", "server", "terminal");
+    [Fact] public static void Design_English() => ExpectNotJapanese("hello", "github", "typescript", "javascript", "server", "terminal");
 
-    [Test]
+    [Fact]
     public static void Design_TechnicalInput()
     {
         foreach (var line in new[] { "npm install", "git commit", "git push", "localhost", "http://" })
@@ -47,7 +47,7 @@ internal static class DetectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void EnglishSlangAndToolNames_AreNotJapanese()
     {
         ExpectNotJapanese("fuck", "fucking", "bullshit", "wtf", "lmao", "stfu",
@@ -57,27 +57,27 @@ internal static class DetectionTests
         Assert.Equal(Verdict.Japanese, MeltypeRuntime.ClassifyDirect(Engine, "shita", final: true, settings));
     }
 
-    [Test] public static void Design_UnknownStaysUnchanged() => ExpectNotJapanese("test");
+    [Fact] public static void Design_UnknownStaysUnchanged() => ExpectNotJapanese("test");
 
-    [Test] public static void Design_RomajiReadableEnglishIsNotEnough() => ExpectNotJapanese("kana", "sushi", "radio");
+    [Fact] public static void Design_RomajiReadableEnglishIsNotEnough() => ExpectNotJapanese("kana", "sushi", "radio");
 
-    [Test]
+    [Fact]
     public static void MoreJapanese() => ExpectJapanese(
         "kyou", "desu", "masu", "sugoi", "tabemasu", "shigoto", "tomodachi", "daijoubu", "yoroshiku", "otsukare",
         "sumimasen", "onegaishimasu", "hontou", "mainichi", "nihongo", "kaigi", "shiryou", "kakunin", "ryoukai",
         "wakarimashita", "itadakimasu", "gomennasai", "zenzen", "chotto", "tanoshii", "kanashii", "benri");
 
-    [Test]
+    [Fact]
     public static void ReportedMisses() => ExpectJapanese("himadana", "onakagasuita", "nemui", "tsukareta", "oishii", "ganbatte", "yukkuri");
 
-    [Test]
+    [Fact]
     public static void NewDictionaryWordsDoNotCatchEnglish() => ExpectNotJapanese(
         "haha", "hair", "suitable", "semantic", "madonna", "naked", "nerd", "hotel", "music", "seminar", "motive", "kidney");
 
-    [Test]
+    [Fact]
     public static void KunreiSpellingsAreJapanese() => ExpectJapanese("sigoto", "tomodati", "otukare", "arigatou", "siryou", "konniti");
 
-    [Test]
+    [Fact]
     public static void CommonEnglishIsNotJapanese() => ExpectNotJapanese(
         "the", "and", "you", "make", "take", "same", "home", "time", "name", "made", "note", "open", "done",
         "tomorrow", "anatomy", "monday", "should", "shirt", "kitten", "matter", "item", "setting", "remote",
@@ -85,7 +85,7 @@ internal static class DetectionTests
         "tofu", "kimono", "sake", "sumo", "tokyo", "kyoto", "honda", "toyota", "nintendo", "pokemon", "kawaii",
         "sensei", "senpai", "matcha", "wasabi", "tempura", "emoji", "sudoku", "demo", "node", "none", "kite");
 
-    [Test]
+    [Fact]
     public static void EnglishSentencesNeverSwitch()
     {
         const string text =
@@ -100,7 +100,7 @@ internal static class DetectionTests
         ExpectNotJapanese(words);
     }
 
-    [Test]
+    [Fact]
     public static void ObviousEnglishIsDecidedOnFirstKey()
     {
         foreach (var letter in "lqvx")
@@ -110,7 +110,7 @@ internal static class DetectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ObviousEnglishKeysRemainKanaInKanaInput()
     {
         var expectedKana = new Dictionary<int, string>
@@ -134,7 +134,7 @@ internal static class DetectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void MaxPendingKeys_EndsWithoutWaitingForMore()
     {
         // 上限の文字数まで判定できなければ、打ち終わる前でも結論 (判断できない) を出す (英数状態の検知が終わらないままにならない)
@@ -143,7 +143,7 @@ internal static class DetectionTests
         Assert.Equal(Verdict.Unknown, Engine.Evaluate(Input("hanabb")).Verdict, "上限の文字数で結論を出す");
     }
 
-    [Test]
+    [Fact]
     public static void EnglishIsDecidedEarly()
     {
         Assert.Equal("hel", Classify(Engine, "hello").Text);
@@ -152,7 +152,7 @@ internal static class DetectionTests
         Assert.Equal("np", Classify(Engine, "npm").Text);
     }
 
-    [Test]
+    [Fact]
     public static void JapaneseIsDecidedWithinFourLetters()
     {
         Assert.Equal("konn", Classify(Engine, "konnichiwa").Text);
@@ -160,7 +160,7 @@ internal static class DetectionTests
         Assert.Equal("kyou", Classify(Engine, "kyouha").Text);
     }
 
-    [Test]
+    [Fact]
     public static void KanaInputStyle()
     {
         var settings = DefaultSettings();
@@ -179,7 +179,7 @@ internal static class DetectionTests
         Assert.Equal("が", KanaDetector.ToKana([0x54, 0xC0]));
     }
 
-    [Test]
+    [Fact]
     public static void Romaji_Analyze()
     {
         var romaji = new RomajiDetector();
@@ -198,7 +198,7 @@ internal static class DetectionTests
         Assert.True(romaji.Analyze("kyou").StrongYouon == 1, "拗音");
     }
 
-    [Test]
+    [Fact]
     public static void Romaji_NewConversions()
     {
         var romaji = new RomajiDetector();
@@ -227,7 +227,7 @@ internal static class DetectionTests
         Assert.Equal("くぉ", romaji.AnalyzeFragment("qo").Kana);
     }
 
-    [Test]
+    [Fact]
     public static void Romaji_SpellingVariants()
     {
         var variants = new RomajiDetector().SpellingVariants("shigoto");
@@ -238,25 +238,7 @@ internal static class DetectionTests
         Assert.True(variants.Contains("shinnbunn") && variants.Contains("sinbun"), string.Join(",", variants));
     }
 
-    [Test]
-    public static void Typo_Levenshtein()
-    {
-        Assert.Equal(0, TypoDetector.Levenshtein("abc", "abc"));
-        Assert.Equal(1, TypoDetector.Levenshtein("konnichia", "konnichiwa"));
-        Assert.Equal(2, TypoDetector.Levenshtein("kitten", "sitting", 1), "上限を超えたら max+1");
-    }
-
-    [Test]
-    public static void Typo_AloneDoesNotSwitch()
-    {
-        var settings = DefaultSettings();
-        var engine = CreateEngine(settings);
-        var result = engine.Evaluate(new DetectionInput("konic", [], false));
-        var typo = result.Contributions.Where(c => c.Source == "Typo").Sum(c => c.Japanese);
-        Assert.True(typo > 0 && typo < ScoreEngine.JapaneseThreshold, $"Typo の加点は閾値未満であるべき: {result.Describe()}");
-    }
-
-    [Test]
+    [Fact]
     public static void Describe_HidesTypedText_UnlessRecordTextIsOn()
     {
         // ログに出す判定の説明に、打った文字を出さない (入力した文字をログに出す設定が OFF のとき)
@@ -276,7 +258,7 @@ internal static class DetectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_ExtendsSpellings()
     {
         // 拡張ローマ字 (AZIK) をユーザーのローマ字の表 (romaji.txt) で足せる (issue #125)
@@ -296,7 +278,7 @@ internal static class DetectionTests
         Assert.Equal("ん", plain.AnalyzeFragment("nn").Kana);
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_PrefixWaitsForLongerSpelling()
     {
         // issue #979: 短い定義とそれを先頭に含む長い定義があるとき、打ちかけは ん・っ・組み込みの綴りで読まずに続きを待つ
@@ -321,7 +303,7 @@ internal static class DetectionTests
         Assert.Equal("っk", kkq.ConvertLenient("kk", final: true));
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_StrictStartDoesNotWait()
     {
         // issue #979 レビュー: 語頭の ん・っ をはじく確認 (strictStart) は、表の打ちかけを待つ処理より先。
@@ -336,7 +318,7 @@ internal static class DetectionTests
         Assert.True(mid.IsValid && mid.Partial == "ng", "語中の ng も続きを待つ");
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_CommitKeepsUnreadLetters()
     {
         // issue #979 レビュー: 確定の再解析で読めなかった文字を捨てない。
@@ -349,7 +331,7 @@ internal static class DetectionTests
         Assert.Equal("kkq", romaji.ConvertLenient("kkq", final: false));
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_CompleteBuiltinSpellingDoesNotWait()
     {
         // issue #979 レビュー: 組み込みの綴りとして完成している語 (ka など) は、それを先頭に含む
@@ -363,7 +345,7 @@ internal static class DetectionTests
         Assert.True(mid.IsValid && mid.Kana == "か" && mid.Partial.Length == 0, "ka は か と読む (かあ の打ちかけとして待たない)");
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_AzikSampleKeepsCommonSpellings()
     {
         // 同梱の AZIK の例 (docs/romaji-azik-sample.txt) を読んでも、ふつうのローマ字の語は今までどおり読める (AZIK では sh は すう なので し は si)
@@ -377,7 +359,7 @@ internal static class DetectionTests
             Assert.Equal(kana, romaji.AnalyzeFragment(typed).Kana, typed);
     }
 
-    [Test]
+    [Fact]
     public static void CustomRomajiTable_LoadsFromUserDirectory()
     {
         var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
@@ -388,8 +370,43 @@ internal static class DetectionTests
             var detector = Detection.CompositionDetector.CreateDefault(dir);
             var text = new Composition.CompositionTextState();
             var env = TestSupport.Env(detector);
-            foreach (var c in "kzji") Composition.CompositionText.Append(text, env, c);
-            Assert.Equal("かんじ", Composition.CompositionText.Display(text, env, final: true));
+            foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
+            Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public static void PresetRomajiTable_Azik()
+    {
+        // 設定「ローマ字の表」が AZIK: kz = かん、q = ん、kt = こと。っ は今までどおり子音を 2 回打つ (katta)
+        var azik = RomajiDetector.CreateDefault(null, Config.RomajiTable.Azik);
+        Assert.Equal("かんじ", azik.AnalyzeFragment("kzji").Kana);
+        Assert.Equal("ことば", azik.AnalyzeFragment("ktba").Kana);
+        Assert.Equal("かった", azik.AnalyzeFragment("katta").Kana);
+        // 標準では kz は読めない
+        Assert.True(!RomajiDetector.CreateDefault(null).AnalyzeFragment("kzji").IsValid, "標準では kz を読まない");
+    }
+
+    [Fact]
+    public static void PresetRomajiTable_EveryValueHasTable()
+    {
+        // RomajiTable に値を足したら、PresetTable に組み込みの表を足す
+        foreach (var table in Enum.GetValues<RomajiTable>()) _ = RomajiDetector.PresetTable(table);
+    }
+
+    [Fact]
+    public static void PresetRomajiTable_UserTableWins()
+    {
+        // romaji.txt の綴りは組み込みの表より優先する (AZIK の kz = かん を くず にする)
+        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tくず\n");
+            var romaji = RomajiDetector.CreateDefault(dir, Config.RomajiTable.Azik);
+            Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
+            Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

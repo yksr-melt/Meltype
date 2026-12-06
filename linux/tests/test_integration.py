@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 0924haruto12
+# Copyright (C) 2026 Meltype Contributors
 """Test the packaged IBus engine with real GI, NativeAOT and Mozc.
 
 python3 linux/tests/test_integration.py linux/build/Meltype-linux
@@ -9,8 +9,10 @@ daemon event delivery and desktop IME registration are outside this test.
 All settings and learning data are temporary.
 """
 import argparse
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import selectors
@@ -36,7 +38,7 @@ class IntegrationTests(unittest.TestCase):
         os.environ["MELTYPE_DATA_DIR"] = cls.data.name
         (Path(cls.data.name) / "config.json").write_text(json.dumps({
             "SpaceAroundEnglish": True, "LiveConversion": False, "SigilWordsDirect": False,
-            "ModeIndicator": "OnSwitchAndFocus", "SettingsVersion": 10}),
+            "ModeIndicator": "OnSwitchAndFocus", "AltKeysSwitchKeyboard": True, "SettingsVersion": 10}),
             encoding="utf-8")
         loader = importlib.machinery.SourceFileLoader(
             "meltype_integration_product", str(cls.package / "ibus-engine-meltype"))
@@ -171,12 +173,25 @@ class IntegrationTests(unittest.TestCase):
                 self.assertTrue(selector.select(timeout=30), "Mozc response timed out")
                 return process.stdout.readline().decode("utf-8").removesuffix("\n").removesuffix("\r")
 
+            def request(text):
+                process.stdin.write(f"{text}\n".encode("utf-8"))
+                process.stdin.flush()
+                return line()
+
+            def candidates(reading):
+                clauses = [record.split("\x1f") for record in request(f"C\t\t{reading}").split("\x1e")]
+                self.assertEqual(reading, "".join(clause[0] for clause in clauses))
+                return [candidate for clause in clauses for candidate in clause[1:]]
+
             self.assertEqual("READY", line())
-            process.stdin.write("C\t\tきょう\n".encode("utf-8"))
-            process.stdin.flush()
-            clauses = [record.split("\x1f") for record in line().split("\x1e")]
-            self.assertEqual("きょう", "".join(clause[0] for clause in clauses))
-            self.assertIn("今日", [candidate for clause in clauses for candidate in clause[1:]])
+            self.assertIn("今日", candidates("きょう"))
+            # Mozc が「ひみつ」に足す設定の操作 (シークレットモードをオン) は、入力する文字ではないので候補にしない
+            himitsu = candidates("ひみつ")
+            self.assertIn("秘密", himitsu)
+            self.assertNotIn("シークレットモードをオン", himitsu)
+            # 同じ文言でも、利用者が辞書に登録した語は候補に残す (\x1d はユーザー辞書の語の印)
+            self.assertEqual("OK", request("D\tひみつ\x1fシークレットモードをオン\x1f名詞"))
+            self.assertIn("\x1dシークレットモードをオン", candidates("ひみつ"))
             process.stdin.write(b"Q\n")
             process.stdin.flush()
             self.assertEqual(0, process.wait(timeout=30))
@@ -372,12 +387,20 @@ class IntegrationTests(unittest.TestCase):
         # Wayland + Chromium では delete_surrounding_text が無視される。消せないのに確定し直すと
         # 前の語が残ったまま書き足されて文書が壊れるので、1回失敗したら以降は確定し直さない。
         self.engine.ignore_delete_surrounding = True
-        first = self.reconvert_attempt()
-        self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
-        self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                        "削除は要求している")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            first = self.reconvert_attempt()
+            self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
+            self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
+                            "削除は要求している")
+            second = self.reconvert_attempt()
 
-        second = self.reconvert_attempt()
+        # 診断は残すが、期待値と実際の値に共通する入力欄の文字は残さない。
+        diagnostic = stderr.getvalue()
+        self.assertRegex(diagnostic, r"\(期待 \d+ 文字 / 実際 \d+ 文字\)")
+        self.assertNotIn("I love", diagnostic)
+        self.assertNotIn("すし", diagnostic)
+
         self.assertEqual("I love sushi がすき", second, "2回目は確定し直さない (二重にならない)")
         self.assertFalse(any(e[0] == "delete_surrounding" for e in self.engine.events),
                          "消せないと分かったので削除を送らない")
@@ -519,10 +542,25 @@ class IntegrationTests(unittest.TestCase):
         self.engine._apply({"commits": [{"text": "「」", "removeBefore": None, "currentWord": None, "moveCaretBack": 1, "insertByPaste": False}], "view": None})
         self.assertEqual([(IBus.KEY_Left, 0), (IBus.KEY_Left, IBus.ModifierType.RELEASE_MASK)], forwarded)
 
+    def test_alt_keys_are_not_forwarded(self):
+        # X11 の Chromium には forward_key_event のキーが届かない (issue #2560)。単独押しの Alt は押下も解放もアプリに通さない
+        forwarded = []
+        self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
+        release = IBus.ModifierType.RELEASE_MASK
+        self.type_text("ka")
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_R, 108, 0))
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_R, 108, release))
+        self.assertEqual(("か", ""), (self.engine.document, self.engine.marked))
+        # Alt と一緒に押したキーはアプリに通す。押下を止めた Alt の解放もアプリに通す
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, 0))
+        self.assertFalse(self.scalar("f", IBus.ModifierType.MOD1_MASK))
+        self.assertFalse(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, release | IBus.ModifierType.MOD1_MASK))
+        self.assertEqual([], forwarded)
+
     def test_aux_shows_typed_suggestion_and_hint(self):
         shown = []
         self.engine.update_auxiliary_text = lambda text, visible: shown.append(text.get_text())
-        self.engine._apply({"commits": [], "view": {"text": "かん", "converting": False, "clauses": [], "selectedClause": -1,
+        self.engine._apply({"commits": [], "view": {"text": "かん", "converting": False, "clauses": [], "selectedClause": -1, "caretBack": 0,
                                                     "hint": "Space 変換", "spellingSuggestion": "もしかして", "typedKeys": "kan", "candidates": None}})
         self.assertEqual(["kan　もしかして　Space 変換"], shown)
 

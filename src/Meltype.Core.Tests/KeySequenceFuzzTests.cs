@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
 
@@ -10,7 +10,7 @@ namespace Meltype.Tests;
 /// 例外にならず、最後に Enter を押せば変換ボックスが空になる。報告を待たずに、キーの組み合わせで起きる状態の食い違いを見つける。
 /// 種を固定しているので、外れたら同じ並びで再現できる。
 /// </summary>
-internal static class KeySequenceFuzzTests
+public static class KeySequenceFuzzTests
 {
     private static readonly int[] Keys =
     [
@@ -21,7 +21,7 @@ internal static class KeySequenceFuzzTests
         0x2E /* Delete */, '1', '2', 0xBD /* - */, 0xBE /* . */,
     ];
 
-    [Test]
+    [Fact]
     public static void RandomKeys_NeverThrow_AndEnterEmptiesTheBox()
     {
         var random = new Random(20261123);
@@ -33,7 +33,7 @@ internal static class KeySequenceFuzzTests
             var shown = string.Join(" ", keys.Select(k => (k.Shift ? "S+" : "") + VkName(k.Vk)));
             try
             {
-                var k = new CompositionTests.Keyboard();
+                var k = new TypingHarness.Keyboard();
                 k.TypeKeys(keys);
                 // 候補を選んでいる・予測を選んでいるときの Enter も確定するので、2 回までで空になる
                 k.TypeKeys((VirtualKeys.Return, false));

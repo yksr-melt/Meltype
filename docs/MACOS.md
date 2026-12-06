@@ -10,8 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
-  <img src="https://img.shields.io/badge/macOS-13.3%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 13.3 以降">
-  <img src="https://img.shields.io/badge/プレビュー版-7a96f0" alt="プレビュー版">
+  <img src="https://img.shields.io/badge/macOS-14.0%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 14.0 以降">
 </p>
 
 <p align="center">
@@ -30,13 +29,11 @@
 
 Mac 版のインストール・設定・困ったときの説明です。キー操作と、どの OS でも共通の機能は [USAGE.md](USAGE.md) にあります。
 
-> **プレビュー版です。** 動かないところやビルドエラーがあれば、エラーの全文とあわせて [Issues](https://github.com/yksr-melt/Meltype/issues) で教えてください！
-
 <a name="動く環境"></a>
 
 ## 動く環境
 
-- macOS 13.3 以降
+- macOS 14.0 以降
 - 配布している zip と DMG は Apple シリコン (M1 / M2 / M3 / M4 …) の Mac 用です。Intel の Mac では、[ソースからビルド](../mac/README.md#ビルドする)してください (ビルドした CPU 向けのアプリができるので、Apple シリコン版と Intel 版は互換ではありません)
 
 <a name="インストール"></a>
@@ -110,7 +107,12 @@ brew install --cask yksr-melt/Meltype/meltype
 - Meltype が入力ソースに選ばれている間に使えます。前面のアプリによっては、ショートカットが届かないことや、アプリのショートカットとぶつかることがあります
 - 割り当てが反映されないときは、アプリを開き直すか、ログアウトしてログインし直してください
 - 切り替えると、入力カーソルの下 (位置が分からないときは画面の中央) に「あ」か「A」を約 1 秒出します。JIS の 英数 / かな キーで切り替えたときも出ます。出すかは設定 `ModeIndicator` で決めます (Windows 版と同じ。入力欄に入ったときも出すには `OnSwitchAndFocus`)
-- VS Code・ターミナルなど「コード」のアプリでは、コメント・文字列の外は英数のまま入ります (Windows 版と同じアプリ別設定。既定で主なエディター・ターミナルが入っています)
+- VS Code・ターミナルなど「コード」のアプリでは、コメント・文字列の外は英数のまま入ります (Windows 版と同じアプリ別設定。既定で主なエディター・ターミナルが入っています。[共通の使い方](USAGE.md#コードエディターとターミナル))
+
+### 空の括弧の中にカーソルを移動
+
+設定「カッコを打ったら中にカーソルを移動」を ON にすると、`「」`・`（）`・`()` などの空の括弧を確定したときに、カーソルを括弧の中に移せます。
+システム設定の「プライバシーとセキュリティ」→「アクセシビリティ」で Meltype を許可してください。一覧に無い場合は「＋」からインストール先の Meltype.app を追加します。許可がない場合や、アプリから確定直後のカーソル位置を読み取れない場合は、括弧だけを確定します。
 
 <a name="ユーザー辞書"></a>
 
@@ -131,7 +133,6 @@ macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取�
 ### Windows 版との違い (今のところ)
 
 - トレイはありません (入力メニューから操作します)
-- 設定「カッコを打ったら中にカーソルを移動」は未対応です
 
 <a name="困ったとき"></a>
 
@@ -167,7 +168,7 @@ macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取�
 
 Chrome でパスワード欄にフォーカスしたまま別のアプリに切り替えると、切り替え先の入力メニューで Meltype を選べなくなります。Chrome に戻り、パスワード欄以外にフォーカスしてから、別のアプリに切り替えてください。
 
-Safari や一般のネイティブアプリのパスワード欄は、現在 Meltype で判別できません。入力メニューで入力ソースを ABC に変更してから、パスワードを入力してください。
+前面の Safari 自身が macOS の Secure Event Input を有効にしている場合は、パスワード欄とみなして打鍵を通します。アクセシビリティで Meltype を許可すると、Safari や AppKit がパスワード欄として通知する欄を見分けられます。判別できない欄では、入力メニューで入力ソースを ABC に変更してから入力してください。
 
 <a name="アンインストール"></a>
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 HarukiKubota
+// Copyright (C) 2026 Meltype Contributors
 
 import Cocoa
 import XCTest
@@ -40,5 +40,13 @@ final class CompositionPanelTests: XCTestCase {
         XCTAssertTrue(placement.above)
         XCTAssertEqual(frame.midX, screen.midX)
         XCTAssertTrue(screen.contains(frame))
+    }
+
+    func testColorSwatchDecodeDecodesCoreRgbaHexOnly() {
+        XCTAssertEqual(ColorSwatchRgba.decode("#3b82f6ff"), ColorSwatchRgba(r: 59, g: 130, b: 246, a: 255))
+        XCTAssertEqual(ColorSwatchRgba.decode("#ff000080"), ColorSwatchRgba(r: 255, g: 0, b: 0, a: 128))
+        XCTAssertNil(ColorSwatchRgba.decode(nil))
+        XCTAssertNil(ColorSwatchRgba.decode("#3b82f6"))
+        XCTAssertNil(ColorSwatchRgba.decode("rgb(59, 130, 246)"))
     }
 }

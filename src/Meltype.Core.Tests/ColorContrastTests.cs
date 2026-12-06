@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class ColorContrastTests
+public static class ColorContrastTests
 {
-    [Test]
+    [Fact]
     public static void CustomCompositionColors_WarnOnlyWhenTheTextIsHardToRead()
     {
         Assert.True(new Settings { CompositionTheme = CompositionTheme.Custom }.ColorWarning() is null, "既定のカスタムの色では警告しない");

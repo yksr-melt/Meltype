@@ -1,5 +1,5 @@
 // Meltype 用の Mozc 変換ヘルパー。
-// Copyright (C) 2026 Yukishiro. Mozc 本体は Google LLC の BSD-3-Clause ライセンス。
+// Copyright (C) 2026 Meltype Contributors. Mozc 本体は Google LLC の BSD-3-Clause ライセンス。
 //
 // 標準入力から 1 行に 1 つの要求を受け取り、標準出力に 1 行で答える (UTF-8)。
 //   C<TAB>前の文字列<TAB>読み
@@ -82,9 +82,12 @@ class Helper {
       if (i > 0) out += kRecordSeparator;
       out += segment.key();
       for (size_t j = 0; j < segment.candidates_size(); ++j) {
+        const auto& candidate = segment.candidate(j);
+        // Mozc の設定を切り替える候補は入力する文字ではないので、Core に渡さない (#2442)。
+        if (candidate.attributes & mozc::converter::Attribute::COMMAND_CANDIDATE) continue;
         out += kUnitSeparator;
-        if (segment.candidate(j).attributes & mozc::converter::Attribute::USER_DICTIONARY) out += kUserDictionaryMark;
-        out += segment.candidate(j).value;
+        if (candidate.attributes & mozc::converter::Attribute::USER_DICTIONARY) out += kUserDictionaryMark;
+        out += candidate.value;
       }
     }
     return out;

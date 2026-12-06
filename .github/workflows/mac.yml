@@ -13,7 +13,6 @@ on:
       - 'src/Meltype.Settings/**'
       - 'native/mozc/**'
       - 'native/zenzai/**'
-      - 'tests/test_mac_scripts.lisp'
       - '.github/workflows/mac.yml'
   push:
     branches: [main]
@@ -25,10 +24,22 @@ on:
       - 'dictionaries/**'
       - 'native/mozc/**'
       - 'native/zenzai/**'
-      - 'tests/test_mac_scripts.lisp'
       - '.github/workflows/mac.yml'
   workflow_dispatch:
   workflow_call:
+    secrets:
+      MAC_CERT_P12_BASE64:
+        required: false
+      MAC_CERT_PASSWORD:
+        required: false
+      MAC_IDENTITY:
+        required: false
+      NOTARY_APPLE_ID:
+        required: false
+      NOTARY_TEAM_ID:
+        required: false
+      NOTARY_PASSWORD:
+        required: false
 
 permissions:
   contents: read
@@ -43,7 +54,7 @@ defaults:
     shell: bash
 
 jobs:
-  # mac/ のスクリプトのテスト。Homebrew の sbcl は版を固定できないので、署名の証明書を読み込む app とは別の job で流す
+  # mac/ のスクリプトのテスト
   scripts:
     runs-on: macos-15
     timeout-minutes: 15
@@ -51,10 +62,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: SBCL
-        run: brew install sbcl
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - name: Test
-        run: sbcl --script tests/test_mac_scripts.lisp
+        run: node --test mac/Tests/scripts.test.ts
 
   app:
     runs-on: macos-15
@@ -66,7 +78,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Tools
         run: |
           sw_vers

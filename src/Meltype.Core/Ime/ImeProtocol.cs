@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meltype.Composition;
+using Meltype.Input;
 
 namespace Meltype.Ime;
 
@@ -129,6 +130,10 @@ public abstract record ImeEvent
     /// <summary>前の応答の一覧 (view.candidates) の Index 番目をクリックした。予測変換の候補なら確定する。</summary>
     public sealed record CandidateClicked(int Index) : ImeEvent
     {
+        /// <summary>候補を選び、その文節までを確定する操作か。省略時は変換の候補を選ぶだけ。</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool CommitThroughClause { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.CandidateClicked(this);
     }
 
@@ -177,11 +182,15 @@ public sealed record ImeKey
 {
     public int Vk { get; init; }
     public int Ch { get; init; }
+    /// <summary>押した物理キー (OS が分かるフロントだけ)。無ければ、かな配列・SKY 配列は Vk の位置のキーとみなす。</summary>
+    public PhysicalKey? Physical { get; init; }
     public bool Shift { get; init; }
     public bool Ctrl { get; init; }
     public bool Alt { get; init; }
     /// <summary>Windows キー・Command・Super。</summary>
     public bool Command { get; init; }
+    /// <summary>CapsLock が ON (Windows・macOS・Linux のフロントが送る。Ch は CapsLock を反映した文字)。</summary>
+    public bool CapsLock { get; init; }
     /// <summary>押したままの自動の繰り返し (OS が分かるときだけ)。入力モードのキーの繰り返しでは切り替えない。</summary>
     public bool Repeat { get; init; }
     /// <summary>1 回のキーで入る文字が複数のスカラーのとき (結合文字・ZWJ の絵文字。Mac)、その文字列。Ch は 0。本体は未確定の内容を確定して、キーをアプリに通させる。</summary>
@@ -192,14 +201,15 @@ public sealed record ImeKey
 
 /// <summary>離したキー。</summary>
 /// <param name="Interrupted">離すまでのあいだに、ほかのキー (修飾キーを含む)・マウスのボタンを押していた (このキーより先に押していたものも含む)。</param>
-public sealed record ImeKeyRelease(int Vk, bool Interrupted = false);
+/// <param name="Physical">離した物理キー (押したときの <see cref="ImeKey.Physical"/> と同じもの)。</param>
+public sealed record ImeKeyRelease(int Vk, bool Interrupted = false, PhysicalKey? Physical = null);
 
 /// <summary>OS (・Windows のフロントが調べた) 入力欄の性質。JSON の名前はメンバー名のまま。知らない性質のある出来事は、警告をログに出して受け持たない。</summary>
 public enum ImeTrait
 {
     /// <summary>ターミナル (IBus の InputPurpose.TERMINAL・fcitx5 の CapabilityFlag::Terminal)。</summary>
     Terminal,
-    /// <summary>パスワード・暗証番号 (IBus の InputPurpose.PASSWORD / PIN・fcitx5 の CapabilityFlag::Password・TSF の IS_PASSWORD・UI Automation の IsPassword・Android の inputType のパスワード)。</summary>
+    /// <summary>パスワード・暗証番号 (IBus の InputPurpose.PASSWORD / PIN・fcitx5 の CapabilityFlag::Password・TSF の IS_PASSWORD・UI Automation の IsPassword・Android の inputType のパスワード・meltype-tty のエコーを止めた行入力)。</summary>
     Password,
     /// <summary>メールアドレスの入力欄 (Android の inputType の EMAIL_ADDRESS)。受け持たない。</summary>
     Email,
@@ -220,6 +230,12 @@ public enum ImeTrait
     Unreachable,
     /// <summary>入力先で日本語以外の入力言語 (キーボード) を選んでいる (キーボードフックのフロント)。</summary>
     OtherLanguage,
+    /// <summary>
+    /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
+    /// </summary>
+    ImeContext,
 }
 
 /// <summary>UI Automation で調べたフォーカスのある要素 (Windows)。</summary>
@@ -238,6 +254,9 @@ public sealed record ImeField
     public string? Selection { get; init; }
     /// <summary>フロントの入力欄に変換中の文字がある。</summary>
     public bool Composing { get; init; }
+    /// <summary>フロントが入力中の文節の候補も表示できるか。</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ShowTypingCandidates { get; init; }
     /// <summary>
     /// アプリ。アプリ別設定の名前と同じ形にする: Windows はプロセスの実行ファイル名 (Code.exe)、macOS は bundle ID (com.microsoft.VSCode)、
     /// Linux は fcitx5 の program・IBus のクライアント名のプログラムの部分 (code)、Android はパッケージ名 (com.example.app)。分からなければ null。
@@ -261,6 +280,8 @@ public sealed record ImeCaret
     public bool Moved { get; init; }
     /// <summary>キャレットを動かした、フロントがアプリに通したキー。0 はキーなし (クリックなど)。null は文字が変わっただけ。</summary>
     public int? PassedKey { get; init; }
+    /// <summary>キャレット通知に対応する印字文字のコード。文字の事実が無ければ 0。</summary>
+    public int PassedChar { get; init; }
     /// <summary>PassedKey のとき Ctrl を押していたか。</summary>
     public bool Ctrl { get; init; }
     /// <summary>フォーカスが入力欄に入った (設定によっては入力モードを表示する)。</summary>
@@ -298,6 +319,10 @@ public sealed record ImeState
 
 /// <summary>
 /// 変換していないときに受け取るキー。変換中はすべてのキーを受け取る。
+/// フロントはキーを押したときに、本体の処理を待たずに受け取るかを決める (キーボードフックのスレッドも TSF の OnTestKeyDown も待機しない)。
+/// 受け取ったキーを本体が使わなければ SendInput でアプリに送り直すしかなく、送り直したキーは届かない (ストアアプリ・管理者として動くアプリ)、
+/// 後から打ったキーと順番が入れ替わる、押したままの repeat として届くことがある (docs/dev/TSF_DESIGN.md の「キーの流れ」)。
+/// そのため本体は状態が変わるたびに使うキーを先に知らせ、フロントはそれ以外のキーを受け取らずにアプリに通す。
 /// PrintableAscii は、Ctrl・Alt・Command を押さずに打った ASCII の文字 (! から ~ まで。空白は含まない) を受け取るか。PrintableAsciiExcept はそのうち受け取らない文字。
 /// テンキー (仮想キーコード 0x60〜0x6F) の文字は、PrintableAscii でも受け取らない (変換していないときの本体はテンキーをそのまま通すので、
 /// 受け取ってからアプリに入れ直すと、入れ直しが届かない入力欄でテンキーが効かなくなる: issue #2388)。
@@ -307,6 +332,11 @@ public sealed record ImeCapture
 {
     public bool PrintableAscii { get; init; }
     public string PrintableAsciiExcept { get; init; } = "";
+    /// <summary>
+    /// かな入力のキー (仮想キーコード)。Ctrl・Alt・Command を押さずに打ったら、文字によらず受け取る (Shift と一緒でも)。
+    /// かなは文字でなくキーの位置で決まり、ASCII の文字を出さないキーもある (JIS 配列の Shift+0 の を。PrintableAscii では受け取れない: #2703)。
+    /// </summary>
+    public IReadOnlyList<int> KanaKeys { get; init; } = [];
     public IReadOnlyList<ImeShortcut> Shortcuts { get; init; } = [];
     /// <summary>変換中に Ctrl と一緒に押しても変換ボックスで使うキー (設定「Control キーの割り当て」)。ほかの Ctrl・Alt・Win と一緒のキーは、確定してアプリに通す。</summary>
     public IReadOnlyList<ImeShortcut> CtrlKeysWhileComposing { get; init; } = [];
@@ -314,11 +344,12 @@ public sealed record ImeCapture
     public bool KeyReleases { get; init; }
     /// <summary>
     /// 左右の Alt (0xA4・0xA5) の押下を KeyPressed で、解放を KeyReleased で送る (設定「左 Alt で英数 / 右 Alt で日本語」。Windows・Linux のフロント)。
-    /// 単独押しかは本体が決める。押下は本体に送ってからアプリに通す (consumed にならない)。解放はいったん止めて、
-    /// consumed なら何もしないキー 0xE8 のあとに、そうでなければそのまま送り直す。アプリには押下と解放の組がそろって届き、
-    /// 単独押しで切り替えたときは、間に 0xE8 があるのでアプリの単独押しの操作 (メニューバーに移る) にならない。
+    /// 単独押しかは本体が決める (押下は consumed にならない)。
+    /// Windows: 押下は本体に送ってからアプリに通す。解放はいったん止めて、consumed なら何もしないキー 0xE8 のあとに、そうでなければそのまま送り直す。
+    /// アプリには押下と解放の組がそろって届き、単独押しで切り替えたときは、間に 0xE8 があるのでアプリの単独押しの操作 (メニューバーに移る) にならない。
     /// Meltype IME は Alt を Meltype.exe のフックで見て DLL に知らせる (TSF のキーのシンクに Alt が届かない) ので、本体の答えを待てず、
     /// いつも 0xE8 のあとに送り直す (単独押しでない解放は、送り直しても単独押しの操作にならない)。
+    /// Linux: IBus・fcitx5 から送り直したキーは X11 の Chromium に届かないので、押下はアプリに通さず、解放は consumed なら止める。
     /// </summary>
     public bool AltKeys { get; init; }
 }
@@ -336,6 +367,8 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補で meaningDelayMs 止まったら出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>
+/// <item>field.showTypingCandidates を送ったフロントには、入力中に最後の日本語文節の候補を view.candidates の予測変換の候補の後ろに並べる。
+/// その候補の CandidateClicked は、先頭からその文節までを確定する。</item>
 /// </list>
 /// state.modeIndicatorMs が 0 でなければ、「あ / A」をキャレットの近くにその時間だけ出す。
 /// </summary>
