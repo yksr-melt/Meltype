@@ -45,6 +45,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | Unreal (UE4) | W1・W2 | ソースのミラー (`WindowsTextInputMethodSystem.cpp`)。入力欄の `ActivateContext` で `ImmAssociateContext(hwnd, IMMContextId)`・`AssociateFocus(hwnd, 入力欄の document manager)`、`DeactivateContext` で変換中の文字を `CPS_COMPLETE` してから全ウィンドウを `AssociateFocus(hwnd, TSFDisabledDocumentManager)`・`ImmAssociateContext(hwnd, nullptr)` にする。EULA のコードなので Meltype に流用しない |
 | Unreal (UE5) | 未確認 | |
 | Blender 5.3.0 | W1 | `intern/ghost/intern/GHOST_ImeWin32.cc`: テキスト入力を始めると `ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)`、終えると `ImmAssociateContextEx(hwnd, NULL, 0)`。ボタンのテキストの編集と、`cursor_ime` を持つ領域 (Text Editor など) が始める。実測 (2026-12-06): 起動後の 3D ビューで変換モード 0。名前の欄の編集を始めると 25、Esc で 40 ms 以内に 0。Text Editor はマウスを乗せただけでは 0 のままで、クリックすると 25 になり、3D ビューにマウスを移しても 25 のまま。クラス名は `GHOST_WindowClass` |
+| Warframe (2026.10.28.09.54、Evolution Engine) | W1 | 実測 (2026-12-06、Microsoft IME): ログイン画面で EMAIL の欄にフォーカスがあると変換モード 25、空いているところをクリックすると 0、EMAIL の欄をクリックすると 25 に戻る。PASSWORD の欄にフォーカスがあると 0。開閉はどれも閉。ゲーム中のチャット欄はアカウントが要るので未確認。クラス名は `WarframePublicEvolutionGfxD3D11` |
 | 本家 GLFW (raylib など) | なし | `src` に `ImmAssociateContext` がない |
 | LWJGL 版 GLFW (`GLFW_IME`) | W3 | `win32_window.c` の `_glfwSetIMEStatusWin32`。LWJGL 3.3.3 の `glfw.dll` は IMM の関数を import しない。3.4.1 の `glfw.dll` は `ImmSetOpenStatus`・`ImmGetOpenStatus` などを import する。`ImmAssociateContext` はどちらも import しない (Maven Central の `lwjgl-glfw-<版>-natives-windows.jar`) |
 | Minecraft 1.20.5〜26.1-snapshot-7 (LWJGL 3.3.3) | なし | version json の LWJGL の版 |
