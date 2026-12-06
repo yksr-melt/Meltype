@@ -41,6 +41,8 @@ internal sealed class WordJudge
     internal IReadOnlySet<string> UserJapanesePrefixes { get; }
 
     private static readonly Lazy<WordList> ReadableEnglish = new(() => new WordList(DictionarySource.Load("english-readable.txt", null)));
+    private static readonly Lazy<HashSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
+        new(() => new HashSet<string>(DictionarySource.ParseWords(DictionarySource.ReadEmbedded("english-prefixes.txt")), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>());
 
     /// <summary>english.txt の見出し (# --- 技術用語 ---) から、次の空行までの語。</summary>
     private static HashSet<string> EnglishSection(string marker)
@@ -71,6 +73,19 @@ internal sealed class WordJudge
 
     /// <summary>english.txt の「技術用語」(github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
     private static readonly Lazy<HashSet<string>> TechnicalEnglishWords = new(() => EnglishSection("技術用語"));
+
+    private static readonly Lazy<HashSet<string>> MathFunctions = new(() => EnglishSection("数式の関数"));
+
+    /// <summary>辞書にある関数名と開き括弧が続くときだけ関数名を英字として扱う (sin(30) と単独の「しん」を区別する)。</summary>
+    internal static int MathFunctionNameEnd(LanguageLearning learning, string lowerText, int start)
+    {
+        if (!char.IsAsciiLetterLower(lowerText[start]) || start > 0 && char.IsAsciiLetterOrDigit(lowerText[start - 1])) return -1;
+        var end = start + 1;
+        while (end < lowerText.Length && char.IsAsciiLetterLower(lowerText[end])) end++;
+        if (end == lowerText.Length || lowerText[end] != '(') return -1;
+        var name = lowerText[start..end];
+        return MathFunctions.Value.Contains(name) && learning.Get(name) != false ? end : -1;
+    }
 
     /// <summary>日本語由来で英語としても使われる語か (sushi, ramen)。英文の中に出てきても、日本語のつもりのことがある。</summary>
     public static bool IsJapaneseOriginWord(string lower) => JapaneseOriginWords.Value.Contains(lower);
@@ -229,4 +244,7 @@ internal sealed class WordJudge
 
     /// <summary>english-readable.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
     internal static bool IsReadableEnglish(string lower) => ReadableEnglish.Value.ContainsWord(lower);
+
+    /// <summary>english-prefixes.txt (後ろの語と 1 語になる接頭辞: kilo・omni) の語か。</summary>
+    internal static bool IsEnglishBoundPrefix(ReadOnlySpan<char> lower) => BoundPrefixes.Value.Contains(lower);
 }
