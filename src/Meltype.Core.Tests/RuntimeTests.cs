@@ -25,6 +25,18 @@ public static class RuntimeTests
     }
 
     [Fact]
+    public static void MissingZenzai_ConvertsWithInProcessMozc()
+    {
+        WithRuntime((runtime, directory) =>
+        {
+            Assert.True(runtime.Settings.Current.UseZenzai);
+            var converter = runtime.CreateConverter(directory, new FakeMozcHelper(FakeMozcHelper.Answer));
+            Assert.True(converter.ConvertClauses("きょう", null) is [{ Text: "今日", Zenzai: false }]);
+            Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
+        });
+    }
+
+    [Fact]
     public static void Dispose_EndsTheZenzaiServer()
     {
         // Mac・Linux には Windows のジョブオブジェクトが無いので、終了するとき (meltype_shutdown) に解放して llama-server を終わらせる
