@@ -387,9 +387,12 @@ public static class IssueReproTests
         // #2037: 接頭辞の直後や途中の 1 音 (he・ni・ga) を、英字に挟まれた付属語 (Kilo|へ|arts・Om|に|sphere) として読んでいた
         AssertCommitted(("Omnisphere", "Omnisphere"), ("Kilohearts", "Kilohearts"), ("kilohearts", "kilohearts"), ("KiloheartsEssentials", "KiloheartsEssentials"),
             ("Nanodevice", "Nanodevice"), ("Megadrive", "Megadrive"), ("Spectrasonics", "Spectrasonics"), ("Prograschicle", "Prograschicle"),
+            ("Kontakt", "Kontakt"), ("Fabfilter", "Fabfilter"),
             // 接頭辞でない語と知らない名前の後ろの付属語は残す
-            ("githubdevote", "GitHubでvote"), ("exceltoppt", "excelとppt"), ("rdstoredshift", "rdsとredshift"), ("dottonet", "dotとnet"),
-            ("Xnopost", "Xのpost"), ("Kontakttolibrary", "Kontaktとlibrary"), ("Fabfilternoplugin", "Fabfilterのplugin"), ("Kiloheartsnoplugin", "Kiloheartsのplugin"));
+            ("githubdevote", "GitHubでvote"), ("githubnipush", "GitHubにpush"), ("Githubnipush", "Githubにpush"), ("mainnisharesite", "mainにshareして"),
+            ("exceltoppt", "excelとppt"), ("rdstoredshift", "rdsとredshift"), ("dottonet", "dotとnet"), ("Xnopost", "Xのpost"),
+            ("Kontakttolibrary", "Kontaktとlibrary"), ("Fabfilternoplugin", "Fabfilterのplugin"), ("Kiloheartsnoplugin", "Kiloheartsのplugin"),
+            ("Omnispherenopreset", "Omnisphereのpreset"));
         // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
     [Fact]
