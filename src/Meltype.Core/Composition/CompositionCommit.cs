@@ -32,9 +32,7 @@ internal static class CompositionCommit
         if (scene.Input.Reconversion is not null)
         {
             // 残りの文節は、置き換えた文字の後ろに続く通常の未確定入力になる。置き換えた文字を、残りの文節を確定するときの直前の自分の確定として覚える
-            var doneText = ClauseText.Composed(done);
-            CommitReplacingSelection(state, partial, env, doneText, "選択していた文字の再変換");
-            CompositionContext.NoteCommit(state, env, 0, doneText);
+            CommitReplacingSelection(state, partial, env, ClauseText.Composed(done), "選択していた文字の再変換", noteCommit: true);
         }
         else
         {
@@ -119,11 +117,13 @@ internal static class CompositionCommit
     }
 
     /// <summary>再変換の確定: 入れた文字は、アプリが選択していた文字と置き換える。</summary>
-    private static void CommitReplacingSelection(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, ComposedText text, string rule)
+    private static void CommitReplacingSelection(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, ComposedText text, string rule, bool noteCommit = false)
     {
         LogCommit(scene, env, text.Text, rule);
-        CompositionOutput.Commit(state, env, text);
         CompositionLifecycle.ResetContext(state);
+        // NoteCommit は CompositionOutput.Commit の前に呼ぶ (後に呼ぶと env.Output.Commits に入った text が Before に含まれ 2 重に記録される)
+        if (noteCommit) CompositionContext.NoteCommit(state, env, 0, text);
+        CompositionOutput.Commit(state, env, text);
         CompositionLifecycle.Finish(state);
     }
 
