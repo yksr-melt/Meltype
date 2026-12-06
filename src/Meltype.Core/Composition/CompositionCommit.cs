@@ -39,7 +39,8 @@ internal static class CompositionCommit
             CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
         }
         var input = CompositionLifecycle.Begin(state, env, scene.Input.Private);
-        var text = input.Text;
+        // 英字を主に入力する設定でも、日本語の文節を含む変換から戻した読みはかなとして扱う
+        var text = rest.All(c => c.IsEnglish) ? input.Text : input.Text with { Mode = DisplayMode.Auto };
         foreach (var clause in rest)
         {
             if (clause.IsEnglish)

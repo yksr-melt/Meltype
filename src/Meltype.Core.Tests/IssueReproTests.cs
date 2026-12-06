@@ -793,6 +793,24 @@ public static class IssueReproTests
         Assert.Equal("とる", k.Showing, "残りは未確定のまま");
         k.Type("\n");
         Assert.Equal("単位をとる", k.Host.Document);
+
+        // 「英字を主に入力」でも、日本語に変換した文節の残りは Space で空白を足さず変換できる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var englishFirst = new Keyboard(converter: converter) { PartialCommit = true, EnglishFirstInput = true };
+        englishFirst.Type("tanniwotoru");
+        englishFirst.Press(VirtualKeys.Convert);
+        englishFirst.Press(VirtualKeys.Left);
+        englishFirst.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("単位を", englishFirst.Host.Document);
+        Assert.Equal("とる", englishFirst.Showing);
+        englishFirst.Press(VirtualKeys.Space);
+        Assert.Equal("取る", englishFirst.Showing, "残りの読みを Space で変換できる");
+        englishFirst.Press(VirtualKeys.Return);
+        Assert.Equal("単位を取る", englishFirst.Host.Document);
     }
     [Fact]
     public static void Issue339_JikouOffersSeasonalGreetings()
