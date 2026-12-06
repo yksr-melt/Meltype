@@ -254,21 +254,13 @@ public sealed class Settings
     public string? Schema { get; set; } = "./" + SettingsSchema.FileName;
 
     // 設定画面は、分類の中の項目をここに書いた順に並べる。分類の並びは設定アプリ (src/Meltype.Settings) の MainWindow.PageOrder
-    [Category("全般"), DisplayName("Meltype を有効にする")]
+    [Category("Meltype"), DisplayName("Meltype を有効にする")]
     public bool Enabled { get; set; } = true;
 
-    [Category("全般"), DisplayName("Meltype の一時停止 / 再開のホットキー"), Platforms(Platform.Windows),
-     Description("Meltype 全体の一時停止 / 再開に使うキーの組み合わせ (例: Ctrl+Alt+F10)。空のときは Ctrl+Alt+F12 (使えなければ Ctrl+Alt+F11 など)。変更は Meltype を起動し直すと効きます。変換・無変換キーが無い US 配列のキーボード向けです。")]
-    public string PauseHotkey { get; set; } = "";
-
-    [Category("全般"), DisplayName("動作モード"), Platforms(Platform.Windows),
+    [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows),
      Description("Tsf = Windows の IME として入力欄に直接入力 (Win + Space で Meltype を選ぶ) / Keyboard = Meltype の変換ボックスで入力 (英単語は自動で英字、Space で変換、Enter で確定)")]
     [JsonConverter(typeof(InputModeJsonConverter))]
     public InputMode Mode { get; set; } = InputMode.Tsf;
-
-    [Category("全般"), DisplayName("通知を出す"), Platforms(Platform.Windows),
-     Description("Meltype を有効・一時停止にしたときなどに、画面の右下に通知を出します (Windows の通知の音も鳴ります)。OFF にすると通知も音も出しません。")]
-    public bool ShowNotifications { get; set; } = true;
 
     [Category("入力方式"), DisplayName("入力方式"), Description("ローマ字入力 / かな入力 (JIS、α版: 試験中)。Meltype キーボードでは、かな入力を選ぶと JIS かな配列で入力し (Shift+E = ぃ, Shift+Z = っ, Shift+ね = 、)、打ったキーの英字が英単語なら英字で見せます。")]
     [JsonConverter(typeof(InputStyleJsonConverter))]
@@ -305,6 +297,11 @@ public sealed class Settings
     [Category("英語 / 日本語の判定"), DisplayName("/ $ @ で始まる語はそのまま入力"),
      Description("Keyboard モードで、入力欄・行の先頭か空白の直後に打った / $ @ と、続く名前 (空白まで) は変換せず、打つたびにそのままアプリに渡します (AI エージェントの /command・$skill・@ファイル名 の補完を選びやすく)。名前の後に空白を打つと、普通の自動判定に戻ります。文章の入力欄 (コードエディターのコード以外) の / は「・」として入り、Space で / にしてから名前を打つと、名前はそのまま渡します。")]
     public bool SigilWordsDirect { get; set; } = true;
+
+    // 英字の名前のメンション (@kuraido) を英字のまま入れるのが既定。日本語の名前でメンションするチャット (LINE WORKS・Discord) のために OFF にできるようにする
+    [Category("英語 / 日本語の判定"), DisplayName("@ の後ろを英語にする"),
+     Description("ON では @ の後ろの名前は英字のまま入り、「/ $ @ で始まる語はそのまま入力」の @ も使います。OFF にすると、@ の後ろのローマ字も日本語に判定します (@tanakasan → @田中さん)。日本語の名前でメンションするときに使います。")]
+    public bool EnglishMentions { get; set; } = true;
 
     // コード入力のコメントの記号は、設定画面でこの順に並ぶ。言語ごとに探せるよう、組で使う // と /* を並べ、使う人の少ない REM を最後にする
     [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント"),
@@ -368,7 +365,7 @@ public sealed class Settings
     public bool CalculatorCandidates { get; set; }
 
     [Category("便利変換"), DisplayName("クリップボードの文字を変換候補に出す"), Platforms(Platform.Windows),
-     Description("「くりっぷぼーど」「ぺーすと」を変換したとき、クリップボードにある 1 行の文字 (200 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
+     Description("「くりっぷぼーど」「ぺーすと」を変換したとき、クリップボードにある 1 行の文字 (256 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
     public bool ClipboardCandidates { get; set; }
 
     [Category("便利変換"), DisplayName("「なう」で再生中の曲を候補に出す"), Platforms(Platform.Windows),
@@ -423,6 +420,10 @@ public sealed class Settings
     [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),
      Description("日本語入力のとき、z の後ろに記号や h j k l を打つと記号・矢印にします (Microsoft IME・Google 日本語入力と同じ。z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』、zh zj zk zl → ← ↓ ↑ →)。OFF にすると、z はほかの英字と同じに扱います (1000Hz. や quiz. の z. を … にしません)。")]
     public bool ZSymbols { get; set; } = true;
+
+    [Category("キー操作"), DisplayName("Meltype の一時停止 / 再開のホットキー"), Platforms(Platform.Windows),
+     Description("Meltype 全体の一時停止 / 再開に使うキーの組み合わせ (例: Ctrl+Alt+F10)。空のときは Ctrl+Alt+F12 (使えなければ Ctrl+Alt+F11 など)。変更は Meltype を起動し直すと効きます。変換・無変換キーが無い US 配列のキーボード向けです。")]
+    public string PauseHotkey { get; set; } = "";
 
     [Category("キー操作"), DisplayName("入力モード切り替えキー"),
      Description("日本語／英数の入力モードを切り替えるキーを複数登録できます。Windows や他のアプリで使うキー操作を登録すると、元の操作が使えなくなったり、入力モードの切り替えと同時に動いたりする場合があります。")]
@@ -493,6 +494,10 @@ public sealed class Settings
      Description("入力中の Control + 英字に、別のキーの働きを割り当てます。「T=F6;Y=F7;U=F8;I=F9;O=F10」のように、英字=キー名を ; で区切って書きます (F キーが無い HHKB やノートパソコン向け)。キー名: F6〜F10・HalfWidth (かなは半角カタカナ、それ以外は半角英数)・Left・Right・Up・Down・Home・End・Delete・Back・Enter・Esc・Tab。ここに書いた英字は、「Control キーの割り当て」より優先します。")]
     public string ControlKeyBindings { get; set; } = "";
 
+    [Category("表示"), DisplayName("通知を出す"), Platforms(Platform.Windows),
+     Description("Meltype を有効・一時停止にしたときなどに、画面の右下に通知を出します (Windows の通知の音も鳴ります)。OFF にすると通知も音も出しません。")]
+    public bool ShowNotifications { get; set; } = true;
+
     [Category("表示"), DisplayName("入力モードをカーソルの近くに表示"),
      Description("入力モードを切り替えたとき (と入力欄に入ったとき) に、カーソルの近くに「あ」(日本語) か「A」(英数) を一瞬表示します。Meltype キーボードの使用中は Windows の IME を OFF にしているので、タスクバーの IME の表示は常に「A」になります。今のモードはこの表示かトレイの Meltype のアイコンで確認してください。")]
     public ModeIndicatorTiming ModeIndicator { get; set; } = ModeIndicatorTiming.Default;
@@ -557,8 +562,6 @@ public sealed class Settings
      Description("Windows のタッチキーボード、AnyDesk・VNC などの遠隔操作ソフト、ULE4JIS などキー配列を変えるソフト (JIS キーボードを US 配列で使う) から届いたキーも、手で打ったキーと同じように処理します (OFF だと、ほかのソフトが送ったキーはそのままアプリに渡し、変換ボックスを開きません。キー配列を変えるソフトは Meltype より後に起動してください)。遠隔操作ソフトとキーボードのマクロ・自動入力のソフトは見分けられないので、ON にするとどちらも処理の対象になります。Meltype 自身が送ったキーは、ON でも処理しません。Chrome リモート デスクトップ・Parsec で操作されている間は、OFF でも処理します (Parsec は、接続していなくても Parsec が動いている間はずっと処理するので、AutoHotkey などが送ったキーも変換の対象になります)。全プロファイル共通です。")]
     public bool AllowInjectedInput { get; set; }
 
-    [Category("動作する場面"), DisplayName("全画面アプリでは無効"), Platforms(Platform.Windows), Description("ゲームや動画など全画面のウィンドウではキーを保留しません。")]
-    public bool ExcludeFullscreen { get; set; } = true;
 
     [Category("動作する場面"), DisplayName("ゲームでは止める"), Platforms(Platform.Windows),
      Description("Steam・Epic Games・Riot Games・EA・Ubisoft・Battle.net・Xbox のゲームのフォルダーにあるアプリ (ウィンドウ表示のゲームも) では、Meltype キーボードは、チャット欄が開くまで何もしません (キーを横取りせず、Windows の IME にも触らないので、移動などの操作はそのままゲームに届きます)。チャット欄を開いたときだけ IME を使うゲーム (Unity など) では、チャット欄が開くと日本語入力になり、閉じると英数に戻ります。Meltype IME は英数で始め、英数ではキーを横取りしません (チャットでは 半角/全角 で日本語にできます)。ほかのゲームは、アプリ別設定で種類を「ゲーム」にしてください。")]
@@ -587,14 +590,14 @@ public sealed class Settings
      Description("キーごと・日ごと・時間帯ごとの打鍵数を数えて、この PC の中に保存します (打った文字の並びは保存しません)。Windows 以外では、Meltype で入力しているときの打鍵だけを数えます (Shift などの修飾キーは数えません)。端末版と Android では数えません。パスワード欄では数えませんが、macOS ではアプリによってパスワード欄の打鍵も数えることがあります。「Discord に表示する」を選ぶと、今日と合計の打鍵数・1 分あたりの打鍵数・Meltype を起動してからの時間を、この PC の Discord のアプリに送ります。既定は「数えない」です。")]
     public KeyCountMode KeyCount { get; set; }
 
-    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log にログを書きます (OFF でも、トレイの「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
+    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log にログを書きます (OFF でも、下の「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
     public bool FileLog { get; set; }
 
     [Category("打鍵数・ログ"), DisplayName("ログに入力した文字を残す"), Description("確定した文字列・打った英字・読み・直した語をログに残します (不具合を調べるとき用)。OFF なら文字数だけを残します。パスワード欄では入力を扱わないので残りません。")]
     public bool LogTypedText { get; set; }
 
     [Category("更新"), DisplayName("自動で更新する"), Platforms(Platform.Windows),
-     Description("新しい版が公開されたら自動でダウンロードし、次に Meltype を起動したとき (Windows にサインインしたとき) に更新します。トレイの「更新して再起動」で今すぐ更新もできます。設定・学習データはそのまま残ります。")]
+     Description("新しい版が公開されたら自動でダウンロードし、次に Meltype を起動したとき (Windows にサインインしたとき) に更新します。下の「今すぐ更新を確認」で今すぐ更新もできます。設定・学習データはそのまま残ります。")]
     public bool AutoUpdate { get; set; } = true;
 
     [Category("更新"), DisplayName("プレリリース版も自動で更新する"), Platforms(Platform.Windows),
@@ -602,7 +605,7 @@ public sealed class Settings
     public bool UpdatePrerelease { get; set; }
 
     [Category("更新"), DisplayName("更新後にリリースノートを表示する"), Platforms(Platform.Windows),
-     Description("新しい版に更新したあとの最初の起動で、その版のリリースノートを表示します。OFF にすると自動では表示しません (インストール版では、トレイの「更新」→「リリースノート...」からいつでも見られます)。リリースノートの画面の「今後表示しない」でも変えられます。全プロファイル共通です。")]
+     Description("新しい版に更新したあとの最初の起動で、その版のリリースノートを表示します。OFF にすると自動では表示しません (インストール版では、下の「リリースノート」からいつでも見られます)。リリースノートの画面の「今後表示しない」でも変えられます。全プロファイル共通です。")]
     public bool ShowReleaseNotesAfterUpdate { get; set; } = true;
 
     // v5 以前の設定を読み込むためだけに残す。移行後は保存しない。
@@ -622,11 +625,15 @@ public sealed class Settings
      Description("変換中の表示に Space 変換・F7 カタカナ などの固定ガイドを表示します。OFF でも英字・予測・訂正の提案は表示します。")]
     public bool ShowGuide { get; set; } = true;
 
+    // Android APK の NativeAOT は Bionic 向け Linux としてビルドするため、OperatingSystem.IsAndroid() だけでは判別できない。
+    private static readonly bool IsAndroidHost = OperatingSystem.IsAndroid() ||
+        System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier is "linux-bionic-arm64" or "linux-bionic-x64";
+
     /// <summary>
-    /// 固定の操作ガイドを出すか。Mac と Meltype IME は、表示を揃える前 (1.5.0) と同じく出さない
-    /// (Mac は候補ウィンドウに重なる)。フロントごとの表示を揃えるときは、ここと <see cref="EffectiveModeIndicator"/> を直す。
+    /// 固定の操作ガイドを出すか。Mac・Android と Meltype IME は、表示を揃える前 (1.5.0) と同じく出さない
+    /// (Mac・Android は候補ウィンドウに重なる)。フロントごとの表示を揃えるときは、ここと <see cref="EffectiveModeIndicator"/> を直す。
     /// </summary>
-    public bool ShowsGuide => ShowGuide && !OperatingSystem.IsMacOS() && !(OperatingSystem.IsWindows() && Mode == InputMode.Tsf);
+    public bool ShowsGuide => ShowGuide && !OperatingSystem.IsMacOS() && !IsAndroidHost && !(OperatingSystem.IsWindows() && Mode == InputMode.Tsf);
 
     /// <summary>
     /// 入力モードを表示するとき。既定は、表示を揃える前 (1.5.0) のフロントごとの既定と同じ:
@@ -672,7 +679,7 @@ public sealed class Settings
     [Browsable(false)]
     public int SettingsVersion { get; set; } = CurrentVersion;
 
-    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定画面の上と、トレイのメニューで切り替える。</summary>
+    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定アプリの「プロファイル」で切り替える。</summary>
     [Browsable(false)]
     public List<SettingsProfile> Profiles { get; set; } = [];
 
@@ -683,12 +690,24 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・ログ・更新と、内部で使う値。
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
+    /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
+    /// </summary>
+    private static readonly string[] LocalKeys =
+    [
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+    ];
+
+    /// <summary>
+    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
     /// </summary>
     private static readonly HashSet<string> SharedKeys =
     [
         SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
-        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AllowInjectedInput), nameof(FileLog), nameof(LogTypedText), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
+        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
+        .. LocalKeys,
         // 入力の方式 (Windows の IME として入力するか) は PC 全体の選び方なので、プロファイルで変えない
         nameof(Mode),
         // 打鍵数 (keycount.json) は全プロファイルの合計
@@ -769,7 +788,7 @@ public sealed class Settings
     private const string ProfileFileFormat = "meltype-profile";
 
     /// <summary>
-    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新) は入れない。
+    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新・Zenzai の場所) は入れない。
     /// アプリ別設定 (プロセス名) は入るので、渡す前に見られてもよいか確かめてもらう。
     /// </summary>
     public string ExportProfile()
@@ -1333,6 +1352,36 @@ public sealed class Settings
                 return reader.Read() && reader.TokenType == JsonTokenType.String && string.Equals(reader.GetString(), value, StringComparison.OrdinalIgnoreCase);
         }
         return false;
+    }
+
+    /// <summary>
+    /// バックアップの config.json を前の版の形から移行し、この PC で決める項目 (<see cref="LocalKeys"/>) を今の設定 (current) の値にした中身。
+    /// keyCount は、戻す先のデータフォルダーにある keycount.json の中身 (バックアップには入れない。前の版は打鍵数を数えるかをそこに書いた)。読めなければ InvalidDataException。
+    /// プロファイルの値に入っている同じ項目は、切り替えても読まない (<see cref="SharedKeys"/>) ので一番上だけを置き換える。
+    /// </summary>
+    internal static byte[] KeepLocalValues(byte[] restored, byte[]? keyCount, Settings current)
+    {
+        // 移行 (MigrateToV9 は llama-server・モデルの場所を見る) をバックアップの値で済ませてから置き換えるので、LoadOrThrow が読む形に一時フォルダーへ置く
+        var scratch = Directory.CreateTempSubdirectory("meltype-restore-").FullName;
+        try
+        {
+            var path = Path.Combine(scratch, "config.json");
+            File.WriteAllBytes(path, restored);
+            if (keyCount is not null) File.WriteAllBytes(Path.Combine(scratch, KeyCounter.FileName), keyCount);
+            Settings settings;
+            // 中身は利用者が書き換えられるので、型で絞らない (DataFile)
+            try { settings = LoadOrThrow(path); }
+            catch (Exception ex) when (!DataFile.IsFileError(ex)) { throw new InvalidDataException($"バックアップの config.json を読めません ({ex.Message})", ex); }
+            var values = JsonSerializer.SerializeToNode(settings, JsonType)!.AsObject();
+            var local = JsonSerializer.SerializeToNode(current, JsonType)!.AsObject();
+            foreach (var key in LocalKeys) values[key] = local[key]?.DeepClone();
+            return System.Text.Encoding.UTF8.GetBytes(values.ToJsonString(JsonOptions));
+        }
+        finally
+        {
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (Exception ex) when (DataFile.IsFileError(ex)) { Diagnostics.Log.Warn($"復元に使った一時フォルダーを消せませんでした: {ex.Message}"); }
+        }
     }
 
     /// <summary>config.json と同じ形式の文字列 (変更があったかを比べるのに使う)。</summary>

@@ -25,8 +25,10 @@ internal static class CompositionSpelling
 
     internal static void RecordCorrection(CompositionScene.WithInput scene, CompositionEnv env, string text, string suffix)
     {
+        if (env.Corrected is null || CompositionLifecycle.IsPrivate(scene.Input, env)) return;
         var typed = scene.Input.Text;
-        if (env.Corrected is null || CompositionText.Raw(CompositionText.Read(typed, env)).Length == 0 || !CompositionText.Raw(CompositionText.Read(typed, env)).Any(char.IsAsciiLetter)) return;
+        var raw = CompositionText.Raw(CompositionText.Read(typed, env));
+        if (!raw.Any(char.IsAsciiLetter)) return;
         string shown;
         if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
         {
@@ -42,7 +44,7 @@ internal static class CompositionSpelling
         }
         if (shown == text) return;
         var before = env.Context().PrecedingText ?? "";
-        env.Corrected.Invoke(new Correction(CompositionText.Raw(CompositionText.Read(typed, env)), shown, text, suffix.Contains(' ') ? "Space (変換)" : "Enter (確定)",
+        env.Corrected.Invoke(new Correction(raw, shown, text, suffix.Contains(' ') ? "Space (変換)" : "Enter (確定)",
             before.Length > 20 ? before[^20..] : before, DateTime.Now));
     }
 }

@@ -14,10 +14,10 @@ namespace Meltype.Tests;
 /// <summary>
 /// MT-001 / MT-002: メンション・URL・メール・パスの保護範囲と、確定操作ごとの契約 (acceptance/acceptance_cases.json)。
 /// </summary>
-internal static class ProtectionTests
+public static class ProtectionTests
 {
     // ---- scanner: 保護する ----
-    [Test]
+    [Fact]
     public static void Scanner_FindsUrlEmailPathMention()
     {
         foreach (var (raw, kind) in new[]
@@ -46,7 +46,7 @@ internal static class ProtectionTests
     }
 
     // ---- scanner: 保護しない ----
-    [Test]
+    [Fact]
     public static void Scanner_LeavesOrdinaryTextAlone()
     {
         foreach (var raw in new[]
@@ -60,7 +60,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Scanner_ReanalyseAfterEdit()
     {
         // @ を消すと保護が外れる (保護フラグだけが残らない)。
@@ -71,7 +71,7 @@ internal static class ProtectionTests
         Assert.Equal(0, ProtectedSpanScanner.Scan("taro.yamada").Count, "taro.yamada だけは保護しない");
     }
 
-    [Test]
+    [Fact]
     public static void Scanner_DoesNotReusePreviouslyProtectedText()
     {
         // 不完全な隣接トークンは前の保護区間を優先する。後の @ から前の文字をメールとして再利用しない。
@@ -93,7 +93,7 @@ internal static class ProtectionTests
         Assert.Equal(6, separate[1].Start);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_ReconversionDoesNothing()
     {
         var keyboard = new TypingHarness.Keyboard();
@@ -142,7 +142,7 @@ internal static class ProtectionTests
         foreach (var c in text) TypeOne(session, c);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_CommitsIgnoreSpaceAroundEnglish()
     {
         foreach (var raw in new[] { "@user", "taro@example.com", "https://example.com", "./src/main.ts", @"C:\Users\taro" })
@@ -160,7 +160,7 @@ internal static class ProtectionTests
             }
     }
 
-    [Test]
+    [Fact]
     public static void Protected_MentionSpaceCommitsRawPlusHalfWidthSpace()
     {
         var session = Create();
@@ -171,7 +171,7 @@ internal static class ProtectionTests
         Assert.True(space.View is null, "確定したら変換ボックスを閉じる");
     }
 
-    [Test]
+    [Fact]
     public static void Protected_EnterCommitsRawWithoutNewline()
     {
         var session = Create();
@@ -181,7 +181,7 @@ internal static class ProtectionTests
         Assert.Equal("https://example.com?q=konnichiwa", enter.Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_TabCommitsRawAndPassesThrough()
     {
         var session = Create();
@@ -192,7 +192,7 @@ internal static class ProtectionTests
         Assert.Equal("taro.yamada@example.com", tab.Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_TabDoesNotApplyKanaMisspellingToPath()
     {
         foreach (var raw in new[] { "./shumire-shon", "/tmp/buresureddo", "https://example.com/shumire-shon" })
@@ -206,7 +206,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protected_ExplicitConversionCommitsSelectedCandidate()
     {
         foreach (var operation in new[] { VirtualKeys.Return, VirtualKeys.Tab, 0 })
@@ -226,7 +226,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Protected_FocusCommitsRaw()
     {
         var session = Create();
@@ -235,7 +235,7 @@ internal static class ProtectionTests
         Assert.Equal("/home/taro/project", focus.Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_WindowsPathAndEmailKeepBackslashAndAscii()
     {
         var session = Create();
@@ -243,7 +243,7 @@ internal static class ProtectionTests
         Assert.Equal("C:\\Users\\taro\\project", session.HandleKey(VirtualKeys.Return, null, false, false, false, false).Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_BackspaceDeletesRawCharacters()
     {
         var session = Create();
@@ -254,7 +254,7 @@ internal static class ProtectionTests
         Assert.Equal("@", session.HandleKey(VirtualKeys.Return, null, false, false, false, false).Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void NormalJapanese_StillConverts()
     {
         var session = Create();
@@ -263,7 +263,7 @@ internal static class ProtectionTests
         Assert.Equal("今日は", space.View?.Text, "普通の日本語の Space は変換のまま");
     }
 
-    [Test]
+    [Fact]
     public static void MixedProtectedSpans_KeepRawWhileSurroundingJapaneseConverts()
     {
         foreach (var token in new[] { "@kuraido", "https://example.com/nihongo", "taro@example.com", "./shumire-shon", @"C:\Users\taro" })
@@ -283,7 +283,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void MixedProtectedSpans_CommitAndBackspaceKeepRaw()
     {
         foreach (var token in new[] { "@kuraido", "https://example.com/nihongo", "taro@example.com", "./shumire-shon" })
@@ -304,7 +304,7 @@ internal static class ProtectionTests
         Assert.Equal("きょうは「@kuraid", pending.CommitPending().Commits.Single().Text);
     }
 
-    [Test]
+    [Fact]
     public static void MixedProtectedSpans_StayAsTyped()
     {
         foreach (var token in new[] { "@onegaishimsu", "https://example.com/onegaishimsu", "./onegaishimsu" })
@@ -318,7 +318,7 @@ internal static class ProtectionTests
             }
     }
 
-    [Test]
+    [Fact]
     public static void Backspace_PreservesProtectedPartOfCrossingUnit()
     {
         foreach (var raw in new[] { "./z]", "./z[", "@z]", "@z[" })
@@ -331,7 +331,7 @@ internal static class ProtectionTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ExplicitOverride_WinsOverProtection()
     {
         // F10 (半角英数) を明示したら、保護していてもその指定を優先する。
@@ -348,7 +348,7 @@ internal static class ProtectionTests
         Assert.Equal(CompositionText.ToFullWidth("@kuraido"), committed);
     }
 
-    [Test]
+    [Fact]
     public static void Protected_IsNotLearnedOrCorrected()
     {
         var languages = new LanguageMemory(null);

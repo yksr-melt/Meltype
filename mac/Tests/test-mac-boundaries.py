@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Meltype Contributors
 """Swift の実際のラッパーを NativeAOT と接続して検証する。IME はインストールしない。
 
-python3 mac/Tests/test-mac-boundaries.py path/to/MeltypeNative.dylib
+python3 mac/Tests/test-mac-boundaries.py path/to/libMeltypeNative.dylib
 """
 
 import argparse

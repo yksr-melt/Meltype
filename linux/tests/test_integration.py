@@ -9,8 +9,10 @@ daemon event delivery and desktop IME registration are outside this test.
 All settings and learning data are temporary.
 """
 import argparse
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import json
 import os
 import selectors
@@ -36,7 +38,7 @@ class IntegrationTests(unittest.TestCase):
         os.environ["MELTYPE_DATA_DIR"] = cls.data.name
         (Path(cls.data.name) / "config.json").write_text(json.dumps({
             "SpaceAroundEnglish": True, "LiveConversion": False, "SigilWordsDirect": False,
-            "ModeIndicator": "OnSwitchAndFocus", "SettingsVersion": 10}),
+            "ModeIndicator": "OnSwitchAndFocus", "AltKeysSwitchKeyboard": True, "SettingsVersion": 10}),
             encoding="utf-8")
         loader = importlib.machinery.SourceFileLoader(
             "meltype_integration_product", str(cls.package / "ibus-engine-meltype"))
@@ -204,8 +206,10 @@ class IntegrationTests(unittest.TestCase):
         self.addCleanup(self.restore_config, config, original)
         self.write_config(config, json.dumps({**json.loads(original), "LiveConversion": True}))
         self.engine.do_focus_in()
-        self.type_text("kyouhaiitenkidesune")
-        expected = "今日はいい天気ですね"
+        # 前の部分の変換結果に残りのかなを足しても、読み全体の変換結果とは異なる例を使う。
+        # 「今日はいい天気ですね」は「今日はいい天気です」に「ね」を足すだけでも表示できる。
+        self.type_text("tenki")
+        expected = "天気"
         self.assertNotEqual(expected, self.engine.marked, "打鍵の処理の中では答えを待たない")
         context = GLib.MainContext.default()
         deadline = time.monotonic() + 10
@@ -385,12 +389,20 @@ class IntegrationTests(unittest.TestCase):
         # Wayland + Chromium では delete_surrounding_text が無視される。消せないのに確定し直すと
         # 前の語が残ったまま書き足されて文書が壊れるので、1回失敗したら以降は確定し直さない。
         self.engine.ignore_delete_surrounding = True
-        first = self.reconvert_attempt()
-        self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
-        self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                        "削除は要求している")
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            first = self.reconvert_attempt()
+            self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
+            self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
+                            "削除は要求している")
+            second = self.reconvert_attempt()
 
-        second = self.reconvert_attempt()
+        # 診断は残すが、期待値と実際の値に共通する入力欄の文字は残さない。
+        diagnostic = stderr.getvalue()
+        self.assertRegex(diagnostic, r"\(期待 \d+ 文字 / 実際 \d+ 文字\)")
+        self.assertNotIn("I love", diagnostic)
+        self.assertNotIn("すし", diagnostic)
+
         self.assertEqual("I love sushi がすき", second, "2回目は確定し直さない (二重にならない)")
         self.assertFalse(any(e[0] == "delete_surrounding" for e in self.engine.events),
                          "消せないと分かったので削除を送らない")
@@ -531,6 +543,21 @@ class IntegrationTests(unittest.TestCase):
         self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
         self.engine._apply({"commits": [{"text": "「」", "removeBefore": None, "currentWord": None, "moveCaretBack": 1, "insertByPaste": False}], "view": None})
         self.assertEqual([(IBus.KEY_Left, 0), (IBus.KEY_Left, IBus.ModifierType.RELEASE_MASK)], forwarded)
+
+    def test_alt_keys_are_not_forwarded(self):
+        # X11 の Chromium には forward_key_event のキーが届かない (issue #2560)。単独押しの Alt は押下も解放もアプリに通さない
+        forwarded = []
+        self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
+        release = IBus.ModifierType.RELEASE_MASK
+        self.type_text("ka")
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_R, 108, 0))
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_R, 108, release))
+        self.assertEqual(("か", ""), (self.engine.document, self.engine.marked))
+        # Alt と一緒に押したキーはアプリに通す。押下を止めた Alt の解放もアプリに通す
+        self.assertTrue(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, 0))
+        self.assertFalse(self.scalar("f", IBus.ModifierType.MOD1_MASK))
+        self.assertFalse(self.engine.do_process_key_event(IBus.KEY_Alt_L, 56, release | IBus.ModifierType.MOD1_MASK))
+        self.assertEqual([], forwarded)
 
     def test_aux_shows_typed_suggestion_and_hint(self):
         shown = []

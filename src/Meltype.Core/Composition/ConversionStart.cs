@@ -68,14 +68,14 @@ internal static class ConversionStart
                     continue;
                 }
                 // 英語の語: 前の日本語をまとめて変換してから、空白で区切って足す
-                if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), zenzai: true));
+                if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), ZenzaiUse.Prefer));
                 kana.Clear();
                 if (output.Length > 0 && output[^1] != ' ') output.Append(' ');
                 output.Append(shown[i].Text).Append(' ');
             }
             englishWords = segments.Count > 0 && segments[^1].IsEnglish ? (segments.Count == 1 ? englishWords + 1 : 1) : 0;
         }
-        if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), zenzai: true));
+        if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), ZenzaiUse.Prefer));
         return output.ToString().TrimEnd();
     }
 
@@ -115,7 +115,7 @@ internal static class ConversionStart
             var lower = typedRaw.ToLowerInvariant();
             List<string> registered = [.. env.Services.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Services.Candidates?.Lookup(lower) ?? [] : []];
             var reading = ClauseCandidates.RomajiReading(env, typedRaw);
-            List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), zenzai: true);
+            List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ZenzaiUse.Prefer);
             var english = ClauseCandidates.EnglishCandidates(env, RewriteRules.Word(typedRaw, env.Rewriting));
             return new Conversion([new Clause.English(typedRaw, preferJapanese
                 ? ClauseCandidates.Distinct([.. registered, .. romaji, .. english])
@@ -123,16 +123,21 @@ internal static class ConversionStart
         }
         // 区切りの別案があれば、別案ごとに変換した文を 1 つの文節の候補にする (issue #1737)
         var alternatives = utility is null && !asKana ? CompositionText.ConversionSegmentAlternatives(CompositionText.Read(input.Text, env), env, MaxSegmentationAlternatives) : [segments];
-        var clauses = EngineClauses.BuildClauses(input, env, alternatives[0], preferJapanese, zenzai: true);
+        var clauses = EngineClauses.BuildClauses(input, env, alternatives[0], preferJapanese, ZenzaiUse.Prefer);
         if (clauses.Count == 0) return null;
         if (alternatives.Count > 1 && WholeSentenceClause(input, env, [clauses, .. OtherAlternatives(input, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
         if (utility is not null) clauses = [WithUtility(input, env, clauses, utility, segments[0].Kana)];
-        // 変換したあとに続けて打っていたら、前に選んでいた候補を同じ読みの文節で使う
-        clauses = [.. clauses.Select(c => input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
+        // 変換したあとに続けて打っていたら、前に選んでいた候補を同じ読みの文節で使う。
+        // 1 つのまとまりの文節 (Clause.Rewritten など) は候補の順 (末尾が元の文字) を変えずに選択だけ戻す
+        clauses = [.. clauses.Select(c => !c.IsUnit && input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
         // 打ち始めの ・ は、Space で / にする。
         if (CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
-        return new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
+        var conversion = new Conversion(clauses, trigger, preferJapanese, InitialClause(env, clauses));
+        foreach (var clause in clauses.Where(c => c.IsUnit))
+            if (input.KeptChoices.TryGetValue(clause.Reading, out var kept) && clause.Built.Contains(kept))
+                conversion = conversion.WithEdit(clause, ClauseEdit.None with { Choice = kept });
+        return conversion;
     }
 
     /// <summary>変換を始めたときに選ぶ文節。</summary>
@@ -152,7 +157,7 @@ internal static class ConversionStart
 
     /// <summary>英日の区切りの案のうち 2 番目以降の文節。空になった案は除く。Zenzai には頼まない (<see cref="ConversionRequest.Zenzai"/>)。</summary>
     private static List<List<Clause>> OtherAlternatives(CompositionInput input, CompositionEnv env, IReadOnlyList<IReadOnlyList<CompositionSegment>> alternatives, bool preferJapanese) =>
-        [.. alternatives.Skip(1).Select(a => EngineClauses.BuildClauses(input, env, a, preferJapanese, zenzai: false)).Where(c => c.Count > 0)];
+        [.. alternatives.Skip(1).Select(a => EngineClauses.BuildClauses(input, env, a, preferJapanese, ZenzaiUse.MozcOnly)).Where(c => c.Count > 0)];
 
     /// <summary>
     /// 区切りの案ごとの文節 (先頭がいちばん良い案) を、文全体の 1 つの文節にする。候補は案ごとの文 (botto → botと、ボット) の後ろに、
@@ -247,7 +252,7 @@ internal static class ConversionStart
 
     private static Clause WholeClause(CompositionInput input, CompositionEnv env, List<Clause> clauses, string reading)
     {
-        Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, zenzai: true)) { Raw = CompositionText.Raw(CompositionText.Read(input.Text, env)) };
+        Clause clause = new Clause.Japanese(reading, ClauseCandidates.JapaneseCandidates(env, reading, string.Concat(clauses.Select(c => c.First)), null, ZenzaiUse.Prefer)) { Raw = CompositionText.Raw(CompositionText.Read(input.Text, env)) };
         // 文の中の文節と同じく、文脈の手がかりか、前に選び直した語を最初の候補にする (ConvertWithEngine)
         var surrounding = EngineClauses.CueBefore(env) + EngineClauses.EnglishInComposition(input, env) + (env.Context().FollowingText ?? "");
         if ((env.Services.ContextRules?.Choose(reading, surrounding, clause.First, text => EngineClauses.Standalone(env, text)) ?? env.Learning.LearnedConversion(reading)) is { } preferred)

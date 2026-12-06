@@ -6,9 +6,9 @@ using Meltype.Dictionary;
 namespace Meltype.Tests;
 
 /// <summary>;名前 で、ユーザーが登録した定型文を出す (issue #290)。</summary>
-internal static class SnippetTests
+public static class SnippetTests
 {
-    [Test]
+    [Fact]
     public static void Trigger_FindsNameAfterSpaceOrLineStart()
     {
         Assert.True(SnippetTrigger.PassesThrough(";", "", ';') && SnippetTrigger.PassesThrough(";", ";t", 'y'), ";ty はそのままアプリへ");
@@ -19,7 +19,7 @@ internal static class SnippetTests
         Assert.True(!SnippetTrigger.PassesThrough(";", ";ty", ' '), "空白で名前が終わる");
     }
 
-    [Test]
+    [Fact]
     public static void Trigger_IgnoresSemicolonInsideCode()
     {
         // for(;i<n;i++)・a;b の ; は前が空白・先頭ではないので対象にしない
@@ -32,7 +32,7 @@ internal static class SnippetTests
         Assert.Equal("!i", SnippetTrigger.TypedBefore("!", "!i"));
     }
 
-    [Test]
+    [Fact]
     public static void Store_RejectsControlCharsExceptLineBreaksAndTab()
     {
         // ESC・Ctrl+U などは、入れるとアプリにキー操作として届く (bash で行が実行されうる)
@@ -43,7 +43,7 @@ internal static class SnippetTests
         Assert.True(store.Get("esc") is null && store.Get("ctlo") is null && store.Get("ok") == "x", "制御文字のない文だけ取り込む");
     }
 
-    [Test]
+    [Fact]
     public static void Store_SavesExportsAndImports()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-snippets-" + Guid.NewGuid().ToString("N"));

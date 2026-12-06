@@ -225,8 +225,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         {
             if (state.Capture.Shortcuts.Any(shortcut => ToggleShortcut.NormalizeKey(shortcut.Vk) == key.Vk && shortcut.Modifiers == mods)) return true;
             // テンキー (0x60〜0x6F) は文字を生んでも受け取らない (ImeCapture の契約)
-            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && key.Ch is > ' ' and <= '~' &&
-                state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch);
+            return (mods & ~(int)ShortcutModifiers.Shift) == 0 && e.Vk is not (>= 0x60 and <= 0x6F) && (state.Capture.KanaKeys.Contains(e.Vk) ||
+                key.Ch is > ' ' and <= '~' && state.Capture.PrintableAscii && !state.Capture.PrintableAsciiExcept.Contains((char)key.Ch));
         }
         if ((mods & ~(int)ShortcutModifiers.Shift) != 0) return false;
         return _stale || TextFocusRechecked();
@@ -462,7 +462,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
-        if (app.IsFullscreen) traits.Add(ImeTrait.Fullscreen);
         return new ImeField
         {
             Before = before,
@@ -623,6 +622,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             var now = Environment.TickCount64;
             if (now - _lastForcedClose > 10000) _forcedCloses = 0;
             if (_forcedCloses >= 3) return;
+            // IME の状態を問い合わせている間に入力先が変わることがある。前の入力先の判断で IME を閉じない。
+            if (_stale || !_state.HandlesInput || WindowsIme.ImeTarget.FromForeground() != target) return;
             _forcedCloses++;
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);
