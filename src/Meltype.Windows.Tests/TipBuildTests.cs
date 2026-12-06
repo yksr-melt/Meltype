@@ -22,19 +22,13 @@ public static class TipBuildTests
         return folder;
     }
 
-    private static void WithFolder(Action<string> test)
-    {
-        var root = Path.Combine(Path.GetTempPath(), "meltype-tip-build-" + Guid.NewGuid().ToString("N"));
-        try { test(root); }
-        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
-    }
-
     private static string Request(string impl) => $"{{{impl}\"thread\":1,\"event\":{{\"type\":\"StateRequested\"}}}}";
 
     [StaFact]
-    public static void TipBuild_AcceptsOnlyTheImplShippedWithThisExe() => WithFolder(root =>
+    public static void TipBuild_AcceptsOnlyTheImplShippedWithThisExe()
     {
-        var build = new Tip.TipBuild(TipFolder(root, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.X64);
+        using var root = new TempDirectory();
+        var build = new Tip.TipBuild(TipFolder(root.Path, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.X64);
         Assert.True(build.Matches(Request($"\"impl\":\"{X64}\",")), "64 ビットのアプリの impl");
         Assert.True(build.Matches(Request($"\"impl\":\"{X86}\",")), "32 ビットのアプリの impl");
         Assert.True(build.Matches(Request($"\"impl\":\"{X64.ToLowerInvariant()}\",")), "ハッシュの大文字・小文字は区別しない");
@@ -44,34 +38,37 @@ public static class TipBuildTests
         Assert.True(!build.Matches(Request("\"impl\":1,")), "impl が文字列でない");
         Assert.True(!build.Matches("{"), "JSON としてパースできない");
         Assert.True(build.Matches("{\"wait\":3}"), "変換の結果を待つ要求は impl を送らない");
-    });
+    }
 
     [StaFact]
-    public static void TipBuild_WithoutShippedTipFolderAcceptsAnyImplBuild() => WithFolder(root =>
+    public static void TipBuild_WithoutShippedTipFolderAcceptsAnyImplBuild()
     {
-        var build = new Tip.TipBuild(Path.Combine(root, "missing"), System.Runtime.InteropServices.Architecture.X64);
+        using var root = new TempDirectory();
+        var build = new Tip.TipBuild(root.File("missing"), System.Runtime.InteropServices.Architecture.X64);
         Assert.True(build.Matches(Request($"\"impl\":\"{Other}\",")), "tip フォルダーが無い Meltype.exe は照合しない");
         Assert.True(build.Matches(Request("")), "impl を送らない要求も受ける");
-        Assert.True(build.IsInstalled(TipFolder(root, "installed", Other, Other)), "登録済みの impl も照合しない");
-    });
+        Assert.True(build.IsInstalled(TipFolder(root.Path, "installed", Other, Other)), "登録済みの impl も照合しない");
+    }
 
     [StaFact]
-    public static void TipBuild_InstalledImplMustMatchForBothArchitectures() => WithFolder(root =>
+    public static void TipBuild_InstalledImplMustMatchForBothArchitectures()
     {
-        var build = new Tip.TipBuild(TipFolder(root, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.X64);
-        Assert.True(build.IsInstalled(TipFolder(root, "same", X64, X86)), "登録済みの impl が同じビルド");
-        Assert.True(!build.IsInstalled(TipFolder(root, "old-x86", X64, Other)), "32 ビットの impl だけ別ビルド");
-        Assert.True(!build.IsInstalled(TipFolder(root, "before-split", null, null)), "stub と impl に分割する前の登録 (MeltypeTipImpl.dll.sha256 が無い)");
-    });
+        using var root = new TempDirectory();
+        var build = new Tip.TipBuild(TipFolder(root.Path, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.X64);
+        Assert.True(build.IsInstalled(TipFolder(root.Path, "same", X64, X86)), "登録済みの impl が同じビルド");
+        Assert.True(!build.IsInstalled(TipFolder(root.Path, "old-x86", X64, Other)), "32 ビットの impl だけ別ビルド");
+        Assert.True(!build.IsInstalled(TipFolder(root.Path, "before-split", null, null)), "stub と impl に分割する前の登録 (MeltypeTipImpl.dll.sha256 が無い)");
+    }
 
     [StaFact]
-    public static void TipBuild_OnArm64WindowsUsesTheArm64XImplBuild() => WithFolder(root =>
+    public static void TipBuild_OnArm64WindowsUsesTheArm64XImplBuild()
     {
-        var build = new Tip.TipBuild(TipFolder(root, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.Arm64);
+        using var root = new TempDirectory();
+        var build = new Tip.TipBuild(TipFolder(root.Path, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.Arm64);
         Assert.True(build.Matches(Request($"\"impl\":\"{Arm64}\",")), "64 ビットのアプリ (ARM64・x64) の impl");
         Assert.True(build.Matches(Request($"\"impl\":\"{X86}\",")), "32 ビットのアプリの impl");
         Assert.True(!build.Matches(Request($"\"impl\":\"{X64}\",")), "ARM64 の Windows には登録しない x64 の impl");
-        Assert.True(build.IsInstalled(TipFolder(root, "same", null, X86, Arm64)), "登録済みの arm64・x86 の impl が同じビルド");
-        Assert.True(!build.IsInstalled(TipFolder(root, "x64-only", X64, X86)), "arm64 ではなく x64 の impl が登録されている");
-    });
+        Assert.True(build.IsInstalled(TipFolder(root.Path, "same", null, X86, Arm64)), "登録済みの arm64・x86 の impl が同じビルド");
+        Assert.True(!build.IsInstalled(TipFolder(root.Path, "x64-only", X64, X86)), "arm64 ではなく x64 の impl が登録されている");
+    }
 }
