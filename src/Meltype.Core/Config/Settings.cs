@@ -283,7 +283,7 @@ public sealed class Settings
     public RomajiTable RomajiTable { get; set; } = RomajiTable.Standard;
 
     [Category("入力方式"), DisplayName("かな配列"), Platforms(Platform.Windows),
-     Description("入力方式が「かな入力」のときの配列。JIS かな (刻印どおり)・月配列 (U9。D・K を押してから次のキーで 2 段目・3 段目)・花配列 (D・K を押してから次のキーで 2 段目)・NICOLA (親指シフト。無変換が左、変換が右の親指キー)・中指NICOLA (NICOLA に加え、K を押したまま左手のキーを押して先に離すと左シフト、D を押したまま右手のキーを押して先に離すと右シフト)・TRON 配列 (親指シフト)。親指シフトは、親指キーを押したまま文字キーを押すか、文字キーの直後 (0.1 秒以内) に親指キーを押します。親指キーだけを押して離すと、ふつうの変換・無変換です。Shift を押したキーはふつうの英字・記号です。JIS かな以外では、打ったキーの英字を英単語として見せません。Meltype キーボードで使えます。")]
+     Description("入力方式が「かな入力」のときの配列。JIS かな (刻印どおり)・月配列 (U9。D・K のあとに次のキーで 2 段目、S・L のあとに次のキーで 3 段目)・花配列 (D・K を押してから次のキーで 2 段目)・NICOLA (親指シフト。無変換が左、変換が右の親指キー)・中指NICOLA (NICOLA に加え、K を押したまま左手のキーを押して先に離すと左シフト、D を押したまま右手のキーを押して先に離すと右シフト)・TRON 配列 (親指シフト)。親指シフトは、親指キーを押したまま文字キーを押すか、文字キーの直後 (0.1 秒以内) に親指キーを押します。親指キーだけを押して離すと、ふつうの変換・無変換です。JIS かなでは Shift で「ぃ」・「っ」などを打ちます。それ以外の配列では Shift を押したキーはふつうの英字・記号で、打ったキーの英字を英単語として見せません。Meltype キーボードで使えます。")]
     public KanaLayout KanaLayout { get; set; } = KanaLayout.Jis;
 
     [Category("英語 / 日本語の判定"), DisplayName("英語 / 日本語を自動で判定する"),
@@ -305,6 +305,11 @@ public sealed class Settings
     [Category("英語 / 日本語の判定"), DisplayName("/ $ @ で始まる語はそのまま入力"),
      Description("Keyboard モードで、入力欄・行の先頭か空白の直後に打った / $ @ と、続く名前 (空白まで) は変換せず、打つたびにそのままアプリに渡します (AI エージェントの /command・$skill・@ファイル名 の補完を選びやすく)。名前の後に空白を打つと、普通の自動判定に戻ります。文章の入力欄 (コードエディターのコード以外) の / は「・」として入り、Space で / にしてから名前を打つと、名前はそのまま渡します。")]
     public bool SigilWordsDirect { get; set; } = true;
+
+    // 英字の名前のメンション (@kuraido) を英字のまま入れるのが既定。日本語の名前でメンションするチャット (LINE WORKS・Discord) のために OFF にできるようにする
+    [Category("英語 / 日本語の判定"), DisplayName("@ の後ろを英語にする"),
+     Description("ON では @ の後ろの名前は英字のまま入り、「/ $ @ で始まる語はそのまま入力」の @ も使います。OFF にすると、@ の後ろのローマ字も日本語に判定します (@tanakasan → @田中さん)。日本語の名前でメンションするときに使います。")]
+    public bool EnglishMentions { get; set; } = true;
 
     // コード入力のコメントの記号は、設定画面でこの順に並ぶ。言語ごとに探せるよう、組で使う // と /* を並べ、使う人の少ない REM を最後にする
     [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント"),
@@ -368,7 +373,7 @@ public sealed class Settings
     public bool CalculatorCandidates { get; set; }
 
     [Category("便利変換"), DisplayName("クリップボードの文字を変換候補に出す"), Platforms(Platform.Windows),
-     Description("「くりっぷぼーど」「ぺーすと」を変換したとき、クリップボードにある 1 行の文字 (200 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
+     Description("「くりっぷぼーど」「ぺーすと」を変換したとき、クリップボードにある 1 行の文字 (256 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
     public bool ClipboardCandidates { get; set; }
 
     [Category("便利変換"), DisplayName("「なう」で再生中の曲を候補に出す"), Platforms(Platform.Windows),
@@ -683,12 +688,24 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・ログ・更新と、内部で使う値。
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
+    /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
+    /// </summary>
+    private static readonly string[] LocalKeys =
+    [
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+    ];
+
+    /// <summary>
+    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
     /// </summary>
     private static readonly HashSet<string> SharedKeys =
     [
         SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
-        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AllowInjectedInput), nameof(FileLog), nameof(LogTypedText), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
+        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
+        .. LocalKeys,
         // 入力の方式 (Windows の IME として入力するか) は PC 全体の選び方なので、プロファイルで変えない
         nameof(Mode),
         // 打鍵数 (keycount.json) は全プロファイルの合計
@@ -769,7 +786,7 @@ public sealed class Settings
     private const string ProfileFileFormat = "meltype-profile";
 
     /// <summary>
-    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新) は入れない。
+    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新・Zenzai の場所) は入れない。
     /// アプリ別設定 (プロセス名) は入るので、渡す前に見られてもよいか確かめてもらう。
     /// </summary>
     public string ExportProfile()
@@ -1333,6 +1350,36 @@ public sealed class Settings
                 return reader.Read() && reader.TokenType == JsonTokenType.String && string.Equals(reader.GetString(), value, StringComparison.OrdinalIgnoreCase);
         }
         return false;
+    }
+
+    /// <summary>
+    /// バックアップの config.json を前の版の形から移行し、この PC で決める項目 (<see cref="LocalKeys"/>) を今の設定 (current) の値にした中身。
+    /// keyCount は、戻す先のデータフォルダーにある keycount.json の中身 (バックアップには入れない。前の版は打鍵数を数えるかをそこに書いた)。読めなければ InvalidDataException。
+    /// プロファイルの値に入っている同じ項目は、切り替えても読まない (<see cref="SharedKeys"/>) ので一番上だけを置き換える。
+    /// </summary>
+    internal static byte[] KeepLocalValues(byte[] restored, byte[]? keyCount, Settings current)
+    {
+        // 移行 (MigrateToV9 は llama-server・モデルの場所を見る) をバックアップの値で済ませてから置き換えるので、LoadOrThrow が読む形に一時フォルダーへ置く
+        var scratch = Directory.CreateTempSubdirectory("meltype-restore-").FullName;
+        try
+        {
+            var path = Path.Combine(scratch, "config.json");
+            File.WriteAllBytes(path, restored);
+            if (keyCount is not null) File.WriteAllBytes(Path.Combine(scratch, KeyCounter.FileName), keyCount);
+            Settings settings;
+            // 中身は利用者が書き換えられるので、型で絞らない (DataFile)
+            try { settings = LoadOrThrow(path); }
+            catch (Exception ex) when (!DataFile.IsFileError(ex)) { throw new InvalidDataException($"バックアップの config.json を読めません ({ex.Message})", ex); }
+            var values = JsonSerializer.SerializeToNode(settings, JsonType)!.AsObject();
+            var local = JsonSerializer.SerializeToNode(current, JsonType)!.AsObject();
+            foreach (var key in LocalKeys) values[key] = local[key]?.DeepClone();
+            return System.Text.Encoding.UTF8.GetBytes(values.ToJsonString(JsonOptions));
+        }
+        finally
+        {
+            try { Directory.Delete(scratch, recursive: true); }
+            catch (Exception ex) when (DataFile.IsFileError(ex)) { Diagnostics.Log.Warn($"復元に使った一時フォルダーを消せませんでした: {ex.Message}"); }
+        }
     }
 
     /// <summary>config.json と同じ形式の文字列 (変更があったかを比べるのに使う)。</summary>

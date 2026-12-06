@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Meltype.Composition;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Composition.Utility;
 
@@ -19,7 +20,7 @@ internal sealed class GitHubIssueConversion : IUtilityConversion
         var settings = input.Context.Settings;
         var repository = GitHubIssueTitles.Normalize(settings.GitHubRepository);
         List<string> candidates = [raw];
-        if (input.Context.GitHubTitles?.Lookup(repository, int.Parse(digits, CultureInfo.InvariantCulture)) is { Length: > 0 } title)
+        if (TextChars.CandidateLine(input.Context.GitHubTitles?.Lookup(repository, int.Parse(digits, CultureInfo.InvariantCulture))) is { } title)
             candidates.AddRange([$"{raw} {title}", $"{title} ({raw})", $"{repository}{raw}"]);
         candidates.Add(CompositionText.ToFullWidth(raw));
         return new(candidates, UtilityPlacement.Replace);

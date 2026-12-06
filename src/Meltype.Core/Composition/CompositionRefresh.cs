@@ -27,8 +27,8 @@ internal static class CompositionRefresh
     {
         var open = scene.Conversion;
         if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
-        var incoming = CompositionConversion.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
-        var merged = Merge(open, incoming, CompositionConversion.InitialClause(env, open.Clauses));
+        var incoming = ConversionStart.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
+        var merged = Merge(open, incoming, ConversionStart.InitialClause(env, open.Clauses));
         if (ReferenceEquals(merged, open)) return false;
         CompositionLifecycle.Convert(state, scene.Input, merged);
         return true;
@@ -50,9 +50,11 @@ internal static class CompositionRefresh
         foreach (var (fresh, previous) in freshClauses.Zip(old))
         {
             if (!previous.Changed) continue;
+            // 選び直した文節が、新しい答えでは別の種類 (書き換えた文節と、書き換えなかった文節) になったら、新しい答えを当てない
+            if (fresh.Clause.GetType() != previous.Clause.GetType()) return open;
             var clause = fresh.Clause with
             {
-                Built = CompositionConversion.Distinct([.. fresh.Candidates, .. previous.Candidates]),
+                Built = ClauseCandidates.Distinct([.. fresh.Candidates, .. previous.Candidates]),
                 Translations = fresh.Translations.Union(previous.Translations),
                 UtilityRankingKeys = fresh.UtilityRankingKeys.AddRange(previous.UtilityRankingKeys.Where(p => !fresh.UtilityRankingKeys.Any(f => f.Text == p.Text))),
                 NotLearned = fresh.NotLearned.Union(previous.NotLearned),
