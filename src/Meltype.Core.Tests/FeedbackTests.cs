@@ -1592,4 +1592,19 @@ public static class RomajiTypoTests
             Assert.Equal(expected, k.Host.Document, typed);
         }
     }
+
+    [Fact]
+    public static void Issue2857_IchidanConditional_IsOneWord()
+    {
+        // Issue #2857: 一段動詞の仮定形 (みれ) が語にならず、み|れ|ば が英単語 mire + ば に負けていた
+        foreach (var (typed, expected) in new[]
+        {
+            ("mirebaiinoka", "みればいいのか"), ("taberebaiinoka", "たべればいいのか"), ("mireba", "みれば"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
 }
