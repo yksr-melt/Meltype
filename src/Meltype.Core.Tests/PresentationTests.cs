@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>変換ボックスの表示 (打ったキー・候補の注記と意味)。</summary>
-internal static class PresentationTests
+public static class PresentationTests
 {
-    [Test]
+    [Fact]
     public static void TypedKeys_ShownWhenEnabled()
     {
         // #224: 設定「打ったキーを表示」が ON なら、変換ボックスに打ったキーを渡す (変換中も)
@@ -34,7 +34,7 @@ internal static class PresentationTests
         off.Type("kyouha");
         Assert.True(off.Host.View!.Typed is null, "OFF なら出さない");
     }
-    [Test]
+    [Fact]
     public static void TypedKeys_KanaShowsReadingBeforeKanji()
     {
         // 「漢字変換前」は、英日に分けたあと・漢字にする前の形を出す (漢字になっても読みを確かめられる)
@@ -62,7 +62,7 @@ internal static class PresentationTests
             Assert.Equal(typed, reading.Host.View!.Typed, $"{keys}: {reading.Host.View.Text}");
         }
     }
-    [Test]
+    [Fact]
     public static void CandidateMeaning_FromTranslations()
     {
         // 候補で止まったら意味を出す (同音異義語の手がかり)
@@ -70,9 +70,9 @@ internal static class PresentationTests
         Assert.Equal("bridge", translations.Meaning("橋"));
         Assert.Equal("chopsticks", translations.Meaning("箸を"), "助詞が付いても");
         Assert.Equal(null, translations.Meaning("はし"), "かなだけの候補には出さない");
-        Assert.Equal(null, translations.Meaning("bridge"));
+        Assert.Null(translations.Meaning("bridge"));
     }
-    [Test]
+    [Fact]
     public static void CandidateMeaning_Japanese()
     {
         // 日本語の意味 (ウィクショナリー)。読みで意味を選ぶ、活用した形・助詞付きでも引ける
@@ -84,7 +84,7 @@ internal static class PresentationTests
         Assert.True(meanings.Lookup("美しかった", "うつくしかった") is not null, "い形容詞の活用");
         Assert.Equal(null, meanings.Lookup("はし", "はし"), "かなだけの候補には出さない");
     }
-    [Test]
+    [Fact]
     public static void CandidateNotes_SessionJsonKeepsDisplayText()
     {
         // Core 内は Enum で保持し、Native 向け JSON だけで表示文字列にする。
@@ -103,7 +103,7 @@ internal static class PresentationTests
         Assert.Equal(4, emptyNotes.GetArrayLength());
         Assert.True(emptyNotes.EnumerateArray().All(n => n.ValueKind == System.Text.Json.JsonValueKind.Null), "注記リストが無ければ各候補の注記は null");
     }
-    [Test]
+    [Fact]
     public static void CandidateNotes_InvalidValueIsRejected()
     {
         try
@@ -114,6 +114,6 @@ internal static class PresentationTests
         {
             return;
         }
-        Assert.True(false, "未定義の注記を表示時に受け入れない");
+        Assert.Fail("未定義の注記を表示時に受け入れない");
     }
 }

@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using Meltype.Config;
 
@@ -22,9 +20,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HotkeyWindow _hotkey;
     private readonly HotkeyWindow _registerHotkey;
     private readonly Control _invoker = new();
-    private readonly Icon _onIcon = CreateIcon("あ", Color.FromArgb(0, 120, 212));
-    private readonly Icon _directIcon = CreateIcon("A", Color.FromArgb(0, 120, 212));
-    private readonly Icon _offIcon = CreateIcon("A", Color.FromArgb(120, 120, 120));
     private readonly ToolStripMenuItem _keyboardModeItem;
     private readonly ToolStripMenuItem _autoDetectionItem;
     private readonly ToolStripMenuItem _profileItem;
@@ -135,7 +130,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (startup is not null) menu.Opening += (_, _) => startup.Checked = Startup.IsEnabled;
         menu.Opening += (_, _) => UpdateStatus();
 
-        _tray = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
+        // 入力モードは Windows の入力インジケーターと ModeIndicatorWindow が表示するので、トレイは Meltype のアイコンだけにする
+        using (var icon = typeof(TrayApplicationContext).Assembly.GetManifestResourceStream("Meltype.icon.ico")!)
+            _tray = new NotifyIcon { Icon = new Icon(icon, SystemInformation.SmallIconSize), ContextMenuStrip = menu, Visible = true };
         _tray.DoubleClick += (_, _) => ToggleEnabled();
         _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
         _registerHotkey = new HotkeyWindow(RegisterSelectedWord, HotkeyWindow.RegisterWordKeys, "単語の登録");
@@ -546,22 +543,9 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _autoDetectionItem.Checked = settings.AutoDetection;
         _profileItem.Text = $"プロファイル: {settings.ActiveProfile}";
 
-        string status;
-        if (!enabled)
-        {
-            _tray.Icon = _offIcon;
-            status = "一時停止中";
-        }
-        else if (tsf)
-        {
-            _tray.Icon = _onIcon;
-            status = registered ? "Meltype IME (Win + Space で Meltype を選んで入力)" : "Meltype IME が登録されていません (トレイの「Meltype IME」を選ぶと登録できます)";
-        }
-        else
-        {
-            _tray.Icon = _keyboard.Japanese ? _onIcon : _directIcon;
-            status = _keyboard.Japanese ? "キーボード: 日本語" : "キーボード: 直接入力 (半角/全角 で日本語)";
-        }
+        var status = !enabled ? "一時停止中"
+            : tsf ? registered ? "Meltype IME (Win + Space で Meltype を選んで入力)" : "Meltype IME が登録されていません (トレイの「Meltype IME」を選ぶと登録できます)"
+            : _keyboard.Japanese ? "キーボード: 日本語" : "キーボード: 直接入力 (半角/全角 で日本語)";
         _statusItem.Text = status;
         var zenzai = _composition.Runtime.ZenzaiStatus();
         _zenzaiItem.Visible = zenzai is not null;
@@ -663,32 +647,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _invoker.Dispose();
         base.ExitThreadCore();
     }
-
-    private static Icon CreateIcon(string text, Color background)
-    {
-        using var bitmap = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-            using var brush = new SolidBrush(background);
-            g.FillEllipse(brush, 1, 1, 30, 30);
-            using var font = new Font("Yu Gothic UI", 15, FontStyle.Bold, GraphicsUnit.Pixel);
-            var size = g.MeasureString(text, font);
-            g.DrawString(text, font, Brushes.White, (32 - size.Width) / 2, (32 - size.Height) / 2 + 1);
-        }
-        var handle = bitmap.GetHicon();
-        try
-        {
-            return (Icon)Icon.FromHandle(handle).Clone();
-        }
-        finally
-        {
-            DestroyIcon(handle);
-        }
-    }
-
-    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr handle);
 
     private sealed class HotkeyWindow : NativeWindow, IDisposable
     {

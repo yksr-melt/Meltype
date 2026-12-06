@@ -7,19 +7,37 @@ namespace Meltype.Composition;
 /// <summary>変換ボックスの表示を場面ごとに作って出す。確定やキーの処理は呼ばない。</summary>
 internal static class CompositionPresentation
 {
+    /// <summary>
+    /// 表示に要る値 (予測の候補・選んでいる文節の候補の一覧) を場面に入れてから、表示を作って出す。表示は場面と env だけから作る
+    /// (<see cref="TypingPresentation.TypingView"/>・<see cref="ConvertingPresentation.ConvertingView"/>)。英数状態の判定中は何も表示しない (英語ならそのまま出るだけ)。
+    /// </summary>
     internal static void UpdateView(CompositionState state, CompositionEnv env)
     {
-        // 英数状態の判定中は何も表示しない (英語ならそのまま出るだけ)。
         var view = state.Scene.Match(new CompositionScene.Cases<ComposedView?>
         {
             Japanese = _ => null,
             Direct = _ => null,
             Judging = _ => null,
             EnglishWord = _ => null,
-            Typing = typing => TypingPresentation.TypingView(state, typing, env),
-            Converting = converting => ConvertingPresentation.ConvertingView(ConvertingPresentation.ExpandSelected(state, converting, env), env),
+            Typing = typing => TypingView(state, typing, env),
+            Converting = converting => ConvertingPresentation.ConvertingView(Expanded(state, converting, env), env),
         });
         if (view is null) CompositionOutput.Hide(state.Out);
         else CompositionOutput.Show(state.Out, env, view);
     }
+
+    /// <summary>予測の候補を今の打ちかけから作り直して場面に入れ、打っている間の表示を作る。</summary>
+    private static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
+    {
+        var hints = TypingPresentation.Hints(scene.Input, env);
+        var predicted = CompositionPredictions.WithPredictions(scene.Input, env, blocked: hints.BlocksPredictions);
+        var input = ReferenceEquals(predicted, scene.Input) ? scene.Input : CompositionLifecycle.UpdateInput(state, scene.Input, predicted).Input;
+        return TypingPresentation.TypingView(input, hints, env);
+    }
+
+    /// <summary>選んでいる文節の候補の一覧をすべて開いて場面に入れる (Space を 1 回押しただけでは一部しか出ず、選び間違えやすかった)。</summary>
+    private static CompositionScene.Converting Expanded(CompositionState state, CompositionScene.Converting scene, CompositionEnv env) =>
+        ClauseCandidates.ExpandSelected(scene.Conversion, env) is var expanded && !ReferenceEquals(expanded, scene.Conversion)
+            ? CompositionLifecycle.Update(state, scene, expanded)
+            : scene;
 }

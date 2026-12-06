@@ -97,8 +97,7 @@ internal sealed class KeyboardMonitor : IDisposable
                 if (message is Native.WM_KEYDOWN or Native.WM_SYSKEYDOWN or Native.WM_KEYUP or Native.WM_SYSKEYUP)
                 {
                     var data = Marshal.PtrToStructure<Native.KBDLLHOOKSTRUCT>(lParam);
-                    // 自分が再入力した打鍵は判定対象から除外する (ループ防止)。
-                    if (data.dwExtraInfo != InjectedMarker)
+                    if (!PassesThrough(data))
                     {
                         var e = new KeyEvent(
                             Vk: (int)data.vkCode,
@@ -124,6 +123,15 @@ internal sealed class KeyboardMonitor : IDisposable
         }
         return Native.CallNextHookEx(_keyboardHook, code, wParam, lParam);
     }
+
+    /// <summary>
+    /// 判定せずにそのままアプリに通す打鍵。
+    /// Meltype 自身が再入力した打鍵 (ループ防止) と、整合性レベルの低いプロセスが送った打鍵。
+    /// 後者を手で打ったキーとして扱うと、Meltype の整合性レベルで送り直すことになり、Windows がそのプロセスに許していない入力の制限 (UIPI) を越えてしまう。
+    /// そのため設定「遠隔操作などの入力も処理する」が ON でも、遠隔操作の接続中でも通す。同じか高い整合性レベルのソフトからの入力には、この印は付かない。
+    /// </summary>
+    internal static bool PassesThrough(in Native.KBDLLHOOKSTRUCT data) =>
+        data.dwExtraInfo == InjectedMarker || (data.flags & Native.LLKHF_LOWER_IL_INJECTED) != 0;
 
     private IntPtr MouseCallback(int code, IntPtr wParam, IntPtr lParam)
     {
