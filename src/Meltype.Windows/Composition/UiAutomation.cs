@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Runtime.InteropServices;
 
@@ -16,20 +16,32 @@ internal sealed class UiAutomation
     // プロパティ ID・パターン ID・コントロールの種類 (UIAutomationClient.h)
     public const int ControlTypeEdit = 50004, ControlTypeDocument = 50030, ControlTypeComboBox = 50003, ControlTypePane = 50033, ControlTypeText = 50020;
     private const int BoundingRectangleProperty = 30001, ProcessIdProperty = 30002, ControlTypeProperty = 30003, NameProperty = 30005,
-        AutomationIdProperty = 30011, NativeWindowHandleProperty = 30020,
+        AutomationIdProperty = 30011, NativeWindowHandleProperty = 30020, FrameworkIdProperty = 30024,
         IsKeyboardFocusableProperty = 30009, ClassNameProperty = 30012, IsPasswordProperty = 30019,
         ValueValueProperty = 30045, ValueIsReadOnlyProperty = 30046, IsValuePatternAvailableProperty = 30043,
         IsTextPatternAvailableProperty = 30040;
     private const int TextPatternId = 10014, LegacyIAccessiblePatternId = 10018;
     private const int Ia2StateEditable = 0x8;
     private const int Ia2StatesVTableSlot = 35;
-    private const int TextUnitCharacter = 0;
+    private const int TextUnitCharacter = 0, TextUnitParagraph = 4;
     private const int EndpointStart = 0, EndpointEnd = 1;
 
-    private static readonly Guid ClsidCUIAutomation = new("FF48DBA4-60EF-4201-AA87-54103EEF594E");
+    // IUIAutomation2 (タイムアウトの設定) は、Windows 8 以降の CUIAutomation8 だけが持つ (従来の CUIAutomation に聞くと E_NOINTERFACE)
+    private static readonly Guid ClsidCUIAutomation = new("E22AD333-B25F-460C-83D0-0581107395C9");
     private static readonly Guid IidIServiceProvider = new("6D5140C1-7436-11CE-8034-00AA006009FA");
     private static readonly Guid IidIAccessible = new("618736E0-3C3D-11CF-810C-00AA00389B71");
     private static readonly Guid IidIAccessible2 = new("E89F726E-C4F4-4C19-BB19-B647D7FA8478");
+    private static readonly Guid IidIUIAutomation2 = new("34723AFF-0C9D-49D0-9896-7AB52DF8CD8A");
+
+    // IUIAutomation2 (IUIAutomation の 55 個のメソッドのあとに get/put の AutoSetFocus・ConnectionTimeout・TransactionTimeout が続く) の put の vtable の位置
+    private const int PutConnectionTimeoutVTableSlot = 61, PutTransactionTimeoutVTableSlot = 63;
+
+    /// <summary>
+    /// UI Automation が相手のプロセスの応答を待つ時間。既定は接続 2 秒・呼び出し 20 秒で、応答しない相手 (終了処理中のゲームなど) に聞くと
+    /// 呼び出しが 1 分ほど返らず、このクラスのスレッドの行列が止まって、次のアプリに移ってもフォーカスの判定が出なかった。
+    /// 長い文書の読み取りなど遅い相手にも答えてもらえて、止まっても入力が遅れ続けない長さにする。
+    /// </summary>
+    private const int ConnectionTimeoutMs = 500, TransactionTimeoutMs = 2000;
 
     private readonly IUIAutomation _automation;
 
@@ -37,6 +49,33 @@ internal sealed class UiAutomation
     {
         var type = Type.GetTypeFromCLSID(ClsidCUIAutomation, throwOnError: true)!;
         _automation = (IUIAutomation)Activator.CreateInstance(type)!;
+        SetTimeouts(_automation);
+    }
+
+    private static unsafe IntPtr VTable(IntPtr instance, int slot) =>
+        (*(IntPtr**)instance)[slot];
+
+    private static unsafe void SetTimeouts(IUIAutomation automation)
+    {
+        var unknown = Marshal.GetIUnknownForObject(automation);
+        try
+        {
+            var iid = IidIUIAutomation2;
+            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unknown, in iid, out var automation2));
+            try
+            {
+                Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, int, int>)VTable(automation2, PutConnectionTimeoutVTableSlot))(automation2, ConnectionTimeoutMs));
+                Marshal.ThrowExceptionForHR(((delegate* unmanaged[Stdcall]<IntPtr, int, int>)VTable(automation2, PutTransactionTimeoutVTableSlot))(automation2, TransactionTimeoutMs));
+            }
+            finally
+            {
+                Marshal.Release(automation2);
+            }
+        }
+        finally
+        {
+            Marshal.Release(unknown);
+        }
     }
 
     /// <summary>フォーカスのある要素。無ければ null。</summary>
@@ -159,9 +198,6 @@ internal sealed class UiAutomation
             }
         }
 
-        private static unsafe IntPtr VTable(IntPtr instance, int slot) =>
-            (*(IntPtr**)instance)[slot];
-
         /// <summary>単一の選択範囲を取得。無ければ null。</summary>
         private IUIAutomationTextRange? SelectionRange()
         {
@@ -201,6 +237,17 @@ internal sealed class UiAutomation
             before.MoveEndpointByRange(EndpointEnd, before, EndpointStart);
             before.MoveEndpointByUnit(EndpointStart, TextUnitCharacter, -count, out _);
             before.GetText(count * 2, out var beforeText);
+            // ワークアラウンド: Firefox は、別の要素 (div・p) に分かれた行の間に改行を入れずに返す。
+            // 改行した直後も前の行の続きに見え、URL の次の行で打ち始めた あ が a のままになっていた (#2154)
+            if (beforeText is not null && Get(FrameworkIdProperty) is "Gecko" &&
+                selection.Clone(out var paragraph) >= 0 && paragraph is not null &&
+                paragraph.MoveEndpointByRange(EndpointEnd, paragraph, EndpointStart) >= 0 &&
+                paragraph.ExpandToEnclosingUnit(TextUnitParagraph) >= 0 &&
+                paragraph.MoveEndpointByRange(EndpointEnd, selection, EndpointStart) >= 0 &&
+                paragraph.GetText(count * 2, out var paragraphText) >= 0 && paragraphText is not null)
+            {
+                beforeText = WithLineBreak(beforeText, paragraphText);
+            }
 
             selection.Clone(out var after);
             after.MoveEndpointByRange(EndpointStart, after, EndpointEnd);
@@ -208,6 +255,12 @@ internal sealed class UiAutomation
             after.GetText(count * 2, out var afterText);
             return (beforeText, afterText);
         }
+
+        /// <summary>キャレットの前の文字 before の、今の段落 (キャレットまでの文字が paragraph) の前に改行が無ければ入れる。</summary>
+        internal static string WithLineBreak(string before, string paragraph) =>
+            before.Length > paragraph.Length && before.EndsWith(paragraph, StringComparison.Ordinal) && before[^(paragraph.Length + 1)] is not ('\r' or '\n')
+                ? before.Insert(before.Length - paragraph.Length, "\n")
+                : before;
 
         /// <summary>
         /// キャレット (入力位置) の画面上の四角形 (幅 1)。テキストパターンで取れなければ null。
@@ -347,7 +400,7 @@ internal sealed class UiAutomation
         [PreserveSig] int Clone(out IUIAutomationTextRange range);
         [PreserveSig] int Compare(IUIAutomationTextRange range, [MarshalAs(UnmanagedType.Bool)] out bool equal);
         [PreserveSig] int CompareEndpoints();
-        [PreserveSig] int ExpandToEnclosingUnit();
+        [PreserveSig] int ExpandToEnclosingUnit(int unit);
         [PreserveSig] int FindAttribute();
         [PreserveSig] int FindText();
         [PreserveSig] int GetAttributeValue();

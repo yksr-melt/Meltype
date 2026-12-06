@@ -27,7 +27,7 @@ release config configure setup start stop restart reset revert cherry pick tag t
 apis rest graphql grpc sdk cli gui ide vscode vim neovim emacs nano code coding vibe visual studio dotnet csharp cpp
 rust golang kotlin swift swiftui uikit ruby rails php laravel django flask fastapi spring boot maven gradle cargo pip
 pipenv poetry conda venv jupyter notebook pandas numpy scipy matplotlib tensorflow pytorch keras openai
-anthropic claude chatgpt gpt llm discord slack teams zoom notion figma jira confluence trello asana
+anthropic claude chatgpt gpt llm zenz discord slack teams zoom notion figma jira confluence trello asana
 google youtube twitter facebook instagram amazon microsoft apple iphone ipad chrome firefox edge safari
 email gmail outlook excel word powerpoint onedrive dropbox admin root sudo chmod chown mkdir rmdir grep
 sed awk env curl wget ssh scp sftp ftp tcp udp dns vpn url uri uuid token tokens auth oauth login logout
@@ -42,6 +42,11 @@ warning info trace exception exceptions try catch finally throw raise def lambda
 infobesity
 while for if else elif switch case default goto break continue unset source alias sudo kill ps top
 make makefile cmake meson ninja gcc clang llvm msbuild nuget winget choco scoop brew apt yum dnf pacman
+# apt・apt-get・apt-cache・apt-mark と rpm・rpmbuild のサブコマンド・オプション (issue #2411)
+# apt-mark の auto は入れない。autoninaru (アウトになる) が autoになる に変わり、アウト と打つ方が多い
+# apt-cache の unmet は入れない。unmetyaumai (うん、めちゃうまい) が unmetやうまい に変わる
+autoremove autopurge autoclean dep gencaches rdepends madison unhold showauto unmarkauto del
+checksig delsign setugids nodeps nosignature nodigest docfiles noscripts notriggers noplugins nofiledigest nobuild undefine
 node_modules dist bin obj lib src tmp temp var etc usr opt home desktop documents downloads
 backend frontend fullstack database databases schema query queries index indexes table tables column
 columns row rows record records field fields value values key keys id ids hash cache cached memory cpu
@@ -198,7 +203,7 @@ wade wipe woke wore anime demo dojo emoji kimono karate tsunami typhoon tycoon
 api apis url urls uri json yaml csv pdf png jpg jpeg gif svg html css xml sql ssh ssl tls dns ip tcp udp http https oem
 cpu gpu ram rom ssd hdd usb hdmi midi wifi bluetooth nfc os ui ux io ai ml llm gpt rag mcp sdk ide cli gui repo repos
 bug bugs issue issues pull push merge commit commits branch branches deploy build release tag tags diff patch
-token tokens prompt prompts model models agent agents tool tools server servers client clients browser
+token tokens prompt prompts model models agent agents tool tools server servers client clients browser app cron ops addon infra wiki
 
 # --- 話し言葉の英語 (歌詞・チャット) ---
 outta gonna wanna gotta kinda sorta lotta dunno gimme lemme ya yeah nope yep hey oh baby tonight
@@ -271,3 +276,15 @@ inotify
 # Issue #1390: stat・stats (statsuruno → statするの のように英字のまま打つ語)
 stat
 stats
+# Issue #2389 (まとめ) の技術用語
+assignee assignees sideload sideloading linpeas ver
+# 三角関数 (cos・tan はローマ字として読める)
+cos sin tan
+# 辞書追加リクエストのメモの語
+unlicense licence
+# Issue #2607
+efibootmgr
+# ばぐ (readings-extra.txt、Issue #1984) を足すと バグ絵って になる
+baguette
+# これはngrok が これhangrok になっていた (#2781)
+ngrok

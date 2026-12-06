@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -211,7 +211,7 @@ internal sealed class MozcHelperProcess(string helperPath, string? profileDirect
         }
     }
 
-    /// <summary>保存して終わらせる (Q)。</summary>
+    /// <summary>終わらせる (Q)。</summary>
     public void Dispose()
     {
         if (_process is not { } process) return;

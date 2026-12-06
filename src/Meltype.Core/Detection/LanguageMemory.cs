@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
 using Meltype.Config;
@@ -11,6 +11,17 @@ public sealed record LearnedLanguage(string Word, bool English, int Count, DateT
 {
     /// <summary>忘れるときに渡す名前 (文脈ごとに分けて覚えた語は、印 @e / @j 付き)。</summary>
     public string EntryKey => Key ?? Word;
+}
+
+/// <summary>
+/// 判定に使う英語 / 日本語の学習と、それを引く文脈 (<see cref="LanguageMemory.Get(string, bool?)"/>)。
+/// Memory が null なら使わない (設定「ユーザー学習を使う」が OFF)。
+/// </summary>
+internal readonly record struct LanguageLearning(LanguageMemory? Memory, bool? Context)
+{
+    public bool? Get(string word) => Memory?.Get(word, Context);
+
+    public bool? Get(ReadOnlySpan<char> word) => Memory?.Get(word, Context);
 }
 
 /// <summary>
@@ -75,7 +86,7 @@ internal sealed class LanguageMemory
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, "英語 / 日本語の学習データ", content =>
         {
-            var loaded = JsonSerializer.Deserialize(content, Config.LearningJsonContext.Default.Languages);
+            var loaded = JsonSerializer.Deserialize(content, LanguageJsonContext.Default.Languages);
             // 値が null の語は捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (word, entry) in loaded)
@@ -245,7 +256,7 @@ internal sealed class LanguageMemory
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_entries, Config.LearningJsonContext.Default.Languages);
+                lock (_gate) json = JsonSerializer.Serialize(_entries, LanguageJsonContext.Default.Languages);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 //
 // Meltype.app を macOS に登録し直し、入力メニューの再起動を要求する小さな道具 (#134)。
 // install-app.sh が Meltype.app を入れ替えたあとに呼ぶ。
@@ -73,7 +73,12 @@ for _ in 0..<30 {
     usleep(100_000)
 }
 guard available else {
-    FileHandle.standardError.write(Data("登録処理は実行しましたが、有効な入力ソースとして確認できませんでした。システム設定 → キーボード →（テキスト入力の）入力ソース →「編集…」→「+」→ 日本語 → Meltype から追加してください。\n".utf8))
+    FileHandle.standardError.write(Data("""
+        登録処理は実行しましたが、有効な入力ソースとして確認できませんでした。
+        有効化の確認が表示されたら「許可」を押し、入力メニューから Meltype を選んでください。
+        入力メニューに無い場合は、システム設定 → キーボード →（テキスト入力の）入力ソース →「編集…」→「+」→ 日本語 → Meltype から追加してください。
+
+        """.utf8))
     exit(2)
 }
 // 更新時は登録・有効化確認だけを行い、入力メニューを再起動しない。

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 ninjin0802
+// Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.view
 
 import android.content.Context
@@ -63,7 +63,7 @@ class KeyboardView(context: Context) : View(context) {
             requestLayout()
             invalidate()
         }
-    var shift: ShiftState = ShiftState.OFF
+    var shift: ShiftState = ShiftState.Off
         set(value) { field = value; rebuildFaces(); invalidate() }
 
     /** 確定キーが何をするか。キーの絵を決める。 */

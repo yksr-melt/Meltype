@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 //
 // Meltype の fcitx5 のアドオン (issue #99)。fcitx5 から読んだ事実 (キー・キャレットの前後の文字・入力欄の種類) を
 // 本体 (libMeltypeNative.so の ImeHost) に渡し、返ってきた指示 (確定・変換中の表示・候補・入力モードの表示) を入力欄に出す。
@@ -70,6 +69,7 @@ struct Native {
     void *handle = nullptr;
     int (*init)(const char *) = nullptr;
     void (*setConversionReady)(void (*)()) = nullptr;
+    void (*startKeyCount)() = nullptr;
     void *(*create)() = nullptr;
     char *(*handle_)(void *, const char *) = nullptr;
     void (*destroy)(void *) = nullptr;
@@ -85,12 +85,13 @@ struct Native {
         auto sym = [this](const char *name) { return dlsym(handle, name); };
         init = reinterpret_cast<decltype(init)>(sym("meltype_init"));
         setConversionReady = reinterpret_cast<decltype(setConversionReady)>(sym("meltype_set_conversion_ready"));
+        startKeyCount = reinterpret_cast<decltype(startKeyCount)>(sym("meltype_start_key_count"));
         create = reinterpret_cast<decltype(create)>(sym("meltype_ime_create"));
         handle_ = reinterpret_cast<decltype(handle_)>(sym("meltype_ime_handle"));
         destroy = reinterpret_cast<decltype(destroy)>(sym("meltype_ime_destroy"));
         free = reinterpret_cast<decltype(free)>(sym("meltype_free"));
         shutdown = reinterpret_cast<decltype(shutdown)>(sym("meltype_shutdown"));
-        if (!init || !setConversionReady || !create || !handle_ || !destroy || !free || !shutdown) {
+        if (!init || !setConversionReady || !startKeyCount || !create || !handle_ || !destroy || !free || !shutdown) {
             FCITX_ERROR() << "Meltype: libMeltypeNative.so の関数が足りません";
             return false;
         }
@@ -118,11 +119,14 @@ struct Json {
     double number = 0;
     std::string string;
     std::vector<Json> items;
-    std::vector<std::pair<std::string, Json>> members;
+    // 名前は要素の key に持つ。std::pair<std::string, Json> の vector にすると、
+    // C++20 (fcitx5 5.1.16 以降) の clang で Json が完成する前に pair を実体化して、ビルドできない (#2633)
+    std::vector<Json> members;
+    std::string key;
 
     const Json *get(const std::string &name) const {
-        for (const auto &[key, value] : members)
-            if (key == name) return &value;
+        for (const auto &member : members)
+            if (member.key == name) return &member;
         return nullptr;
     }
     std::string str(const std::string &name) const {
@@ -240,7 +244,8 @@ private:
                 if (i_ >= s_.size() || s_[i_++] != ':') return false;
                 Json member;
                 if (!value(member)) return false;
-                out.members.emplace_back(std::move(key), std::move(member));
+                member.key = std::move(key);
+                out.members.push_back(std::move(member));
                 space();
                 if (i_ < s_.size() && s_[i_] == ',') { i_++; continue; }
                 if (i_ < s_.size() && s_[i_] == '}') { i_++; return true; }
@@ -377,6 +382,19 @@ size_t charLength(const std::string &text) {
     return n;
 }
 
+// 末尾から UTF-16 で back 個戻した位置 (UTF-8 のバイト。fcitx::Text のカーソルはバイトの位置)
+int caretByte(const std::string &text, long long back) {
+    size_t position = text.size();
+    while (back > 0 && position > 0) {
+        size_t start = position - 1;
+        while (start > 0 && (static_cast<unsigned char>(text[start]) & 0xC0) == 0x80) start--;
+        // 4 バイトの文字は UTF-16 で 2 つ
+        back -= position - start == 4 ? 2 : 1;
+        position = start;
+    }
+    return static_cast<int>(position);
+}
+
 
 class MeltypeEngine;
 
@@ -422,6 +440,7 @@ public:
             dispatcher_.attach(&instance_->eventLoop());
             s_engine = this;
             native_.setConversionReady(&MeltypeEngine::onConversionReady);
+            native_.startKeyCount();
         }
         instance_->inputContextManager().registerProperty("meltypeState", &factory_);
     }
@@ -429,7 +448,7 @@ public:
     ~MeltypeEngine() override {
         s_engine = nullptr;
         if (host_) native_.destroy(host_);
-        // Zenzai の llama-server を終わらせ、Mozc の学習を保存する (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)
+        // Zenzai の llama-server を含む変換エンジンを止める (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)
         if (loaded_) native_.shutdown();
     }
 
@@ -462,20 +481,31 @@ public:
         const auto states = key.states();
         // Shift を離したことが伝わらず shiftHeld が残っていても、Space 以外には付けない (Tab や矢印が Shift 付きにならないように)
         const bool shift = states.test(fcitx::KeyState::Shift) || (vk == 0x20 && state->shiftHeld);
-        const std::string fields = std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":" + std::to_string(character) +
+        // code() は XKB のキーコード (evdev のキーコード + 8)。ソフトが送ったキーは 0
+        const int code = event.rawKey().code();
+        const std::string physical = code > 8 ? ",\"physical\":{\"type\":\"Evdev\",\"code\":" + std::to_string(code - 8) + "}" : "";
+        const std::string fields = std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":" + std::to_string(character) + physical +
             ",\"shift\":" + boolean(shift) + ",\"ctrl\":" + boolean(states.test(fcitx::KeyState::Ctrl)) +
-            ",\"alt\":" + boolean(states.test(fcitx::KeyState::Alt)) + ",\"command\":" + boolean(states.test(fcitx::KeyState::Super)) + "}";
+            ",\"alt\":" + boolean(states.test(fcitx::KeyState::Alt)) + ",\"command\":" + boolean(states.test(fcitx::KeyState::Super)) +
+            ",\"capsLock\":" + boolean(event.rawKey().states().test(fcitx::KeyState::CapsLock)) +
+            // key() の修飾キーは正規化されている
+            ",\"repeat\":" + boolean(event.rawKey().states().test(fcitx::KeyState::Repeat)) + "}";
         Json output;
         // 本体が使わなかったキーは受け取らず、fcitx5 とアプリに任せる
         if (send(ic, "KeyPressed", fields, output) && output.get("result")->flag("consumed")) event.filterAndAccept();
     }
 
-    // 左右の Alt。単独押しかは本体が決めるので、押下は本体に知らせてアプリに通し、解放は本体が consumed にしたら止める
+    // 左右の Alt。単独押しかは本体が決める。押下は止め、解放は本体が consumed にしたら止める。
+    // 押下をアプリに通して解放だけ止めると、アプリの修飾キーの状態に Alt が残る。解放を forwardKey で送り直しても、
+    // X11 の Chromium (Electron) には届かない (issue #2560)。Alt と一緒に押したキーは、X11 ではキーの state、Wayland では
+    // コンポジターの修飾キーの状態で Alt 付きになるので、アプリが押下を受け取らなくてもショートカットとして届く
     void altKey(fcitx::InputContext *ic, MeltypeState *state, int vk, fcitx::KeyStates states, fcitx::KeyEvent &event) {
         Json output;
         if (!event.isRelease()) {
+            if (!altKeys_) return;
+            event.filterAndAccept();
             // 押したままの自動の繰り返しは、最初の押下だけを送る
-            if (!altKeys_ || state->altDown == vk) return;
+            if (state->altDown == vk) return;
             state->altInterrupted = state->altDown != 0;
             state->altDown = vk;
             send(ic, "KeyPressed", std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"ch\":0,\"shift\":" + boolean(states.test(fcitx::KeyState::Shift)) +
@@ -486,17 +516,9 @@ public:
         const bool interrupted = state->altInterrupted;
         state->altDown = 0;
         state->altInterrupted = false;
-        if (!send(ic, "KeyReleased", std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"interrupted\":" + boolean(interrupted) + "}", output) ||
-            !output.get("result")->flag("consumed"))
-            return;
-        event.filterAndAccept();
-        // ワークアラウンド: 止めた Alt の解放を、何もしないキー (F19) の押下・解放のあとに送り直す (Windows の 0xE8 と同じ)。
-        // Alt の単独押しで入力モードを切り替える限り恒久的に必要で、消せない。止めたままだと、次のキーがアプリに届くまで
-        // アプリの修飾キーの状態に Alt が残り、その間のクリックが Alt 付きになる。F19 を挟まずに送り直すと、アプリが Alt の単独押し (メニュー) と受け取る。
-        // GNOME は送られたキーを keysym から keymap のキーに引き直すので、keymap にあって何も割り当てられていない F19 にする
-        ic->forwardKey(fcitx::Key(FcitxKey_F19), false);
-        ic->forwardKey(fcitx::Key(FcitxKey_F19), true);
-        ic->forwardKey(event.rawKey(), true);
+        if (send(ic, "KeyReleased", std::string(",\"key\":{\"vk\":") + std::to_string(vk) + ",\"interrupted\":" + boolean(interrupted) + "}", output) &&
+            output.get("result")->flag("consumed"))
+            event.filterAndAccept();
     }
 
     // 入力欄にフォーカスが入った・入力メソッドを Meltype にした
@@ -687,7 +709,7 @@ private:
         } else {
             preedit.append(text, fcitx::TextFormatFlag::Underline);
         }
-        preedit.setCursor(static_cast<int>(preedit.toString().size()));
+        preedit.setCursor(caretByte(preedit.toString(), view.integer("caretBack", 0)));
         if (ic->capabilityFlags().test(fcitx::CapabilityFlag::Preedit)) panel.setClientPreedit(preedit);
         else panel.setPreedit(preedit);
         ic->propertyFor(&factory_)->preeditVisible = !text.empty();

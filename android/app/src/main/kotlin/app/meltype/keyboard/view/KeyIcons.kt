@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 ninjin0802
+// Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.view
 
 import android.graphics.Path
@@ -24,9 +24,9 @@ fun keyIcon(action: KeyAction, shift: ShiftState, enter: EnterKind): KeyIcon? = 
     }
     KeyAction.Emoji -> KeyIcon.EMOJI
     KeyAction.Shift -> when (shift) {
-        ShiftState.OFF -> KeyIcon.SHIFT
-        ShiftState.ONCE -> KeyIcon.SHIFT_ONCE
-        ShiftState.LOCKED -> KeyIcon.SHIFT_LOCKED
+        ShiftState.Off -> KeyIcon.SHIFT
+        is ShiftState.Once -> KeyIcon.SHIFT_ONCE
+        ShiftState.Locked -> KeyIcon.SHIFT_LOCKED
     }
     is KeyAction.Romaji, is KeyAction.Text,
     KeyAction.Language, is KeyAction.Switch, KeyAction.Back -> null

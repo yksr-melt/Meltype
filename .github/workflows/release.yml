@@ -7,6 +7,7 @@
 # homebrew・winget・*-repositories は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
 # タグでなく手動実行したときは、テスト版の配布物を Artifacts に置くだけ。
 # 呼ぶワークフローには書き込みの権限を渡さない。書き込みはこのファイルのジョブだけがする。
+# 秘密は、呼ぶワークフローが on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
 name: release
 
 on:
@@ -29,16 +30,22 @@ defaults:
 jobs:
   windows:
     uses: ./.github/workflows/windows.yml
-    secrets: inherit
+    secrets:
+      SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
+      SIGN_PASSWORD: ${{ secrets.SIGN_PASSWORD }}
   mac:
     uses: ./.github/workflows/mac.yml
-    secrets: inherit
+    secrets:
+      MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+      MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+      MAC_IDENTITY: ${{ secrets.MAC_IDENTITY }}
+      NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+      NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+      NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
   linux:
     uses: ./.github/workflows/linux.yml
-    secrets: inherit
   tui:
     uses: ./.github/workflows/tui.yml
-    secrets: inherit
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -58,6 +65,7 @@ jobs:
         with:
           files: |
             dist/Meltype-*.zip
+            dist/Meltype-*-mac.dmg
             dist/Meltype-*-setup.exe
             dist/meltype_*.deb
             dist/meltype-*.rpm
@@ -69,7 +77,8 @@ jobs:
     uses: ./.github/workflows/winget.yml
     with:
       tag: ${{ github.ref_name }}
-    secrets: inherit
+    secrets:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
   # Homebrew の cask をこのリリースの zip の SHA-256 で作る (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
   homebrew:
@@ -90,7 +99,7 @@ jobs:
           path: dist
       - name: Homebrew cask
         run: |
-          node tools/make-manifests.mjs "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
+          node packaging/make-manifests.mjs "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
           cat dist/manifests/homebrew/Casks/meltype.rb
       # GitHub App のトークンなら、作成した PR の CI も起動する (bot.yml / sponsors.yml と同じ)。
       - id: app-token
@@ -99,6 +108,8 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       # main は PR 必須のため、リリースごとに更新 PR を作る。
       - name: Create Homebrew cask update PR
         env:
@@ -107,24 +118,29 @@ jobs:
           cask='dist/manifests/homebrew/Casks/meltype.rb'
           version="${GITHUB_REF_NAME#v}"
           branch="homebrew-cask-${version}"
-          current_cask_sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/Casks/meltype.rb" --jq .sha)"
-          generated_cask_sha="$(git hash-object "$cask")"
-          if [[ "$current_cask_sha" == "$generated_cask_sha" ]]; then
+          git fetch --quiet --no-tags origin main
+          if git show origin/main:Casks/meltype.rb | cmp -s - "$cask"; then
             echo "Homebrew cask is already up to date for $version."
             exit 0
           fi
 
-          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" >/dev/null 2>&1; then
-            main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
-              -f ref="refs/heads/$branch" -f sha="$main_sha"
-          fi
-
-          content="$(base64 < "$cask" | tr -d '\n')"
-          sha="$(gh api "repos/$GITHUB_REPOSITORY/contents/Casks/meltype.rb?ref=$branch" --jq .sha)"
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/Casks/meltype.rb" \
-            -f message="Update Homebrew cask to $version" \
-            -f branch="$branch" -f content="$content" -f sha="$sha"
+          # 更新 PR のブランチがあれば、その上に cask だけの commit を足す (PR に後から入れた commit を残す)。
+          # push が先を越されて fast-forward でなくなったら、取り直してやり直す
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for attempt in 1 2 3; do
+            base=origin/main
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              git fetch --quiet --no-tags origin "+refs/heads/$branch:refs/remotes/origin/$branch"
+              base="origin/$branch"
+            fi
+            if git show "$base:Casks/meltype.rb" | cmp -s - "$cask"; then break; fi
+            git switch --quiet -C "$branch" "$base"
+            cp "$cask" Casks/meltype.rb
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet -m "Update Homebrew cask to $version" -- Casks/meltype.rb
+            if git push --quiet "$remote" "$branch"; then break; fi
+            if [[ $attempt == 3 ]]; then echo "::error::$branch に push できませんでした。" >&2; exit 1; fi
+          done
 
           existing_pr="$(gh pr list --repo "$GITHUB_REPOSITORY" \
             --head "$GITHUB_REPOSITORY_OWNER:$branch" --base main --state open \

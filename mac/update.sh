@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 hrmcngs
+# Copyright (C) 2026 Meltype Contributors
 
 # Run from any directory:
 #   bash "$HOME/Documents/github/other/Meltype/mac/update.sh"
@@ -27,5 +27,5 @@ esac
 # File replacement restores the old session itself if it fails.
 bash "$here/build-cli.sh" --test --install
 "$app/Contents/MacOS/Meltype" --check-inputs "$here/Resources/InputChecks.tsv"
-swift "$here/select-input-source.swift"
+"$app/Contents/MacOS/MeltypeInstallSupport" --select "$app"
 echo "Meltype update and input checks completed."

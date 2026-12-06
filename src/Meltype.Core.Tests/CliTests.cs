@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 ayappy-mugicha
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Tests;
 
-internal static class CliTests
+public static class CliTests
 {
-    [Test]
+    [Fact]
     public static void Version_PrintsMeltypePrefixAndExitsZero()
     {
         var previous = Console.Out;
@@ -24,12 +24,12 @@ internal static class CliTests
             Console.SetOut(previous);
         }
     }
-    [Test]
+    [Fact]
     public static void Repro_LearnsLessonsBeforeTyping()
     {
         // --learn の手順で選んだ変換を覚えてから打つ。打つ入力欄は覚えたものを読むだけで、覚えない
         var history = new Meltype.Learning.ConversionHistory(null);
-        CompositionTests.Keyboard Create() => new(live: true, history: history) { Learning = false };
+        TypingHarness.Keyboard Create() => new(live: true, history: history) { Private = true };
         var learned = Repro.Learn(Create, [Repro.Lesson.Parse("hashiwo → 箸を")]);
         Assert.Equal("箸を", string.Join(",", learned ?? []), "手順で確定したもの");
         var result = Repro.Run(Create, "hashiwo", "enter", convert: true);
@@ -38,11 +38,11 @@ internal static class CliTests
         Assert.Equal(1, history.Count, "打った入力欄は覚えない");
 
         Assert.True(Repro.Learn(Create, []) is null, "手順が無ければ学習を出さない");
-        var fresh = Repro.Run(() => new CompositionTests.Keyboard(live: true) { Learning = false }, "hashiwo", "space", convert: true);
+        var fresh = Repro.Run(() => new TypingHarness.Keyboard(live: true) { Private = true }, "hashiwo", "space", convert: true);
         Assert.True(fresh.Converted != "箸を", "覚えていなければ変換エンジンの最初の候補: " + fresh.Converted);
     }
 
-    [Test]
+    [Fact]
     public static void Repro_LessonWithoutWordCommitsAsTyped()
     {
         var lesson = Repro.Lesson.Parse("niti");
