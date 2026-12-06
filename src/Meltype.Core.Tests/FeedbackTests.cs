@@ -1607,4 +1607,19 @@ public static class RomajiTypoTests
             Assert.Equal(expected, k.Host.Document, typed);
         }
     }
+
+    [Fact]
+    public static void ReportedWords_DictionaryAdditions()
+    {
+        // 報告された語: なんぼ (readings-extra.txt)・dynabook・ELECOM (brands.txt)
+        foreach (var (typed, expected) in new[]
+        {
+            ("nannboattemoii", "なんぼあってもいい"), ("dynabook", "dynabook"), ("elecom", "elecom"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
 }
