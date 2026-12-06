@@ -518,18 +518,33 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     // ---- llama-server を残さない ----
 
-    // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く
-    internal static string PidDirectory => Path.Combine(Path.GetTempPath(), "meltype-zenzai");
+    // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く。
+    // 置き場所はユーザーのデータフォルダー。一時フォルダーは Linux ではすべてのユーザーが書ける /tmp なので、ほかのユーザーが置いた記録を読まないように使わない。
+    // 前の版が一時フォルダー (meltype-zenzai) に書いた記録は読まない
+    internal static string PidDirectory => Path.Combine(Meltype.Config.AppPaths.DataDirectory, "zenzai-servers");
+
+    private const UnixFileMode PidDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     private string? _pidFile;
 
+    private static bool CanUsePidDirectory(string path)
+    {
+        var directory = new DirectoryInfo(path);
+        // 終了させるプロセスを記録から決める。共有されているフォルダーやリンク先にある記録は信用しない。
+        if (!directory.Exists || (directory.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+        return OperatingSystem.IsWindows() || (directory.UnixFileMode & ~PidDirectoryMode) == 0;
+    }
+
     /// <summary>起動した llama-server と、持ち主の Meltype を書いておく (<see cref="EndStaleServers"/> が読む)。書いたファイルを返す。</summary>
-    internal static string? RecordServer(int pid, string name, long startTicks, int ownerPid, long ownerStartTicks)
+    internal static string? RecordServer(int pid, string name, long startTicks, int ownerPid, long ownerStartTicks, string? pidDirectory = null)
     {
         try
         {
-            Directory.CreateDirectory(PidDirectory);
-            var file = Path.Combine(PidDirectory, $"{pid}.pid");
+            pidDirectory ??= PidDirectory;
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(pidDirectory);
+            else Directory.CreateDirectory(pidDirectory, PidDirectoryMode);
+            if (!CanUsePidDirectory(pidDirectory)) return null;
+            var file = Path.Combine(pidDirectory, $"{pid}.pid");
             File.WriteAllText(file, $"{pid}\n{name}\n{startTicks}\n{ownerPid}\n{ownerStartTicks}\n{StampUnit}");
             return file;
         }
@@ -540,10 +555,15 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// 持ち主の Meltype が終わったのに残っている llama-server (強制終了されたときなど) を終わらせる。持ち主が動いているものは止めない。
     /// PID は使い回されるので、プロセスは名前と起動した時刻も同じときだけ同じものとみなす (ユーザーが自分で動かしている別の llama-server を止めないように)。
     /// </summary>
-    public static void EndStaleServers()
+    public static void EndStaleServers(string? pidDirectory = null)
     {
         string[] files;
-        try { files = Directory.Exists(PidDirectory) ? Directory.GetFiles(PidDirectory, "*.pid") : []; }
+        try
+        {
+            pidDirectory ??= PidDirectory;
+            if (!CanUsePidDirectory(pidDirectory)) return;
+            files = Directory.GetFiles(pidDirectory, "*.pid");
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
         foreach (var file in files)
         {
