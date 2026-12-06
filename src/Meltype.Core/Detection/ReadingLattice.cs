@@ -104,7 +104,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>コストで比べずに、その区間を英語にする記号・数字の決まり (このクラスの説明の「コストで比べない決まり」)。</summary>
-    private enum LexemeRule { None, Dotfile, UserName, Escape, HyphenatedWord, ProperNounWithSymbols, VersionSuffix }
+    private enum LexemeRule { None, Dotfile, UserName, Escape, HyphenatedWord, ProperNounWithSymbols, VersionSuffix, MathFunction }
 
     /// <summary>
     /// 1 つの位置から始まる字句。Rule が None でなければ、End (打った文字の位置) までを英語にする。
@@ -369,6 +369,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (lattice.EscapeEnd(learning, text, p) is >= 0 and var escape) return (LexemeRule.Escape, escape);
             if (lattice.HyphenatedWordEnd(prepared, learning, units, unit, pending) is >= 0 and var hyphenated) return (LexemeRule.HyphenatedWord, RawEnd(hyphenated));
             if (lattice.ProperNounWithSymbolsEnd(lowerText, p) is >= 0 and var proper) return (LexemeRule.ProperNounWithSymbols, proper);
+            if (WordJudge.MathFunctionNameEnd(learning, lowerText, p) is >= 0 and var function) return (LexemeRule.MathFunction, function);
             if (VersionSuffixEnd(units, unit, pending) is >= 0 and var version) return (LexemeRule.VersionSuffix, RawEnd(version));
             return (LexemeRule.None, -1);
         }
