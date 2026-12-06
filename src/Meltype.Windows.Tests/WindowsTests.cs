@@ -360,7 +360,7 @@ public static class WindowsTests
             Assert.True(!Composition.FocusInspector.LooksLikeInputClass(name), name);
     }
 
-    [Fact]
+    [StaFact]
     public static void OpenArgument_AcceptsOnlyWindowNames()
     {
         // 設定アプリが渡す名前だけを受け取り、ほかは終了コード 2 にする (Meltype.exe --open)

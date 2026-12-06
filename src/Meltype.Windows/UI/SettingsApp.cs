@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Meltype.Config;
 
 namespace Meltype.UI;
 
@@ -13,7 +14,7 @@ namespace Meltype.UI;
 internal static class SettingsApp
 {
     /// <summary>
-    /// トレイのアイコンを押した: 開いている設定アプリがあれば前に出し、無ければ起動する (押すたびに窓を増やさない)。
+    /// トレイのアイコンを押した: このフォルダーの設定アプリが開いていれば前に出し、無ければ起動する (押すたびに窓を増やさない)。
     /// 設定アプリは多重起動を防がないので、ここで探す。窓がまだ無い設定アプリは起動の途中なので、何もしない
     /// (起動に失敗して終わったプロセスは一覧に出ないので、次に押せば起動し直す)。
     /// </summary>
@@ -23,7 +24,7 @@ internal static class SettingsApp
         var processes = Process.GetProcessesByName("MeltypeSettings");
         try
         {
-            var running = processes.Where(p => p.SessionId == session).ToList();
+            var running = processes.Where(p => p.SessionId == session && WindowsAppProcesses.InThisFolder(p.Id, "MeltypeSettings.exe")).ToList();
             if (running.Count == 0)
             {
                 Open();

@@ -8,15 +8,13 @@ namespace Meltype;
 
 /// <summary>
 /// 動いている Meltype に、ほかのプロセスから合図を送る: 終了 (Meltype.exe --exit。インストール・アンインストールの前に使う) と、
-/// 画面を開く (Meltype.exe --open。設定アプリが使う)。
+/// 画面を開く (Meltype.exe --open。設定アプリが使う)。どちらも、このフォルダーの Meltype にだけ送る (<see cref="WindowsAppProcesses"/>)。
 /// 管理者として動いている Meltype は、ふつうの権限のプロセスからは止められない (Stop-Process が拒否される) ので、
 /// 見えない窓で合図を受け取り、ふつうの権限からの合図も受け付ける (ChangeWindowMessageFilterEx)。
 /// </summary>
 internal sealed class AppSignal : NativeWindow, IDisposable
 {
-    // 前の版の Meltype.exe --exit (インストーラーが実行する) と、動いている前の版の Meltype が、互いに窓を見つけられるように名前を変えない。
     // 前の版は画面を開く合図を知らないので、受け取っても何もしない
-    private const string Caption = "Meltype.ExitSignal";
     private const uint MSGFLT_ALLOW = 1;
     private static readonly uint ExitMessage = RegisterWindowMessage("Meltype.Exit");
     private static readonly uint OpenMessage = RegisterWindowMessage("Meltype.Open");
@@ -26,7 +24,7 @@ internal sealed class AppSignal : NativeWindow, IDisposable
 
     public AppSignal()
     {
-        CreateHandle(new CreateParams { Caption = Caption });
+        CreateHandle(new CreateParams { Caption = WindowsAppProcesses.SignalCaption });
         // ふつうの権限からの合図を受け付けるのは、管理者として動いているときだけ。ふつうの権限で動いているときは、
         // 送り手 (インストーラーなど) からはそのまま届く。広げると、サンドボックス (整合性レベル Low) のプロセスからも終了させられてしまう。
         if (!Input.ForegroundTracker.SelfElevated) return;
@@ -61,13 +59,18 @@ internal sealed class AppSignal : NativeWindow, IDisposable
         NotRunning = 1,
         /// <summary>合図を送れなかったか、送ってから 5 秒たっても窓が残っている。</summary>
         StillRunning = 2,
+        /// <summary>このフォルダーの Meltype は動いておらず、ほかのフォルダー (インストール版・ほかのポータブル版) の Meltype が動いている。そちらは止めない。</summary>
+        OtherFolderRunning = 3,
     }
 
-    /// <summary>動いている Meltype に終了の合図を送り、学習データを書いて窓を閉じるまで (最長 5 秒) 待つ。</summary>
+    // 起動の途中の Meltype が合図の窓を作るまで待つ時間 (起動の直後に設定アプリから終了・画面を開くとき)
+    private static readonly TimeSpan StartupWait = TimeSpan.FromSeconds(10);
+
+    /// <summary>このフォルダーの Meltype に終了の合図を送り、学習データを書いて窓を閉じるまで (最長 5 秒) 待つ。</summary>
     public static ExitResult SendExit()
     {
-        var window = FindWindow(null, Caption);
-        if (window == IntPtr.Zero) return ExitResult.NotRunning;
+        var window = WindowsAppProcesses.FindSignal(StartupWait);
+        if (window == IntPtr.Zero) return WindowsAppProcesses.SignalExists() ? ExitResult.OtherFolderRunning : ExitResult.NotRunning;
         if (!PostMessage(window, ExitMessage, IntPtr.Zero, IntPtr.Zero)) return ExitResult.StillRunning;
         // インストーラーはこの後すぐに強制終了する
         for (var i = 0; i < 50 && IsWindow(window); i++) Thread.Sleep(100);
@@ -77,12 +80,22 @@ internal sealed class AppSignal : NativeWindow, IDisposable
     /// <summary>--open の引数の画面の名前 (<see cref="AppWindow"/> の名前と完全に一致するものだけ。数字・大文字小文字の違いは受け取らない)。</summary>
     public static AppWindow? ParseWindow(string? name) => Enum.GetNames<AppWindow>().Contains(name) ? Enum.Parse<AppWindow>(name!) : null;
 
-    /// <summary>動いている Meltype に画面を開く合図を送る。送れたら true (動いていなければ false)。</summary>
-    public static bool SendOpen(AppWindow open)
+    /// <summary>Meltype.exe --open の結果 (終了コード)。</summary>
+    public enum OpenResult
     {
-        var window = FindWindow(null, Caption);
-        if (window == IntPtr.Zero) return false;
-        return PostMessage(window, OpenMessage, (int)open, IntPtr.Zero);
+        Opened = 0,
+        NotRunning = 1,
+        UnknownWindow = 2,
+        /// <summary>このフォルダーの Meltype は動いておらず、ほかのフォルダー (インストール版・ほかのポータブル版) の Meltype が動いている。</summary>
+        OtherFolderRunning = 3,
+    }
+
+    /// <summary>このフォルダーの Meltype に画面を開く合図を送る。</summary>
+    public static OpenResult SendOpen(AppWindow open)
+    {
+        var window = WindowsAppProcesses.FindSignal(StartupWait);
+        if (window != IntPtr.Zero) return PostMessage(window, OpenMessage, (int)open, IntPtr.Zero) ? OpenResult.Opened : OpenResult.NotRunning;
+        return WindowsAppProcesses.SignalExists() ? OpenResult.OtherFolderRunning : OpenResult.NotRunning;
     }
 
     public void Dispose() => DestroyHandle();
@@ -92,9 +105,6 @@ internal sealed class AppSignal : NativeWindow, IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool ChangeWindowMessageFilterEx(IntPtr hwnd, uint message, uint action, IntPtr changeFilterStruct);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string? className, string windowName);
 
     [DllImport("user32.dll")]
     private static extern bool IsWindow(IntPtr hwnd);
