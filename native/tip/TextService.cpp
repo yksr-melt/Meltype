@@ -1099,6 +1099,11 @@ LRESULT CALLBACK TextService::MessageWindowProc(HWND window, UINT message, WPARA
         self->HandleAltKey(static_cast<UINT>(wParam), static_cast<UINT>(lParam));
         return 0;
     }
+    if (message == kSettingsChanged && self) {
+        // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)
+        if (!self->disabled_ && !self->state_.Active()) self->Sync(true);
+        return 0;
+    }
     if (message == kSendCaret && self) {
         const auto caret = self->pendingCaret_;
         self->pendingCaret_.reset();
