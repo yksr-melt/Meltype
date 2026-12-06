@@ -55,4 +55,18 @@ public static class SavedDataTests
             Assert.Equal("今日", history.Get("きょう"), "ほかの読みは読む");
         });
     }
+
+    [Fact]
+    public static void ConversionHistory_OldSymbolReading_IsReadAsTyped()
+    {
+        // 前の版は、記号だけの読みを日本語の中の形 (？ ’) で覚えていた。今の版は打った半角 (? ') の読みで引く
+        WithFile("{\"？\":{\"Text\":\"⁉\"},\"’’\":{\"Text\":\"〃\"},\"きょう！\":{\"Text\":\"今日！\"},\"*\":{\"Text\":\"※\"}}", path =>
+        {
+            var history = new ConversionHistory(path);
+            Assert.Equal("⁉", history.Get("?"));
+            Assert.Equal("〃", history.Get("''"));
+            Assert.Equal("今日！", history.Get("きょう！"), "かなと一緒の読みはそのまま");
+            Assert.Equal("※", history.Get("*"), "今の版の読みはそのまま");
+        });
+    }
 }

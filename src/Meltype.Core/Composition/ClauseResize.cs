@@ -29,12 +29,12 @@ internal static class ClauseResize
         conversion = conversion with { Edits = conversion.Edits with { Resized = true } };
         // 区切りを動かせないときは、英語の文節を読み直さずにそのままにする
         if (current.IsEnglish && !CanReadAsJapanese(current)) return conversion;
-        // 打った句読点と対になる記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする
-        if (IsMarks(current) || EngineClauses.IsPairedSymbol(current) || delta > 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next))) return conversion;
+        // 打った句読点と記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする
+        if (IsMarks(current) || EngineClauses.IsSymbols(current) || delta > 0 && next is not null && (IsMarks(next) || EngineClauses.IsSymbols(next))) return conversion;
         if (delta > 0 && (next is null || next.IsEnglish && !CanReadAsJapanese(next))) return conversion;
 
         var currentReading = current.IsEnglish ? current.Kana! : current.Reading;
-        if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next) || next is Clause.Rewritten || next.IsEnglish)) next = null;
+        if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsSymbols(next) || next is Clause.Rewritten || next.IsEnglish)) next = null;
         var nextReading = next is null ? "" : next.IsEnglish ? next.Kana! : next.Reading;
 
         // 英語との区切りが 1 音の途中にあると (pond|あし の da)、別々に読んだかなをつないでも打った語にならない (ぽんdあし) ので、まとめて読み直す (issue #2230)
