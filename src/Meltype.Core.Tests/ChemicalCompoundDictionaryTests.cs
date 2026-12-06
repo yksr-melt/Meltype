@@ -11,7 +11,7 @@ namespace Meltype.Tests;
 
 internal static class ChemicalCompoundDictionaryTests
 {
-    [Test]
+    [Fact]
     public static void Catalog_ContainsReportedNamesAndUnqualifiedValences()
     {
         var cases = new (string Reading, string Candidate)[]
@@ -37,7 +37,7 @@ internal static class ChemicalCompoundDictionaryTests
             Assert.True(ChemicalNameCatalog.Lookup(reading).Contains(expected), $"{reading} → {expected}: {string.Join(", ", ChemicalNameCatalog.Lookup(reading))}");
     }
 
-    [Test]
+    [Fact]
     public static void Catalog_AllMassEntriesHaveCalculableFormulas()
     {
         var invalid = DictionarySource.DataLines(DictionarySource.ReadEmbedded("chemical-compounds.txt"))
@@ -48,7 +48,7 @@ internal static class ChemicalCompoundDictionaryTests
         Assert.True(invalid.Length == 0, $"質量を計算できない辞書行: {string.Join("; ", invalid)}");
     }
 
-    [Test]
+    [Fact]
     public static void Catalog_HydrateNumberSpellingsResolveToTheSameSingleEntry()
     {
         var numeric = ChemicalNameCatalog.Lookup("たんさんなとりうむ7すいわぶつ");
@@ -60,7 +60,7 @@ internal static class ChemicalCompoundDictionaryTests
         Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどういちすいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "水和数の日本語読みも同じ候補を引く");
     }
 
-    [Test]
+    [Fact]
     public static void Catalog_UnqualifiedIonReadingsIncludeAllValences()
     {
         var copper = ChemicalNameCatalog.Lookup("どういおん");
@@ -74,7 +74,7 @@ internal static class ChemicalCompoundDictionaryTests
         Assert.True(ChemicalNameCatalog.Lookup("へきさしあのてつにさんいおん").Contains("[Fe(CN)₆]⁴⁻"), "錯イオンでも読みの価数指定を引く");
     }
 
-    [Test]
+    [Fact]
     public static void ChemicalFormulaUtility_AddsFormulaCandidatesToConversion()
     {
         TestSession NewSession() => new(() => new Settings { LiveConversion = false }, new SplitCopperOxideConverter());
