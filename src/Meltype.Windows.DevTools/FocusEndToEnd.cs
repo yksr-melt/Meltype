@@ -4,12 +4,12 @@
 using System.Diagnostics;
 using Meltype.Composition;
 
-namespace Meltype.Tests;
+namespace Meltype.DevTools;
 
 /// <summary>
 /// 調査用: クリックの直後に打ち始めたときのフォーカスの判定を、実際のウィンドウで確かめる。
-///   Meltype.Windows.Tests --focus-e2e
-///   Meltype.Windows.Tests --focus-e2e --pending-only (未確認のフォーカスだけを確かめる)
+///   Meltype.Windows.DevTools --focus-e2e
+///   Meltype.Windows.DevTools --focus-e2e --pending-only (未確認のフォーカスだけを確かめる)
 /// マウスを SendInput で動かしてクリックするので、数秒間このウィンドウが前面に出る (キーは送らない)。
 /// フォーカスの確認とクリック直後の再確認を直接呼び、入力欄と判定するかと待ち時間を測る。
 /// </summary>

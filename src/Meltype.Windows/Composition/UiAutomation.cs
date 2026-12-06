@@ -16,14 +16,14 @@ internal sealed class UiAutomation
     // プロパティ ID・パターン ID・コントロールの種類 (UIAutomationClient.h)
     public const int ControlTypeEdit = 50004, ControlTypeDocument = 50030, ControlTypeComboBox = 50003, ControlTypePane = 50033, ControlTypeText = 50020;
     private const int BoundingRectangleProperty = 30001, ProcessIdProperty = 30002, ControlTypeProperty = 30003, NameProperty = 30005,
-        AutomationIdProperty = 30011, NativeWindowHandleProperty = 30020,
+        AutomationIdProperty = 30011, NativeWindowHandleProperty = 30020, FrameworkIdProperty = 30024,
         IsKeyboardFocusableProperty = 30009, ClassNameProperty = 30012, IsPasswordProperty = 30019,
         ValueValueProperty = 30045, ValueIsReadOnlyProperty = 30046, IsValuePatternAvailableProperty = 30043,
         IsTextPatternAvailableProperty = 30040;
     private const int TextPatternId = 10014, LegacyIAccessiblePatternId = 10018;
     private const int Ia2StateEditable = 0x8;
     private const int Ia2StatesVTableSlot = 35;
-    private const int TextUnitCharacter = 0;
+    private const int TextUnitCharacter = 0, TextUnitParagraph = 4;
     private const int EndpointStart = 0, EndpointEnd = 1;
 
     // IUIAutomation2 (タイムアウトの設定) は、Windows 8 以降の CUIAutomation8 だけが持つ (従来の CUIAutomation に聞くと E_NOINTERFACE)
@@ -237,6 +237,17 @@ internal sealed class UiAutomation
             before.MoveEndpointByRange(EndpointEnd, before, EndpointStart);
             before.MoveEndpointByUnit(EndpointStart, TextUnitCharacter, -count, out _);
             before.GetText(count * 2, out var beforeText);
+            // ワークアラウンド: Firefox は、別の要素 (div・p) に分かれた行の間に改行を入れずに返す。
+            // 改行した直後も前の行の続きに見え、URL の次の行で打ち始めた あ が a のままになっていた (#2154)
+            if (beforeText is not null && Get(FrameworkIdProperty) is "Gecko" &&
+                selection.Clone(out var paragraph) >= 0 && paragraph is not null &&
+                paragraph.MoveEndpointByRange(EndpointEnd, paragraph, EndpointStart) >= 0 &&
+                paragraph.ExpandToEnclosingUnit(TextUnitParagraph) >= 0 &&
+                paragraph.MoveEndpointByRange(EndpointEnd, selection, EndpointStart) >= 0 &&
+                paragraph.GetText(count * 2, out var paragraphText) >= 0 && paragraphText is not null)
+            {
+                beforeText = WithLineBreak(beforeText, paragraphText);
+            }
 
             selection.Clone(out var after);
             after.MoveEndpointByRange(EndpointStart, after, EndpointEnd);
@@ -244,6 +255,12 @@ internal sealed class UiAutomation
             after.GetText(count * 2, out var afterText);
             return (beforeText, afterText);
         }
+
+        /// <summary>キャレットの前の文字 before の、今の段落 (キャレットまでの文字が paragraph) の前に改行が無ければ入れる。</summary>
+        internal static string WithLineBreak(string before, string paragraph) =>
+            before.Length > paragraph.Length && before.EndsWith(paragraph, StringComparison.Ordinal) && before[^(paragraph.Length + 1)] is not ('\r' or '\n')
+                ? before.Insert(before.Length - paragraph.Length, "\n")
+                : before;
 
         /// <summary>
         /// キャレット (入力位置) の画面上の四角形 (幅 1)。テキストパターンで取れなければ null。
@@ -383,7 +400,7 @@ internal sealed class UiAutomation
         [PreserveSig] int Clone(out IUIAutomationTextRange range);
         [PreserveSig] int Compare(IUIAutomationTextRange range, [MarshalAs(UnmanagedType.Bool)] out bool equal);
         [PreserveSig] int CompareEndpoints();
-        [PreserveSig] int ExpandToEnclosingUnit();
+        [PreserveSig] int ExpandToEnclosingUnit(int unit);
         [PreserveSig] int FindAttribute();
         [PreserveSig] int FindText();
         [PreserveSig] int GetAttributeValue();
