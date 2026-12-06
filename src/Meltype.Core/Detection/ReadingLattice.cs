@@ -39,6 +39,16 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     internal const double UnknownKanaCost = 3;
     // 語にならない っ・ー、x で打った小書きの母音が語の 1 音目 (だめ|ぇ)
     internal const double LightKanaCost = 0.5;
+    // 辞書に無いカタカナ語の 1 音 (小書きのかなは前のかなと 1 音)。最低でも語にならないかな 1 音の重みにして、
+    // 知っている英単語 (deli = 1・日本語の中の deli = 1 + 切り替え) を譲らない
+    private const double LoanwordMoraCost = 1;
+    // 内閣告示「外来語の表記」の第 1 表・第 2 表で、外来語を書くためだけに使う音。
+    // ゔ の行は除く: v は英単語の綴りに多く、ローマ字として読むと ゔ になる (revanced・onvif)
+    private static readonly string[] LoanwordSounds =
+    [
+        "しぇ", "ちぇ", "つぁ", "つぇ", "つぉ", "てぃ", "ふぁ", "ふぃ", "ふぇ", "ふぉ", "じぇ", "でぃ", "でゅ",
+        "いぇ", "うぃ", "うぇ", "うぉ", "くぁ", "くぃ", "くぇ", "くぉ", "つぃ", "とぅ", "ぐぁ", "どぅ", "てゅ", "ふゅ",
+    ];
 
     // ---- 英語のノードの生起コスト ----
     // 知っている英単語 (english.txt・固有名詞・english-words.txt)
@@ -659,7 +669,24 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             u = rest.Next;
         }
         AddWords(list, prepared, units, text, u, kana, unitsEnd, pending, kanaInput);
+        if (start == prepared.RawOffsets[unitOf[start]]) AddLoanwords(list, prepared, units, start, u);
         return list.Edges;
+    }
+
+    /// <summary>
+    /// 辞書に無いカタカナ語 (ゲームのキャラクターの名前 ぶれっでぃ #2740)。外来語の音を含むかなの並びを 1 つの語として読む。
+    /// かな 1 音ずつ (3) では、名前の途中の英単語 (ぶ|red|deli) より重くなる。
+    /// </summary>
+    private static void AddLoanwords(JapaneseEdgeList list, Prepared prepared, IReadOnlyList<CompositionUnit> units, int start, int u)
+    {
+        var reading = "";
+        for (var k = u; k < units.Count && prepared.RawOffsets[k + 1] - start <= MaxSpan && IsKanaUnit(units[k]) && !units[k].Raw.Any(char.IsAsciiLetterUpper); k++)
+        {
+            reading += units[k].Kana;
+            if (LoanwordSounds.Any(sound => reading.Contains(sound, StringComparison.Ordinal)))
+                list.Edges.Add((new LatticeEdge(start, prepared.RawOffsets[k + 1], false, reading, true, false),
+                    Math.Max(UnknownKanaCost, LoanwordMoraCost * reading.Count(c => !KanaChars.IsSmallKana(c)))));
+        }
     }
 
     /// <summary><see cref="JapaneseEdges"/> が集める、start から始まる日本語の候補。</summary>

@@ -1574,4 +1574,22 @@ public static class RomajiTypoTests
             Assert.Equal(expected, k.Host.Document, typed);
         }
     }
+
+    [Fact]
+    public static void Issue2740_UnknownKatakanaWords_AreNotSplitByEnglishWords()
+    {
+        // Issue #2740: 辞書に無いカタカナの名前 (ブレッディ) の途中を英単語 (red・deli) にしていた。
+        // 英単語 1 語 (deli)、外来語の表記に無い音を含む英単語 (nebula の ぶぁ・raguled の ぐぇ)、v の英単語 (revanced) は英語のまま
+        foreach (var (typed, expected) in new[]
+        {
+            ("bureddeli", "ぶれっでぃ"), ("bureddhi", "ぶれっでぃ"), ("bureddexi", "ぶれっでぃ"),
+            ("deli", "deli"), ("kyouhadelidetabeta", "きょうはdeliでたべた"), ("chottonebulananode", "ちょっとnebulaなので"),
+            ("sugokuraguledde", "すごくraguledで"), ("revancedtsukau", "ReVancedつかう"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
 }
