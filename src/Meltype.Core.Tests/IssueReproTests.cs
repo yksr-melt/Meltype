@@ -601,10 +601,10 @@ public static class IssueReproTests
     [Fact]
     public static void Issue443_ParenthesesCanBeFullWidth()
     {
-        var k = new Keyboard { FullWidthParentheses = true };
+        var k = new Keyboard { Symbols = { ["()"] = "（）" } };
         k.Type("kyouha(nihongo)\n");
         Assert.Equal("きょうは（にほんご）", k.Host.Document, "日本語の中");
-        var after = new Keyboard { FullWidthParentheses = true };
+        var after = new Keyboard { Symbols = { ["()"] = "（）" } };
         after.Type("Google(kensaku)\n");
         Assert.Equal("Google（けんさく）", after.Host.Document, "英字の直後でも全角");
         var normal = new Keyboard();
@@ -614,7 +614,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue502_SymbolStyleCanBeChosen()
     {
-        var k = new Keyboard { SquareBrackets = true, Slash = Meltype.Config.SlashStyle.FullWidth };
+        var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
         k.Type("[nihongo]aiueo/kakikukeko\n");
         Assert.Equal("［にほんご］あいうえお／かきくけこ", k.Host.Document);
         var normal = new Keyboard();

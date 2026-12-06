@@ -142,12 +142,12 @@ internal static class ConversionStart
 
     /// <summary>変換を始めたときに選ぶ文節。</summary>
     /// <summary>
-    /// 変換を始めたときに選ぶ文節。打った対になる記号だけの文節 ("kyou" の ") と保護区間 ("@user" の @user。打ったままの 1 つしか候補が無い) は飛ばす
+    /// 変換を始めたときに選ぶ文節。打った記号だけの文節 ("kyou" の "・kyou! の !) と保護区間 ("@user" の @user。打ったままの 1 つしか候補が無い) は飛ばす
     /// (選び直したいのはたいてい中の語)。
     /// </summary>
     internal static int InitialClause(CompositionEnv env, IReadOnlyList<Clause> clauses)
     {
-        var words = Enumerable.Range(0, clauses.Count).Where(i => !EngineClauses.IsPairedSymbol(clauses[i]) && clauses[i] is not Clause.English { Built: [_] }).ToList();
+        var words = Enumerable.Range(0, clauses.Count).Where(i => !EngineClauses.IsSymbols(clauses[i]) && clauses[i] is not Clause.English { Built: [_] }).ToList();
         if (words.Count == 0) return env.Settings.ConversionStartsAtLastClause ? clauses.Count - 1 : 0;
         return env.Settings.ConversionStartsAtLastClause ? words[^1] : words[0];
     }
