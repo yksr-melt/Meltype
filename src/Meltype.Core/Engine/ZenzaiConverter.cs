@@ -54,8 +54,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     // 同じ失敗 (温度 0 なので、捨てる答え (Clean) は毎回同じ) が続いて諦めてしまう。一時的な失敗でも、その読みは Mozc の答えを使う
     private readonly Dictionary<string, string?> _cache = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    // llama-server の API キー。起動するたびに作り、ほかのプロセス (ブラウザーで開いたページなど) から変換を頼めないようにする
-    private readonly string _apiKey = System.Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    private AuthenticationHeaderValue? _authorization;
     private Process? _process;
     private Uri? _endpoint;
     private Task? _starting;
@@ -298,7 +297,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
-                Headers = { Authorization = new AuthenticationHeaderValue("Bearer", _apiKey) },
+                Headers = { Authorization = _authorization },
             };
             using var response = _http.Send(request, timeout);
             if (!response.IsSuccessStatusCode) return null;
@@ -437,8 +436,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             };
             foreach (var argument in ServerArguments(_modelPath, _device))
                 info.ArgumentList.Add(argument);
-            // API キーは引数でなく環境変数で渡す (引数はほかのユーザーのプロセスからも読める)
-            info.Environment["LLAMA_API_KEY"] = _apiKey;
+            // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
+            // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。
+            var apiKey = System.Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            info.Environment["LLAMA_API_KEY"] = apiKey;
             // Windows 版の llama.cpp は既定で全物理コアを使い、計算後も 200ms ほど CPU を使用し続ける。ライブ変換では打鍵のたびに変換するため、入力中はこの状態が続く。
             // そこでスレッド数を 4 までに制限し (zenz は小さいモデルなので、4 より増やしてもほとんど速くならない)、計算後に CPU を使い続ける時間を短くする。どの設定を読むかはビルドにより異なる:
             // LLVM / Intel の OpenMP でビルドしたもの (本家の Windows の CPU 版) は KMP_BLOCKTIME を読むので、5ms にする。
@@ -485,14 +486,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             {
                 if (listening.Task.Wait(200))
                 {
-                    lock (_gate) { _endpoint = listening.Task.Result; _ready = true; }
+                    lock (_gate)
+                    {
+                        _endpoint = listening.Task.Result;
+                        _authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                        _ready = true;
+                    }
                     ResultReady?.Invoke();
                     return;
                 }
             }
             Fail();
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException)
         {
             Fail();
         }

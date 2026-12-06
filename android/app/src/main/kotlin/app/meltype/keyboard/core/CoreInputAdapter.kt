@@ -33,6 +33,10 @@ internal class CoreInputAdapter(
     /** The Core's language mode in the last response: Japanese, or alphanumeric (which shows the English layout). */
     var japanese: Boolean = true
         private set
+
+    /** Whether Core requested Left/Right Alt press and release events (state.capture.altKeys). */
+    var altKeys: Boolean = false
+        private set
     private var latestView: ImeView? = null
 
     /** The view of the last response (null when nothing is composing). */
@@ -70,13 +74,15 @@ internal class CoreInputAdapter(
         app: String? = null,
         readable: Boolean = true,
         selected: Boolean = false,
+        showTypingCandidates: Boolean = true,
     ): ImeFieldFacts {
         val input = connection()?.takeIf { readable }
         val text = input?.getTextBeforeCursor(BEFORE_LENGTH + shown.length, 0)?.toString()
         val before = text?.let { if (composing && it.endsWith(shown)) it.dropLast(shown.length) else if (composing) null else it }
         val after = input?.getTextAfterCursor(AFTER_LENGTH, 0)?.toString()
         val selection = if (selected && !composing) input?.getSelectedText(0)?.toString()?.takeIf { it.isNotEmpty() } else null
-        return ImeFieldFacts(before, after, composing, traits, canRemove = readable, selection = selection, app = app)
+        return ImeFieldFacts(before, after, composing, traits, canRemove = readable, selection = selection, app = app,
+            showTypingCandidates = showTypingCandidates)
     }
 
     /** Applies a response. Returns whether the Core consumed the key. Throws for a corrupted response. */
@@ -126,6 +132,7 @@ internal class CoreInputAdapter(
         }
         latestView = result.view
         japanese = result.japanese
+        altKeys = result.altKeys
         refreshChoices()
         return result.consumed
     }
