@@ -42,6 +42,28 @@ public static class CliTests
         Assert.True(fresh.Converted != "箸を", "覚えていなければ変換エンジンの最初の候補: " + fresh.Converted);
     }
 
+    private sealed class ContextConverter : TestConverter
+    {
+        public string? Before { get; private set; }
+
+        public override IReadOnlyList<Meltype.Engine.ConversionClause>? ConvertClauses(string hiragana, string? before)
+        {
+            if (before is not null) Before = before;
+            return null;
+        }
+    }
+
+    [Fact]
+    public static void Repro_TypesAfterContext()
+    {
+        // --context の前の文は変換エンジンに文脈として渡り、結果には含めない
+        var converter = new ContextConverter();
+        var result = Repro.Run(() => new TypingHarness.Keyboard(live: true, converter: converter) { Private = true }, "kyou", "enter", convert: true, context: "昨日は雨でしたが、");
+        Assert.Equal("昨日は雨でしたが、", converter.Before ?? "(なし)");
+        Assert.Equal("きょう", result.Committed);
+        Assert.Equal("きょう", result.Converted);
+    }
+
     [Fact]
     public static void Repro_LessonWithoutWordCommitsAsTyped()
     {
