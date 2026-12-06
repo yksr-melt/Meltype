@@ -61,7 +61,7 @@ internal sealed class ReportDialog : Form
             try
             {
                 if (_log.TextLength == 0) return;
-                Clipboard.SetText(_log.Text);
+                System.Windows.Forms.Clipboard.SetText(_log.Text);
                 copied.Text = "コピーしました";
             }
             catch (Exception ex)

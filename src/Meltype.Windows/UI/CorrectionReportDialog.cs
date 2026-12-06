@@ -123,7 +123,7 @@ internal sealed class CorrectionReportDialog : Form
     {
         try
         {
-            Clipboard.SetText(Current().ToReportText());
+            System.Windows.Forms.Clipboard.SetText(Current().ToReportText());
             _status.Text = "コピーしました";
         }
         catch (Exception ex)
