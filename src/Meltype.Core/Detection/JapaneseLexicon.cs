@@ -142,6 +142,9 @@ internal sealed class JapaneseLexicon
 
     private static double WordCost(ReadOnlySpan<char> word) => Function.Contains(word) ? FunctionWordCost : word.Length >= 2 ? WordCostPerWord : SingleKanaWordCost;
 
+    // よく使う語の一覧にない助数詞の読み。数字の直後に限って語にする (ぷん = 分、pun は英単語)。
+    internal static bool IsCounterReading(string kana) => kana is "ぷん" or "ぷんかん";
+
     /// <summary>読みが付属語・助動詞か (が・を・て・ので)。</summary>
     internal static bool IsFunctionWord(ReadOnlySpan<char> kana) => Function.Contains(kana);
 
