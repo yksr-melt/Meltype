@@ -1,10 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
-using System.Text;
 
 namespace Meltype.Composition;
+
+/// <summary>
+/// 英数で打ち始めた語の判定中の値。Keys は打った順のキー。ResumeAt は、英語と早く判定したときに通常の判定を再開する位置 (延長していなければ null)。
+/// Private は学習しない入力 (<see cref="CompositionInput.Private"/>)。InEnglishWord は英語と判定した語の続きか
+/// (打鍵の間が空いて語を英語と判定した (<see cref="CompositionDirectInput.Tick"/>) そのキーが英字なら、そのキーから新しい判定も始まる)。
+/// </summary>
+internal sealed record JudgedWord(ImmutableList<JudgedKey> Keys, long LastKeyTime, int? ResumeAt, bool Private, bool InEnglishWord)
+{
+    public string Letters => string.Concat(Keys.Select(k => k.Letter));
+
+    /// <summary>アプリに通した文字 (文字の無いキーは \0)。</summary>
+    public string Sent => string.Concat(Keys.Where(k => k.Sent is not null).Select(k => k.Sent!.Value));
+}
+
+/// <summary>
+/// 判定中に打ったキー。Letter は英字か -、Position は打ったキーの位置 (<see cref="KeyPress.Position"/>。かな入力で日本語に戻すとき、かなを位置で決める。- は 0)、
+/// Sent はアプリに通した文字 (文字の無いキーは \0。通していなければ null)。
+/// </summary>
+internal readonly record struct JudgedKey(char Letter, int Position, char? Sent);
 
 /// <summary>
 /// 入力欄の場面。場面と一緒に終わる値は、その場面の型が持つ。場面を移すのは <see cref="CompositionLifecycle"/> だけ。
@@ -39,26 +57,9 @@ internal abstract class CompositionScene
     }
 
     /// <summary>英数で打ち始めた語がローマ字かを判定している。打鍵はすぐアプリに送り (待たせない)、ローマ字と分かったら消して変換ボックスに入れ直す。</summary>
-    internal sealed class Judging : CompositionScene
+    internal sealed class Judging(JudgedWord word) : CompositionScene
     {
-        public readonly StringBuilder Letters = new();
-
-        /// <summary>Letters の各文字を打ったキーの位置 (<see cref="KeyPress.Position"/>)。かな入力で日本語に戻すとき、かなを位置で決める。- は 0。</summary>
-        public readonly List<int> Positions = [];
-
-        /// <summary>アプリに通した文字 (文字の無いキーは \0)。</summary>
-        public readonly StringBuilder Sent = new();
-
-        public long LastKeyTime;
-
-        /// <summary>学習しない入力 (<see cref="CompositionInput.Private"/>)。</summary>
-        public bool Private;
-
-        /// <summary>
-        /// 英語と判定した語の続きか。打鍵の間が空いて語を英語と判定した (<see cref="CompositionDirectInput.Tick"/>) そのキーが英字なら、
-        /// そのキーから新しい判定も始まる。
-        /// </summary>
-        public required bool InEnglishWord;
+        public JudgedWord Word { get; } = word;
 
         internal override T Match<T>(Cases<T> cases) => cases.Judging(this);
     }
@@ -75,11 +76,16 @@ internal abstract class CompositionScene
         private protected WithInput(CompositionInput input) => Input = input;
 
         public CompositionInput Input { get; }
+
+        /// <summary>同じ場面で、入力を next にしたもの。変換中なら変換はそのまま。</summary>
+        internal abstract WithInput With(CompositionInput next);
     }
 
     /// <summary>変換ボックスに打っている。</summary>
     internal sealed class Typing(CompositionInput input) : WithInput(input)
     {
+        internal override WithInput With(CompositionInput next) => new Typing(next);
+
         internal override T Match<T>(Cases<T> cases) => cases.Typing(this);
     }
 
@@ -88,39 +94,45 @@ internal abstract class CompositionScene
     {
         public Conversion Conversion { get; } = conversion;
 
+        internal override WithInput With(CompositionInput next) => new Converting(next, Conversion);
+
         internal override T Match<T>(Cases<T> cases) => cases.Converting(this);
     }
 }
 
-/// <summary>変換ボックスの入力 1 つ分 (打ち始めてから、確定するか取り消すまで) の値。</summary>
-internal sealed class CompositionInput
+/// <summary>
+/// 変換ボックスの入力 1 つ分 (打ち始めてから、確定するか取り消すまで) の値。変えるときは、変えた値で場面を作り直す (<see cref="CompositionLifecycle.UpdateInput"/>)。
+/// 予測・ModeByKey・EscReverted は打っている間の値だが、Space で変換して Esc で戻っても残す (Tab で選んだ予測は選んだまま、F6 の後なら次に打つと確定する、
+/// Esc で戻した読みは ← → で直せる) ので、打っている場面でなく入力に置く。
+/// </summary>
+internal sealed record CompositionInput
 {
-    public required CompositionTextState Text { get; set; }
+    public required CompositionTextState Text { get; init; }
 
     /// <summary>入力が終わったら英数に戻る (英数で再変換した・入力中に OS が IME を閉じた・ゲームに移った)。</summary>
-    public required bool Direct { get; set; }
+    public required bool Direct { get; init; }
 
     /// <summary>再変換で置き換える、選択していた文字。</summary>
     public ReconversionSelection? Reconversion { get; init; }
 
     /// <summary>学習しない入力か。入力を覚えないように求める入力欄で打った入力は、欄を離れて確定しても学習しない。</summary>
-    public required bool Private { get; set; }
+    public required bool Private { get; init; }
 
     /// <summary>予測変換の候補。null なら、次に表示するときに今の打ちかけから作る。</summary>
-    public PredictionList? Predictions { get; set; }
+    public PredictionList? Predictions { get; init; }
 
     /// <summary>F6〜F10 (Ctrl+U/I/O/P・無変換・ひらがなキーも) でかな・英字にしたか。次に文字を打ったら確定する。</summary>
-    public bool ModeByKey { get; set; }
+    public bool ModeByKey { get; init; }
 
     /// <summary>Esc で戻した語は、判定として覚えない。</summary>
-    public bool EscReverted { get; set; }
+    public bool EscReverted { get; init; }
 
     /// <summary>続けて打つ前に選んでいた候補 (読み → 文字)。</summary>
-    public ImmutableDictionary<string, string> KeptChoices { get; set; } = ImmutableDictionary<string, string>.Empty;
+    public ImmutableDictionary<string, string> KeptChoices { get; init; } = ImmutableDictionary<string, string>.Empty;
 
     /// <summary>
     /// F6〜F10 (と同じ表示の形を選ぶキー) で抜けた変換と、そのときの打った文字。確定の記録 (<see cref="CompositionCommit.CommittedClauses"/>) に使う。
     /// 打った文字が変わっていたら使わない。
     /// </summary>
-    public (Conversion Conversion, string Raw)? LeftConversion { get; set; }
+    public (Conversion Conversion, string Raw)? LeftConversion { get; init; }
 }

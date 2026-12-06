@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
 using Meltype.Dictionary;
@@ -8,6 +8,7 @@ using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
+using Meltype.Rewriting;
 using System.Collections.Immutable;
 
 namespace Meltype.Composition;
@@ -35,6 +36,9 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
         if (History?.Get(stem) == stem) return null;
         return Detector.ProperNouns.AutoCanonical(raw);
     }
+
+    /// <summary>書き換えの規則に渡す文脈。</summary>
+    internal TypedContext Rewriting => new(ProperNoun);
 }
 
 /// <summary>
@@ -68,8 +72,17 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// </summary>
     public bool LateResults { get; init; }
 
+    /// <summary>フロントが入力中の文節の候補も出すか。</summary>
+    public bool ShowTypingCandidates { get; init; }
+
     /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
     public long Deadline { get; init; } = long.MaxValue;
+
+    /// <summary>この出来事の出力。env を作り直す (<c>with</c>) と同じ出力を共有する。</summary>
+    public EventOutput Output { get; init; } = new();
+
+    /// <summary>入力を覚えないように求める入力欄か。その欄で扱った未確定入力は、欄を離れて確定しても学習しない (<see cref="CompositionInput.Private"/>)。</summary>
+    public bool PrivateField { get; init; }
 
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
     private const int InputBudgetMs = 400;
@@ -91,6 +104,9 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>フロントが送ってきた、キャレットの前の確定済みの文字 (この出来事の前のもの。読めなければ null)。</summary>
     public string? Before { get; init; }
 
+    /// <summary>今回の打鍵で実際に読めた前文。前の文字を安全に置き換えられる場合に限る。</summary>
+    public string? EditableBefore { get; init; }
+
     /// <summary>フロントが送ってきた、キャレットの後ろの確定済みの文字 (読めなければ null)。</summary>
     public string? After { get; init; }
 
@@ -101,7 +117,7 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     public bool SlashAtStart { get; init; }
 
     /// <summary>ライブ変換の控え (<see cref="CompositionState.LiveCache"/>)。</summary>
-    public required Dictionary<string, List<TypingClause.Converted>> LiveCache { get; init; }
+    public required Dictionary<string, List<TypingClause.Japanese>> LiveCache { get; init; }
 
     /// <summary>
     /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
@@ -140,6 +156,17 @@ internal enum ConversionTrigger { Other, Space, Tab }
 internal sealed record OwnCommit(string? Shown, string Text);
 
 /// <summary>
+/// 直前の確定 (出来事をまたいで残す)。
+/// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
+/// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
+/// Committed は続けて確定した文字の終わりの部分 (確定し直しで消す文字を、フロントで確かめられるように)。
+/// </summary>
+internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable, string Committed)
+{
+    public static readonly LastCommit None = new(null, [], "");
+}
+
+/// <summary>
 /// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
 /// 文の案 (<see cref="Clauses"/>: 変換エンジンの答えから作った文節の並び) と、ユーザーの操作 (<see cref="Edits"/>) に分けて持つ。
 /// 区切りを動かしたときは、変換し直した文節の並びを新しい文の案にする (並びを区切りの位置から毎回作り直すと、変換エンジンへの要求が増える)。
@@ -155,7 +182,7 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
         : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
     /// <summary>
-    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="CompositionConversion.ExpandSelected"/>)。
+    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="ClauseCandidates.ExpandSelected"/>)。
     /// 変換エンジンから届いた一覧なので、ユーザーの操作 (<see cref="Edits"/>) でなく変換の側に、文節の参照ごとに持つ。文全体の文節の案の中の文節の一覧も入る。
     /// </summary>
     public ImmutableDictionary<Clause, IReadOnlyList<string>> Expansions { get; init; } = ImmutableDictionary<Clause, IReadOnlyList<string>>.Empty.WithComparers(ReferenceEqualityComparer.Instance);
@@ -276,13 +303,9 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
 }
 
 /// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>
-internal sealed class PredictionList(string key, List<Prediction> items)
+internal sealed record PredictionList(string Key, List<Prediction> Items)
 {
-    public string Key { get; } = key;
-
-    public List<Prediction> Items { get; } = items;
-
-    public int Index { get; set; } = -1;
+    public int Index { get; init; } = -1;
 }
 
 /// <summary>
@@ -299,8 +322,8 @@ internal sealed class CompositionState
     // かな配列 (JIS かな以外。設定が変わったら作り直す。issue #1415)
     public KanaLayoutEngine KanaLayout = new(Input.KanaLayout.Jis);
 
-    /// <summary>ライブ変換の控え (<see cref="CompositionConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
-    public readonly Dictionary<string, List<TypingClause.Converted>> LiveCache = new(StringComparer.Ordinal);
+    /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
+    public readonly Dictionary<string, List<TypingClause.Japanese>> LiveCache = new(StringComparer.Ordinal);
 
     // 最後に押したキーの修飾キー (Shift は大文字・文節の区切り・Shift+Space に使う)。
     // 次のキーを押すまで、ほかの出来事 (離した親指キーのもとの働きなど) もこの値で処理する。
@@ -313,12 +336,6 @@ internal sealed class CompositionState
     // 押したキー (離したことを受け取るまで。親指シフトの親指キーを、文字に使わずに離したかを見る)
     public readonly HashSet<int> Pressed = [];
 
-    /// <summary>最後の確定の記録。キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。キャレットが動いたら忘れる。</summary>
-    public OwnCommit? Own;
-
-    /// <summary>入力を覚えないように求める入力欄か。</summary>
-    public bool PrivateField;
-
-    /// <summary>続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。</summary>
-    public readonly List<CommitRecord> Correctable = [];
+    /// <summary>直前の確定。</summary>
+    public LastCommit Last = LastCommit.None;
 }

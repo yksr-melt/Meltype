@@ -1,17 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Meltype.Core のテスト (Windows 以外でも動く)。NuGet が使えないので xUnit の代わりに小さなテストランナーを使う。 -->
+  <!-- Meltype.Core のテスト (Windows 以外でも動く)。 -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
-    <RootNamespace>Meltype.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
     <ProjectReference Include="..\Meltype.Core.CApi\Meltype.Core.CApi.csproj" />
-    <InternalsVisibleTo Include="Meltype.Windows.Tests" />
+    <ProjectReference Include="..\Meltype.Core.DevTools\Meltype.Core.DevTools.csproj" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <Using Include="Xunit" />
+    <Using Include="Meltype.DevTools" />
   </ItemGroup>
 </Project>

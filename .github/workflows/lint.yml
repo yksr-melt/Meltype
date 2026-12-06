@@ -1,9 +1,9 @@
 # フォーマット・静的解析と、ソースファイルの先頭の表記 (issue #1083)。ビルドとテストは windows.yml・core.yml、辞書・精度は core.yml、報告の再現は pr-expectations.yml、脆弱性は vulnerability.yml。
 #   csharp         … フォーマット: すべての .cs を dotnet format whitespace で調べ、違反があれば失敗
 #                    静的解析: Roslyn の解析 (AnalysisLevel=latest-recommended) の警告が 1 件でもあれば失敗。重要度は .editorconfig で変える。
-#                    SDK (10.0.x) が上がって新しいルールが増えると、main でも失敗する。
-#   typescript     … 開発用のスクリプトとテスト (tsconfig.json の include) の型検査
-#   license-header … Pull Request で足したソースファイルの先頭に、ライセンス・著作権の表記があるか (bots/github/license-header.mjs)
+#                    SDK (11.0.x) が上がって新しいルールが増えると、main でも失敗する。
+#   typescript     … 開発用のスクリプトとテスト (tsconfig.json の include) の型検査と、GitHub の bot (bots/github) のテスト
+#   license-header … すべてのソースファイルの先頭に、ライセンス・著作権の表記があるか (tools/check-license-headers.ts)
 name: lint
 
 on:
@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: フォーマット
         run: dotnet format whitespace --folder --verify-no-changes
       - name: 静的解析
@@ -60,18 +60,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec tsc
+      - run: node --test bots/github/*.test.ts
 
   license-header:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: node bots/github/license-header.mjs
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: node tools/check-license-headers.ts

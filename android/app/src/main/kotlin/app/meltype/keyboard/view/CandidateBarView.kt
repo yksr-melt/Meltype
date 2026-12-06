@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 ninjin0802
+// Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.view
 
 import android.content.Context
@@ -58,7 +58,8 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                     isSingleLine = true
                     includeFontPadding = true
                     typeface = Typeface.DEFAULT
-                    setOnClickListener { onPick?.invoke(i) }
+                    // 背景の変換で一覧が入れ替わったら、前の一覧のタップを新しい一覧に使わない。
+                    setOnClickListener { if (parent == row) onPick?.invoke(i) }
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)

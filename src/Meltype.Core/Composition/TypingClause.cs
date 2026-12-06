@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Notation;
 
@@ -25,6 +25,7 @@ internal abstract record TypingClause
         public required Func<Converted, T> Converted { get; init; }
         public required Func<Typed, T> Typed { get; init; }
         public required Func<Literal, T> Literal { get; init; }
+        public required Func<Formed, T> Formed { get; init; }
     }
 
     /// <summary>日本語の区間の文節 (ライブ変換の答え)。Pending は読みの後ろの入力途中の子音 (区間の最後の文節だけ)。</summary>
@@ -47,19 +48,23 @@ internal abstract record TypingClause
         internal override T Match<T>(Cases<T> cases) => cases.Kana(this);
     }
 
-    /// <summary>ライブ変換で変換した文節。Engine は変換エンジンの答え。</summary>
+    /// <summary>
+    /// ライブ変換で変換した文節。Engine は変換エンジンの答え。Clause は変換したときの文節 (覚えない候補・変換エンジンの候補などを持つ。入力中の文節の候補に使う)。
+    /// </summary>
     public sealed record Converted(string Reading, string? Engine, string Text, string Pending = "") : Japanese
     {
         public override string Reading { get; } = Reading;
         public override string Pending { get; } = Pending;
-        public override Japanese WithPending(string pending) => new Converted(Reading, Engine, Text, pending);
+        public Clause.Japanese? Clause { get; init; }
+        public override Japanese WithPending(string pending) => new Converted(Reading, Engine, Text, pending) { Clause = Clause };
         internal override T Match<T>(Cases<T> cases) => cases.Converted(this);
     }
 
-    /// <summary>英語・保護区間の区間。Span は打った文字に見せる表記を当てたもの。</summary>
+    /// <summary>英語・保護区間の区間。Span は打った文字に見せる表記を当てたもの、Raw は打ったままの英字 (github。Span は GitHub)。</summary>
     public sealed record Typed(string Reading, TextSpan Span) : TypingClause
     {
         public override string Reading { get; } = Reading;
+        public string? Raw { get; init; }
         internal override T Match<T>(Cases<T> cases) => cases.Typed(this);
     }
 
@@ -70,13 +75,24 @@ internal abstract record TypingClause
         internal override T Match<T>(Cases<T> cases) => cases.Literal(this);
     }
 
-    /// <summary>この文節の見せる文字。</summary>
+    /// <summary>
+    /// F6〜F10 (と同じ表示の形を選ぶキー) で形を選んだ入力全体。Text は表示の形 (<see cref="DisplayMode"/>) の文字で、見せる表記の規則を当てない。
+    /// 確定の記録は、形を当てる前の文節から作る (<see cref="CompositionCommit.CommittedClauses"/>)。
+    /// </summary>
+    public sealed record Formed(string Reading, ComposedText Text) : TypingClause
+    {
+        public override string Reading { get; } = Reading;
+        internal override T Match<T>(Cases<T> cases) => cases.Formed(this);
+    }
+
+    /// <summary>この文節の見せる文字。打った対になる記号の幅は、並び全体で決める (<see cref="CompositionText.Shown"/>)。</summary>
     public ComposedText Shown => Match(new Cases<ComposedText>
     {
-        Kana = kana => ComposedText.Kana(kana.Reading) + ComposedText.Kana(kana.Pending),
-        Converted = converted => ComposedText.Converted(converted.Reading, converted.Text) + ComposedText.Kana(converted.Pending),
+        Kana = kana => ComposedText.Reading(kana.Reading) + ComposedText.Kana(kana.Pending),
+        Converted = converted => (converted.Text == converted.Reading ? ComposedText.Reading(converted.Text) : ComposedText.Of(SpanKind.Japanese, converted.Text)) + ComposedText.Kana(converted.Pending),
         Typed = typed => ComposedText.Of(typed.Span.Kind, typed.Span.Text),
         Literal = literal => literal.Text,
+        Formed = formed => formed.Text,
     });
 
     /// <summary>この文節を確定するときの記録 (変換エンジンの答えと文字)。</summary>
@@ -86,5 +102,6 @@ internal abstract record TypingClause
         Converted = converted => new(converted.Reading + converted.Pending, converted.Engine, converted.Text + converted.Pending),
         Typed = typed => new(typed.Reading, null, typed.Span.Text),
         Literal = literal => new(literal.Reading, null, literal.Text.Text),
+        Formed = formed => new(formed.Reading, null, formed.Text.Text),
     });
 }

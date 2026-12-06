@@ -36,7 +36,7 @@ pnpm run test:ci
 Linux上に、次の依存関係を用意します。CIでは、[linux workflow](../../.github/workflows/linux.yml)の`app`ジョブがビルドした製品を、`ime-real`ジョブが同じ手順で検査します。
 
 - 実行環境: Python 3、IBus、GTK3のIBusモジュール、Xvfb、D-Bus、xdotool、setxkbmap
-- 製品のビルド: .NET 10 SDK、NativeAOT、Mozcのビルド依存
+- 製品のビルド: .NET 11 SDK、NativeAOT、Mozcのビルド依存
 
 ### 手順
 

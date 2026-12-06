@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Reflection;
 using Meltype.Detection;
@@ -8,7 +8,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Tests;
 
 /// <summary>かな入力 (JIS) の判定の精度: 日本語の文を英字にしないか、日本語の中の英単語を英字にするか。</summary>
-internal static class KanaQualityTests
+public static class KanaQualityTests
 {
     /// <summary>ひらがな → JIS かな配列のキー (仮想キー, Shift)。濁点・半濁点は 2 キー。</summary>
     internal static (int Vk, bool Shift)[] KeysFor(string kana)
@@ -38,7 +38,7 @@ internal static class KanaQualityTests
     /// 日本語の文 (品質テストのかなの文と、読みの一覧の語をつないだ 1500 文) を英字にしないか、
     /// 日本語の中の英単語 (きょうは + google + でけんさく) を英字にするか。かな入力はアルファ版なので、目安は 99 % と 95 %。
     /// </summary>
-    [Test]
+    [Fact]
     public static void KanaInput_Accuracy()
     {
         var romaji = new RomajiDetector();
@@ -63,7 +63,7 @@ internal static class KanaQualityTests
         foreach (var sentence in japanese.Distinct())
         {
             if (sentence.Any(ch => ch == 'ゔ')) continue;
-            var k = new CompositionTests.Keyboard { Kana = true };
+            var k = new TypingHarness.Keyboard { Kana = true };
             k.TypeKeys(KeysFor(sentence));
             k.Type("\n");
             if (k.Host.Document != sentence) fails.Add($"{sentence} → {k.Host.Document}");
@@ -78,7 +78,7 @@ internal static class KanaQualityTests
                 foreach (var t in tails.Take(2))
                 {
                     totalMixed++;
-                    var k = new CompositionTests.Keyboard { Kana = true };
+                    var k = new TypingHarness.Keyboard { Kana = true };
                     k.TypeKeys(KeysFor(h));
                     k.TypeKanaKeys(w);
                     k.TypeKeys(KeysFor(t));
