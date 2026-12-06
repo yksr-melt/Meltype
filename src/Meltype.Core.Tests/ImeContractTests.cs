@@ -790,7 +790,7 @@ public static class ImeContractTests
         Assert.True(Active(front.Event("StateRequested")) && !front.Open, "別のゲームでは英数で始める\n" + front.Trace);
     }
 
-    [Test]
+    [Fact]
     public static void Keyboard_GameDoesNotAutoDetectBufferedMovementKeys()
     {
         var front = new Front
@@ -807,7 +807,7 @@ public static class ImeContractTests
         Assert.Equal("ka", front.Document, front.Trace);
     }
 
-    [Test]
+    [Fact]
     public static void Keyboard_GameHoldCancelsOnlyTheFirstCharacterAndReturnsToAlphanumeric()
     {
         var front = new Front { InputMethod = InputMode.Keyboard };
@@ -830,7 +830,7 @@ public static class ImeContractTests
         Assert.True(!nextPress.Result.Consumed && nextPress.State.LanguageMode == ImeLanguageMode.Alphanumeric, "押し直したキーをゲームに通す");
     }
 
-    [Test]
+    [Fact]
     public static void Keyboard_GameHoldKeepsChatInputAfterAnotherKeyOrFocusChange()
     {
         var front = new Front { InputMethod = InputMode.Keyboard };
