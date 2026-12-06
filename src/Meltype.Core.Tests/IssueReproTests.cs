@@ -382,6 +382,20 @@ public static class IssueReproTests
         Assert.Equal("procrasticle", k.Host.Document);
     }
     [Fact]
+    public static void Issue2037_BoundPrefixKeepsParticleSyllable()
+    {
+        // #2037: 接頭辞の直後や途中の 1 音 (he・ni・ga) を、英字に挟まれた付属語 (Kilo|へ|arts・Om|に|sphere) として読んでいた
+        AssertCommitted(("Omnisphere", "Omnisphere"), ("Kilohearts", "Kilohearts"), ("kilohearts", "kilohearts"), ("KiloheartsEssentials", "KiloheartsEssentials"),
+            ("Nanodevice", "Nanodevice"), ("Megadrive", "Megadrive"), ("Spectrasonics", "Spectrasonics"), ("Prograschicle", "Prograschicle"),
+            ("Kontakt", "Kontakt"), ("Fabfilter", "Fabfilter"),
+            // 接頭辞でない語と知らない名前の後ろの付属語は残す
+            ("githubdevote", "GitHubでvote"), ("githubnipush", "GitHubにpush"), ("Githubnipush", "Githubにpush"), ("mainnisharesite", "mainにshareして"),
+            ("exceltoppt", "excelとppt"), ("rdstoredshift", "rdsとredshift"), ("dottonet", "dotとnet"), ("Xnopost", "Xのpost"),
+            ("Kontakttolibrary", "Kontaktとlibrary"), ("Fabfilternoplugin", "Fabfilterのplugin"), ("Kiloheartsnoplugin", "Kiloheartsのplugin"),
+            ("Omnispherenopreset", "Omnisphereのpreset"));
+        // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
+    }
+    [Fact]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
     {
         // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
@@ -793,6 +807,24 @@ public static class IssueReproTests
         Assert.Equal("とる", k.Showing, "残りは未確定のまま");
         k.Type("\n");
         Assert.Equal("単位をとる", k.Host.Document);
+
+        // 「英字を主に入力」でも、日本語に変換した文節の残りは Space で空白を足さず変換できる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var englishFirst = new Keyboard(converter: converter) { PartialCommit = true, EnglishFirstInput = true };
+        englishFirst.Type("tanniwotoru");
+        englishFirst.Press(VirtualKeys.Convert);
+        englishFirst.Press(VirtualKeys.Left);
+        englishFirst.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("単位を", englishFirst.Host.Document);
+        Assert.Equal("とる", englishFirst.Showing);
+        englishFirst.Press(VirtualKeys.Space);
+        Assert.Equal("取る", englishFirst.Showing, "残りの読みを Space で変換できる");
+        englishFirst.Press(VirtualKeys.Return);
+        Assert.Equal("単位を取る", englishFirst.Host.Document);
     }
     [Fact]
     public static void Issue339_JikouOffersSeasonalGreetings()
