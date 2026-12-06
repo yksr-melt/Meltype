@@ -49,10 +49,12 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
-    private readonly Dictionary<string, string> _cache = new(StringComparer.Ordinal);
+    // 読み (文脈つき) → 答え。null は答えが無かった読み (失敗した)。控えに無い読みは、まだ答えていない (頼んでいる途中か、まだ頼んでいない)。
+    // 答えが無かった読みは頼み直さない。頼み直すと、答えを待つライブ変換の表示 (ZenzaiUse.Require) に知らせるたびに再描画が同じ読みを頼み、
+    // 同じ失敗 (温度 0 なので、捨てる答え (Clean) は毎回同じ) が続いて諦めてしまう。一時的な失敗でも、その読みは Mozc の答えを使う
+    private readonly Dictionary<string, string?> _cache = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    // llama-server の API キー。起動するたびに作り、ほかのプロセス (ブラウザーで開いたページなど) から変換を頼めないようにする
-    private readonly string _apiKey = System.Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+    private AuthenticationHeaderValue? _authorization;
     private Process? _process;
     private Uri? _endpoint;
     private Task? _starting;
@@ -151,20 +153,43 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <summary>文脈は、文をまたぐ文章 (<see cref="EngineContext.Passage"/>)。無ければ「。」(文の始まり)。</summary>
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
     {
-        var (hiragana, before) = (request.Hiragana, request.Before);
-        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || Environment.TickCount64 < Interlocked.Read(ref _pausedUntil)) return null;
-        var context = EngineContext.Passage(before) ?? NeutralContext;
-        var key = context + "\u0000" + hiragana;
+        if (Live(request) is not { } live) return null;
         lock (_gate)
         {
-            if (_cache.TryGetValue(key, out var cached)) return [new ConversionClause(hiragana, cached)];
+            if (_cache.TryGetValue(live.Key, out var cached)) return Answer(live, cached);
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
-        var live = new LiveRequest(hiragana, context, key);
         _worker.Submit(live);
         if (!_worker.Wait(live, ConversionRequest.RemainingMs(request.Deadline))) return null;
-        lock (_gate) return _cache.TryGetValue(key, out var answered) ? [new ConversionClause(hiragana, answered)] : null;
+        lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? Answer(live, answered) : null;
+    }
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
+    {
+        if (Live(request) is not { } live) return null;
+        lock (_gate) return _cache.TryGetValue(live.Key, out var cached) ? Answer(live, cached) : null;
+    }
+
+    private static List<ConversionClause>? Answer(LiveRequest live, string? answer) => answer is null ? null : [new ConversionClause(live.Hiragana, answer)];
+
+    /// <summary>
+    /// request に答えられるか (答えが控えにある・起動していて頼める)。読みが長すぎる・使えない・休んでいる・起動していない間と、
+    /// 前に答えが無かった読みは false。
+    /// </summary>
+    public bool CanAnswer(ConversionRequest request)
+    {
+        if (Live(request) is not { } live) return false;
+        lock (_gate) return _cache.TryGetValue(live.Key, out var cached) ? cached is not null : _ready;
+    }
+
+    /// <summary>request の控えのキー。変換しない読み・使えない・休んでいる間は null。</summary>
+    private LiveRequest? Live(ConversionRequest request)
+    {
+        var (hiragana, before) = (request.Hiragana, request.Before);
+        if (string.IsNullOrEmpty(hiragana) || hiragana.Length > MaxReading || !IsAvailable || Environment.TickCount64 < Interlocked.Read(ref _pausedUntil)) return null;
+        var context = EngineContext.Passage(before) ?? NeutralContext;
+        return new LiveRequest(hiragana, context, context + "\u0000" + hiragana);
     }
 
     private readonly record struct LiveRequest(string Hiragana, string Context, string Key);
@@ -173,9 +198,12 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         try
         {
-            // 失敗した答えは知らせない (表示が変わらない。再描画がまた同じ要求を出す)。
-            // 壊れた答えは知らせる (使うかは HybridConverter が Mozc の候補と比べて決めるので、ここでは分からない。使わなければ表示は変わらない)
-            if (ConvertNow(request.Hiragana, request.Context, request.Key) is not null) ResultReady?.Invoke();
+            // 答えが無くても知らせる。ライブ変換の表示 (ZenzaiUse.Require) は Zenzai の答えを待って Mozc の答えを見せていないので、
+            // 時間切れで休む・続けて失敗して諦めると、Mozc の答えに替える。知らせないと、次の打鍵まで表示がかなのまま。
+            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みは頼み直さない (_cache) ので、同じ読みを頼み続けない。
+            // 壊れた答えも知らせる (使うかは HybridConverter が Mozc の候補と比べて決めるので、ここでは分からない。使わなければ表示は変わらない)
+            ConvertNow(request.Hiragana, request.Context, request.Key);
+            ResultReady?.Invoke();
         }
         catch
         {
@@ -206,8 +234,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             else if (answer is null) _failures++;
             else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             if (_cache.Count >= MaxCache) _cache.Clear();
-            // 失敗・遅いときは覚えない
-            if (answer is not null && !slow) _cache[key] = answer;
+            // 遅いときは覚えない (休む間は頼まないので、休み明けにまた頼む)。答えが無かったことは覚える (_cache)
+            if (!slow) _cache[key] = answer;
         }
         return answer is null ? null : [new ConversionClause(hiragana, answer)];
     }
@@ -269,7 +297,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint!, "completion"))
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
-                Headers = { Authorization = new AuthenticationHeaderValue("Bearer", _apiKey) },
+                Headers = { Authorization = _authorization },
             };
             using var response = _http.Send(request, timeout);
             if (!response.IsSuccessStatusCode) return null;
@@ -408,8 +436,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             };
             foreach (var argument in ServerArguments(_modelPath, _device))
                 info.ArgumentList.Add(argument);
-            // API キーは引数でなく環境変数で渡す (引数はほかのユーザーのプロセスからも読める)
-            info.Environment["LLAMA_API_KEY"] = _apiKey;
+            // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
+            // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。
+            var apiKey = System.Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            info.Environment["LLAMA_API_KEY"] = apiKey;
             // Windows 版の llama.cpp は既定で全物理コアを使い、計算後も 200ms ほど CPU を使用し続ける。ライブ変換では打鍵のたびに変換するため、入力中はこの状態が続く。
             // そこでスレッド数を 4 までに制限し (zenz は小さいモデルなので、4 より増やしてもほとんど速くならない)、計算後に CPU を使い続ける時間を短くする。どの設定を読むかはビルドにより異なる:
             // LLVM / Intel の OpenMP でビルドしたもの (本家の Windows の CPU 版) は KMP_BLOCKTIME を読むので、5ms にする。
@@ -456,14 +486,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             {
                 if (listening.Task.Wait(200))
                 {
-                    lock (_gate) { _endpoint = listening.Task.Result; _ready = true; }
+                    lock (_gate)
+                    {
+                        _endpoint = listening.Task.Result;
+                        _authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                        _ready = true;
+                    }
                     ResultReady?.Invoke();
                     return;
                 }
             }
             Fail();
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ObjectDisposedException or CryptographicException)
         {
             Fail();
         }

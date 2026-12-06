@@ -56,6 +56,33 @@ public static class MozcConverterTests
 
 
     [Fact]
+    public static void Mozc_Cached_DoesNotAskTheHelper()
+    {
+        // 見せる答えを探すだけの問い合わせは、ヘルパーへの依頼を出さない (出すと、最後の 1 件だけを処理するワーカーで、本当に要る依頼を上書きする)
+        var helper = new FakeMozcHelper((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
+        using var mozc = new MozcConverter(helper);
+        Assert.True(mozc.Cached(new ConversionRequest("かな", null)) is null, "控えに無ければ null");
+        Assert.Equal(0, helper.Requests.Count(r => r.StartsWith("C\t", StringComparison.Ordinal)));
+
+        Assert.True(mozc.Convert(new ConversionRequest("かな", null)) is not null, "ふつうの問い合わせは答えを待つ");
+        var requests = helper.Requests.Count;
+        Assert.True(mozc.Cached(new ConversionRequest("かな", null)) is not null, "控えにあれば返す");
+        Assert.Equal(requests, helper.Requests.Count);
+    }
+
+    [Fact]
+    public static void Hybrid_Require_UsesMozcWhenZenzaiCannotAnswer()
+    {
+        // Zenzai を使わない設定・入っていない PC では、ライブ変換の表示 (ZenzaiUse.Require) も Mozc の答えを見せる
+        var helper = new FakeMozcHelper((_, reading) => reading + "\x1f漢字");
+        using var mozc = new MozcConverter(helper);
+        using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf");
+        var request = new ConversionRequest("かんじ", null) { Zenzai = ZenzaiUse.Require };
+        Assert.Equal("漢字", new HybridConverter(mozc, () => zenzai).Convert(request)?[0].Text);
+        Assert.Equal("漢字", new HybridConverter(mozc).Convert(request)?[0].Text);
+    }
+
+    [Fact]
     public static void Mozc_Context_DoesNotChangeClauseBoundaries()
     {
         // 報告: 記号等 がどうしても 機強盗 になる (前に「記号等」があると Mozc が き|ごうとう と区切る)。文脈で区切りが変わるなら文脈なしの結果を使う
