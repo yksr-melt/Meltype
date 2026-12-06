@@ -340,6 +340,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 (state.IsEnglish || state.Side == Side.None && edge.End < length ||
                  from.Previous is not null && from.Edge is { English: false, Neutral: false } && !JapaneseLexicon.CanFollow(from.Edge.Kana, edge.Kana)))
                 cost = UnknownKana(edge.Kana);
+            if (!edge.English && !edge.Neutral &&
+                (JapaneseLexicon.IsInflectionAuxiliary(edge.Kana) &&
+                 (state.IsEnglish || state.Side == Side.None && edge.End < length ||
+                  from.Previous is not null && from.Edge is { English: false, Neutral: false } && !JapaneseLexicon.CanFollow(from.Edge.Kana, edge.Kana)) ||
+                 edge.Kana == "し" && edge.Particle &&
+                 from.Edge is { English: false, Neutral: false, Kana: var previousKana } &&
+                 JapaneseLexicon.IsIrrealisForm(previousKana)))
+                cost = UnknownKana(edge.Kana);
             if (edge.English) cost += EnglishTieBreak + conditions.EnglishBias;
             Span<int> counts = stackalloc int[LinkWeights.Count];
             CountLinks(from, state, edge, counts);
