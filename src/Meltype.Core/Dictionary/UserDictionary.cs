@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
@@ -186,7 +187,7 @@ public sealed class UserDictionary
             if (line.StartsWith('#')) continue;
             var parts = line.TrimEnd('\r').Split('\t');
             // 制御文字 (ESC など) の入った語は、確定するとアプリにキー操作として届くので読まない
-            if (parts.Length >= 2 && parts[0].Trim().Length >= MinRegisteredReadingLength && parts[1].Trim().Length > 0 && !parts[0].Any(char.IsControl) && !parts[1].Any(char.IsControl))
+            if (parts.Length >= 2 && parts[0].Trim().Length >= MinRegisteredReadingLength && parts[1].Trim().Length > 0 && TextChars.IsOneLine(parts[0]) && TextChars.IsOneLine(parts[1]))
             {
                 words.Add(new UserWord(parts[0].Trim(), parts[1].Trim(), parts.Length >= 3 && parts[2].Trim() is { Length: > 0 } pos ? pos : UserWord.Noun,
                     parts.Length >= 4 ? parts[3].Trim() : ""));
@@ -223,7 +224,7 @@ public sealed class UserDictionary
         category = category.Trim();
         if (Invalid(reading, word) is { } error) return error;
         // CR・ESC などは確定するとアプリにキー操作として届く
-        if (category.Any(char.IsControl)) return "タブ・改行などの制御文字は使えません。";
+        if (!TextChars.IsOneLine(category)) return "タブ・改行などの制御文字は使えません。";
         // 外で書き換えた語の上に足す
         if (!Refresh()) return Unreadable;
         if (_words.Any(w => w.Reading == reading && w.Word == word)) return null;
@@ -255,7 +256,7 @@ public sealed class UserDictionary
         if (reading.Length < MinRegisteredReadingLength) return "読みを入力してください。";
         if (word.Length == 0) return "単語を入力してください。";
         // CR・ESC などは確定するとアプリにキー操作として届く
-        if (reading.Any(char.IsControl) || word.Any(char.IsControl)) return "タブ・改行などの制御文字は使えません。";
+        if (!TextChars.IsOneLine(reading) || !TextChars.IsOneLine(word)) return "タブ・改行などの制御文字は使えません。";
         // # から始まる行は userdict.txt のコメントなので、保存しても次に読むときに消える
         if (reading.StartsWith('#')) return "読みの先頭に # は使えません。";
         return null;
@@ -281,7 +282,7 @@ public sealed class UserDictionary
     public void SetCategory(IEnumerable<UserWord> words, string category)
     {
         category = category.Trim();
-        if (category.Any(char.IsControl)) throw new ArgumentException("タブ・改行などの制御文字は使えません。", nameof(category));
+        if (!TextChars.IsOneLine(category)) throw new ArgumentException("タブ・改行などの制御文字は使えません。", nameof(category));
         if (!Refresh()) throw new IOException(Unreadable);
         var changed = false;
         foreach (var word in words)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Diagnostics;
 using Meltype.Input;
@@ -7,13 +7,13 @@ using Meltype.Input;
 namespace Meltype.Tests;
 
 /// <summary>自分で直した誤判定を、1 件の報告にする (issue #284)。</summary>
-internal static class CorrectionTests
+public static class CorrectionTests
 {
-    [Test]
+    [Fact]
     public static void FunctionKeyCorrection_IsRecorded()
     {
         // sushi と打つと すし → F10 で sushi にして確定: 打ったもの sushi / 出たもの すし / 期待 sushi
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         var log = k.Corrections;
         k.Host.PrecedingText = "これは";
         k.Type("sushi");
@@ -28,11 +28,35 @@ internal static class CorrectionTests
         Assert.Equal("これは", correction.Before);
     }
 
-    [Test]
+    [Fact]
+    public static void PrivateField_IsNotRecorded()
+    {
+        // 学習しない入力欄 (シークレットウィンドウ) で直したものは、打った文字を残さない
+        var k = new TypingHarness.Keyboard { Private = true };
+        k.Type("sushi");
+        k.Press(VirtualKeys.F10);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal(0, k.Corrections.Count);
+    }
+
+    [Fact]
+    public static void PrivateInput_IsNotRecordedAfterLeavingPrivateField()
+    {
+        // #2737: 確定するときに入力欄の属性が変わっていても、打ち始めた欄での非公開指定を守る
+        var k = new TypingHarness.Keyboard { Private = true };
+        k.Type("sushi");
+        k.Press(VirtualKeys.F10);
+        k.Private = false;
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("sushi", k.Host.Document);
+        Assert.Equal(0, k.Corrections.Count);
+    }
+
+    [Fact]
     public static void AutomaticCommit_IsNotRecorded()
     {
         // 直さずに確定したもの・漢字を選び直しただけのものは記録しない
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         var log = k.Corrections;
         k.Type("kyouha\n");
         k.Type("hashiwo ");
@@ -41,7 +65,7 @@ internal static class CorrectionTests
         Assert.Equal(0, log.Count, string.Join(" / ", log.Recent().Select(c => c.ToReportText())));
     }
 
-    [Test]
+    [Fact]
     public static void GitHubReportUrl_OpensTheTemplateWithEnvironment()
     {
         // ひな形を選ぶ画面 (issues/new/choose) では、選んだあとに値が引き継がれない (issue #877)
@@ -51,7 +75,7 @@ internal static class CorrectionTests
             Assert.True(url.Contains(part), part + ": " + url);
     }
 
-    [Test]
+    [Fact]
     public static void ReportUrl_FillsTheMisdetectionTemplate()
     {
         var correction = new Correction("mata", "また", "mata", "Enter (確定)", "hello ", DateTime.Now);

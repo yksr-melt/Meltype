@@ -1,7 +1,7 @@
 name: dotnet-update
 
 # 同梱している .NET のランタイムに新しいパッチ (セキュリティ修正など) が出たら、Issue を立ててリリースを促す (#109)。
-# 配布物の .NET は、ビルドのたびに setup-dotnet (10.0.x) が入れる最新の版になる (Windows はそのランタイムを同梱、
+# 配布物の .NET は、ビルドのたびに setup-dotnet (11.0.x) が入れる最新の版になる (Windows はそのランタイムを同梱、
 # Mac・Linux は NativeAOT で組み込む)。版を固定している所は無いので、新しいパッチを届けるにはリリースし直すだけでよい。
 # ここでは、最新リリースの Windows の zip に入っている版 (app\dotnet\host\fxr\<版>) と、Microsoft が公開している
 # 最新の版 (release-metadata の latest-runtime) を比べ、新しい版が出ていれば Issue を 1 つ立てる (同じ版の Issue は 2 回立てない)。
@@ -78,7 +78,7 @@ jobs:
             echo
             echo "## やること"
             echo
-            echo "コードの変更は要りません。CI (setup-dotnet の \`10.0.x\`) がビルドのたびに最新の .NET を入れるので、"
+            echo "コードの変更は要りません。CI (setup-dotnet の \`11.0.x\`) がビルドのたびに最新の .NET を入れるので、"
             echo "[docs/dev/RELEASE.md]($GITHUB_SERVER_URL/$REPO/blob/main/docs/dev/RELEASE.md) の手順で版を上げてタグを付ければ、Windows (同梱のランタイム)・Mac / Linux (NativeAOT) とも新しい .NET になります。"
             echo
             echo "この Issue は dotnet-update ワークフローが立てました (毎週水曜日に確認)。"

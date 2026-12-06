@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
@@ -32,7 +32,7 @@ public static class SettingsCatalog
             .Select(g => (g.Key, (IReadOnlyList<SettingItem>)g.Select(p => new SettingItem(
                 p.Property,
                 p.Property.GetCustomAttribute<DisplayNameAttribute>()?.DisplayName ?? p.Property.Name,
-                p.Property.GetCustomAttribute<DescriptionAttribute>()?.Description ?? "",
+                AppPaths.WithDataDirectory(p.Property.GetCustomAttribute<DescriptionAttribute>()?.Description ?? ""),
                 g.Key)).ToList()))
             .ToList();
     }

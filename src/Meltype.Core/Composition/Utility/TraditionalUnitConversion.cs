@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -22,7 +22,7 @@ internal sealed partial class TraditionalUnitConversion : IUtilityConversion
     private static partial Regex UnitReading();
 
     public UtilityCandidates? Convert(UtilityInput input) =>
-        input.Reading is { } reading && Candidates(reading) is { } candidates ? new(candidates, UtilityPlacement.Append) : null;
+        input.Reading is { } reading && Candidates(reading) is [var unit, var metric] ? UtilityCandidates.Rankable("traditional-unit", [("unit", unit), ("metric", metric)]) : null;
 
     /// <summary>尺貫法の読みでなければ null。</summary>
     internal static string[]? Candidates(string reading)

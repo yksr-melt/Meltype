@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="176" viewBox="0 0 640 176" role="img" aria-labelledby="title desc">
+  <title id="title">Windows のタスクバーから Meltype の設定を開く</title>
+  <desc id="desc">タスクバーの右の「^」を開き、Meltype のアイコンを右クリックして「設定・辞書・学習データ...」を選ぶ。タスクバーの「あ」と、その横の Meltype のロゴは、Windows の入力モードの表示。</desc>
+  <!-- Meltype のアイコン (web/public/favicon.svg と同じ) -->
+  <symbol id="meltype" viewBox="5 17 50 50">
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M30 42V22M30 31l5.4-5.4M30 31l-5.4-5.4M30 42L12.7 32M20.5 36.5l-2-7.3M20.5 36.5l-7.4 2M30 42L12.7 52M20.5 47.5l-7.4-2M20.5 47.5l-2 7.3M30 42v20M30 53l-5.4 5.4M30 53l5.4 5.4M30 42l17.3 10M39.5 47.5l2 7.3M39.5 47.5l7.4-2M30 42l17.3-10M39.5 36.5l7.4 2M39.5 36.5l2-7.3" stroke="#7391ee" stroke-width="8"/>
+      <path d="M30 42V22M30 31l5.4-5.4M30 31l-5.4-5.4M30 42L12.7 32M20.5 36.5l-2-7.3M20.5 36.5l-7.4 2M30 42L12.7 52M20.5 47.5l-7.4-2M20.5 47.5l-2 7.3M30 42v20M30 53l-5.4 5.4M30 53l5.4 5.4M30 42l17.3 10M39.5 47.5l2 7.3M39.5 47.5l7.4-2M30 42l17.3-10M39.5 36.5l7.4 2M39.5 36.5l2-7.3" stroke="#fff" stroke-width="5"/>
+      <path d="M30 42V22M30 31l5.4-5.4M30 31l-5.4-5.4M30 42L12.7 32M20.5 36.5l-2-7.3M20.5 36.5l-7.4 2M30 42L12.7 52M20.5 47.5l-7.4-2M20.5 47.5l-2 7.3M30 42v20M30 53l-5.4 5.4M30 53l5.4 5.4M30 42l17.3 10M39.5 47.5l2 7.3M39.5 47.5l7.4-2M30 42l17.3-10M39.5 36.5l7.4 2M39.5 36.5l2-7.3" stroke="#3aaee8" stroke-width="2.6"/>
+      <path d="M21.5 50V34l8.5 10 8.5-10v16" stroke="#7391ee" stroke-width="10"/>
+      <path d="M21.5 50V34l8.5 10 8.5-10v16" stroke="#fff" stroke-width="7"/>
+      <path d="M21.5 50V34l8.5 10 8.5-10v16" stroke="#ff8ab4" stroke-width="4"/>
+    </g>
+  </symbol>
+  <rect x="1" y="1" width="638" height="174" rx="12" fill="#f6f8fc" stroke="#a9b4c4"/>
+  <path d="M2 124h636v39q0 11-11 11H13q-11 0-11-11z" fill="#e2e8f2"/>
+  <g fill="#fff" stroke="#8494a8">
+    <rect x="250" y="50" width="60" height="50" rx="6"/>
+    <rect x="336" y="17" width="278" height="38" rx="6"/>
+  </g>
+  <g font-family="Yu Gothic UI, Meiryo, Noto Sans CJK JP, sans-serif" fill="#18283d" font-size="15">
+    <text x="24" y="70">「^」を開き、Meltype の</text>
+    <text x="24" y="92">アイコンを右クリック</text>
+    <text x="350" y="41">設定・辞書・学習データ...</text>
+    <text x="24" y="155">Windows のタスクバー（右端）</text>
+    <text x="376" y="102">Windows の入力モードの表示</text>
+    <text x="440" y="155" text-anchor="middle" font-size="17">あ</text>
+    <text x="560" y="154">12:00</text>
+  </g>
+  <g fill="none" stroke-width="2" stroke-linejoin="round">
+    <path d="M310 75h13V36h13M280 100v36" stroke="#005ea7"/>
+    <path d="m273 152 7-7 7 7" stroke="#18283d"/>
+    <path d="M426 132v-8q0-4 4-4h62q4 0 4 4v8" stroke="#8494a8"/>
+  </g>
+  <use href="#meltype" x="266" y="61" width="28" height="28"/>
+  <use href="#meltype" x="466" y="137" width="24" height="24"/>
+</svg>

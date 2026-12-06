@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Ime;
 
 namespace Meltype.Tests;
 
 /// <summary>出来事 (<see cref="ImeEvent"/>) の JSON。種類ごとに、要る値が無い JSON と、種類に無い項目の付いた JSON は読めない。</summary>
-internal static class ImeEventJsonTests
+public static class ImeEventJsonTests
 {
     private static readonly ImeCaret Clicked = new() { Moved = true, PassedKey = 0 };
 
@@ -25,6 +25,7 @@ internal static class ImeEventJsonTests
         ("{}", new ImeEvent.CommitRequested()),
         ("""{"caret":{"moved":true,"passedKey":0}}""", new ImeEvent.CommittedByApp(Clicked)),
         ("""{"index":0}""", new ImeEvent.CandidateClicked(0)),
+        ("""{"index":1,"commitThroughClause":true}""", new ImeEvent.CandidateClicked(1) { CommitThroughClause = true }),
         ("""{"index":2}""", new ImeEvent.CandidateHighlighted(2)),
         ("{}", new ImeEvent.ConversionFinished()),
         ("""{"caret":{"moved":true,"passedKey":0}}""", new ImeEvent.CaretMoved(Clicked)),
@@ -43,7 +44,7 @@ internal static class ImeEventJsonTests
             : $$"""{"version":{{ImeHost.Version}},"type":"{{type}}"{{separator}}{{body}}}""";
     }
 
-    [Test]
+    [Fact]
     public static void EveryKind_IsRead()
     {
         // JsonDerivedType の付け忘れはコンパイルエラーにならない
@@ -60,7 +61,7 @@ internal static class ImeEventJsonTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void MissingRequiredValues_AreUnreadable()
     {
         foreach (var (type, fields) in new[]
@@ -81,7 +82,7 @@ internal static class ImeEventJsonTests
         Assert.True(ImeHost.Parse($$"""{"version":{{ImeHost.Version}}}""") is null, "type が無い");
     }
 
-    [Test]
+    [Fact]
     public static void ItemsOfOtherKinds_AreUnreadable()
     {
         var items = new[] { """{"key":{"vk":65}}""", """{"caret":{"moved":true}}""", """{"index":0}""" };

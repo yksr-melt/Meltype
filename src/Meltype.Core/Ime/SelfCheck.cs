@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 using System.Text;
@@ -57,7 +57,7 @@ public static class SelfCheck
                 var converter = runtime.CreateConverter(appDirectory);
                 if (!converter.MozcInstalled) return "(Mozc のヘルパーが無い)";
                 // Zenzai (llama-server) は起動しない
-                return $"{(converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = false }) is { } clauses ? string.Concat(clauses.Select(c => c.Text)) : "(変換できない)")} / 漢字 → {converter.Reading("漢字") ?? "(逆変換できない)"}";
+                return $"{(converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly }) is { } clauses ? string.Concat(clauses.Select(c => c.Text)) : "(変換できない)")} / 漢字 → {converter.Reading("漢字") ?? "(逆変換できない)"}";
             }
             finally
             {
@@ -143,5 +143,6 @@ public static class SelfCheck
     private sealed class NoConverter : IKanjiConverter
     {
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => null;
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => null;
     }
 }
