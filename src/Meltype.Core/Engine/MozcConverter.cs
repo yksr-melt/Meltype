@@ -26,11 +26,12 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     private readonly Dictionary<string, List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>?> _conversions = new(StringComparer.Ordinal);
     private readonly LatestRequestWorker<(string, string)> _worker;
     private volatile int _failures;
-    // 諦めてから、もう一度ヘルパーを使ってみる時刻 (Environment.TickCount64)
-    private long _retryAt;
+    private readonly TimeProvider _time;
+    // 諦めた時刻 (_time.GetTimestamp)
+    private long _gaveUpAt;
     // 一時的に答えない (重い・ウイルス対策ソフトが調べている) だけで、再起動までかなのままにしない (issue #2269)。
     // 変換は Mozc が頼りなので、Zenzai (ZenzaiHolder.RetryAfter の 5 分) より早く試し直す。試して失敗したら、また同じだけ待つ
-    private const int DefaultRetryAfterMs = 60_000;
+    internal static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
     // 送りたいユーザー辞書の要求 (D) と、それを受け取ったヘルパーの起動の回数 (受け取っていなければ -1)。_gate の中で読み書きする
     private string? _dictionary;
     private int _dictionaryLaunch = -1;
@@ -47,22 +48,20 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     private volatile bool _disposed;
 
     /// <param name="helper">変換ヘルパー。この MozcConverter が Dispose する。</param>
-    public MozcConverter(IMozcHelper helper)
+    public MozcConverter(IMozcHelper helper, TimeProvider? time = null)
     {
         _helper = helper;
+        _time = time ?? TimeProvider.System;
         _worker = new LatestRequestWorker<(string, string)>(ProcessBackground);
     }
 
     public event Action? ResultReady;
 
-    /// <summary>何度も失敗して諦めてから、もう一度使ってみるまでの時間 (テストでは縮める)。</summary>
-    public int RetryAfterMs { get; init; } = DefaultRetryAfterMs;
-
     /// <summary>ヘルパーがあるか (起動できるかは使ってみるまで分からない)。</summary>
     public bool IsInstalled => _helper.IsInstalled;
 
     /// <summary>使えるか。何度も失敗したら、しばらく諦める。</summary>
-    public bool IsAvailable => IsInstalled && (_failures < 3 || Environment.TickCount64 >= Interlocked.Read(ref _retryAt));
+    public bool IsAvailable => IsInstalled && (_failures < 3 || _time.GetElapsedTime(Interlocked.Read(ref _gaveUpAt)) >= RetryAfter);
 
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => ConvertWithCandidates(request)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
@@ -385,7 +384,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 
     private void Fail()
     {
-        if (++_failures >= 3) Interlocked.Exchange(ref _retryAt, Environment.TickCount64 + RetryAfterMs);
+        if (++_failures >= 3) Interlocked.Exchange(ref _gaveUpAt, _time.GetTimestamp());
         _helper.Reset();
     }
 
