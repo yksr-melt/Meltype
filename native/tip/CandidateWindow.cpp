@@ -126,9 +126,12 @@ Palette CurrentPalette() {
     return p;
 }
 
-IDWriteTextFormat* CreateFormat(float size, DWRITE_FONT_WEIGHT weight = DWRITE_FONT_WEIGHT_NORMAL) {
+IDWriteTextFormat* CreateFormat(float size, const std::wstring& family) {
     IDWriteTextFormat* format = nullptr;
-    g_dwrite->CreateTextFormat(L"Yu Gothic UI", nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"ja-jp", &format);
+    auto create = [&](const wchar_t* name) {
+        return g_dwrite->CreateTextFormat(name, nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"ja-jp", &format);
+    };
+    if (family.empty() || FAILED(create(family.c_str()))) create(L"Yu Gothic UI");
     if (format != nullptr) {
         format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -265,30 +268,63 @@ struct CandidateWindow::Impl {
     CandidateView view;
     RECT anchor = {};
     int first = 0;
+    int visibleRows = kPageSize;
+    int wheel = 0;  // まだ動かしていないホイールの量
     int hover = -1;
     float scale = 1;
     float width = kMinWidth;  // DIP
     std::wstring meaningKey;
 
-    float SuggestionHeight() const { return view.suggestion.empty() ? 0 : kRowHeight + (view.candidates.empty() ? 0 : 5); }
+    float RowHeight() const { return kRowHeight * view.fontScale; }
+    float TypedHeight() const { return kTypedHeight * view.fontScale; }
+    float FooterHeight() const { return kFooterHeight * view.fontScale; }
+
+    float SuggestionHeight() const { return view.suggestion.empty() ? 0 : RowHeight() + (view.candidates.empty() ? 0 : 5); }
     // 候補の行より上 (打ったキー・もしかして) の高さ
-    float HeaderHeight() const { return (view.typed.empty() ? 0 : kTypedHeight) + SuggestionHeight(); }
-    int Rows() const { return std::min(static_cast<int>(view.candidates.size()) - first, kPageSize); }
-    bool Paged() const { return view.candidates.size() > kPageSize; }
+    float HeaderHeight() const { return (view.typed.empty() ? 0 : TypedHeight()) + SuggestionHeight(); }
+    int Rows() const { return std::min({static_cast<int>(view.candidates.size()) - first, visibleRows, kPageSize - first % kPageSize}); }
+    bool Paged() const { return static_cast<int>(view.candidates.size()) > visibleRows; }
+
+    // index の候補を出すときの、一番上の候補
+    int FirstFor(int index) const { return index - index % kPageSize % visibleRows; }
+
+    // 選んでいる候補は変えずに、一覧の続き (前) を出す。キーボードで選び直さなくても、隠れた候補をクリックできるように
+    void Scroll(int delta) {
+        // タッチパッドは 1 段より細かく送ってくるので、1 段分たまってから動かす (少し触れただけで、押す前に一覧が入れ替わらないように)
+        wheel += delta;
+        const int steps = wheel / WHEEL_DELTA;
+        wheel %= WHEEL_DELTA;
+        const int next = steps > 0 ? first - 1 : first + Rows();
+        if (steps == 0 || next < 0 || next >= static_cast<int>(view.candidates.size())) return;
+        first = FirstFor(next);
+        hover = -1;
+        // 意味は選んでいる候補の横に出すので、その行が動いたら隠す
+        KillTimer(hwnd, kMeaningTimer);
+        if (meaningHwnd != nullptr) ShowWindow(meaningHwnd, SW_HIDE);
+        InvalidateRect(hwnd, nullptr, FALSE);
+    }
+
+    // 画面の高さに収まる行数。文字を大きくすると、9 行が画面より高くなることがある
+    int MeasureRows() const {
+        MONITORINFO info = {sizeof(info)};
+        GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &info);
+        const float others = kPadding * 2 + HeaderHeight() + FooterHeight() + (view.hint.empty() ? 0 : TypedHeight());
+        return std::clamp(static_cast<int>(((info.rcWork.bottom - info.rcWork.top) / scale - others) / RowHeight()), 1, kPageSize);
+    }
 
     float Height() const {
         float height = kPadding * 2 + HeaderHeight();
-        // ページを送っても大きさが変わらないように、2 ページ以上あるときは 9 行分
-        int rows = Paged() ? kPageSize : static_cast<int>(view.candidates.size());
-        height += rows * kRowHeight;
-        if (Paged()) height += kFooterHeight;
-        if (!view.hint.empty()) height += kTypedHeight;
+        // 続きを出しても大きさが変わらないように、全部は出せないときは最大の行数分
+        int rows = Paged() ? visibleRows : static_cast<int>(view.candidates.size());
+        height += rows * RowHeight();
+        if (Paged()) height += FooterHeight();
+        if (!view.hint.empty()) height += TypedHeight();
         return height;
     }
 
     float Measure() {
-        IDWriteTextFormat* candidate = CreateFormat(kCandidateFontSize);
-        IDWriteTextFormat* note = CreateFormat(kSmallFontSize);
+        IDWriteTextFormat* candidate = CreateFormat((kCandidateFontSize) * view.fontScale, view.fontFamily);
+        IDWriteTextFormat* note = CreateFormat((kSmallFontSize) * view.fontScale, view.fontFamily);
         float widest = 0;
         for (size_t i = 0; i < view.candidates.size(); i++) {
             float w = TextWidth(candidate, view.candidates[i]);
@@ -303,14 +339,18 @@ struct CandidateWindow::Impl {
         if (!view.hint.empty()) result = std::max(result, kPadding * 2 + 12 + TextWidth(note, view.hint) + 16);
         if (candidate) candidate->Release();
         if (note) note->Release();
-        return std::clamp(result, kMinWidth, kMaxWidth);
+        // 最大幅が文字と一緒に広がらないと、長い候補が途中で切れる。画面より広いと、右端の注釈が画面の外に出る
+        MONITORINFO info = {sizeof(info)};
+        GetMonitorInfoW(MonitorFromRect(&anchor, MONITOR_DEFAULTTONEAREST), &info);
+        const float available = (info.rcWork.right - info.rcWork.left) / scale;
+        return std::min({std::max(result, kMinWidth), kMaxWidth * std::max(1.0f, view.fontScale), available});
     }
 
     // DIP の y から、候補の番号 (無ければ -1)
     int HitTest(float y) const {
         float top = kPadding + HeaderHeight();
         if (y < top) return -1;
-        int row = static_cast<int>((y - top) / kRowHeight);
+        int row = static_cast<int>((y - top) / RowHeight());
         if (row < 0 || row >= Rows()) return -1;
         return first + row;
     }
@@ -325,23 +365,23 @@ struct CandidateWindow::Impl {
             target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
         Palette p = CurrentPalette();
-        IDWriteTextFormat* candidate = CreateFormat(kCandidateFontSize);
-        IDWriteTextFormat* note = CreateFormat(kSmallFontSize);
+        IDWriteTextFormat* candidate = CreateFormat((kCandidateFontSize) * view.fontScale, view.fontFamily);
+        IDWriteTextFormat* note = CreateFormat((kSmallFontSize) * view.fontScale, view.fontFamily);
         target->BeginDraw();
         target->Clear(p.background);
 
         float y = kPadding;
         if (!view.typed.empty()) {
             // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、小さく出す
-            DrawText(target, note, view.typed, D2D1::RectF(kPadding + 12, y, width - kPadding - 8, y + kTypedHeight), p.secondary);
-            y += kTypedHeight;
+            DrawText(target, note, view.typed, D2D1::RectF(kPadding + 12, y, width - kPadding - 8, y + TypedHeight()), p.secondary);
+            y += TypedHeight();
         }
         if (!view.suggestion.empty()) {
             // もしかして: アクセントの色で薄く塗った行
-            D2D1_RECT_F row = D2D1::RectF(kPadding, y, width - kPadding, y + kRowHeight);
+            D2D1_RECT_F row = D2D1::RectF(kPadding, y, width - kPadding, y + RowHeight());
             FillRounded(target, row, 4, p.suggestionFill);
             DrawText(target, candidate, view.suggestion, D2D1::RectF(row.left + 12, row.top, row.right - 8, row.bottom), p.accent);
-            y += kRowHeight;
+            y += RowHeight();
             if (!view.candidates.empty()) {
                 ID2D1SolidColorBrush* line = nullptr;
                 target->CreateSolidColorBrush(p.separator, &line);
@@ -355,20 +395,21 @@ struct CandidateWindow::Impl {
 
         for (int i = 0; i < Rows(); i++) {
             int index = first + i;
-            D2D1_RECT_F row = D2D1::RectF(kPadding, y, width - kPadding, y + kRowHeight);
+            D2D1_RECT_F row = D2D1::RectF(kPadding, y, width - kPadding, y + RowHeight());
             bool selected = index == view.selected;
             if (selected) {
                 FillRounded(target, row, 4, p.selectedFill);
                 // 左端のアクセントの縦線 (Windows 11 のリストの選択と同じ形)
                 float barHeight = 16;
-                FillRounded(target, D2D1::RectF(row.left, row.top + (kRowHeight - barHeight) / 2, row.left + 3, row.top + (kRowHeight + barHeight) / 2), 1.5f,
+                FillRounded(target, D2D1::RectF(row.left, row.top + (RowHeight() - barHeight) / 2, row.left + 3, row.top + (RowHeight() + barHeight) / 2), 1.5f,
                             p.accent);
             } else if (index == hover) {
                 FillRounded(target, row, 4, p.hoverFill);
             }
             if (view.numbered) {
                 wchar_t number[4];
-                swprintf_s(number, L"%d", i + 1);
+                // 数字キーは、本体が 9 件ずつのページの何番目かで選ぶ
+                swprintf_s(number, L"%d", index % kPageSize + 1);
                 DrawText(target, note, number, D2D1::RectF(row.left + kTextInset, row.top, row.left + kTextInset + kNumberWidth, row.bottom), p.secondary);
             }
             float noteWidth = 0;
@@ -383,23 +424,23 @@ struct CandidateWindow::Impl {
             if (index < static_cast<int>(view.colors.size()) && DecodeRgbaHex(view.colors[index], cr, cg, cb, ca)) {
                 float candWidth = TextWidth(candidate, view.candidates[index]);
                 float swatchX = std::min(textLeft + candWidth + kSwatchGap, maxRight - kSwatchSize);
-                float swatchY = row.top + (kRowHeight - kSwatchSize) * 0.5f;
+                float swatchY = row.top + (RowHeight() - kSwatchSize) * 0.5f;
                 DrawColorSwatch(target, D2D1::RectF(swatchX, swatchY, swatchX + kSwatchSize, swatchY + kSwatchSize), cr, cg, cb, ca, p.secondary);
                 maxRight = swatchX - kSwatchGap;
             }
             DrawText(target, candidate, view.candidates[index], D2D1::RectF(textLeft, row.top, maxRight, row.bottom), p.text);
-            y += kRowHeight;
+            y += RowHeight();
         }
 
         if (Paged()) {
-            y = kPadding + HeaderHeight() + kPageSize * kRowHeight;
+            y = kPadding + HeaderHeight() + visibleRows * RowHeight();
             wchar_t page[32];
             swprintf_s(page, L"%d / %d", std::max(0, view.selected) + 1, static_cast<int>(view.candidates.size()));
             float pageWidth = TextWidth(note, page);
-            DrawText(target, note, page, D2D1::RectF(width - kPadding - 12 - pageWidth, y, width - kPadding - 8, y + kFooterHeight), p.secondary);
-            y += kFooterHeight;
+            DrawText(target, note, page, D2D1::RectF(width - kPadding - 12 - pageWidth, y, width - kPadding - 8, y + FooterHeight()), p.secondary);
+            y += FooterHeight();
         }
-        if (!view.hint.empty()) DrawText(target, note, view.hint, D2D1::RectF(kPadding + 12, y, width - kPadding - 8, y + kTypedHeight), p.secondary);
+        if (!view.hint.empty()) DrawText(target, note, view.hint, D2D1::RectF(kPadding + 12, y, width - kPadding - 8, y + TypedHeight()), p.secondary);
 
         HRESULT hr = target->EndDraw();
         if (hr == D2DERR_RECREATE_TARGET) {
@@ -425,7 +466,7 @@ struct CandidateWindow::Impl {
     }
 
     float MeaningSize(float& height) {
-        IDWriteTextFormat* format = CreateFormat(kSmallFontSize + 1);
+        IDWriteTextFormat* format = CreateFormat((kSmallFontSize + 1) * view.fontScale, view.fontFamily);
         if (format == nullptr) return 0;
         format->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
         format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
@@ -467,7 +508,7 @@ struct CandidateWindow::Impl {
         GetWindowRect(hwnd, &own);
         int row = std::max(0, view.selected - first);
         int x = own.right + static_cast<int>(4 * scale);
-        int y = own.top + static_cast<int>((kPadding + HeaderHeight() + row * kRowHeight) * scale);
+        int y = own.top + static_cast<int>((kPadding + HeaderHeight() + row * RowHeight()) * scale);
         HMONITOR monitor = MonitorFromRect(&own, MONITOR_DEFAULTTONEAREST);
         MONITORINFO info = {sizeof(info)};
         GetMonitorInfoW(monitor, &info);
@@ -493,7 +534,7 @@ struct CandidateWindow::Impl {
             meaningTarget->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
         Palette p = CurrentPalette();
-        IDWriteTextFormat* format = CreateFormat(kSmallFontSize + 1);
+        IDWriteTextFormat* format = CreateFormat((kSmallFontSize + 1) * view.fontScale, view.fontFamily);
         if (format != nullptr) {
             format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
         }
@@ -558,6 +599,9 @@ struct CandidateWindow::Impl {
             case WM_MOUSELEAVE:
                 self->hover = -1;
                 InvalidateRect(hwnd, nullptr, FALSE);
+                return 0;
+            case WM_MOUSEWHEEL:
+                self->Scroll(GET_WHEEL_DELTA_WPARAM(wParam));
                 return 0;
             case WM_LBUTTONUP: {
                 int hit = self->HitTest(GET_Y_LPARAM_SAFE(lParam) / self->scale);
@@ -789,20 +833,23 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
     if (scale <= 0) scale = 1;
     // DPI が変わったときも、描画 (render target) と当たり判定の scale がずれないように置き直す
     bool samePlace = d.hwnd != nullptr && IsWindowVisible(d.hwnd) && EqualRect(&d.anchor, &anchor) && d.view.candidates == view.candidates && d.view.suggestion == view.suggestion &&
-                     d.view.numbered == view.numbered && d.view.typed == view.typed && d.view.hint == view.hint && scale == d.scale;
+                     d.view.numbered == view.numbered && d.view.typed == view.typed && d.view.hint == view.hint &&
+                     d.view.fontScale == view.fontScale && d.view.fontFamily == view.fontFamily && scale == d.scale;
+    // 同じ一覧が送り直されただけなら、ホイールで出した所のままにする (押す直前に別の候補に入れ替わらないように)
+    const bool keepScroll = samePlace && d.view.selected == view.selected;
     d.view = view;
     d.anchor = anchor;
-    d.first = std::max(0, view.selected) / kPageSize * kPageSize;
     d.scale = scale;
 
     if (!samePlace) {
-        d.width = d.Measure();
         if (d.target != nullptr) {
             d.target->Release();
             d.target = nullptr;
         }
         // DPI の違うモニターへ移すと、ウィンドウの DPI も変わる。変わったら、その DPI で大きさを決め直す
         for (int i = 0; i < 2; i++) {
+            d.width = d.Measure();
+            d.visibleRows = d.MeasureRows();
             int width = static_cast<int>(d.width * d.scale + 0.5f);
             int height = static_cast<int>(d.Height() * d.scale + 0.5f);
             // 候補の文字の左端を、選んでいる文節の左端にそろえる
@@ -817,6 +864,7 @@ static void Render(CandidateWindow::Impl& d, const CandidateView& view, const RE
             d.scale = moved;
         }
     }
+    if (!keepScroll) d.first = d.FirstFor(std::max(0, view.selected));
     InvalidateRect(d.hwnd, nullptr, FALSE);
     d.ScheduleMeaning();
 }
