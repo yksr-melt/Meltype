@@ -561,7 +561,13 @@ internal sealed class TipServer : IDisposable
         if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
         if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
-            _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
+        {
+            // 入力欄に入った知らせに DLL が位置を付けられなかったら、FocusInspector が入力欄と確かめた所でだけ常駐側でキャレットを探し、ほかはマウスの近くに出す。
+            // 知らせは入力欄でない所 (IME を使わない文書) に移ったときにも来る。Steam のメニューでは、そこへ UI Automation と MSAA でキャレットを問い合わせると
+            // 問い合わせが数秒返らず、Steam が 15 秒ほど応答しなくなった (#2083)
+            var anchor = request.Anchor ?? (e is ImeEvent.WithCaret { Caret.FocusEntered: true } && !_composition.Focus.CanCapture ? CompositionService.CursorAnchor() : null);
+            _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, anchor);
+        }
         if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
         {
             if (request.Thread != 0) _composition.ClearCaretThread(request.Thread);

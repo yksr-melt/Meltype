@@ -98,4 +98,44 @@ public static class TipIndicatorTests
         settings.Mode = InputMode.Keyboard;
         Assert.True(!Shown("ModeToggleRequested"), "動作モードが Meltype キーボードなら、Meltype IME の切り替えでは出さない");
     }
+
+    [StaFact]
+    public static void Indicator_OnFocusWithoutTsfPositionDoesNotSearchOutsideTextInput()
+    {
+        // #2083: 入力欄に入った知らせに DLL が位置を付けられず、FocusInspector も入力欄と確かめていない (Steam のメニュー) なら、
+        // 常駐側でキャレットを探さずにマウスの近くに出す。位置が付いた知らせ (ふつうの入力欄) はその位置に出す
+        var settings = new Settings { Mode = InputMode.Tsf, ModeIndicator = ModeIndicatorTiming.OnSwitchAndFocus };
+        using var invoker = new Control();
+        invoker.CreateControl();
+        using var runtime = TestRuntime.Create();
+        using var composition = new Composition.CompositionService(invoker, runtime, () => new Settings());
+        var indicator = (ModeIndicatorWindow)typeof(CompositionService).GetField("_indicator", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(composition)!;
+        using var server = new Tip.TipServer(invoker, composition, environment => composition.CreateHost(environment, () => settings));
+        var host = server.Connect("harness", 0);
+        var foreground = WindowsIme.ImeTarget.FromForeground()?.ThreadId ?? 0;
+        Assert.True(foreground != 0, "前面の入力スレッドがある");
+        Assert.True(!composition.Focus.CanCapture, "まだ入力欄と確かめていない");
+        Point? Entered(string position)
+        {
+            indicator.Hide();
+            var request = Tip.TipRequest.Parse($"{{\"thread\":{foreground}{position},\"event\":{{\"version\":{Ime.ImeHost.Version},\"type\":\"CaretMoved\",\"instance\":\"t1\",\"imeOpen\":true," +
+                "\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}}}")!;
+            server.Handle(host, request);
+            Application.DoEvents();
+            return indicator.Visible ? indicator.Location : null;
+        }
+        // 表示は作業領域に収めるので、期待する位置も同じく収める
+        Point Placed(Point anchor)
+        {
+            var location = new Point(anchor.X + 2, anchor.Y + 2);
+            var area = Screen.FromPoint(location).WorkingArea;
+            return new Point(Math.Clamp(location.X, area.Left, area.Right - indicator.Width), Math.Clamp(location.Y, area.Top, area.Bottom - indicator.Height));
+        }
+
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        var tsf = new Point(area.Left + 40, area.Top + 40);
+        Assert.Equal<Point?>(Placed(tsf), Entered($",\"x\":{tsf.X},\"y\":{tsf.Y}"), "DLL の位置があればそこに出す");
+        var cursor = CompositionService.CursorAnchor();
+        Assert.Equal<Point?>(Placed(cursor), Entered(""), "位置が無く入力欄と確かめていなければ、探さずにマウスの近くに出す");
+    }
 }
