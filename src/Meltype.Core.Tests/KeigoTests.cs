@@ -538,4 +538,29 @@ public static class KeigoTests
         learnKb.Type("ryoukai");
         Assert.Equal("承知いたしました", learnKb.Showing, "再び ON にすると敬語になる");
     }
+    [Fact]
+    public static void KeigoMode_ContinueAfterConversionRestoresOriginalWithoutReorderingOrLearning()
+    {
+        // ContinueAfterConversion で書き換えた文節の元の文字を選んだあとに続けて打って再変換しても、
+        // 候補の順 (書き換えた形 → 元の文字) を崩さず、選び直して確定しても元の文字を変換履歴に覚えない
+        var history = new ConversionHistory(null);
+        var k = new Keyboard(history: history, converter: Ryoukai()) { KeigoMode = true, ContinueAfterConversion = true };
+        k.Type("ryoukai ");
+        Assert.Equal("承知いたしました,了解", string.Join(",", k.Host.View!.Candidates));
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("了解", k.Showing);
+
+        k.Type("a\b ");
+        Assert.Equal("了解", k.Showing, "前に選んでいた元の文字を復元する");
+        Assert.Equal("承知いたしました,了解", string.Join(",", k.Host.View!.Candidates), "候補の順を変えない");
+        Assert.Equal(1, k.Host.View.SelectedIndex);
+
+        // 候補を 1 周させて元の文字を選び直して確定しても、書き換える前の元の文字は学習しない
+        k.Press(VirtualKeys.Space);
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("了解", k.Showing);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("了解", k.Host.Document);
+        Assert.Null(history.Get("りょうかい"));
+    }
 }
