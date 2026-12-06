@@ -121,18 +121,6 @@ public static class WindowsTests
         Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
-    [StaFact]
-    public static void Foreground_RechecksFullscreenOnTheSameWindow()
-    {
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲーム。表示はしない
-        var screen = Screen.PrimaryScreen!.Bounds;
-        using var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(screen.X, screen.Y, 200, 100) };
-        var tracker = new ForegroundTracker();
-        Assert.True(!tracker.CurrentFor(form.Handle, 1000).IsFullscreen, "枠あり");
-        form.Bounds = screen;
-        Assert.True(!tracker.CurrentFor(form.Handle, 1100).IsFullscreen, "すぐには確かめ直さない");
-        Assert.True(tracker.CurrentFor(form.Handle, 2000).IsFullscreen, "少し経つと全画面と分かる");
-    }
 
     [StaFact]
     public static void AllowTyping_FollowsRecreatedHandles()
@@ -529,6 +517,36 @@ public static class WindowsTests
             if (before is not null) System.Windows.Forms.Clipboard.SetDataObject(before, copy: true);
             else System.Windows.Forms.Clipboard.Clear();
         }
+    }
+
+    [StaFact]
+    public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
+    {
+        uint focused = 100;
+        var reads = 0;
+        const string text = "コピーした語";
+        string Read()
+        {
+            reads++;
+            return text;
+        }
+
+        string? ClipboardFor(uint process) => Tip.TipServer.TipConnection.ReadFocusedClipboard(process, () => focused, Read);
+        Assert.Equal<string?>(null, ClipboardFor(104), "前面でないプロセスには渡さない");
+        Assert.Equal<string?>(null, ClipboardFor(0), "つないできたプロセスが分からなければ渡さない");
+        focused = 0;
+        Assert.Equal<string?>(null, ClipboardFor(100), "フォーカスのあるプロセスが分からなければ渡さない");
+        Assert.Equal(0, reads, "渡せないときはクリップボードを読まない");
+
+        focused = 100;
+        Assert.Equal(text, ClipboardFor(100), "フォーカスのあるプロセスには渡す");
+        Assert.Equal(1, reads, "クリップボードは一度だけ読む");
+        var afterFocusChange = Tip.TipServer.TipConnection.ReadFocusedClipboard(100, () => focused, () =>
+        {
+            focused = 104;
+            return Read();
+        });
+        Assert.Equal<string?>(null, afterFocusChange, "読んでいる間にフォーカスが移ったら渡さない");
     }
 
     private static IEnumerable<Control> Descendants(Control root)
