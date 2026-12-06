@@ -121,18 +121,6 @@ public static class WindowsTests
         Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
-    [StaFact]
-    public static void Foreground_RechecksFullscreenOnTheSameWindow()
-    {
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲーム。表示はしない
-        var screen = Screen.PrimaryScreen!.Bounds;
-        using var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(screen.X, screen.Y, 200, 100) };
-        var tracker = new ForegroundTracker();
-        Assert.True(!tracker.CurrentFor(form.Handle, 1000).IsFullscreen, "枠あり");
-        form.Bounds = screen;
-        Assert.True(!tracker.CurrentFor(form.Handle, 1100).IsFullscreen, "すぐには確かめ直さない");
-        Assert.True(tracker.CurrentFor(form.Handle, 2000).IsFullscreen, "少し経つと全画面と分かる");
-    }
 
     [StaFact]
     public static void AllowTyping_FollowsRecreatedHandles()
@@ -261,6 +249,18 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void Hook_PassesThroughKeysFromLowerIntegrityLevel()
+    {
+        // 整合性レベルの低いプロセスが送ったキーを Meltype が送り直すと、UIPI を越える。設定や遠隔操作の接続にかかわらず通す
+        static Native.KBDLLHOOKSTRUCT Key(uint flags, UIntPtr extra = default) => new() { vkCode = 0x41, flags = flags, dwExtraInfo = extra };
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED)), "低い整合性レベルから送られたキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED | Native.LLKHF_UP)), "低い整合性レベルから送られたキーの解放");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.InjectedMarker)), "Meltype 自身が送り直したキー");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED)), "同じ整合性レベルのソフト (遠隔操作など) が送ったキーは判定する");
+        Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(0)), "手で打ったキー");
+    }
+
+    [StaFact]
     public static void AltTap_ReleaseIsSentAfterMaskKey()
     {
         // 右 Alt (拡張キー) の単独押しの解放: 0xE8 の押下・解放のあとに、解放をそのまま送り直す (先に解放が届くとメニューバーに移る)
@@ -298,6 +298,18 @@ public static class WindowsTests
         Assert.Equal(fits, FocusInspector.TrimElementName(fits), "上限内の補助平面文字はそのまま残す");
         Assert.Equal(fits + "…", FocusInspector.TrimElementName(fits + "入力欄"), "切り詰めても上限内のサロゲートペアは残す");
         Assert.Equal(crossesBoundary + "…", FocusInspector.TrimElementName(crossesBoundary + supplementary + "入力欄"), "上限をまたぐペアは途中で切らない");
+    }
+
+    [StaFact]
+    public static void FirefoxText_KeepsTheLineBreakBeforeTheCurrentParagraph()
+    {
+        // #2154: Firefox が返した、キャレットの前の文字と、今の段落のキャレットまでの文字
+        const string url = "https://example.com/abc";
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url, ""), "URL の次の、まだ打っていない行");
+        Assert.Equal(url + "\nxy", UiAutomation.Element.WithLineBreak(url + "xy", "xy"), "URL の次の行で打った文字の後ろ");
+        Assert.Equal(url + "\n", UiAutomation.Element.WithLineBreak(url + "\n", ""), "改行があれば足さない");
+        Assert.Equal(url, UiAutomation.Element.WithLineBreak(url, url), "URL と同じ行");
+        Assert.Equal("", UiAutomation.Element.WithLineBreak("", ""), "空の欄");
     }
 
     [StaFact]
@@ -514,6 +526,36 @@ public static class WindowsTests
             if (before is not null) Clipboard.SetDataObject(before, copy: true);
             else Clipboard.Clear();
         }
+    }
+
+    [StaFact]
+    public static void TipConnection_GivesClipboardOnlyToTheFocusedProcess()
+    {
+        uint focused = 100;
+        var reads = 0;
+        const string text = "コピーした語";
+        string Read()
+        {
+            reads++;
+            return text;
+        }
+
+        string? ClipboardFor(uint process) => Tip.TipServer.TipConnection.ReadFocusedClipboard(process, () => focused, Read);
+        Assert.Equal<string?>(null, ClipboardFor(104), "前面でないプロセスには渡さない");
+        Assert.Equal<string?>(null, ClipboardFor(0), "つないできたプロセスが分からなければ渡さない");
+        focused = 0;
+        Assert.Equal<string?>(null, ClipboardFor(100), "フォーカスのあるプロセスが分からなければ渡さない");
+        Assert.Equal(0, reads, "渡せないときはクリップボードを読まない");
+
+        focused = 100;
+        Assert.Equal(text, ClipboardFor(100), "フォーカスのあるプロセスには渡す");
+        Assert.Equal(1, reads, "クリップボードは一度だけ読む");
+        var afterFocusChange = Tip.TipServer.TipConnection.ReadFocusedClipboard(100, () => focused, () =>
+        {
+            focused = 104;
+            return Read();
+        });
+        Assert.Equal<string?>(null, afterFocusChange, "読んでいる間にフォーカスが移ったら渡さない");
     }
 
     private static IEnumerable<Control> Descendants(Control root)

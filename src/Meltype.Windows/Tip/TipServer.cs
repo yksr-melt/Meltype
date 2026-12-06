@@ -423,9 +423,10 @@ internal sealed class TipServer : IDisposable
 
     private async Task Serve(NamedPipeServerStream pipe)
     {
-        var ownClient = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientProcess) && clientProcess == (uint)Environment.ProcessId;
+        var clientProcess = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var processId) ? processId : 0;
+        var ownClient = clientProcess == (uint)Environment.ProcessId;
         // このつながりの入力の本体 (UI スレッドからだけ触る。Meltype.exe 自身の UI スレッドのつながりは、UI スレッドが止まっている間に触る)
-        var host = ownClient ? Connect(null, 0) : Connect(ProcessName(clientProcess), clientProcess);
+        var host = Connect(ownClient ? null : ProcessName(clientProcess), clientProcess);
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();
         // この接続で、別ビルドの impl に初めて応答した時刻 (0 = まだ)
@@ -541,8 +542,8 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>
-    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はアプリ別の判定に使う
-    /// (調べないなら 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
+    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はつないできたプロセス
+    /// (ゲームらしさの判定とクリップボードを渡すかに使う。分からなければ 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
     /// </summary>
     internal TipConnection Connect(string? process, uint processId) => new(this, process, processId);
 
@@ -732,8 +733,10 @@ internal sealed class TipServer : IDisposable
             _server = server;
             _processId = processId;
             Process = process;
-            _java = processId != 0 && ForegroundTracker.IsJava(processId);
-            _looksLikeGame = processId != 0 && ForegroundTracker.LooksLikeGame(processId);
+            // 自分の画面の接続では、PID はクリップボードの判定にだけ使う。
+            var isExternal = processId != 0 && processId != (uint)Environment.ProcessId;
+            _java = isExternal && ForegroundTracker.IsJava(processId);
+            _looksLikeGame = isExternal && ForegroundTracker.LooksLikeGame(processId);
             Host = server._createHost(this);
         }
 
@@ -759,7 +762,30 @@ internal sealed class TipServer : IDisposable
 
         public SnippetStore Snippets => _server._composition.Snippets;
 
-        public string? ClipboardText => CompositionService.ClipboardText;
+        /// <summary>
+        /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
+        /// パイプにはストアアプリ (AppContainer) や整合性レベル Low のプロセスもつなげるが、それらは Windows の上では前面でないとクリップボードを読めないので、
+        /// Meltype.exe が代わりに読んで渡すときも同じ条件にする。
+        /// ストアアプリ (UWP) の前面のウィンドウは ApplicationFrameHost のものなので、前面のスレッドのフォーカスのウィンドウ (CoreWindow はアプリのプロセス) で見る。
+        /// </summary>
+        public string? ClipboardText => ReadFocusedClipboard(_processId, FocusedProcess, static () => CompositionService.ClipboardText);
+
+        internal static string? ReadFocusedClipboard(uint clientProcess, Func<uint> focusedProcess, Func<string?> read)
+        {
+            if (clientProcess == 0 || clientProcess != focusedProcess()) return null;
+            // クリップボードのデータを読んでいる間にフォーカスが移ることもある。
+            var text = read();
+            return clientProcess == focusedProcess() ? text : null;
+        }
+
+        /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウのプロセス。分からなければ 0。</summary>
+        private static uint FocusedProcess()
+        {
+            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
+            // 前面のトップレベルウィンドウを所有していても、そのプロセスに入力フォーカスがあるとは限らない。
+            if (!Native.GetGUIThreadInfo(0, ref info) || info.hwndFocus == IntPtr.Zero) return 0;
+            return Native.GetWindowThreadProcessId(info.hwndFocus, out var process) != 0 ? process : 0;
+        }
 
         // 別ビルドの impl とは通信しない (TipBuild.Matches) ので、つながっている impl はこの Meltype.exe と同じビルド
         public string? OtherTipVersion => null;
