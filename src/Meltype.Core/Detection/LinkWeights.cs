@@ -15,7 +15,7 @@ internal enum LinkFeature
     /// <summary>英単語どうしがスペースなしで続く。</summary>
     AdjacentEnglish,
 
-    /// <summary>英字 → 日本語 → 英字 と区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は除く。</summary>
+    /// <summary>英字 → 日本語 → 英字 と区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は、左が接頭辞のとき (Kilo|へ|arts) だけ数える。</summary>
     Sandwich,
 
     /// <summary>大文字で始まる知らない語を小文字の途中で切って、付属語でない日本語を続ける (Ta|なか)。</summary>
