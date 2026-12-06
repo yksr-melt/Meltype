@@ -562,10 +562,14 @@ internal sealed class TipServer : IDisposable
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
         if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
         {
-            // 入力欄に入った知らせに DLL が位置を付けられなかったら、FocusInspector が入力欄と確かめた所でだけ常駐側でキャレットを探し、ほかはマウスの近くに出す。
-            // 知らせは入力欄でない所 (IME を使わない文書) に移ったときにも来る。Steam のメニューでは、そこへ UI Automation と MSAA でキャレットを問い合わせると
-            // 問い合わせが数秒返らず、Steam が 15 秒ほど応答しなくなった (#2083)
-            var anchor = request.Anchor ?? (e is ImeEvent.WithCaret { Caret.FocusEntered: true } && !_composition.Focus.CanCapture ? CompositionService.CursorAnchor() : null);
+            // 入力欄に入った知らせに DLL が位置を付けられなかったら、FocusInspector が最新のフォーカスを入力欄と調べ終えているときだけ常駐側でキャレットを探し、
+            // ほかはマウスの近くに出す。判定は保存済みの結果だけを読み、ここで新しい問い合わせをしない (CanCapture は Affinity で IME の状態を問い合わせる)。
+            // 知らせは入力欄でない所 (IME を使わない文書) に移ったときにも来る。
+            // 観測 (#2083): Steam で検索欄の後にメニューを開くと、マウスの近くに「あ / A」が出て、入力欄でない Document に移った後に
+            // 「フォーカスの確認で例外」が出て、Steam が 15 秒ほど応答しなくなった。「切り替えたとき」だけ表示する設定では止まらなかった。
+            // 仮説: その Document へ UI Automation と MSAA でキャレットを問い合わせたことが、止まった原因 (Steam では確かめていない)
+            var anchor = request.Anchor ?? (e is ImeEvent.WithCaret { Caret.FocusEntered: true } &&
+                _composition.Focus is not { Resolved: true, Current: { IsTextInput: true, IsPassword: false } } ? CompositionService.CursorAnchor() : null);
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, anchor);
         }
         if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)

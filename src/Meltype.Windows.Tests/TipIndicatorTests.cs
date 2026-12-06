@@ -102,7 +102,7 @@ public static class TipIndicatorTests
     [StaFact]
     public static void Indicator_OnFocusWithoutTsfPositionDoesNotSearchOutsideTextInput()
     {
-        // #2083: 入力欄に入った知らせに DLL が位置を付けられず、FocusInspector も入力欄と確かめていない (Steam のメニュー) なら、
+        // #2083: 入力欄に入った知らせに DLL が位置を付けられず、FocusInspector が最新のフォーカスを入力欄と調べ終えていない (Steam のメニュー) なら、
         // 常駐側でキャレットを探さずにマウスの近くに出す。位置が付いた知らせ (ふつうの入力欄) はその位置に出す
         var settings = new Settings { Mode = InputMode.Tsf, ModeIndicator = ModeIndicatorTiming.OnSwitchAndFocus };
         using var invoker = new Control();
@@ -114,7 +114,7 @@ public static class TipIndicatorTests
         var host = server.Connect("harness", 0);
         var foreground = WindowsIme.ImeTarget.FromForeground()?.ThreadId ?? 0;
         Assert.True(foreground != 0, "前面の入力スレッドがある");
-        Assert.True(!composition.Focus.CanCapture, "まだ入力欄と確かめていない");
+        Assert.True(!composition.Focus.Resolved, "最新のフォーカスをまだ調べ終えていない");
         Point? Entered(string position)
         {
             indicator.Hide();
