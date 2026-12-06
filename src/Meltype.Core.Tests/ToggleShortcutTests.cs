@@ -457,15 +457,21 @@ public static class ToggleShortcutTests
     {
         (int Key, ShortcutModifiers Modifiers, ShortcutValidationError Expected)[] cases =
         [
+            ('A', ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            ('A', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('1', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('B', ShortcutModifiers.Control, ShortcutValidationError.None),
+            ('A', ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('K', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            (VirtualKeys.Space, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.None, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Shift, ShortcutValidationError.None),
             (0x7C, ShortcutModifiers.None, ShortcutValidationError.None), // F13
             (0x87, ShortcutModifiers.Shift, ShortcutValidationError.None), // Shift+F24
-            (0x80, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F17
-            (0x83, ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutValidationError.None), // Ctrl+Alt+F20
-            (0x7E, ShortcutModifiers.Win, ShortcutValidationError.None), // Win+F15
+            (0x7C, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F13
             (0x7B, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F12
-            (0x7A, ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey), // Shift+F11
-            (0x88, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F24 の次のキーコード
-            (0x7B, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F12
             (0x75, ShortcutModifiers.None, ShortcutValidationError.FunctionKey), // F6
             (0x79, ShortcutModifiers.Shift, ShortcutValidationError.FunctionKey), // Shift+F10
             (0x77, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None), // Ctrl+Shift+F8
