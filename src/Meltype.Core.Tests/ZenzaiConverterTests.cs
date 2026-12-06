@@ -757,16 +757,13 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
-    public static void Requests_CarryTheApiKey()
+    public static void FixedEndpoint_ConvertsWithoutAnApiKey()
     {
         using var server = new FakeServer { Answer = _ => "橋" };
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
-        zenzai.ConvertClauses("はし", null);
-        zenzai.ConvertClauses("かわ", null);
-        Assert.True(server.Authorizations is [{ Length: > 40 } first, var second] && first.StartsWith("Bearer ", StringComparison.Ordinal) && first == second, string.Join(",", server.Authorizations));
-        using var other = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
-        other.ConvertClauses("やま", null);
-        Assert.True(server.Authorizations[^1] != server.Authorizations[0], "API キーは ZenzaiConverter ごとに作る");
+        Assert.True(zenzai.ConvertClauses("はし", null) is [{ Text: "橋" }]);
+        Assert.Single(server.Authorizations);
+        Assert.Null(server.Authorizations[0]);
     }
 
     [Fact]
@@ -784,17 +781,22 @@ public static class ZenzaiConverterTests
         File.WriteAllText(Path.Combine(app, "model.gguf"), "");
         try
         {
-            using (var zenzai = new ZenzaiConverter(server, Path.Combine(app, "model.gguf"), timeoutMs: 5000))
+            string StartAndConvert()
             {
+                fake.Authorizations.Clear();
+                using var zenzai = new ZenzaiConverter(server, Path.Combine(app, "model.gguf"), timeoutMs: 5000);
                 zenzai.WarmUp();
                 for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(50);
                 Assert.True(zenzai.IsReady, "出力に書いたアドレスで使えるようになる");
                 zenzai.ConvertClauses("はし", null);
+                zenzai.ConvertClauses("かわ", null);
+                var expected = File.ReadAllText(key);
+                Assert.Equal(64, expected.Length);
+                Assert.True(!File.ReadAllText(key + ".args").Contains(expected, StringComparison.Ordinal), "API キーは引数に入れない");
+                Assert.Equal(["Bearer " + expected, "Bearer " + expected], fake.Authorizations);
+                return expected;
             }
-            var expected = File.ReadAllText(key);
-            Assert.True(expected.Length > 0, "API キーを環境変数で渡す");
-            Assert.True(!File.ReadAllText(key + ".args").Contains(expected, StringComparison.Ordinal), "API キーは引数に入れない");
-            Assert.Equal("Bearer " + expected, fake.Authorizations.LastOrDefault() ?? "", "同じキーを付けて頼む");
+            Assert.NotEqual(StartAndConvert(), StartAndConvert());
         }
         finally { Directory.Delete(app, recursive: true); }
     }
