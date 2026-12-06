@@ -219,8 +219,6 @@ public enum ImeTrait
     Private,
     /// <summary>ゲームらしいウィンドウ。事実でなく、Windows のフロントがウィンドウの形などの手がかりから推測した結果。</summary>
     Game,
-    /// <summary>全画面表示のウィンドウ (設定「全画面のアプリでは止める」)。</summary>
-    Fullscreen,
     /// <summary>
     /// フォーカスのある所が入力欄ではない。キーボードフックのフロントは UI Automation から推測し (事実でない)、
     /// IBus はどの入力欄にもフォーカスが無いときの仮の入力コンテキスト (クライアント名「fake」) で知る。
