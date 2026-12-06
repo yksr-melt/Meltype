@@ -41,7 +41,6 @@ jobs:
         run: echo "MELTYPE_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
       - name: 公開する版と署名情報を確認する
         env:
-          GH_TOKEN: ${{ github.token }}
           MELTYPE_SIGNING_KEYSTORE_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
         run: |
@@ -58,8 +57,8 @@ jobs:
             exit 1
           fi
           tag="android-v$MELTYPE_VERSION_NAME"
-          refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')"
-          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+          # fetch-depth: 0 の checkout はタグも全部取ってくる
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
             echo '::error::この版のタグは既にあります。新しい版番号を指定してください。'
             exit 1
           fi
@@ -87,10 +86,10 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: '11.0.x'
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: 共有 Core のテスト
-        run: dotnet run --project src/Meltype.Core.Tests -c Release
+        run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: ビルドに必要なものを入れる
         run: |
           sudo apt-get -o Acquire::Retries=3 update

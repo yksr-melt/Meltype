@@ -128,7 +128,7 @@ if [[ $setup -eq 1 ]]; then
         dotnet_tmp="$(mktemp -d)"
         trap 'rm -rf "$dotnet_tmp"' EXIT
         curl -fsSL https://dot.net/v1/dotnet-install.sh -o "$dotnet_tmp/dotnet-install.sh"
-        bash "$dotnet_tmp/dotnet-install.sh" --channel 10.0 --install-dir "$HOME/.dotnet"
+        bash "$dotnet_tmp/dotnet-install.sh" --channel 11.0 --install-dir "$HOME/.dotnet"
         rm -rf "$dotnet_tmp"
         trap - EXIT
         echo 'Add this to your shell profile if dotnet is still not found:'
@@ -153,7 +153,8 @@ fi
 
 if [[ $test_core -eq 1 ]]; then
     need dotnet
-    dotnet run --project "$root/src/Meltype.Core.Tests"
+    # dotnet test は、カレントディレクトリから探す global.json でテストの実行方法 (Microsoft.Testing.Platform) を決める
+    (cd "$root" && dotnet test --project src/Meltype.Core.Tests)
 fi
 
 if [[ $build_mozc -eq 1 ]]; then

@@ -37,7 +37,7 @@ internal sealed class ChoiceCounts
         var counts = new Dictionary<string, Dictionary<string, int>>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, name, content =>
         {
-            var loaded = JsonSerializer.Deserialize(content, Config.LearningJsonContext.Default.Translations);
+            var loaded = JsonSerializer.Deserialize(content, LearningJsonContext.Default.Translations);
             // 値が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (key, value) in loaded)
@@ -98,7 +98,7 @@ internal sealed class ChoiceCounts
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_counts, Config.LearningJsonContext.Default.Translations);
+                lock (_gate) json = JsonSerializer.Serialize(_counts, LearningJsonContext.Default.Translations);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }

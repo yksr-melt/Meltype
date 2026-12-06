@@ -8,9 +8,9 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class TipIndicatorTests
+public static class TipIndicatorTests
 {
-    [Test]
+    [StaFact]
     public static void Indicator_TsfPositionSupportsNegativeCoordinates()
     {
         static string Request(string position) => $"{{\"thread\":1{position},\"event\":{{\"version\":{Ime.ImeHost.Version},\"type\":\"ModeToggleRequested\"}}}}";
@@ -33,7 +33,7 @@ internal static class TipIndicatorTests
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":1}") is null, "true でない値は読まない");
     }
 
-    [Test]
+    [StaFact]
     public static void Indicator_UsesTsfPositionAndExpiresWithoutTakingFocus()
     {
         using var invoker = new Control();
@@ -69,7 +69,7 @@ internal static class TipIndicatorTests
         Assert.True(elapsed.ElapsedMilliseconds >= 1000, "表示がすぐ消えない");
     }
 
-    [Test]
+    [StaFact]
     public static void Indicator_IsShownWhenTheCoreSaysSo()
     {
         // 出すかは本体が state.modeIndicatorMs で決める (設定「入力モードをカーソルの近くに表示」)。TipServer は、入力スレッドが分かるときに出すだけ。
