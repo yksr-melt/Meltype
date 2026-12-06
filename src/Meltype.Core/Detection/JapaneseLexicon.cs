@@ -175,7 +175,8 @@ internal sealed class JapaneseLexicon
                 // み|て が英単語 mite に、き|ちゃ が kit + や に負ける
                 // 命令形 (みろ・たべろ) も、ろ が 1 文字の語にならないよう 1 語にする (みろ が英単語 miro に負ける)
                 // て形 + る (おちてる) も 1 語にする: おち|てる の 2 語だと、英単語の後ろ (main|おちてる) で まい|の… に負ける
-                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ"]) forms.Add(stem + ending);
+                // 仮定形 (みれ|ば) も 1 語にする: み|れ|ば が英単語 mire + ば に負ける (#2857)
+                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"]) forms.Add(stem + ending);
                 break;
             case "i":
                 if (word[^1] != 'い') break;
