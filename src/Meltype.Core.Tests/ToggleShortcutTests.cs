@@ -452,16 +452,22 @@ public static class ToggleShortcutTests
     }
 
     [Fact]
-    public static void Shortcut_AllowsUnmodifiedF13ThroughF24()
+    public static void Shortcut_AllowsF13ThroughF24WithModifiers()
     {
-        for (var key = 0x7C; key <= 0x87; key++)
+        var modifiers = new[]
         {
-            var shortcut = new ToggleShortcut { Key = key };
-            var settings = new Settings { ToggleShortcuts = [shortcut] }.Normalize();
-            Assert.Equal(shortcut, Assert.Single(settings.EffectiveToggleShortcuts));
-            Assert.Equal(ShortcutValidationError.UnmodifiedKey,
-                ToggleShortcutValidator.Validate(shortcut with { Modifiers = ShortcutModifiers.Shift }, settings, []));
-        }
+            ShortcutModifiers.None, ShortcutModifiers.Shift, ShortcutModifiers.Alt,
+            ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutModifiers.Win,
+        };
+        foreach (var key in Enumerable.Range(0x7C, 12))
+            foreach (var modifier in modifiers)
+            {
+                var shortcut = new ToggleShortcut { Key = key, Modifiers = modifier };
+                Assert.Equal(ShortcutValidationError.None,
+                    ToggleShortcutValidator.Validate(shortcut, new Settings(), []));
+                var settings = new Settings { ToggleShortcuts = [shortcut] }.Normalize();
+                Assert.Equal(shortcut, Assert.Single(settings.EffectiveToggleShortcuts));
+            }
     }
 
     /// <summary>Windows の操作に使うキー (Alt+Tab、Win+L 等) を理由に登録を拒否せず、設定・プロファイル・インポートで割り当てを維持すること。</summary>
