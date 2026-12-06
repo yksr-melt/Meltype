@@ -245,39 +245,49 @@ public static class WindowsTests
             .GetField("_window", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(composition)!;
         CompositionView? View() => (CompositionView?)typeof(Composition.CompositionWindow)
             .GetField("_view", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(window);
-        string? Showing() => View()?.Text;
+        string? Showing() => window.Visible ? View()?.Text : null;
 
-        form.Activate();
-        app.Focus();
-        Application.DoEvents();
-        Assert.Equal("あいうえお", Showing(), "実際の Pump 後に未確定のひらがなが表示される");
-        QueueKey(VirtualKeys.LControl);
-        QueueKey(VirtualKeys.LControl, up: true);
-        Pump();
-        Assert.Equal("あいうえお", Showing(), "Ctrl 単独では未確定文字を確定しない");
-        Assert.True(injector.Events.Any(e => e.Vk == VirtualKeys.LControl), "Ctrl 単独はアプリへ送り直す");
+        try
+        {
+            form.Activate();
+            app.Focus();
+            Application.DoEvents();
+            Assert.Equal("あいうえお", Showing(), "実際の Pump 後に未確定のひらがなが表示される");
+            QueueKey(VirtualKeys.LControl);
+            QueueKey(VirtualKeys.LControl, up: true);
+            Pump();
+            Assert.Equal("あいうえお", Showing(), "Ctrl 単独では未確定文字を確定しない");
+            Assert.True(injector.Events.Any(e => e.Vk == VirtualKeys.LControl), "Ctrl 単独はアプリへ送り直す");
 
-        QueueKey(VirtualKeys.LControl);
-        QueueKey(0x49);
-        QueueKey(0x49, up: true);
-        QueueKey(VirtualKeys.LControl, up: true);
-        Pump();
-        Assert.Equal("アイウエオ", Showing(), "Ctrl+I は同じ未確定文字をカタカナにする");
+            QueueKey(VirtualKeys.LControl);
+            QueueKey(0x49);
+            QueueKey(0x49, up: true);
+            QueueKey(VirtualKeys.LControl, up: true);
+            Pump();
+            Assert.Equal("アイウエオ", Showing(), "Ctrl+I は同じ未確定文字をカタカナにする");
 
-        QueueKey(VirtualKeys.LControl);
-        QueueKey(VirtualKeys.LControl, up: true);
-        Pump();
-        Assert.Equal("アイウエオ", Showing(), "Ctrl 単独ではカタカナも確定しない");
-        QueueKey(VirtualKeys.LControl);
-        QueueKey(VirtualKeys.LControl, up: true);
-        QueueKey(VirtualKeys.LControl);
-        QueueKey(0x55);
-        QueueKey(0x55, up: true);
-        QueueKey(VirtualKeys.LControl, up: true);
-        Pump();
-        Assert.Equal("あいうえお", Showing(), "Ctrl の解放・再押下後の Ctrl+U が未確定文字をひらがなに戻す");
-        Assert.True(!injector.Events.Any(e => e.Vk == 0x55), "Ctrl+U をアプリへ送り直さない");
-        Assert.Equal("", app.Text, "変換中の文字をアプリへ確定入力しない");
+            QueueKey(VirtualKeys.LControl);
+            QueueKey(VirtualKeys.LControl, up: true);
+            Pump();
+            Assert.Equal("アイウエオ", Showing(), "Ctrl 単独ではカタカナも確定しない");
+            QueueKey(VirtualKeys.LControl);
+            QueueKey(VirtualKeys.LControl, up: true);
+            QueueKey(VirtualKeys.LControl);
+            QueueKey(0x55);
+            QueueKey(0x55, up: true);
+            QueueKey(VirtualKeys.LControl, up: true);
+            Pump();
+            Assert.Equal("あいうえお", Showing(), "Ctrl の解放・再押下後の Ctrl+U が未確定文字をひらがなに戻す");
+            Assert.True(!injector.Events.Any(e => e.Vk == 0x55), "Ctrl+U をアプリへ送り直さない");
+            Assert.Equal("", app.Text, "変換中の文字をアプリへ確定入力しない");
+        }
+        finally
+        {
+            // Stop() は未確定文字を確定するため、入力先が失われたときの破棄経路を通してから Dispose する。
+            front.OnForegroundChanged(IntPtr.Zero);
+            Application.DoEvents();
+            Assert.Equal("", app.Text, "未確定文字を破棄しても前面アプリへ入力しない");
+        }
     }
 
     [StaFact]
