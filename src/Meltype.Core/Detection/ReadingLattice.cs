@@ -220,7 +220,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var betweenLetters = edge.Start > 0 && char.IsAsciiLetter(text[edge.Start - 1]) && char.IsAsciiLetter(text[edge.Start]);
             if (edge.English)
             {
-                if (state.Side == Side.Japanese && betweenLetters && IsSandwiched(from)) counts[(int)LinkFeature.Sandwich]++;
+                if (state.Side == Side.Japanese && betweenLetters && IsSandwiched(from, edge.Start)) counts[(int)LinkFeature.Sandwich]++;
                 if (state.Side == Side.Japanese && !state.Particle) counts[(int)LinkFeature.Switch]++;
                 if (state.IsEnglish && betweenLetters) counts[(int)LinkFeature.AdjacentEnglish]++;
             }
@@ -243,8 +243,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             edge.English && edge.End - edge.Start <= 2 && text[edge.Start..edge.End] is var span && span.All(char.IsAsciiLetterLower) &&
             words.Romaji.AnalyzeFragment(span) is { IsValid: true, Partial: "" };
 
-        // 英字 → 日本語 → 英字 と、英字のあいだで区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は除く
-        bool IsSandwiched(LatticeNode from)
+        // 英字 → 日本語 → 英字 と、英字のあいだで区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は除く。
+        // ただし左の英語が接頭辞 (Kilo|へ|arts) か、日本語まで含めて接頭辞になる (Om|に|sphere) なら、付属語でも数える。
+        // 接頭辞は後ろの語と 1 語になり、付属語が付かない (#2037)
+        bool IsSandwiched(LatticeNode from, int englishStart)
         {
             var run = from;
             var particle = run.Edge.Particle;
@@ -254,7 +256,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 run = previous;
                 particle |= run.Edge.Particle;
             }
-            return !particle && run.Previous is { Edge.English: true } before && before.Edge.End == run.Edge.Start && run.Edge.Start > 0 && char.IsAsciiLetter(text[run.Edge.Start - 1]);
+            return run.Previous is { Edge.English: true } before && before.Edge.End == run.Edge.Start && run.Edge.Start > 0 && char.IsAsciiLetter(text[run.Edge.Start - 1]) &&
+                (!particle || WordJudge.IsEnglishBoundPrefix(lowerText.AsSpan(before.Edge.Start..run.Edge.Start)) || WordJudge.IsEnglishBoundPrefix(lowerText.AsSpan(before.Edge.Start..englishStart)));
         }
 
         // 辺を通った後の状態 (重みにはかかわらない)。記号・数字の辺は直前の言語を変えない
