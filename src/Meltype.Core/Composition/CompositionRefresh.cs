@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Composition;
 
@@ -12,7 +11,7 @@ internal static class CompositionRefresh
         state.LiveCache.Clear();
         if (state.Scene is not CompositionScene.WithInput { Input: var input } scene || scene is CompositionScene.Converting open && !RefreshOpenConversion(state, open, env)) return false;
         // 文節が分かると最後の文節の予測が出せる。予測を選んでいる間は、選んでいる候補を置き換えない
-        if (input.Predictions is not { Index: >= 0 }) input.Predictions = null;
+        if (input.Predictions is not { Index: >= 0 }) CompositionLifecycle.UpdateInput(state, input, input with { Predictions = null });
         CompositionPresentation.UpdateView(state, env);
         return true;
     }
@@ -28,8 +27,8 @@ internal static class CompositionRefresh
     {
         var open = scene.Conversion;
         if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
-        var incoming = CompositionConversion.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
-        var merged = Merge(open, incoming, CompositionConversion.InitialClause(env, open.Clauses.Count));
+        var incoming = ConversionStart.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
+        var merged = Merge(open, incoming, ConversionStart.InitialClause(env, open.Clauses));
         if (ReferenceEquals(merged, open)) return false;
         CompositionLifecycle.Convert(state, scene.Input, merged);
         return true;
@@ -51,9 +50,11 @@ internal static class CompositionRefresh
         foreach (var (fresh, previous) in freshClauses.Zip(old))
         {
             if (!previous.Changed) continue;
+            // 選び直した文節が、新しい答えでは別の種類 (書き換えた文節と、書き換えなかった文節) になったら、新しい答えを当てない
+            if (fresh.Clause.GetType() != previous.Clause.GetType()) return open;
             var clause = fresh.Clause with
             {
-                Built = CompositionConversion.Distinct([.. fresh.Candidates, .. previous.Candidates]),
+                Built = ClauseCandidates.Distinct([.. fresh.Candidates, .. previous.Candidates]),
                 Translations = fresh.Translations.Union(previous.Translations),
                 UtilityRankingKeys = fresh.UtilityRankingKeys.AddRange(previous.UtilityRankingKeys.Where(p => !fresh.UtilityRankingKeys.Any(f => f.Text == p.Text))),
                 NotLearned = fresh.NotLearned.Union(previous.NotLearned),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 KoheiTakada
+// Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.core
 
 import org.json.JSONArray
@@ -122,6 +122,8 @@ internal object ImeJson {
         field.app?.let { put("app", it) }
         put("traits", JSONArray(field.traits))
         put("canRemove", field.canRemove)
+        // 入力中も、最後の日本語文節の候補を予測候補の後ろに並べてもらう
+        put("showTypingCandidates", true)
     }
 
     /** 応答 ({"version","state","result"}) の state の言語モードと result を読む。形が違えば例外を投げる (入力欄を書き換える前に)。 */

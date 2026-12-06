@@ -1,4 +1,4 @@
-# マージしたあとのコンフリクトの予告 (bots/github/conflicts.mjs)。
+# マージしたあとのコンフリクトの予告 (bots/github/conflicts.ts)。
 #   「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」をコメントする
 #   (いま main とコンフリクトしているかのラベルとコメントは Mergify が付ける。.mergify.yml)
 # main に push されたときと 1 時間ごとに、開いている Pull Request を全部調べる (Pull Request のイベントでは動かさない)。
@@ -45,11 +45,18 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
       - name: git の設定 (手元で merge の commit を作るため。push はしない)
         run: |
           git config user.name meltype-bot
           git config user.email meltype-bot@users.noreply.github.com
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - name: 開いている Pull Request を全部調べる
-        run: node bots/github/conflicts.mjs
+        run: node bots/github/conflicts.ts
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
