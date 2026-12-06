@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Engine;
 
@@ -63,7 +64,9 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// <summary>使えるか。何度も失敗したら、しばらく諦める。</summary>
     public bool IsAvailable => IsInstalled && (_failures < 3 || Environment.TickCount64 >= Interlocked.Read(ref _retryAt));
 
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => ConvertWithCandidates(request)?.Select(s => s.Clause).ToList();
+    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => ConvertWithCandidates(request)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => CachedWithCandidates(request)?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
 
     /// <summary>
     /// Convert と同じ文節と、この変換で受け取った文節ごとの候補。
@@ -75,9 +78,57 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidates(ConversionRequest request) =>
         WithContext(request.Hiragana, request.Before, (context, reading) => Query(context, reading, request.Deadline));
 
+    /// <summary>ConvertWithCandidates と同じ文節と候補のうち、控えにあるもの (<see cref="IKanjiConverter.Cached"/>)。</summary>
+    internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? CachedWithCandidates(ConversionRequest request) =>
+        WithContext(request.Hiragana, request.Before, Peek);
+
     /// <summary>ConvertWithCandidates と同じ (前の文脈なし)。ヘルパーが答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
         WithContext(hiragana, null, Request);
+
+    /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。答えなかったら null。ヘルパーが答えるまで待つので、入力スレッドでは呼ばない。</summary>
+    internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) =>
+        ConvertWithCandidatesNow(hiragana) is { } clauses ? Align(clauses, answer) is not null : null;
+
+    /// <summary>
+    /// text を、文節ごとに候補を 1 つずつ選んでつなげて作れるなら、文節の区切りはそのままで、選んだ候補を文字列にした文節の並び。
+    /// 作れなければ null。候補は順位の高い方から試す (同じ text を作れる選び方が複数あるとき、変換エンジンの順位に近い方)。
+    /// 変換エンジンは読みの中の半角の英数字を全角にする (15にち → １５日) ので、文節の読みに半角の英数字があれば、
+    /// 候補と text のその部分を半角にそろえてから比べる (TextChars.NormalizeHalfWidth と同じ。返す文字列も半角)。
+    /// 助詞だけの文節 (に・で など) は、かなの候補しか選ばない。CompositionController は助詞だけの文節をかなに戻すので、
+    /// ほかの候補で作ると Zenzai の結果と違ってしまう (にもつを|に|かいに の に を 2 にすると、荷物をに階に になる)。
+    /// </summary>
+    internal static IReadOnlyList<ConversionClause>? Align(IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> clauses, string text)
+    {
+        var lists = clauses.Select(c => JapaneseParticles.IsParticle(c.Clause.Reading)
+            ? [c.Clause.Reading]
+            : (c.Candidates.Contains(c.Clause.Text) ? c.Candidates : [c.Clause.Text, .. c.Candidates])
+                .Select(candidate => TextChars.NormalizeHalfWidth(candidate, c.Clause.Reading)).ToList()).ToList();
+        var chosen = new string[clauses.Count];
+        var dead = new HashSet<(int Clause, int Position)>();
+        return Fill(0, 0) ? clauses.Select((c, i) => new ConversionClause(c.Clause.Reading, chosen[i]) { Candidates = c.Candidates }).ToList() : null;
+
+        // clause 番目から後ろの文節で、text の position 文字目から後ろを作れるか (作れなかった組は覚えて、もう試さない)
+        bool Fill(int clause, int position)
+        {
+            if (clause == clauses.Count) return position == text.Length;
+            if (dead.Contains((clause, position))) return false;
+            foreach (var candidate in lists[clause])
+            {
+                if (candidate.Length == 0 || position + candidate.Length > text.Length) continue;
+                var reading = clauses[clause].Clause.Reading;
+                var matches = reading.Any(char.IsAsciiLetterOrDigit)
+                    ? TextChars.NormalizeHalfWidth(text.Substring(position, candidate.Length), reading) == candidate
+                    : text.AsSpan(position, candidate.Length).SequenceEqual(candidate);
+                if (!matches) continue;
+                if (!Fill(clause + 1, position + candidate.Length)) continue;
+                chosen[clause] = candidate;
+                return true;
+            }
+            dead.Add((clause, position));
+            return false;
+        }
+    }
 
     /// <summary>before から Mozc に渡す文脈を決めて、request (待つ・待たない) で変換する。</summary>
     private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithContext(string hiragana, string? before,
@@ -163,11 +214,12 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     }
 
     /// <summary>
-    /// 文字列 (漢字かな混じり) の読み (ひらがな)。逆変換できなければ null。
+    /// 文字列 (漢字かな混じり) の読み (ひらがな)。かなだけならヘルパーに聞かない。逆変換できなければ null。
     /// 再変換とユーザー辞書の登録で呼ぶ。キャッシュせず、ヘルパーの応答を待つ。
     /// </summary>
     public string? Reading(string text)
     {
+        if (text.All(c => KanaChars.IsHiraganaOrLongMark(c) || KanaChars.IsKatakana(c))) return KanaChars.ToHiragana(text);
         if (string.IsNullOrWhiteSpace(text) || !IsAvailable) return null;
         lock (_gate)
         {
@@ -205,15 +257,22 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         return _worker.Wait(request, ConversionRequest.RemainingMs(deadline)) && TryCached(request, out result) ? result : null;
     }
 
-    private bool TryCached((string Context, string Reading) request, out List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? result)
+    /// <summary>Query と同じ答えのうち、キャッシュにあるもの。ワーカーには頼まない。依頼ではないので、控えの使い回し (Statistics) に数えない。</summary>
+    private List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? Peek(string context, string reading) =>
+        !string.IsNullOrEmpty(reading) && IsAvailable && TryCached((Clean(context), Clean(reading)), out var result, counted: false) ? result : null;
+
+    private bool TryCached((string Context, string Reading) request, out List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? result, bool counted = true)
     {
         result = null;
         if (_disposed) return false;
         lock (_resultsGate)
         {
             if (!_conversions.TryGetValue(request.Context + "\t" + request.Reading, out result)) return false;
-            _requests++;
-            _cacheHits++;
+            if (counted)
+            {
+                _requests++;
+                _cacheHits++;
+            }
             foreach (var (segmentReading, candidates, _) in result ?? []) _candidates[segmentReading] = candidates;
             return true;
         }

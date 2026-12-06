@@ -9,11 +9,11 @@ using Meltype.Ime;
 namespace Meltype.Tests;
 
 /// <summary>入力欄の状態は ImeHost が持つ状態のクラスだけに置き、処理の関数は状態を持たない。</summary>
-internal static class StatelessTests
+public static class StatelessTests
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
-    [Test]
+    [Fact]
     public static void Functions_HaveNoMutableStaticFields()
     {
         foreach (var type in new[] { typeof(CompositionController), typeof(CompositionText), typeof(CompositionOutput), typeof(ImeSession) })
@@ -23,7 +23,7 @@ internal static class StatelessTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void States_AreDataOnly()
     {
         foreach (var type in new[] { typeof(CompositionState), typeof(CompositionInput), typeof(CompositionTextState), typeof(CompositionOutputState), typeof(ImeSessionState) })

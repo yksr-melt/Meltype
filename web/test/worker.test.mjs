@@ -524,14 +524,18 @@ describe("タイピング調査", async () => {
     });
   }
 
-  function trial(token, extra = {}) {
+  const trialBody = (extra) => JSON.stringify({ sentence: FIRST.id, keys: KEYS, duration: 400, version: 2, ...extra });
+
+  function trial(token, extra = {}, init = {}) {
     return call("/api/typing/trials", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ sentence: FIRST.id, keys: KEYS, duration: 400, version: 2, ...extra }),
+      body: trialBody(extra),
+      ...init,
     });
   }
 
+  const removeSession = (token) => call("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
   const auth = async () => ({ "cf-access-jwt-assertion": await jwt(goodClaims()) });
 
   it("同意が無い・報告用の Turnstile では始められない", async () => {
@@ -620,6 +624,42 @@ describe("タイピング調査", async () => {
     assert.deepEqual(await (await remove("https://meltype.moe")).json(), { deleted: 1 });
     const left = await env.TYPING_DB.prepare("SELECT keys FROM typing_trials").all();
     assert.equal(left.results.length, 1);
+  });
+
+  it("参加者は自分のトークンで、送った記録を参加ごと消せる。同意文が変わる前の参加も消せる", async () => {
+    const { id, token } = await (await start()).json();
+    const other = await (await start()).json();
+    // 削除方法の追加前に作った参加も、そのまま送れる
+    await env.TYPING_DB.prepare("UPDATE typing_sessions SET consent_version = 1 WHERE id = ?").bind(id).run();
+    assert.equal((await trial(token)).status, 201);
+    assert.equal((await trial(other.token)).status, 201);
+    await env.TYPING_DB.prepare("UPDATE typing_sessions SET consent_version = 0 WHERE id = ?").bind(id).run();
+    assert.equal((await call("/api/typing/sessions", { method: "DELETE" })).status, 404);
+    assert.equal((await removeSession("wrong")).status, 404);
+    assert.deepEqual(await (await removeSession(token)).json(), { deleted: 1 });
+    assert.equal((await removeSession(token)).status, 404);
+    assert.equal((await trial(token)).status, 401);
+    const sessions = await env.TYPING_DB.prepare("SELECT id FROM typing_sessions").all();
+    assert.deepEqual(sessions.results.map((session) => session.id), [other.id]);
+    const exported = await (await call("/api/dashboard/typing/trials", { headers: await auth() })).json();
+    assert.deepEqual(exported.trials.map((entry) => entry.session), [other.id]);
+  });
+
+  it("送信中に参加が消されたら、その打鍵は受け付けない", { timeout: 3000 }, async () => {
+    const { token } = await (await start()).json();
+    const readingBody = Promise.withResolvers();
+    // Worker がトークンを確認してから本文を読み始めるまで待つ
+    const body = new ReadableStream({ pull: readingBody.resolve }, { highWaterMark: 0 });
+    const sending = trial(token, {}, { body, duplex: "half" });
+    const controller = await readingBody.promise;
+    try {
+      assert.equal((await removeSession(token)).status, 200);
+    } finally {
+      controller.enqueue(new TextEncoder().encode(trialBody()));
+      controller.close();
+    }
+    assert.equal((await sending).status, 401);
+    assert.equal((await env.TYPING_DB.prepare("SELECT COUNT(*) AS n FROM typing_trials").first()).n, 0);
   });
 
   it("英語が混ざった文も、お手本どおりならかけ離れた送信に出ない", async () => {

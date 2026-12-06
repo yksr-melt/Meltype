@@ -7,7 +7,8 @@
 #     管理者: /release <版> /pre-release <版> (コメントの 1 行目だけ。タグとリリースの下書きを作り、配布物のビルドを始める)
 # Issue・コメントの文は誰でも書けるので、run: の中に ${{ }} で埋め込まず、環境変数で値として渡す。
 # Pull Request のコードは、書き込みの権限を持たない job (run・pr) でだけ動かす。結果のコメントは別の job (report) が書く。
-# 漢字変換には、main からビルドした meltype_mozc_helper (job mozc) を使う。Pull Request のコードを動かす job では、Bazel のキャッシュを書き換えられないよう、ビルドしない。
+# 漢字変換には、main からビルドした meltype_mozc_helper (job mozc) を使う。
+# run・pr は main のキャッシュのスコープで動くので、そこで動いた Pull Request のコードは Actions のキャッシュ (main・タグのビルドが戻す) に書き込める。
 name: bot
 
 on:
@@ -60,6 +61,9 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-issues: write
+          permission-pull-requests: write
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -92,6 +96,10 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          # リリースの下書きの作成に contents: write が要る
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -139,7 +147,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - if: needs.mozc.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -176,12 +184,12 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           if ($env:ACTION -eq 'explain') {
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt
             exit 0
           }
           if ($env:ACTION -eq 'jht') {
             # KEYS は「出てほしい文」または「文 / 読み」(空白付きでも 1 引数)
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
             exit 0
           }
           # repro と ca (Mozc があれば漢字も。ca も repro と同じく打つ。last は space)。REPROS の i 番目の結果は results/<i>/repro-<版の名前>.json
@@ -191,7 +199,7 @@ jobs:
           $versions = if ($env:VERSIONS) { @($env:VERSIONS | ConvertFrom-Json) } else {
             [pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) }
             $tag = git tag -l 'v*' --sort=-v:refname | Select-Object -First 1
-            if ($tag -and (git ls-tree --name-only $tag src/Meltype.Core.Tests/Repro.cs)) { [pscustomobject]@{ name = $tag; sha = (git rev-parse "$tag^{commit}") } }
+            if ($tag -and (git ls-tree --name-only $tag src/Meltype.Core.DevTools/Repro.cs src/Meltype.Core.Tests/Repro.cs)) { [pscustomobject]@{ name = $tag; sha = (git rev-parse "$tag^{commit}") } }
           }
           $head = git rev-parse HEAD
           $done = @{}
@@ -204,13 +212,15 @@ jobs:
               git fetch --quiet --no-tags origin $v.sha
               git worktree add --quiet --detach $root $v.sha
             }
+            # src/Meltype.Core.DevTools に分ける前の版 (リリースのタグなど) は、--repro が src/Meltype.Core.Tests にある
+            $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
             $i = 0
             foreach ($r in ($env:REPROS | ConvertFrom-Json)) {
               $build = if ($i -gt 0) { '--no-build' }
               New-Item -ItemType Directory -Force "results/$i" | Out-Null
               # /learn の手順 (学習に対応する前の版は --learn を読まない。結果に learned が無いことで report が見分ける)
               $learn = @($r.learn | Where-Object { $_ } | ForEach-Object { '--learn'; $_ })
-              dotnet run --project "$root/src/Meltype.Core.Tests" -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
+              dotnet run --project $devTools -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
               $i++
             }
           }
@@ -238,7 +248,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - if: needs.mozc.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -253,9 +263,14 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           dotnet build Meltype.sln -c Release *> results/build.txt
-          # src/Meltype.Windows.Tests に名前を変える前の PR は、Windows のテストが src/Meltype.Tests にある
-          $windowsTests = if (Test-Path src/Meltype.Windows.Tests) { 'src/Meltype.Windows.Tests' } else { 'src/Meltype.Tests' }
-          dotnet run --project $windowsTests -c Release --no-build *> results/test.txt
+          if (Test-Path src/Meltype.Core.DevTools) {
+            dotnet test --solution Meltype.sln -c Release --no-build *> results/test.txt
+          } else {
+            # テストを xUnit に移す前の PR は、Windows のテストの実行ファイルが Core のテストもまとめて流す。
+            # src/Meltype.Windows.Tests に名前を変える前の PR は、Windows のテストが src/Meltype.Tests にある
+            $windowsTests = if (Test-Path src/Meltype.Windows.Tests) { 'src/Meltype.Windows.Tests' } else { 'src/Meltype.Tests' }
+            dotnet run --project $windowsTests -c Release --no-build *> results/test.txt
+          }
       - name: Package
         if: needs.parse.outputs.action == 'pack'
         shell: powershell
@@ -270,9 +285,9 @@ jobs:
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
           if ($env:ACTION -eq 'test-explain') {
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt -Encoding utf8
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --explain "$env:KEYS" | Out-File results/explain.txt -Encoding utf8
           } else {
-            dotnet run --project src/Meltype.Core.Tests -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
+            dotnet run --project src/Meltype.Core.DevTools -c Release -- --jht "$env:KEYS" | Out-File results/jht.json -Encoding utf8NoBOM
           }
       # テストの失敗も結果として返すので、step が失敗しても上げる
       - if: ${{ !cancelled() && needs.parse.outputs.action != 'pack' }}
@@ -313,6 +328,8 @@ jobs:
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

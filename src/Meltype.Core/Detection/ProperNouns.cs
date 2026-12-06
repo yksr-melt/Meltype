@@ -17,8 +17,10 @@ internal sealed class ProperNouns
     public static ProperNouns Load(string? userDirectory)
     {
         var nouns = new ProperNouns();
+        // propernouns.txt を後に読み、同じ語の大文字・小文字は propernouns.txt の形にする (Asus・Nvidia)
+        nouns.AddText(DictionarySource.ReadEmbedded("brands.txt"));
         nouns.AddText(DictionarySource.ReadEmbedded("propernouns.txt"));
-        // Unicode CLDR の国・地域名の語 (tools/make-countries.mjs で作る。#1615)。
+        // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)。
         // ワークアラウンド (#1869): ローマ字として最後まで読める語 (Oman・San・Mayotte) は入れない。
         // 固有名詞を語の頭でも英語と判定するので、日本語の語の頭とぶつかる (omanjuu → oman中)。
         // #1869 で判定を直したら、この絞り込みを外して国名の語をすべて入れる (#1615 の方針)。
@@ -36,7 +38,8 @@ internal sealed class ProperNouns
         {
             foreach (var word in line.Split([' ', '\t', '\r', ','], StringSplitOptions.RemoveEmptyEntries))
             {
-                if (!word.All(char.IsAsciiLetterOrDigit)) continue;
+                // 記号を含む名前 (.NET・Node.js・C++) も入れる。英字のほかに数字・記号を含む語は、ReadingLattice が前後の日本語と区切って英字にする
+                if (!word.All(c => c is > ' ' and < '\x7f')) continue;
                 var lower = word.ToLowerInvariant();
                 if (accept?.Invoke(lower) == false) continue;
                 _canonical[lower] = word;

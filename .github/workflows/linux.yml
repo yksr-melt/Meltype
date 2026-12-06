@@ -86,7 +86,7 @@ jobs:
           python3 linux/tests/test_virtual_key.py
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       # NativeAOT のリンクと、fcitx5 のアドオン・テストに使うもの
       - name: Packages
         run: |
@@ -339,7 +339,7 @@ jobs:
       # linux_ime.py が実行環境の記録 (session.json) に dotnet の版を書く
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
       - name: Install IBus and the test tools
         run: |
           sudo apt-get -o Acquire::Retries=3 update

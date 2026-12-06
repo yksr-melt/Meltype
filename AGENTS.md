@@ -11,6 +11,9 @@
 - fail-fast
 - Parse, don't validate
 - stringly typed
+- Structure-insensitive (Test Desiderata)
+- change-detector test
+- YAGNI
 
 ## 構成
 
@@ -28,7 +31,7 @@
 
 変換エンジンは Core が別プロセスで実行する。Mozc は `meltype_mozc_helper`、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、`meltype_mozc_helper` と同じ 1 行の要求に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` (と `Composition.Utility`) → `Detection`・`Learning`・`Engine`・`Dictionary`・`Notation` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Engine`・`Dictionary`・`Notation` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
+`src/Meltype.Core` の namespace は `Ime` → `Composition` (と `Composition.Utility`) → `Detection`・`Learning`・`Engine`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Engine`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 
@@ -93,30 +96,43 @@ OS 間の差分はできるだけ作らない。
 ```bash
 dotnet build Meltype.sln
 
-# コアのテスト（Linux / macOS / Windows どれでも）
-dotnet run --project src/Meltype.Core.Tests
-dotnet run --project src/Meltype.Core.Tests -- CompositionTests # 名前に一致するテストだけ
-dotnet run --project src/Meltype.Core.Tests -- --eval # 品質テスト（正解率と外れた例）
-dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
-dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
-dotnet run --project src/Meltype.Core.Tests -- --explain konnichiwa hello # 1文字ずつの判定理由
-dotnet run --project src/Meltype.Core.Tests -- --segments kyouhagoogle # 単位と英日区間分け
-dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json # 報告された誤変換
-dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json # 日本語文中の英単語の区切り
-dotnet run --project src/Meltype.Core.Tests -- --version
+# コアのテスト（Linux / macOS / Windows どれでも。xUnit）
+dotnet test --project src/Meltype.Core.Tests
+dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
 
-# Windows 専用（src/Meltype.Windows.Tests）
-dotnet run --project src/Meltype.Windows.Tests
-dotnet run --project src/Meltype.Windows.Tests -- CompositionTests
-dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello
+# Windows 専用のテストも含めたすべてのテスト（Windows）
+dotnet test --solution Meltype.sln
+
+# 調査・計測の CLI（src/Meltype.Core.DevTools。Windows 専用のものは src/Meltype.Windows.DevTools）
+dotnet run --project src/Meltype.Core.DevTools -- --eval # 品質テスト（正解率と外れた例）
+dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
+dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
+dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello # 1文字ずつの判定理由
+dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単位と英日区間分け
+dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
+dotnet run --project src/Meltype.Core.DevTools -- --version
 
 # 辞書を変更したとき
-node tools/check-dictionaries.mjs
+node tools/check-dictionaries.ts
 ```
 
-`--repro`・`--perf` などで漢字変換するには、環境変数 `MELTYPE_MOZC` に Mozc 変換ヘルパーのパスを指定する（未指定だと判定のみで、かなのまま確定する。`--expect` は未指定だとエラーになる）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
-その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
+その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
+
+変更の前と後の比較:
+
+- 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.DevTools/PERFORMANCE.md](src/Meltype.Core.DevTools/PERFORMANCE.md))
+- 精度: チェック「精度の比較」が、品質テスト・`issue-cases.tsv` の例 (Mozc で変換)・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
+
+## 作業前の準備
+
+```bash
+mise install
+```
+
+失敗したら飛ばさずに、直してから作業を始める。
+
 
 ## 作業後の確認
 
@@ -128,25 +144,38 @@ dotnet format whitespace --folder
 
 # 静的解析（CI は警告が 1 件でもあれば失敗する。EnableWindowsTargeting で Linux / macOS でも Windows 版を検査できる）
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
+
+# ソースファイルの先頭のライセンス・著作権の表記
+node tools/check-license-headers.ts
 ```
 
 ## 判定・変換を修正するとき
 
 - 報告された入力は症状の 1 例。原因を特定し、同じ原因で起きる入力をまとめて修正する。
+- 辞書には、今の実装で正しく判定される語も追加する。
 - 条件を過剰に一般化しない。`i18n`・`p2p` を英語にするために「英字 + 数字 + 英字」を英語と判定したら、`huusoku6me-toru` が `ふうそku6meーとる` になった。
 
 ## テストと CI
 
-テストには、実装に依存しない挙動の期待と過去のバグだけを書く。実装を検証するテスト・CI の検査は入れない。
+過去のバグはテストに書く。
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
+
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、精度の例 (`--accuracy`) を main と比較し、期待のある例が新しく外れたら失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
+
+次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
+
+- `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
+- `linux` の `app` の `.deb` の作成と `rpm` (`rpm-el9` を含む)
+- `mac` の署名・公証
+- `android-preview` (Android のビルド。手動実行だけ)
 
 判定・変換を変更したら、次をテストに追加する。
 
 - 報告された例
-- リグレッションのありそうなもの（修正した語の逆向きで似た入力。`issueni` → `issueに` に対して `issune` → `いっすね` など）
+- 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
-報告された例は `src/Meltype.Core.Tests/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
+報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
 今の実装で満たせない期待はテストにしない。残すならコメントに書く。
 
@@ -154,11 +183,11 @@ CI は、前提 (署名の鍵などのシークレット) が無くて手順を�
 
 ## PR の「期待する打鍵と変換」
 
-`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードで検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。
+`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードと Mozc で検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。main で既に通る例 (リグレッションの検出用) も含める。期待する結果は Mozc で変換した結果を書く (`MELTYPE_MOZC` が未指定の `--repro` が出す、かなのままの結果は書かない)。
 
 ```
-- issueni → issueに
-- issune → いっすね
+- midi → midi
+- midika → 身近
 - kyouhagoogle → 今日はgoogle
 - きょうは → 今日は
 ```
@@ -177,7 +206,7 @@ CI は、前提 (署名の鍵などのシークレット) が無くて手順を�
 
 ## 守ること
 
-- PR は自己完結させる。後の PR で修正する前提の不具合やビルドの通らない状態を残さない。作業範囲の外で更新したほうがいいものがあれば、PR の本文の末尾に `## マージ後の TODO` の節を作り、1 行に 1 つ書く。Issue にするかはメンテナーが決める。
+- 作業範囲の外で更新したほうがいいものがあれば、PR の本文の末尾に `## マージ後の TODO` の節を作り、1 行に 1 つ書く。Issue にするかはメンテナーが決める。
 - PR は [テンプレート](.github/PULL_REQUEST_TEMPLATE.md) どおりに書く。
 - PR のタイトルの先頭に、変更した場所のタグを付ける（`Core/Composition:`・`native/tip:`・`packaging:`・`bot:` など）。
 - AI を使ったことを PR に書く。テンプレートの「AI を使った」にチェックを入れ、使った部分を書く。

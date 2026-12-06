@@ -73,7 +73,7 @@ internal static class PairedSymbols
 
     private static void Decide(List<(char C, SpanKind Kind)> chars, char?[] forms, bool[] half, SymbolStyle style)
     {
-        bool English(int i) => i >= 0 && i < chars.Count && chars[i].Kind is SpanKind.English or SpanKind.Typed or SpanKind.Protected;
+        bool English(int i) => i >= 0 && i < chars.Count && chars[i].Kind is SpanKind.English or SpanKind.Protected;
         bool EnglishLetter(int i) => English(i) && char.IsAsciiLetter(chars[i].C);
         // すでに半角の記号 (英語の区間の記号・日本語の中でも半角の ( ))
         bool IsHalf(int i) => chars[i].Kind == SpanKind.Symbol ? Japanese(chars[i].C, style) == chars[i].C : chars[i].C < 0x80;

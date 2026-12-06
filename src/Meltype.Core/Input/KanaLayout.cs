@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Input;
@@ -75,7 +76,7 @@ internal readonly record struct KanaKeyUp(bool ThumbTap, KanaStroke Stroke);
 /// 中指NICOLA の D・K のシフトだけは、時間でなく離した順で決める: 文字キーを D・K より先に離したときだけシフトにする
 /// (D・K を先に離したら、速く打って重なっただけ: て と は てと のまま)。
 /// </summary>
-internal sealed class KanaLayoutEngine(KanaLayout layout)
+internal sealed record KanaLayoutEngine(KanaLayout Layout)
 {
     /// <summary>同時打鍵とみなす時間 (ミリ秒)。</summary>
     public const int ChordWindowMs = 100;
@@ -124,35 +125,42 @@ internal sealed class KanaLayoutEngine(KanaLayout layout)
 
     private static string Id(IEnumerable<int> keys) => string.Join('+', keys.Order());
 
-    private readonly Table? _table = layout == KanaLayout.Jis ? null : Tables.Value[layout];
+    private Table? KanaTable => Layout == KanaLayout.Jis ? null : Tables.Value[Layout];
 
-    /// <summary>押しているキー。Emitted はそのキーで入れて、まだ打ち直していない文字の数。</summary>
-    private sealed class Held(int vk, long time, int emitted)
+    /// <summary>
+    /// 押しているキー (同じキーは 1 つ)。Emitted はそのキーで入れて、まだ打ち直していない文字の数。Shifting は組み合わせのシフトに使った (押している間は連続シフト)。
+    /// Target は組み合わせの文字キーにした (シフトには使わない)。OnRelease は中指NICOLA で、D・K より先に離したら打ち直すかなと、そのシフトのキーと、消す音の数。
+    /// </summary>
+    private sealed record Held(int Vk, long Time, int Emitted, bool Shifting = false, bool Target = false, (string Kana, Press Shift, int RemoveLast)? OnRelease = null)
     {
-        public int Vk { get; } = vk;
-        public long Time { get; set; } = time;
-        public int Emitted { get; set; } = emitted;
-        /// <summary>組み合わせのシフトに使った (押している間は連続シフト)。</summary>
-        public bool Shifting { get; set; }
-        /// <summary>組み合わせの文字キーにした (シフトには使わない)。</summary>
-        public bool Target { get; set; }
-        /// <summary>中指NICOLA: D・K より先に離したら打ち直すかなと、そのシフトのキー。</summary>
-        public (string Kana, Held Shift, int RemoveLast)? OnRelease { get; set; }
+        public Press Press => new(Vk, Time);
     }
 
-    private readonly List<Held> _held = [];
-    // 中指の打ち直しで、シフトキー自身の文字も消せるのは、その文字が直前の出力のときだけ。
-    private Held? _lastOutput;
-    // 前置シフトの並びの打ちかけ (仮想キーを , でつないだもの)
-    private string _sequence = "";
+    /// <summary>押したキーを、仮想キーと押した (リピートした) 時刻で見分ける。離して押し直したキーを、前に押したものと取り違えない。</summary>
+    private readonly record struct Press(int Vk, long Time);
 
-    public KanaLayout Layout => layout;
+    private ImmutableList<Held> HeldKeys { get; init; } = [];
+
+    // 直前に文字を入れたキー。中指の打ち直しで、シフトキー自身の文字も消せるのは、その文字が直前の出力のときだけ。
+    private Press? LastOutput { get; init; }
+
+    // 前置シフトの並びの打ちかけ (仮想キーを , でつないだもの)
+    private string Sequence { get; init; } = "";
 
     /// <summary>親指キーを押したままか (離すまで、離したことを受け取る必要がある)。</summary>
-    public bool ThumbHeld => _held.Any(key => IsThumb(key.Vk));
+    public bool ThumbHeld => HeldKeys.Any(key => IsThumb(key.Vk));
 
     /// <summary>前置シフトのキーを押して、次のキーを待っているか。</summary>
-    public bool HasPrefix => _sequence.Length > 0;
+    public bool HasPrefix => Sequence.Length > 0;
+
+    /// <summary>今も押しているキー press。</summary>
+    private Held? Find(Press press) => HeldKeys.Find(key => key.Press == press);
+
+    /// <summary>押しているキー vk を update で変えた状態。</summary>
+    private KanaLayoutEngine WithHeld(int vk, Func<Held, Held> update) => this with { HeldKeys = HeldKeys.ConvertAll(key => key.Vk == vk ? update(key) : key) };
+
+    /// <summary>押しているキーの、中指NICOLA の打ち直しを忘れた状態 (次の文字が入ったら、前の打ち直しはもう末尾ではない。古い削除数で別の文字を消さない)。</summary>
+    private KanaLayoutEngine WithoutOnRelease() => this with { HeldKeys = HeldKeys.ConvertAll(key => key with { OnRelease = null }) };
 
     private static bool IsThumb(int vk) => vk is LeftThumb or RightThumb;
 
@@ -163,115 +171,90 @@ internal sealed class KanaLayoutEngine(KanaLayout layout)
         _ => Array.IndexOf(JisKeys.Vks, vk) is >= 0 and var index ? char.ToLowerInvariant(JisKeys.Names[index]).ToString() : "",
     };
 
-    /// <summary>打ちかけ (前置シフト・同時打鍵の打ち直し) を忘れる。入力を確定・取り消したときに呼ぶ。押したままの親指キーは離すまで覚えておく。</summary>
-    public void Reset()
-    {
-        _sequence = "";
-        _lastOutput = null;
-        _held.RemoveAll(key => !IsThumb(key.Vk));
-    }
+    /// <summary>打ちかけ (前置シフト・同時打鍵の打ち直し) を忘れた状態。入力を確定・取り消したときに使う。押したままの親指キーは離すまで覚えておく。</summary>
+    public KanaLayoutEngine WithoutPending() => this with { Sequence = "", LastOutput = null, HeldKeys = HeldKeys.RemoveAll(key => !IsThumb(key.Vk)) };
 
     /// <summary>キーを押した。shift は Shift キー (小指シフト) を押しているか。Shift を押したキーはふつうの英字・記号。</summary>
-    public KanaStroke Down(int vk, bool shift, long time)
+    public (KanaLayoutEngine Next, KanaStroke Stroke) Down(int vk, bool shift, long time)
     {
+        var table = KanaTable;
         // 表の段のキーと親指キーのほか (BackSpace・Enter・Esc・Space など) は、ふつうのキー
-        if (_table is null || shift || Array.IndexOf(JisKeys.Vks, vk) < 0 && !IsThumb(vk)) return KanaStroke.NotHandled;
-        if (_held.FirstOrDefault(key => key.Vk == vk) is { } repeated)
+        if (table is null || shift || Array.IndexOf(JisKeys.Vks, vk) < 0 && !IsThumb(vk)) return (this, KanaStroke.NotHandled);
+        if (HeldKeys.Find(key => key.Vk == vk) is { } repeated)
         {
             // シフト自身のリピートは止める。文字の長押しは押したままの親指の面で繰り返す。
-            if (IsThumb(vk) || repeated.Shifting || layout == KanaLayout.NakayubiNicola && vk is 0x44 or 0x4B) return KanaStroke.Consumed;
-            foreach (var key in _held) key.OnRelease = null;
-            var thumb = _held.FirstOrDefault(key => IsThumb(key.Vk));
-            var kana = thumb is not null ? _table.Chords.GetValueOrDefault(($"{thumb.Vk}", vk)) : _table.Sequences.GetValueOrDefault($"{vk}");
-            repeated.Time = time;
-            repeated.Emitted = kana?.Length ?? 0;
-            repeated.Target = thumb is not null;
-            _lastOutput = repeated;
-            return kana is null ? KanaStroke.Consumed : new KanaStroke(true, 0, kana, (thumb is null ? "" : KeyLabel(thumb.Vk)) + KeyLabel(vk), Repeat: true);
+            if (IsThumb(vk) || repeated.Shifting || Layout == KanaLayout.NakayubiNicola && vk is 0x44 or 0x4B) return (this, KanaStroke.Consumed);
+            var thumb = HeldKeys.Find(key => IsThumb(key.Vk));
+            var kana = thumb is not null ? table.Chords.GetValueOrDefault(($"{thumb.Vk}", vk)) : table.Sequences.GetValueOrDefault($"{vk}");
+            var next = WithoutOnRelease().WithHeld(vk, key => key with { Time = time, Emitted = kana?.Length ?? 0, Target = thumb is not null }) with { LastOutput = new Press(vk, time) };
+            return (next, kana is null ? KanaStroke.Consumed : new KanaStroke(true, 0, kana, (thumb is null ? "" : KeyLabel(thumb.Vk)) + KeyLabel(vk), Repeat: true));
         }
-        return _table.Chords.Count > 0 ? Chord(vk, time) : Sequence(vk);
+        return table.Chords.Count > 0 ? Chord(table, vk, time) : Sequenced(table, vk);
     }
 
-    private KanaStroke Sequence(int vk)
+    private (KanaLayoutEngine, KanaStroke) Sequenced(Table table, int vk)
     {
-        var sequence = _sequence.Length == 0 ? $"{vk}" : $"{_sequence},{vk}";
-        _sequence = "";
-        if (_table!.Prefixes.Contains(sequence))
-        {
-            _sequence = sequence;
-            return KanaStroke.Consumed;
-        }
-        if (_table.Sequences.TryGetValue(sequence, out var kana))
-            return new KanaStroke(true, 0, kana, string.Concat(sequence.Split(',').Select(key => KeyLabel(int.Parse(key, System.Globalization.CultureInfo.InvariantCulture)))));
+        var sequence = Sequence.Length == 0 ? $"{vk}" : $"{Sequence},{vk}";
+        if (table.Prefixes.Contains(sequence)) return (this with { Sequence = sequence }, KanaStroke.Consumed);
+        var next = this with { Sequence = "" };
+        if (table.Sequences.TryGetValue(sequence, out var kana))
+            return (next, new KanaStroke(true, 0, kana, string.Concat(sequence.Split(',').Select(key => KeyLabel(int.Parse(key, System.Globalization.CultureInfo.InvariantCulture))))));
         // 前置シフトの次の、表に無いキーは何も入れない。前置シフトでもないキーはふつうのキー
-        return sequence.Contains(',') ? KanaStroke.Consumed : KanaStroke.NotHandled;
+        return (next, sequence.Contains(',') ? KanaStroke.Consumed : KanaStroke.NotHandled);
     }
 
-    private KanaStroke Chord(int vk, long time)
+    private (KanaLayoutEngine, KanaStroke) Chord(Table table, int vk, long time)
     {
-        var table = _table!;
         if (IsThumb(vk))
         {
             // 左右が重なっても、最後に押した親指の面を使う。交代した親指の解放は単独タップにしない。
-            _held.RemoveAll(key => IsThumb(key.Vk));
-            var thumb = new Held(vk, time, 0);
-            _held.Add(thumb);
+            var next = this with { HeldKeys = HeldKeys.RemoveAll(key => IsThumb(key.Vk)) };
             // 文字キーの直後 (押したまま ChordWindowMs 以内) の親指キー: その文字を打ち直す
-            if (_lastOutput is { Target: false, Shifting: false, Emitted: > 0 } last && _held.Contains(last) && time - last.Time <= ChordWindowMs &&
+            if (LastOutput is { } output && next.Find(output) is { Target: false, Shifting: false, Emitted: > 0 } last && time - last.Time <= ChordWindowMs &&
                 table.Chords.TryGetValue(($"{vk}", last.Vk), out var shifted))
             {
-                var remove = last.Emitted;
-                last.Emitted = shifted.Length;
-                last.Target = true;
-                thumb.Shifting = true;
-                return new KanaStroke(true, remove, shifted, KeyLabel(last.Vk) + KeyLabel(vk));
+                next = next.WithHeld(last.Vk, key => key with { Emitted = shifted.Length, Target = true });
+                return (next with { HeldKeys = next.HeldKeys.Add(new Held(vk, time, 0, Shifting: true)) }, new KanaStroke(true, last.Emitted, shifted, KeyLabel(last.Vk) + KeyLabel(vk)));
             }
-            return table.Chords.Keys.Any(chord => chord.Shifts == $"{vk}") ? KanaStroke.Consumed : KanaStroke.NotHandled;
+            next = next with { HeldKeys = next.HeldKeys.Add(new Held(vk, time, 0)) };
+            return (next, table.Chords.Keys.Any(chord => chord.Shifts == $"{vk}") ? KanaStroke.Consumed : KanaStroke.NotHandled);
         }
         // 押したままの親指キー: その面の文字 (無ければ何も入れない)
-        if (_held.FirstOrDefault(key => IsThumb(key.Vk)) is { } held)
+        if (HeldKeys.Find(key => IsThumb(key.Vk)) is { } held)
         {
-            held.Shifting = true;
             var thumbKana = table.Chords.GetValueOrDefault(($"{held.Vk}", vk));
-            _lastOutput = new Held(vk, time, thumbKana?.Length ?? 0) { Target = true };
-            _held.Add(_lastOutput);
-            return thumbKana is not null ? new KanaStroke(true, 0, thumbKana, KeyLabel(held.Vk) + KeyLabel(vk)) : KanaStroke.Consumed;
+            var next = WithHeld(held.Vk, key => key with { Shifting = true });
+            next = next with { HeldKeys = next.HeldKeys.Add(new Held(vk, time, thumbKana?.Length ?? 0, Target: true)), LastOutput = new Press(vk, time) };
+            return (next, thumbKana is not null ? new KanaStroke(true, 0, thumbKana, KeyLabel(held.Vk) + KeyLabel(vk)) : KanaStroke.Consumed);
         }
         var plain = table.Sequences.GetValueOrDefault($"{vk}");
         // 中指NICOLA: D・K を押したままの文字キーは、ふつうの文字にしておき、先に離したら打ち直す
-        if (layout == KanaLayout.NakayubiNicola)
+        if (Layout == KanaLayout.NakayubiNicola)
         {
-            // 次の文字が入ったら、前の打ち直しはもう末尾ではない。古い削除数で別の文字を消さない。
-            foreach (var key in _held) key.OnRelease = null;
+            var next = WithoutOnRelease();
             // 中指のシフトは最初に押した D・K。重なった文字キーをシフトに選び直さない。
-            var shift = _held.FirstOrDefault(key => key.Vk is 0x44 or 0x4B && !key.Target);
-            var press = new Held(vk, time, plain?.Length ?? 0) { Target = vk is 0x44 or 0x4B && shift is not null };
+            var shift = next.HeldKeys.Find(key => key.Vk is 0x44 or 0x4B && !key.Target);
+            var press = new Held(vk, time, plain?.Length ?? 0, Target: vk is 0x44 or 0x4B && shift is not null);
             if (shift is not null && table.Chords.TryGetValue(($"{shift.Vk}", vk), out var middle))
-                press.OnRelease = (middle, shift, press.Emitted + (ReferenceEquals(_lastOutput, shift) ? shift.Emitted : 0));
-            _held.Add(press);
-            _lastOutput = press;
-            return plain is null ? KanaStroke.NotHandled : new KanaStroke(true, 0, plain, KeyLabel(vk));
+                press = press with { OnRelease = (middle, shift.Press, press.Emitted + (LastOutput == shift.Press ? shift.Emitted : 0)) };
+            next = next with { HeldKeys = next.HeldKeys.Add(press), LastOutput = press.Press };
+            return (next, plain is null ? KanaStroke.NotHandled : new KanaStroke(true, 0, plain, KeyLabel(vk)));
         }
-        if (plain is null) return KanaStroke.NotHandled;
-        _lastOutput = new Held(vk, time, plain.Length);
-        _held.Add(_lastOutput);
-        return new KanaStroke(true, 0, plain, KeyLabel(vk));
+        if (plain is null) return (this, KanaStroke.NotHandled);
+        return (this with { HeldKeys = HeldKeys.Add(new Held(vk, time, plain.Length)), LastOutput = new Press(vk, time) }, new KanaStroke(true, 0, plain, KeyLabel(vk)));
     }
 
     /// <summary>キーを離した。</summary>
-    public KanaKeyUp Up(int vk)
+    public (KanaLayoutEngine Next, KanaKeyUp Up) Up(int vk)
     {
-        var index = _held.FindIndex(key => key.Vk == vk);
-        if (index < 0) return default;
-        var held = _held[index];
-        _held.RemoveAt(index);
+        if (HeldKeys.Find(key => key.Vk == vk) is not { } held) return (this, default);
+        var next = this with { HeldKeys = HeldKeys.Remove(held) };
         // 中指NICOLA: D・K を押したまま、文字キーを先に離した → シフト面で打ち直す (文字キーと、まだなら D・K の文字を消す)
-        if (held.OnRelease is ({ } kana, { } shift, var remove) && _held.Contains(shift))
+        if (held.OnRelease is ({ } kana, var shift, var remove) && next.Find(shift) is not null)
         {
-            shift.Emitted = 0;
-            shift.Shifting = true;
-            return new KanaKeyUp(false, new KanaStroke(true, remove, kana, KeyLabel(shift.Vk) + KeyLabel(vk)));
+            next = next.WithHeld(shift.Vk, key => key with { Emitted = 0, Shifting = true });
+            return (next, new KanaKeyUp(false, new KanaStroke(true, remove, kana, KeyLabel(shift.Vk) + KeyLabel(vk))));
         }
-        return new KanaKeyUp(IsThumb(vk) && !held.Shifting, KanaStroke.NotHandled);
+        return (next, new KanaKeyUp(IsThumb(vk) && !held.Shifting, KanaStroke.NotHandled));
     }
 }
