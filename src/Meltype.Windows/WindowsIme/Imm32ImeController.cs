@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
 
@@ -26,7 +26,8 @@ public static class Imm32ImeController
 
         if (!TrySend(imeWindow, IMC_GETOPENSTATUS, IntPtr.Zero, QueryTimeoutMs, out var open))
             return new ImeState(language, ImeMode.Unknown, 0, hkl);
-        TrySend(imeWindow, IMC_GETCONVERSIONMODE, IntPtr.Zero, QueryTimeoutMs, out var conversion);
+        if (!TrySend(imeWindow, IMC_GETCONVERSIONMODE, IntPtr.Zero, QueryTimeoutMs, out var conversion))
+            return new ImeState(language, ImeMode.Unknown, 0, hkl);
         return new ImeState(language, open != IntPtr.Zero ? ImeMode.Open : ImeMode.Closed, unchecked((int)conversion.ToInt64()), hkl);
     }
 

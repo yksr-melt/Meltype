@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -8,7 +8,7 @@ using Meltype.Input;
 namespace Meltype.Tests;
 
 /// <summary>区切りを重みで選ぶ (ReadingLattice.cs) のテスト。α版「区切りを点数で選ぶ」(#235) のときに足した例。</summary>
-internal static class ScoredSegmentationTests
+public static class ScoredSegmentationTests
 {
     private static readonly CompositionDetector Detector = CreateDetector();
 
@@ -37,7 +37,7 @@ internal static class ScoredSegmentationTests
         return output;
     }
 
-    [Test]
+    [Fact]
     public static void ParticleHa_AfterEnglishWord()
     {
         // 英単語の最後の子音と は が 1 つの単位 (sha・tha・dha) になっても、英単語 + は に分ける。今までの区切りでは しゃ・てゃ・でゃ になっていた
@@ -47,7 +47,7 @@ internal static class ScoredSegmentationTests
             Assert.Equal(expected, Type(typed), typed);
     }
 
-    [Test]
+    [Fact]
     public static void ParticleHa_KeepsJapaneseWords()
     {
         // よく使う日本語の語の中の しゃ は区切らない (dens|は・bus|は にしない)
@@ -55,7 +55,7 @@ internal static class ScoredSegmentationTests
             Assert.Equal(expected, Type(typed), typed);
     }
 
-    [Test]
+    [Fact]
     public static void LongWord_BeatsTwoShortWords()
     {
         // 長い 1 語 (string・glowers) を、短い語の組 (most + ring) や前の日本語を巻き込んだ並び (buglowers) より優先する
@@ -63,7 +63,7 @@ internal static class ScoredSegmentationTests
             Assert.Equal(expected, Type(typed), typed);
     }
 
-    [Test]
+    [Fact]
     public static void Acronym_HeadIsNotReadAsKana()
     {
         // 大文字に大文字が続く略語の頭 (IME の I) は、英語の区間にできるならかなにしない。
@@ -74,7 +74,7 @@ internal static class ScoredSegmentationTests
             Assert.Equal(expected, Type(typed), typed);
     }
 
-    [Test]
+    [Fact]
     public static void KnownWord_NeedsWordCasing()
     {
         // iTs は its の書き方ではないので、知っている英単語にしない (#351: やばiTsはつやさん になっていた)
@@ -82,7 +82,7 @@ internal static class ScoredSegmentationTests
             Assert.Equal(expected, Type(typed), typed);
     }
 
-    [Test]
+    [Fact]
     public static void DoubledConsonantSokuon_IsBetweenKana()
     {
         // 子音を重ねて打った っ は、前後をかなに挟まれているときだけ (excelとっpt・pythonとっfmpeg にしない)
@@ -90,7 +90,7 @@ internal static class ScoredSegmentationTests
             Assert.Equal(expected, Type(typed), typed);
     }
 
-    [Test]
+    [Fact]
     public static void ShortEnglishWord_IsNotCutOutOfJapanese()
     {
         // 2 文字の英単語 (be・pa・ma・on・ve・he・go) をローマ字の途中から切り出していた (#2141・#2016・#1908・#1588・#1699・#1377・#1760)。
@@ -99,5 +99,29 @@ internal static class ScoredSegmentationTests
             ("subewomotanai", "すべをもたない"), ("ronpa", "ろんぱ"), ("cve", "cve"), ("he-", "へー"), ("USENsama", "USENさま"), ("beepon", "beepおん"), ("meni", "めに"), ("maenogo", "まえのご"),
             ("Xnopost", "Xのpost"), ("AInomodel", "AIのmodel"), ("Goderewrite", "Goでrewrite"), ("jsnocode", "jsのcode"), ("lsshite", "lsして") })
             Assert.Equal(expected, Type(typed), typed);
+    }
+
+    [Fact]
+    public static void ShortEnglishWord_BeforeParticle_IsNotCutOutOfKanaWord()
+    {
+        // 辞書にないかなの語の頭が、2 文字の英単語 + 付属語 (pa|さ|ちき) に割れていた (#2552)。
+        // ローマ字として読めない 2 文字の語 (pc・js) の後ろの付属語は英語のまま
+        foreach (var (typed, expected) in new[] {
+            ("pasachiki", "ぱさちき"), ("pasachikiwo", "ぱさちきを"), ("pcha", "pcは"), ("jsnocode", "jsのcode") })
+            Assert.Equal(expected, Type(typed), typed);
+    }
+
+    [Fact]
+    public static void FileName_AfterJapanese_IsNotJoinedToRomaji()
+    {
+        // 日本語の後ろの英単語 + 拡張子 (imano|AGENTS.md・imano|readme.txt) を、ローマ字として読める語 + 拡張子として 1 つにまとめていた (#2581)。
+        // 英単語が大文字で始まる (kore|README.md) か、頭が助詞で終わるときに区切り、どちらでもない小文字の名前 (tokyo|guide.jp) はまとめたまま。拡張子の前の . は日本語の後ろでも半角のまま。拡張子でない語の前の . は句点のまま
+        foreach (var (typed, expected) in new[] {
+            ("imanoAGENTS.md", "いまのAGENTS.md"), ("korehaREADME.md", "これはREADME.md"), ("imanoAGENTS.mdnokoto", "いまのAGENTS.mdのこと"),
+            ("korehaPython.desune", "これはPython。ですね"), ("llama.cpp", "llama.cpp"),
+            ("imanoreadme.txt", "いまのreadme.txt"), ("kinounoconfig.json", "きのうのconfig.json"), ("wakatte.tv", "wakatte.tv"), ("hoge.io", "hoge.io"), ("tokyoguide.jp", "tokyoguide.jp"),
+            ("koreREADME.mdnikakanaitona", "これREADME.mdにかかないとな") })
+            Assert.Equal(expected, Type(typed), typed);
+        // 既知の制限: 境目の手がかりが無い小文字のファイル名 (kinou|readme.txt) は区切れず、kinoureadme.txt のまま (ReadableStemDotSuffixEnd)
     }
 }

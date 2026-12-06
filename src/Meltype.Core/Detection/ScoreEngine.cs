@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
 using Meltype.Config;
 using Meltype.Libraries.Lexicon;
 
@@ -22,7 +25,6 @@ internal sealed class ScoreEngine
     private readonly KanaDetector _kana;
     private readonly EnglishDetector _english;
     private readonly DictionaryDetector _dictionary;
-    private readonly TypoDetector _typo;
     private readonly Func<Settings> _settings;
 
     public ScoreEngine(
@@ -30,26 +32,24 @@ internal sealed class ScoreEngine
         KanaDetector kana,
         EnglishDetector english,
         DictionaryDetector dictionary,
-        TypoDetector typo,
         Func<Settings> settings)
     {
         _romaji = romaji;
         _kana = kana;
         _english = english;
         _dictionary = dictionary;
-        _typo = typo;
         _settings = settings;
     }
 
     /// <summary>組み込み辞書 (+ ユーザー辞書) から一式を組み立てる。</summary>
     public static ScoreEngine CreateDefault(Func<Settings> settings, string? userDictionaryDirectory = null)
     {
-        var romaji = RomajiDetector.CreateDefault(userDictionaryDirectory);
+        var romaji = RomajiDetector.CreateDefault(userDictionaryDirectory, settings().RomajiTable);
         var japaneseWords = DictionarySource.Load("japanese.txt", userDictionaryDirectory).ToList();
         var dictionary = new DictionaryDetector(japaneseWords, romaji);
         var english = new EnglishDetector(DictionarySource.Load("english.txt", userDictionaryDirectory).Concat(ProperNouns.Load(userDictionaryDirectory).LowercaseWords));
         var kana = new KanaDetector(japaneseWords, romaji);
-        return new ScoreEngine(romaji, kana, english, dictionary, new TypoDetector(dictionary.Words), settings);
+        return new ScoreEngine(romaji, kana, english, dictionary, settings);
     }
 
     public RomajiDetector Romaji => _romaji;
@@ -98,8 +98,6 @@ internal sealed class ScoreEngine
 
                 _dictionary.Evaluate(letters, contributions);
                 japaneseDictionaryPrefix = _dictionary.IsPrefix(letters);
-
-                _typo.Evaluate(letters, contributions);
 
                 // 5 文字以上が最後までローマ字として読めて、英単語 (の先頭) にも当たらない (fukare) なら日本語寄り。
                 // 辞書にない英単語 (debate) は、英数状態の判定でよく使う英単語の一覧が止める (MeltypeRuntime.ClassifyDirect)。

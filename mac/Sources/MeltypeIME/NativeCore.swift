@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 import Foundation
 
@@ -51,6 +51,7 @@ struct SessionResult: Decodable {
 struct TextEdit: Decodable {
     let text: String
     let removeBefore: String?
+    let moveCaretBack: Int?
 }
 
 struct CompositionView: Decodable {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
 
@@ -11,14 +11,11 @@ internal enum MarkRole
     /// <summary>小数点・桁区切り (1.5、1,000)。</summary>
     Number,
 
-    /// <summary>3 つ以上続けて打った (...)。</summary>
+    /// <summary>3 つ以上続けて打った (... ,,,,)。打ったまま入り、句読点 (。。。 、、、、) は変換の候補に出す (RepeatedPeriodsConversion)。</summary>
     Ellipsis,
 
     /// <summary>英数字の名前の中の . (tetr.io)。</summary>
     Name,
-
-    /// <summary>英語を囲む記号と一緒に半角にする (<see cref="CompositionText"/> の HalfWidthOpeners)。</summary>
-    Enclosed,
 
     /// <summary>句読点。</summary>
     Punctuation,
@@ -30,12 +27,12 @@ internal enum MarkRole
 /// </summary>
 internal static class TypedMarks
 {
-    /// <summary>読みを決めた単位の並び。halfWidth の単位は、打った半角のままにする。</summary>
+    /// <summary>読みを決めた単位の並び。halfWidth の単位 (語の頭の - /) は、打った半角のままにする。</summary>
     public static IReadOnlyList<CompositionUnit> Read(TextReading state, TextEnv env, IReadOnlySet<int>? halfWidth = null)
     {
         var units = state.Units;
         if (halfWidth is null && !units.Any(IsMark)) return units;
-        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, env, i, halfWidth), unit.Raw) }
+        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, env, i), unit.Raw) }
             : halfWidth?.Contains(i) == true ? unit with { Kana = unit.Raw } : unit)];
     }
 
@@ -43,17 +40,16 @@ internal static class TypedMarks
 
     private static string Text(MarkRole role, string raw) => role switch
     {
-        MarkRole.Number or MarkRole.Name or MarkRole.Enclosed => raw,
-        MarkRole.Ellipsis => ".",
+        // 続けた , は打ったまま (#2698: ,,,, が .... になっていた)
+        MarkRole.Number or MarkRole.Name or MarkRole.Ellipsis => raw,
         // 読みでは設定によらず 、 。 (設定の句読点は文字列にするときに当てる)
         MarkRole.Punctuation => raw == "," ? "、" : "。",
         _ => throw new InvalidOperationException($"不明な MarkRole: {role}"),
     };
 
-    private static MarkRole RoleOf(TextReading state, TextEnv env, int i, IReadOnlySet<int>? halfWidth)
+    private static MarkRole RoleOf(TextReading state, TextEnv env, int i)
     {
         var units = state.Units;
-        if (halfWidth?.Contains(i) == true) return MarkRole.Enclosed;
         var (start, end) = (i, i + 1);
         while (start > 0 && IsMark(units[start - 1])) start--;
         while (end < units.Count && IsMark(units[end])) end++;

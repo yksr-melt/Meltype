@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
@@ -76,6 +75,12 @@ internal sealed class TipServer : IDisposable
     public static bool IsOtherBuildRegistered => InstalledBuild() == false;
 
     /// <summary>
+    /// 動作モードに Meltype IME を選べないと確かに分かるか (登録されていない・この Meltype.exe と同じビルドが登録されているのにキーボードの一覧に無い)。
+    /// レジストリを読めないとき・別ビルドが登録されているとき (<see cref="IsOtherBuildRegistered"/>) は false。
+    /// </summary>
+    public static bool IsKnownUnusable => Registration() == false || (InstalledBuild() == true && UserLanguageList() == false);
+
+    /// <summary>
     /// 登録済みの impl がこの Meltype.exe と別ビルドなら、その Meltype IME を同梱した Meltype の版 (Register-Tip.ps1 が置く version.txt。1.5.1+abc1234)。
     /// version.txt が無い (置く前の Meltype が登録した)・読めなければ "?"。同じビルド・登録されていなければ null。
     /// </summary>
@@ -122,24 +127,25 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>今のユーザーの「言語と地域」のキーボードの一覧に Meltype IME が入っているか (Win + Space で選べるか)。</summary>
-    public static bool IsInUserLanguageList
+    public static bool IsInUserLanguageList => UserLanguageList() == true;
+
+    // 今のユーザーのキーボードの一覧に Meltype IME が入っているか。レジストリを読めなければ null
+    private static bool? UserLanguageList()
     {
-        get
+        try
         {
-            try
+            using var profiles = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
+            if (profiles is null) return false;
+            foreach (var language in profiles.GetSubKeyNames())
             {
-                using var profiles = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
-                if (profiles is null) return false;
-                foreach (var language in profiles.GetSubKeyNames())
-                {
-                    using var key = profiles.OpenSubKey(language);
-                    if (key?.GetValueNames().Any(name => name.Contains("{417D801B-A9BD-4C26-BD16-356A825A6998}", StringComparison.OrdinalIgnoreCase)) == true) return true;
-                }
-            }
-            catch
-            {
+                using var key = profiles.OpenSubKey(language);
+                if (key?.GetValueNames().Any(name => name.Contains("{417D801B-A9BD-4C26-BD16-356A825A6998}", StringComparison.OrdinalIgnoreCase)) == true) return true;
             }
             return false;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -417,9 +423,10 @@ internal sealed class TipServer : IDisposable
 
     private async Task Serve(NamedPipeServerStream pipe)
     {
-        var ownClient = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientProcess) && clientProcess == (uint)Environment.ProcessId;
+        var clientProcess = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var processId) ? processId : 0;
+        var ownClient = clientProcess == (uint)Environment.ProcessId;
         // このつながりの入力の本体 (UI スレッドからだけ触る。Meltype.exe 自身の UI スレッドのつながりは、UI スレッドが止まっている間に触る)
-        var host = ownClient ? Connect(null, 0) : Connect(ProcessName(clientProcess), clientProcess);
+        var host = Connect(ownClient ? null : ProcessName(clientProcess), clientProcess);
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();
         // この接続で、別ビルドの impl に初めて応答した時刻 (0 = まだ)
@@ -470,6 +477,11 @@ internal sealed class TipServer : IDisposable
                     else if (request.WaitSince is { } since)
                     {
                         reply = $"{{\"generation\":{await _conversion.WaitAsync(since, ConversionWaitMs, _stop.Token).ConfigureAwait(false)}}}";
+                    }
+                    else if (request.CaretOnly && request.Caret is { } caretRect)
+                    {
+                        _composition.NotifyCaretRect(request.Thread, caretRect);
+                        reply = "{}";
                     }
                     else
                     {
@@ -530,8 +542,8 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>
-    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はアプリ別の判定に使う
-    /// (調べないなら 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
+    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はつないできたプロセス
+    /// (ゲームらしさの判定とクリップボードを渡すかに使う。分からなければ 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
     /// </summary>
     internal TipConnection Connect(string? process, uint processId) => new(this, process, processId);
 
@@ -550,7 +562,23 @@ internal sealed class TipServer : IDisposable
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
         if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
-        return output.ToJson();
+        if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
+        {
+            if (request.Thread != 0) _composition.ClearCaretThread(request.Thread);
+        }
+        else if (_composition.UsesSmoothCaret && request.Thread != 0)
+        {
+            var focusEntered = e is ImeEvent.WithCaret { Caret.FocusEntered: true };
+            var isInput = e is ImeEvent.KeyPressed or ImeEvent.CommitRequested or ImeEvent.CandidateClicked
+                or ImeEvent.ConversionFinished or ImeEvent.WithCaret { Caret.Moved: true, Caret.FocusEntered: false };
+            // KeyPressed に付く caret は編集前の位置なので、編集後の位置通知と競合して逆戻りしないよう使わない
+            var caret = e is ImeEvent.KeyPressed ? null : request.Caret;
+            _composition.NotifyImeCaret(request.Thread, caret, isInput, focusEntered);
+        }
+        var json = output.ToJson();
+        if (output.State.HandlesInput && _composition.UsesSmoothCaret)
+            json = "{\"smoothCaret\":true," + json[1..];
+        return json;
     }
 
     // ---- 左右の Alt (ImeCapture.AltKeys) ----
@@ -705,8 +733,10 @@ internal sealed class TipServer : IDisposable
             _server = server;
             _processId = processId;
             Process = process;
-            _java = processId != 0 && ForegroundTracker.IsJava(processId);
-            _looksLikeGame = processId != 0 && ForegroundTracker.LooksLikeGame(processId);
+            // 自分の画面の接続では、PID はクリップボードの判定にだけ使う。
+            var isExternal = processId != 0 && processId != (uint)Environment.ProcessId;
+            _java = isExternal && ForegroundTracker.IsJava(processId);
+            _looksLikeGame = isExternal && ForegroundTracker.LooksLikeGame(processId);
             Host = server._createHost(this);
         }
 
@@ -732,7 +762,30 @@ internal sealed class TipServer : IDisposable
 
         public SnippetStore Snippets => _server._composition.Snippets;
 
-        public string? ClipboardText => CompositionService.ClipboardText;
+        /// <summary>
+        /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
+        /// パイプにはストアアプリ (AppContainer) や整合性レベル Low のプロセスもつなげるが、それらは Windows の上では前面でないとクリップボードを読めないので、
+        /// Meltype.exe が代わりに読んで渡すときも同じ条件にする。
+        /// ストアアプリ (UWP) の前面のウィンドウは ApplicationFrameHost のものなので、前面のスレッドのフォーカスのウィンドウ (CoreWindow はアプリのプロセス) で見る。
+        /// </summary>
+        public string? ClipboardText => ReadFocusedClipboard(_processId, FocusedProcess, static () => CompositionService.ClipboardText);
+
+        internal static string? ReadFocusedClipboard(uint clientProcess, Func<uint> focusedProcess, Func<string?> read)
+        {
+            if (clientProcess == 0 || clientProcess != focusedProcess()) return null;
+            // クリップボードのデータを読んでいる間にフォーカスが移ることもある。
+            var text = read();
+            return clientProcess == focusedProcess() ? text : null;
+        }
+
+        /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウのプロセス。分からなければ 0。</summary>
+        private static uint FocusedProcess()
+        {
+            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
+            // 前面のトップレベルウィンドウを所有していても、そのプロセスに入力フォーカスがあるとは限らない。
+            if (!Native.GetGUIThreadInfo(0, ref info) || info.hwndFocus == IntPtr.Zero) return 0;
+            return Native.GetWindowThreadProcessId(info.hwndFocus, out var process) != 0 ? process : 0;
+        }
 
         // 別ビルドの impl とは通信しない (TipBuild.Matches) ので、つながっている impl はこの Meltype.exe と同じビルド
         public string? OtherTipVersion => null;
@@ -758,12 +811,12 @@ internal sealed class TipServer : IDisposable
 }
 
 /// <summary>
-/// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"event":{ImeEvent}} か、変換の結果を待つ {"wait":世代}。
-/// thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置 (分からなければ省く)。どちらも Meltype.exe の側で使い、本体には渡さない。
+/// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"caret":[l,t,r,b],"event":{ImeEvent}}、編集後の位置通知 {"thread":…,"caret":[l,t,r,b]}、
+/// または変換の結果を待つ {"wait":世代}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
 /// </summary>
-internal sealed record TipRequest(uint Thread, Point? Anchor, ImeEvent Event, long? WaitSince)
+internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false)
 {
-    public string Type => WaitSince is null ? Event.GetType().Name : "wait";
+    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : Event.GetType().Name;
 
     /// <summary>読めない・形の違う要求なら null。</summary>
     public static TipRequest? Parse(string json)
@@ -773,20 +826,37 @@ internal sealed record TipRequest(uint Thread, Point? Anchor, ImeEvent Event, lo
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, Waiting, since) : null;
-            if (!root.TryGetProperty("event", out var body) || ImeHost.Parse(body.GetRawText()) is not { } e) return null;
+            if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, null, Waiting, since) : null;
             // 数でない値 (null・文字列) は TryGet… が例外を投げるので、先に種類を見る
             static bool Number(JsonElement root, string name, out JsonElement value) =>
                 root.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number;
             var thread = Number(root, "thread", out var t) && t.TryGetUInt32(out var id) ? id : 0;
+            var caret = ParseCaret(root);
+            if (!root.TryGetProperty("event", out var body))
+                return thread != 0 && caret is not null ? new(thread, null, caret, Waiting, null, CaretOnly: true) : null;
+            if (ImeHost.Parse(body.GetRawText()) is not { } e) return null;
             var anchor = Number(root, "x", out var x) && x.TryGetInt32(out var left) && Number(root, "y", out var y) && y.TryGetInt32(out var bottom)
                 ? new Point(left, bottom) : (Point?)null;
-            return new(thread, anchor, e, null);
+            return new(thread, anchor, caret, e, null);
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    private static Rectangle? ParseCaret(JsonElement root)
+    {
+        if (!root.TryGetProperty("caret", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() != 4)
+            return null;
+        if (arr[0].ValueKind != JsonValueKind.Number || !arr[0].TryGetInt32(out var left) ||
+            arr[1].ValueKind != JsonValueKind.Number || !arr[1].TryGetInt32(out var top) ||
+            arr[2].ValueKind != JsonValueKind.Number || !arr[2].TryGetInt32(out var right) ||
+            arr[3].ValueKind != JsonValueKind.Number || !arr[3].TryGetInt32(out var bottom))
+            return null;
+        var height = bottom - top;
+        if (height is <= 0 or >= 200 || right < left) return null;
+        return new Rectangle(left, top, Math.Max(1, right - left), height);
     }
 
     private static readonly ImeEvent Waiting = new ImeEvent.StateRequested();

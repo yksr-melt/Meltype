@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (C) 2026 Yukishiro
+# Copyright (C) 2026 Meltype Contributors
 #
 # 公開版のリリースを winget (microsoft/winget-pkgs) に出す (issue #367)。
 # インストーラー (Meltype-<版>-setup.exe) から新しい版のマニフェストを作り、winget-pkgs に Pull Request を出す。
@@ -17,6 +17,9 @@ on:
       tag:
         type: string
         required: true
+    secrets:
+      WINGET_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -46,9 +49,28 @@ jobs:
             Write-Output '::error::WINGET_TOKEN が無いので、winget に出せません。docs/dev/RELEASE.md の「パッケージマネージャー」の手順で登録してください。'
             exit 1
           }
-      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
-        with:
-          identifier: Yukishiro.Meltype
-          installers-regex: '-setup\.exe$'
-          release-tag: ${{ inputs.tag }}
-          token: ${{ secrets.WINGET_TOKEN }}
+      # komac (https://github.com/russellbanks/Komac) でマニフェストを作り、winget-pkgs に PR を出す。
+      # WINGET_TOKEN に触れるコードを固定するため、版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる。
+      # vedantmgoyal9/winget-releaser は、action を SHA で固定しても、内部で cargo-binstall の main と最新の komac を取得するので使わない。
+      # Dependabot は run の中の版を更新しないので、版を上げるときは手で $version と $expected (リリースの SHA256SUMS) を変える。
+      - name: Komac
+        run: |
+          $version = '2.17.2'
+          $expected = '38a5a53b2291e959157a46a9ed2f20c1c66e9e238666780519650fcc8d37ad58'
+          $komac = Join-Path $env:RUNNER_TEMP 'komac.exe'
+          Invoke-WebRequest -Uri "https://github.com/russellbanks/Komac/releases/download/v$version/komac-$version-x86_64-pc-windows-msvc.exe" -OutFile $komac
+          $actual = (Get-FileHash -LiteralPath $komac -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "komac のハッシュが違います: $actual" }
+      - name: Publish
+        env:
+          TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          KOMAC_FORK_OWNER: ${{ github.repository_owner }}
+        run: |
+          # リリースにインストーラーが無ければ、komac update がダウンロードに失敗して止まる。
+          $meltypeVersion = $env:TAG -replace '^v'
+          $installerUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/releases/download/$env:TAG/Meltype-$meltypeVersion-setup.exe"
+          $komac = Join-Path $env:RUNNER_TEMP 'komac.exe'
+          & $komac sync-fork
+          & $komac update Yukishiro.Meltype --version $meltypeVersion --urls $installerUrl --submit
+          & $komac cleanup --only-merged

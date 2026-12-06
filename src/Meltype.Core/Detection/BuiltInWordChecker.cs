@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Libraries.Lexicon;
 
@@ -23,4 +23,5 @@ internal sealed class BuiltInWordChecker
     /// <summary>小文字の英単語 (a-z だけ) が、一覧にあるか。</summary>
     public bool IsWord(string lower) => _words.Contains(lower);
     internal bool IsWord(ReadOnlySpan<char> lower) => _words.Contains(lower);
+    internal bool HasPrefix(ReadOnlySpan<char> lower) => _words.HasPrefix(lower);
 }
