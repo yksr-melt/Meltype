@@ -471,9 +471,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (!text) traits.Add(ImeTrait.NonText);
         if (app.Window == IntPtr.Zero || app.IsOwnProcess || !ForegroundTracker.CanSendInputTo(app)) traits.Add(ImeTrait.Unreachable);
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
-        if (app.IsFullscreen) traits.Add(ImeTrait.Fullscreen);
-if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
-        if (_imeContext) traits.Add(ImeTrait.ImeContext);        return new ImeField
+        return new ImeField
         {
             Before = before,
             After = after,
