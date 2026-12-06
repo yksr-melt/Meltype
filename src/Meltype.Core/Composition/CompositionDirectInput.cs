@@ -12,6 +12,8 @@ internal static class CompositionDirectInput
 {
     /// <summary>英数状態の判定で、この時間打鍵が無ければ英語とみなして判定をやめる。</summary>
     private const long DirectHoldIdleMs = 700;
+    // 日本語の読みと競合する英単語は、既存の判定期限から 2 打だけ続きを見る。
+    private const int MaxJapaneseRomajiHoldKeys = ScoreEngine.MaxPendingKeys + 2;
 
     /// <summary>無入力で保留を終える。通常の英数判定で次の打鍵を通すはずだった位置なら true。</summary>
     internal static bool Tick(CompositionState state, CompositionEnv env, long nowMs)
@@ -66,16 +68,16 @@ internal static class CompositionDirectInput
             // memori には memorial の可能性がある。最後まで読めた語か、語に助詞が続いたところで切り替える。
             if (before is not null && part.Length >= ScoreEngine.MaxPendingKeys &&
                 analysis is { IsValid: true, Partial.Length: 0, Tokens: [.., var last] } && !englishPrefix &&
-                (CommonReadings.Words.Contains(reading) ||
+                (IsJapaneseRomajiWord(reading) ||
                  DictionaryDetector.StartsWithParticle(last.Romaji) == last.Romaji &&
-                 CommonReadings.Words.Contains(reading.AsSpan(0, reading.Length - last.Kana.Length))))
+                 HasJapaneseRomajiPrefix(reading.AsSpan(0, reading.Length - last.Kana.Length))))
             {
                 SwitchToJapanese(state, judging, env);
                 return;
             }
-            // 6 打で英語と競合したときでも、次の子音と母音までで判断する (memori → memoriga)。
-            if (before is not null && verdict != Verdict.Japanese && analysis.IsValid && part.Length < ScoreEngine.MaxPendingKeys + 2 &&
-                CommonReadings.Words.HasPrefix(reading))
+            // 英語と競合しても、日本語の語句・活用形の読みが続く間は最大 2 打だけ判断を延ばす (mireba → 見れば: #2857)。
+            if (before is not null && verdict != Verdict.Japanese && analysis.IsValid && part.Length < MaxJapaneseRomajiHoldKeys &&
+                HasJapaneseRomajiPrefix(reading))
             {
                 if (verdict is Verdict.English or Verdict.Unknown) CompositionLifecycle.UpdateJudging(state, judging.Word with { ResumeAt = part.Length + 1 });
                 return;
@@ -108,14 +110,23 @@ internal static class CompositionDirectInput
 
     private static bool CanWaitForRomaji(CompositionScene.Judging judging, CompositionEnv env, string part)
     {
-        // 英単語の途中を拾い直した部分や、完成した英単語は通常の判定に任せる。
+        // 英単語の途中を拾い直した部分や、日本語辞書に読みの無い完成語は通常の判定に任せる。
         if (env.Settings.InputStyle != InputStyle.Romaji || part.Length != judging.Word.Keys.Count ||
-            part.Length >= ScoreEngine.MaxPendingKeys || BuiltInWordChecker.Shared.IsWord(part) ||
+            part.Length >= ScoreEngine.MaxPendingKeys ||
             MatchingPrefix(judging, env) is not { } before) return false;
         if (before.Length > 0 && (char.IsAsciiLetterOrDigit(before[^1]) || before[^1] is '@' or '_')) return false;
-        return env.Detector.Romaji.Analyze(RomajiDetector.ReadCRow(part)) is { IsValid: true, Tokens.Count: > 0, Partial.Length: > 0 } analysis &&
-            CommonReadings.Words.HasPrefix(analysis.Kana);
+        return env.Detector.Romaji.Analyze(RomajiDetector.ReadCRow(part)) is { IsValid: true, Tokens.Count: > 0 } analysis &&
+            HasJapaneseRomajiPrefix(analysis.Kana);
     }
+
+    private static bool HasJapaneseRomajiPrefix(ReadOnlySpan<char> kana) =>
+        JapaneseLexicon.CommonHasPrefix(kana) || JapaneseLexicon.RareHasPrefix(kana) ||
+        CommonReadings.Katakana.HasPrefix(kana) || CommonReadings.Brands.HasPrefix(kana) ||
+        CommonReadings.Phrases.HasPrefix(kana);
+
+    private static bool IsJapaneseRomajiWord(string kana) =>
+        JapaneseLexicon.CommonWordCost(kana) is not null || CommonReadings.Rare.Contains(kana) ||
+        CommonReadings.Katakana.Contains(kana) || CommonReadings.Brands.Contains(kana) || CommonReadings.Phrases.Contains(kana);
 
     private static string? MatchingPrefix(CompositionScene.Judging judging, CompositionEnv env)
     {
