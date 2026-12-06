@@ -20,7 +20,7 @@ public static class LogFileTests
 
             var lines = File.ReadAllLines(path, new UTF8Encoding(false, throwOnInvalidBytes: true));
             Assert.True(lines.Any(line => line.EndsWith("正常なサロゲートペア: \U0001F9E0", StringComparison.Ordinal)), "正常な補助平面文字を保つ");
-            Assert.True(lines.Any(line => line.EndsWith("孤立サロゲート: A�B�C", StringComparison.Ordinal)), "孤立した上位・下位サロゲートを置換する");
+            Assert.True(lines.Any(line => line.EndsWith("孤立サロゲート: A\uFFFDB\uFFFDC", StringComparison.Ordinal)), "孤立した上位・下位サロゲートを置換する");
             Assert.True(lines.Any(line => line.EndsWith("同じバッチの後続ログ", StringComparison.Ordinal)), "同じバッチの後続ログも残す");
         });
     }
