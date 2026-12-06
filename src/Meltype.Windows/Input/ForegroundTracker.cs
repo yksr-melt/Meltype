@@ -6,15 +6,14 @@ using System.Diagnostics;
 namespace Meltype.Input;
 
 /// <summary>前面アプリの情報 (アプリ別設定と、保留してよいかの判断に使う)。</summary>
-public sealed record AppInfo(IntPtr Window, uint ProcessId, string ProcessName, bool? IsElevated, bool IsFullscreen, bool IsOwnProcess, bool LooksLikeGame = false)
+public sealed record AppInfo(IntPtr Window, uint ProcessId, string ProcessName, bool? IsElevated, bool IsOwnProcess, bool LooksLikeGame = false)
 {
-    public static AppInfo None { get; } = new(IntPtr.Zero, 0, "", false, false, false);
+    public static AppInfo None { get; } = new(IntPtr.Zero, 0, "", false, false);
 }
 
 /// <summary>
-/// 前面ウィンドウごとにプロセス名・権限・全画面かどうかをキャッシュする。
+/// 前面ウィンドウごとにプロセス名・権限をキャッシュする。
 /// フックのスレッドから呼ばれるので、取得は前面ウィンドウが変わったときの 1 回だけにする。
-/// 全画面かどうかだけは、同じウィンドウのまま切り替わるゲームがあるので、少し間を空けて確かめ直す。
 /// </summary>
 internal sealed class ForegroundTracker
 {
@@ -22,8 +21,6 @@ internal sealed class ForegroundTracker
     internal static readonly bool SelfElevated = QueryElevation(Process.GetCurrentProcess().Handle) ?? false;
     private readonly object _gate = new();
     private AppInfo _current = AppInfo.None;
-    private long _checkedAt;
-    private const long FullscreenRecheckMs = 500;
 
     /// <summary>
     /// Meltype 自身のウィンドウのうち、Meltype キーボードで入力してよいもの (ユーザー辞書・定型文・プロファイルの名前など、日本語を打つ画面)。
@@ -62,42 +59,21 @@ internal sealed class ForegroundTracker
     /// <summary>このアプリに SendInput の入力が届くか (管理者として動くアプリには、Meltype も管理者でなければ届かない: UIPI)。</summary>
     public static bool CanSendInputTo(AppInfo app) => app.IsElevated == false || SelfElevated;
 
-    public AppInfo Current => CurrentFor(Native.GetForegroundWindow(), Environment.TickCount64);
-
-    internal AppInfo CurrentFor(IntPtr window, long now)
+    public AppInfo Current
     {
-        AppInfo cached;
-        long checkedAt;
-        lock (_gate)
+        get
         {
-            cached = _current;
-            checkedAt = _checkedAt;
+            var window = Native.GetForegroundWindow();
+            AppInfo cached;
+            lock (_gate) cached = _current;
+            return cached.Window == window ? cached : Refresh(window);
         }
-        if (cached.Window != window) return Refresh(window, now);
-        if (window == IntPtr.Zero || now - checkedAt < FullscreenRecheckMs) return cached;
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲームがある
-        var info = cached with { IsFullscreen = IsFullscreen(window) };
-        lock (_gate)
-        {
-            if (ReferenceEquals(_current, cached))
-            {
-                _current = info;
-                _checkedAt = now;
-            }
-        }
-        return info;
     }
 
-    public AppInfo Refresh(IntPtr window) => Refresh(window, Environment.TickCount64);
-
-    private AppInfo Refresh(IntPtr window, long now)
+    public AppInfo Refresh(IntPtr window)
     {
         var info = Describe(window);
-        lock (_gate)
-        {
-            _current = info;
-            _checkedAt = now;
-        }
+        lock (_gate) _current = info;
         return info;
     }
 
@@ -105,7 +81,7 @@ internal sealed class ForegroundTracker
     {
         if (window == IntPtr.Zero) return AppInfo.None;
         if (Native.GetWindowThreadProcessId(window, out var processId) == 0) return AppInfo.None;
-        if (processId == OwnProcessId) return new AppInfo(window, processId, "Meltype.exe", false, false, !TypingAllowedWindows.ContainsKey(window));
+        if (processId == OwnProcessId) return new AppInfo(window, processId, "Meltype.exe", false, !TypingAllowedWindows.ContainsKey(window));
 
         var name = "";
         bool? elevated = null;
@@ -130,7 +106,7 @@ internal sealed class ForegroundTracker
                 Native.CloseHandle(process);
             }
         }
-        return new AppInfo(window, processId, name, elevated, IsFullscreen(window), false, looksLikeGame);
+        return new AppInfo(window, processId, name, elevated, false, looksLikeGame);
     }
 
     /// <summary>ゲームのストアのインストール先にある実行ファイルか (Steam・Epic・Riot・EA・Ubisoft・Battle.net・Xbox)。</summary>
@@ -206,22 +182,5 @@ internal sealed class ForegroundTracker
         {
             Native.CloseHandle(token);
         }
-    }
-
-    private static bool IsFullscreen(IntPtr window)
-    {
-        if (window == Native.GetShellWindow() || window == Native.GetDesktopWindow()) return false;
-        var className = new char[64];
-        var length = Native.GetClassName(window, className, className.Length);
-        if (length == 0 || new string(className, 0, length) is "Progman" or "WorkerW") return false;
-        // タイトルバーのあるウィンドウは最大化されているだけ (タスクバー自動非表示だと画面全体を覆う)。
-        const long WS_CAPTION = 0x00C00000;
-        if ((Native.GetWindowLongPtr(window, Native.GWL_STYLE).ToInt64() & WS_CAPTION) == WS_CAPTION) return false;
-        if (!Native.GetWindowRect(window, out var rect)) return false;
-        var monitor = Native.MonitorFromWindow(window, Native.MONITOR_DEFAULTTONEAREST);
-        var info = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
-        if (!Native.GetMonitorInfo(monitor, ref info)) return false;
-        return rect.Left <= info.rcMonitor.Left && rect.Top <= info.rcMonitor.Top &&
-               rect.Right >= info.rcMonitor.Right && rect.Bottom >= info.rcMonitor.Bottom;
     }
 }

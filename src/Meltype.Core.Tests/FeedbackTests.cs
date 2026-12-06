@@ -1176,6 +1176,10 @@ public static class LanguageLearningTests
     {
         TypingHarness.AssertCommitted(
             ("atarasiiOS", "あたらしいOS"),
+            ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiPhone", "いいiPhone"),
+            ("ookiiiPad", "おおきいiPad"),
+            ("kawaiiiPhone", "かわいいiPhone"),
             ("korehaiOS", "これはiOS"),
             ("iOSdekiru", "iOSできる"));
     }
