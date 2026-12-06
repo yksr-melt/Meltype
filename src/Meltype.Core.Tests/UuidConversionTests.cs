@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 shiromenya
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
-internal static class UuidConversionTests
+public static class UuidConversionTests
 {
     private static readonly DateTime FixedUtcNow = new(2026, 11, 27, 12, 55, 0, DateTimeKind.Utc);
 
-    [Test]
+    [Fact]
     public static void Uuid_BareKeywordAppendsUuidCandidatesAndKeepsNormalCandidate()
     {
         var k = new Keyboard(now: () => FixedUtcNow);
@@ -27,7 +27,7 @@ internal static class UuidConversionTests
         Assert.True(kKana.Host.View!.Candidates.Any(c => Guid.TryParseExact(c, "D", out var g) && g.Version == 4), "ゆーゆーあいでぃー でも UUID v4 が出る");
     }
 
-    [Test]
+    [Fact]
     public static void Uuid_PlainEnglishAndInSentenceRemainUnchanged()
     {
         var kUuid = new Keyboard(now: () => FixedUtcNow);
@@ -45,7 +45,7 @@ internal static class UuidConversionTests
         Assert.Equal("uuidをつかう", kSentence.Host.View!.Text, "文中の uuidwotukau はそのまま通常の文として変換される");
     }
 
-    [Test]
+    [Fact]
     public static void Uuid_FunctionGeneratesUuidsAndIsNotLearned()
     {
         var history = new ConversionHistory(null);
@@ -65,7 +65,7 @@ internal static class UuidConversionTests
         Assert.True(history.Get("uuid()") is null, "ランダム生成の UUID は学習しない");
     }
 
-    [Test]
+    [Fact]
     public static void Uuid_SupportsVersionArgumentsAndDoesNotGenerateInPredictions()
     {
         var k7 = new Keyboard(now: () => FixedUtcNow);
@@ -75,6 +75,11 @@ internal static class UuidConversionTests
         var kn = new Keyboard(now: () => FixedUtcNow);
         kn.Type("guid(n) ");
         Assert.True(Guid.TryParseExact(kn.Host.View!.Text, "N", out _), "guid(n) はハイフンなしを先頭にする");
+
+        var kTab = new Keyboard(tabConversion: true, now: () => FixedUtcNow);
+        kTab.Type("uuid()");
+        kTab.Press(VirtualKeys.Tab);
+        Assert.True(kTab.Host.View?.Candidates is [var tabFirst, ..] && Guid.TryParseExact(tabFirst, "D", out _), "Tab でも Space と同じく UUID を出す");
 
         var kNoPred = new Keyboard(predictor: new Predictor(null, () => [], null), now: () => FixedUtcNow);
         kNoPred.Type("uuid()");

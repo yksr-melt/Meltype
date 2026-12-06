@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 //
 // 公開版のリリースから、パッケージマネージャーに出すマニフェストを作る (winget・Homebrew)。
 //   node packaging/make-manifests.mjs <版> [Mac の zip] [Windows のインストーラー (setup.exe)]
@@ -131,7 +131,6 @@ if (macZip) {
     初めてのときは、システム設定 → キーボード → 入力ソース →「編集…」→「+」→ 日本語 → Meltype を追加してください
     (出てこないときは、ログアウトしてログインし直してください)。
     設定と学習データも消すときは brew uninstall --zap --cask meltype です。
-    Meltype for Mac はプレビュー版です。
   EOS
 end
 `);

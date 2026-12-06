@@ -1,5 +1,5 @@
 # Meltype 候補の意味 (書き方 [TAB] 読み [TAB] 意味)。読みはその意味がその読みのときだけ (橋: はし / きょう)。
-# ウィクショナリー日本語版 (Wiktionary の執筆者) の記事から、kaikki.org (wiktextract) が取り出したデータを元に tools/make-meanings.mjs で作成。
+# ウィクショナリー日本語版 (Wiktionary の執筆者) の記事から、kaikki.org (wiktextract) が取り出したデータを元に tools/make-meanings.ts で作成。
 # ウィクショナリーは Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://ja.wiktionary.org/
 〇		零。
 ああ		あのように。

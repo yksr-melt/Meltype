@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
 using System.Runtime.CompilerServices;
@@ -194,7 +194,7 @@ public static unsafe class Exports
         {
             var name = FromUtf8(platform) ?? "Mac";
             var settings = Runtime.Settings.Current;
-            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", $"{name} (プレビュー版)", Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name}、プレビュー版)", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
+            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", name, Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
         }
         catch (Exception ex)
         {

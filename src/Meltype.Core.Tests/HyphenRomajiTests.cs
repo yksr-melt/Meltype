@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
-using static Meltype.Tests.CompositionTests;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>re- + 英単語の決まりで、ローマ字として読める語 (tori) を英単語にしない (issue #705)。</summary>
-internal static class HyphenRomajiTests
+public static class HyphenRomajiTests
 {
-    [Test]
+    [Fact]
     public static void Issue705_HyphenPrefixDoesNotCutInsideRomaji()
     {
-        CompositionTests.AssertCommitted(
+        TypingHarness.AssertCommitted(
             // - の後ろが読める語で、英字が続く: 長音を挟んだ日本語
             ("re-torimitto", "れーとりみっと"),
             // 同梱の一覧にもある語 (make・take・name・age・made) + 名詞・付属語は今までどおり英語

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
+// Copyright (C) 2026 Meltype Contributors
 
 #include "TextService.h"
 
@@ -466,6 +466,7 @@ STDMETHODIMP TextService::Deactivate() {
 // ---- フォーカス ----
 
 STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
+    passedChar_ = 0;
     ForgetSecretField();
     if (candidates_) candidates_->Hide();
     AdviseTextEditSink(focus);
@@ -645,7 +646,7 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* context, TfEditCookie ec, ITfEdi
     if (composition_ == nullptr || !SameObject(context, compositionContext_)) {
         // 変換していないとき (変換中の文字が別の入力欄に残っているときも) に、キャレットが動いた・文字が変わった。
         // コードの行の判定・前の語の確定し直しは、Meltype.exe が今のキャレットの前の文字で決める
-        SendCaret(ec, context, changed != FALSE);
+        SendCaret(ec, context, record, changed != FALSE);
         return S_OK;
     }
     const GUID* properties[] = {&kPropInputScope};
@@ -676,11 +677,32 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* context, TfEditCookie ec, ITfEdi
     return S_OK;
 }
 
-void TextService::SendCaret(TfEditCookie ec, ITfContext* context, bool selectionChanged) {
+static bool TextChangedBeforeCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord* record) {
+    TF_SELECTION selection = {};
+    ULONG fetched = 0;
+    if (FAILED(context->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &fetched)) || fetched == 0) return false;
+    Microsoft::WRL::ComPtr<ITfRange> caret;
+    caret.Attach(selection.range);
+    BOOL empty = FALSE;
+    if (FAILED(caret->IsEmpty(ec, &empty)) || !empty) return false;
+
+    Microsoft::WRL::ComPtr<IEnumTfRanges> updates;
+    if (FAILED(record->GetTextAndPropertyUpdates(TF_GTP_INCL_TEXT, nullptr, 0, &updates)) || !updates) return false;
+    Microsoft::WRL::ComPtr<ITfRange> changed;
+    while (updates->Next(1, changed.ReleaseAndGetAddressOf(), &fetched) == S_OK && fetched == 1) {
+        LONG start = 0, end = 0;
+        if (SUCCEEDED(changed->CompareStart(ec, caret.Get(), TF_ANCHOR_START, &start)) && start < 0 &&
+            SUCCEEDED(changed->CompareEnd(ec, caret.Get(), TF_ANCHOR_START, &end)) && end >= 0) return true;
+    }
+    return false;
+}
+
+void TextService::SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord* record, bool selectionChanged) {
     if (disabled_ || !state_.known || !state_.Active()) return;
     std::string field;
     // パスワード欄や IME が無効な欄では、通したキーをキャレット通知に載せない。
     if (!ReadField(ec, context, field) || ContextDisabled(context)) {
+        passedChar_ = 0;
         passedTime_ = 0;
         // 先に編集通知で切り替わりを知った場合も、属性だけを送り Core の保留入力を捨てる。
         if (field == kPasswordField) CommittedOutside(field);
@@ -690,20 +712,32 @@ void TextService::SendCaret(TfEditCookie ec, ITfContext* context, bool selection
     // 改行の後の自動のインデントなど、キーに続くアプリの編集でも通知が来るので、通したキーは少しの間覚えておく。
     // ただし、マウスのボタンを押しているあいだに選択が変わったら、キーの直後でもクリックとして伝える
     const bool clicked = selectionChanged && ((GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON)) & 0x8000) != 0;
-    const bool recent = !clicked && passedTime_ != 0 && GetTickCount64() - passedTime_ < 500;
+    bool recent = !clicked && passedTime_ != 0 && GetTickCount64() - passedTime_ < 500;
+    // 選択位置が同じでも、文字の置換で画面上の座標は変わる。
+    const bool updateCaretPosition = selectionChanged || recent;
+    const wchar_t passedChar = passedChar_;
+    passedChar_ = 0;
+    if (passedChar != 0) {
+        // キャレット直前の更新を確認し、打鍵は最初の通知だけに結び付ける。
+        recent = recent && selectionChanged && TextChangedBeforeCaret(ec, context, record);
+        passedTime_ = 0;
+    }
     const bool moved = selectionChanged || recent;
-    const RECT anchor = (smoothCaret_ && moved) ? CaretRect(ec, context) : RECT{};
+    const RECT anchor = (smoothCaret_ && updateCaretPosition) ? CaretRect(ec, context) : RECT{};
     std::string caret = std::string(",\"caret\":{\"moved\":") + (moved ? "true" : "false");
-    if (recent) caret += ",\"passedKey\":" + std::to_string(passedVk_) + (passedControl_ ? ",\"ctrl\":true" : "");
+    if (recent) {
+        caret += ",\"passedKey\":" + std::to_string(passedVk_) + (passedControl_ ? ",\"ctrl\":true" : "");
+        if (passedChar != 0) caret += ",\"passedChar\":" + std::to_string(passedChar);
+    }
     else if (selectionChanged) caret += ",\"passedKey\":0";
     caret += "}";
     JsonValue reply;
     // キャレットを動かすたびに送るので、応答が遅ければ待たない (表示が次の出来事まで古いだけ)
-    if (Send("CaretMoved", field, caret, reply, 100, true, (smoothCaret_ && moved) ? &anchor : nullptr)) {
+    if (Send("CaretMoved", field, caret, reply, 100, true, (smoothCaret_ && updateCaretPosition) ? &anchor : nullptr)) {
         ApplyState(reply[L"state"], field);
         UpdateLangBar();
     }
-    if (smoothCaret_ && moved && window_ != nullptr) {
+    if (smoothCaret_ && updateCaretPosition && window_ != nullptr) {
         // OnEndEdit 時点ではアプリの再レイアウト前の古い座標・空矩形になることがあるため、1 回だけ遅延取得する
         SetTimer(window_, kDeferredCaretTimer, 16, nullptr);
     }
@@ -1002,6 +1036,10 @@ void TextService::ApplyState(const JsonValue& state, const std::string& field) {
     const JsonValue& capture = state[L"capture"];
     next.text = capture[L"printableAscii"].Bool();
     next.except = capture[L"printableAsciiExcept"].Str();
+    for (const JsonValue& key : capture[L"kanaKeys"].array) {
+        const int vk = key.Int();
+        if (vk > 0 && vk < 256) next.kana.push_back(static_cast<UINT>(vk));
+    }
     next.keys.clear();
     for (const JsonValue& key : capture[L"shortcuts"].array) {
         const int vk = key[L"vk"].Int(), mods = key[L"modifiers"].Int();
@@ -1314,22 +1352,28 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
         if ((KeyDown(VK_CONTROL) || KeyDown(VK_MENU) || KeyDown(VK_LWIN) || KeyDown(VK_RWIN)) && !used && CommitNow()) return false;
         return true;  // 変換中はほかのキーを全部受け取る (つながらなければ確定して通す)
     }
-    if (CapturesKey(vk, lParam)) return true;
     // 調べるとき用: 文字を生むキーを通した理由 (どのキーかは書かない)
     auto pass = [&](const wchar_t* reason) {
         if (passReason_ != reason) TipLog(L"キーを通します: %s", reason);
         passReason_ = reason;
         return false;
     };
+    // IME を使わない文書 (ブラウザーの入力欄でない要素など) では、受け取るように言われたキーも通す。
+    // 受け取っても HandleKey は Meltype.exe に送らずにアプリへ送り直すだけで、
+    // 送り直したキーは押したままの扱い (repeat) になり、離したことが二重に届く。
+    // 文書が無いときは受け取る。HandleKey が編集できずに、半角/全角 などで開閉を切り替える
+    if (context != nullptr && ContextDisabled(context)) return pass(L"この入力欄では使わない");
+    if (CapturesKey(vk, lParam)) return true;
     if (state_.known && !state_.Active()) return pass(L"Meltype.exe が受け持たない");
     if (InMenuMode()) return pass(L"メニューを開いている");
     if (KeyDown(VK_CONTROL) || KeyDown(VK_MENU) || KeyDown(VK_LWIN) || KeyDown(VK_RWIN)) return pass(L"Ctrl・Alt・Windows キーを押している");
-    if (ContextDisabled(context)) return pass(L"この入力欄では使わない");
+    if (context == nullptr) return pass(L"入力欄が無い");
     // テンキーは ImeCapture の契約で受け取らない (受け取ってから入れ直すと、ファイル保存ダイアログのファイル名欄で数字が消える: issue #2388)
     if (vk >= VK_NUMPAD0 && vk <= VK_DIVIDE) return pass(L"テンキー");
     ch = CharOf(vk, 0);
     // 受け取る文字は Meltype.exe が決める (英数では打っている英語の語の続きを通すなど)
-    if (!state_.text || ch < L'!' || ch > L'~' || state_.except.find(ch) != std::wstring::npos) return pass(L"受け取らない文字");
+    const bool kana = std::find(state_.kana.begin(), state_.kana.end(), vk) != state_.kana.end();
+    if (!kana && (!state_.text || ch < L'!' || ch > L'~' || state_.except.find(ch) != std::wstring::npos)) return pass(L"受け取らない文字");
     // パスワード欄か。OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
     ULONGLONG now = GetTickCount64();
     FieldScope scope;
@@ -1389,7 +1433,8 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* context, WPARAM wParam, LPAR
     wchar_t ch = 0;
     *eaten = WouldEat(context, vk, lParam, ch, true) ? TRUE : FALSE;
     // アプリにそのまま渡すキー (BackSpace・矢印・Enter・Space など) はキャレットを動かす (編集の通知で Meltype.exe に伝える)
-    if (!*eaten && !IsModifier(vk)) RememberPassed(context, vk);
+    if (*eaten) passedChar_ = 0;
+    else if (!IsModifier(vk)) RememberPassed(context, vk, ch);
     return S_OK;
 }
 
@@ -1403,11 +1448,12 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* context, WPARAM wParam, LPARAM l
     passVk_ = 0;
     wchar_t ch = 0;
     if (!WouldEat(context, vk, lParam, ch, false)) {
-        if (!IsModifier(vk)) RememberPassed(context, vk);
+        if (!IsModifier(vk)) RememberPassed(context, vk, ch);
         *eaten = FALSE;
         return S_OK;
     }
     *eaten = TRUE;
+    passedChar_ = 0;
     const UINT slot = ShortcutSlot(vk, lParam);
     const bool repeat = eatenDown_[slot];
     eatenDown_[slot] = true;
@@ -1596,13 +1642,15 @@ void TextService::HandleAltKey(UINT vk, UINT flags) {
     FlushOpen();
 }
 
-void TextService::RememberPassed(ITfContext* context, UINT vk) {
+void TextService::RememberPassed(ITfContext* context, UINT vk, wchar_t ch) {
     // 通常欄に戻った直後の通知にも、秘密欄で通したキーを持ち越さない。
     if (!state_.Active() || ContextDisabled(context)) {
         passedTime_ = 0;
         return;
     }
     passedVk_ = vk;
+    // CharOf は Esc や Enter にも文字コードを返す。制御キーは編集がなくてもキー番号を送る。
+    passedChar_ = L'!' <= ch && ch <= L'~' ? ch : 0;
     passedControl_ = KeyDown(VK_CONTROL);
     passedTime_ = GetTickCount64();
     if (smoothCaret_ && window_ != nullptr) {

@@ -1,17 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition.Utility;
 using Meltype.Engine;
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.CompositionTests;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
-internal static class UtilityConversionTests
+public static class UtilityConversionTests
 {
     private static readonly DateTime Tuesday = new(2026, 11, 10, 20, 5, 0);
+
+    [Fact]
+    public static void MinuteCounterStaysJapaneseInAContinuousSentence()
+    {
+        TypingHarness.AssertCommitted(("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"),
+            ("1punkan", "1ぷんかん"), ("1punkrock", "1punkrock"));
+    }
+
+    [Fact]
+    public static void RelativeDateAndEraConversions_OfferCalendarValues()
+    {
+        var now = new DateTime(2026, 11, 10, 23, 45, 0);
+        foreach (var (raw, expected) in new[] {
+            ("3nitigo", "2026年11月13日(金)"), ("raishuunokinnyoubi", "2026年11月20日(金)"),
+            ("kongetumatu", "2026年11月30日(月)"), ("30pungo", "2026-11-11 00:15"),
+            ("2019nenn", "平成31年"), ("2019nenn", "令和元年"),
+            ("reiwagannnenn", "2019年"), ("heisei7nenn", "1995年"), ("1995nenn", "今年31歳（30〜31歳）"),
+        })
+        {
+            var k = new Keyboard(now: () => now);
+            k.Type(raw + " ");
+            var candidates = k.Host.View?.Candidates ?? [];
+            Assert.True(candidates.Contains(expected), raw + ": " + string.Join(" / ", candidates));
+        }
+    }
 
     /// <summary>決めた文節に区切る変換エンジン。</summary>
     private sealed class SplitConverter(Dictionary<string, ConversionClause[]> clauses) : TestConverter
@@ -34,15 +59,21 @@ internal static class UtilityConversionTests
         k.Press(VirtualKeys.Return);
     }
 
-    [Test]
+    [Fact]
     public static void EveryConversionIsListed()
     {
         var types = typeof(IUtilityConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IUtilityConversion).IsAssignableFrom(t));
         foreach (var type in types)
             Assert.True(UtilityConversions.All.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.All に無い");
+        var functions = typeof(IFunctionConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IFunctionConversion).IsAssignableFrom(t));
+        foreach (var type in functions)
+            Assert.True(UtilityConversions.Functions.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.Functions に無い");
     }
 
-    [Test]
+    private static IEnumerable<string> FunctionCandidates(string raw) =>
+        UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
+
+    [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()
     {
         var k = new Keyboard(now: () => Tuesday);
@@ -54,7 +85,7 @@ internal static class UtilityConversionTests
         Assert.True(!sentence.Host.View!.Candidates.Contains("2026年11月10日"), "文の一部の きょう には日付を出さない: " + string.Join(",", sentence.Host.View.Candidates));
     }
 
-    [Test]
+    [Fact]
     public static void UtilityClause_JoinsWhatTheEngineSplit()
     {
         var converter = new SplitConverter(new() { ["じこうのあいさつ"] = [new("じこうの", "時候の"), new("あいさつ", "挨拶")] });
@@ -65,7 +96,7 @@ internal static class UtilityConversionTests
         Assert.True(k.Host.View.Candidates.Contains("晩秋の候"), string.Join(",", k.Host.View.Candidates));
     }
 
-    [Test]
+    [Fact]
     public static void ChoiceInAJoinedClause_IsUsedNextTime()
     {
         // 変換エンジンが分けた文節 (じこうの|あいさつ) を 1 つにまとめても、選び直した普通の候補は次の変換で先頭になる (#1716 のレビュー)
@@ -80,7 +111,7 @@ internal static class UtilityConversionTests
         Assert.True(next.Host.View.Candidates.Contains("晩秋の候"), "ユーティリティの候補も出る");
     }
 
-    [Test]
+    [Fact]
     public static void UtilityCandidates_AreNotLearned()
     {
         var history = new ConversionHistory(null);
@@ -94,7 +125,7 @@ internal static class UtilityConversionTests
         Assert.True(history.Get("3しゃく") is null, "尺貫法を覚えない");
     }
 
-    [Test]
+    [Fact]
     public static void EngineDateAndVersion_AreNotLearned()
     {
         // 変換エンジン (Mozc) が今日の日時・版から作る候補 (あした → 2026/11/11、ことし → 令和八年) も覚えない
@@ -123,7 +154,7 @@ internal static class UtilityConversionTests
     }
 
 
-    [Test]
+    [Fact]
     public static void KanjiNumbers_AreOfferedForDigitsOnly()
     {
         // 変換エンジンによっては打った数字を漢数字にしないので、Meltype が出す (issue #344)
@@ -144,7 +175,7 @@ internal static class UtilityConversionTests
         Assert.True(!sentence.Host.View!.Candidates.Contains("二〇二六"), "文の途中の数字には出さない");
     }
 
-    [Test]
+    [Fact]
     public static void StaleLearning_IsDroppedWhenLoaded()
     {
         // 前の版が覚えてしまった日時・版・時候の挨拶・クリップボードの文字は、読み込むときに捨てる。普通の語は残す
@@ -173,7 +204,7 @@ internal static class UtilityConversionTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void ScreenTextInACandidate_IsNotLearned()
     {
         // 画面の文字 (U+FFFC を含む) が混ざった候補は、選んでも覚えない (issue #1537)
@@ -186,7 +217,7 @@ internal static class UtilityConversionTests
         Assert.Equal("外の", history.Get("ほかの"), "普通の語は覚える");
     }
 
-    [Test]
+    [Fact]
     public static void Issue345_KanjiFromRadicalNames()
     {
         // #345: 部首の呼び名を「に」でつなぐと、それらを含む漢字を、説明どおりの字から最初の候補に出す。
@@ -214,7 +245,7 @@ internal static class UtilityConversionTests
         Assert.Equal("誰", Kanji("ことばへんにふるとり")[0]);
     }
 
-    [Test]
+    [Fact]
     public static void Issue345_EverydayWordsAreNotRadicalNames()
     {
         // 逆向き: 呼び名 1 つだけ・「と」でつないだもの・呼び名でない語は出さない
@@ -234,14 +265,14 @@ internal static class UtilityConversionTests
 
     private static List<string> Kanji(string reading) => KanjiPartsConversion.Find(reading);
 
-    [Test]
+    [Fact]
     public static void Issue1868_VersionShowsCommitFrontAndZenzai()
     {
         // リリースは版だけ、タグの無い自己ビルドはコミット ID も付ける。どれも OS とフロント・Zenzai の設定を付ける
         Assert.Equal("Meltype-1.5.1 (Windows / Meltype IME、Zenzai: ON)", VersionConversion.Text("1.5.1", "Windows / Meltype IME", zenzai: true, otherTipVersion: null));
         Assert.Equal("Meltype-1.5.1+abc1234 (Linux / fcitx5、Zenzai: OFF)", VersionConversion.Text("1.5.1+abc1234", "Linux / fcitx5", zenzai: false, otherTipVersion: null));
         Assert.True(Predictor.IsVersionText(VersionConversion.Text("1.5.1+abc1234", "Linux", zenzai: true, otherTipVersion: null)), "学習・予測には使わない");
-        var k = new CompositionTests.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Settings.UseZenzai = false;
         k.Type("ba-jonn ");
         Assert.True(k.Host.View!.Candidates.Contains(k.VersionCandidate), string.Join(" ", k.Host.View.Candidates));
@@ -249,45 +280,45 @@ internal static class UtilityConversionTests
             k.VersionCandidate.EndsWith("、Zenzai: OFF)", StringComparison.Ordinal), k.VersionCandidate);
     }
 
-    [Test]
+    [Fact]
     public static void Issue1868_VersionShowsOtherTipVersionOnlyWhenItDiffers()
     {
         // 登録済みの Meltype IME が別のビルドのときだけ、そのことと、その Meltype IME を同梱した Meltype の版を付ける
         Assert.Equal("Meltype-1.6.0 (Windows / Meltype キーボード、Zenzai: ON、Meltype IME は別の版: 1.5.1)",
             VersionConversion.Text("1.6.0", "Windows / Meltype キーボード", zenzai: true, otherTipVersion: "1.5.1"));
-        var stale = new CompositionTests.Keyboard { OtherTipVersion = "1.5.1+abc1234" };
+        var stale = new TypingHarness.Keyboard { OtherTipVersion = "1.5.1+abc1234" };
         stale.Type("ba-jonn ");
         Assert.True(stale.Host.View!.Candidates.Any(c => c.EndsWith("、Meltype IME は別の版: 1.5.1+abc1234)", StringComparison.Ordinal)), string.Join(" ", stale.Host.View.Candidates));
-        var same = new CompositionTests.Keyboard();
+        var same = new TypingHarness.Keyboard();
         same.Type("ba-jonn ");
         Assert.True(!same.Host.View!.Candidates.Any(c => c.Contains("別の版", StringComparison.Ordinal)), "同じビルドなら付けない");
     }
 
-    [Test]
+    [Fact]
     public static void Issue1868_LinuxFrontFromCommandLine()
     {
         // Linux のフロントは、Core を読み込んだプロセスのコマンドラインで分かる
         Assert.Equal("fcitx5", VersionConversion.LinuxFrontOf(["/usr/bin/fcitx5", "-d"]));
         Assert.Equal("IBus", VersionConversion.LinuxFrontOf(["python3", "/opt/meltype/ibus-engine-meltype", "--ibus"]));
         Assert.Equal("端末", VersionConversion.LinuxFrontOf(["/usr/bin/python3", "/home/u/Meltype-tty/meltype-tty"]));
-        Assert.Equal(null, VersionConversion.LinuxFrontOf(["python3", "src/Meltype.Core.CApi/tests/test-native-boundaries.py", "libMeltypeNative.so"]));
+        Assert.Null(VersionConversion.LinuxFrontOf(["python3", "src/Meltype.Core.CApi/tests/test-native-boundaries.py", "libMeltypeNative.so"]));
     }
 
-    [Test]
+    [Fact]
     public static void ColorConversion_ConvertsHexRgbAndHsl()
     {
-        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", ColorConversion.Candidates("hex(dadada)")));
-        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", ColorConversion.Candidates("HEX(dadada)")));
-        Assert.Equal("#000000|rgb(0, 0, 0)|hsl(0, 0%, 0%)", string.Join("|", ColorConversion.Candidates("hex(000000)")));
-        Assert.Equal("#f00|#ff0000|#FF0000|rgb(255, 0, 0)|hsl(0, 100%, 50%)", string.Join("|", ColorConversion.Candidates("hex(f00)")));
-        Assert.Equal("#f008|#ff000088|#FF000088|rgba(255, 0, 0, 0.533)|hsla(0, 100%, 50%, 0.533)", string.Join("|", ColorConversion.Candidates("hex(f008)")));
-        Assert.Equal("#3b82f6|#3B82F6|rgb(59, 130, 246)|hsl(217, 91%, 60%)", string.Join("|", ColorConversion.Candidates("rgb(59,130,246)")));
-        Assert.Equal("#3c83f6|#3C83F6|rgb(60, 131, 246)|hsl(217, 91%, 60%)", string.Join("|", ColorConversion.Candidates("hsl(217,91%,60%)")));
-        Assert.Equal("#ff000080|#FF000080|rgba(255, 0, 0, 0.5)|hsla(0, 100%, 50%, 0.5)", string.Join("|", ColorConversion.Candidates("rgba(255,0,0,0.5)")));
+        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("hex(dadada)")));
+        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", FunctionCandidates("HEX(dadada)")));
+        Assert.Equal("#000000|rgb(0, 0, 0)|hsl(0, 0%, 0%)", string.Join("|", FunctionCandidates("hex(000000)")));
+        Assert.Equal("#f00|#ff0000|#FF0000|rgb(255, 0, 0)|hsl(0, 100%, 50%)", string.Join("|", FunctionCandidates("hex(f00)")));
+        Assert.Equal("#f008|#ff000088|#FF000088|rgba(255, 0, 0, 0.533)|hsla(0, 100%, 50%, 0.533)", string.Join("|", FunctionCandidates("hex(f008)")));
+        Assert.Equal("#3b82f6|#3B82F6|rgb(59, 130, 246)|hsl(217, 91%, 60%)", string.Join("|", FunctionCandidates("rgb(59,130,246)")));
+        Assert.Equal("#3c83f6|#3C83F6|rgb(60, 131, 246)|hsl(217, 91%, 60%)", string.Join("|", FunctionCandidates("hsl(217,91%,60%)")));
+        Assert.Equal("#ff000080|#FF000080|rgba(255, 0, 0, 0.5)|hsla(0, 100%, 50%, 0.5)", string.Join("|", FunctionCandidates("rgba(255,0,0,0.5)")));
 
         // 逆向きの例: 裸の #・未登録の関数名・不正な引数は色変換しない
         foreach (var nonColor in new[] { "#cafe", "#2422", "#dadada", "#3b82f6", "#123456", "myhex(dadada)", "rgb(akamidoriao)", "rgb(256,0,0)", "hex(12345)" })
-            Assert.Equal(0, ColorConversion.Candidates(nonColor).Count, $"{nonColor} は色変換しない");
+            Assert.Equal("", string.Join("|", FunctionCandidates(nonColor)), $"{nonColor} は色変換しない");
 
         // hex(dadada) で Space 1 回押すと #dadada が第一候補になり確定できる
         var spaceHex = new Keyboard();
@@ -297,15 +328,12 @@ internal static class UtilityConversionTests
         spaceHex.Press(VirtualKeys.Return);
         Assert.Equal("#dadada", spaceHex.Host.Document);
 
-        // 予測候補 ON なら Tab → Enter でも #dadada を確定できる (Skip(1) せず変換結果を先頭に出す)
-        var predHex = new Keyboard();
-        predHex.Settings.PredictiveCandidates = true;
-        predHex.Type("hex(dadada)");
-        Assert.Equal("#dadada|#DADADA|rgb(218, 218, 218)|hsl(0, 0%, 85%)", string.Join("|", predHex.Host.View!.Predictions!));
-        Assert.Equal("#dadadaff|#dadadaff|#dadadaff|#d9d9d9ff", string.Join("|", predHex.Host.View.Colors!));
-        predHex.Press(VirtualKeys.Tab);
-        predHex.Press(VirtualKeys.Return);
-        Assert.Equal("#dadada", predHex.Host.Document);
+        // 予測候補 ON でも、Tab は予測を出さずに変換を始める
+        var tabHex = new Keyboard(tabConversion: true);
+        tabHex.Settings.PredictiveCandidates = true;
+        tabHex.Type("hex(dadada)");
+        tabHex.Press(VirtualKeys.Tab);
+        Assert.Equal("#dadada", tabHex.Host.View?.Candidates[0], "Tab で #dadada が第一候補");
 
         // rgb(59,130,246)・HEX(dadada) も Space 1 回で変換候補が開き、括弧内の途中 Space は色変換にしない
         var spaceRgb = new Keyboard();

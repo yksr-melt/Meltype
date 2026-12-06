@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 
 namespace Meltype.Tests;
 
 /// <summary>自動更新で版を比べる (プレリリース版の自動更新、issue #1206)。packaging/update.ps1 と同じ順にする。</summary>
-internal static class UpdateVersionTests
+public static class UpdateVersionTests
 {
-    [Test]
+    [Fact]
     public static void CompareVersions_PutsPrereleasesBeforeTheRelease()
     {
         // 古い順
@@ -21,10 +21,10 @@ internal static class UpdateVersionTests
         Assert.Equal(1, ProjectInfo.CompareVersions("1.3.1-pre.3+abc", "1.3.1-pre.2"), "ビルドの情報 (+ のあと) は見ない");
         Assert.Equal(1, ProjectInfo.CompareVersions("1.3.1-rc.1", "1.3.1-pre.9"), "数字でない部分は文字の順");
         Assert.Equal(1, ProjectInfo.CompareVersions("1.3.1-pre.1.1", "1.3.1-pre.1"), "同じところまで同じなら長いほうが新しい");
-        Assert.Equal(null, ProjectInfo.CompareVersions("?", "1.3.0"));
+        Assert.Null(ProjectInfo.CompareVersions("?", "1.3.0"));
     }
 
-    [Test]
+    [Fact]
     public static void PrereleaseVersions_AreRecognized()
     {
         Assert.True(ProjectInfo.IsPrerelease("1.3.1-pre.3"), "1.3.1-pre.3");
@@ -34,7 +34,7 @@ internal static class UpdateVersionTests
         Assert.True(!ProjectInfo.IsPublicRelease("0.9.0-pre.1"), "0.9.0-pre.1");
     }
 
-    [Test]
+    [Fact]
     public static void UpdatePrerelease_IsOffByDefaultAndSharedByProfiles()
     {
         var settings = new Settings();
