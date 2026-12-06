@@ -470,6 +470,47 @@ public static class ToggleShortcutTests
             }
     }
 
+    /// <summary>F13〜F24 の外側 (F11・F12・0x88) は、ほかの通常キーと同じく Ctrl・Alt・Win なしでは登録できない。</summary>
+    [Fact]
+    public static void Shortcut_KeysAroundF13ThroughF24NeedModifiers()
+    {
+        foreach (var key in new[] { 0x7A, 0x7B, 0x88 })
+        {
+            foreach (var mods in new[] { ShortcutModifiers.None, ShortcutModifiers.Shift })
+                Assert.Equal(ShortcutValidationError.UnmodifiedKey,
+                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
+            Assert.Equal(ShortcutValidationError.None,
+                ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = ShortcutModifiers.Alt }, new Settings(), []));
+        }
+    }
+
+    /// <summary>
+    /// 変換操作に使う F6〜F10 (単独・Shift) と Ctrl + H / U / I / O / P (Shift の有無によらない) は登録できない。
+    /// Alt・Win を足した組み合わせは変換操作に使わないので登録できる。
+    /// </summary>
+    [Fact]
+    public static void Shortcut_ConversionKeysAreReservedOnlyWithoutAltOrWin()
+    {
+        foreach (var key in Enumerable.Range(0x75, 5))
+        {
+            foreach (var mods in new[] { ShortcutModifiers.None, ShortcutModifiers.Shift })
+                Assert.Equal(ShortcutValidationError.FunctionKey,
+                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
+            foreach (var mods in new[] { ShortcutModifiers.Control, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutModifiers.Alt, ShortcutModifiers.Win })
+                Assert.Equal(ShortcutValidationError.None,
+                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
+        }
+        foreach (var key in "HUIOP")
+        {
+            foreach (var mods in new[] { ShortcutModifiers.Control, ShortcutModifiers.Control | ShortcutModifiers.Shift })
+                Assert.Equal(ShortcutValidationError.Conversion,
+                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
+            foreach (var mods in new[] { ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutModifiers.Control | ShortcutModifiers.Win })
+                Assert.Equal(ShortcutValidationError.None,
+                    ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
+        }
+    }
+
     /// <summary>Windows の操作に使うキー (Alt+Tab、Win+L 等) を理由に登録を拒否せず、設定・プロファイル・インポートで割り当てを維持すること。</summary>
     [Fact]
     public static void Shortcut_OsShortcutsAreAllowedAcrossSettingsAndProfiles()
