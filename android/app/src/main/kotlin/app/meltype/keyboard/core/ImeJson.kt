@@ -21,16 +21,26 @@ internal data class ImeFieldFacts(
     val canRemove: Boolean = true,
     val selection: String? = null,
     val app: String? = null,
+    val showTypingCandidates: Boolean = true,
 )
 
 /** 確定する文字。[removeBefore] があれば、キャレットの前のその長さ (UTF-16) を消してから [text] を入れる (照合は Core が済ませている)。 */
 internal data class ImeCommit(val text: String, val removeBefore: String?, val moveCaretBack: Int)
 
 /** 一覧は 1 つだけ (変換の候補か予測変換の候補か)。CandidateClicked の番号はこの [items] の番号。 */
-internal data class ImeCandidates(val items: List<String>, val selected: Int)
+internal data class ImeCandidates(
+    val items: List<String>,
+    val selected: Int,
+    val notes: List<String?> = emptyList(),
+    val colors: List<String?> = emptyList(),
+    val numbered: Boolean = false,
+    val selectedMeaning: String? = null,
+    val meaningDelayMs: Int = 1500,
+)
 
 /**
  * 変換中の表示。[clauses] は変換中の文節 (変換していなければ空)、[selectedClause] は候補の一覧を出している文節の番号。
+ * [typedKeys]・[spellingSuggestion]・[hint] は物理キーボード時の候補ポップアップ補助行に使う (macOS / Windows TSF と同じ)。
  */
 internal data class ImeView(
     val text: String,
@@ -38,10 +48,32 @@ internal data class ImeView(
     val candidates: ImeCandidates?,
     val clauses: List<String> = emptyList(),
     val selectedClause: Int = 0,
-)
+    val typedKeys: String? = null,
+    val spellingSuggestion: String? = null,
+    val hint: String = "",
+) {
+    /** 補助行 (打ったローマ字・訂正提案・文脈ヒント) を macOS 版と同じ全角スペース区切りで連結する。 */
+    fun guideText(): String =
+        listOfNotNull(typedKeys, spellingSuggestion, hint)
+            .filter { it.isNotEmpty() }
+            .joinToString("　")
 
-/** [japanese] は、打ったら効く言語モードが日本語か (state.languageMode。受け持たない入力欄では英数)。 */
-internal data class ImeResult(val consumed: Boolean, val commits: List<ImeCommit>, val view: ImeView?, val japanese: Boolean)
+    /** 物理キーボード用の候補・ローマ字ポップアップに出す内容があるか (macOS InputController と同条件)。 */
+    fun hasPopupContent(): Boolean =
+        text.isNotEmpty() && (guideText().isNotEmpty() || candidates?.items?.isNotEmpty() == true)
+}
+
+/**
+ * [japanese] は、打ったら効く言語モードが日本語か (state.languageMode。受け持たない入力欄では英数)。
+ * [altKeys] は、左右の Alt 単独押しの通知を Core が求めているか (state.capture.altKeys)。
+ */
+internal data class ImeResult(
+    val consumed: Boolean,
+    val commits: List<ImeCommit>,
+    val view: ImeView?,
+    val japanese: Boolean,
+    val altKeys: Boolean = false,
+)
 
 internal object ImeJson {
     /** ImeHost.Version と同じ。 */
@@ -62,6 +94,44 @@ internal object ImeJson {
     /** 文字の無いキー (Back 0x08・Enter 0x0D・→ 0x27 など)。vk は Windows の仮想キーコード。[shift] は Shift を押したまま。 */
     fun virtualKey(vk: Int, field: ImeFieldFacts, shift: Boolean = false): String =
         event("KeyPressed", field) { put("key", JSONObject().put("vk", vk).apply { if (shift) put("shift", true) }) }
+
+    /** 物理キーボードのキー押下。Windows / Mac / Linux のフロントと同じ項目 (ImeKey) で Core へ渡す。 */
+    fun hardwareKey(
+        vk: Int,
+        ch: Int,
+        scanCode: Int,
+        shift: Boolean,
+        ctrl: Boolean,
+        alt: Boolean,
+        command: Boolean,
+        capsLock: Boolean,
+        repeat: Boolean,
+        field: ImeFieldFacts,
+    ): String = event("KeyPressed", field) {
+        put(
+            "key",
+            JSONObject().apply {
+                put("vk", vk)
+                put("ch", ch)
+                // Android の KeyEvent.scanCode は Linux の evdev キーコードと一致する (JIS かな配列等の物理位置判定に使う)。
+                if (scanCode > 0) {
+                    put("physical", JSONObject().put("type", "Evdev").put("code", scanCode))
+                }
+                if (shift) put("shift", true)
+                if (ctrl) put("ctrl", true)
+                if (alt) put("alt", true)
+                if (command) put("command", true)
+                if (capsLock) put("capsLock", true)
+                if (repeat) put("repeat", true)
+            },
+        )
+    }
+
+    /** 左右の Alt 単独押しの解放通知 (ImeEvent.KeyReleased)。 */
+    fun keyReleased(vk: Int, interrupted: Boolean, field: ImeFieldFacts?): String =
+        event("KeyReleased", field) {
+            put("key", JSONObject().put("vk", vk).put("interrupted", interrupted))
+        }
 
     /** 未確定の内容を確定させる。確定する文字は応答で返る。 */
     fun commitRequested(field: ImeFieldFacts?, focusLeft: Boolean = false): String =
@@ -91,11 +161,14 @@ internal object ImeJson {
     /** 裏で動いていた変換が終わった。Core は結果で変換中の表示を作り直す。 */
     fun conversionFinished(field: ImeFieldFacts?): String = event("ConversionFinished", field) {}
 
-    /** 前の応答の一覧の [index] 番目をタップし、その候補での確定を依頼する。 */
-    fun candidateClicked(index: Int, field: ImeFieldFacts?): String =
+    /**
+     * 前の応答の一覧の [index] 番目をタップした。
+     * [commitThroughClause] が true のときはその文節まで確定 (ソフトキーボード)、false のときは選択のみ (物理キーボード / デスクトップ版と同じ)。
+     */
+    fun candidateClicked(index: Int, field: ImeFieldFacts?, commitThroughClause: Boolean = true): String =
         event("CandidateClicked", field) {
             put("index", index)
-            put("commitThroughClause", true)
+            if (commitThroughClause) put("commitThroughClause", true)
         }
 
     private fun caret(focusEntered: Boolean = false, focusLeft: Boolean = false): JSONObject =
@@ -122,13 +195,13 @@ internal object ImeJson {
         field.app?.let { put("app", it) }
         put("traits", JSONArray(field.traits))
         put("canRemove", field.canRemove)
-        // 入力中も、最後の日本語文節の候補を予測候補の後ろに並べてもらう
-        put("showTypingCandidates", true)
+        put("showTypingCandidates", field.showTypingCandidates)
     }
 
-    /** 応答 ({"version","state","result"}) の state の言語モードと result を読む。形が違えば例外を投げる (入力欄を書き換える前に)。 */
+    /** 応答 ({"version","state","result"}) の state の言語モード・capture.altKeys と result を読む。形が違えば例外を投げる (入力欄を書き換える前に)。 */
     fun parse(json: String): ImeResult {
         val output = JSONObject(json)
+        val state = output.getJSONObject("state")
         val result = output.getJSONObject("result")
         val commits = result.getJSONArray("commits")
         return ImeResult(
@@ -142,7 +215,8 @@ internal object ImeJson {
                 )
             },
             view = if (result.isNull("view")) null else view(result.getJSONObject("view")),
-            japanese = output.getJSONObject("state").getString("languageMode") == "Japanese",
+            japanese = state.getString("languageMode") == "Japanese",
+            altKeys = state.optJSONObject("capture")?.optBoolean("altKeys", false) ?: false,
         )
     }
 
@@ -151,9 +225,22 @@ internal object ImeJson {
         converting = view.getBoolean("converting"),
         candidates = if (view.isNull("candidates")) null else view.getJSONObject("candidates").let { list ->
             val items = list.getJSONArray("items")
-            ImeCandidates((0 until items.length()).map { items.getString(it) }, list.getInt("selected"))
+            val notes = if (list.isNull("notes")) null else list.optJSONArray("notes")
+            val colors = if (list.isNull("colors")) null else list.optJSONArray("colors")
+            ImeCandidates(
+                items = (0 until items.length()).map { items.getString(it) },
+                selected = list.getInt("selected"),
+                notes = if (notes == null) emptyList() else (0 until notes.length()).map { i -> if (notes.isNull(i)) null else notes.getString(i) },
+                colors = if (colors == null) emptyList() else (0 until colors.length()).map { i -> if (colors.isNull(i)) null else colors.getString(i) },
+                numbered = list.optBoolean("numbered", false),
+                selectedMeaning = if (list.isNull("selectedMeaning")) null else list.optString("selectedMeaning").takeIf { it.isNotEmpty() },
+                meaningDelayMs = list.optInt("meaningDelayMs", 1500),
+            )
         },
         clauses = view.getJSONArray("clauses").let { clauses -> (0 until clauses.length()).map { clauses.getString(it) } },
         selectedClause = view.getInt("selectedClause"),
+        typedKeys = if (view.isNull("typedKeys")) null else view.optString("typedKeys").takeIf { it.isNotEmpty() },
+        spellingSuggestion = if (view.isNull("spellingSuggestion")) null else view.optString("spellingSuggestion").takeIf { it.isNotEmpty() },
+        hint = if (view.isNull("hint")) "" else view.optString("hint", ""),
     )
 }
