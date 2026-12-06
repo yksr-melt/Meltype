@@ -4,7 +4,9 @@ package app.meltype.keyboard
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Region
 import android.content.Intent
 import android.widget.TextView
 import java.lang.ref.WeakReference
@@ -21,8 +23,11 @@ import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.text.InputType
+import android.view.inputmethod.CursorAnchorInfo
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -39,13 +44,20 @@ import app.meltype.keyboard.emoji.EmojiCatalog
 import app.meltype.keyboard.emoji.EmojiPanelView
 import app.meltype.keyboard.emoji.EmojiRecentsStore
 import app.meltype.keyboard.emoji.PrefsStore
+import app.meltype.keyboard.input.AnchorRect
 import app.meltype.keyboard.input.Direction
 import app.meltype.keyboard.input.EditorBridge
 import app.meltype.keyboard.input.FieldPolicy
+import app.meltype.keyboard.input.HardwareKeyAction
+import app.meltype.keyboard.input.HardwareKeyMapper
+import app.meltype.keyboard.input.HardwareKeyboardSession
+import app.meltype.keyboard.input.ImePresentation
 import app.meltype.keyboard.input.ShiftState
 import app.meltype.keyboard.input.enterAction
 import app.meltype.keyboard.input.enterKind
+import app.meltype.keyboard.input.extractAnchorFromCursorInfo
 import app.meltype.keyboard.input.fieldPolicy
+import app.meltype.keyboard.input.stableCompositionAnchor
 import app.meltype.keyboard.layout.KeyAction
 import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.LayoutNavigator
@@ -54,6 +66,10 @@ import app.meltype.keyboard.layout.withoutEmoji
 import app.meltype.keyboard.layout.ScreenCoordinator
 import app.meltype.keyboard.view.BottomInsets
 import app.meltype.keyboard.view.CandidateBarView
+import app.meltype.keyboard.view.FloatingMenuAction
+import app.meltype.keyboard.view.FloatingMenuPopup
+import app.meltype.keyboard.view.FloatingModeButton
+import app.meltype.keyboard.view.HardwareCompositionPopup
 import app.meltype.keyboard.view.KeyListener
 import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.LanguagePickerPopup
@@ -117,7 +133,14 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun fieldFacts(): ImeFieldFacts {
         val start = System.nanoTime()
         // パスワード欄の文字は読まない (Core はパスワード欄を受け持たず、文字も使わない)。
-        return coreInput.field(fieldTraits, fieldApp, fieldReadable && !policy.isPassword, selected = selStart != selEnd).also {
+        return coreInput.field(
+            fieldTraits,
+            fieldApp,
+            fieldReadable && !policy.isPassword,
+            selected = selStart != selEnd,
+            // 最後の日本語文節のライブ変換候補は、画面キーボードの候補バーで使う (#2609)。
+            showTypingCandidates = hardwareSession.presentation == ImePresentation.SOFT_KEYBOARD,
+        ).also {
             if (PerfLog.enabled) PerfLog.event("field", (System.nanoTime() - start) / 1000, it.before?.length ?: -1)
         }
     }
@@ -138,8 +161,12 @@ class KeyboardService : InputMethodService(), KeyListener {
         return try {
             val response = instance.handle(event)
                 ?: throw IllegalStateException("Native Core returned no output")
+            val previousView = coreInput.view
             val consumed = coreInput.apply(response)
+            if (coreInput.view == null) clearCursorAnchor()
             candidateBar?.show(coreInput.candidates, coreInput.selected)
+            floatingModeButton?.japanese = coreInput.japanese
+            refreshHardwareCompositionPopup(updateContent = coreInput.view != previousView)
             // The letters page shows the Core's language mode.
             if (nav.japanese != coreInput.japanese) {
                 nav.japanese = coreInput.japanese
@@ -166,6 +193,24 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun coreVirtualKey(vk: Int, shift: Boolean = false): Boolean {
         val instance = coreHost() ?: return false
         return coreSend(instance, ImeJson.virtualKey(vk, fieldFacts(), shift))
+    }
+
+    /** 物理キーボードのキーを Core (ImeHost) へ送る。消費した場合は true。 */
+    private fun handleHardwareCoreKey(action: HardwareKeyAction.CoreKey): Boolean {
+        val instance = coreHost() ?: return false
+        val event = ImeJson.hardwareKey(
+            vk = action.vk,
+            ch = action.ch,
+            scanCode = action.scanCode,
+            shift = action.shift,
+            ctrl = action.ctrl,
+            alt = action.alt,
+            command = action.command,
+            capsLock = action.capsLock,
+            repeat = action.repeat,
+            field = fieldFacts(),
+        )
+        return coreSend(instance, event)
     }
 
     /** An event that changes the language mode (あa, the language menu). */
@@ -210,6 +255,7 @@ class KeyboardService : InputMethodService(), KeyListener {
      */
     private fun caretMovedOutside() {
         outsideCaretMoves++
+        clearCursorAnchor()
         val instance = core ?: return
         if (coreInput.composing) {
             currentInputConnection?.finishComposingText()
@@ -281,10 +327,36 @@ class KeyboardService : InputMethodService(), KeyListener {
     internal fun candidateBarForSmokeTest(): CandidateBarView? = candidateBar
 
     private val languagePopup by lazy { LanguagePickerPopup(this) }
+    private val floatingMenuPopup by lazy { FloatingMenuPopup(this) }
+    private val hardwareCompositionPopup by lazy {
+        HardwareCompositionPopup(this, ::onHardwareCandidatePicked) {
+            refreshHardwareCompositionPopup(updateContent = true)
+        }
+    }
     private var keyboardView: KeyboardView? = null
     private var candidateBar: CandidateBarView? = null
     private var emojiPanel: EmojiPanelView? = null
+    private var topEdgeHighlight: View? = null
+    private var floatingContainer: LinearLayout? = null
+    private var floatingModeButton: FloatingModeButton? = null
     private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
+
+    private val hardwareSession = HardwareKeyboardSession()
+    private enum class FieldBinding { NONE, HARDWARE, INPUT_VIEW }
+    private var fieldBinding = FieldBinding.NONE
+
+    // 押下をすべて消費したキーだけ解放も消費する。キーの組は入力欄をまたぐことがある。
+    private val consumedHardwareKeys = mutableSetOf<Pair<Int, Int>>()
+    private sealed interface AltPress {
+        val vk: Int
+        data class Alone(override val vk: Int) : AltPress
+        data class Interrupted(override val vk: Int) : AltPress
+    }
+    private var altPress: AltPress? = null
+
+    private data class CursorReport(val info: CursorAnchorInfo, val anchor: AnchorRect? = null)
+    private data class CursorUpdates(val connection: InputConnection, val report: CursorReport? = null)
+    private var cursorUpdates: CursorUpdates? = null
 
     private var policy = FieldPolicy(emptyList(), symbols = false)
     private var imeOptions = 0
@@ -316,6 +388,11 @@ class KeyboardService : InputMethodService(), KeyListener {
     internal fun activeKeysForSmokeTest(): KeyboardView? =
         keyboardView?.takeIf { it.isAttachedToWindow && it.isShown && it.width > 0 && it.height > 0 }
 
+    private fun isHardwareKeyboardConnected(): Boolean {
+        val cfg = resources.configuration
+        return HardwareKeyMapper.isHardwareKeyboardConnected(cfg.keyboard, cfg.hardKeyboardHidden)
+    }
+
     override fun onCreate() {
         super.onCreate()
         activeForSmokeTest = WeakReference(this)
@@ -330,20 +407,93 @@ class KeyboardService : InputMethodService(), KeyListener {
     // 設定が変わったら、開いているキーボードにもすぐ効かせる。弱い参照で持たれるので、フィールドで握る。
     private val settingsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         showLayout()
+        syncPresentation()
     }
 
     override fun onDestroy() {
         if (activeForSmokeTest?.get() === this) activeForSmokeTest = null
         if (active?.get() === this) active = null
         Settings(this).unregisterChangeListener(settingsListener)
+        stopCursorUpdates()
         languagePopup.dismiss()
+        floatingMenuPopup.dismiss()
+        hardwareCompositionPopup.dismiss()
+        consumedHardwareKeys.clear()
+        altPress = null
         discardCore()
         worker.shutdown()
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val connected = HardwareKeyMapper.isHardwareKeyboardConnected(newConfig.keyboard, newConfig.hardKeyboardHidden)
+        hardwareSession.onHardwareConnectionChanged(connected)
+        stopCursorUpdates()
+        updateInputViewShown()
+        syncPresentation()
+    }
+
+    override fun onWindowHidden() {
+        floatingMenuPopup.dismiss()
+        hardwareCompositionPopup.dismiss()
+        stopCursorUpdates()
+        super.onWindowHidden()
+    }
+
+    override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo) {
+        super.onUpdateCursorAnchorInfo(cursorAnchorInfo)
+        val updates = cursorUpdates ?: return
+        cursorUpdates = updates.copy(report = CursorReport(cursorAnchorInfo, updates.report?.anchor))
+        refreshHardwareCompositionPopup()
+    }
+
+    /**
+     * 物理キーボード接続中も、入力前の画面キーボードと入力後のフローティング UI を出せるようにする。
+     */
+    override fun onEvaluateInputViewShown(): Boolean {
+        return super.onEvaluateInputViewShown() || wantsHardwareInputView()
+    }
+
+    override fun onShowInputRequested(flags: Int, configChange: Boolean): Boolean {
+        // Android は物理キーボード接続中の暗黙的な表示要求をここでも拒否する。
+        // Meltype では入力前のキーと入力後のフローティング UI の両方に同じウィンドウを使う。
+        return super.onShowInputRequested(flags, configChange) || wantsHardwareInputView()
+    }
+
+    private fun wantsHardwareInputView(): Boolean =
+        hardwareSession.presentation == ImePresentation.FLOATING_COMPACT || isHardwareKeyboardConnected()
+
     /** 横向きでも入力欄を全画面にしない（アプリの画面を見ながら打てるようにする）。 */
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onComputeInsets(outInsets: Insets) {
+        super.onComputeInsets(outInsets)
+        if (nativeCoreUnavailable || hardwareSession.presentation != ImePresentation.FLOATING_COMPACT) return
+        val decorHeight = window?.window?.decorView?.height ?: 0
+        outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+        outInsets.touchableRegion.setEmpty()
+        var visibleTop = decorHeight
+        addTouchableView(outInsets, floatingModeButton)?.let { top -> visibleTop = minOf(visibleTop, top) }
+        // adjustResize と adjustPan のどちらでも、画面下部の入力欄をフローティングボタンの上に保つ。
+        // 変換候補・ローマ字は独立した PopupWindow でキャレット付近に出すため、ここではアプリの余白を揺らさない。
+        outInsets.contentTopInsets = visibleTop
+        outInsets.visibleTopInsets = visibleTop
+    }
+
+    private fun addTouchableView(outInsets: Insets, view: View?): Int? {
+        if (view == null || view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) return null
+        val loc = IntArray(2)
+        view.getLocationInWindow(loc)
+        outInsets.touchableRegion.op(
+            loc[0],
+            loc[1],
+            loc[0] + view.width,
+            loc[1] + view.height,
+            Region.Op.UNION,
+        )
+        return loc[1]
+    }
 
     override fun onCreateInputView(): View = try {
         if (nativeCoreUnavailable) buildEmergencyKeyboardView() else buildNormalKeyboardView()
@@ -393,13 +543,24 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
+    private fun onCandidatePicked(index: Int) {
+        val instance = core
+        val choice = coreInput.choices.getOrNull(index)
+        if (instance != null && choice != null) {
+            coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts(), commitThroughClause = true))
+        }
+    }
+
+    /** 物理キーボード用候補ポップアップからのタップ選択（デスクトップ版と同じく commitThroughClause = false）。 */
+    private fun onHardwareCandidatePicked(nativeIndex: Int) {
+        val instance = core ?: return
+        coreSend(instance, ImeJson.candidateClicked(nativeIndex, fieldFacts(), commitThroughClause = false))
+    }
+
     private fun buildNormalKeyboardView(): View {
         val start = System.nanoTime()
-        val bar = CandidateBarView(this).also { it.onPick = { index ->
-            val instance = core
-            val choice = coreInput.choices.getOrNull(index)
-            if (instance != null && choice != null) coreSend(instance, ImeJson.candidateClicked(choice.nativeIndex, fieldFacts()))
-        } }
+        val density = resources.displayMetrics.density
+        val bar = CandidateBarView(this).also { it.onPick = ::onCandidatePicked }
         val keys = KeyboardView(this).also { it.listener = this }
         // 絵文字の画面は、開いているあいだ、候補バーとキーの代わりに同じ場所に出る（高さは同じ）。
         val emoji = EmojiPanelView(this).also {
@@ -410,9 +571,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         keyboardView = keys
         emojiPanel = emoji
         showLayout()
-        val background = Palette.of(this).background
-        styleNavigationBar(background)
-        ImeGlassSurface.configureWindow(window?.window, this)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
@@ -420,19 +578,61 @@ class KeyboardService : InputMethodService(), KeyListener {
             addView(emoji, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
         keyColumn = column
+
+        val highlight = KeyboardTopEdgeHighlight(this)
+        topEdgeHighlight = highlight
+
+        val modeButton = FloatingModeButton(this).apply {
+            japanese = coreInput.japanese
+            setOnClickListener { openOrToggleFloatingMenu(this) }
+            addOnLayoutChangeListener { button, _, _, _, _, _, _, _, _ ->
+                button.post { refreshHardwareCompositionPopup() }
+            }
+        }
+        floatingModeButton = modeButton
+
+        val hPad = (12f * density).toInt()
+        val vPad = (8f * density).toInt()
+        val floatingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            clipChildren = false
+            clipToPadding = false
+            setPadding(hPad, vPad, hPad, vPad)
+            addView(modeButton, LinearLayout.LayoutParams((48f * density).toInt(), (48f * density).toInt()))
+            visibility = View.GONE
+        }
+        floatingContainer = floatingRow
+
         return FrameLayout(this).apply {
             inputRoot = this
-            this.background = ImeGlassSurface.keyboardBackground(this@KeyboardService)
-            addView(column, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                column,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM,
+                ),
+            )
             // Top-only, anti-aliased 1dp hairline follows the keyboard's 28dp
             // rounded shoulders, like the user's iOS reference screenshot.
             // Decorative: does not consume touches or focus.
             addView(
-                KeyboardTopEdgeHighlight(this@KeyboardService),
+                highlight,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
-                    (30f * resources.displayMetrics.density).toInt(),
+                    (30f * density).toInt(),
                     Gravity.TOP,
+                ),
+            )
+            addView(
+                floatingRow,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM,
                 ),
             )
             // 端末が下に描くもの（ナビゲーションバー、「閉じる」と切り替えのボタン）と重ならないよう、下を空ける。
@@ -444,11 +644,213 @@ class KeyboardService : InputMethodService(), KeyListener {
             // 作り直した画面には、端末からの知らせがもう来ないことがある（ライトとダークの切り替えのあとなど）。
             // 窓に付いたところで、そのときの値で合わせ、知らせも頼んでおく。
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewAttachedToWindow(view: View) = applyCurrentInsets()
-                override fun onViewDetachedFromWindow(view: View) = Unit
+                override fun onViewAttachedToWindow(view: View) {
+                    applyCurrentInsets()
+                    view.post { refreshHardwareCompositionPopup() }
+                }
+
+                override fun onViewDetachedFromWindow(view: View) {
+                    hardwareCompositionPopup.dismiss()
+                }
             })
+            syncPresentation(forceWindowUpdate = true)
             if (PerfLog.enabled) logFirstDraw(this, start)
         }
+    }
+
+    private fun openOrToggleFloatingMenu(anchor: FloatingModeButton) {
+        floatingMenuPopup.toggle(
+            anchor = anchor,
+            japanese = coreInput.japanese,
+            emojiEnabled = Settings(this).emojiEnabled,
+            onAction = ::onFloatingMenuAction,
+            onVisibilityChanged = { open -> anchor.menuOpen = open },
+        )
+    }
+
+    private fun onFloatingMenuAction(action: FloatingMenuAction) {
+        when (action) {
+            FloatingMenuAction.TOGGLE_MODE -> coreMode(ImeJson::modeToggleRequested)
+            FloatingMenuAction.SHOW_SOFT_KEYBOARD -> {
+                hardwareSession.onSoftKeyboardRequested()
+                nav.back()
+                showLayout()
+                syncPresentation()
+            }
+            FloatingMenuAction.SHOW_SYMBOLS -> {
+                hardwareSession.onSoftKeyboardRequested()
+                screens.switchTo(LayoutId.SYMBOLS)
+                syncPresentation()
+            }
+            FloatingMenuAction.SHOW_EMOJI -> {
+                hardwareSession.onSoftKeyboardRequested()
+                screens.openEmoji(SystemClock.uptimeMillis())
+                syncPresentation()
+            }
+            FloatingMenuAction.OPEN_SETTINGS -> {
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+            }
+        }
+    }
+
+    /** 現在の表示形態（画面キーボード / フローティング）に合わせて View とウィンドウ背景を同期する。 */
+    private fun syncPresentation(forceWindowUpdate: Boolean = false) {
+        if (nativeCoreUnavailable) return
+        val compact = hardwareSession.presentation == ImePresentation.FLOATING_COMPACT
+        val changed = forceWindowUpdate || floatingContainer?.visibility != (if (compact) View.VISIBLE else View.GONE)
+
+        if (compact) {
+            if (nav.emojiOpen) {
+                nav.closeEmoji()
+                emojiPanel?.cancelTouch()
+            }
+            // 分割画面では IME ウィンドウの高さを変えると、親の描画位置が収納前の位置に残ることがある。
+            keyColumn?.visibility = View.INVISIBLE
+            topEdgeHighlight?.visibility = View.GONE
+            floatingContainer?.visibility = View.VISIBLE
+            floatingModeButton?.japanese = coreInput.japanese
+            if (changed) {
+                inputRoot?.background = null
+                ImeGlassSurface.clearWindow(window?.window)
+            }
+            startCursorUpdatesIfNeeded()
+            refreshHardwareCompositionPopup()
+            if (changed) inputRoot?.requestLayout()
+        } else {
+            floatingMenuPopup.dismiss()
+            hardwareCompositionPopup.dismiss()
+            stopCursorUpdates()
+            floatingContainer?.visibility = View.GONE
+            keyColumn?.visibility = View.VISIBLE
+            topEdgeHighlight?.visibility = View.VISIBLE
+            if (changed) {
+                val background = Palette.of(this).background
+                styleNavigationBar(background)
+                ImeGlassSurface.configureWindow(window?.window, this)
+                inputRoot?.background = ImeGlassSurface.keyboardBackground(this)
+            }
+            applySoftPanelVisibility()
+            if (changed) inputRoot?.requestLayout()
+        }
+    }
+
+    private fun applySoftPanelVisibility() {
+        val open = nav.emojiOpen && emojiPanel != null
+        emojiPanel?.visibility = if (open) View.VISIBLE else View.GONE
+        candidateBar?.visibility = if (open) View.GONE else View.VISIBLE
+        keyboardView?.visibility = if (open) View.GONE else View.VISIBLE
+    }
+
+    private fun startCursorUpdatesIfNeeded() {
+        if (cursorUpdates != null || fieldBinding == FieldBinding.NONE) return
+        val ic = currentInputConnection ?: return
+        cursorUpdates = CursorUpdates(ic)
+        val mode = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+        // Android 13 以降の入力欄矩形も要求する。フィルターに対応しない入力欄には従来の要求で聞き直す。
+        val filtered = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && ic.requestCursorUpdates(
+            mode,
+            InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS or
+                InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
+                InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS,
+        )
+        if (!filtered) ic.requestCursorUpdates(mode)
+    }
+
+    private fun stopCursorUpdates() {
+        val updates = cursorUpdates ?: return
+        cursorUpdates = null
+        updates.connection.requestCursorUpdates(0)
+        hardwareCompositionPopup.resetPlacementMemory()
+    }
+
+    private fun clearCursorAnchor() {
+        val updates = cursorUpdates ?: return
+        cursorUpdates = updates.copy(report = null)
+        hardwareCompositionPopup.resetPlacementMemory()
+    }
+
+    private fun computeSafeScreenRect(): AnchorRect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = getSystemService(WindowManager::class.java)
+            if (wm != null) {
+                val metrics = wm.currentWindowMetrics
+                val bounds = metrics.bounds
+                val insets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
+                )
+                return AnchorRect(
+                    left = (bounds.left + insets.left).toFloat(),
+                    top = (bounds.top + insets.top).toFloat(),
+                    right = (bounds.right - insets.right).toFloat(),
+                    bottom = (bounds.bottom - insets.bottom).toFloat(),
+                )
+            }
+        }
+        val dm = resources.displayMetrics
+        val rootInsets = inputRoot?.rootWindowInsets
+        @Suppress("DEPRECATION")
+        val topInset = rootInsets?.systemWindowInsetTop ?: 0
+        @Suppress("DEPRECATION")
+        val bottomInset = rootInsets?.systemWindowInsetBottom ?: 0
+        return AnchorRect(
+            left = 0f,
+            top = topInset.toFloat(),
+            right = dm.widthPixels.toFloat(),
+            bottom = (dm.heightPixels - bottomInset).toFloat(),
+        )
+    }
+
+    private fun currentAnchorRect(view: ImeView, safeRect: AnchorRect): AnchorRect? {
+        val updates = cursorUpdates ?: return null
+        val report = updates.report ?: return null
+        val previous = report.anchor?.takeIf { it.intersects(safeRect) }
+        val info = report.info
+        val fresh = extractAnchorFromCursorInfo(info, view, safeRect)
+        val anchor = stableCompositionAnchor(previous, fresh, info.composingText?.toString(), view.text)
+        cursorUpdates = updates.copy(report = report.copy(anchor = anchor))
+        return anchor
+    }
+
+    private fun refreshHardwareCompositionPopup(updateContent: Boolean = false) {
+        val view = coreInput.view
+        if (fieldBinding == FieldBinding.NONE || hardwareSession.presentation != ImePresentation.FLOATING_COMPACT ||
+            view?.hasPopupContent() != true) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        val anchorView = inputRoot
+        if (anchorView == null || !anchorView.isAttachedToWindow) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        val safeRect = computeSafeScreenRect()
+        val anchorRect = currentAnchorRect(view, safeRect) ?: run {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        val restoreButton = floatingModeButton
+        if (restoreButton == null || !restoreButton.isShown || !restoreButton.isLaidOut || restoreButton.isLayoutRequested) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        // IME が取得できる座標は入力欄の位置まで。画面キーへ戻れるよう、実際の復帰ボタンの上端を表示範囲の下限にする。
+        val buttonPosition = IntArray(2)
+        restoreButton.getLocationOnScreen(buttonPosition)
+        val popupBottom = minOf(safeRect.bottom, buttonPosition[1].toFloat())
+        if (popupBottom <= safeRect.top) {
+            hardwareCompositionPopup.dismiss()
+            return
+        }
+        hardwareCompositionPopup.showOrUpdate(
+            anchorView = anchorView,
+            view = view,
+            anchorRect = anchorRect,
+            safeRect = safeRect.copy(bottom = popupBottom),
+            updateContent = updateContent,
+        )
     }
 
     /** [view] が最初に描かれたときに、[start] からと、サービスができてからの時間を出す。 */
@@ -490,6 +892,13 @@ class KeyboardService : InputMethodService(), KeyListener {
     private fun applyBottomPadding(insets: WindowInsets) {
         val bottom = bottomPaddingPx(Build.VERSION.SDK_INT, bottomInsets(insets))
         keyColumn?.let { if (it.paddingBottom != bottom) it.setPadding(0, 0, 0, bottom) }
+        val density = resources.displayMetrics.density
+        val hPad = (12f * density).toInt()
+        val vPad = (8f * density).toInt()
+        val floatingBottom = vPad + bottom
+        floatingContainer?.let {
+            if (it.paddingBottom != floatingBottom) it.setPadding(hPad, vPad, hPad, floatingBottom)
+        }
     }
 
     /** いま窓が持っている値で下の余白を合わせ、端末にも知らせを頼む。 */
@@ -515,6 +924,15 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
+    override fun onStartInput(attribute: EditorInfo, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        if (nativeCoreUnavailable) return
+        hardwareSession.onFieldStarted(restarting)
+        stopCursorUpdates()
+        // 画面を開いていない間の接続は、次に実際のキーを受け取るときに作り直す。
+        if (fieldBinding == FieldBinding.HARDWARE) leaveField()
+    }
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         if (nativeCoreUnavailable) {
             super.onStartInputView(info, restarting)
@@ -532,12 +950,9 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
-    private fun startNormalInputView(info: EditorInfo, restarting: Boolean) {
-        super.onStartInputView(info, restarting)
+    private fun bindField(info: EditorInfo, binding: FieldBinding) {
         // A restart after an external send must not revive a composition the app deleted.
         forgetCompositionIfEditorWasCleared()
-        // Also refresh this on every editor focus, not only layout changes.
-        keyboardView?.hapticEnabled = Settings(this).hapticEnabled
         // 同じ入力欄のまま始め直されることがある（アプリが作り直されない画面の回転など）。そのとき入力欄には
         // 未確定文字が残っていて、何もしないと次の1文字がそれを置き換えて消してしまう。先に確定させる。
         // 新しい入力欄では、何も書き込まない。
@@ -553,36 +968,53 @@ class KeyboardService : InputMethodService(), KeyListener {
         selStart = info.initialSelStart
         selEnd = info.initialSelEnd
         caretWatch.reset(selStart, selEnd)
-        coreHost()?.let { instance -> coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true) }
-        coreInField = true
+        val instance = coreHost() ?: return
+        coreSend(instance, ImeJson.focusEntered(fieldFacts()), moved = true)
+        if (!nativeCoreUnavailable) fieldBinding = binding
+    }
+
+    private fun startNormalInputView(info: EditorInfo, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        if (fieldBinding == FieldBinding.HARDWARE) {
+            fieldBinding = FieldBinding.INPUT_VIEW
+        } else {
+            // Back で隠したあとに入力欄をタップすると、Android は再開扱いにせず画面を開く。
+            if (fieldBinding == FieldBinding.NONE && !restarting) hardwareSession.onSoftKeyboardRequested()
+            bindField(info, FieldBinding.INPUT_VIEW)
+        }
+        if (nativeCoreUnavailable) return
+        // Also refresh this on every editor focus, not only layout changes.
+        keyboardView?.hapticEnabled = Settings(this).hapticEnabled
         screens.fieldStarted(policy.symbols)
+        syncPresentation()
         applyCurrentInsets()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
-        keyboardView?.cancelTouch()
-        languagePopup.dismiss()
-        emojiPanel?.cancelTouch()
-        dropComposition()
-        leaveField()
+        finishField()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onFinishInput() {
-        keyboardView?.cancelTouch()
-        emojiPanel?.cancelTouch()
-        dropComposition()
-        leaveField()
+        finishField()
         super.onFinishInput()
     }
 
-    /** Between onStartInputView and leaving it (both onFinishInputView and onFinishInput come). */
-    private var coreInField = false
+    private fun finishField() {
+        keyboardView?.cancelTouch()
+        languagePopup.dismiss()
+        floatingMenuPopup.dismiss()
+        stopCursorUpdates()
+        emojiPanel?.cancelTouch()
+        dropComposition()
+        leaveField()
+    }
 
     /** The keyboard leaves the editor: the editor keeps the composing text as shown (focusLeft). */
     private fun leaveField() {
-        if (!coreInField) return
-        coreInField = false
+        altPress = null
+        if (fieldBinding == FieldBinding.NONE) return
+        fieldBinding = FieldBinding.NONE
         if (coreInput.composing) currentInputConnection?.finishComposingText()
         leaveCore(focusLeft = true)
     }
@@ -593,6 +1025,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
+        if (fieldBinding == FieldBinding.NONE) return
         // An app-level send can clear the entire editor while leaving IME focus here.
         if (forgetCompositionIfEditorWasCleared()) return
         // Core の書き換えでないキャレットの移動は、Core に知らせる（変換中なら、出ている文字のまま確定させる）。
@@ -602,6 +1035,140 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** Core owns composition; the view merely forgets stale candidate presentation. */
     private fun dropComposition() {
         candidateBar?.show(emptyList(), null)
+        hardwareCompositionPopup.dismiss()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val consumed = !nativeCoreUnavailable && handleHardwareKeyDown(keyCode, event)
+        val key = event.deviceId to keyCode
+        // アプリに押下の一部でも届いたら、対応する解放も通す。未確定を消し終えた Backspace のリピートなど。
+        if (!consumed) consumedHardwareKeys.remove(key)
+        else if (event.repeatCount == 0) consumedHardwareKeys.add(key)
+        return consumed || super.onKeyDown(keyCode, event)
+    }
+
+    private fun handleHardwareKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && floatingMenuPopup.isShowing) {
+            floatingMenuPopup.dismiss()
+            return true
+        }
+        val connection = currentInputConnection ?: return false
+        val editorInfo = currentInputEditorInfo ?: return false
+        if (!HardwareKeyMapper.acceptsHardwareImeInput(editorInfo.inputType)) return false
+        val action = HardwareKeyMapper.map(event)
+        if (action === HardwareKeyAction.PassThrough) {
+            interruptAltPress()
+            return false
+        }
+
+        // Back で IME を隠したあとや、アプリが画面キーボードを開かないときも、物理キーは処理する。
+        if (fieldBinding == FieldBinding.NONE) bindField(editorInfo, FieldBinding.HARDWARE)
+        if (nativeCoreUnavailable) return false
+
+        // 左右の Alt 押下は、Core が ImeCapture.AltKeys で要求しているときだけ通知し、アプリへも通す (画面キーボードは隠さない)。
+        if (action is HardwareKeyAction.AltKey) {
+            if (coreInput.altKeys && !action.repeat && altPress?.vk != action.vk) {
+                altPress = if (altPress == null) AltPress.Alone(action.vk) else AltPress.Interrupted(action.vk)
+                coreHost()?.let { instance ->
+                    coreSend(
+                        instance,
+                        ImeJson.hardwareKey(
+                            vk = action.vk,
+                            ch = 0,
+                            scanCode = event.scanCode,
+                            shift = action.shift,
+                            ctrl = action.ctrl,
+                            alt = action.alt,
+                            command = action.command,
+                            capsLock = false,
+                            repeat = false,
+                            field = fieldFacts(),
+                        ),
+                    )
+                }
+            }
+            return false
+        }
+
+        interruptAltPress()
+
+        // 物理キー入力を受けたらメニューを閉じ、画面キーボードを隠してフローティング表示へ切り替える。
+        floatingMenuPopup.dismiss()
+        val wasCompact = hardwareSession.presentation == ImePresentation.FLOATING_COMPACT
+        hardwareSession.onHardwareKeyInput()
+        if (!wasCompact) syncPresentation() else startCursorUpdatesIfNeeded()
+        if (!isInputViewShown) {
+            showInputViewWindow()
+        }
+
+        if (action === HardwareKeyAction.ConsumeOnly) return true
+
+        forgetCompositionIfEditorWasCleared()
+        val consumed = try {
+            connection.beginBatchEdit()
+            when (action) {
+                HardwareKeyAction.ModeToggle -> {
+                    coreMode(ImeJson::modeToggleRequested)
+                    true
+                }
+                is HardwareKeyAction.CoreKey -> handleHardwareCoreKey(action)
+                HardwareKeyAction.PassThrough, HardwareKeyAction.ConsumeOnly, is HardwareKeyAction.AltKey -> false
+            }
+        } finally {
+            connection.endBatchEdit()
+        }
+
+        if (consumed) {
+            // アプリからは修飾キーの単独押しに見える。ALPHA 配列で次の文字に Alt や Shift が残らないようにする。
+            val modifiers = event.metaState and (KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON)
+            if (modifiers != 0) connection.clearMetaKeyStates(modifiers)
+            return true
+        }
+
+        // Core が消費しなかったキーは OS / アプリへ通す。文字キーなら 1 文字分だけ caretWatch を進める。
+        if (action is HardwareKeyAction.CoreKey && action.ch > 0 && !action.ctrl && !action.alt && !action.command) {
+            caretWatch.replaced(0, Character.charCount(action.ch))
+        } else {
+            caretWatch.lose()
+        }
+        return false
+    }
+
+    private fun interruptAltPress() {
+        val press = altPress as? AltPress.Alone ?: return
+        altPress = AltPress.Interrupted(press.vk)
+    }
+
+    /** API 28 未満では requestShowSelf が無いため、showSoftInputFromInputMethod へフォールバックする。 */
+    private fun showInputViewWindow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            requestShowSelf(0)
+        } else {
+            val token = window?.window?.attributes?.token ?: return
+            @Suppress("DEPRECATION")
+            (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)
+                ?.showSoftInputFromInputMethod(token, 0)
+        }
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val altVk = when (keyCode) {
+            KeyEvent.KEYCODE_ALT_LEFT -> HardwareKeyMapper.VK_LMENU
+            KeyEvent.KEYCODE_ALT_RIGHT -> HardwareKeyMapper.VK_RMENU
+            else -> 0
+        }
+        val press = altPress
+        if (press != null && press.vk == altVk) {
+            altPress = null
+            val instance = core
+            if (instance != null && fieldBinding != FieldBinding.NONE) {
+                if (coreSend(instance, ImeJson.keyReleased(altVk, press is AltPress.Interrupted, fieldFacts()))) {
+                    currentInputConnection?.clearMetaKeyStates(KeyEvent.META_ALT_ON)
+                }
+            }
+        }
+        if (consumedHardwareKeys.remove(event.deviceId to keyCode)) return true
+        return super.onKeyUp(keyCode, event)
     }
 
     override fun onKey(action: KeyAction, direction: Direction, timeMs: Long) {
@@ -681,6 +1248,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun swapEmojiPanel(panel: EmojiPanelView, open: Boolean) {
+        if (hardwareSession.presentation == ImePresentation.FLOATING_COMPACT) return
         panel.visibility = if (open) View.VISIBLE else View.GONE
         candidateBar?.visibility = if (open) View.GONE else View.VISIBLE
         keyboardView?.visibility = if (open) View.GONE else View.VISIBLE
