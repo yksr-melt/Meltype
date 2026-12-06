@@ -23,8 +23,8 @@ internal static class CompositionDirectInput
         return passNext;
     }
 
-    internal static void Hold(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyEvent e, int position, char? passedChar) =>
-        Decide(state, AddKey(state, judging, env, VirtualKeys.ToLetter(e.Vk), position, e.TimeMs, sent: true, passedChar), env, final: false);
+    internal static void Hold(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyPress key) =>
+        Decide(state, AddKey(state, judging, env, VirtualKeys.ToLetter(key.Vk), key.Position, key.TimeMs, sent: true, KeyStrokes.PassedChar(key)), env, final: false);
 
     /// <summary>
     /// 判定中の語にキーを足す。sent なら、そのキーを判定を待たずにアプリへ送る。前は判定できるまで保留していたので、英単語 (can・game・today) は
@@ -153,7 +153,7 @@ internal static class CompositionDirectInput
         var text = input.Text;
         foreach (var (c, position, _) in judging.Word.Keys)
         {
-            text = text.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
+            text = text.Options.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
                 ? CompositionText.AppendKana(text, c, kana) : CompositionText.Append(text, c);
         }
         CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
