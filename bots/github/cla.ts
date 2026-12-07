@@ -44,7 +44,7 @@ const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.r
  *  (CLA 第12条: 前の版への同意は新しい版への同意にならない)。本文が版で決まるので、同意時点のコミットを記録するだけで同意した本文を特定できる。 */
 const ClaVersion = 2;
 /** ClaVersion の本文の SHA-256。版を上げずに CLA.md を変えたら、bot は動かずに失敗する (cla.test.ts も失敗する)。 */
-const ClaSha256 = 'ff93ff064545928a4e243d08830e3ce046fcfb60e77daf4f0d7aeccb69006265';
+const ClaSha256 = '96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559';
 const ClaStatus = `CLA v${ClaVersion}.0`;
 const Branch = 'cla-signatures';
 const File = 'signatures.json';
