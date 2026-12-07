@@ -217,6 +217,8 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 ## タスクトレイと設定
 
+候補の文字が小さく見えるときは、「表示」→「変換ボックスの文字の大きさ」で「大」「特大」「最大」を選べます。「変換ボックスのフォント」も変更できます。どちらも Meltype IME と Meltype キーボードの候補に反映されます。Meltype IME の一覧に出ていない候補は、一覧の上でマウスのホイールを回すと出ます。
+
 - <kbd>Ctrl</kbd> + <kbd>半角/全角</kbd>、または <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> で一時停止 / 再開します (<kbd>F12</kbd> がほかのアプリと重なっていたら <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F11</kbd> → <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>A</kbd> → <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Pause</kbd> の順に使います)
 - アイコンをクリック (左右どちらでも) すると「Meltype」が開きます。スタートメニューの「Meltype」でも開けます ([アイコンの位置](USAGE.md#設定の開き方) を図で確認できます)
 - 一時停止 / 再開・終了・設定・ユーザー辞書・定型文・学習データ・バックアップ・プロファイル・更新・報告・アンインストールは、「Meltype」で扱います。「Meltype」を開いている間は、入力の処理をする Meltype も動いています。「Meltype」の最初のページの「Meltype を終了」で両方とも閉じ、もう一度使うときはスタートメニューの「Meltype」を開きます
