@@ -12,7 +12,8 @@
 | Windows の Meltype キーボード・ゲーム (Unity・Godot など入力コンテキストを外すもの) | `ImeTrait.ImeContext` (下の「ゲームのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
 | Windows の Meltype キーボード・入力コンテキストを外さないゲーム (GLFW など) | なし | ゲームでは止める。チャットを打つにはアプリ別設定で「入力欄とみなす」 |
 | Windows の Meltype IME・ゲーム | なし (`ImeContext` を送らない) | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
-| Linux・macOS・ゲーム | IBus・fcitx5 の有効化 (下の「Linux」)。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
+| Linux・ゲーム | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
+| macOS・ゲーム | InputMethodKit の `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ターミナルの vim | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が 半角/全角 で日本語にする。アプリに通した Esc で英数に戻す (`ImeSession.CaretMoved`) |
 | 入力欄にフォーカスが入った | `FocusEntered` | `FieldModes` が覚えたモード (アプリと要素のクラス名ごと)。覚えていなければ前のモードのまま |
 
