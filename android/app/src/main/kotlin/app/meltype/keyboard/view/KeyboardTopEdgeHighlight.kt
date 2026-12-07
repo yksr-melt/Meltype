@@ -3,6 +3,7 @@
 package app.meltype.keyboard.view
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -25,7 +26,7 @@ class KeyboardTopEdgeHighlight(context: Context) : View(context) {
     private val leftArc = RectF()
     private val rightArc = RectF()
     private val highlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xBFFFFFFF.toInt()
+        color = Palette.of(context).topEdgeHighlight
         style = Paint.Style.STROKE
         strokeWidth = stroke
         strokeCap = Paint.Cap.ROUND
@@ -37,6 +38,23 @@ class KeyboardTopEdgeHighlight(context: Context) : View(context) {
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    internal fun applyPalette(palette: Palette) {
+        if (highlight.color != palette.topEdgeHighlight) {
+            highlight.color = palette.topEdgeHighlight
+            invalidate()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyPalette(Palette.of(newConfig))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
