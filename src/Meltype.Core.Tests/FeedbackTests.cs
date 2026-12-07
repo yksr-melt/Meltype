@@ -1200,6 +1200,18 @@ public static class LanguageLearningTests
     }
 
     [Fact]
+    public static void CountersAfterNumbers_StayJapanese()
+    {
+        // 数字の後ろの pun が英単語になり、30pungo が 30punご、1punkan が 1punかん になっていた
+        TypingHarness.AssertCommitted(
+            ("30pungo", "30ぷんご"), ("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"),
+            ("1punkan", "1ぷんかん"), ("30punkan", "30ぷんかん"), ("1ponn", "1ぽん"), ("3biki", "3びき"),
+            // 境界: 助数詞で始まる英単語・カタカナで書く単位・1 文字の助数詞 (ぱ = 羽) と同じ綴りは英語のまま
+            ("1punkrock", "1punkrock"), ("1page", "1page"), ("8bit", "8bit"), ("2pa", "2pa"));
+    }
+
+
+    [Fact]
     public static void TesterReports_20261003()
     {
         // テスターの報告 (2026-10-03): これあれか、開きの記号の全角、Ah!、swingin'、a / u / r
