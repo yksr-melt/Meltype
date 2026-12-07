@@ -21,6 +21,23 @@ public static class MozcConverterTests
     }
 
     [Fact]
+    public static void Mozc_UserDictionaryArrivingBeforeTheAnswerIsRead_ConvertsAgain()
+    {
+        // ユーザー辞書を渡すと控えを捨てる。ワーカーが答えを控えてから、待っていた変換が控えを読むまでの間に渡されると、
+        // 答えを待つ変換 (Deadline なし) が null を返していた (RuntimeTests.MissingZenzai_ConvertsWithInProcessMozc が負荷の高いときに落ちた)
+        using var mozc = new MozcConverter(new FakeMozcHelper(FakeMozcHelper.Answer));
+        var sent = false;
+        mozc.ResultReady += () =>
+        {
+            if (sent) return;
+            sent = true;
+            mozc.SetUserDictionary([("めるたいぷ", "Meltype", "名詞")]);
+        };
+        Assert.True(mozc.ConvertClauses("きょう", null) is [{ Text: "今日" }]);
+        Assert.True(sent);
+    }
+
+    [Fact]
     public static void Mozc_StartsInBackground_AndDoesNotWaitForIt()
     {
         using var mozc = FakeMozcHelper.Converter();
