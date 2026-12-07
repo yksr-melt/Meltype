@@ -560,18 +560,11 @@ internal sealed class TipServer : IDisposable
         var output = connection.Host.Handle(e);
         if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
-        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
-        {
-            // 入力欄に入った知らせに DLL が位置を付けられなかったら、常駐側でキャレットを探さずにマウスの近くに出す。
-            // 知らせは入力欄でない所 (IME を使わない文書) に移ったときにも来る。そこが入力欄かは FocusInspector の結果でも決められない:
-            // 知らせ (パイプ) と FocusInspector が知るフォーカスの移動 (WinEvent) は別々に届き、知らせが先に届くと、直前の欄 (入力欄) の結果が残っている。
-            // 観測 (#2083): Steam で検索欄の後にメニューを開くと、マウスの近くに「あ / A」が出て、入力欄でない Document に移った後に
-            // 「フォーカスの確認で例外」が出て、Steam が 15 秒ほど応答しなくなった。「切り替えたとき」だけ表示する設定では止まらなかった。
-            // FocusInspector が入力欄と調べ終えたときだけ探す版では、止まるのが 2 回に 1 回ほどになった (比べた版は v1.8.0-pre.2)。
-            // 仮説: その Document へ UI Automation と MSAA でキャレットを問い合わせたことが、止まった原因 (この版は Steam で確かめていない)
-            var anchor = request.Anchor ?? (e is ImeEvent.WithCaret { Caret.FocusEntered: true } ? CompositionService.CursorAnchor() : null);
-            _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, anchor);
-        }
+        // 入力欄に入った知らせに DLL が位置を付けられなかったら、表示しない (常駐側でキャレットも探さない)。
+        // 位置の無い知らせは入力欄でない所 (IME を使わない文書) からも来て、そこへ UI Automation・MSAA で問い合わせるとアプリが応答しなくなることがある (#2083)。
+        // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
+        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
+            _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
         if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
         {
             if (request.Thread != 0) _composition.ClearCaretThread(request.Thread);

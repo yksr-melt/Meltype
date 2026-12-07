@@ -101,10 +101,10 @@ public static class TipIndicatorTests
     }
 
     [StaFact]
-    public static void Indicator_OnFocusWithoutTsfPositionDoesNotSearchTheCaret()
+    public static void Indicator_OnFocusIsShownOnlyAtTheTsfPosition()
     {
-        // #2083: 入力欄に入った知らせに DLL が位置を付けられなかったら、常駐側でキャレットを探さずにマウスの近くに出す。
-        // 位置が付いた知らせ (ふつうの入力欄) はその位置に出す
+        // #2083: 入力欄に入った知らせに DLL が位置を付けられなかったら、表示せず、常駐側でキャレットも探さない。
+        // 位置が付いた知らせ (ふつうの入力欄) と、明示的な切り替えは今までどおり出す
         var settings = new Settings { Mode = InputMode.Tsf, ModeIndicator = ModeIndicatorTiming.OnSwitchAndFocus };
         using var invoker = new Control();
         invoker.CreateControl();
@@ -115,16 +115,15 @@ public static class TipIndicatorTests
         var host = server.Connect("harness", 0);
         var foreground = WindowsIme.ImeTarget.FromForeground()?.ThreadId ?? 0;
         Assert.True(foreground != 0, "前面の入力スレッドがある");
-        Assert.True(!composition.Focus.Resolved, "最新のフォーカスをまだ調べ終えていない");
-        Point? Entered(string position)
+        Point? Shown(string type, string position, string fields = "")
         {
             indicator.Hide();
-            var request = Tip.TipRequest.Parse($"{{\"thread\":{foreground}{position},\"event\":{{\"version\":{Ime.ImeHost.Version},\"type\":\"CaretMoved\",\"instance\":\"t1\",\"imeOpen\":true," +
-                "\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}}}")!;
+            var request = Tip.TipRequest.Parse($"{{\"thread\":{foreground}{position},\"event\":{{\"version\":{Ime.ImeHost.Version},\"type\":\"{type}\",\"instance\":\"t1\",\"imeOpen\":true{fields}}}}}")!;
             server.Handle(host, request);
             Application.DoEvents();
             return indicator.Visible ? indicator.Location : null;
         }
+        const string entered = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}";
         // 表示は作業領域に収めるので、期待する位置も同じく収める
         Point Placed(Point anchor)
         {
@@ -135,11 +134,12 @@ public static class TipIndicatorTests
 
         var area = Screen.PrimaryScreen!.WorkingArea;
         var tsf = new Point(area.Left + 40, area.Top + 40);
-        Assert.Equal<Point?>(Placed(tsf), Entered($",\"x\":{tsf.X},\"y\":{tsf.Y}"), "DLL の位置があればそこに出す");
-        Assert.Equal<Point?>(Placed(CompositionService.CursorAnchor()), Entered(""), "位置が無く入力欄と確かめていなければ、探さずにマウスの近くに出す");
+        var position = $",\"x\":{tsf.X},\"y\":{tsf.Y}";
+        Assert.Equal<Point?>(Placed(tsf), Shown("CaretMoved", position, entered), "入力欄に入った知らせに DLL の位置があれば、そこに出す");
+        Assert.Equal<Point?>(Placed(tsf), Shown("ModeToggleRequested", position), "明示的な切り替えは今までどおり出す");
 
         // 知らせは、FocusInspector が新しいフォーカスを知る前に届くことがある (Steam の検索欄からメニューへ移ったとき)。
-        // そのときは直前の欄 (入力欄) を調べ終えた結果が残っているが、それでも探さない
+        // そのときは直前の欄 (入力欄) を調べ終えた結果が残っているが、それでも表示せず、キャレットも探さない
         var inspector = composition.Focus;
         var fields = typeof(FocusInspector);
         var stateType = fields.GetNestedType("FocusState", BindingFlags.NonPublic)!;
@@ -147,7 +147,7 @@ public static class TipIndicatorTests
             Activator.CreateInstance(stateType, new FocusInfo(true, false, new Rectangle(area.Left + 40, area.Top + 40, 200, 24), "Edit \"名前で検索\" ()"), IntPtr.Zero));
         fields.GetField("_resolvedSequence", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector, 0L);
         Assert.True(inspector is { Resolved: true, Current: { IsTextInput: true, IsPassword: false } }, "直前の欄が入力欄と判定済み");
-        Assert.Equal<Point?>(Placed(CompositionService.CursorAnchor()), Entered(""), "直前の欄が入力欄と判定済みでも、探さずにマウスの近くに出す");
+        Assert.Equal<Point?>(null, Shown("CaretMoved", "", entered), "入力欄に入った知らせに位置が無ければ、表示しない");
         // UI Automation は、フォーカスを一度も調べていないこの FocusInspector では、キャレットを探したときにしか作らない (CaretBounds は最大 60ms 待つ)
         var searched = Stopwatch.StartNew();
         bool Searched() => fields.GetField("_automation", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inspector) is not null ||

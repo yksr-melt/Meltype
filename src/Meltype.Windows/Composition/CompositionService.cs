@@ -334,12 +334,6 @@ internal sealed class CompositionService : IDisposable
     {
         if (FindCaret() is { } caret) return new Point(caret.Left, caret.Bottom + 4);
         // 空の入力欄とは限らないため、入力欄の左上をキャレット位置と推測しない。
-        return CursorAnchor();
-    }
-
-    /// <summary>入力位置が分からないときの表示位置 (マウスカーソルの右下)。</summary>
-    internal static Point CursorAnchor()
-    {
         Native.GetCursorPos(out var cursor);
         return new Point(cursor.X + 12, cursor.Y + 20);
     }
@@ -583,7 +577,8 @@ internal sealed class CompositionService : IDisposable
         {
             return new Point(field.Left, Math.Max(field.Top, Screen.FromRectangle(field).WorkingArea.Top) + 2);
         }
-        return CursorAnchor();
+        Native.GetCursorPos(out var cursor);
+        return new Point(cursor.X + 12, cursor.Y + 20);
     }
 
     private static bool IsOnScreen(Rectangle bounds) => Screen.AllScreens.Any(s => s.Bounds.IntersectsWith(bounds));
