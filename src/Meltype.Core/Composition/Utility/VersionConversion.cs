@@ -13,15 +13,15 @@ namespace Meltype.Composition.Utility;
 internal sealed class VersionConversion : IUtilityConversion
 {
     public UtilityCandidates? Convert(UtilityInput input) =>
-        input.Reading == "ばーじょん" || (!input.Text.KanaInput && CompositionText.Raw(input.Text).Equals("ver", StringComparison.OrdinalIgnoreCase))
+        IsVersionInput(input.Reading) || (!input.Text.KanaInput && IsVersionInput(CompositionText.Raw(input.Text)))
             ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
 
-    /// <summary>
-    /// 予測変換の候補の先頭に出す版。打った英字の ver と、読みの ばーじょん。
-    /// ver は英字のまま見えていて Space では変換を始めない (空白を打つ) ので、予測の候補から選ぶ。
-    /// </summary>
+    /// <summary>予測変換の候補の先頭に出す版。</summary>
     internal static IEnumerable<string> Predictions(string typed, Settings settings, Func<string?> otherTipVersion) =>
-        typed.Equals("ver", StringComparison.OrdinalIgnoreCase) || typed == "ばーじょん" ? [Candidate(settings, otherTipVersion())] : [];
+        IsVersionInput(typed) ? [Candidate(settings, otherTipVersion())] : [];
+
+    /// <summary>版を出す入力: 読みの ばーじょん か、打った英字の ver (Ver・VER も)。</summary>
+    private static bool IsVersionInput(string? typed) => typed == "ばーじょん" || "ver".Equals(typed, StringComparison.OrdinalIgnoreCase);
 
     internal static string Candidate(Settings settings, string? otherTipVersion) =>
         Text(ProjectInfo.WithCommit(ProjectInfo.CoreVersion), Front(settings), settings.UseZenzai, otherTipVersion);
