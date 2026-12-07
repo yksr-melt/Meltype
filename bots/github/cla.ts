@@ -60,6 +60,7 @@ const isAgreement = (text: string) => Agreements.map(normalize).includes(normali
 const claText = fs.readFileSync(new URL('../../CLA.md', import.meta.url), 'utf8');
 const claCommit = process.env.GITHUB_SHA;
 if (crypto.createHash('sha256').update(claText).digest('hex') !== ClaSha256) throw new Error(`CLA.md が v${ClaVersion} の本文と違います。ClaVersion を上げてください`);
+if (!Agreements.every(a => claText.includes(a))) throw new Error(`Agreements が CLA.md (v${ClaVersion}) 第2条第2項の同意文と違います`);
 const claRecord = { url: `https://github.com/${repo}/blob/${claCommit}/CLA.md`, sha256: ClaSha256 };
 const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
@@ -89,7 +90,7 @@ async function setStatus(sha: string, unsigned: string[]) {
   await gh('POST', `/statuses/${sha}`, {
     state: unsigned.length ? 'failure' : 'success',
     context: ClaStatus,
-    description: (unsigned.length ? `${unsigned.join('・')} さんの CLA v2.0 への同意が必要です (bot のコメントの同意文をコメント)` : 'CLA v2.0 に同意済みです').slice(0, 140),
+    description: (unsigned.length ? `${unsigned.join('・')} さんの ${ClaStatus} への同意が必要です (bot のコメントの同意文をコメント)` : `${ClaStatus} に同意済みです`).slice(0, 140),
   });
 }
 
@@ -197,7 +198,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   await gh('POST', `/issues/comments/${comment.id}/reactions`, { content: 'heart' }).catch(() => {});
   const pulls = await pullsAt(pr.head.sha);
   await checkHead(pr.head.sha, pulls.some(p => p.number === pr.number) ? pulls : [...pulls, pr], signatures);
-  const thanks = `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`;
+  const thanks = `✅ @${user.login} さん、${ClaStatus} への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`;
   const request = await claComment(pr.number);
   if (request) await gh('PATCH', `/issues/comments/${request.id}`, { body: `${request.body}\n\n---\n\n${thanks}` });
   else await postComment(pr.number, thanks);
