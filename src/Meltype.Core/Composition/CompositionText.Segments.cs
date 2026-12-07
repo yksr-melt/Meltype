@@ -245,7 +245,7 @@ internal static partial class CompositionText
 
     /// <summary>打った文字の保護区間。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(CompositionTextState state) =>
-        CompositionText.ProtectedSpans(state.KanaInput, state.TypedRaw, state.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.EnglishMentions);
+        CompositionText.ProtectedSpans(state.Options.KanaInput, state.TypedRaw, state.Options.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.Options.EnglishMentions);
 
     private static IReadOnlyList<ProtectedSpan> ProtectedSpans(bool kanaInput, string raw, bool slashAtStart, bool englishMentions)
     {
