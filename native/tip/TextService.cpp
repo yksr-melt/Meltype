@@ -2498,6 +2498,12 @@ void TextService::ShowCandidates(TfEditCookie ec, ITfContext* context, const Jso
 
     // 選んでいる文節の画面上の位置
     RECT anchor = {};
+    // tip-log に出す、位置を決めた経路と途中の API の結果。候補の一覧が入力欄と別の画面に出たとき、どの経路の座標かを見分けるため
+    const wchar_t* source = L"GetTextExt";
+    HRESULT textExt = S_FALSE;  // GetTextExt を呼べなかった (変換中の範囲・ビューが無い) ときは S_FALSE のまま
+    BOOL clipped = FALSE;
+    RECT textRect = {};
+    GUITHREADINFO caret = {sizeof(caret)};
     ITfRange* range = nullptr;
     if (composition_ != nullptr && SUCCEEDED(composition_->GetRange(&range))) {
         ITfRange* target = nullptr;
@@ -2514,8 +2520,9 @@ void TextService::ShowCandidates(TfEditCookie ec, ITfContext* context, const Jso
             }
             ITfContextView* contextView = nullptr;
             if (SUCCEEDED(context->GetActiveView(&contextView))) {
-                BOOL clipped = FALSE;
-                if (FAILED(contextView->GetTextExt(ec, target, &anchor, &clipped))) anchor = {};
+                textExt = contextView->GetTextExt(ec, target, &anchor, &clipped);
+                textRect = anchor;
+                if (FAILED(textExt)) anchor = {};
                 contextView->Release();
             }
             target->Release();
@@ -2524,17 +2531,21 @@ void TextService::ShowCandidates(TfEditCookie ec, ITfContext* context, const Jso
     }
     if (anchor.left == 0 && anchor.top == 0 && anchor.right == 0 && anchor.bottom == 0) {
         // 位置が分からないアプリ: キャレット → マウスカーソルの近く
-        GUITHREADINFO info = {sizeof(info)};
-        if (GetGUIThreadInfo(GetCurrentThreadId(), &info) && info.hwndCaret != nullptr) {
-            POINT point = {info.rcCaret.left, info.rcCaret.top};
-            ClientToScreen(info.hwndCaret, &point);
-            anchor = {point.x, point.y, point.x + 1, point.y + (info.rcCaret.bottom - info.rcCaret.top)};
+        if (GetGUIThreadInfo(GetCurrentThreadId(), &caret) && caret.hwndCaret != nullptr) {
+            source = L"キャレット";
+            POINT point = {caret.rcCaret.left, caret.rcCaret.top};
+            ClientToScreen(caret.hwndCaret, &point);
+            anchor = {point.x, point.y, point.x + 1, point.y + (caret.rcCaret.bottom - caret.rcCaret.top)};
         } else {
+            source = L"マウスカーソル";
             POINT point = {};
             GetCursorPos(&point);
             anchor = {point.x, point.y, point.x + 1, point.y + 16};
         }
     }
+    TipLog(L"候補の位置: %s (%ld,%ld,%ld,%ld)。GetTextExt 0x%08lX clipped=%d (%ld,%ld,%ld,%ld)。キャレットの窓 %p (%ld,%ld,%ld,%ld)", source, anchor.left,
+           anchor.top, anchor.right, anchor.bottom, static_cast<unsigned long>(textExt), clipped, textRect.left, textRect.top, textRect.right, textRect.bottom,
+           static_cast<void*>(caret.hwndCaret), caret.rcCaret.left, caret.rcCaret.top, caret.rcCaret.right, caret.rcCaret.bottom);
     candidates_->Show(data, anchor);
 }
 

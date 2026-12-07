@@ -243,6 +243,8 @@ void PlaceWithin(int& x, int& y, int width, int height, const RECT& anchor) {
     if (y < area.top) y = area.top;
     if (x + width > area.right) x = area.right - width;
     if (x < area.left) x = area.left;
+    // tip-log で、入力位置から選んだ画面と、窓を置いた座標を確かめるため
+    TipLog(L"候補の窓: (%d,%d) %dx%d、画面の作業領域 (%ld,%ld,%ld,%ld)", x, y, width, height, area.left, area.top, area.right, area.bottom);
 }
 
 }  // namespace
