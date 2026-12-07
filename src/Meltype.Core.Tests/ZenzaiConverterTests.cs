@@ -989,7 +989,7 @@ public static class ZenzaiConverterTests
         try
         {
             ZenzaiConverter.EndStaleServers();
-            Assert.True(!other.WaitForExit(2000), "起動した時刻が違うプロセスは終わらせない");
+            Assert.False(other.WaitForExit(2000), "起動した時刻が違うプロセスは終わらせない");
         }
         finally
         {
@@ -1028,7 +1028,7 @@ public static class ZenzaiConverterTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void RecordsInTheSharedTempFolder_AreNotRead()
     {
         // 記録はユーザーのデータフォルダーに置き、一時フォルダー (Linux ではすべてのユーザーが書ける /tmp) の記録は読まない
@@ -1043,7 +1043,7 @@ public static class ZenzaiConverterTests
         try
         {
             ZenzaiConverter.EndStaleServers();
-            Assert.True(!other.WaitForExit(2000), "一時フォルダーの記録のプロセスは終わらせない");
+            Assert.False(other.WaitForExit(2000), "一時フォルダーの記録のプロセスは終わらせない");
             Assert.True(File.Exists(file), "一時フォルダーの記録は読まない");
         }
         finally
