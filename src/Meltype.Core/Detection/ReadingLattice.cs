@@ -336,7 +336,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // 語にならないかなとして読む。付属語の軽い重み (0.8) のままだと、ローマ字の途中で英単語を切り出した残り (get|う・hit|う・れ|pro) が語にならないかな 2 音 (げ|つ) より軽くなり、
             // 打った英単語をかなに割った道 (まい|ん|たべた) も英単語 + 切り替え (main|たべた) より軽くなる。
             // 付属語だけを打った入力 (re) は、前に確定した語の続きなので付属語のまま。
-            // 接続助詞の し も、未然形の後ろ (あたら|し・うれ|し) では語にならないかなとして読む。助詞の重みのままだと、形容詞の終わりの い を英単語に取った道 (あたら|し|iOS) が形容詞 + 切り替え (あたらしい|OS) より軽くなる
+            // 接続助詞の し も、未然形の後ろ (あたら|し・うれ|し) では語にならないかなとして読む。助詞の重みのままだと、形容詞の終わりの い を英単語に取った道 (あたら|し|iOS) が形容詞 + 切り替え (あたらしい|OS) より軽くなる。
+            // 既知の制限: 未然形の綴りが英単語でもある語 (ため = tame) では、英単語 + し の道が語 + 切り替えより軽くなり、tameshiiOS が tame|し|iOS になる
             if (!edge.English && !edge.Neutral &&
                 (JapaneseLexicon.IsInflectionAuxiliary(edge.Kana) &&
                  (state.IsEnglish || state.Side == Side.None && edge.End < length ||
