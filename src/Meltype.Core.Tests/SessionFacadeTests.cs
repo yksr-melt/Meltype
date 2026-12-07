@@ -160,7 +160,7 @@ public static class SessionFacadeTests
     {
         foreach (var full in new[] { false, true })
         {
-            var session = new TestSession(() => new Settings { CursorIntoBrackets = true, FullWidthParentheses = full });
+            var session = new TestSession(() => new Settings { CursorIntoBrackets = true, Symbols = full ? new() { ["()"] = "（）" } : [] });
             Type(session, "()");
             var result = session.CommitPending();
             Assert.True(result.Consumed, result.ToJson());

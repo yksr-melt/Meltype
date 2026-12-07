@@ -601,10 +601,10 @@ public static class IssueReproTests
     [Fact]
     public static void Issue443_ParenthesesCanBeFullWidth()
     {
-        var k = new Keyboard { FullWidthParentheses = true };
+        var k = new Keyboard { Symbols = { ["()"] = "（）" } };
         k.Type("kyouha(nihongo)\n");
         Assert.Equal("きょうは（にほんご）", k.Host.Document, "日本語の中");
-        var after = new Keyboard { FullWidthParentheses = true };
+        var after = new Keyboard { Symbols = { ["()"] = "（）" } };
         after.Type("Google(kensaku)\n");
         Assert.Equal("Google（けんさく）", after.Host.Document, "英字の直後でも全角");
         var normal = new Keyboard();
@@ -614,7 +614,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue502_SymbolStyleCanBeChosen()
     {
-        var k = new Keyboard { SquareBrackets = true, Slash = Meltype.Config.SlashStyle.FullWidth };
+        var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
         k.Type("[nihongo]aiueo/kakikukeko\n");
         Assert.Equal("［にほんご］あいうえお／かきくけこ", k.Host.Document);
         var normal = new Keyboard();
@@ -1590,14 +1590,14 @@ public static class IssueReproTests
     {
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
-            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z."),
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
             ("zj", "↓"), ("z.", "…"));
     }
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
-        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にしない)
-        foreach (var (typed, expected) in new[] { ("z.", "z."), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
+        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
+        foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
         {
             var k = new Keyboard { ZSymbols = false };
             k.Type(typed + "\n");

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Notation;
+
 namespace Meltype.Composition;
 
 /// <summary>
@@ -154,8 +156,7 @@ internal static class CompositionLifecycle
                 KanaInput = kana,
                 EnglishMentions = env.Settings.EnglishMentions,
                 SlashAtStart = env.SlashAtStart,
-                FullWidthParentheses = env.Settings.FullWidthParentheses,
-                SquareBrackets = env.Settings.SquareBrackets,
+                Symbols = SymbolStyle.Of(env.Settings.Symbols),
             },
             Direct = IsDirect(state),
             Private = env.PrivateField || privateInput,
