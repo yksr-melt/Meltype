@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Meltype.Composition;
@@ -100,10 +101,10 @@ public static class TipIndicatorTests
     }
 
     [StaFact]
-    public static void Indicator_OnFocusWithoutTsfPositionDoesNotSearchOutsideTextInput()
+    public static void Indicator_OnFocusWithoutTsfPositionDoesNotSearchTheCaret()
     {
-        // #2083: 入力欄に入った知らせに DLL が位置を付けられず、FocusInspector が最新のフォーカスを入力欄と調べ終えていない (Steam のメニュー) なら、
-        // 常駐側でキャレットを探さずにマウスの近くに出す。位置が付いた知らせ (ふつうの入力欄) はその位置に出す
+        // #2083: 入力欄に入った知らせに DLL が位置を付けられなかったら、常駐側でキャレットを探さずにマウスの近くに出す。
+        // 位置が付いた知らせ (ふつうの入力欄) はその位置に出す
         var settings = new Settings { Mode = InputMode.Tsf, ModeIndicator = ModeIndicatorTiming.OnSwitchAndFocus };
         using var invoker = new Control();
         invoker.CreateControl();
@@ -135,7 +136,23 @@ public static class TipIndicatorTests
         var area = Screen.PrimaryScreen!.WorkingArea;
         var tsf = new Point(area.Left + 40, area.Top + 40);
         Assert.Equal<Point?>(Placed(tsf), Entered($",\"x\":{tsf.X},\"y\":{tsf.Y}"), "DLL の位置があればそこに出す");
-        var cursor = CompositionService.CursorAnchor();
-        Assert.Equal<Point?>(Placed(cursor), Entered(""), "位置が無く入力欄と確かめていなければ、探さずにマウスの近くに出す");
+        Assert.Equal<Point?>(Placed(CompositionService.CursorAnchor()), Entered(""), "位置が無く入力欄と確かめていなければ、探さずにマウスの近くに出す");
+
+        // 知らせは、FocusInspector が新しいフォーカスを知る前に届くことがある (Steam の検索欄からメニューへ移ったとき)。
+        // そのときは直前の欄 (入力欄) を調べ終えた結果が残っているが、それでも探さない
+        var inspector = composition.Focus;
+        var fields = typeof(FocusInspector);
+        var stateType = fields.GetNestedType("FocusState", BindingFlags.NonPublic)!;
+        fields.GetField("_state", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector,
+            Activator.CreateInstance(stateType, new FocusInfo(true, false, new Rectangle(area.Left + 40, area.Top + 40, 200, 24), "Edit \"名前で検索\" ()"), IntPtr.Zero));
+        fields.GetField("_resolvedSequence", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector, 0L);
+        Assert.True(inspector is { Resolved: true, Current: { IsTextInput: true, IsPassword: false } }, "直前の欄が入力欄と判定済み");
+        Assert.Equal<Point?>(Placed(CompositionService.CursorAnchor()), Entered(""), "直前の欄が入力欄と判定済みでも、探さずにマウスの近くに出す");
+        // UI Automation は、フォーカスを一度も調べていないこの FocusInspector では、キャレットを探したときにしか作らない (CaretBounds は最大 60ms 待つ)
+        var searched = Stopwatch.StartNew();
+        bool Searched() => fields.GetField("_automation", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inspector) is not null ||
+            (bool)fields.GetField("_automationUnavailable", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inspector)!;
+        while (!Searched() && searched.ElapsedMilliseconds < 300) Thread.Sleep(10);
+        Assert.True(!Searched(), "キャレットを UI Automation・MSAA で問い合わせない");
     }
 }
