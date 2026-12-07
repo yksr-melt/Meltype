@@ -26,11 +26,22 @@ object KeyboardHeights {
         // Square and portrait unfolded screens retain full-height touch targets;
         // only truly wide viewports use the compact landscape scale.
         val wide = w > h * 1.12f
+        val unfolded = w >= 700f
         val row = if (wide) (h * 0.11f).roundToInt().coerceIn(46, 58)
                   else (h * 0.074f).roundToInt().coerceIn(54, 66)
         val bar = if (wide) (h * 0.082f).roundToInt().coerceIn(32, 44)
+                  else if (unfolded) (h * 0.082f).roundToInt().coerceIn(48, 62)
                   else (h * 0.09f).roundToInt().coerceIn(70, 76)
-        return if (wide) Metrics(row, bar, 6, 6, 12, 7, 7)
-               else Metrics(row, bar, 7, 9, 10, 11, 10)
+        val side = when {
+            wide -> 14
+            unfolded -> 18
+            w >= 480f -> 12
+            else -> 10
+        }
+        val gapX = if (wide || unfolded) 6 else 7
+        val gapY = if (wide) 6 else if (unfolded) 8 else 9
+        val top = if (wide) 7 else if (unfolded) 10 else 11
+        val bottom = if (wide) 7 else if (unfolded) 10 else 10
+        return Metrics(row, bar, gapX, gapY, side, top, bottom)
     }
 }

@@ -39,4 +39,15 @@ class KeyboardHeightsTest {
         assertTrue(KeyboardHeights.forViewport(1000f, 400f).rowDp <
             KeyboardHeights.forViewport(1000f, 550f).rowDp)
     }
+
+    @Test fun sideMarginsScaleAcrossViewportWidths() {
+        val narrow = KeyboardHeights.forViewport(360f, 800f)
+        val standard = KeyboardHeights.forViewport(412f, 915f)
+        val widePhone = KeyboardHeights.forViewport(520f, 840f)
+        val unfolded = KeyboardHeights.forViewport(820f, 840f)
+        assertEquals(10, narrow.sideDp)
+        assertEquals(10, standard.sideDp)
+        assertEquals(12, widePhone.sideDp)
+        assertEquals(18, unfolded.sideDp)
+    }
 }

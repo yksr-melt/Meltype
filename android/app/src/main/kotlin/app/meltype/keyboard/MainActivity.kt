@@ -198,7 +198,7 @@ class MainActivity : Activity() {
     private fun navigate(next: Page) { page = next; render() }
     private fun background(color: Int) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(22).toFloat()
+        cornerRadius = dp(18).toFloat()
     }
     private fun text(value: String, size: Float, muted: Boolean = false, strong: Boolean = false) =
         TextView(this).apply {

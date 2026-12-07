@@ -52,7 +52,7 @@ internal object ImeGlassSurface {
     }
 
     fun keyboardBackground(context: Context): GradientDrawable {
-        val corner = 28f * context.resources.displayMetrics.density
+        val corner = 24f * context.resources.displayMetrics.density
         return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(0x55F4F4F4, 0x77F4F4F4)).apply {
             cornerRadii = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)

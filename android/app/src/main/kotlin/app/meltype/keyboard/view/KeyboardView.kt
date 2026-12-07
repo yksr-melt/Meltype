@@ -88,7 +88,8 @@ class KeyboardView(context: Context) : View(context) {
     private val rowHeightPx: Float get() = metrics.rowDp * density
     private val gapX: Float get() = metrics.gapXDp * density
     private val gapY: Float get() = metrics.gapYDp * density
-    private val radius = 12 * density
+    // Pixel 10 Pro Fold style (~18% of key height, 10–12dp range) scaled cleanly with density.
+    private val radius: Float get() = (rowHeightPx * 0.19f).coerceIn(10f * density, 12f * density)
     private val outerSidePx: Float get() = metrics.sideDp * density
     private val outerTopPx: Float get() = metrics.topDp * density
     private val outerBottomPx: Float get() = metrics.bottomDp * density

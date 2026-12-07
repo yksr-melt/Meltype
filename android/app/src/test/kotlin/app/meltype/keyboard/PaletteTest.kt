@@ -67,21 +67,17 @@ class PaletteTest {
         }
     }
 
-    @Test fun every_keycap_remains_white_in_light_and_dark_modes() {
-        for ((name, p) in listOf("light" to Palette.light, "dark" to Palette.dark)) {
-            kotlin.test.assertEquals(0xFFFFFFFF.toInt(), p.key, "$name character")
-            kotlin.test.assertEquals(p.key, p.functionKey, "$name function")
-            kotlin.test.assertEquals(0xFF0069D9.toInt(), p.pill, "$name distinct blue return")
-            kotlin.test.assertEquals(0xFFFFFFFF.toInt(), p.onPill, "$name white return label")
-            kotlin.test.assertEquals(p.keyPressed, p.functionKeyPressed, "$name pressed")
-            kotlin.test.assertTrue(p.pill != p.key, "$name return must differ only in color")
-            val r = p.background shr 16 and 0xFF
-            val g = p.background shr 8 and 0xFF
-            val b = p.background and 0xFF
-            kotlin.test.assertEquals(r, g, "$name neutral background")
-            kotlin.test.assertEquals(g, b, "$name neutral background")
-        }
-        kotlin.test.assertEquals(Palette.light.key, Palette.dark.key)
+    @Test fun dark_mode_has_its_own_palette_and_high_contrast_surfaces() {
+        kotlin.test.assertNotEquals(Palette.light.background, Palette.dark.background)
+        kotlin.test.assertNotEquals(Palette.light.key, Palette.dark.key)
+        kotlin.test.assertNotEquals(Palette.light.pill, Palette.dark.pill)
+        kotlin.test.assertNotEquals(Palette.light.text, Palette.dark.text)
+        val d = Palette.dark
+        assertTrue(luminance(d.background) < luminance(Palette.light.background))
+        assertTrue(luminance(d.key) < luminance(Palette.light.key))
+        kotlin.test.assertEquals(0xFF0069D9.toInt(), Palette.light.pill)
+        kotlin.test.assertEquals(0xFFFFFFFF.toInt(), Palette.light.onPill)
+        kotlin.test.assertEquals(0xFFFFFFFF.toInt(), Palette.light.key)
     }
 
 

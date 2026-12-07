@@ -25,10 +25,24 @@ data class Palette(
     val onAccent: Int,
 ) {
     companion object {
-        // Both visual modes reuse the same keycaps and behavior. The IME scrim
-        // has no hue; underlying content provides all wallpaper tint.
-        private fun create(dark: Boolean): Palette = Palette(
-            background = if (dark) 0xB8CACACA.toInt() else 0xB8F4F4F4.toInt(),
+        // Both visual modes use dedicated light and dark palettes designed for contrast and clarity.
+        private fun create(dark: Boolean): Palette = if (dark) Palette(
+            background = 0xFF141518.toInt(),
+            key = 0xFF282B30.toInt(),
+            functionKey = 0xFF202328.toInt(),
+            keyPressed = 0xFF3A3E45.toInt(),
+            functionKeyPressed = 0xFF32363D.toInt(),
+            pill = 0xFF2563EB.toInt(),
+            pillPressed = 0xFF1D4ED8.toInt(),
+            onPill = 0xFFFFFFFF.toInt(),
+            popup = 0xFF4338CA.toInt(),
+            popupOutline = 0xFFC7D2FE.toInt(),
+            text = 0xFFF3F4F6.toInt(),
+            subText = 0xFF9CA3AF.toInt(),
+            accent = 0xFF60A5FA.toInt(),
+            onAccent = 0xFF0B1120.toInt(),
+        ) else Palette(
+            background = 0xFFF4F4F4.toInt(),
             key = 0xFFFFFFFF.toInt(),
             functionKey = 0xFFFFFFFF.toInt(),
             keyPressed = 0xFFE4E4E6.toInt(),
