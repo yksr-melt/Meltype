@@ -46,7 +46,7 @@ public static class UtilityConversionTests
     }
 
     private static IEnumerable<string> FunctionCandidates(string raw) =>
-        UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
+        UtilityConversions.Parse(raw)?.Invoke(new UtilityContext(new Meltype.Config.Settings(), Tuesday, () => null, () => null, null, () => null, null)).Select(c => c.Text) ?? [];
 
     [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()

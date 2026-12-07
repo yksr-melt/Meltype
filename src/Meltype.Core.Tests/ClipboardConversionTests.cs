@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Composition.Utility;
 using Meltype.Input;
 using Meltype.Learning;
 using static Meltype.DevTools.TypingHarness;
@@ -10,11 +9,6 @@ namespace Meltype.Tests;
 
 public static class ClipboardConversionTests
 {
-    private sealed class StubFormatter(Func<string, IEnumerable<string>> format) : IClipboardFormatter
-    {
-        public IEnumerable<string> Format(string clipboard) => format(clipboard);
-    }
-
     [Fact]
     public static void ShortTriggersAndFunctionNotation_OfferClipboardTextWithoutLearning()
     {
@@ -48,7 +42,7 @@ public static class ClipboardConversionTests
         k.Press(VirtualKeys.Escape);
         k.Press(VirtualKeys.Escape);
 
-        // 関数記法 (clip() / paste()) は第 1 候補に即出しし、確定しても学習しない
+        // 関数記法 (clip() / paste()) は IFunctionConversion 経由で第 1 候補に即出しし、確定しても学習しない
         k.Type("clip() ");
         Assert.Equal("コピーした文字列", k.Host.View!.Candidates[0]);
         Assert.Equal("clip()", k.Host.View.Candidates[1]);
@@ -77,34 +71,17 @@ public static class ClipboardConversionTests
         multiline.Type("kurippu ");
         Assert.DoesNotContain(multiline.Host.View!.Candidates, c => c.Contains("1行目", StringComparison.Ordinal));
 
+        // 複数行や空のクリップボードでは clip() で不正な候補を出さない
+        var emptyFn = new Keyboard { ClipboardCandidates = true };
+        emptyFn.Host.ClipboardText = "1行目\n2行目";
+        emptyFn.Type("clip() ");
+        Assert.DoesNotContain(emptyFn.Host.View!.Candidates, c => c.Contains("1行目", StringComparison.Ordinal));
+
         // 設定 OFF 時は関数記法も含め通常入力に干渉しない
         var off = new Keyboard { ClipboardCandidates = false };
         off.Host.ClipboardText = "コピーした文字列";
         off.Type("clip() ");
         Assert.Null(off.Host.View);
         Assert.Equal("clip() ", off.Host.Document);
-    }
-
-    [Fact]
-    public static void FormatterExtensionPoint_AppendsValidatedUniqueCandidates()
-    {
-        var conversion = new ClipboardConversion(
-        [
-            new StubFormatter(text =>
-            [
-                text,                                  // 元の候補との重複は省かれる
-                text.Replace("\n", "", StringComparison.Ordinal),
-                "bad\nmultiline",                      // 改行を含む不正な候補は省かれる
-                new string('あ', 257),                 // 256 文字超は省かれる
-                "   ",                                 // 空白のみは省かれる
-                "整形済み候補",
-            ]),
-        ]);
-
-        // 1 行テキストでは無改変の元テキストが先頭、その後に有効な整形候補が並ぶ
-        Assert.Equal(["元の文字列", "整形済み候補"], conversion.BuildCandidates("  元の文字列  "));
-
-        // 複数行テキストでも、フォーマッターが有効な 1 行を返せば候補として採用される
-        Assert.Equal(["1行目2行目", "整形済み候補"], conversion.BuildCandidates("1行目\n2行目"));
     }
 }
