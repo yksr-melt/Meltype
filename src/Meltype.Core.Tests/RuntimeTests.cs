@@ -37,11 +37,12 @@ public static class RuntimeTests
         using var runtime = new MeltypeRuntime(directory.Path);
         // 変換すると Zenzai (偽の llama-server) を起動する
         runtime.CreateConverter(app.Path).ConvertClauses("きょう", null);
+        var records = ZenzaiConverter.ServerRecords(directory.Path);
         string? record = null;
         for (var i = 0; i < 100 && record is null; i++)
         {
-            record = Directory.Exists(ZenzaiConverter.PidDirectory)
-                ? Directory.GetFiles(ZenzaiConverter.PidDirectory, "*.pid").FirstOrDefault(f => File.ReadAllLines(f) is [_, "llama-server", _, var owner, _, _] && owner == Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture))
+            record = Directory.Exists(records)
+                ? Directory.GetFiles(records, "*.pid").FirstOrDefault(f => File.ReadAllLines(f) is [_, "llama-server", ..])
                 : null;
             if (record is null) Thread.Sleep(50);
         }
