@@ -57,7 +57,7 @@ powershell -ExecutionPolicy Bypass -File .\Install-Meltype.ps1
 - Windows 10 / 11 (x64)、Windows 11 (ARM64)
 - .NET 11 SDK
 - Inno Setup 6 (インストーラーを作ります。無ければ Chocolatey で入れます)
-- Visual Studio (Build Tools でもよい) の「C++ によるデスクトップ開発」(Meltype IME の DLL を作ります)
+- Visual Studio (Build Tools でもよい) の「C++ によるデスクトップ開発」と [rustup](https://rustup.rs) (Meltype IME の DLL を作ります。Rust の版とターゲットは `native\tip\impl\rust-toolchain.toml` で固定していて、初めてビルドするときに rustup が入れます)
 
 Meltype IME の DLL と、それに要る Visual Studio Installer の「個別のコンポーネント」:
 

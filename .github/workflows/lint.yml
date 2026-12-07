@@ -2,6 +2,7 @@
 #   csharp         … フォーマット: すべての .cs を dotnet format whitespace で調べ、違反があれば失敗
 #                    静的解析: Roslyn の解析 (AnalysisLevel=latest-recommended) の警告が 1 件でもあれば失敗。重要度は .editorconfig で変える。
 #                    SDK (11.0.x) が上がって新しいルールが増えると、main でも失敗する。
+#   rust           … Meltype IME の impl (native/tip/impl): rustfmt の違反と、clippy の警告 (Windows の 4 つのターゲットとテスト) が 1 件でもあれば失敗
 #   typescript     … 開発用のスクリプトとテスト (tsconfig.json の include) の型検査と、GitHub の bot (bots/github) のテスト
 #   license-header … すべてのソースファイルの先頭に、ライセンス・著作権の表記があるか (tools/check-license-headers.ts)
 name: lint
@@ -44,6 +45,27 @@ jobs:
         run: |
           dotnet build src/Meltype.Core.CApi -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
           dotnet build src/Meltype.Settings -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: native/tip/impl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 版は rust-toolchain.toml で固定している
+      - run: rustup toolchain install
+      - name: フォーマット
+        run: cargo fmt --check
+      - name: 静的解析
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          for target in x86_64-pc-windows-msvc i686-pc-windows-msvc aarch64-pc-windows-msvc arm64ec-pc-windows-msvc; do
+            cargo clippy --locked --all-targets --target "$target" -- -D warnings
+          done
 
   typescript:
     runs-on: ubuntu-latest

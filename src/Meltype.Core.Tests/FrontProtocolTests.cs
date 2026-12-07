@@ -18,8 +18,9 @@ public static class FrontProtocolTests
     /// </summary>
     /// <param name="Calls">最初の引数の文字列が項目名になる関数 (<c>get("x")</c>)。</param>
     /// <param name="Index">添字の文字列が項目名になる (<c>o["x"]</c>)。リストの字句 (<c>["x"]</c>) は添字でないので数えない。</param>
-    /// <param name="Fields">型の宣言のフィールド名が項目名になる (Swift の <c>Decodable</c>: <c>let x:</c>)。</param>
-    private sealed record Reader(string[] Calls, bool Index = false, bool Fields = false);
+    /// <param name="Fields">型の宣言のフィールド名が項目名になる。フィールド名の前の字句 (Swift の <c>Decodable</c>: <c>let x:</c>、Rust の serde: <c>pub x:</c>)。
+    /// snake_case の名前は camelCase にする (serde の <c>rename_all = "camelCase"</c>)。</param>
+    private sealed record Reader(string[] Calls, bool Index = false, string? Fields = null);
 
     /// <param name="Unused">本体が出すが、このフロントが使わない項目。</param>
     /// <param name="Others">ソースから取り出せてしまう、本体の応答でない名前。</param>
@@ -27,11 +28,13 @@ public static class FrontProtocolTests
 
     private static readonly FrontSource[] Fronts =
     [
-        new("Meltype IME (DLL)", "native/tip/TextService.cpp", source => source, new([], Index: true),
-            // 入力モードと、左右の Alt (フックで見る) は Meltype.exe (TipServer) が使う
-            Unused: ["version", "modeIndicatorMs", "insertByPaste", "keyReleases", "altKeys"],
-            // Meltype.exe (TipServer) の応答: 背景の変換の結果の待ち合わせ、別ビルドの impl への応答、スムーズカーソルの有効状態。候補の見た目は Windows の設定を使うため、ほかのフロント向けの JSON には含まれない
-            Others: ["generation", "stale", "smoothCaret", "candidateScalePercent", "candidateFont"]),
+        new("Meltype IME (DLL)", "native/tip/impl/src/protocol.rs",
+            source => source[source.IndexOf("// 応答 (", StringComparison.Ordinal)..source.IndexOf("// 応答ここまで", StringComparison.Ordinal)],
+            new([], Fields: "pub"),
+            // 入力モードと、左右の Alt (フックで見る) は Meltype.exe (TipServer) が使う。要求と応答は 1 本のパイプで同期に 1 往復するので、古い状態 (revision) は届かない
+            Unused: ["version", "modeIndicatorMs", "insertByPaste", "keyReleases", "altKeys", "revision"],
+            // Meltype.exe (TipServer) が足す応答: スムーズカーソルの有効状態。候補の見た目は Windows の設定を使うため、ほかのフロント向けの JSON には含まれない
+            Others: ["smoothCaret", "candidateScalePercent", "candidateFont"]),
         new("fcitx5", "linux/fcitx5/meltype.cpp", source => source, new(["get", "str", "flag", "integer", "strings"]),
             Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "printableAsciiExcept", "kanaKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste", "keyReleases", "colors"],
@@ -56,7 +59,7 @@ public static class FrontProtocolTests
                 "keyReleases", "caretBack"],
             Others: []),
         new("macOS", "mac/Sources/MeltypeIME/NativeCore.swift", source => source[source.IndexOf("struct ImeOutput", StringComparison.Ordinal)..source.IndexOf("/// libMeltypeNative", StringComparison.Ordinal)],
-            new([], Fields: true),
+            new([], Fields: "let"),
             Unused: ["version", "handlesInput", "imeOpen", "capture", "printableAscii", "printableAsciiExcept", "kanaKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste", "keyReleases", "altKeys"],
             Others: []),
@@ -115,10 +118,13 @@ public static class FrontProtocolTests
             // 添字: 名前・閉じ括弧の直後の [ "x" ]
             if (reader.Index && b.Text == "[" && c.Kind == SourceTokenKind.String && (a.Kind == SourceTokenKind.Word || a.Text is "]" or ")")
                 && i + 3 < tokens.Count && tokens[i + 3].Text == "]") names.Add(c.Text);
-            if (reader.Fields && a.Text == "let" && b.Kind == SourceTokenKind.Word && c.Text == ":") names.Add(b.Text);
+            if (reader.Fields is { } keyword && a.Text == keyword && b.Kind == SourceTokenKind.Word && c.Text == ":") names.Add(CamelCase(b.Text));
         }
         return names;
     }
+
+    private static string CamelCase(string name) =>
+        string.Concat(name.Split('_').Select((part, i) => i == 0 || part.Length == 0 ? part : char.ToUpperInvariant(part[0]) + part[1..]));
 
     /// <summary>本体の応答に出る名前すべて。項目は値が無くても出すので、一覧と候補のある応答 1 つで揃う。</summary>
     private static HashSet<string> SentNames()
