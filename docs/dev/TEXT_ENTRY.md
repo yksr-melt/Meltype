@@ -36,7 +36,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 | W9 Win32 のキャレット | `CreateCaret`・`SetCaretPos`・`DestroyCaret` | user32。`GetGUIThreadInfo` の `hwndCaret`、MSAA の `OBJID_CARET` | キーボード: フォーカスのあるウィンドウのキャレットの有無と位置 | キーボード: UIA で入力欄と分からない要素でも、フォーカスのあるウィンドウにキャレットがあれば入力欄とみなす (一覧・ツリーの行は除く。#1226)。変換ボックスの位置にも使う |
 | W10 変換モードを変える | `ImmSetConversionStatus` | IMM32。TSF の変換モードの compartment `GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION` は IME_CMODE と同じ値 (Microsoft Learn「Flags for Conversion Mode」)。TSF の IME でどの compartment が変わるかの記述は無い。Windows 8 以降の Microsoft IME は、フォーカスを得るときの `ImmSetConversionStatus` を失敗させる (`ImmSetConversionStatus` の Remarks) | キーボード: `IMC_GETCONVERSIONMODE`。TIP: 未確認 | キーボード: W1 の判定に同じ値を使う (開閉が閉で変換モードが 0 なら外れたとみなす)。TIP: 変換モードの compartment を読まない |
 | W11 CoreTextEditContext | `CoreTextServicesManager.CreateEditContext` の `NotifyFocusEnter`・`NotifyFocusLeave`・`InputScope`・`IsReadOnly` | OS の text input server。TSF の IME からも入力を受けられる (Microsoft Learn「Custom text input」)。TIP にどう見えるかの記述は無い | 未確認 | |
-| W12 Steam のゲームパッド用テキスト入力 | `ISteamUtils::ShowGamepadTextInput` (Big Picture のダイアログ。Big Picture のオーバーレイが動いていなければ false を返す)・`ShowFloatingGamepadTextInput` (ゲームの上に画面キーボードを出し、OS のキー入力としてゲームに送る) | Steam。Big Picture の外での動きは文書に無い | 呼ばれたことを外のプロセスが知る手段は見つからない。SteamOS のデスクトップモードでは、画面キーボードのウィンドウ名は `Steam Input On-screen Keyboard` | |
+| W12 Steam のゲームパッド用テキスト入力 | `ISteamUtils::ShowGamepadTextInput` (Big Picture のダイアログ。Big Picture のオーバーレイが動いていなければ false を返す)・`ShowFloatingGamepadTextInput` (ゲームの上に画面キーボードを出し、OS のキー入力としてゲームに送る) | Steam。Big Picture の外での動きは文書に無い | 呼ばれたことを外のプロセスが知る手段は見つからない。Steam の画面キーボードのウィンドウ名は、フォーラムの報告で `Steam Keyboard` (2016)・`Steam Input On-screen Keyboard` (2023)。SteamOS のゲームモード (gamescope) は、非公開のプロトコル `gamescope-input-method` で受けた文字ごとに keymap を作り、キーイベントとして送る (`src/ime.cpp` の `type_text`)。text-input は通らない。このプロトコルのクライアントが Steam かは未確認 | |
 | W13 Xbox GDK のテキスト入力 | `XGameUiShowTextEntryAsync` | GDK。Windows では、テキストの欄のある別のウィンドウを出し、確定した文字列をゲームに返す。`XGameUiTextEntryOpen` (ゲームが文字を描く画面キーボード) は「Currently unimplemented on desktop」 | 別のウィンドウの入力欄へのフォーカスの移動。どのプロセスのウィンドウかは文書に無い | |
 
 Windows のタッチキーボードは、フォーカスのある要素が UIA の TextPattern を持ち編集可能なとき、最後にタッチした点がその要素の中なら出る。アプリがプログラムからフォーカスを移しても出ない (Windows 8 の文書 hh465404。Windows 10・11 で同じかは文書に無い)。
@@ -74,11 +74,13 @@ Windows のタッチキーボードは、フォーカスのある要素が UIA �
 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
-| L1 text-input-v3 | Wayland の `zwp_text_input_v3` の `enable`・`disable`・`set_content_type` | compositor。GNOME Shell は IBus のクライアントになる (fcitx5 には `ibusfrontend` 経由)。wlroots・KWin の input-method のプロトコルの経路は未確認 | IBus: `focus_in`・`focus_out`・`set_content_type`。fcitx5: `activate`・`deactivate` (下の実測) | IBus: `focus_in` を `FocusEntered`、`focus_out` を離れたこととして送る。content purpose の terminal・password・pin を読む。fcitx5: `activate` を `FocusEntered`、`deactivate` を離れたこととして送る |
+| L1 text-input-v3 | Wayland の `zwp_text_input_v3` の `enable`・`disable`・`set_content_type` | compositor。GNOME Shell は IBus のクライアントになる (fcitx5 には `ibusfrontend` 経由)。sway は text-input-v3 の `enable`・`disable` を input-method-v2 の `activate`・`deactivate` として送る (`sway/input/text_input.c`)。KWin は text-input-v2・v3 のどちらかが有効なら input-method-v1 の `activate`、無効なら `deactivate` を送り、content type も送る (`src/inputmethod.cpp`)。fcitx5 の waylandim は、input-method-v1・v2 の `deactivate` で入力コンテキストを focus out し、purpose が password なら `CapabilityFlag::Password` を立てる (`waylandimserver.cpp`・`waylandimserverv2.cpp`) | IBus: `focus_in`・`focus_out`・`set_content_type`。fcitx5: `activate`・`deactivate` (下の実測) | IBus: `focus_in` を `FocusEntered`、`focus_out` を離れたこととして送る。content purpose の terminal・password・pin を読む。fcitx5: `activate` を `FocusEntered`、`deactivate` を離れたこととして送る |
 | L2 XIM | `XSetICFocus`・`XUnsetICFocus` | XIM サーバー (`ibus-x11`・fcitx5 の xim frontend) | IC のフォーカス。入力欄かどうかを表す属性はない (fcitx5 `src/frontend/xim/xim.cpp`) | L1 と同じ |
 | L3 IM モジュール | GTK の `GtkIMContext`・Qt の IM のフォーカス | IBus・fcitx5 の D-Bus | L1 と同じ | L1 と同じ |
 | L4 キーを IM に渡さない | | | 何も届かない | |
 | L5 外のプロセスが入力メソッドを切り替える | fcitx5 の D-Bus `org.fcitx.Fcitx.Controller1` の `Activate`・`Deactivate` (`fcitx5-remote -o`・`-c`)、`ibus engine <name>` | fcitx5・IBus | 入力メソッドの切り替え (Meltype ↔ `keyboard-us` など) | Meltype のモードは前のまま (下の実測) |
+| L6 AT-SPI のフォーカス | ツールキットが AT-SPI の `object:state-changed:focused`・`ATSPI_STATE_EDITABLE`・role (`ENTRY`・`TEXT`・`PASSWORD_TEXT`・`TERMINAL`) を出す | AT-SPI (D-Bus)。GTK3・GTK4 は既定で出す (`NO_AT_BRIDGE=1`・`GTK_A11Y=none` で止まる)。Qt は `QT_LINUX_ACCESSIBILITY_ALWAYS_ON` かスクリーンリーダーなどで有効なときだけ。Chromium・Firefox は `GNOME_ACCESSIBILITY` などの環境変数・`org.a11y.Status` の `IsEnabled`・gsettings `toolkit-accessibility` で有効なときだけ (`atk_util_auralinux.cc`・`accessible/atk/Platform.cpp`) | 届かない (IBus・fcitx5 は AT-SPI を読まない。GNOME Shell の `focusCaretTracker.js` は拡大鏡にだけ使う) | 使わない |
+| L7 Wine の IMM | Windows のアプリが W1・W3 を呼ぶ | Wine の `winex11.drv`・`winewayland.drv` | W1 (`ImmAssociateContext(hwnd, NULL)`) は X11・Wayland に何も送らない。`XSetICFocus`・`XUnsetICFocus` は X11 の FocusIn・FocusOut のときだけ (`xim.c` の `xim_set_focus`)。W3 (`ImmSetOpenStatus`) は winex11 で XIC の `XNPreeditState` (閉では `XmbResetIC` も)。ibus-x11 は `XNPreeditState` を読まず (`client/x11/main.c`)、fcitx5 の xim frontend にも処理が見つからない。winewayland は `NotifyIMEStatus` を実装しない | |
 
 text-input-v3 の `enable` はフォーカスのある入力欄が変わるたび、`disable` は入力フォーカスがなくなったときに送る。content purpose に「日本語を入力する」を表す値はない (normal・alpha・digits・password・pin・terminal など。`text-input-unstable-v3.xml`)。
 
@@ -97,21 +99,31 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 | im-select.nvim (Linux) | L5 | L5 | |
 | VSCodeVim `vim.autoSwitchInputMethod` | 利用者が設定した外部コマンド (L5 など) | 同じ | 挿入モードを出るときに今の IM を記録して既定の IM にし、入るときに戻す。どの OS でも同じ |
 | Helix | L5 を `[keys]` の `:sh` から | L5・L1 (foot) を `[keys]` の `:sh` から | 下の「Helix」 |
+| Chromium | L3 (`TEXT_INPUT_TYPE_NONE` で `gtk_im_context_focus_out`。パスワードの欄は focus in するが、キーは `GtkIMContextSimple` に回し IM に渡さない) | L1 (`NONE` で `disable`。パスワードの欄は purpose password、一度パスワードだった欄は hint `HIDDEN_TEXT`・`SENSITIVE_DATA` も) | `ui/gtk/input_method_context_impl_gtk.cc`・`ui/ozone/platform/wayland/host/wayland_input_method_context.cc`・`zwp_text_input_v3.cc` |
+| Firefox | L3 (編集できない要素へ移ると `gtk_im_context_focus_out`。パスワードの欄は purpose password で IM に渡す。`intl.ime.use_simple_context_on_password_field` の既定は false) | L3 と同じ | `widget/gtk/IMContextWrapper.cpp` |
+| Wine (winex11) | L7。XIM のフォーカスはウィンドウのフォーカスでだけ変わり、キーはいつも XIM に渡す (`event.c` の `XFilterEvent`) | | |
+| Wine (winewayland) | | L7。キーボードフォーカスを得ると `enable`、失うと `disable`。content type は normal で固定 (`wayland_text_input.c`) | |
+| Unity | 未確認 | 未確認 | `Input.imeCompositionMode` の既定 (Auto) は「テキストの欄を選んだときだけ IME の入力を有効にする」。Linux のプレイヤーの実装は非公開 |
 
 ### macOS
 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
-| M1 入力用の responder を外す | first responder の `NSTextInputClient` を外す | AppKit・IMK | `deactivateServer:` (推測) | `InputController` が `activateServer:`・`deactivateServer:` を受ける |
+| M1 キーを IME に渡さない | first responder を `NSTextInputClient` でないビューにする・`inputContext` で nil を返す・`interpretKeyEvents:` を呼ばない | AppKit・IMK | 未確認 (`deactivateServer:` が来るのか、キーが `handle` に来なくなるだけか)。`activateServer:` はアプリが前面に来たときに呼ばれ、入力欄の選択とは対応しない。フォーカスのある入力欄に `activateServer:` が呼ばれる保証は無く、`handle` は `activateServer:` によらず呼ばれる (fcitx5-macos `src/controller.swift` のコメント)。`deactivateServer:`・`activateServer:` は、`handle` の中でアプリを同期で呼んだときに入れ子で届く (Chromium・Electron でも。ghostface2232/PriType-Swift#15) | `InputController` が `activateServer:` を `focusEntered`、`deactivateServer:` を `focusLeft` として送る |
 | M2 入力ソースを切り替える | `TISSelectInputSource` | TIS | 入力ソースの切り替え | |
-| M3 使える入力ソースを制限する | `NSTextInputContext.allowedInputSourceLocales` | AppKit | | |
+| M3 使える入力ソースを制限する | `NSTextInputContext.allowedInputSourceLocales` (`NSAllRomanInputSourcesLocaleIdentifier` を指定できる) | AppKit | 未確認 | |
+| M4 使える入力ソースを ASCII に限る・Secure Event Input | `TSMSetDocumentProperty` の `kTSMDocumentEnabledInputSourcesPropertyTag` に `TISCreateASCIICapableInputSourceList()` を設定する。パスワードの欄では `EnableSecureEventInput` と組にする | TSM。有効な入力ソースが 1 つだけなら自動で選ばれる (`TextServices.h`) | 入力ソースの切り替え (`kTISNotifySelectedKeyboardInputSourceChanged`)。ASCII の入力ソースが複数あるときに何が起きるかは文書に無い。Secure Event Input はシステム全体の状態 (`IsSecureEventInputEnabled`・`CGSessionCopyCurrentDictionary` の `kCGSSessionSecureInputPID`)。ほかのアプリの TSM document のプロパティを読む手段は見つからない | 打鍵ごとに `IsSecureEventInputEnabled` と今の入力ソースが ABC かを読み、パスワードの欄としてキーを通す (#1932) |
+| M5 Accessibility のフォーカス | アプリが AX の focused element・role・subrole を出す | Accessibility。フォーカスの移動は `AXObserver` の `kAXFocusedUIElementChangedNotification` (アプリの pid ごとに登録する。AX の信頼が要る) | フォーカスのある要素の role (`AXTextField`・`AXTextArea` など)・subrole (`AXSecureTextField`) | 打鍵ごとに `kAXFocusedUIElementAttribute` の subrole・role を読み、パスワードの欄を判定する。フォーカスの移動の通知は使わない |
 
 | クライアント | 経路 | 根拠 |
 | --- | --- | --- |
 | SDL3 (`SDL_StopTextInput`) | M1 | `SDL_cocoakeyboard.m`: `fieldEdit` を外す |
+| Chromium | M1・M4・M5 | `render_widget_host_view_cocoa.mm` の `-inputContext`: `TEXT_INPUT_TYPE_NONE`・`TEXT_INPUT_TYPE_PASSWORD`・一度パスワードだった欄 (`TEXT_INPUT_FLAG_HAS_BEEN_PASSWORD`) で nil を返す。パスワードの欄では `secure_password_input.mm` の `SetPasswordInputEnabled` で M4 (WebKit の `WebHTMLView.mm` から移したもの)。AX は、VoiceOver などが `AXEnhancedUserInterface` を設定するか `accessibilityRole` を読むまで有効にしない (`chrome_browser_application_mac.mm`)。Electron は `AXManualAccessibility` でも有効になる (`electron_application.mm`) |
+| Firefox | M1・M4 | `nsCocoaWindow.mm` の `SetInputContext`: IME が無効の欄では `EnableIME(false)` で `interpretKeyEvents:` を呼ばない (`TextInputHandler.mm` の `HandleKeyDownEvent`)。パスワードの欄では `SetASCIICapableOnly(true)` で M4 と Secure Event Input。`NotifyIMEOfFocusChangeInGecko` は、ページの中でフォーカスが移ると `[inputContext deactivate]`・`[inputContext activate]` を呼ぶ |
 | LWJGL 版 GLFW (`GLFW_IME`) | M2 | `cocoa_window.m`: 止めると ASCII の入力ソースに、始めると `TISCopyInputSourceForLanguage` (優先言語の入力ソース) に切り替える。Meltype が選ばれるとは限らない |
 | Godot (`window_set_ime_active`) | なし | `display_server_macos.mm`: フラグを立てて `cancelComposition` するだけ |
-| winit | 未確認 | |
+| winit (`set_ime_allowed`) | M1 | `winit-appkit/src/view.rs`: `inputContext` は変えず、IME を止めている間は `keyDown` で `interpretKeyEvents:` を呼ばない。止めるときに `discardMarkedText` を呼ぶ |
+| Unity | 未確認 | `Input.imeCompositionMode` の既定 (Auto) は「テキストの欄を選んだときだけ IME の入力を有効にする」。macOS のプレイヤーの実装は非公開 |
 | 本家 GLFW | なし | `NSTextInputClient` を常に有効にしている |
 | im-select・macism | M2 | macism は、CJKV の入力ソースへの切り替えが表示だけ変わって効かない macOS の不具合を、一時的なウィンドウを出して回避する |
 
