@@ -28,7 +28,7 @@ impl Rect {
 
     /// 入力位置として使える高さか。200 以上は、入力欄全体など、キャレットでない四角形を返すアプリがあるため使わない
     pub fn is_caret(&self) -> bool {
-        !self.is_empty() && self.bottom - self.top < 200
+        !self.is_empty() && self.bottom.saturating_sub(self.top) < 200
     }
 }
 
@@ -88,7 +88,7 @@ impl Request<'_> {
                         thread: *thread,
                         // 入力モードの表示は、キャレットの左下から少し離す
                         x: anchor.map(|a| a.left),
-                        y: anchor.map(|a| a.bottom + 4),
+                        y: anchor.map(|a| a.bottom.saturating_add(4)),
                         caret: anchor.as_ref().map(corners),
                         event,
                     },

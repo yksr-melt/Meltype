@@ -733,8 +733,10 @@ impl Ime {
             log!("キャレットの前の文字を読めません");
         }
         // 選んでいる文字 (変換キーで再変換する)
-        let selection = anchor.as_ref().filter(|_| composing.is_none()).and_then(|a| tsf::text(cookie, a, 1000));
-        let surrounding = anchor.as_ref().filter(|_| !tsf::disabled(context)).and_then(|a| tsf::surrounding(cookie, a));
+        // IME を使わない欄の文字は送らない
+        let readable = anchor.as_ref().filter(|_| !tsf::disabled(context));
+        let selection = readable.filter(|_| composing.is_none()).and_then(|a| tsf::text(cookie, a, 1000));
+        let surrounding = readable.and_then(|a| tsf::surrounding(cookie, a));
         Field::Read(FieldText {
             surrounding: surrounding.map(|(before, after)| (before.to_string_lossy(), after.to_string_lossy())),
             composing: composing.is_some(),
@@ -1069,7 +1071,14 @@ impl Ime {
         if !tsf::has_focus(&self.thread, &c.context) {
             return;
         }
-        let Some(Waiter::Idle(mut pipe)) = self.waiter.take() else { return };
+        // 待っている間 (Waiting) は、そのスレッドの終わり (CONVERSION_DONE) を待つ
+        let mut pipe = match self.waiter.take() {
+            Some(Waiter::Idle(pipe)) => pipe,
+            waiting => {
+                self.waiter.replace(waiting);
+                return;
+            }
+        };
         let request = Request::Wait { generation: self.generation.get().unwrap_or(-1) }.to_json(implementation_id());
         let window = window.0 as isize;
         let spawned = std::thread::Builder::new().name("Meltype conversion wait".into()).spawn(move || {
@@ -2091,14 +2100,14 @@ impl Ime {
             .and_then(|c| unsafe { c.composition.GetRange() }.ok())
             .and_then(|range| {
                 let clause = view.selected_clause.filter(|&s| view.converting && s < view.clauses.len());
-                let target = match clause {
-                    Some(selected) => {
+                let target = clause
+                    .and_then(|selected| {
                         let offset = view.clauses[..selected].iter().map(Wide::len).sum();
                         tsf::sub_range(cookie, &range, offset, view.clauses[selected].len())
-                    }
-                    None => tsf::clone(&range),
-                }?;
-                tsf::text_ext(cookie, context, &target)
+                    })
+                    .unwrap_or(range);
+                // 一覧は、選んでいる文節が入力欄の表示範囲からはみ出していても (細い 1 行の欄で長く打ったときなど)、その位置に出す
+                tsf::text_ext(cookie, context, &target, true)
             })
             // 位置が分からないアプリ: キャレット → マウスカーソルの近く
             .or_else(tsf::system_caret)

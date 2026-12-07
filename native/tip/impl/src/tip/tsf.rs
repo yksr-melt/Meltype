@@ -149,14 +149,15 @@ pub fn window_of(context: &ITfContext) -> Option<HWND> {
     unsafe { context.GetActiveView().ok()?.GetWnd().ok() }.filter(|w| !w.is_invalid())
 }
 
-/// 範囲の画面上の位置。見えていない (clipped)・分からないときは None
-pub fn text_ext(cookie: u32, context: &ITfContext, range: &ITfRange) -> Option<Rect> {
+/// 範囲の画面上の位置。分からないときは None。
+/// clipped: 範囲が入力欄の表示範囲からはみ出していても (clipped)、アプリが返した四角形を使う
+pub fn text_ext(cookie: u32, context: &ITfContext, range: &ITfRange, clipped: bool) -> Option<Rect> {
     let view = unsafe { context.GetActiveView() }.ok()?;
     let mut rect = RECT::default();
-    let mut clipped = false.into();
-    unsafe { view.GetTextExt(cookie, range, &mut rect, &mut clipped) }.ok()?;
+    let mut was_clipped = false.into();
+    unsafe { view.GetTextExt(cookie, range, &mut rect, &mut was_clipped) }.ok()?;
     let rect = to_rect(rect);
-    (!clipped.as_bool() && rect != Rect::default()).then_some(rect)
+    ((clipped || !was_clipped.as_bool()) && rect != Rect::default()).then_some(rect)
 }
 
 pub fn to_rect(rect: RECT) -> Rect {
@@ -174,8 +175,9 @@ pub fn system_caret() -> Option<Rect> {
     if !unsafe { ClientToScreen(info.hwndCaret, &mut point) }.as_bool() || (point.x == 0 && point.y == 0) {
         return None;
     }
-    let width = (info.rcCaret.right - info.rcCaret.left).max(1);
-    Some(Rect { left: point.x, top: point.y, right: point.x + width, bottom: point.y + info.rcCaret.bottom - info.rcCaret.top })
+    let width = info.rcCaret.right.saturating_sub(info.rcCaret.left).max(1);
+    let height = info.rcCaret.bottom.saturating_sub(info.rcCaret.top);
+    Some(Rect { left: point.x, top: point.y, right: point.x.saturating_add(width), bottom: point.y.saturating_add(height) })
 }
 
 /// 選択範囲の動く側の端の画面上の位置 (入力モードの表示・スムーズカーソル)。
@@ -183,7 +185,7 @@ pub fn system_caret() -> Option<Rect> {
 pub fn caret_rect(cookie: u32, context: &ITfContext) -> Option<Rect> {
     let selection = selection(cookie, context)?;
     let caret = collapsed(cookie, &selection.range, selection.active_end != TF_AE_START)?;
-    text_ext(cookie, context, &caret).or_else(system_caret)
+    text_ext(cookie, context, &caret, false).or_else(system_caret)
 }
 
 /// IME を使わない文書 (パスワード欄の種類は read_scope で見る)

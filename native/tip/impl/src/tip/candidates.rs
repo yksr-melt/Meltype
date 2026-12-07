@@ -192,7 +192,7 @@ impl Palette {
             .map_or((0, 120, 212), |v| (v as u8, (v >> 8) as u8, (v >> 16) as u8));
         if dark {
             // ダークでは、アクセントの色を少し明るくして読みやすくする
-            let lighten = |c: u8| c + (255 - c) * 2 / 5;
+            let lighten = |c: u8| (u16::from(c) + (255 - u16::from(c)) * 2 / 5) as u8;
             let (r, g, b) = (lighten(r), lighten(g), lighten(b));
             Palette {
                 background: rgba(44, 44, 44, 1.0),
@@ -795,15 +795,15 @@ impl Shared {
                     let height = (layout.height() * layout.scale + 0.5) as i32;
                     // 候補の文字の左端を、選んでいる文節の左端にそろえる。「もしかして」・打ったキーだけのときは、その文字の左端をそろえる
                     let inset = if empty_list { PADDING + 12.0 } else { PADDING + TEXT_INSET + NUMBER_WIDTH };
-                    let mut x = anchor.left - (inset * layout.scale) as i32;
-                    let mut y = anchor.bottom + (4.0 * layout.scale) as i32;
+                    let mut x = anchor.left.saturating_sub((inset * layout.scale) as i32);
+                    let mut y = anchor.bottom.saturating_add((4.0 * layout.scale) as i32);
                     // 画面からはみ出さない位置にする。下に入らなければ上
                     let area = work_area(&win_rect(anchor));
-                    if y + height > area.bottom {
-                        y = anchor.top - height - 4;
+                    if y.saturating_add(height) > area.bottom {
+                        y = anchor.top.saturating_sub(height).saturating_sub(4);
                     }
                     y = y.max(area.top);
-                    if x + width > area.right {
+                    if x.saturating_add(width) > area.right {
                         x = area.right - width;
                     }
                     x = x.max(area.left);

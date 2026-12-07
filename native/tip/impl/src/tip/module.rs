@@ -55,7 +55,7 @@ pub fn process_name() -> String {
     let path = module_path(None);
     let name = path.rsplit('\\').next().unwrap_or_default();
     match name.len().checked_sub(4) {
-        Some(stem) if name[stem..].eq_ignore_ascii_case(".exe") => name[..stem].to_owned(),
+        Some(stem) if name.get(stem..).is_some_and(|e| e.eq_ignore_ascii_case(".exe")) => name[..stem].to_owned(),
         _ => name.to_owned(),
     }
 }
