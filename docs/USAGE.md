@@ -44,7 +44,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 ![Windows のタスクバーの「^」を開き、Meltype のアイコンをクリックする](images/windows-settings-tray.svg)
 
-ユーザー辞書・定型文・学習データ・バックアップも、この「Meltype」で扱います。変えた設定は、下の「入力プレビュー」に打って試せます。タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示で、クリックしても「Meltype」は開きません。
+ユーザー辞書・定型文・学習データ・バックアップも、この「Meltype」で扱います。変えた設定は、下の「入力プレビュー」に打って試せます。タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示で、クリックしても「Meltype」は開きません。Meltype IME のときは、タスクバーの「あ」「A」を右クリックすると「Meltype」が開きます。
 
 <a name="英語と日本語の判定"></a>
 

@@ -160,6 +160,12 @@ bool PipeClient::Connect() {
     return true;
 }
 
+DWORD PipeClient::ServerProcessId() {
+    ULONG pid = 0;
+    if (!Connect() || !GetNamedPipeServerProcessId(pipe_, &pid)) return 0;
+    return pid;
+}
+
 void PipeClient::Close() {
     if (pipe_ != INVALID_HANDLE_VALUE) {
         CancelIoEx(pipe_, nullptr);
