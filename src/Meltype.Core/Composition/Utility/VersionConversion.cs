@@ -6,14 +6,22 @@ using Meltype.Config;
 namespace Meltype.Composition.Utility;
 
 /// <summary>
-/// ばーじょん に、実行中の Meltype の版・フロント・Zenzai の設定 (Meltype-1.5.0 (Windows / Meltype IME、Zenzai: ON)) を出す (issue #959・#1868)。
+/// ばーじょん・英字の ver に、実行中の Meltype の版・フロント・Zenzai の設定 (Meltype-1.5.0 (Windows / Meltype IME、Zenzai: ON)) を出す (issue #959・#1868)。
 /// 不具合の報告にそのまま貼れるように、タグの無い自己ビルドではコミット ID も付け (Meltype-1.5.0+abc1234)、
 /// Windows に登録されている Meltype IME が別のビルドなら、そのことと、その Meltype IME を同梱した Meltype の版も付ける。
 /// </summary>
 internal sealed class VersionConversion : IUtilityConversion
 {
     public UtilityCandidates? Convert(UtilityInput input) =>
-        input.Reading == "ばーじょん" ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
+        input.Reading == "ばーじょん" || (!input.Text.KanaInput && CompositionText.Raw(input.Text).Equals("ver", StringComparison.OrdinalIgnoreCase))
+            ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
+
+    /// <summary>
+    /// 予測変換の候補の先頭に出す版。打った英字の ver と、読みの ばーじょん。
+    /// ver は英字のまま見えていて Space では変換を始めない (空白を打つ) ので、予測の候補から選ぶ。
+    /// </summary>
+    internal static IEnumerable<string> Predictions(string typed, Settings settings, Func<string?> otherTipVersion) =>
+        typed.Equals("ver", StringComparison.OrdinalIgnoreCase) || typed == "ばーじょん" ? [Candidate(settings, otherTipVersion())] : [];
 
     internal static string Candidate(Settings settings, string? otherTipVersion) =>
         Text(ProjectInfo.WithCommit(ProjectInfo.CoreVersion), Front(settings), settings.UseZenzai, otherTipVersion);

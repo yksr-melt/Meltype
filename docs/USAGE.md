@@ -189,7 +189,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 | unix(1795782215) | UNIX 時刻をローカル日時・UTC の ISO 8601 に変換。ミリ秒・マイクロ秒・ナノ秒にも対応 |
 | iso() / unix() / epoch() | 現在時刻の ISO 8601・UNIX 秒・ミリ秒。引数に ISO 8601・日付・now / today / tomorrow / yesterday を指定可能。8 桁・14 桁で実在する日時はカレンダー日時として扱う |
 | たいむすたんぷ / えぽっく | 現在時刻の ISO 8601・UNIX 秒・ミリ秒 |
-| ばーじょん | Meltype の版と、使っている入力方式・Zenzai の設定 (不具合の報告に貼ってください) |
+| ばーじょん / ver | Meltype の版と、使っている入力方式・Zenzai の設定 (不具合の報告に貼ってください)。予測変換の候補の先頭にも出る (Tab で選ぶ) |
 
 <a name="自分の語を足す"></a>
 

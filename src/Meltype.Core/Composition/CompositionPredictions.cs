@@ -32,7 +32,8 @@ internal static class CompositionPredictions
         if (CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env))
         {
             // 英単語 1 語の打ちかけ (decis → decisions)
-            return raw.All(char.IsAsciiLetter) ? PredictEnglish().Select(w => new Prediction(w, "", raw)).ToList() : [];
+            if (!raw.All(char.IsAsciiLetter)) return [];
+            return Utility.VersionConversion.Predictions(raw, env.Settings, env.OtherTipVersion).Concat(PredictEnglish()).Select(w => new Prediction(w, "", raw)).ToList();
         }
         var kana = CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: false);
         var predictions = new List<Prediction>();
@@ -45,6 +46,7 @@ internal static class CompositionPredictions
         }
         if (kana.All(KanaChars.IsHiraganaOrLongMark))
         {
+            Add(Utility.VersionConversion.Predictions(kana, env.Settings, env.OtherTipVersion), "", kana);
             foreach (var (before, reading, heads) in PredictionStarts(input, env, kana))
             {
                 // 最後の文節の続きは、その文節の文字か読みで始まる候補だけ (たんいをとる → 単位をトルコ料理 のような、前とつながらない候補を出さない)
