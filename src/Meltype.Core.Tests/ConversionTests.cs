@@ -150,9 +150,9 @@ public static class ConversionTests
         Assert.Equal("すし", k.Showing);
 
         k = new Keyboard();
-        k.Host.PrecedingText = "hello";
+        k.Host.PrecedingText = "hello ";
         k.Type(",");
-        Assert.Equal(",", k.Showing, "英文の続きのカンマは半角");
+        Assert.Equal(",", k.Showing, "英文の続き (空白で終わる英語の後ろ) のカンマは半角");
 
         k = new Keyboard();
         k.Host.PrecedingText = "今日は";

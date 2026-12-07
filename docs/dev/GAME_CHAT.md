@@ -10,7 +10,7 @@ OS の入力欄の情報 (UI Automation・キャレット) はゲームのチャ
 | --- | --- | --- |
 | 事実を読む | `KeyboardFront.PollSystemIme` | 100 ms ごとに前面のウィンドウの既定の IME ウィンドウへ `WM_IME_CONTROL` で変換モードと開閉を聞く。読めたとき、変換モードが 0 でなければ結び付いている |
 | ゲートを通す | `KeyboardFront.SetImeContext`・`_detachedSeenIn` | 外れているのを一度見たウィンドウだけ、結び付いたことを `ImeTrait.ImeContext` として送る。読めなかったときは何も判断しない |
-| 判断する | `ImeSession.IsGameChat`・`IsGame`・`IsActive` | ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で `ImeContext` があればチャット欄が開いている。受け持って日本語にする。閉じたら止めて英数に戻す |
+| 判断する | `ImeFields.IsGameChat`・`IsGame`・`IsActive` | ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で `ImeContext` があればチャット欄が開いている。受け持って日本語にする。閉じたら止めて英数に戻す |
 
 Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないので、動きは変わらない。
 
