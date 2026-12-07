@@ -1183,6 +1183,10 @@ public static class LanguageLearningTests
             ("ookiiiPad", "おおきいiPad"),
             ("kawaiiiPhone", "かわいいiPhone"),
             ("korehaiOS", "これはiOS"),
+            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
+            ("mukashiiPhone", "むかしiPhone"),
+            ("kareshiiOS", "かれしiOS"),
+            ("okashiApp", "おかしApp"),
             ("iOSdekiru", "iOSできる"));
     }
 
