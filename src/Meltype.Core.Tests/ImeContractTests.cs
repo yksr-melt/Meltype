@@ -1958,6 +1958,9 @@ public static class ImeContractTests
         Assert.True(!Active(run.Key('c')) && !Consumed(run.Key('c')), "打ったコマンドを Windows に渡す (#2264)\n" + run.Trace);
         var explorer = new Front { App = "explorer.exe" };
         Assert.True(Consumed(explorer.Key('k')), "エクスプローラーのほかの入力欄では日本語を打てる\n" + explorer.Trace);
+        // 受け持っている入力欄の続きでも、「ファイル名を指定して実行」になったら Windows に渡す
+        explorer.Traits.Add("RunDialog");
+        Assert.True(!Active(explorer.Key('c')) && !Consumed(explorer.Key(VirtualKeys.Return)), "続きの入力でも、打ったコマンドと Enter を Windows に渡す\n" + explorer.Trace);
         var other = new Front { App = "other.exe" };
         other.Traits.Add("RunDialog");
         Assert.True(Consumed(other.Key('k')), "同じ ID の欄がある、ほかのアプリのダイアログでは日本語を打てる\n" + other.Trace);
