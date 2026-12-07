@@ -4,9 +4,9 @@
 using System.Buffers.Binary;
 using System.Numerics;
 
-namespace Meltype.Clipboard;
+namespace Meltype.ClipboardHistory;
 
-/// <summary>旧履歴と照合するための SHA-256 (FIPS 180-4)。</summary>
+/// <summary>重複判定のフィンガープリントを作る SHA-256 (FIPS 180-4)。</summary>
 internal static class ClipboardSha256
 {
     // ワークアラウンド: Android の linux-bionic NativeAOT は BCL の SHA256 を使うと、

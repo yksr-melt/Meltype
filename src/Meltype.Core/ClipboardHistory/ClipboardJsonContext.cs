@@ -3,7 +3,7 @@
 
 using System.Text.Json.Serialization;
 
-namespace Meltype.Clipboard;
+namespace Meltype.ClipboardHistory;
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -12,5 +12,5 @@ namespace Meltype.Clipboard;
 [JsonSerializable(typeof(ClipboardRequest))]
 [JsonSerializable(typeof(ClipboardResponse))]
 [JsonSerializable(typeof(ClipboardSettings))]
-[JsonSerializable(typeof(ClipboardHistory))]
+[JsonSerializable(typeof(ClipboardHistoryData))]
 internal sealed partial class ClipboardJsonContext : JsonSerializerContext;

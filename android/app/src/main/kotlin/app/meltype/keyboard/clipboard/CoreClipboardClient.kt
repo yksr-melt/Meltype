@@ -8,7 +8,6 @@ import app.meltype.keyboard.core.coreDataDirectory
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Core の履歴を操作する。IME のメインスレッドからは呼ばない。 */
@@ -22,7 +21,6 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
     fun state() = call("getState").state()
     fun setEnabled(enabled: Boolean, now: Long) = call("setEnabled", "enabled" to enabled, "nowMs" to now).state()
     fun setRetention(days: Int) = call("setRetention", "days" to days).state()
-    fun finishMigration(payload: JSONObject) = call(payload).state()
     fun list() = call("list").getJSONArray("clips").objects().map(HistoryClip::fromJson)
     fun get(id: Long) = call("get", "id" to id).optJSONObject("clip")?.let(HistoryClip::fromJson)
     fun prune() { call("prune") }
@@ -49,21 +47,11 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         observed: ClipboardState, items: JSONArray, copiedAt: Long, atCopy: ClipboardFieldState?,
         current: ClipboardFieldState?, selfPackage: String, internalToken: String?, osAllowed: Boolean, sensitive: Boolean = false,
     ): Boolean = call(
-        "capture", "observedGeneration" to observed.generation, "observedEnabled" to observed.enabled,
+        "capture", "observedGeneration" to observed.generation, "observedEnabled" to (observed.enabled == true),
         "copiedAtMs" to copiedAt, "fieldAtCopy" to atCopy?.toJson(), "fieldNow" to current?.toJson(),
         "selfPackage" to selfPackage, "internalToken" to internalToken, "osAllowed" to osAllowed,
         "isSensitive" to sensitive, "items" to items,
     ).getBoolean("saved")
-
-    fun checkLink(url: String) = call("checkLinkUrl", "url" to url)
-    fun checkLinkAddresses(addresses: List<InetAddress>) = call(
-        "checkLinkAddresses", "addresses" to JSONArray(addresses.map { it.hostAddress }),
-    ).getBoolean("safe")
-    fun parseLinkHtml(html: String) = call("parseLinkHtml", "html" to html)
-    fun checkScreenshot(name: String, folder: String, id: Long, capturedAt: Long, now: Long, allowedFrom: Long, lastId: Long) = call(
-        "checkScreenshot", "name" to name, "folder" to folder, "id" to id,
-        "capturedAtMs" to capturedAt, "nowMs" to now, "allowedFromMs" to allowedFrom, "lastId" to lastId,
-    ).getBoolean("eligible")
 
     private fun call(op: String, vararg args: Pair<String, Any?>, allowRejection: Boolean = false) =
         call(clipboardJson("op" to op, *args), allowRejection)
@@ -80,9 +68,9 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         val state = getJSONObject("state")
         val options = state.getJSONArray("retentionOptions")
         return ClipboardState(
-            enabled = if (state.isNull("enabled")) null else state.getBoolean("enabled"),
+            enabled = state.getBoolean("enabled"),
             generation = state.getLong("generation"), enabledAtMs = state.getLong("enabledAtMs"),
-            legacyMigrated = state.getBoolean("legacyMigrated"), retentionDays = state.getInt("retentionDays"),
+            retentionDays = state.getInt("retentionDays"),
             retentionMs = state.getLong("retentionMs"), retentionOptions = List(options.length(), options::getInt),
             consumedCopyToken = state.stringOrNull("consumedCopyToken"), pillMaxOfferAgeMs = state.getLong("pillMaxOfferAgeMs"),
         )
@@ -111,7 +99,6 @@ internal data class ClipboardState(
     val enabled: Boolean? = null,
     val generation: Long = 0,
     val enabledAtMs: Long = 0,
-    val legacyMigrated: Boolean = false,
     val retentionDays: Int = 0,
     val retentionMs: Long = 0,
     val retentionOptions: List<Int> = emptyList(),

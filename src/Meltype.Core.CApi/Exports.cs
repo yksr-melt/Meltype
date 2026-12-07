@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Meltype.Clipboard;
+using Meltype.ClipboardHistory;
 using Meltype.Dictionary;
 using Meltype.Engine;
 using Meltype.Ime;

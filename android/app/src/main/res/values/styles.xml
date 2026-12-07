@@ -2,12 +2,4 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <style name="AppTheme" parent="android:Theme.DeviceDefault.Light.NoActionBar" />
-
-    <!-- IME から OS の権限ダイアログだけを重ねて出すための軽量な透過テーマ。 -->
-    <style name="TransparentActivityTheme" parent="android:Theme.Translucent.NoTitleBar">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:windowAnimationStyle">@null</item>
-    </style>
 </resources>

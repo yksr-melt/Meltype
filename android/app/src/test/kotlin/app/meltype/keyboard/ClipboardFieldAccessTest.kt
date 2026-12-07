@@ -90,7 +90,7 @@ class ClipboardFieldAccessTest {
         session.onStartInputView(normal, 0, "test.editor", restarting = false)
         assertTrue(session.showsClipboardButton)
         session.onStartInput(password, 0, "test.editor", restarting = false)
-        assertTrue(session.onStartInputView(normal, 0, "test.editor", restarting = false).leftBlockedField)
+        assertTrue(session.onStartInputView(normal, 0, "test.editor", restarting = false).fieldChanged)
         assertTrue(session.showsClipboardButton)
         assertTrue(session.onStartInputView(password, 0, "test.editor", restarting = true).clearTransientUi)
         assertFalse(session.showsClipboardButton)
@@ -111,7 +111,7 @@ class ClipboardFieldAccessTest {
         val password = normal or InputType.TYPE_TEXT_VARIATION_PASSWORD
         session.onStartInput(password, 0, "test.editor", restarting = true, viewId = 9)
         assertFalse(session.showsClipboardButton)
-        assertTrue(session.onStartInput(normal, 0, "test.editor", restarting = true, viewId = 9).leftBlockedField)
+        assertTrue(session.onStartInput(normal, 0, "test.editor", restarting = true, viewId = 9).fieldChanged)
         assertTrue(session.showsClipboardButton)
     }
 

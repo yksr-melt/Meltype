@@ -29,7 +29,6 @@ internal fun clipboardField(inputType: Int, imeOptions: Int, packageName: String
 internal class ClipboardFieldSession {
     data class Transition(
         val fieldChanged: Boolean = false,
-        val leftBlockedField: Boolean = false,
         val clearTransientUi: Boolean = false,
         val activatedView: Boolean = false,
     )
@@ -65,7 +64,7 @@ internal class ClipboardFieldSession {
     fun onFinishInput(): Transition {
         val previous = state.field
         state = State()
-        return Transition(fieldChanged = previous != null, leftBlockedField = previous?.isBlocked == true, clearTransientUi = true)
+        return Transition(fieldChanged = previous != null, clearTransientUi = true)
     }
 
     private fun update(
@@ -79,7 +78,6 @@ internal class ClipboardFieldSession {
         state = State(field, viewActive)
         return Transition(
             fieldChanged = changed,
-            leftBlockedField = changed && previous.field?.isBlocked == true,
             clearTransientUi = clearUi || changed || field.isBlocked,
             activatedView = viewActive && !previous.viewActive && !field.isBlocked,
         )

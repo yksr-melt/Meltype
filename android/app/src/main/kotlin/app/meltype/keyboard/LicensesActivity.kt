@@ -45,6 +45,6 @@ class LicensesActivity : Activity() {
     }
 
     companion object {
-        private val FILES = listOf("THIRD-PARTY-NOTICES.md", "LICENSE", "LICENSE-APACHE-2.0.txt", "MOZC_NOTICES.txt")
+        private val FILES = listOf("THIRD-PARTY-NOTICES.md", "LICENSE", "MOZC_NOTICES.txt")
     }
 }

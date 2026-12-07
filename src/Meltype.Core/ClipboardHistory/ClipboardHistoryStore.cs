@@ -6,7 +6,7 @@ using System.Text.Json;
 using Meltype.Config;
 using Meltype.Diagnostics;
 
-namespace Meltype.Clipboard;
+namespace Meltype.ClipboardHistory;
 
 internal sealed class ClipboardHistoryStore(string directory, Action? beforeHistoryReplace = null)
 {
@@ -23,7 +23,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
     private readonly Lock _stateLock = new();
     private ClipboardSettings? _settings;
     private ClipboardSettings? _savedSettings;
-    private ClipboardHistory? _history;
+    private ClipboardHistoryData? _history;
 
     public ClipboardSourceTracker Source { get; } = new();
 
@@ -54,8 +54,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     Enabled = enabled,
                     Generation = previous.Generation + 1,
                     EnabledAtMs = enabled ? now : 0,
-                    Migrated = false,
-                    LegacyEnablePending = false,
                 };
         }
         SaveSettings();
@@ -72,84 +70,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         SaveSettings();
         int pruned = Prune(now);
         return new(State: State(), PrunedCount: pruned);
-    }
-
-    public ClipboardResponse FinishMigration(ClipboardRequest request)
-    {
-        EnsureSettings();
-        int imported = 0;
-        bool migrated = false;
-        lock (_historyLock)
-        {
-            if (!Settings().LegacyMigrated)
-            {
-                // History() が破損したファイルを退避する前に、現行形式を使った形跡を調べる。
-                bool freshHistory = !File.Exists(Path.Combine(directory, HistoryFileName)) &&
-                    !File.Exists(Path.Combine(directory, HistoryFileName + ".broken")) &&
-                    !File.Exists(Path.Combine(directory, SettingsFileName + ".broken"));
-                var history = History();
-                var entries = history.Entries.ToList();
-                long nextId = history.NextId;
-                var legacyToken = request.HasLegacyDatabase ? request.LegacyConsumedCopyToken : null;
-                // 非公開の旧版 SQLite から変換済みの行を受け取る。v1 のコピー元は null のまま引き継ぐ。
-                foreach (var clip in (request.HasLegacyDatabase ? request.LegacyClips : null) ?? [])
-                {
-                    if (clip is null || clip.Id <= 0 || clip.Id == long.MaxValue || !Enum.IsDefined(clip.Kind)) continue;
-                    var fingerprint = Fingerprint(clip);
-                    // 転送が途中で失敗した場合は、旧 DB を残して再試行できるようにする。
-                    if (fingerprint is null)
-                        return new(State: State(), Migrated: false, Error: "移行するクリップボードのメディアを読めませんでした。");
-
-                    var existing = entries.Find(entry => entry.Fingerprint == fingerprint);
-                    if (existing is not null)
-                    {
-                        if (legacyToken == clip.CopyToken()) legacyToken = existing.Clip.CopyToken();
-                        continue;
-                    }
-
-                    var importedClip = entries.Exists(entry => entry.Clip.Id == clip.Id)
-                        ? clip with { Id = nextId }
-                        : clip;
-                    nextId = Math.Max(nextId, importedClip.Id + 1);
-                    entries.Add(new(importedClip, fingerprint));
-                    if (legacyToken == clip.CopyToken()) legacyToken = importedClip.CopyToken();
-                    imported++;
-                }
-
-                bool legacyAllows = request.HasLegacyDatabase && (request.LegacyEnabled ?? request.HasExistingClips);
-                // 履歴を書いた直後に終了しても、移行が始めた履歴だと分かるように許可の判断を先に保存する。
-                // 完了するまでは履歴を有効にせず、その間に現行版で設定を変更した場合は現行の設定を使う。
-                if (imported > 0 && freshHistory && legacyAllows)
-                {
-                    lock (_stateLock)
-                        if (_settings!.Enabled is null) _settings = _settings with { LegacyEnablePending = true };
-                    SaveSettings();
-                }
-
-                // 完了印より先に履歴を保存する。再試行では同じ内容を重複登録しない。
-                if (imported > 0)
-                    Commit(new(nextId, entries.ToArray()));
-
-                lock (_stateLock)
-                {
-                    var previous = _settings!;
-                    migrated = true;
-                    _settings = previous with
-                    {
-                        Enabled = previous.Enabled ?? (legacyAllows && (freshHistory || previous.LegacyEnablePending)),
-                        Generation = previous.Enabled is null ? previous.Generation + 1 : previous.Generation,
-                        Migrated = previous.Enabled is null || previous.Migrated,
-                        LegacyMigrated = true,
-                        LegacyEnablePending = false,
-                        RetentionDays = previous.RetentionDays ??
-                            ValidRetention(request.HasLegacyDatabase ? request.LegacyRetentionDays : null),
-                        ConsumedCopyToken = previous.ConsumedCopyToken ?? legacyToken,
-                    };
-                }
-            }
-        }
-        SaveSettings();
-        return new(State: State(), Migrated: migrated, ImportedCount: imported);
     }
 
     public ClipboardResponse Capture(ClipboardRequest request)
@@ -218,7 +138,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         lock (_historyLock)
         {
             var state = State();
-            var clip = state.Enabled == true ? FindClip(id) : null;
+            var clip = state.Enabled ? FindClip(id) : null;
             return new(State: state, Clip: clip?.IsRetained(now, state.RetentionMs) == true ? clip : null);
         }
     }
@@ -309,7 +229,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         lock (_stateLock)
         {
             // 許可を外した後に届いた貼り付け済み通知では設定を書き換えない。
-            if (_settings!.Enabled != true) return new(State: _settings.Snapshot(), Ok: false);
+            if (!_settings!.Enabled) return new(State: _settings.Snapshot(), Ok: false);
             _settings = _settings with
             {
                 ConsumedCopyToken = HistoryClip.CopyToken(id, createdAt),
@@ -320,14 +240,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         return new(State: state, ConsumedCopyToken: state.ConsumedCopyToken);
     }
 
-    private ClipboardState State()
-    {
-        var state = Settings().Snapshot();
-        // Android が移行完了を見て旧 DB を消せるのは、完了印を保存した後だけ。
-        return state.LegacyMigrated && Volatile.Read(ref _savedSettings)?.LegacyMigrated != true
-            ? state with { LegacyMigrated = false }
-            : state;
-    }
+    private ClipboardState State() => Settings().Snapshot();
 
     private ClipboardSettings Settings()
     {
@@ -374,17 +287,17 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
             {
                 DeleteOwnedFile(path + ".tmp");
             }
-            Volatile.Write(ref _savedSettings, settings);
+            _savedSettings = settings;
         }
     }
 
-    private ClipboardHistory History()
+    private ClipboardHistoryData History()
     {
         if (_history is not null) return _history;
-        var history = ClipboardHistory.Empty;
+        var history = ClipboardHistoryData.Empty;
         if (!DataFile.Load(Path.Combine(directory, HistoryFileName), "クリップボード履歴", content =>
             {
-                var loaded = JsonSerializer.Deserialize(content, ClipboardJsonContext.Default.ClipboardHistory);
+                var loaded = JsonSerializer.Deserialize(content, ClipboardJsonContext.Default.ClipboardHistoryData);
                 if (loaded is null || loaded.NextId < 1 ||
                     loaded.Entries.Any(entry => entry?.Clip is not { } clip ||
                         !Enum.IsDefined(clip.Kind) || clip.Id < 1 || clip.Id >= loaded.NextId ||
@@ -398,7 +311,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         return _history = history;
     }
 
-    private bool Commit(ClipboardHistory updated, Func<bool>? canWrite = null)
+    private bool Commit(ClipboardHistoryData updated, Func<bool>? canWrite = null)
     {
         var path = Path.Combine(directory, HistoryFileName);
         try
@@ -406,7 +319,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
             if (!DataFile.Write(path, temporary =>
             {
                 using var stream = File.Create(temporary);
-                JsonSerializer.Serialize(stream, updated, ClipboardJsonContext.Default.ClipboardHistory);
+                JsonSerializer.Serialize(stream, updated, ClipboardJsonContext.Default.ClipboardHistoryData);
             }, replace =>
             {
                 // 世代照合と rename の間に許可解除が確定しないようにする。
@@ -433,7 +346,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
     private ClipboardResponse VisibleResponse(long now, ClipboardFilter filter = ClipboardFilter.All)
     {
         var state = State();
-        return new(State: state, Clips: state.Enabled == true
+        return new(State: state, Clips: state.Enabled
             ? History().Entries.Select(entry => entry.Clip)
                 .Where(clip => clip.IsRetained(now, state.RetentionMs) && MatchesFilter(clip.Kind, filter))
                 .OrderByDescending(clip => clip.CreatedAtMs).ThenByDescending(clip => clip.Id).ToArray()

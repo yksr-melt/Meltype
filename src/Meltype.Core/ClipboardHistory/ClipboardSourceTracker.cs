@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Clipboard;
+namespace Meltype.ClipboardHistory;
 
 internal sealed record ClipboardSource(string? PackageName, bool PreserveExisting);
 

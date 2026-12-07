@@ -488,10 +488,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
         try
         {
             saved = Composition.CompositionService.CopyClipboard();
-            System.Windows.Forms.Clipboard.Clear();
+            Clipboard.Clear();
             Input.KeyInjector.SendShortcut(0x11, 0x43); // Ctrl+C
-            for (var i = 0; i < 10 && !System.Windows.Forms.Clipboard.ContainsText(); i++) await Task.Delay(30);
-            if (System.Windows.Forms.Clipboard.ContainsText()) word = System.Windows.Forms.Clipboard.GetText().Trim();
+            for (var i = 0; i < 10 && !Clipboard.ContainsText(); i++) await Task.Delay(30);
+            if (Clipboard.ContainsText()) word = Clipboard.GetText().Trim();
         }
         catch (Exception ex)
         {
@@ -499,7 +499,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         finally
         {
-            try { if (saved is not null) System.Windows.Forms.Clipboard.SetDataObject(saved, copy: true); } catch { }
+            try { if (saved is not null) Clipboard.SetDataObject(saved, copy: true); } catch { }
         }
         // 1 行で短いものだけ (文章を選んでいたら語は入れない)
         if (word is { Length: > 0 and <= 30 } && !word.Contains('\n')) SettingsApp.Open("--add-word", word, _composition.Runtime.GuessReading(word));

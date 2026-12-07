@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard
 
-import android.Manifest
 import android.app.AppOpsManager
 import app.meltype.keyboard.clipboard.CLIPBOARD_LIST_TOP_MARGIN_DP
 import app.meltype.keyboard.clipboard.ClipboardAccessState
@@ -17,18 +16,12 @@ import app.meltype.keyboard.clipboard.isClipboardAppOpAllowed
 import app.meltype.keyboard.clipboard.HistoryClip
 import app.meltype.keyboard.clipboard.PERMISSION_BUTTON_MIN_HEIGHT_DP
 import app.meltype.keyboard.clipboard.PLACEHOLDER_CARD_COUNT
-import app.meltype.keyboard.clipboard.RecentScreenshotSource
 import app.meltype.keyboard.clipboard.clipboardListTopMarginPx
 import app.meltype.keyboard.clipboard.computeClipboardPillGeometry
 import app.meltype.keyboard.clipboard.computeImageSampleSize
 import app.meltype.keyboard.clipboard.resolveClipboardAccessState
-import app.meltype.keyboard.clipboard.shouldLaunchPhotoPermissionDialog
 import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -195,30 +188,12 @@ class ClipboardHistoryCacheTest {
         assertEquals("reopened", shown)
     }
 
-    @Test fun imageAndLinkPlaceholderHeightsMatchTheirFixedCardSize() {
+    @Test fun imagePlaceholderHeightMatchesItsFixedCardSize() {
         assertEquals(191, clipboardCardHeightPx("image", 1f, textHeightPx = 14))
-        assertEquals(145, clipboardCardHeightPx("link", 1f, textHeightPx = 14))
+        assertEquals(93, clipboardCardHeightPx("link", 1f, textHeightPx = 14))
         assertEquals(93, clipboardCardHeightPx("text", 1f, textHeightPx = 14))
         assertEquals(94, clipboardCardHeightPx("file", 1f, textHeightPx = 14))
         assertEquals(clipboardCardHeightPx("image", 2.625f, 0), clipboardCardHeightPx("image", 2.625f, 50))
-    }
-
-    @Test fun photoPermissionPromptMatchesAndroidSdkAndGrantState() {
-        assertTrue(shouldLaunchPhotoPermissionDialog(hasFullImageAccess = false))
-        assertFalse(shouldLaunchPhotoPermissionDialog(hasFullImageAccess = true))
-
-        assertContentEquals(
-            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
-            RecentScreenshotSource.requiredPermissions(35),
-        )
-        assertContentEquals(
-            arrayOf(Manifest.permission.READ_MEDIA_IMAGES),
-            RecentScreenshotSource.requiredPermissions(33),
-        )
-        assertContentEquals(
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE),
-            RecentScreenshotSource.requiredPermissions(32),
-        )
     }
 
     @Test fun clipboardPillGeometryFormsTruePillAndStaysWithinCandidateBarWidth() {

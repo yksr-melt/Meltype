@@ -29,8 +29,6 @@ internal fun resolveClipboardAccessState(
     else -> ClipboardAccessState.ALLOWED
 }
 
-internal fun shouldLaunchPhotoPermissionDialog(hasFullImageAccess: Boolean): Boolean = !hasFullImageAccess
-
 /** Android 9 以前は unsafeCheckOpNoThrow がない。照会できない端末では読み取り時の例外で判定する。 */
 internal fun isClipboardAppOpAllowed(
     sdk: Int,
@@ -61,7 +59,7 @@ internal fun isClipboardAppOpAllowed(
         mode != AppOpsManager.MODE_DEFAULT
 }
 
-/** IME と設定画面で同じ許可状態と初回 DB 照会を使う。リスナーの登録・通知はメインスレッドで行う。 */
+/** IME と設定画面で同じ許可状態と初回設定の読取りを使う。リスナーの登録・通知はメインスレッドで行う。 */
 internal class ClipboardAccess private constructor(private val app: Context) {
     val core = CoreClipboardClient(app, ::nativeUnavailable)
     private val worker = Executors.newSingleThreadExecutor()
@@ -77,6 +75,7 @@ internal class ClipboardAccess private constructor(private val app: Context) {
         op to check
     }
     private var initializing = false
+    private var initialized = false
     @Volatile var permissionRevision = 0
         private set
     @Volatile private var state = ClipboardState()
@@ -93,15 +92,18 @@ internal class ClipboardAccess private constructor(private val app: Context) {
     fun removeListener(listener: () -> Unit) { listeners -= listener }
 
     fun initialize() {
-        if (unavailable || initializing || state.legacyMigrated) return
+        if (unavailable || initializing || initialized) return
         initializing = true
         val revision = permissionRevision
         execute {
-            val migrated = attempt { LegacyClipboardDbMigrator(app, core).migrate(core.state()) }
+            val loaded = attempt { core.state() }
             mainHandler.post {
                 initializing = false
-                // DB の読取りと並行して切り替えた設定は、切り替え側の応答を優先する。
-                if (migrated != null && revision == permissionRevision) publish(migrated)
+                if (loaded != null) {
+                    initialized = true
+                    // 設定の読取りと並行して切り替えた場合は、切り替え側の応答を優先する。
+                    if (revision == permissionRevision) publish(loaded)
+                }
             }
         }
     }
@@ -122,11 +124,11 @@ internal class ClipboardAccess private constructor(private val app: Context) {
                 if (revision != permissionRevision) return@post
                 // 保存に失敗したときも、解除を求められた履歴をこのセッションで再表示しない。
                 if (updated != null) {
+                    initialized = true
                     revoking = false
                     publish(updated)
                     if (enabled && updated.enabled == true) onEnabled()
                 }
-                initialize()
             }
         }
     }

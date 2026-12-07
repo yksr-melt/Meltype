@@ -38,7 +38,7 @@ internal sealed class LogForm : Form
         _decisionsOnly = new CheckBox { Text = "判定と IME 切替だけ表示", AutoSize = true };
         _decisionsOnly.CheckedChanged += (_, _) => { _shownVersion = -1; RefreshLog(); };
         var copy = new Button { Text = "コピー", AutoSize = true };
-        copy.Click += (_, _) => { if (_text.TextLength > 0) System.Windows.Forms.Clipboard.SetText(_text.Text); };
+        copy.Click += (_, _) => { if (_text.TextLength > 0) Clipboard.SetText(_text.Text); };
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(6, 4, 6, 0) };
         top.Controls.AddRange([_imeState, _decisionsOnly, copy]);

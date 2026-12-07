@@ -77,11 +77,11 @@ internal static class SelfTest
             // 「自己診断で読み込まれなかった大きなアセンブリを削る」でこれも消えてしまい、コピーできなくなる (#41)。
             // ここで実際にコピーして、削りすぎていないことと、これからもコピーできることを確かめる。
             // 中身は、テキストだったときだけ元に戻す (自己診断は作る人の PC で動くため)。
-            var saved = System.Windows.Forms.Clipboard.ContainsText() ? System.Windows.Forms.Clipboard.GetText() : null;
+            var saved = Clipboard.ContainsText() ? Clipboard.GetText() : null;
             var text = $"Meltype 自己診断 {Guid.NewGuid():N}";
-            System.Windows.Forms.Clipboard.SetText(text);
-            var copied = System.Windows.Forms.Clipboard.GetText() == text;
-            if (saved is not null) System.Windows.Forms.Clipboard.SetText(saved);
+            Clipboard.SetText(text);
+            var copied = Clipboard.GetText() == text;
+            if (saved is not null) Clipboard.SetText(saved);
             return copied ? "コピーできる" : "コピーできない";
         });
 

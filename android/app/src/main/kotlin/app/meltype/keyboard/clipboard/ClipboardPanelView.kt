@@ -8,7 +8,6 @@ import android.graphics.Outline
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
-import android.net.ConnectivityManager
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -41,13 +40,9 @@ internal fun clipboardListTopMarginPx(density: Float): Int =
 
 private fun clipboardCardBodyGapDp(kind: String): Int = if (kind == "file") 5 else 4
 
-private fun clipboardCardBodyHeightDp(kind: String): Int? = when (kind) {
-    "image" -> 112
-    "link" -> 66
-    else -> null
-}
+private fun clipboardCardBodyHeightDp(kind: String): Int? = if (kind == "image") 112 else null
 
-/** 画像・リンクには固定の本文枠がある。その他の仮枠は 1 行の本文を目安とする。 */
+/** 画像には固定の本文枠がある。その他の仮枠は 1 行の本文を目安とする。 */
 internal fun clipboardCardHeightPx(kind: String, density: Float, textHeightPx: Int): Int {
     fun px(dp: Int) = (dp * density + 0.5f).toInt()
     return px(CARD_TOP_PADDING_DP) + px(CARD_BOTTOM_PADDING_DP) + px(CARD_METADATA_HEIGHT_DP) +
@@ -67,7 +62,6 @@ class ClipboardPanelView(
     var onAction: ((HistoryClip, String) -> Unit)? = null
     var onClose: (() -> Unit)? = null
     var onRequestPermission: (() -> Unit)? = null
-    internal var previewScope: (() -> ClipboardPreviewScope?)? = null
 
     private val density = resources.displayMetrics.density
     private val colors = Palette.of(context)
@@ -315,7 +309,6 @@ class ClipboardPanelView(
 
             when (item.kind) {
                 "image" -> drawImage(card, item)
-                "link" -> drawLink(card, item)
                 "file" -> drawFile(card, item)
                 else -> drawText(card, item)
             }
@@ -440,48 +433,6 @@ class ClipboardPanelView(
 
     private fun thumbnailSlot(view: ImageView) = ClipboardThumbnailSlot<Bitmap> { bitmap ->
         view.setImageDrawable(bitmap?.let { BitmapDrawable(resources, it) })
-    }
-
-    private fun drawLink(card: LinearLayout, clip: HistoryClip) {
-        val link = LinearLayout(context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val thumbnail = ImageView(context).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            background = shape(0xFFF3F5F7.toInt(), 9f)
-            contentDescription = "Webページのプレビュー画像"
-        }
-        link.addView(thumbnail, LayoutParams(dp(66), dp(60)).apply {
-            marginEnd = dp(10)
-        })
-        val copy = LinearLayout(context).apply { orientation = VERTICAL }
-        val title = label("Webリンク", 13f, colors.text).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-            typeface = android.graphics.Typeface.create("sans-serif-medium",
-                android.graphics.Typeface.NORMAL)
-        }
-        copy.addView(title)
-        copy.addView(label(clip.text, 11f, colors.subText).apply {
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(4)
-        })
-        link.addView(copy, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(link, fixedBodyLayout(clip.kind))
-        // リンク先への通信は、画面に見えるカードだけに限る。
-        previews += PreviewTarget(card, thumbnailSlot(thumbnail), 0) { request, ready ->
-            val scope = previewScope?.invoke() ?: return@PreviewTarget
-            ClipboardLinkPreviewLoader.load(
-                ClipboardAccess.get(context).core, context.getSystemService(ConnectivityManager::class.java),
-                clip.text, scope, { request.active },
-            ) { result ->
-                (result.title ?: result.host)?.let { title.text = it }
-                ready(result.image)
-            }
-        }
     }
 
     private fun relativeTime(timestamp: Long): String {

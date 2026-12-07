@@ -143,7 +143,7 @@ internal sealed class KeyCountForm : Form
         }
         else if (choice == DialogResult.No)
         {
-            var text = System.Windows.Forms.Clipboard.ContainsText() ? System.Windows.Forms.Clipboard.GetText() : null;
+            var text = Clipboard.ContainsText() ? Clipboard.GetText() : null;
             if (string.IsNullOrWhiteSpace(text))
             {
                 MessageBox.Show(this, "読めるものがありませんでした。", "typect から引き継ぐ", MessageBoxButtons.OK, MessageBoxIcon.Information);

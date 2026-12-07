@@ -48,7 +48,7 @@ internal const val CLIPBOARD_PILL_MAX_WIDTH_DP = 280f
 internal fun clipboardPillThumbnailPx(density: Float): Int = (18 * density + .5f).toInt().coerceAtLeast(1)
 
 /**
- * 5 分以内にコピーしたもの (文字かスクリーンショット) を、候補バーの空いているときに出す 1 つのピル型ボタン。
+ * 5 分以内にコピーしたもの (文字・リンク・画像など) を、候補バーの空いているときに出す 1 つのピル型ボタン。
  * 変換候補とは見た目を分け、Core の候補の番号には入れない。
  */
 data class ClipboardPill(val text: String, val image: Boolean, val thumbnail: Bitmap?) {
@@ -99,7 +99,7 @@ data class ClipboardPill(val text: String, val image: Boolean, val thumbnail: Bi
             elevation = density
             isClickable = true
             isFocusable = true
-            contentDescription = if (image) "スクリーンショットを貼り付ける" else "クリップボードを貼り付ける: " + text.take(60)
+            contentDescription = if (image) "画像を貼り付ける" else "クリップボードを貼り付ける: " + text.take(60)
             if (thumbnail != null) {
                 addView(ImageView(context).apply {
                     setImageBitmap(thumbnail)
@@ -115,7 +115,7 @@ data class ClipboardPill(val text: String, val image: Boolean, val thumbnail: Bi
                     LinearLayout.LayoutParams(icon, icon).apply { marginEnd = dp(6) })
             }
             addView(TextView(context).apply {
-                this.text = if (image) "Screenshot" else this@ClipboardPill.text
+                this.text = if (image) "画像" else this@ClipboardPill.text
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setTextColor(palette.text)
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)

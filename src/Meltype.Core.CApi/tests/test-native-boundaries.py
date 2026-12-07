@@ -323,7 +323,7 @@ class ClipboardNativeTests(unittest.TestCase):
             self.lib.meltype_free(pointer)
 
     def test_clipboard_utf8_flow(self):
-        self.assertIsNone(self.clipboard("getState")["state"]["enabled"])
+        self.assertFalse(self.clipboard("getState")["state"]["enabled"])
         generation = self.clipboard("setEnabled", enabled=True)["state"]["generation"]
         text = "日本語 🌸\0終端の後ろ"
         result = self.clipboard("capture", observedGeneration=generation, observedEnabled=True, items=[{"text": text}])
@@ -346,11 +346,6 @@ class ClipboardNativeTests(unittest.TestCase):
         self.assertFalse(self.clipboard("capture", observedGeneration=old, **request)["saved"])
         self.assertEqual([], self.clipboard("list")["clips"])
         self.assertTrue(self.clipboard("capture", observedGeneration=current, **request)["saved"])
-
-    def test_clipboard_preview_validates_all_dns_answers(self):
-        self.assertTrue(self.clipboard("checkLinkAddresses", addresses=["1.1.1.1", "2606:4700:4700::1111"])["safe"])
-        self.assertFalse(self.clipboard("checkLinkAddresses", addresses=["1.1.1.1", "100.64.0.1"])["safe"])
-        self.assertFalse(self.clipboard("checkLinkAddresses", addresses=[])["safe"])
 
 
 if __name__ == "__main__":

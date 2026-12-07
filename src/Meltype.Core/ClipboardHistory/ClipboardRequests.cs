@@ -4,7 +4,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 
-namespace Meltype.Clipboard;
+namespace Meltype.ClipboardHistory;
 
 /// <summary>Android の設定画面・IME・定期ジョブが、同じデータフォルダーの履歴にアクセスする入口。</summary>
 public static class ClipboardRequests
@@ -29,22 +29,6 @@ public static class ClipboardRequests
 
     private static ClipboardResponse Dispatch(string directory, ClipboardRequest r)
     {
-        switch (r.Op)
-        {
-            case "checkLinkUrl" when r.Url is { } url:
-                return new(Safe: ClipboardUrl.IsSafePreviewHttpsUrl(url),
-                    StrippedUrl: ClipboardUrl.StripParameters(url), Host: ClipboardUrl.ExtractHost(url));
-            case "checkLinkAddresses":
-                return new(Safe: r.Addresses is { Length: > 0 } addresses &&
-                    addresses.All(ClipboardUrl.IsPublicPreviewAddress));
-            case "parseLinkHtml" when r.Html is { } html:
-                var meta = ClipboardUrl.ParseHtml(html);
-                return new(Title: meta.Title, ImageUrl: meta.ImageUrl);
-            case "checkScreenshot" when r.Id is { } id && r.CapturedAtMs is { } capturedAt:
-                return new(Eligible: ClipboardPolicy.IsScreenshotEligible(r.Name ?? "", r.Folder ?? "", id,
-                    r.LastId ?? -1, capturedAt, r.AllowedFromMs ?? 0, r.Time));
-        }
-
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         var store = Stores.GetOrAdd(path, static path => new ClipboardHistoryStore(path));
         return r.Op switch
@@ -52,7 +36,6 @@ public static class ClipboardRequests
             "getState" => store.GetState(r.FieldNow, r.OsAllowed ?? true, r.SecurityDenied),
             "setEnabled" when r.Enabled is { } enabled => store.SetEnabled(enabled, r.Time),
             "setRetention" when r.Days is { } days => store.SetRetention(days, r.Time),
-            "finishMigration" => store.FinishMigration(r),
             "registerInternalCopy" when !string.IsNullOrWhiteSpace(r.Token) => RegisterInternalCopy(store, r.Token, r.SourcePackage),
             "enterEditor" => EnterEditor(store, r.SourcePackage),
             "leaveEditor" => LeaveEditor(store),
@@ -96,16 +79,10 @@ internal sealed record ClipboardRequest
     public long? NowMs { get; init; }
     public bool? Enabled { get; init; }
     public int? Days { get; init; }
-    public bool HasExistingClips { get; init; }
-    public bool HasLegacyDatabase { get; init; }
-    public bool? LegacyEnabled { get; init; }
-    public int? LegacyRetentionDays { get; init; }
-    public string? LegacyConsumedCopyToken { get; init; }
-    public HistoryClip?[]? LegacyClips { get; init; }
     public string? SourcePackage { get; init; }
     public string? Token { get; init; }
     public long? ObservedGeneration { get; init; }
-    public bool? ObservedEnabled { get; init; }
+    public bool ObservedEnabled { get; init; }
     public long? CopiedAtMs { get; init; }
     public bool IsSensitive { get; init; }
     public string? SelfPackage { get; init; }
@@ -119,14 +96,6 @@ internal sealed record ClipboardRequest
     public long? Id { get; init; }
     public string? Text { get; init; }
     public long? CreatedAtMs { get; init; }
-    public string? Url { get; init; }
-    public string[]? Addresses { get; init; }
-    public string? Html { get; init; }
-    public string? Name { get; init; }
-    public string? Folder { get; init; }
-    public long? LastId { get; init; }
-    public long? CapturedAtMs { get; init; }
-    public long? AllowedFromMs { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public long Time => Math.Max(0, NowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -134,9 +103,7 @@ internal sealed record ClipboardRequest
 
 internal sealed record ClipboardResponse(
     ClipboardState? State = null, bool? HasAnyClips = null, bool? Changed = null,
-    int? PrunedCount = null, bool? Migrated = null, int? ImportedCount = null,
-    bool? Ok = null, bool? Saved = null, HistoryClip[]? Clips = null, HistoryClip? Clip = null,
+    int? PrunedCount = null, bool? Ok = null, bool? Saved = null,
+    HistoryClip[]? Clips = null, HistoryClip? Clip = null,
     string? NormalizedText = null, string? SourcePackage = null, string? ConsumedCopyToken = null,
-    bool? Safe = null, string? StrippedUrl = null, string? Host = null, string? Title = null,
-    string? ImageUrl = null, bool? Eligible = null, string? Error = null,
-    ClipboardAccessState? Access = null, bool? CanObserveCopy = null);
+    string? Error = null, ClipboardAccessState? Access = null, bool? CanObserveCopy = null);

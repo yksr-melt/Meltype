@@ -13,8 +13,6 @@ import android.content.Context
 class ClipboardCleanupJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val access = ClipboardAccess.get(this)
-        // 旧版の履歴があるか、期限切れの行を削除する前に確定する。
-        access.initialize()
         access.execute {
             try {
                 access.core.prune()

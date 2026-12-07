@@ -24,7 +24,7 @@ internal class ClipboardMedia(private val context: Context) {
             ?.let { File(directory, it) }
 
     fun <T> transfer(
-        clip: ClipData, canRead: () -> Boolean, fromScreenshot: Boolean = false, ownCopy: Uri? = null,
+        clip: ClipData, canRead: () -> Boolean, ownCopy: Uri? = null,
         submit: (JSONArray) -> T,
     ): T? {
         // URI の権限があるうちにコピーする。Core に渡す前にも OS から読む量を制限する。
@@ -37,8 +37,8 @@ internal class ClipboardMedia(private val context: Context) {
                 val uri = item.uri
                 val readable = uri?.takeIf { candidate ->
                     canReadClipboardContent(candidate.scheme) {
-                        // MediaStore の監視と IME 自身が再コピーした URI は、外部クリップの権限付与とは別の経路。
-                        fromScreenshot || candidate == ownCopy ||
+                        // IME 自身が再コピーした URI は、外部クリップの権限付与とは別の経路。
+                        candidate == ownCopy ||
                             context.checkUriPermission(candidate, Process.myPid(), Process.myUid(),
                                 Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
                     }
@@ -50,9 +50,9 @@ internal class ClipboardMedia(private val context: Context) {
                         ?: (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
                             .firstOrNull { it.startsWith("image/") || it.startsWith("application/") || it == "text/plain" }
                 } else null
-                val provider = if (!fromScreenshot) readable?.authority?.let {
+                val provider = readable?.authority?.let {
                     context.packageManager.resolveContentProvider(it, 0)?.packageName
-                } else null
+                }
                 val acceptedUri = readable ?: uri?.takeIf { it.scheme == "https" || it.scheme == "http" }
                 items.put(clipboardJson(
                     "uri" to acceptedUri?.toString(), "text" to item.text?.toString()?.take(MAX_TEXT),

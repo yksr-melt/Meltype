@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 
-namespace Meltype.Clipboard;
+namespace Meltype.ClipboardHistory;
 
 internal enum ClipboardKind
 {
@@ -18,7 +18,6 @@ internal enum ClipboardFilter { All, Text, Link, Rich, Image, File }
 internal enum ClipboardFieldAccess { NoField, Allowed, Blocked }
 internal enum ClipboardAccessState
 {
-    [JsonStringEnumMemberName("initializing")] Initializing,
     [JsonStringEnumMemberName("appDisabled")] AppDisabled,
     [JsonStringEnumMemberName("osDenied")] OsDenied,
     [JsonStringEnumMemberName("allowed")] Allowed,
@@ -32,22 +31,20 @@ internal static class ClipboardLimits
     public const int MaxMediaBytes = 16 * 1024 * 1024;
     public const int MaxItemsPerCapture = 8;
     public const long PillMaxOfferAgeMs = 5L * 60 * 1000;
-    public const long ScreenshotMaxAgeMs = 2L * 60 * 1000;
     public static IReadOnlyList<int> RetentionOptions { get; } = Array.AsReadOnly<int>([1, 7, 14, 30, 90, 180, 365]);
 }
 
 internal sealed record ClipboardSettings(
-    bool? Enabled = null, long Generation = 0, long EnabledAtMs = 0, bool Migrated = false,
-    bool LegacyMigrated = false, int? RetentionDays = null, string? ConsumedCopyToken = null,
-    bool LegacyEnablePending = false)
+    bool Enabled = false, long Generation = 0, long EnabledAtMs = 0,
+    int? RetentionDays = null, string? ConsumedCopyToken = null)
 {
     public ClipboardState Snapshot() => new(
-        Enabled, Generation, EnabledAtMs, Migrated, LegacyMigrated,
+        Enabled, Generation, EnabledAtMs,
         RetentionDays ?? ClipboardLimits.DefaultRetentionDays, ConsumedCopyToken);
 }
 
 internal sealed record ClipboardState(
-    bool? Enabled, long Generation, long EnabledAtMs, bool Migrated, bool LegacyMigrated,
+    bool Enabled, long Generation, long EnabledAtMs,
     int RetentionDays, string? ConsumedCopyToken)
 {
     public long RetentionMs => RetentionDays * ClipboardLimits.DayMs;
@@ -82,8 +79,8 @@ internal sealed record ClipboardCaptureItem(
 internal sealed record ClipboardEntry(
     [property: JsonRequired] HistoryClip Clip, [property: JsonRequired] string Fingerprint);
 
-internal sealed record ClipboardHistory(
+internal sealed record ClipboardHistoryData(
     long NextId, [property: JsonRequired, JsonPropertyName("clips")] ClipboardEntry[] Entries)
 {
-    public static ClipboardHistory Empty { get; } = new(1, []);
+    public static ClipboardHistoryData Empty { get; } = new(1, []);
 }

@@ -150,7 +150,7 @@ internal sealed class CompositionService : IDisposable
             // 前の貼り付けのあとにユーザーがコピーしていたら、戻す中身をそれに取り直す
             if (_restoreClipboard is null || Native.GetClipboardSequenceNumber() != _pastedSequence) _savedClipboard = CopyClipboard();
             _restoreClipboard?.Stop();
-            System.Windows.Forms.Clipboard.SetDataObject(PasteData(text), copy: true);
+            Clipboard.SetDataObject(PasteData(text), copy: true);
             _pastedSequence = Native.GetClipboardSequenceNumber();
             KeyInjector.SendShortcut(VirtualKeys.Control, 0x56); // Ctrl+V
             _restoreClipboard ??= new System.Windows.Forms.Timer { Interval = 500 };
@@ -181,12 +181,12 @@ internal sealed class CompositionService : IDisposable
 
     /// <summary>
     /// 今のクリップボードの中身を、形式ごとに取り出して写す (戻すときに使う)。
-    /// System.Windows.Forms.Clipboard.GetDataObject() は中身のコピーではなく、そのときのクリップボードを読みに行くものを返すので、
+    /// Clipboard.GetDataObject() は中身のコピーではなく、そのときのクリップボードを読みに行くものを返すので、
     /// 別の中身を入れたあとにそれで戻しても元に戻らない。取り出せない形式は戻さない。中身が無ければ null。
     /// </summary>
     internal static DataObject? CopyClipboard()
     {
-        if (System.Windows.Forms.Clipboard.GetDataObject() is not { } current) return null;
+        if (Clipboard.GetDataObject() is not { } current) return null;
         var copy = new DataObject();
         foreach (var format in current.GetFormats(autoConvert: false))
         {
@@ -205,8 +205,8 @@ internal sealed class CompositionService : IDisposable
         try
         {
             if (Native.GetClipboardSequenceNumber() != _pastedSequence) Diagnostics.Log.Info("貼り付けのあとにクリップボードが変わったので、元の中身に戻しません。");
-            else if (_savedClipboard is { } saved) System.Windows.Forms.Clipboard.SetDataObject(saved, copy: true);
-            else System.Windows.Forms.Clipboard.Clear();
+            else if (_savedClipboard is { } saved) Clipboard.SetDataObject(saved, copy: true);
+            else Clipboard.Clear();
         }
         catch (ExternalException ex)
         {
