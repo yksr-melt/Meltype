@@ -41,6 +41,14 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。context は英語 / 日本語の学習の文脈。</summary>
     public void Learn(IReadOnlyList<ChosenClause> clauses, bool? context)
     {
+        LearnLanguages(clauses, context);
+        LearnProperNounCase(clauses);
+        LearnTranslationsAndFormats(clauses);
+        LearnConversions(clauses);
+    }
+
+    private void LearnLanguages(IReadOnlyList<ChosenClause> clauses, bool? context)
+    {
         // 変換の候補から打ったままの英字 (api) を選んで確定したら、その語は次から英字にする (F10 と同じ)。
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && c.Raw is { } raw && c.Text == raw && Learnable(c)))
         {
@@ -51,16 +59,22 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         {
             services.Languages?.Remember(clause.Reading, english: false, context: context, recordText: recordText);
         }
-        // 自動で大文字にする固有名詞 (iPhone) で打ったままの小文字 (iphone) を選んだら、次から小文字のままにする。大文字の形を選び直したら忘れる。
-        if (properNouns is not null)
+    }
+
+    /// <summary>自動で大文字にする固有名詞 (iPhone) で打ったままの小文字 (iphone) を選んだら、次から小文字のままにする。大文字の形を選び直したら忘れる。</summary>
+    private void LearnProperNounCase(IReadOnlyList<ChosenClause> clauses)
+    {
+        if (properNouns is null) return;
+        foreach (var clause in clauses.Where(c => c.Changed))
         {
-            foreach (var clause in clauses.Where(c => c.Changed))
-            {
-                if (properNouns.AutoCanonical(clause.Reading) is not { } auto) continue;
-                if (clause.Text == clause.Reading) services.History?.Remember(clause.Reading, clause.Text);
-                else if (clause.Text == auto) services.History?.Forget(clause.Reading);
-            }
+            if (properNouns.AutoCanonical(clause.Reading) is not { } auto) continue;
+            if (clause.Text == clause.Reading) services.History?.Remember(clause.Reading, clause.Text);
+            else if (clause.Text == auto) services.History?.Forget(clause.Reading);
         }
+    }
+
+    private void LearnTranslationsAndFormats(IReadOnlyList<ChosenClause> clauses)
+    {
         // 英訳を選んだら、英訳の記録に (普通の変換の学習より弱く効く)。
         foreach (var clause in clauses.Where(c => c.Translations.Contains(c.Text)))
         {
@@ -72,6 +86,10 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             if (clause.UtilityRankingKeys.FirstOrDefault(k => k.Text == clause.Text).Formats is not { } keys) continue;
             foreach (var format in keys) services.UtilityFormats?.Remember(format.Id, format.Format);
         }
+    }
+
+    private void LearnConversions(IReadOnlyList<ChosenClause> clauses)
+    {
         if (services.History is not { } history) return;
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && ConversionHistory.IsLearnableReading(c.Reading)))
         {
