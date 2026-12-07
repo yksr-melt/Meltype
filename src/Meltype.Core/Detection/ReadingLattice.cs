@@ -279,7 +279,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         {
             var betweenLetters = edge.Start > 0 && char.IsAsciiLetter(text[edge.Start - 1]) && char.IsAsciiLetter(text[edge.Start]);
             if (state.Side == Side.Japanese && betweenLetters && IsSandwiched(from, edge.Start)) counts[(int)LinkFeature.Sandwich]++;
-            if (state.Side == Side.Japanese && !state.Particle) counts[(int)LinkFeature.Switch]++;
+            if (state.Side == Side.Japanese && (!state.Particle || ParticleSplitsEnglish(from.Edge, edge))) counts[(int)LinkFeature.Switch]++;
             if (state.IsEnglish && betweenLetters) counts[(int)LinkFeature.AdjacentEnglish]++;
         }
 
@@ -295,6 +295,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // 前の英語の文脈からの切り替えは、英語の語から始めた道も最初の日本語で数える (hello + sushi|が を すしが と同じ重さの差で比べる)
             if (state.ContextSwitch && edge.Start > 0) counts[(int)(conditions.EnglishSentence ? LinkFeature.SentenceSwitch : LinkFeature.Switch)]++;
         }
+
+        // 付属語の綴りと後ろの英単語を合わせると 1 つの英単語になる (de|bug = debug・de|ploy = deploy)。付属語からの切り替えを数えないと、
+        // 名詞 + 付属語 + 英単語の切れ端 (あした|で|bug) が 名詞 + 切り替え + 英単語 (あした|debug) より軽くなる。
+        // 合わせた綴りは english.txt の語だけを見る。english-words.txt の語 (devote) まで見ると、付属語 + 英単語 (GitHub|で|vote) が割れなくなる
+        private bool ParticleSplitsEnglish(LatticeEdge particle, LatticeEdge english) =>
+            particle is { English: false, Neutral: false, Particle: true } && particle.End == english.Start &&
+            lowerText[particle.Start..english.End] is var joined && joined.All(char.IsAsciiLetterLower) && lattice.Words.IsDictionaryWord(joined);
 
         // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
