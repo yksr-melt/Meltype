@@ -11,7 +11,7 @@ namespace Meltype.Tests;
 /// 本体の応答 (<see cref="ImeOutput"/> の JSON) の項目と、JSON を読むフロントのソースが読む名前を突き合わせる。
 /// 本体に項目を足したら、フロントごとに読むか Unused に入れるかを決める。Meltype キーボードは C# の型で受け取るので対象にしない。
 /// </summary>
-internal static class FrontProtocolTests
+public static class FrontProtocolTests
 {
     /// <summary>
     /// JSON の項目を読む書き方。ソースを字句に分けてから当てはめるので、コメントと文字列の中身・空白・改行の違いに左右されない。
@@ -46,14 +46,14 @@ internal static class FrontProtocolTests
             Unused: ["version", "state", "handlesInput", "imeOpen", "languageMode", "modeIndicatorMs", "capture", "printableAscii", "printableAsciiExcept", "kanaKeys",
                 "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "altKeys", "keyReleases", "revision", "currentWord", "insertByPaste",
                 "removeBefore", "hint", "notes", "colors", "selectedMeaning", "meaningDelayMs", "caretBack"],
-            Others: []),
+            // 送る入力欄の traits
+            Others: ["Terminal"]),
         new("Android", "android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt", source => source,
             new(["getString", "getInt", "getBoolean", "getJSONObject", "getJSONArray", "optString", "optInt", "optBoolean", "optJSONObject", "optJSONArray", "isNull"]),
-            // Android reports field facts to Core, and handles text edits, candidate choices and the language mode from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
-            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "capture", "printableAscii", "kanaKeys",
-                "printableAsciiExcept", "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste",
-                "keyReleases", "altKeys", "hint", "spellingSuggestion", "typedKeys", "notes", "colors", "numbered",
-                "selectedMeaning", "meaningDelayMs", "caretBack"],
+            // Android reports field facts to Core, and handles text edits, candidate choices (including notes/colors/numbered/meaning), auxiliary guides (typedKeys/spellingSuggestion/hint), language mode and Alt tap capture from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
+            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "printableAscii",
+                "printableAsciiExcept", "kanaKeys", "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste",
+                "keyReleases", "caretBack"],
             Others: []),
         new("macOS", "mac/Sources/MeltypeIME/NativeCore.swift", source => source[source.IndexOf("struct ImeOutput", StringComparison.Ordinal)..source.IndexOf("/// libMeltypeNative", StringComparison.Ordinal)],
             new([], Fields: true),
@@ -62,7 +62,7 @@ internal static class FrontProtocolTests
             Others: []),
     ];
 
-    [Test]
+    [Fact]
     public static void Fronts_ReadOrDeclareEveryFieldTheCoreSends()
     {
         var sent = SentNames();
@@ -82,7 +82,7 @@ internal static class FrontProtocolTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SourceLexer_SkipsCommentsAndTellsIndexFromListLiteral()
     {
         var tokens = SourceLexer.Tokenize("""

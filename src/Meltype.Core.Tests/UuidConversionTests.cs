@@ -3,15 +3,15 @@
 
 using Meltype.Input;
 using Meltype.Learning;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
-internal static class UuidConversionTests
+public static class UuidConversionTests
 {
     private static readonly DateTime FixedUtcNow = new(2026, 11, 27, 12, 55, 0, DateTimeKind.Utc);
 
-    [Test]
+    [Fact]
     public static void Uuid_BareKeywordAppendsUuidCandidatesAndKeepsNormalCandidate()
     {
         var k = new Keyboard(now: () => FixedUtcNow);
@@ -27,7 +27,7 @@ internal static class UuidConversionTests
         Assert.True(kKana.Host.View!.Candidates.Any(c => Guid.TryParseExact(c, "D", out var g) && g.Version == 4), "ゆーゆーあいでぃー でも UUID v4 が出る");
     }
 
-    [Test]
+    [Fact]
     public static void Uuid_PlainEnglishAndInSentenceRemainUnchanged()
     {
         var kUuid = new Keyboard(now: () => FixedUtcNow);
@@ -45,7 +45,7 @@ internal static class UuidConversionTests
         Assert.Equal("uuidをつかう", kSentence.Host.View!.Text, "文中の uuidwotukau はそのまま通常の文として変換される");
     }
 
-    [Test]
+    [Fact]
     public static void Uuid_FunctionGeneratesUuidsAndIsNotLearned()
     {
         var history = new ConversionHistory(null);
@@ -65,7 +65,7 @@ internal static class UuidConversionTests
         Assert.True(history.Get("uuid()") is null, "ランダム生成の UUID は学習しない");
     }
 
-    [Test]
+    [Fact]
     public static void Uuid_SupportsVersionArgumentsAndDoesNotGenerateInPredictions()
     {
         var k7 = new Keyboard(now: () => FixedUtcNow);

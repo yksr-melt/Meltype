@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Engine;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
@@ -31,27 +32,20 @@ internal static class ClauseResize
         // 打った句読点と対になる記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする
         if (IsMarks(current) || EngineClauses.IsPairedSymbol(current) || delta > 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next))) return conversion;
         if (delta > 0 && (next is null || next.IsEnglish && !CanReadAsJapanese(next))) return conversion;
-        if (delta < 0 && (current.IsEnglish ? current.Kana! : current.Reading).Length <= 1) return conversion;
 
         var currentReading = current.IsEnglish ? current.Kana! : current.Reading;
         if (delta < 0 && next is not null && (IsMarks(next) || EngineClauses.IsPairedSymbol(next) || next is Clause.Rewritten || next.IsEnglish)) next = null;
         var nextReading = next is null ? "" : next.IsEnglish ? next.Kana! : next.Reading;
 
-        if (delta > 0)
-        {
-            var rest = nextReading[1..];
-            clauses[selected] = Reconvert(input, clauses, conversion, env, selected, currentReading + nextReading[0]);
-            if (rest.Length == 0) clauses.RemoveAt(selected + 1);
-            else clauses[selected + 1] = Reconvert(input, clauses, conversion, env, selected + 1, rest);
-        }
-        else
-        {
-            var moved = currentReading[^1];
-            clauses[selected] = Reconvert(input, clauses, conversion, env, selected, currentReading[..^1]);
-            var reconvertedNext = Reconvert(input, clauses, conversion, env, selected + 1, moved + nextReading);
-            if (next is null) clauses.Insert(selected + 1, reconvertedNext);
-            else clauses[selected + 1] = reconvertedNext;
-        }
+        // 英語との区切りが 1 音の途中にあると (pond|あし の da)、別々に読んだかなをつないでも打った語にならない (ぽんdあし) ので、まとめて読み直す (issue #2230)
+        var reading = ReadTogether(input, clauses, env, selected, next is null ? 1 : 2) ?? currentReading + nextReading;
+        var kept = currentReading.AsSpan().CommonPrefixLength(reading);
+        var boundary = delta > 0 ? Math.Min(kept + 1, reading.Length) : Math.Min(kept, currentReading.Length - 1);
+        if (boundary == 0) return conversion;
+
+        clauses[selected] = Reconvert(input, clauses, conversion, env, selected, reading[..boundary]);
+        if (next is not null) clauses.RemoveAt(selected + 1);
+        if (boundary < reading.Length) clauses.Insert(selected + 1, Reconvert(input, clauses, conversion, env, selected + 1, reading[boundary..]));
         // 読み直した文節の打った記号の幅も、文節を作るときと同じく並び全体で決める
         var decided = EngineClauses.WithSymbolWidths(input, env, clauses);
         for (var i = 0; i < clauses.Count; i++)
@@ -81,6 +75,16 @@ internal static class ClauseResize
         return conversion;
     }
 
+    /// <summary>index から count 個の文節の打った英字を、まとめてローマ字として読んだかな。打った英字の分からない文節 (1 音の途中で区切った文節・かな入力) があれば null。</summary>
+    private static string? ReadTogether(CompositionInput input, List<Clause> clauses, CompositionEnv env, int index, int count)
+    {
+        // 英語の文節の読みは、打った英字
+        var raws = clauses.Take(index + count).Select(c => c.IsEnglish ? c.Reading : c.Raw).ToList();
+        if (raws.Any(raw => raw is null)) return null;
+        return CompositionText.KanaForSegment(CompositionText.Read(input.Text, env), env,
+            [new(IsEnglish: false, "", string.Concat(raws.Take(index))), new(IsEnglish: false, "", string.Concat(raws.Skip(index)))], 1);
+    }
+
     private static bool IsMarks(Clause clause) => !clause.IsEnglish && clause.Reading.All(ComposedText.IsMark);
 
     private static bool CanReadAsJapanese(Clause clause) => clause is { IsEnglish: true, Kana: { } kana } && kana.Any(KanaChars.IsKana);
@@ -93,7 +97,7 @@ internal static class ClauseResize
     private static Clause Reconvert(CompositionInput input, List<Clause> clauses, Conversion conversion, CompositionEnv env, int index, string reading)
     {
         var before = string.Concat(clauses.Take(index).Select(c => conversion.Chosen(c).Text));
-        var (converted, zenzai) = EngineClauses.ConvertWithAttribution(env, reading, EngineClauses.SegmentBefore(env, before), zenzai: true);
+        var (converted, zenzai) = EngineClauses.ConvertWithAttribution(env, reading, EngineClauses.SegmentBefore(env, before), ZenzaiUse.Prefer);
         Clause clause = new Clause.Japanese(reading, ClauseCandidates.CandidateList(env, reading, inContext: null, standalone: converted))
         {
             EngineAnswer = converted,

@@ -28,6 +28,23 @@ internal static class JapaneseParticles
     internal static bool IsParticle(string reading) => Readings.Contains(reading);
 }
 
+/// <summary>変換エンジンへの依頼で、Zenzai の答えをどう使うか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
+internal enum ZenzaiUse
+{
+    /// <summary>Zenzai には頼まず、Mozc の答えだけを使う。</summary>
+    MozcOnly,
+
+    /// <summary>Zenzai の答えがあれば使い、無ければ Mozc の答えを使う。</summary>
+    Prefer,
+
+    /// <summary>
+    /// Zenzai が答えられる (使えて、起動している) なら、Mozc と Zenzai の両方の答えが揃うまで答えない (null)。答えられなければ Mozc の答えを使う。
+    /// 答えを待たないライブ変換の表示で使う。Prefer では、読みが伸びるたびに Mozc の答えを見せてから Zenzai の答えに替えるので、見せた漢字が揺れる。
+    /// Mozc の答えも待つのは、Zenzai の答えを使うかを Mozc の答えと比べて決める (<see cref="HybridConverter.Choose"/>) ため。
+    /// </summary>
+    Require,
+}
+
 /// <summary>変換エンジンへの依頼。</summary>
 /// <param name="Hiragana">読み。</param>
 /// <param name="Before">
@@ -36,11 +53,11 @@ internal static class JapaneseParticles
 internal sealed record ConversionRequest(string Hiragana, string? Before)
 {
     /// <summary>
-    /// Zenzai にも頼むか。英日の区切りの 2 番目以降の案と、文節ごとの候補に足す「その読みだけの変換」は頼まない。
+    /// Zenzai の答えをどう使うか。英日の区切りの 2 番目以降の案と、文節ごとの候補に足す「その読みだけの変換」は Zenzai に頼まない (<see cref="ZenzaiUse.MozcOnly"/>)。
     /// Zenzai は最後に頼まれた 1 件だけを裏で処理するので、案ごとに頼むと、いちばん良い案の依頼が後の案の依頼に上書きされて答えが遅れる。
     /// 文節ごとに頼むと、文節の数だけ待たされる (CPU のみで、文節に分かれた文の変換 1 回あたり中央値 98 ミリ秒増えた)。
     /// </summary>
-    public bool Zenzai { get; init; } = true;
+    public ZenzaiUse Zenzai { get; init; } = ZenzaiUse.Prefer;
 
     /// <summary>
     /// 答えを待ってよい時刻 (Environment.TickCount64)。過ぎても答えが無ければ null を返し、答えができたら <see cref="IKanjiConverter.ResultReady"/> で知らせる。
@@ -59,6 +76,13 @@ internal interface IKanjiConverter
 {
     /// <summary>文節に区切って変換する。変換できなければ (変換エンジンが使えない・Deadline までに答えが無い) null。</summary>
     IReadOnlyList<ConversionClause>? Convert(ConversionRequest request);
+
+    /// <summary>
+    /// <see cref="Convert"/> と同じ答えのうち、控えにあるものだけ。無ければ null で、変換エンジンには頼まない (<see cref="ResultReady"/> も起きない)。
+    /// Mozc・Zenzai は最後に頼まれた 1 件だけを処理する (LatestRequestWorker) ので、見せられる答えを探すだけの問い合わせで、本当に要る依頼を上書きしない。
+    /// 答えを同期で返す変換エンジンは、Convert と同じ答え。
+    /// </summary>
+    IReadOnlyList<ConversionClause>? Cached(ConversionRequest request);
 
     /// <summary>
     /// Deadline の後に変換エンジンのキャッシュに結果が入った (または変換エンジンが使えるようになった)。ワーカーのスレッドで呼ぶ。

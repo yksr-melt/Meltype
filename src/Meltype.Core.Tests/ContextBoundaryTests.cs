@@ -7,7 +7,7 @@ using Meltype.Detection;
 
 namespace Meltype.Tests;
 
-internal static class ContextBoundaryTests
+public static class ContextBoundaryTests
 {
     private static (CompositionTextState Text, CompositionEnv Env) Create(string before = "", bool manual = false, LanguageMemory? memory = null)
     {
@@ -21,7 +21,7 @@ internal static class ContextBoundaryTests
         return (new CompositionTextState(), TestSupport.Env(detector, new Settings { AutoDetection = !manual }) with { Context = () => context, Languages = memory });
     }
 
-    [Test]
+    [Fact]
     public static void EnglishSentence_PreservesUnknownNamesAndRespectsOverrides()
     {
         foreach (var word in new[] { "taro", "jirou", "haruto" })
@@ -49,7 +49,7 @@ internal static class ContextBoundaryTests
         Assert.Equal("にほんご", CompositionText.Display(CompositionText.Read(knownJapanese, knownEnv), knownEnv, final: true));
     }
 
-    [Test]
+    [Fact]
     public static void LanguageMemory_SpanLookupMatchesStringIncludingLegacyEntries()
     {
         var path = Path.Combine(Path.GetTempPath(), "meltype-span-" + Guid.NewGuid() + ".json");
@@ -70,7 +70,7 @@ internal static class ContextBoundaryTests
         finally { File.Delete(path); File.Delete(path + ".tmp"); }
     }
 
-    [Test]
+    [Fact]
     public static void ListedTerm_UsesParticleAndEnglishRightContext()
     {
         foreach (var (raw, expected) in new[] { ("apinoerror", "apiのerror"), ("apigabug", "apiがbug"), ("apinitests", "apiにtests") })
