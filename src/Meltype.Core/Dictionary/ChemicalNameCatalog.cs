@@ -19,7 +19,7 @@ internal static class ChemicalNameCatalog
         {
             var fields = line.Split('\t');
             if (fields.Length > 0 && fields[0] == "ひらがな") continue;
-            if (fields.Length != 4) throw new InvalidDataException("chemical-compounds.txt は読み・日本語名・化学式・質量種別の4列が必要です。");
+            if (fields.Length != 5) throw new InvalidDataException("chemical-compounds.txt は読み・日本語名・化学式・質量種別・出典の5列が必要です。");
             var compound = (fields[2].Replace('・', '·'), fields[3]);
             Add(fields[0], compound);
             if (TryHydrateReadingAlias(fields[0], out var hydrateReadingAlias)) Add(hydrateReadingAlias, compound);

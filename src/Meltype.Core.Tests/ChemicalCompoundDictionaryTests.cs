@@ -42,7 +42,7 @@ public static class ChemicalCompoundDictionaryTests
     {
         var invalid = DictionarySource.DataLines(DictionarySource.ReadEmbedded("chemical-compounds.txt"))
             .Select(line => line.Split('\t'))
-            .Where(fields => fields.Length == 4 && (fields[3] is "MW" or "FW") && !ChemicalFormula.TryCalculateMass(fields[2].Replace('・', '·'), out _))
+            .Where(fields => fields.Length == 5 && (fields[3] is "MW" or "FW") && !ChemicalFormula.TryCalculateMass(fields[2].Replace('・', '·'), out _))
             .Select(fields => $"{fields[0]} / {fields[1]} / {fields[2]} ({fields[3]})")
             .ToArray();
         Assert.True(invalid.Length == 0, $"質量を計算できない辞書行: {string.Join("; ", invalid)}");

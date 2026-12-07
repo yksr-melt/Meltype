@@ -198,11 +198,12 @@ const dictionaries: Record<string, Config> = {
     format: tabbed(1, 1, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
   },
   'chemical-compounds.txt': {
-    format: tabbed(4, 4, ([reading, name, formula, kind]) => [
+    format: tabbed(5, 5, ([reading, name, formula, kind, source]) => [
       /^[ぁ-ゖー゛゜ゔ0-9A-Za-z]+$/.test(reading) ? null : `物質名の読み「${reading}」がひらがな・数字・英字でない`,
       name.length > 0 ? null : '日本語名が無い',
       formula.length > 0 ? null : '化学式が無い',
       ['MW', 'FW', '-'].includes(kind) ? null : `質量種別「${kind}」が MW・FW・- でない`,
+      source === '-' || /^https:\/\/(pubchem\.ncbi\.nlm\.nih\.gov\/compound\/\d+|www\.wikidata\.org\/wiki\/Q\d+)$/.test(source) ? null : `出典「${source}」が PubChem の CID か Wikidata の QID の URL でも - でもない`,
     ]),
     commentAt: line => line.startsWith('#') ? 0 : -1,
     keysOf: line => {
@@ -278,9 +279,9 @@ function words(check: (word: string) => Problem): Format {
 }
 
 /** 最初の min 個の欄があるタブ区切りの欄 */
-type Fields<Min extends 1 | 2 | 3 | 4> = Min extends 1 ? [string, ...string[]] : Min extends 2 ? [string, string, ...string[]] : Min extends 3 ? [string, string, string, ...string[]] : [string, string, string, string, ...string[]];
+type Fields<Min extends 1 | 2 | 3 | 4 | 5> = Min extends 1 ? [string, ...string[]] : Min extends 2 ? [string, string, ...string[]] : Min extends 3 ? [string, string, string, ...string[]] : Min extends 4 ? [string, string, string, string, ...string[]] : [string, string, string, string, string, ...string[]];
 
-function tabbed<Min extends 1 | 2 | 3 | 4>(min: Min, max: number, check: (fields: Fields<Min>) => Problem[]): Format {
+function tabbed<Min extends 1 | 2 | 3 | 4 | 5>(min: Min, max: number, check: (fields: Fields<Min>) => Problem[]): Format {
   return line => {
     const fields = line.split('\t');
     if (fields.length < min || fields.length > max) return [`タブ区切りの欄が ${fields.length} 個 (${min === max ? min : `${min}〜${max}`} 個のはず)`];
