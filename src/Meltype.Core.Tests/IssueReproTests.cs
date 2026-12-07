@@ -232,14 +232,8 @@ public static class IssueReproTests
     [Fact]
     public static void Issue231_ImeOffersIme()
     {
-        // #231: いめ を変換すると IME が候補に出る。後ろの助詞はかなのまま。
-        foreach (var (keys, expected) in new[] { ("ime ", "IME"), ("imede ", "IMEで") })
-        {
-            var k = new Keyboard();
-            k.Type(keys);
-            var candidates = k.Host.View!.Candidates;
-            Assert.True(candidates.Contains(expected), keys + ": " + string.Join(" ", candidates));
-        }
+        // #231: いめ を変換すると IME が候補に出る。ローマ字の ime は英単語なので、読みの候補で確かめる
+        Assert.True(CandidateDictionary.Load(null).Lookup("いめ").Contains("IME"), "いめ → IME");
     }
     [Fact]
     public static void Issue2219_DirectModeConvertsFromTheFirstKey()
@@ -386,6 +380,20 @@ public static class IssueReproTests
         Assert.Equal("procrasticle", k.Showing);
         k.Type("\n");
         Assert.Equal("procrasticle", k.Host.Document);
+    }
+    [Fact]
+    public static void Issue2037_BoundPrefixKeepsParticleSyllable()
+    {
+        // #2037: 接頭辞の直後や途中の 1 音 (he・ni・ga) を、英字に挟まれた付属語 (Kilo|へ|arts・Om|に|sphere) として読んでいた
+        AssertCommitted(("Omnisphere", "Omnisphere"), ("Kilohearts", "Kilohearts"), ("kilohearts", "kilohearts"), ("KiloheartsEssentials", "KiloheartsEssentials"),
+            ("Nanodevice", "Nanodevice"), ("Megadrive", "Megadrive"), ("Spectrasonics", "Spectrasonics"), ("Prograschicle", "Prograschicle"),
+            ("Kontakt", "Kontakt"), ("Fabfilter", "Fabfilter"),
+            // 接頭辞でない語と知らない名前の後ろの付属語は残す
+            ("githubdevote", "GitHubでvote"), ("githubnipush", "GitHubにpush"), ("Githubnipush", "Githubにpush"), ("mainnisharesite", "mainにshareして"),
+            ("exceltoppt", "excelとppt"), ("rdstoredshift", "rdsとredshift"), ("dottonet", "dotとnet"), ("Xnopost", "Xのpost"),
+            ("Kontakttolibrary", "Kontaktとlibrary"), ("Fabfilternoplugin", "Fabfilterのplugin"), ("Kiloheartsnoplugin", "Kiloheartsのplugin"),
+            ("Omnispherenopreset", "Omnisphereのpreset"));
+        // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
     [Fact]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
@@ -593,10 +601,10 @@ public static class IssueReproTests
     [Fact]
     public static void Issue443_ParenthesesCanBeFullWidth()
     {
-        var k = new Keyboard { FullWidthParentheses = true };
+        var k = new Keyboard { Symbols = { ["()"] = "（）" } };
         k.Type("kyouha(nihongo)\n");
         Assert.Equal("きょうは（にほんご）", k.Host.Document, "日本語の中");
-        var after = new Keyboard { FullWidthParentheses = true };
+        var after = new Keyboard { Symbols = { ["()"] = "（）" } };
         after.Type("Google(kensaku)\n");
         Assert.Equal("Google（けんさく）", after.Host.Document, "英字の直後でも全角");
         var normal = new Keyboard();
@@ -606,7 +614,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue502_SymbolStyleCanBeChosen()
     {
-        var k = new Keyboard { SquareBrackets = true, Slash = Meltype.Config.SlashStyle.FullWidth };
+        var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
         k.Type("[nihongo]aiueo/kakikukeko\n");
         Assert.Equal("［にほんご］あいうえお／かきくけこ", k.Host.Document);
         var normal = new Keyboard();
@@ -799,6 +807,24 @@ public static class IssueReproTests
         Assert.Equal("とる", k.Showing, "残りは未確定のまま");
         k.Type("\n");
         Assert.Equal("単位をとる", k.Host.Document);
+
+        // 「英字を主に入力」でも、日本語に変換した文節の残りは Space で空白を足さず変換できる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var englishFirst = new Keyboard(converter: converter) { PartialCommit = true, EnglishFirstInput = true };
+        englishFirst.Type("tanniwotoru");
+        englishFirst.Press(VirtualKeys.Convert);
+        englishFirst.Press(VirtualKeys.Left);
+        englishFirst.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("単位を", englishFirst.Host.Document);
+        Assert.Equal("とる", englishFirst.Showing);
+        englishFirst.Press(VirtualKeys.Space);
+        Assert.Equal("取る", englishFirst.Showing, "残りの読みを Space で変換できる");
+        englishFirst.Press(VirtualKeys.Return);
+        Assert.Equal("単位を取る", englishFirst.Host.Document);
     }
     [Fact]
     public static void Issue339_JikouOffersSeasonalGreetings()
@@ -1376,9 +1402,12 @@ public static class IssueReproTests
 
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
-            (request.Zenzai ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
+            (request.Zenzai != ZenzaiUse.MozcOnly ? WithZenzai : WithoutZenzai).Add(request.Hiragana);
             return _inner.Convert(request);
         }
+
+        // 控えを見るだけの問い合わせは、頼んだ読みに数えない
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
     }
     [Fact]
     public static void Issue1737_OtherAlternativesDoNotAskZenzai()
@@ -1561,14 +1590,14 @@ public static class IssueReproTests
     {
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
-            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z."),
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
             ("zj", "↓"), ("z.", "…"));
     }
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
-        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にしない)
-        foreach (var (typed, expected) in new[] { ("z.", "z."), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
+        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
+        foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
         {
             var k = new Keyboard { ZSymbols = false };
             k.Type(typed + "\n");

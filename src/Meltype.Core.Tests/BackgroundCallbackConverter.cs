@@ -36,6 +36,11 @@ internal sealed class BackgroundCallbackConverter(
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) =>
         Ask(new Request(Kind.Clauses, request.Hiragana, request.Before), ConversionRequest.RemainingMs(request.Deadline))?.Clauses;
 
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
+    {
+        lock (_gate) return _answers.TryGetValue(new Request(Kind.Clauses, request.Hiragana, request.Before), out var known) ? known.Clauses : null;
+    }
+
     public IReadOnlyList<string> Candidates(string reading, long deadline) =>
         Ask(new Request(Kind.Candidates, reading, null), ConversionRequest.RemainingMs(deadline))?.Candidates ?? [];
 

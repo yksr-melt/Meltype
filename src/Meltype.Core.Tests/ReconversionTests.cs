@@ -119,4 +119,57 @@ public static class ReconversionTests
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("replace:", StringComparison.Ordinal)), "次の入力に再変換の状態を持ち越さない");
         Assert.True(k.Host.Output.Count > 0, "次の入力は普通に確定する");
     }
+    [Fact]
+    public static void Reconversion_PartialCommitTreatsRemainingClausesAsNormalComposition()
+    {
+        // 再変換で途中の文節までを確定したら、選択範囲の置換はそこで終わり、残りの文節は通常の未確定入力として扱われる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var k = new Keyboard(converter: converter) { PartialCommit = true, ContinueAfterConversion = true };
+        k.Settings.SpaceAroundEnglish = true;
+        k.Host.Selection = new ReconversionSelection("単位を取る", "たんいをとる");
+        k.Press(VirtualKeys.Convert);
+        Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.True(k.Host.Events.Contains("replace:単位を取る:単位を"), string.Join(" ", k.Host.Events));
+        Assert.Equal("単位を", k.Host.Document);
+        Assert.Equal("とる", k.Showing);
+
+        // 残りの文節は再変換ではないので、変換したあとに続けて打っても確定せず、確定時は前後の空白の規則も効く
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("取る", k.Showing);
+        k.Type("PR\n");
+        Assert.Equal("単位をとる PR", k.Host.Document);
+    }
+    private sealed class RecordingReconversionConverter : TestConverter
+    {
+        public List<(string Hiragana, string? Before)> Calls { get; } = [];
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before)
+        {
+            Calls.Add((hiragana, before));
+            return hiragana switch
+            {
+                "たんいをとる" => [new("たんいを", "単位を"), new("とる", "取る")],
+                "とる" => [new("とる", "取る")],
+                _ => null,
+            };
+        }
+    }
+    [Fact]
+    public static void Reconversion_PartialCommitDoesNotDuplicatePrecedingContext()
+    {
+        // 再変換の部分確定では、置き換えた文字が直前の文脈に 2 重で記録されない (NoteCommit は Commit より前に呼ぶ)
+        var converter = new RecordingReconversionConverter();
+        var k = new Keyboard(live: true, converter: converter) { PartialCommit = true };
+        k.Host.PrecedingText = "今日は";
+        k.Host.Selection = new ReconversionSelection("単位を取る", "たんいをとる");
+        k.Press(VirtualKeys.Convert);
+        converter.Calls.Clear();
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("取る", k.Showing);
+        Assert.True(converter.Calls.Contains(("とる", "今日は単位を")), string.Join(", ", converter.Calls));
+    }
 }

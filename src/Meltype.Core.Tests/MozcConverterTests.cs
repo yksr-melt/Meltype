@@ -21,6 +21,23 @@ public static class MozcConverterTests
     }
 
     [Fact]
+    public static void Mozc_UserDictionaryArrivingBeforeTheAnswerIsRead_ConvertsAgain()
+    {
+        // ユーザー辞書を渡すと控えを捨てる。ワーカーが答えを控えてから、待っていた変換が控えを読むまでの間に渡されると、
+        // 答えを待つ変換 (Deadline なし) が null を返していた (RuntimeTests.MissingZenzai_ConvertsWithInProcessMozc が負荷の高いときに落ちた)
+        using var mozc = new MozcConverter(new FakeMozcHelper(FakeMozcHelper.Answer));
+        var sent = false;
+        mozc.ResultReady += () =>
+        {
+            if (sent) return;
+            sent = true;
+            mozc.SetUserDictionary([("めるたいぷ", "Meltype", "名詞")]);
+        };
+        Assert.True(mozc.ConvertClauses("きょう", null) is [{ Text: "今日" }]);
+        Assert.True(sent);
+    }
+
+    [Fact]
     public static void Mozc_StartsInBackground_AndDoesNotWaitForIt()
     {
         using var mozc = FakeMozcHelper.Converter();
@@ -54,6 +71,33 @@ public static class MozcConverterTests
         Assert.Equal("かんじ", hybrid.Reading("漢字"));
     }
 
+
+    [Fact]
+    public static void Mozc_Cached_DoesNotAskTheHelper()
+    {
+        // 見せる答えを探すだけの問い合わせは、ヘルパーへの依頼を出さない (出すと、最後の 1 件だけを処理するワーカーで、本当に要る依頼を上書きする)
+        var helper = new FakeMozcHelper((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
+        using var mozc = new MozcConverter(helper);
+        Assert.True(mozc.Cached(new ConversionRequest("かな", null)) is null, "控えに無ければ null");
+        Assert.Equal(0, helper.Requests.Count(r => r.StartsWith("C\t", StringComparison.Ordinal)));
+
+        Assert.True(mozc.Convert(new ConversionRequest("かな", null)) is not null, "ふつうの問い合わせは答えを待つ");
+        var requests = helper.Requests.Count;
+        Assert.True(mozc.Cached(new ConversionRequest("かな", null)) is not null, "控えにあれば返す");
+        Assert.Equal(requests, helper.Requests.Count);
+    }
+
+    [Fact]
+    public static void Hybrid_Require_UsesMozcWhenZenzaiCannotAnswer()
+    {
+        // Zenzai を使わない設定・入っていない PC では、ライブ変換の表示 (ZenzaiUse.Require) も Mozc の答えを見せる
+        var helper = new FakeMozcHelper((_, reading) => reading + "\x1f漢字");
+        using var mozc = new MozcConverter(helper);
+        using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf");
+        var request = new ConversionRequest("かんじ", null) { Zenzai = ZenzaiUse.Require };
+        Assert.Equal("漢字", new HybridConverter(mozc, () => zenzai).Convert(request)?[0].Text);
+        Assert.Equal("漢字", new HybridConverter(mozc).Convert(request)?[0].Text);
+    }
 
     [Fact]
     public static void Mozc_Context_DoesNotChangeClauseBoundaries()

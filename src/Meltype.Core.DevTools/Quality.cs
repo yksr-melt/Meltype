@@ -150,7 +150,6 @@ internal static class Quality
         new("英語", "dice", "dice"),                 // issue #1139
         new("英語", "die", "die"),
         // 似た綴りの日本語は今までどおり
-        new("日本語", "imeeji", "いめえじ"),
         new("日本語", "gare-ji", "がれーじ"),
         new("日本語", "midika", "みぢか"),           // issue #1179
         new("日本語", "midikani", "みぢかに"),

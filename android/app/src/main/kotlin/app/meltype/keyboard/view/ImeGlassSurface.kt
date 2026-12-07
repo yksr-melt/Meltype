@@ -3,6 +3,8 @@
 package app.meltype.keyboard.view
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Window
@@ -34,6 +36,18 @@ internal object ImeGlassSurface {
             params.blurBehindRadius = 0
             params.dimAmount = 0f
             ime.attributes = params
+        }
+    }
+
+    /** フローティング UI のみ表示するときに、背後のアプリがそのまま透けて見えるよう IME ウィンドウ背景を消す。 */
+    fun clearWindow(window: Window?) {
+        val ime = window ?: return
+        ime.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ime.isNavigationBarContrastEnforced = false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ime.setBackgroundBlurRadius(0)
         }
     }
 

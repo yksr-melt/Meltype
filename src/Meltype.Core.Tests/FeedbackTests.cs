@@ -141,6 +141,13 @@ public static class FeedbackTests
     }
 
     [Fact]
+    public static void BrandSpelling_IsEnglishInLowercase()
+    {
+        // brands.txt の綴りを大文字・小文字まで同じときだけ英単語にしていたので、小文字の vrchatwo を vrc|は|two に割っていた
+        TypingHarness.AssertCommitted(("vrchatwo", "VRChatを"), ("VRChatwo", "VRChatを"), ("ime", "ime"), ("IMEde", "IMEで"));
+    }
+
+    [Fact]
     public static void Issue2651_ZenzModelNameStaysEnglish()
     {
         // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
@@ -1163,6 +1170,46 @@ public static class LanguageLearningTests
             ("cchau", "っちゃう"), ("yacchatta", "やっちゃった"), ("50ccha", "50ccは"), ("50ccchan", "50ccちゃん"));
     }
 
+    [Fact]
+    public static void ParticleDoesNotSplitEnglishWord()
+    {
+        TypingHarness.AssertCommitted(
+            ("ashitadebug", "あしたdebug"), ("kyoudeploy", "きょうdeploy"), ("kyoudesign", "きょうdesign"), ("kyoudelete", "きょうdelete"),
+            // 付属語の綴りと合わせても english.txt の語にならない英単語の前の付属語は残す
+            ("iedeiPhone", "いえでiPhone"), ("kokodevote", "ここでvote"), ("korewotoken", "これをtoken"), ("kyoudemo", "きょうでも"));
+    }
+
+
+    [Fact]
+    public static void IosBoundary_PreservesAdjectiveEnding()
+    {
+        TypingHarness.AssertCommitted(
+            ("atarasiiOS", "あたらしいOS"),
+            ("ureshiiOS", "うれしいOS"),
+            ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiOS", "いいiOS"),
+            ("iiiPhone", "いいiPhone"),
+            ("ookiiiPad", "おおきいiPad"),
+            ("kawaiiiPhone", "かわいいiPhone"),
+            ("korehaiOS", "これはiOS"),
+            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
+            ("mukashiiPhone", "むかしiPhone"),
+            ("kareshiiOS", "かれしiOS"),
+            ("okashiApp", "おかしApp"),
+            ("iOSdekiru", "iOSできる"));
+    }
+
+    [Fact]
+    public static void CountersAfterNumbers_StayJapanese()
+    {
+        // 数字の後ろの pun が英単語になり、30pungo が 30punご、1punkan が 1punかん になっていた
+        TypingHarness.AssertCommitted(
+            ("30pungo", "30ぷんご"), ("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"),
+            ("1punkan", "1ぷんかん"), ("30punkan", "30ぷんかん"), ("1ponn", "1ぽん"), ("3biki", "3びき"),
+            // 境界: 助数詞で始まる英単語・カタカナで書く単位・1 文字の助数詞 (ぱ = 羽) と同じ綴りは英語のまま
+            ("1punkrock", "1punkrock"), ("1page", "1page"), ("8bit", "8bit"), ("2pa", "2pa"));
+    }
+
 
     [Fact]
     public static void TesterReports_20261003()
@@ -1560,6 +1607,54 @@ public static class RomajiTypoTests
             ("dotwo", "dotを"), ("wordaru", "wordある"), ("wordga", "wordが"),
             ("gridiiyo", "gridいいよ"), ("swapiretai", "swapいれたい"), ("ledaru", "ledある"),
             ("gridwo", "gridを"), ("swapga", "swapが"), ("ledno", "ledの"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Fact]
+    public static void Issue2740_UnknownKatakanaWords_AreNotSplitByEnglishWords()
+    {
+        // Issue #2740: 辞書に無いカタカナの名前 (ブレッディ) の途中を英単語 (red・deli) にしていた。
+        // 英単語 1 語 (deli)、外来語の表記に無い音を含む英単語 (nebula の ぶぁ・raguled の ぐぇ)、v の英単語 (revanced) は英語のまま
+        foreach (var (typed, expected) in new[]
+        {
+            ("bureddeli", "ぶれっでぃ"), ("bureddhi", "ぶれっでぃ"), ("bureddexi", "ぶれっでぃ"),
+            ("deli", "deli"), ("kyouhadelidetabeta", "きょうはdeliでたべた"), ("chottonebulananode", "ちょっとnebulaなので"),
+            ("sugokuraguledde", "すごくraguledで"), ("revancedtsukau", "ReVancedつかう"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Fact]
+    public static void Issue2857_IchidanConditional_IsOneWord()
+    {
+        // Issue #2857: 一段動詞の仮定形 (みれ) が語にならず、み|れ|ば が英単語 mire + ば に負けていた
+        foreach (var (typed, expected) in new[]
+        {
+            ("mirebaiinoka", "みればいいのか"), ("taberebaiinoka", "たべればいいのか"), ("mireba", "みれば"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Fact]
+    public static void ReportedWords_DictionaryAdditions()
+    {
+        // 報告された語: なんぼ (readings-extra.txt)・dynabook・ELECOM (brands.txt)
+        foreach (var (typed, expected) in new[]
+        {
+            ("nannboattemoii", "なんぼあってもいい"), ("dynabook", "dynabook"), ("elecom", "elecom"),
         })
         {
             var k = new TypingHarness.Keyboard();
