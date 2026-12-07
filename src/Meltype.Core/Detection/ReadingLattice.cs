@@ -683,6 +683,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         public void Add(int end, string reading, bool wordOnly = false)
         {
             var (edge, cost) = lattice.JapaneseEdge(start, end, reading);
+            // 数字の直後の助数詞は、連濁・半濁音化した読み (3ぷん・1ぽん) もよく使う語と同じ重みにする
+            if (double.IsNaN(cost) && start > 0 && char.IsAsciiDigit(text[start - 1]) && CommonReadings.Counters.Contains(reading)) cost = JapaneseWordCost;
             if (First && !wordOnly)
             {
                 // 1 音目は、語にならなくても読める (打っている途中の子音だけなら重み 0)
