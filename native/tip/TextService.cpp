@@ -848,15 +848,15 @@ TextService::FieldKind TextService::ReadFieldScope(TfEditCookie ec, ITfContext* 
     return {FieldScope::Regular, traits};
 }
 
-TextService::FieldKind TextService::ProbeFieldScope(ITfContext* context) {
+TextService::FieldScope TextService::ProbeFieldScope(ITfContext* context) {
     // キーごとに読み直す (同じ入力欄のまま、アプリが入力欄の種類をパスワードに変えることがあるので)。
-    // パスワード・数字・メール欄のキーを最初からアプリに通す (送り直しではキーが届かないアプリがある)。
-    FieldKind kind;
+    // キーを受け取る前に分かれば、パスワード欄のキーは受け取らずにアプリへそのまま渡せる (送り直さずに済む)
+    auto scope = FieldScope::Regular;
     RunEditSession(context, clientId_, TF_ES_SYNC | TF_ES_READ, [&](TfEditCookie ec) {
-        kind = ReadFieldScope(ec, context);
+        scope = ReadFieldScope(ec, context).scope;
         return S_OK;
     });
-    return kind;
+    return scope;
 }
 
 // ---- 日本語 / 英数 ----
@@ -1100,9 +1100,10 @@ void TextService::Sync(bool entered) {
             return S_OK;
         });
     }
-    if (Send(entered ? "CaretMoved" : "StateRequested", field, entered ? ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}" : "", reply, 100, true,
-             field.empty() ? nullptr : &anchor))
-        ApplyState(reply[L"state"], field);
+    const bool received = Send(entered ? "CaretMoved" : "StateRequested", field, entered ? ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}" : "", reply, 100, true,
+                               field.empty() ? nullptr : &anchor);
+    if (received) ApplyState(reply[L"state"], field);
+    if (context) stateStale_ = !received;
     FlushOpen();
 }
 
@@ -1344,8 +1345,12 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
         // フォーカス通知より先に別の欄のキーが来た場合も、旧欄を確定または切り離してから新しい入力を始める。
         CommitOnFocusLoss();
     }
-    if (state_.input == ServerState::Input::Password) {
-        // 同じ入力欄が通常欄へ戻ったときも、最初の打鍵の前に状態を受け取り直す。
+    if (stateStale_ || state_.input == ServerState::Input::Password) {
+        // 最初の打鍵の前に、この入力欄を受け持つか (数字・メール欄・アプリ別設定など) を Meltype.exe から受け取り直す。
+        // 受け取ってから送り直すと、送り直したキーが届かないアプリがある。
+        // stateStale_: フォーカスが入ったときの受け取り (Sync) が間に合わなかった。受け取れなくても待つのは 1 回だけにする。
+        // Password: パスワード欄で止めたあと、同じ入力欄が通常欄へ戻ることがある。
+        stateStale_ = false;
         if (ContextDisabled(context)) return false;
         RunEditSession(context, clientId_, TF_ES_SYNC | TF_ES_READ, [&](TfEditCookie ec) {
             std::string field;
@@ -1396,27 +1401,26 @@ bool TextService::WouldEat(ITfContext* context, UINT vk, LPARAM lParam, wchar_t&
     // 受け取る文字は Meltype.exe が決める (英数では打っている英語の語の続きを通すなど)
     const bool kana = std::find(state_.kana.begin(), state_.kana.end(), vk) != state_.kana.end();
     if (!kana && (!state_.text || ch < L'!' || ch > L'~' || state_.except.find(ch) != std::wstring::npos)) return pass(L"受け取らない文字");
-    // 入力欄の種類を調べる。OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
+    // パスワード欄か。OnTestKeyDown で読んだ結果は、続く同じキー・同じ入力欄の OnKeyDown で 1 回だけ使う (ほかのキー・入力欄には使わない)
     ULONGLONG now = GetTickCount64();
-    FieldKind kind;
+    FieldScope scope;
     if (!test && vk == secretVk_ && context == secretContext_.Get() && now - secretTime_ < 200) {
-        kind = secretResult_;
+        scope = secretResult_;
     } else {
-        kind = ProbeFieldScope(context);
+        scope = ProbeFieldScope(context);
     }
     ForgetSecretField();
     if (test) {
         secretVk_ = vk;
         secretContext_ = context;
         secretTime_ = now;
-        secretResult_ = kind;
+        secretResult_ = scope;
     }
-    if (kind.scope == FieldScope::Password) {
+    if (scope == FieldScope::Password) {
         CommittedOutside(kPasswordField);
         return pass(L"パスワードの入力欄");
     }
-    if (kind.scope == FieldScope::Unreadable) return pass(L"種類を読めない入力欄");
-    if ((kind.traits & (kTraitNumeric | kTraitEmail)) != 0) return pass(L"数字かメールの入力欄");
+    if (scope == FieldScope::Unreadable) return pass(L"種類を読めない入力欄");
     passReason_ = nullptr;
     return true;
 }

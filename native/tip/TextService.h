@@ -28,7 +28,7 @@ class LangBarButton;
 // known が false の間 (まだ応答が無い・つながらない) は、日本語入力として文字と入力モードのキーを受け取る
 struct ServerState {
     bool known = false;
-    // パスワード欄で止めたときだけ、通常欄に戻ったかを打鍵前にも確認する。
+    // パスワード欄で止めたときは、通常欄に戻ったかを打鍵前にも確認する。
     enum class Input { Inactive, Active, Password };
     Input input = Input::Inactive;
     bool Active() const { return input == Input::Active; }
@@ -209,7 +209,7 @@ private:
     FieldKind ReadFieldScope(TfEditCookie ec, ITfContext* context);
     std::string FieldJson(TfEditCookie ec, ITfContext* context, FieldKind kind);
     // キーを受け取る前の読み取り専用セッション。セッションを開けなければキーの処理の中で読み直す。
-    FieldKind ProbeFieldScope(ITfContext* context);
+    FieldScope ProbeFieldScope(ITfContext* context);
     void SetOpen(bool open);
     void UpdateLangBar();
     bool ForgetAbandoned(ITfComposition* composition);
@@ -283,10 +283,11 @@ private:
     UINT passVk_ = 0;              // OnTestKeyDown で素通しにしたキー
     ULONGLONG passTime_ = 0;
     bool ownEdit_ = false;         // 自分の編集セッションが終わった通知を、キャレットが動いたことにしない
+    bool stateStale_ = false;      // フォーカスが入った入力欄の状態を、まだ Meltype.exe から受け取っていない (最初の打鍵の前に受け取る)
     UINT secretVk_ = 0;            // OnTestKeyDown で入力欄の種類を読んだキー・入力欄・時刻・結果 (続く OnKeyDown で 1 回だけ使う)
     Microsoft::WRL::ComPtr<ITfContext> secretContext_;
     ULONGLONG secretTime_ = 0;
-    FieldKind secretResult_;
+    FieldScope secretResult_ = FieldScope::Regular;
     std::wstring lastSecretScopes_;  // 調べるとき用: 前にパスワードとみなした入力欄の種類 (同じならログに書かない)
     const wchar_t* scopeSource_ = nullptr;  // 入力欄の種類を前に読んだところ (ログ用)
     bool keepAppCaret_ = false;    // 確定したあと、キャレットを動かさない (クリック・別の入力欄で確定したとき)
