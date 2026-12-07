@@ -298,9 +298,7 @@ struct CandidateWindow::Impl {
         if (steps == 0 || next < 0 || next >= static_cast<int>(view.candidates.size())) return;
         first = FirstFor(next);
         hover = -1;
-        // 意味は選んでいる候補の横に出すので、その行が動いたら隠す
-        KillTimer(hwnd, kMeaningTimer);
-        if (meaningHwnd != nullptr) ShowWindow(meaningHwnd, SW_HIDE);
+        ScheduleMeaning();
         InvalidateRect(hwnd, nullptr, FALSE);
     }
 
@@ -453,8 +451,10 @@ struct CandidateWindow::Impl {
 
     // ---- 意味 ----
 
+    bool SelectedIsVisible() const { return view.selected >= first && view.selected - first < Rows(); }
+
     void ScheduleMeaning() {
-        std::wstring key = view.meaning.empty() || view.selected < 0 ? L"" : std::to_wstring(view.selected) + L"\n" + view.meaning;
+        std::wstring key = view.meaning.empty() || !SelectedIsVisible() ? L"" : std::to_wstring(view.selected) + L"\n" + view.meaning;
         if (key == meaningKey) {
             if (meaningHwnd != nullptr && IsWindowVisible(meaningHwnd)) PlaceMeaning();
             return;
@@ -487,7 +487,7 @@ struct CandidateWindow::Impl {
 
     void ShowMeaning() {
         KillTimer(hwnd, kMeaningTimer);
-        if (view.meaning.empty() || !IsWindowVisible(hwnd)) return;
+        if (view.meaning.empty() || !SelectedIsVisible() || !IsWindowVisible(hwnd)) return;
         if (meaningHwnd == nullptr) {
             meaningHwnd = CreateWindowExW(WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, kMeaningClassName, L"", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr,
                                           g_module, this);
