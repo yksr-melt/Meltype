@@ -1178,6 +1178,7 @@ public static class LanguageLearningTests
             ("atarasiiOS", "あたらしいOS"),
             ("ureshiiOS", "うれしいOS"),
             ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiOS", "いいiOS"),
             ("iiiPhone", "いいiPhone"),
             ("ookiiiPad", "おおきいiPad"),
             ("kawaiiiPhone", "かわいいiPhone"),
