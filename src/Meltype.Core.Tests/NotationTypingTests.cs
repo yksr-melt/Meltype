@@ -198,7 +198,6 @@ public static class NotationTypingTests
         foreach (var (typed, retyped) in new[] { (",,,\b", ",,"), ("...\b", ".."), ("x64,ka\b", "x64,"), ("google.a\b", "google."), ("google.1\b", "google.") })
         {
             var (erased, fresh) = (new Keyboard(), new Keyboard());
-            erased.Settings.JapanesePunctuationAfterEnglish = fresh.Settings.JapanesePunctuationAfterEnglish = true;
             erased.Type(typed);
             fresh.Type(retyped);
             Assert.Equal(fresh.Showing, erased.Showing, typed + ": 表示");
@@ -457,31 +456,28 @@ public static class NotationTypingTests
         Assert.True(converter.Received.All(r => !r.Contains('，')), "変換エンジンには 、 で渡す: " + string.Join(" / ", converter.Received));
     }
     [Fact]
-    public static void Punctuation_AfterEnglish_FollowsSetting()
+    public static void Punctuation_AfterEnglish()
     {
-        // #416: 英字のすぐ後ろの , . も句読点にする設定。OFF なら今までどおり半角
-        string Type(string keys, bool on, string? before = null, Meltype.Config.PunctuationStyle style = default)
+        // #416: 英字のすぐ後ろの , . も句読点にする
+        string Type(string keys, string? before = null, Meltype.Config.PunctuationStyle style = default)
         {
             var k = new Keyboard { Punctuation = style };
-            k.Settings.JapanesePunctuationAfterEnglish = on;
             k.Host.PrecedingText = before;
             k.Type(keys);
             return k.Host.Document;
         }
-        Assert.Equal("IME。", Type("IME.\n", on: true), "略語の後ろも句点");
-        Assert.Equal("Google.", Type("Google.\n", on: false), "OFF は半角のまま");
-        Assert.Equal("Google。", Type("Google.\n", on: true), "ON は句点");
-        Assert.Equal("Google、", Type("Google,\n", on: true), "ON は読点");
-        Assert.Equal("Google．", Type("Google.\n", on: true, style: Meltype.Config.PunctuationStyle.FullWidthCommaPeriod), "設定「句読点」の形");
-        Assert.Equal("world.", Type("world.\n", on: true, before: "Hello "), "キャレットの前が英語 (Hello ) なら英文の続き");
-        Assert.Equal("tetr.io", Type("tetr.io\n", on: true), "英単語の中の . は半角");
+        Assert.Equal("IME。", Type("IME.\n"), "略語の後ろも句点");
+        Assert.Equal("Google。", Type("Google.\n"), "句点");
+        Assert.Equal("Google、", Type("Google,\n"), "読点");
+        Assert.Equal("Google．", Type("Google.\n", style: Meltype.Config.PunctuationStyle.FullWidthCommaPeriod), "設定「句読点」の形");
+        Assert.Equal("world.", Type("world.\n", before: "Hello "), "キャレットの前が英語 (Hello ) なら英文の続き");
+        Assert.Equal("tetr.io", Type("tetr.io\n"), "英単語の中の . は半角");
         // #1424: 英単語を確定したすぐ後
-        Assert.Equal("、", Type(",\n", on: true, before: "IME"), "確定した英単語のすぐ後");
-        Assert.Equal("IME、", Type("IME\n,\n", on: true), "入力欄の文字が読めないとき");
-        Assert.Equal("。", Type(".\n", on: true, before: "IME"), "確定した英単語のすぐ後の句点");
-        Assert.Equal(",", Type(",\n", on: false, before: "IME"), "OFF は半角のまま");
-        Assert.Equal(",", Type(",\n", on: true, before: "GitHub "), "空白の後は英文の続き");
-        Assert.Equal("google.com", Type("google.com\n", on: true, before: "IME"), "次が英数字の . は半角");
+        Assert.Equal("、", Type(",\n", before: "IME"), "確定した英単語のすぐ後");
+        Assert.Equal("IME、", Type("IME\n,\n"), "入力欄の文字が読めないとき");
+        Assert.Equal("。", Type(".\n", before: "IME"), "確定した英単語のすぐ後の句点");
+        Assert.Equal(",", Type(",\n", before: "GitHub "), "空白の後は英文の続き");
+        Assert.Equal("google.com", Type("google.com\n", before: "IME"), "次が英数字の . は半角");
     }
     [Fact]
     public static void Punctuation_IsSavedAsName()
@@ -543,7 +539,7 @@ public static class NotationTypingTests
             ["uikit"] = "UIKit",
             ["uikittoswiftui"] = "UIKitとSwiftUI",
             ["uikitsune"] = "ういきつね",
-            ["github."] = "GitHub.",
+            ["github."] = "GitHub。",
             ["github..."] = "GitHub...",
             ["...github"] = "...GitHub",
             ["iphone's"] = "iPhone's",

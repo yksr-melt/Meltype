@@ -121,8 +121,8 @@ internal static partial class CompositionText
         return alternatives;
     }
 
-    /// <summary>英単語のすぐ後ろの , . を句読点にするか (設定「英字の後ろの , . も句読点にする」)。キャレットの前が空白で終わる英語なら英文の続きなので半角のまま。</summary>
-    private static bool PunctuatesAfterEnglish(TextEnv env) => env.Settings.JapanesePunctuationAfterEnglish && !env.Context().EndsWithEnglishAndSpace;
+    /// <summary>英単語のすぐ後ろの , . を句読点にするか。キャレットの前が空白で終わる英語なら英文の続きなので半角のまま。</summary>
+    private static bool PunctuatesAfterEnglish(TextEnv env) => !env.Context().EndsWithEnglishAndSpace;
 
     /// <summary>保護区間を英字のまま区切る。保護区間があれば別案は出さない (1 案だけ)。</summary>
     private static IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentWithProtection(TextReading state, TextEnv env, IReadOnlyList<CompositionUnit> units, List<Func<string>> reasons, int count)
