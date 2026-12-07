@@ -138,40 +138,19 @@ test('同意した本文を特定できるように、固定のリンクと SHA-
   assert.deepEqual(record.text, signed(5).text);
 });
 
-test('同じ版に同意済みなら、本文の SHA-256 が違っても (誤字の修正など) 同意を求め直さない', () => {
-  const record = { ...signed(5), text: { ...signed(5).text, sha256: 'different' } };
-  const writes = run(workflowRun, { pulls: [pull(7, 5)], signed: [record] });
-  assert.deepEqual(statuses(writes), ['success']);
-  assert.deepEqual(comments(writes), []);
-});
+const request = { id: 4, user: { type: 'Bot' }, body: '<!-- meltype-bot --><!-- cla -->\n<details><summary>CLA v2.0 の全文</summary>' };
 
-
-const invitationCommit = 'a'.repeat(40);
-const invitationHash = 'b'.repeat(64);
-const invitation = (created_at: string) => ({
-  id: 4, user: { type: 'Bot' }, created_at,
-  body: `<!-- meltype-bot --><!-- cla -->\n<!-- meltype-cla-text 2 ${invitationCommit} ${invitationHash} -->`,
-});
-
-test('同じ版の案内は、本文を修正して CI が再実行されても書き換えない', () => {
-  const oldComments = Array.from({ length: 100 }, (_, id) => ({ id: id + 100, user: { type: 'User' }, created_at: '2026-11-01T00:00:00Z' }));
-  const writes = run(workflowRun, { pulls: [pull(7, 5)], signed: [], comments: [...oldComments, invitation('2026-11-30T12:00:00Z')] });
+test('同じ版のお願いがあれば、CI が流れても重ねて書かない (100 件より後にあっても)', () => {
+  const others = Array.from({ length: 100 }, (_, id) => ({ id: id + 100, user: { type: 'User' }, body: 'x' }));
+  const writes = run(workflowRun, { pulls: [pull(7, 5)], signed: [], comments: [...others, request] });
   assert.deepEqual(statuses(writes), ['failure']);
   assert.deepEqual(writes.filter(w => w.route.includes('/comments')), []);
 });
 
-test('案内後に同じ版の本文が変わっても、同意をお願いした本文のリンクと SHA-256 を記録する', () => {
-  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [invitation('2026-11-30T12:00:00Z')] });
+test('同意したら、同意時点のコミットに固定したリンクと本文の SHA-256 を記録する', () => {
+  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [request] });
   const save = writes.find(w => w.method === 'PUT' && w.route === '/contents/signatures.json');
   assert.ok(save?.body.content);
   const entry = JSON.parse(Buffer.from(save.body.content, 'base64').toString('utf8')).signed[0];
-  assert.deepEqual(entry.text, { url: `https://github.com/o/r/blob/${invitationCommit}/CLA.md`, sha256: invitationHash });
-});
-
-test('同意のコメントより後に案内した場合は、同意時点の本文を記録する', () => {
-  const writes = run(agree(7), { pulls: [pull(7, 5)], signed: [], comments: [invitation('2026-12-02T12:00:00Z')] });
-  const save = writes.find(w => w.method === 'PUT' && w.route === '/contents/signatures.json');
-  assert.ok(save?.body.content);
-  const entry = JSON.parse(Buffer.from(save.body.content, 'base64').toString('utf8')).signed[0];
-  assert.deepEqual(entry.text, signed(5).text);
+  assert.deepEqual(entry.text, { url: `https://github.com/o/r/blob/0000000000000000000000000000000000000001/CLA.md`, sha256: claSha256 });
 });

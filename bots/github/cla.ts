@@ -4,7 +4,7 @@
 // 貢献者ライセンス同意 (CLA) の bot (.github/workflows/cla.yml から呼ぶ)。
 // 初めて Pull Request を出した人に CLA.md の全文を見せ、第2条第2項の同意文をコメントしてもらう。
 // 同意した人は、別のブランチ (cla-signatures) の signatures.json に、見せた本文の版・SHA-256・固定のリンクと一緒に記録し、次からは聞かない
-// (CLA 第2条第3項。本文を後で変えても、同意した本文を特定できるようにする)。
+// (CLA 第2条第3項)。
 // 過去の貢献者は、自分の Pull Request (クローズ済みでもよい) に同意文をコメントすれば記録される。
 // Pull Request の head に版付きの CLA status を出す (同意するまで失敗)。必須チェックではなく、マージの前の確認はレビューする人がする。
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
@@ -21,7 +21,7 @@ const token = process.env.GITHUB_TOKEN;
 const User = v.object({ id: v.number(), login: v.string(), type: v.string() });
 const Pull = v.object({ number: v.number(), author_association: v.string(), head: v.object({ sha: v.string() }), user: User });
 type Pull = v.InferOutput<typeof Pull>;
-const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()), created_at: v.string() });
+const IssueComment = v.object({ id: v.number(), user: v.nullable(v.object({ type: v.string() })), body: v.optional(v.string()) });
 const Signature = v.object({
   login: v.string(), id: v.number(), version: v.number(), pullRequest: v.number(), comment: v.string(), createdAt: v.string(),
   // v1 の記録には無い
@@ -40,10 +40,11 @@ const CommentEvent = v.object({
 // GITHUB_EVENT_PATH は Actions が必ず渡す
 const event = v.parse(v.union([WorkflowRunEvent, CommentEvent]), JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8')));
 
-/** 同意の文面の版。版を識別するのはこの値だけ (記録の SHA-256 は、同意した本文を後から特定するための証拠で、照合には使わない)。
- *  CLA.md の内容を変えたら上げ、同意文 (Agreements) も新しい版にする (CLA 第12条: 前の版への同意は新しい版への同意にならない)。
- *  誤字の修正など内容を変えない修正では上げない。 */
+/** 同意の文面の版。1 つの版の本文は 1 つだけにし、CLA.md を変えたら誤字の修正でも上げて、同意文 (Agreements) と ClaSha256 も新しい版にする
+ *  (CLA 第12条: 前の版への同意は新しい版への同意にならない)。本文が版で決まるので、同意時点のコミットを記録するだけで同意した本文を特定できる。 */
 const ClaVersion = 2;
+/** ClaVersion の本文の SHA-256。版を上げずに CLA.md を変えたら、bot は動かずに失敗する (cla.test.ts も失敗する)。 */
+const ClaSha256 = 'ff93ff064545928a4e243d08830e3ce046fcfb60e77daf4f0d7aeccb69006265';
 const ClaStatus = `CLA v${ClaVersion}.0`;
 const Branch = 'cla-signatures';
 const File = 'signatures.json';
@@ -58,8 +59,8 @@ const isAgreement = (text: string) => Agreements.map(normalize).includes(normali
 // cla.yml は workflow_run・issue_comment のイベント時点の main (GITHUB_SHA) をチェックアウトする
 const claText = fs.readFileSync(new URL('../../CLA.md', import.meta.url), 'utf8');
 const claCommit = process.env.GITHUB_SHA;
-const claHash = crypto.createHash('sha256').update(claText).digest('hex');
-const claRecord = (commit: string | undefined, sha256: string) => ({ url: `https://github.com/${repo}/blob/${commit}/CLA.md`, sha256 });
+if (crypto.createHash('sha256').update(claText).digest('hex') !== ClaSha256) throw new Error(`CLA.md が v${ClaVersion} の本文と違います。ClaVersion を上げてください`);
+const claRecord = { url: `https://github.com/${repo}/blob/${claCommit}/CLA.md`, sha256: ClaSha256 };
 const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
 
 async function gh(method: string, url: string, body?: unknown): Promise<unknown> {
@@ -114,16 +115,12 @@ async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
   return unsigned;
 }
 
-/** この版で最初に同意をお願いしたコメント。古い版の案内や、案内なしで同意した人へのお礼には本文の記録がない。 */
-async function claInvitation(issue: number) {
+/** bot の CLA のコメント (同意のお願い)。 */
+async function claComment(issue: number) {
   for (let page = 1; ; page++) {
     const comments = await get(v.array(IssueComment), `/issues/${issue}/comments?per_page=100&page=${page}`);
-    for (const comment of comments) {
-      if (comment.user?.type !== 'Bot' || !comment.body?.startsWith(Marker)) continue;
-      const [, version, commit, hash] = comment.body.match(/^<!-- meltype-cla-text (\d+) ([a-f0-9]{40}) ([a-f0-9]{64}) -->$/m) ?? [];
-      if (Number(version) === ClaVersion && commit && hash) return { comment, text: claRecord(commit, hash) };
-    }
-    if (comments.length < 100) return undefined;
+    const found = comments.find(c => c.user?.type === 'Bot' && c.body?.startsWith(Marker) && c.body.includes(ClaStatus));
+    if (found || comments.length < 100) return found;
   }
 }
 
@@ -143,8 +140,7 @@ const greeting = (login: string) => [
   '- 作者は、貢献を GPL 以外の条件でも (有償・ソースを公開しない製品を含む) 利用・配布・再許諾できます。',
   '- 過去の貢献にも、同意した時から適用されます。今後の貢献への適用は、通知すれば止められます。',
   '',
-  `<!-- meltype-cla-text ${ClaVersion} ${claCommit} ${claHash} -->`,
-  `<details><summary>CLA v2.0 の全文 (<a href="${claRecord(claCommit, claHash).url}">固定のリンク</a>・SHA-256 <code>${claHash}</code>)</summary>`,
+  `<details><summary>${ClaStatus} の全文 (<a href="${claRecord.url}">固定のリンク</a>・SHA-256 <code>${ClaSha256}</code>)</summary>`,
   '',
   claText,
   '',
@@ -167,8 +163,8 @@ async function onWorkflowRun({ workflow_run: run }: v.InferOutput<typeof Workflo
     return;
   }
   for (const pr of await checkHead(run.head_sha, pulls)) {
-    // 同じ版の案内を書き換えると、既に読んだ人の同意を、誤字を直した後の本文に結び付けてしまう。
-    if (!(await claInvitation(pr.number))) await postComment(pr.number, greeting(pr.user.login));
+    // CI が流れるたびにお願いを重ねない
+    if (!(await claComment(pr.number))) await postComment(pr.number, greeting(pr.user.login));
   }
 }
 
@@ -181,12 +177,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   const { signatures, sha } = await readSignatures();
   // 適用停止前の同意イベントを再実行しても、停止後の新規同意にはならない
   if (signatures.signed.some(s => s.id === user.id && s.stoppedAt && !(Date.parse(comment.created_at) > Date.parse(s.stoppedAt)))) return;
-  const invitation = await claInvitation(pr.number);
   if (!hasSigned(signatures, user.id)) {
-    // 案内より前に同意した人には、その PR の案内は見えていなかったので、同意イベントの本文を記録する。
-    const text = invitation && Date.parse(invitation.comment.created_at) <= Date.parse(comment.created_at)
-      ? invitation.text
-      : claRecord(claCommit, claHash);
     signatures.signed.push({
       login: user.login,
       id: user.id,
@@ -194,7 +185,7 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
       pullRequest: pr.number,
       comment: comment.html_url,
       createdAt: comment.created_at,
-      text,
+      text: claRecord,
     });
     await gh('PUT', `/contents/${File}`, {
       message: `CLA: ${user.login} さんが同意 (#${pr.number})`,
@@ -207,10 +198,8 @@ async function onComment({ issue, comment }: v.InferOutput<typeof CommentEvent>)
   const pulls = await pullsAt(pr.head.sha);
   await checkHead(pr.head.sha, pulls.some(p => p.number === pr.number) ? pulls : [...pulls, pr], signatures);
   const thanks = `✅ @${user.login} さん、CLA v2.0 への同意ありがとうございます。記録しました ([コメント](${comment.html_url}))。次の Pull Request からは不要です。`;
-  if (invitation) {
-    const { id, body } = invitation.comment;
-    await gh('PATCH', `/issues/comments/${id}`, { body: `${body}\n\n---\n\n${thanks}` });
-  }
+  const request = await claComment(pr.number);
+  if (request) await gh('PATCH', `/issues/comments/${request.id}`, { body: `${request.body}\n\n---\n\n${thanks}` });
   else await postComment(pr.number, thanks);
 }
 
