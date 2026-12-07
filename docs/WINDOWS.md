@@ -75,7 +75,7 @@ SmartScreen の警告とは別のものです。誤検知のこともありま�
 2. 公式のリリースからダウンロードし直して、もう一度検査する
 3. それでも検出されるときは、保護を切ったりフォルダーを除外したりせずに、「保護の履歴」で検出名を確かめて [Issues](https://github.com/yksr-melt/Meltype/issues) で教えてください (個人名・パス・ダウンロード URL の一時トークンは隠してください)
 
-ファイルが本物か確かめたいときは、リリースのページにある SHA-256 と比べられます。PowerShell なら `Get-FileHash .\Meltype-<version>-setup.exe` です。
+ダウンロードしたファイルがリリースの配布物と一致するかは、リリースのページにある SHA-256 と比べて確かめられます。PowerShell なら `Get-FileHash .\Meltype-<version>-setup.exe` です。
 
 <a name="動作モード"></a>
 
