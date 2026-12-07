@@ -44,14 +44,14 @@ internal static class ClauseResize
 
     /// <summary>
     /// 区切りを動かせないか。英語の文節を日本語に読み直せないときは、英語の文節を読み直さずにそのままにする。
-    /// 打った句読点と対になる記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする。
+    /// 打った句読点と記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする。
     /// </summary>
     private static bool Unmovable(Clause current, Clause? next, int delta) =>
         current.IsEnglish && !CanReadAsJapanese(current) || IsFixed(current) ||
         delta > 0 && (next is null || IsFixed(next) || next.IsEnglish && !CanReadAsJapanese(next));
 
-    /// <summary>打った句読点だけの文節か、対になる記号の文節。</summary>
-    private static bool IsFixed(Clause clause) => IsMarks(clause) || EngineClauses.IsPairedSymbol(clause);
+    /// <summary>打った句読点だけの文節か、打った記号の文節。</summary>
+    private static bool IsFixed(Clause clause) => IsMarks(clause) || EngineClauses.IsSymbols(clause);
 
     /// <summary>
     /// 選んでいる文節を reading[..boundary] で、残りを次の文節として変換し直した変換。joinsNext なら、次の文節の読みも reading に入れて読み直した。

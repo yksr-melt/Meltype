@@ -222,28 +222,26 @@ internal sealed class RomajiDetector
                 continue;
             }
 
-            if (c == 'n' && i + 1 < s.Length && (s[i + 1] == 'n' || (IsConsonant(s[i + 1]) && s[i + 1] != 'y')))
+            if (IsSyllabicN(s, i))
             {
                 // ユーザーの表の綴りの打ちかけ (ngh の ng) なら、「ん」と読まずに続きを待つ (issue #979)。
                 // 組み込みの綴りとして完成している語 (ka など) は待たない。対象は ん・っ だけ。
                 // 語頭の「ん」をはじく確認 (strictStart) は待つ処理より先。表を登録していても語頭の ng ははじく (issue #979 レビュー)
                 if (i == 0 && strictStart) return Invalid("語頭の「ん」");
-                if (allowCustomWait && _custom is not null && CustomPrefixTail(s, i) is { } nWaiting)
+                if (CustomWaiting(s, i, allowCustomWait) is { } nWaiting)
                     return new RomajiAnalysis(true, tokens.ToArray(), nWaiting, null, strongYouon, tsu, sokuon, longVowels);
-                var consumed = 1;
-                if (s[i + 1] == 'n' && (composition || i + 2 >= s.Length || !(IsVowel(s[i + 2]) || s[i + 2] == 'y'))) consumed = 2;
+                var consumed = SyllabicNLength(s, i, composition);
                 tokens.Add(new RomajiToken(s.Substring(i, consumed), "ん"));
                 i += consumed;
                 continue;
             }
 
-            if (i + 1 < s.Length && IsConsonant(c) && c != 'n' &&
-                (s[i + 1] == c || (c == 't' && s[i + 1] == 'c' && i + 2 < s.Length && s[i + 2] == 'h')))
+            if (IsDoubledConsonant(s, i))
             {
                 // ユーザーの表の綴りの打ちかけ (kkq の kk) なら、「っ」と読まずに続きを待つ (issue #979)
                 // 語頭の「っ」をはじく確認 (strictStart) は待つ処理より先。表を登録していても語頭の kk ははじく (issue #979 レビュー)
                 if (i == 0 && strictStart) return Invalid("語頭の「っ」");
-                if (allowCustomWait && _custom is not null && CustomPrefixTail(s, i) is { } sWaiting)
+                if (CustomWaiting(s, i, allowCustomWait) is { } sWaiting)
                     return new RomajiAnalysis(true, tokens.ToArray(), sWaiting, null, strongYouon, tsu, sokuon, longVowels);
                 tokens.Add(new RomajiToken(c.ToString(), "っ"));
                 sokuon++;
@@ -265,7 +263,7 @@ internal sealed class RomajiDetector
             }
 
             var rest = s[i..];
-            if (spellings.IsPrefix(s, i) || rest is "n" or "tc" || _custom?.IsPrefix(s, i) == true)
+            if (IsSpellingPrefix(spellings, s, i))
             {
                 return new RomajiAnalysis(true, tokens.ToArray(), rest, null, strongYouon, tsu, sokuon, longVowels);
             }
@@ -274,6 +272,26 @@ internal sealed class RomajiDetector
 
         return new RomajiAnalysis(true, tokens.ToArray(), "", null, strongYouon, tsu, sokuon, longVowels);
     }
+
+    /// <summary>s の i の n が、後ろに y 以外の子音 (n を含む) が続く「ん」か。</summary>
+    private static bool IsSyllabicN(string s, int i) => s[i] == 'n' && i + 1 < s.Length && (s[i + 1] == 'n' || (IsConsonant(s[i + 1]) && s[i + 1] != 'y'));
+
+    /// <summary>s の i から始まる「ん」の綴りの長さ。nn は、変換ボックスか、後ろが母音・y でないときだけ 2 文字。</summary>
+    private static int SyllabicNLength(string s, int i, bool composition) =>
+        s[i + 1] == 'n' && (composition || i + 2 >= s.Length || !(IsVowel(s[i + 2]) || s[i + 2] == 'y')) ? 2 : 1;
+
+    /// <summary>s の i の子音が、同じ子音を重ねた (kk)・tch の「っ」か。</summary>
+    private static bool IsDoubledConsonant(string s, int i)
+    {
+        var c = s[i];
+        return i + 1 < s.Length && IsConsonant(c) && c != 'n' &&
+            (s[i + 1] == c || (c == 't' && s[i + 1] == 'c' && i + 2 < s.Length && s[i + 2] == 'h'));
+    }
+
+    private string? CustomWaiting(string s, int i, bool allowCustomWait) => allowCustomWait && _custom is not null ? CustomPrefixTail(s, i) : null;
+
+    /// <summary>s の i から末尾までが、組み込みかユーザーの表の綴りの打ちかけか。</summary>
+    private bool IsSpellingPrefix(SpellingTrie spellings, string s, int i) => spellings.IsPrefix(s, i) || s[i..] is "n" or "tc" || _custom?.IsPrefix(s, i) == true;
 
     /// <summary>s の i から末尾までが、ユーザーの表の綴りの打ちかけ (それ自体は綴りでない) ならその部分。無ければ null。</summary>
     private string? CustomPrefixTail(string s, int i) => _custom!.IsOnlyPrefix(s, i) ? s[i..] : null;

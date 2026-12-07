@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
+using Meltype.Notation;
 
 namespace Meltype.Composition;
 
@@ -102,11 +103,11 @@ internal sealed record CompositionTextState
 /// 入力を始めたときに設定・入力欄から決める、打ったものの読み方。入力の間は変えない。
 /// KanaInput はかな入力 (JIS) か。EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
 /// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
-/// FullWidthParentheses は ( ) を全角にするか (設定「カッコを全角で入力」)。SquareBrackets は [ ] を「」ではなく［］にするか (設定)。
+/// Symbols は設定「記号の形」。
 /// </summary>
-internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, bool FullWidthParentheses, bool SquareBrackets)
+internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols)
 {
-    public static readonly InputOptions Default = new(false, true, false, false, false);
+    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto);
 }
 
 /// <summary>
@@ -142,8 +143,7 @@ internal sealed class TextReading(CompositionTextState state)
     public bool KanaInput => State.Options.KanaInput;
     public bool EnglishMentions => State.Options.EnglishMentions;
     public bool SlashAtStart => State.Options.SlashAtStart;
-    public bool FullWidthParentheses => State.Options.FullWidthParentheses;
-    public bool SquareBrackets => State.Options.SquareBrackets;
+    public SymbolStyle Symbols => State.Options.Symbols;
 
     public TextReading Clone(CompositionTextState state)
     {
