@@ -87,20 +87,8 @@ internal sealed record CompositionTextState
     /// </summary>
     public Settlement? Settled { get; init; }
 
-    /// <summary>かな入力 (JIS) か。</summary>
-    public bool KanaInput { get; init; }
-
-    /// <summary>メンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語にする。</summary>
-    public bool EnglishMentions { get; init; } = true;
-
-    /// <summary>
-    /// この入力の打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた: 本体が入力を始めるときに決める)。
-    /// 入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる。
-    /// </summary>
-    public bool SlashAtStart { get; init; }
-
-    /// <summary>設定「記号の形」。</summary>
-    public SymbolStyle Symbols { get; init; } = SymbolStyle.Auto;
+    /// <summary>入力を始めたときに決めた、打ったものの読み方。</summary>
+    public InputOptions Options { get; init; } = InputOptions.Default;
 
     public bool IsEmpty => Keys.IsEmpty;
 
@@ -109,6 +97,17 @@ internal sealed record CompositionTextState
 
     /// <summary>かな配列で押したキーを表示する。シフトの組み合わせは、読みの先頭の要素にまとめて持つ。</summary>
     public string KanaKeyLabels => string.Concat(Keys.Take(Caret ?? Keys.Count).Select(k => k.KeyLabel));
+}
+
+/// <summary>
+/// 入力を始めたときに設定・入力欄から決める、打ったものの読み方。入力の間は変えない。
+/// KanaInput はかな入力 (JIS) か。EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
+/// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
+/// Symbols は設定「記号の形」。
+/// </summary>
+internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols)
+{
+    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto);
 }
 
 /// <summary>
@@ -141,10 +140,10 @@ internal sealed class TextReading(CompositionTextState state)
     public DisplayMode Mode => State.Mode;
     public LetterCase Case => State.Case;
     public bool SuggestionAccepted => State.SuggestionAccepted;
-    public bool KanaInput => State.KanaInput;
-    public bool EnglishMentions => State.EnglishMentions;
-    public bool SlashAtStart => State.SlashAtStart;
-    public SymbolStyle Symbols => State.Symbols;
+    public bool KanaInput => State.Options.KanaInput;
+    public bool EnglishMentions => State.Options.EnglishMentions;
+    public bool SlashAtStart => State.Options.SlashAtStart;
+    public SymbolStyle Symbols => State.Options.Symbols;
 
     public TextReading Clone(CompositionTextState state)
     {

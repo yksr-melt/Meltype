@@ -191,6 +191,8 @@
 れのぼー Lenovo
 えいすーす ASUS
 えーすーす ASUS
+えれこむ ELECOM
+だいなぶっく dynabook
 えいさー Acer
 いんてる Intel
 えぬびでぃあ NVIDIA
