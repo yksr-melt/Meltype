@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Meltype.Composition.Utility;
@@ -9,8 +8,10 @@ namespace Meltype.Composition.Utility;
 /// <summary>西暦と和暦を換算し、年だけが分かるときは誕生日の前後の年齢を出す。</summary>
 internal sealed partial class EraConversion : IUtilityConversion
 {
-    private static readonly JapaneseCalendar Calendar = new();
-    private static readonly DateTimeFormatInfo JapaneseFormat = CreateFormat();
+    // 元号と、元年の西暦。改元の年は前後 2 つの元号に属する (2019 年は平成 31 年と令和元年)。
+    // ICU の ja-JP (JapaneseCalendar の元号名) が無い環境でも動くよう、表で持つ。
+    private static readonly (string Reading, string Name, int Start)[] Eras =
+        [("めいじ", "明治", 1868), ("たいしょう", "大正", 1912), ("しょうわ", "昭和", 1926), ("へいせい", "平成", 1989), ("れいわ", "令和", 2019)];
 
     [GeneratedRegex("^(?<era>めいじ|たいしょう|しょうわ|へいせい|れいわ)?(?<year>[0-9０-９]{1,4}|がん)ねん$")]
     private static partial Regex YearReading();
@@ -22,55 +23,26 @@ internal sealed partial class EraConversion : IUtilityConversion
         var number = match.Groups["year"].Value;
         var year = number == "がん" ? 1 : UtilityConversions.Number(number);
         if (year == 0) return null;
-        if (eraReading.Length == 0 && (year < Calendar.MinSupportedDateTime.Year || number == "がん")) return null;
 
         var result = new List<string>();
         if (eraReading.Length > 0)
         {
-            var name = eraReading switch { "めいじ" => "明治", "たいしょう" => "大正", "しょうわ" => "昭和", "へいせい" => "平成", _ => "令和" };
-            var era = Calendar.Eras.FirstOrDefault(e => JapaneseFormat.GetEraName(e) == name);
-            if (era == 0 || !TryWesternYear(era, year, out year)) return null;
+            var i = Array.FindIndex(Eras, e => e.Reading == eraReading);
+            year += Eras[i].Start - 1;
+            if (i + 1 < Eras.Length && year > Eras[i + 1].Start) return null;
             result.Add(FormattableString.Invariant($"{year}年"));
         }
         else
         {
-            // 改元の年には 2 つの元号がある (2019 年は平成 31 年と令和元年)。年末の元号を先に出す。
-            var first = new DateTime(year, 1, 1);
-            var last = new DateTime(year, 12, 31);
-            result.Add(EraYear(last));
-            if (first >= Calendar.MinSupportedDateTime && Calendar.GetEra(first) != Calendar.GetEra(last)) result.Add(EraYear(first));
+            if (number == "がん" || year < Eras[0].Start) return null;
+            // 年末の元号を先に出す
+            for (var i = Eras.Length - 1; i >= 0; i--)
+                if (Eras[i].Start <= year && (i + 1 == Eras.Length || year <= Eras[i + 1].Start))
+                    result.Add(Eras[i].Name + (year == Eras[i].Start ? "元" : FormattableString.Invariant($"{year - Eras[i].Start + 1}")) + "年");
         }
         var age = input.Context.Now.Year - year;
         if (age is >= 0 and <= 150)
             result.Add(age > 0 ? FormattableString.Invariant($"今年{age}歳（{age - 1}〜{age}歳）") : "今年0歳");
         return new(result, UtilityPlacement.Append);
-    }
-
-    private static bool TryWesternYear(int era, int eraYear, out int year)
-    {
-        year = 0;
-        try { year = Calendar.ToDateTime(eraYear, 1, 1, 0, 0, 0, 0, era).Year; }
-        catch (ArgumentOutOfRangeException) when (era == Calendar.GetEra(Calendar.MinSupportedDateTime) && eraYear == 1)
-        {
-            year = Calendar.MinSupportedDateTime.Year;
-        }
-        catch (ArgumentOutOfRangeException) { return false; }
-        var first = new DateTime(year, 1, 1);
-        var last = new DateTime(year, 12, 31);
-        return Calendar.GetEra(last) == era || (first >= Calendar.MinSupportedDateTime && Calendar.GetEra(first) == era);
-    }
-
-    private static string EraYear(DateTime date)
-    {
-        var year = Calendar.GetYear(date);
-        return JapaneseFormat.GetEraName(Calendar.GetEra(date))
-            + (year == 1 ? "元" : year.ToString(CultureInfo.InvariantCulture)) + "年";
-    }
-
-    private static DateTimeFormatInfo CreateFormat()
-    {
-        var culture = new CultureInfo("ja-JP");
-        culture.DateTimeFormat.Calendar = Calendar;
-        return culture.DateTimeFormat;
     }
 }

@@ -69,7 +69,7 @@ internal sealed partial class RelativeDateConversion : IUtilityConversion
             "きのう" => today.AddDays(-1),
             "あした" or "あす" => today.AddDays(1),
             "あさって" => today.AddDays(2),
-            "しあさって" or "みっかご" => today.AddDays(3),
+            "しあさって" => today.AddDays(3),
             "せんげつまつ" => MonthEnd(today.AddMonths(-1)),
             "こんげつまつ" => MonthEnd(today),
             "らいげつまつ" => MonthEnd(today.AddMonths(1)),
