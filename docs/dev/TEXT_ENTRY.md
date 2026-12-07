@@ -242,6 +242,8 @@ Meltype キーボードが、ゲームでチャット欄が開いている間だ
 | ゲートを通す | `KeyboardFront.SetImeContext`・`_detachedSeenIn` | 外れているのを一度見たウィンドウだけ、結び付いたことを `ImeTrait.ImeContext` として送る。読めなかったときは何も判断しない |
 | 判断する | `ImeSession.IsGameChat`・`IsGame`・`IsActive` | ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で `ImeContext` があればチャット欄が開いている。受け持って日本語にする。閉じたら止めて英数に戻す |
 
+設定「ゲームでは止める」(`StopInGames`) を OFF にすると、アプリ別設定のないゲームはゲームと判定されず、チャット欄を開いても受け持たない (項目名から期待する動きと逆。#1934)。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(`ExcludeFullscreen`、既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
+
 `ImeContext` を送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
 
 W1 を使わないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
