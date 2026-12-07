@@ -3,19 +3,15 @@
 
 namespace Meltype.Notation;
 
-/// <summary>設定の記号の幅。</summary>
-/// <param name="FullWidthParentheses">設定「カッコを全角で入力」: ( ) を、英語のそばでも全角にする。</param>
-/// <param name="SquareBrackets">設定「[ ] を［］にする」: [ ] を「」でなく［］にする。</param>
-internal readonly record struct SymbolStyle(bool FullWidthParentheses, bool SquareBrackets);
-
 /// <summary>
-/// 日本語の区間に打った、対になる記号 ([ ] ( ) { } ' ") の幅 (<see cref="SpanKind.Symbol"/> の区間)。日本語の中では全角
-/// ([ ] は「」か［］、( ) は設定「カッコを全角で入力」のときだけ全角)。
+/// 日本語の区間に打った記号 (<see cref="SpanKind.Symbol"/> の区間) の形を決める。記号 1 つずつの形は <see cref="SymbolForms.Japanese"/>。
+/// / は、かな・漢字のすぐ後ろだけ日本語の中の形にする (いろん/ますく → いろん・ますく: issue #502)。英字・数字の後ろ (and/or、3/4、URL) と入力の始め (/help) は / のまま (issue #122)。
+/// 対になる記号 ([ ] ( ) { } ' ") は並び全体で幅を決める。設定「記号の形」で形を決めた記号は、英語のそばでもその形にする。ここから下は、Meltype が決める記号の規則。
 /// 開きと閉じの記号は同じ幅にする。すぐ後ろが英語 ((Ooh) か、開きか閉じの記号の片方が半角 ("…Go Through!"・printf("にほんご")) なら、両方を半角にする。
 /// 閉じの記号が英語の語のすぐ後ろ (間の記号 ! . は飛ばす: …Through!") なら、閉じも、間の記号も半角にする。
 /// まだ閉じていない開きの記号の後ろに英語の語がある ("打ち上げ話はGo) も、英語の文を続けて打っているので半角にする。
 /// </summary>
-internal static class PairedSymbols
+internal static class TypedSymbols
 {
     /// <summary>c が、幅をこの規則で決める打った記号か。</summary>
     public static bool Is(char c) => c is '[' or ']' or '(' or ')' or '{' or '}' or '\'' or '"';
@@ -25,21 +21,6 @@ internal static class PairedSymbols
 
     /// <summary>組にする記号 (幅をそろえないが、変換で選び直すときに対の相手を同じ形にする [ ] も含める)。</summary>
     private static readonly Dictionary<char, char> AllOpeners = new(Openers) { ['['] = ']' };
-
-    /// <summary>日本語の中で打った記号 c の文字。</summary>
-    public static char Japanese(char c, SymbolStyle style) => c switch
-    {
-        '[' => style.SquareBrackets ? '［' : '「',
-        ']' => style.SquareBrackets ? '］' : '」',
-        // ASCII の括弧はチャット本文でもそのまま使われるため、入力した幅を保つ。
-        '(' => style.FullWidthParentheses ? '（' : '(',
-        ')' => style.FullWidthParentheses ? '）' : ')',
-        '{' => '｛',
-        '}' => '｝',
-        '\'' => '’',
-        '"' => '”',
-        _ => throw new ArgumentOutOfRangeException(nameof(c), c, "対になる記号でない"),
-    };
 
     /// <summary>
     /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。
@@ -60,8 +41,8 @@ internal static class PairedSymbols
             result.Add(kind switch
             {
                 SpanKind.Symbol when forms[i] is { } form => ComposedText.Of(form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
-                SpanKind.Symbol when half[i] => ComposedText.English(c.ToString()),
-                SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, Japanese(c, style).ToString()),
+                SpanKind.Symbol when half[i] || c == '/' && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => ComposedText.English(c.ToString()),
+                SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, SymbolForms.Japanese(c, style).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
                 SpanKind.Punctuation when half[i] => ComposedText.English(c == '、' ? "," : "."),
                 SpanKind.Japanese when half[i] => ComposedText.English(((char)(c - 0xFEE0)).ToString()),
@@ -80,9 +61,27 @@ internal static class PairedSymbols
             if (chars[open].Kind != SpanKind.Symbol && (close < 0 || chars[close].Kind != SpanKind.Symbol)) continue;
             // [ ] は日本語の入力では「」なので、英語の前後でも半角にしない
             if (!Openers.ContainsKey(typed[open])) continue;
-            // 設定「カッコを全角で入力」: 英語のそばでも全角のまま
-            if (style.FullWidthParentheses && typed[open] == '(') continue;
+            // 設定「記号の形」で形を決めた記号は、英語のそばでもその形のまま
+            if (style.Fixed(typed[open]) is not null) continue;
             DecideWidth(chars, half, style, open, close);
+        }
+        HalfWidthWordPrefixes(chars, half);
+    }
+
+    /// <summary>
+    /// 語の頭 (入力の始めか空白の後ろ) に打った * + は、続けて打った同じ記号ごと、すぐ後ろが英語なら半角にする (検索の *excel・+excel: issue #2224)。
+    /// 設定「記号の形」で ＊ ＋ を選んでいても半角にする。
+    /// </summary>
+    private static void HalfWidthWordPrefixes(List<(char C, SpanKind Kind)> chars, bool[] half)
+    {
+        for (var i = 0; i < chars.Count; i++)
+        {
+            if (chars[i] is not { Kind: SpanKind.Symbol, C: '*' or '+' } || i > 0 && chars[i - 1].C != ' ') continue;
+            var next = i + 1;
+            while (next < chars.Count && chars[next] == chars[i]) next++;
+            if (next < chars.Count && chars[next].Kind is SpanKind.English or SpanKind.Protected && char.IsAsciiLetter(chars[next].C))
+                Array.Fill(half, true, i, next - i);
+            i = next - 1;
         }
     }
 
@@ -128,7 +127,7 @@ internal static class PairedSymbols
 
     // すでに半角の記号 (英語の区間の記号・日本語の中でも半角の ( ))
     private static bool IsHalf(List<(char C, SpanKind Kind)> chars, SymbolStyle style, int i) =>
-        chars[i].Kind == SpanKind.Symbol ? Japanese(chars[i].C, style) == chars[i].C : chars[i].C < 0x80;
+        chars[i].Kind == SpanKind.Symbol ? SymbolForms.Japanese(chars[i].C, style) == chars[i].C : chars[i].C < 0x80;
 
     // 間の記号。日本語の中で打った記号 (Go! の ！) は全角で、句読点は 、。 になっている
     private static bool IsTypedSymbol(List<(char C, SpanKind Kind)> chars, int i) =>

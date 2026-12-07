@@ -23,8 +23,37 @@ internal static class CompositionDirectInput
         return passNext;
     }
 
-    internal static void Hold(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyEvent e, int position, char? passedChar) =>
-        Decide(state, AddKey(state, judging, env, VirtualKeys.ToLetter(e.Vk), position, e.TimeMs, sent: true, passedChar), env, final: false);
+    /// <summary>
+    /// 英数の判定中のキー。英字は判定中の語に足す。母音の後の - は長音 (ro-maji → ろーまじ、de-ta → でーた)。英単語の途中にはまず出てこないので、ローマ字として
+    /// 読めれば日本語に戻す。英語の接頭辞 (e-mail、co-op) かもしれないときは - も送って判定を続け、- の後ろで決める (e-mail → 英語、e-me-ru → えーめーる)。
+    /// 英字以外のキー・Shift・Ctrl なら判定を打ち切り、英語として出して false (そのキーは普通に処理する。仮想キーコードは打った文字 (数字・記号) を表すので、入力した文字と同じく設定に従う)。
+    /// </summary>
+    internal static bool HandleKey(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyPress key)
+    {
+        var vk = key.Vk;
+        if (VirtualKeys.IsLetter(vk) && !key.Shift && !key.Modifier)
+        {
+            Hold(state, judging, env, key);
+            return true;
+        }
+        var part = LastHyphenPart(judging);
+        if (vk == VirtualKeys.OemMinus && !key.Shift && !key.Modifier && part.Length > 0 &&
+            env.Detector.Romaji.AnalyzeFragment(part) is { IsValid: true, Partial: "" })
+        {
+            var prefix = !judging.Word.Letters.Contains('-') && WordJudge.IsHyphenPrefix(part);
+            judging = AddKey(state, judging, env, '-', 0, key.TimeMs, sent: prefix, KeyStrokes.PassedChar(key));
+            if (prefix) return true;
+            Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters)} (母音の後の長音)");
+            SwitchToJapanese(state, judging, env);
+            return true;
+        }
+        Diagnostics.Log.Info($"英数状態の判定を打ち切り: {(Diagnostics.Log.RecordText ? $"キー 0x{vk:X2}" : "英字以外のキー")} (Shift {key.Shift})");
+        ReleaseAsEnglish(state);
+        return false;
+    }
+
+    internal static void Hold(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, KeyPress key) =>
+        Decide(state, AddKey(state, judging, env, VirtualKeys.ToLetter(key.Vk), key.Position, key.TimeMs, sent: true, KeyStrokes.PassedChar(key)), env, final: false);
 
     /// <summary>
     /// 判定中の語にキーを足す。sent なら、そのキーを判定を待たずにアプリへ送る。前は判定できるまで保留していたので、英単語 (can・game・today) は
@@ -56,42 +85,50 @@ internal static class CompositionDirectInput
                 CompositionLifecycle.UpdateJudging(state, judging.Word with { ResumeAt = judging.Word.Keys.Count + 1 });
                 return;
             }
-
-            var suffix = part[Math.Min(resume, part.Length)..];
-            verdict = Classify(env, suffix, suffix, final: false);
-            var analysis = env.Detector.Romaji.Analyze(RomajiDetector.ReadCRow(part));
-            var reading = analysis.Kana;
-            var before = MatchingPrefix(judging, env);
-            var englishPrefix = BuiltInWordChecker.Shared.HasPrefix(part);
-            // memori には memorial の可能性がある。最後まで読めた語か、語に助詞が続いたところで切り替える。
-            if (before is not null && part.Length >= ScoreEngine.MaxPendingKeys &&
-                analysis is { IsValid: true, Partial.Length: 0, Tokens: [.., var last] } && !englishPrefix &&
-                (CommonReadings.Words.Contains(reading) ||
-                 DictionaryDetector.StartsWithParticle(last.Romaji) == last.Romaji &&
-                 CommonReadings.Words.Contains(reading.AsSpan(0, reading.Length - last.Kana.Length))))
-            {
-                SwitchToJapanese(state, judging, env);
-                return;
-            }
-            // 6 打で英語と競合したときでも、次の子音と母音までで判断する (memori → memoriga)。
-            if (before is not null && verdict != Verdict.Japanese && analysis.IsValid && part.Length < ScoreEngine.MaxPendingKeys + 2 &&
-                CommonReadings.Words.HasPrefix(reading))
-            {
-                if (verdict is Verdict.English or Verdict.Unknown) CompositionLifecycle.UpdateJudging(state, judging.Word with { ResumeAt = part.Length + 1 });
-                return;
-            }
-
-            // restore のように語全体が英単語の先頭に一致する間は、末尾だけの判定で日本語にしない。
-            if (englishPrefix || resume > part.Length || verdict is Verdict.English or Verdict.Unknown)
-            {
-                ReleaseAsEnglish(state);
-                return;
-            }
-            judging = ResumeNormalHold(state, judging);
+            if (DecideExtended(state, judging, env, part, resume) is not { } resumed) return;
+            (judging, verdict) = resumed;
         }
         Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Word.Letters)}→ {verdict}{(final ? " (打ち終わり)" : "")}");
         if (verdict == Verdict.Japanese) SwitchToJapanese(state, judging, env);
         else if (verdict != Verdict.Undecided || final) ReleaseAsEnglish(state);
+    }
+
+    /// <summary>
+    /// 英語と早く判定して延長している間の打鍵 (resume は通常の判定を再開する位置)。日本語・英語に決めたか、延長を続けるなら null。
+    /// 通常の判定に戻すなら、戻した語と、再開する位置より後ろの判定。
+    /// </summary>
+    private static (CompositionScene.Judging Judging, Verdict Verdict)? DecideExtended(CompositionState state, CompositionScene.Judging judging, CompositionEnv env, string part, int resume)
+    {
+        var suffix = part[Math.Min(resume, part.Length)..];
+        var verdict = Classify(env, suffix, suffix, final: false);
+        var analysis = env.Detector.Romaji.Analyze(RomajiDetector.ReadCRow(part));
+        var reading = analysis.Kana;
+        var before = MatchingPrefix(judging, env);
+        var englishPrefix = BuiltInWordChecker.Shared.HasPrefix(part);
+        // memori には memorial の可能性がある。最後まで読めた語か、語に助詞が続いたところで切り替える。
+        if (before is not null && part.Length >= ScoreEngine.MaxPendingKeys &&
+            analysis is { IsValid: true, Partial.Length: 0, Tokens: [.., var last] } && !englishPrefix &&
+            (CommonReadings.Words.Contains(reading) ||
+             DictionaryDetector.StartsWithParticle(last.Romaji) == last.Romaji &&
+             CommonReadings.Words.Contains(reading.AsSpan(0, reading.Length - last.Kana.Length))))
+        {
+            SwitchToJapanese(state, judging, env);
+            return null;
+        }
+        // 6 打で英語と競合したときでも、次の子音と母音までで判断する (memori → memoriga)。
+        if (before is not null && verdict != Verdict.Japanese && analysis.IsValid && part.Length < ScoreEngine.MaxPendingKeys + 2 &&
+            CommonReadings.Words.HasPrefix(reading))
+        {
+            if (verdict is Verdict.English or Verdict.Unknown) CompositionLifecycle.UpdateJudging(state, judging.Word with { ResumeAt = part.Length + 1 });
+            return null;
+        }
+        // restore のように語全体が英単語の先頭に一致する間は、末尾だけの判定で日本語にしない。
+        if (englishPrefix || resume > part.Length || verdict is Verdict.English or Verdict.Unknown)
+        {
+            ReleaseAsEnglish(state);
+            return null;
+        }
+        return (ResumeNormalHold(state, judging), verdict);
     }
 
     private static Verdict Classify(CompositionEnv env, string part, string held, bool final)
@@ -153,7 +190,7 @@ internal static class CompositionDirectInput
         var text = input.Text;
         foreach (var (c, position, _) in judging.Word.Keys)
         {
-            text = text.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
+            text = text.Options.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
                 ? CompositionText.AppendKana(text, c, kana) : CompositionText.Append(text, c);
         }
         CompositionLifecycle.UpdateInput(state, input, input with { Text = text });

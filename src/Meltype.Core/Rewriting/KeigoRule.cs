@@ -323,6 +323,8 @@ internal static class KeigoRule
             var maxSpan = Math.Min(3, mergedList.Count - i);
             for (var span = maxSpan; span >= 2; span--)
             {
+                // 句読点・記号だけの文節はまとめず、そのままの文節に残す (打った記号の形は書き換えの後で決める)
+                if (IsPunctuationOnly(mergedList[i + span - 1].Reading)) continue;
                 var reading = string.Concat(mergedList.Skip(i).Take(span).Select(c => c.Reading));
                 var (core, trail) = SplitTrailingPunctuation(reading);
                 if (IsQuestion(trail)) continue;
