@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
@@ -54,25 +55,26 @@ internal sealed class CompositionDetector
     /// 日本語の文の中の英単語 (GitHub の) より強い英語の根拠として扱う。</param>
     /// <param name="punctuateAfterEnglish">英単語のすぐ後ろの , . を句読点にする。false なら、英字だけの入力の , . は半角のまま。</param>
     /// <param name="reasons">渡したら、区切りを選んだ理由を足す (確定のログ用。issue #1644)。文字列にするのはログに書くときだけ。</param>
-    internal IReadOnlyList<CompositionSegment> Segment(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish = null, bool? followingEnglish = null,
-        bool manual = false, bool englishSentence = false, bool kanaInput = false, bool punctuateAfterEnglish = false, List<Func<string>>? reasons = null) =>
-        SegmentAlternatives(learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, 1, reasons)[0];
+    /// <param name="englishMentions">@ の後ろの名前を英字のまま守る (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語と比べる。</param>
+    internal IReadOnlyList<CompositionSegment> Segment(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
+        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, List<Func<string>>? reasons = null) =>
+        SegmentAlternatives(learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, englishMentions, 1, reasons)[0];
 
     /// <summary>
     /// <see cref="Segment"/> の区切りと、その別案 (軽い順に count 案まで)。先頭は <see cref="Segment"/> と同じ。
     /// 別案は、ラティスの上位案と、打った英字をすべてローマ字として読んだ案 (botto → ぼっと)。記号の入った語は別案を出さない。
     /// </summary>
     internal IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentAlternatives(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish,
-        bool? followingEnglish, bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, int count, List<Func<string>>? reasons = null)
+        bool? followingEnglish, bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, int count, List<Func<string>>? reasons = null)
     {
         var prepared = Prepared.Of(units);
         var token = prepared.Raw + pending;
-        if (IsOpaqueToken(token, kanaInput))
+        if (IsOpaqueToken(token, kanaInput, englishMentions))
         {
             reasons?.Add(() => "記号の入った語 (メールアドレス・URL・_ の入った名前など) なので英字のまま");
             return [[new CompositionSegment(true, "", token)]];
         }
-        var alternatives = Lattice.FindSpanAlternatives(prepared, learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence && precedingEnglish == true, kanaInput, punctuateAfterEnglish, 0, count, reasons);
+        var alternatives = Lattice.FindSpanAlternatives(prepared, learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence && precedingEnglish == true, kanaInput, punctuateAfterEnglish, englishMentions, 0, count, reasons);
         // すべてローマ字として読んだ案。入力途中の子音は含めない (日本語の区間と同じく、変換するときに足す)。
         // ローマ字として読めない英字が残る読み (google → ごおgぇ) は、日本語の案にならないので出さない
         if (alternatives.Count < count && !kanaInput && string.Concat(units.Select(u => u.Kana)) is var kana &&
@@ -83,9 +85,20 @@ internal sealed class CompositionDetector
     }
 
     // Structured Latin tokens are opaque; their components are not Japanese readings.
-    private static bool IsOpaqueToken(string token, bool kanaInput) =>
+    // englishMentions が OFF なら、語の頭の @ だけの語 (@tanakasan・(@tanakasan) は日本語と比べる。名前の文字の後ろに @ のある語 (taro@example.com) は英字のまま
+    private static bool IsOpaqueToken(string token, bool kanaInput, bool englishMentions) =>
         !kanaInput && token.All(c => c is >= '!' and <= '~') &&
-        (token.Contains('@') && token.Any(char.IsAsciiLetter) || token.Contains('_') || token.Contains("://", StringComparison.Ordinal) || IsStylizedName(token) || IsHexColor(token));
+        (token.Contains('@') && token.Any(char.IsAsciiLetter) && (englishMentions || !OnlyMentionAts(token)) || token.Contains('_') || token.Contains("://", StringComparison.Ordinal) || IsStylizedName(token) || IsHexColor(token));
+
+    /// <summary>token の @ がすべて語の頭の @ (<see cref="MentionChars.StartsAfter"/>) か。</summary>
+    private static bool OnlyMentionAts(string token)
+    {
+        for (var i = 0; i < token.Length; i++)
+        {
+            if (token[i] == '@' && !MentionChars.StartsAfter(i > 0 ? token[i - 1] : null)) return false;
+        }
+        return true;
+    }
 
     /// <summary>
     /// 16 進の色 (#30b0e8・#fff0)。英字の後ろに数字が続くものだけ: 英字だけ (#cafe) はハッシュタグの日本語 (#かふぇ)、
@@ -97,10 +110,10 @@ internal sealed class CompositionDetector
     /// <summary>
     /// 英語の候補を軽くして区切り直した結果 (変換の候補に、日本語にした語の英語を含む区切り midika → midiか を出すのに使う)。
     /// </summary>
-    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, bool punctuateAfterEnglish)
+    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageLearning learning, IReadOnlyList<CompositionUnit> units)
     {
         var prepared = Prepared.Of(units);
-        return Lattice.FindSpanAlternatives(prepared, learning, units, "", null, null, false, false, false, punctuateAfterEnglish, ReadingLattice.LeaningEnglishBias, 1)[0];
+        return Lattice.FindSpanAlternatives(prepared, learning, units, "", null, null, false, false, false, true, true, ReadingLattice.LeaningEnglishBias, 1)[0];
     }
 
     /// <summary>

@@ -38,36 +38,6 @@ internal static partial class CompositionText
         return CompositionText.PendingText(state, env, length - last.Raw.Length, length, final);
     }
 
-    /// <summary>
-    /// 日本語の中で打った記号 (全角。テスターの報告で決めた)。英語の区間では打ったままの半角で出す。
-    /// 対になる記号 ([ ] ( ) { } ' ") は打った半角のまま読みにし、幅は表示・確定するときに並び全体で決める (<see cref="NotationRules.Show"/>)。
-    /// </summary>
-    private static char Symbol(char c) => c switch
-    {
-        '-' => 'ー',
-        // 読みにするときに TypedMarks が決める。
-        ',' => ',',
-        '.' => '.',
-        _ when NotationRules.IsPairedSymbol(c) => c,
-        // ! ? は全角 (テスターのチャットでも、日本語の後ろの ？ ！ は 96% が全角だった)。
-        // : ; | はチャット本文でも半角で使うので、入力した幅を保つ。
-        ':' => ':',
-        ';' => ';',
-        '|' => '|',
-        '~' => '～',
-        // ` は Markdown 記法に使うので、日本語の中でも半角のまま (Space で ‘ ｀)。
-        '`' => '`',
-        // @ はメールアドレス・メンション、/ は URL・日付・パスで使うので、日本語の中でも半角のまま (Space で ＠ ／ ・)。
-        '@' => '@',
-        // # はハッシュタグ・チャンネル名 (Discord の #雑談) で使うので半角のまま (Space で # と半角空白に確定)。
-        '#' => '#',
-        '/' => '/',
-        // JIS キーボードの ￥ キー
-        '\\' => '￥',
-        _ when c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c) => (char)(c + 0xFEE0),
-        _ => c,
-    };
-
     /// <summary>全角の記号 (＃ （ ％ ’ ￥) を半角に戻す。かな・漢字・句読点 (、。「」ー) はそのまま。</summary>
     public static string SymbolsToHalfWidth(string text)
     {

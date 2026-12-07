@@ -8,7 +8,7 @@ using Meltype.Learning;
 namespace Meltype.Tests;
 
 /// <summary>手で書き換えた・細工したバックアップから戻した学習データを読んでも、入力・変換が止まらない。</summary>
-internal static class SavedDataTests
+public static class SavedDataTests
 {
     private static void WithFile(string content, Action<string> test)
     {
@@ -22,7 +22,7 @@ internal static class SavedDataTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void LanguageMemory_NullValue_IsDropped()
     {
         WithFile("{\"sushi\":null,\"api\":{\"English\":true,\"Count\":2,\"Explicit\":true}}", path =>
@@ -33,18 +33,18 @@ internal static class SavedDataTests
         });
     }
 
-    [Test]
+    [Fact]
     public static void TranslationHistory_NullValue_IsDropped()
     {
         WithFile("{\"すし\":null,\"りんご\":{\"apple\":2}}", path =>
         {
             var history = new ChoiceCounts(path, "英訳の学習データ");
-            Assert.Equal(0, history.Get("すし").Count);
+            Assert.Empty(history.Get("すし"));
             Assert.Equal("apple", history.Get("りんご")[0].Word);
         });
     }
 
-    [Test]
+    [Fact]
     public static void ConversionHistory_NullValue_IsDropped()
     {
         WithFile("{\"きしゃ\":null,\"かんじ\":{\"Text\":null},\"きょう\":{\"Text\":\"今日\"}}", path =>
@@ -53,6 +53,20 @@ internal static class SavedDataTests
             Assert.True(history.Get("きしゃ") is null, "null の読みは覚えていない");
             Assert.True(history.Get("かんじ") is null, "Text が null の読みは覚えていない");
             Assert.Equal("今日", history.Get("きょう"), "ほかの読みは読む");
+        });
+    }
+
+    [Fact]
+    public static void ConversionHistory_OldSymbolReading_IsReadAsTyped()
+    {
+        // 前の版は、記号だけの読みを日本語の中の形 (？ ’) で覚えていた。今の版は打った半角 (? ') の読みで引く
+        WithFile("{\"？\":{\"Text\":\"⁉\"},\"’’\":{\"Text\":\"〃\"},\"きょう！\":{\"Text\":\"今日！\"},\"*\":{\"Text\":\"※\"}}", path =>
+        {
+            var history = new ConversionHistory(path);
+            Assert.Equal("⁉", history.Get("?"));
+            Assert.Equal("〃", history.Get("''"));
+            Assert.Equal("今日！", history.Get("きょう！"), "かなと一緒の読みはそのまま");
+            Assert.Equal("※", history.Get("*"), "今の版の読みはそのまま");
         });
     }
 }

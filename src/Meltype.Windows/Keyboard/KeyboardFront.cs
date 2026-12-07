@@ -462,7 +462,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
-        if (app.IsFullscreen) traits.Add(ImeTrait.Fullscreen);
         return new ImeField
         {
             Before = before,
@@ -623,6 +622,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
             var now = Environment.TickCount64;
             if (now - _lastForcedClose > 10000) _forcedCloses = 0;
             if (_forcedCloses >= 3) return;
+            // IME の状態を問い合わせている間に入力先が変わることがある。前の入力先の判断で IME を閉じない。
+            if (_stale || !_state.HandlesInput || WindowsIme.ImeTarget.FromForeground() != target) return;
             _forcedCloses++;
             _lastForcedClose = now;
             var closed = WindowsIme.Imm32ImeController.TrySetOpen(target, false, null, ImeTimeoutMs);

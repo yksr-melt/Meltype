@@ -129,7 +129,7 @@ internal static class CompositionController
         if (state.Scene is CompositionScene.Judging) CompositionDirectInput.ReleaseAsEnglish(state);
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補・かな入力は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
-        if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
+        if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Options.KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
             CompositionText.Raw(CompositionText.Read(text, env)).All(char.IsAsciiLetter))
         {
             CompositionLifecycle.ForgetCorrectable(state);
@@ -139,9 +139,7 @@ internal static class CompositionController
         CompositionPresentation.UpdateView(state, env);
     }
 
-    internal static bool Private(CompositionState state) => CompositionLifecycle.Private(state);
-
-    internal static void SetPrivate(CompositionState state, bool value) => CompositionLifecycle.SetPrivate(state, value);
+    internal static void MarkPrivate(CompositionState state) => CompositionLifecycle.MarkPrivate(state);
 
     internal static bool IsComposing(CompositionState state) => CompositionLifecycle.IsComposing(state);
 

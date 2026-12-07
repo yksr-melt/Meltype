@@ -209,7 +209,7 @@ public enum ImeTrait
 {
     /// <summary>ターミナル (IBus の InputPurpose.TERMINAL・fcitx5 の CapabilityFlag::Terminal)。</summary>
     Terminal,
-    /// <summary>パスワード・暗証番号 (IBus の InputPurpose.PASSWORD / PIN・fcitx5 の CapabilityFlag::Password・TSF の IS_PASSWORD・UI Automation の IsPassword・Android の inputType のパスワード)。</summary>
+    /// <summary>パスワード・暗証番号 (IBus の InputPurpose.PASSWORD / PIN・fcitx5 の CapabilityFlag::Password・TSF の IS_PASSWORD・UI Automation の IsPassword・Android の inputType のパスワード・meltype-tty のエコーを止めた行入力)。</summary>
     Password,
     /// <summary>メールアドレスの入力欄 (Android の inputType の EMAIL_ADDRESS)。受け持たない。</summary>
     Email,
@@ -219,8 +219,6 @@ public enum ImeTrait
     Private,
     /// <summary>ゲームらしいウィンドウ。事実でなく、Windows のフロントがウィンドウの形などの手がかりから推測した結果。</summary>
     Game,
-    /// <summary>全画面表示のウィンドウ (設定「全画面のアプリでは止める」)。</summary>
-    Fullscreen,
     /// <summary>
     /// フォーカスのある所が入力欄ではない。キーボードフックのフロントは UI Automation から推測し (事実でない)、
     /// IBus はどの入力欄にもフォーカスが無いときの仮の入力コンテキスト (クライアント名「fake」) で知る。
@@ -232,7 +230,7 @@ public enum ImeTrait
     OtherLanguage,
     /// <summary>
     /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
-    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeFields.IsGameChat)。
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,

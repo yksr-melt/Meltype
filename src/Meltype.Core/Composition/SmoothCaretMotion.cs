@@ -104,14 +104,7 @@ public sealed class SmoothCaretMotion
             return false;
         }
 
-        // 同一入力内のキャッシュ遅延などで 40ms 以内に直前の元の座標へ一瞬だけ逆戻りするスパイク座標を無視する
-        // (新しい入力 NotifyInput の直後の BackSpace 等による意図的な戻りは無視しない)
-        if (IsActive && _hasPreviousTarget && _stepsInCurrentInput >= 1 && _sinceTargetChangeMs <= SpikeRevertWindowMs &&
-            MathF.Abs(x - _previousTargetX) <= SpikeRevertTolerancePx &&
-            MathF.Abs(y - _previousTargetY) <= SpikeRevertTolerancePx)
-        {
-            return IsActive;
-        }
+        if (IsSpikeRevert(x, y)) return IsActive;
 
         var rawDx = x - _lastRawX;
         var rawDy = y - _lastRawY;
@@ -124,24 +117,7 @@ public sealed class SmoothCaretMotion
         _lastRawTimestampMs = timestampMs;
         _stepsInCurrentInput++;
 
-        if (withinNativeInterval && MathF.Abs(rawDy) <= SameLineTolerancePx && MathF.Abs(rawDx) is >= 1.0f and <= MaxNativeSubStepPx)
-        {
-            var dir = MathF.Sign(rawDx);
-            _sameDirStepsInInput = (_lastStepDirX == 0f || dir == _lastStepDirX) ? _sameDirStepsInInput + 1 : 1;
-            _lastStepDirX = dir;
-            if (_sameDirStepsInInput >= NativeSubStepsToSuppress)
-            {
-                // 1 回の入力に対してアプリ自身のキャレットが小刻みに連続移動している (Word・Excel・Outlook 等) ため抑止する
-                NativeAnimationDetected = true;
-                _discreteInputStreak = 0;
-            }
-        }
-        else
-        {
-            _sameDirStepsInInput = 0;
-            _lastStepDirX = 0f;
-        }
-
+        NoteNativeSubStep(rawDx, rawDy, withinNativeInterval);
         if (NativeAnimationDetected)
         {
             SnapTo(x, y, height, width);
@@ -186,6 +162,34 @@ public sealed class SmoothCaretMotion
         Opacity = ComputeOpacity(distance, _elapsedMs, nativeCaretMasked);
         IsActive = true;
         return true;
+    }
+
+    /// <summary>
+    /// 同一入力内のキャッシュ遅延などで 40ms 以内に直前の元の座標へ一瞬だけ逆戻りするスパイク座標か (無視する)。
+    /// 新しい入力 NotifyInput の直後の BackSpace 等による意図的な戻りは無視しない。
+    /// </summary>
+    private bool IsSpikeRevert(float x, float y) =>
+        IsActive && _hasPreviousTarget && _stepsInCurrentInput >= 1 && _sinceTargetChangeMs <= SpikeRevertWindowMs &&
+        MathF.Abs(x - _previousTargetX) <= SpikeRevertTolerancePx && MathF.Abs(y - _previousTargetY) <= SpikeRevertTolerancePx;
+
+    /// <summary>
+    /// 1 回の入力に対してアプリ自身のキャレットが小刻みに同じ向きへ連続移動している (Word・Excel・Outlook 等) なら、
+    /// NativeAnimationDetected にして抑止する。rawDx・rawDy は元の座標の移動量。
+    /// </summary>
+    private void NoteNativeSubStep(float rawDx, float rawDy, bool withinNativeInterval)
+    {
+        if (!(withinNativeInterval && MathF.Abs(rawDy) <= SameLineTolerancePx && MathF.Abs(rawDx) is >= 1.0f and <= MaxNativeSubStepPx))
+        {
+            _sameDirStepsInInput = 0;
+            _lastStepDirX = 0f;
+            return;
+        }
+        var dir = MathF.Sign(rawDx);
+        _sameDirStepsInInput = (_lastStepDirX == 0f || dir == _lastStepDirX) ? _sameDirStepsInInput + 1 : 1;
+        _lastStepDirX = dir;
+        if (_sameDirStepsInInput < NativeSubStepsToSuppress) return;
+        NativeAnimationDetected = true;
+        _discreteInputStreak = 0;
     }
 
     /// <summary>dtMs ミリ秒ぶん補間を進める。まだ描画・タイマー継続が必要なら true を返す。</summary>

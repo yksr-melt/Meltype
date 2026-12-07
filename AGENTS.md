@@ -39,6 +39,7 @@
 
 - Mac・Linux 版の Core は NativeAOT で動作し、テストは JIT で動作する。reflection に依存するコードはテストが通っても配布版で動作しないので、JSON はソース生成の `JsonSerializerContext` (`CoreJsonContext` など) で読み書きする。
 - キーを処理するスレッドでは待機せず、I/O もしない。時間のかかる処理はバックグラウンドのスレッドで実行し、キーの処理では結果を即座に返す。`ImeHost` は 1 つのスレッドから呼ぶ前提で排他制御しない。
+- Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/CandidateWindow.cpp` が描画するので、見た目を変更するときは両方を修正する。
 - マージした PR のブランチは Mergify が削除し、GitHub はそのブランチに向いた PR の base を変更せずに閉じる (#1909)。PR は main に向けて作成する。ほかの PR に依存する変更は、main に向けた PR の本文に `Depends-On: #<番号>` の行を書く。Mergify は、依存先の PR がマージされるまでその PR をマージしない (チェック「Mergify Merge Protections」)。
@@ -96,22 +97,21 @@ OS 間の差分はできるだけ作らない。
 ```bash
 dotnet build Meltype.sln
 
-# コアのテスト（Linux / macOS / Windows どれでも）
-dotnet run --project src/Meltype.Core.Tests
-dotnet run --project src/Meltype.Core.Tests -- TypingKeysTests # 名前に一致するテストだけ
-dotnet run --project src/Meltype.Core.Tests -- --eval # 品質テスト（正解率と外れた例）
-dotnet run --project src/Meltype.Core.Tests -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
-dotnet run --project src/Meltype.Core.Tests -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
-dotnet run --project src/Meltype.Core.Tests -- --explain konnichiwa hello # 1文字ずつの判定理由
-dotnet run --project src/Meltype.Core.Tests -- --segments kyouhagoogle # 単位と英日区間分け
-dotnet run --project src/Meltype.Core.Tests -- --expect src/Meltype.Core.Tests/data/issue-cases.tsv out.json # 報告された誤変換
-dotnet run --project src/Meltype.Core.Tests -- --mixed-bench out.json # 日本語文中の英単語の区切り
-dotnet run --project src/Meltype.Core.Tests -- --version
+# コアのテスト（Linux / macOS / Windows どれでも。xUnit）
+dotnet test --project src/Meltype.Core.Tests
+dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
 
-# Windows 専用（src/Meltype.Windows.Tests）
-dotnet run --project src/Meltype.Windows.Tests
-dotnet run --project src/Meltype.Windows.Tests -- TypingKeysTests
-dotnet run --project src/Meltype.Windows.Tests -- --explain konnichiwa hello
+# Windows 専用のテストも含めたすべてのテスト（Windows）
+dotnet test --solution Meltype.sln
+
+# 調査・計測の CLI（src/Meltype.Core.DevTools。Windows 専用のものは src/Meltype.Windows.DevTools）
+dotnet run --project src/Meltype.Core.DevTools -- --eval # 品質テスト（正解率と外れた例）
+dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter # 打ったときの表示と確定結果
+dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）" # 先に学習させてから打つ
+dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello # 1文字ずつの判定理由
+dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単位と英日区間分け
+dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
+dotnet run --project src/Meltype.Core.DevTools -- --version
 
 # 辞書を変更したとき
 node tools/check-dictionaries.ts
@@ -119,7 +119,12 @@ node tools/check-dictionaries.ts
 
 `--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
-その他のフラグ（`--perf`・`--judge-corpus`・`--henkan` など）は `src/Meltype.Core.Tests/Program.cs` のコメントを参照する。
+その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
+
+変更の前と後の比較:
+
+- 性能: main とブランチで `--perf` を交互に 2 回ずつ動かし、`--perf-compare` の表を PR に貼る ([src/Meltype.Core.DevTools/PERFORMANCE.md](src/Meltype.Core.DevTools/PERFORMANCE.md))
+- 精度: チェック「精度の比較」が、品質テスト・`issue-cases.tsv` の例 (Mozc で変換)・よく使う語の判定を `--accuracy` で main と比べる。手元での比べ方は [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md#精度の比較)
 
 ## 作業前の準備
 
@@ -140,6 +145,9 @@ dotnet format whitespace --folder
 
 # 静的解析（CI は警告が 1 件でもあれば失敗する。EnableWindowsTargeting で Linux / macOS でも Windows 版を検査できる）
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
+
+# ソースファイルの先頭のライセンス・著作権の表記
+node tools/check-license-headers.ts
 ```
 
 ## 判定・変換を修正するとき
@@ -150,11 +158,11 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 
 ## テストと CI
 
-テストには、実装に依存しない挙動の期待と過去のバグだけを書く。実装を検証するテスト・CI の検査は入れない。
+過去のバグはテストに書く。
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
 
-PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、品質テスト (`--eval`) の正解率とよく使う語の判定の変化を main と比較して Summary に出力する。判定の変化した語の一覧は Artifacts の `judged-words` にある。
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、精度の例 (`--accuracy`) を main と比較し、期待のある例が新しく外れたら失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
 
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
@@ -168,7 +176,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
-報告された例は `src/Meltype.Core.Tests/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
+報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
 今の実装で満たせない期待はテストにしない。残すならコメントに書く。
 
@@ -199,7 +207,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 ## 守ること
 
-- PR は自己完結させる。後の PR で修正する前提の不具合やビルドの通らない状態を残さない。作業範囲の外で更新したほうがいいものがあれば、PR の本文の末尾に `## マージ後の TODO` の節を作り、1 行に 1 つ書く。Issue にするかはメンテナーが決める。
+- 作業範囲の外で更新したほうがいいものがあれば、PR の本文の末尾に `## マージ後の TODO` の節を作り、1 行に 1 つ書く。Issue にするかはメンテナーが決める。
 - PR は [テンプレート](.github/PULL_REQUEST_TEMPLATE.md) どおりに書く。
 - PR のタイトルの先頭に、変更した場所のタグを付ける（`Core/Composition:`・`native/tip:`・`packaging:`・`bot:` など）。
 - AI を使ったことを PR に書く。テンプレートの「AI を使った」にチェックを入れ、使った部分を書く。
@@ -213,5 +221,5 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 配布用のパッケージを作成する・Windows にインストールして検証するときは [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md) を読む。
 機能を追加するか判断するときは [CONTRIBUTING.md](CONTRIBUTING.md) の「運営の方針」、PR を出すときは「Pull Request を送る場合」を読む。
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
-コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`ImeSession` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
-ゲームのチャット欄の判定 (`ImeTrait.ImeContext`・`ImeSession.IsGame`・`KeyboardFront.PollSystemIme`) を変更するときは、先に [docs/dev/GAME_CHAT.md](docs/dev/GAME_CHAT.md) を読む。
+コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
+ゲームのチャット欄の判定 (`ImeTrait.ImeContext`・`ImeFields.IsGame`・`KeyboardFront.PollSystemIme`) を変更するときは、先に [docs/dev/GAME_CHAT.md](docs/dev/GAME_CHAT.md) を読む。

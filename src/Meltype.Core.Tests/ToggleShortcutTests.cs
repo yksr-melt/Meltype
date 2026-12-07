@@ -8,10 +8,10 @@ using Meltype.Composition;
 namespace Meltype.Tests;
 
 /// <summary>入力モード切り替えショートカットの取り込み (Recorder)、キー判定 (Detector)、設定移行とバリデーション。</summary>
-internal static class ToggleShortcutTests
+public static class ToggleShortcutTests
 {
     /// <summary>v6/v7 移行時の解析失敗ログと競合除外のログ・通知は各1回で、保存後の再読み込みでは繰り返さないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_LoadReportsLegacyMigrationProblemsExactlyOnce()
     {
         // v5 はプロファイルの初期化も通り、v6 は旧追加キーだけを移行する。
@@ -76,7 +76,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>Control の割り当てを入力処理と同じ書式で解釈し、有効な英字の Ctrl および Ctrl+Shift だけを競合とすること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ControlKeyBindingsUseSharedParsingRules()
     {
         var parsed = ControlKeyBindingParser.Parse(" t = f6; T=F7, y=left\nz=Tab; T=unknown; AA=F8; 1=F9; Q=unknown; broken");
@@ -95,7 +95,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>設定読み込み・プロファイル切り替え・インポートで Control の競合を除外して理由を報告し、編集中は報告しないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ControlKeyBindingsConflictsAcrossSettingsAndProfiles()
     {
         var path = Path.Combine(Path.GetTempPath(), "Meltype-control-bindings-" + Guid.NewGuid() + ".json");
@@ -106,21 +106,21 @@ internal static class ToggleShortcutTests
                 {"SettingsVersion":6,"ControlKeyBindings":"T=F7","ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+T; Ctrl+Space"}
                 """);
             var settings = Settings.Load(path);
-            Assert.Equal(1, settings.EffectiveToggleShortcuts.Count);
+            Assert.Single(settings.EffectiveToggleShortcuts);
             Assert.Equal(ShortcutValidationError.ControlKeyBinding, Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Reason);
             Assert.True(Meltype.Diagnostics.Log.Snapshot().Any(e => e.Message.Contains("Control キーの割り当て") && e.Message.Contains("ControlKeyBinding")), "ログに競合元を示す");
             Settings.Load(path);
             Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "移行保存後は再通知しない");
             var values = JsonNode.Parse("""{"ControlKeyBindings":"T=F7","ToggleShortcuts":[{"Key":84,"Modifiers":2},{"Key":32,"Modifiers":2}]}""")!.AsObject();
             settings.Profiles.Add(new SettingsProfile { Name = "競合", Values = values });
-            Assert.Equal(1, settings.SwitchProfile("競合").EffectiveToggleShortcuts.Count);
+            Assert.Single(settings.SwitchProfile("競合").EffectiveToggleShortcuts);
             Assert.Equal("競合", Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Profile);
             var imported = settings.ImportProfile(new JsonObject { ["format"] = "meltype-profile", ["name"] = "取り込み", ["values"] = values.DeepClone() }.ToJsonString());
             Assert.True(imported is not null, "取り込み成功");
-            Assert.Equal(1, imported!.EffectiveToggleShortcuts.Count);
+            Assert.Single(imported!.EffectiveToggleShortcuts);
             Assert.Equal(ShortcutValidationError.ControlKeyBinding, Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Reason);
             var edited = new Settings { ControlKeyBindings = "T=F7", ToggleShortcuts = [new() { Key = 'T', Modifiers = ShortcutModifiers.Control }] };
-            Assert.Equal(0, edited.Normalize(reportShortcutExclusions: false).EffectiveToggleShortcuts.Count);
+            Assert.Empty(edited.Normalize(reportShortcutExclusions: false).EffectiveToggleShortcuts);
             Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "編集中は通知しない");
         }
         finally
@@ -131,7 +131,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>旧設定から移行した競合キーは保存前に除外し、再読み込みで同じ除外を通知しないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_MigrationSavesNormalizedKeysBeforeReload()
     {
         var path = Path.Combine(Path.GetTempPath(), "Meltype-migration-conflicts-" + Guid.NewGuid() + ".json");
@@ -163,7 +163,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>切り替え先プロファイルの保存用一覧も正規化結果に同期し、保存後の再読み込みと切り替えで再通知しないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ProfileSwitchSavesNormalizedProfileValues()
     {
         var path = Path.Combine(Path.GetTempPath(), "Meltype-profile-conflicts-" + Guid.NewGuid() + ".json");
@@ -183,9 +183,9 @@ internal static class ToggleShortcutTests
             Assert.Equal(1, values["ToggleShortcuts"]!.AsArray().Count, "保存用一覧にも競合キーを残さない");
             next.Save(path);
             var loaded = Settings.Load(path);
-            Assert.Equal(1, loaded.EffectiveToggleShortcuts.Count);
+            Assert.Single(loaded.EffectiveToggleShortcuts);
             var switched = loaded.SwitchProfile("元").SwitchProfile("移行先");
-            Assert.Equal(1, switched.EffectiveToggleShortcuts.Count);
+            Assert.Single(switched.EffectiveToggleShortcuts);
             Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "保存後の読み込みと切り替えで再通知しない");
         }
         finally
@@ -196,7 +196,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>旧追加キーを既存一覧へ重複なく移行し、旧項目を保存せず、再読み込みでも登録を増やさないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_LegacyAdditionalKeysMigrateOnLoad()
     {
         var path = Path.Combine(Path.GetTempPath(), "Meltype-legacy-" + Guid.NewGuid() + ".json");
@@ -222,7 +222,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>保存済みプロファイルとインポートでも旧追加キーを移行し、不正な書式・競合の理由を記録すること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_LegacyAdditionalKeysMigrateProfilesAndReportInvalid()
     {
         Meltype.Diagnostics.ShortcutExclusions.Drain();
@@ -244,7 +244,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>編集中も既存どおりキーや数値を正規化するが除外は報告せず、通常の読み込みでは報告すること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_EditNormalizationSuppressesOnlyExclusionReports()
     {
         Meltype.Diagnostics.ShortcutExclusions.Drain();
@@ -262,7 +262,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>設定の読み込み・プロファイル切り替え・インポートで除外したキーと理由を保持し、正規化済みの設定では再通知しないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ExclusionsSurviveLoadAndProfileImport()
     {
         Meltype.Diagnostics.ShortcutExclusions.Drain();
@@ -296,7 +296,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>不正・重複・既存操作との衝突を理由ごとに記録し、通知情報は一度だけ取り出せ、有効な登録や空の一覧では警告しないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ExclusionsReportReasonsAndConsumeOnce()
     {
         Meltype.Diagnostics.ShortcutExclusions.Drain();
@@ -314,10 +314,10 @@ internal static class ToggleShortcutTests
             Assert.Equal(ShortcutValidationError.Duplicate, exclusions[1].Reason);
             Assert.Equal(ShortcutValidationError.UnmodifiedKey, exclusions[2].Reason);
             Assert.Equal(ShortcutValidationError.Conversion, exclusions[3].Reason);
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length);
+            Assert.Empty(Meltype.Diagnostics.ShortcutExclusions.Drain());
             new Settings().Normalize();
             new Settings { ToggleShortcuts = [] }.Normalize();
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length);
+            Assert.Empty(Meltype.Diagnostics.ShortcutExclusions.Drain());
         }
         finally
         {
@@ -327,7 +327,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>IME が登録キーを文字切り替えとして送った場合、セッションは確定せず日本語／英字を往復すること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ImeTextToggleKeepsCompositionUncommitted()
     {
         var session = new TestSession(() => new Settings { LiveConversion = false });
@@ -343,7 +343,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>半角/全角の複数のキーコードは同じ割り当てに一致し、バッククォートや余分な修飾キーを含む操作とは一致しないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_MatchesNormalizedKeysAndExactModifiers()
     {
         var half = new ToggleShortcut { Key = 0x19 };
@@ -357,7 +357,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>設定の保存・読み込み、プロファイル切り替え、空リスト設定が正しく保持されること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_SettingsPreserveLegacyEmptyAndProfiles()
     {
         var legacy = new Settings().Normalize();
@@ -398,7 +398,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>config.json に負の値や重複、不正な修飾キーが含まれていても、Normalize で安全に除外・標準化されること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_NormalizesMalformedBindings()
     {
         var settings = new Settings { ToggleShortcuts = [new() { Key = -1 }, new() { Key = 0xF3 }, new() { Key = 0xF4 }, new() { Key = 0x19, Modifiers = ShortcutModifiers.Control }, new() { Key = 0xA4 }, new() { Key = 0xA4, Modifiers = ShortcutModifiers.Shift }] }.Normalize();
@@ -407,7 +407,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>既存の変換操作 (F6〜F10, Ctrl+U, 変換キー等) と衝突するキーが、設定およびプロファイル読み込み時に除外されること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_CoreRejectsConflictsAcrossSettingsAndProfiles()
     {
         var valid = new ToggleShortcut { Key = 0x20, Modifiers = ShortcutModifiers.Control };
@@ -431,7 +431,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>文字入力・編集用の単独キーと Shift のみの組み合わせを拒否し、IME 用キーと Ctrl+Space は維持する。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_RejectsUnmodifiedTextAndEditingKeys()
     {
         foreach (var mods in new[] { ShortcutModifiers.None, ShortcutModifiers.Shift })
@@ -451,8 +451,50 @@ internal static class ToggleShortcutTests
             new() { Key = 0x20, Modifiers = ShortcutModifiers.Control }, new Settings(), []));
     }
 
+    /// <summary>修飾キーの組み合わせごとに、切り替えキーに登録できるか・拒否する理由。読み込み時も同じ規則で残す・除外する。</summary>
+    [Fact]
+    public static void Shortcut_ValidatesModifierCombinations()
+    {
+        (int Key, ShortcutModifiers Modifiers, ShortcutValidationError Expected)[] cases =
+        [
+            ('A', ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            ('A', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('1', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('B', ShortcutModifiers.Control, ShortcutValidationError.None),
+            ('A', ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('K', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            (VirtualKeys.Space, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.None, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.None, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (0x7C, ShortcutModifiers.None, ShortcutValidationError.None), // F13
+            (0x87, ShortcutModifiers.Shift, ShortcutValidationError.None), // Shift+F24
+            (0x7C, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F13
+            (0x7B, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F12
+            (0x75, ShortcutModifiers.None, ShortcutValidationError.FunctionKey), // F6
+            (0x79, ShortcutModifiers.Shift, ShortcutValidationError.FunctionKey), // Shift+F10
+            (0x77, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None), // Ctrl+Shift+F8
+            (0x76, ShortcutModifiers.Win, ShortcutValidationError.None), // Win+F7
+            ('H', ShortcutModifiers.Control, ShortcutValidationError.Conversion),
+            ('U', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.Conversion),
+            ('P', ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('O', ShortcutModifiers.Control | ShortcutModifiers.Win, ShortcutValidationError.None),
+        ];
+        foreach (var (key, modifiers, expected) in cases)
+        {
+            var shortcut = new ToggleShortcut { Key = key, Modifiers = modifiers };
+            Assert.Equal(expected, ToggleShortcutValidator.Validate(shortcut, new Settings(), []), $"{modifiers}+0x{key:X2}");
+            Assert.Equal(expected == ShortcutValidationError.None ? 1 : 0,
+                new Settings { ToggleShortcuts = [shortcut] }.Normalize().EffectiveToggleShortcuts.Count, $"{modifiers}+0x{key:X2} の読み込み");
+        }
+    }
+
     /// <summary>Windows の操作に使うキー (Alt+Tab、Win+L 等) を理由に登録を拒否せず、設定・プロファイル・インポートで割り当てを維持すること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_OsShortcutsAreAllowedAcrossSettingsAndProfiles()
     {
         var bindings = new List<ToggleShortcut>
@@ -472,7 +514,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>旧設定の OFF は空、ON は 2 つの初期登録へ移行し、通常設定・プロファイル・インポートで同じ規則を使い、明示された空の一覧は維持すること。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_LegacyMigrationPreservesDisabledAndExplicitBindings()
     {
         foreach (var enabled in new[] { false, true })
@@ -500,7 +542,7 @@ internal static class ToggleShortcutTests
     /// #1033: Shift+Space は入力モード切り替えキーにでき、ほかの Shift だけのキーは今までどおり外すこと。
     /// 設定「Shift + Space で半角スペース」が ON のときは、無変換 / 変換 と同じく競合として外す。
     /// </summary>
-    [Test]
+    [Fact]
     public static void Shortcut_ShiftSpaceIsAllowedAndConflictsWithTheHalfWidthSetting()
     {
         var settings = new Settings();
@@ -530,7 +572,7 @@ internal static class ToggleShortcutTests
     }
 
     /// <summary>#1033: 旧設定の "Shift+Space" が読み込み時の移行で残り、除外されないこと。</summary>
-    [Test]
+    [Fact]
     public static void Shortcut_LegacyShiftSpaceSurvivesMigration()
     {
         var path = Path.Combine(Path.GetTempPath(), "Meltype-shift-space-" + Guid.NewGuid() + ".json");

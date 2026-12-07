@@ -13,7 +13,7 @@ using Meltype.Learning;
 namespace Meltype.Tests;
 
 /// <summary>協力者のテストで報告された問題 (2026-09) と、自動判定を使わないとき (Manual)。</summary>
-internal static class FeedbackTests
+public static class FeedbackTests
 {
     private static string Showing(string typed, string? before = null, bool manual = false)
     {
@@ -23,7 +23,27 @@ internal static class FeedbackTests
         return k.Showing ?? "";
     }
 
-    [Test]
+    [Fact]
+    public static void Issue2463_EnglishMentionsCanBeTurnedOff()
+    {
+        // #2463: 設定「@ の後ろを英語にする」を OFF にすると、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
+        foreach (var (typed, expected) in new[] { ("@tanakasan", "@たなかさん"), ("@kuraido", "@くらいど"), ("(@tanakasan)", "(@たなかさん)"), ("kyouha(@tanakasan", "きょうは(@たなかさん") })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Settings.EnglishMentions = false;
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document.TrimEnd('\n'), typed);
+        }
+        // 既定 (ON) は今までどおり英字のまま。メールアドレスは OFF でも英字
+        var off = new TypingHarness.Keyboard { SigilWords = false };
+        off.Type("@kuraido\n");
+        Assert.Equal("@kuraido", off.Host.Document.TrimEnd('\n'));
+        var mail = new TypingHarness.Keyboard();
+        mail.Settings.EnglishMentions = false;
+        mail.Type("taro@example.com\n");
+        Assert.Equal("taro@example.com", mail.Host.Document.TrimEnd('\n'));
+    }
+    [Fact]
     public static void SmallKana_WithXAndL()
     {
         Assert.Equal("ぁ", Showing("xa"));
@@ -31,7 +51,7 @@ internal static class FeedbackTests
         Assert.Equal("まぁ", Showing("mala"), "mala は英語ではなく まぁ");
     }
 
-    [Test]
+    [Fact]
     public static void Issue65_JapaneseWord_NotSplitByProperNounPrefix()
     {
         // Issue #65: anata を打っている途中で あnata (nata が固有名詞 Natalie の始まり) になっていた。
@@ -42,7 +62,7 @@ internal static class FeedbackTests
         Assert.Equal("Nata", Showing("Nata"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue303_ArtistNames_StayEnglish()
     {
         // Issue #303: 大文字の語 + 日本語 (K|はぃふぁ、She|えらん、Gran|で) に区切られていた名前と、記号を混ぜて書く名前
@@ -55,21 +75,21 @@ internal static class FeedbackTests
             ("Anisiyouka", "Aにしようか"), ("Tokyonisumu", "Tokyoにすむ"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue369_Huihui_StaysEnglish()
     {
         // Issue #369: huihui (AI のモデルを出している huihui-ai) が ふいふい (→ 回回) になっていた。ふいふい は日本語の語ではない
         TypingHarness.AssertCommitted(("huihui", "huihui"), ("huihuino", "huihuiの"), ("fuifui", "ふいふい"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue413_VibeCodingStaysEnglish()
     {
         // vibe も coding もローマ字として途中まで読める (ゔぃべ、こぢん + g)。2 語の合成語なので英語のまま。
         TypingHarness.AssertCommitted(("vibecoding", "vibecoding"), ("vibecodingga", "vibecodingが"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue377_EnglishCompound_StaysEnglish()
     {
         // Issue #377: gameover が がめover になっていた (game は がめ と読める)。英単語 2 つの合成語で、後ろの語 (over) が
@@ -79,7 +99,7 @@ internal static class FeedbackTests
             ("sakeover", "さけover"), ("madeover", "までover"), ("shabushabu", "しゃぶしゃぶ"), ("commitshitai", "commitしたい"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue351_CapitalLetterThenJapaneseWord_IsSplit()
     {
         // Issue #351: やばいTシャツ屋さん (yabaiTshatuyasann) が やばいTshatuyasann になっていた。
@@ -98,7 +118,7 @@ internal static class FeedbackTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue1744_CapitalizedJapaneseName_IsNotSplit()
     {
         // Issue #1744・#2168: 大文字で始めて打った日本人名が、頭で切られて日本語が続いていた (T赤橋・Yukiしろ・Takeもと・Toyoだ・Satoし)。
@@ -110,7 +130,7 @@ internal static class FeedbackTests
             ("Tanakaga", "Tanakaが"), ("Satoshiha", "Satoshiは"), ("takahashi", "たかはし"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue1907_BrandSpelledLikeJapaneseWord_IsEnglishInItsCasing()
     {
         // Issue #1907: brands.txt の Zenzai を大文字で打っても、知らない語として Zen|ざい に割っていた
@@ -120,7 +140,23 @@ internal static class FeedbackTests
             ("zenzai", "ぜんざい"), ("karukan", "かるかん"));
     }
 
-    [Test]
+    [Fact]
+    public static void BrandSpelling_IsEnglishInLowercase()
+    {
+        // brands.txt の綴りを大文字・小文字まで同じときだけ英単語にしていたので、小文字の vrchatwo を vrc|は|two に割っていた
+        TypingHarness.AssertCommitted(("vrchatwo", "VRChatを"), ("VRChatwo", "VRChatを"), ("ime", "ime"), ("IMEde", "IMEで"));
+    }
+
+    [Fact]
+    public static void Issue2651_ZenzModelNameStaysEnglish()
+    {
+        // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
+        Assert.Equal("zenz", Showing("zenz"));
+        Assert.Equal("ぜんぜん", Showing("zenzenn"));
+        TypingHarness.AssertCommitted(("zenz", "zenz"), ("zenzwotukau", "zenzをつかう"));
+    }
+
+    [Fact]
     public static void Issue376_SuruAfterEnglishAndParticle_IsJapanese()
     {
         // Issue #376: 英単語 + 助詞 + する の活用 (password|ni|site) を、英単語 + 助詞 + 英単語 (api|no|error) と見て site を英字にしていた
@@ -131,7 +167,7 @@ internal static class FeedbackTests
             ("apinoerror", "apiのerror"), ("websitewomiru", "websiteをみる"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue379_CSpelledEnglishWordThenParticle_StaysEnglish()
     {
         // Issue #379: face の後に日本語 (face + ni) が ふぁせに (ファ背に) になっていた。c で綴った英単語 + 助詞 は英単語 + 助詞。
@@ -141,14 +177,14 @@ internal static class FeedbackTests
             ("fucarete", "ふかれて"), ("shoucanshi", "しょうかんし"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue357_Delegate_StaysEnglish()
     {
         // Issue #357: handanwodelegatesuru が 判断をでlegateする (de|legate) になっていた。今の main では delegate のまま (戻らないように)
         TypingHarness.AssertCommitted(("handanwodelegatesuru", "はんだんをdelegateする"), ("delegate", "delegate"), ("delegatewotsukau", "delegateをつかう"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue1873_PluralOfKnownWord_StaysEnglish()
     {
         // Issue #1873: english-words.txt は deploy を持たず ploys を持つので、deploys が de|ploys に割れていた
@@ -158,14 +194,14 @@ internal static class FeedbackTests
             ("deploysuru", "deployする"), ("reflectsareta", "reflectされた"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue378_Memoirs_StaysEnglish()
     {
         // Issue #378: memoirs が メモリ絵s になる報告。今の main では memoirs・memories とも英字のまま (戻らないように)
         TypingHarness.AssertCommitted(("memoirs", "memoirs"), ("memories", "memories"), ("memoirsgaii", "memoirsがいい"));
     }
 
-    [Test]
+    [Fact]
     public static void ShiftedSingleConsonant_StaysUppercase()
     {
         foreach (var c in "WRTYPSDGHKLZXVBNM")
@@ -175,7 +211,7 @@ internal static class FeedbackTests
         Assert.Equal("かW", Showing("kaW"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue594_Shatsu_KeepsJapaneseReadingWithEnglishPrefix()
     {
         // shat は英単語でも、しゃつ の tsu を t + su に分けない。
@@ -188,7 +224,7 @@ internal static class FeedbackTests
             ("sounitsuite", "そうについて"), ("AInitsuite", "AIについて"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue594_Shatsu_ConversionResizeAndEditingKeepTsu()
     {
         var k = new TypingHarness.Keyboard();
@@ -215,14 +251,14 @@ internal static class FeedbackTests
         Assert.Equal("しゃつ", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void Laughter_IsNotTakenAsWordFoundMidRomaji()
     {
         // kiyagat|taw の taw (ビー玉) で、笑いの w を英字にしていた (きやがっtaw)
         TypingHarness.AssertCommitted(("kiyagattaw", "きやがったw"), ("kitaw!", "きたw！"), ("new", "new"), ("show", "show"));
     }
 
-    [Test]
+    [Fact]
     public static void ShiftedSymbols_StartComposition()
     {
         Assert.Equal("！", Showing("!"));
@@ -232,7 +268,7 @@ internal static class FeedbackTests
         Assert.Equal("!", Showing("!", before: "Hello"), "英文の後は半角");
     }
 
-    [Test]
+    [Fact]
     public static void TripleSlash_IsEllipsis()
     {
         // 報告 (Discord のリスト #4): /// を … にできるようにする。URL (file:///) はそのまま。
@@ -244,7 +280,7 @@ internal static class FeedbackTests
         Assert.Equal("file:///", Showing("file:///"));
     }
 
-    [Test]
+    [Fact]
     public static void ShortParticles_AfterEnglishWord_AreJapanese()
     {
         foreach (var (typed, expected) in new[] { ("no", "の"), ("to", "と"), ("ga", "が") })
@@ -254,7 +290,7 @@ internal static class FeedbackTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ShortWords_InEnglishSentence_AreEnglish()
     {
         Assert.Equal("to", Showing("to", before: "I want "));
@@ -262,13 +298,13 @@ internal static class FeedbackTests
         Assert.Equal("is", Showing("is", before: "this "), "子音で終わる語は片側が英語なら英語");
     }
 
-    [Test]
+    [Fact]
     public static void Sushi_AfterEnglishSentence_IsEnglish()
     {
         Assert.Equal("sushi", Showing("sushi", before: "I like "), "英文の後");
     }
 
-    [Test]
+    [Fact]
     public static void Manual_OnlySuggests_TabAccepts()
     {
         var k = new TypingHarness.Keyboard { Manual = true };
@@ -287,7 +323,7 @@ internal static class FeedbackTests
         Assert.Equal("Google", Showing("Google", manual: true), "Shift で打った大文字始まりは手動でも英語");
     }
 
-    [Test]
+    [Fact]
     public static void EnglishSentences()
     {
         foreach (var sentence in new[] { "I want to go to the park", "make sure you have time", "the meeting is at nine", "my name is taro", "this is a pen" })
@@ -298,7 +334,7 @@ internal static class FeedbackTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void JapaneseSentences()
     {
         foreach (var (typed, expected) in new[]
@@ -317,11 +353,11 @@ internal static class FeedbackTests
     }
 }
 
-internal static class KanaInputTests
+public static class KanaInputTests
 {
     private static TypingHarness.Keyboard Kana(bool manual = false) => new() { Kana = true, Manual = manual };
 
-    [Test]
+    [Fact]
     public static void KanaKeys_ProduceKana()
     {
         var k = Kana();
@@ -333,7 +369,7 @@ internal static class KanaInputTests
         Assert.Equal("かな", k.Showing, "BackSpace で が を 1 文字消す");
     }
 
-    [Test]
+    [Fact]
     public static void KanaKeys_ShiftGivesSmallKanaAndPunctuation()
     {
         var k = Kana();
@@ -343,7 +379,7 @@ internal static class KanaInputTests
         Assert.Equal("ぃっ、。あぁね", k.Showing, "Shift なしの , は ね");
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_EnglishWordsAreShownAsEnglish()
     {
         var k = Kana();
@@ -357,7 +393,7 @@ internal static class KanaInputTests
         Assert.Equal("こんにちは", japanese.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_ShiftOverlappingAKey_StaysKana()
     {
         // #135: にゅうりょく の ゅ (Shift+8) を打つ Shift が、前後のキー (に = I) に重なると、Shift+I が英字の I として残っていた (Iゅ雨力)。
@@ -378,7 +414,7 @@ internal static class KanaInputTests
         Assert.Equal("Google", word.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_Punctuation_FollowsSetting()
     {
         // かな入力の 、 (Shift+ね) と 。 (Shift+る) も句読点の設定に合わせる
@@ -389,7 +425,7 @@ internal static class KanaInputTests
         Assert.Equal("はい，はい．", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_SpaceAroundEnglish()
     {
         // かな入力でも、確定した英単語の前後に半角スペースが入る
@@ -402,7 +438,7 @@ internal static class KanaInputTests
         Assert.Equal("google こんにちは", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_ShiftSmallKana_IsNotCapitalLetter()
     {
         // っ (Shift+Z)・ぃ (Shift+E) は、大文字で打った英語ではない (たのしかった が たのしかZq になっていた)
@@ -412,7 +448,7 @@ internal static class KanaInputTests
         Assert.Equal("たのしかった", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_EnglishAfterJapanese()
     {
         // 日本語のすぐ後ろの英単語も英字にする (きょうは + google が きららきりい になっていた)
@@ -430,7 +466,7 @@ internal static class KanaInputTests
         Assert.Equal("google", after.Host.Document, "確定済みの日本語の後ろ");
     }
 
-    [Test]
+    [Fact]
     public static void KanaInput_FollowsManual()
     {
         var manual = Kana(manual: true);
@@ -444,9 +480,9 @@ internal static class KanaInputTests
     }
 }
 
-internal static class MisspellingTests
+public static class MisspellingTests
 {
-    [Test]
+    [Fact]
     public static void Misspelling_IsSuggestedAndFixedWithTab()
     {
         var k = new TypingHarness.Keyboard();
@@ -461,7 +497,7 @@ internal static class MisspellingTests
         Assert.Equal("ぶれすれっと", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void Misspelling_ListedPairsAndSpellingVariants()
     {
         foreach (var (typed, right) in new[]
@@ -483,7 +519,7 @@ internal static class MisspellingTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Misspelling_TabWhileConverting_Reconverts()
     {
         var k = new TypingHarness.Keyboard();
@@ -496,9 +532,9 @@ internal static class MisspellingTests
     }
 }
 
-internal static class CodeProfileTests
+public static class CodeProfileTests
 {
-    [Test]
+    [Fact]
     public static void LineContext_MultiLineStringsAndComments()
     {
         var settings = new Settings();
@@ -515,7 +551,7 @@ internal static class CodeProfileTests
         Assert.Equal(LineKind.Code, LineContext.ClassifyText("s = \"/*\"\nx = ", settings));
     }
 
-    [Test]
+    [Fact]
     public static void LineContext_HashBoundariesAcrossLines()
     {
         var settings = new Settings();
@@ -542,7 +578,7 @@ internal static class CodeProfileTests
             }
     }
 
-    [Test]
+    [Fact]
     public static void Settings_CodeAppsAreCode()
     {
         var settings = new Settings();
@@ -560,7 +596,7 @@ internal static class CodeProfileTests
         Assert.Equal(AppProfile.General, old.ProfileFor("chrome.exe"));
     }
 
-    [Test]
+    [Fact]
     public static void AppRules_LaterRuleForTheSameApp_Wins()
     {
         // #233: 既定の一覧の Code.exe (コード) の後ろに、config.json で Enabled: false の Code.exe を足しても OFF にならなかった
@@ -583,7 +619,7 @@ internal static class CodeProfileTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Settings_CustomAppKinds()
     {
         // 報告: アプリ別設定の種類を、一般とコードだけでなく自分で作れるように。
@@ -616,9 +652,9 @@ internal static class CodeProfileTests
     }
 }
 
-internal static class LanguageLearningTests
+public static class LanguageLearningTests
 {
-    [Test]
+    [Fact]
     public static void CommonJapanese_NeedsTwoTimesToBecomeEnglish()
     {
         // 一度 kyouha を英字で確定しただけで、ずっと kyouha朝から… になっていた。
@@ -634,7 +670,7 @@ internal static class LanguageLearningTests
         Assert.Equal(true, memory.Get("api") ?? false, "ふつうの語は 1 回で英語");
     }
 
-    [Test]
+    [Fact]
     public static void F10_TeachesEnglish_ThenUsedInContext()
     {
         var memory = new LanguageMemory(null);
@@ -651,7 +687,7 @@ internal static class LanguageLearningTests
         Assert.Equal("taoのerror", next.Host.Document, "次からは文の中でも英字");
     }
 
-    [Test]
+    [Fact]
     public static void ReadingLattice_SplitsReportedExamples()
     {
         TypingHarness.AssertCommitted(
@@ -667,13 +703,13 @@ internal static class LanguageLearningTests
             ("intoro", "いんとろ"), ("tonegawa", "とねがわ"), ("metaboriltuku", "めたぼりっく"), ("pureriri-su", "ぷれりりーす"), ("mainkurafuto", "まいんくらふと"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue960_Kwo_IsSmallO()
     {
         TypingHarness.AssertCommitted(("kwo", "くぉ"), ("talkwo", "talkを"), ("backwo", "backを"), ("bookwotoru", "bookをとる"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue1015_LearnedEnglishWord_ConvertKeyOffersKanji()
     {
         var memory = new LanguageMemory(null);
@@ -688,7 +724,7 @@ internal static class LanguageLearningTests
         Assert.Equal("今日", candidates[0], $"変換キーの第一候補は変換エンジンの漢字: {string.Join(" ", candidates)}");
     }
 
-    [Test]
+    [Fact]
     public static void ShortLearnedWord_DoesNotSplitJapanese()
     {
         // 一度 go を英字で確定したら、日本語 (nihongo) が にほんgo になっていた。
@@ -702,7 +738,7 @@ internal static class LanguageLearningTests
         Assert.Equal("go", k.Host.Document, "単独なら覚えたとおり英字");
     }
 
-    [Test]
+    [Fact]
     public static void LearnedEnglishWord_ConvertShowsEngineCandidates()
     {
         // #1137: go を英字で確定したあと、go + 変換キーの候補が ご ゴ ｺﾞ go Go GO だけで、語 碁 後 が出ない。
@@ -720,7 +756,7 @@ internal static class LanguageLearningTests
     }
 
 
-    [Test]
+    [Fact]
     public static void EnglishWordEndingInNg_BeforeParticle()
     {
         // kyouhameetinggaarimasu が きょうはめえちんっがあります になっていた (meeting の g が が とつながって っが)。
@@ -730,7 +766,7 @@ internal static class LanguageLearningTests
     }
 
 
-    [Test]
+    [Fact]
     public static void SymbolCandidates_ShowHalfOrFullWidth()
     {
         // 変換の候補で、記号が半角か全角か分からなかった (@ と ＠)。両方あるときは右に「半角」「全角」と出す。
@@ -743,7 +779,7 @@ internal static class LanguageLearningTests
         Assert.Equal(CandidateNote.FullWidth, notes.ElementAtOrDefault(view.Candidates.ToList().IndexOf("＠")), string.Join(" ", view.Candidates));
     }
 
-    [Test]
+    [Fact]
     public static void Brand_TeamsFromChiimusu()
     {
         // ちーむす でも Teams を出す (issue #47。ちーむず だけだった)
@@ -752,7 +788,7 @@ internal static class LanguageLearningTests
         Assert.True(candidates.Lookup("ちーむず").Contains("Teams"), "ちーむず も今までどおり");
     }
 
-    [Test]
+    [Fact]
     public static void TesterNames_AreCandidates()
     {
         // 協力してくださった方々の名前を変換しやすくする (issue #156)
@@ -761,7 +797,7 @@ internal static class LanguageLearningTests
             Assert.True(candidates.Lookup(reading).Contains(name), reading + ": " + string.Join(" ", candidates.Lookup(reading)));
     }
 
-    [Test]
+    [Fact]
     public static void Issue1512_LearnedNoteDoesNotSplitJapaneseWord()
     {
         var memory = new LanguageMemory(null);
@@ -800,7 +836,7 @@ internal static class LanguageLearningTests
         Assert.Equal("このてんも", enter.Commits.Single().Text, "IME の入力セッションでも日本語のまま");
     }
 
-    [Test]
+    [Fact]
     public static void Issue959_VersionCandidate_CanBeSelectedAndCommitted()
     {
         foreach (var live in new[] { false, true })
@@ -824,7 +860,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue959_VersionCandidate_LiveConversionCommitsKatakana()
     {
         // ライブ変換では、カタカナの「バージョン」を版の候補より前に出し、そのまま確定しても版にしない (Meltype の版を打ちたいことはまれ)
@@ -841,7 +877,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue959_VersionCandidate_DoesNotChangeOtherInput()
     {
         foreach (var typed in new[] { "version", "ba-jonappu", "ba-" })
@@ -874,7 +910,7 @@ internal static class LanguageLearningTests
         };
     }
 
-    [Test]
+    [Fact]
     public static void Issue1488_OldVersionInHistoryDoesNotOverrideNormalConversion()
     {
         // 前の版で Meltype や Mozc の版を選んだ履歴が残っていても (conversions.json)、通常の「バージョン」にする
@@ -899,7 +935,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Issue1488_SelectingVersionIsNotRemembered()
     {
         var history = new ConversionHistory(null);
@@ -922,7 +958,7 @@ internal static class LanguageLearningTests
         Assert.True(phrases.StartingWith("むかしの").Contains("昔のバージョン"), "通常の語句は覚える");
     }
 
-    [Test]
+    [Fact]
     public static void Issue1488_OldVersionIsNotPredicted()
     {
         // 前の版で覚えた版番号は、予測の候補に出さない (更新後は古い版になる)
@@ -937,7 +973,7 @@ internal static class LanguageLearningTests
         Assert.Equal("昔のバージョンアップ", string.Join(",", predictor.PredictJapanese("むかしのばー")));
     }
 
-    [Test]
+    [Fact]
     public static void CompositionSize_LargerChoicesAreSaved()
     {
         // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
@@ -956,7 +992,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void CompositionFont_IsSaved()
     {
         // 変換ボックスのフォントを変えたい (issue #165): 既定は空 (Yu Gothic UI)、選んだフォントは保存しても残る
@@ -973,7 +1009,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void CompositionAppearance_IsSavedByName()
     {
         // 変換ボックスの色 (ライト / Windows に合わせる)・不透明度・カーソルの上に出す (issue #39): 既定は今までどおりで、選んだ値は名前で保存して残る
@@ -1005,7 +1041,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void CompositionTheme_FollowsWindowsOnlyWhenAsked()
     {
         // 「Windows の設定に合わせる」は Windows のアプリ モードどおり (読めなければダーク)。ライト / ダークは Windows の設定によらない
@@ -1017,7 +1053,7 @@ internal static class LanguageLearningTests
         Assert.True(!system.CompositionIsLight(null), "読めなければダーク");
     }
 
-    [Test]
+    [Fact]
     public static void DoubledUnitAfterNumber_ShowsLettersWhileTyping()
     {
         // 50cc を打っている途中に 50っc と出ていた (issue #130)。確定した結果は直っていたが、途中の表示も 50cc にする
@@ -1040,7 +1076,7 @@ internal static class LanguageLearningTests
         Assert.Equal("5c", k.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void AcronymThenRomaji_IsJapanese()
     {
         // 大文字の略語の後ろのローマ字 (AInituite → AIについて: issue #129)。
@@ -1052,7 +1088,7 @@ internal static class LanguageLearningTests
             ("HTTPserver", "HTTPserver"), ("GPT is great", "GPT is great"), ("use HTTPS for login", "use HTTPS for login"));
     }
 
-    [Test]
+    [Fact]
     public static void ShortHeadThenCapital_IsName()
     {
         // #266: McAfeeto が McA|feeto で切れて McAふぇえと になっていた。Mc・Le の後ろの大文字で終わる頭 (McA・LeB) は略語ではなく名前の途中
@@ -1068,7 +1104,7 @@ internal static class LanguageLearningTests
         Assert.Equal("McAfeeと", typing.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void AllowInjectedInput_IsSharedAndOffByDefault()
     {
         // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残り、全プロファイル共通
@@ -1087,7 +1123,7 @@ internal static class LanguageLearningTests
         finally { File.Delete(path); }
     }
 
-    [Test]
+    [Fact]
     public static void JsonFiles_ReadWithGeneratedMetadata()
     {
         // Mac・Linux (NativeAOT) で config.json・languages.json・conversions.json が読めず、上書きで消えていた (issue #151)。
@@ -1120,7 +1156,7 @@ internal static class LanguageLearningTests
         finally { Directory.Delete(dir, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void UnitsAfterNumbers_StayLetters()
     {
         // 単位 (mm、min) が打ちにくく、日本語になることがあった (10mmで → 10っまで、5min → 5みん)。
@@ -1134,8 +1170,48 @@ internal static class LanguageLearningTests
             ("cchau", "っちゃう"), ("yacchatta", "やっちゃった"), ("50ccha", "50ccは"), ("50ccchan", "50ccちゃん"));
     }
 
+    [Fact]
+    public static void ParticleDoesNotSplitEnglishWord()
+    {
+        TypingHarness.AssertCommitted(
+            ("ashitadebug", "あしたdebug"), ("kyoudeploy", "きょうdeploy"), ("kyoudesign", "きょうdesign"), ("kyoudelete", "きょうdelete"),
+            // 付属語の綴りと合わせても english.txt の語にならない英単語の前の付属語は残す
+            ("iedeiPhone", "いえでiPhone"), ("kokodevote", "ここでvote"), ("korewotoken", "これをtoken"), ("kyoudemo", "きょうでも"));
+    }
 
-    [Test]
+
+    [Fact]
+    public static void IosBoundary_PreservesAdjectiveEnding()
+    {
+        TypingHarness.AssertCommitted(
+            ("atarasiiOS", "あたらしいOS"),
+            ("ureshiiOS", "うれしいOS"),
+            ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiOS", "いいiOS"),
+            ("iiiPhone", "いいiPhone"),
+            ("ookiiiPad", "おおきいiPad"),
+            ("kawaiiiPhone", "かわいいiPhone"),
+            ("korehaiOS", "これはiOS"),
+            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
+            ("mukashiiPhone", "むかしiPhone"),
+            ("kareshiiOS", "かれしiOS"),
+            ("okashiApp", "おかしApp"),
+            ("iOSdekiru", "iOSできる"));
+    }
+
+    [Fact]
+    public static void CountersAfterNumbers_StayJapanese()
+    {
+        // 数字の後ろの pun が英単語になり、30pungo が 30punご、1punkan が 1punかん になっていた
+        TypingHarness.AssertCommitted(
+            ("30pungo", "30ぷんご"), ("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"),
+            ("1punkan", "1ぷんかん"), ("30punkan", "30ぷんかん"), ("1ponn", "1ぽん"), ("3biki", "3びき"),
+            // 境界: 助数詞で始まる英単語・カタカナで書く単位・1 文字の助数詞 (ぱ = 羽) と同じ綴りは英語のまま
+            ("1punkrock", "1punkrock"), ("1page", "1page"), ("8bit", "8bit"), ("2pa", "2pa"));
+    }
+
+
+    [Fact]
     public static void TesterReports_20261003()
     {
         // テスターの報告 (2026-10-03): これあれか、開きの記号の全角、Ah!、swingin'、a / u / r
@@ -1201,7 +1277,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ShortWord_ChosenFromCandidates_IsLearnedOnSecondTime()
     {
         // 変換の候補から go を英字で選んだだけで覚えると、日本語の中まで英字になりやすい (にほんgo)。2 文字の語は 2 回で覚える。
@@ -1222,7 +1298,7 @@ internal static class LanguageLearningTests
         Assert.Equal(null, memory.Get("go"), "一覧から消したら忘れる");
     }
 
-    [Test]
+    [Fact]
     public static void ShiftSpace_ConvertsEnglishWordAsRomaji()
     {
         // 英字と判定された語も変換できるように: Shift+Space でローマ字として読んで変換する。
@@ -1236,7 +1312,7 @@ internal static class LanguageLearningTests
         Assert.Equal(false, memory.Get("go"), "日本語で確定したので、次から日本語");
     }
 
-    [Test]
+    [Fact]
     public static void F6_TeachesJapanese()
     {
         var memory = new LanguageMemory(null);
@@ -1252,7 +1328,7 @@ internal static class LanguageLearningTests
         Assert.Equal("ごおgぇ", next.Showing);
     }
 
-    [Test]
+    [Fact]
     public static void ExplicitEnglish_BeatsLattice()
     {
         var memory = new LanguageMemory(null);
@@ -1266,7 +1342,7 @@ internal static class LanguageLearningTests
         Assert.Equal("sushi", k.Host.Document);
     }
 
-    [Test]
+    [Fact]
     public static void UserJapaneseTxt_IsJapaneseWord()
     {
         var directory = Directory.CreateTempSubdirectory().FullName;
@@ -1301,7 +1377,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SingleLetterA_IsEnglishOnlyAfterEnglish()
     {
         foreach (var (before, expected) in new[] { ("", "あ"), ("I have ", "a") })
@@ -1313,7 +1389,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void EnglishWordSuru_KeepsEnglishWhileTyping()
     {
         foreach (var word in new[] { "test", "commit", "deploy", "merge", "build", "push" })
@@ -1335,7 +1411,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void EnglishWordPrefix_StaysEnglishWhileTyping()
     {
         foreach (var (typed, expected) in new[] { ("insta", "insta"), ("instal", "instal"), ("mits", "みts"), ("mala", "まぁ") })
@@ -1346,7 +1422,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void F6_AfterLatticeSplitsUnit()
     {
         foreach (var (typed, rights, expected) in new[]
@@ -1364,7 +1440,7 @@ internal static class LanguageLearningTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Backspace_AfterLatticeSplitsUnit()
     {
         foreach (var (typed, shown, afterBackspace) in new[]
@@ -1382,9 +1458,9 @@ internal static class LanguageLearningTests
     }
 }
 
-internal static class RawCandidateTests
+public static class RawCandidateTests
 {
-    [Test]
+    [Fact]
     public static void Conversion_OffersTypedLetters_AndLearns()
     {
         var memory = new LanguageMemory(null);
@@ -1399,7 +1475,7 @@ internal static class RawCandidateTests
         Assert.Equal(true, memory.Get("tao"), "英字を選んで確定したので覚える");
     }
 
-    [Test]
+    [Fact]
     public static void EnglishWordEndingInN_BeforeParticle()
     {
         foreach (var (typed, expected) in new[] { ("pythonnobug", "pythonのbug"), ("kotlinnihenkou", "kotlinにへんこう"), ("kannji", "かんじ"), ("konnnichiha", "こんにちは") })
@@ -1411,9 +1487,9 @@ internal static class RawCandidateTests
     }
 }
 
-internal static class RomajiTypoTests
+public static class RomajiTypoTests
 {
-    [Test]
+    [Fact]
     public static void Issue2461_TypedLettersAreCommittedAsShown()
     {
         // ローマ字の打ち間違いは直さない (#2527)。見えている子音のまま確定する (anb は あんb: issue #2461)
@@ -1427,7 +1503,7 @@ internal static class RomajiTypoTests
             ("tabde", "tabで"));
     }
 
-    [Test]
+    [Fact]
     public static void EnglishAndAbbreviations_StayAsTyped()
     {
         TypingHarness.AssertCommitted(
@@ -1438,7 +1514,7 @@ internal static class RomajiTypoTests
             ("htmlnokaisetu", "htmlのかいせつ"));
     }
 
-    [Test]
+    [Fact]
     public static void Issue243_BacktickBeforeEnglish_IsHalfWidth()
     {
         // Issue #243: 後ろが英語のバッククォート (Markdown のインラインコード) も ( " と同じく半角にする
@@ -1448,7 +1524,7 @@ internal static class RomajiTypoTests
             ("`kakko`", "`かっこ`")); // 後ろが日本語でも半角 (#1301 から。以前は ｀)
     }
 
-    [Test]
+    [Fact]
     public static void LeadingSymbolBeforeEnglish_IsHalfWidth()
     {
         // Issue #1543・#1544・#1736: 語の頭の \ - / の後ろが英語でも、記号を ￥ ー ・ にしていた (￥ん・ーーexpect・・repro)。
@@ -1462,7 +1538,7 @@ internal static class RomajiTypoTests
             ("/repro", "/repro"), ("/kyou", "・きょう"));
     }
 
-    [Test]
+    [Fact]
     public static void CamelCaseWord_AfterJapanese_SplitsOffJapanese()
     {
         TypingHarness.AssertCommitted(
@@ -1473,7 +1549,7 @@ internal static class RomajiTypoTests
             ("dataSetName", "dataSetName"));
     }
 
-    [Test]
+    [Fact]
     public static void VerbAuxiliary_AfterEnglishOrAtStart_IsNotAWord()
     {
         // Issue #1722・#1704・#1781・#1901: 英単語の後ろと入力の頭の う・れ を付属語として軽く読み、ローマ字の途中で英単語を切り出していた (get|う・hit|う・れ|pro)。
@@ -1486,7 +1562,7 @@ internal static class RomajiTypoTests
             ("getup", "getup"), ("pushsita", "pushした"));
     }
 
-    [Test]
+    [Fact]
     public static void RareReadings_AreWordsWithoutSplittingCommonWords()
     {
         // Issue #1784・#1761・#1764: よく使う語でない長い読み (かんれんづける・くるまどめ・ぼごわしゃ) が無く、英単語に負けていた (関連|duke)。
@@ -1500,7 +1576,7 @@ internal static class RomajiTypoTests
             ("oneshasu", "おねしゃす"));
     }
 
-    [Test]
+    [Fact]
     public static void RareReadings_IncludeShortReadings()
     {
         // Issue #2015・#2016・#2024: よく使う語でない 3〜4 文字の読み (ごびゅう・ろんぱ・おんぱ・うちどめ) が無く、後ろを英単語にしていた (ろんpa・うちdome)。
@@ -1520,7 +1596,7 @@ internal static class RomajiTypoTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void ForeignReadings_DoNotBreakEnglishBeforeVowels()
     {
         // Issue #2029: 知らない外来語の読みが高コストで、先頭の一部を英単語 tow にしていた。英単語の候補は消さない。
@@ -1531,6 +1607,54 @@ internal static class RomajiTypoTests
             ("dotwo", "dotを"), ("wordaru", "wordある"), ("wordga", "wordが"),
             ("gridiiyo", "gridいいよ"), ("swapiretai", "swapいれたい"), ("ledaru", "ledある"),
             ("gridwo", "gridを"), ("swapga", "swapが"), ("ledno", "ledの"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Fact]
+    public static void Issue2740_UnknownKatakanaWords_AreNotSplitByEnglishWords()
+    {
+        // Issue #2740: 辞書に無いカタカナの名前 (ブレッディ) の途中を英単語 (red・deli) にしていた。
+        // 英単語 1 語 (deli)、外来語の表記に無い音を含む英単語 (nebula の ぶぁ・raguled の ぐぇ)、v の英単語 (revanced) は英語のまま
+        foreach (var (typed, expected) in new[]
+        {
+            ("bureddeli", "ぶれっでぃ"), ("bureddhi", "ぶれっでぃ"), ("bureddexi", "ぶれっでぃ"),
+            ("deli", "deli"), ("kyouhadelidetabeta", "きょうはdeliでたべた"), ("chottonebulananode", "ちょっとnebulaなので"),
+            ("sugokuraguledde", "すごくraguledで"), ("revancedtsukau", "ReVancedつかう"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Fact]
+    public static void Issue2857_IchidanConditional_IsOneWord()
+    {
+        // Issue #2857: 一段動詞の仮定形 (みれ) が語にならず、み|れ|ば が英単語 mire + ば に負けていた
+        foreach (var (typed, expected) in new[]
+        {
+            ("mirebaiinoka", "みればいいのか"), ("taberebaiinoka", "たべればいいのか"), ("mireba", "みれば"),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+    }
+
+    [Fact]
+    public static void ReportedWords_DictionaryAdditions()
+    {
+        // 報告された語: なんぼ (readings-extra.txt)・dynabook・ELECOM (brands.txt)
+        foreach (var (typed, expected) in new[]
+        {
+            ("nannboattemoii", "なんぼあってもいい"), ("dynabook", "dynabook"), ("elecom", "elecom"),
         })
         {
             var k = new TypingHarness.Keyboard();

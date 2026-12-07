@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Schema;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Meltype.Config;
 
@@ -86,24 +87,27 @@ internal static class SettingsSchema
             foreach (var legacy in context.TypeInfo.Properties.Where(p => p.AttributeProvider?.IsDefined(typeof(JsonIncludeAttribute), false) == true))
                 properties.Remove(legacy.Name);
         }
-        if (context.PropertyInfo is { } property)
-        {
-            if (property.AttributeProvider?.GetCustomAttributes(typeof(DisplayNameAttribute), false).FirstOrDefault() is DisplayNameAttribute { DisplayName.Length: > 0 } title)
-                schema["title"] = title.DisplayName;
-            var description = property.AttributeProvider?.GetCustomAttributes(typeof(DescriptionAttribute), false).FirstOrDefault() is DescriptionAttribute d ? AppPaths.WithoutDataDirectory(d.Description) : "";
-            var platforms = property.AttributeProvider?.GetCustomAttributes(typeof(PlatformsAttribute), false).FirstOrDefault() is PlatformsAttribute p
-                ? PlatformNames(p.Platforms)
-                : null;
-            if (platforms is not null) description = $"{PlatformNote(platforms)}{description}";
-            if (description.Length > 0) schema["description"] = description;
-            // x- で始まるのは JSON Schema の標準には無いキーワード (エディターは無視する)。Linux 版の設定画面が、分類ごとに並べ、使わない OS の項目を隠すのに使う
-            if (property.AttributeProvider?.GetCustomAttributes(typeof(CategoryAttribute), false).FirstOrDefault() is CategoryAttribute { Category.Length: > 0 } category)
-                schema["x-category"] = category.Category;
-            if (platforms is not null) schema["x-platforms"] = new JsonArray(platforms.Select(name => (JsonNode?)name).ToArray());
-            if (property.DeclaringType == typeof(Settings) && defaults.TryGetPropertyValue(property.Name, out var value))
-                schema["default"] = value?.DeepClone();
-        }
+        if (context.PropertyInfo is { } property) DescribeProperty(schema, property, defaults);
         return schema;
+    }
+
+    /// <summary>設定の項目の schema に、属性の名前・説明・分類・OS と、Settings の既定値を書く。</summary>
+    private static void DescribeProperty(JsonObject schema, JsonPropertyInfo property, JsonObject defaults)
+    {
+        if (property.AttributeProvider?.GetCustomAttributes(typeof(DisplayNameAttribute), false).FirstOrDefault() is DisplayNameAttribute { DisplayName.Length: > 0 } title)
+            schema["title"] = title.DisplayName;
+        var description = property.AttributeProvider?.GetCustomAttributes(typeof(DescriptionAttribute), false).FirstOrDefault() is DescriptionAttribute d ? AppPaths.WithoutDataDirectory(d.Description) : "";
+        var platforms = property.AttributeProvider?.GetCustomAttributes(typeof(PlatformsAttribute), false).FirstOrDefault() is PlatformsAttribute p
+            ? PlatformNames(p.Platforms)
+            : null;
+        if (platforms is not null) description = $"{PlatformNote(platforms)}{description}";
+        if (description.Length > 0) schema["description"] = description;
+        // x- で始まるのは JSON Schema の標準には無いキーワード (エディターは無視する)。Linux 版の設定画面が、分類ごとに並べ、使わない OS の項目を隠すのに使う
+        if (property.AttributeProvider?.GetCustomAttributes(typeof(CategoryAttribute), false).FirstOrDefault() is CategoryAttribute { Category.Length: > 0 } category)
+            schema["x-category"] = category.Category;
+        if (platforms is not null) schema["x-platforms"] = new JsonArray(platforms.Select(name => (JsonNode?)name).ToArray());
+        if (property.DeclaringType == typeof(Settings) && defaults.TryGetPropertyValue(property.Name, out var value))
+            schema["default"] = value?.DeepClone();
     }
 
     internal static string[] PlatformNames(Platform platforms) =>

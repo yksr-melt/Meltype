@@ -37,6 +37,9 @@ internal sealed class ImeSessionState
 
     public string? AltNotAlone;
 
+    // 最後に出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す (CompositionEnv.Shown)
+    public CompositionView? ShownView;
+
     // 前の応答の一覧が予測変換の候補だった (select の番号を読むため)
     public bool ListedPredictions;
 
@@ -56,13 +59,14 @@ internal sealed class ImeSessionState
     public long UserDictionaryCheckedMs;
 
     /// <summary>
-    /// コードの入力欄ではコメント・文字列以外を直接入力する。コメント・文字列の中かは、フロントが渡すキャレットの前の文字 (before) だけで決め、
-    /// 打ったキーから行を追いかけない。
+    /// コードの入力欄 (コードの入力欄でなければ null)。コードの入力欄ではコメント・文字列以外を直接入力する。コメント・文字列の中かは、
+    /// フロントが渡すキャレットの前の文字 (before) だけで決め、打ったキーから行を追いかけない。
     /// </summary>
-    public bool CodeInput;
-
-    public bool CodeTerminal;
-
-    // 半角/全角 で、コードの行でも日本語にしている (改行しても続ける。Meltype キーボードと同じ)
-    public bool CodeJapanese;
+    public CodeField? Code;
 }
+
+/// <summary>
+/// コードの入力欄。Terminal はターミナルか。JapaneseLine は 半角/全角 で、コードの行でも日本語にしている (改行しても続ける。Meltype キーボードと同じ)。
+/// エディターとターミナルを行き来したら・コードの入力欄に入り直したら、JapaneseLine は false から始める。
+/// </summary>
+internal sealed record CodeField(bool Terminal, bool JapaneseLine = false);
