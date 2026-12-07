@@ -451,6 +451,48 @@ public static class ToggleShortcutTests
             new() { Key = 0x20, Modifiers = ShortcutModifiers.Control }, new Settings(), []));
     }
 
+    /// <summary>修飾キーの組み合わせごとに、切り替えキーに登録できるか・拒否する理由。読み込み時も同じ規則で残す・除外する。</summary>
+    [Fact]
+    public static void Shortcut_ValidatesModifierCombinations()
+    {
+        (int Key, ShortcutModifiers Modifiers, ShortcutValidationError Expected)[] cases =
+        [
+            ('A', ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            ('A', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('1', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('B', ShortcutModifiers.Control, ShortcutValidationError.None),
+            ('A', ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('K', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            (VirtualKeys.Space, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.None, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.None, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (0x7C, ShortcutModifiers.None, ShortcutValidationError.None), // F13
+            (0x87, ShortcutModifiers.Shift, ShortcutValidationError.None), // Shift+F24
+            (0x7C, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F13
+            (0x7B, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F12
+            (0x75, ShortcutModifiers.None, ShortcutValidationError.FunctionKey), // F6
+            (0x79, ShortcutModifiers.Shift, ShortcutValidationError.FunctionKey), // Shift+F10
+            (0x77, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None), // Ctrl+Shift+F8
+            (0x76, ShortcutModifiers.Win, ShortcutValidationError.None), // Win+F7
+            ('H', ShortcutModifiers.Control, ShortcutValidationError.Conversion),
+            ('U', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.Conversion),
+            ('P', ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('O', ShortcutModifiers.Control | ShortcutModifiers.Win, ShortcutValidationError.None),
+        ];
+        foreach (var (key, modifiers, expected) in cases)
+        {
+            var shortcut = new ToggleShortcut { Key = key, Modifiers = modifiers };
+            Assert.Equal(expected, ToggleShortcutValidator.Validate(shortcut, new Settings(), []), $"{modifiers}+0x{key:X2}");
+            Assert.Equal(expected == ShortcutValidationError.None ? 1 : 0,
+                new Settings { ToggleShortcuts = [shortcut] }.Normalize().EffectiveToggleShortcuts.Count, $"{modifiers}+0x{key:X2} の読み込み");
+        }
+    }
+
     /// <summary>Windows の操作に使うキー (Alt+Tab、Win+L 等) を理由に登録を拒否せず、設定・プロファイル・インポートで割り当てを維持すること。</summary>
     [Fact]
     public static void Shortcut_OsShortcutsAreAllowedAcrossSettingsAndProfiles()

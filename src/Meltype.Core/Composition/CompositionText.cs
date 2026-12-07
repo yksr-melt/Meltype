@@ -265,7 +265,7 @@ internal static partial class CompositionText
 
     /// <summary>打ったものを読んだ単位が同じになる値か (入力の始めに決まる flag が同じ)。</summary>
     private static bool SameInput(CompositionTextState a, CompositionTextState b) =>
-        (a.Options.KanaInput, a.Options.SlashAtStart, a.Options.FullWidthParentheses, a.Options.SquareBrackets, a.SuggestionAccepted) == (b.Options.KanaInput, b.Options.SlashAtStart, b.Options.FullWidthParentheses, b.Options.SquareBrackets, b.SuggestionAccepted) &&
+        (a.Options.KanaInput, a.Options.SlashAtStart, a.Options.Symbols, a.SuggestionAccepted) == (b.Options.KanaInput, b.Options.SlashAtStart, b.Options.Symbols, b.SuggestionAccepted) &&
         a.Settled == b.Settled;
 
     /// <summary>区間分けの控え。Reasons は区切りを選んだ理由 (確定のログ用)。</summary>
@@ -416,24 +416,8 @@ internal static partial class CompositionText
             state.Units.Add(new CompositionUnit("・", "/"));
             return;
         }
-        // 設定「かなの後ろの /」: かなのすぐ後ろの / を ・ (いろん/ますく → いろん・ますく) か ／ にする (issue #502)。英字・数字の後ろ (and/or、3/4、URL)
-        // と入力の始め (/help) は / のまま (issue #122)。英語の区間に入ったときは、打ったままの / を見せる。
-        if (c == '/' && state.Units.Count > 0 && state.Units[^1].Kana is [.., var kana] && kana is >= 'ぁ' and <= 'ヺ' or 'ー')
-        {
-            var slash = env.Settings.Slash switch
-            {
-                Config.SlashStyle.MiddleDot => "・",
-                Config.SlashStyle.FullWidth => "／",
-                Config.SlashStyle.Slash => null,
-                var style => throw new InvalidOperationException($"不明な SlashStyle: {style}"),
-            };
-            if (slash is not null)
-            {
-                state.Units.Add(new CompositionUnit(slash, "/"));
-                return;
-            }
-        }
-        state.Units.Add(new CompositionUnit(CompositionText.Symbol(c).ToString(), c.ToString()));
+        // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は長音、, . は TypedMarks が句読点にする。
+        state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
     }
 
     /// <summary>打ち始めの / だけを ・ にして入れているか。</summary>
@@ -668,11 +652,8 @@ internal static partial class CompositionText
     /// <summary>表記の規則が見る打った文字。かな入力では、打ったキーの英字・記号は入力した文字でないので空。</summary>
     internal static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
 
-    /// <summary>設定の記号の幅 (入力を始めたときの設定)。</summary>
-    internal static SymbolStyle Symbols(TextReading state) => new(state.FullWidthParentheses, state.SquareBrackets);
-
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(TextReading state, string candidate, string? clauseRaw) =>
-        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), Symbols(state)).Text;
+        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), state.Symbols).Text;
 
 }
