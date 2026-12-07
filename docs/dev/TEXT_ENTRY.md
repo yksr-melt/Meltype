@@ -91,7 +91,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 | SDL3 (`SDL_StopTextInput`) | L4 | L1 | `SDL_x11events.c`: 止めている間はキーを XIM に渡さず、XIM のフォーカスは変えない。`SDL_waylandkeyboard.c` |
 | Minecraft 26.4-pre-2 (SDL3) | | L1 | 実測 (下の「実測」の「Linux」) |
 | Godot (`window_set_ime_active`) | L2 | L1 | `display_server_x11.cpp`・`wayland_thread.cpp` |
-| winit (`set_ime_allowed`) | XIC を別の input style で作り直す。届く形は未確認 | L1 | `winit-x11/src/ime/context.rs`・`winit-wayland/src/seat/text_input/mod.rs` |
+| winit (`set_ime_allowed`) | XIC を別の input style で作り直す。実測 (2026-12-08、winit 0.30.13、GNOME Shell 50・IBus): `set_ime_allowed` を呼んだ直後には何も届かない。1.3〜1.6 秒後に、それまでの呼び出しの分の入力コンテキストの `Destroy`・`CreateInputContext`・`SetCapabilities` がまとめて届き、新しい入力コンテキストには `FocusIn` が来ない | L1。実測: `true` で GNOME Shell の入力コンテキストに `SetCapabilities`・`FocusIn` (1 ms 以内)、`false` で `Reset`・`FocusOut` | `winit-x11/src/ime/context.rs`・`winit-wayland/src/seat/text_input/mod.rs` |
 | LWJGL 版 GLFW (`GLFW_IME`) | L2 (over-the-spot では何もしない) | なし | `x11_window.c`・`wl_window.c` |
 | 本家 GLFW | L2 をウィンドウのフォーカスでだけ | なし (text-input-v3 を実装していない。IME の API の PR glfw/glfw#2130 は 2022 年から open) | |
 | foot (1.6.0〜) | | L1 (端末の中のアプリが出す 737769。下の「端末」) | `ime.c` |
