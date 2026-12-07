@@ -65,6 +65,20 @@ public static class CliTests
     }
 
     [Fact]
+    public static void Repro_OptionValuesAreNotReadAsOptions()
+    {
+        // 前の文・手順の値がオプションの名前と同じでも、値として読む
+        var request = Repro.Request.Parse(["kyou", "space", "--context", "--learn", "--learn", "--context"]);
+        Assert.Equal("space", request.Last);
+        Assert.Equal("--learn", request.Context);
+        Assert.Equal("--context", string.Join(",", request.Lessons.Select(l => l.Keys)));
+
+        var withoutLast = Repro.Request.Parse(["kyou", "--context", "AI"]);
+        Assert.Equal("enter", withoutLast.Last, "最後のキーが無ければ enter");
+        Assert.Equal("AI", withoutLast.Context);
+    }
+
+    [Fact]
     public static void Repro_LessonWithoutWordCommitsAsTyped()
     {
         var lesson = Repro.Lesson.Parse("niti");

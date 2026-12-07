@@ -43,13 +43,37 @@ internal static class Repro
         }
     }
 
-    /// <summary>--repro の後ろの引数: 打ったキー [space|enter|none] [--learn 手順]… [--context 前の文]</summary>
+    /// <summary>--repro の後ろの引数を読んだもの。</summary>
+    internal sealed record Request(string Keys, string Last, IReadOnlyList<Lesson> Lessons, string Context)
+    {
+        /// <summary>
+        /// 打ったキー [space|enter|none] [--learn 手順]… [--context 前の文]。
+        /// オプションは値と組で先頭から読む (前の文・手順に --learn などと書かれても、オプションとして読まない)。
+        /// </summary>
+        public static Request Parse(IReadOnlyList<string> args)
+        {
+            var keys = args.ElementAtOrDefault(0) ?? "";
+            var hasLast = args.ElementAtOrDefault(1) is { } last && !last.StartsWith("--", StringComparison.Ordinal);
+            var lessons = new List<Lesson>();
+            var context = "";
+            for (var i = hasLast ? 2 : 1; i < args.Count; i += 2)
+            {
+                var value = i + 1 < args.Count ? args[i + 1] : throw new ArgumentException($"{args[i]} の値がありません");
+                switch (args[i])
+                {
+                    case "--learn": if (lessons.Count < MaxLessons) lessons.Add(Lesson.Parse(value)); break;
+                    case "--context": context = new string(value.Take(MaxContext).ToArray()); break;
+                    default: throw new ArgumentException($"--repro のオプションではありません: {args[i]}");
+                }
+            }
+            return new(keys, hasLast ? args[1] : "enter", lessons, context);
+        }
+    }
+
     public static void Type(IReadOnlyList<string> args)
     {
-        IEnumerable<string> Values(string option) => args.Select((arg, i) => (arg, i)).Where(a => a.arg == option && a.i + 1 < args.Count).Select(a => args[a.i + 1]);
-        var lessons = Values("--learn").Select(Lesson.Parse).Take(MaxLessons).ToList();
-        var context = Values("--context").LastOrDefault() is { } text ? new string(text.Take(MaxContext).ToArray()) : "";
-        Type(args.ElementAtOrDefault(0) ?? "", args.ElementAtOrDefault(1) is { } last && !last.StartsWith("--", StringComparison.Ordinal) ? last : "enter", lessons, context);
+        var request = Request.Parse(args);
+        Type(request.Keys, request.Last, request.Lessons, request.Context);
     }
 
     // 英字・数字・記号と空白だけ (それ以外の文字はキーとして打てない)
