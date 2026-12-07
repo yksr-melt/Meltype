@@ -105,7 +105,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 | Firefox | L3 (編集できない要素へ移ると `gtk_im_context_focus_out`。パスワードの欄は purpose password で IM に渡す。`intl.ime.use_simple_context_on_password_field` の既定は false) | L3 と同じ | `widget/gtk/IMContextWrapper.cpp` |
 | Wine (winex11) | L7。XIM のフォーカスはウィンドウのフォーカスでだけ変わり、キーはいつも XIM に渡す (`event.c` の `XFilterEvent`) | | |
 | Wine (winewayland) | | L7。キーボードフォーカスを得ると `enable`、失うと `disable`。content type は normal で固定 (`wayland_text_input.c`) | |
-| Unity | 未確認 | 未確認 | `Input.imeCompositionMode` の既定 (Auto) は「テキストの欄を選んだときだけ IME の入力を有効にする」。Linux のプレイヤーの実装は非公開 |
+| Unity 2019.4 | L4 (テキストの欄でも) | 接続しない (X11 だけ) | `Input.imeCompositionMode` の既定 (Auto) は「テキストの欄を選んだときだけ IME の入力を有効にする」。Linux のプレイヤーの実装は非公開。プレイヤー (`UnityPlayer.so`) は SDL2 の X11 を同梱し、Wayland の関数を含まない。実測 (2026-12-08、Unity 2019.4.41f2 の Kingdoms and Castles、GNOME Shell 50・IBus、`XMODIFIERS=@im=ibus`): ゲームの名前の欄に打ったキーは英字のまま入り、打っている間、IBus にはどのクライアントからも `FocusIn`・`ProcessKeyEvent` が届かない。新しい版のプレイヤーは未確認 |
 | Unreal (UE5) | 未確認 | 未確認 | Steam Deck で UE 5.7 のゲームが画面キーボードを常に出し、`SDL_ENABLE_SCREEN_KEYBOARD=0` で止めたという報告がある (Unreal Engine フォーラム) |
 
 ### macOS
