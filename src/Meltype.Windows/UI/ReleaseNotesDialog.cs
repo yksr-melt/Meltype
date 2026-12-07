@@ -6,7 +6,7 @@ using System.Diagnostics;
 namespace Meltype.UI;
 
 /// <summary>
-/// リリースノートを見せる (issue #1207)。更新したあとの初めての起動で一度だけ出し、トレイの「更新」→「リリースノート...」からも開ける。
+/// リリースノートを見せる (issue #1207)。更新したあとの初めての起動で一度だけ出し、設定アプリの「更新」→「リリースノート」からも開ける。
 /// 中身は配布物に同梱したその版のリリースノート (docs/release-notes/&lt;版&gt;.md。GitHub のリリースにも同じ本文を載せる)。
 /// 無ければ (開発中のビルド など) リリースのページへ案内する。読めなくても Meltype の動きには関係しない。
 /// </summary>
@@ -21,7 +21,7 @@ internal sealed class ReleaseNotesDialog : Form
         {
             if (_open is { IsDisposed: false })
             {
-                _open.Activate();
+                FormControls.Raise(_open);
                 return;
             }
             _open = new ReleaseNotesDialog(version, updated, Bundled(version), engine.Settings.ShowReleaseNotesAfterUpdate, showAfterUpdate =>
@@ -37,7 +37,7 @@ internal sealed class ReleaseNotesDialog : Form
                     Diagnostics.Log.Warn($"リリースノートの自動表示の設定を変えられませんでした: {ex.Message}");
                 }
             });
-            _open.Show();
+            FormControls.RaiseWhenShown(_open).Show();
         }
         catch (Exception ex)
         {

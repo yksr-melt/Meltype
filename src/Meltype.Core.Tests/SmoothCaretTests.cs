@@ -6,9 +6,9 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class SmoothCaretTests
+public static class SmoothCaretTests
 {
-    [Test]
+    [Fact]
     public static void SmoothCaret_DefaultSettingIsOffAndOnlyActiveInTsfWhenEnabled()
     {
         Assert.True(!new Settings().SmoothCaret, "スムーズカーソルは既定で OFF");
@@ -24,7 +24,7 @@ internal static class SmoothCaretTests
         Assert.True(!keyboard.UsesSmoothCaret, "Meltype キーボード使用時は反映されない");
     }
 
-    [Test]
+    [Fact]
     public static void SmoothCaretMotion_GlidesSoftlyAndHandsOffWithoutOverlap()
     {
         var motion = new SmoothCaretMotion();
@@ -56,7 +56,7 @@ internal static class SmoothCaretTests
         Assert.Equal(0f, motion.Opacity);
     }
 
-    [Test]
+    [Fact]
     public static void SmoothCaretMotion_IgnoresRevertSpikeAndKeepsOpacityWhenMasked()
     {
         var motion = new SmoothCaretMotion();
@@ -74,7 +74,7 @@ internal static class SmoothCaretTests
         Assert.True(motion.IsActive && motion.Opacity > 0.85f, $"マスク有効時は到着直前まで鮮明な不透明度を維持: {motion.Opacity}");
     }
 
-    [Test]
+    [Fact]
     public static void SmoothCaretMotion_DetectsNativeInterpolatingCaretAndRecoversOnDiscreteJumps()
     {
         var motion = new SmoothCaretMotion();
@@ -103,7 +103,7 @@ internal static class SmoothCaretTests
         Assert.True(motion.SetTarget(164, 200, 20, timestampMs: 550), "解除後は再びスムーズカーソルが動く");
     }
 
-    [Test]
+    [Fact]
     public static void SmoothCaretMotion_DoesNotSuppressBackspaceRepeatOrImmediateBackspaceAfterType()
     {
         var motion = new SmoothCaretMotion();
@@ -133,7 +133,7 @@ internal static class SmoothCaretTests
         Assert.Equal(100f, motion.TargetX);
     }
 
-    [Test]
+    [Fact]
     public static void SmoothCaretMotion_StabilizesSameLineVerticalJitterAndSnapsLargeJump()
     {
         var motion = new SmoothCaretMotion();

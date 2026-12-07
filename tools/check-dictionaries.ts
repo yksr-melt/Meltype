@@ -72,8 +72,9 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   'propernouns.txt': {
-    // Core (ProperNouns) は空白・タブ・, で区切った語のうち、ASCII の英数字だけの語を登録し、それ以外は黙って捨てる
-    format: words(w => /^[A-Za-z][A-Za-z0-9]*$/.test(w) ? null : `「${w}」が英字で始まる英数字だけの語でない (Core は登録しない)`),
+    // Core (ProperNouns) は空白・タブ・, で区切った語のうち、ASCII の図形文字だけの語を登録し、それ以外は黙って捨てる。
+    // 英字を含まない語は、判定で固有名詞として区切らない
+    format: words(w => /^[!-~]*[A-Za-z][!-~]*$/.test(w) ? null : `「${w}」が英字を含む ASCII の図形文字だけの語でない (Core は登録しない)`),
     // Core は行を trim せず半角空白・タブ・, で区切るので、行頭・行末の全角空白は隣の語に付いたまま残り、その語は登録されない
     untrimmed: true,
     // Core は小文字で引き、先に出た綴りを正規形として表示する。小文字で同じ語に違う綴りがあると、後の綴りは使われない
@@ -90,6 +91,11 @@ const dictionaries: Record<string, Config> = {
   },
   'english-words.txt': {
     format: words(w => /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`),
+  },
+  // ファイル冒頭の決まりどおり 4 文字以上だけ。Core (DictionarySource.ParseWords) は英小文字以外を含む語を捨てる
+  'english-prefixes.txt': {
+    format: words(w => /^[a-z]{4,}$/.test(w) ? null : `「${w}」が 4 文字以上の小文字の英字の語でない`),
+    keysOf: line => coreTokens(line).map(w => [w, w]),
   },
   // ローマ字として最後まで読めても英語にする語。ファイル冒頭の決まりどおり 3 文字以上だけ。Core は小文字にして読む
   'english-readable.txt': {
@@ -186,6 +192,9 @@ const dictionaries: Record<string, Config> = {
     ]),
   },
   'katakana.txt': {
+    format: tabbed(1, 1, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
+  },
+  'counters.txt': {
     format: tabbed(1, 1, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
   },
   'names.txt': {

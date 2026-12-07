@@ -13,21 +13,21 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>Shift+←→ で文節の区切りを動かす。</summary>
-internal static class ClauseResizeTests
+public static class ClauseResizeTests
 {
-    [Test]
+    [Fact]
     public static void TypedSymbols_StayAfterResizingClauses()
     {
         // 文節の区切りを変えて変換し直した文節でも、かなと一緒に打った記号は打ったときの文字のまま (変換エンジン・変換履歴が 、 を ・ にしても)。
-        // 打った 、。 は、いつもそれだけの文節 (文節を伸ばしても入らず、縮めた分は 、 の前に新しい文節を作る)
+        // 打った 、。 と記号は、いつもそれだけの文節 (文節を伸ばしても入らず、縮めた分は 、 の前に新しい文節を作る)
         var history = new ConversionHistory(null);
         history.Remember("、", "・");
-        history.Remember("？", "⁉");
+        history.Remember("?", "⁉");
         var k = new Keyboard(history: history, converter: new SymbolChangingConverter(split: true));
         k.Type("watasiha,kyouha? ");
         Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!));
@@ -38,7 +38,7 @@ internal static class ClauseResizeTests
         Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "、 は伸ばせない");
         k.Press(VirtualKeys.Right);
         ShiftArrow(k, VirtualKeys.Right);
-        Assert.Equal("私は|、|今日は？", string.Join("|", k.Host.View!.Clauses!), "伸ばした文節");
+        Assert.Equal("私は|、|今日は|？", string.Join("|", k.Host.View!.Clauses!), "？ は伸ばせない");
         k.Press(VirtualKeys.Left);
         k.Press(VirtualKeys.Left);
         ShiftArrow(k, VirtualKeys.Left);
@@ -46,12 +46,10 @@ internal static class ClauseResizeTests
 
         var end = new Keyboard(history: history, converter: new SymbolChangingConverter(split: true));
         end.Type("kyouha? ");
-        end.Press(VirtualKeys.Left);
-        ShiftArrow(end, VirtualKeys.Right);
         ShiftArrow(end, VirtualKeys.Left);
-        Assert.Equal("今日は|？", string.Join("|", end.Host.View!.Clauses!), "縮めてできた ？ だけの文節も、覚えた ⁉ にしない");
+        Assert.Equal("？", end.Host.View!.Clauses![^1], "区切りを変えて変換し直しても、かなと一緒に打った ？ は覚えた ⁉ にしない: " + string.Join("|", end.Host.View.Clauses));
     }
-    [Test]
+    [Fact]
     public static void Clauses_ShiftArrowResizes()
     {
         var k = new Keyboard();
@@ -66,7 +64,20 @@ internal static class ClauseResizeTests
         k.Type("\n");
         Assert.Equal("たんいをとる", k.Host.Output.Single());
     }
-    [Test]
+    [Fact]
+    public static void Clauses_ShiftArrowKeepsOneCharacterClause()
+    {
+        var k = new Keyboard();
+        k.Type("tanniwotoru ");
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        var clauses = string.Join("|", k.Host.View!.Clauses!);
+        Assert.Equal(1, k.Host.View.Clauses![0].Length, clauses);
+        ShiftArrow(k, VirtualKeys.Left);
+        Assert.Equal(clauses, string.Join("|", k.Host.View.Clauses!), "1 文字の文節は縮めない");
+    }
+    [Fact]
     public static void Clauses_ShiftArrowResize_ExpandsWithWindowsCandidatesAgain()
     {
         // 区切りを変えた文節も、新しい読みで変換エンジンの候補の一覧を取り直す。
@@ -84,7 +95,7 @@ internal static class ClauseResizeTests
         k.Press(VirtualKeys.Right);
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
-    [Test]
+    [Fact]
     public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
     {
         // 英字と数字の区間 (c4d) を Shift+← で切って読み直した c4 も、文節を作るときと同じく打ったままの英字と全角の英字を候補にする。
@@ -117,7 +128,7 @@ internal static class ClauseResizeTests
 
         public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => _inner.ConvertClauses(hiragana, before);
     }
-    [Test]
+    [Fact]
     public static void Clauses_ResizedClauseUsesClausesBeforeItAsContext()
     {
         // 区切りを動かして読みだけで変換し直す文節には、キャレットの前に続けて、変換ボックスの中でその文節より前にある文字も文脈にする
@@ -134,7 +145,7 @@ internal static class ClauseResizeTests
         Assert.True(converter.Converted.Contains(("にほんご", "これは")), string.Join(",", converter.Converted));
         Assert.True(converter.Converted.Contains(("をかく", "これは日本語")), string.Join(",", converter.Converted));
     }
-    [Test]
+    [Fact]
     public static void Clauses_ShiftArrowResizesAcrossEnglish()
     {
         // 報告 (#144): 英語の文節が混ざると Shift+← → で区切りを動かせない (みー|thin|ぐ、disco|で)。
@@ -169,7 +180,26 @@ internal static class ClauseResizeTests
         Assert.Equal("日本語|Github|で", string.Join("|", k.Host.View.Clauses!), "伸ばして戻す");
         k.Key(VirtualKeys.LShift, up: true);
     }
-    [Test]
+    [Fact]
+    public static void Issue2230_ShiftArrowReadsTheSoundSplitByEnglishTogether()
+    {
+        // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても、打ったとおりの だ に読み直す
+        var k = new Keyboard();
+        k.Type("pondaki ");
+        Assert.Equal("pondあき", k.Host.View!.Candidates[0]);
+        k.TypeKeys((VirtualKeys.Left, true));
+        Assert.Equal("ぽん|だき", string.Join("|", k.Host.View.Clauses!), "縮める");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View.Clauses!), "縮めてから伸ばす");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだき", string.Join("|", k.Host.View.Clauses!), "最後まで伸ばす");
+
+        k = new Keyboard();
+        k.Type("pondaki ");
+        k.TypeKeys((VirtualKeys.Right, true));
+        Assert.Equal("ぽんだ|き", string.Join("|", k.Host.View!.Clauses!), "初めから伸ばす");
+    }
+    [Fact]
     public static void Clauses_ShiftArrowKeepsEnglishWhenItCannotMove()
     {
         // 区切りを動かせないときは、選んだ英語の文節を日本語に読み直さない (日本語の文節と同じく何も変えない)
@@ -198,13 +228,14 @@ internal static class ClauseResizeTests
         public bool Zenzai { get; set; }
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => request.Hiragana switch
         {
-            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai)],
-            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai)],
-            "は" => [new("は", "は", Zenzai && request.Zenzai)],
+            "きのうは" => [new("きのうは", "昨日は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "きのう" => [new("きのう", "昨日", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
+            "は" => [new("は", "は", Zenzai && request.Zenzai != ZenzaiUse.MozcOnly)],
             _ => null,
         };
+        public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
     }
-    [Test]
+    [Fact]
     public static void Clauses_ResizedClausesReflectCurrentZenzaiAttribution()
     {
         // 区切りを動かして変換し直した文節も、新しい読みの変換が Zenzai の答えなら注記と案内を出し、前の読みの Zenzai の答えは引き継がない
@@ -222,13 +253,13 @@ internal static class ClauseResizeTests
         converter.Zenzai = false;
         ShiftArrow(k, VirtualKeys.Right);
         Assert.Equal("昨日は", string.Join("|", k.Host.View.Clauses!));
-        Assert.Equal(null, k.Host.View.ContextHint);
+        Assert.Null(k.Host.View.ContextHint);
         ShiftArrow(k, VirtualKeys.Left);
         Assert.Equal("昨日|は", string.Join("|", k.Host.View.Clauses!));
-        Assert.Equal(null, k.Host.View.ContextHint);
+        Assert.Null(k.Host.View.ContextHint);
         Assert.True(k.Host.View.Notes?.Contains(CandidateNote.Zenzai) != true, "前の読みの Zenzai 注記を残さない");
     }
-    [Test]
+    [Fact]
     public static void Clauses_ResizingAcrossEnglishDoesNotConvertIntermediateReading()
     {
         var converter = new ContextRecordingConverter();

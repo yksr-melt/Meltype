@@ -13,7 +13,7 @@ using Meltype.Input;
 namespace Meltype.Tests;
 
 /// <summary>C ABI の実際の入口を呼ぶ。辞書・学習データはスタブで、ユーザーの設定を読み書きしない。</summary>
-internal static unsafe class NativeBoundaryTests
+public static unsafe class NativeBoundaryTests
 {
     /// <summary>入力欄 1 つの本体 (ImeHost) を、C ABI の meltype_ime_handle で呼ぶ。応答の result を返す。</summary>
     private sealed class NativeSession : IDisposable, IImeEnvironment
@@ -77,7 +77,7 @@ internal static unsafe class NativeBoundaryTests
         public void Dispose() => _handle.Free();
     }
 
-    [Test]
+    [Fact]
     public static void Native_MultiScalarTextCommitsAndPasses()
     {
         // mac/Tests/test-mac-boundaries.swift と同じ場面 (Mac は 1 回のキーで入る複数のスカラーを text で渡す)
@@ -110,7 +110,7 @@ internal static unsafe class NativeBoundaryTests
         Assert.Equal(JsonValueKind.Null, root.GetProperty("view").ValueKind, "未確定表示を閉じる");
     }
 
-    [Test]
+    [Fact]
     public static void Native_EmptyBracketsKeepThePairThroughCandidateSelection()
     {
         foreach (var (input, count, expected) in new[] { ("[]", 7, "｢｣"), ("()", 2, "（）"), ("{}", 2, "｛｝"), ("<>", 4, "＜＞") })
@@ -129,7 +129,7 @@ internal static unsafe class NativeBoundaryTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Native_BmpCombiningAccentPreservesLatinRaw()
     {
         foreach (var (raw, mark) in new[] { ("e", 0x0301), ("cafe", 0x0301), ("a", 0x0308) })
@@ -144,7 +144,7 @@ internal static unsafe class NativeBoundaryTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Native_CombiningMarksKeepExplicitJapaneseAndVariationForms()
     {
         foreach (var mark in new[] { 0x3099, 0xFE0F, 0xE0100 })
@@ -161,7 +161,7 @@ internal static unsafe class NativeBoundaryTests
         AssertPassThrough(accent, "え");
     }
 
-    [Test]
+    [Fact]
     public static void Native_CombiningMarksAttachBeforeEnglishSpacing()
     {
         foreach (var mark in new[] { 0x3099, 0xFE0F, 0xE0100 })
@@ -178,7 +178,7 @@ internal static unsafe class NativeBoundaryTests
         AssertPassThrough(accent, "え");
     }
 
-    [Test]
+    [Fact]
     public static void Native_NormalCommitStillAddsEnglishSpacing()
     {
         using var native = new NativeSession();
@@ -189,7 +189,7 @@ internal static unsafe class NativeBoundaryTests
         Assert.Equal("か ", result.RootElement.GetProperty("commits")[0].GetProperty("text").GetString());
     }
 
-    [Test]
+    [Fact]
     public static void Native_SupplementaryScalarCommitsDisplayWithoutTruncating()
     {
         foreach (var scalar in new[] { 0x1F60A, 0x20BB7, 0x10000, 0x10FFFF })
@@ -203,7 +203,7 @@ internal static unsafe class NativeBoundaryTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Native_InvalidScalarLeavesCompositionUnchanged()
     {
         using var native = new NativeSession();
