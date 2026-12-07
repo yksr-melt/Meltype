@@ -11,7 +11,7 @@ namespace Meltype.Tests;
 /// 本体の応答 (<see cref="ImeOutput"/> の JSON) の項目と、JSON を読むフロントのソースが読む名前を突き合わせる。
 /// 本体に項目を足したら、フロントごとに読むか Unused に入れるかを決める。Meltype キーボードは C# の型で受け取るので対象にしない。
 /// </summary>
-internal static class FrontProtocolTests
+public static class FrontProtocolTests
 {
     /// <summary>
     /// JSON の項目を読む書き方。ソースを字句に分けてから当てはめるので、コメントと文字列の中身・空白・改行の違いに左右されない。
@@ -30,8 +30,8 @@ internal static class FrontProtocolTests
         new("Meltype IME (DLL)", "native/tip/TextService.cpp", source => source, new([], Index: true),
             // 入力モードと、左右の Alt (フックで見る) は Meltype.exe (TipServer) が使う
             Unused: ["version", "modeIndicatorMs", "insertByPaste", "keyReleases", "altKeys"],
-            // Meltype.exe (TipServer) の応答: 背景の変換の結果の待ち合わせ、別ビルドの impl への応答、スムーズカーソルの有効状態
-            Others: ["generation", "stale", "smoothCaret"]),
+            // Meltype.exe (TipServer) の応答: 背景の変換の結果の待ち合わせ、別ビルドの impl への応答、スムーズカーソルの有効状態。候補の見た目は Windows の設定を使うため、ほかのフロント向けの JSON には含まれない
+            Others: ["generation", "stale", "smoothCaret", "candidateScalePercent", "candidateFont"]),
         new("fcitx5", "linux/fcitx5/meltype.cpp", source => source, new(["get", "str", "flag", "integer", "strings"]),
             Unused: ["version", "handlesInput", "imeOpen", "printableAscii", "printableAsciiExcept", "kanaKeys", "shortcuts", "vk", "modifiers",
                 "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste", "keyReleases", "colors"],
@@ -50,11 +50,10 @@ internal static class FrontProtocolTests
             Others: ["Terminal"]),
         new("Android", "android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt", source => source,
             new(["getString", "getInt", "getBoolean", "getJSONObject", "getJSONArray", "optString", "optInt", "optBoolean", "optJSONObject", "optJSONArray", "isNull"]),
-            // Android reports field facts to Core, and handles text edits, candidate choices and the language mode from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
-            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "capture", "printableAscii", "kanaKeys",
-                "printableAsciiExcept", "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste",
-                "keyReleases", "altKeys", "hint", "spellingSuggestion", "typedKeys", "notes", "colors", "numbered",
-                "selectedMeaning", "meaningDelayMs", "caretBack"],
+            // Android reports field facts to Core, and handles text edits, candidate choices (including notes/colors/numbered/meaning), auxiliary guides (typedKeys/spellingSuggestion/hint), language mode and Alt tap capture from its output. The composing text is sent with setComposingText, which keeps the cursor at its end, so caretBack is unused.
+            Unused: ["version", "handlesInput", "imeOpen", "modeIndicatorMs", "printableAscii",
+                "printableAsciiExcept", "kanaKeys", "shortcuts", "vk", "modifiers", "ctrlKeysWhileComposing", "revision", "currentWord", "insertByPaste",
+                "keyReleases", "caretBack"],
             Others: []),
         new("macOS", "mac/Sources/MeltypeIME/NativeCore.swift", source => source[source.IndexOf("struct ImeOutput", StringComparison.Ordinal)..source.IndexOf("/// libMeltypeNative", StringComparison.Ordinal)],
             new([], Fields: true),
@@ -63,7 +62,7 @@ internal static class FrontProtocolTests
             Others: []),
     ];
 
-    [Test]
+    [Fact]
     public static void Fronts_ReadOrDeclareEveryFieldTheCoreSends()
     {
         var sent = SentNames();
@@ -83,7 +82,19 @@ internal static class FrontProtocolTests
         }
     }
 
-    [Test]
+    [Fact]
+    public static void TipCandidateAppearance_IsOnlySentWhenRequested()
+    {
+        var view = new CompositionView("x", ["x", "y"], 0, true, "h", ["x"], 0);
+        var output = new ImeOutput(new ImeState { Capture = new ImeCapture() }, new SessionResult(true, [], view));
+        var candidate = JsonElement.Parse(output.ToJson(160, "Yu Gothic UI")).GetProperty("result").GetProperty("view");
+        Assert.Equal(160, candidate.GetProperty("candidateScalePercent").GetInt32());
+        Assert.Equal("Yu Gothic UI", candidate.GetProperty("candidateFont").GetString());
+        var standard = JsonElement.Parse(output.ToJson()).GetProperty("result").GetProperty("view");
+        Assert.True(!standard.TryGetProperty("candidateFont", out _), "他のフロントに Windows のフォントを送らない");
+    }
+
+    [Fact]
     public static void SourceLexer_SkipsCommentsAndTellsIndexFromListLiteral()
     {
         var tokens = SourceLexer.Tokenize("""

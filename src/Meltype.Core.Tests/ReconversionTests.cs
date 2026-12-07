@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>選択した文字の再変換。</summary>
-internal static class ReconversionTests
+public static class ReconversionTests
 {
-    [Test]
+    [Fact]
     public static void Reconversion_RomajiTextBecomesJapanese()
     {
         // #288: ローマ字のまま入った文を選んで変換キー → Meltype の判定で日本語の所だけを日本語にして候補に出す。Enter で置き換える
@@ -54,7 +54,7 @@ internal static class ReconversionTests
         english.Press(VirtualKeys.Convert);
         Assert.True(english.Showing is null || !english.Showing.Any(c => c is >= 'ぁ' and <= 'ゖ'), "英文を日本語にしない: " + english.Showing);
     }
-    [Test]
+    [Fact]
     public static void Reconversion_ReplacesSelectedTextOnlyOnCommit()
     {
         var k = new Keyboard();
@@ -63,7 +63,7 @@ internal static class ReconversionTests
         k.Press(VirtualKeys.Convert);
         Assert.True(k.Host.View?.Converting == true, "選択文字の候補を表示する");
         Assert.True(ReferenceEquals(selection, k.Host.Selection), "確定前は選択文字を維持する");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
         var candidate = k.Showing;
         k.Press(VirtualKeys.Return);
         Assert.Equal(candidate, k.Host.Document);
@@ -78,7 +78,7 @@ internal static class ReconversionTests
         Assert.Equal(0, k.Host.View.SelectedClause, "先頭の文節を選ぶ");
         Assert.Equal(0, k.Host.Output.Count, "確定までは選択範囲を置き換えない");
     }
-    [Test]
+    [Fact]
     public static void Reconversion_EscapeLeavesSelectionUntouched()
     {
         var k = new Keyboard();
@@ -94,16 +94,16 @@ internal static class ReconversionTests
         k.Press(VirtualKeys.Return);
         Assert.True(k.Host.Output.Count > 0, "取消後も通常入力できる");
     }
-    [Test]
+    [Fact]
     public static void Reconversion_WithoutSelectionDoesNothing()
     {
         var k = new Keyboard();
         k.Press(VirtualKeys.Convert);
         Assert.True(!k.Captured, "選択文字なしでは変換を開始しない");
         Assert.True(!k.Host.Events.Contains("down:1C"), "Windows IME に変換キーを渡さない");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
     }
-    [Test]
+    [Fact]
     public static void Reconversion_DeletingReadingDoesNotAffectNextInput()
     {
         var k = new Keyboard();
@@ -118,5 +118,58 @@ internal static class ReconversionTests
         k.Press(VirtualKeys.Return);
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("replace:", StringComparison.Ordinal)), "次の入力に再変換の状態を持ち越さない");
         Assert.True(k.Host.Output.Count > 0, "次の入力は普通に確定する");
+    }
+    [Fact]
+    public static void Reconversion_PartialCommitTreatsRemainingClausesAsNormalComposition()
+    {
+        // 再変換で途中の文節までを確定したら、選択範囲の置換はそこで終わり、残りの文節は通常の未確定入力として扱われる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var k = new Keyboard(converter: converter) { PartialCommit = true, ContinueAfterConversion = true };
+        k.Settings.SpaceAroundEnglish = true;
+        k.Host.Selection = new ReconversionSelection("単位を取る", "たんいをとる");
+        k.Press(VirtualKeys.Convert);
+        Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.True(k.Host.Events.Contains("replace:単位を取る:単位を"), string.Join(" ", k.Host.Events));
+        Assert.Equal("単位を", k.Host.Document);
+        Assert.Equal("とる", k.Showing);
+
+        // 残りの文節は再変換ではないので、変換したあとに続けて打っても確定せず、確定時は前後の空白の規則も効く
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("取る", k.Showing);
+        k.Type("PR\n");
+        Assert.Equal("単位をとる PR", k.Host.Document);
+    }
+    private sealed class RecordingReconversionConverter : TestConverter
+    {
+        public List<(string Hiragana, string? Before)> Calls { get; } = [];
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before)
+        {
+            Calls.Add((hiragana, before));
+            return hiragana switch
+            {
+                "たんいをとる" => [new("たんいを", "単位を"), new("とる", "取る")],
+                "とる" => [new("とる", "取る")],
+                _ => null,
+            };
+        }
+    }
+    [Fact]
+    public static void Reconversion_PartialCommitDoesNotDuplicatePrecedingContext()
+    {
+        // 再変換の部分確定では、置き換えた文字が直前の文脈に 2 重で記録されない (NoteCommit は Commit より前に呼ぶ)
+        var converter = new RecordingReconversionConverter();
+        var k = new Keyboard(live: true, converter: converter) { PartialCommit = true };
+        k.Host.PrecedingText = "今日は";
+        k.Host.Selection = new ReconversionSelection("単位を取る", "たんいをとる");
+        k.Press(VirtualKeys.Convert);
+        converter.Calls.Clear();
+        k.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("取る", k.Showing);
+        Assert.True(converter.Calls.Contains(("とる", "今日は単位を")), string.Join(", ", converter.Calls));
     }
 }

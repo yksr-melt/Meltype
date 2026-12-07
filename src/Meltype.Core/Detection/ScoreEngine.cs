@@ -79,34 +79,7 @@ internal sealed class ScoreEngine
             return Result(Verdict.English, letters, contributions, "明らかな英字キー");
         }
 
-        var romajiValid = false;
-        var japaneseDictionaryPrefix = false;
-        if (useRomaji)
-        {
-            var analysis = _romaji.Analyze(letters);
-            romajiValid = analysis.IsValid;
-            if (!analysis.IsValid)
-            {
-                contributions.Add(new Contribution("Romaji", 0, useKana ? 0 : 5, analysis.InvalidReason ?? "ローマ字として成立しない"));
-            }
-            else
-            {
-                if (analysis.StrongYouon > 0) contributions.Add(new Contribution("Romaji", 3, 0, "日本語特有の拗音 (kya/ryo …)"));
-                if (analysis.Tsu > 0) contributions.Add(new Contribution("Romaji", 3, 0, "tsu"));
-                if (analysis.LongVowels > 0) contributions.Add(new Contribution("Romaji", 1, 0, "長音 (ou/uu)"));
-                if (analysis.Sokuon > 0) contributions.Add(new Contribution("Romaji", 1, 0, "促音"));
-
-                _dictionary.Evaluate(letters, contributions);
-                japaneseDictionaryPrefix = _dictionary.IsPrefix(letters);
-
-                // 5 文字以上が最後までローマ字として読めて、英単語 (の先頭) にも当たらない (fukare) なら日本語寄り。
-                // 辞書にない英単語 (debate) は、英数状態の判定でよく使う英単語の一覧が止める (MeltypeRuntime.ClassifyDirect)。
-                if (letters.Length >= 5 && analysis.Partial.Length == 0 && !_english.IsPrefix(original))
-                {
-                    contributions.Add(new Contribution("Romaji", letters.Length >= 6 ? 4 : 3, 0, "5 文字以上がすべてローマ字として成立し、英単語にも当たらない"));
-                }
-            }
-        }
+        var (romajiValid, japaneseDictionaryPrefix) = useRomaji ? EvaluateRomaji(letters, original, useKana, contributions) : (false, false);
 
         var kanaPlausible = false;
         if (useKana)
@@ -149,5 +122,31 @@ internal sealed class ScoreEngine
 
         DetectionResult Result(Verdict verdict, string text, List<Contribution> list, string summary) =>
             new(verdict, text, list.Sum(c => c.Japanese), list.Sum(c => c.English), list, summary);
+    }
+
+    /// <summary>ローマ字として読んだときの根拠を contributions に足す。Valid はローマ字として読めるか、DictionaryPrefix は日本語の辞書の語の頭か。</summary>
+    private (bool Valid, bool DictionaryPrefix) EvaluateRomaji(string letters, string original, bool useKana, List<Contribution> contributions)
+    {
+        var analysis = _romaji.Analyze(letters);
+        if (!analysis.IsValid)
+        {
+            contributions.Add(new Contribution("Romaji", 0, useKana ? 0 : 5, analysis.InvalidReason ?? "ローマ字として成立しない"));
+            return (false, false);
+        }
+        if (analysis.StrongYouon > 0) contributions.Add(new Contribution("Romaji", 3, 0, "日本語特有の拗音 (kya/ryo …)"));
+        if (analysis.Tsu > 0) contributions.Add(new Contribution("Romaji", 3, 0, "tsu"));
+        if (analysis.LongVowels > 0) contributions.Add(new Contribution("Romaji", 1, 0, "長音 (ou/uu)"));
+        if (analysis.Sokuon > 0) contributions.Add(new Contribution("Romaji", 1, 0, "促音"));
+
+        _dictionary.Evaluate(letters, contributions);
+        var dictionaryPrefix = _dictionary.IsPrefix(letters);
+
+        // 5 文字以上が最後までローマ字として読めて、英単語 (の先頭) にも当たらない (fukare) なら日本語寄り。
+        // 辞書にない英単語 (debate) は、英数状態の判定でよく使う英単語の一覧が止める (MeltypeRuntime.ClassifyDirect)。
+        if (letters.Length >= 5 && analysis.Partial.Length == 0 && !_english.IsPrefix(original))
+        {
+            contributions.Add(new Contribution("Romaji", letters.Length >= 6 ? 4 : 3, 0, "5 文字以上がすべてローマ字として成立し、英単語にも当たらない"));
+        }
+        return (true, dictionaryPrefix);
     }
 }

@@ -97,6 +97,10 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
 
+    /// <summary>kana が、活用する語の未然形 (あたら・うれ) か。</summary>
+    internal static bool IsIrrealisForm(string kana) =>
+        CommonConjugation.Value.Irrealis.Contains(kana) || RareConjugation.Value.Irrealis.Contains(kana);
+
     /// <summary>
     /// 活用した形の後ろにしか付かない付属語 kana を、直前の日本語の語 previous に付けられるか。ん は未然形・連体形の後ろ (いかん・いくん)、
     /// ほかは活用した形の後ろ (おち|てる・いこ|う) に付く。直前が付属語 (ない|ん・じゃ|ん) か、ー で終わる感動詞 (あー|ん) なら付けられる。
@@ -175,7 +179,8 @@ internal sealed class JapaneseLexicon
                 // み|て が英単語 mite に、き|ちゃ が kit + や に負ける
                 // 命令形 (みろ・たべろ) も、ろ が 1 文字の語にならないよう 1 語にする (みろ が英単語 miro に負ける)
                 // て形 + る (おちてる) も 1 語にする: おち|てる の 2 語だと、英単語の後ろ (main|おちてる) で まい|の… に負ける
-                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ"]) forms.Add(stem + ending);
+                // 仮定形 (みれ|ば) も 1 語にする: み|れ|ば が英単語 mire + ば に負ける (#2857)
+                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"]) forms.Add(stem + ending);
                 break;
             case "i":
                 if (word[^1] != 'い') break;

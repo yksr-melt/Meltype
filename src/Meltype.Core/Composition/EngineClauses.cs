@@ -15,12 +15,15 @@ internal static class EngineClauses
     /// <summary>打った対になる記号 1 つだけの文節か。</summary>
     internal static bool IsPairedSymbol(Clause clause) => clause is Clause.Japanese && clause.Reading is [var c] && NotationRules.IsPairedSymbol(c);
 
+    /// <summary>打った記号だけの文節か (変換エンジンに渡さず、記号だけの文節にする: <see cref="ConvertJapaneseSegment"/>)。</summary>
+    internal static bool IsSymbols(Clause clause) => clause is Clause.Japanese && clause.Reading.Length > 0 && clause.Reading.All(NotationRules.IsTypedSymbol);
+
     /// <summary>
     /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は文脈を付けて変換エンジンで文節に区切って変換する。
     /// 英語区間も、ローマ字として読めれば日本語の候補 (go → 語 ご ゴ) を後ろに足す。preferJapanese (Shift+Space) なら前に出す。
-    /// zenzai は Zenzai にも頼むか (英日の区切りの案の 2 番目以降は頼まない: <see cref="ConversionStart.OtherAlternatives"/>)。
+    /// zenzai は Zenzai の答えの使い方 (英日の区切りの案の 2 番目以降は頼まない: <see cref="ConversionStart.OtherAlternatives"/>)。
     /// </summary>
-    internal static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, bool zenzai)
+    internal static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ZenzaiUse zenzai)
     {
         var clauses = new List<Clause>();
         var rewritten = CompositionText.Rewritten(segments, env);
@@ -106,7 +109,7 @@ internal static class EngineClauses
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// afterEnglish は、区間が英語の区間のすぐ後ろか (英単語の後ろの付属語の直し)。
     /// </summary>
-    internal static List<Clause> ConvertJapaneseSegment(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool zenzai)
+    internal static List<Clause> ConvertJapaneseSegment(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ZenzaiUse zenzai)
     {
         // ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、
         // そのままの文節にする。数字は、記号・英字とつながっていればそのまま (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、
@@ -132,8 +135,14 @@ internal static class EngineClauses
                 if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
                 var run = kana[start..i];
                 // ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く
-                if (keep[start]) result.Add(new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Services.UserDictionary?.Lookup(run) ?? [], run, .. env.Services.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)])));
-                else result.AddRange(ConvertJapaneseSegment(input, env, run, afterEnglish && start == 0, before + string.Concat(result.Select(c => c.First)), zenzai));
+                if (keep[start])
+                {
+                    Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Services.UserDictionary?.Lookup(run) ?? [], run, .. env.Services.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)]));
+                    // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
+                    if (!TypedLetterOrDigit(input) && env.Learning.LearnedConversion(run) is { } learned) kept = ClauseCandidates.Prefer(kept, learned);
+                    result.Add(kept);
+                }
+                else result.AddRange(ConvertWithEngine(input, env, run, afterEnglish && start == 0, before + string.Concat(result.Select(c => c.First)), zenzai, i < kana.Length ? kana[i] : null));
                 start = i;
             }
             return result;
@@ -142,9 +151,9 @@ internal static class EngineClauses
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
-    private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, bool zenzai)
+    private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ZenzaiUse zenzai, char? following = null)
     {
-        var result = Engine(env, kana, before, zenzai);
+        var result = Engine(env, kana, before, zenzai, following);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
         var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(input, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(input),
             ContextRule: (reading, surrounding, text) => env.Services.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
@@ -195,12 +204,11 @@ internal static class EngineClauses
     /// </summary>
     internal static List<Clause> WithSymbolWidths(CompositionInput input, CompositionEnv env, IReadOnlyList<Clause> clauses, Func<Clause, string?>? chosen = null)
     {
-        bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c));
-        if (!clauses.Any(Decides)) return [.. clauses];
         var state = CompositionText.Read(input.Text, env);
-        var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First)
-            : IsPairedSymbol(c) ? ComposedText.Reading(c.Reading) : ComposedText.Converted(c.Reading, c.Reading)).ToList();
-        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), CompositionText.Symbols(state)).Text;
+        bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
+        if (!clauses.Any(Decides)) return [.. clauses];
+        var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
+        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), state.Symbols).Text;
         // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
         if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
         var result = new List<Clause>();
@@ -215,16 +223,29 @@ internal static class EngineClauses
     }
 
     /// <summary>
-    /// 句読点か、日本語の中で全角にした記号 (！ ？) だけの文節で、最初の候補が読みのままか、打っている間の表示と同じ半角に決めたものか。
+    /// 句読点か打った記号だけの文節で、最初の候補の文字がどれも、打った文字のままか打っている間の表示と同じ形 (句読点は , . にした形も) のもの。
     /// 変換エンジン・学習で選んだ別の記号は変えない。
     /// </summary>
-    private static bool IsTypedSymbols(Clause clause) =>
-        clause.Reading.Length > 0 && clause.Reading.All(c => ComposedText.IsMark(c) || c is >= '！' and <= '～' && !char.IsLetterOrDigit(c)) &&
-        (clause.First == clause.Reading || clause.First == CompositionText.SymbolsToHalfWidth(clause.Reading).Replace('、', ',').Replace('。', '.'));
+    private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
+        clause.Reading.Length > 0 && clause.First.Length == clause.Reading.Length &&
+        clause.Reading.Zip(clause.First).All(p => ComposedText.IsMark(p.First) ? p.Second == p.First || p.Second == (p.First == '、' ? ',' : '.')
+            : NotationRules.IsTypedSymbol(p.First) && (p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols)));
 
-    /// <summary>変換エンジンで文節に区切って変換する (待つのは env.Deadline まで)。zenzai は Zenzai にも頼むか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
-    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, bool zenzai)
+    /// <summary>変換エンジンで文節に区切って変換する (待つのは env.Deadline まで)。zenzai は Zenzai の答えの使い方 (<see cref="ConversionRequest.Zenzai"/>)。</summary>
+    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, ZenzaiUse zenzai, char? following = null)
     {
+        // 読みのすぐ後ろに打った ! ? は、変換エンジンに全角で付けて渡し、答えから外す。変換エンジンは文の終わりの ？ ！ で区切りを変える
+        // (ちがくない だけでは 土地学内、ちがくない？ なら 違くない？)。答えの最後が付けた記号で終わらなければ、付けずに変換し直す。
+        // Mozc は付けた記号の読みを半角 (?) で返す
+        if (following is '!' or '?' && (char)(following + 0xFEE0) is var mark && Engine(env, kana + mark, before, zenzai) is [.. var init, var last] &&
+            last.Reading is [.., var typed] && (typed == mark || typed == following) && last.Text.EndsWith(mark))
+        {
+            return last.Reading.Length == 1 ? init : [.. init, last with
+            {
+                Reading = last.Reading[..^1], Text = last.Text[..^1],
+                Candidates = last.Candidates?.Where(c => c.EndsWith(mark)).Select(c => c[..^1]).ToList(),
+            }];
+        }
         var request = new ConversionRequest(kana, string.IsNullOrEmpty(before) ? null : before) { Zenzai = zenzai, Deadline = env.Deadline };
         var result = env.Converter.Convert(request);
         return result?.SelectMany(SplitAtMarks).ToList();
@@ -247,7 +268,7 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列と、Zenzai の答え (すべての文節が Zenzai の答えのとき。そうでなければ null)。変換できなければかなのまま。</summary>
-    internal static (string Text, string? Zenzai) ConvertWithAttribution(CompositionEnv env, string kana, string? before, bool zenzai)
+    internal static (string Text, string? Zenzai) ConvertWithAttribution(CompositionEnv env, string kana, string? before, ZenzaiUse zenzai)
     {
         var clauses = Engine(env, kana, before, zenzai);
         var text = NormalizeHalfWidth(clauses is { Count: > 0 } ? string.Concat(clauses.Select(c => c.Text)) : kana, kana);
@@ -255,13 +276,13 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列。変換できなければかなのまま。</summary>
-    internal static string Convert(CompositionEnv env, string kana, string? before, bool zenzai) => ConvertWithAttribution(env, kana, before, zenzai).Text;
+    internal static string Convert(CompositionEnv env, string kana, string? before, ZenzaiUse zenzai) => ConvertWithAttribution(env, kana, before, zenzai).Text;
 
     /// <summary>
     /// 文の中での変換結果がある文節の候補に足す「その読みだけの変換」(前の文脈なし)。Zenzai には頼まない (<see cref="ConversionRequest.Zenzai"/>)。
     /// 最初の候補は文の中での変換結果なので変わらない。
     /// </summary>
-    internal static string Standalone(CompositionEnv env, string kana) => Convert(env, kana, null, zenzai: false);
+    internal static string Standalone(CompositionEnv env, string kana) => Convert(env, kana, null, ZenzaiUse.MozcOnly);
 
     /// <summary>
     /// 同じ変換ボックスの英字の区間 (ph|しけんし の ph)。日本語の区間は区間ごとに変換するので、文脈の手がかりに足す (issue #1276)。

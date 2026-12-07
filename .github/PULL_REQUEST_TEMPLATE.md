@@ -25,7 +25,7 @@
 
 <!-- 当てはまるものに x を付けてください -->
 
-- [ ] `dotnet run --project src/Meltype.Core.Tests` のテストが通る (Windows なら `src/Meltype.Windows.Tests`)
+- [ ] `dotnet test --project src/Meltype.Core.Tests` のテストが通る (Windows なら `dotnet test --solution Meltype.sln`)
 - [ ] 判定・変換を変えたときは、報告された例と、偽陽性になりそうな似た入力の例をテストに足した (「精度の比較」の「結果が変わった例」も確かめた)
 - [ ] 辞書だけの変更
 - [ ] 実際に打って確かめた (OS とアプリ: )

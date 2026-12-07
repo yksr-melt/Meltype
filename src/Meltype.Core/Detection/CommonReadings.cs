@@ -57,6 +57,11 @@ internal static class CommonReadings
         return result.ToString();
     }
 
+    private static readonly Lazy<PackedWordSet> SharedCounters = new(() => PackedWordSet.FromLines(DictionarySource.ReadEmbedded("counters.txt")));
+
+    /// <summary>助数詞の読み (dictionaries/counters.txt の ぷん・ぽん)。日英の区切りで、数字の直後だけに使う。</summary>
+    public static PackedWordSet Counters => SharedCounters.Value;
+
     private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromLines(
         string.Join('\n', DictionarySource.ReadEmbedded("brands.txt").Split('\n').Select(line => line.Split(' ')[0]))));
 

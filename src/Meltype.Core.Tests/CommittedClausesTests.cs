@@ -9,9 +9,9 @@ using Meltype.Learning;
 namespace Meltype.Tests;
 
 /// <summary>確定する入力の文節ごとの記録 (<see cref="CompositionCommit.CommittedClauses"/>)。#1570 で入力全体の F6 を学習するのに使う。</summary>
-internal static class CommittedClausesTests
+public static class CommittedClausesTests
 {
-    [Test]
+    [Fact]
     public static void F6DuringConversion_KeepsTheConvertedClauses()
     {
         var (state, env) = Composing("kyouha", liveConversion: false);
@@ -24,7 +24,7 @@ internal static class CommittedClausesTests
         Assert.Equal("きょうは|今日は|キョウハ", Joined(CompositionCommit.CommittedClauses(Scene(state), env)), "F7 でもその前の変換のまま");
     }
 
-    [Test]
+    [Fact]
     public static void F6AfterResizingClauses_UsesTheResizedEngineAnswers()
     {
         var (state, env) = Composing("tanniwotoru", liveConversion: false);
@@ -36,7 +36,7 @@ internal static class CommittedClausesTests
         Assert.Equal("たんい|単位|たんい / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
     }
 
-    [Test]
+    [Fact]
     public static void F6OnLiveConversion_RebuildsTheAutoClauses()
     {
         var (state, env) = Composing("kyouha", liveConversion: true);
@@ -44,7 +44,7 @@ internal static class CommittedClausesTests
         Assert.Equal("きょうは|今日は|きょうは", Joined(CompositionCommit.CommittedClauses(Scene(state), env)), "変換していなければ、自動の表示のライブ変換の文節");
     }
 
-    [Test]
+    [Fact]
     public static void F6OnLiveConversion_KeepsTheEngineAnswerBeforeLearning()
     {
         // ライブ変換の文字は学習で選び直した後 (暑い) だが、変換エンジンの答え (熱い) は元のまま残す
@@ -60,7 +60,7 @@ internal static class CommittedClausesTests
         public override string? Convert(string hiragana, string? before) => hiragana == "あつい" ? "熱い" : null;
     }
 
-    [Test]
+    [Fact]
     public static void ChangedInput_DoesNotUseTheLeftConversion()
     {
         var (state, env) = Composing("kyouha", liveConversion: false);
@@ -70,7 +70,7 @@ internal static class CommittedClausesTests
         Assert.Equal("きょう|-|きょう", Joined(CompositionCommit.CommittedClauses(Scene(state), env)), "入力が変わったら、抜けた変換は使わない");
     }
 
-    [Test]
+    [Fact]
     public static void Commit_ForgetsTheLeftConversion()
     {
         // 確定したら抜けた変換を消す。消さないと、同じ綴りを打ち直して F7 を押した入力の記録に、前に確定した入力の文節が使われる
@@ -83,7 +83,7 @@ internal static class CommittedClausesTests
         Assert.Equal("きょうは|-|キョウハ", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
     }
 
-    [Test]
+    [Fact]
     public static void WholeKanaOfOneClause_IsLearnedInThatForm()
     {
         // #1570: 入力全体を F6・F7 でかなにして確定したら、文節が 1 つなら候補からかなを選んだのと同じく覚える
@@ -97,7 +97,7 @@ internal static class CommittedClausesTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void WholeKanaAfterSpaceConversion_IsLearned()
     {
         // Space で変換して見せた文節を F6 にしたときも、ライブ変換の ON・OFF によらず覚える (変換を抜けた LeftConversion の文節)
@@ -112,7 +112,7 @@ internal static class CommittedClausesTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void WholeKanaOfSeveralClauses_IsNotLearned()
     {
         // 記憶して言ってくれる を F6 にすると、直したい 言って のほかに 記憶 もかなになる。どの文節を直したのか分からないので覚えない
@@ -123,7 +123,7 @@ internal static class CommittedClausesTests
         Assert.Equal(0, history.Count);
     }
 
-    [Test]
+    [Fact]
     public static void WholeKanaOfShownKana_IsNotLearned()
     {
         // ライブ変換が OFF なら、変換して見せた文節が無い。見えていたかなのまま F6・F7 で確定したのは、漢字を直したのではない
@@ -137,7 +137,7 @@ internal static class CommittedClausesTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void WholeKanaOfUnshownOrKanaAnswer_IsNotLearned()
     {
         // ライブ変換が ON でも、見えていた文字に漢字が無い (変換エンジンがかなを返した です) なら、漢字を直したのではない。

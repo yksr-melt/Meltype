@@ -13,24 +13,24 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>英数 (直接入力) で打ち始めた語の判定。</summary>
-internal static class DirectInputTests
+public static class DirectInputTests
 {
-    [Test]
+    [Fact]
     public static void DirectMode_RomajiSwitchesBackToJapanese()
     {
         var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("konnnichiha");
         Assert.True(!k.Direct, "ローマ字だと分かったら日本語入力に戻る");
         Assert.Equal("こんにちは", k.Showing, "判定中に打った英字も変換ボックスに入る");
-        Assert.Equal(0, k.Host.Output.Count);
+        Assert.Empty(k.Host.Output);
         AssertSentThenErased(k.Host.Events);
     }
-    [Test]
+    [Fact]
     public static void DirectMode_LongVowelAfterAnEnglishWordCanStillBeJapanese()
     {
         foreach (var (keys, expected) in new[]
@@ -50,7 +50,7 @@ internal static class DirectInputTests
             Assert.Equal(expected, k.Host.Document, keys);
         }
     }
-    [Test]
+    [Fact]
     public static void DirectMode_LongVowelDashSwitchesToJapanese()
     {
         // 英数状態で ro-maji と打つと、- の時点で英語として出してしまっていた (ローマ字 が打てない)。
@@ -89,7 +89,7 @@ internal static class DirectInputTests
         Assert.Equal($"bs:{downs}", bs < 0 ? "(なし)" : events[bs], "送った英字を消す");
         Assert.True(events.FindLastIndex(e => e.StartsWith("down:", StringComparison.Ordinal)) < bs, "送った後に消す");
     }
-    [Test]
+    [Fact]
     public static void DirectMode_EnglishIsSentWithoutWaiting()
     {
         // 英数状態で打った英字が、判定 (ローマ字かどうか) が終わるまで出てこなかった。
@@ -104,7 +104,7 @@ internal static class DirectInputTests
             Assert.True(!k.Host.Events.Any(e => e.StartsWith("bs:", StringComparison.Ordinal)), $"{word}: 英語なら消さない");
         }
     }
-    [Test]
+    [Fact]
     public static void DirectMode_EnglishPassesThroughInOrder()
     {
         var k = new Keyboard(direct: true, directAutoDetect: true);
@@ -122,7 +122,7 @@ internal static class DirectInputTests
             .Select(p => System.Convert.ToInt32(p[1], 16))
             .Select(vk => vk == 0x20 ? " " : char.ToLowerInvariant((char)vk).ToString()));
     }
-    [Test]
+    [Fact]
     public static void DirectMode_IdleReleasesHeldKeys()
     {
         var k = new Keyboard(direct: true, directAutoDetect: true);
@@ -135,7 +135,7 @@ internal static class DirectInputTests
         Assert.Equal("kan", k.Host.Document);
         Assert.True(!k.CapturesLetters, "判定をやめたら横取りもやめる");
     }
-    [Test]
+    [Fact]
     public static void DirectMode_ShiftAfterHeldWordReachesApp()
     {
         // 英数状態で英字を打った直後に押した Shift がアプリに届かず、(bow) の ) が Shift なしの 0 になっていた。

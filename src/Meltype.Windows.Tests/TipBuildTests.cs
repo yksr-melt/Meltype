@@ -3,7 +3,7 @@
 
 namespace Meltype.Tests;
 
-internal static class TipBuildTests
+public static class TipBuildTests
 {
     private const string X64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
     private const string Arm64 = "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD";
@@ -31,7 +31,7 @@ internal static class TipBuildTests
 
     private static string Request(string impl) => $"{{{impl}\"thread\":1,\"event\":{{\"type\":\"StateRequested\"}}}}";
 
-    [Test]
+    [StaFact]
     public static void TipBuild_AcceptsOnlyTheImplShippedWithThisExe() => WithFolder(root =>
     {
         var build = new Tip.TipBuild(TipFolder(root, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.X64);
@@ -46,8 +46,8 @@ internal static class TipBuildTests
         Assert.True(build.Matches("{\"wait\":3}"), "変換の結果を待つ要求は impl を送らない");
     });
 
-    [Test]
-    public static void TipBuild_WithoutShippedTipFolderAcceptsAnyImpl() => WithFolder(root =>
+    [StaFact]
+    public static void TipBuild_WithoutShippedTipFolderAcceptsAnyImplBuild() => WithFolder(root =>
     {
         var build = new Tip.TipBuild(Path.Combine(root, "missing"), System.Runtime.InteropServices.Architecture.X64);
         Assert.True(build.Matches(Request($"\"impl\":\"{Other}\",")), "tip フォルダーが無い Meltype.exe は照合しない");
@@ -55,7 +55,7 @@ internal static class TipBuildTests
         Assert.True(build.IsInstalled(TipFolder(root, "installed", Other, Other)), "登録済みの impl も照合しない");
     });
 
-    [Test]
+    [StaFact]
     public static void TipBuild_InstalledImplMustMatchForBothArchitectures() => WithFolder(root =>
     {
         var build = new Tip.TipBuild(TipFolder(root, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.X64);
@@ -64,8 +64,8 @@ internal static class TipBuildTests
         Assert.True(!build.IsInstalled(TipFolder(root, "before-split", null, null)), "stub と impl に分割する前の登録 (MeltypeTipImpl.dll.sha256 が無い)");
     });
 
-    [Test]
-    public static void TipBuild_OnArm64WindowsUsesTheArm64XImpl() => WithFolder(root =>
+    [StaFact]
+    public static void TipBuild_OnArm64WindowsUsesTheArm64XImplBuild() => WithFolder(root =>
     {
         var build = new Tip.TipBuild(TipFolder(root, "shipped", X64, X86, Arm64), System.Runtime.InteropServices.Architecture.Arm64);
         Assert.True(build.Matches(Request($"\"impl\":\"{Arm64}\",")), "64 ビットのアプリ (ARM64・x64) の impl");

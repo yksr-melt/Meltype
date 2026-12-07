@@ -423,9 +423,10 @@ internal sealed class TipServer : IDisposable
 
     private async Task Serve(NamedPipeServerStream pipe)
     {
-        var ownClient = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var clientProcess) && clientProcess == (uint)Environment.ProcessId;
+        var clientProcess = GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var processId) ? processId : 0;
+        var ownClient = clientProcess == (uint)Environment.ProcessId;
         // このつながりの入力の本体 (UI スレッドからだけ触る。Meltype.exe 自身の UI スレッドのつながりは、UI スレッドが止まっている間に触る)
-        var host = ownClient ? Connect(null, 0) : Connect(ProcessName(clientProcess), clientProcess);
+        var host = Connect(ownClient ? null : ProcessName(clientProcess), clientProcess);
         var buffer = new byte[64 * 1024];
         using var message = new MemoryStream();
         // この接続で、別ビルドの impl に初めて応答した時刻 (0 = まだ)
@@ -476,6 +477,12 @@ internal sealed class TipServer : IDisposable
                     else if (request.WaitSince is { } since)
                     {
                         reply = $"{{\"generation\":{await _conversion.WaitAsync(since, ConversionWaitMs, _stop.Token).ConfigureAwait(false)}}}";
+                    }
+                    else if (request.OpenSettings)
+                    {
+                        // 開くのを待たずに返す (Meltype.exe 自身の UI スレッドからの要求では、UI スレッドが DLL の中でこの応答を待っている)
+                        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(() => SettingsRequested?.Invoke());
+                        reply = "{}";
                     }
                     else if (request.CaretOnly && request.Caret is { } caretRect)
                     {
@@ -541,8 +548,8 @@ internal sealed class TipServer : IDisposable
     }
 
     /// <summary>
-    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はアプリ別の判定に使う
-    /// (調べないなら 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
+    /// 1 つのつながりの入力の本体を作る。process は .exe を除いたプロセスの名前 (Meltype.exe 自身なら null)、processId はつないできたプロセス
+    /// (ゲームらしさの判定とクリップボードを渡すかに使う。分からなければ 0)。DLL は自分のプロセスの名前を送らないので、つないできたプロセスから調べる。
     /// </summary>
     internal TipConnection Connect(string? process, uint processId) => new(this, process, processId);
 
@@ -574,7 +581,8 @@ internal sealed class TipServer : IDisposable
             var caret = e is ImeEvent.KeyPressed ? null : request.Caret;
             _composition.NotifyImeCaret(request.Thread, caret, isInput, focusEntered);
         }
-        var json = output.ToJson();
+        var (scalePercent, font) = _composition.TipCandidateAppearance();
+        var json = output.ToJson(scalePercent, font);
         if (output.State.HandlesInput && _composition.UsesSmoothCaret)
             json = "{\"smoothCaret\":true," + json[1..];
         return json;
@@ -652,6 +660,19 @@ internal sealed class TipServer : IDisposable
         if (_alt != 0 && e.Message is Native.WM_LBUTTONDOWN or Native.WM_RBUTTONDOWN or Native.WM_MBUTTONDOWN or Native.WM_XBUTTONDOWN) _altInterrupted = true;
     }
 
+    /// <summary>DLL の TextService::kSettingsChanged。</summary>
+    private const uint SettingsChangedMessage = 0x8000 + 4;
+
+    /// <summary>
+    /// 設定が変わったことを、前面の入力スレッドの DLL に知らせる。DLL は、フォーカスが移るまで前の状態のまま使う
+    /// (Ctrl + 半角/全角 で一時停止を解いても、同じ入力欄では打てないままだった: #2675)。ほかのスレッドは、フォーカスが移ったときに状態を受け取り直す。
+    /// </summary>
+    public static void NotifySettingsChanged()
+    {
+        var thread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _);
+        if (MessageWindow(thread) is { } window) Native.PostMessageW(window, SettingsChangedMessage, 0, 0);
+    }
+
     /// <summary>DLL がそのスレッドに作ったメッセージ用のウィンドウ (TextService::CreateMessageWindow)。</summary>
     private static IntPtr? MessageWindow(uint thread)
     {
@@ -701,6 +722,9 @@ internal sealed class TipServer : IDisposable
     /// </summary>
     public event Action<string>? ClientOutdated;
 
+    /// <summary>タスクバーの入力モードの表示 (「あ」「A」) が右クリックされた (UI スレッド)。</summary>
+    public event Action? SettingsRequested;
+
     private void ReportOutdated(string process)
     {
         process = Shown(process);
@@ -732,8 +756,10 @@ internal sealed class TipServer : IDisposable
             _server = server;
             _processId = processId;
             Process = process;
-            _java = processId != 0 && ForegroundTracker.IsJava(processId);
-            _looksLikeGame = processId != 0 && ForegroundTracker.LooksLikeGame(processId);
+            // 自分の画面の接続では、PID はクリップボードの判定にだけ使う。
+            var isExternal = processId != 0 && processId != (uint)Environment.ProcessId;
+            _java = isExternal && ForegroundTracker.IsJava(processId);
+            _looksLikeGame = isExternal && ForegroundTracker.LooksLikeGame(processId);
             Host = server._createHost(this);
         }
 
@@ -759,7 +785,30 @@ internal sealed class TipServer : IDisposable
 
         public SnippetStore Snippets => _server._composition.Snippets;
 
-        public string? ClipboardText => CompositionService.ClipboardText;
+        /// <summary>
+        /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
+        /// パイプにはストアアプリ (AppContainer) や整合性レベル Low のプロセスもつなげるが、それらは Windows の上では前面でないとクリップボードを読めないので、
+        /// Meltype.exe が代わりに読んで渡すときも同じ条件にする。
+        /// ストアアプリ (UWP) の前面のウィンドウは ApplicationFrameHost のものなので、前面のスレッドのフォーカスのウィンドウ (CoreWindow はアプリのプロセス) で見る。
+        /// </summary>
+        public string? ClipboardText => ReadFocusedClipboard(_processId, FocusedProcess, static () => CompositionService.ClipboardText);
+
+        internal static string? ReadFocusedClipboard(uint clientProcess, Func<uint> focusedProcess, Func<string?> read)
+        {
+            if (clientProcess == 0 || clientProcess != focusedProcess()) return null;
+            // クリップボードのデータを読んでいる間にフォーカスが移ることもある。
+            var text = read();
+            return clientProcess == focusedProcess() ? text : null;
+        }
+
+        /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウのプロセス。分からなければ 0。</summary>
+        private static uint FocusedProcess()
+        {
+            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
+            // 前面のトップレベルウィンドウを所有していても、そのプロセスに入力フォーカスがあるとは限らない。
+            if (!Native.GetGUIThreadInfo(0, ref info) || info.hwndFocus == IntPtr.Zero) return 0;
+            return Native.GetWindowThreadProcessId(info.hwndFocus, out var process) != 0 ? process : 0;
+        }
 
         // 別ビルドの impl とは通信しない (TipBuild.Matches) ので、つながっている impl はこの Meltype.exe と同じビルド
         public string? OtherTipVersion => null;
@@ -786,11 +835,11 @@ internal sealed class TipServer : IDisposable
 
 /// <summary>
 /// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"caret":[l,t,r,b],"event":{ImeEvent}}、編集後の位置通知 {"thread":…,"caret":[l,t,r,b]}、
-/// または変換の結果を待つ {"wait":世代}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
+/// 変換の結果を待つ {"wait":世代}、または「Meltype」を開く {"openSettings":true}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
 /// </summary>
-internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false)
+internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false, bool OpenSettings = false)
 {
-    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : Event.GetType().Name;
+    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : OpenSettings ? "openSettings" : Event.GetType().Name;
 
     /// <summary>読めない・形の違う要求なら null。</summary>
     public static TipRequest? Parse(string json)
@@ -801,6 +850,7 @@ internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, 
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
             if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, null, Waiting, since) : null;
+            if (root.TryGetProperty("openSettings", out var open)) return open.ValueKind == JsonValueKind.True ? new(0, null, null, Waiting, null, OpenSettings: true) : null;
             // 数でない値 (null・文字列) は TryGet… が例外を投げるので、先に種類を見る
             static bool Number(JsonElement root, string name, out JsonElement value) =>
                 root.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number;

@@ -20,9 +20,9 @@ flowchart TD
 
 | 段階 | 場所 | 入力 | 結果 |
 | --- | --- | --- | --- |
-| フォーカスの種類 | `ImeSession.CodeFocusOf`・`LineContext.ClassifyFocus` | アプリ別設定の種類、ウィンドウのタイトル、UI Automation の要素の名前・クラス、`ImeTrait.Terminal` | `CodeFocus` (`None`・`Editor`・`Terminal`) |
+| フォーカスの種類 | `CodeLines.CodeFocusOf`・`LineContext.ClassifyFocus` | アプリ別設定の種類、ウィンドウのタイトル、UI Automation の要素の名前・クラス、`ImeTrait.Terminal` | `CodeFocus` (`None`・`Editor`・`Terminal`) |
 | 行の種類 | `LineContext.ClassifyText` | キャレットより前の文字列、ターミナルか、コメントの設定 | `LineKind` (`Code`・`Comment`・`String`・`Prompt`) |
-| キーの扱い | `ImeSession.ComposeKey` | 行の種類、`CodeField.JapaneseLine` | アプリに通すか、変換ボックスに入れるか |
+| キーの扱い | `CodeLines.ClosesString`・`CodeLines.PassesKey` | 行の種類、`CodeField.JapaneseLine` | アプリに通すか、変換ボックスに入れるか |
 
 入力モードの表示 (「あ」「A」) も、同じ判断 (`ShowsJapanese`・`CodeEnglishAt`) から出す。キーの扱いと表示を別々に決めないこと。
 
@@ -62,7 +62,7 @@ flowchart TD
 - **指令の開始位置 (`IsHashDirectiveStart`)**: エディターでは、同じ行で閉じたブロックコメント (`/* … */`) と空白だけが前にある位置。ターミナルでは、通常の `#` コメントと同じ語頭 (行頭か空白の後) とする。プロンプトの文字列は推測しない。前の行から続くブロックコメントの途中・閉じた直後は、どちらでも指令にしない。
 - **指令の本文 (`IsHashDirectiveMessage`)**: 上記の指令は、大文字小文字を区別して直後の半角空白まで一致し、`CodeCommentHash` が ON のときコメントとする。`#include<stdio.h>`・`#foo`・`kome #TODO` などは従来どおりコード。文字列や他のコメントの中の `#` は指令にしない (補間構文などは解析しない)。
 - **前の行の走査 (`OpenBlock`)**: 通常の `#` は従来どおり `terminal: false` で行末まで飛ばす。実行済みコマンド (`echo $# /* 説明` など) にある `/*` や引用符を、次のプロンプトまで持ち越さないため。指令も、ターミナルを含めてエディターの行頭の規則で読む。語頭の規則にすると、``echo `cmd #region ` /* 説明`` のように引用符の中の `#region` が後ろの `/*` まで飛ばしてしまう。
-- **直後の `!`・`[` の通過 (`ContinuesHashDirectiveMarker`)**: `ImeSession.ComposeKey` はエディターで、未確定入力も手動の日本語入力もないローマ字入力のとき、指令の行頭にある `#` の直後の `!`・`[` を元のキーとして通す。エディターの括弧補完などを効かせるため。かな入力では記号キーもかなに使うため、この処理はしない。ターミナルや `CodeCommentHash` OFF では裸の `#` が既にコードなので、通常のコード入力として通る。
+- **直後の `!`・`[` の通過 (`ContinuesHashDirectiveMarker`)**: `CodeLines.PassesKey` はエディターで、未確定入力も手動の日本語入力もないローマ字入力のとき、指令の行頭にある `#` の直後の `!`・`[` を元のキーとして通す。エディターの括弧補完などを効かせるため。かな入力では記号キーもかなに使うため、この処理はしない。ターミナルや `CodeCommentHash` OFF では裸の `#` が既にコードなので、通常のコード入力として通る。
 
 ## 状態
 
@@ -82,6 +82,6 @@ Windows Terminal (TSF は文書を持たない)・iTerm2 (日本語を出した�
 
 ## 変えるとき
 
-- 行の種類の期待は `src/Meltype.Core.Tests/FeedbackTests.cs` (`CodeProfileTests`) と `QualityTests.cs` の `CodeLines`、キーの扱いと表示は `SessionFacadeTests.cs` の `CodeInput_*` に書く。
+- 行の種類の期待は `src/Meltype.Core.Tests/FeedbackTests.cs` (`CodeProfileTests`) と `src/Meltype.Core.DevTools/Quality.cs` の `CodeLines`、キーの扱いと表示は `SessionFacadeTests.cs` の `CodeInput_*` に書く。
 - 記号の決まりを変えたら、エディターとターミナルの両方、ON と OFF の両方で確かめる。
 - 利用者向けの説明は [USAGE.md](../USAGE.md#コードエディターとターミナル) にまとめ、OS ごとの文書からはそこへリンクする。

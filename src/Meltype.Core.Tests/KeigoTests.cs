@@ -13,14 +13,14 @@ using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
-using static Meltype.Tests.TypingHarness;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
 /// <summary>敬語モード (文節リライト層の敬語の規則)。</summary>
-internal static class KeigoTests
+public static class KeigoTests
 {
-    [Test]
+    [Fact]
     public static void Keigo_IsOfferedAfterEngineCandidates()
     {
         // #352: よく使う動詞の尊敬語・謙譲語も候補に出す。最初の候補 (変換エンジンの結果) は変えない
@@ -36,7 +36,7 @@ internal static class KeigoTests
     /// <summary>敬語モードの書き換えの規則を、変換エンジンが返した文節の並びに当てる。</summary>
     private static List<Clause> Keigo(IReadOnlyList<Clause> clauses, string? before = null) =>
         EngineClauses.RewriteConverted(clauses, new Meltype.Rewriting.ConvertedContext(before ?? "", Keigo: true));
-    [Test]
+    [Fact]
     public static void KeigoMode_IdiomRewrittenAgain_KeepsTheIdiomAsACandidate()
     {
         // 定型句でまとめた形 (伺います) をさらに書き換えても (まいります)、まとめた形を候補に残し、どちらも学習しない
@@ -45,7 +45,7 @@ internal static class KeigoTests
         Assert.Equal("まいります|伺います|行きます", string.Join("|", merged.Built));
         Assert.True(merged.NotLearned.SetEquals(["まいります", "伺います"]), string.Join(",", merged.NotLearned));
     }
-    [Test]
+    [Fact]
     public static void KeigoMode_RewrittenClauseKeepsItsBoundaries()
     {
         // 書き換えた文節 (敬語) は 1 つのまとまりで、Shift+←→ で区切りを動かして読み直さない (元に戻すのは候補から)
@@ -65,7 +65,7 @@ internal static class KeigoTests
         ["りょうかい"] = [new("りょうかい", "了解")],
         ["きょうはいく"] = [new("きょうは", "今日は"), new("いく", "行く")],
     });
-    [Test]
+    [Fact]
     public static void KeigoMode_RewrittenClauseKeepsItsForm_ForClauseKeys()
     {
         // 設定「変換中の F6〜F10 は選んだ文節だけ」「変換中の Esc は選んだ文節だけをかなに戻す」でも、書き換えた文節の形は変えない
@@ -80,7 +80,7 @@ internal static class KeigoTests
             Assert.Equal(before, k.Showing, $"{key} でも書き換えたまま");
         }
     }
-    [Test]
+    [Fact]
     public static void KeigoMode_RealtimeConversion()
     {
         foreach (var (typed, expected) in new[]
@@ -537,5 +537,30 @@ internal static class KeigoTests
         learnKb.KeigoMode = true;
         learnKb.Type("ryoukai");
         Assert.Equal("承知いたしました", learnKb.Showing, "再び ON にすると敬語になる");
+    }
+    [Fact]
+    public static void KeigoMode_ContinueAfterConversionRestoresOriginalWithoutReorderingOrLearning()
+    {
+        // ContinueAfterConversion で書き換えた文節の元の文字を選んだあとに続けて打って再変換しても、
+        // 候補の順 (書き換えた形 → 元の文字) を崩さず、選び直して確定しても元の文字を変換履歴に覚えない
+        var history = new ConversionHistory(null);
+        var k = new Keyboard(history: history, converter: Ryoukai()) { KeigoMode = true, ContinueAfterConversion = true };
+        k.Type("ryoukai ");
+        Assert.Equal("承知いたしました,了解", string.Join(",", k.Host.View!.Candidates));
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("了解", k.Showing);
+
+        k.Type("a\b ");
+        Assert.Equal("了解", k.Showing, "前に選んでいた元の文字を復元する");
+        Assert.Equal("承知いたしました,了解", string.Join(",", k.Host.View!.Candidates), "候補の順を変えない");
+        Assert.Equal(1, k.Host.View.SelectedIndex);
+
+        // 候補を 1 周させて元の文字を選び直して確定しても、書き換える前の元の文字は学習しない
+        k.Press(VirtualKeys.Space);
+        k.Press(VirtualKeys.Space);
+        Assert.Equal("了解", k.Showing);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("了解", k.Host.Document);
+        Assert.Null(history.Get("りょうかい"));
     }
 }
