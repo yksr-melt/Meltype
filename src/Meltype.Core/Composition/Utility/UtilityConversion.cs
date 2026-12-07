@@ -106,6 +106,8 @@ internal static class UtilityConversions
         new TypedDateConversion(),
         new KanjiNumberConversion(),
         new TodayConversion(),
+        new RelativeDateConversion(),
+        new EraConversion(),
         new NowConversion(),
         new TimestampConversion(),
         new ClockConversion(),

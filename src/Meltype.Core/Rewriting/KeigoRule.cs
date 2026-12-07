@@ -91,6 +91,32 @@ internal static class KeigoRule
         var politeAdjectives = new List<string>();
         var nonRequestTe = new List<string>();
 
+        // keigo.txt の節の名前 → その節の 1 行に要る欄の数と、行を読み込む先
+        var sections = new Dictionary<string, (int Fields, Action<string[]> Add)>(StringComparer.Ordinal)
+        {
+            ["already_keigo"] = (1, f => alreadyKeigo.Add(f[0])),
+            ["already_polite"] = (1, f => alreadyPolite.Add(f[0])),
+            ["particles"] = (1, f => particles.Add(f[0])),
+            ["other_subjects"] = (1, f => otherSubjectMarkers.Add(f[0])),
+            ["self_subjects"] = (1, f => selfSubjectMarkers.Add(f[0])),
+            ["gratitude_following"] = (1, f => gratitudeFollowing.Add(f[0])),
+            ["polite_adjectives"] = (1, f => politeAdjectives.Add(f[0])),
+            ["non_request_te"] = (1, f => nonRequestTe.Add(f[0])),
+            ["reading_words"] = (2, f => readingWords[f[0]] = f[1]),
+            ["respectful_readings"] = (2, f => respectfulReadings[f[0]] = f[1]),
+            ["respectful_suffixes"] = (2, f => respectfulSuffixes.Add((f[0], f[1]))),
+            ["question_readings"] = (2, f => questionReadings[f[0]] = f[1]),
+            ["question_suffixes"] = (2, f => questionSuffixes.Add((f[0], f[1]))),
+            ["tail_readings"] = (2, f => tailReadings[f[0]] = f[1]),
+            ["mid_clause_suffixes"] = (2, f => midClauseSuffixes.Add((f[0], f[1]))),
+            ["respectful_mid_clause_suffixes"] = (2, f => respectfulMidClauseSuffixes.Add((f[0], f[1]))),
+            ["tekurete_verbs"] = (2, f => tekureteVerbs.Add((f[0], f[1]))),
+            ["tail_text_suffixes"] = (2, f => tailTextSuffixes.Add((f[0], f[1]))),
+            ["reading_prefixes"] = (3, f => readingPrefixes.Add((f[0], f[1], f[2] == "1"))),
+            ["in_text_replacements"] = (3, f => inTextReplacements.Add((f[0], f[1], f[2] == "1"))),
+            ["suru_or_godan_suffixes"] = (2, f => suruOrGodanSuffixes.Add((f[0], f[1], f.Length > 2 ? f[2] : null))),
+        };
+
         var section = "";
         foreach (var raw in DictionarySource.ReadEmbedded("keigo.txt").Split('\n'))
         {
@@ -105,30 +131,7 @@ internal static class KeigoRule
             }
 
             var fields = line.Split('\t');
-            switch (section)
-            {
-                case "already_keigo": alreadyKeigo.Add(fields[0]); break;
-                case "already_polite": alreadyPolite.Add(fields[0]); break;
-                case "particles": particles.Add(fields[0]); break;
-                case "other_subjects": otherSubjectMarkers.Add(fields[0]); break;
-                case "self_subjects": selfSubjectMarkers.Add(fields[0]); break;
-                case "gratitude_following": gratitudeFollowing.Add(fields[0]); break;
-                case "polite_adjectives": politeAdjectives.Add(fields[0]); break;
-                case "non_request_te": nonRequestTe.Add(fields[0]); break;
-                case "reading_words" when fields.Length >= 2: readingWords[fields[0]] = fields[1]; break;
-                case "respectful_readings" when fields.Length >= 2: respectfulReadings[fields[0]] = fields[1]; break;
-                case "respectful_suffixes" when fields.Length >= 2: respectfulSuffixes.Add((fields[0], fields[1])); break;
-                case "question_readings" when fields.Length >= 2: questionReadings[fields[0]] = fields[1]; break;
-                case "question_suffixes" when fields.Length >= 2: questionSuffixes.Add((fields[0], fields[1])); break;
-                case "tail_readings" when fields.Length >= 2: tailReadings[fields[0]] = fields[1]; break;
-                case "mid_clause_suffixes" when fields.Length >= 2: midClauseSuffixes.Add((fields[0], fields[1])); break;
-                case "respectful_mid_clause_suffixes" when fields.Length >= 2: respectfulMidClauseSuffixes.Add((fields[0], fields[1])); break;
-                case "tekurete_verbs" when fields.Length >= 2: tekureteVerbs.Add((fields[0], fields[1])); break;
-                case "tail_text_suffixes" when fields.Length >= 2: tailTextSuffixes.Add((fields[0], fields[1])); break;
-                case "reading_prefixes" when fields.Length >= 3: readingPrefixes.Add((fields[0], fields[1], fields[2] == "1")); break;
-                case "in_text_replacements" when fields.Length >= 3: inTextReplacements.Add((fields[0], fields[1], fields[2] == "1")); break;
-                case "suru_or_godan_suffixes" when fields.Length >= 2: suruOrGodanSuffixes.Add((fields[0], fields[1], fields.Length > 2 ? fields[2] : null)); break;
-            }
+            if (sections.TryGetValue(section, out var target) && fields.Length >= target.Fields) target.Add(fields);
         }
 
         string[] alreadyKeigoArr = [.. alreadyKeigo];
@@ -232,11 +235,7 @@ internal static class KeigoRule
         // 単文節かつ先行文脈なしの高頻度ケースは StringBuilder を確保せず処理する
         if (result.Count == 1 && string.IsNullOrEmpty(before))
         {
-            var c = result[0];
-            if (IsPunctuationOnly(c.Text) && IsPunctuationOnly(c.Reading)) return result;
-            var role = DetectSubjectRole(c.Text);
-            if (ConvertClause(c.Reading, c.Text, isSentenceEnd: true, nextIsQuestion: false, gratitudeFollows: false, role, prevReading: "", hasNextContent: false) is { } singleConverted && singleConverted != c.Text)
-                c.Text = singleConverted;
+            ConvertSingle(result[0]);
             return result;
         }
 
@@ -266,36 +265,54 @@ internal static class KeigoRule
             // 引用 (「...」/『...』) の内側にある語句は地の文としてそのまま残す
             if ((startsInQuote && quoteDepth > 0) || IsFullyQuoted(clauseText)) continue;
 
-            var hasSentenceBreak = HasSentenceBreak(clauseText) || HasSentenceBreak(clauseReading);
-            var nextIsPunct = i + 1 < result.Count && IsPunctuationOnly(result[i + 1].Text);
-            var nextIsSentenceBreak = nextIsPunct && HasSentenceBreak(result[i + 1].Text);
-            var hasNextContent = i < lastContentIndex;
-            // 読点 (、) の後ろに続きの文節があるときは途中節なので文末扱いにしない (「見て、連絡する」を「ご覧ください、ご連絡いたします」にしない)
-            var isSentenceEnd = !hasNextContent || hasSentenceBreak || nextIsSentenceBreak;
-            var nextIsQuestion = nextIsPunct && IsQuestion(result[i + 1].Text);
-
-            var prevReading = i > 0 ? result[i - 1].Reading : "";
-            var nextReading = i + 1 < result.Count ? result[i + 1].Reading : "";
-            var nextText = i + 1 < result.Count ? result[i + 1].Text : "";
-
-            // 次の文節と合わせてすでに敬語になっている場合は二重敬語を防ぐ
-            if (!nextIsPunct && IsAlreadyFollowedByPolite(clauseReading, nextReading, nextText)) continue;
-
-            var subjectRole = DetectSubjectRole(currentSentence);
-            var gratitudeFollows = i + 1 < result.Count && IsGratitudeFollowing(nextReading, nextText);
-
-            if (ConvertClause(clauseReading, clauseText, isSentenceEnd, nextIsQuestion, gratitudeFollows, subjectRole, prevReading, hasNextContent) is { } converted && converted != clauseText)
-            {
-                result[i].Text = converted;
-            }
-
-            if (HasSentenceBreak(clauseText) || HasSentenceBreak(clauseReading) ||
-                (HasClauseComma(clauseText) && !EndsWithSubjectToken(clauseText)))
-            {
-                currentSentence.Clear();
-            }
+            ConvertInSentence(result, i, lastContentIndex, currentSentence);
         }
         return result;
+    }
+
+    private static void ConvertSingle(Span c)
+    {
+        if (IsPunctuationOnly(c.Text) && IsPunctuationOnly(c.Reading)) return;
+        var role = DetectSubjectRole(c.Text);
+        if (ConvertClause(c.Reading, c.Text, isSentenceEnd: true, nextIsQuestion: false, gratitudeFollows: false, role, prevReading: "", hasNextContent: false) is { } singleConverted && singleConverted != c.Text)
+            c.Text = singleConverted;
+    }
+
+    /// <summary>
+    /// result[i] を、前後の文節と currentSentence (今の文の、ここまでの文字) から書き換える。文がここで終われば currentSentence を空にする。
+    /// lastContentIndex は句読点だけでない最後の文節。
+    /// </summary>
+    private static void ConvertInSentence(List<Span> result, int i, int lastContentIndex, StringBuilder currentSentence)
+    {
+        var clauseText = result[i].Text;
+        var clauseReading = result[i].Reading;
+        var hasSentenceBreak = HasSentenceBreak(clauseText) || HasSentenceBreak(clauseReading);
+        var nextIsPunct = i + 1 < result.Count && IsPunctuationOnly(result[i + 1].Text);
+        var nextIsSentenceBreak = nextIsPunct && HasSentenceBreak(result[i + 1].Text);
+        var hasNextContent = i < lastContentIndex;
+        // 読点 (、) の後ろに続きの文節があるときは途中節なので文末扱いにしない (「見て、連絡する」を「ご覧ください、ご連絡いたします」にしない)
+        var isSentenceEnd = !hasNextContent || hasSentenceBreak || nextIsSentenceBreak;
+        var nextIsQuestion = nextIsPunct && IsQuestion(result[i + 1].Text);
+
+        var prevReading = i > 0 ? result[i - 1].Reading : "";
+        var nextReading = i + 1 < result.Count ? result[i + 1].Reading : "";
+        var nextText = i + 1 < result.Count ? result[i + 1].Text : "";
+
+        // 次の文節と合わせてすでに敬語になっている場合は二重敬語を防ぐ
+        if (!nextIsPunct && IsAlreadyFollowedByPolite(clauseReading, nextReading, nextText)) return;
+
+        var subjectRole = DetectSubjectRole(currentSentence);
+        var gratitudeFollows = i + 1 < result.Count && IsGratitudeFollowing(nextReading, nextText);
+
+        if (ConvertClause(clauseReading, clauseText, isSentenceEnd, nextIsQuestion, gratitudeFollows, subjectRole, prevReading, hasNextContent) is { } converted && converted != clauseText)
+        {
+            result[i].Text = converted;
+        }
+
+        if (hasSentenceBreak || (HasClauseComma(clauseText) && !EndsWithSubjectToken(clauseText)))
+        {
+            currentSentence.Clear();
+        }
     }
 
     private static List<Span> MergeMultiClauseIdioms(IReadOnlyList<Span> clauses)
@@ -404,23 +421,28 @@ internal static class KeigoRule
         return best;
     }
 
-    private static bool IsAlreadyFollowedByPolite(string reading, string nextReading, string nextText)
-    {
-        if (nextReading.Length == 0) return false;
+    /// <summary>
+    /// 読みが Readings の文節の後ろに、読みが NextReadings・文字が NextTexts のどれかで始まる文節が続くと、すでに敬語になっている。
+    /// </summary>
+    private static readonly (string[] Readings, string[] NextReadings, string[] NextTexts)[] PoliteFollowers =
+    [
         // ありがとう + ございます / よろしく + お願いします / お疲れ + 様です / 大丈夫 + ですか
-        if (reading is "ありがとう" or "ありがと" && nextReading.StartsWith("ござい", StringComparison.Ordinal)) return true;
-        if (reading is "よろしく" or "おねがい" && (nextReading.StartsWith("おねがい", StringComparison.Ordinal) || nextReading.StartsWith("いたし", StringComparison.Ordinal))) return true;
-        if (reading is "おつかれ" or "おつかれさま" && (nextReading.StartsWith("さま", StringComparison.Ordinal) || nextReading.StartsWith("です", StringComparison.Ordinal))) return true;
-        if (reading is "だいじょうぶ" or "もんだいない" && (nextReading.StartsWith("です", StringComparison.Ordinal) || nextText.StartsWith("です", StringComparison.Ordinal))) return true;
+        (["ありがとう", "ありがと"], ["ござい"], []),
+        (["よろしく", "おねがい"], ["おねがい", "いたし"], []),
+        (["おつかれ", "おつかれさま"], ["さま", "です"], []),
+        (["だいじょうぶ", "もんだいない"], ["です"], ["です"]),
         // お世話 + になっております / お待たせ + いたしました / 失礼 + いたします / お先に + 失礼します 等での重複表現を防ぐ
-        if (reading is "おせわ" && (nextReading.StartsWith("にな", StringComparison.Ordinal) || nextText.StartsWith("にな", StringComparison.Ordinal))) return true;
-        if (reading is "おまたせ" or "しつれい" && (nextReading.StartsWith("いたし", StringComparison.Ordinal) || nextReading.StartsWith("しま", StringComparison.Ordinal))) return true;
-        if (reading is "おわび" or "かんしゃ" && (nextReading.StartsWith("もうし", StringComparison.Ordinal) || nextReading.StartsWith("いたし", StringComparison.Ordinal) || nextReading.StartsWith("しま", StringComparison.Ordinal))) return true;
-        if (reading is "おてすう" && (nextReading.StartsWith("をおかけ", StringComparison.Ordinal) || nextReading.StartsWith("ですが", StringComparison.Ordinal))) return true;
-        if (reading is "おさきに" && (nextReading.StartsWith("しつれい", StringComparison.Ordinal) || nextText.StartsWith("失礼", StringComparison.Ordinal))) return true;
-        if (reading is "りょうかい" && (nextReading.StartsWith("いたし", StringComparison.Ordinal) || nextReading.StartsWith("しま", StringComparison.Ordinal) || nextReading.StartsWith("です", StringComparison.Ordinal))) return true;
-        return false;
-    }
+        (["おせわ"], ["にな"], ["にな"]),
+        (["おまたせ", "しつれい"], ["いたし", "しま"], []),
+        (["おわび", "かんしゃ"], ["もうし", "いたし", "しま"], []),
+        (["おてすう"], ["をおかけ", "ですが"], []),
+        (["おさきに"], ["しつれい"], ["失礼"]),
+        (["りょうかい"], ["いたし", "しま", "です"], []),
+    ];
+
+    private static bool IsAlreadyFollowedByPolite(string reading, string nextReading, string nextText) =>
+        nextReading.Length > 0 && PoliteFollowers.Any(rule => rule.Readings.Contains(reading) &&
+            (rule.NextReadings.Any(prefix => nextReading.StartsWith(prefix, StringComparison.Ordinal)) || rule.NextTexts.Any(prefix => nextText.StartsWith(prefix, StringComparison.Ordinal))));
 
     private static string? ConvertClause(string reading, string text, bool isSentenceEnd, bool nextIsQuestion, bool gratitudeFollows, SubjectRole subjectRole, string prevReading, bool hasNextContent)
     {
@@ -448,21 +470,10 @@ internal static class KeigoRule
         }
 
         // 0.5 相手・目上が主語の文末は尊敬語を優先する (社長が見る → ご覧になります、お客様が来ている → お越しになっています)
-        if (isSentenceEnd && subjectRole == SubjectRole.Other && !IsAlreadyKeigo(textCore))
-        {
-            // 漢字変換済みの同音異義語 (着た vs 来た) を区別するため、テキスト末尾ルールを先に照合する
-            var respText = ApplyInTextReplacements(textCore);
-            if (respText.Length > 0 && RespectfulTextSuffixBuckets.TryGetValue(respText[^1], out var respBucket))
-            {
-                foreach (var (suffix, replacement) in respBucket)
-                {
-                    if (respText.EndsWith(suffix, StringComparison.Ordinal))
-                        return AppendWithoutDuplicatePrefix(respText[..^suffix.Length], replacement) + punct;
-                }
-            }
-            if (RespectfulReadingMap.TryGetValue(readingCore, out var respWord))
-                return respWord + punct;
-        }
+        // 漢字変換済みの同音異義語 (着た vs 来た) を区別するため、テキスト末尾ルールを先に照合する
+        if (isSentenceEnd && subjectRole == SubjectRole.Other && !IsAlreadyKeigo(textCore) &&
+            (ReplaceSuffix(ApplyInTextReplacements(textCore), RespectfulTextSuffixBuckets) ?? RespectfulReadingMap.GetValueOrDefault(readingCore)) is { } respectful)
+            return respectful + punct;
 
         // 1. 単体の定型句・単語・接頭辞の完全一致
         if (ReadingWords.TryGetValue(readingCore, out var word))
@@ -475,6 +486,12 @@ internal static class KeigoRule
             return prefixed + punct;
 
         // 4. 変換後テキスト内の語彙と文末表現・複文途中節の変換
+        var rewritten = RewriteText(textCore, punct, isSentenceEnd, subjectRole, prevReading, hasNextContent);
+        return rewritten != textCore ? rewritten + punct : null;
+    }
+
+    private static string RewriteText(string textCore, string punct, bool isSentenceEnd, SubjectRole subjectRole, string prevReading, bool hasNextContent)
+    {
         var rewritten = ApplyInTextReplacements(textCore);
 
         // 途中の文節だけでなく、「修正したから、」のように読点直後でまだ続きを打っていない段階でも複文接続を即時適用する
@@ -484,53 +501,38 @@ internal static class KeigoRule
             rewritten = ApplyMidClausePolite(rewritten, subjectRole, prevReading);
         }
 
-        if (isSentenceEnd && !hasTrailingComma)
+        return isSentenceEnd && !hasTrailingComma ? PoliteSentenceEnd(rewritten, hasNextContent) : rewritten;
+    }
+
+    /// <summary>
+    /// text の末尾が buckets の語尾に一致すれば、最初に一致した語尾を置き換えた形。無ければ null。
+    /// replacesOneCharWord が false なら、1 文字の語尾が text 全体のとき (だ だけの文節) は置き換えない。
+    /// </summary>
+    private static string? ReplaceSuffix(string text, Dictionary<char, (string Suffix, string Replacement)[]> buckets, bool replacesOneCharWord = true)
+    {
+        if (text.Length == 0 || !buckets.TryGetValue(text[^1], out var bucket)) return null;
+        foreach (var (suffix, replacement) in bucket)
         {
-            var suffixApplied = false;
-            if (rewritten.Length > 0 && !IsAlreadyKeigo(rewritten))
-            {
-                if (TailTextSuffixBuckets.TryGetValue(rewritten[^1], out var bucket))
-                {
-                    foreach (var (suffix, replacement) in bucket)
-                    {
-                        if (rewritten.EndsWith(suffix, StringComparison.Ordinal) &&
-                            (rewritten.Length > suffix.Length || suffix.Length >= 2))
-                        {
-                            rewritten = AppendWithoutDuplicatePrefix(rewritten[..^suffix.Length], replacement);
-                            suffixApplied = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (!suffixApplied && TrySuruOrGodanSa(rewritten) is { } suruOrGodan)
-                {
-                    rewritten = suruOrGodan;
-                    suffixApplied = true;
-                }
-            }
-
-            if (!suffixApplied && !IsAlreadyPolite(rewritten))
-            {
-                // 名詞・形容動詞語幹 + だ (予定だ → 予定です、テストだ → テストです)。動詞過去形 (読んだ・進んだ) は除外
-                if (rewritten.Length >= 2 && rewritten.EndsWith('だ') && IsNominalStem(rewritten[^2]))
-                {
-                    rewritten = rewritten[..^1] + "です";
-                }
-                // 文末の い形容詞 (難しい → 難しいです、難しかった → 難しかったです)
-                else if (TryPoliteAdjective(rewritten) is { } politeAdj)
-                {
-                    rewritten = politeAdj;
-                }
-                // 文末の「〜て」依頼形 (教えて → 教えてください、確認して → 確認してください)。後ろに実質の文節があるときや、名詞+助詞「で」・副詞/接続の「〜て」には付けない
-                else if (!hasNextContent && IsRequestTeForm(rewritten))
-                {
-                    rewritten += "ください";
-                }
-            }
+            if (text.EndsWith(suffix, StringComparison.Ordinal) && (replacesOneCharWord || text.Length > suffix.Length || suffix.Length >= 2))
+                return AppendWithoutDuplicatePrefix(text[..^suffix.Length], replacement);
         }
+        return null;
+    }
 
-        return rewritten != textCore ? rewritten + punct : null;
+    /// <summary>文末の文節の、語尾を丁寧語・謙譲語にした形。</summary>
+    private static string PoliteSentenceEnd(string rewritten, bool hasNextContent)
+    {
+        if (rewritten.Length > 0 && !IsAlreadyKeigo(rewritten) &&
+            (ReplaceSuffix(rewritten, TailTextSuffixBuckets, replacesOneCharWord: false) ?? TrySuruOrGodanSa(rewritten)) is { } replaced)
+            return replaced;
+        if (IsAlreadyPolite(rewritten)) return rewritten;
+        // 名詞・形容動詞語幹 + だ (予定だ → 予定です、テストだ → テストです)。動詞過去形 (読んだ・進んだ) は除外
+        if (rewritten.Length >= 2 && rewritten.EndsWith('だ') && IsNominalStem(rewritten[^2])) return rewritten[..^1] + "です";
+        // 文末の い形容詞 (難しい → 難しいです、難しかった → 難しかったです)
+        if (TryPoliteAdjective(rewritten) is { } politeAdj) return politeAdj;
+        // 文末の「〜て」依頼形 (教えて → 教えてください、確認して → 確認してください)。後ろに実質の文節があるときや、名詞+助詞「で」・副詞/接続の「〜て」には付けない
+        if (!hasNextContent && IsRequestTeForm(rewritten)) return rewritten + "ください";
+        return rewritten;
     }
 
     private static string? TryConvertTeAuxiliary(string readingCore, string punct, bool isQuestion)
@@ -702,20 +704,9 @@ internal static class KeigoRule
     private static string? ConvertQuestion(string readingCore, string textCore, string punct, SubjectRole subjectRole)
     {
         // 自分が主語の疑問文 (私が送った？ / 弊社が確認した？) は謙譲語 + でしょうか にする
-        if (subjectRole == SubjectRole.Self)
-        {
-            if (TailReadingMap.TryGetValue(readingCore, out var selfKeigo))
-                return selfKeigo + "でしょうか" + punct;
-            var selfText = ApplyInTextReplacements(textCore);
-            if (selfText.Length > 0 && TailTextSuffixBuckets.TryGetValue(selfText[^1], out var bucket))
-            {
-                foreach (var (suffix, replacement) in bucket)
-                {
-                    if (selfText.EndsWith(suffix, StringComparison.Ordinal))
-                        return AppendWithoutDuplicatePrefix(selfText[..^suffix.Length], replacement) + "でしょうか" + punct;
-                }
-            }
-        }
+        if (subjectRole == SubjectRole.Self &&
+            (TailReadingMap.GetValueOrDefault(readingCore) ?? ReplaceSuffix(ApplyInTextReplacements(textCore), TailTextSuffixBuckets)) is { } humble)
+            return humble + "でしょうか" + punct;
 
         if (QuestionReadingMap.TryGetValue(readingCore, out var qWord))
             return qWord + punct;
@@ -724,40 +715,23 @@ internal static class KeigoRule
         if (TryConvertWithReadingPrefix(readingCore, tail => QuestionReadingMap.GetValueOrDefault(tail)) is { } prefixedQuestion)
             return prefixedQuestion + punct;
 
-        var rewritten = ApplyInTextReplacements(textCore);
-        var matched = false;
-        if (rewritten.Length > 0 && QuestionSuffixBuckets.TryGetValue(rewritten[^1], out var qBucket))
-        {
-            foreach (var (suffix, replacement) in qBucket)
-            {
-                if (rewritten.EndsWith(suffix, StringComparison.Ordinal))
-                {
-                    rewritten = AppendWithoutDuplicatePrefix(rewritten[..^suffix.Length], replacement);
-                    matched = true;
-                    break;
-                }
-            }
-        }
-
-        if (!matched &&
-            !rewritten.EndsWith("でしょうか", StringComparison.Ordinal) &&
-            !rewritten.EndsWith("ますか", StringComparison.Ordinal) &&
-            !rewritten.EndsWith("ましたか", StringComparison.Ordinal) &&
-            !rewritten.EndsWith("ですか", StringComparison.Ordinal) &&
-            !rewritten.EndsWith("ませんか", StringComparison.Ordinal))
-        {
-            // サ変動詞 + した？ / する？ (完了した？ → 完了されましたでしょうか？)
-            if (rewritten.EndsWith("した", StringComparison.Ordinal) && IsVerbalNounStem(rewritten.AsSpan(0, rewritten.Length - 2)))
-                rewritten = rewritten[..^2] + "されましたでしょうか";
-            else if (rewritten.EndsWith("する", StringComparison.Ordinal) && IsVerbalNounStem(rewritten.AsSpan(0, rewritten.Length - 2)))
-                rewritten = rewritten[..^2] + "されますでしょうか";
-            else if (rewritten.Length >= 2 && rewritten.EndsWith('だ') && IsNominalStem(rewritten[^2]))
-                rewritten = rewritten[..^1] + "でしょうか";
-            else if (TryPoliteAdjective(rewritten) is not null)
-                rewritten += "でしょうか";
-        }
-
+        var text = ApplyInTextReplacements(textCore);
+        var rewritten = ReplaceSuffix(text, QuestionSuffixBuckets) ?? PoliteQuestion(text);
         return rewritten != textCore ? rewritten + punct : null;
+    }
+
+    private static readonly string[] PoliteQuestionEndings = ["でしょうか", "ますか", "ましたか", "ですか", "ませんか"];
+
+    /// <summary>疑問文の語尾の表 (QuestionSuffixBuckets) に無い文末を、丁寧な疑問にした形。</summary>
+    private static string PoliteQuestion(string text)
+    {
+        if (PoliteQuestionEndings.Any(ending => text.EndsWith(ending, StringComparison.Ordinal))) return text;
+        // サ変動詞 + した？ / する？ (完了した？ → 完了されましたでしょうか？)
+        if (text.EndsWith("した", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + "されましたでしょうか";
+        if (text.EndsWith("する", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + "されますでしょうか";
+        if (text.Length >= 2 && text.EndsWith('だ') && IsNominalStem(text[^2])) return text[..^1] + "でしょうか";
+        if (TryPoliteAdjective(text) is not null) return text + "でしょうか";
+        return text;
     }
 
     /// <summary>「ご連絡」の直後に「ご連絡いたします」が重なって「ごご連絡いたします」になる二重接頭辞を防ぐ。</summary>
