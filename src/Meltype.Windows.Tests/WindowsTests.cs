@@ -347,6 +347,9 @@ public static class WindowsTests
             ("CHROME.EXE", "Search - Google Chrome (Incognito)", true),
             ("firefox.exe", "検索 — Mozilla Firefox プライベートブラウジング", true),
             ("firefox.exe", "Search — Mozilla Firefox Private Browsing", true),
+            ("zen.exe", "Search — Zen Browser Private Browsing", true),
+            ("zen.exe", "Search — Zen Browser", false),
+            ("firefox.exe", "Private Browsing — Mozilla Firefox", false),
             ("chrome.exe", "Browsing in Incognito - Google Chrome", false),
             ("notepad.exe", "Search - Google Chrome (Incognito)", false),
         })

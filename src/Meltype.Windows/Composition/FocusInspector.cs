@@ -141,19 +141,25 @@ public sealed class FocusInspector : IDisposable
             Interlocked.Read(ref _focusSequence) != sequence;
     }
 
+    // Firefox から派生したブラウザー (Zen・Floorp・LibreWolf・Waterfox) は、Firefox と同じ形のタイトルにする。
+    private static bool IsGecko(string? process) =>
+        process?.ToUpperInvariant() is "FIREFOX.EXE" or "ZEN.EXE" or "FLOORP.EXE" or "LIBREWOLF.EXE" or "WATERFOX.EXE";
+
     private static bool IsBrowserWithPrivacyMarker(string? process) =>
-        process?.ToUpperInvariant() is "FIREFOX.EXE" or "CHROME.EXE" or "CHROMIUM.EXE" or "MSEDGE.EXE" or "BRAVE.EXE";
+        IsGecko(process) || process?.ToUpperInvariant() is "CHROME.EXE" or "CHROMIUM.EXE" or "MSEDGE.EXE" or "BRAVE.EXE";
 
     internal static bool IsPrivateBrowserWindow(string? process, string? name)
     {
         if (string.IsNullOrWhiteSpace(name) || !IsBrowserWithPrivacyMarker(process)) return false;
         var title = name.TrimEnd();
-        // Firefox はウィンドウのタイトルに、Chromium 系はアクセシビリティ用の名前にモードを足す。
-        if (string.Equals(process, "firefox.exe", StringComparison.OrdinalIgnoreCase))
-            return title.EndsWith("Firefox Private Browsing", StringComparison.OrdinalIgnoreCase) ||
-                title.EndsWith("Firefox (Private Browsing)", StringComparison.OrdinalIgnoreCase) ||
-                title.EndsWith("Firefox プライベートブラウジング", StringComparison.Ordinal) ||
-                title.EndsWith("Firefox (プライベートブラウジング)", StringComparison.Ordinal);
+        // Firefox 系はウィンドウのタイトルに、Chromium 系はアクセシビリティ用の名前にモードを足す。
+        // Firefox 系のタイトルは「ページ — ブランド名 Private Browsing」。ブランド名は派生ブラウザーごとに違うので、末尾だけを見る。
+        if (IsGecko(process))
+            return title.Contains(" — ", StringComparison.Ordinal) && (
+                title.EndsWith(" Private Browsing", StringComparison.OrdinalIgnoreCase) ||
+                title.EndsWith(" (Private Browsing)", StringComparison.OrdinalIgnoreCase) ||
+                title.EndsWith(" プライベートブラウジング", StringComparison.Ordinal) ||
+                title.EndsWith(" (プライベートブラウジング)", StringComparison.Ordinal));
         return title.EndsWith(" (Incognito)", StringComparison.OrdinalIgnoreCase) ||
             title.EndsWith(" (InPrivate)", StringComparison.OrdinalIgnoreCase) ||
             title.EndsWith(" (Private)", StringComparison.OrdinalIgnoreCase) ||
