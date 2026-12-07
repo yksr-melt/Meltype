@@ -91,42 +91,56 @@ internal static class LineContext
                 i += url - 1;
                 continue;
             }
-            string? open = null;
-            if (StartsWith(text, i, "\"\"\"")) (open, kind) = ("\"\"\"", LineKind.String);
-            else if (StartsWith(text, i, "'''")) (open, kind) = ("'''", LineKind.String);
-            else if (settings.CodeCommentBlock && IsBlockComment(text, i, terminal)) (open, kind) = ("*/", LineKind.Comment);
-            else if (settings.CodeCommentHtml && StartsWith(text, i, "<!--")) (open, kind) = ("-->", LineKind.Comment);
-            if (open is not null)
+            if (BlockOpener(text, i, settings, terminal) is { } opener)
             {
-                close = open;
+                (close, kind) = opener;
                 startedBeforeLastLine = i < lastNewline;
-                i += (open == "*/" ? 2 : open == "-->" ? 4 : 3) - 1;
+                i += (close == "*/" ? 2 : close == "-->" ? 4 : 3) - 1;
                 continue;
             }
-            // 1 行のコメント: 行の終わりまで飛ばす。
-            // ターミナルの引数の // (//src/work/* など) は行コメントではないので飛ばさない。引数の中の /* は語の先頭にないので、IsBlockComment がコメントにしない
-            // 前の行の # は、指令も含めてエディターの規則で飛ばす。実行済みの echo $# /* 説明 の /* を次のプロンプトへ持ち越さないため。
-            // 指令もターミナルの語頭の規則にすると、echo `cmd #region ` /* 説明 の引用符の中の #region が後ろの /* まで飛ばしてしまう。
-            if (settings.CodeCommentSlash && IsSlashComment(text, i, terminal) ||
-                settings.CodeCommentHash && (IsHashDirectiveMessage(text, i, settings, terminal: false, continuedBlock) || IsHashComment(text, i, terminal: false)) ||
-                settings.CodeCommentDash && IsDashComment(text, i, terminal: false) ||
-                settings.CodeCommentRem && atStart && StartsWithIgnoreCase(text, i, "rem "))
+            // 1 行のコメント: 行の終わりまで飛ばす
+            if (StartsLineComment(text, i, settings, terminal, continuedBlock, atStart))
             {
                 while (i + 1 < text.Length && text[i + 1] is not ('\r' or '\n')) i++;
                 continue;
             }
             // 1 行の文字列: 同じ引用符か行の終わりまで飛ばす
-            if (c is '"' or '\'' && !(c == '\'' && i > 0 && char.IsLetterOrDigit(text[i - 1])))
-            {
-                for (i++; i < text.Length && text[i] != c && text[i] is not ('\r' or '\n'); i++)
-                {
-                    if (text[i] == '\\') i++;
-                }
-                if (i < text.Length && text[i] is '\r' or '\n') i--;
-            }
+            if (c is '"' or '\'' && !(c == '\'' && i > 0 && char.IsLetterOrDigit(text[i - 1]))) i = LineStringEnd(text, i, c);
         }
         // 今の行より前で開いて、まだ閉じていない。今の行で開いたものは、今の行だけで調べる (Classify)。
         return close is not null && startedBeforeLastLine ? kind : null;
+    }
+
+    /// <summary>index から複数行の文字列 (""" ''') ・コメント (/* <!--) が始まるなら、閉じる記号と種類。</summary>
+    private static (string Close, LineKind Kind)? BlockOpener(string text, int index, Settings settings, bool terminal)
+    {
+        if (StartsWith(text, index, "\"\"\"")) return ("\"\"\"", LineKind.String);
+        if (StartsWith(text, index, "'''")) return ("'''", LineKind.String);
+        if (settings.CodeCommentBlock && IsBlockComment(text, index, terminal)) return ("*/", LineKind.Comment);
+        return settings.CodeCommentHtml && StartsWith(text, index, "<!--") ? ("-->", LineKind.Comment) : null;
+    }
+
+    /// <summary>
+    /// index から 1 行のコメントが始まるか (前の行を調べるとき)。
+    /// ターミナルの引数の // (//src/work/* など) は行コメントではないので飛ばさない。引数の中の /* は語の先頭にないので、IsBlockComment がコメントにしない
+    /// 前の行の # は、指令も含めてエディターの規則で飛ばす。実行済みの echo $# /* 説明 の /* を次のプロンプトへ持ち越さないため。
+    /// 指令もターミナルの語頭の規則にすると、echo `cmd #region ` /* 説明 の引用符の中の #region が後ろの /* まで飛ばしてしまう。
+    /// </summary>
+    private static bool StartsLineComment(string text, int index, Settings settings, bool terminal, bool continuedBlock, bool atStart) =>
+        settings.CodeCommentSlash && IsSlashComment(text, index, terminal) ||
+        settings.CodeCommentHash && (IsHashDirectiveMessage(text, index, settings, terminal: false, continuedBlock) || IsHashComment(text, index, terminal: false)) ||
+        settings.CodeCommentDash && IsDashComment(text, index, terminal: false) ||
+        settings.CodeCommentRem && atStart && StartsWithIgnoreCase(text, index, "rem ");
+
+    /// <summary>index の引用符 quote で始まる 1 行の文字列の、閉じる引用符の位置 (閉じないなら行の終わりの手前)。\ の次の文字は飛ばす。</summary>
+    private static int LineStringEnd(string text, int index, char quote)
+    {
+        var i = index + 1;
+        for (; i < text.Length && text[i] != quote && text[i] is not ('\r' or '\n'); i++)
+        {
+            if (text[i] == '\\') i++;
+        }
+        return i < text.Length && text[i] is '\r' or '\n' ? i - 1 : i;
     }
 
     private static LineKind Classify(string line, Settings settings, bool terminal, bool continuedBlock)
@@ -158,29 +172,31 @@ internal static class LineContext
                 i += url - 1;
                 continue;
             }
-            if (settings.CodeCommentSlash && IsSlashComment(line, i, terminal)) return LineKind.Comment;
-            if (settings.CodeCommentBlock && IsBlockComment(line, i, terminal))
-            {
-                var close = line.IndexOf("*/", i + 2, StringComparison.Ordinal);
-                if (close < 0) return LineKind.Comment;
-                i = close + 1;
-                continue;
-            }
-            if (settings.CodeCommentHtml && StartsWith(line, i, "<!--"))
-            {
-                var close = line.IndexOf("-->", i + 4, StringComparison.Ordinal);
-                if (close < 0) return LineKind.Comment;
-                i = close + 2;
-                continue;
-            }
-            if (settings.CodeCommentHash && (IsHashDirectiveMessage(line, i, settings, terminal, continuedBlock) || IsHashComment(line, i, terminal))) return LineKind.Comment;
-            if (settings.CodeCommentDash && IsDashComment(line, i, terminal)) return LineKind.Comment;
-            // 複数行コメントの途中の行 ( * …)
-            if (settings.CodeCommentBlock && atStart && c == '*' && (i + 1 == line.Length || line[i + 1] == ' ')) return LineKind.Comment;
-            // REM コメント (バッチファイル)
-            if (settings.CodeCommentRem && atStart && StartsWithIgnoreCase(line, i, "rem ")) return LineKind.Comment;
+            var (comment, next) = CommentAt(line, i, settings, terminal, continuedBlock, atStart);
+            if (comment) return LineKind.Comment;
+            i = next;
         }
         return quote is null ? LineKind.Code : LineKind.String;
+    }
+
+    /// <summary>
+    /// index (今の行) からコメントが始まって行の終わりまで続くなら Comment が true。同じ行で閉じるブロックコメント (/* */ <!-- -->) なら、閉じる記号の最後の文字の位置 (Next)。
+    /// どちらでもなければ false と index。
+    /// </summary>
+    private static (bool Comment, int Next) CommentAt(string line, int index, Settings settings, bool terminal, bool continuedBlock, bool atStart)
+    {
+        if (settings.CodeCommentSlash && IsSlashComment(line, index, terminal)) return (true, index);
+        if (settings.CodeCommentBlock && IsBlockComment(line, index, terminal))
+            return line.IndexOf("*/", index + 2, StringComparison.Ordinal) is var close and >= 0 ? (false, close + 1) : (true, index);
+        if (settings.CodeCommentHtml && StartsWith(line, index, "<!--"))
+            return line.IndexOf("-->", index + 4, StringComparison.Ordinal) is var close and >= 0 ? (false, close + 2) : (true, index);
+        var comment = settings.CodeCommentHash && (IsHashDirectiveMessage(line, index, settings, terminal, continuedBlock) || IsHashComment(line, index, terminal)) ||
+            settings.CodeCommentDash && IsDashComment(line, index, terminal) ||
+            // 複数行コメントの途中の行 ( * …)
+            settings.CodeCommentBlock && atStart && line[index] == '*' && (index + 1 == line.Length || line[index + 1] == ' ') ||
+            // REM コメント (バッチファイル)
+            settings.CodeCommentRem && atStart && StartsWithIgnoreCase(line, index, "rem ");
+        return (comment, index);
     }
 
     // ターミナルのシェルでは、コメントの記号は語の先頭 (行頭か空白の後) にあるときだけコメント。語の途中の # は $#・${#name}・${path#*/}・16#ff・.#pkg。

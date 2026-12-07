@@ -279,7 +279,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         {
             var betweenLetters = edge.Start > 0 && char.IsAsciiLetter(text[edge.Start - 1]) && char.IsAsciiLetter(text[edge.Start]);
             if (state.Side == Side.Japanese && betweenLetters && IsSandwiched(from, edge.Start)) counts[(int)LinkFeature.Sandwich]++;
-            if (state.Side == Side.Japanese && !state.Particle) counts[(int)LinkFeature.Switch]++;
+            if (state.Side == Side.Japanese && (!state.Particle || ParticleSplitsEnglish(from.Edge, edge))) counts[(int)LinkFeature.Switch]++;
             if (state.IsEnglish && betweenLetters) counts[(int)LinkFeature.AdjacentEnglish]++;
         }
 
@@ -295,6 +295,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // 前の英語の文脈からの切り替えは、英語の語から始めた道も最初の日本語で数える (hello + sushi|が を すしが と同じ重さの差で比べる)
             if (state.ContextSwitch && edge.Start > 0) counts[(int)(conditions.EnglishSentence ? LinkFeature.SentenceSwitch : LinkFeature.Switch)]++;
         }
+
+        // 付属語の綴りと後ろの英単語を合わせると 1 つの英単語になる (de|bug = debug・de|ploy = deploy)。付属語からの切り替えを数えないと、
+        // 名詞 + 付属語 + 英単語の切れ端 (あした|で|bug) が 名詞 + 切り替え + 英単語 (あした|debug) より軽くなる。
+        // 合わせた綴りは english.txt の語だけを見る。english-words.txt の語 (devote) まで見ると、付属語 + 英単語 (GitHub|で|vote) が割れなくなる
+        private bool ParticleSplitsEnglish(LatticeEdge particle, LatticeEdge english) =>
+            particle is { English: false, Neutral: false, Particle: true } && particle.End == english.Start &&
+            lowerText[particle.Start..english.End] is var joined && joined.All(char.IsAsciiLetterLower) && lattice.Words.IsDictionaryWord(joined);
 
         // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
@@ -335,10 +342,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             // 活用した形の後ろにしか付かない付属語 (う・た・ん・てる) は、英単語と活用しない語の後ろ (main|ん・まい|ん・のち|てる) と、入力の頭で後ろに続きがあるときは、
             // 語にならないかなとして読む。付属語の軽い重み (0.8) のままだと、ローマ字の途中で英単語を切り出した残り (get|う・hit|う・れ|pro) が語にならないかな 2 音 (げ|つ) より軽くなり、
             // 打った英単語をかなに割った道 (まい|ん|たべた) も英単語 + 切り替え (main|たべた) より軽くなる。
-            // 付属語だけを打った入力 (re) は、前に確定した語の続きなので付属語のまま
-            if (!edge.English && !edge.Neutral && JapaneseLexicon.IsInflectionAuxiliary(edge.Kana) &&
-                (state.IsEnglish || state.Side == Side.None && edge.End < length ||
-                 from.Previous is not null && from.Edge is { English: false, Neutral: false } && !JapaneseLexicon.CanFollow(from.Edge.Kana, edge.Kana)))
+            // 付属語だけを打った入力 (re) は、前に確定した語の続きなので付属語のまま。
+            // 接続助詞の し も、未然形の後ろ (あたら|し・うれ|し) では語にならないかなとして読む。助詞の重みのままだと、形容詞の終わりの い を英単語に取った道 (あたら|し|iOS) が形容詞 + 切り替え (あたらしい|OS) より軽くなる。
+            // 既知の制限: 未然形の綴りが英単語でもある語 (ため = tame) では、英単語 + し の道が語 + 切り替えより軽くなり、tameshiiOS が tame|し|iOS になる
+            if (!edge.English && !edge.Neutral &&
+                (JapaneseLexicon.IsInflectionAuxiliary(edge.Kana) &&
+                 (state.IsEnglish || state.Side == Side.None && edge.End < length ||
+                  from.Previous is not null && from.Edge is { English: false, Neutral: false } && !JapaneseLexicon.CanFollow(from.Edge.Kana, edge.Kana)) ||
+                 edge is { Kana: "し", Particle: true } && from.Edge is { English: false, Neutral: false } && JapaneseLexicon.IsIrrealisForm(from.Edge.Kana)))
                 cost = UnknownKana(edge.Kana);
             if (edge.English) cost += EnglishTieBreak + conditions.EnglishBias;
             Span<int> counts = stackalloc int[LinkWeights.Count];
@@ -672,6 +683,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         public void Add(int end, string reading, bool wordOnly = false)
         {
             var (edge, cost) = lattice.JapaneseEdge(start, end, reading);
+            // 数字の直後の助数詞は、連濁・半濁音化した読み (3ぷん・1ぽん) もよく使う語と同じ重みにする
+            if (double.IsNaN(cost) && start > 0 && char.IsAsciiDigit(text[start - 1]) && CommonReadings.Counters.Contains(reading)) cost = JapaneseWordCost;
             if (First && !wordOnly)
             {
                 // 1 音目は、語にならなくても読める (打っている途中の子音だけなら重み 0)
