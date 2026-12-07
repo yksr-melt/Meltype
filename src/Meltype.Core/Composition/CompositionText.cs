@@ -265,7 +265,7 @@ internal static partial class CompositionText
 
     /// <summary>打ったものを読んだ単位が同じになる値か (入力の始めに決まる flag が同じ)。</summary>
     private static bool SameInput(CompositionTextState a, CompositionTextState b) =>
-        (a.KanaInput, a.SlashAtStart, a.Symbols, a.SuggestionAccepted) == (b.KanaInput, b.SlashAtStart, b.Symbols, b.SuggestionAccepted) &&
+        (a.Options.KanaInput, a.Options.SlashAtStart, a.Options.Symbols, a.SuggestionAccepted) == (b.Options.KanaInput, b.Options.SlashAtStart, b.Options.Symbols, b.SuggestionAccepted) &&
         a.Settled == b.Settled;
 
     /// <summary>区間分けの控え。Reasons は区切りを選んだ理由 (確定のログ用)。</summary>
@@ -643,7 +643,7 @@ internal static partial class CompositionText
 
     /// <summary>Markdown 記法の記号だけ (- > * + # ## …) の入力か。Space で、半角の記号と空白で確定する。</summary>
     public static bool IsMarkdownMarker(CompositionTextState state) =>
-        !state.KanaInput && !state.IsEmpty &&
+        !state.Options.KanaInput && !state.IsEmpty &&
         (state.TypedRaw is "-" or ">" or "*" or "+" || (state.TypedRaw.Length <= 6 && state.TypedRaw.All(c => c == '#')));  // 見出しは 6 段まで
 
     /// <summary>水平線・front matter の区切り (3 個以上の -) だけの入力か。打った半角のまま表示・確定する。</summary>
