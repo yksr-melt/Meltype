@@ -103,11 +103,11 @@ public static class ProfileTests
 
         // v8 より前に書き出したプロファイルは、まとめた項目を新しい項目に移して読む
         var old = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":7,\"name\":\"old\",\"values\":{\"SlashAsMiddleDot\":true,\"FullWidthSpaceByDefault\":true,\"PasteApps\":\"foo.exe\"}}")!;
-        Assert.Equal(SlashStyle.MiddleDot, old.Slash, "/ キーで中黒 → 中黒");
+        Assert.Equal("・", old.Symbols["/"], "/ キーで中黒 → 中黒");
         Assert.Equal(SpaceWidth.FullWidth, old.SpaceWidth, "スペースを全角で入力 → 全角");
         Assert.Equal(CommitMethod.Paste, old.CommitMethodFor("foo.exe"), "貼り付けで入力するアプリ → アプリ別設定");
         var current = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":8,\"name\":\"new\",\"values\":{\"SlashAsMiddleDot\":true}}")!;
-        Assert.Equal(SlashStyle.Slash, current.Slash, "v8 の書き出しは移さない (前の項目名は無視する)");
+        Assert.True(!current.Symbols.ContainsKey("/"), "v8 の書き出しは移さない (前の項目名は無視する)");
     }
 
     [Fact]

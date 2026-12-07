@@ -230,7 +230,7 @@ public enum ImeTrait
     OtherLanguage,
     /// <summary>
     /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
-    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeFields.IsGameChat)。
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,
@@ -373,7 +373,9 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 public sealed record ImeOutput(ImeState State, SessionResult Result)
 {
     /// <summary>{"version":…,"state":{…},"result":{…}}。result は <see cref="SessionResult.ToJson"/> と同じ形。</summary>
-    public string ToJson()
+    public string ToJson() => ToJson(null, null);
+
+    public string ToJson(int? candidateScalePercent, string? candidateFont)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -383,7 +385,7 @@ public sealed record ImeOutput(ImeState State, SessionResult Result)
             writer.WritePropertyName("state");
             JsonSerializer.Serialize(writer, State, ImeJsonContext.Default.ImeState);
             writer.WritePropertyName("result");
-            writer.WriteRawValue(Result.ToJson(), skipInputValidation: true);
+            writer.WriteRawValue(Result.ToJson(candidateScalePercent, candidateFont), skipInputValidation: true);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

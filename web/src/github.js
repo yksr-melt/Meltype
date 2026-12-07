@@ -7,7 +7,8 @@ const FRESH = 60 * 60;
 const KEEP = 24 * 60 * 60;
 const RETRY = 60;
 const CACHE_KEY = "github";
-const RELEASES_SHOWN = 6;
+// 更新情報は通常版とプレビュー版を別のタブで出すので、それぞれ 3 件ずつ (#2618)
+const RELEASES_SHOWN = 3;
 const NOTES_LIMIT = 8000;
 const AI_ACCOUNTS = new Set(["claude", "cursoragent", "copilot", "devin-ai-integration"]);
 
@@ -57,7 +58,10 @@ async function fetchSummary(env) {
     forks: info.forks_count,
     openIssues: info.open_issues_count,
     totalDownloads,
-    releases: published.slice(0, RELEASES_SHOWN).map((release) => ({
+    releases: [
+      ...published.filter((release) => !release.prerelease).slice(0, RELEASES_SHOWN),
+      ...published.filter((release) => release.prerelease).slice(0, RELEASES_SHOWN),
+    ].map((release) => ({
       tag: release.tag_name,
       name: release.name || release.tag_name,
       prerelease: release.prerelease,
