@@ -478,6 +478,12 @@ internal sealed class TipServer : IDisposable
                     {
                         reply = $"{{\"generation\":{await _conversion.WaitAsync(since, ConversionWaitMs, _stop.Token).ConfigureAwait(false)}}}";
                     }
+                    else if (request.OpenSettings)
+                    {
+                        // 開くのを待たずに返す (Meltype.exe 自身の UI スレッドからの要求では、UI スレッドが DLL の中でこの応答を待っている)
+                        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(() => SettingsRequested?.Invoke());
+                        reply = "{}";
+                    }
                     else if (request.CaretOnly && request.Caret is { } caretRect)
                     {
                         _composition.NotifyCaretRect(request.Thread, caretRect);
@@ -575,7 +581,8 @@ internal sealed class TipServer : IDisposable
             var caret = e is ImeEvent.KeyPressed ? null : request.Caret;
             _composition.NotifyImeCaret(request.Thread, caret, isInput, focusEntered);
         }
-        var json = output.ToJson();
+        var (scalePercent, font) = _composition.TipCandidateAppearance();
+        var json = output.ToJson(scalePercent, font);
         if (output.State.HandlesInput && _composition.UsesSmoothCaret)
             json = "{\"smoothCaret\":true," + json[1..];
         return json;
@@ -702,6 +709,9 @@ internal sealed class TipServer : IDisposable
     /// </summary>
     public event Action<string>? ClientOutdated;
 
+    /// <summary>タスクバーの入力モードの表示 (「あ」「A」) が右クリックされた (UI スレッド)。</summary>
+    public event Action? SettingsRequested;
+
     private void ReportOutdated(string process)
     {
         process = Shown(process);
@@ -812,11 +822,11 @@ internal sealed class TipServer : IDisposable
 
 /// <summary>
 /// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"caret":[l,t,r,b],"event":{ImeEvent}}、編集後の位置通知 {"thread":…,"caret":[l,t,r,b]}、
-/// または変換の結果を待つ {"wait":世代}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
+/// 変換の結果を待つ {"wait":世代}、または「Meltype」を開く {"openSettings":true}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
 /// </summary>
-internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false)
+internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false, bool OpenSettings = false)
 {
-    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : Event.GetType().Name;
+    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : OpenSettings ? "openSettings" : Event.GetType().Name;
 
     /// <summary>読めない・形の違う要求なら null。</summary>
     public static TipRequest? Parse(string json)
@@ -827,6 +837,7 @@ internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, 
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
             if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, null, Waiting, since) : null;
+            if (root.TryGetProperty("openSettings", out var open)) return open.ValueKind == JsonValueKind.True ? new(0, null, null, Waiting, null, OpenSettings: true) : null;
             // 数でない値 (null・文字列) は TryGet… が例外を投げるので、先に種類を見る
             static bool Number(JsonElement root, string name, out JsonElement value) =>
                 root.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number;
