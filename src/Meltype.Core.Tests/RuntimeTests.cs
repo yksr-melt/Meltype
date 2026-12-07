@@ -171,6 +171,31 @@ public static class RuntimeTests
     }
 
     [Fact]
+    public static void SettingsLoadedAfterDispose_DoesNotStartTheLogFile()
+    {
+        // 設定の読み込みと終了 (Dispose) が重なっても、終了したランタイムがログのファイルを作り直さない
+        WithRuntime((runtime, directory) =>
+        {
+            using var editing = new ManualResetEventSlim();
+            using var disposed = new ManualResetEventSlim();
+            var edit = Task.Run(() => runtime.Settings.Edit(settings =>
+            {
+                editing.Set();
+                disposed.Wait();
+                settings.FileLog = true;
+                return settings;
+            }));
+            editing.Wait();
+            runtime.Dispose();
+            disposed.Set();
+            edit.Wait();
+            Diagnostics.Log.Info("終了した後のログ");
+            runtime.FlushLog();
+            Assert.True(!File.Exists(Path.Combine(directory, "meltype.log")), "終了した後はログのファイルを作らない");
+        });
+    }
+
+    [Fact]
     public static void ExternalWrite_NotifiesWithoutInput()
     {
         // config.json を外で書き換えたら、入力しなくても MeltypeRuntime が自分で確かめて知らせる

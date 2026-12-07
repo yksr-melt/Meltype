@@ -31,8 +31,11 @@ public sealed class MeltypeRuntime : IDisposable
     // (config.json を読み直したら SettingsChanged を出す)
     private readonly ITimer _settingsCheck;
     private readonly TimeProvider _time;
-    // 設定「ファイルにログを書く」が ON の間だけ作る
+    // 設定「ファイルにログを書く」が ON の間だけ作る。設定の読み込み (SettingsFile の lock の中) と Dispose が _logGate の中で読み書きする。
+    // Dispose の後に読み込みが終わっても作らない (_logClosed)
+    private readonly object _logGate = new();
     private LogFile? _logFile;
+    private bool _logClosed;
 
     /// <param name="dataDirectory">設定・辞書・学習データの置き場所 (<see cref="AppPaths.DataDirectory"/>。テストでは一時フォルダー)。</param>
     /// <param name="nowPlaying">再生中の曲を OS から読み始める (テストでは読まない)。</param>
@@ -48,12 +51,14 @@ public sealed class MeltypeRuntime : IDisposable
         SettingsSchema.Write(dataDirectory);
         Settings = new SettingsFile(Path.Combine(dataDirectory, "config.json"), loaded =>
         {
-            // SettingsFile の lock の中で呼ばれるので、_logFile を読み書きするのは 1 つのスレッドずつ
-            if (loaded.FileLog) _logFile ??= new LogFile(Path.Combine(dataDirectory, "meltype.log"));
-            else
+            lock (_logGate)
             {
-                _logFile?.Dispose();
-                _logFile = null;
+                if (loaded.FileLog && !_logClosed) _logFile ??= new LogFile(Path.Combine(dataDirectory, "meltype.log"));
+                else
+                {
+                    _logFile?.Dispose();
+                    _logFile = null;
+                }
             }
             SettingsChanged?.Invoke(loaded);
         }, _time);
@@ -304,7 +309,12 @@ public sealed class MeltypeRuntime : IDisposable
         foreach (var converter in _converters) converter.Dispose();
         // Discord の応答を待つことがあるので最後
         _discordPresence?.Dispose();
-        _logFile?.Dispose();
+        lock (_logGate)
+        {
+            _logClosed = true;
+            _logFile?.Dispose();
+            _logFile = null;
+        }
     }
 
     /// <summary>まだファイルに書いていないログを書く (強制終了の前)。</summary>
