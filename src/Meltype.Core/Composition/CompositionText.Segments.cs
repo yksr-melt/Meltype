@@ -35,13 +35,17 @@ internal static partial class CompositionText
         return reading;
     }
 
-    /// <summary>区間分けに、設定の区間の直し (全角の括弧) をかける。直したら理由を reasons に足す。</summary>
+    /// <summary>
+    /// 区間分けに、設定「記号の形」の区間の直しをかける: 形を決めた対になる記号だけの英語の区間 (GitHub(ぎっと) の ( ) を日本語にし、英単語のすぐ後ろでもその形にする。
+    /// 対にならない記号 (Hello! の !・and/or の /) は、英語の中の記号として打ったままにする。直したら理由を reasons に足す。
+    /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> result, List<Func<string>> reasons)
     {
-        if (state.FullWidthParentheses && result.Any(s => s.IsEnglish && s.Raw is "(" or ")"))
+        bool Fixes(CompositionSegment s) => s.IsEnglish && s.Raw is [var c] && NotationRules.IsPairedSymbol(c) && state.Symbols.Fixed(c) is not null;
+        if (result.Any(Fixes))
         {
-            result = [.. result.Select(s => s.IsEnglish && s.Raw is "(" or ")" ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
-            reasons.Add(() => "設定「カッコを全角で入力」で ( ) を全角に");
+            result = [.. result.Select(s => Fixes(s) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];
+            reasons.Add(() => "設定「記号の形」で形を決めた記号を日本語に");
         }
         return result;
     }
@@ -80,7 +84,7 @@ internal static partial class CompositionText
             .Append(env.Context().PrecedingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(env.Context().FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(env.Context().PrecedingEnglishSentence ? 'S' : '-').Append(env.Context().EndsWithEnglishAndSpace ? 'P' : '-').Append(state.KanaInput ? 'K' : '-')
-            .Append(env.Context().PrecedingEnglishName ? 'N' : '-').Append(state.FullWidthParentheses ? 'W' : '-')
+            .Append(env.Context().PrecedingEnglishName ? 'N' : '-').Append(state.Symbols.Key)
             .Append(CompositionText.EffectiveManual(state, env) ? 'M' : '-').Append(':').Append(LearnedMemory(env)?.Version ?? -1).Append(':').Append(LearningContext(env) switch { true => 'e', false => 'j', null => '-' });
         return key.ToString();
     }
@@ -117,8 +121,8 @@ internal static partial class CompositionText
         return alternatives;
     }
 
-    /// <summary>英単語のすぐ後ろの , . を句読点にするか (設定「英字の後ろの , . も句読点にする」)。キャレットの前が空白で終わる英語なら英文の続きなので半角のまま。</summary>
-    private static bool PunctuatesAfterEnglish(TextEnv env) => env.Settings.JapanesePunctuationAfterEnglish && !env.Context().EndsWithEnglishAndSpace;
+    /// <summary>英単語のすぐ後ろの , . を句読点にするか。キャレットの前が空白で終わる英語なら英文の続きなので半角のまま。</summary>
+    private static bool PunctuatesAfterEnglish(TextEnv env) => !env.Context().EndsWithEnglishAndSpace;
 
     /// <summary>保護区間を英字のまま区切る。保護区間があれば別案は出さない (1 案だけ)。</summary>
     private static IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentWithProtection(TextReading state, TextEnv env, IReadOnlyList<CompositionUnit> units, List<Func<string>> reasons, int count)
@@ -182,14 +186,14 @@ internal static partial class CompositionText
         return selected;
     }
 
-    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド、検索の *excel・+excel)。</summary>
-    // 語の途中の - (こーひー|shop) と、かなの後ろの / (設定「かなの後ろの /」) は対象にしない
-    private static readonly HashSet<string> WordPrefixes = ["-", "/", "*", "+"];
+    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド)。</summary>
+    // 語の途中の - (こーひー|shop) は対象にしない
+    private static readonly HashSet<string> WordPrefixes = ["-", "/"];
 
     /// <summary>
-    /// 語の頭に付ける記号 (- / * +) は、打った時点ではまだ後ろが分からないので長音・中黒・全角になる。続けて打った同じ記号ごと、
-    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736、＊excel: issue #2224)。半角にする単位の番号を返す。
-    /// 対になる記号の幅は、表示・確定するときに決める (<see cref="Meltype.Notation.NotationRules.Show"/>)。
+    /// 語の頭に付ける記号 (- /) は、打った時点ではまだ後ろが分からないので長音・中黒 (打ち始めの /) になる。続けて打った同じ記号ごと、
+    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736)。半角にする単位の番号を返す。
+    /// ほかの記号 (*excel の *) の形は、表示・確定するときに決める (<see cref="Meltype.Notation.NotationRules.Show"/>)。
     /// </summary>
     private static HashSet<int> HalfWidthWordPrefixes(TextReading state, IReadOnlyList<CompositionSegment> segments)
     {
@@ -241,7 +245,7 @@ internal static partial class CompositionText
 
     /// <summary>打った文字の保護区間。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(CompositionTextState state) =>
-        CompositionText.ProtectedSpans(state.KanaInput, state.TypedRaw, state.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.EnglishMentions);
+        CompositionText.ProtectedSpans(state.Options.KanaInput, state.TypedRaw, state.Options.SlashAtStart && state.Keys is [TypedKey.Letter { Char: '/' }, ..], state.Options.EnglishMentions);
 
     private static IReadOnlyList<ProtectedSpan> ProtectedSpans(bool kanaInput, string raw, bool slashAtStart, bool englishMentions)
     {

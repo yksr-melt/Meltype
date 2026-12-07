@@ -1170,6 +1170,46 @@ public static class LanguageLearningTests
             ("cchau", "っちゃう"), ("yacchatta", "やっちゃった"), ("50ccha", "50ccは"), ("50ccchan", "50ccちゃん"));
     }
 
+    [Fact]
+    public static void ParticleDoesNotSplitEnglishWord()
+    {
+        TypingHarness.AssertCommitted(
+            ("ashitadebug", "あしたdebug"), ("kyoudeploy", "きょうdeploy"), ("kyoudesign", "きょうdesign"), ("kyoudelete", "きょうdelete"),
+            // 付属語の綴りと合わせても english.txt の語にならない英単語の前の付属語は残す
+            ("iedeiPhone", "いえでiPhone"), ("kokodevote", "ここでvote"), ("korewotoken", "これをtoken"), ("kyoudemo", "きょうでも"));
+    }
+
+
+    [Fact]
+    public static void IosBoundary_PreservesAdjectiveEnding()
+    {
+        TypingHarness.AssertCommitted(
+            ("atarasiiOS", "あたらしいOS"),
+            ("ureshiiOS", "うれしいOS"),
+            ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiOS", "いいiOS"),
+            ("iiiPhone", "いいiPhone"),
+            ("ookiiiPad", "おおきいiPad"),
+            ("kawaiiiPhone", "かわいいiPhone"),
+            ("korehaiOS", "これはiOS"),
+            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
+            ("mukashiiPhone", "むかしiPhone"),
+            ("kareshiiOS", "かれしiOS"),
+            ("okashiApp", "おかしApp"),
+            ("iOSdekiru", "iOSできる"));
+    }
+
+    [Fact]
+    public static void CountersAfterNumbers_StayJapanese()
+    {
+        // 数字の後ろの pun が英単語になり、30pungo が 30punご、1punkan が 1punかん になっていた
+        TypingHarness.AssertCommitted(
+            ("30pungo", "30ぷんご"), ("30pungonikaeru", "30ぷんごにかえる"), ("1jikan30punmae", "1じかん30ぷんまえ"),
+            ("1punkan", "1ぷんかん"), ("30punkan", "30ぷんかん"), ("1ponn", "1ぽん"), ("3biki", "3びき"),
+            // 境界: 助数詞で始まる英単語・カタカナで書く単位・1 文字の助数詞 (ぱ = 羽) と同じ綴りは英語のまま
+            ("1punkrock", "1punkrock"), ("1page", "1page"), ("8bit", "8bit"), ("2pa", "2pa"));
+    }
+
 
     [Fact]
     public static void TesterReports_20261003()

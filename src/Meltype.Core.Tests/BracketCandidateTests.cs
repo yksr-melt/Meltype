@@ -98,7 +98,8 @@ public static class BracketCandidateTests
             {
                 foreach (var raw in new[] { "[", "]", "[]", "(", ")", "()", "{", "}", "{}", "<", "<>" })
                 {
-                    var k = new TypingHarness.Keyboard(tabConversion: tab) { SquareBrackets = square };
+                    var k = new TypingHarness.Keyboard(tabConversion: tab);
+                    if (square) k.Symbols["[]"] = "［］";
                     k.Type(raw);
                     k.Press(tab ? VirtualKeys.Tab : VirtualKeys.Space);
                     var view = k.Host.View;
@@ -119,7 +120,7 @@ public static class BracketCandidateTests
         // Raw の z 記号入力ではなく、表示上の片括弧・ペアから専用候補を作る。
         foreach (var (raw, expected) in new[] { ("z[", "『"), ("z]", "』"), ("z[z]", "『』") })
         {
-            var k = new TypingHarness.Keyboard { SquareBrackets = true };
+            var k = new TypingHarness.Keyboard { Symbols = { ["[]"] = "［］" } };
             k.Type(raw);
             k.Press(VirtualKeys.Space);
             var view = k.Host.View!;
@@ -133,7 +134,7 @@ public static class BracketCandidateTests
     [Fact]
     public static void Brackets_FullWidthSettingAndKanaInputAreRespected()
     {
-        var full = new TypingHarness.Keyboard { FullWidthParentheses = true };
+        var full = new TypingHarness.Keyboard { Symbols = { ["()"] = "（）" } };
         full.Type("() ");
         Assert.Equal("（） ()", string.Join(" ", full.Host.View!.Candidates));
         var kana = new TypingHarness.Keyboard { Kana = true };
@@ -168,7 +169,7 @@ public static class BracketCandidateTests
     [Fact]
     public static void Brackets_CannotResizeAndCancellationRestoresInput()
     {
-        var k = new TypingHarness.Keyboard { SquareBrackets = true };
+        var k = new TypingHarness.Keyboard { Symbols = { ["[]"] = "［］" } };
         k.Type("[] ");
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Left);
@@ -192,8 +193,8 @@ public static class BracketCandidateTests
             // `>` の単独 Space は Markdown の引用の確定 `> ` (#1301) のため対象外。
             foreach (var raw in new[] { "[", "]", "[]", "(", ")", "()", "{", "}", "{}", "<", "<>" })
             {
-                var k = new TypingHarness.Keyboard
-                { ContinueAfterConversion = true, SquareBrackets = full, FullWidthParentheses = full };
+                var k = new TypingHarness.Keyboard { ContinueAfterConversion = true };
+                if (full) (k.Symbols["[]"], k.Symbols["()"]) = ("［］", "（）");
                 k.Type(raw + " ");
                 var candidates = k.Host.View!.Candidates.ToArray();
                 var notes = k.Host.View.Notes!.ToArray();
@@ -429,7 +430,7 @@ public static class BracketCandidateTests
             Assert.Equal("」", k.Host.View!.Text, $"Tab={tab}");
             k.Press(VirtualKeys.Return);
         }
-        var square = new TypingHarness.Keyboard { SquareBrackets = true };
+        var square = new TypingHarness.Keyboard { Symbols = { ["[]"] = "［］" } };
         square.Type("[ ");
         square.SelectCandidate(4);
         Assert.Equal("【", square.Host.View!.Text);
@@ -440,7 +441,7 @@ public static class BracketCandidateTests
         square.Type("] ");
         Assert.Equal("］", square.Host.View!.Text);
         square.Press(VirtualKeys.Return);
-        var round = new TypingHarness.Keyboard { FullWidthParentheses = false };
+        var round = new TypingHarness.Keyboard();
         round.Type("( ");
         round.SelectCandidate(1);
         round.Press(VirtualKeys.Return);

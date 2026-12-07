@@ -38,7 +38,7 @@ internal static class CompositionCommit
         {
             CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
         }
-        var input = CompositionLifecycle.Begin(state, env, scene.Input.Private);
+        var input = CompositionLifecycle.Begin(state, env, scene.Input.Learning.Private);
         // 英字を主に入力する設定でも、日本語の文節を含む変換から戻した読みはかなとして扱う
         var text = rest.All(c => c.IsEnglish) ? input.Text : input.Text with { Mode = DisplayMode.Auto };
         foreach (var clause in rest)
@@ -86,7 +86,7 @@ internal static class CompositionCommit
         var text = clauses is not null ? ClauseText.Composed(clauses) : LiveConversion.CommittedDisplay(input, env);
         // 英語の文脈で英字だけに見えていた入力 (hello mata) は、確定するときに判定し直してかなにしない: 見えているとおりに確定する (issue #127)。
         // 文脈がない単独の語 (mine → みね) は、今までどおり確定時の判定に任せる
-        if (clauses is null && input.Text.Mode == DisplayMode.Auto && !input.Text.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
+        if (clauses is null && input.Text.Mode == DisplayMode.Auto && !input.Text.Options.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
             shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F))
         {
             text = ComposedText.English(shown);
@@ -105,7 +105,7 @@ internal static class CompositionCommit
         }
         CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
         if (clauses is not null) LearnClauses(state, input, clauses, env);
-        else if (CompositionLifecycle.Learning(state, input, env) && !input.EscReverted)
+        else if (CompositionLifecycle.Learning(state, input, env) && !input.Learning.EscReverted)
         {
             env.Output.Learned.Add(new LearningEffect.Language(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env)));
             LearnKanaForm(input, env);
@@ -168,7 +168,7 @@ internal static class CompositionCommit
     /// final が false なら、打っている間に見えていた並び (末尾の n は ん にしない)。shownOnly なら変換エンジンに頼まず、見せたライブ変換の答え (1 回の入力の間の控え) だけを使う。
     /// </summary>
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> ClausesBeforeForm(CompositionInput input, CompositionEnv env, bool final, bool shownOnly) =>
-        input.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
+        input.Learning.LeftConversion is { } kept && kept.Raw == input.Text.TypedRaw
             ? [.. kept.Conversion.ChosenClauses.Select(c => (new CommittedClause(c.Reading, c.Engine, c.Text), !c.IsEnglish, !c.IsEnglish))]
             : AutoClauses(input, env, final, shownOnly);
 

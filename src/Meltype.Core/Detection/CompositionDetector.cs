@@ -110,10 +110,10 @@ internal sealed class CompositionDetector
     /// <summary>
     /// 英語の候補を軽くして区切り直した結果 (変換の候補に、日本語にした語の英語を含む区切り midika → midiか を出すのに使う)。
     /// </summary>
-    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, bool punctuateAfterEnglish)
+    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageLearning learning, IReadOnlyList<CompositionUnit> units)
     {
         var prepared = Prepared.Of(units);
-        return Lattice.FindSpanAlternatives(prepared, learning, units, "", null, null, false, false, false, punctuateAfterEnglish, true, ReadingLattice.LeaningEnglishBias, 1)[0];
+        return Lattice.FindSpanAlternatives(prepared, learning, units, "", null, null, false, false, false, true, true, ReadingLattice.LeaningEnglishBias, 1)[0];
     }
 
     /// <summary>
