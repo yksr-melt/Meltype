@@ -76,6 +76,8 @@ brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
 brew install --cask yksr-melt/Meltype/meltype
 ```
 
+更新後に入力メニューから Meltype が消えたときは、[困ったとき](#困ったとき)の「設定にはあるのに入力メニューに出ない」の手順で、入力ソースに追加し直してください。
+
 <a name="使い方"></a>
 
 ## 使い方
