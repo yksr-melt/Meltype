@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
-using System.Security.Cryptography;
 using Meltype.Diagnostics;
 
 namespace Meltype;
@@ -17,9 +16,8 @@ internal sealed class Updater : IDisposable
     /// <summary>最初の確認は起動の 2 分後、その後は 6 時間ごと。</summary>
     private static readonly TimeSpan FirstCheck = TimeSpan.FromMinutes(2), Interval = TimeSpan.FromHours(6);
 
-    private const string ReadyFileName = "ready.txt";
     private static string Directory => Path.Combine(Config.AppPaths.DataDirectory, "update");
-    private static string ReadyFile => Path.Combine(Directory, ReadyFileName);
+    private static string ReadyFile => Path.Combine(Directory, "ready.txt");
     private static string ApplyingFile => Path.Combine(Directory, "applying.txt");
     internal static string InstallLog => Path.Combine(Directory, "install.log");
 
@@ -48,14 +46,18 @@ internal sealed class Updater : IDisposable
     }
 
     /// <summary>
-    /// ダウンロード済みで、今より新しい版とそのインストーラー・SHA-256 (無ければ null)。
+    /// ダウンロード済みで、今より新しい版とそのインストーラー (無ければ null)。
     /// allowPrerelease は設定の「プレリリース版も自動で更新する」。OFF なら、ON の間にダウンロードしておいたプレリリース版は使わない。
     /// </summary>
-    public static (string Version, string Setup, string Sha256)? Staged(bool allowPrerelease)
+    public static (string Version, string Setup)? Staged(bool allowPrerelease)
     {
         try
         {
-            return ReadStaged(Directory, AppInfo.Version, allowPrerelease);
+            if (!File.Exists(ReadyFile)) return null;
+            var parts = File.ReadAllText(ReadyFile).Trim().Split('\t');
+            if (parts.Length != 2 || !IsNewer(parts[0]) || !File.Exists(parts[1])) return null;
+            if (Config.ProjectInfo.IsPrerelease(parts[0]) && !allowPrerelease) return null;
+            return (parts[0], parts[1]);
         }
         catch (Exception ex)
         {
@@ -63,23 +65,6 @@ internal sealed class Updater : IDisposable
             return null;
         }
     }
-
-    internal static (string Version, string Setup, string Sha256)? ReadStaged(string directory, string currentVersion, bool allowPrerelease)
-    {
-        var ready = Path.Combine(directory, ReadyFileName);
-        if (!File.Exists(ready)) return null;
-        // update.ps1 は「版 TAB SHA-256」を書く。ハッシュの無い旧形式は次の更新確認でダウンロードし直す。
-        if (File.ReadAllText(ready).Split('\t') is not [var version, { Length: 64 } hash] || !hash.All(char.IsAsciiHexDigit)) return null;
-        // 版からファイル名を作るので、パスに使ってよい文字だけを受け入れる。
-        if (!version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+') ||
-            !(Config.ProjectInfo.CompareVersions(version, currentVersion) > 0) ||
-            (!allowPrerelease && Config.ProjectInfo.IsPrerelease(version))) return null;
-        var setup = Path.Combine(directory, $"Meltype-{version}-setup.exe");
-        return File.Exists(setup) ? (version, setup, hash) : null;
-    }
-
-    internal static bool MatchesSha256(Stream installer, string expected) =>
-        string.Equals(Convert.ToHexString(SHA256.HashData(installer)), expected, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 起動時: ダウンロード済みの新しい版があればインストールを始める (true なら Meltype はそのまま終了する。インストーラーが新しい版を起動する)。
@@ -118,13 +103,6 @@ internal sealed class Updater : IDisposable
         if (Staged(allowPrerelease) is not { } staged) return false;
         try
         {
-            // ダウンロード後、実行までにファイルが変わっていないことを確かめる。起動完了までは上書き・削除を許さない。
-            using var installer = File.OpenRead(staged.Setup);
-            if (!MatchesSha256(installer, staged.Sha256))
-            {
-                Log.Warn($"Meltype {staged.Version} のインストーラーの SHA-256 が一致しません。");
-                return false;
-            }
             File.WriteAllText(ApplyingFile, staged.Version);
             // インストーラーが Meltype を止めるため、ここでは終了を待たない。失敗の内容は、Meltype を再起動したあとでも確認できるようにログに残す
             var start = new ProcessStartInfo(staged.Setup) { UseShellExecute = false, WorkingDirectory = Path.GetTempPath() };
