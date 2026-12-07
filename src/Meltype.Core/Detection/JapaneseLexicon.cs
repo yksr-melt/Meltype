@@ -97,6 +97,7 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
 
+    /// <summary>kana が、活用する語の未然形 (あたら・うれ) か。</summary>
     internal static bool IsIrrealisForm(string kana) =>
         CommonConjugation.Value.Irrealis.Contains(kana) || RareConjugation.Value.Irrealis.Contains(kana);
 
