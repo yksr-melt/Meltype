@@ -7,15 +7,15 @@
 
 ## 場面ごとの今の動き
 
-| 場面 | 開始を知る事実 | 今の動き |
-| --- | --- | --- |
-| Windows の Meltype キーボード・ゲーム (Unity・Godot など入力コンテキストを外すもの) | `ImeTrait.ImeContext` (下の「ゲームのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
-| Windows の Meltype キーボード・入力コンテキストを外さないゲーム (GLFW など) | なし | ゲームでは止める。チャットを打つにはアプリ別設定で「入力欄とみなす」 |
-| Windows の Meltype IME・ゲーム | なし (`ImeContext` を送らない) | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
-| Linux・ゲーム | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
-| macOS・ゲーム | InputMethodKit の `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
-| ターミナルの vim | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が 半角/全角 で日本語にする。アプリに通した Esc で英数に戻す (`ImeSession.CaretMoved`) |
-| 入力欄にフォーカスが入った | `FocusEntered` | `FieldModes` が覚えたモード (アプリと要素のクラス名ごと)。覚えていなければ前のモードのまま |
+| 場面 | OS・フロントエンド | 開始を知る事実 | 今の動き |
+| --- | --- | --- | --- |
+| ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | `ImeTrait.ImeContext` (下の「Meltype キーボードのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
+| ゲーム | Windows・Meltype キーボード (GLFW など入力コンテキストを外さないゲーム) | なし | ゲームでは止める。チャットを打つにはアプリ別設定で「入力欄とみなす」 |
+| ゲーム | Windows・Meltype IME | なし (`ImeContext` を送らない) | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
+| ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
+| ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
+| ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す (`ImeSession.CaretMoved`) |
+| 入力欄にフォーカスが入った | すべて | `FocusEntered` | `FieldModes` が覚えたモード (アプリと要素のクラス名ごと)。覚えていなければ前のモードのまま |
 
 ## 入力欄の開閉が Meltype に届く経路
 
@@ -88,7 +88,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 | クライアント | X11 | Wayland | 根拠 |
 | --- | --- | --- | --- |
 | SDL3 (`SDL_StopTextInput`) | L4 | L1 | `SDL_x11events.c`: 止めている間はキーを XIM に渡さず、XIM のフォーカスは変えない。`SDL_waylandkeyboard.c` |
-| Minecraft 26.4-pre-2 (SDL3) | | L1 | 実測 (下の「Linux の実測」) |
+| Minecraft 26.4-pre-2 (SDL3) | | L1 | 実測 (下の「実測」の「Linux」) |
 | Godot (`window_set_ime_active`) | L2 | L1 | `display_server_x11.cpp`・`wayland_thread.cpp` |
 | winit (`set_ime_allowed`) | XIC を別の input style で作り直す。届く形は未確認 | L1 | `winit-x11/src/ime/context.rs`・`winit-wayland/src/seat/text_input/mod.rs` |
 | LWJGL 版 GLFW (`GLFW_IME`) | L2 (over-the-spot では何もしない) | なし | `x11_window.c`・`wl_window.c` |
@@ -132,12 +132,12 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 
 ### 端末
 
-端末の中のアプリ (vim・Helix) は OS の API を呼べないので、端末が中継する。
+端末の中のアプリ (vim・Helix) は OS の API を呼べないので、端末のアプリ (foot・Ghostty など) が上の OS の経路に中継する。Meltype の TUI 版 (`tui/meltype-tty`) はこの文書の対象外。
 
 | 経路 | アプリが出すもの | 端末が OS に送るもの |
 | --- | --- | --- |
 | T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった |
-| T2 カーソルの形 | DECSCUSR | 送る端末は見つからなかった。`meltype-tty` は pty の出力を読めるので、自分で読める |
+| T2 カーソルの形 | DECSCUSR | 送る端末は見つからなかった |
 
 | 端末を挟むもの | T1 | 根拠 |
 | --- | --- | --- |
@@ -153,14 +153,16 @@ T2 は、`block` ではノーマルとコマンドライン (`/` の検索など
 
 ## 実測
 
-### Windows の値の読み方
+### Windows
+
+#### 値の読み方
 
 - 開閉と変換モードは、前面のウィンドウの既定の IME ウィンドウに `WM_IME_CONTROL` の `IMC_GETOPENSTATUS`・`IMC_GETCONVERSIONMODE` を 30 ms ごとに送って読んだ。
 - 変換モードが 0 でない値は、設定や IME のモードで変わる (日本語 IME の既定は 25、IME を ON にすると 9 など)。値の一致ではなく、0 かどうかで見る。
 - 問い合わせは、相手が忙しいとタイムアウトする (Minecraft・タスクバーなどで確認)。タイムアウトは外れたこととは別なので、判断しない。
 - 100 ms ごとの問い合わせは、1 回 0.04〜0.13 ms の CPU (Claude Desktop・Discord・Godot で測定)。Godot では、相手の描画ループが処理を拾うまで 11 ms ほど待つが、待つのは問い合わせのスレッドだけ。
 
-### Windows の TSF の通知
+#### TSF の通知
 
 W1 で外れると、TIP に document focus の `null` が届く (Godot で、変換モードが 0 になる 47 ms 前)。
 Godot では、ちらつき (`あり` → `null` → `あり` が 80 ms 以内) があった。
@@ -201,7 +203,7 @@ IMM だけのウィンドウ (W1 だけのアプリと同じ形) の手順 (2026
 - W2 は、ウィンドウの切り替え (NULL) と区別できる。
 - 通知の時点で前面のウィンドウが自分のままの NULL は、W1 の閉じ方のほかに、`SC_MINIMIZE` での最小化と、同じスレッドのウィンドウへのフォーカスの移動 (1 ms 後に document manager が来る) でも来る。ほかのアプリへの切り替えは、通知の時点で前面のウィンドウがほかのアプリになっている。
 
-### Linux の実測
+### Linux
 
 Minecraft 26.4-pre-2 (SDL3 の Wayland) を GNOME Shell 50.6・IBus 1.5.34 で実測した (2026-12)。IBus のエンジンが受け取ったもの:
 
@@ -226,7 +228,11 @@ L5 は、fcitx5 5.1.23 の dbusfrontend で入力コンテキストを作って�
 fcitx.vim を使えば、ノーマルモードでは `keyboard-us` がキーを通し、挿入モードでは Meltype が前のモードで受け持つ。
 <kbd>半角/全角</kbd> (`Zenkaku_Hankaku`) は fcitx5 の既定のトリガーキーなので、Meltype の英数・日本語の切り替えでなく fcitx5 の入力メソッドの切り替えになる。
 
-## ゲームのチャット欄の判定
+### macOS
+
+まだ実測していない。
+
+## Meltype キーボードのチャット欄の判定
 
 Meltype キーボードが、ゲームでチャット欄が開いている間だけキーを受け持ち、閉じている間は移動のキー (WASD) をそのままゲームに通す仕組み。Unity・GLFW のチャット欄は UI Automation・キャレットに出てこない (#2248) ので、W1 を手がかりにする。
 
@@ -236,7 +242,7 @@ Meltype キーボードが、ゲームでチャット欄が開いている間だ
 | ゲートを通す | `KeyboardFront.SetImeContext`・`_detachedSeenIn` | 外れているのを一度見たウィンドウだけ、結び付いたことを `ImeTrait.ImeContext` として送る。読めなかったときは何も判断しない |
 | 判断する | `ImeSession.IsGameChat`・`IsGame`・`IsActive` | ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で `ImeContext` があればチャット欄が開いている。受け持って日本語にする。閉じたら止めて英数に戻す |
 
-Meltype IME・macOS・Linux のフロントは `ImeContext` を送らないので、動きは変わらない。
+`ImeContext` を送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
 
 W1 を使わないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
 その場合は今までどおり止まる。そうしたゲームでチャットを打つには、アプリ別設定で種類を「ゲーム」にして「入力欄とみなす」を ON にする (#2403)。
