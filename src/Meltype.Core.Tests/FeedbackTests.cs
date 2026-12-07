@@ -1170,6 +1170,15 @@ public static class LanguageLearningTests
             ("cchau", "っちゃう"), ("yacchatta", "やっちゃった"), ("50ccha", "50ccは"), ("50ccchan", "50ccちゃん"));
     }
 
+    [Fact]
+    public static void ParticleDoesNotSplitEnglishWord()
+    {
+        TypingHarness.AssertCommitted(
+            ("ashitadebug", "あしたdebug"), ("kyoudeploy", "きょうdeploy"), ("kyoudesign", "きょうdesign"), ("kyoudelete", "きょうdelete"),
+            // 付属語の綴りと合わせても english.txt の語にならない英単語の前の付属語は残す
+            ("iedeiPhone", "いえでiPhone"), ("kokodevote", "ここでvote"), ("korewotoken", "これをtoken"), ("kyoudemo", "きょうでも"));
+    }
+
 
     [Fact]
     public static void TesterReports_20261003()
