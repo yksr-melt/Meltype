@@ -122,6 +122,15 @@ internal sealed class ConversionHistory
     internal static bool IsLearnableReading(string reading) =>
         reading.Length >= 2 || reading.Length == 1 && reading[0] is < 'ぁ' or > 'ヿ' && !char.IsAsciiLetter(reading[0]);
 
+    /// <summary>
+    /// 前の版が覚えた記号だけの読み (？ ＊ ’ ” ￥) を、打った半角の読み (? * ' " \) にする。今の版は、記号を打った半角のまま読みにする。
+    /// 読みに半角の記号があれば、今の版が覚えた読みなので変えない。
+    /// </summary>
+    internal static string TypedSymbolReading(string reading) =>
+        reading.Length > 0 && reading.All(c => c is '’' or '”' or '￥' || c is >= '！' and <= '～' && !char.IsLetterOrDigit(c))
+            ? string.Concat(reading.Select(c => c switch { '’' => '\'', '”' => '"', '￥' => '\\', _ => (char)(c - 0xFEE0) }))
+            : reading;
+
     public ConversionHistory(string? path)
     {
         _saver = new DeferredSaver(Write);
@@ -141,7 +150,7 @@ internal sealed class ConversionHistory
             // 値・Text が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (reading, entry) in loaded)
-                    if (entry?.Text is not null && IsLearnableReading(reading) && !StaleWords.IsStale(reading, entry.Text)) entries[reading] = entry;
+                    if (entry?.Text is not null && IsLearnableReading(reading) && !StaleWords.IsStale(reading, entry.Text)) entries[TypedSymbolReading(reading)] = entry;
         }, stamp);
         return read ? entries : null;
     }
@@ -260,7 +269,7 @@ internal sealed class ConversionHistory
         _saver.WriteNow();
     }
 
-    /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (トレイの「最近の学習を消す」)。忘れた数を返す。</summary>
+    /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
         List<string> recent;
