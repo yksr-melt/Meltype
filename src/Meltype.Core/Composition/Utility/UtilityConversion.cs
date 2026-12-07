@@ -63,6 +63,12 @@ internal sealed record UtilityCandidates(IReadOnlyList<string> Candidates, Utili
     /// <summary>候補と同じ順・件数の色見本 (#rrggbbaa)。無ければ null。</summary>
     public IReadOnlyList<string?>? Colors { get; init; }
 
+    /// <summary>
+    /// 打っている間の予測の候補 (Tab で選ぶ) にも出すか。同じ入力に同じ候補を返す変換 (版) だけ true にする。
+    /// 予測は打つたびに作り直すので、乱数・時刻の候補 (UUID・今の時刻) は見ている間に変わる。
+    /// </summary>
+    public bool Predictable { get; init; }
+
     /// <summary>選んだら学習してよいか。時刻・設定・外の値で変わらない候補 (漢数字) だけ true にする。</summary>
     public bool Learnable { get; init; }
 
@@ -137,6 +143,10 @@ internal static class UtilityConversions
         var args = trimmed[(open + 1)..^1].Trim();
         return Functions.Select(c => c.Parse(name, args)).FirstOrDefault(f => f is not null);
     }
+
+    /// <summary>一致した変換のうち、予測の候補にも出す変換 (<see cref="UtilityCandidates.Predictable"/>) の候補。</summary>
+    internal static IEnumerable<string> Predictions(UtilityInput input) =>
+        All.Select(c => c.Convert(input)).OfType<UtilityCandidates>().Where(m => m.Predictable).SelectMany(m => m.Candidates);
 
     /// <summary>一致したすべての変換の候補。1 つでも Replace なら Replace、そうでなく 1 つでも Prepend なら Prepend にする。どれも一致しなければ null。</summary>
     internal static UtilityCandidates? Convert(UtilityInput input)

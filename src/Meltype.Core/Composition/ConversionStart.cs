@@ -212,8 +212,14 @@ internal static class ConversionStart
     private static UtilityCandidates? Utilities(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments)
     {
         var reading = segments is [{ IsEnglish: false, Kana.Length: > 0 } only] ? only.Kana : null;
+        return UtilityConversions.Convert(UtilityInputOf(input, env, reading));
+    }
+
+    /// <summary>ユーティリティ変換に渡す入力。reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。</summary>
+    internal static UtilityInput UtilityInputOf(CompositionInput input, CompositionEnv env, string? reading)
+    {
         var context = new UtilityContext(env.Settings, env.Services.Now(), env.Clipboard, env.NowPlaying, env.Services.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText);
-        return UtilityConversions.Convert(new UtilityInput(CompositionText.Read(input.Text, env), reading, input.Direct, context));
+        return new UtilityInput(CompositionText.Read(input.Text, env), reading, input.Direct, context);
     }
 
     /// <summary>

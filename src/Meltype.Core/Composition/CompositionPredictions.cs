@@ -26,16 +26,10 @@ internal static class CompositionPredictions
     private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env)
     {
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
-        var raw = CompositionText.Raw(CompositionText.Read(input.Text, env));
+        var read = CompositionText.Read(input.Text, env);
+        var raw = CompositionText.Raw(read);
         if (env.Services.Predictor is not { } predictor) return [];
         IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => RewriteRules.Word(w, env.Rewriting).Text);
-        if (CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env))
-        {
-            // 英単語 1 語の打ちかけ (decis → decisions)
-            if (!raw.All(char.IsAsciiLetter)) return [];
-            return Utility.VersionConversion.Predictions(raw, env.Settings, env.OtherTipVersion).Concat(PredictEnglish()).Select(w => new Prediction(w, "", raw)).ToList();
-        }
-        var kana = CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: false);
         var predictions = new List<Prediction>();
         void Add(IEnumerable<string> words, string before, string reading)
         {
@@ -44,9 +38,19 @@ internal static class CompositionPredictions
                 if (predictions.Count < Predictor.MaxPredictions && !predictions.Any(p => p.Text == word)) predictions.Add(new Prediction(word, before, reading));
             }
         }
-        if (kana.All(KanaChars.IsHiraganaOrLongMark))
+        var alphanumeric = CompositionText.IsAlphanumeric(read, env);
+        var kana = alphanumeric ? "" : CompositionText.AllKana(read, env, final: false);
+        var japanese = !alphanumeric && kana.All(KanaChars.IsHiraganaOrLongMark);
+        // ユーティリティ変換の、予測にも出す候補 (ver・ばーじょん → Meltype の版) を先頭にする
+        Add(Utility.UtilityConversions.Predictions(ConversionStart.UtilityInputOf(input, env, japanese ? kana : null)), "", japanese ? kana : raw);
+        if (alphanumeric)
         {
-            Add(Utility.VersionConversion.Predictions(kana, env.Settings, env.OtherTipVersion), "", kana);
+            // 英単語 1 語の打ちかけ (decis → decisions)
+            if (raw.All(char.IsAsciiLetter)) Add(PredictEnglish(), "", raw);
+            return predictions;
+        }
+        if (japanese)
+        {
             foreach (var (before, reading, heads) in PredictionStarts(input, env, kana))
             {
                 // 最後の文節の続きは、その文節の文字か読みで始まる候補だけ (たんいをとる → 単位をトルコ料理 のような、前とつながらない候補を出さない)
