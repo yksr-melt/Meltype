@@ -1,4 +1,5 @@
 jstohtml	jsとhtml
+atarasiiOS	新しいOS
 whettothissyu	ウェットティッシュ
 ClaudeCode	ClaudeCode
 dive into summer	dive into summer
@@ -204,6 +205,12 @@ bannetu	磐越
 datte.ma-ji	だって。マージ
 bugga	bugが
 tugiveragerunoitunisuru?	次ver上げるのいつにする？
+おめが	Ω
+おめが	ω
+しぐま	Σ
+しぐま	σ
+おみくろん	Ο
+おみくろん	ο
 kanrenduke	関連付け
 shunpatu	瞬発
 bogowasha	母語話者
@@ -303,6 +310,11 @@ toguru	トグル
 konomitv	KonomiTV
 kousinnmati	更新待ち
 suukenshuppan	数研出版
+nijisanji	にじさんじ
+nijisanjinoraibu	にじさんじのライブ
+2jikara3ji	2時から3時
+2jito3ji	2時と3時
+gogosanji	午後三時
 kokkaikaisetunotyokuyu	国会開設の勅諭
 kokkainokaisetu	国会の解説
 tyokuyutohiyu	直喩と比喩
@@ -323,6 +335,15 @@ dottoe	ドット絵
 dottoha	ドットは
 #2392de	#2392で
 budda	ブッダ
+Omnisphere	Omnisphere
+Spectrasonics	Spectrasonics
+Kilohearts	Kilohearts
+kilohearts	kilohearts
+Prograschicle	Prograschicle
+Kontakttolibrary	Kontaktとlibrary
+Fabfilternoplugin	Fabfilterのplugin
+Kiloheartsnoplugin	Kiloheartsのplugin
+Omnispherenopreset	Omnisphereのpreset
 bugw	bugw
 \n	\n
 --expect	--expect
@@ -341,6 +362,9 @@ unlicensede	unlicenseで
 licencewo	licenceを
 kyoupuro	競プロ
 tigakute	違くて
+chigaku	地学
+chigakunobenkyou	地学の勉強
+chiwotukau	chiを使う
 codexni	codexに
 beripu	Very Poor
 funya	ふにゃ
@@ -355,6 +379,15 @@ i18nnotaiou	i18nの対応
 k8sde	k8sで
 e2etesuto	e2eテスト
 しせいしき	示性式
+kiminankasyasintotigakunai?	君なんか写真と違くない？
+tigakunakatta	違くなかった
+tigakunaru	違くなる
+tigakunaiyou	地学内容
+daigakunai	大学内
+はあつ	歯厚
+またぎはあつ	またぎ歯厚
+はたけ	歯たけ
+kyouhaatui	今日は暑い
 がっ	ｶﾞｯ
 m17nde	m17nで
 i2cde	i2cで
@@ -376,6 +409,10 @@ ublockwo	uBlockを
 buichade	VRChatで
 ぶいちゃ	VRC
 efibootmgrde	efibootmgrで
+korehangrok	これはngrok
+pururikuwodasu	プルリクを出す
+ぷるりく	PR
+ぷるりくえすと	PR
 paruma	パルマ
 barukude	バルクで
 guranyura-na	グラニュラーな
@@ -401,3 +438,5 @@ Zjiku	Z軸
 *	*
 +	+
 *excel	*excel
+vrchatwo	VRChatを
+mesugakikutyou	メスガキ口調

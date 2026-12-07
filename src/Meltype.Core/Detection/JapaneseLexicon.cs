@@ -97,6 +97,10 @@ internal sealed class JapaneseLexicon
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
 
+    /// <summary>kana が、活用する語の未然形 (あたら・うれ) か。</summary>
+    internal static bool IsIrrealisForm(string kana) =>
+        CommonConjugation.Value.Irrealis.Contains(kana) || RareConjugation.Value.Irrealis.Contains(kana);
+
     /// <summary>
     /// 活用した形の後ろにしか付かない付属語 kana を、直前の日本語の語 previous に付けられるか。ん は未然形・連体形の後ろ (いかん・いくん)、
     /// ほかは活用した形の後ろ (おち|てる・いこ|う) に付く。直前が付属語 (ない|ん・じゃ|ん) か、ー で終わる感動詞 (あー|ん) なら付けられる。

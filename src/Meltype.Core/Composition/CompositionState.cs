@@ -117,7 +117,7 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     public bool SlashAtStart { get; init; }
 
     /// <summary>ライブ変換の控え (<see cref="CompositionState.LiveCache"/>)。</summary>
-    public required Dictionary<string, List<TypingClause.Converted>> LiveCache { get; init; }
+    public required Dictionary<string, List<TypingClause.Japanese>> LiveCache { get; init; }
 
     /// <summary>
     /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
@@ -145,7 +145,7 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
 
     /// <summary>
     /// ユーザーが自動の判定を自分で直して確定したとき (F6〜F10 で英字 / かなにした、変換の候補から打ったままの英字・日本語を選んだ)。
-    /// 誤判定の報告 (トレイの「直した誤判定を報告...」) に使う。記録を作るだけで、どこにも送らない (issue #284)。
+    /// 誤判定の報告 (設定アプリの「直した誤判定を報告」) に使う。記録を作るだけで、どこにも送らない (issue #284)。
     /// </summary>
     public Action<Correction>? Corrected { get; init; }
 }
@@ -323,7 +323,7 @@ internal sealed class CompositionState
     public KanaLayoutEngine KanaLayout = new(Input.KanaLayout.Jis);
 
     /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
-    public readonly Dictionary<string, List<TypingClause.Converted>> LiveCache = new(StringComparer.Ordinal);
+    public readonly Dictionary<string, List<TypingClause.Japanese>> LiveCache = new(StringComparer.Ordinal);
 
     // 最後に押したキーの修飾キー (Shift は大文字・文節の区切り・Shift+Space に使う)。
     // 次のキーを押すまで、ほかの出来事 (離した親指キーのもとの働きなど) もこの値で処理する。

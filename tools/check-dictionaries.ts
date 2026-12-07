@@ -92,6 +92,11 @@ const dictionaries: Record<string, Config> = {
   'english-words.txt': {
     format: words(w => /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`),
   },
+  // ファイル冒頭の決まりどおり 4 文字以上だけ。Core (DictionarySource.ParseWords) は英小文字以外を含む語を捨てる
+  'english-prefixes.txt': {
+    format: words(w => /^[a-z]{4,}$/.test(w) ? null : `「${w}」が 4 文字以上の小文字の英字の語でない`),
+    keysOf: line => coreTokens(line).map(w => [w, w]),
+  },
   // ローマ字として最後まで読めても英語にする語。ファイル冒頭の決まりどおり 3 文字以上だけ。Core は小文字にして読む
   'english-readable.txt': {
     format: words(w => /^[A-Za-z]{3,}$/.test(w) ? null : `「${w}」が 3 文字以上の英字の語でない`),

@@ -21,6 +21,29 @@ namespace Meltype.Tests;
 public static class ClauseCandidatesTests
 {
     [Fact]
+    public static void RelativeDateAndEraConversions_OfferCalendarValues()
+    {
+        var now = new DateTime(2026, 11, 10, 23, 45, 0);
+        foreach (var (raw, expected) in new[] {
+            ("3nitigo", "2026年11月13日(金)"), ("raishuunokinnyoubi", "2026年11月20日(金)"),
+            ("kongetumatu", "2026年11月30日(月)"), ("30fungo", "2026-11-11 00:15"),
+            ("2019nenn", "平成31年"), ("2019nenn", "令和元年"),
+            ("reiwagannnenn", "2019年"), ("heisei7nenn", "1995年"), ("1995nenn", "今年31歳（30〜31歳）"),
+            ("heisei31nenn", "2019年"), ("meijigannnenn", "1868年"), ("1989nenn", "昭和64年"), ("1989nenn", "平成元年"),
+        })
+            Assert.Contains(expected, Candidates(raw, now));
+        // 元号の範囲を超える年は換算しない
+        Assert.DoesNotContain(Candidates("heisei32nenn", now), c => c.StartsWith("今年", StringComparison.Ordinal));
+    }
+
+    private static IReadOnlyList<string> Candidates(string raw, DateTime now)
+    {
+        var k = new Keyboard(now: () => now);
+        k.Type(raw + " ");
+        return k.Host.View?.Candidates ?? [];
+    }
+
+    [Fact]
     public static void UtilityRanking_RemembersTheTimeFormatAndDoesNotReplaceTheFirstCandidate()
     {
         var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
@@ -364,6 +387,24 @@ public static class ClauseCandidatesTests
             k.Type(raw);
             k.Press(VirtualKeys.Space);
             Assert.True(k.Host.View!.Candidates.Contains(symbol), raw + ": " + string.Join(",", k.Host.View.Candidates));
+        }
+    }
+    [Fact]
+    public static void NamedGreekLettersPreserveKanaCandidates()
+    {
+        foreach (var (keys, kana, uppercase, lowercase) in new[]
+        {
+            ("omega", "おめが", "Ω", "ω"),
+            ("epushiron", "えぷしろん", "Ε", "ε"),
+            ("kaiwo", "かいを", "Χを", "χを"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(keys + " ");
+            var candidates = k.Host.View!.Candidates.ToList();
+            var kanaIndex = candidates.IndexOf(kana);
+            Assert.True(kanaIndex >= 0 && candidates.IndexOf(uppercase) > kanaIndex && candidates.IndexOf(lowercase) > kanaIndex,
+                keys + ": " + string.Join(", ", candidates));
         }
     }
     [Fact]

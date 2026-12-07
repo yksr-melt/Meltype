@@ -141,6 +141,13 @@ public static class FeedbackTests
     }
 
     [Fact]
+    public static void BrandSpelling_IsEnglishInLowercase()
+    {
+        // brands.txt の綴りを大文字・小文字まで同じときだけ英単語にしていたので、小文字の vrchatwo を vrc|は|two に割っていた
+        TypingHarness.AssertCommitted(("vrchatwo", "VRChatを"), ("VRChatwo", "VRChatを"), ("ime", "ime"), ("IMEde", "IMEで"));
+    }
+
+    [Fact]
     public static void Issue2651_ZenzModelNameStaysEnglish()
     {
         // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
@@ -1163,6 +1170,25 @@ public static class LanguageLearningTests
             ("cchau", "っちゃう"), ("yacchatta", "やっちゃった"), ("50ccha", "50ccは"), ("50ccchan", "50ccちゃん"));
     }
 
+
+    [Fact]
+    public static void IosBoundary_PreservesAdjectiveEnding()
+    {
+        TypingHarness.AssertCommitted(
+            ("atarasiiOS", "あたらしいOS"),
+            ("ureshiiOS", "うれしいOS"),
+            ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiOS", "いいiOS"),
+            ("iiiPhone", "いいiPhone"),
+            ("ookiiiPad", "おおきいiPad"),
+            ("kawaiiiPhone", "かわいいiPhone"),
+            ("korehaiOS", "これはiOS"),
+            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
+            ("mukashiiPhone", "むかしiPhone"),
+            ("kareshiiOS", "かれしiOS"),
+            ("okashiApp", "おかしApp"),
+            ("iOSdekiru", "iOSできる"));
+    }
 
     [Fact]
     public static void TesterReports_20261003()
