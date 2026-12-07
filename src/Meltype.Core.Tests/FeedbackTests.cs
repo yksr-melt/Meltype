@@ -1172,6 +1172,25 @@ public static class LanguageLearningTests
 
 
     [Fact]
+    public static void IosBoundary_PreservesAdjectiveEnding()
+    {
+        TypingHarness.AssertCommitted(
+            ("atarasiiOS", "あたらしいOS"),
+            ("ureshiiOS", "うれしいOS"),
+            ("atarasiiiOS", "あたらしいiOS"),
+            ("iiiOS", "いいiOS"),
+            ("iiiPhone", "いいiPhone"),
+            ("ookiiiPad", "おおきいiPad"),
+            ("kawaiiiPhone", "かわいいiPhone"),
+            ("korehaiOS", "これはiOS"),
+            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
+            ("mukashiiPhone", "むかしiPhone"),
+            ("kareshiiOS", "かれしiOS"),
+            ("okashiApp", "おかしApp"),
+            ("iOSdekiru", "iOSできる"));
+    }
+
+    [Fact]
     public static void TesterReports_20261003()
     {
         // テスターの報告 (2026-10-03): これあれか、開きの記号の全角、Ah!、swingin'、a / u / r
