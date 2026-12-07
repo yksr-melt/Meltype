@@ -540,7 +540,7 @@ public:
     void deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
         event.inputContext()->propertyFor(&factory_)->shiftHeld = false;
         event.inputContext()->propertyFor(&factory_)->enterTimer.reset();
-        leave(event.inputContext(), true);
+        leave(event.inputContext(), event.type() == fcitx::EventType::InputContextFocusOut);
     }
 
     const fcitx::Configuration *getConfig() const override { return &config_; }
