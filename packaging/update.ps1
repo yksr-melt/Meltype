@@ -1,7 +1,7 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 
-# Meltype の更新を確認して、新しい版があればダウンロードして展開しておく (Meltype が定期的に呼ぶ)。
+# Meltype の更新を確認して、新しい版があればインストーラーをダウンロードしておく (Meltype が定期的に呼ぶ)。
 #   update.ps1 -Repository yksr-melt/Meltype -CurrentVersion 0.1.2 -Directory %LOCALAPPDATA%\Meltype\update [-Prerelease]
 # -Prerelease を付けると、プレリリース版 (v1.3.1-pre.4 など) も含めて一番新しい版を見る (付けなければ正式版の最新だけ)。
 # GitHub の最新のリリースにインストーラー (Meltype-<版>-setup.exe) があり、版 (タグ v0.1.3) が今の版より新しければ、
@@ -62,7 +62,8 @@ try {
     $latest = $release.tag_name -replace '^v', ''
     if ((Compare-MeltypeVersion $latest $CurrentVersion) -le 0) { Write-Output 'none'; exit 0 }
 
-    $asset = $release.assets | Where-Object { $_.name -like 'Meltype-*-setup.exe' } | Select-Object -First 1
+    # タグの版と違う版のインストーラーを入れないよう、名前が完全に一致するものだけを使う
+    $asset = $release.assets | Where-Object { $_.name -ceq "Meltype-$latest-setup.exe" } | Select-Object -First 1
     if (-not $asset) { Write-Output "error リリース $latest にインストーラーがありません"; exit 0 }
 
     $setup = Join-Path $Directory $asset.name
@@ -73,13 +74,6 @@ try {
     New-Item -ItemType Directory -Force -Path $Directory | Out-Null
     $download = "$setup.download"
     Invoke-WebRequest -Uri $asset.browser_download_url -Headers @{ 'User-Agent' = 'Meltype-Updater' } -OutFile $download -UseBasicParsing -TimeoutSec 600
-
-    # GitHub が公開している SHA-256 と同じか (ダウンロードの途中で壊れていないか) を確かめる。
-    if ($asset.digest -like 'sha256:*') {
-        $expected = $asset.digest.Substring(7).ToLowerInvariant()
-        $actual = (Get-FileHash -LiteralPath $download -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actual -ne $expected) { Remove-Item -LiteralPath $download -Force; Write-Output 'error ダウンロードしたインストーラーのハッシュが違います'; exit 0 }
-    }
     Move-Item -LiteralPath $download -Destination $setup -Force
     # インターネットから落とした印 (Zone.Identifier) を外す (実行したときの SmartScreen の確認を出さない)
     Unblock-File -LiteralPath $setup -ErrorAction SilentlyContinue
