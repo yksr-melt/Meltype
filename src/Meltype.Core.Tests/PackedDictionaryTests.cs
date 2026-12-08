@@ -175,4 +175,34 @@ public static class PackedDictionaryTests
         foreach (var word in (string[])["たべる", "たべ", "たべろ", "かく", "かき", "かか", "かい", "かいて", "かいた", "はやい", "はやく", "はやかっ", "きょう", "ます", "は"]) Assert.True(lexicon.IsWord(word), word);
         foreach (var word in (string[])["たべり", "かくる", "きょ", "v1", "# 読み"]) Assert.True(!lexicon.IsWord(word), word);
     }
+
+    [Fact]
+    public static void CandidateDictionary_BuiltInPackedTablesAndIsolation()
+    {
+        var first = CandidateDictionary.Load(null);
+        var second = CandidateDictionary.Load(null);
+        var baseCount = first.Count;
+        // 組み込みの分野辞書・カタカナ表記がパック表から引け、インスタンス間の追加が共有データへ漏れない
+        Assert.Contains("会沢線", first.LookupDomain("あいざわせん"));
+        Assert.Contains("エクスポート", first.KatakanaSpellings("export"));
+        first.Add("てすとどくじ", ["独自候補"]);
+        Assert.Equal(baseCount + 1, first.Count);
+        Assert.Equal(baseCount, second.Count);
+        Assert.Contains("独自候補", first.LookupWords("てすとどくじ"));
+        Assert.DoesNotContain("独自候補", second.LookupWords("てすとどくじ"));
+        // 組み込みの同じ読みに足しても、見出しの数 (Count) は重複加算されない
+        first.Add("はし", ["独自橋"]);
+        Assert.Equal(baseCount + 1, first.Count);
+        Assert.Contains("独自橋", first.LookupWords("はし"));
+        // PackedKeyTable の重複排除・Count・コメント処理
+        var spaceTable = PackedKeyTable.FromSpaceText("# comment\nはし 橋 箸 # inline\nはし 端 橋\n空行のみ \n");
+        var tabTable = PackedKeyTable.FromTabText("  # comment\nはし\t🌉\t🥢\nえがお\t(#^.^#)\n");
+        Assert.Equal(1, spaceTable.Count);
+        Assert.Equal(["橋", "箸", "端"], spaceTable.Lookup("はし"));
+        Assert.Equal(1, tabTable.CountKeysNotIn(spaceTable));
+        Assert.Equal(["(#^.^#)"], tabTable.Lookup("えがお"));
+        // PackedWordSet.MaxLength は空・非空ともに最大長を返す
+        Assert.Equal(0, PackedWordSet.FromLines("").MaxLength);
+        Assert.Equal(4, PackedWordSet.FromLines("a\nabcd\nab\n").MaxLength);
+    }
 }

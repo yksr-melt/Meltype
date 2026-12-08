@@ -13,12 +13,12 @@ namespace Meltype.Tests;
 /// <summary>どの OS のアプリも 1 つ作る土台 (<see cref="MeltypeRuntime"/>)。</summary>
 public static class RuntimeTests
 {
-    private static void WithRuntime(Action<MeltypeRuntime, string> body)
+    private static void WithRuntime(Action<MeltypeRuntime, string> body, TimeProvider? time = null)
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-runtime-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var runtime = new MeltypeRuntime(directory);
+            using var runtime = new MeltypeRuntime(directory, time: time);
             body(runtime, directory);
         }
         finally { Directory.Delete(directory, recursive: true); }
@@ -171,9 +171,35 @@ public static class RuntimeTests
     }
 
     [Fact]
+    public static void SettingsLoadedAfterDispose_DoesNotStartTheLogFile()
+    {
+        // 設定の読み込みと終了 (Dispose) が重なっても、終了したランタイムがログのファイルを作り直さない
+        WithRuntime((runtime, directory) =>
+        {
+            using var editing = new ManualResetEventSlim();
+            using var disposed = new ManualResetEventSlim();
+            var edit = Task.Run(() => runtime.Settings.Edit(settings =>
+            {
+                editing.Set();
+                disposed.Wait();
+                settings.FileLog = true;
+                return settings;
+            }));
+            editing.Wait();
+            runtime.Dispose();
+            disposed.Set();
+            edit.Wait();
+            Diagnostics.Log.Info("終了した後のログ");
+            runtime.FlushLog();
+            Assert.True(!File.Exists(Path.Combine(directory, "meltype.log")), "終了した後はログのファイルを作らない");
+        });
+    }
+
+    [Fact]
     public static void ExternalWrite_NotifiesWithoutInput()
     {
         // config.json を外で書き換えたら、入力しなくても MeltypeRuntime が自分で確かめて知らせる
+        var time = new FakeTimeProvider();
         WithRuntime((runtime, directory) =>
         {
             Settings? notified = null;
@@ -183,10 +209,10 @@ public static class RuntimeTests
             var path = Path.Combine(directory, "config.json");
             next.Save(path);
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
-            var deadline = Environment.TickCount64 + SettingsFile.CheckIntervalMs * 3;
-            while (Volatile.Read(ref notified) is null && Environment.TickCount64 < deadline) Thread.Sleep(20);
+            Assert.True(notified is null, "間隔の間は確かめない");
+            time.Advance(SettingsFile.CheckInterval);
             Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, notified?.Punctuation ?? PunctuationStyle.Japanese);
-        });
+        }, time);
     }
 
     [Fact]

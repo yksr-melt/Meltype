@@ -148,7 +148,7 @@ internal static class CompositionKeys
             // 英数状態: ローマ字かどうか判定する (打鍵はすぐ送る)。大文字で始まる語は英語なのでそのまま通す。
             if (env.ClassifyDirect is null || key.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
-                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!)}は大文字 / Shift なので英語のまま");
+                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
                 KeyStrokes.PassKey(state, env);
                 CompositionLifecycle.StartEnglishWord(state);
             }

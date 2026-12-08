@@ -15,7 +15,7 @@ internal static class Explain
             {
                 var prefix = word[..i];
                 var result = engine.Evaluate(new Detection.DetectionInput(prefix, prefix.Select(c => (int)char.ToUpperInvariant(c)).ToArray(), i == word.Length));
-                Console.WriteLine(result.Describe());
+                Console.WriteLine(result.Describe(recordText: true));
                 if (result.Verdict != Detection.Verdict.Undecided) break;
             }
             Console.WriteLine();

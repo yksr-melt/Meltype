@@ -23,7 +23,7 @@ internal sealed class GitHubIssueTitles
     }
 
     private readonly ConcurrentDictionary<(string Repository, int Number), Entry> _cache = new();
-    private readonly Func<long> _now;
+    private readonly TimeProvider _time;
 
     /// <summary>調べられなかった (404・レート制限・ネットワークの失敗) 番号を、もう一度調べるまでの時間。ずっと覚えて二度と調べない、ということはしない。</summary>
     public TimeSpan RetryAfter { get; init; } = TimeSpan.FromSeconds(60);
@@ -33,10 +33,10 @@ internal sealed class GitHubIssueTitles
     /// 最初の問い合わせは HTTPS の接続から始まり 300ms では間に合わないことが多いので、少し長めに待つ (issue #866)。
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMilliseconds(1500);
 
-    public GitHubIssueTitles(Func<string, int, Task<string?>>? fetch = null, Func<long>? now = null)
+    public GitHubIssueTitles(Func<string, int, Task<string?>>? fetch = null, TimeProvider? time = null)
     {
         _fetch = fetch ?? FetchFromGitHub;
-        _now = now ?? (() => Environment.TickCount64);
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>repository は「所有者/名前」。タイトルが分かれば返す (調べて待つのは Timeout まで)。無い・調べられない・時間切れは null。</summary>
@@ -45,14 +45,14 @@ internal sealed class GitHubIssueTitles
         repository = Normalize(repository);
         if (!IsRepository(repository) || number <= 0) return null;
         var key = (repository, number);
-        var entry = _cache.GetOrAdd(key, k => new Entry(Task.Run(() => _fetch(k.Repository, k.Number)), _now()));
+        var entry = _cache.GetOrAdd(key, k => new Entry(Task.Run(() => _fetch(k.Repository, k.Number)), _time.GetTimestamp()));
         try
         {
             if (entry.Task.IsCompleted)
             {
                 if (!entry.Task.IsFaulted && entry.Task.Result is { } title) return title;
                 // 調べられなかった番号は、しばらくしたらもう一度調べる (レート制限や一時的な失敗を、ずっと覚えない)
-                if (_now() - entry.Started >= RetryAfter.TotalMilliseconds) _cache.TryRemove(new KeyValuePair<(string, int), Entry>(key, entry));
+                if (_time.GetElapsedTime(entry.Started) >= RetryAfter) _cache.TryRemove(new KeyValuePair<(string, int), Entry>(key, entry));
                 return null;
             }
             // まだ調べている途中: 最初の 1 回だけ Timeout まで待つ。次からは待たずに null (終わっていれば、次の変換で出る)

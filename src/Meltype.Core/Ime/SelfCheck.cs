@@ -70,9 +70,7 @@ public static class SelfCheck
             try
             {
                 new ConversionHistory(Path.Combine(directory, "conversions.json")).Remember("はしを", "箸を");
-                Diagnostics.Log.SetFileOutput(Path.Combine(directory, "meltype.log"));
-                Diagnostics.Log.Info("自己診断");
-                Diagnostics.Log.SetFileOutput(null);
+                using (new Diagnostics.LogFile(Path.Combine(directory, "meltype.log"))) Diagnostics.Log.Info("自己診断");
                 return string.Join(",", Directory.GetFiles(directory).Select(Path.GetFileName));
             }
             finally

@@ -20,7 +20,7 @@ internal sealed class SettingsStore
     {
         _shown = _file.Current;
         // ほかのプロセス (Meltype のトレイ・エディター) が書いたら、画面を出し直す
-        _watch = new DispatcherTimer(TimeSpan.FromMilliseconds(SettingsFile.CheckIntervalMs), DispatcherPriority.Background, (_, _) =>
+        _watch = new DispatcherTimer(SettingsFile.CheckInterval, DispatcherPriority.Background, (_, _) =>
         {
             if (ReferenceEquals(_file.Current, _shown)) return;
             _shown = _file.Current;
