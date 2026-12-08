@@ -36,7 +36,7 @@ internal static class Program
                 return 0;
             case "--repro":
                 // 打ったキーをそのまま打ってみて、結果を JSON で返す (GitHub の bot が報告を再現するのに使う)。
-                //   --repro nihongowohanasu [enter|space|none] [--learn "打ったキー → 確定した語"]…
+                //   --repro nihongowohanasu [enter|space|none] [--learn "打ったキー → 確定した語"]… [--context "前の文"]
                 Repro.Type(args[1..]);
                 return 0;
             case "--segments":
@@ -89,14 +89,6 @@ internal static class Program
                 // 標準入力から 1 行に 1 つ「出てほしい文 [/ 読み]」を受け取り、1 行ずつ結果を返す (多くの文を続けて試すとき。起動の待ちを省く)
                 Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
                 Henkan.Shutdown();
-                return 0;
-            case "--dictionary-memory":
-                // 組み込み辞書ごとの、読み込む前と後のマネージドヒープの差と読み込みの時間
-                DictionaryMemory.Measure();
-                return 0;
-            case "--dictionary-dump":
-                // --dictionary-dump 出力ファイル: 組み込み辞書の引き方の答えを書き出す (辞書の持ち方を変える前と後で diff する)
-                DictionaryMemory.Dump(args[1]);
                 return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);

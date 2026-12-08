@@ -35,6 +35,7 @@
   ],
   "vars": {
     "GITHUB_REPO": "yksr-melt/Meltype",
+    "GITHUB_APP_ID": "5281390",
     "SITE_ORIGIN": "https://meltype.moe",
     "ACCESS_TEAM_DOMAIN": "ibutya.cloudflareaccess.com",
     "ACCESS_AUD": "716cd096cf0cb7613e380828caa833792db38e1c6ab29be24e1904d110a5561c",

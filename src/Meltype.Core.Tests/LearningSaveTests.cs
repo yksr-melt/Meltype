@@ -18,15 +18,14 @@ public static class LearningSaveTests
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-deferred-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        var (deferred, delay) = (LearningSaves.Deferred, LearningSaves.Delay);
+        var time = new FakeTimeProvider();
+        var saves = new LearningSaves(TimeSpan.FromSeconds(2), time);
         try
         {
-            LearningSaves.Deferred = true;
-            LearningSaves.Delay = TimeSpan.FromMilliseconds(200);
-            var languages = new LanguageMemory(Path.Combine(directory, "languages.json"));
-            var conversions = new ConversionHistory(Path.Combine(directory, "conversions.json"));
-            var phrases = new PhraseHistory(Path.Combine(directory, "phrases.txt"));
-            var translations = new ChoiceCounts(Path.Combine(directory, "translations.json"), "英訳の学習データ");
+            var languages = new LanguageMemory(Path.Combine(directory, "languages.json"), saves);
+            var conversions = new ConversionHistory(Path.Combine(directory, "conversions.json"), saves);
+            var phrases = new PhraseHistory(Path.Combine(directory, "phrases.txt"), saves);
+            var translations = new ChoiceCounts(Path.Combine(directory, "translations.json"), "英訳の学習データ", saves);
 
             languages.Remember("cafe", english: false, explicitChoice: true);
             conversions.Remember("くらいど", "クラウド");
@@ -34,32 +33,34 @@ public static class LearningSaveTests
             translations.Remember("すし", "sushi");
             Assert.True(Directory.GetFiles(directory).Length == 0, "確定したときにはまだ書かない");
 
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             Assert.Equal(false, new LanguageMemory(Path.Combine(directory, "languages.json")).Get("cafe"));
             Assert.Equal("クラウド", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("くらいど"));
             Assert.Equal("今日は", new PhraseHistory(Path.Combine(directory, "phrases.txt")).StartingWith("きょ").Single());
             Assert.Equal(1, new ChoiceCounts(Path.Combine(directory, "translations.json"), "英訳の学習データ").Get("すし").Single().Count);
 
             conversions.Remember("すし", "鮨");
-            Thread.Sleep(1500);
-            Assert.Equal("鮨", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("すし"), "少し待てば書く");
+            time.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("すし"), "Delay まではまだ書かない");
+            time.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal("鮨", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("すし"), "Delay たてば書く");
 
             conversions.Remember("てんき", "天気");
             conversions.Clear();
             Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("すし"), "リセットはすぐに書く");
-            Thread.Sleep(1500);
+            time.Advance(TimeSpan.FromSeconds(2));
             Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("てんき"), "リセットの前の分を後から書き戻さない");
 
             languages.Remember("kyoto", english: true, explicitChoice: true);
             conversions.Remember("やま", "山");
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             languages.Remove(["kyoto"]);
             conversions.Forget("やま");
             Assert.Equal(null, new LanguageMemory(Path.Combine(directory, "languages.json")).Get("kyoto"), "一覧から消したらすぐに書く");
             Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("やま"), "一覧から消したらすぐに書く");
 
             phrases.Remember("あしたは", "明日は");
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             Assert.Equal("明日は", phrases.StartingWith("あし").Single());
             Assert.Equal(1, phrases.Forget("明日は"));
             Assert.True(!phrases.StartingWith("あし").Any(), "Delete で消した候補を、索引から出さない");
@@ -68,21 +69,19 @@ public static class LearningSaveTests
             // 書けなかった分は、次の FlushAll で書く
             Directory.CreateDirectory(Path.Combine(directory, "conversions.json.tmp"));
             conversions.Remember("うみ", "海");
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             Assert.Null(new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"));
             Directory.Delete(Path.Combine(directory, "conversions.json.tmp"));
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             Assert.Equal("海", new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"), "書けなかった分を後で書く");
             Directory.CreateDirectory(Path.Combine(directory, "conversions.json.tmp"));
             conversions.Forget("うみ");
             Directory.Delete(Path.Combine(directory, "conversions.json.tmp"));
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             Assert.Equal(null, new ConversionHistory(Path.Combine(directory, "conversions.json")).Get("うみ"), "書けなかった削除を後で書く");
         }
         finally
         {
-            LearningSaves.FlushAll();
-            (LearningSaves.Deferred, LearningSaves.Delay) = (deferred, delay);
             Directory.Delete(directory, recursive: true);
         }
     }
@@ -92,28 +91,26 @@ public static class LearningSaveTests
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-flush-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
-        var (deferred, delay) = (LearningSaves.Deferred, LearningSaves.Delay);
+        // タイマーのスレッドが書いている途中に FlushAll を呼ぶので、本物の時計で動かす
+        var saves = new LearningSaves(TimeSpan.FromMilliseconds(20));
         try
         {
-            LearningSaves.Deferred = true;
-            LearningSaves.Delay = TimeSpan.FromMilliseconds(20);
             var path = Path.Combine(directory, "conversions.json");
-            var history = new ConversionHistory(path);
+            var history = new ConversionHistory(path, saves);
             for (var i = 0; i < 4900; i++) history.Remember("よみ" + i, "語" + i);
-            LearningSaves.FlushAll();
+            saves.FlushAll();
             // タイマーが書いている途中に FlushAll を呼んでも、戻ったときには書き終わっている
             for (var round = 0; round < 60; round++)
             {
                 history.Remember("さいご" + round, "最後");
                 Thread.Sleep(20);
-                LearningSaves.FlushAll();
+                saves.FlushAll();
                 Assert.Equal("最後", new ConversionHistory(path).Get("さいご" + round), $"{round} 回目");
             }
         }
         finally
         {
-            LearningSaves.FlushAll();
-            (LearningSaves.Deferred, LearningSaves.Delay) = (deferred, delay);
+            saves.FlushAll();
             Directory.Delete(directory, recursive: true);
         }
     }

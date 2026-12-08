@@ -9,7 +9,6 @@ namespace Meltype.Detection;
 internal sealed class WordList
 {
     private readonly HashSet<string> _words = new(StringComparer.Ordinal);
-    private readonly Dictionary<char, List<string>> _byFirstLetter = [];
     private readonly List<string> _wordsByIndex = [];
     // prefix の文字列を複製せず、元の語の番号と長さで引く。
     // 上位 32 ビットが _wordsByIndex の番号、下位 32 ビットが長さ (1 以上なので 0 にはならない)。
@@ -39,8 +38,6 @@ internal sealed class WordList
     {
         if (word.Length == 0 || !_words.Add(word)) return false;
         _wordsByIndex.Add(word);
-        if (!_byFirstLetter.TryGetValue(word[0], out var bucket)) _byFirstLetter[word[0]] = bucket = [];
-        bucket.Add(word);
         return true;
     }
 
@@ -84,7 +81,4 @@ internal sealed class WordList
     }
 
     private ReadOnlySpan<char> PrefixAt(long entry) => _wordsByIndex[(int)(entry >> 32)].AsSpan(0, (int)(uint)entry);
-
-    public IReadOnlyList<string> WordsStartingWith(char first) =>
-        _byFirstLetter.TryGetValue(first, out var bucket) ? bucket : [];
 }

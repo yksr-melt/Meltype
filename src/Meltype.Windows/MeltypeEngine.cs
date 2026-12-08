@@ -235,8 +235,8 @@ internal sealed class MeltypeEngine : IDisposable
         _disposed = true;
         _monitor.Dispose();
         _remote.Dispose();
-        Runtime.Dispose();
+        // ログのファイルは Runtime が閉じるので、先に書く
         Log.Info("Meltype を終了しました。");
-        Log.FlushFile();
+        Runtime.Dispose();
     }
 }

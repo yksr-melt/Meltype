@@ -6,14 +6,20 @@ using Meltype.Config;
 namespace Meltype.Composition.Utility;
 
 /// <summary>
-/// ばーじょん に、実行中の Meltype の版・フロント・Zenzai の設定 (Meltype-1.5.0 (Windows / Meltype IME、Zenzai: ON)) を出す (issue #959・#1868)。
+/// ばーじょん・英字の ver に、実行中の Meltype の版・フロント・Zenzai の設定 (Meltype-1.5.0 (Windows / Meltype IME、Zenzai: ON)) を出す (issue #959・#1868)。
 /// 不具合の報告にそのまま貼れるように、タグの無い自己ビルドではコミット ID も付け (Meltype-1.5.0+abc1234)、
 /// Windows に登録されている Meltype IME が別のビルドなら、そのことと、その Meltype IME を同梱した Meltype の版も付ける。
 /// </summary>
 internal sealed class VersionConversion : IUtilityConversion
 {
     public UtilityCandidates? Convert(UtilityInput input) =>
-        input.Reading == "ばーじょん" ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
+        IsVersionInput(input.Reading) || (!input.Text.KanaInput && IsVersionInput(CompositionText.Raw(input.Text)))
+            ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
+
+    public bool Predictable => true;
+
+    /// <summary>版を出す入力: 読みの ばーじょん か、打った英字の ver (Ver・VER も)。</summary>
+    private static bool IsVersionInput(string? typed) => typed == "ばーじょん" || "ver".Equals(typed, StringComparison.OrdinalIgnoreCase);
 
     internal static string Candidate(Settings settings, string? otherTipVersion) =>
         Text(ProjectInfo.WithCommit(ProjectInfo.CoreVersion), Front(settings), settings.UseZenzai, otherTipVersion);

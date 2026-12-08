@@ -22,9 +22,9 @@ internal sealed class FieldModes
     private readonly DeferredSaver _saver;
     private readonly FileStamp _stamp;
 
-    public FieldModes(string? path)
+    public FieldModes(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         Reload();
