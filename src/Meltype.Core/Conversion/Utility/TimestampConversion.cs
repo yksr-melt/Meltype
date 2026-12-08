@@ -22,12 +22,12 @@ internal sealed class TimestampConversion : IUtilityConversion, IFunctionConvers
             : null;
     }
 
-    public Func<DateTime, IReadOnlyList<FunctionCandidate>>? Parse(string name, string args)
+    public Func<UtilityContext, IReadOnlyList<FunctionCandidate>>? Parse(string name, string args, Config.Settings settings)
     {
         if (!IsName(name)) return null;
         // 引数を読めるかは今の時刻によらないので、変換を始めるかはここで決め、候補は変換を始めた時刻で作る
         if (!TryTimestamp(args, DateTime.Now, out _, out _)) return null;
-        return now => TryTimestamp(args, now, out var timestamp, out var numeric)
+        return context => TryTimestamp(args, context.Now, out var timestamp, out var numeric)
             ? Format(timestamp, !numeric && !name.Equals("iso", StringComparison.OrdinalIgnoreCase)).Select(text => new FunctionCandidate(text)).ToList()
             : [];
     }

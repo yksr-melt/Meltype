@@ -132,17 +132,18 @@ internal static class UtilityConversions
         new ColorConversion(),
         new UuidConversion(),
         new TimestampConversion(),
+        new ClipboardConversion(),
     ];
 
     /// <summary>打った英字の全体が関数記法 (英字の名前 + (引数)) なら、最初に解釈できた変換の、候補を作る関数。そうでなければ null。</summary>
-    internal static Func<DateTime, IReadOnlyList<FunctionCandidate>>? Parse(string raw)
+    internal static Func<UtilityContext, IReadOnlyList<FunctionCandidate>>? Parse(string raw, Settings settings)
     {
         var trimmed = raw.Trim();
         var open = trimmed.IndexOf('(');
         if (open <= 0 || !trimmed.EndsWith(')') || !trimmed[..open].All(char.IsAsciiLetter)) return null;
         var name = trimmed[..open].ToLowerInvariant();
         var args = trimmed[(open + 1)..^1].Trim();
-        return Functions.Select(c => c.Parse(name, args)).FirstOrDefault(f => f is not null);
+        return Functions.Select(c => c.Parse(name, args, settings)).FirstOrDefault(f => f is not null);
     }
 
     /// <summary>予測の候補にも出す変換 (<see cref="IUtilityConversion.Predictable"/>) のうち、一致したものの候補。ほかの変換は実行しない。</summary>
