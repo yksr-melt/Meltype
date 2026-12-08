@@ -278,8 +278,9 @@ stat
 stats
 # Issue #2389 (まとめ) の技術用語
 assignee assignees sideload sideloading linpeas ver
-# 三角関数 (cos・tan はローマ字として読める)
+# --- 数式の関数 ---
 cos sin tan
+
 # 辞書追加リクエストのメモの語
 unlicense licence
 # Issue #2607

@@ -24,6 +24,8 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     private readonly object _resultsGate = new();
     private readonly Dictionary<string, IReadOnlyList<string>> _candidates = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>?> _conversions = new(StringComparer.Ordinal);
+    // 控えを捨てた回数 (_resultsGate の中で読み書きする)。待っている間に捨てられた答えを、頼み直すために見る
+    private long _cacheClears;
     private readonly LatestRequestWorker<(string, string)> _worker;
     private volatile int _failures;
     // 諦めてから、もう一度ヘルパーを使ってみる時刻 (Environment.TickCount64)
@@ -252,9 +254,20 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     {
         if (string.IsNullOrEmpty(reading) || !IsAvailable) return null;
         var request = (Clean(context), Clean(reading));
-        if (TryCached(request, out var result)) return result;
-        _worker.Submit(request);
-        return _worker.Wait(request, ConversionRequest.RemainingMs(deadline)) && TryCached(request, out result) ? result : null;
+        while (true)
+        {
+            long clears;
+            lock (_resultsGate) clears = _cacheClears;
+            if (TryCached(request, out var result)) return result;
+            _worker.Submit(request);
+            if (!_worker.Wait(request, ConversionRequest.RemainingMs(deadline))) return null;
+            if (TryCached(request, out result)) return result;
+            // 答えを控えてから読むまでに控えを捨てられた (ユーザー辞書を渡した) なら、頼み直す。失敗 (控えに入らない) は頼み直さない
+            lock (_resultsGate)
+            {
+                if (_cacheClears == clears) return null;
+            }
+        }
     }
 
     /// <summary>Query と同じ答えのうち、キャッシュにあるもの。ワーカーには頼まない。依頼ではないので、控えの使い回し (Statistics) に数えない。</summary>
@@ -352,6 +365,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         {
             _candidates.Clear();
             _conversions.Clear();
+            _cacheClears++;
         }
     }
 

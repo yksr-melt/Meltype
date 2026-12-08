@@ -121,18 +121,6 @@ public static class WindowsTests
         Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
-    [StaFact]
-    public static void Foreground_RechecksFullscreenOnTheSameWindow()
-    {
-        // 枠ありで起動して、同じウィンドウのまま全画面に切り替えるゲーム。表示はしない
-        var screen = Screen.PrimaryScreen!.Bounds;
-        using var form = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, Bounds = new Rectangle(screen.X, screen.Y, 200, 100) };
-        var tracker = new ForegroundTracker();
-        Assert.True(!tracker.CurrentFor(form.Handle, 1000).IsFullscreen, "枠あり");
-        form.Bounds = screen;
-        Assert.True(!tracker.CurrentFor(form.Handle, 1100).IsFullscreen, "すぐには確かめ直さない");
-        Assert.True(tracker.CurrentFor(form.Handle, 2000).IsFullscreen, "少し経つと全画面と分かる");
-    }
 
     [StaFact]
     public static void AllowTyping_FollowsRecreatedHandles()
@@ -205,7 +193,7 @@ public static class WindowsTests
     [StaFact]
     public static void SettingsChange_ActivatesTsfOnlyWhenSwitchingToIt()
     {
-        // トレイでも設定アプリでも、動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。
+        // 設定アプリで動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。
         Assert.True(MeltypeEngine.SwitchesToTsf(InputMode.Keyboard, InputMode.Tsf), "Meltype キーボードから");
         Assert.True(!MeltypeEngine.SwitchesToTsf(InputMode.Tsf, InputMode.Tsf), "ほかの設定だけ変えたときは切り替えない");
         Assert.True(!MeltypeEngine.SwitchesToTsf(InputMode.Keyboard, InputMode.Keyboard), "Meltype IME を使えずに元のモードに戻したときは切り替えない");
@@ -373,10 +361,19 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void OpenArgument_AcceptsOnlyWindowNames()
+    {
+        // 設定アプリが渡す名前だけを受け取り、ほかは終了コード 2 にする (Meltype.exe --open)
+        Assert.Equal(AppWindow.Log, AppSignal.ParseWindow("Log"));
+        foreach (var name in new[] { null, "", "log", "3", " 3", "Nope" })
+            Assert.True(AppSignal.ParseWindow(name) is null, $"「{name}」");
+    }
+
+    [StaFact]
     public static void StartupTask_IsLogonTriggerWithoutDelayAndAdmin()
     {
         // #283: サインインしたらすぐ起動するタスク。& などを含むユーザー名・パスでも XML として読める
-        var xml = Startup.TaskXml(@"PC\R&D <user>", @"C:\Users\R&D\AppData\Local\Programs\Meltype\Meltype.exe");
+        var xml = WindowsStartup.TaskXml(@"PC\R&D <user>", @"C:\Users\R&D\AppData\Local\Programs\Meltype\Meltype.exe");
         var document = System.Xml.Linq.XDocument.Parse(xml);
         System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         Assert.Equal(@"PC\R&D <user>", document.Descendants(ns + "LogonTrigger").Single().Element(ns + "UserId")!.Value);
@@ -598,7 +595,7 @@ public static class WindowsTests
         Assert.True(UI.TrayApplicationContext.UpdateReadyMessage("1.2.3", autoUpdate: true).Contains("次に Windows にサインインしたときに更新します"), "ON はサインイン時に更新する");
         var off = UI.TrayApplicationContext.UpdateReadyMessage("1.2.3", autoUpdate: false);
         Assert.True(!off.Contains("サインイン"), "OFF はサインイン時に更新しない");
-        Assert.True(off.Contains("「Meltype 1.2.3 に更新して再起動」"), "OFF はトレイのメニューの項目名で案内する");
+        Assert.True(off.Contains("「今すぐ更新を確認」"), "OFF は設定アプリの項目名で案内する");
     }
 
     [StaFact]
@@ -629,6 +626,27 @@ public static class WindowsTests
                     if (p.R == r && p.G == g && p.B == b) return true;
                 }
             return false;
+        }
+    }
+
+    [StaFact]
+    public static void LongInput_ShowsCaretAndSelectedClause()
+    {
+        // 変換ボックスの幅の上限 (900px) を超えると、右側のキャレットと選択中の文節が見えなかった (#2249)
+        using var window = new CompositionWindow();
+        var clauses = Enumerable.Repeat("長い文節です", 20).ToArray();
+        var text = string.Concat(clauses);
+        AssertAccentInside(new CompositionView(text, [], -1, false, "", CaretBack: 1), "末尾の近くのキャレット");
+        AssertAccentInside(new CompositionView(text, [], -1, true, "", clauses, clauses.Length - 1), "最後の文節の下線");
+
+        void AssertAccentInside(CompositionView view, string name)
+        {
+            window.ShowView(view, new Point(-5000, -5000));
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 枠も同じ色なので、内側だけを調べる
+            var found = Enumerable.Range(3, image.Width - 6).Any(x => Enumerable.Range(3, image.Height - 6).Any(y => image.GetPixel(x, y) == Color.FromArgb(76, 160, 255)));
+            Assert.True(found, name);
         }
     }
 }

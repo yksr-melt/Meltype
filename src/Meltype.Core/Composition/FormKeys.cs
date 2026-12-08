@@ -63,7 +63,7 @@ internal static class FormKeys
         var left = LeaveConversion(scene);
         foreach (var mode in steps)
         {
-            var next = left with { Text = left.Text with { Mode = mode, Case = LetterCase.AsTyped }, EscReverted = true, ModeByKey = true };
+            var next = left with { Text = left.Text with { Mode = mode, Case = LetterCase.AsTyped }, Learning = left.Learning with { EscReverted = true }, ModeByKey = true };
             if (LiveConversion.CurrentDisplay(next, env, final: false) == before) continue;
             CompositionLifecycle.StopConverting(state, next);
             return true;
@@ -99,7 +99,7 @@ internal static class FormKeys
 
     // 変換を抜けて表示の形を選ぶ入力。抜けた変換は確定の記録のために残す
     private static CompositionInput LeaveConversion(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Converting { Input: var input, Conversion: var conversion } ? input with { LeftConversion = (conversion, input.Text.TypedRaw) } : scene.Input;
+        scene is CompositionScene.Converting { Input: var input, Conversion: var conversion } ? input with { Learning = input.Learning with { LeftConversion = (conversion, input.Text.TypedRaw) } } : scene.Input;
 
     /// <summary>
     /// F9 / F10: 英字にする。もう英字で見せているときに押すと、大文字・小文字を 打ったまま → すべて大文字 → 先頭だけ大文字 → … と切り替える

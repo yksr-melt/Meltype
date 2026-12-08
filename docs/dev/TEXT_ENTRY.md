@@ -14,7 +14,7 @@
 | ゲーム | Windows・Meltype IME | なし (`ImeContext` を送らない) | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
 | ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
-| ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す (`ImeSession.CaretMoved`) |
+| ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す (`CodeLines.CaretMoved`) |
 | 入力欄にフォーカスが入った | すべて | `FocusEntered` | `FieldModes` が覚えたモード (アプリと要素のクラス名ごと)。覚えていなければ前のモードのまま |
 
 ## 入力欄の開閉が Meltype に届く経路
@@ -241,7 +241,7 @@ Meltype キーボードが、ゲームでチャット欄が開いている間だ
 | --- | --- | --- |
 | 事実を読む | `KeyboardFront.PollSystemIme` | 100 ms ごとに前面のウィンドウの変換モードと開閉を読む。読めたとき、変換モードが 0 でなければ結び付いている |
 | ゲートを通す | `KeyboardFront.SetImeContext`・`_detachedSeenIn` | 外れているのを一度見たウィンドウだけ、結び付いたことを `ImeTrait.ImeContext` として送る。読めなかったときは何も判断しない |
-| 判断する | `ImeSession.IsGameChat`・`IsGame`・`IsActive` | ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で `ImeContext` があればチャット欄が開いている。受け持って日本語にする。閉じたら止めて英数に戻す |
+| 判断する | `ImeFields.IsGameChat`・`IsGame`・`IsActive` | ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で `ImeContext` があればチャット欄が開いている。受け持って日本語にする。閉じたら止めて英数に戻す |
 
 設定「ゲームでは止める」(`StopInGames`) を OFF にすると、アプリ別設定のないゲームはゲームと判定されず、チャット欄を開いても受け持たない (項目名から期待する動きと逆。#1934)。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(`ExcludeFullscreen`、既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
 

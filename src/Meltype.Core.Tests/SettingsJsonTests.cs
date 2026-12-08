@@ -110,6 +110,35 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_SymbolSettingsMoveToSymbolForms()
+    {
+        // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) の行にした。既定の値は行にしない
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """
+                { "SettingsVersion": 14, "FullWidthParentheses": true, "SquareBrackets": true, "Slash": "MiddleDot",
+                  "Profiles": [ { "Name": "別", "Values": { "FullWidthParentheses": false, "Slash": "FullWidth" } } ] }
+                """);
+            var loaded = Settings.Load(path);
+            Assert.Equal("()=（）,/=・,[]=［］", string.Join(",", loaded.Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")));
+            Assert.Equal("/=／,[]=［］", string.Join(",", loaded.SwitchProfile("別").Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")),
+                "プロファイルの中も移す。プロファイルに無い項目は一番上の値");
+
+            File.WriteAllText(path, "{ \"SettingsVersion\": 14, \"FullWidthParentheses\": false, \"Slash\": \"Slash\" }");
+            Assert.Empty(Settings.Load(path).Symbols);
+
+            // 選べない形・行の無い記号は、Meltype が決める形にする
+            File.WriteAllText(path, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Symbols\": {{ \"*\": \"*\", \"!\": \"?\", \"a\": \"a\", \"(\": \"（\" }} }}");
+            Assert.Equal("*=*", string.Join(",", Settings.Load(path).Symbols.Select(p => $"{p.Key}={p.Value}")));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public static void SettingsJson_ShowTypedKeysMovesToTheChoice()
     {
         // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした。プロファイルごとの ON・OFF も残る
@@ -325,7 +354,7 @@ public static class SettingsJsonTests
                   "ShowModeIndicator": true, "ShowModeIndicatorOnFocus": false,
                   "PasteApps": "Resolve.exe, foo.exe", "NoPasteApps": "LINE.exe", "TextInputApps": "Adobe Premiere Pro.exe;a.exe b.exe",
                   "AppRules": [ { "Process": "line.exe", "Enabled": false, "Profile": "General" } ],
-                  "JapaneseThreshold": 12, "TypoEnabled": false, "CorrectTypos": false, "MaxPendingKeys": 3, "ImeTimeoutMs": 500, "LogKeyIntervals": true,
+                  "JapaneseThreshold": 12, "TypoEnabled": false, "CorrectTypos": false, "ExcludeFullscreen": true, "MaxPendingKeys": 3, "ImeTimeoutMs": 500, "LogKeyIntervals": true,
                   "DetectionLevel": "Conservative",
                   "AppKinds": [ { "Name": "チャット", "DetectionLevel": "Manual" }, { "Name": "仕事", "DetectionLevel": "Aggressive" }, { "Name": "ゲーム" } ],
                   "ActiveProfile": "標準",
@@ -333,7 +362,7 @@ public static class SettingsJsonTests
                 }
                 """);
             var loaded = Settings.Load(path);
-            Assert.Equal(SlashStyle.MiddleDot, loaded.Slash, "中黒が ON なら中黒 (前も中黒が優先)");
+            Assert.Equal("・", loaded.Symbols["/"], "中黒が ON なら中黒 (前も中黒が優先)");
             Assert.Equal(SpaceWidth.HalfWidth, loaded.SpaceWidth, "Shift + Space で半角 → どちらも半角");
             Assert.Equal(ControlKeyLayout.Atok, loaded.ControlKeys, "Ctrl + K / L → ATOK 風");
             // Mac・Linux では、v10 で Meltype キーボードだけの設定だった ModeIndicator を既定に戻す
@@ -348,7 +377,7 @@ public static class SettingsJsonTests
             Assert.Equal("False,True,", string.Join(",", loaded.AppKinds.Select(k => k.AutoDetection)), "独自の種類の 手動 → OFF・積極的 → ON・指定なし → 全体と同じ");
 
             var hobby = loaded.SwitchProfile("趣味");
-            Assert.Equal(SlashStyle.FullWidth, hobby.Slash, "プロファイルの中も移す");
+            Assert.Equal("／", hobby.Symbols["/"], "プロファイルの中も移す");
             Assert.Equal(ControlKeyLayout.Mac, hobby.ControlKeys, "macOS 風と ATOK 風の両方なら macOS 風");
             Assert.Equal(OperatingSystem.IsWindows() ? ModeIndicatorTiming.Never : ModeIndicatorTiming.Default, hobby.ModeIndicator);
             Assert.Equal(SpaceWidth.FullWidth, hobby.SpaceWidth, "スペースを全角で入力が優先 (前も Shift + Space で半角だった)");
@@ -356,7 +385,7 @@ public static class SettingsJsonTests
 
             var saved = File.ReadAllText(path);
             foreach (var key in new[] { "SlashAsMiddleDot", "FullWidthSlash", "ShiftSpaceHalfWidth", "FullWidthSpaceByDefault", "CompatibleShortcuts", "MacControlKeys",
-                         "ShowModeIndicator\"", "ShowModeIndicatorOnFocus", "PasteApps", "NoPasteApps", "TextInputApps", "JapaneseThreshold", "TypoEnabled", "CorrectTypos", "MaxPendingKeys", "ImeTimeoutMs", "LogKeyIntervals", "DetectionLevel" })
+                         "ShowModeIndicator\"", "ShowModeIndicatorOnFocus", "PasteApps", "NoPasteApps", "TextInputApps", "JapaneseThreshold", "TypoEnabled", "CorrectTypos", "ExcludeFullscreen", "MaxPendingKeys", "ImeTimeoutMs", "LogKeyIntervals", "DetectionLevel" })
                 Assert.True(!saved.Contains(key), $"移した・消した項目は保存しない: {key}");
             Assert.True(saved.Contains($"\"SettingsVersion\": {Settings.CurrentVersion}"), "版を上げて保存する");
             Assert.Equal(loaded.ToJson(), Settings.Load(path).ToJson(), "保存したものを読み直しても同じ");
@@ -373,8 +402,8 @@ public static class SettingsJsonTests
         try
         {
             var path = Path.Combine(directory, "config.json");
-            File.WriteAllText(path, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"SlashAsMiddleDot\": true, \"Slash\": \"FullWidth\" }}");
-            Assert.Equal(SlashStyle.FullWidth, Settings.Load(path).Slash);
+            File.WriteAllText(path, "{ \"SettingsVersion\": 8, \"SlashAsMiddleDot\": true, \"Slash\": \"FullWidth\" }");
+            Assert.Equal("／", Settings.Load(path).Symbols["/"]);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
