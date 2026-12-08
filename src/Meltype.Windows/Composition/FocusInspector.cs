@@ -6,7 +6,7 @@ using System.Collections.Concurrent;
 namespace Meltype.Composition;
 
 /// <summary>フォーカスのある要素の情報。</summary>
-public sealed record FocusInfo(bool IsTextInput, bool IsPassword, Rectangle? Bounds, string Description, string Name = "", string ClassName = "", bool IsPrivate = false);
+public sealed record FocusInfo(bool IsTextInput, bool IsPassword, Rectangle? Bounds, string Description, string Name = "", string ClassName = "");
 
 /// <summary>
 /// フォーカスのある要素を UI Automation で調べる。
@@ -23,7 +23,10 @@ public sealed class FocusInspector : IDisposable
     private readonly Thread _thread;
     private long _focusSequence;
     private long _resolvedSequence = -1;
-    private sealed record FocusState(FocusInfo Info, IntPtr AffinityWindow = default, IntPtr Foreground = default);
+    private sealed record FocusState(FocusInfo Info, IntPtr AffinityWindow = default);
+    // プライベートモードはウィンドウ単位で決まり、フォーカスのある要素とは関係ないので、要素の検査結果 (FocusState) とは別に持つ。
+    private sealed record WindowPrivacy(IntPtr Window, bool IsPrivate);
+    private volatile WindowPrivacy? _privacy;
     private volatile FocusState _state = new(new FocusInfo(false, false, null, "未確認"));
     private FocusInfo _info => _state.Info;
     private string? _loggedDescription;
@@ -130,15 +133,13 @@ public sealed class FocusInspector : IDisposable
 
     public FocusInfo Current => _info;
 
+    /// <summary>前面のウィンドウがブラウザーのプライベートウィンドウなら true。</summary>
     public bool IsPrivateInput(IntPtr window, string process)
     {
         if (!IsBrowserWithPrivacyMarker(process)) return false;
-        var sequence = Interlocked.Read(ref _focusSequence);
-        var snapshot = _state;
-        // 状態を読む間にフォーカスが移った場合も、古い検査結果で学習を始めない。
-        return snapshot.Foreground != window || snapshot.Info.IsPrivate ||
-            Interlocked.Read(ref _resolvedSequence) != sequence ||
-            Interlocked.Read(ref _focusSequence) != sequence;
+        // 移った先のウィンドウをまだ調べていないときは、学習しない側に倒す。
+        // 調べるのはウィンドウを移った直後の 1 回だけなので、同じウィンドウの中でフォーカスが動いても学習は止まらない。
+        return _privacy is not { } known || known.Window != window || known.IsPrivate;
     }
 
     // Firefox から派生したブラウザー (Zen・Floorp・LibreWolf・Waterfox) は、Firefox と同じ形のタイトルにする。
@@ -386,25 +387,26 @@ public sealed class FocusInspector : IDisposable
         // 連続したフォーカス変更は、最新の 1 回だけ調べる。
         if (sequence != Interlocked.Read(ref _focusSequence)) return;
         var info = Inspect(out var affinityWindow);
-        var process = ForegroundProcessName?.Invoke();
-        var window = _inspectedForeground;
-        // プライベートモードはウィンドウ単位。フォーカスの再確認で名前が読めなかったときも、同じウィンドウの判定を使う。
-        var previous = _state;
-        if (window == previous.Foreground && previous.Info.IsPrivate) info = info with { IsPrivate = true };
-        else if (info.IsTextInput && !info.IsPassword && window == Native.GetForegroundWindow() && IsBrowserWithPrivacyMarker(process))
-        {
-            var title = Input.KeyText.WindowTitle(window);
-            info = info with
-            {
-                IsPrivate = IsPrivateBrowserWindow(process, title) || IsPrivateBrowserWindow(process, Automation()?.WindowName(window)),
-            };
-        }
+        InspectPrivacy(_inspectedForeground);
         ApplyFocus(sequence, info, affinityWindow);
+    }
+
+    private void InspectPrivacy(IntPtr window)
+    {
+        // プライベートのウィンドウが通常に戻ることはないので、一度プライベートと分かったウィンドウは読み直さない
+        // (ページの読み込み中などで名前が読めなかったときに、通常のウィンドウと見なさないように)。
+        if (_privacy is { IsPrivate: true } known && known.Window == window) return;
+        // ForegroundProcessName は今の前面のウィンドウのプロセスなので、調べている間に前面が変わったら読まない。
+        if (window != Native.GetForegroundWindow()) return;
+        var process = ForegroundProcessName?.Invoke();
+        if (!IsBrowserWithPrivacyMarker(process)) return;
+        _privacy = new WindowPrivacy(window,
+            IsPrivateBrowserWindow(process, Input.KeyText.WindowTitle(window)) || IsPrivateBrowserWindow(process, Automation()?.WindowName(window)));
     }
 
     private void ApplyFocus(long sequence, FocusInfo info, IntPtr affinityWindow)
     {
-        _state = new FocusState(info, affinityWindow, _inspectedForeground);
+        _state = new FocusState(info, affinityWindow);
         // 調べている間にまたフォーカスが変わっていたら、この結果は採用しない (次の要求で調べ直す)。
         if (sequence == Interlocked.Read(ref _focusSequence)) Interlocked.Exchange(ref _resolvedSequence, sequence);
 
