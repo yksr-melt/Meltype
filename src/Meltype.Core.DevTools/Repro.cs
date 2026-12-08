@@ -10,7 +10,8 @@ namespace Meltype.DevTools;
 /// 報告された「打ったもの」を Meltype キーボードで打ってみる (GitHub の bot が誤判定の報告を再現するのに使う)。
 /// アプリと同じく Mozc (MELTYPE_MOZC) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
 /// Mozc に加えて MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL があれば、Zenzai も使って打った結果を zenzai に出す。
-///   --repro 26niti space --learn "niti → （日）"
+///   --repro 26niti space --learn "niti → （日）" --context "今月の"
+/// --context は、打つ入力欄のキャレットの前にある文 (変換エンジンに文脈として渡る)。
 /// --learn の手順は、先に別の入力欄で打って確定し、Meltype に学習させる (学習した後で起きる誤変換を再現する。Mozc には覚えさせない: Henkan.Keyboard)。
 /// </summary>
 internal static class Repro
@@ -21,6 +22,8 @@ internal static class Repro
     private const int MaxKeys = 300;
     /// <summary>学習させる手順の上限 (bot に長い手順を渡されても時間がかからないように)。</summary>
     private const int MaxLessons = 5;
+    /// <summary>前の文の文字数の上限 (bot の /context と同じ数)。</summary>
+    private const int MaxContext = 200;
 
     /// <param name="Showing">最後のキーの前に変換ボックスに出ていたもの。</param>
     /// <param name="Committed">最後のキーを押した後に、入力欄に入ったもの。</param>
@@ -40,18 +43,43 @@ internal static class Repro
         }
     }
 
-    /// <summary>--repro の後ろの引数: 打ったキー [space|enter|none] [--learn 手順]…</summary>
+    /// <summary>--repro の後ろの引数を読んだもの。</summary>
+    internal sealed record Request(string Keys, string Last, IReadOnlyList<Lesson> Lessons, string Context)
+    {
+        /// <summary>
+        /// 打ったキー [space|enter|none] [--learn 手順]… [--context 前の文]。
+        /// オプションは値と組で先頭から読む (前の文・手順に --learn などと書かれても、オプションとして読まない)。
+        /// </summary>
+        public static Request Parse(IReadOnlyList<string> args)
+        {
+            var keys = args.ElementAtOrDefault(0) ?? "";
+            var hasLast = args.ElementAtOrDefault(1) is { } last && !last.StartsWith("--", StringComparison.Ordinal);
+            var lessons = new List<Lesson>();
+            var context = "";
+            for (var i = hasLast ? 2 : 1; i < args.Count; i += 2)
+            {
+                var value = i + 1 < args.Count ? args[i + 1] : throw new ArgumentException($"{args[i]} の値がありません");
+                switch (args[i])
+                {
+                    case "--learn": if (lessons.Count < MaxLessons) lessons.Add(Lesson.Parse(value)); break;
+                    case "--context": context = new string(value.Take(MaxContext).ToArray()); break;
+                    default: throw new ArgumentException($"--repro のオプションではありません: {args[i]}");
+                }
+            }
+            return new(keys, hasLast ? args[1] : "enter", lessons, context);
+        }
+    }
+
     public static void Type(IReadOnlyList<string> args)
     {
-        var lessons = args.Select((arg, i) => (arg, i)).Where(a => a.arg == "--learn" && a.i + 1 < args.Count)
-            .Select(a => Lesson.Parse(args[a.i + 1])).Take(MaxLessons).ToList();
-        Type(args.ElementAtOrDefault(0) ?? "", args.ElementAtOrDefault(1) is { } last && last != "--learn" ? last : "enter", lessons);
+        var request = Request.Parse(args);
+        Type(request.Keys, request.Last, request.Lessons, request.Context);
     }
 
     // 英字・数字・記号と空白だけ (それ以外の文字はキーとして打てない)
     private static string Keys(string text) => new string(text.Where(c => c is >= ' ' and <= '~').Take(MaxKeys).ToArray()).Trim();
 
-    private static void Type(string keys, string last, IReadOnlyList<Lesson> lessons)
+    private static void Type(string keys, string last, IReadOnlyList<Lesson> lessons, string context)
     {
         // bot が結果を読むので、ほかの環境の文字コードにせず UTF-8 で出す
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
@@ -65,7 +93,7 @@ internal static class Repro
         TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? Henkan.Keyboard(zenzai, history, languages)
             : new(history: history, languages: languages) { Private = true };
         var learned = Learn(() => Create(zenzai: false), lessons);
-        var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc);
+        var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc, context);
         // Zenzai が起動しない・途中で答えなくなったときは、Mozc に任せた結果を Zenzai の結果として出さず、理由を出す
         object? zenzai = null;
         if (hasMozc && Henkan.HasZenzai)
@@ -73,7 +101,7 @@ internal static class Repro
             if (Henkan.StartZenzai() is { } notStarted) zenzai = new { error = notStarted };
             else
             {
-                var result = Run(() => Create(zenzai: true), typed, last, convert: true);
+                var result = Run(() => Create(zenzai: true), typed, last, convert: true, context);
                 zenzai = Henkan.ZenzaiFailure is { } failure ? new { error = failure } : result;
             }
         }
@@ -82,6 +110,8 @@ internal static class Repro
         {
             typed,
             last,
+            // bot は、/context を渡したのに context が無い結果を、前の文に対応する前の版の結果として見分ける
+            context,
             engine = Henkan.EngineName,
             learned,
             mozc.Showing,
@@ -96,9 +126,18 @@ internal static class Repro
         if (hasMozc) Henkan.Shutdown();
     }
 
-    internal static Result Run(Func<TypingHarness.Keyboard> create, string typed, string last, bool convert)
+    /// <summary>context の後ろで typed を打つ。Committed・Converted には context を含めない。</summary>
+    internal static Result Run(Func<TypingHarness.Keyboard> create, string typed, string last, bool convert, string context = "")
     {
-        var k = create();
+        TypingHarness.Keyboard Start()
+        {
+            var keyboard = create();
+            keyboard.Host.Document = context;
+            return keyboard;
+        }
+        string Typed(TypingHarness.FakeHost host) => host.Document.StartsWith(context, StringComparison.Ordinal) ? host.Document[context.Length..]
+            : throw new InvalidOperationException($"確定し直しで前の文 ({context}) まで消しました: {host.Document}");
+        var k = Start();
         k.Type(typed);
         var showing = k.Showing;
         switch (last)
@@ -106,18 +145,18 @@ internal static class Repro
             case "space": k.Type(" "); break;
             case "enter": k.Type("\n"); break;
         }
-        if (!convert) return new(showing, k.Host.Document, k.Showing, null, null, null);
+        if (!convert) return new(showing, Typed(k.Host), k.Showing, null, null, null);
         // last が space なら、打った結果がそのまま Space で変換した結果
         var host = k.Host;
         if (last != "space")
         {
-            var s = create();
+            var s = Start();
             s.Type(typed + " ");
             host = s.Host;
         }
         var view = host.View;
-        return new(showing, k.Host.Document, k.Showing,
-            view is { Converting: true } ? string.Concat(view.Clauses ?? [view.Text]) : host.Document,
+        return new(showing, Typed(k.Host), k.Showing,
+            view is { Converting: true } ? string.Concat(view.Clauses ?? [view.Text]) : Typed(host),
             view is { Converting: true, Clauses: { } c } ? c : null,
             view is { Converting: true } ? view.Candidates.Take(9).ToList() : null);
     }

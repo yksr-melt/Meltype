@@ -187,7 +187,7 @@ Meltype の日英判定・変換は手元の端末の中で行い、クラウド
 <img src="docs/images/headings/contributing/05.svg" alt="bot のコマンド" height="53"><br>
 
 
-Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub Actions で実行して結果をコメントします。1 つのコメントに書けるコマンドは 1 つです。`/repro` だけは 1 行に 1 つずつ、10 個まで書けます。`/learn` は `/repro`・`/ca` と同じコメントに書きます。
+Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub Actions で実行して結果をコメントします。1 つのコメントに書けるコマンドは 1 つです。`/repro` だけは 1 行に 1 つずつ、10 個まで書けます。`/learn`・`/context` は `/repro`・`/ca` と同じコメントに書きます。
 
 | コマンド | すること | 使える人 |
 |---|---|---|
@@ -196,6 +196,7 @@ Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub
 | `/explain <打ったキー>` | 英数状態の検知での 1 文字ずつの判定理由 | だれでも |
 | `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を出す (最新のコードと最新のリリース) | だれでも |
 | `/learn <打ったキー> [→ <確定した語>]` | 同じコメントの `/repro`・`/ca` の前に、別の入力欄で打って確定し、学習させる。確定した語を書くと、Space で変換して候補から選ぶ。5 行まで | だれでも |
+| `/context <前の文>` | 同じコメントの `/repro`・`/ca` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。200 文字まで | だれでも |
 | `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |
 | `/pack <SHA>` | Pull Request のコードで Windows のテスト版の zip を作る | メンテナー |
 | `/self-assign` | 自分を Issue の Assignees に入れる (担当になる) | だれでも |
@@ -206,6 +207,13 @@ Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub
 ```
 /learn niti → （日）
 /repro 26niti space
+```
+
+前の文で変わる変換は、`/context` で入力欄の前の文を与えて試します。前後の空白も含めるときは `` /context `I love ` `` のように `` ` `` で囲みます。最新のリリースが前の文に対応していなければ、その版は前の文なしで打ちます。
+
+```
+/context AI
+/repro nijigadeta space
 ```
 
 `/repro`・`/test`・`/pack` の `<SHA>` は、中身を確かめた commit の SHA (40 桁) です。PR の今の head と違えば動かしません。
