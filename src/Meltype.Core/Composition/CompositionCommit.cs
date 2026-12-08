@@ -147,17 +147,18 @@ internal static class CompositionCommit
     private static void LogCommit(CompositionScene.WithInput scene, CompositionEnv env, string text, string rule)
     {
         var typed = scene.Input.Text;
+        var record = env.Settings.LogTypedText;
         var parts = new List<string>();
-        if (Diagnostics.Log.RecordText) parts.Add($"読み「{CompositionText.AllKana(CompositionText.Read(typed, env), env, final: true)}」");
+        if (record) parts.Add($"読み「{CompositionText.AllKana(CompositionText.Read(typed, env), env, final: true)}」");
         // 区切りは、表示に使ったのと同じ計算 (Segments) から取る
         if (typed.Mode == DisplayMode.Auto) parts.Add(CompositionText.ExplainSegments(CompositionText.Read(typed, env), env));
         else parts.Add($"F6〜F10 で選んだ表示 ({typed.Mode})");
         if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
-            parts.Add("文節 " + string.Join(" | ", clauses.Select(c => (Diagnostics.Log.RecordText ? $"{c.Reading}→{c.Text}" : $"({c.Reading.Length} 文字)") + (c.Changed ? " (選び直した)" : ""))));
-        else if (Diagnostics.Log.RecordText && IsKanaMode(typed.Mode))
+            parts.Add("文節 " + string.Join(" | ", clauses.Select(c => (record ? $"{c.Reading}→{c.Text}" : $"({c.Reading.Length} 文字)") + (c.Changed ? " (選び直した)" : ""))));
+        else if (record && IsKanaMode(typed.Mode))
             parts.Add("形を当てる前の文節 " + string.Join(" | ", CommittedClauses(scene, env).Select(c => $"{c.Reading}→{c.Engine ?? "(英語)"}")));
         if (rule.Length > 0) parts.Add(rule);
-        Diagnostics.Log.Decision($"確定: {Diagnostics.Log.Text(CompositionText.Raw(CompositionText.Read(typed, env)))}→{Diagnostics.Log.Text(text)}; {string.Join("; ", parts.Where(p => p.Length > 0))}");
+        Diagnostics.Log.Decision($"確定: {Diagnostics.Log.Text(CompositionText.Raw(CompositionText.Read(typed, env)), record)}→{Diagnostics.Log.Text(text, record)}; {string.Join("; ", parts.Where(p => p.Length > 0))}");
     }
 
     /// <summary>
@@ -292,12 +293,12 @@ internal static class CompositionCommit
         // 入力欄の文字をその場で読めるホストだけ確かめる (Windows は別のスレッドで後から読むので、古い値で誤って止めない)。
         if (CompositionOutput.RawBefore(env) is { } caretBefore && !caretBefore.EndsWith(NotationRules.Write(ComposedText.Concat(targets.Select(t => t.Text)), env.Settings.Punctuation), StringComparison.Ordinal))
         {
-            Diagnostics.Log.Decision($"キャレットの位置が変わっているので確定し直しません: {Diagnostics.Log.Text(original)}");
+            Diagnostics.Log.Decision($"キャレットの位置が変わっているので確定し直しません: {Diagnostics.Log.Text(original, env.Settings.LogTypedText)}");
             CompositionLifecycle.ForgetCorrectable(state);
             return null;
         }
 
-        Diagnostics.Log.Decision($"前後の文脈に合わせて確定し直しました: {Diagnostics.Log.Text(original)}→{Diagnostics.Log.Text(replacement.Text)}");
+        Diagnostics.Log.Decision($"前後の文脈に合わせて確定し直しました: {Diagnostics.Log.Text(original, env.Settings.LogTypedText)}→{Diagnostics.Log.Text(replacement.Text, env.Settings.LogTypedText)}");
         // 消して入れ直すのは、続けて確定する文字と一緒に送る (CommitText)。別々に送ると、その間に入れ直した文字と
         // 続けて確定した文字の順番が入れ替わるアプリがある (Are yoよ人間う？: issue #258)
         CompositionLifecycle.ForgetCorrectable(state);
@@ -338,9 +339,6 @@ internal static class CompositionCommit
         return ([previous], replacement);
     }
 
-    /// <summary>カッコの組 (設定「カッコを打ったら中にカーソルを移動」で、確定したら中に入る)。</summary>
-    private static readonly HashSet<string> BracketPairs = ["「」", "『』", "（）", "()", "［］", "[]", "｛｝", "{}", "【】", "〈〉", "《》", "〔〕", "\"\"", "“”"];
-
     /// <summary>確定して入力する。確定した文字列を、次の入力の文脈として覚えておく。</summary>
     internal static void CommitText(CompositionState state, CompositionEnv env, ComposedText text, bool english, string raw = "", bool chosen = false, bool preserveText = false, string rule = "")
     {
@@ -373,7 +371,7 @@ internal static class CompositionCommit
         }
         // 設定「カッコを打ったら中にカーソルを移動」: カッコの組だけを確定したら、中に入る (issue #72)。
         // 確定に付けて返す (キーをアプリに通して動かすと、確定に使ったキーまでアプリに通ってしまう: #991・#1353・#1404・#1581)。
-        if (env.Settings.CursorIntoBrackets && text.Length == 2 && BracketPairs.Contains(text.Text))
+        if (env.Settings.CursorIntoBrackets && BracketCandidates.IsEmptyPair(text.Text))
             CompositionOutput.MoveCaretBackward(env, 1);
     }
 

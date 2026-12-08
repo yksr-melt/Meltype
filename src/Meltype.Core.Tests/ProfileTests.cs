@@ -38,18 +38,12 @@ public static class ProfileTests
         Assert.Equal("チャット", back.AppKinds.Single().Name);
 
         // 保存して読み直しても同じ
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-profile-{Environment.ProcessId}.json");
-        try
-        {
-            back.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.Equal("仕事用", loaded.ActiveProfile);
-            Assert.True(loaded.SwitchProfile("標準").AutoDetection, "標準は自動判定 ON のまま");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        back.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.Equal("仕事用", loaded.ActiveProfile);
+        Assert.True(loaded.SwitchProfile("標準").AutoDetection, "標準は自動判定 ON のまま");
     }
 
     [Fact]
@@ -158,17 +152,11 @@ public static class ProfileTests
         Assert.True(!settings.TreatsAsTextInput("Adobe") && !settings.TreatsAsTextInput("Pro.exe") && !settings.TreatsAsTextInput("Premiere"), "名前の一部では一致しない");
         Assert.True(!settings.TreatsAsTextInput("AfterFX.exe"), "書いていないアプリはそのまま");
 
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-textinput-{Guid.NewGuid():N}.json");
-        try
-        {
-            settings.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.True(loaded.TreatsAsTextInput("Adobe Premiere Pro.exe"), "保存して読み込んでも保つ");
-            Assert.True(loaded.Clone().TreatsAsTextInput("Adobe Premiere Pro.exe"), "複製しても保つ");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.True(loaded.TreatsAsTextInput("Adobe Premiere Pro.exe"), "保存して読み込んでも保つ");
+        Assert.True(loaded.Clone().TreatsAsTextInput("Adobe Premiere Pro.exe"), "複製しても保つ");
     }
 }

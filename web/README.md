@@ -47,6 +47,7 @@ pnpm exec wrangler deploy
 pnpm run db:migrate:remote
 pnpm exec wrangler secret put IP_HASH_SALT
 pnpm exec wrangler secret put TURNSTILE_SECRET
+openssl pkcs8 -topk8 -nocrypt -in meltype-helper.private-key.pem | pnpm exec wrangler secret put GITHUB_APP_PRIVATE_KEY
 ```
 
 - **R2 は無くても動きます。** R2 を使えないときは `wrangler.jsonc` の `r2_buckets` をコメントにしておくと、報告の画面に添付の欄を出さず、文章だけ受け付けます (添付付きの送信は断ります)。R2 を有効にしたら (Cloudflare のダッシュボード → R2。支払い方法の登録が要ることがあります)、`r2_buckets` のコメントを外してデプロイし直すと、添付も受け付けます。
@@ -54,13 +55,15 @@ pnpm exec wrangler secret put TURNSTILE_SECRET
 - `workers_dev` を `false` にしているので、`*.workers.dev` では開けません。Cloudflare のダッシュボード → Workers → `meltype-web` → 設定 → ドメインとルート で、`meltype.moe` をカスタム ドメインに追加してください。
 - `IP_HASH_SALT` には長いランダムな文字列 (`openssl rand -base64 32` など) を入れてください。ない場合、報告は503で受け付けません。IPアドレスはこの値と合わせたハッシュにしてから、レートリミットのためにそれぞれ1日間保存します。
 - Turnstile: Cloudflareのダッシュボード → Turnstileでウィジェットを作り (ホスト名は `meltype.moe`)、サイトキーを `wrangler.jsonc` の `TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET` で入れます。`TURNSTILE_SECRET` がない場合、報告は503で受け付けません。
+- `GITHUB_APP_PRIVATE_KEY` には、bot の GitHub App (meltype-helper。Actions の `BOT_APP_PRIVATE_KEY` と同じ App) の秘密鍵を PKCS#8 に変換して入れます。GitHub が配る鍵は PKCS#1 (`BEGIN RSA PRIVATE KEY`) で、Workers の WebCrypto は PKCS#8 (`BEGIN PRIVATE KEY`) しか読めないためです。無いときは、ダッシュボードの「Issue にする」が 503 になります。
 - GitHub APIの回数制限が気になるときは、`pnpm exec wrangler secret put GITHUB_TOKEN` で読み取り専用のトークンを追加可能です。
 
 `wrangler.jsonc` の `vars`:
 
 | 名前 | 中身 |
 |---|---|
-| `GITHUB_REPO` | Stars・リリース・コントリビューターを読むリポジトリ |
+| `GITHUB_REPO` | Stars・リリース・コントリビューターを読み、報告から Issue を作るリポジトリ |
+| `GITHUB_APP_ID` | 報告から Issue を作る GitHub App (meltype-helper) の App ID |
 | `SITE_ORIGIN` | og:image・og:url・canonicalの絶対URLに使うオリジン |
 | `ACCESS_TEAM_DOMAIN`・`ACCESS_AUD` | Accessのチーム ドメインとアプリのAUDタグ |
 | `TURNSTILE_SITE_KEY` | Turnstileのサイトキー |
@@ -85,10 +88,19 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 - 添付は 3 ファイル・1 ファイル 10 MB・合計 20 MB まで、画像 (PNG・JPEG・WebP・GIF)・動画 (MP4・WebM)・ログ (.log・.txt)・設定 (.json) に限定しています。
 - 添付はダッシュボードからしか開けず、`Content-Disposition: attachment`・`nosniff`・`sandbox` のCSPを付けて返します。
 - 送信には Cloudflare Turnstile の確認が要ります。
-- ダッシュボードから Issue にするとき (「GitHub でIssueを作る」「Issueの形でコピー」) は、連絡先・ログ・実行環境を除去します (`report-schema.js` の `PRIVATE_FIELDS`)。
 - 添付は報告の受付のあとに1ファイルずつR2に送ります (WorkerのメモリとCPU時間に収めるため)。受付から1時間だけ使える番号で送り、全部届くと状態が「届いた」になります
 - 1 時間ごとのCron Trigger (`src/cleanup.js`) で、受付時間が過ぎても届かなかった添付・30 日 (`FILE_RETENTION_DAYS`) より前の添付・180日 (`REPORT_RETENTION_DAYS`) より前の報告・1日より前のレートリミットの記録を消します。
 - 隠した入力欄と、ページを開いてから3秒より早い送信は受け付けません。
+
+## 報告の振り分け
+
+ダッシュボードは、報告を受信箱・Issue にした・アーカイブの 3 つに分けて表示します。
+
+- 「Issue にする」は、Worker が GitHub App (meltype-helper) の installation token で Issue を作り、報告を「Issue にした」に移します。Issue の作成者は `meltype-helper[bot]` になり、`bot.yml` がほかの Issue と同じく「要トリアージ」を付けて誤判定を再現します。
+- Issue の本文は Worker が `report-schema.js` の `issueBody` で作り、連絡先・ログ・実行環境 (`PRIVATE_FIELDS`) を載せません。ダッシュボードで直せるのはタイトルだけで、本文は作ったあとに GitHub で直します。ラベルはフォームの `githubLabel` (GitHub の Issue テンプレートのラベルと同じ) です。
+- 「アーカイブ」した報告は「受信箱に戻す」で戻せます。Issue にした報告は戻せません。
+- 添付を送っている途中の報告は、全部届くか受付時間が過ぎるまで受信箱に出しません。
+- ダッシュボードの書き込み (振り分け・タイピング調査の削除) は、Access の JWT に加えて `Origin` が同じオリジンのときだけ受け付けます。
 
 ## GitHub の情報のキャッシュ
 
@@ -123,9 +135,9 @@ https://meltype.moe/report/?form=bug&os=Windows+11&version=1.4.0
 - 参加者は参加ごとのランダムな番号 (`typing_sessions.id`) で分けます。IP はハッシュにして回数の制限にだけ使い、調査のデータには入れません。
 - お手本と関係ない入力 (名前など) が続く文は、ページが送らず、サーバーも受け付けません。お手本のローマ字のどの字の隣のキーでもない字が 3 打続くか、かなにしてお手本と違う字が 4 字続いたら止めます。
 - 打鍵とお手本から計算できる値 (打った文字・一致率・打鍵の数・お手本の文と読み) は保存しません。読み替えの規則を直しても、古い行だけ古い規則の値で残らないように、使うたびに計算します。
-- 一致率 (打った文字とお手本をかなにして比べる。英語の部分も同じ規則でかなにするので、正しく打てば一致する) が 50% 未満の文は、ダッシュボードの「お手本とかけ離れた送信」に出ます (新しい 5000 文から計算する)。名前など関係ない入力が残っていれば、その参加のかけ離れた文を消せます。
+- 一致率 (打った文字とお手本をかなにして比べる。英語の部分も同じ規則でかなにするので、正しく打てば一致する) が 50% 未満の文は、ダッシュボードのタイピング調査 (`/dashboard/typing/`) の「お手本とかけ離れた送信」に出ます (新しい 5000 文から計算する)。名前など関係ない入力が残っていれば、その参加のかけ離れた文を消せます。
 - 調査は雪代 (Yukishiro) が Meltype のために行い、データの持ち主も雪代です (同意文に書いてある。問い合わせ先は Meltype の Discord と GitHub の Issue)。
 - 研究用に公開するときは、集めたデータ (お手本の文を含む) を CC BY-SA 4.0 で公開します (同意文にもそう書いてある。GPLv3 へは一方向に互換があるので、Meltype の学習にも使える)。同意の取り直しが必要な変更では、それより前に送られたデータの扱いも決めます。
-- データは期限を決めずに残します (Cron の掃除の対象外。同意文にもそう書いてある)。参加者は、送ったのと同じブラウザーで、ページの下の「送った記録を消す」から参加ごと消せます (`DELETE /api/typing/sessions`。参加のトークンで消すので、同意文の版は問わない。ページは同意文が変わる前の参加のトークンも消すために残す)。別のブラウザーを使う場合や、ブラウザーのデータを消した場合は、このボタンでは消せません。問い合わせを受けても、どの記録が本人のものか確認できず、消せないことがあります。公開したデータは、あとで消しても公開した分には残ります。ダッシュボードにお手本の文ごとに打たれた数を出し、JSON Lines で書き出せます (書き出すときに、お手本の文と読みを id から引いて付ける) (`/api/dashboard/typing/*`、Access の内側)。
+- データは期限を決めずに残します (Cron の掃除の対象外。同意文にもそう書いてある)。参加者は、送ったのと同じブラウザーで、ページの下の「送った記録を消す」から参加ごと消せます (`DELETE /api/typing/sessions`。参加のトークンで消すので、同意文の版は問わない。ページは同意文が変わる前の参加のトークンも消すために残す)。別のブラウザーを使う場合や、ブラウザーのデータを消した場合は、このボタンでは消せません。問い合わせを受けても、どの記録が本人のものか確認できず、消せないことがあります。公開したデータは、あとで消しても公開した分には残ります。ダッシュボードのタイピング調査にお手本の文ごとに打たれた数を出し、JSON Lines で書き出せます (書き出すときに、お手本の文と読みを id から引いて付ける) (`/api/dashboard/typing/*`、Access の内側)。
 - お手本は `sentences/*.txt` に、1 行に 1 文の「表示する文|読み」の形で書きます。ファイル名は「並び順-種類の id.txt」(例: `3-chat.txt`) で、先頭に「種類: 表示名」の行を書きます。新しい種類は、ファイルを足せばページの選択肢に出ます。読みはひらがなと「ー、。！？〜…「」（）」(英語の部分は英小文字・数字・「-」・空白) で 40 字まで (「！？〜「」（）」は `!` `?` `~` `[` `]` `(` `)`、「…」は `.` を 3 回打つ)、文と読みの「、。」の数をそろえます。`pnpm run sentences` (`dev`・`test`・`deploy` でも動く) が確かめて `public/assets/js/typing-sentences.js` を作ります (コミットしない)。
 - 文の id は文と読みから作るので、直すと別の文になります。集めたデータは id でお手本を指すので、一度出したお手本の行は消しません。出すのをやめるときは、行の頭に「出さない:」を付けます (ページには出なくなり、id からは引ける)。
