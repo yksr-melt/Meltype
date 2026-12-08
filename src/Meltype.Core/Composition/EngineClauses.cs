@@ -111,9 +111,32 @@ internal static class EngineClauses
     /// </summary>
     internal static List<Clause> ConvertJapaneseSegment(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ZenzaiUse zenzai)
     {
-        // ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、
-        // そのままの文節にする。数字は、記号・英字とつながっていればそのまま (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、
-        // それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+        var keep = KeptChars(kana);
+        if (keep.Any(k => k))
+        {
+            var result = new List<Clause>();
+            var start = 0;
+            for (var i = 1; i <= kana.Length; i++)
+            {
+                // 打った対になる記号は、1 つずつの文節にする (変換で記号の幅を選び直すとき、対の相手を同じ幅にする: Choose)
+                if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
+                var run = kana[start..i];
+                if (keep[start]) result.Add(KeptClause(input, env, run));
+                else result.AddRange(ConvertWithEngine(input, env, run, afterEnglish && start == 0, before + string.Concat(result.Select(c => c.First)), zenzai, i < kana.Length ? kana[i] : null));
+                start = i;
+            }
+            return result;
+        }
+        return ConvertWithEngine(input, env, kana, afterEnglish, before, zenzai);
+    }
+
+    /// <summary>
+    /// 変換エンジンに渡さずにそのままの文節にする文字。ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、
+    /// 変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、そのままの文節にする。数字は、記号・英字とつながっていればそのまま
+    /// (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、それ以外は変換エンジンに渡す (2026ねん → 2026年)。
+    /// </summary>
+    private static bool[] KeptChars(string kana)
+    {
         var keep = new bool[kana.Length];
         for (var i = 0; i < kana.Length; i++) keep[i] = kana[i] is >= '!' and <= '~' && !char.IsAsciiDigit(kana[i]);
         for (var i = 0; i < kana.Length; i++)
@@ -125,29 +148,15 @@ internal static class EngineClauses
             for (var k = i; k < end; k++) keep[k] = touches;
             i = end - 1;
         }
-        if (keep.Any(k => k))
-        {
-            var result = new List<Clause>();
-            var start = 0;
-            for (var i = 1; i <= kana.Length; i++)
-            {
-                // 打った対になる記号は、1 つずつの文節にする (変換で記号の幅を選び直すとき、対の相手を同じ幅にする: Choose)
-                if (i < kana.Length && keep[i] == keep[start] && !(keep[i] && (NotationRules.IsPairedSymbol(kana[i]) || NotationRules.IsPairedSymbol(kana[i - 1])))) continue;
-                var run = kana[start..i];
-                // ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く
-                if (keep[start])
-                {
-                    Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Services.UserDictionary?.Lookup(run) ?? [], run, .. env.Services.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)]));
-                    // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
-                    if (!TypedLetterOrDigit(input) && env.Learning.LearnedConversion(run) is { } learned) kept = ClauseCandidates.Prefer(kept, learned);
-                    result.Add(kept);
-                }
-                else result.AddRange(ConvertWithEngine(input, env, run, afterEnglish && start == 0, before + string.Concat(result.Select(c => c.First)), zenzai, i < kana.Length ? kana[i] : null));
-                start = i;
-            }
-            return result;
-        }
-        return ConvertWithEngine(input, env, kana, afterEnglish, before, zenzai);
+        return keep;
+    }
+
+    /// <summary>そのままにする英字・記号の文節。ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く。</summary>
+    private static Clause KeptClause(CompositionInput input, CompositionEnv env, string run)
+    {
+        Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Services.UserDictionary?.Lookup(run) ?? [], run, .. env.Services.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)]));
+        // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
+        return !TypedLetterOrDigit(input) && env.Learning.LearnedConversion(run) is { } learned ? ClauseCandidates.Prefer(kept, learned) : kept;
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
