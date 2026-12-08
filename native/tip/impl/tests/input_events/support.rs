@@ -76,8 +76,8 @@ pub(crate) fn mode_button(manager: &ITfThreadMgr) -> ITfLangBarItemButton {
     unsafe { manager.cast::<ITfLangBarItemMgr>().unwrap().GetItem(&GUID_LBI_INPUTMODE).unwrap().cast().unwrap() }
 }
 
-pub(crate) fn japanese(manager: &ITfThreadMgr) -> bool {
-    unsafe { mode_button(manager).GetText() }.is_ok_and(|t| t == "あ")
+pub(crate) fn japanese(button: &ITfLangBarItemButton) -> bool {
+    unsafe { button.GetText() }.is_ok_and(|t| t == "あ")
 }
 
 pub(crate) fn set_compartment(compartments: &ITfCompartmentMgr, guid: &GUID, client: u32, value: i32) -> bool {

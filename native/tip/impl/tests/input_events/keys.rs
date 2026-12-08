@@ -6,7 +6,7 @@
 use super::*;
 
 /// タスクバーのメニュー・IME を使わない文書では、受け取るように言われたキーもアプリに通す
-pub(crate) fn key_passing(env: &Env, checks: &mut Checks, context: &ITfContext, document: &ITfDocumentMgr) {
+pub(crate) fn key_passing(env: &Env, checks: &mut Checks, context: &ITfContext) {
     let Env { fake, client, service, top, normal, .. } = env;
     let (client, top, normal) = (*client, *top, *normal);
     let f = || fake.lock().unwrap();
@@ -72,5 +72,4 @@ pub(crate) fn key_passing(env: &Env, checks: &mut Checks, context: &ITfContext, 
     assert!(set_compartment(&context_compartments, &GUID_COMPARTMENT_KEYBOARD_DISABLED, client, 0));
     let enabled_space = takes_key(checks, u32::from(VK_SPACE.0));
     checks.check(enabled_space, "ordinary input captures Space again after IME is enabled");
-    let _ = unsafe { document.Pop(TF_POPF_ALL) };
 }

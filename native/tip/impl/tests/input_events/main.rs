@@ -38,7 +38,8 @@ use windows::Win32::System::Pipes::{
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId, OpenProcessToken};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardState, SetFocus as SetWindowFocus, SetKeyboardState, VK_ESCAPE, VK_NUMPAD5, VK_RETURN, VK_SPACE, VkKeyScanW,
+    ACTIVATE_KEYBOARD_LAYOUT_FLAGS, GetKeyboardState, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, SetKeyboardState, VK_ESCAPE, VK_NUMPAD5,
+    VK_RETURN, VK_SPACE, VkKeyScanW,
 };
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -112,13 +113,23 @@ fn input_events() {
     let no_document = Rc::new(std::cell::Cell::new(false));
     let focus_manager: ITfThreadMgr = FocusManager(Local((manager.clone(), no_document.clone()))).into();
     let service = Service::create();
+    // テストのウィンドウを作った時点で、このスレッドの TSF は PC にインストールしてある IME (Meltype IME も) を読み込んでいる。
+    // Meltype IME は同じ名前のパイプ (このテスト) につなぎ、入力モードのボタンもテストの impl と同じ CLSID・GUID で出す
+    // (同じボタンがあると、テストの impl のボタンは足されない) ので、このスレッドだけ英語 (US) のキーボードに切り替えて外す
+    let us = unsafe { LoadKeyboardLayoutW(w!("00000409"), ACTIVATE_KEYBOARD_LAYOUT_FLAGS(0)) }.unwrap();
+    let profiles: ITfInputProcessorProfileMgr = unsafe { CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER) }.unwrap();
+    unsafe {
+        profiles.ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, 0x0409, &GUID::zeroed(), &GUID::zeroed(), us, TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE)
+    }
+    .unwrap();
     unsafe { service.processor.ActivateEx(&focus_manager, client, 0) }.unwrap();
+    let button = mode_button(&manager);
 
     // ---- 自動開閉 ----
     let automatic = |checks: &mut Checks, open: bool| {
         set_compartment(&compartments, &GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, client, i32::from(open));
         pump();
-        checks.check(japanese(&manager) == open, "automatic change reaches the real OnChange callback and Meltype.exe");
+        checks.check(japanese(&button) == open, "automatic change reaches the real OnChange callback and Meltype.exe");
     };
     automatic(&mut checks, false);
     automatic(&mut checks, true);
@@ -136,17 +147,19 @@ fn input_events() {
 
     let env = Env { fake: fake.clone(), manager: manager.clone(), client, service, no_document, top, normal };
     let (document, context) = composition_and_focus(&env, &mut checks);
-    key_passing(&env, &mut checks, &context, &document);
+    key_passing(&env, &mut checks, &context);
     let Env { service, .. } = env;
 
     // ---- 明示的な切り替え (タスクバーのボタン) ----
+    // 入力欄にフォーカスがあるときだけ Meltype.exe に送る (無ければ IME の開閉だけを切り替える) ので、文書を外す前に押す
     for i in 1..=5 {
-        let was = japanese(&manager);
-        let _ = unsafe { mode_button(&manager).OnClick(TF_LBI_CLK_LEFT, POINT::default(), &RECT::default()) };
+        let was = japanese(&button);
+        let _ = unsafe { button.OnClick(TF_LBI_CLK_LEFT, POINT::default(), &RECT::default()) };
         pump();
-        checks.check(japanese(&manager) != was, "explicit toggle changes the input mode");
+        checks.check(japanese(&button) != was, "explicit toggle changes the input mode");
         checks.check(f().toggle_requests == i, "each explicit toggle is sent once (Meltype.exe shows the indicator)");
     }
+    let _ = unsafe { document.Pop(TF_POPF_ALL) };
     unsafe { service.processor.Deactivate() }.unwrap();
 
     // ---- キャレットの通知 ----

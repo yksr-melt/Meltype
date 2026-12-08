@@ -49,7 +49,7 @@ pub(crate) fn check_caret_notifications(context: &ITfContext, client: u32, servi
         let edited = edit_at(text, position);
         let events = f().caret_events.clone();
         if edited.is_err() || events.len() != 1 {
-            println!("  edit: {edited:?}, caret notifications: {}", events.len());
+            println!("  edit: {edited:?}, caret notifications: {events:?}");
             checks.check(false, label);
             return;
         }
@@ -85,6 +85,9 @@ pub(crate) fn check_caret_notifications(context: &ITfContext, client: u32, servi
         });
         let at_x = |rect: &Value, x: i64| rect.as_array().is_some_and(|r| r.len() == 4 && r[0].as_i64() == Some(x));
         let events = f().caret_events.clone();
+        if events.len() != 1 {
+            println!("  caret notifications: {events:?}");
+        }
         checks.check(
             passed
                 && replaced.is_ok()
