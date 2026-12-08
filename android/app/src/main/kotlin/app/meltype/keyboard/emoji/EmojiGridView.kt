@@ -26,7 +26,7 @@ class EmojiGridView(context: Context) : View(context) {
     /** 絵文字が1つもないときに書く文。空なら、何も書かない。 */
     var emptyText: String = ""
 
-    private val palette = Palette.of(context)
+    private var palette = Palette.of(context)
     private val density = resources.displayMetrics.density
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER; textSize = EMOJI_TEXT_DP * density; color = palette.text
@@ -98,11 +98,26 @@ class EmojiGridView(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = updateGrid()
 
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            emojiPaint.color = next.text
+            notePaint.color = next.subText
+            invalidate()
+        }
+    }
+
     /** 画面が回ったら、作り直されなくても、その向きの高さで測り直す。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        applyPalette(Palette.of(newConfig))
         cancelTouch()
         requestLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 
     override fun onDraw(canvas: Canvas) {
