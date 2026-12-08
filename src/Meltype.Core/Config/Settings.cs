@@ -667,6 +667,10 @@ public sealed class Settings
     [Browsable(false)]
     public string ActiveProfile { get; set; } = DefaultProfileName;
 
+    /// <summary>直前の <see cref="Normalize"/> で、使えないので除いた入力モード切り替えキー (Windows のトレイが知らせる)。</summary>
+    [JsonIgnore, Browsable(false)]
+    public IReadOnlyList<Diagnostics.ShortcutExclusion> ShortcutExclusions { get; private set; } = [];
+
     public const string DefaultProfileName = "標準";
 
     /// <summary>
@@ -1013,6 +1017,7 @@ public sealed class Settings
     public Settings Normalize(bool reportShortcutExclusions = true)
     {
         MigrateLegacyToggleShortcuts(reportShortcutExclusions);
+        var excluded = new List<Diagnostics.ShortcutExclusion>();
         if (ToggleShortcuts is { } shortcuts)
         {
             var valid = new List<ToggleShortcut>();
@@ -1022,10 +1027,15 @@ public sealed class Settings
                 if (shortcut is not null && error == ShortcutValidationError.None)
                     valid.Add(shortcut with { Key = ToggleShortcut.NormalizeKey(shortcut.Key) });
                 else if (reportShortcutExclusions)
-                    Diagnostics.ShortcutExclusions.Report(shortcut, error, ActiveProfile);
+                {
+                    var exclusion = new Diagnostics.ShortcutExclusion(shortcut, error, ActiveProfile);
+                    Diagnostics.Log.Warn(exclusion.LogMessage);
+                    excluded.Add(exclusion);
+                }
             }
             ToggleShortcuts = valid;
         }
+        ShortcutExclusions = excluded;
         ZenzaiDevice = ZenzaiDevice?.Trim() ?? "";
         // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替・両方を判定) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;

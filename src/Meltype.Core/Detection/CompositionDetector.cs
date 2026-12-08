@@ -57,7 +57,7 @@ internal sealed class CompositionDetector
     /// <param name="reasons">渡したら、区切りを選んだ理由を足す (確定のログ用。issue #1644)。文字列にするのはログに書くときだけ。</param>
     /// <param name="englishMentions">@ の後ろの名前を英字のまま守る (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語と比べる。</param>
     internal IReadOnlyList<CompositionSegment> Segment(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
-        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, List<Func<string>>? reasons = null) =>
+        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, List<Func<bool, string>>? reasons = null) =>
         SegmentAlternatives(learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, englishMentions, 1, reasons)[0];
 
     /// <summary>
@@ -65,13 +65,13 @@ internal sealed class CompositionDetector
     /// 別案は、ラティスの上位案と、打った英字をすべてローマ字として読んだ案 (botto → ぼっと)。記号の入った語は別案を出さない。
     /// </summary>
     internal IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentAlternatives(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish,
-        bool? followingEnglish, bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, int count, List<Func<string>>? reasons = null)
+        bool? followingEnglish, bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, int count, List<Func<bool, string>>? reasons = null)
     {
         var prepared = Prepared.Of(units);
         var token = prepared.Raw + pending;
         if (IsOpaqueToken(token, kanaInput, englishMentions))
         {
-            reasons?.Add(() => "記号の入った語 (メールアドレス・URL・_ の入った名前など) なので英字のまま");
+            reasons?.Add(_ => "記号の入った語 (メールアドレス・URL・_ の入った名前など) なので英字のまま");
             return [[new CompositionSegment(true, "", token)]];
         }
         var alternatives = Lattice.FindSpanAlternatives(prepared, learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence && precedingEnglish == true, kanaInput, punctuateAfterEnglish, englishMentions, 0, count, reasons);

@@ -22,10 +22,10 @@ internal sealed class ChoiceCounts
     private readonly FileStamp _stamp;
 
     /// <param name="name">ログに出すデータの名前 (英訳の学習データ)。</param>
-    public ChoiceCounts(string? path, string name)
+    public ChoiceCounts(string? path, string name, LearningSaves? saves = null)
     {
         _name = name;
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _counts = new(StringComparer.Ordinal);
