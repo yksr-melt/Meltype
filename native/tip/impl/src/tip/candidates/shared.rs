@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-//! 窓に出す・隠す・意味の窓・ホイール・UI Element の表示の切り替え。
+//! 窓に出す・隠す・意味の窓・UI Element の表示の切り替え。
 
 use super::*;
 
@@ -14,7 +14,7 @@ impl Shared {
                 layout.anchor = anchor;
             }
             None => {
-                state.layout = Some(Layout { view, anchor, first: 0, visible_rows: PAGE, wheel: 0, hover: None, scale: 1.0, width: MIN_WIDTH });
+                state.layout = Some(Layout { view, anchor, visible_rows: PAGE, hover: None, scale: 1.0, width: MIN_WIDTH });
             }
         }
     }
@@ -105,9 +105,6 @@ impl Shared {
                     && l.view.font_family == view.font_family
             })
         };
-        // 同じ一覧が送り直されただけなら、ホイールで出した所のままにする (押す直前に別の候補に入れ替わらないように)
-        let keep_scroll = same_place && self.state.borrow().layout.as_ref().is_some_and(|l| l.view.selected == view.selected);
-        let selected = view.selected.unwrap_or(0);
         let empty_list = view.candidates.is_empty();
         self.set_view(view, anchor);
         if !same_place {
@@ -156,9 +153,6 @@ impl Shared {
                 }
             }
         }
-        if !keep_scroll && let Some(layout) = &mut self.state.borrow_mut().layout {
-            layout.first = layout.first_for(selected);
-        }
         let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
         self.schedule_meaning();
     }
@@ -168,7 +162,7 @@ impl Shared {
         let (key, list, meaning_visible) = {
             let state = self.state.borrow();
             let Some(layout) = &state.layout else { return };
-            let key = layout.selected_visible().filter(|_| !layout.view.meaning.is_empty()).map(|s| (s, layout.view.meaning.clone()));
+            let key = layout.view.selected.filter(|_| !layout.view.meaning.is_empty()).map(|s| (s, layout.view.meaning.clone()));
             let meaning = state.meaning.as_ref().map(|w| w.hwnd);
             (key, state.list.as_ref().map(|w| w.hwnd), meaning.is_some_and(|m| unsafe { IsWindowVisible(m) }.as_bool()))
         };
@@ -196,7 +190,7 @@ impl Shared {
     pub(super) fn show_meaning(self: &Rc<Self>) {
         let (list, ready) = {
             let state = self.state.borrow();
-            let ready = state.layout.as_ref().is_some_and(|l| !l.view.meaning.is_empty() && l.selected_visible().is_some());
+            let ready = state.layout.as_ref().is_some_and(|l| !l.view.meaning.is_empty());
             (state.list.as_ref().map(|w| w.hwnd), ready)
         };
         let Some(list) = list else { return };
@@ -230,7 +224,7 @@ impl Shared {
             let (pw, ph) = (((w + 2.0) * layout.scale).ceil() as i32, ((h + 2.0) * layout.scale).ceil() as i32);
             let mut own = RECT::default();
             let _ = unsafe { GetWindowRect(list, &mut own) };
-            let row = layout.view.selected.unwrap_or(0).saturating_sub(layout.first);
+            let row = layout.view.selected.unwrap_or(0).saturating_sub(layout.first());
             let mut x = own.right + (4.0 * layout.scale) as i32;
             let y = own.top + ((PADDING + layout.header_height() + row as f32 * layout.row_height()) * layout.scale) as i32;
             let area = work_area(&own);
@@ -244,34 +238,6 @@ impl Shared {
         };
         let (hwnd, x, y, w, h) = placement;
         let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE) };
-    }
-
-    /// 選んでいる候補は変えずに、一覧の続き (前) を出す。キーボードで選び直さなくても、隠れた候補をクリックできるように
-    pub(super) fn scroll(self: &Rc<Self>, delta: i32) {
-        let moved = {
-            let mut state = self.state.borrow_mut();
-            let Some(layout) = &mut state.layout else { return };
-            // タッチパッドは 1 段より細かく送ってくるので、1 段分たまってから動かす (少し触れただけで、押す前に一覧が入れ替わらないように)
-            layout.wheel += delta;
-            let steps = layout.wheel / WHEEL_DELTA as i32;
-            layout.wheel %= WHEEL_DELTA as i32;
-            let next = if steps > 0 { layout.first.checked_sub(1) } else { Some(layout.first + layout.rows()) };
-            match next.filter(|&n| steps != 0 && n < layout.view.candidates.len()) {
-                Some(next) => {
-                    layout.first = layout.first_for(next);
-                    layout.hover = None;
-                    true
-                }
-                None => false,
-            }
-        };
-        if moved {
-            self.schedule_meaning();
-            let list = self.state.borrow().list.as_ref().map(|w| w.hwnd);
-            if let Some(list) = list {
-                let _ = unsafe { InvalidateRect(Some(list), None, false) };
-            }
-        }
     }
 
     /// アプリが UI Element の表示を切り替えた (ITfUIElement::Show)

@@ -74,10 +74,6 @@ unsafe extern "system" fn list_proc(hwnd: HWND, message: u32, wparam: WPARAM, lp
             let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
             LRESULT(0)
         }
-        WM_MOUSEWHEEL if !busy(&owner) => {
-            owner.scroll(i32::from((wparam.0 >> 16) as u16 as i16));
-            LRESULT(0)
-        }
         WM_LBUTTONUP if !busy(&owner) => {
             if let Some(index) = owner.hit(y_of(lparam)) {
                 (owner.on_select)(index);

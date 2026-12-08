@@ -7,7 +7,7 @@ use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
 use windows::Win32::UI::TextServices::CLSID_TF_ThreadMgr;
-use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_MOUSEWHEEL};
+use windows::Win32::UI::WindowsAndMessaging::SendMessageW;
 
 use super::*;
 
@@ -53,14 +53,6 @@ impl Fixture {
         let _ = unsafe { GetWindowRect(self.window(), &mut rect) };
         (0..rect.bottom - rect.top).step_by(8).filter_map(|y| self.click(y)).collect()
     }
-
-    fn wheel(&self, delta: i32) {
-        unsafe { SendMessageW(self.window(), WM_MOUSEWHEEL, Some(WPARAM((delta as i16 as u16 as usize) << 16)), None) };
-    }
-
-    fn first_row(&self) -> Option<usize> {
-        (0..400).step_by(8).find_map(|y| self.click(y))
-    }
 }
 
 fn view(selected: usize) -> CandidateView {
@@ -95,28 +87,4 @@ fn huge_text_stays_inside_the_work_area() {
         );
         assert!(f.clickable().contains(&selected), "{selected} 番目を選んだ一覧で、選んでいる候補を押せない");
     }
-}
-
-/// 選んでいる候補を変えずに、ホイールだけで全部の候補を押せる
-#[test]
-fn wheel_reaches_every_candidate() {
-    let f = fixture();
-    f.list.show(view(0), f.anchor());
-    let mut reached = vec![false; 11];
-    for _ in 0..11 {
-        for index in f.clickable() {
-            reached[index] = true;
-        }
-        f.wheel(-(WHEEL_DELTA as i32));
-    }
-    assert!(reached.iter().all(|r| *r), "ホイールで押せない候補がある: {reached:?}");
-    let scrolled = f.first_row();
-    f.list.show(view(0), f.anchor());
-    assert!(scrolled > Some(0) && f.first_row() == scrolled, "同じ一覧を出し直すと、ホイールで出した所に戻らない");
-    for _ in 0..11 {
-        f.wheel(WHEEL_DELTA as i32);
-    }
-    // 少し触れただけでは動かない
-    f.wheel(-(WHEEL_DELTA as i32) / 4);
-    assert_eq!(f.first_row(), Some(0));
 }

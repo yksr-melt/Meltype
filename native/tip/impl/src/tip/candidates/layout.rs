@@ -28,16 +28,18 @@ impl Layout {
     }
 
     pub(super) fn rows(&self) -> usize {
-        (self.view.candidates.len().saturating_sub(self.first)).min(self.visible_rows).min(PAGE - self.first % PAGE)
+        let first = self.first();
+        (self.view.candidates.len().saturating_sub(first)).min(self.visible_rows).min(PAGE - first % PAGE)
     }
 
     fn paged(&self) -> bool {
         self.view.candidates.len() > self.visible_rows
     }
 
-    /// index の候補を出すときの、一番上の候補
-    pub(super) fn first_for(&self, index: usize) -> usize {
-        index - index % PAGE % self.visible_rows.max(1)
+    /// 一番上に出す候補。選んでいる候補のページ (数字キーで選べる範囲) の中で、選んでいる候補が見える所
+    pub(super) fn first(&self) -> usize {
+        let selected = self.view.selected.unwrap_or(0);
+        selected - selected % PAGE % self.visible_rows.max(1)
     }
 
     pub(super) fn measure_rows(&self) -> usize {
@@ -92,11 +94,7 @@ impl Layout {
             return None;
         }
         let row = ((y - top) / self.row_height()) as usize;
-        (row < self.rows()).then_some(self.first + row)
-    }
-
-    pub(super) fn selected_visible(&self) -> Option<usize> {
-        self.view.selected.filter(|&s| s >= self.first && s - self.first < self.rows())
+        (row < self.rows()).then_some(self.first() + row)
     }
 
     pub(super) fn paint(&self, target: &ID2D1RenderTarget) {
@@ -140,7 +138,7 @@ impl Layout {
                 y += 5.0;
             }
         }
-        for index in self.first..self.first + self.rows() {
+        for index in self.first()..self.first() + self.rows() {
             let row = rect_f(PADDING, y, width - PADDING, y + self.row_height());
             if self.view.selected == Some(index) {
                 fill_rounded(target, row, 4.0, p.selected_fill);
