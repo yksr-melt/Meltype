@@ -90,14 +90,6 @@ internal static class Program
                 Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
                 Henkan.Shutdown();
                 return 0;
-            case "--dictionary-memory":
-                // 組み込み辞書ごとの、読み込む前と後のマネージドヒープの差と読み込みの時間
-                DictionaryMemory.Measure();
-                return 0;
-            case "--dictionary-dump":
-                // --dictionary-dump 出力ファイル: 組み込み辞書の引き方の答えを書き出す (辞書の持ち方を変える前と後で diff する)
-                DictionaryMemory.Dump(args[1]);
-                return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 Explain.Run(args.Skip(1));
