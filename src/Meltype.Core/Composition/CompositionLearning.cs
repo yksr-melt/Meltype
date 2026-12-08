@@ -20,7 +20,8 @@ internal sealed record CommittedClause(string Reading, string? Engine, string? T
 /// 設定「ユーザー学習を使う」と入力欄が学習を求めないかは、呼ぶ側 (<see cref="CompositionCommit"/>) が見る。
 /// 学習しない候補は <see cref="Learnable"/> の 1 か所で決める。
 /// </summary>
-internal sealed partial class CompositionLearning(CompositionServices services, ProperNouns? properNouns = null)
+/// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
+internal sealed partial class CompositionLearning(CompositionServices services, bool recordText, ProperNouns? properNouns = null)
 {
     /// <summary>計算の言葉 (かける・わる …) の文節の読み。前後に数字が付いていてもよい (変換エンジンが 3かける を 1 つの文節にする)。</summary>
     [GeneratedRegex("^[0-9０-９]*(?:かける|わる|たす|ひく|ぷらす|まいなす|いこーる)[0-9０-９]*$")]
@@ -40,26 +41,40 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。context は英語 / 日本語の学習の文脈。</summary>
     public void Learn(IReadOnlyList<ChosenClause> clauses, bool? context)
     {
+        LearnLanguages(clauses, context);
+        LearnProperNounCase(clauses);
+        LearnTranslationsAndFormats(clauses);
+        LearnConversions(clauses);
+    }
+
+    private void LearnLanguages(IReadOnlyList<ChosenClause> clauses, bool? context)
+    {
         // 変換の候補から打ったままの英字 (api) を選んで確定したら、その語は次から英字にする (F10 と同じ)。
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && c.Raw is { } raw && c.Text == raw && Learnable(c)))
         {
-            services.Languages?.Remember(clause.Raw!, english: true, context: context);
+            services.Languages?.Remember(clause.Raw!, english: true, context: context, recordText: recordText);
         }
         // 英語と判定した語で日本語の候補 (go → 語) を選んだら、その語は次から日本語にする (F6 と同じ)。
         foreach (var clause in clauses.Where(c => c.IsEnglish && TextChars.IsJapaneseText(c.Text) && c.Reading.All(char.IsAsciiLetter) && Learnable(c)))
         {
-            services.Languages?.Remember(clause.Reading, english: false, context: context);
+            services.Languages?.Remember(clause.Reading, english: false, context: context, recordText: recordText);
         }
-        // 自動で大文字にする固有名詞 (iPhone) で打ったままの小文字 (iphone) を選んだら、次から小文字のままにする。大文字の形を選び直したら忘れる。
-        if (properNouns is not null)
+    }
+
+    /// <summary>自動で大文字にする固有名詞 (iPhone) で打ったままの小文字 (iphone) を選んだら、次から小文字のままにする。大文字の形を選び直したら忘れる。</summary>
+    private void LearnProperNounCase(IReadOnlyList<ChosenClause> clauses)
+    {
+        if (properNouns is null) return;
+        foreach (var clause in clauses.Where(c => c.Changed))
         {
-            foreach (var clause in clauses.Where(c => c.Changed))
-            {
-                if (properNouns.AutoCanonical(clause.Reading) is not { } auto) continue;
-                if (clause.Text == clause.Reading) services.History?.Remember(clause.Reading, clause.Text);
-                else if (clause.Text == auto) services.History?.Forget(clause.Reading);
-            }
+            if (properNouns.AutoCanonical(clause.Reading) is not { } auto) continue;
+            if (clause.Text == clause.Reading) services.History?.Remember(clause.Reading, clause.Text);
+            else if (clause.Text == auto) services.History?.Forget(clause.Reading);
         }
+    }
+
+    private void LearnTranslationsAndFormats(IReadOnlyList<ChosenClause> clauses)
+    {
         // 英訳を選んだら、英訳の記録に (普通の変換の学習より弱く効く)。
         foreach (var clause in clauses.Where(c => c.Translations.Contains(c.Text)))
         {
@@ -71,6 +86,10 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             if (clause.UtilityRankingKeys.FirstOrDefault(k => k.Text == clause.Text).Formats is not { } keys) continue;
             foreach (var format in keys) services.UtilityFormats?.Remember(format.Id, format.Format);
         }
+    }
+
+    private void LearnConversions(IReadOnlyList<ChosenClause> clauses)
+    {
         if (services.History is not { } history) return;
         foreach (var clause in clauses.Where(c => !c.IsEnglish && c.Changed && ConversionHistory.IsLearnableReading(c.Reading)))
         {
@@ -103,14 +122,14 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
         switch (text.Mode)
         {
             case DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric when !automatic.All(s => s.IsEnglish):
-                memory.Remember(raw, english: true, explicitChoice: true, context: context);
+                memory.Remember(raw, english: true, explicitChoice: true, context: context, recordText: recordText);
                 break;
             case DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana when automatic.Any(s => s.IsEnglish):
-                memory.Remember(raw, english: false, explicitChoice: true, context: context);
+                memory.Remember(raw, english: false, explicitChoice: true, context: context, recordText: recordText);
                 break;
             case DisplayMode.Auto when text.SuggestionAccepted && automatic.All(s => s.IsEnglish):
                 // 自動判定を使わないときに、Tab で提案どおり英字にした。
-                memory.Remember(raw, english: true, explicitChoice: true, context: context);
+                memory.Remember(raw, english: true, explicitChoice: true, context: context, recordText: recordText);
                 break;
         }
     }
@@ -125,7 +144,10 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     }
 
     /// <summary>予測変換の候補を確定したら、覚え直して次からより前に出す。</summary>
-    public void RememberPrediction(string reading, string text) => services.Predictor?.Phrases?.Remember(reading, text);
+    public void RememberPrediction(string reading, string text)
+    {
+        if (!StaleWords.IsStale(reading, text)) services.Predictor?.Phrases?.Remember(reading, text);
+    }
 }
 
 /// <summary>

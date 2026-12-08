@@ -265,11 +265,11 @@ internal static partial class CompositionText
 
     /// <summary>打ったものを読んだ単位が同じになる値か (入力の始めに決まる flag が同じ)。</summary>
     private static bool SameInput(CompositionTextState a, CompositionTextState b) =>
-        (a.KanaInput, a.SlashAtStart, a.FullWidthParentheses, a.SquareBrackets, a.SuggestionAccepted) == (b.KanaInput, b.SlashAtStart, b.FullWidthParentheses, b.SquareBrackets, b.SuggestionAccepted) &&
+        (a.Options.KanaInput, a.Options.SlashAtStart, a.Options.Symbols, a.SuggestionAccepted) == (b.Options.KanaInput, b.Options.SlashAtStart, b.Options.Symbols, b.SuggestionAccepted) &&
         a.Settled == b.Settled;
 
     /// <summary>区間分けの控え。Reasons は区切りを選んだ理由 (確定のログ用)。</summary>
-    private sealed record SegmentsReading(LanguageMemory? Memory, IReadOnlyList<CompositionSegment> Segments, List<Func<string>> Reasons);
+    private sealed record SegmentsReading(LanguageMemory? Memory, IReadOnlyList<CompositionSegment> Segments, List<Func<bool, string>> Reasons);
 
     /// <summary>単位の区間分けの控え (打ったものの並びごと)。並びの読みを作る前 (読みを作る途中) は無い。</summary>
     private static Recent<string, SegmentsReading>? SegmentsCacheOf(TextReading state) => ByKeys.TryGetValue(state.State.Keys, out var keys) ? keys.Segments : null;
@@ -348,58 +348,68 @@ internal static partial class CompositionText
 
     internal static void ReadLetter(TextReading state, TextEnv env, char c)
     {
+        if (c == '/' && ReadEllipsis(state)) return;
+        if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
+        else ReadSymbolOrDigit(state, env, c);
+    }
+
+    /// <summary>/ を続けて打った三点リーダー (…) なら、単位に足して true。</summary>
+    private static bool ReadEllipsis(TextReading state)
+    {
         // … になった / の続きの / は、同じ … に足す (4〜6 個で ……、7〜9 個で ………: 3 個ごとに … を 1 つ増やす。issue #495)
-        if (c == '/' && state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 && ellipsis.Raw.All(x => x == '/') &&
+        if (state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 && ellipsis.Raw.All(x => x == '/') &&
             ellipsis.Kana.All(x => x == '…'))
         {
             var raw = ellipsis.Raw + "/";
             state.Units[^1] = new CompositionUnit(new string('…', (raw.Length + 2) / 3), raw);
-            return;
+            return true;
         }
         // / を 3 つ続けて打ったら … (三点リーダー)。URL (file:///) の : の後ろは除く。
-        if (c == '/' && state.Pending.Length == 0 && state.Units.Count >= 2 && state.Units[^1].Raw == "/" && state.Units[^2].Raw == "/" &&
-            !(state.Units.Count >= 3 && state.Units[^3].Raw == ":"))
+        if (state.Pending.Length != 0 || state.Units.Count < 2 || state.Units[^1].Raw != "/" || state.Units[^2].Raw != "/" ||
+            state.Units.Count >= 3 && state.Units[^3].Raw == ":") return false;
+        state.Units.RemoveRange(state.Units.Count - 2, 2);
+        state.Units.Add(new CompositionUnit("…", "///"));
+        return true;
+    }
+
+    private static void ReadAsciiLetter(TextReading state, TextEnv env, char c)
+    {
+        // 大文字に続けて打った大文字 (TS, IME の S, M) は略語の 1 文字。後ろのローマ字 (yu) とつなげて かな (しゅ) にしない。
+        var lastTyped = state.Pending.Length > 0 ? state.Pending[^1] : state.Units.Count > 0 && state.Units[^1].Raw.Length > 0 ? state.Units[^1].Raw[^1] : '\0';
+        if (char.IsAsciiLetterUpper(c) && char.IsAsciiLetterUpper(lastTyped))
         {
-            state.Units.RemoveRange(state.Units.Count - 2, 2);
-            state.Units.Add(new CompositionUnit("…", "///"));
+            CompositionText.Normalize(state, env, final: true);
+            state.Units.Add(new CompositionUnit(c.ToString(), c.ToString()));
             return;
         }
-        if (char.IsAsciiLetter(c))
+        // 直前の「ローマ字として読めなかった英字」は、次の文字と合わせると読めることがある
+        // (test の t を消して u を打つ → s + u = す)。入力途中の子音に戻して読み直す。略語の大文字 (TS の S) は戻さない。
+        // 英単語との区切り (commit|suru の t|s) は、単位の途中でも区切りの側 (ReadingLattice.cs) で選ぶ。
+        var pulled = new StringBuilder();
+        while (state.Units.Count > Math.Max(state.SettledUnits, state.KeptUnits) && state.Units[^1] is { Raw.Length: 1 } last && last.Kana == last.Raw && char.IsAsciiLetter(last.Raw[0]) &&
+               !(char.IsAsciiLetterUpper(last.Raw[0]) && state.Units.Count >= 2 && state.Units[^2].Raw is { Length: > 0 } before && char.IsAsciiLetterUpper(before[^1])))
         {
-            // 大文字に続けて打った大文字 (TS, IME の S, M) は略語の 1 文字。後ろのローマ字 (yu) とつなげて かな (しゅ) にしない。
-            var lastTyped = state.Pending.Length > 0 ? state.Pending[^1] : state.Units.Count > 0 && state.Units[^1].Raw.Length > 0 ? state.Units[^1].Raw[^1] : '\0';
-            if (char.IsAsciiLetterUpper(c) && char.IsAsciiLetterUpper(lastTyped))
-            {
-                CompositionText.Normalize(state, env, final: true);
-                state.Units.Add(new CompositionUnit(c.ToString(), c.ToString()));
-                return;
-            }
-            // 直前の「ローマ字として読めなかった英字」は、次の文字と合わせると読めることがある
-            // (test の t を消して u を打つ → s + u = す)。入力途中の子音に戻して読み直す。略語の大文字 (TS の S) は戻さない。
-            // 英単語との区切り (commit|suru の t|s) は、単位の途中でも区切りの側 (ReadingLattice.cs) で選ぶ。
-            var pulled = new StringBuilder();
-            while (state.Units.Count > Math.Max(state.SettledUnits, state.KeptUnits) && state.Units[^1] is { Raw.Length: 1 } last && last.Kana == last.Raw && char.IsAsciiLetter(last.Raw[0]) &&
-                   !(char.IsAsciiLetterUpper(last.Raw[0]) && state.Units.Count >= 2 && state.Units[^2].Raw is { Length: > 0 } before && char.IsAsciiLetterUpper(before[^1])))
-            {
-                pulled.Insert(0, last.Raw);
-                state.Units.RemoveAt(state.Units.Count - 1);
-            }
-            state.Pending.Insert(0, pulled.ToString());
-            // zh / zj / zk / zl → ← ↓ ↑ →。z が 1 文字のときだけ (puzzle の zz の次の l は英単語)。
-            // 大文字の Z は英字 (Zjiku → Z軸。#2704)。
-            if (state.Pending.Length == 1 && state.Pending[0] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } arrow)
-            {
-                var raw = state.Pending[0].ToString() + c;
-                state.Pending.Clear();
-                CompositionText.Normalize(state, env, final: true);
-                state.Units.Add(new CompositionUnit(arrow.ToString(), raw));
-                return;
-            }
-            state.Pending.Append(c);
-            CompositionText.SplitUnitAfterNumber(state, env, final: false);
-            CompositionText.Normalize(state, env, final: false);
+            pulled.Insert(0, last.Raw);
+            state.Units.RemoveAt(state.Units.Count - 1);
+        }
+        state.Pending.Insert(0, pulled.ToString());
+        // zh / zj / zk / zl → ← ↓ ↑ →。z が 1 文字のときだけ (puzzle の zz の次の l は英単語)。
+        // 大文字の Z は英字 (Zjiku → Z軸。#2704)。
+        if (state.Pending.Length == 1 && state.Pending[0] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } arrow)
+        {
+            var raw = state.Pending[0].ToString() + c;
+            state.Pending.Clear();
+            CompositionText.Normalize(state, env, final: true);
+            state.Units.Add(new CompositionUnit(arrow.ToString(), raw));
             return;
         }
+        state.Pending.Append(c);
+        CompositionText.SplitUnitAfterNumber(state, env, final: false);
+        CompositionText.Normalize(state, env, final: false);
+    }
+
+    private static void ReadSymbolOrDigit(TextReading state, TextEnv env, char c)
+    {
         if (state.Pending.Length > 0 && state.Pending[^1] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } z)
         {
             var raw = state.Pending[^1].ToString() + c;
@@ -416,24 +426,8 @@ internal static partial class CompositionText
             state.Units.Add(new CompositionUnit("・", "/"));
             return;
         }
-        // 設定「かなの後ろの /」: かなのすぐ後ろの / を ・ (いろん/ますく → いろん・ますく) か ／ にする (issue #502)。英字・数字の後ろ (and/or、3/4、URL)
-        // と入力の始め (/help) は / のまま (issue #122)。英語の区間に入ったときは、打ったままの / を見せる。
-        if (c == '/' && state.Units.Count > 0 && state.Units[^1].Kana is [.., var kana] && kana is >= 'ぁ' and <= 'ヺ' or 'ー')
-        {
-            var slash = env.Settings.Slash switch
-            {
-                Config.SlashStyle.MiddleDot => "・",
-                Config.SlashStyle.FullWidth => "／",
-                Config.SlashStyle.Slash => null,
-                var style => throw new InvalidOperationException($"不明な SlashStyle: {style}"),
-            };
-            if (slash is not null)
-            {
-                state.Units.Add(new CompositionUnit(slash, "/"));
-                return;
-            }
-        }
-        state.Units.Add(new CompositionUnit(CompositionText.Symbol(c).ToString(), c.ToString()));
+        // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は長音、, . は TypedMarks が句読点にする。
+        state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
     }
 
     /// <summary>打ち始めの / だけを ・ にして入れているか。</summary>
@@ -568,13 +562,7 @@ internal static partial class CompositionText
         // 数字のすぐ前がかなとして読んだ英字 (kono|4o の no) なら、日本語の後ろの数字なので、ここでは決めない (前のかなを英字に戻さない)。
         // 数字の前の英字が 1 文字だけ (m3e) なら、英字 1 文字 + 数字 + 英字 1 文字の略語の形 (i18n・m3e) なので、ここでも決めない。
         // かなにならなかった 2 文字以上の英字 (gpt4o) は型番の名前なので対象にする
-        var letters = 0;
-        var afterKana = false;
-        for (var k = digitsStart - 1; k >= 0 && state.Units[k].Raw is { Length: > 0 } raw && raw.All(char.IsAsciiLetter); k--)
-        {
-            if (state.Units[k].Kana != raw) { afterKana = true; break; }
-            letters += raw.Length;
-        }
+        var (letters, afterKana) = LettersBefore(state, digitsStart);
         if (final && lower is "a" or "u" or "e" or "o" && letters != 1 && !afterKana)
         {
             state.Units.RemoveRange(digit + 1, state.Units.Count - digit - 1);
@@ -582,6 +570,25 @@ internal static partial class CompositionText
             state.Pending.Clear();
             return;
         }
+        SplitUnitWord(state, env, digit, run, final);
+    }
+
+    /// <summary>index より前に続く、英字の単位の英字の数と、その前がかなとして読んだ英字か (かなとして読んだ英字で止める)。</summary>
+    private static (int Letters, bool AfterKana) LettersBefore(TextReading state, int index)
+    {
+        var letters = 0;
+        for (var k = index - 1; k >= 0 && state.Units[k].Raw is { Length: > 0 } raw && raw.All(char.IsAsciiLetter); k--)
+        {
+            if (state.Units[k].Kana != raw) return (letters, true);
+            letters += raw.Length;
+        }
+        return (letters, false);
+    }
+
+    /// <summary>数字 (digit の単位) の後ろに打った英字 run が単位 (<see cref="UnitWords"/>) で始まるなら、その単位を英字のままの単位にする。</summary>
+    private static void SplitUnitWord(TextReading state, TextEnv env, int digit, string run, bool final)
+    {
+        var lower = run.ToLowerInvariant();
         foreach (var unit in UnitWords)
         {
             if (!lower.StartsWith(unit, StringComparison.Ordinal)) continue;
@@ -659,7 +666,7 @@ internal static partial class CompositionText
 
     /// <summary>Markdown 記法の記号だけ (- > * + # ## …) の入力か。Space で、半角の記号と空白で確定する。</summary>
     public static bool IsMarkdownMarker(CompositionTextState state) =>
-        !state.KanaInput && !state.IsEmpty &&
+        !state.Options.KanaInput && !state.IsEmpty &&
         (state.TypedRaw is "-" or ">" or "*" or "+" || (state.TypedRaw.Length <= 6 && state.TypedRaw.All(c => c == '#')));  // 見出しは 6 段まで
 
     /// <summary>水平線・front matter の区切り (3 個以上の -) だけの入力か。打った半角のまま表示・確定する。</summary>
@@ -668,11 +675,8 @@ internal static partial class CompositionText
     /// <summary>表記の規則が見る打った文字。かな入力では、打ったキーの英字・記号は入力した文字でないので空。</summary>
     internal static string TypedForNotation(TextReading state) => state.KanaInput ? "" : CompositionText.Raw(state);
 
-    /// <summary>設定の記号の幅 (入力を始めたときの設定)。</summary>
-    internal static SymbolStyle Symbols(TextReading state) => new(state.FullWidthParentheses, state.SquareBrackets);
-
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(TextReading state, string candidate, string? clauseRaw) =>
-        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), Symbols(state)).Text;
+        CompositionText.IsHorizontalRule(state) ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), TypedForNotation(state), state.Symbols).Text;
 
 }

@@ -29,13 +29,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
     private readonly Updater _updater;
-    private int _exclusionNotificationScheduled;
-    private volatile bool _exiting;
+    private readonly Config.LearningSaves _saves;
 
-    public TrayApplicationContext(MeltypeEngine engine, AppState state)
+    public TrayApplicationContext(MeltypeEngine engine, AppState state, Config.LearningSaves saves)
     {
         _engine = engine;
         _state = state;
+        _saves = saves;
         _invoker.CreateControl();
         // 入力・表示は、動かしている設定 (Meltype IME を使えなければ Meltype キーボード) を読む
         _composition = new Composition.CompositionService(_invoker, _engine.Runtime, () => _engine.Running);
@@ -62,6 +62,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             if (_outdatedApps.Count == 1)
                 ShowBalloonTip(10000, "Meltype IME", $"更新前から開いているアプリ (「{process}」など) は、PC を再起動するまで Meltype IME で入力できません。PC を再起動してください。");
         };
+        _tipServer.SettingsRequested += SettingsApp.Show;
         _tipServer.Start();
         _engine.SettingsChanged += OnEngineSettingsChanged;
         IntroduceTsf();
@@ -112,9 +113,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         if (CanRegisterTsf && _engine.Settings.Mode == InputMode.Tsf && Tip.TipServer.IsOtherBuildRegistered) _invoker.BeginInvoke(OfferTsfUpdate);
         // 起動中の IntroduceTsf で Meltype IME を使えなかったときは、上で聞く。ここより前に受け取り始めると 2 回聞く
         _engine.TsfUnavailable += OnTsfUnavailable;
-        // 起動時の設定反映が終わってから、読み込み中に蓄積した除外をまとめて通知する。
-        Diagnostics.ShortcutExclusions.Added += OnShortcutExcluded;
-        OnShortcutExcluded();
+        NotifyShortcutExclusions(_engine.Settings);
     }
 
     /// <summary>
@@ -260,35 +259,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tray.ShowBalloonTip(timeout, title, text, ToolTipIcon.Info);
     }
 
-    /// <summary>除外情報の表示を UI スレッドに予約し、その処理までに追加された複数の登録を一つのトレイ通知にまとめる。</summary>
-    private void OnShortcutExcluded()
+    /// <summary>設定を読んだ・変えたときに除いた入力モード切り替えキーを知らせる (UI スレッド)。</summary>
+    private void NotifyShortcutExclusions(Settings settings)
     {
-        if (_exiting || !_invoker.IsHandleCreated || _invoker.IsDisposed ||
-            Interlocked.Exchange(ref _exclusionNotificationScheduled, 1) != 0) return;
-        try
-        {
-            _invoker.BeginInvoke(() =>
-            {
-                Interlocked.Exchange(ref _exclusionNotificationScheduled, 0);
-                if (_exiting) return;
-                var message = TakeShortcutExclusionMessage(_engine.Settings.ShowNotifications);
-                if (message is null) return;
-                _tray.BalloonTipClicked -= OnUpdateBalloonClicked;
-                _tray.ShowBalloonTip(5000, "入力モード切り替えキーを除外しました", message, ToolTipIcon.Warning);
-            });
-        }
-        catch (InvalidOperationException) when (_exiting)
-        {
-            // 終了と別スレッドからの除外通知が重なった場合は、破棄済みの UI を呼ばない。
-        }
+        if (ShortcutExclusionNotice(settings) is not { } message) return;
+        _tray.BalloonTipClicked -= OnUpdateBalloonClicked;
+        _tray.ShowBalloonTip(5000, "入力モード切り替えキーを除外しました", message, ToolTipIcon.Warning);
     }
 
-    /// <summary>未通知の除外情報を消費し、通知が有効で対象があるときだけ本文を返す (OFF 中の情報も消費する)。</summary>
-    internal static string? TakeShortcutExclusionMessage(bool showNotifications)
-    {
-        var excluded = Diagnostics.ShortcutExclusions.Drain();
-        return showNotifications && excluded.Length > 0 ? ShortcutExclusionMessage(excluded) : null;
-    }
+    /// <summary>通知が有効で、settings を読んだ・変えたときに除いたキーがあれば、通知の本文。</summary>
+    internal static string? ShortcutExclusionNotice(Settings settings) =>
+        settings.ShowNotifications && settings.ShortcutExclusions.Count > 0 ? ShortcutExclusionMessage(settings.ShortcutExclusions) : null;
 
     /// <summary>除外した登録の先頭 3 件をキー名で示し、残り件数とログ画面への案内を付けた通知本文を作る。</summary>
     internal static string ShortcutExclusionMessage(IReadOnlyList<Diagnostics.ShortcutExclusion> excluded)
@@ -374,6 +355,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             {
                 _engine.OnSettingsChanged(previous, next);
                 UpdateStatus();
+                NotifyShortcutExclusions(next);
             });
         }
         catch (InvalidOperationException)
@@ -519,15 +501,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
-        _exiting = true;
-        Diagnostics.ShortcutExclusions.Added -= OnShortcutExcluded;
         _engine.SettingsChanged -= OnEngineSettingsChanged;
         _engine.TsfUnavailable -= OnTsfUnavailable;
         _engine.ToggleRequested -= OnToggleRequested;
         _tipServer.Dispose();
         _engine.Keyboard = null;
         _keyboard.Dispose();
-        Config.LearningSaves.FlushAll();
+        _saves.FlushAll();
         _composition.Dispose();
         _logForm?.Close();
         _reportDialog?.Close();

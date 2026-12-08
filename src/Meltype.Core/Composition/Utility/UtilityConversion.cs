@@ -15,11 +15,17 @@ internal interface IUtilityConversion
 {
     /// <summary>入力の全体が一致しなければ null。</summary>
     UtilityCandidates? Convert(UtilityInput input);
+
+    /// <summary>
+    /// 打っている間の予測の候補 (Tab で選ぶ) にも出すか。同じ入力に同じ候補を返し、外の値を取りに行かない変換 (版) だけ true にする。
+    /// 予測は打つたびに作り直すので、乱数・時刻の候補 (UUID・今の時刻) は見ている間に変わり、取得 (GitHub の Issue のタイトル) は打つたびに待つ。
+    /// </summary>
+    bool Predictable => false;
 }
 
 /// <summary>
 /// 変換を始めたときの入力。Reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
-/// 打った英字は Text.Raw (かな入力では物理キーの表記)。
+/// 打った英字は Text.Raw (かな入力では物理キーの表記)。Direct は英数 (<see cref="CompositionState.Direct"/>) か。
 /// </summary>
 internal sealed record UtilityInput(TextReading Text, string? Reading, bool Direct, UtilityContext Context);
 
@@ -139,6 +145,10 @@ internal static class UtilityConversions
         var args = trimmed[(open + 1)..^1].Trim();
         return Functions.Select(c => c.Parse(name, args)).FirstOrDefault(f => f is not null);
     }
+
+    /// <summary>予測の候補にも出す変換 (<see cref="IUtilityConversion.Predictable"/>) のうち、一致したものの候補。ほかの変換は実行しない。</summary>
+    internal static IEnumerable<string> Predictions(UtilityInput input) =>
+        All.Where(c => c.Predictable).Select(c => c.Convert(input)).OfType<UtilityCandidates>().SelectMany(m => m.Candidates);
 
     /// <summary>一致したすべての変換の候補。1 つでも Replace なら Replace、そうでなく 1 つでも Prepend なら Prepend にする。どれも一致しなければ null。</summary>
     internal static UtilityCandidates? Convert(UtilityInput input)

@@ -60,43 +60,43 @@ public static class SettingsFileTests
                 File.WriteAllText(path, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"{punctuation}\" }}");
                 File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, seconds, DateTimeKind.Utc));
             }
-            long now = 0;
+            var time = new FakeTimeProvider();
             var loads = 0;
-            var file = new SettingsFile(path, _ => loads++, () => now);
+            var file = new SettingsFile(path, _ => loads++, time);
             Write("Japanese", 0);
             Assert.Equal(PunctuationStyle.Japanese, file.Current.Punctuation);
 
             Write("FullWidthCommaPeriod", 1);
-            now = SettingsFile.CheckIntervalMs - 1;
+            time.Advance(SettingsFile.CheckInterval - TimeSpan.FromMilliseconds(1));
             Assert.Equal(PunctuationStyle.Japanese, file.Current.Punctuation, "間隔の間は更新時刻を見ない");
-            now = SettingsFile.CheckIntervalMs;
+            time.Advance(TimeSpan.FromMilliseconds(1));
             Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, file.Current.Punctuation, "間隔が経てば、書き換えた config.json を読む");
 
-            now += SettingsFile.CheckIntervalMs;
+            time.Advance(SettingsFile.CheckInterval);
             _ = file.Current;
             Assert.Equal(2, loads, "更新時刻が変わっていなければ読み直さない");
 
             // エディターが書いている途中の、壊れた JSON
             File.WriteAllText(path, "{ \"Punctuation\": ");
             File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 2, DateTimeKind.Utc));
-            now += SettingsFile.CheckIntervalMs;
+            time.Advance(SettingsFile.CheckInterval);
             Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, file.Current.Punctuation, "読み直せなければ、既定値に戻さず前の設定を使う");
             Assert.True(!File.Exists(path + ".broken"), "読み直しの失敗では .broken を作らない");
             // 更新時刻が変わらないまま読めるようになった (権限を直したときなど)
             Write("Japanese", 2);
-            now += SettingsFile.CheckIntervalMs;
+            time.Advance(SettingsFile.CheckInterval);
             Assert.Equal(PunctuationStyle.Japanese, file.Current.Punctuation, "読み直せなかった後は、更新時刻が同じでもまた読む");
             loads = 0;
-            now += SettingsFile.CheckIntervalMs;
+            time.Advance(SettingsFile.CheckInterval);
             _ = file.Current;
             Assert.Equal(0, loads, "読めた後は、更新時刻が変わるまで読み直さない");
 
             // 元のファイルを別名に移してから書くエディターの、書く前
             File.Delete(path);
-            now += SettingsFile.CheckIntervalMs;
+            time.Advance(SettingsFile.CheckInterval);
             Assert.Equal(PunctuationStyle.Japanese, file.Current.Punctuation, "読み直しで無ければ、既定値に戻さず前の設定を使う");
             Write("FullWidthCommaPeriod", 4);
-            now += SettingsFile.CheckIntervalMs;
+            time.Advance(SettingsFile.CheckInterval);
             Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, file.Current.Punctuation, "書かれたら読み直す");
         }
         finally { Directory.Delete(directory, recursive: true); }
@@ -111,7 +111,7 @@ public static class SettingsFileTests
         try
         {
             var path = Path.Combine(directory, "config.json");
-            var file = new SettingsFile(path, timeMs: () => 0);
+            var file = new SettingsFile(path, time: new FakeTimeProvider());
             Assert.True(file.Current.Enabled, "最初は有効");
             // 間隔が経つ前に、ほかのプロセスが一時停止する
             var paused = new Settings { Enabled = false };

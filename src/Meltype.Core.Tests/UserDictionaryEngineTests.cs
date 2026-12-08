@@ -198,19 +198,20 @@ public static class UserDictionaryEngineTests
         // 一時的に答えなかっただけで、再起動までかなのままにしない
         var helper = new FakeHelper("OK");
         for (var i = 0; i < 3; i++) helper.Next.Enqueue(null);
-        using var mozc = new MozcConverter(helper) { RetryAfterMs = 200 };
+        var time = new FakeTimeProvider();
+        using var mozc = new MozcConverter(helper, time);
         for (var i = 0; i < 3; i++) mozc.Reading("漢字" + i);
         Assert.True(!mozc.IsAvailable, "3 回答えなかったら、しばらく諦める");
-        Thread.Sleep(300);
+        time.Advance(MozcConverter.RetryAfter - TimeSpan.FromMilliseconds(1));
+        Assert.True(!mozc.IsAvailable, "待つ時間の間は諦めたまま");
+        time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.True(mozc.IsAvailable, "しばらくしたら、もう一度使う");
         helper.Next.Enqueue(null);
         mozc.Reading("漢字");
         Assert.True(!mozc.IsAvailable, "試して答えなければ、また待つ");
-        Thread.Sleep(300);
+        time.Advance(MozcConverter.RetryAfter);
         mozc.Reading("漢字");
         Assert.True(mozc.IsAvailable, "答えたら元に戻る");
-        Thread.Sleep(300);
-        Assert.True(mozc.IsAvailable, "元に戻ったあとは、待った時間にかかわらず使える");
     }
 
     private sealed class FakeHelper(string answer) : IMozcHelper

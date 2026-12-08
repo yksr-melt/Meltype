@@ -973,6 +973,14 @@ bool TextService::Send(const char* type, const std::string& field, const std::st
     return true;
 }
 
+void TextService::OpenSettings() {
+    if (deactivated_) return;
+    // 前面のアプリにいるこのプロセスから、Meltype.exe に「Meltype」を前に出す権利を渡す
+    if (DWORD server = pipe_.ServerProcessId()) AllowSetForegroundWindow(server);
+    std::string response;
+    pipe_.Transact("{\"impl\":" + ImplId() + ",\"openSettings\":true}", response, 800, true);
+}
+
 void TextService::SendCaretPosition(const RECT& caret) {
     if (deactivated_ || !smoothCaret_ || !state_.Active()) return;
     if (caret.bottom <= caret.top || caret.bottom - caret.top >= 200 || (caret.left == 0 && caret.top == 0)) return;
@@ -1097,6 +1105,11 @@ LRESULT CALLBACK TextService::MessageWindowProc(HWND window, UINT message, WPARA
     }
     if (message == kAltKey && self) {
         self->HandleAltKey(static_cast<UINT>(wParam), static_cast<UINT>(lParam));
+        return 0;
+    }
+    if (message == kSettingsChanged && self) {
+        // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)
+        if (!self->disabled_ && !self->state_.Active()) self->Sync(true);
         return 0;
     }
     if (message == kSendCaret && self) {
@@ -2490,6 +2503,9 @@ void TextService::ShowCandidates(TfEditCookie ec, ITfContext* context, const Jso
     data.suggestion = view[L"spellingSuggestion"].Str();
     data.typed = view[L"typedKeys"].Str();
     data.hint = view[L"hint"].Str();
+    const auto& scale = view[L"candidateScalePercent"];
+    if (!scale.IsNull()) data.fontScale = std::clamp(scale.Int(), 80, 200) / 100.0f;
+    data.fontFamily = view[L"candidateFont"].Str();
     const bool converting = view[L"converting"].Bool();
     if (data.candidates.empty() && data.suggestion.empty() && data.typed.empty() && data.hint.empty()) {
         candidates_->Hide();

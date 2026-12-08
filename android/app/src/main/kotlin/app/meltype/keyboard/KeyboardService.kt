@@ -131,7 +131,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val caretWatch = CaretWatch()
     // 変換中に選んでいる文節には、キーボードの強調の色を薄く敷く (区切りを伸び縮みさせると、どこまでかが見える)。
     private val coreInput = CoreInputAdapter(caretWatch, { currentInputConnection }) {
-        (Palette.of(this).accent and 0x00FFFFFF) or 0x59000000
+        Palette.of(this).clauseHighlight
     }
     private var core: MeltypeCoreHost? = null
     private var nativeCoreUnavailable = false
@@ -394,9 +394,10 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val clipboardField get() = clipboardFieldSession.field
     private val clipboardPillGate = ClipboardPillGate()
     private val clipboardPillExpiry = Runnable { refreshClipboardPill() }
-    private var topEdgeHighlight: View? = null
+    private var topEdgeHighlight: KeyboardTopEdgeHighlight? = null
     private var floatingContainer: LinearLayout? = null
     private var floatingModeButton: FloatingModeButton? = null
+    private var lastUiMode: Int = Configuration.UI_MODE_NIGHT_UNDEFINED
     private val emojiRecents by lazy { EmojiRecentsStore(PrefsStore(this, "emoji")) }
 
     private val hardwareSession = HardwareKeyboardSession()
@@ -453,6 +454,7 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     override fun onCreate() {
         super.onCreate()
+        lastUiMode = resources.configuration.uiMode
         activeForSmokeTest = WeakReference(this)
         createdAtNanos = System.nanoTime()
         active = WeakReference(this)
@@ -498,11 +500,31 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val nightModeChanged = Palette.nightModeChanged(lastUiMode, newConfig.uiMode)
+        lastUiMode = newConfig.uiMode
+        val palette = Palette.of(newConfig)
         val connected = HardwareKeyMapper.isHardwareKeyboardConnected(newConfig.keyboard, newConfig.hardKeyboardHidden)
         hardwareSession.onHardwareConnectionChanged(connected)
         stopCursorUpdates()
+        if (nightModeChanged) {
+            languagePopup.dismiss()
+            floatingMenuPopup.dismiss()
+            applyPaletteToViews(palette)
+            if (nativeCoreUnavailable) {
+                setInputView(buildEmergencyKeyboardView(palette))
+                return
+            }
+        }
         updateInputViewShown()
-        syncPresentation()
+        syncPresentation(forceWindowUpdate = nightModeChanged, palette = palette)
+    }
+
+    private fun applyPaletteToViews(palette: Palette) {
+        keyboardView?.applyPalette(palette)
+        candidateBar?.applyPalette(palette)
+        emojiPanel?.applyPalette(palette)
+        topEdgeHighlight?.applyPalette(palette)
+        floatingModeButton?.applyPalette(palette)
     }
 
     override fun onWindowHidden() {
@@ -591,23 +613,24 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** No native converter or keyboard assets are used in this emergency UI. */
     internal fun emergencyKeyboardForSmokeTest(): View = buildEmergencyKeyboardView()
 
-    private fun buildEmergencyKeyboardView(): View {
+    private fun buildEmergencyKeyboardView(palette: Palette = Palette.of(this)): View {
         val pad = (16 * resources.displayMetrics.density).toInt()
+        styleNavigationBar(palette.solidBackground)
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(palette.solidBackground)
             addView(TextView(this@KeyboardService).apply {
                 text = "Meltype を起動できませんでした"
                 textSize = 16f
-                setTextColor(Color.BLACK)
+                setTextColor(palette.text)
             })
             addView(TextView(this@KeyboardService).apply {
                 text = "別のキーボードに切り替える"
                 contentDescription = text
                 gravity = Gravity.CENTER
                 textSize = 16f
-                setTextColor(Color.BLUE)
+                setTextColor(palette.accent)
                 minimumHeight = (48 * resources.displayMetrics.density).toInt()
                 isClickable = true
                 isFocusable = true
@@ -784,6 +807,9 @@ class KeyboardService : InputMethodService(), KeyListener {
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(view: View) {
                     applyCurrentInsets()
+                    if (hardwareSession.presentation != ImePresentation.FLOATING_COMPACT) {
+                        styleNavigationBar(Palette.of(this@KeyboardService).solidBackground)
+                    }
                     view.post { refreshHardwareCompositionPopup() }
                 }
 
@@ -835,7 +861,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     /** 現在の表示形態（画面キーボード / フローティング）に合わせて View とウィンドウ背景を同期する。 */
-    private fun syncPresentation(forceWindowUpdate: Boolean = false) {
+    private fun syncPresentation(forceWindowUpdate: Boolean = false, palette: Palette = Palette.of(this)) {
         if (nativeCoreUnavailable) return
         val compact = hardwareSession.presentation == ImePresentation.FLOATING_COMPACT
         val changed = forceWindowUpdate || floatingContainer?.visibility != (if (compact) View.VISIBLE else View.GONE)
@@ -856,7 +882,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                 ImeGlassSurface.clearWindow(window?.window)
             }
             startCursorUpdatesIfNeeded()
-            refreshHardwareCompositionPopup()
+            refreshHardwareCompositionPopup(updateContent = forceWindowUpdate, palette = palette)
             if (changed) inputRoot?.requestLayout()
         } else {
             floatingMenuPopup.dismiss()
@@ -866,10 +892,9 @@ class KeyboardService : InputMethodService(), KeyListener {
             keyColumn?.visibility = View.VISIBLE
             topEdgeHighlight?.visibility = View.VISIBLE
             if (changed) {
-                val background = Palette.of(this).background
-                styleNavigationBar(background)
-                ImeGlassSurface.configureWindow(window?.window, this)
-                inputRoot?.background = ImeGlassSurface.keyboardBackground(this)
+                styleNavigationBar(palette.solidBackground)
+                ImeGlassSurface.configureWindow(window?.window, this, palette)
+                inputRoot?.background = ImeGlassSurface.keyboardBackground(this, palette)
             }
             applySoftPanelVisibility()
             if (changed) inputRoot?.requestLayout()
@@ -952,7 +977,10 @@ class KeyboardService : InputMethodService(), KeyListener {
         return anchor
     }
 
-    private fun refreshHardwareCompositionPopup(updateContent: Boolean = false) {
+    private fun refreshHardwareCompositionPopup(
+        updateContent: Boolean = false,
+        palette: Palette = Palette.of(this),
+    ) {
         val view = coreInput.view
         if (fieldBinding == FieldBinding.NONE || hardwareSession.presentation != ImePresentation.FLOATING_COMPACT ||
             view?.hasPopupContent() != true) {
@@ -988,6 +1016,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             anchorRect = anchorRect,
             safeRect = safeRect.copy(bottom = popupBottom),
             updateContent = updateContent,
+            palette = palette,
         )
     }
 
@@ -1136,8 +1165,14 @@ class KeyboardService : InputMethodService(), KeyListener {
         if (nativeCoreUnavailable) return
         // Also refresh this on every editor focus, not only layout changes.
         keyboardView?.hapticEnabled = Settings(this).hapticEnabled
+        val currentUiMode = resources.configuration.uiMode
+        val nightModeChanged = Palette.nightModeChanged(lastUiMode, currentUiMode)
+        if (nightModeChanged) {
+            lastUiMode = currentUiMode
+            applyPaletteToViews(Palette.of(resources.configuration))
+        }
         screens.fieldStarted(policy.symbols)
-        syncPresentation()
+        syncPresentation(forceWindowUpdate = nightModeChanged)
         applyCurrentInsets()
         if (clipboardViewField() != null) {
             clipboardPillGate.opened(restarting)

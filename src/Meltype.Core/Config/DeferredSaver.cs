@@ -4,44 +4,57 @@
 namespace Meltype.Config;
 
 /// <summary>
-/// 学習データの保存を、変わってから少し後にまとめて行う (確定のたびにファイルを丸ごと書き直さない)。
-/// アプリを起動するときに Deferred を true にする。false (既定、テスト) ならすぐに保存する。
+/// 学習データの保存を、変わってから <see cref="Delay"/> 後にまとめて行う (確定のたびにファイルを丸ごと書き直さない)。
+/// 学習データに渡さなければ、変わるたびにすぐ保存する。
 /// </summary>
-public static class LearningSaves
+/// <param name="delay">変わってから保存するまでの最長の時間。</param>
+/// <param name="time">保存を待つタイマーの時計 (テストでは進め方を決められる偽物)。</param>
+public sealed class LearningSaves(TimeSpan delay, TimeProvider? time = null)
 {
-    public static bool Deferred { get; set; }
+    private readonly List<WeakReference<DeferredSaver>> _savers = [];
 
-    /// <summary>変わってから保存するまでの最長の時間。</summary>
-    public static TimeSpan Delay { get; set; } = TimeSpan.FromSeconds(2);
+    internal TimeSpan Delay => delay;
 
-    /// <summary>まだ保存していない学習データを、すぐに保存する (終了するときにも呼ばれる)。</summary>
-    public static void FlushAll() => DeferredSaver.FlushAll();
+    internal TimeProvider Time { get; } = time ?? TimeProvider.System;
+
+    /// <summary>まだ保存していない学習データを、すぐに保存する (終了・ログオフ・強制終了の合図のときに呼ぶ)。</summary>
+    public void FlushAll()
+    {
+        List<DeferredSaver> savers;
+        lock (_savers) savers = _savers.Select(saver => saver.TryGetTarget(out var target) ? target : null).OfType<DeferredSaver>().ToList();
+        foreach (var saver in savers) saver.Flush();
+    }
+
+    internal void Add(DeferredSaver saver)
+    {
+        lock (_savers)
+        {
+            _savers.RemoveAll(s => !s.TryGetTarget(out _));
+            _savers.Add(new WeakReference<DeferredSaver>(saver));
+        }
+    }
 }
 
+/// <param name="saves">まとめて保存する時間と時計。null なら変わるたびにすぐ保存する。</param>
 internal sealed class DeferredSaver
 {
-    private static readonly List<WeakReference<DeferredSaver>> All = [];
     private readonly Func<bool> _write;
+    private readonly LearningSaves? _saves;
     private readonly object _gate = new();
     private readonly object _writing = new();
-    private Timer? _timer;
+    private ITimer? _timer;
     private bool _pending;
 
-    static DeferredSaver() => AppDomain.CurrentDomain.ProcessExit += (_, _) => FlushAll();
-
-    public DeferredSaver(Func<bool> write)
+    public DeferredSaver(Func<bool> write, LearningSaves? saves)
     {
         _write = write;
-        lock (All)
-        {
-            All.RemoveAll(saver => !saver.TryGetTarget(out _));
-            All.Add(new WeakReference<DeferredSaver>(this));
-        }
+        _saves = saves;
+        saves?.Add(this);
     }
 
     public void Request()
     {
-        if (!LearningSaves.Deferred)
+        if (_saves is null)
         {
             _write();
             return;
@@ -49,7 +62,7 @@ internal sealed class DeferredSaver
         lock (_gate)
         {
             _pending = true;
-            _timer ??= new Timer(_ => Flush(), null, LearningSaves.Delay, Timeout.InfiniteTimeSpan);
+            _timer ??= _saves.Time.CreateTimer(_ => Flush(), null, _saves.Delay, Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -60,7 +73,7 @@ internal sealed class DeferredSaver
 
     private void Write(bool onlyPending)
     {
-        // タイマーが書いている途中なら、書き終わるまで待つ (終了・バックアップの前に呼ぶので)
+        // タイマーが書いている途中なら、書き終わるまで待つ (終了の前に呼ぶので)
         lock (_writing)
         {
             lock (_gate)
@@ -73,12 +86,5 @@ internal sealed class DeferredSaver
             // 書けなかったら、次に変わったとき・終了のときにもう一度書く
             if (!_write()) lock (_gate) _pending = true;
         }
-    }
-
-    public static void FlushAll()
-    {
-        List<DeferredSaver> savers;
-        lock (All) savers = All.Select(saver => saver.TryGetTarget(out var target) ? target : null).OfType<DeferredSaver>().ToList();
-        foreach (var saver in savers) saver.Flush();
     }
 }

@@ -2,11 +2,49 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard
 
+import android.app.Activity
 import android.graphics.Rect
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
+
+/**
+ * ステータスバーとナビゲーションバーの色およびアイコン明暗をテーマに合わせる。
+ * API 30 以降は WindowInsetsController を使い、ライト / ダーク両方向へ確実に切り替える。
+ */
+fun Activity.applySystemBarTheme(backgroundColor: Int, dark: Boolean) {
+    @Suppress("DEPRECATION")
+    window.statusBarColor = backgroundColor
+    @Suppress("DEPRECATION")
+    window.navigationBarColor = backgroundColor
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        window.isNavigationBarContrastEnforced = false
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        val appearance = if (dark) 0 else mask
+        val controller = window.insetsController
+        if (controller != null) {
+            controller.setSystemBarsAppearance(appearance, mask)
+        } else {
+            window.decorView.post {
+                window.insetsController?.setSystemBarsAppearance(appearance, mask)
+            }
+        }
+    } else {
+        @Suppress("DEPRECATION")
+        val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = if (dark) {
+            window.decorView.systemUiVisibility and lightFlags.inv()
+        } else {
+            window.decorView.systemUiVisibility or lightFlags
+        }
+    }
+}
 
 /**
  * 端末の端までの描画になるので、ステータスバーとナビゲーションバーの分を空ける。

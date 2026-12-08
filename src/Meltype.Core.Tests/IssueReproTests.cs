@@ -601,10 +601,10 @@ public static class IssueReproTests
     [Fact]
     public static void Issue443_ParenthesesCanBeFullWidth()
     {
-        var k = new Keyboard { FullWidthParentheses = true };
+        var k = new Keyboard { Symbols = { ["()"] = "（）" } };
         k.Type("kyouha(nihongo)\n");
         Assert.Equal("きょうは（にほんご）", k.Host.Document, "日本語の中");
-        var after = new Keyboard { FullWidthParentheses = true };
+        var after = new Keyboard { Symbols = { ["()"] = "（）" } };
         after.Type("Google(kensaku)\n");
         Assert.Equal("Google（けんさく）", after.Host.Document, "英字の直後でも全角");
         var normal = new Keyboard();
@@ -614,7 +614,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue502_SymbolStyleCanBeChosen()
     {
-        var k = new Keyboard { SquareBrackets = true, Slash = Meltype.Config.SlashStyle.FullWidth };
+        var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
         k.Type("[nihongo]aiueo/kakikukeko\n");
         Assert.Equal("［にほんご］あいうえお／かきくけこ", k.Host.Document);
         var normal = new Keyboard();
@@ -1087,11 +1087,11 @@ public static class IssueReproTests
         Assert.True(new GitHubIssueTitles((_, _) => throw new InvalidOperationException()).Lookup("a/b", 1) is null, "失敗は null");
         // 調べられなかった番号 (404・レート制限) は、しばらくしたらもう一度調べる。ずっと覚えて二度と調べない、ということはしない
         var calls = 0;
-        long clock = 0;
-        var retry = new GitHubIssueTitles((_, _) => Task.FromResult<string?>(++calls == 1 ? null : "直った"), () => clock);
+        var time = new FakeTimeProvider();
+        var retry = new GitHubIssueTitles((_, _) => Task.FromResult<string?>(++calls == 1 ? null : "直った"), time);
         Assert.True(retry.Lookup("a/b", 7) is null, "1 回目は調べられなかった");
         Assert.True(retry.Lookup("a/b", 7) is null && calls == 1, "すぐには調べ直さない");
-        clock += 61_000;
+        time.Advance(retry.RetryAfter);
         retry.Lookup("a/b", 7); // 期限が切れたので覚えたものを捨てる
         Assert.Equal("直った", retry.Lookup("a/b", 7) ?? "(調べ直さなかった)", "しばらくしたら調べ直す");
         // 調べている途中は、最初の 1 回だけ待つ (打鍵のたびに UI スレッドを止めない)
@@ -1590,14 +1590,14 @@ public static class IssueReproTests
     {
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
-            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z."),
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
             ("zj", "↓"), ("z.", "…"));
     }
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
-        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にしない)
-        foreach (var (typed, expected) in new[] { ("z.", "z."), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
+        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
+        foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
         {
             var k = new Keyboard { ZSymbols = false };
             k.Type(typed + "\n");
@@ -1640,64 +1640,43 @@ public static class IssueReproTests
     public static void Issue1945_DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
     {
         // 英数状態の判定を数字で打ち切ったログに、打った数字のキーコード (kana1 の 1 で 0x31) が設定に関係なく残っていた。
-        var recordText = Meltype.Diagnostics.Log.RecordText;
-        try
+        // 数字のほか、記号 (, は 0xBC)  で打ち切ったときも同じ。
+        // 逆向き: OFF でもログ自体は残し (判定を打ち切ったことは調べるときに要る)、ON ならキーを残す。
+        foreach (var (keys, code) in new[] { ("kana1", "0x31"), ("kana,", "0xBC") })
         {
-            // 数字のほか、記号 (, は 0xBC)  で打ち切ったときも同じ。
-            // 逆向き: OFF でもログ自体は残し (判定を打ち切ったことは調べるときに要る)、ON ならキーを残す。
-            foreach (var (keys, code) in new[] { ("kana1", "0x31"), ("kana,", "0xBC") })
+            foreach (var withText in new[] { false, true })
             {
-                foreach (var withText in new[] { false, true })
-                {
-                    Meltype.Diagnostics.Log.RecordText = withText;
-                    var version = Meltype.Diagnostics.Log.Version;
-                    new Keyboard(direct: true, directAutoDetect: true).Type(keys);
-                    var logged = Meltype.Diagnostics.Log.Snapshot().TakeLast((int)Math.Min(Meltype.Diagnostics.Log.Version - version, 1000)).Select(e => e.Message).ToList();
-                    var entry = logged.LastOrDefault(m => m.StartsWith("英数状態の判定を打ち切り", StringComparison.Ordinal));
-                    Assert.True(entry is not null, $"{keys}: 設定に関係なく打ち切りのログは残す");
-                    Assert.Equal(withText, entry!.Contains(code), $"{keys}: 打ったキーは設定どおり: " + entry);
-                    // OFF なら、この打鍵で出たどのログにも打った英字が出ない
-                    if (!withText) Assert.True(!logged.Any(m => m.Contains("kana")), $"{keys}: 打った英字を残さない: " + string.Join(" / ", logged));
-                }
+                var keyboard = new Keyboard(direct: true, directAutoDetect: true);
+                keyboard.Settings.LogTypedText = withText;
+                var logged = Meltype.Diagnostics.Log.Capture(() => keyboard.Type(keys)).Select(e => e.Message).ToList();
+                var entry = logged.LastOrDefault(m => m.StartsWith("英数状態の判定を打ち切り", StringComparison.Ordinal));
+                Assert.True(entry is not null, $"{keys}: 設定に関係なく打ち切りのログは残す");
+                Assert.Equal(withText, entry!.Contains(code), $"{keys}: 打ったキーは設定どおり: " + entry);
+                // OFF なら、この打鍵で出たどのログにも打った英字が出ない
+                if (!withText) Assert.True(!logged.Any(m => m.Contains("kana")), $"{keys}: 打った英字を残さない: " + string.Join(" / ", logged));
             }
-        }
-        finally
-        {
-            Meltype.Diagnostics.Log.RecordText = recordText;
         }
     }
     [Fact]
     public static void Issue1644_CommitLogsSegmentReason()
     {
         // 確定のたびに、区切りの重みと次点をログに残す。既定では打った文字を出さず、区間の言語と文字数だけ
-        var recordText = Meltype.Diagnostics.Log.RecordText;
-        try
+        foreach (var withText in new[] { false, true })
         {
-            foreach (var withText in new[] { false, true })
-            {
-                Meltype.Diagnostics.Log.RecordText = withText;
-                var entry = CommitLog(new Keyboard(), "kyouhagoogle\n");
-                Assert.True(entry.Contains("区切り ") && entry.Contains("次点 "), "区切りと次点: " + entry);
-                Assert.Equal(withText, entry.Contains("google"), "打った文字は設定どおり: " + entry);
-                if (!withText) Assert.True(entry.Contains("EN(6)"), "文字の代わりに文字数: " + entry);
-            }
-
-            // 保護区間を含む入力も、保護区間以外の区切りの重みを出す
-            var text = new Composition.CompositionTextState();
-            var env = TestSupport.Env(Detector);
-            foreach (var c in "@kuraido kyouha") text = CompositionText.Append(text, c);
-            var mention = CompositionText.ExplainSegments(CompositionText.Read(text, env), env);
-            Assert.True(mention.Contains("保護区間") && mention.Contains("区切り "), "保護区間と、ほかの区間の区切り: " + mention);
-        }
-        finally
-        {
-            Meltype.Diagnostics.Log.RecordText = recordText;
+            var keyboard = new Keyboard();
+            keyboard.Settings.LogTypedText = withText;
+            var entry = Meltype.Diagnostics.Log.Capture(() => keyboard.Type("kyouhagoogle\n"))
+                .Last(e => e.Level == Meltype.Diagnostics.LogLevel.Decision && e.Message.StartsWith("確定:", StringComparison.Ordinal)).Message;
+            Assert.True(entry.Contains("区切り ") && entry.Contains("次点 "), "区切りと次点: " + entry);
+            Assert.Equal(withText, entry.Contains("google"), "打った文字は設定どおり: " + entry);
+            if (!withText) Assert.True(entry.Contains("EN(6)"), "文字の代わりに文字数: " + entry);
         }
 
-        static string CommitLog(Keyboard k, string keys)
-        {
-            k.Type(keys);
-            return Meltype.Diagnostics.Log.Snapshot().Last(e => e.Level == Meltype.Diagnostics.LogLevel.Decision && e.Message.StartsWith("確定:", StringComparison.Ordinal)).Message;
-        }
+        // 保護区間を含む入力も、保護区間以外の区切りの重みを出す
+        var text = new Composition.CompositionTextState();
+        var env = TestSupport.Env(Detector);
+        foreach (var c in "@kuraido kyouha") text = CompositionText.Append(text, c);
+        var mention = CompositionText.ExplainSegments(CompositionText.Read(text, env), env);
+        Assert.True(mention.Contains("保護区間") && mention.Contains("区切り "), "保護区間と、ほかの区間の区切り: " + mention);
     }
 }

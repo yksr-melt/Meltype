@@ -18,14 +18,14 @@ public static class NotationTests
     private static ComposedText Text(params TextSpan[] spans) => ComposedText.Concat(spans.Select(s => ComposedText.Of(s.Kind, s.Text)));
 
     [Fact]
-    public static void Stars_AreHalfWidth_WhenTypedTwice()
+    public static void MarkdownSymbols_AreHalfWidth_WhenTypedTwice()
     {
         foreach (var (text, typed, expected) in new[]
                  {
-                     ("＊あ＊", "*a*", "*あ*"), ("＊＊太字＊＊", "**futoji**", "**太字**"), ("＊", "*", "*"), ("＋", "+", "+"), ("＊＊あ＋＊＊", "**a+**", "**あ＋**"), ("あ＊", "a*", "あ＊"), ("＊＊", "", "＊＊"),
+                     ("＊あ＊", "*a*", "*あ*"), ("＊＊太字＊＊", "**futoji**", "**太字**"), ("＊", "*", "*"), ("＋", "+", "+"), ("＊＊あ＋＊＊", "**a+**", "**あ＋**"), ("あ＊", "a*", "あ＊"), ("＊＊", "", "＊＊"), ("｀あ｀", "`a`", "`あ`"), ("｀", "`", "`"),
                  })
         {
-            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed, default).Text, text);
+            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed, SymbolStyle.Auto).Text, text);
         }
     }
 

@@ -108,7 +108,14 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         }
         shown = candidates
         shownSelected = selected
-        for (i in candidates.indices) {
+        applyCandidateStyles()
+        // 太字になった候補の幅は、行のレイアウトが終わってから確定する。
+        if (selected != null) requestLayout()
+    }
+
+    private fun applyCandidateStyles() {
+        val selected = shownSelected
+        for (i in shown.indices) {
             val tv = row.getChildAt(i) as TextView
             val on = i == selected
             // Suggestions are text directly on the translucent IME surface.
@@ -118,8 +125,24 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             tv.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tv.setTextColor(if (on) palette.pill else palette.text)
         }
-        // 太字になった候補の幅は、行のレイアウトが終わってから確定する。
-        if (selected != null) requestLayout()
+    }
+
+    /** 配色が変わったら、候補の文字色と、候補の無いあいだに出している最近のコピーを塗り直す。 */
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            restyleContent()
+            invalidate()
+        }
+    }
+
+    private fun restyleContent() {
+        if (shown.isEmpty() && clipboard != null) {
+            row.removeAllViews()
+            addClipboard()
+        } else {
+            applyCandidateStyles()
+        }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -137,15 +160,13 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     /** 画面が回ったら、作り直されなくても、その向きの高さで測り直す。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        palette = Palette.of(context)
-        val currentSelection = shownSelected
-        shownSelected = null
-        if (shown.isEmpty() && clipboard != null) {
-            row.removeAllViews()
-            addClipboard()
-        } else {
-            show(shown, currentSelection)
-        }
+        palette = Palette.of(newConfig)
+        restyleContent()
         requestLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 }
