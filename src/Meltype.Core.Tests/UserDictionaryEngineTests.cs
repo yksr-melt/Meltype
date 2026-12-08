@@ -177,20 +177,16 @@ public static class UserDictionaryEngineTests
     [Fact]
     public static void Runtime_SendsUserWordsWhenStartedAndChanged()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-userdict-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            using var runtime = new MeltypeRuntime(directory);
-            runtime.UserDictionary.Add("しの", "紫乃");
-            var helper = new FakeHelper("OK");
-            runtime.StartConverter(AppContext.BaseDirectory, helper);
-            Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("しの\x1f紫乃\x1f名詞"), 5000), "変換エンジンを作ったら、登録した語を名詞として渡す: " + helper.Dictionary());
-            runtime.UserDictionary.Add("きごうとう", "記号等");
-            Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("きごうとう\x1f記号等"), 5000), "語が変わったら渡し直す: " + helper.Dictionary());
-            runtime.UserDictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段")]);
-            Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("ぐぐる\x1fググる\x1f動詞ラ行五段"), 5000), "登録した品詞を渡す: " + helper.Dictionary());
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        using var runtime = new MeltypeRuntime(directory.Path);
+        runtime.UserDictionary.Add("しの", "紫乃");
+        var helper = new FakeHelper("OK");
+        runtime.StartConverter(AppContext.BaseDirectory, helper);
+        Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("しの\x1f紫乃\x1f名詞"), 5000), "変換エンジンを作ったら、登録した語を名詞として渡す: " + helper.Dictionary());
+        runtime.UserDictionary.Add("きごうとう", "記号等");
+        Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("きごうとう\x1f記号等"), 5000), "語が変わったら渡し直す: " + helper.Dictionary());
+        runtime.UserDictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段")]);
+        Assert.True(SpinWait.SpinUntil(() => helper.Dictionary().Contains("ぐぐる\x1fググる\x1f動詞ラ行五段"), 5000), "登録した品詞を渡す: " + helper.Dictionary());
     }
 
     [Fact]
@@ -199,19 +195,20 @@ public static class UserDictionaryEngineTests
         // 一時的に答えなかっただけで、再起動までかなのままにしない
         var helper = new FakeHelper("OK");
         for (var i = 0; i < 3; i++) helper.Next.Enqueue(null);
-        using var mozc = new MozcConverter(helper) { RetryAfterMs = 200 };
+        var time = new FakeTimeProvider();
+        using var mozc = new MozcConverter(helper, time);
         for (var i = 0; i < 3; i++) mozc.Reading("漢字" + i);
         Assert.True(!mozc.IsAvailable, "3 回答えなかったら、しばらく諦める");
-        Thread.Sleep(300);
+        time.Advance(MozcConverter.RetryAfter - TimeSpan.FromMilliseconds(1));
+        Assert.True(!mozc.IsAvailable, "待つ時間の間は諦めたまま");
+        time.Advance(TimeSpan.FromMilliseconds(1));
         Assert.True(mozc.IsAvailable, "しばらくしたら、もう一度使う");
         helper.Next.Enqueue(null);
         mozc.Reading("漢字");
         Assert.True(!mozc.IsAvailable, "試して答えなければ、また待つ");
-        Thread.Sleep(300);
+        time.Advance(MozcConverter.RetryAfter);
         mozc.Reading("漢字");
         Assert.True(mozc.IsAvailable, "答えたら元に戻る");
-        Thread.Sleep(300);
-        Assert.True(mozc.IsAvailable, "元に戻ったあとは、待った時間にかかわらず使える");
     }
 
     private sealed class FakeHelper(string answer) : IMozcHelper

@@ -145,7 +145,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// <param name="reasons">渡したら、選んだ道と、言語の割り当てが違う一番軽い道 (次点) を書く関数を足す (確定のログ用。issue #1644)。
     /// キーを打つたびに呼ばれるので、次点を探して文字列にするのは、ログに書くときだけにする。</param>
     internal List<List<CompositionSegment>> FindSpanAlternatives(Prepared prepared, LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
-        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, double englishBias, int count, List<Func<string>>? reasons = null)
+        bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, double englishBias, int count, List<Func<bool, string>>? reasons = null)
     {
         if (prepared.Raw.Length + pending.Length == 0) return [[new CompositionSegment(false, "", "")]];
         var search = new SpanSearch(this, prepared, learning, units, pending, new SpanConditions(precedingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, englishMentions, englishBias),
@@ -465,7 +465,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             (state.AllEnglish || units[unit].Raw == "." && lattice.DotSuffixEnd(prepared, learning, units, unit + 1, pending) > unit + 1) &&
             KeepsPunctuationAfterEnglish(units, unit, pending, conditions.PunctuateAfterEnglish);
 
-        public List<List<CompositionSegment>> Alternatives(bool? followingEnglish, int count, List<Func<string>>? reasons)
+        public List<List<CompositionSegment>> Alternatives(bool? followingEnglish, int count, List<Func<bool, string>>? reasons)
         {
             var finals = Finals(followingEnglish);
             LatticeNode? chosen = null;
@@ -479,7 +479,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 }
             }
             if (lattice.LatticeTrace is { } trace) Trace(trace, followingEnglish, finals, chosen);
-            if (reasons is not null && chosen is not null) reasons.Add(() => Explain(chosen, chosenCost, finals, text));
+            if (reasons is not null && chosen is not null) reasons.Add(recordText => Explain(chosen, chosenCost, finals, text, recordText));
             var alternatives = new List<List<CompositionSegment>> { Path(chosen) };
             foreach (var (cost, _, node) in finals.OrderBy(f => f.Cost))
             {
@@ -528,12 +528,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>選んだ道と次点の道。次点は、文字ごとの言語 (英語 / 日本語) が選んだ道と違う道のうち一番軽いもの (同じ区切りで状態だけ違う道は比べても意味がない)。</summary>
-    private static string Explain(LatticeNode chosen, double chosenCost, List<(double Cost, LatticeState State, LatticeNode Node)> finals, string text)
+    private static string Explain(LatticeNode chosen, double chosenCost, List<(double Cost, LatticeState State, LatticeNode Node)> finals, string text, bool recordText)
     {
         var languages = Languages(chosen, text.Length);
         var (runnerCost, _, runner) = finals.Where(f => Languages(f.Node, text.Length) != languages).DefaultIfEmpty().MinBy(f => f.Node is null ? double.MaxValue : f.Cost);
-        return $"区切り {DescribePath(chosen, text, Diagnostics.Log.RecordText)} 計 {chosenCost:0.00}" +
-            (runner is null ? "、ほかの区切りなし" : $"、次点 {DescribePath(runner, text, Diagnostics.Log.RecordText)} 計 {runnerCost:0.00} (差 {runnerCost - chosenCost:0.00})");
+        return $"区切り {DescribePath(chosen, text, recordText)} 計 {chosenCost:0.00}" +
+            (runner is null ? "、ほかの区切りなし" : $"、次点 {DescribePath(runner, text, recordText)} 計 {runnerCost:0.00} (差 {runnerCost - chosenCost:0.00})");
     }
 
     /// <summary>
