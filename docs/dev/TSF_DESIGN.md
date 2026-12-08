@@ -209,7 +209,7 @@ sequenceDiagram
 - キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。印字文字はキャレット直前の文字が更新された最初の通知にだけ文字コード (`caret.passedChar`) を添える。Esc・Enter などの制御キーは文字の更新がなくてもキー番号を伝える。Core は、英数入力中の語が続くかをその文字で判断する。
 - 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・受け持たない間に設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
 - `{"openSettings":true}` (タスクバーの「あ / A」の右クリック) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す
-- impl は、TSF・Windows から呼ばれる入口 (COM のメソッドとウィンドウプロシージャ。`impl/src/tip/guard.rs`) で panic を止め、その呼び出しだけを失敗にして動き続ける (入力先のアプリを落とさない)。panic の場所と内容は `{"panic":"…"}` で Meltype.exe に送り、Meltype.exe はログに書き、アプリごとに 1 回通知を出す
+- impl は、TSF・Windows から呼ばれる入口 (COM のメソッドとウィンドウプロシージャ。`impl/src/tip/guard.rs`) で panic を止め、その呼び出しだけを失敗にして動き続ける (入力先のアプリを落とさない)。panic の場所と内容は、tip-log の設定にかかわらず `tip.log` に書き、`{"panic":"…"}` で Meltype.exe に送る。Meltype.exe はログに書き、アプリごとに 1 回通知を出す
 - 1 キーごとに同期で 1 往復。待つのは最大 800ms。応答が無ければ、変換中の文字はそのまま確定し、打った文字はその場で入れる。
   書き込み・読み取りが時間内に終わらなかったら、閉じて、次の要求でつなぎ直す。5 秒以内にまた時間切れになったら、そのあと 3 秒はつながない (応答しない Meltype.exe を、どのアプリでも打鍵のたびに待たないように)。
   1 回の時間切れで 3 秒つながないと、Meltype.exe の画面のスレッドが少しふさがっただけで、その間に打ったキーが打った文字のまま入る。`StateRequested`・`CaretMoved` など、待つ時間の短い要求の時間切れは数えない。

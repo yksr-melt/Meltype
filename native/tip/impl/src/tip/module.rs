@@ -82,23 +82,37 @@ pub fn own_integrity() -> Option<u32> {
     integrity_of(token.0)
 }
 
-/// %LOCALAPPDATA%\Meltype\tip.log に書くか。環境変数 MELTYPE_TIP_LOG=1 か、データフォルダーに tip-log という空のファイルがあるとき。
+/// %LOCALAPPDATA%\Meltype\tip.log に書けるか。
 /// 管理者として動くアプリは、ふつうの権限のプログラムがジャンクションで向けた先にログを作ってしまうので書かない
+fn log_allowed() -> bool {
+    static ALLOWED: OnceLock<bool> = OnceLock::new();
+    *ALLOWED.get_or_init(|| own_integrity().is_some_and(|level| level <= SECURITY_MANDATORY_MEDIUM_RID as u32))
+}
+
+/// tip.log に経過を書くか。環境変数 MELTYPE_TIP_LOG=1 か、データフォルダーに tip-log という空のファイルがあるとき
 fn log_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        if own_integrity().is_none_or(|level| level > SECURITY_MANDATORY_MEDIUM_RID as u32) {
-            return false;
-        }
-        std::env::var("MELTYPE_TIP_LOG").is_ok_and(|v| v.starts_with('1'))
-            || std::env::var_os("LOCALAPPDATA").is_some_and(|dir| std::path::Path::new(&dir).join(r"Meltype\tip-log").exists())
+        log_allowed()
+            && (std::env::var("MELTYPE_TIP_LOG").is_ok_and(|v| v.starts_with('1'))
+                || std::env::var_os("LOCALAPPDATA").is_some_and(|dir| std::path::Path::new(&dir).join(r"Meltype\tip-log").exists()))
     })
 }
 
 pub fn write_log(message: std::fmt::Arguments) {
-    if !log_enabled() {
-        return;
+    if log_enabled() {
+        append(message);
     }
+}
+
+/// tip-log の設定にかかわらず tip.log に書く (panic など、後から調べる手がかりが要るもの)
+pub fn write_error(message: std::fmt::Arguments) {
+    if log_allowed() {
+        append(message);
+    }
+}
+
+fn append(message: std::fmt::Arguments) {
     let Some(dir) = std::env::var_os("LOCALAPPDATA") else { return };
     let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(std::path::Path::new(&dir).join(r"Meltype\tip.log")) else {
         return;
