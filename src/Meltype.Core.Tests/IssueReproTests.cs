@@ -1414,12 +1414,12 @@ public static class IssueReproTests
     public static void Issue1737_OtherAlternativesDoNotAskZenzai()
     {
         // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぼっと) は Zenzai に頼まない。
-        // いちばん良い案 (今日は|bot|と) は、英語の区間も入れた入力全体を Zenzai に頼む
+        // いちばん良い案 (今日は|bot|と) の日本語は、今までどおり Zenzai に頼む
         var converter = new RecordingStandaloneConverter();
         var k = new Keyboard(converter: converter);
         k.Type("kyouhabotto ");
         Assert.True(k.Host.View!.Candidates.Contains("きょうはぼっと"), string.Join(" ", k.Host.View.Candidates));
-        Assert.True(converter.WithZenzai.Contains("きょうはbotと"), string.Join(" ", converter.WithZenzai));
+        Assert.True(converter.WithZenzai.Contains("きょうは"), string.Join(" ", converter.WithZenzai));
         Assert.True(!converter.WithZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithZenzai));
         Assert.True(converter.WithoutZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithoutZenzai));
     }

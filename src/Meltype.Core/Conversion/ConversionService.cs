@@ -28,6 +28,7 @@ internal sealed class ConversionService(IKanjiConverter converter, Func<string, 
     /// <summary>
     /// 打っている間に見せた答え (<see cref="Shown"/> で問い合わせたもの)。<see cref="Accept"/> まで同じ問い合わせには同じ答えを返し、変換エンジンに頼み直さない。
     /// Mozc・Zenzai は最後に頼まれた 1 件だけを処理する (LatestRequestWorker) ので、頼み直すと答えの届く順が変わる。
+    /// 件数の上限は無い。入力を始めたときと答えが届くたびに <see cref="Accept"/> で空にするので、1 回の入力の打鍵の数までしか増えない。
     /// </summary>
     private readonly Dictionary<(string Kana, string? Before, ZenzaiUse Zenzai, bool CachedOnly), IReadOnlyList<ConversionClause>?> _shown = [];
 
@@ -103,7 +104,7 @@ internal sealed class ConversionService(IKanjiConverter converter, Func<string, 
 /// <summary><see cref="ConversionService.ShownView"/> の、読み全体の問い合わせの結果。</summary>
 internal enum ShownOutcome
 {
-    /// <summary>入力全体を問い合わせなかった (変換するかなが無い)。</summary>
+    /// <summary>読み全体を 1 つの問い合わせにしなかった (打った英字・記号で区切った読み)。</summary>
     NotAsked,
     Answered,
     Missed,

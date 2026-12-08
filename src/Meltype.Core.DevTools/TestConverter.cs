@@ -22,19 +22,19 @@ internal abstract class TestConverter : IKanjiConverter
     public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
 
     /// <summary>
-    /// 読み全体の答え。無ければ、英字・記号・読点の混ざった読み (githubにぷっしゅ) を、英字・記号・読点の部分はそのままの文節、かなの部分はその部分だけの答えにする
-    /// (偽物は読み全体の答えしか書かないが、変換エンジンには入力全体を頼む)。どのかなの部分にも答えが無ければ null。
+    /// 読み全体の答え。無ければ、英数字の混ざった読み (githubにぷっしゅ) を、英数字の部分はそのままの文節、かなの部分はその部分だけの答えにする
+    /// (偽物はかなの読みの答えしか書かないが、変換エンジンには前の英数字の語を読みに付けて頼む)。どのかなの部分にも答えが無ければ null。
     /// </summary>
     private IReadOnlyList<ConversionClause>? Answer(string hiragana, string? before)
     {
         if (Whole(hiragana, before) is { } whole) return whole;
-        var runs = System.Text.RegularExpressions.Regex.Matches(hiragana, "[ -~、]+|[^ -~、]+").Select(m => m.Value).ToList();
+        var runs = System.Text.RegularExpressions.Regex.Matches(hiragana, "[A-Za-z0-9]+|[^A-Za-z0-9]+").Select(m => m.Value).ToList();
         if (runs.Count < 2) return null;
         var result = new List<ConversionClause>();
         var answered = false;
         foreach (var run in runs)
         {
-            if (run[0] is >= ' ' and <= '~' or '、')
+            if (char.IsAsciiLetterOrDigit(run[0]))
             {
                 result.Add(new ConversionClause(run, run));
                 continue;

@@ -119,7 +119,7 @@ internal static partial class CompositionText
     /// <summary>変換していないときの変換ボックスの表示 (確定するときの文字にもする)。<see cref="Clauses"/> の並びを見せる。</summary>
     /// <param name="final">確定・変換のときは true (語末の n を ん にする)。</param>
     /// <param name="answer"><see cref="Clauses"/> の answer。</param>
-    public static ComposedText Compose(TextReading state, TextEnv env, bool final, Func<IReadOnlyList<TextSpan>, IReadOnlyList<IReadOnlyList<TypingClause.Japanese>>>? answer = null) =>
+    public static ComposedText Compose(TextReading state, TextEnv env, bool final, Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer = null) =>
         CompositionText.Shown(CompositionText.Clauses(state, env, final, answer), state);
 
     /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
@@ -181,8 +181,8 @@ internal static partial class CompositionText
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
     /// 自動の表示では、英語の区間は英字のまま、日本語の区間はかな (answer があれば answer の文節)。数字だけ・水平線・保護区間だけの入力は、打ったままの 1 文節。
     /// </summary>
-    /// <param name="answer">区間の並び (英語の区間は打った英字、日本語の区間はかな) から、区間ごとの日本語の文節を返す関数 (ライブ変換)。null ならかなのまま。</param>
-    internal static IReadOnlyList<TypingClause> Clauses(TextReading state, TextEnv env, bool final, Func<IReadOnlyList<TextSpan>, IReadOnlyList<IReadOnlyList<TypingClause.Japanese>>>? answer)
+    /// <param name="answer">日本語の区間 (かな, 並びのその区間より前の文字) の文節を返す関数 (ライブ変換)。null ならかなのまま。</param>
+    internal static IReadOnlyList<TypingClause> Clauses(TextReading state, TextEnv env, bool final, Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer)
     {
         if (Formed(state, env, final) is { } formed) return [new TypingClause.Formed(CompositionText.AllKana(state, env, final), formed)];
         if (CompositionText.IsNumeric(state)) return CompositionText.Literal(state, env, final, CompositionText.Numeric(state, env));
@@ -197,47 +197,45 @@ internal static partial class CompositionText
     /// 入力途中の子音は、最後の区間に入っている分だけをその区間の最後の文節が持つ (#2417)。Space の変換の読み (<see cref="ConversionSegments"/>) もここから作る。
     /// </summary>
     private static List<IReadOnlyList<TypingClause>> SegmentClauses(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> segments, bool final,
-        Func<IReadOnlyList<TextSpan>, IReadOnlyList<IReadOnlyList<TypingClause.Japanese>>>? answer)
+        Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer)
     {
+        var result = new List<IReadOnlyList<TypingClause>>(segments.Count);
+        // 並びのその区間より前の文字 (answer に渡す)
+        var before = new System.Text.StringBuilder();
         var typed = TypedSpans(segments, env);
-        var kana = new string[segments.Count];
-        var pending = new string[segments.Count];
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
-            var isLast = i == segments.Count - 1;
-            (kana[i], pending[i]) = (segment.Kana, isLast && !segment.IsEnglish ? CompositionText.PendingText(state, env, segment, final) : "");
-            if (segment.IsEnglish) continue;
-            if (final && isLast && pending[i] == "ん")
+            if (segment.IsEnglish)
             {
-                kana[i] += pending[i];
-                pending[i] = "";
+                result.Add([new TypingClause.Typed(segment.Kana, typed[i]) { Raw = segment.Raw }]);
+                before.Append(typed[i].Text);
+                continue;
+            }
+            var isLast = i == segments.Count - 1;
+            var kana = segment.Kana;
+            var pending = isLast ? CompositionText.PendingText(state, env, segment, final) : "";
+            if (final && isLast && pending == "ん")
+            {
+                kana += pending;
+                pending = "";
             }
             // 打っている途中の w の連続 (くさ + www) は、確定のときと同じく笑いの w で見せる (ww を っw にしない。wwa = っわ は続きで読む)
-            if (!final && isLast && state.Mode == DisplayMode.Auto && !state.KanaInput && pending[i] is "w" or "W")
+            if (!final && isLast && state.Mode == DisplayMode.Auto && !state.KanaInput && pending is "w" or "W")
             {
                 var laughter = 0;
                 while (laughter < state.Units.Count && state.Units[^(laughter + 1)] is { Raw: "w" or "W", Kana: "っ" }) laughter++;
-                if (laughter > 0 && kana[i].Length >= laughter)
+                if (laughter > 0 && kana.Length >= laughter)
                 {
-                    pending[i] = string.Concat(state.Units.Skip(state.Units.Count - laughter).Select(u => u.Raw)) + pending[i];
-                    kana[i] = kana[i][..^laughter];
+                    pending = string.Concat(state.Units.Skip(state.Units.Count - laughter).Select(u => u.Raw)) + pending;
+                    kana = kana[..^laughter];
                 }
             }
-        }
-        var answered = answer?.Invoke([.. segments.Select((s, i) => s.IsEnglish ? typed[i] : new TextSpan(SpanKind.Japanese, kana[i]))]);
-        var result = new List<IReadOnlyList<TypingClause>>(segments.Count);
-        for (var i = 0; i < segments.Count; i++)
-        {
-            if (segments[i].IsEnglish)
-            {
-                result.Add([new TypingClause.Typed(segments[i].Kana, typed[i]) { Raw = segments[i].Raw }]);
-                continue;
-            }
-            IReadOnlyList<TypingClause.Japanese> clauses = kana[i].Length == 0 ? [] : answered?[i] ?? [new TypingClause.Kana(kana[i])];
+            IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, before.ToString()) : [new TypingClause.Kana(kana)];
             // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
-            if (pending[i].Length > 0) clauses = clauses.Count > 0 ? [.. clauses.Take(clauses.Count - 1), clauses[^1].WithPending(pending[i])] : [new TypingClause.Kana("", pending[i])];
-            result.Add(clauses);
+            if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
+            result.Add(answered);
+            foreach (var clause in answered) before.Append(clause.Shown.Text);
         }
         return result;
     }

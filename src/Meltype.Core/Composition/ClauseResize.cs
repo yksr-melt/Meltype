@@ -45,7 +45,7 @@ internal static class ClauseResize
 
     /// <summary>
     /// 区切りを動かせないか。英語の文節を日本語に読み直せないときは、英語の文節を読み直さずにそのままにする。
-    /// 打った句読点と記号は、いつもそれだけの文節 (SplitAtMarks・ConvertSegments) のままにする。
+    /// 打った句読点と記号は、いつもそれだけの文節 (SplitAtMarks・ConvertJapaneseSegment) のままにする。
     /// </summary>
     private static bool Unmovable(Clause current, Clause? next, int delta) =>
         current.IsEnglish && !CanReadAsJapanese(current) || IsFixed(current) ||

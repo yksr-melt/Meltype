@@ -4,7 +4,6 @@
 using System.Text;
 using Meltype.Conversion.Utility;
 using Meltype.Detection;
-using Meltype.Notation;
 using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
@@ -43,7 +42,8 @@ internal static class Sentences
     /// </summary>
     internal static string ConvertRomajiText(ConversionEnv env, string text)
     {
-        var spans = new List<TextSpan>();
+        var output = new StringBuilder();
+        var kana = new StringBuilder();
         var englishWords = 0;
         foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
@@ -55,26 +55,21 @@ internal static class Sentences
             var shown = CompositionText.TypedSpans(segments, env);
             for (var i = 0; i < segments.Count; i++)
             {
-                // 続く日本語の語はつなげて 1 つの区間にする
-                if (segments[i].IsEnglish) spans.Add(new TextSpan(SpanKind.English, shown[i].Text));
-                else if (spans is [.., { Kind: SpanKind.Japanese } last]) spans[^1] = last with { Text = last.Text + segments[i].Kana };
-                else spans.Add(new TextSpan(SpanKind.Japanese, segments[i].Kana));
+                var segment = segments[i];
+                if (!segment.IsEnglish)
+                {
+                    kana.Append(segment.Kana);
+                    continue;
+                }
+                // 英語の語: 前の日本語をまとめて変換してから、空白で区切って足す
+                if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), ConversionUse.Sentence));
+                kana.Clear();
+                if (output.Length > 0 && output[^1] != ' ') output.Append(' ');
+                output.Append(shown[i].Text).Append(' ');
             }
             englishWords = segments.Count > 0 && segments[^1].IsEnglish ? (segments.Count == 1 ? englishWords + 1 : 1) : 0;
         }
-        var output = new StringBuilder();
-        var texts = EngineClauses.ConvertSpanTexts(env, spans, ConversionUse.Sentence);
-        for (var i = 0; i < spans.Count; i++)
-        {
-            if (spans[i].Kind == SpanKind.Japanese)
-            {
-                output.Append(texts[i]);
-                continue;
-            }
-            // 英語の語は前後に空白を入れる
-            if (output.Length > 0 && output[^1] != ' ') output.Append(' ');
-            output.Append(texts[i]).Append(' ');
-        }
+        if (kana.Length > 0) output.Append(EngineClauses.Convert(env, kana.ToString(), EngineClauses.SegmentBefore(env, output.ToString()), ConversionUse.Sentence));
         return output.ToString().TrimEnd();
     }
 
