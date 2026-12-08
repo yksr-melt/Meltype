@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
+//! Meltype.exe への要求 (TipServer.cs の TipRequest と、その中の ImeEvent)。
+
+use serde::Serialize;
+
+use super::Rect;
+/// ImeHost.Version
+const PROTOCOL_VERSION: u32 = 1;
+
+/// Meltype.exe への要求。どの要求にも、この impl の SHA-256 (impl のフォルダー名) を付ける (TipBuild.Matches が照合する)
+pub enum Request<'a> {
+    /// 出来事 (ImeEvent)。thread は入力スレッド。anchor は入力モードを表示する位置で、Meltype.exe が使い、本体には渡さない
+    Event { thread: u32, anchor: Option<Rect>, event: Event<'a> },
+    /// スムーズカーソル: 編集後のキャレットの位置だけ
+    Caret { thread: u32, caret: Rect },
+    /// タスクバーのボタンの右クリック: Meltype.exe が「Meltype」を開く
+    OpenSettings,
+    /// 背景の変換の結果を、世代が generation から変わるまで待つ (未取得なら -1)
+    Wait { generation: i64 },
+}
+
+impl Request<'_> {
+    pub fn to_json(&self, implementation: &str) -> String {
+        #[derive(Serialize)]
+        struct Envelope<'a, T: Serialize> {
+            #[serde(rename = "impl")]
+            implementation: &'a str,
+            #[serde(flatten)]
+            body: T,
+        }
+        #[derive(Serialize)]
+        struct EventBody<'a> {
+            thread: u32,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            x: Option<i32>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            y: Option<i32>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            caret: Option<[i32; 4]>,
+            event: &'a Event<'a>,
+        }
+        #[derive(Serialize)]
+        struct CaretBody {
+            thread: u32,
+            caret: [i32; 4],
+        }
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct OpenSettingsBody {
+            open_settings: bool,
+        }
+        #[derive(Serialize)]
+        struct WaitBody {
+            wait: i64,
+        }
+        let corners = |r: &Rect| [r.left, r.top, r.right, r.bottom];
+        let json = match self {
+            Request::Event { thread, anchor, event } => {
+                let anchor = anchor.filter(Rect::is_caret);
+                serde_json::to_string(&Envelope {
+                    implementation,
+                    body: EventBody {
+                        thread: *thread,
+                        // 入力モードの表示は、キャレットの左下から少し離す
+                        x: anchor.map(|a| a.left),
+                        y: anchor.map(|a| a.bottom.saturating_add(4)),
+                        caret: anchor.as_ref().map(corners),
+                        event,
+                    },
+                })
+            }
+            Request::Caret { thread, caret } => {
+                serde_json::to_string(&Envelope { implementation, body: CaretBody { thread: *thread, caret: corners(caret) } })
+            }
+            Request::OpenSettings => serde_json::to_string(&Envelope { implementation, body: OpenSettingsBody { open_settings: true } }),
+            Request::Wait { generation } => serde_json::to_string(&Envelope { implementation, body: WaitBody { wait: *generation } }),
+        };
+        // 文字列・数・真偽値だけなので、書き出しは失敗しない
+        json.unwrap_or_default()
+    }
+}
+
+/// ImeEvent。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event<'a> {
+    version: u32,
+    instance: &'a str,
+    ime_open: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<&'a Field>,
+    #[serde(flatten)]
+    kind: EventKind,
+}
+
+impl<'a> Event<'a> {
+    pub fn new(instance: &'a str, ime_open: bool, field: Option<&'a Field>, kind: EventKind) -> Self {
+        Event { version: PROTOCOL_VERSION, instance, ime_open, field, kind }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type")]
+pub enum EventKind {
+    KeyPressed {
+        key: Key,
+    },
+    KeyReleased {
+        key: KeyRelease,
+    },
+    ModeToggleRequested,
+    CommitRequested {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        caret: Option<Caret>,
+    },
+    CommittedByApp {
+        caret: Caret,
+    },
+    CandidateClicked {
+        index: usize,
+    },
+    ConversionFinished,
+    CaretMoved {
+        caret: Caret,
+    },
+    StateRequested,
+    InstanceDestroyed,
+}
+
+/// ImeField。
+#[derive(Clone, Debug, PartialEq)]
+pub enum Field {
+    /// パスワード・暗証番号の欄。周辺の文字は読まない
+    Password,
+    /// 欄の種類を読めなかった。周辺の文字は送らず、学習だけを止める
+    PrivateUnread,
+    Read(FieldText),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FieldText {
+    /// キャレット (変換中なら変換中の文字) の前と後ろ。読めなければ None (空の前は、本体は行の頭とみなす)
+    pub surrounding: Option<(String, String)>,
+    pub composing: bool,
+    pub selection: Option<String>,
+    /// 入力を覚えないように求める欄 (IS_PRIVATE)
+    pub private: bool,
+}
+
+impl Field {
+    pub fn is_password(&self) -> bool {
+        matches!(self, Field::Password)
+    }
+}
+
+impl Serialize for Field {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Json<'a> {
+            #[serde(skip_serializing_if = "Option::is_none")]
+            before: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            after: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            composing: Option<bool>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            selection: Option<&'a str>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            traits: Option<[&'a str; 1]>,
+        }
+        let json = match self {
+            Field::Password => Json { before: None, after: None, composing: None, selection: None, traits: Some(["Password"]) },
+            Field::PrivateUnread => Json { before: None, after: None, composing: None, selection: None, traits: Some(["Private"]) },
+            Field::Read(text) => Json {
+                before: text.surrounding.as_ref().map(|(before, _)| before.as_str()),
+                after: text.surrounding.as_ref().map(|(_, after)| after.as_str()),
+                composing: Some(text.composing),
+                selection: text.selection.as_deref().filter(|s| !s.is_empty()),
+                traits: text.private.then_some(["Private"]),
+            },
+        };
+        json.serialize(serializer)
+    }
+}
+
+/// ImeKey。
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Key {
+    pub vk: u32,
+    pub ch: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical: Option<Physical>,
+    pub shift: bool,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub command: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub caps_lock: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub repeat: bool,
+}
+
+/// PhysicalKey (Windows のスキャンコード)。
+#[derive(Serialize)]
+pub struct Physical {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    scan: u32,
+    extended: bool,
+}
+
+impl Physical {
+    pub fn windows(scan: u32, extended: bool) -> Self {
+        Physical { kind: "Windows", scan, extended }
+    }
+}
+
+/// ImeKeyRelease。
+#[derive(Serialize)]
+pub struct KeyRelease {
+    pub vk: u32,
+    pub interrupted: bool,
+}
+
+/// ImeCaret。
+#[derive(Serialize, Default, Clone, Copy)]
+#[serde(rename_all = "camelCase")]
+pub struct Caret {
+    pub moved: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub passed_key: Option<u32>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub passed_char: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ctrl: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub focus_entered: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub focus_left: bool,
+}
+
+impl Caret {
+    /// クリック・別の入力欄への移動など、キーによらずキャレットが動いた
+    pub fn moved(focus_left: bool) -> Self {
+        Caret { moved: true, passed_key: Some(0), focus_left, ..Caret::default() }
+    }
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}

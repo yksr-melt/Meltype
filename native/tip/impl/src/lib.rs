@@ -6,7 +6,7 @@
 //! OS に依存しない部分 (protocol・keys・text) は Linux でもテストする。
 
 // Windows 以外では、OS に依存しない部分をテストからだけ使う
-#![cfg_attr(not(windows), allow(dead_code))]
+#![cfg_attr(not(windows), allow(dead_code, unused_imports))]
 
 mod keys;
 mod protocol;

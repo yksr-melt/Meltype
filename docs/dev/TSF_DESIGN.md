@@ -43,7 +43,7 @@ flowchart TD
 
 impl を更新した後の確認では、入力先アプリの再起動は要りません (下の「stub と impl」)。stub (`Dll.cpp`・`Stub.cpp`・`Common.cpp`) を変更したときは、入力先アプリのプロセスを再起動します。Windows Terminal は複数ウィンドウでプロセスを共有するため、新しいウィンドウを作るだけでは古い stub が残ることがあります。
 
-自動開閉の検証は次で行えます (`native/tip/impl/tests/input_events.rs`)。短時間テスト画面が前面に出ます。Windows の実際の TSF コンパートメントと通常欄・パスワード欄を使い、プログラムからの開閉は明示的な切り替え (`ModeToggleRequested`) として送らず、タスクバーのボタンでは 1 回ずつ送ることを確認します。テストのプロセスが Meltype.exe と同じ名前のパイプのサーバーになり、impl とは実際のパイプでやり取りします。通常の Meltype 本体・設定・学習データには接続しません。Meltype.exe が動いている・前面に出せない場合は、何も確かめずに終わります (SKIP と出ます)。
+自動開閉の検証は次で行えます (`native/tip/impl/tests/input_events/`)。短時間テスト画面が前面に出ます。Windows の実際の TSF コンパートメントと通常欄・パスワード欄を使い、プログラムからの開閉は明示的な切り替え (`ModeToggleRequested`) として送らず、タスクバーのボタンでは 1 回ずつ送ることを確認します。テストのプロセスが Meltype.exe と同じ名前のパイプのサーバーになり、impl とは実際のパイプでやり取りします。通常の Meltype 本体・設定・学習データには接続しません。Meltype.exe が動いている・前面に出せない場合は、何も確かめずに終わります (SKIP と出ます)。
 
 同じテストで、タスクバーと同じクラス名のウィンドウにフォーカスを移し、最初の打鍵から英数字と Space をメニューに通すこと、タスクバーの Edit (アドレス ツールバー) とタスクバーから出た後は通常どおり受け取ることも確かめます。IME を使わない文書 (`GUID_COMPARTMENT_KEYBOARD_DISABLED`) では、受け取るキーに設定した Space も Meltype.exe に送らずにアプリに通すことも確かめます。
 
@@ -106,7 +106,7 @@ stub が impl をロードし、Meltype の更新後は、アプリを再起動�
 | ITfCompositionSink | アプリの側が変換中の文字を確定したとき (打っている途中で、キャレットがその後ろのままなら、次のキーで変換中に戻して続ける。空のノートに最初の文字を入れたときに、アプリが入力欄を作り直して確定することがあるため) |
 | ITfDisplayAttributeProvider | 下線の種類 (打っている途中は点線、変換した文節は細線、選んでいる文節は太線) |
 | ITfCompartmentEventSink | 日本語 ⇔ 英数 (IME の ON/OFF)。半角/全角 と、タスクバーの「あ / A」のボタン (ITfLangBarItemButton) のクリックで切り替える。右クリックでは切り替えず、`{"openSettings":true}` で Meltype.exe に「Meltype」を開かせる |
-| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates.rs`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない |
+| ITfCandidateListUIElement | 候補の一覧を UI Element として `ITfUIElementMgr` に知らせる (`impl/src/tip/candidates/`)。アプリが自分で描くと答えたら (`BeginUIElement` の show が FALSE) 窓は出さない |
 
 ゲームなど、候補を自分で描くアプリ (UILess) は、スレッドを `TF_TMAE_UIELEMENTENABLEDONLY` で始め、`GUID_TFCAT_TIPCAP_UIELEMENTENABLED` に登録した IME だけを有効にする。
 登録していないと、そのアプリでは IME が動かず、打ったキーがそのまま入る。そのため、このカテゴリに登録し、候補の一覧は必ず `ITfUIElementMgr` を通して出す。
@@ -296,7 +296,7 @@ DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る
 | DLL を含めた全体 | `--tip-e2e` | 手で流す (人が操作しているデスクトップが要る) | 登録した DLL で、RichEdit の入力欄に実際に打つ |
 
 - **契約テストが通っても、実際の Windows のデスクトップでキーが届き、正しく打てることは保証しない。** DLL の TSF と OS がキーを IME に配る部分の全体は、Core のテストだけでは確かめられない。`input_events` が確認する自動開閉・タスクバーのキー通過・未確定入力のフォーカス切り替えと、対話型デスクトップが必要な `--tip-e2e` を分けて扱う
-- `native/tip/impl/tests/input_events.rs` は、テストのテキストストアと実際の TSF で未確定範囲を作り、実機で記録した通知順を渡す。先頭文字を保持して続ける場合、アプリが変換を終了した場合、範囲外・別欄・別スレッドへの移動、編集ロック中の離脱 (表示と違う確定の文字を旧欄に入れる・戻ってすぐ打つ・アプリが先に終える)、コンテキストの取り外しを確かめる。パイプの応答と、文書なしの通知時の `GetFocus` の結果を固定し、実際のキー配送や Excel 固有のイベント発生はこのテストに含めない
+- `native/tip/impl/tests/input_events/` は、テストのテキストストアと実際の TSF で未確定範囲を作り、実機で記録した通知順を渡す。先頭文字を保持して続ける場合、アプリが変換を終了した場合、範囲外・別欄・別スレッドへの移動、編集ロック中の離脱 (表示と違う確定の文字を旧欄に入れる・戻ってすぐ打つ・アプリが先に終える)、コンテキストの取り外しを確かめる。パイプの応答と、文書なしの通知時の `GetFocus` の結果を固定し、実際のキー配送や Excel 固有のイベント発生はこのテストに含めない
 - Core の契約テストは設定値の変更も確かめる。実ファイルの `config.json` を書き換えて DLL・常駐側・画面へ反映されるところまでの流れは、実機で確認する
 - DLL まで含めた実際の打鍵のテスト (`--tip-e2e`) を定期的に流すなら、隔離した対話型の Windows で、任意または定期の実行にする。外部の Pull Request のコードを、個人の PC や権限の強いセルフホストランナーで無条件に動かさない
 - 不具合の報告を直したら、Core で確かめられることは Core のテストに、フロントとの境目の受け渡しで起きることは `ImeContractTests` に、操作の順番どおりに足す

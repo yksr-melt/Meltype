@@ -28,9 +28,7 @@ public static class FrontProtocolTests
 
     private static readonly FrontSource[] Fronts =
     [
-        new("Meltype IME (DLL)", "native/tip/impl/src/protocol.rs",
-            source => source[source.IndexOf("// 応答 (", StringComparison.Ordinal)..source.IndexOf("// 応答ここまで", StringComparison.Ordinal)],
-            new([], Fields: "pub"),
+        new("Meltype IME (DLL)", "native/tip/impl/src/protocol/response.rs", source => source, new([], Fields: "pub"),
             // 入力モードと、左右の Alt (フックで見る) は Meltype.exe (TipServer) が使う。要求と応答は 1 本のパイプで同期に 1 往復するので、古い状態 (revision) は届かない
             Unused: ["version", "modeIndicatorMs", "insertByPaste", "keyReleases", "altKeys", "revision"],
             // Meltype.exe (TipServer) が足す応答: スムーズカーソルの有効状態。候補の見た目は Windows の設定を使うため、ほかのフロント向けの JSON には含まれない

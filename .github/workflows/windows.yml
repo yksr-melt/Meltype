@@ -59,7 +59,7 @@ jobs:
         run: rustup toolchain install
       - name: Build Meltype IME
         run: ./native/tip/build.ps1 -Configuration Release
-      # 実際の TSF と打鍵を使うテスト (tests/input_events.rs) は、前面に出せるデスクトップが要るので流さない (#[ignore])
+      # 実際の TSF と打鍵を使うテスト (tests/input_events/) は、前面に出せるデスクトップが要るので流さない (#[ignore])
       - name: Test Meltype IME
         working-directory: native/tip/impl
         run: cargo test --locked
