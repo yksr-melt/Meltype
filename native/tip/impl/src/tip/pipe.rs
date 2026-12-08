@@ -31,9 +31,26 @@ use super::module::{integrity_of, log, own_integrity};
 /// 応答の上限。超えたら読まずに切る (アプリのメモリを食いつぶさない)
 const MAX_RESPONSE: usize = 1024 * 1024;
 
+/// 応答を待つ時間と、時間切れの数え方
+#[derive(Clone, Copy, Debug)]
+pub enum Wait {
+    /// 打鍵の応答。時間切れが続いたら、しばらくつながない
+    Required(Duration),
+    /// 失敗しても入力に困らない問い合わせ。待つ時間が短く時間切れになりやすいので、時間切れを数えない
+    Optional(Duration),
+}
+
+impl Wait {
+    fn timeout(self) -> Duration {
+        match self {
+            Wait::Required(timeout) | Wait::Optional(timeout) => timeout,
+        }
+    }
+}
+
 pub struct Pipe {
     link: Link,
-    /// 最後に時間切れになった時刻 (optional の問い合わせは数えない)
+    /// 最後に時間切れになった時刻 (Wait::Optional の問い合わせは数えない)
     last_timeout: Option<Instant>,
 }
 
@@ -65,10 +82,9 @@ impl Default for Pipe {
 }
 
 impl Pipe {
-    /// 要求を送って応答を待つ。つながらない・時間切れなら None (次の呼び出しでつなぎ直す)。
-    /// optional: 失敗しても入力に困らない問い合わせ。時間切れでも、しばらくつながないようにはしない
-    pub fn transact(&mut self, request: &str, timeout: Duration, optional: bool) -> Option<Vec<u8>> {
-        let deadline = Instant::now() + timeout;
+    /// 要求を送って応答を待つ。つながらない・時間切れなら None (次の呼び出しでつなぎ直す)
+    pub fn transact(&mut self, request: &str, wait: Wait) -> Option<Vec<u8>> {
+        let deadline = Instant::now() + wait.timeout();
         // 前からのつながりを使う (Meltype.exe を起動し直していたら、書き込みで切れていたと分かる)
         let reused = matches!(self.link, Link::Open { .. });
         match self.exchange(request.as_bytes(), deadline) {
@@ -78,10 +94,10 @@ impl Pipe {
             Err(Failure::Disconnected) if reused => {
                 log!("前のパイプが切れていたので、つなぎ直して送り直します");
                 self.close();
-                self.exchange(request.as_bytes(), deadline).map_err(|f| self.failed(f, optional)).ok()
+                self.exchange(request.as_bytes(), deadline).map_err(|f| self.failed(f, wait)).ok()
             }
             Err(failure) => {
-                self.failed(failure, optional);
+                self.failed(failure, wait);
                 None
             }
         }
@@ -109,11 +125,10 @@ impl Pipe {
     /// 書き込み・読み取りが時間内に終わらなかった。閉じる (閉じないと、遅れて来た応答を次の要求の応答として読んでしまう)。
     /// 応答しない Meltype.exe を毎回待つと、どのアプリでも打鍵のたびに止まるので、5 秒以内にまた時間切れになったら 3 秒つながない。
     /// 1 回だけなら閉じるだけにする (Meltype.exe の画面のスレッドが少しふさがっただけで 3 秒つながないと、その間に打ったキーが打った文字のまま入る)。
-    /// optional の問い合わせは待つ時間が短く、時間切れになりやすいので数えない
-    fn failed(&mut self, failure: Failure, optional: bool) {
+    fn failed(&mut self, failure: Failure, wait: Wait) {
         let now = Instant::now();
         match failure {
-            Failure::TimedOut if !optional => {
+            Failure::TimedOut if matches!(wait, Wait::Required(_)) => {
                 let repeated = self.last_timeout.is_some_and(|last| now - last < Duration::from_secs(5));
                 self.last_timeout = Some(now);
                 self.close_until(repeated.then(|| now + Duration::from_secs(3)));
@@ -156,10 +171,9 @@ impl Pipe {
             return Err(if disconnected(e.code()) { Failure::Disconnected } else { Failure::Broken });
         }
         // WriteFile は ERROR_IO_PENDING を返し、切れていたことは終わるのを待って分かることが多い (#1112)
-        wait(pipe, event, &mut overlapped, remaining()).map_err(|code| {
-            if code.is_some_and(disconnected) {
-                Failure::Disconnected
-            } else {
+        finish(pipe, event, &mut overlapped, remaining()).map_err(|stall| match stall {
+            Stall::Failed(code) if disconnected(code) => Failure::Disconnected,
+            _ => {
                 log!("パイプへの書き込みが終わりません");
                 Failure::TimedOut
             }
@@ -177,17 +191,17 @@ impl Pipe {
                 log!("パイプから読めません: {e}");
                 return Err(Failure::Broken);
             }
-            let (read, more) = wait(pipe, event, &mut overlapped, remaining()).map_err(|_| {
+            let chunk = finish(pipe, event, &mut overlapped, remaining()).map_err(|_| {
                 log!("Meltype.exe の応答が時間内に来ません");
                 Failure::TimedOut
             })?;
+            let (Chunk::Last(read) | Chunk::More(read)) = chunk;
             response.extend_from_slice(&buffer[..read as usize]);
             if response.len() > MAX_RESPONSE {
                 log!("応答が大きすぎます");
                 return Err(Failure::Broken);
             }
-            // メッセージの続きがあれば ERROR_MORE_DATA
-            if !more {
+            if let Chunk::Last(_) = chunk {
                 return Ok(response);
             }
         }
@@ -198,21 +212,36 @@ fn disconnected(code: windows::core::HRESULT) -> bool {
     [ERROR_NO_DATA, ERROR_BROKEN_PIPE, ERROR_PIPE_NOT_CONNECTED].iter().any(|e| e.to_hresult() == code)
 }
 
-/// 非同期の読み書きが終わるのを待つ。(転送したバイト数, メッセージの続きがあるか)。
-/// 時間切れなら取り消して Err(None)、それより前に失敗で終わったら Err(そのエラー)
-fn wait(pipe: HANDLE, event: HANDLE, overlapped: &mut OVERLAPPED, timeout: Duration) -> Result<(u32, bool), Option<windows::core::HRESULT>> {
+/// 非同期の読み書きで転送したバイト数
+#[derive(Clone, Copy)]
+enum Chunk {
+    Last(u32),
+    /// メッセージに続きがある (ERROR_MORE_DATA)
+    More(u32),
+}
+
+/// 非同期の読み書きが終わらなかった
+enum Stall {
+    /// 時間内に終わらず、取り消した
+    TimedOut,
+    /// 時間内に失敗で終わった
+    Failed(windows::core::HRESULT),
+}
+
+/// 非同期の読み書きが終わるのを待つ
+fn finish(pipe: HANDLE, event: HANDLE, overlapped: &mut OVERLAPPED, timeout: Duration) -> Result<Chunk, Stall> {
     let mut transferred = 0u32;
     let millis = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
     if unsafe { WaitForSingleObject(event, millis) } != WAIT_OBJECT_0 {
         let _ = unsafe { CancelIoEx(pipe, Some(overlapped)) };
         // 取り消しが終わるまで待つ (overlapped と buffer をこの後で解放するため)
         let _ = unsafe { GetOverlappedResult(pipe, overlapped, &mut transferred, true) };
-        return Err(None);
+        return Err(Stall::TimedOut);
     }
     match unsafe { GetOverlappedResult(pipe, overlapped, &mut transferred, false) } {
-        Ok(()) => Ok((transferred, false)),
-        Err(e) if e.code() == ERROR_MORE_DATA.to_hresult() => Ok((transferred, true)),
-        Err(e) => Err(Some(e.code())),
+        Ok(()) => Ok(Chunk::Last(transferred)),
+        Err(e) if e.code() == ERROR_MORE_DATA.to_hresult() => Ok(Chunk::More(transferred)),
+        Err(e) => Err(Stall::Failed(e.code())),
     }
 }
 

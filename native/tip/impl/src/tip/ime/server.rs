@@ -5,6 +5,15 @@
 
 use super::*;
 
+/// 状態を受け取り直すきっかけ
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Sync {
+    /// IME の開閉・設定が変わった
+    State,
+    /// 入力欄にフォーカスが入った。入力欄の事実も送る (アプリ別設定・コードの行で、受け持つか・入力モードを表示するかが変わる)
+    FocusEntered,
+}
+
 impl Ime {
     // ---- 入力欄の種類 ----
 
@@ -12,12 +21,12 @@ impl Ime {
         match tsf::read_scope(cookie, context) {
             Scope::Password => Read::Password,
             Scope::Unreadable => Read::Unreadable,
-            scope => Read::Field(self.field_text(cookie, context, scope == Scope::Private)),
+            scope => Read::Field(self.field_text(cookie, context, scope)),
         }
     }
 
     /// 入力欄の事実。キャレット (変換中なら変換中の文字) の前と後ろの文字・変換中か・選んでいる文字
-    fn field_text(&self, cookie: u32, context: &ITfContext, private: bool) -> Field {
+    fn field_text(&self, cookie: u32, context: &ITfContext, scope: Scope) -> Field {
         let composing = self.composing();
         let anchor = match composing.as_ref().filter(|c| tsf::same(&c.context, context)) {
             Some(c) => unsafe { c.composition.GetRange() }.ok(),
@@ -35,7 +44,7 @@ impl Ime {
             surrounding: surrounding.map(|(before, after)| (before.to_string_lossy(), after.to_string_lossy())),
             composing: composing.is_some(),
             selection: selection.map(|s| s.to_string_lossy()),
-            private,
+            private: scope == Scope::Private,
         })
     }
 
@@ -43,7 +52,7 @@ impl Ime {
     pub(super) fn field_for(&self, cookie: u32, context: &ITfContext, scope: Scope) -> Option<Field> {
         match scope {
             Scope::Password => Some(Field::Password),
-            Scope::Private => Some(self.field_text(cookie, context, true)),
+            Scope::Private => Some(self.field_text(cookie, context, scope)),
             Scope::Unreadable => Some(Field::PrivateUnread),
             Scope::Regular => None,
         }
@@ -73,11 +82,11 @@ impl Ime {
         let open = self.open();
         log!("入力モード: {}", if open { "日本語" } else { "英数" });
         if !open && self.composing().is_some() {
-            self.commit_async(false, false);
+            self.commit_async(Trigger::Key);
         }
         // アプリ・Windows・Meltype.exe のキーボードフック (左右の Alt) が開閉を変えた: 次のキーを受け取るかが変わるので、すぐに伝える
         if !self.setting_open.get() && !self.secure {
-            self.sync(false);
+            self.sync(Sync::State);
         }
         self.update_lang_bar();
     }
@@ -134,8 +143,8 @@ impl Ime {
                 };
                 let anchor = tsf::caret_rect(cookie, context);
                 self.own_edit.set(true);
-                if let Some(output) = self.send(EventKind::ModeToggleRequested, Some(&field), KEY_TIMEOUT, false, anchor) {
-                    self.apply_output(cookie, context, &output, Some(&field), false);
+                if let Some(output) = self.send(EventKind::ModeToggleRequested, Some(&field), KEY, anchor) {
+                    self.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
                     sent = true;
                 }
             });
@@ -154,7 +163,7 @@ impl Ime {
     // ---- Meltype.exe とのやり取り ----
 
     /// 出来事を送って応答を読む。読めなければ None (つながらない・時間切れ・別ビルドの Meltype.exe)
-    pub(super) fn send(&self, kind: EventKind, field: Option<&Field>, timeout: Duration, optional: bool, anchor: Option<Rect>) -> Option<Output> {
+    pub(super) fn send(&self, kind: EventKind, field: Option<&Field>, wait: Wait, anchor: Option<Rect>) -> Option<Output> {
         // Password を送ると Core は未確定入力を捨てる。応答を待つ前に変換を切り離し、
         // 遅れて動く旧欄の確定が空の応答で表示済みの文字を消したり、旧欄の属性を送り直したりしないようにする
         if field.is_some_and(Field::is_password) {
@@ -167,7 +176,7 @@ impl Ime {
         }
         let event = Event::new(&self.instance, self.open(), field, kind);
         let request = Request::Event { thread: unsafe { GetCurrentThreadId() }, anchor, event }.to_json(implementation_id());
-        let response = self.pipe.borrow_mut().transact(&request, timeout, optional)?;
+        let response = self.pipe.borrow_mut().transact(&request, wait)?;
         match Response::parse(&response) {
             Some(Response::Output(output)) => {
                 self.smooth_caret.set(output.smooth_caret);
@@ -202,11 +211,7 @@ impl Ime {
         if previous.is_none_or(|p| (p == Handling::Active) != (handling == Handling::Active)) {
             log!("Meltype.exe: {}", if handling == Handling::Active { "受け持ちます" } else { "受け持ちません" });
         }
-        self.server.replace(Server::Known(Known {
-            handling,
-            japanese: state.language_mode == LanguageMode::Japanese,
-            capture: state.capture.clone(),
-        }));
+        self.server.replace(Server::Known(Known { handling, mode: state.language_mode, capture: state.capture.clone() }));
         self.refresh_preserved_keys();
         if handling == Handling::Active && state.ime_open != self.open() {
             self.pending_open.set(Some(state.ime_open));
@@ -214,11 +219,12 @@ impl Ime {
     }
 
     /// 状態を受け取る。応答が遅ければ待たない (次のキーで受け取る)。
-    /// entered: 入力欄にフォーカスが入った。入力欄の事実も送る (アプリ別設定・コードの行で、受け持つか・入力モードを表示するかが変わる)
-    pub(super) fn sync(&self, entered: bool) {
+    pub(super) fn sync(&self, sync: Sync) {
         let mut field = None;
         let mut anchor = None;
-        if entered && let Some(context) = tsf::focused(&self.thread) {
+        if sync == Sync::FocusEntered
+            && let Some(context) = tsf::focused(&self.thread)
+        {
             let _ = session::now(&context, self.client, Access::Read, |cookie| {
                 // パスワード欄の文字は読まずに、パスワード欄であることだけを伝える
                 field = match self.read_field(cookie, &context) {
@@ -229,10 +235,12 @@ impl Ime {
                 anchor = tsf::caret_rect(cookie, &context);
             });
         }
-        let kind =
-            if entered { EventKind::CaretMoved { caret: Caret { focus_entered: true, ..Caret::moved(false) } } } else { EventKind::StateRequested };
+        let kind = match sync {
+            Sync::State => EventKind::StateRequested,
+            Sync::FocusEntered => EventKind::CaretMoved { caret: Caret::entered_field() },
+        };
         let anchor = anchor.filter(|_| field.is_some());
-        if let Some(output) = self.send(kind, field.as_ref(), QUERY_TIMEOUT, true, anchor) {
+        if let Some(output) = self.send(kind, field.as_ref(), QUERY, anchor) {
             self.apply_state(&output.state, field.as_ref());
         }
         self.flush_open();

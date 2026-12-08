@@ -21,13 +21,15 @@ use windows::Win32::UI::TextServices::{
 use windows::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, GetSystemMetrics, HICON, ICONINFO, SM_CXSMICON};
 use windows::core::{BSTR, GUID, IUnknown, Interface, Ref, Result, implement, w};
 
+use crate::protocol::LanguageMode;
+
 use super::affine::Affine;
 use super::guids::CLSID_TEXT_SERVICE;
 
 /// ボタンが TextService に頼むこと。TextService が終わったら (Deactivate)、タスクバーがまだボタンを持っていても何もしない
 pub trait Owner {
-    /// 「あ」なら true
-    fn japanese(&self) -> bool;
+    /// タスクバーに出す入力モード
+    fn mode(&self) -> LanguageMode;
     fn toggle(&self);
     fn open_settings(&self);
 }
@@ -51,8 +53,15 @@ impl Button {
         self.0.get().ok()?.owner.borrow().as_ref().and_then(|o| o.upgrade())
     }
 
-    fn japanese(&self) -> bool {
-        self.owner().is_none_or(|o| o.japanese())
+    fn mode(&self) -> LanguageMode {
+        self.owner().map_or(LanguageMode::Japanese, |o| o.mode())
+    }
+
+    fn label(&self) -> &'static str {
+        match self.mode() {
+            LanguageMode::Japanese => "あ",
+            LanguageMode::Alphanumeric => "A",
+        }
     }
 
     pub fn detach(&self) {
@@ -94,10 +103,9 @@ impl ITfLangBarItem_Impl for Button_Impl {
     }
 
     fn GetTooltipString(&self) -> Result<BSTR> {
-        Ok(BSTR::from(if self.japanese() {
-            "Meltype: 日本語 (クリックで英数、右クリックで「Meltype」を開く)"
-        } else {
-            "Meltype: 英数 (クリックで日本語、右クリックで「Meltype」を開く)"
+        Ok(BSTR::from(match self.mode() {
+            LanguageMode::Japanese => "Meltype: 日本語 (クリックで英数、右クリックで「Meltype」を開く)",
+            LanguageMode::Alphanumeric => "Meltype: 英数 (クリックで日本語、右クリックで「Meltype」を開く)",
         }))
     }
 }
@@ -119,11 +127,11 @@ impl ITfLangBarItemButton_Impl for Button_Impl {
     }
 
     fn GetIcon(&self) -> Result<HICON> {
-        text_icon(if self.japanese() { "あ" } else { "A" })
+        text_icon(self.label())
     }
 
     fn GetText(&self) -> Result<BSTR> {
-        Ok(BSTR::from(if self.japanese() { "あ" } else { "A" }))
+        Ok(BSTR::from(self.label()))
     }
 }
 

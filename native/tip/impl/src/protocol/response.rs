@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Deserializer};
 
+use crate::keys::Modifiers;
 use crate::text::Wide;
 
 /// Meltype.exe の応答。
@@ -76,12 +77,11 @@ pub struct Capture {
     pub ctrl_keys_while_composing: Vec<Shortcut>,
 }
 
-/// ImeShortcut。modifiers は Shift=1, Ctrl=2, Alt=4, Win=8
+/// ImeShortcut。
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shortcut {
     pub vk: u8,
-    #[serde(deserialize_with = "modifier_bits")]
-    pub modifiers: u8,
+    pub modifiers: Modifiers,
 }
 
 /// SessionResult。
@@ -141,12 +141,4 @@ pub struct Candidates {
 fn index<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<usize>, D::Error> {
     let value = i64::deserialize(deserializer)?;
     Ok(usize::try_from(value).ok())
-}
-
-fn modifier_bits<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
-    let value = u8::deserialize(deserializer)?;
-    if value > 15 {
-        return Err(serde::de::Error::custom("修飾キーは Shift・Ctrl・Alt・Win の 4 ビット"));
-    }
-    Ok(value)
 }

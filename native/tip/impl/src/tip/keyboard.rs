@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SendMessageW, WM_CHAR, WM_UNICHAR,
 };
 
-use crate::keys::{self, KeyFacts, Modifiers};
+use crate::keys::{self, Focus, KeyFacts, Modifiers, ScanCode};
 
 use super::module::log;
 
@@ -43,12 +43,9 @@ pub fn held() -> Modifiers {
 pub struct KeyParam(pub LPARAM);
 
 impl KeyParam {
-    pub fn scan(self) -> u32 {
-        ((self.0.0 as usize >> 16) & 0xFF) as u32
-    }
-
-    pub fn extended(self) -> bool {
-        (self.0.0 as usize >> 24) & 1 != 0
+    pub fn scan(self) -> ScanCode {
+        let bits = self.0.0 as usize;
+        ScanCode { code: ((bits >> 16) & 0xFF) as u32, extended: (bits >> 24) & 1 != 0 }
     }
 
     pub fn alt_context(self) -> bool {
@@ -65,8 +62,8 @@ pub fn shortcut_modifiers(param: KeyParam) -> Modifiers {
 
 /// 配列を見て正規化した仮想キー (US 配列の Alt + ` を ` にする)
 pub fn shortcut_key(vk: u8, param: KeyParam) -> u8 {
-    let unmodified = (param.scan() == 0x29).then(grave_key).flatten();
-    keys::normalize_shortcut(vk, param.scan(), param.extended(), unmodified)
+    let scan = param.scan();
+    keys::normalize_shortcut(vk, scan, (scan.code == 0x29).then(grave_key).flatten())
 }
 
 /// 今の配列で、スキャンコード 0x29 のキーが出す仮想キー
@@ -74,12 +71,10 @@ pub fn grave_key() -> Option<u8> {
     u8::try_from(unsafe { MapVirtualKeyExW(0x29, MAPVK_VSC_TO_VK_EX, Some(GetKeyboardLayout(0))) }).ok()
 }
 
-/// そのキーで入力される文字 (無ければ 0)。Ctrl を押していても、文字としては Ctrl なしの文字を見る
-pub fn char_of(vk: u8, param: KeyParam) -> u16 {
+/// そのキーで入力される文字 (UTF-16 の 1 単位)。Ctrl を押していても、文字としては Ctrl なしの文字を見る
+pub fn char_of(vk: u8, param: KeyParam) -> Option<u16> {
     let mut state = [0u8; 256];
-    if unsafe { GetKeyboardState(&mut state) }.is_err() {
-        return 0;
-    }
+    unsafe { GetKeyboardState(&mut state) }.ok()?;
     for key in [VK_CONTROL, VK_LCONTROL, VK_RCONTROL] {
         state[usize::from(key.0)] = 0;
     }
@@ -90,8 +85,8 @@ pub fn char_of(vk: u8, param: KeyParam) -> u16 {
     }
     let mut buffer = [0u16; 8];
     // 4 = キーボードの状態 (デッドキー) を変えない (Windows 10 1607 以降)
-    let count = unsafe { ToUnicode(u32::from(vk), param.scan(), Some(&state), &mut buffer, 4) };
-    if count == 1 { buffer[0] } else { 0 }
+    let count = unsafe { ToUnicode(u32::from(vk), param.scan().code, Some(&state), &mut buffer, 4) };
+    (count == 1).then_some(buffer[0])
 }
 
 fn class_is(window: HWND, name: &str) -> bool {
@@ -123,8 +118,15 @@ pub fn in_taskbar() -> bool {
 
 /// キーを押した時点の事実
 pub fn facts(vk: u8, param: KeyParam) -> KeyFacts {
-    let ch = char::from_u32(u32::from(char_of(vk, KeyParam(LPARAM(0))))).filter(|c| *c != '\0');
-    KeyFacts { vk: shortcut_key(vk, param), modifiers: shortcut_modifiers(param), ch, taskbar: in_taskbar(), menu: in_menu() }
+    let ch = char_of(vk, KeyParam(LPARAM(0))).and_then(|c| char::from_u32(u32::from(c)));
+    let focus = if in_taskbar() {
+        Focus::Taskbar
+    } else if in_menu() {
+        Focus::Menu
+    } else {
+        Focus::Window
+    };
+    KeyFacts { vk: shortcut_key(vk, param), modifiers: shortcut_modifiers(param), ch, focus }
 }
 
 /// ワークアラウンド: Tk (Python の IDLE など) は、IME が確定した文字のコードを仮想キーとしても引き、p〜~ (0x70〜0x7E) を
@@ -178,7 +180,13 @@ pub struct Reinjector {
     /// (送り直しが届く前に同じキーを打ったとき、そのキーを素通ししないように)
     marker_seen: bool,
     /// 同じキーを続けて送り直した回数 (自分の送り直しを受け取っては送り直すのが止まらなくなるのを防ぐ)
-    guard: Option<(u8, Instant, u32)>,
+    repeated: Option<Repeated>,
+}
+
+struct Repeated {
+    vk: u8,
+    since: Instant,
+    count: u32,
 }
 
 impl Reinjector {
@@ -215,12 +223,12 @@ impl Reinjector {
         // 前に送り直した同じキーがまだ届いていない (見分けられずに受け取ってしまった) のに、また送り直そうとしている。
         // 1 秒の間に 3 回を超えたら、アプリが固まらないように送り直すのをやめる (人が同じキーを続けて打ったときは、前の送り直しは届いて見分けられている)
         let previous = self.pending.iter().flatten().any(|p| p.vk == vk && now - p.at < Duration::from_secs(2));
-        if !previous || self.guard.is_none_or(|(guarded, since, _)| guarded != vk || now - since > Duration::from_secs(1)) {
-            self.guard = Some((vk, now, 0));
+        if !previous || self.repeated.as_ref().is_none_or(|r| r.vk != vk || now - r.since > Duration::from_secs(1)) {
+            self.repeated = Some(Repeated { vk, since: now, count: 0 });
         }
-        if previous && let Some((_, _, count)) = &mut self.guard {
-            *count += 1;
-            if *count > 3 {
+        if previous && let Some(repeated) = &mut self.repeated {
+            repeated.count += 1;
+            if repeated.count > 3 {
                 log!("同じキーの送り直しが続くので、やめます");
                 return false;
             }

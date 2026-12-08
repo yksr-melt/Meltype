@@ -5,6 +5,71 @@
 
 use super::*;
 
+/// メッセージ用のウィンドウが受け取る知らせ。番号は Meltype.exe (TipServer) と同じにする
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Message {
+    /// 背景の変換の結果を待ち終わった (背景のスレッドから)
+    ConversionDone,
+    /// 左右の Alt の押下・解放 (TipServer.AltKeyMessage)
+    AltKey,
+    /// 編集セッション (文書ロック) の中からはパイプを待たず、ロックを解いてからキャレットの位置を送る
+    SendCaret,
+    /// 設定が変わった (TipServer.SettingsChangedMessage)
+    SettingsChanged,
+}
+
+impl Message {
+    const ALL: [Message; 4] = [Message::ConversionDone, Message::AltKey, Message::SendCaret, Message::SettingsChanged];
+
+    fn id(self) -> u32 {
+        WM_APP
+            + match self {
+                Message::ConversionDone => 1,
+                Message::AltKey => 2,
+                Message::SendCaret => 3,
+                Message::SettingsChanged => 4,
+            }
+    }
+
+    fn from_id(id: u32) -> Option<Message> {
+        Message::ALL.into_iter().find(|m| m.id() == id)
+    }
+}
+
+/// 編集の後にアプリが描き直してから、キャレットの位置を読み直すタイマー
+const DEFERRED_CARET_TIMER: usize = 1;
+
+/// Meltype.exe の低レベルフックが見た左右の Alt。wParam は仮想キーコード、lParam は TipServer.AltFlags
+#[derive(Clone, Copy)]
+pub(super) enum AltKey {
+    Pressed {
+        vk: u8,
+        modifiers: Modifiers,
+    },
+    /// interrupted: 離すまでのあいだに、ほかのキー・マウスのボタンを押していた
+    Released {
+        vk: u8,
+        interrupted: bool,
+    },
+}
+
+impl AltKey {
+    fn from_message(wparam: WPARAM, lparam: LPARAM) -> AltKey {
+        const SHIFT: usize = 1;
+        const CTRL: usize = 2;
+        const COMMAND: usize = 8;
+        const RELEASED: usize = 0x100;
+        const INTERRUPTED: usize = 0x200;
+        let (vk, flags) = (wparam.0 as u8, lparam.0 as usize);
+        if flags & RELEASED != 0 {
+            AltKey::Released { vk, interrupted: flags & INTERRUPTED != 0 }
+        } else {
+            let modifiers = Modifiers { shift: flags & SHIFT != 0, ctrl: flags & CTRL != 0, alt: true, win: flags & COMMAND != 0 };
+            AltKey::Pressed { vk, modifiers }
+        }
+    }
+}
+
 impl Ime {
     pub(super) fn create_message_window(&self) {
         static REGISTERED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -53,25 +118,26 @@ impl Ime {
     }
 
     fn on_message(&self, window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
+        if message == WM_TIMER && wparam.0 == DEFERRED_CARET_TIMER {
+            let _ = unsafe { KillTimer(Some(window), DEFERRED_CARET_TIMER) };
+            self.query_and_send_caret_async();
+            return true;
+        }
+        let Some(message) = Message::from_id(message) else { return false };
         match message {
-            CONVERSION_DONE => self.finish_conversion_wait(),
-            ALT_KEY => self.handle_alt_key(wparam.0 as u8, lparam.0 as usize),
+            Message::ConversionDone => self.finish_conversion_wait(),
+            Message::AltKey => self.handle_alt_key(AltKey::from_message(wparam, lparam)),
             // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)
-            SETTINGS_CHANGED => {
+            Message::SettingsChanged => {
                 if !self.secure && !self.active() {
-                    self.sync(true);
+                    self.sync(Sync::FocusEntered);
                 }
             }
-            SEND_CARET => {
+            Message::SendCaret => {
                 if let Some(caret) = self.pending_caret.take() {
                     self.send_caret_position(caret);
                 }
             }
-            WM_TIMER if wparam.0 == DEFERRED_CARET_TIMER => {
-                let _ = unsafe { KillTimer(Some(window), DEFERRED_CARET_TIMER) };
-                self.query_and_send_caret_async();
-            }
-            _ => return false,
         }
         true
     }
@@ -94,7 +160,7 @@ impl Ime {
             return;
         }
         let request = Request::Caret { thread: unsafe { GetCurrentThreadId() }, caret }.to_json(implementation_id());
-        self.caret_pipe.borrow_mut().transact(&request, Duration::from_millis(50), true);
+        self.caret_pipe.borrow_mut().transact(&request, Wait::Optional(Duration::from_millis(50)));
     }
 
     /// 編集セッション (文書ロック) の中からは直接パイプを待たず、ロックを解いてから送る
@@ -104,7 +170,7 @@ impl Ime {
             return;
         }
         if self.pending_caret.replace(Some(caret)).is_none() {
-            let _ = unsafe { PostMessageW(Some(window), SEND_CARET, WPARAM(0), LPARAM(0)) };
+            let _ = unsafe { PostMessageW(Some(window), Message::SendCaret.id(), WPARAM(0), LPARAM(0)) };
         }
     }
 
@@ -131,7 +197,7 @@ impl Ime {
         if !tsf::has_focus(&self.thread, &c.context) {
             return;
         }
-        // 待っている間 (Waiting) は、そのスレッドの終わり (CONVERSION_DONE) を待つ
+        // 待っている間 (Waiting) は、そのスレッドの終わり (Message::ConversionDone) を待つ
         let mut pipe = match self.waiter.take() {
             Some(Waiter::Idle(pipe)) => pipe,
             waiting => {
@@ -143,8 +209,8 @@ impl Ime {
         let window = window.0 as isize;
         let spawned = std::thread::Builder::new().name("Meltype conversion wait".into()).spawn(move || {
             // optional: wait は Meltype.exe が最大 250ms 持つので、時間切れは Meltype.exe が止まっているときだけ
-            let generation = pipe.transact(&request, Duration::from_millis(1000), true).and_then(|r| parse_generation(&r));
-            let _ = unsafe { PostMessageW(Some(HWND(window as *mut _)), CONVERSION_DONE, WPARAM(0), LPARAM(0)) };
+            let generation = pipe.transact(&request, Wait::Optional(Duration::from_millis(1000))).and_then(|r| parse_generation(&r));
+            let _ = unsafe { PostMessageW(Some(HWND(window as *mut _)), Message::ConversionDone.id(), WPARAM(0), LPARAM(0)) };
             (pipe, generation)
         });
         match spawned {
@@ -181,7 +247,7 @@ impl Ime {
                 let context = &target.context;
                 if !ime.composing().is_some_and(|now| tsf::same(&now.composition, &target.composition))
                     || !tsf::has_focus(&ime.thread, context)
-                    || ime.selection_in_composition(cookie, context) == Some(false)
+                    || ime.selection_in_composition(cookie, context) == Selection::Outside
                 {
                     return;
                 }
@@ -191,10 +257,10 @@ impl Ime {
                     _ if tsf::disabled(context) => return,
                     _ => {}
                 }
-                let Some(output) = ime.send(EventKind::ConversionFinished, None, KEY_TIMEOUT, false, None) else { return };
+                let Some(output) = ime.send(EventKind::ConversionFinished, None, KEY, None) else { return };
                 if output.result.consumed {
                     ime.own_edit.set(true);
-                    ime.apply_output(cookie, context, &output, None, false);
+                    ime.apply_output(cookie, context, &output, None, Trigger::Key);
                     ime.post_caret_position(tsf::caret_rect(cookie, context));
                 } else if let Some(view) = &output.result.view {
                     // 候補を選んでいる間は背景の変換を使わず、今の表示を返す。同じ欄へ戻ったときに隠した候補だけを戻す

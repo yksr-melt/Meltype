@@ -17,7 +17,7 @@ fn reads_output() {
     let Some(Response::Output(output)) = Response::parse(OUTPUT.as_bytes()) else { panic!("読めない") };
     assert!(output.state.handles_input);
     assert_eq!(output.state.language_mode, LanguageMode::Japanese);
-    assert_eq!(output.state.capture.shortcuts[1], Shortcut { vk: 32, modifiers: 1 });
+    assert_eq!(output.state.capture.shortcuts[1], Shortcut { vk: 32, modifiers: crate::keys::Modifiers::SHIFT });
     assert_eq!(output.result.commits[0].text, Wide::from("今日"));
     let view = output.result.view.unwrap();
     assert_eq!(view.selected_clause, Some(0));
@@ -43,7 +43,7 @@ fn rejects_modifiers_outside_four_bits() {
 #[test]
 fn writes_key_event_with_anchor() {
     let field = Field::Read(FieldText { surrounding: Some(("前".into(), "後".into())), composing: false, selection: None, private: true });
-    let key = Key { vk: 0x41, ch: 'a' as u32, physical: Some(Physical::windows(0x1E, false)), ..Key::default() };
+    let key = Key { vk: 0x41, ch: 'a' as u32, physical: Physical::windows(crate::keys::ScanCode { code: 0x1E, extended: false }), ..Key::default() };
     let event = Event::new("1-2-3", true, Some(&field), EventKind::KeyPressed { key });
     let anchor = Rect { left: 10, top: 20, right: 11, bottom: 40 };
     let json = Request::Event { thread: 7, anchor: Some(anchor), event }.to_json("ABC");
@@ -66,7 +66,7 @@ fn omits_anchor_that_is_not_a_caret() {
 
 #[test]
 fn writes_caret_moved_by_focus() {
-    let event = Event::new("i", true, None, EventKind::CommitRequested { caret: Some(Caret::moved(true)) });
+    let event = Event::new("i", true, None, EventKind::CommitRequested { caret: Some(Caret::left_field()) });
     let json = Request::Event { thread: 1, anchor: None, event }.to_json("A");
     assert!(json.ends_with(r#""type":"CommitRequested","caret":{"moved":true,"passedKey":0,"focusLeft":true}}}"#), "{json}");
 }

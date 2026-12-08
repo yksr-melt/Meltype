@@ -290,10 +290,18 @@ impl Shared {
         }
     }
 
-    pub(super) fn paint(&self, hwnd: HWND, meaning: bool) {
+    pub(super) fn paint(&self, hwnd: HWND, pane: Pane) {
         let mut state = self.state.borrow_mut();
         let State { list, meaning: meaning_window, layout, .. } = &mut *state;
-        let (Some(layout), Some(window)) = (layout.as_ref(), if meaning { meaning_window.as_mut() } else { list.as_mut() }) else { return };
+        let (Some(layout), Some(window)) = (
+            layout.as_ref(),
+            match pane {
+                Pane::List => list.as_mut(),
+                Pane::Meaning => meaning_window.as_mut(),
+            },
+        ) else {
+            return;
+        };
         if window.hwnd != hwnd {
             return;
         }
@@ -315,16 +323,17 @@ impl Shared {
         let Some(target) = &window.target else { return };
         let Ok(render) = target.cast::<ID2D1RenderTarget>() else { return };
         unsafe { render.BeginDraw() };
-        if meaning {
-            let p = Palette::current();
-            let mut client = RECT::default();
-            let _ = unsafe { GetClientRect(hwnd, &mut client) };
-            unsafe { render.Clear(Some(&p.background)) };
-            let format = layout.meaning_format();
-            let area = rect_f(12.0, 10.0, client.right as f32 / layout.scale - 12.0, client.bottom as f32 / layout.scale - 10.0);
-            draw_text(&render, format.as_ref(), layout.view.meaning.as_slice(), area, p.text, true);
-        } else {
-            layout.paint(&render);
+        match pane {
+            Pane::List => layout.paint(&render),
+            Pane::Meaning => {
+                let p = Palette::current();
+                let mut client = RECT::default();
+                let _ = unsafe { GetClientRect(hwnd, &mut client) };
+                unsafe { render.Clear(Some(&p.background)) };
+                let format = layout.meaning_format();
+                let area = rect_f(12.0, 10.0, client.right as f32 / layout.scale - 12.0, client.bottom as f32 / layout.scale - 10.0);
+                draw_text(&render, format.as_ref(), layout.view.meaning.as_slice(), area, p.text, true);
+            }
         }
         // D2DERR_RECREATE_TARGET (表示のデバイスが変わった): 次に描くときに作り直す
         if unsafe { render.EndDraw(None, None) }.is_err() {

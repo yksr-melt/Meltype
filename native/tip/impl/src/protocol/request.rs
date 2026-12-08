@@ -6,6 +6,7 @@
 use serde::Serialize;
 
 use super::Rect;
+use crate::keys::ScanCode;
 /// ImeHost.Version
 const PROTOCOL_VERSION: u32 = 1;
 
@@ -214,8 +215,9 @@ pub struct Physical {
 }
 
 impl Physical {
-    pub fn windows(scan: u32, extended: bool) -> Self {
-        Physical { kind: "Windows", scan, extended }
+    /// スキャンコードの無いキー (ほかのソフトが送り込んだキーなど) は None
+    pub fn windows(scan: ScanCode) -> Option<Self> {
+        (scan.code != 0).then_some(Physical { kind: "Windows", scan: scan.code, extended: scan.extended })
     }
 }
 
@@ -244,9 +246,19 @@ pub struct Caret {
 }
 
 impl Caret {
-    /// クリック・別の入力欄への移動など、キーによらずキャレットが動いた
-    pub fn moved(focus_left: bool) -> Self {
-        Caret { moved: true, passed_key: Some(0), focus_left, ..Caret::default() }
+    /// クリックなど、キーによらずキャレットが動いた
+    pub fn moved() -> Self {
+        Caret { moved: true, passed_key: Some(0), ..Caret::default() }
+    }
+
+    /// 入力欄から離れた
+    pub fn left_field() -> Self {
+        Caret { focus_left: true, ..Caret::moved() }
+    }
+
+    /// 入力欄に入った
+    pub fn entered_field() -> Self {
+        Caret { focus_entered: true, ..Caret::moved() }
     }
 }
 

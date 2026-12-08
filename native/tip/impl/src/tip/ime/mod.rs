@@ -15,6 +15,11 @@ mod apply;
 mod commit;
 mod focus;
 mod key;
+pub use key::Phase;
+
+use commit::Trigger;
+use focus::Selection;
+use server::Sync;
 mod messages;
 mod server;
 
@@ -44,7 +49,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{GUID, Interface, w};
 use windows_core::ComObject;
 
-use crate::keys::{self, Composing as ComposingKey, Idle, VK_EISU, VK_GRAVE, VK_HANKAKU, VK_KANA, VK_SPACE};
+use crate::keys::{self, Composing as ComposingKey, Document, Edge, Idle, Modifiers, VK_EISU, VK_GRAVE, VK_HANKAKU, VK_KANA, VK_SPACE};
 use crate::protocol::{
     Caret, Event, EventKind, Field, FieldText, Key, KeyRelease, LanguageMode, Outcome, Output, Physical, Rect, Request, Response, State, View,
     parse_generation,
@@ -57,30 +62,15 @@ use super::guids::STUB_IMPL_STALE;
 use super::keyboard::{self, KeyParam, Reinjector};
 use super::lang_bar::{Button, Owner};
 use super::module::{implementation_id, instance, log, process_name};
-use super::pipe::Pipe;
+use super::pipe::{Pipe, Wait};
 use super::session::{self, Access, When};
 use super::tsf::{self, Scope};
 
-/// 背景の変換の結果を待ち終わった (この impl のメッセージ用のウィンドウへ)
-const CONVERSION_DONE: u32 = WM_APP + 1;
-/// Meltype.exe (TipServer.AltKeyMessage) が送る、左右の Alt の押下・解放。wParam は仮想キーコード、lParam は ALT_* の印 (TipServer.AltFlags と同じ)
-const ALT_KEY: u32 = WM_APP + 2;
-/// 編集セッション (文書ロック) の中からはパイプを待たず、ロックを解いてからキャレットの位置を送る
-const SEND_CARET: u32 = WM_APP + 3;
-/// Meltype.exe (TipServer.SettingsChangedMessage) が送る、設定が変わった知らせ
-const SETTINGS_CHANGED: u32 = WM_APP + 4;
-/// 編集の後にアプリが描き直してから、キャレットの位置を読み直す
-const DEFERRED_CARET_TIMER: usize = 1;
-const ALT_SHIFT: usize = 1;
-const ALT_CTRL: usize = 2;
-const ALT_COMMAND: usize = 8;
-const ALT_RELEASED: usize = 0x100;
-const ALT_INTERRUPTED: usize = 0x200;
-
 /// 1 キーごとに同期で 1 往復する時間の上限。応答が無ければ、変換中の文字はそのまま確定し、打った文字はその場で入れる
 const KEY_TIMEOUT: Duration = Duration::from_millis(800);
+const KEY: Wait = Wait::Required(KEY_TIMEOUT);
 /// 状態の照会・キャレットの通知など、応答が遅くても困らない要求 (表示が次の出来事まで古いだけ)
-const QUERY_TIMEOUT: Duration = Duration::from_millis(100);
+const QUERY: Wait = Wait::Optional(Duration::from_millis(100));
 
 /// Meltype.exe が最後に返した状態。応答ごとにまるごと置き換える
 enum Server {
@@ -92,7 +82,7 @@ enum Server {
 struct Known {
     handling: Handling,
     /// 打ったら効く言語モード (タスクバーの「あ / A」)。コードの行では、IME は開いたまま英数になる
-    japanese: bool,
+    mode: LanguageMode,
     capture: crate::protocol::Capture,
 }
 
@@ -262,10 +252,11 @@ struct Cookies {
 }
 
 impl Owner for Ime {
-    fn japanese(&self) -> bool {
+    fn mode(&self) -> LanguageMode {
         match &*self.server.borrow() {
-            Server::Known(known) if known.handling == Handling::Active => known.japanese,
-            _ => self.open(),
+            Server::Known(known) if known.handling == Handling::Active => known.mode,
+            _ if self.open() => LanguageMode::Japanese,
+            _ => LanguageMode::Alphanumeric,
         }
     }
 
@@ -279,7 +270,7 @@ impl Owner for Ime {
         if let Some(pid) = pipe.server_process_id() {
             let _ = unsafe { AllowSetForegroundWindow(pid) };
         }
-        pipe.transact(&Request::OpenSettings.to_json(implementation_id()), KEY_TIMEOUT, true);
+        pipe.transact(&Request::OpenSettings.to_json(implementation_id()), Wait::Optional(KEY_TIMEOUT));
     }
 }
 
@@ -373,7 +364,7 @@ impl Ime {
         if !self.secure {
             self.create_message_window();
             self.refresh_preserved_keys();
-            self.sync(false);
+            self.sync(Sync::State);
         }
     }
 
@@ -384,12 +375,12 @@ impl Ime {
         if let Some(c) = self.composing() {
             // 確定してから終わる
             let _ = session::now(&c.context, self.client, Access::Write, |cookie| {
-                self.commit_in_session(cookie, &c.context, true, true);
+                self.commit_in_session(cookie, &c.context, Trigger::FocusLeft);
                 self.end_composition(cookie);
             });
         }
         if !self.secure {
-            self.send(EventKind::InstanceDestroyed, None, QUERY_TIMEOUT, true, None);
+            self.send(EventKind::InstanceDestroyed, None, QUERY, None);
         }
         // 確定の応答を反映すると切り替えキーを登録し直すので、応答を受け取り終えてから外す
         self.unpreserve_keys();

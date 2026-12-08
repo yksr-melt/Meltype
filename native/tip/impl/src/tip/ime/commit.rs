@@ -5,6 +5,33 @@
 
 use super::*;
 
+/// 変換中の文字を確定するきっかけ
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Trigger {
+    /// キー・英数への切り替えなど。キャレットを確定した文字の後ろに置き、前の語を確定し直してよい
+    Key,
+    /// クリック・矢印・ほかのソフトが送り込んだ文字など、キャレットがアプリの側で動いた。
+    /// キャレットはアプリが動かした所のままにし (クリックした所に打てるように)、前の語を確定し直さない
+    CaretMoved,
+    /// 別の入力欄・アプリに移った。CaretMoved と同じく、キャレットを動かさない
+    FocusLeft,
+}
+
+impl Trigger {
+    pub(super) fn keeps_caret(self) -> bool {
+        self != Trigger::Key
+    }
+
+    /// Meltype.exe に知らせるキャレットの動き
+    pub(super) fn caret(self) -> Option<Caret> {
+        match self {
+            Trigger::Key => None,
+            Trigger::CaretMoved => Some(Caret::moved()),
+            Trigger::FocusLeft => Some(Caret::left_field()),
+        }
+    }
+}
+
 impl Ime {
     /// アプリが変換を終えた。欄に表示済みの文字はアプリが保持する
     pub fn on_composition_terminated(&self, cookie: u32, composition: &ITfComposition) {
@@ -29,8 +56,7 @@ impl Ime {
         {
             // 再開まで Private を DLL に保持せず、未確定入力を持つ Core に先に渡す。
             // 応答がなければ Core が同じ未確定入力を持つと分からないので、再開しない
-            let core_holds =
-                || self.send(EventKind::StateRequested, field.as_ref(), QUERY_TIMEOUT, true, None).is_some_and(|o| o.result.view.is_some());
+            let core_holds = || self.send(EventKind::StateRequested, field.as_ref(), QUERY, None).is_some_and(|o| o.result.view.is_some());
             if field.is_none() || core_holds() {
                 resumable = Some(Resumable { range, context: c.context.clone(), text });
             }
@@ -87,7 +113,7 @@ impl Ime {
     }
 
     /// 未確定の内容を確定する (フォーカスが移った・英数にしたなど)。非同期の編集セッションで行う
-    pub(super) fn commit_async(&self, keep_caret: bool, left: bool) {
+    pub(super) fn commit_async(&self, trigger: Trigger) {
         let Some(c) = self.composing() else { return };
         let me = self.me.clone();
         let target = c.clone();
@@ -96,7 +122,7 @@ impl Ime {
             if let Some(ime) = me.upgrade()
                 && ime.composing().is_some_and(|now| tsf::same(&now.composition, &target.composition))
             {
-                ime.commit_in_session(cookie, &target.context, keep_caret, left);
+                ime.commit_in_session(cookie, &target.context, trigger);
             }
         });
     }
@@ -171,16 +197,15 @@ impl Ime {
     }
 
     /// 同期で確定する (キーをアプリに通す前・別の入力欄に移ったときに、変換中の文字を確定しておくため)。できなければ false。
-    /// keep_caret: キャレットを動かさず、前の語も確定し直さない
-    pub(super) fn commit_now(&self, keep_caret: bool, left: bool) -> bool {
+    pub(super) fn commit_now(&self, trigger: Trigger) -> bool {
         let Some(c) = self.composing() else { return true };
-        let result = session::now(&c.context, self.client, Access::Write, |cookie| self.commit_in_session(cookie, &c.context, keep_caret, left));
+        let result = session::now(&c.context, self.client, Access::Write, |cookie| self.commit_in_session(cookie, &c.context, trigger));
         self.own_edit.set(false);
         result.is_ok()
     }
 
     /// 編集できるのは、この編集セッションの入力欄にある変換中の文字だけ
-    pub(super) fn commit_in_session(&self, cookie: u32, context: &ITfContext, keep_caret: bool, left: bool) {
+    pub(super) fn commit_in_session(&self, cookie: u32, context: &ITfContext, trigger: Trigger) {
         if self.composing_in(context).is_some() {
             self.mark_own_edit(context);
             match self.read_field(cookie, context) {
@@ -190,13 +215,12 @@ impl Ime {
                 }
                 Read::Password => self.finish_password_transition(cookie, context),
                 Read::Field(field) => {
-                    // クリック・別の入力欄で確定する (keep_caret) ときは、キャレットが動いたので前の語を確定し直さない
-                    let caret = keep_caret.then(|| Caret::moved(left));
-                    if let Some(output) = self.send(EventKind::CommitRequested { caret }, Some(&field), KEY_TIMEOUT, false, None) {
-                        self.apply_output(cookie, context, &output, Some(&field), keep_caret);
+                    let caret = trigger.caret();
+                    if let Some(output) = self.send(EventKind::CommitRequested { caret }, Some(&field), KEY, None) {
+                        self.apply_output(cookie, context, &output, Some(&field), trigger);
                     }
                     self.end_composition(cookie);
-                    if self.smooth_caret.get() && self.active() && !left {
+                    if self.smooth_caret.get() && self.active() && trigger != Trigger::FocusLeft {
                         match tsf::caret_rect(cookie, context) {
                             Some(caret) if caret.is_caret() => self.post_caret_position(Some(caret)),
                             _ => self.defer_caret(),
@@ -229,7 +253,7 @@ impl Ime {
             // 動くまでに変換中の文字が変わっていた・ほかに移った・キャレットが外に出たら選ばない
             if !ime.composing().is_some_and(|now| tsf::same(&now.composition, &target.composition))
                 || !tsf::has_focus(&ime.thread, context)
-                || ime.selection_in_composition(cookie, context) == Some(false)
+                || ime.selection_in_composition(cookie, context) == Selection::Outside
             {
                 return;
             }
@@ -240,8 +264,8 @@ impl Ime {
                 _ => return,
             };
             ime.own_edit.set(true);
-            if let Some(output) = ime.send(EventKind::CandidateClicked { index }, Some(&field), KEY_TIMEOUT, false, None) {
-                ime.apply_output(cookie, context, &output, Some(&field), false);
+            if let Some(output) = ime.send(EventKind::CandidateClicked { index }, Some(&field), KEY, None) {
+                ime.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
                 ime.post_caret_position(tsf::caret_rect(cookie, context));
             }
         });

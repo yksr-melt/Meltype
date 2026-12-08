@@ -177,6 +177,14 @@ struct State {
     meaning_key: Option<(usize, Wide)>,
 }
 
+/// 一覧の窓と、意味の窓
+#[derive(Clone, Copy)]
+enum Pane {
+    List,
+    /// 選んでいる候補の意味 (一覧の右に出す)
+    Meaning,
+}
+
 struct Window {
     hwnd: HWND,
     target: Option<ID2D1HwndRenderTarget>,

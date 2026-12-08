@@ -19,7 +19,7 @@ use windows_core::IUnknownImpl;
 
 use super::affine::Affine;
 use super::attributes::{Attribute, Enum};
-use super::ime::{Ime, Sinks};
+use super::ime::{Ime, Phase, Sinks};
 use super::keyboard::KeyParam;
 
 #[implement(
@@ -134,7 +134,7 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
     /// この通知でも null の間に保持した入力だけを区切る
     fn OnKillThreadFocus(&self) -> Result<()> {
         if let Some(ime) = self.ime() {
-            ime.on_key_focus(false);
+            ime.on_background();
         }
         Ok(())
     }
@@ -143,7 +143,7 @@ impl ITfThreadFocusSink_Impl for TextService_Impl {
 impl ITfKeyEventSink_Impl for TextService_Impl {
     fn OnSetFocus(&self, foreground: BOOL) -> Result<()> {
         if let Some(ime) = self.ime() {
-            ime.on_key_focus(foreground.as_bool());
+            if foreground.as_bool() { ime.on_foreground() } else { ime.on_background() }
         }
         Ok(())
     }
@@ -153,7 +153,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     }
 
     fn OnTestKeyUp(&self, _: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        eaten(self.ime().is_some_and(|ime| ime.on_key_up(wparam.0 as u32, KeyParam(lparam), true)))
+        eaten(self.ime().is_some_and(|ime| ime.on_key_up(wparam.0 as u32, KeyParam(lparam), Phase::Test)))
     }
 
     fn OnKeyDown(&self, context: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
@@ -161,7 +161,7 @@ impl ITfKeyEventSink_Impl for TextService_Impl {
     }
 
     fn OnKeyUp(&self, _: Ref<ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
-        eaten(self.ime().is_some_and(|ime| ime.on_key_up(wparam.0 as u32, KeyParam(lparam), false)))
+        eaten(self.ime().is_some_and(|ime| ime.on_key_up(wparam.0 as u32, KeyParam(lparam), Phase::Handle)))
     }
 
     fn OnPreservedKey(&self, context: Ref<ITfContext>, guid: *const GUID) -> Result<BOOL> {
