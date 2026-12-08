@@ -81,6 +81,8 @@ foreach ($arch in $Architectures) {
     $def = { param($name) if ($arch -eq 'arm64') { "/DEFARM64NATIVE:$name.def /DEF:$name.def" } else { "/DEF:$name.def" } }
     $stubObjects = foreach ($pass in $passes) { foreach ($source in $stubSources) { "`"$($pass.Dir)\$([IO.Path]::ChangeExtension($source, 'obj'))`"" } }
     $implLibs = ($impl | ForEach-Object { "`"$($_.Lib)`" $($_.NativeLibs)" }) -join ' '
+    # ARM64EC の UCRT が使う x64 の命令の代わり (_mm_getcsr など)。cl /arm64EC のオブジェクトは指定するが、rustc のオブジェクトは指定しない
+    if ($arch -eq 'arm64') { $implLibs += ' softintrin.lib' }
     $cmd = @(
         "`"$vcvars`" $vcarch >nul",
         "cd /d `"$here`"",
