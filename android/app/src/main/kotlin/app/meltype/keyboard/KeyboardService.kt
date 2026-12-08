@@ -1768,7 +1768,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val supported = currentInputEditorInfo?.contentMimeTypes.orEmpty()
             .any { ClipDescription.compareMimeTypes(clip.mime, it) }
         if (!supported) {
-            notice("この入力欄は画像を貼り付けられません")
+            notice("この入力欄には貼り付けられません")
             return
         }
         val content = InputContentInfo(

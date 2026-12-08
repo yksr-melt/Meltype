@@ -4,6 +4,7 @@ package app.meltype.keyboard
 
 import app.meltype.keyboard.clipboard.ClipboardNativeCall
 import app.meltype.keyboard.clipboard.canReadClipboardContent
+import app.meltype.keyboard.clipboard.clipboardMediaMime
 import app.meltype.keyboard.clipboard.clipboardPillThumbnailPx
 import app.meltype.keyboard.clipboard.computeImageSampleSize
 import kotlin.test.Test
@@ -18,6 +19,20 @@ class ClipboardBoundaryTest {
         assertFalse(canReadClipboardContent("https") { error("ネットワーク URL をファイルとして開かない") })
         assertFalse(canReadClipboardContent("content") { false })
         assertTrue(canReadClipboardContent("content") { true })
+    }
+
+    @Test fun mediaMimePrefersAnImageTypeFromTheProviderTheDescriptionOrTheDecodedFile() {
+        val notDecoded = { error("型が分かれば実体をデコードしない") }
+        assertEquals("image/jpeg", clipboardMediaMime("IMAGE/JPEG", listOf("text/uri-list"), notDecoded))
+        assertEquals("image/png", clipboardMediaMime("application/octet-stream", listOf("image/png"), notDecoded))
+        assertEquals("image/webp", clipboardMediaMime(null, listOf("text/uri-list", "image/webp"), notDecoded))
+        // 型のない画像は、デコードで分かった型で記録する。
+        assertEquals("image/png", clipboardMediaMime("application/octet-stream", listOf("*/*")) { "image/png" })
+        assertEquals("image/gif", clipboardMediaMime(null, emptyList()) { "image/gif" })
+        // 画像でなければ提供元の型のまま記録する。
+        assertEquals("application/pdf", clipboardMediaMime(null, listOf("application/pdf")) { null })
+        assertEquals("application/octet-stream", clipboardMediaMime("application/octet-stream", listOf("*/*")) { null })
+        assertNull(clipboardMediaMime(null, emptyList()) { null })
     }
 
     @Test fun aMissingLibraryOrSymbolDisablesOnlyTheClipboardNativeCall() {

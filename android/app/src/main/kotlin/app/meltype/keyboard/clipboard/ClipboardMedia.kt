@@ -6,12 +6,14 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Process
 import app.meltype.keyboard.core.coreDataDirectory
 import org.json.JSONArray
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import java.util.UUID
 
 internal class ClipboardMedia(private val context: Context) {
@@ -43,14 +45,16 @@ internal class ClipboardMedia(private val context: Context) {
                                 Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
                     }
                 }
-                // 履歴に残すのは画像だけ。PDF などのファイルは実体をコピーしない。
-                val mime = readable?.let { candidate ->
-                    runCatching { context.contentResolver.getType(candidate) }.getOrNull()
-                        ?: (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
-                            .firstOrNull { it.startsWith("image/") }
-                }?.takeIf { it.startsWith("image/") }
-                val stored = readable?.takeIf { mime != null }?.let { stage(it, canRead) }
+                val stored = readable?.let { stage(it, canRead) }
                 if (stored != null) staged += stored
+                val mime = stored?.let { file ->
+                    clipboardMediaMime(runCatching { context.contentResolver.getType(readable) }.getOrNull(),
+                        (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)) {
+                        // 大きさだけを読むので、画素はデコードしない。
+                        BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            .also { runCatching { BitmapFactory.decodeFile(file.path, it) } }.outMimeType
+                    }
+                }
                 val provider = readable?.authority?.let {
                     context.packageManager.resolveContentProvider(it, 0)?.packageName
                 }
@@ -101,6 +105,18 @@ internal class ClipboardMedia(private val context: Context) {
         const val MAX_ITEMS = 8
         const val MAX_TEXT = 200_000
     }
+}
+
+/**
+ * 取り込んだ実体の mime。入力欄は画像を画像の型で受け付けるので、提供元の getType、ClipDescription、
+ * 実体のデコード (decoded) の順に画像の型を探す。提供元によっては、画像でも getType が application/octet-stream や
+ * null を返し、ClipDescription も画像の型を持たない。画像でなければ提供元の型をそのまま使う。
+ */
+internal fun clipboardMediaMime(resolved: String?, described: List<String>, decoded: () -> String?): String? {
+    val types = (listOfNotNull(resolved) + described).map { it.lowercase(Locale.ROOT) }
+    return types.firstOrNull { it.startsWith("image/") }
+        ?: decoded()?.lowercase(Locale.ROOT)?.takeIf { it.startsWith("image/") }
+        ?: types.firstOrNull()
 }
 
 internal fun canReadClipboardContent(scheme: String?, hasReadPermission: () -> Boolean): Boolean =

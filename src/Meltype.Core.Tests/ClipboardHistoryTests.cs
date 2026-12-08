@@ -53,7 +53,7 @@ public static class ClipboardHistoryTests
 
         var current = fixture.Enable(Now + 2);
         var staleFile = fixture.WriteMedia("旧世代");
-        Assert.False(fixture.Capture(generation, Now + 2, [new(StoredName: staleFile)]).Saved);
+        Assert.False(fixture.Capture(generation, Now + 2, [new(StoredName: staleFile, Mime: "image/png")]).Saved);
         Assert.False(File.Exists(fixture.MediaPath(staleFile)));
         Assert.False(fixture.Store.Edit(original.Id, generation, "古い編集", Now + 2).Ok);
         Assert.False(fixture.Store.Delete(original.Id, generation, Now + 2).Ok);
@@ -121,7 +121,7 @@ public static class ClipboardHistoryTests
         string invalid = "../other";
         string outside = System.IO.Path.Combine(fixture.Path, "other");
         File.WriteAllText(outside, "外部ファイル");
-        Assert.False(fixture.Capture(generation, Now, [new(StoredName: invalid)]).Saved);
+        Assert.False(fixture.Capture(generation, Now, [new(StoredName: invalid, Mime: "image/png")]).Saved);
         Assert.Equal("外部ファイル", File.ReadAllText(outside));
 
         string first = fixture.WriteMedia("同じ画像");
@@ -137,20 +137,32 @@ public static class ClipboardHistoryTests
     }
 
     [Fact]
-    public static void ClipboardRecordsOnlyImageMedia()
+    public static void ClipboardRecordsNonImageMediaOnlyUnderAll()
     {
         using var fixture = new ClipboardFixture();
         var generation = fixture.Enable();
-        string pdf = fixture.WriteMedia("%PDF-1.7");
-        Assert.False(fixture.Capture(generation, Now, [new(StoredName: pdf, Mime: "application/pdf", FileName: "a.pdf")]).Saved);
-        Assert.False(File.Exists(fixture.MediaPath(pdf)));
+        string upper = fixture.WriteMedia("大文字の型");
+        var image = fixture.Capture(generation, Now, [new(StoredName: upper, Mime: "IMAGE/PNG")]).Clips![0];
+        Assert.Equal(ClipboardKind.Image, image.Kind);
 
-        // ファイルと一緒に OS からテキストが渡った場合は、テキストとして記録する。
-        string withText = fixture.WriteMedia("%PDF-1.7");
-        var clip = fixture.Capture(generation, Now, [new(Text: "a.pdf", StoredName: withText, Mime: "application/pdf")]).Clips![0];
-        Assert.Equal(ClipboardKind.Text, clip.Kind);
-        Assert.Null(clip.StoredName);
-        Assert.False(File.Exists(fixture.MediaPath(withText)));
+        string pdf = fixture.WriteMedia("%PDF-1.7");
+        var file = fixture.Capture(generation, Now + 1, [new(Text: "a.pdf", StoredName: pdf, Mime: "application/pdf", FileName: "a.pdf")]).Clips![0];
+        Assert.Equal(ClipboardKind.File, file.Kind);
+        Assert.True(file.IsMedia);
+        Assert.Equal(("application/pdf", "a.pdf", pdf), (file.Mime, file.Text, file.StoredName));
+        string untyped = fixture.WriteMedia("型のない実体");
+        var unknown = fixture.Capture(generation, Now + 2, [new(StoredName: untyped)]).Clips![0];
+        Assert.Equal((ClipboardKind.File, "application/octet-stream", "file"), (unknown.Kind, unknown.Mime, unknown.Text));
+
+        Assert.Equal(3, fixture.Store.List(Now + 2, ClipboardFilter.All).Clips!.Length);
+        Assert.Equal([image.Id], fixture.Store.List(Now + 2, ClipboardFilter.Image).Clips!.Select(clip => clip.Id));
+        Assert.Equal(file.Id, fixture.Store.Get(file.Id, Now + 2).Clip!.Id);
+        Assert.False(fixture.Store.Edit(file.Id, generation, "編集", Now + 2).Ok);
+
+        Assert.True(fixture.Store.Delete(unknown.Id, generation, Now + 2).Ok);
+        Assert.False(File.Exists(fixture.MediaPath(untyped)));
+        Assert.Equal(2, fixture.Store.SetRetention(1, Now + 2 * Day).PrunedCount);
+        Assert.False(File.Exists(fixture.MediaPath(pdf)));
     }
 
     [Fact]

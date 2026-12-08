@@ -369,12 +369,14 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         var package = source.PackageName ?? (source.PreserveExisting ? null : ClipboardSourceTracker.ExternalPackage(item.ProviderPackage, self));
         if (item.Uri is { } uri && ClipboardUrl.IsNetworkUrl(uri))
             return new(0, ClipboardKind.Link, Truncate(uri), null, "text/plain", null, null, copiedAt, package);
-        // 履歴に残すメディアは画像だけ。画像以外の実体は記録せず、OS から渡ったテキストがあればテキストとして記録する。
-        if (IsOwnedName(item.StoredName) && item.Mime is { } mime && mime.StartsWith("image/", StringComparison.Ordinal))
+        // 取り込んだ実体は型を問わず記録する。画像の型でなければ、貼り付けられるかは入力欄が mime で決める。
+        if (IsOwnedName(item.StoredName))
         {
-            var name = item.FileName ?? "image";
+            var mime = string.IsNullOrEmpty(item.Mime) ? "application/octet-stream" : item.Mime;
+            var image = mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+            var name = item.FileName ?? (image ? "image" : "file");
             if (name.Length > 100) name = name[^100..];
-            return new(0, ClipboardKind.Image, name, null, mime, name, item.StoredName, copiedAt, package);
+            return new(0, image ? ClipboardKind.Image : ClipboardKind.File, name, null, mime, name, item.StoredName, copiedAt, package);
         }
         return string.IsNullOrWhiteSpace(item.Text) ? null : TextClip(item.Text, item.Html, copiedAt, package);
     }

@@ -283,7 +283,7 @@ class ClipboardPanelView(
                     "。タップで貼り付け"
                 setOnClickListener { onPick?.invoke(item) }
                 setOnLongClickListener {
-                    onAction?.invoke(item, if (item.kind == "image") "copy" else "edit")
+                    onAction?.invoke(item, if (item.isMedia) "copy" else "edit")
                     true
                 }
             }
@@ -292,7 +292,8 @@ class ClipboardPanelView(
             val metadata = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                addView(ClipboardIconView(context, item.kind, tint),
+                // 画像以外の実体は種類として見せず、汎用のアイコンとファイル名で出す。
+                addView(ClipboardIconView(context, if (item.kind == "file") "clipboard" else item.kind, tint),
                     LayoutParams(dp(24), dp(CARD_METADATA_HEIGHT_DP)))
                 addView(timeView,
                     LayoutParams(LayoutParams.WRAP_CONTENT, dp(CARD_METADATA_HEIGHT_DP)).apply {
@@ -469,6 +470,8 @@ class ClipboardPanelView(
         "link" -> "リンク"
         "image" -> "画像"
         "rich" -> "書式付き"
+        // 読み上げだけの名前。画面には種類として出さない。
+        "file" -> "ファイル"
         else -> "テキスト"
     }
 
