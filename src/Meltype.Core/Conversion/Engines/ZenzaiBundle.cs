@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// 配布物に同梱した Zenzai (llama-server と zenz のモデル) の場所 (issue #1120)。

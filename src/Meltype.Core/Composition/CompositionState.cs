@@ -4,7 +4,8 @@
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Diagnostics;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion;
 
 /// <summary>
 /// 背景の変換の結果が届いた回数 (世代)。Meltype IME の DLL は応答でしか結果を受け取れないので、世代が進むまで返らない要求で待つ。

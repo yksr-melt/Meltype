@@ -3,7 +3,7 @@
 
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// 文節 1 つ分の変換結果。Reading はその文節の読み (ひらがな)。

@@ -13,7 +13,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meltype.Libraries.Lexicon;
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// Zenzai (azooKey のニューラルかな漢字変換モデル zenz) で変換する。モデルは llama.cpp の llama-server を別のプロセスで動かして使う。

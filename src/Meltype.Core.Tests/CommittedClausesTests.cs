@@ -154,7 +154,7 @@ public static class CommittedClausesTests
 
     private sealed class ItteConverter : TestConverter
     {
-        public override IReadOnlyList<Engine.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
+        public override IReadOnlyList<Conversion.Engines.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
         {
             "いって" => [new("いって", "言って")],
             "です" => [new("です", "です")],
@@ -165,10 +165,10 @@ public static class CommittedClausesTests
         };
     }
 
-    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engine.IKanjiConverter? converter = null, CompositionServices? services = null)
+    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Conversion.Engines.IKanjiConverter? converter = null, CompositionServices? services = null)
     {
         var state = new CompositionState();
-        var env = new CompositionEnv(TypingHarness.Detector, new Engine.ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices(),
+        var env = new CompositionEnv(TypingHarness.Detector, new Conversion.ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices(),
             new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,

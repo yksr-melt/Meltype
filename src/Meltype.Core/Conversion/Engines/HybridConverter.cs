@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// Mozc と Zenzai を組み合わせた、全 OS で使う変換エンジン (#1740)。

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion.Engines;
 using Meltype.Libraries.Chars;
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion;
 
 /// <summary>
 /// 変換エンジンの答えの直し。変換エンジンの文節の並びと文脈を受け取り、文節ごとの候補 (先頭が最初に見せる文字) を返す。

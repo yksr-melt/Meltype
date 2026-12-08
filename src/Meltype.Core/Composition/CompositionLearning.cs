@@ -3,7 +3,8 @@
 
 using System.Text.RegularExpressions;
 using Meltype.Detection;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 

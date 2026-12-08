@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-namespace Meltype.Engine;
+using Meltype.Conversion.Engines;
+
+namespace Meltype.Conversion;
 
 /// <summary>Composition が変換エンジンに頼む用途。Zenzai の使い方と頼む順番は、変換サービスが用途から決める。</summary>
 internal enum ConversionUse

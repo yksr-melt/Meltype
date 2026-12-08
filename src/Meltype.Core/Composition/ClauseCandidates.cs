@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Notation;
 using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;

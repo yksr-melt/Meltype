@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Meltype.Engine;
+namespace Meltype.Conversion.Engines;
 
 /// <summary>
 /// Mozc の変換ヘルパーとの 1 行ずつのやり取り (UTF-8。要求と応答の形は native/mozc/meltype_mozc_helper.cc の先頭)。
