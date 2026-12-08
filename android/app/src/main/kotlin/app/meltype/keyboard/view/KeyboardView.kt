@@ -206,10 +206,17 @@ class KeyboardView(context: Context) : View(context) {
         rebuildFaces()
     }
 
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            invalidate()
+        }
+    }
+
     /** 画面が回ったら、作り直されなくても、その向きの高さで測り直す。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        palette = Palette.of(context)
+        applyPalette(Palette.of(newConfig))
         hapticEnabled = app.meltype.keyboard.Settings(context).hapticEnabled
         invalidate()
         cancelTouch()
@@ -435,8 +442,7 @@ class KeyboardView(context: Context) : View(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         hapticEnabled = app.meltype.keyboard.Settings(context).hapticEnabled
-        palette = Palette.of(context)
-        invalidate()
+        applyPalette(Palette.of(context))
     }
 
     override fun onDetachedFromWindow() {

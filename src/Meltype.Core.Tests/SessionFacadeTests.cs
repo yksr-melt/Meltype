@@ -109,9 +109,9 @@ public static class SessionFacadeTests
     [Fact]
     public static void Issue1581_CaretBackFollowsTheSelectedPair()
     {
-        foreach (var raw in new[] { "[]", "()", "{}" })
+        foreach (var raw in new[] { "[]", "()", "{}", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
+            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
             for (var index = 0; index < expected.Count; index++)
             {
                 var session = new TestSession(() => new Settings { CursorIntoBrackets = true });
@@ -121,8 +121,7 @@ public static class SessionFacadeTests
                 var edit = result.Commits.Single();
                 Assert.True(result.Consumed, result.ToJson());
                 Assert.Equal(expected[index], edit.Text);
-                // 半角の ｢｣ は既存の BracketPairs の対象外。この修正では対象を広げない。
-                Assert.Equal(expected[index] == "｢｣" ? 0 : 1, edit.CaretBack, edit.Text);
+                Assert.Equal(1, edit.CaretBack, edit.Text);
             }
         }
     }
