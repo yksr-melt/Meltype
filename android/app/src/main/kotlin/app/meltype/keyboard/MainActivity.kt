@@ -6,10 +6,12 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
@@ -28,10 +30,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import app.meltype.keyboard.core.CoreConfig
 import app.meltype.keyboard.dictionary.TypedReading
 import app.meltype.keyboard.dictionary.CoreUserDictionary
 import app.meltype.keyboard.dictionary.UserWord
 import app.meltype.keyboard.layout.LayoutId
+import app.meltype.keyboard.view.Palette
+import app.meltype.keyboard.view.SettingsPalette
 
 /**
  * Settings screens inspired by the Android keyboard settings information
@@ -41,7 +46,7 @@ class MainActivity : Activity() {
     private val settings by lazy { Settings(this) }
     private val density by lazy { resources.displayMetrics.density }
     private fun dp(n: Int) = (n * density + .5f).toInt()
-    private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, EMOJI, DICTIONARY, WORD_EDIT }
+    private enum class Page { HOME, LANGUAGES, GENERAL, CORRECTION, SYMBOLS, EMOJI, DICTIONARY, WORD_EDIT }
     private var page = Page.HOME
     /** 単語の画面で直している語。null なら新しく登録する。 */
     private var editingWord: UserWord? = null
@@ -112,21 +117,11 @@ class MainActivity : Activity() {
         return root
     }
 
-    private data class Theme(val background: Int, val card: Int, val text: Int,
-                             val secondary: Int, val line: Int)
-    private val theme by lazy {
-        if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES) Theme(
-            0xFF1D1D1F.toInt(), 0xFF39393C.toInt(), Color.WHITE,
-            0xFFC4C4CA.toInt(), 0xFF505055.toInt()
-        ) else Theme(
-            0xFFF5F5F8.toInt(), Color.WHITE, 0xFF1A1A20.toInt(),
-            0xFF686872.toInt(), 0xFFE5E5EA.toInt()
-        )
-    }
+    private var theme: SettingsPalette = SettingsPalette.light
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        theme = SettingsPalette.of(this)
         page = state?.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
         // 直していた語は覚えていないので、作り直された画面では一覧に戻る。
         if (page == Page.WORD_EDIT) page = Page.DICTIONARY
@@ -134,26 +129,23 @@ class MainActivity : Activity() {
         // regardless of target window flags; explicitly match that behavior
         // on Android 11-14 so our layout receives unconsumed status insets.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
             window.setDecorFitsSystemWindows(false)
         }
-        window.statusBarColor = theme.background
-        window.navigationBarColor = theme.background
-        if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK !=
-            Configuration.UI_MODE_NIGHT_YES) {
-            @Suppress("DEPRECATION")
-            // Keep LAYOUT_FULLSCREEN / LAYOUT_HIDE_NAVIGATION flags installed
-            // by setDecorFitsSystemWindows(false); replacing all flags here
-            // would silently undo the edge-to-edge layout policy.
-            window.decorView.systemUiVisibility =
-                window.decorView.systemUiVisibility or
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
+        applySystemBarTheme(theme.background, theme.isDark)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val callback = OnBackInvokedCallback { navigateBack() }
             systemBackCallback = callback
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
         }
+        render()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        theme = SettingsPalette.of(newConfig)
+        applySystemBarTheme(theme.background, theme.isDark)
         render()
     }
 
@@ -169,7 +161,15 @@ class MainActivity : Activity() {
         state.putString("page", page.name)
         super.onSaveInstanceState(state)
     }
-    override fun onResume() { super.onResume(); render() }
+    override fun onResume() {
+        super.onResume()
+        val current = SettingsPalette.of(this)
+        if (theme != current) {
+            theme = current
+            applySystemBarTheme(theme.background, theme.isDark)
+        }
+        render()
+    }
     @Deprecated("Android 13+ uses the registered platform callback")
     override fun onBackPressed() = navigateBack()
 
@@ -200,6 +200,27 @@ class MainActivity : Activity() {
         setColor(color)
         cornerRadius = dp(22).toFloat()
     }
+    private fun pressableBackground(normalColor: Int, pressedColor: Int, oval: Boolean = false) =
+        StateListDrawable().apply {
+            val make: (Int) -> GradientDrawable = { fillColor ->
+                GradientDrawable().apply {
+                    setColor(fillColor)
+                    if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(22).toFloat()
+                }
+            }
+            addState(intArrayOf(android.R.attr.state_pressed), make(pressedColor))
+            addState(IntArray(0), make(normalColor))
+        }
+    private fun rowBackground(selected: Boolean, interactive: Boolean): StateListDrawable? {
+        if (!selected && !interactive) return null
+        val normalColor = if (selected) theme.selectedRow else Color.TRANSPARENT
+        return StateListDrawable().apply {
+            if (interactive) {
+                addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply { setColor(theme.cardPressed) })
+            }
+            addState(IntArray(0), GradientDrawable().apply { setColor(normalColor) })
+        }
+    }
     private fun text(value: String, size: Float, muted: Boolean = false, strong: Boolean = false) =
         TextView(this).apply {
             text = value; textSize = size
@@ -224,10 +245,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(10))
             minimumHeight = dp(if (detail == null) 68 else 84)
-            if (selected) setBackgroundColor(
-                if (theme.background == 0xFF1D1D1F.toInt()) 0xFF25252A.toInt()
-                else 0xFFE8EDF6.toInt()
-            )
+            background = rowBackground(selected = selected, interactive = checked != null || action != null)
         }
         if (symbol != null) row.addView(text(symbol, 21f, muted = true).apply {
             gravity = Gravity.CENTER
@@ -350,10 +368,7 @@ class MainActivity : Activity() {
             val back = text("‹", 31f).apply {
                 gravity = Gravity.CENTER
                 contentDescription = "戻る"
-                background = GradientDrawable().apply {
-                    setColor(theme.card)
-                    shape = GradientDrawable.OVAL
-                }
+                background = pressableBackground(theme.card, theme.cardPressed, oval = true)
                 setOnClickListener { navigateBack() }
                 isFocusable = true
                 isClickable = true
@@ -371,6 +386,7 @@ class MainActivity : Activity() {
             Page.LANGUAGES -> languages(content)
             Page.GENERAL -> general(content)
             Page.CORRECTION -> correction(content)
+            Page.SYMBOLS -> symbols(content)
             Page.EMOJI -> emoji(content)
             Page.DICTIONARY -> dictionary(content)
             Page.WORD_EDIT -> wordEditor(content)
@@ -410,6 +426,8 @@ class MainActivity : Activity() {
         }
         card(content) {
             entry("修正と候補", "ライブ変換・入力候補", "✓", selected = selected == Page.CORRECTION) { navigate(Page.CORRECTION) }
+            divider()
+            entry("記号・時計", "句読点・スラッシュ・括弧・タイムゾーン", "/", selected = selected == Page.SYMBOLS) { navigate(Page.SYMBOLS) }
             divider()
             entry("絵文字", if (settings.emojiEnabled) "有効" else "無効", "☺", selected = selected == Page.EMOJI) {
                 navigate(Page.EMOJI)
@@ -458,8 +476,192 @@ class MainActivity : Activity() {
             entry("ライブ変換", "入力途中に漢字・かなの変換候補を更新する",
                 checked = settings.liveConversionEnabled,
                 onToggle = { settings.liveConversionEnabled = it })
+            divider()
+            entry("Tab で変換", "入力途中に Tab キーで変換を始める",
+                checked = settings.tabConversionEnabled,
+                onToggle = { settings.tabConversionEnabled = it })
+            divider()
+            entry("変換したあとに続けて打っても確定しない", "変換後も続けて入力した文字を同じ変換中に残す",
+                checked = settings.continueAfterConversionEnabled,
+                onToggle = { settings.continueAfterConversionEnabled = it })
+            divider()
+            entry("打ち間違いを直す", "ローマ字や英字のちょっとした打ち間違いを補正する",
+                checked = settings.correctTyposEnabled,
+                onToggle = { settings.correctTyposEnabled = it })
+            divider()
+            entry("Enter は見えているとおりに確定", "Enter 確定時の自動修正を省き表示どおりに確定する",
+                checked = settings.enterCommitsAsShownEnabled,
+                onToggle = { settings.enterCommitsAsShownEnabled = it })
         }
-        hint(content, "日英自動判別と予測候補は、ライブ変換とは独立して動作する。")
+        card(content, "判定") {
+            entry("英語 / 日本語を自動で判定する", "入力中の英字が英語か日本語かを自動判別する",
+                checked = settings.autoDetectionEnabled,
+                onToggle = { settings.autoDetectionEnabled = it })
+            divider()
+            entry("英数状態でもローマ字を検知", "英数モードでもローマ字の打ち始めを検知して日本語に戻す",
+                checked = settings.directModeAutoDetectEnabled,
+                onToggle = { settings.directModeAutoDetectEnabled = it })
+            divider()
+            entry("確定後も文脈に合わせて直す", "後続の語から日英の判定がはっきりしたら確定し直す",
+                checked = settings.autoCorrectAfterCommitEnabled,
+                onToggle = { settings.autoCorrectAfterCommitEnabled = it })
+            divider()
+            entry("/ $ @ で始まる語はそのまま入力", "先頭や空白直後の / $ @ に続く語を変換せずそのまま渡す",
+                checked = settings.sigilWordsDirectEnabled,
+                onToggle = { settings.sigilWordsDirectEnabled = it })
+            divider()
+            entry("かな + w を笑い (ねw・さw) にする", "1 文字のかなの後ろの w を笑いの w として扱う",
+                checked = settings.laughterAfterKanaEnabled,
+                onToggle = { settings.laughterAfterKanaEnabled = it })
+            divider()
+            entry("英字を主に入力", "自動判別せず打った英字をそのまま入力中にする",
+                checked = settings.englishFirstInputEnabled,
+                onToggle = { settings.englishFirstInputEnabled = it })
+        }
+        card(content, "候補") {
+            entry("入力中も変換候補をいくつか表示", "変換前でも入力途中の候補をいくつか表示する",
+                checked = settings.showCandidatesWhileTypingEnabled,
+                onToggle = { settings.showCandidatesWhileTypingEnabled = it })
+            divider()
+            entry("変換中の数字キーで候補を選ぶ", "変換中に数字キー 1〜9 で候補を選択する",
+                checked = settings.numberKeysSelectCandidatesEnabled,
+                onToggle = { settings.numberKeysSelectCandidatesEnabled = it })
+            divider()
+            entry("英訳の候補", "変換候補の後ろに英訳も表示する",
+                checked = settings.translationCandidatesEnabled,
+                onToggle = { settings.translationCandidatesEnabled = it })
+            divider()
+            entry("子音の略入力を候補に出す", "子音だけの略入力から候補を出す",
+                checked = settings.consonantAbbreviationsEnabled,
+                onToggle = { settings.consonantAbbreviationsEnabled = it })
+            divider()
+            entry("候補の意味を表示", "候補の意味を添えて表示する",
+                checked = settings.showCandidateMeaningsEnabled,
+                onToggle = { settings.showCandidateMeaningsEnabled = it })
+        }
+        card(content, "キー操作と学習") {
+            entry("Esc で一段ずつ戻す", "入力中の Esc で変換・かな・ローマ字を一段ずつ戻す",
+                checked = settings.escStepsBackEnabled,
+                onToggle = { settings.escStepsBackEnabled = it })
+            divider()
+            entry("変換中の Esc は選んだ文節だけをかなに戻す", "選択中の文節だけをひらがなに戻す",
+                checked = settings.escRevertsSelectedClauseEnabled,
+                onToggle = { settings.escRevertsSelectedClauseEnabled = it })
+            divider()
+            entry("変換中の F6〜F10 は選んだ文節だけに効かせる", "ファンクションキー変換を選択中の文節だけに適用する",
+                checked = settings.functionKeysAffectSelectedClauseEnabled,
+                onToggle = { settings.functionKeysAffectSelectedClauseEnabled = it })
+            divider()
+            entry("Shift + Enter で選んだ文節までを確定", "選択中の文節までを確定し残りを残す",
+                checked = settings.partialCommitEnabled,
+                onToggle = { settings.partialCommitEnabled = it })
+            divider()
+            entry("入力中のキーの役割を分ける", "入力中の Space・変換・無変換・かなキーの役割を分ける",
+                checked = settings.separateKeyRolesEnabled,
+                onToggle = { settings.separateKeyRolesEnabled = it })
+            divider()
+            entry("ユーザー学習を使う", "変換・英字/かな判定・候補選択の学習を記録する",
+                checked = settings.learningEnabled,
+                onToggle = { settings.learningEnabled = it })
+            divider()
+            entry("英語 / 日本語の学習を前の文脈ごとに分ける", "直前の日英文脈ごとに学習を分けて記録する",
+                checked = settings.contextualLearningEnabled,
+                onToggle = { settings.contextualLearningEnabled = it })
+        }
+        hint(content, "Core の config.json に保存され、次の入力から反映される。")
+    }
+
+    private fun punctuationLabel(style: String): String = when (style) {
+        CoreConfig.PUNCTUATION_FULL_WIDTH_COMMA_PERIOD -> "，．"
+        CoreConfig.PUNCTUATION_FULL_WIDTH_COMMA_KUTEN -> "，。"
+        CoreConfig.PUNCTUATION_TOUTEN_FULL_WIDTH_PERIOD -> "、．"
+        else -> "、。"
+    }
+
+    private fun slashLabel(style: String): String = when (style) {
+        CoreConfig.SLASH_MIDDLE_DOT -> "中黒「・」"
+        CoreConfig.SLASH_FULL_WIDTH -> "全角「／」"
+        else -> "/ のまま"
+    }
+
+    private fun symbols(content: LinearLayout) {
+        title(content, "記号・時計")
+        card(content, "記号・スペース") {
+            entry("句読点", punctuationLabel(settings.punctuationStyle)) {
+                val current = when (settings.punctuationStyle) {
+                    CoreConfig.PUNCTUATION_FULL_WIDTH_COMMA_PERIOD -> 1
+                    CoreConfig.PUNCTUATION_FULL_WIDTH_COMMA_KUTEN -> 2
+                    CoreConfig.PUNCTUATION_TOUTEN_FULL_WIDTH_PERIOD -> 3
+                    else -> 0
+                }
+                choose("句読点", current, listOf(
+                    "、。" to { settings.punctuationStyle = CoreConfig.PUNCTUATION_JAPANESE },
+                    "，．" to { settings.punctuationStyle = CoreConfig.PUNCTUATION_FULL_WIDTH_COMMA_PERIOD },
+                    "，。" to { settings.punctuationStyle = CoreConfig.PUNCTUATION_FULL_WIDTH_COMMA_KUTEN },
+                    "、．" to { settings.punctuationStyle = CoreConfig.PUNCTUATION_TOUTEN_FULL_WIDTH_PERIOD },
+                ))
+            }
+            divider()
+            entry("英字の後ろの , . も句読点にする", "英字直後の , . にも句読点設定を適用する",
+                checked = settings.japanesePunctuationAfterEnglishEnabled,
+                onToggle = { settings.japanesePunctuationAfterEnglishEnabled = it })
+            divider()
+            entry("かなの後ろの /", slashLabel(settings.slashStyle)) {
+                val current = when (settings.slashStyle) {
+                    CoreConfig.SLASH_MIDDLE_DOT -> 1
+                    CoreConfig.SLASH_FULL_WIDTH -> 2
+                    else -> 0
+                }
+                choose("かなの後ろの /", current, listOf(
+                    "/ のまま" to { settings.slashStyle = CoreConfig.SLASH_SLASH },
+                    "中黒「・」" to { settings.slashStyle = CoreConfig.SLASH_MIDDLE_DOT },
+                    "全角「／」" to { settings.slashStyle = CoreConfig.SLASH_FULL_WIDTH },
+                ))
+            }
+            divider()
+            entry("z + 記号・hjkl で記号・矢印を入れる", "日本語入力中の z 入力で記号・矢印を出す",
+                checked = settings.zSymbolsEnabled,
+                onToggle = { settings.zSymbolsEnabled = it })
+            divider()
+            entry("英単語の前後に半角スペース", "確定時に日本語と英単語の間へ半角スペースを入れる",
+                checked = settings.spaceAroundEnglishEnabled,
+                onToggle = { settings.spaceAroundEnglishEnabled = it })
+            divider()
+            entry("半角数字の前後に半角スペース", "確定時に日本語と半角数字の間へ半角スペースを入れる",
+                checked = settings.spaceAroundNumbersEnabled,
+                onToggle = { settings.spaceAroundNumbersEnabled = it })
+            divider()
+            entry("カッコを全角で入力", "日本語入力中の ( ) を全角の（）にする",
+                checked = settings.fullWidthParenthesesEnabled,
+                onToggle = { settings.fullWidthParenthesesEnabled = it })
+            divider()
+            entry("[ ] を角括弧［ ］にする", "日本語入力中の [ ] を角括弧［ ］にする",
+                checked = settings.squareBracketsEnabled,
+                onToggle = { settings.squareBracketsEnabled = it })
+            divider()
+            entry("カッコを打ったら中にカーソルを移動", "カッコ確定後にカーソルをカッコの中へ移動する",
+                checked = settings.cursorIntoBracketsEnabled,
+                onToggle = { settings.cursorIntoBracketsEnabled = it })
+        }
+        card(content, "時計") {
+            entry("時計の候補のタイムゾーン", settings.clockTimeZone.ifEmpty { "端末のタイムゾーン（既定）" }) {
+                val dialogContainer = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
+                val input = inputField(dialogContainer, "タイムゾーン", settings.clockTimeZone, "Asia/Tokyo / America/New_York")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("時計の候補のタイムゾーン")
+                    .setView(dialogContainer)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        settings.clockTimeZone = input.text.toString()
+                        render()
+                    }
+                    .setNeutralButton("既定に戻す") { _, _ ->
+                        settings.clockTimeZone = ""
+                        render()
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }
     }
 
     private fun emoji(content: LinearLayout) {
@@ -511,6 +713,10 @@ class MainActivity : Activity() {
             setSingleLine(true)
             setTextColor(theme.text)
             setHintTextColor(theme.secondary)
+            backgroundTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_focused), IntArray(0)),
+                intArrayOf(theme.accent, theme.line),
+            )
         }
         container.addView(input, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = dp(14); marginEnd = dp(14); bottomMargin = dp(8)
@@ -518,10 +724,25 @@ class MainActivity : Activity() {
         return input
     }
 
-    private fun button(container: LinearLayout, label: String, action: (TextView) -> Unit) {
+    private fun button(
+        container: LinearLayout,
+        label: String,
+        primary: Boolean = false,
+        danger: Boolean = false,
+        action: (TextView) -> Unit,
+    ) {
+        val imePalette = if (theme.isDark) Palette.dark else Palette.light
+        val normalBg = if (primary) theme.accent else theme.card
+        val pressedBg = if (primary) imePalette.pillPressed else theme.cardPressed
+        val textColor = when {
+            primary -> theme.onAccent
+            danger -> theme.danger
+            else -> theme.text
+        }
         container.addView(text(label, 16f, strong = true).apply {
             gravity = Gravity.CENTER
-            background = this@MainActivity.background(theme.card)
+            setTextColor(textColor)
+            background = pressableBackground(normalBg, pressedBg)
             isClickable = true
             isFocusable = true
             setOnClickListener { action(this) }
@@ -552,13 +773,16 @@ class MainActivity : Activity() {
             })
             word = inputField(this, "単語", original?.word.orEmpty(), "Meltype")
         }
-        val error = text("", 13f, muted = true).apply { visibility = View.GONE }
+        val error = text("", 13f).apply {
+            setTextColor(theme.danger)
+            visibility = View.GONE
+        }
         content.addView(error, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(8) })
         fun failed(message: String) {
             error.text = message
             error.visibility = View.VISIBLE
         }
-        button(content, "保存") {
+        button(content, "保存", primary = true) {
             // 英字の読みをひらがなにできなければ、登録しない (英字のまま残ると変換に出ない)
             val kana = TypedReading.toHiragana(this@MainActivity, reading.text.toString())
             if (kana == null) {
@@ -574,7 +798,7 @@ class MainActivity : Activity() {
         if (original != null) {
             // 確かめの画面を出さず、2 回目のタップで消す。
             var confirming = false
-            button(content, "削除") { label ->
+            button(content, "削除", danger = true) { label ->
                 if (!confirming) {
                     confirming = true
                     label.text = "もう一度タップして削除"

@@ -109,9 +109,9 @@ public static class SessionFacadeTests
     [Fact]
     public static void Issue1581_CaretBackFollowsTheSelectedPair()
     {
-        foreach (var raw in new[] { "[]", "()", "{}" })
+        foreach (var raw in new[] { "[]", "()", "{}", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
+            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
             for (var index = 0; index < expected.Count; index++)
             {
                 var session = new TestSession(() => new Settings { CursorIntoBrackets = true });
@@ -121,8 +121,7 @@ public static class SessionFacadeTests
                 var edit = result.Commits.Single();
                 Assert.True(result.Consumed, result.ToJson());
                 Assert.Equal(expected[index], edit.Text);
-                // 半角の ｢｣ は既存の BracketPairs の対象外。この修正では対象を広げない。
-                Assert.Equal(expected[index] == "｢｣" ? 0 : 1, edit.CaretBack, edit.Text);
+                Assert.Equal(1, edit.CaretBack, edit.Text);
             }
         }
     }
@@ -160,7 +159,7 @@ public static class SessionFacadeTests
     {
         foreach (var full in new[] { false, true })
         {
-            var session = new TestSession(() => new Settings { CursorIntoBrackets = true, FullWidthParentheses = full });
+            var session = new TestSession(() => new Settings { CursorIntoBrackets = true, Symbols = full ? new() { ["()"] = "（）" } : [] });
             Type(session, "()");
             var result = session.CommitPending();
             Assert.True(result.Consumed, result.ToJson());
@@ -1935,60 +1934,52 @@ public static class SessionFacadeTests
     public static void Runtime_ReloadsChangedConfigInOpenSession()
     {
         // Mac・Linux 版は、設定画面が別のプロセスで config.json を書く。開いたままの入力欄 (IBus はエンジンを入力欄で使い回す) でも、次のキーから効く
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-session-reload-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            using var runtime = new MeltypeRuntime(directory);
-            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
-            var session = new TestSession(parts, () => runtime.Settings.Current);
-            Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
-            var config = Path.Combine(directory, "config.json");
-            File.WriteAllText(config, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"FullWidthCommaPeriod\" }}");
-            // 同じ時刻に書かれても読み直すことは保証しないので、時刻を進める
-            File.SetLastWriteTimeUtc(config, DateTime.UtcNow.AddSeconds(1));
-            // 更新時刻を見るのは SettingsFile.CheckIntervalMs に 1 回 (間隔は SettingsFileTests で確かめる)
-            Thread.Sleep(TimeSpan.FromMilliseconds(SettingsFile.CheckIntervalMs + 100));
-            Assert.Equal("ね，", Type(session, "ne,\n")[^1].Commits.Single().Text, "書き換えた config.json の句読点");
-            var other = new TestSession(parts, () => runtime.Settings.Current);
-            Assert.Equal("ね，", Type(other, "ne,\n")[^1].Commits.Single().Text, "後から開いた入力欄も同じ設定");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        var time = new FakeTimeProvider();
+        using var runtime = new MeltypeRuntime(directory.Path, time: time);
+        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
+        var session = new TestSession(parts, () => runtime.Settings.Current);
+        Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
+        var config = directory.Write("config.json", $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"FullWidthCommaPeriod\" }}");
+        // 同じ時刻に書かれても読み直すことは保証しないので、時刻を進める
+        File.SetLastWriteTimeUtc(config, DateTime.UtcNow.AddSeconds(1));
+        // 更新時刻を見るのは SettingsFile.CheckInterval に 1 回 (間隔は SettingsFileTests で確かめる)
+        time.Advance(SettingsFile.CheckInterval);
+        Assert.Equal("ね，", Type(session, "ne,\n")[^1].Commits.Single().Text, "書き換えた config.json の句読点");
+        var other = new TestSession(parts, () => runtime.Settings.Current);
+        Assert.Equal("ね，", Type(other, "ne,\n")[^1].Commits.Single().Text, "後から開いた入力欄も同じ設定");
     }
 
     [Fact]
     public static void Runtime_SessionsShareLearning()
     {
         // 入力欄 (セッション) が 2 つあっても、学習データは 1 つ。B で選び直して保存しても、A で選び直したものが消えない
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-session-share-" + Guid.NewGuid().ToString("N"));
-        try
+        using var directory = new TempDirectory();
+        IReadOnlyList<string> More(string reading) => reading switch
         {
-            IReadOnlyList<string> More(string reading) => reading switch
-            {
-                "かわ" => ["川", "皮", "河"],
-                "あつい" => ["熱い", "暑い", "厚い"],
-                _ => [],
-            };
-            using var runtime = new MeltypeRuntime(directory);
-            var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), (reading, _) => More(reading), _ => null);
-            var a = new TestSession(parts, () => runtime.Settings.Current);
-            var b = new TestSession(parts, () => runtime.Settings.Current);
-            void Choose(TestSession session, string typed, string word)
-            {
-                var view = Type(session, typed + " ")[^1].View;
-                Assert.True(view?.Candidates.Contains(word) == true, $"{typed}: {string.Join(",", view?.Candidates ?? [])}");
-                session.SelectCandidate(view!.Candidates.ToList().IndexOf(word));
-                Assert.Equal(word, Type(session, "\n")[0].Commits.Single().Text, typed);
-            }
-            Choose(a, "kawa", "皮");
-            Choose(b, "atsui", "暑い");
-
-            var saved = new ConversionHistory(Path.Combine(directory, "conversions.json"));
-            Assert.Equal("皮", saved.Get("かわ"), "A で覚えたものが B の保存で消えない");
-            Assert.Equal("暑い", saved.Get("あつい"));
-            // 次に作った入力欄でも、A・B で覚えたものを使う
-            var c = new TestSession(parts, () => runtime.Settings.Current);
-            Assert.Equal("皮", Type(c, "kawa ")[^1].View?.Candidates[0]);
+            "かわ" => ["川", "皮", "河"],
+            "あつい" => ["熱い", "暑い", "厚い"],
+            _ => [],
+        };
+        using var runtime = new MeltypeRuntime(directory.Path);
+        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), (reading, _) => More(reading), _ => null);
+        var a = new TestSession(parts, () => runtime.Settings.Current);
+        var b = new TestSession(parts, () => runtime.Settings.Current);
+        void Choose(TestSession session, string typed, string word)
+        {
+            var view = Type(session, typed + " ")[^1].View;
+            Assert.True(view?.Candidates.Contains(word) == true, $"{typed}: {string.Join(",", view?.Candidates ?? [])}");
+            session.SelectCandidate(view!.Candidates.ToList().IndexOf(word));
+            Assert.Equal(word, Type(session, "\n")[0].Commits.Single().Text, typed);
         }
-        finally { Directory.Delete(directory, recursive: true); }
+        Choose(a, "kawa", "皮");
+        Choose(b, "atsui", "暑い");
+
+        var saved = new ConversionHistory(directory.File("conversions.json"));
+        Assert.Equal("皮", saved.Get("かわ"), "A で覚えたものが B の保存で消えない");
+        Assert.Equal("暑い", saved.Get("あつい"));
+        // 次に作った入力欄でも、A・B で覚えたものを使う
+        var c = new TestSession(parts, () => runtime.Settings.Current);
+        Assert.Equal("皮", Type(c, "kawa ")[^1].View?.Candidates[0]);
     }
 }

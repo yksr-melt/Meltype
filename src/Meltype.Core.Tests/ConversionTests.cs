@@ -150,9 +150,9 @@ public static class ConversionTests
         Assert.Equal("すし", k.Showing);
 
         k = new Keyboard();
-        k.Host.PrecedingText = "hello";
+        k.Host.PrecedingText = "hello ";
         k.Type(",");
-        Assert.Equal(",", k.Showing, "英文の続きのカンマは半角");
+        Assert.Equal(",", k.Showing, "英文の続き (空白で終わる英語の後ろ) のカンマは半角");
 
         k = new Keyboard();
         k.Host.PrecedingText = "今日は";
@@ -443,20 +443,14 @@ public static class ConversionTests
     [Fact]
     public static void UserDictionary_SavesAndLoads()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-userdict-{Guid.NewGuid():N}.txt");
-        try
-        {
-            var dictionary = new UserDictionary(path);
-            dictionary.Add("きごうとう", "記号等");
-            dictionary.Add("おーとあいえむいー", "Meltype");
-            var loaded = new UserDictionary(path);
-            Assert.Equal("記号等", loaded.Lookup("きごうとう").Single());
-            Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var dictionary = new UserDictionary(path);
+        dictionary.Add("きごうとう", "記号等");
+        dictionary.Add("おーとあいえむいー", "Meltype");
+        var loaded = new UserDictionary(path);
+        Assert.Equal("記号等", loaded.Lookup("きごうとう").Single());
+        Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
     }
     [Fact]
     public static void Learning_SkipsSingleKana()

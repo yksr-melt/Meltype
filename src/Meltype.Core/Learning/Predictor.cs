@@ -25,9 +25,9 @@ internal sealed class PhraseHistory
     private int _version;
     private (int Version, (string Reading, string Text, int Count, long Used, int Order)[] Items)? _index;
 
-    public PhraseHistory(string? path)
+    public PhraseHistory(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = [];
@@ -180,7 +180,7 @@ internal sealed class PhraseHistory
         _saver.WriteNow();
     }
 
-    /// <summary>sinceUtc より後に覚えた (確定した) 語句を忘れる (トレイの「最近の学習を消す」)。忘れた数を返す。</summary>
+    /// <summary>sinceUtc より後に覚えた (確定した) 語句を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
         List<(string Reading, string Text)> recent;

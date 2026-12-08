@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 Meltype Contributors */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 
 import { ASSETS, FakeD1, FakeKV, FakeR2 } from "./fakes.mjs";
@@ -23,7 +24,7 @@ const { cleanup } = await import("../src/cleanup.js");
 const { _resetGithubCache } = await import("../src/github.js");
 const { looksLike } = await import("../src/reports.js");
 const { readJson } = await import("../src/http.js");
-const { LIMITS, formById, privateLabels, toMarkdown, validateFiles } = await import("../public/assets/js/report-schema.js");
+const { FORMS, LIMITS, formById, privateLabels, toMarkdown, validateFiles } = await import("../public/assets/js/report-schema.js");
 
 const TEAM = "meltype-test.cloudflareaccess.com";
 const AUD = "test-aud";
@@ -70,6 +71,7 @@ const GITHUB = {
 let turnstileAnswer;
 let turnstileRequests;
 let github;
+let githubApp;
 globalThis.fetch = async (input, init) => {
   const url = String(input instanceof Request ? input.url : input);
   if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json({ keys: [publicJwk] });
@@ -82,6 +84,7 @@ globalThis.fetch = async (input, init) => {
     return github.down ? new Response("down", { status: 503 }) : Response.json(GITHUB[url]());
   }
   if (url === "https://raw.githubusercontent.com/yksr-melt/Meltype/HEAD/README.md") return new Response("");
+  if (url.startsWith("https://api.github.com/") && githubApp) return githubApp(url, init);
   throw new Error(`テストで想定していない fetch: ${url} ${init && init.method}`);
 };
 
@@ -115,6 +118,7 @@ beforeEach(() => {
   turnstileAnswer = { success: true, action: "report", hostname: "meltype.moe" };
   turnstileRequests = [];
   github = { calls: 0, down: false, stars: 100 };
+  githubApp = null;
   pending = [];
   env = {
     DB: new FakeD1(),
@@ -446,6 +450,141 @@ describe("Issue にする内容", () => {
   it("外した欄の名前を返す (書かれていない欄は返さない)", () => {
     assert.deepEqual(privateLabels(formById("bug"), fields), ["実行環境", "ログ", "連絡先"]);
     assert.deepEqual(privateLabels(formById("bug"), { ...fields, log: "", environment: undefined }), ["連絡先"]);
+  });
+});
+
+describe("報告の振り分け", async () => {
+  const appKeys = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", appKeys.privateKey)).toString("base64");
+  const PEM = `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
+  let created;
+
+  // GitHub App の API。App の JWT で installation を引き、installation token で Issue を作る
+  function fakeGithubApp({ fail = false } = {}) {
+    created = [];
+    githubApp = async (url, init) => {
+      const auth = init.headers.authorization.replace(/^Bearer /, "");
+      if (url.endsWith("/repos/yksr-melt/Meltype/installation") || url.endsWith("/app/installations/42/access_tokens")) {
+        const [head, body, signature] = auth.split(".");
+        const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", appKeys.publicKey, Buffer.from(signature, "base64url"), new TextEncoder().encode(`${head}.${body}`));
+        assert.ok(ok, "App の JWT の署名");
+        assert.equal(JSON.parse(Buffer.from(body, "base64url")).iss, "123");
+        return url.endsWith("/installation") ? Response.json({ id: 42 }) : Response.json({ token: "ghs_installation" }, { status: 201 });
+      }
+      if (url === "https://api.github.com/repos/yksr-melt/Meltype/issues" && init.method === "POST") {
+        assert.equal(auth, "ghs_installation");
+        if (fail) return new Response("boom", { status: 500 });
+        created.push(JSON.parse(init.body));
+        return Response.json({ number: 3000 + created.length }, { status: 201 });
+      }
+      throw new Error(`テストで想定していない GitHub API: ${url}`);
+    };
+  }
+
+  beforeEach(() => {
+    Object.assign(env, { GITHUB_REPO: "yksr-melt/Meltype", GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: PEM });
+  });
+
+  async function headers(extra = {}) {
+    return { "cf-access-jwt-assertion": await jwt(goodClaims()), origin: "https://meltype.moe", ...extra };
+  }
+
+  async function box(name) {
+    const { reports } = await (await call(`/api/dashboard/reports?box=${name}`, { headers: await headers() })).json();
+    return reports.map((r) => r.id);
+  }
+
+  function makeIssue(id, title = "[辞書] しゃおみ → Xiaomi", extra = {}) {
+    return headers(extra).then((h) =>
+      call(`/api/dashboard/reports/${id}/issue`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ title }) }),
+    );
+  }
+
+  it("アーカイブすると受信箱から外れ、戻すと受信箱に戻る", async () => {
+    const { id } = await (await report()).json();
+    assert.deepEqual(await box("inbox"), [id]);
+    assert.equal((await call(`/api/dashboard/reports/${id}/archive`, { method: "PUT", headers: await headers() })).status, 200);
+    assert.deepEqual(await box("inbox"), []);
+    assert.deepEqual(await box("archived"), [id]);
+    const stats = await (await call("/api/dashboard/stats", { headers: await headers() })).json();
+    assert.equal(stats.inbox, 0);
+    assert.equal((await call(`/api/dashboard/reports/${id}/archive`, { method: "DELETE", headers: await headers() })).status, 200);
+    assert.deepEqual(await box("inbox"), [id]);
+    assert.equal((await call("/api/dashboard/reports/999/archive", { method: "PUT", headers: await headers() })).status, 404);
+  });
+
+  it("書き込みは同じオリジンからだけ受け付ける", async () => {
+    const { id } = await (await report()).json();
+    for (const origin of ["https://evil.example", ""]) {
+      assert.equal((await call(`/api/dashboard/reports/${id}/archive`, { method: "PUT", headers: await headers({ origin }) })).status, 403, origin);
+    }
+    fakeGithubApp();
+    assert.equal((await makeIssue(id, "t", { origin: "https://evil.example" })).status, 403);
+    assert.deepEqual(created, []);
+  });
+
+  it("添付を送っている途中の報告は受信箱に出さない", async () => {
+    const response = await report({ form: "idea", fields: { problem: "p", idea: "i", version: "1.4.0" }, files: [{ name: "a.png", size: PNG.length }] });
+    assert.equal(response.status, 201);
+    assert.deepEqual(await box("inbox"), []);
+  });
+
+  it("知らない箱は 400", async () => {
+    assert.equal((await call("/api/dashboard/reports?box=trash", { headers: await headers() })).status, 400);
+  });
+
+  it("meltype-helper で Issue を作り、Issue にした報告へ移す。連絡先は載せない", async () => {
+    fakeGithubApp();
+    const { id } = await (await report()).json();
+    const response = await makeIssue(id, "  直したタイトル  ");
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), { issue: 3001, issue_url: "https://github.com/yksr-melt/Meltype/issues/3001" });
+    assert.equal(created.length, 1);
+    assert.equal(created[0].title, "直したタイトル");
+    assert.deepEqual(created[0].labels, ["辞書"]);
+    assert.match(created[0].body, /### 語\n\nしゃおみ → Xiaomi/);
+    assert.match(created[0].body, /連絡先は公開しないため載せていません/);
+    assert.ok(!created[0].body.includes("Discord: someone"));
+    assert.deepEqual(await box("inbox"), []);
+    assert.deepEqual(await box("archived"), []);
+    assert.deepEqual(await box("issue"), [id]);
+
+    assert.equal((await makeIssue(id)).status, 409);
+    assert.equal(created.length, 1);
+    assert.equal((await call(`/api/dashboard/reports/${id}/archive`, { method: "DELETE", headers: await headers() })).status, 409);
+  });
+
+  it("GitHub が失敗したら報告は受信箱に残す", async () => {
+    fakeGithubApp({ fail: true });
+    const { id } = await (await report()).json();
+    assert.equal((await makeIssue(id)).status, 502);
+    assert.deepEqual(await box("inbox"), [id]);
+  });
+
+  it("GitHub App の設定が無ければ 503 (GitHub には送らない)", async () => {
+    fakeGithubApp();
+    env.GITHUB_APP_PRIVATE_KEY = "";
+    const { id } = await (await report()).json();
+    assert.equal((await makeIssue(id)).status, 503);
+    assert.deepEqual(created, []);
+  });
+
+  it("タイトルが空なら 422", async () => {
+    fakeGithubApp();
+    const { id } = await (await report()).json();
+    assert.equal((await makeIssue(id, "   ")).status, 422);
+    assert.deepEqual(created, []);
+  });
+
+  it("Issue のラベルは GitHub の Issue テンプレートのラベルと同じ", () => {
+    for (const form of FORMS) {
+      const template = readFileSync(new URL(`../../.github/ISSUE_TEMPLATE/${form.template}`, import.meta.url), "utf8");
+      assert.match(template, new RegExp(`^labels: \\["${form.githubLabel}"\\]$`, "m"), form.id);
+    }
   });
 });
 

@@ -21,6 +21,29 @@ namespace Meltype.Tests;
 public static class ClauseCandidatesTests
 {
     [Fact]
+    public static void RelativeDateAndEraConversions_OfferCalendarValues()
+    {
+        var now = new DateTime(2026, 11, 10, 23, 45, 0);
+        foreach (var (raw, expected) in new[] {
+            ("3nitigo", "2026年11月13日(金)"), ("raishuunokinnyoubi", "2026年11月20日(金)"),
+            ("kongetumatu", "2026年11月30日(月)"), ("30fungo", "2026-11-11 00:15"),
+            ("2019nenn", "平成31年"), ("2019nenn", "令和元年"),
+            ("reiwagannnenn", "2019年"), ("heisei7nenn", "1995年"), ("1995nenn", "今年31歳（30〜31歳）"),
+            ("heisei31nenn", "2019年"), ("meijigannnenn", "1868年"), ("1989nenn", "昭和64年"), ("1989nenn", "平成元年"),
+        })
+            Assert.Contains(expected, Candidates(raw, now));
+        // 元号の範囲を超える年は換算しない
+        Assert.DoesNotContain(Candidates("heisei32nenn", now), c => c.StartsWith("今年", StringComparison.Ordinal));
+    }
+
+    private static IReadOnlyList<string> Candidates(string raw, DateTime now)
+    {
+        var k = new Keyboard(now: () => now);
+        k.Type(raw + " ");
+        return k.Host.View?.Candidates ?? [];
+    }
+
+    [Fact]
     public static void UtilityRanking_RemembersTheTimeFormatAndDoesNotReplaceTheFirstCandidate()
     {
         var formats = new ChoiceCounts(null, "ユーティリティ変換の書式の学習データ");
@@ -478,12 +501,12 @@ public static class ClauseCandidatesTests
     {
         // 記号だけを変換して選んだ候補 (？ → ⁉) は覚えて、次に記号だけを変換したときに出す (#672)。かなと一緒に打った ？ は ？ のまま (#519)
         var history = new ConversionHistory(null);
-        var k = new Keyboard(history: history, moreCandidates: reading => reading == "？" ? ["？", "⁉"] : []);
+        var k = new Keyboard(history: history, moreCandidates: reading => reading == "?" ? ["？", "⁉"] : []);
         k.Type("? ");
         for (var i = 0; i < 10 && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "⁉"; i++) k.Press(VirtualKeys.Space);
         k.Press(VirtualKeys.Return);
         Assert.Equal("⁉", k.Host.Document);
-        Assert.Equal("⁉", history.Get("？"), "記号だけの文節で選んだ候補は覚える");
+        Assert.Equal("⁉", history.Get("?"), "記号だけの文節で選んだ候補は、打った半角の読みで覚える");
 
         var again = new Keyboard(history: history);
         again.Type("? ");

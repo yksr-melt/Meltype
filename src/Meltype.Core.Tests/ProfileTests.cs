@@ -38,18 +38,12 @@ public static class ProfileTests
         Assert.Equal("チャット", back.AppKinds.Single().Name);
 
         // 保存して読み直しても同じ
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-profile-{Environment.ProcessId}.json");
-        try
-        {
-            back.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.Equal("仕事用", loaded.ActiveProfile);
-            Assert.True(loaded.SwitchProfile("標準").AutoDetection, "標準は自動判定 ON のまま");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        back.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.Equal("仕事用", loaded.ActiveProfile);
+        Assert.True(loaded.SwitchProfile("標準").AutoDetection, "標準は自動判定 ON のまま");
     }
 
     [Fact]
@@ -103,11 +97,11 @@ public static class ProfileTests
 
         // v8 より前に書き出したプロファイルは、まとめた項目を新しい項目に移して読む
         var old = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":7,\"name\":\"old\",\"values\":{\"SlashAsMiddleDot\":true,\"FullWidthSpaceByDefault\":true,\"PasteApps\":\"foo.exe\"}}")!;
-        Assert.Equal(SlashStyle.MiddleDot, old.Slash, "/ キーで中黒 → 中黒");
+        Assert.Equal("・", old.Symbols["/"], "/ キーで中黒 → 中黒");
         Assert.Equal(SpaceWidth.FullWidth, old.SpaceWidth, "スペースを全角で入力 → 全角");
         Assert.Equal(CommitMethod.Paste, old.CommitMethodFor("foo.exe"), "貼り付けで入力するアプリ → アプリ別設定");
         var current = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":8,\"name\":\"new\",\"values\":{\"SlashAsMiddleDot\":true}}")!;
-        Assert.Equal(SlashStyle.Slash, current.Slash, "v8 の書き出しは移さない (前の項目名は無視する)");
+        Assert.True(!current.Symbols.ContainsKey("/"), "v8 の書き出しは移さない (前の項目名は無視する)");
     }
 
     [Fact]
@@ -158,17 +152,11 @@ public static class ProfileTests
         Assert.True(!settings.TreatsAsTextInput("Adobe") && !settings.TreatsAsTextInput("Pro.exe") && !settings.TreatsAsTextInput("Premiere"), "名前の一部では一致しない");
         Assert.True(!settings.TreatsAsTextInput("AfterFX.exe"), "書いていないアプリはそのまま");
 
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-textinput-{Guid.NewGuid():N}.json");
-        try
-        {
-            settings.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.True(loaded.TreatsAsTextInput("Adobe Premiere Pro.exe"), "保存して読み込んでも保つ");
-            Assert.True(loaded.Clone().TreatsAsTextInput("Adobe Premiere Pro.exe"), "複製しても保つ");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.True(loaded.TreatsAsTextInput("Adobe Premiere Pro.exe"), "保存して読み込んでも保つ");
+        Assert.True(loaded.Clone().TreatsAsTextInput("Adobe Premiere Pro.exe"), "複製しても保つ");
     }
 }

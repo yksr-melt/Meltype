@@ -48,7 +48,7 @@ const ENVIRONMENT = {
   id: "environment",
   label: "実行環境",
   type: "code",
-  hint: "トレイのアイコンを右クリック →「不具合の報告・提案...」の「実行環境」をそのまま貼ってください",
+  hint: "「Meltype」の最初のページの「不具合の報告・提案」の「実行環境」をそのまま貼ってください",
 };
 
 export const PRIVATE_FIELDS = ["contact", "log", "environment"];
@@ -59,6 +59,7 @@ export const FORMS = [
     label: "不具合",
     summary: "動かない・止まる・落ちる・表示がおかしい",
     template: "1-bug.yml",
+    githubLabel: "bug",
     prefix: "不具合",
     note: "日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は「変換・判定の間違い」から送ってください。",
     required: [
@@ -68,7 +69,7 @@ export const FORMS = [
     ],
     optional: [
       ENVIRONMENT,
-      { id: "log", label: "ログ", type: "code", hint: "トレイのアイコンを右クリック →「ログ / 判定理由...」→「コピー」。Windows の更新の不具合は %LOCALAPPDATA%\\Meltype\\update\\install.log の中身。見られて困る部分は消してから貼ってください" },
+      { id: "log", label: "ログ", type: "code", hint: "「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」→「コピー」。Windows の更新の不具合は %LOCALAPPDATA%\\Meltype\\update\\install.log の中身。見られて困る部分は消してから貼ってください" },
       CONTACT,
     ],
     // フォームから外した欄。保存済みの報告 (180 日で消える) の表示だけに使う
@@ -87,6 +88,7 @@ export const FORMS = [
     label: "変換・判定の間違い",
     summary: "日本語のつもりが英字に・英語のつもりがかなに・変換の候補がおかしい",
     template: "2-misdetection.yml",
+    githubLabel: "誤判定",
     prefix: "誤判定",
     note: "「打ったもの」と「期待した結果」があれば、そのままテストに入れて直せます。パスワードや個人的な文章は、似た例に書き換えてもらって大丈夫です。",
     required: [
@@ -112,6 +114,7 @@ export const FORMS = [
     label: "辞書に足してほしい語",
     summary: "出ない変換候補・英字にしてほしい固有名詞・同音異義語",
     template: "3-dictionary.yml",
+    githubLabel: "辞書",
     prefix: "辞書",
     note: "自分で辞書 (dictionaries/) を直して Pull Request を送ってもらうこともできます。",
     required: [
@@ -128,6 +131,7 @@ export const FORMS = [
     label: "改善・機能の提案",
     summary: "こうなったら使いやすい、こんな機能がほしい",
     template: "4-idea.yml",
+    githubLabel: "提案",
     prefix: "提案",
     note: "今は不具合の修正と判定・変換の精度を優先しているため、すぐには入れられないことがあります。",
     required: [
@@ -254,6 +258,18 @@ export function toMarkdown(form, fields) {
     parts.push(`### ${field.label}\n\n${body}`);
   }
   return parts.join("\n\n");
+}
+
+// Issue の本文。ダッシュボードの下書きの表示と、Worker が作る Issue の本文の両方に使う
+export function issueBody(form, report) {
+  const lines = [toMarkdown(form, report.fields)];
+  const files = report.attachments.filter((a) => a.uploaded_at);
+  if (files.length) lines.push(`### 添付\n\n${files.map((a) => `- ${a.name} (${formatBytes(a.size)})`).join("\n")}\n\n添付は報告ダッシュボードの #${report.id} にあります。`);
+  const hidden = privateLabels(form, report.fields);
+  if (hidden.length) lines.push(`${hidden.join("・")}は公開しないため載せていません。報告ダッシュボードの #${report.id} にあります。`);
+  const jst = new Date((report.created_at + 9 * 60 * 60) * 1000).toISOString().slice(0, 16).replace("T", " ");
+  lines.push(`---\n報告フォームから (#${report.id}、${jst} JST)`);
+  return lines.join("\n\n");
 }
 
 export function formatBytes(bytes) {

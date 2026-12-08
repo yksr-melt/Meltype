@@ -11,6 +11,9 @@ internal static class DictionarySource
 
     internal static PackedWordSet EnglishWords => EnglishWordList.Value;
 
+    /// <summary>空白区切りの辞書で欄を分ける空白文字 (半角空白・タブ・\r・全角空白)。</summary>
+    public static bool IsSpaceSeparator(char c) => c is ' ' or '\t' or '\r' or '　';
+
     public static string ReadEmbedded(string name)
     {
         var assembly = typeof(DictionarySource).Assembly;
@@ -33,21 +36,96 @@ internal static class DictionarySource
     /// <summary>辞書の本文を行に分ける。行末の \r を除き、空行と # で始まるコメント行は飛ばす。</summary>
     public static IEnumerable<string> DataLines(string text)
     {
-        foreach (var rawLine in text.Split('\n'))
+        for (var at = 0; TryReadDataLine(text, ref at, out var start, out var length);)
         {
-            var line = rawLine.TrimEnd('\r');
-            if (line.Length == 0 || line[0] == '#') continue;
-            yield return line;
+            yield return text.Substring(start, length);
         }
     }
+
+    /// <summary><see cref="DataLines"/> と同じ規則で、行ごとの文字列を作らずに走査する。</summary>
+    public static LineScanner ScanDataLines(string text) => new(text, inlineComments: false);
 
     /// <summary>辞書の本文を行に分け、# から行末までのコメントを除いた行を返す (行末の \r や空行はそのまま)。</summary>
     public static IEnumerable<string> LinesWithoutComments(string text)
     {
-        foreach (var line in text.Split('\n'))
+        for (var at = 0; TryReadUncommentedLine(text, ref at, out var start, out var length);)
         {
-            var hash = line.IndexOf('#');
-            yield return hash >= 0 ? line[..hash] : line;
+            yield return text.Substring(start, length);
+        }
+    }
+
+    /// <summary><see cref="LinesWithoutComments"/> と同じ規則で、行ごとの文字列を作らずに走査する。</summary>
+    public static LineScanner ScanLinesWithoutComments(string text) => new(text, inlineComments: true);
+
+    private static bool TryReadDataLine(string text, ref int at, out int start, out int length)
+    {
+        while (at < text.Length)
+        {
+            var end = text.IndexOf('\n', at);
+            if (end < 0) end = text.Length;
+            var lineStart = at;
+            at = end + 1;
+            var line = text.AsSpan(lineStart, end - lineStart).TrimEnd('\r');
+            if (line.TrimStart() is { IsEmpty: true } or ['#', ..]) continue;
+            start = lineStart;
+            length = line.Length;
+            return true;
+        }
+        (start, length) = (0, 0);
+        return false;
+    }
+
+    private static bool TryReadUncommentedLine(string text, ref int at, out int start, out int length)
+    {
+        if (at >= text.Length)
+        {
+            (start, length) = (0, 0);
+            return false;
+        }
+        var end = text.IndexOf('\n', at);
+        if (end < 0) end = text.Length;
+        var lineStart = at;
+        at = end + 1;
+        var line = text.AsSpan(lineStart, end - lineStart);
+        var hash = line.IndexOf('#');
+        if (hash >= 0) line = line[..hash];
+        start = lineStart;
+        length = line.Length;
+        return true;
+    }
+
+    /// <summary>本文の中の 1 行 (本文での開始位置と文字列)。</summary>
+    internal readonly ref struct LineSlice(int start, ReadOnlySpan<char> text)
+    {
+        public int Start { get; } = start;
+        public ReadOnlySpan<char> Text { get; } = text;
+        public void Deconstruct(out int start, out ReadOnlySpan<char> text)
+        {
+            start = Start;
+            text = Text;
+        }
+    }
+
+    /// <summary>行ごとの文字列を作らない辞書の行走査。</summary>
+    internal readonly ref struct LineScanner(string text, bool inlineComments)
+    {
+        public Enumerator GetEnumerator() => new(text, inlineComments);
+
+        internal ref struct Enumerator(string text, bool inlineComments)
+        {
+            private int _at;
+
+            public LineSlice Current { get; private set; }
+
+            public bool MoveNext()
+            {
+                var ok = inlineComments
+                    ? TryReadUncommentedLine(text, ref _at, out var start, out var length)
+                    : TryReadDataLine(text, ref _at, out start, out length);
+                if (!ok) return false;
+                Current = new(start, text.AsSpan(start, length));
+                return true;
+            }
         }
     }
 

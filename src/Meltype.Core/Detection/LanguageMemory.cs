@@ -6,7 +6,7 @@ using Meltype.Config;
 
 namespace Meltype.Detection;
 
-/// <summary>英字で打った語を英語・日本語のどちらで出すかを学習したもの (トレイの「学習した語」の一覧に出す)。Active は今有効になっているか (2 回目を待っている語は false)。</summary>
+/// <summary>英字で打った語を英語・日本語のどちらで出すかを学習したもの (設定アプリの「学習データ」の一覧に出す)。Active は今有効になっているか (2 回目を待っている語は false)。</summary>
 public sealed record LearnedLanguage(string Word, bool English, int Count, DateTime Used, bool Active, string? Key = null, string? Context = null)
 {
     /// <summary>忘れるときに渡す名前 (文脈ごとに分けて覚えた語は、印 @e / @j 付き)。</summary>
@@ -33,7 +33,7 @@ internal sealed class LanguageMemory
 {
     private const int MaxEntries = 3000;
     private readonly string? _path;
-    // 覚える・忘れるは中身を書き換えるので、読むときも _gate を取る (設定・トレイの一覧は入力と別のスレッドから読む: issue #2271)
+    // 覚える・忘れるは中身を書き換えるので、読むときも _gate を取る (設定の一覧は入力と別のスレッドから読む: issue #2271)
     private Dictionary<string, Entry> _entries;
     private readonly object _gate = new();
     private readonly object _fileGate = new();
@@ -72,9 +72,9 @@ internal sealed class LanguageMemory
         entry.English && Math.Max(1, entry.Count) < 2 &&
         (IsCommonJapanese?.Invoke(word) == true || (!entry.Explicit && word.Length <= 2 && IsReadableRomaji?.Invoke(word) == true));
 
-    public LanguageMemory(string? path)
+    public LanguageMemory(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);
@@ -158,15 +158,16 @@ internal sealed class LanguageMemory
     /// ユーザーが英字 / かなに直した語を覚える (2 文字以上の英字だけ)。
     /// explicitChoice は F10 / F6 / Tab ではっきり直したとき (変換の候補から選んだだけなら false)。context は前の文脈 (<see cref="ContextSuffix"/>)。
     /// </summary>
-    public void Remember(string word, bool english, bool explicitChoice = false, bool? context = null)
+    /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
+    public void Remember(string word, bool english, bool explicitChoice = false, bool? context = null, bool recordText = false)
     {
         word = word.ToLowerInvariant();
         if (word.Length < 2 || !word.All(char.IsAsciiLetterLower)) return;
-        lock (_gate) RememberLocked(word, english, explicitChoice, context);
+        lock (_gate) RememberLocked(word, english, explicitChoice, context, recordText);
         _saver.Request();
     }
 
-    private void RememberLocked(string word, bool english, bool explicitChoice, bool? context)
+    private void RememberLocked(string word, bool english, bool explicitChoice, bool? context, bool recordText)
     {
         Version++;
         var entryKey = word + ContextSuffix(context);
@@ -176,15 +177,15 @@ internal sealed class LanguageMemory
             var waiting = NeedsTwice(word, old);
             old.Count = Math.Max(1, old.Count) + 1;
             old.Explicit |= explicitChoice;
-            if (waiting) Diagnostics.Log.Decision($"{Diagnostics.Log.Text(word)}は次から英語にします (2 回目の学習)。");
+            if (waiting) Diagnostics.Log.Decision($"{Diagnostics.Log.Text(word, recordText)}は次から英語にします (2 回目の学習)。");
         }
         else
         {
             var entry = new Entry { English = english, Used = DateTime.UtcNow, Count = 1, Explicit = explicitChoice };
             _entries[entryKey] = entry;
             Diagnostics.Log.Decision(NeedsTwice(word, entry)
-                ? $"{Diagnostics.Log.Text(word)}はローマ字としても読めるので、もう一度英字にして確定したら英語にします (学習)。"
-                : $"{Diagnostics.Log.Text(word)}は次から{(english ? "英語" : "日本語")}にします (学習)。");
+                ? $"{Diagnostics.Log.Text(word, recordText)}はローマ字としても読めるので、もう一度英字にして確定したら英語にします (学習)。"
+                : $"{Diagnostics.Log.Text(word, recordText)}は次から{(english ? "英語" : "日本語")}にします (学習)。");
         }
         if (_entries.Count > MaxEntries)
         {
@@ -234,7 +235,7 @@ internal sealed class LanguageMemory
         _saver.WriteNow();
     }
 
-    /// <summary>sinceUtc より後に覚えた (直した) 語を忘れる (トレイの「最近の学習を消す」)。忘れた数を返す。</summary>
+    /// <summary>sinceUtc より後に覚えた (直した) 語を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
         List<string> recent;

@@ -17,61 +17,46 @@ public static class ToggleShortcutTests
         // v5 はプロファイルの初期化も通り、v6 は旧追加キーだけを移行する。
         foreach (var version in new[] { 5, 6 })
         {
-            var path = Path.Combine(Path.GetTempPath(), "Meltype-migration-reports-" + Guid.NewGuid() + ".json");
+            using var directory = new TempDirectory();
             var profile = "移行通知-" + Guid.NewGuid();
-            var notifications = 0;
-            void Added() => notifications++;
-            Meltype.Diagnostics.ShortcutExclusions.Drain();
-            Meltype.Diagnostics.ShortcutExclusions.Added += Added;
-            try
+            var values = new JsonObject
             {
-                var values = new JsonObject
-                {
-                    ["ToggleShortcuts"] = new JsonArray(),
-                    ["ToggleKeyboardShortcuts"] = "UnknownKey; Ctrl+U; Ctrl+Space",
-                };
-                File.WriteAllText(path, new JsonObject
-                {
-                    ["SettingsVersion"] = version,
-                    ["ActiveProfile"] = profile,
-                    ["ToggleShortcuts"] = new JsonArray(),
-                    ["ToggleKeyboardShortcuts"] = "UnknownKey; Ctrl+U; Ctrl+Space",
-                    ["Profiles"] = new JsonArray(new JsonObject { ["Name"] = profile, ["Values"] = values }),
-                }.ToJsonString());
-
-                var settings = Settings.Load(path);
-                Assert.Equal(new ToggleShortcut { Key = VirtualKeys.Space, Modifiers = ShortcutModifiers.Control },
-                    settings.EffectiveToggleShortcuts.Single(), "有効な登録は保存前に残す");
-                var exclusion = Meltype.Diagnostics.ShortcutExclusions.Drain().Single();
-                Assert.Equal(ShortcutValidationError.Conversion, exclusion.Reason);
-                Assert.Equal(new ToggleShortcut { Key = 'U', Modifiers = ShortcutModifiers.Control }, exclusion.Shortcut);
-                Assert.Equal(profile, exclusion.Profile);
-                Assert.Equal(1, notifications, "除外イベントは1回だけ発火する");
-
-                // 同じ旧値がトップレベルとプロファイルにあるため、解析失敗は出所ごとに1件ずつ記録する。
-                var warnings = Meltype.Diagnostics.Log.Snapshot()
-                    .Where(e => e.Level == Meltype.Diagnostics.LogLevel.Warn && e.Message.Contains(profile)).ToArray();
-                Assert.Equal(2, warnings.Count(e => e.Message.Contains("UnknownKey") && e.Message.Contains("書式")),
-                    "旧値の各出所を1回だけ報告する");
-                Assert.Equal(1, warnings.Count(e => e.Message.Contains("Conversion")), "除外ログは1回だけ記録する");
-                Assert.Equal(3, warnings.Length, "予期しない警告がない");
-
-                var saved = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-                Assert.Equal(Settings.CurrentVersion, saved["SettingsVersion"]!.GetValue<int>());
-                Assert.True(!File.ReadAllText(path).Contains("ToggleKeyboardShortcuts"), "各出所の旧設定を保存しない");
-                Assert.Equal(settings.EffectiveToggleShortcuts.Single(), Settings.Load(path).EffectiveToggleShortcuts.Single());
-                Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "保存後は除外を再通知しない");
-                Assert.Equal(1, notifications, "再読み込みでイベントを発火しない");
-                Assert.Equal(warnings.Length, Meltype.Diagnostics.Log.Snapshot()
-                    .Count(e => e.Level == Meltype.Diagnostics.LogLevel.Warn && e.Message.Contains(profile)),
-                    "再読み込みで警告ログを追加しない");
-            }
-            finally
+                ["ToggleShortcuts"] = new JsonArray(),
+                ["ToggleKeyboardShortcuts"] = "UnknownKey; Ctrl+U; Ctrl+Space",
+            };
+            var path = directory.Write("config.json", new JsonObject
             {
-                Meltype.Diagnostics.ShortcutExclusions.Added -= Added;
-                Meltype.Diagnostics.ShortcutExclusions.Drain();
-                File.Delete(path);
-            }
+                ["SettingsVersion"] = version,
+                ["ActiveProfile"] = profile,
+                ["ToggleShortcuts"] = new JsonArray(),
+                ["ToggleKeyboardShortcuts"] = "UnknownKey; Ctrl+U; Ctrl+Space",
+                ["Profiles"] = new JsonArray(new JsonObject { ["Name"] = profile, ["Values"] = values }),
+            }.ToJsonString());
+
+            Settings settings = null!;
+            var warnings = Meltype.Diagnostics.Log.Capture(() => settings = Settings.Load(path))
+                .Where(e => e.Level == Meltype.Diagnostics.LogLevel.Warn).ToArray();
+            Assert.Equal(new ToggleShortcut { Key = VirtualKeys.Space, Modifiers = ShortcutModifiers.Control },
+                settings.EffectiveToggleShortcuts.Single(), "有効な登録は保存前に残す");
+            var exclusion = settings.ShortcutExclusions.Single();
+            Assert.Equal(ShortcutValidationError.Conversion, exclusion.Reason);
+            Assert.Equal(new ToggleShortcut { Key = 'U', Modifiers = ShortcutModifiers.Control }, exclusion.Shortcut);
+            Assert.Equal(profile, exclusion.Profile);
+
+            // 同じ旧値がトップレベルとプロファイルにあるため、解析失敗は出所ごとに1件ずつ記録する。
+            Assert.Equal(2, warnings.Count(e => e.Message.Contains("UnknownKey") && e.Message.Contains("書式")),
+                "旧値の各出所を1回だけ報告する");
+            Assert.Equal(1, warnings.Count(e => e.Message.Contains("Conversion")), "除外ログは1回だけ記録する");
+            Assert.Equal(3, warnings.Length, "予期しない警告がない");
+
+            var saved = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            Assert.Equal(Settings.CurrentVersion, saved["SettingsVersion"]!.GetValue<int>());
+            Assert.True(!File.ReadAllText(path).Contains("ToggleKeyboardShortcuts"), "各出所の旧設定を保存しない");
+            Settings reloaded = null!;
+            var reloadWarnings = Meltype.Diagnostics.Log.Capture(() => reloaded = Settings.Load(path)).Where(e => e.Level == Meltype.Diagnostics.LogLevel.Warn);
+            Assert.Equal(settings.EffectiveToggleShortcuts.Single(), reloaded.EffectiveToggleShortcuts.Single());
+            Assert.Empty(reloaded.ShortcutExclusions);
+            Assert.Empty(reloadWarnings);
         }
     }
 
@@ -98,232 +83,166 @@ public static class ToggleShortcutTests
     [Fact]
     public static void Shortcut_ControlKeyBindingsConflictsAcrossSettingsAndProfiles()
     {
-        var path = Path.Combine(Path.GetTempPath(), "Meltype-control-bindings-" + Guid.NewGuid() + ".json");
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            File.WriteAllText(path, """
-                {"SettingsVersion":6,"ControlKeyBindings":"T=F7","ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+T; Ctrl+Space"}
-                """);
-            var settings = Settings.Load(path);
-            Assert.Single(settings.EffectiveToggleShortcuts);
-            Assert.Equal(ShortcutValidationError.ControlKeyBinding, Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Reason);
-            Assert.True(Meltype.Diagnostics.Log.Snapshot().Any(e => e.Message.Contains("Control キーの割り当て") && e.Message.Contains("ControlKeyBinding")), "ログに競合元を示す");
-            Settings.Load(path);
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "移行保存後は再通知しない");
-            var values = JsonNode.Parse("""{"ControlKeyBindings":"T=F7","ToggleShortcuts":[{"Key":84,"Modifiers":2},{"Key":32,"Modifiers":2}]}""")!.AsObject();
-            settings.Profiles.Add(new SettingsProfile { Name = "競合", Values = values });
-            Assert.Single(settings.SwitchProfile("競合").EffectiveToggleShortcuts);
-            Assert.Equal("競合", Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Profile);
-            var imported = settings.ImportProfile(new JsonObject { ["format"] = "meltype-profile", ["name"] = "取り込み", ["values"] = values.DeepClone() }.ToJsonString());
-            Assert.True(imported is not null, "取り込み成功");
-            Assert.Single(imported!.EffectiveToggleShortcuts);
-            Assert.Equal(ShortcutValidationError.ControlKeyBinding, Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Reason);
-            var edited = new Settings { ControlKeyBindings = "T=F7", ToggleShortcuts = [new() { Key = 'T', Modifiers = ShortcutModifiers.Control }] };
-            Assert.Empty(edited.Normalize(reportShortcutExclusions: false).EffectiveToggleShortcuts);
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "編集中は通知しない");
-        }
-        finally
-        {
-            File.Delete(path);
-            Meltype.Diagnostics.ShortcutExclusions.Drain();
-        }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {"SettingsVersion":6,"ControlKeyBindings":"T=F7","ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+T; Ctrl+Space"}
+            """);
+        var settings = Settings.Load(path);
+        Assert.Single(settings.EffectiveToggleShortcuts);
+        Assert.Equal(ShortcutValidationError.ControlKeyBinding, settings.ShortcutExclusions.Single().Reason);
+        Assert.True(settings.ShortcutExclusions.Single().LogMessage.Contains("Control キーの割り当て"), "ログに競合元を示す");
+        Assert.Empty(Settings.Load(path).ShortcutExclusions);
+        var values = JsonNode.Parse("""{"ControlKeyBindings":"T=F7","ToggleShortcuts":[{"Key":84,"Modifiers":2},{"Key":32,"Modifiers":2}]}""")!.AsObject();
+        settings.Profiles.Add(new SettingsProfile { Name = "競合", Values = values });
+        var switched = settings.SwitchProfile("競合");
+        Assert.Single(switched.EffectiveToggleShortcuts);
+        Assert.Equal("競合", switched.ShortcutExclusions.Single().Profile);
+        var imported = settings.ImportProfile(new JsonObject { ["format"] = "meltype-profile", ["name"] = "取り込み", ["values"] = values.DeepClone() }.ToJsonString());
+        Assert.True(imported is not null, "取り込み成功");
+        Assert.Single(imported!.EffectiveToggleShortcuts);
+        var edited = new Settings { ControlKeyBindings = "T=F7", ToggleShortcuts = [new() { Key = 'T', Modifiers = ShortcutModifiers.Control }] }.Normalize(reportShortcutExclusions: false);
+        Assert.Empty(edited.EffectiveToggleShortcuts);
+        Assert.Empty(edited.ShortcutExclusions);
     }
 
     /// <summary>旧設定から移行した競合キーは保存前に除外し、再読み込みで同じ除外を通知しないこと。</summary>
     [Fact]
     public static void Shortcut_MigrationSavesNormalizedKeysBeforeReload()
     {
-        var path = Path.Combine(Path.GetTempPath(), "Meltype-migration-conflicts-" + Guid.NewGuid() + ".json");
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            File.WriteAllText(path, """
-                {"SettingsVersion":6,"ToggleShortcuts":[],
-                 "ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+U; Space; Henkan"}
-                """);
-            var settings = Settings.Load(path);
-            Assert.Equal(2, settings.EffectiveToggleShortcuts.Count, "有効な Ctrl+Space と Henkan だけ残す");
-            var exclusions = Meltype.Diagnostics.ShortcutExclusions.Drain();
-            Assert.Equal(2, exclusions.Length, "初回だけ競合を通知する");
-            Assert.True(exclusions.Any(e => e.Reason == ShortcutValidationError.Conversion)
-                && exclusions.Any(e => e.Reason == ShortcutValidationError.UnmodifiedKey), "各除外理由を保持する");
-            var saved = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-            Assert.Equal(Settings.CurrentVersion, saved["SettingsVersion"]!.GetValue<int>());
-            Assert.Equal(2, saved["ToggleShortcuts"]!.AsArray().Count, "ファイルにも除外済みの一覧を保存する");
-            Assert.True(!saved.ContainsKey("ToggleKeyboardShortcuts"), "旧項目を保存しない");
-            Assert.Equal(2, Settings.Load(path).EffectiveToggleShortcuts.Count);
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "再読み込みで再通知しない");
-        }
-        finally
-        {
-            File.Delete(path);
-            Meltype.Diagnostics.ShortcutExclusions.Drain();
-        }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {"SettingsVersion":6,"ToggleShortcuts":[],
+             "ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+U; Space; Henkan"}
+            """);
+        var settings = Settings.Load(path);
+        Assert.Equal(2, settings.EffectiveToggleShortcuts.Count, "有効な Ctrl+Space と Henkan だけ残す");
+        var exclusions = settings.ShortcutExclusions;
+        Assert.Equal(2, exclusions.Count, "初回だけ競合を通知する");
+        Assert.True(exclusions.Any(e => e.Reason == ShortcutValidationError.Conversion)
+            && exclusions.Any(e => e.Reason == ShortcutValidationError.UnmodifiedKey), "各除外理由を保持する");
+        var saved = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.Equal(Settings.CurrentVersion, saved["SettingsVersion"]!.GetValue<int>());
+        Assert.Equal(2, saved["ToggleShortcuts"]!.AsArray().Count, "ファイルにも除外済みの一覧を保存する");
+        Assert.True(!saved.ContainsKey("ToggleKeyboardShortcuts"), "旧項目を保存しない");
+        var reloaded = Settings.Load(path);
+        Assert.Equal(2, reloaded.EffectiveToggleShortcuts.Count);
+        Assert.Empty(reloaded.ShortcutExclusions);
     }
 
     /// <summary>切り替え先プロファイルの保存用一覧も正規化結果に同期し、保存後の再読み込みと切り替えで再通知しないこと。</summary>
     [Fact]
     public static void Shortcut_ProfileSwitchSavesNormalizedProfileValues()
     {
-        var path = Path.Combine(Path.GetTempPath(), "Meltype-profile-conflicts-" + Guid.NewGuid() + ".json");
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        var settings = new Settings { ActiveProfile = "元", ToggleShortcuts = [] }.Normalize();
+        settings.Profiles.Add(new SettingsProfile
         {
-            var settings = new Settings { ActiveProfile = "元", ToggleShortcuts = [] }.Normalize();
-            settings.Profiles.Add(new SettingsProfile
-            {
-                Name = "移行先",
-                Values = JsonNode.Parse("""{"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+U"}""")!.AsObject(),
-            });
-            var next = settings.SwitchProfile("移行先");
-            Assert.Equal(1, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "切り替え時に除外を通知する");
-            var values = next.Profiles.Single(p => p.Name == "移行先").Values!;
-            Assert.True(JsonNode.DeepEquals(next.ProfileValues(), values), "保存用のプロファイル全体を現在値と同期する");
-            Assert.Equal(1, values["ToggleShortcuts"]!.AsArray().Count, "保存用一覧にも競合キーを残さない");
-            next.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.Single(loaded.EffectiveToggleShortcuts);
-            var switched = loaded.SwitchProfile("元").SwitchProfile("移行先");
-            Assert.Single(switched.EffectiveToggleShortcuts);
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "保存後の読み込みと切り替えで再通知しない");
-        }
-        finally
-        {
-            File.Delete(path);
-            Meltype.Diagnostics.ShortcutExclusions.Drain();
-        }
+            Name = "移行先",
+            Values = JsonNode.Parse("""{"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+U"}""")!.AsObject(),
+        });
+        var next = settings.SwitchProfile("移行先");
+        Assert.Equal(1, next.ShortcutExclusions.Count, "切り替え時に除外を通知する");
+        var values = next.Profiles.Single(p => p.Name == "移行先").Values!;
+        Assert.True(JsonNode.DeepEquals(next.ProfileValues(), values), "保存用のプロファイル全体を現在値と同期する");
+        Assert.Equal(1, values["ToggleShortcuts"]!.AsArray().Count, "保存用一覧にも競合キーを残さない");
+        next.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.Single(loaded.EffectiveToggleShortcuts);
+        var back = loaded.SwitchProfile("元");
+        var switched = back.SwitchProfile("移行先");
+        Assert.Single(switched.EffectiveToggleShortcuts);
+        Assert.True(loaded.ShortcutExclusions.Count == 0 && back.ShortcutExclusions.Count == 0 && switched.ShortcutExclusions.Count == 0, "保存後の読み込みと切り替えで再通知しない");
     }
 
     /// <summary>旧追加キーを既存一覧へ重複なく移行し、旧項目を保存せず、再読み込みでも登録を増やさないこと。</summary>
     [Fact]
     public static void Shortcut_LegacyAdditionalKeysMigrateOnLoad()
     {
-        var path = Path.Combine(Path.GetTempPath(), "Meltype-legacy-" + Guid.NewGuid() + ".json");
-        try
-        {
-            File.WriteAllText(path, """
-                {"SettingsVersion":6,"ToggleShortcuts":[{"Key":32,"Modifiers":2}],
-                 "ToggleKeyboardShortcuts":"Ctrl+Space; Alt+Backquote; Ctrl+Shift+Win+K"}
-                """);
-            var settings = Settings.Load(path);
-            Assert.Equal(3, settings.EffectiveToggleShortcuts.Count);
-            Assert.True(settings.EffectiveToggleShortcuts.Any(s => s.Key == 'K' && s.Modifiers == (ShortcutModifiers.Control | ShortcutModifiers.Shift | ShortcutModifiers.Win)), "全修飾キーを移行");
-            Assert.True(!File.ReadAllText(path).Contains("ToggleKeyboardShortcuts"), "移行時の保存先も新一覧のみ");
-            Assert.Equal(3, Settings.Load(path).EffectiveToggleShortcuts.Count, "再読み込みは冪等");
-            File.WriteAllText(path, """{"SettingsVersion":7,"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space"}""");
-            settings = Settings.Load(path);
-            Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "現行バージョンでも旧項目を読み込む");
-            Assert.True(!settings.ToJson().Contains("ToggleKeyboardShortcuts"), "旧項目は出力しない");
-            Assert.Equal(0, new Settings { ToggleShortcuts = [], LegacyToggleKeyboardShortcuts = "" }.Normalize().EffectiveToggleShortcuts.Count, "明示的な空一覧を維持");
-            Assert.Equal(3, new Settings { LegacyToggleKeyboardShortcuts = "Ctrl+Space" }.Normalize().EffectiveToggleShortcuts.Count, "未設定では既定キーに追加");
-        }
-        finally { File.Delete(path); }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {"SettingsVersion":6,"ToggleShortcuts":[{"Key":32,"Modifiers":2}],
+             "ToggleKeyboardShortcuts":"Ctrl+Space; Alt+Backquote; Ctrl+Shift+Win+K"}
+            """);
+        var settings = Settings.Load(path);
+        Assert.Equal(3, settings.EffectiveToggleShortcuts.Count);
+        Assert.True(settings.EffectiveToggleShortcuts.Any(s => s.Key == 'K' && s.Modifiers == (ShortcutModifiers.Control | ShortcutModifiers.Shift | ShortcutModifiers.Win)), "全修飾キーを移行");
+        Assert.True(!File.ReadAllText(path).Contains("ToggleKeyboardShortcuts"), "移行時の保存先も新一覧のみ");
+        Assert.Equal(3, Settings.Load(path).EffectiveToggleShortcuts.Count, "再読み込みは冪等");
+        File.WriteAllText(path, """{"SettingsVersion":7,"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space"}""");
+        settings = Settings.Load(path);
+        Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "現行バージョンでも旧項目を読み込む");
+        Assert.True(!settings.ToJson().Contains("ToggleKeyboardShortcuts"), "旧項目は出力しない");
+        Assert.Equal(0, new Settings { ToggleShortcuts = [], LegacyToggleKeyboardShortcuts = "" }.Normalize().EffectiveToggleShortcuts.Count, "明示的な空一覧を維持");
+        Assert.Equal(3, new Settings { LegacyToggleKeyboardShortcuts = "Ctrl+Space" }.Normalize().EffectiveToggleShortcuts.Count, "未設定では既定キーに追加");
     }
 
     /// <summary>保存済みプロファイルとインポートでも旧追加キーを移行し、不正な書式・競合の理由を記録すること。</summary>
     [Fact]
     public static void Shortcut_LegacyAdditionalKeysMigrateProfilesAndReportInvalid()
     {
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            var settings = new Settings { ToggleShortcuts = [] }.Normalize();
-            settings.Profiles.Add(new SettingsProfile { Name = "旧設定", Values = JsonNode.Parse("""{"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+U; UnknownKey"}""")!.AsObject() });
-            settings = settings.SwitchProfile("旧設定");
-            Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "有効なキーだけを移行");
-            Assert.True(!settings.ToJson().Contains("ToggleKeyboardShortcuts"), "保存済みプロファイルからも旧項目を削除");
-            Assert.True(Meltype.Diagnostics.Log.Snapshot().Any(e => e.Message.Contains("UnknownKey") && e.Message.Contains("書式") && e.Message.Contains("旧設定")), "解析できないキーの理由と出所を記録");
-            Assert.True(Meltype.Diagnostics.ShortcutExclusions.Drain().Any(e => e.Reason == ShortcutValidationError.Conversion), "解析できた競合は通常の除外通知に統合");
-            var imported = settings.ImportProfile("""{"format":"meltype-profile","name":"取り込み","values":{"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+Space"}}""");
-            Assert.True(imported is not null, "旧形式を取り込める");
-            Assert.Equal(1, imported!.EffectiveToggleShortcuts.Count, "取り込み時も重複を統合");
-            Assert.True(!imported.ToJson().Contains("ToggleKeyboardShortcuts"), "エクスポートにも旧項目を残さない");
-        }
-        finally { Meltype.Diagnostics.ShortcutExclusions.Drain(); }
+        var settings = new Settings { ToggleShortcuts = [] }.Normalize();
+        settings.Profiles.Add(new SettingsProfile { Name = "旧設定", Values = JsonNode.Parse("""{"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+U; UnknownKey"}""")!.AsObject() });
+        var logged = Meltype.Diagnostics.Log.Capture(() => settings = settings.SwitchProfile("旧設定"));
+        Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "有効なキーだけを移行");
+        Assert.True(!settings.ToJson().Contains("ToggleKeyboardShortcuts"), "保存済みプロファイルからも旧項目を削除");
+        Assert.True(logged.Any(e => e.Message.Contains("UnknownKey") && e.Message.Contains("書式") && e.Message.Contains("旧設定")), "解析できないキーの理由と出所を記録");
+        Assert.True(settings.ShortcutExclusions.Any(e => e.Reason == ShortcutValidationError.Conversion), "解析できた競合は通常の除外通知に統合");
+        var imported = settings.ImportProfile("""{"format":"meltype-profile","name":"取り込み","values":{"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Ctrl+Space; Ctrl+Space"}}""");
+        Assert.True(imported is not null, "旧形式を取り込める");
+        Assert.Equal(1, imported!.EffectiveToggleShortcuts.Count, "取り込み時も重複を統合");
+        Assert.True(!imported.ToJson().Contains("ToggleKeyboardShortcuts"), "エクスポートにも旧項目を残さない");
     }
 
     /// <summary>編集中も既存どおりキーや数値を正規化するが除外は報告せず、通常の読み込みでは報告すること。</summary>
     [Fact]
     public static void Shortcut_EditNormalizationSuppressesOnlyExclusionReports()
     {
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            var settings = new Settings { ToggleShortcuts = [new() { Key = 65 }, new() { Key = 66 }, new() { Key = 32, Modifiers = ShortcutModifiers.Control }] };
-            var edited = settings.Clone().Normalize(reportShortcutExclusions: false);
-            Assert.Equal(1, edited.EffectiveToggleShortcuts.Count, "キーの正規化は既存どおり");
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "編集時は通知しない");
-            settings.Normalize();
-            Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "通常の読み込みでは除外する");
-            Assert.Equal(2, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "通常の除外は報告する");
-        }
-        finally { Meltype.Diagnostics.ShortcutExclusions.Drain(); }
+        var settings = new Settings { ToggleShortcuts = [new() { Key = 65 }, new() { Key = 66 }, new() { Key = 32, Modifiers = ShortcutModifiers.Control }] };
+        var edited = settings.Clone().Normalize(reportShortcutExclusions: false);
+        Assert.Equal(1, edited.EffectiveToggleShortcuts.Count, "キーの正規化は既存どおり");
+        Assert.Empty(edited.ShortcutExclusions);
+        settings.Normalize();
+        Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "通常の読み込みでは除外する");
+        Assert.Equal(2, settings.ShortcutExclusions.Count, "通常の除外は報告する");
     }
 
     /// <summary>設定の読み込み・プロファイル切り替え・インポートで除外したキーと理由を保持し、正規化済みの設定では再通知しないこと。</summary>
     [Fact]
     public static void Shortcut_ExclusionsSurviveLoadAndProfileImport()
     {
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        var directory = Path.Combine(Path.GetTempPath(), "Meltype-exclusions-" + Guid.NewGuid());
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var path = Path.Combine(directory, "config.json");
-            File.WriteAllText(path, "{\"SettingsVersion\":6,\"ActiveProfile\":\"仕事\",\"ToggleShortcuts\":[{\"Key\":65},{\"Key\":66},{\"Key\":32,\"Modifiers\":2}]}");
-            var settings = Settings.Load(path);
-            var exclusions = Meltype.Diagnostics.ShortcutExclusions.Drain();
-            Assert.Equal(2, exclusions.Length);
-            Assert.True(exclusions.All(e => e.Reason == ShortcutValidationError.UnmodifiedKey && e.Profile == "仕事"), "理由とプロファイルを保持");
-            Assert.True(Meltype.Diagnostics.Log.Snapshot().Any(e => e.Level == Meltype.Diagnostics.LogLevel.Warn && e.Message.Contains("Key=65") && e.Message.Contains("UnmodifiedKey")), "キーと理由を警告ログへ記録");
-            settings.Clone().Normalize();
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "再正規化は通知しない");
-            var values = settings.ProfileValues();
-            values["ToggleShortcuts"] = new JsonArray(new JsonObject { ["Key"] = 65 });
-            settings.Profiles.Add(new SettingsProfile { Name = "古い設定", Values = values });
-            settings.SwitchProfile("古い設定");
-            Assert.Equal("古い設定", Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Profile);
-            var file = new JsonObject { ["format"] = "meltype-profile", ["name"] = "取り込み", ["values"] = values.DeepClone() };
-            Assert.True(settings.ImportProfile(file.ToJsonString()) is not null, "取り込み成功");
-            Assert.Equal("取り込み", Meltype.Diagnostics.ShortcutExclusions.Drain().Single().Profile, "取り込み途中の除外も保持");
-        }
-        finally
-        {
-            Meltype.Diagnostics.ShortcutExclusions.Drain();
-            Directory.Delete(directory, true);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{\"SettingsVersion\":6,\"ActiveProfile\":\"仕事\",\"ToggleShortcuts\":[{\"Key\":65},{\"Key\":66},{\"Key\":32,\"Modifiers\":2}]}");
+        var settings = Settings.Load(path);
+        var exclusions = settings.ShortcutExclusions;
+        Assert.Equal(2, exclusions.Count);
+        Assert.True(exclusions.All(e => e.Reason == ShortcutValidationError.UnmodifiedKey && e.Profile == "仕事"), "理由とプロファイルを保持");
+        Assert.True(exclusions[0].LogMessage.Contains("Key=65") && exclusions[0].LogMessage.Contains("UnmodifiedKey"), "キーと理由を警告ログへ記録");
+        Assert.Empty(settings.Clone().Normalize().ShortcutExclusions);
+        var values = settings.ProfileValues();
+        values["ToggleShortcuts"] = new JsonArray(new JsonObject { ["Key"] = 65 });
+        settings.Profiles.Add(new SettingsProfile { Name = "古い設定", Values = values });
+        Assert.Equal("古い設定", settings.SwitchProfile("古い設定").ShortcutExclusions.Single().Profile);
+        var file = new JsonObject { ["format"] = "meltype-profile", ["name"] = "取り込み", ["values"] = values.DeepClone() };
+        var imported = settings.ImportProfile(file.ToJsonString());
+        Assert.True(imported is not null, "取り込み成功");
+        Assert.True(!imported!.EffectiveToggleShortcuts.Any(s => s.Key == 65), "取り込んだプロファイルからも除く");
     }
 
     /// <summary>不正・重複・既存操作との衝突を理由ごとに記録し、通知情報は一度だけ取り出せ、有効な登録や空の一覧では警告しないこと。</summary>
     [Fact]
     public static void Shortcut_ExclusionsReportReasonsAndConsumeOnce()
     {
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        var signals = 0;
-        // 除外した登録ごとに追加イベントが発生した回数を数える。
-        void Added() => signals++;
-        Meltype.Diagnostics.ShortcutExclusions.Added += Added;
-        try
-        {
-            new Settings { ToggleShortcuts = [null!, new() { Key = 32, Modifiers = ShortcutModifiers.Control }, new() { Key = 32, Modifiers = ShortcutModifiers.Control }, new() { Key = 65 }, new() { Key = 85, Modifiers = ShortcutModifiers.Control }] }.Clone().Normalize();
-            var exclusions = Meltype.Diagnostics.ShortcutExclusions.Drain();
-            Assert.Equal(4, exclusions.Length);
-            Assert.Equal(4, signals);
-            Assert.Equal(ShortcutValidationError.Invalid, exclusions[0].Reason);
-            Assert.Equal(ShortcutValidationError.Duplicate, exclusions[1].Reason);
-            Assert.Equal(ShortcutValidationError.UnmodifiedKey, exclusions[2].Reason);
-            Assert.Equal(ShortcutValidationError.Conversion, exclusions[3].Reason);
-            Assert.Empty(Meltype.Diagnostics.ShortcutExclusions.Drain());
-            new Settings().Normalize();
-            new Settings { ToggleShortcuts = [] }.Normalize();
-            Assert.Empty(Meltype.Diagnostics.ShortcutExclusions.Drain());
-        }
-        finally
-        {
-            Meltype.Diagnostics.ShortcutExclusions.Added -= Added;
-            Meltype.Diagnostics.ShortcutExclusions.Drain();
-        }
+        var normalized = new Settings { ToggleShortcuts = [null!, new() { Key = 32, Modifiers = ShortcutModifiers.Control }, new() { Key = 32, Modifiers = ShortcutModifiers.Control }, new() { Key = 65 }, new() { Key = 85, Modifiers = ShortcutModifiers.Control }] }.Clone().Normalize();
+        var exclusions = normalized.ShortcutExclusions;
+        Assert.Equal(4, exclusions.Count);
+        Assert.Equal(ShortcutValidationError.Invalid, exclusions[0].Reason);
+        Assert.Equal(ShortcutValidationError.Duplicate, exclusions[1].Reason);
+        Assert.Equal(ShortcutValidationError.UnmodifiedKey, exclusions[2].Reason);
+        Assert.Equal(ShortcutValidationError.Conversion, exclusions[3].Reason);
+        Assert.Empty(normalized.Normalize().ShortcutExclusions);
+        Assert.Empty(new Settings().Normalize().ShortcutExclusions);
+        Assert.Empty(new Settings { ToggleShortcuts = [] }.Normalize().ShortcutExclusions);
     }
 
     /// <summary>IME が登録キーを文字切り替えとして送った場合、セッションは確定せず日本語／英字を往復すること。</summary>
@@ -376,25 +295,21 @@ public static class ToggleShortcutTests
         Assert.Equal(0x20, imported.EffectiveToggleShortcuts[0].Key, "インポート");
         settings.Profiles.Add(new SettingsProfile { Name = "旧", Values = new JsonObject { ["HankakuTogglesKeyboard"] = false } });
         Assert.Equal(0, settings.SwitchProfile("旧").EffectiveToggleShortcuts.Count, "旧プロファイルの OFF を維持");
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-shortcuts-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            var path = Path.Combine(directory, "config.json");
-            settings.Save(path);
-            Assert.Equal(settings.EffectiveToggleShortcuts[0], Settings.Load(path).EffectiveToggleShortcuts[0], "保存・読み込み");
-            empty.Save(path);
-            Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "空の保存・読み込み");
-            File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":false}");
-            Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "旧ファイルの OFF を維持");
-            Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "移行保存後も OFF を維持");
-            File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":true}");
-            Assert.Equal(2, Settings.Load(path).EffectiveToggleShortcuts.Count, "旧ファイルの ON は初期登録へ移行");
-            File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":true,\"ToggleShortcuts\":[]}");
-            Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "保存済みの空の一覧を優先");
-            File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":false,\"ToggleShortcuts\":[{\"Key\":32,\"Modifiers\":2}]}");
-            Assert.Equal(0x20, Settings.Load(path).EffectiveToggleShortcuts[0].Key, "保存済みの登録を優先");
-        }
-        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        Assert.Equal(settings.EffectiveToggleShortcuts[0], Settings.Load(path).EffectiveToggleShortcuts[0], "保存・読み込み");
+        empty.Save(path);
+        Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "空の保存・読み込み");
+        File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":false}");
+        Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "旧ファイルの OFF を維持");
+        Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "移行保存後も OFF を維持");
+        File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":true}");
+        Assert.Equal(2, Settings.Load(path).EffectiveToggleShortcuts.Count, "旧ファイルの ON は初期登録へ移行");
+        File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":true,\"ToggleShortcuts\":[]}");
+        Assert.Equal(0, Settings.Load(path).EffectiveToggleShortcuts.Count, "保存済みの空の一覧を優先");
+        File.WriteAllText(path, "{\"SettingsVersion\":5,\"HankakuTogglesKeyboard\":false,\"ToggleShortcuts\":[{\"Key\":32,\"Modifiers\":2}]}");
+        Assert.Equal(0x20, Settings.Load(path).EffectiveToggleShortcuts[0].Key, "保存済みの登録を優先");
     }
 
     /// <summary>config.json に負の値や重複、不正な修飾キーが含まれていても、Normalize で安全に除外・標準化されること。</summary>
@@ -449,6 +364,48 @@ public static class ToggleShortcutTests
                 Assert.Equal(ShortcutValidationError.None, ToggleShortcutValidator.Validate(new() { Key = key, Modifiers = mods }, new Settings(), []));
         Assert.Equal(ShortcutValidationError.None, ToggleShortcutValidator.Validate(
             new() { Key = 0x20, Modifiers = ShortcutModifiers.Control }, new Settings(), []));
+    }
+
+    /// <summary>修飾キーの組み合わせごとに、切り替えキーに登録できるか・拒否する理由。読み込み時も同じ規則で残す・除外する。</summary>
+    [Fact]
+    public static void Shortcut_ValidatesModifierCombinations()
+    {
+        (int Key, ShortcutModifiers Modifiers, ShortcutValidationError Expected)[] cases =
+        [
+            ('A', ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            ('A', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('1', ShortcutModifiers.Shift, ShortcutValidationError.UnmodifiedKey),
+            ('B', ShortcutModifiers.Control, ShortcutValidationError.None),
+            ('A', ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('K', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey),
+            (VirtualKeys.Space, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.Space, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.None, ShortcutValidationError.None),
+            (ToggleShortcut.CapsLock, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.None, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Shift, ShortcutValidationError.None),
+            (VirtualKeys.NonConvert, ShortcutModifiers.Control, ShortcutValidationError.None),
+            (0x7C, ShortcutModifiers.None, ShortcutValidationError.None), // F13
+            (0x87, ShortcutModifiers.Shift, ShortcutValidationError.None), // Shift+F24
+            (0x7C, ShortcutModifiers.Alt, ShortcutValidationError.None), // Alt+F13
+            (0x7B, ShortcutModifiers.None, ShortcutValidationError.UnmodifiedKey), // F12
+            (0x75, ShortcutModifiers.None, ShortcutValidationError.FunctionKey), // F6
+            (0x79, ShortcutModifiers.Shift, ShortcutValidationError.FunctionKey), // Shift+F10
+            (0x77, ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.None), // Ctrl+Shift+F8
+            (0x76, ShortcutModifiers.Win, ShortcutValidationError.None), // Win+F7
+            ('H', ShortcutModifiers.Control, ShortcutValidationError.Conversion),
+            ('U', ShortcutModifiers.Control | ShortcutModifiers.Shift, ShortcutValidationError.Conversion),
+            ('P', ShortcutModifiers.Control | ShortcutModifiers.Alt, ShortcutValidationError.None),
+            ('O', ShortcutModifiers.Control | ShortcutModifiers.Win, ShortcutValidationError.None),
+        ];
+        foreach (var (key, modifiers, expected) in cases)
+        {
+            var shortcut = new ToggleShortcut { Key = key, Modifiers = modifiers };
+            Assert.Equal(expected, ToggleShortcutValidator.Validate(shortcut, new Settings(), []), $"{modifiers}+0x{key:X2}");
+            Assert.Equal(expected == ShortcutValidationError.None ? 1 : 0,
+                new Settings { ToggleShortcuts = [shortcut] }.Normalize().EffectiveToggleShortcuts.Count, $"{modifiers}+0x{key:X2} の読み込み");
+        }
     }
 
     /// <summary>Windows の操作に使うキー (Alt+Tab、Win+L 等) を理由に登録を拒否せず、設定・プロファイル・インポートで割り当てを維持すること。</summary>
@@ -533,22 +490,14 @@ public static class ToggleShortcutTests
     [Fact]
     public static void Shortcut_LegacyShiftSpaceSurvivesMigration()
     {
-        var path = Path.Combine(Path.GetTempPath(), "Meltype-shift-space-" + Guid.NewGuid() + ".json");
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            File.WriteAllText(path, """
-                {"SettingsVersion":6,"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Shift+Space"}
-                """);
-            var settings = Settings.Load(path);
-            Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "旧設定の Shift+Space を残す");
-            Assert.Equal(VirtualKeys.Space, settings.EffectiveToggleShortcuts[0].Key);
-            Assert.Equal(ShortcutModifiers.Shift, settings.EffectiveToggleShortcuts[0].Modifiers);
-            Assert.Equal(0, Meltype.Diagnostics.ShortcutExclusions.Drain().Length, "除外しない");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {"SettingsVersion":6,"ToggleShortcuts":[],"ToggleKeyboardShortcuts":"Shift+Space"}
+            """);
+        var settings = Settings.Load(path);
+        Assert.Equal(1, settings.EffectiveToggleShortcuts.Count, "旧設定の Shift+Space を残す");
+        Assert.Equal(VirtualKeys.Space, settings.EffectiveToggleShortcuts[0].Key);
+        Assert.Equal(ShortcutModifiers.Shift, settings.EffectiveToggleShortcuts[0].Modifiers);
+        Assert.Empty(settings.ShortcutExclusions);
     }
 }

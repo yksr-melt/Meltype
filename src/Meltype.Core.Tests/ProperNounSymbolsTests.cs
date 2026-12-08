@@ -9,6 +9,15 @@ namespace Meltype.Tests;
 public static class ProperNounSymbolsTests
 {
     [Fact]
+    public static void TrigFunctionsAndJapaneseRemainDistinct()
+    {
+        TypingHarness.AssertCommitted(("cos", "cos"), ("sin", "しん"), ("tan", "たん"),
+            ("sin(30)", "sin(30)"), ("tan(30)", "tan(30)"),
+            ("sinn", "しん"), ("tann", "たん"), ("tanoshii", "たのしい"),
+            ("singa", "しんが"), ("sinwo", "しんを"), ("tanga", "たんが"), ("tande", "たんで"));
+    }
+
+    [Fact]
     public static void Issue2660_ProperNounWithSymbols()
     {
         TypingHarness.AssertCommitted(

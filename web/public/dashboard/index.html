@@ -31,38 +31,21 @@
       <nav class="site-nav" id="site-nav" aria-label="サイト内の移動" data-nav>
         <a href="/">トップ</a>
         <a href="/report/">報告のフォーム</a>
-        <a class="is-current" href="/dashboard/" aria-current="page">ダッシュボード</a>
+        <a class="is-current" href="/dashboard/" aria-current="page">報告ダッシュボード</a>
+        <a href="/dashboard/typing/">タイピング調査</a>
       </nav>
     </div>
   </header>
 
   <main id="main">
-    <section class="page-hero" aria-labelledby="dash-title">
-      <div class="wrap">
-        <h1 id="dash-title">報告ダッシュボード</h1>
-        <p>フォームから届いた報告の一覧です。GitHub の Issue にするときは、詳細の「Issue の形でコピー」か「GitHub で Issue を作る」を使ってください。</p>
-      </div>
-    </section>
-
     <div class="dash wrap">
-      <p class="callout is-warn dash-warn"><svg class="ic"><use href="/assets/img/icons.svg#i-alert"/></svg><span>報告には連絡先・ログ・前後の文などが入っています。「GitHub で Issue を作る」と「Issue の形でコピー」では連絡先・ログ・実行環境を外します。ほかの欄 (前後の文・打ったものなど) も、載せる前に中身を確かめてください。</span></p>
-
-      <div class="stat-grid" data-stats>
-        <div class="card stat"><span>すべて</span><b data-stat="total">-</b></div>
-        <div class="card stat"><span>今日</span><b data-stat="today">-</b></div>
-        <div class="card stat"><span>この 7 日間</span><b data-stat="week">-</b></div>
-        <div class="card stat"><span>添付つき</span><b data-stat="withFiles">-</b></div>
-      </div>
-
-      <div class="dash-row">
-        <div class="panel">
-          <h3>30 日間の報告の数</h3>
-          <svg class="chart" role="img" aria-label="30 日間の報告の数" data-chart></svg>
-        </div>
-        <div class="panel">
-          <h3>種類ごと</h3>
-          <div class="kind-bars" data-kinds></div>
-        </div>
+      <div class="dash-head">
+        <h1 class="dash-title">報告ダッシュボード</h1>
+        <nav class="pills is-tabs" aria-label="報告の振り分け" data-boxes>
+          <a href="?box=inbox" data-box="inbox">受信箱 <b data-inbox-count></b></a>
+          <a href="?box=issue" data-box="issue">Issue にした</a>
+          <a href="?box=archived" data-box="archived">アーカイブ</a>
+        </nav>
       </div>
 
       <div class="toolbar">
@@ -72,13 +55,6 @@
           <input class="input" type="search" placeholder="打ったもの・アプリ・文の一部で探す" data-filter="q">
         </label>
         <label><span class="sr-only">種類</span><select class="select" data-filter="form"></select></label>
-        <label><span class="sr-only">状態</span>
-          <select class="select" data-filter="status">
-            <option value="">すべての状態</option>
-            <option value="new">届いた</option>
-            <option value="uploading">添付を送っている途中</option>
-          </select>
-        </label>
         <button class="btn btn-ghost btn-small" type="button" data-refresh><svg class="ic"><use href="/assets/img/icons.svg#i-refresh"/></svg>読み直す</button>
         <button class="btn btn-pink btn-small" type="button" hidden data-new-reports></button>
       </div>
@@ -93,12 +69,16 @@
         </section>
       </div>
 
-      <section class="panel typing-export" aria-labelledby="typing-export-title">
-        <h3 id="typing-export-title">タイピング調査</h3>
-        <button class="btn btn-ghost btn-small" type="button" data-typing-export><svg class="ic"><use href="/assets/img/icons.svg#i-download"/></svg>JSON Lines で書き出す</button>
-        <div class="typing-counts" data-typing-counts></div>
-        <div class="typing-flagged" data-typing-flagged></div>
-      </section>
+      <div class="dash-row">
+        <div class="panel">
+          <h3>30 日間の報告の数</h3>
+          <svg class="chart" role="img" aria-label="30 日間の報告の数" data-chart></svg>
+        </div>
+        <div class="panel">
+          <h3>種類ごと</h3>
+          <div class="kind-bars" data-kinds></div>
+        </div>
+      </div>
     </div>
   </main>
 </body>
