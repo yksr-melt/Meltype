@@ -563,7 +563,7 @@ public static class ZenzaiConverterTests
         // ほかの読み (文節ごとの候補を作るときの きしゃが・きた など) は読みのまま返す。空を返すと失敗と数えられ、3 回で Zenzai を使わなくなる
         using var server = new FakeServer
         {
-            Answer = p => p.Contains("キシャガキタ") ? (p.Contains('外') ? "帰社が喜多" : "汽車が着た") : p.Contains("ニモツヲニカイニハコブ") ? "荷物を2階に運ぶ" : ReadingIn(p),
+            Answer = p => p.Contains("キシャガキタ") ? (p.Contains('外') ? "帰社が喜多" : "汽車が着た") : p.Contains("ニモツヲニカイニハコブ") ? "荷物を2階に運ぶ" : p.Contains("イッパンカ") ? "一般化" : ReadingIn(p),
         };
         // 遅い PC でも時間切れ (5 秒 Zenzai を使わない) にならないよう、待つ時間を長くする
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
@@ -590,12 +590,13 @@ public static class ZenzaiConverterTests
         lock (server.Prompts) asked = server.Prompts.Select(ReadingIn).ToArray();
         Assert.True(!asked.Contains("きしゃが") && !asked.Contains("きた"), "文節だけを Zenzai に頼まない: " + string.Join("|", asked));
 
-        // 助詞だけの文節 (に) は、かな以外の候補 (2) で当てはめない。当てはめると、助詞をかなに戻す決まりで 荷物をに階に運ぶ になる
-        var cargoClauses = hybrid.ConvertClauses("にもつをにかいにはこぶ", "前の文");
-        Assert.True(cargoClauses is [{ Text: "荷物を2階に運ぶ" }], "助詞の文節を数字にして当てはめない: " + Joined(cargoClauses));
+        // 助詞と同じ読みの文節 (に・か) も、かな以外の答え (2・化) のまま
         var cargo = new TypingHarness.Keyboard(converter: hybrid);
         cargo.Type("nimotsuwonikainihakobu ");
-        Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "助詞の文節を数字にしない (1 つの文節のまま)");
+        Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "助詞と同じ読みの文節を数字のまま");
+        var general = new TypingHarness.Keyboard(converter: hybrid);
+        general.Type("ippanka ");
+        Assert.Equal("一般化", general.Showing ?? "", "助詞と同じ読みの文節を漢字のまま");
     }
 
     [Fact]

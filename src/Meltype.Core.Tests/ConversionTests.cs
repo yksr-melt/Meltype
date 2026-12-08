@@ -130,13 +130,6 @@ public static class ConversionTests
         Assert.Equal("めるちゃん", ChooseKana(rules, "めるちゃん", "後輩")!);
     }
     [Fact]
-    public static void QuestionParticle_KaStaysKana()
-    {
-        var k = new Keyboard();
-        k.Type("hiruka ");
-        Assert.Equal("昼|か", string.Join("|", k.Host.View!.Clauses!));
-    }
-    [Fact]
     public static void Context_FromTextBeforeCaret()
     {
         // 直前に確定済みの文字 (入力欄から読む) が英語なら英語、日本語なら日本語。
