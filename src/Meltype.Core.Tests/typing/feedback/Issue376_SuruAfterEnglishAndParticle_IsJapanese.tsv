@@ -1,0 +1,8 @@
+# Issue #376: 英単語 + 助詞 + する の活用 (password|ni|site) を、英単語 + 助詞 + 英単語 (api|no|error) と見て site を英字にしていた
+passwordnisite	passwordにして
+passwordwosite	passwordをして
+passwordnisitekudasai	passwordにしてください
+emailwositai	emailをしたい
+# 英単語 + 助詞 + 英単語 は今までどおり
+apinoerror	apiのerror
+websitewomiru	websiteを見る

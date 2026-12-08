@@ -1,0 +1,10 @@
+# re- + 英単語の決まりで、ローマ字として読める語 (tori) を英単語にしない (issue #705)
+# - の後ろが読める語で、英字が続く: 長音を挟んだ日本語
+re-torimitto	レートリミット
+# 同梱の一覧にもある語 (make・take・name・age・made) + 名詞・付属語は今までどおり英語
+re-makeban	re-make板
+re-takesatsuei	re-take撮影
+anti-agekea	anti-ageケア
+pre-madekitto	pre-madeきっと
+re-takegahitsuyou	re-takeが必要
+lo-fiwokiku	lo-fiを聞く

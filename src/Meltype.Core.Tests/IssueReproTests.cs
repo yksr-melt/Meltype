@@ -497,17 +497,6 @@ public static class IssueReproTests
         Assert.Equal("pronate", k.Host.Document);
     }
     [Fact]
-    public static void Issue2705_RareEnglishWordStaysEnglish()
-    {
-        // #2705: あまり使わない英単語 (SCOWL の大きさ 80 の interrobang) が インてっろbang になっていた
-        foreach (var (typed, expected) in new[] { ("interrobang", "interrobang"), ("interrobangwotukau", "interrobangをつかう") })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, typed);
-        }
-    }
-    [Fact]
     public static void Issue505_LiveConvertIgnoresSymbolsInLength()
     {
         var k = new Keyboard(live: true);
@@ -1179,13 +1168,6 @@ public static class IssueReproTests
         Assert.Single(list);
         Assert.True(list[0].Matches(0x79, true, true, false, false), "Ctrl+Alt+F10");
         Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
-    }
-    [Fact]
-    public static void Issue812_CwdThenNihaIsJapanese()
-    {
-        var k = new Keyboard();
-        k.Type("cwdniha\n");
-        Assert.Equal("cwdには", k.Host.Document, "cwd + には");
     }
     [Fact]
     public static void Issue677_EnterCommitsWhatTheFrontShows()

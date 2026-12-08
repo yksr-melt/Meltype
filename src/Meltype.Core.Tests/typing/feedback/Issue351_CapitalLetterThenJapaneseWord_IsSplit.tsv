@@ -1,0 +1,12 @@
+# Issue #351: やばいTシャツ屋さん (yabaiTshatuyasann) が やばいTshatuyasann になっていた。
+# 大文字の子音 1 文字 + よく使う日本語の語 (しゃつ) で、合わせると頭から読めない (tsh) なら、大文字 1 文字 + 日本語
+yabaiTshatuyasann	ヤバいTシャツやさん
+yabaiTshatsuyasan	ヤバいTシャツやさん
+Tshatsuwokau	Tシャツを買う
+# 名前・英単語は今までどおり
+Tanaka	Tanaka
+Grape	Grape
+# Spike は S + ぴけ とも読めるが、よく使う英単語の一覧にあるので英語
+Spike	Spike
+Krita	Krita
+Snake	Snake

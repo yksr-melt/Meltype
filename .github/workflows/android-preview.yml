@@ -29,8 +29,9 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
+      # 打鍵の表のテスト (TypingCaseTests) は Mozc の変換ヘルパーが要るので、core.yml で流す
       - name: Run desktop shared Core regression tests
-        run: dotnet test --project src/Meltype.Core.Tests -c Release
+        run: dotnet test --project src/Meltype.Core.Tests -c Release --filter-not-class '*TypingCaseTests'
       - name: Install Android NDK and source-build prerequisites
         run: |
           sudo apt-get -o Acquire::Retries=3 update

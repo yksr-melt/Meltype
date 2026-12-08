@@ -1,0 +1,13 @@
+# Issue #1744・#2168: 大文字で始めて打った日本人名が、頭で切られて日本語が続いていた (T赤橋・Yukiしろ・Takeもと・Toyoだ・Satoし)。
+Takahashi	Takahashi
+Yukishiro	Yukishiro
+Takemoto	Takemoto
+Toyoda	Toyoda
+Satoshi	Satoshi
+# 長音を書かないヘボン式と、書いた綴り
+Sato	Sato
+Satou	Satou
+# 名前の後ろの付属語は日本語のまま。小文字で打った名前は日本語
+Tanakaga	Tanakaが
+Satoshiha	Satoshiは
+takahashi	高橋

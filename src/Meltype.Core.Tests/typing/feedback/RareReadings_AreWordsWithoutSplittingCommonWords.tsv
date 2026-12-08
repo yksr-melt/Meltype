@@ -1,0 +1,14 @@
+# Issue #1784・#1761・#1764: よく使う語でない長い読み (かんれんづける・くるまどめ・ぼごわしゃ) が無く、英単語に負けていた (関連|duke)。
+# よく使う語どうしの区切り (きょうは|image) は割らない。カタカナの読みの外来語 (vitamin) は英語のまま。
+# katakana.txt と重なる読み (おねしゃす) は katakana.txt の重みのまま
+kanrenduke	関連付け
+kurumadome	車止め
+bogowasha	母語話者
+kyouhaimagewotsukuru	今日はimageを作る
+kyouhaimagega	今日はimageが
+kyouhainitwo	今日はinitを
+konodotwo	このdotを
+vitamin	vitamin
+paranoia	paranoia
+veteran	veteran
+oneshasu	オネシャス

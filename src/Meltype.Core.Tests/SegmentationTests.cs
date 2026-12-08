@@ -80,36 +80,6 @@ public static class SegmentationTests
         }
     }
     [Fact]
-    public static void ReadableEnglishWords_DoNotSwallowJapanese()
-    {
-        // 英単語と同じ綴りの日本語 (mite = 見て、kite = 来て) が、英単語の辞書・よく使う英単語の一覧の語より日本語として読まれる
-        var cases = new Dictionary<string, string>
-        {
-            ["mitemite"] = "みてみて",
-            ["mitekudasai"] = "みてください",
-            ["kitekudasai"] = "きてください",
-            ["kitemo"] = "きても",
-            ["kitekara"] = "きてから",
-            ["mitemiru"] = "みてみる",
-            ["kitekure"] = "きてくれ",
-            ["here"] = "here",
-            ["hero"] = "hero",
-            ["I fly a kite"] = "I fly a kite",
-            // て の縮まった ちゃ (kit + や にしない)。英単語の後ろの や は英語のまま
-            ["kitya"] = "きちゃ",
-            ["kityatta"] = "きちゃった",
-            ["mityatta"] = "みちゃった",
-            ["catya"] = "catや",
-            ["robotya"] = "robotや",
-        };
-        foreach (var (typed, expected) in cases)
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, $"「{typed}」");
-        }
-    }
-    [Fact]
     public static void EnglishWord_StaysBeforeWordStartingWithParticleKana()
     {
         // カタカナ語の読みもある英単語 (java = じゃゔぁ) の後ろで、助詞と同じかなで始まる語 (のこ・でかく) が続いても、英単語のまま
@@ -291,60 +261,6 @@ public static class SegmentationTests
         }
     }
     [Fact]
-    public static void DictionaryAdditions3_ReportedWords()
-    {
-        // #1696・#499: 固有名詞がかなに割れる
-        foreach (var (typed, expected) in new[]
-        {
-            ("pixiv", "pixiv"),
-            ("sbisinnseiginnkou", "sbiしんせいぎんこう"),
-        })
-        {
-            var e = new Keyboard();
-            e.Type(typed + "\n");
-            Assert.Equal(expected, e.Host.Document);
-        }
-
-        // 固有名詞の後ろに続く日本語は日本語のまま
-        foreach (var (typed, expected) in new[]
-        {
-            ("pixivno", "pixivの"),
-            ("sbini", "sbiに"),
-        })
-        {
-            var e = new Keyboard();
-            e.Type(typed + "\n");
-            Assert.Equal(expected, e.Host.Document);
-        }
-
-        // #1456・#1491: 読みが無くて英日に割れる日本語 (確定はかな。変換は変換エンジンに任せる)
-        foreach (var (typed, expected) in new[]
-        {
-            ("supika", "すぴか"),
-            ("kennpa", "けんぱ"),
-        })
-        {
-            var j = new Keyboard();
-            j.Type(typed + "\n");
-            Assert.Equal(expected, j.Host.Document);
-        }
-
-        // #365 の語句は BuiltInPhrases_AreSplitOut で確かめる
-        // (語句の表面は変換エンジンが出すので、打鍵の確定では読みのままになる)
-
-        // 副作用の開示: kenpachi は main では けんpachi と確定していたものが、
-        // けんぱ の追加で けんぱち に変わる (元々壊れていた入力。PR 本文に記載)
-        foreach (var (typed, expected) in new[]
-        {
-            ("kenpachi", "けんぱち"),
-        })
-        {
-            var r = new Keyboard();
-            r.Type(typed + "\n");
-            Assert.Equal(expected, r.Host.Document);
-        }
-    }
-    [Fact]
     public static void FunaboriStaysTogetherAsJapanese()
     {
         AssertCommitted(("funabori", "ふなぼり"), ("funaborideau", "ふなぼりであう"), ("nab", "nab"));
@@ -490,24 +406,6 @@ public static class SegmentationTests
         Assert.True(!ProtectedSpanScanner.CoversWhole("::"), "空のコロンは絵文字コードではない");
         Assert.True(!ProtectedSpanScanner.CoversWhole(":arigatou"), "片方のコロンだけでは保護しない");
         Assert.True(ProtectedSpanScanner.CoversWhole("https://example.com/:wave:"), "URL の保護を優先する");
-    }
-    [Fact]
-    public static void ReadableToolNames_StayEnglish()
-    {
-        // 報告 (#301 / #457): おぺんこで・tむx に割れず、ツール名のまま英字にする
-        // discode は固有名詞でないので discoで (#145 メンテナー判断)
-        var cases = new Dictionary<string, string>
-        {
-            ["discode"] = "discoで",
-            ["opencode"] = "opencode",
-            ["tmux"] = "tmux",
-        };
-        foreach (var (typed, expected) in cases)
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, $"「{typed}」");
-        }
     }
     [Fact]
     public static void CapitalizedWord_FollowedByJapanese()

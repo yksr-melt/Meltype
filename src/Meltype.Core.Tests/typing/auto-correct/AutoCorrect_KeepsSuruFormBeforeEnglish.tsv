@@ -1,0 +1,8 @@
+# site → して のあと英字 (PR) が続いても、する活用を英単語 site に確定し直さない。
+sitePR	してPR
+# Space で変換開始していた空白は残す
+site PR	して PR
+sitaOK	下OK
+pushsitePR	pushしてPR
+# sushi など、する活用でない曖昧語は、後ろが英語なら今までどおり英語に直す。
+sushi PR	sushi PR

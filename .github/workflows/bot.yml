@@ -266,7 +266,8 @@ jobs:
           New-Item -ItemType Directory -Force results | Out-Null
           dotnet build Meltype.sln -c Release *> results/build.txt
           if (Test-Path src/Meltype.Core.DevTools) {
-            dotnet test --solution Meltype.sln -c Release --no-build *> results/test.txt
+            # 打鍵の表のテスト (TypingCaseTests) は Mozc の変換ヘルパーが要るので、core.yml で流す
+            dotnet test --solution Meltype.sln -c Release --no-build --filter-not-class '*TypingCaseTests' *> results/test.txt
           } else {
             # テストを xUnit に移す前の PR は、Windows のテストの実行ファイルが Core のテストもまとめて流す。
             # src/Meltype.Windows.Tests に名前を変える前の PR は、Windows のテストが src/Meltype.Tests にある

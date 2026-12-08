@@ -1,5 +1,6 @@
 # 判定・変換のコア (Meltype.Core) と辞書のチェック。Windows 版のビルドとテストは windows.yml。
 #   core         … いつも: Meltype.Core のテストを Linux で流す。main の必須チェック
+#                  打鍵の表のテスト (TypingCaseTests) は Mozc の変換ヘルパーが要るので、ほかのワークフローでは外し、ここだけで流す
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
 #   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
 #                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
@@ -39,6 +40,11 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Mozc helper
+        run: node tools/fetch-mozc-helper.ts
       - name: Test
         run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)

@@ -88,6 +88,7 @@ Meltype IME の DLL と、それに要る Visual Studio Installer の「個別�
 ## テスト
 
 ```powershell
+node tools/fetch-mozc-helper.ts                                                 # 打鍵の表のテスト (TypingCaseTests) が使う Mozc の変換ヘルパー
 dotnet test --solution Meltype.sln                                              # すべてのテスト (Windows。共通部分と Windows 版)
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests'   # クラスの名前で絞る (--filter-method でメソッドの名前)
 ```
@@ -97,6 +98,7 @@ dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests'  
 OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 11 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
 
 ```bash
+node tools/fetch-mozc-helper.ts                                 # 打鍵の表のテスト (TypingCaseTests) が使う Mozc の変換ヘルパー
 dotnet test --project src/Meltype.Core.Tests                    # すべてのテスト
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
 dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello   # 1 文字ずつの判定理由
