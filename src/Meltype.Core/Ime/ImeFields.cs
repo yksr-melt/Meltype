@@ -26,7 +26,8 @@ internal static class ImeFields
 
     internal static bool ForbidsLearning(ImeField? field) => IsPassword(field) || field?.Traits.Contains(ImeTrait.Private) == true;
 
-    // ファイル名を指定して実行は、パスを打った後の Enter をそのままシェルへ渡す (#2264)。
+    // 「ファイル名を指定して実行」では入力を受け持たず、打ったコマンドと Enter をそのまま Windows に渡す
+    // (受け持つと、打ったパスを確定する Enter と実行する Enter の 2 回が要る)。
     private static bool IsShellRunDialog(ImeField? field) =>
         field?.Traits.Contains(ImeTrait.RunDialog) == true && string.Equals(field.App, "explorer.exe", StringComparison.OrdinalIgnoreCase);
 
