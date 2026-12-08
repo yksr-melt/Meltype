@@ -9,6 +9,7 @@ using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
+using Meltype.Notation;
 
 namespace Meltype.Tests;
 
@@ -273,11 +274,15 @@ public static class ProtectionTests
             var env = TestSupport.Env(TypingHarness.Detector);
             foreach (var c in "kyouha「" + token + "」ashita") text = CompositionText.Append(text, c);
             var calls = new List<string>();
-            var shown = CompositionText.Compose(CompositionText.Read(text, env), env, final: true, answer: (kana, _, _) =>
-            {
-                calls.Add(kana);
-                return [new TypingClause.Converted(kana, null, kana.Replace("きょうは", "今日は").Replace("あした", "明日"))];
-            }).Text;
+            var shown = CompositionText.Compose(CompositionText.Read(text, env), env, final: true, answer: spans =>
+            [
+                .. spans.Select(span =>
+                {
+                    if (span.Kind != SpanKind.Japanese) return (IReadOnlyList<TypingClause.Japanese>)[];
+                    calls.Add(span.Text);
+                    return [new TypingClause.Converted(span.Text, null, span.Text.Replace("きょうは", "今日は").Replace("あした", "明日"))];
+                }),
+            ]).Text;
             Assert.Equal("今日は「" + token + "」明日", shown, token);
             Assert.True(calls.All(kana => !kana.Contains(token)), "保護原文を漢字変換へ渡さない");
             Assert.Equal(token, CompositionText.ConversionSegments(CompositionText.Read(text, env), env).Single(s => s.IsProtected).Raw);

@@ -268,17 +268,17 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
-    public static void JapaneseAfterEnglish_InTheSameComposition_GetsTheEnglishAsContext()
+    public static void JapaneseAfterEnglish_InTheSameComposition_IsAskedWithTheEnglish()
     {
-        // github と続けて打った についてはなす は、github の後ろとして Zenzai に頼む (入力欄のキャレットの前だけを渡すと、「に」を語の頭と読む)
-        using var server = new FakeServer { Answer = p => ReadingIn(p) == "についてはなす" ? "について話す</s>" : ReadingIn(p) };
+        // github と続けて打った についてはなす は、github も読みに入れて Zenzai に頼む (日本語の区間だけを頼むと、「に」を語の頭と読む)
+        using var server = new FakeServer { Answer = p => ReadingIn(p) == "GitHubについてはなす" ? "GitHubについて話す</s>" : ReadingIn(p) };
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
         using var mozc = FakeMozcHelper.Converter();
         var session = new TestSession(() => new Settings { LiveConversion = true }, new HybridConverter(mozc, () => zenzai));
         SessionFacadeTests.Type(session, "githubnitsuitehanasu", before: "昨日は");
-        SpinWait.SpinUntil(() => server.Prompts.Any(p => ReadingIn(p) == "についてはなす"), 5000);
-        var asked = server.Prompts.Where(p => ReadingIn(p) == "についてはなす").ToList();
-        Assert.True(asked.Count > 0 && asked.All(p => p.StartsWith("昨日はGitHub", StringComparison.Ordinal)), "依頼: " + string.Join(" / ", asked));
+        SpinWait.SpinUntil(() => server.Prompts.Any(p => ReadingIn(p) == "GitHubについてはなす"), 5000);
+        var asked = server.Prompts.Where(p => ReadingIn(p) == "GitHubについてはなす").ToList();
+        Assert.True(asked.Count > 0 && asked.All(p => p.Contains("昨日は" + (char)0xEE00, StringComparison.Ordinal)), "依頼: " + string.Join(" / ", asked));
     }
 
     [Fact]

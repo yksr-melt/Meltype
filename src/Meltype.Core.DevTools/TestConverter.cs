@@ -17,10 +17,37 @@ internal abstract class TestConverter : IKanjiConverter
     public virtual IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => null;
 
 
-    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) =>
-        ConvertClauses(request.Hiragana, request.Before) ?? (Convert(request.Hiragana, request.Before) is { } text ? [new ConversionClause(request.Hiragana, text)] : null);
+    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => Answer(request.Hiragana, request.Before);
 
     public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => Convert(request);
+
+    /// <summary>
+    /// 読み全体の答え。無ければ、英字・記号・読点の混ざった読み (githubにぷっしゅ) を、英字・記号・読点の部分はそのままの文節、かなの部分はその部分だけの答えにする
+    /// (偽物は読み全体の答えしか書かないが、変換エンジンには入力全体を頼む)。どのかなの部分にも答えが無ければ null。
+    /// </summary>
+    private IReadOnlyList<ConversionClause>? Answer(string hiragana, string? before)
+    {
+        if (Whole(hiragana, before) is { } whole) return whole;
+        var runs = System.Text.RegularExpressions.Regex.Matches(hiragana, "[ -~、]+|[^ -~、]+").Select(m => m.Value).ToList();
+        if (runs.Count < 2) return null;
+        var result = new List<ConversionClause>();
+        var answered = false;
+        foreach (var run in runs)
+        {
+            if (run[0] is >= ' ' and <= '~' or '、')
+            {
+                result.Add(new ConversionClause(run, run));
+                continue;
+            }
+            var part = Whole(run, before + string.Concat(result.Select(c => c.Text)));
+            answered |= part is not null;
+            result.AddRange(part ?? [new ConversionClause(run, run)]);
+        }
+        return answered ? result : null;
+    }
+
+    private IReadOnlyList<ConversionClause>? Whole(string hiragana, string? before) =>
+        ConvertClauses(hiragana, before) ?? (Convert(hiragana, before) is { } text ? [new ConversionClause(hiragana, text)] : null);
 }
 
 /// <summary>テストから変換エンジンを呼ぶ。deadline (Environment.TickCount64) を渡さなければ、答えるまで待つ。</summary>

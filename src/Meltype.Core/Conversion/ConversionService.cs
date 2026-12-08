@@ -103,7 +103,7 @@ internal sealed class ConversionService(IKanjiConverter converter, Func<string, 
 /// <summary><see cref="ConversionService.ShownView"/> の、読み全体の問い合わせの結果。</summary>
 internal enum ShownOutcome
 {
-    /// <summary>読み全体を 1 つの問い合わせにしなかった (打った英字・記号で区切った読み)。</summary>
+    /// <summary>入力全体を問い合わせなかった (変換するかなが無い)。</summary>
     NotAsked,
     Answered,
     Missed,

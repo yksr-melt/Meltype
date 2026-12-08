@@ -51,8 +51,6 @@ public static class ConversionTests
         Assert.Equal(100, passage?.Length ?? 0, "最大 100 文字");
         Assert.True(passage!.EndsWith('終'), "キャレットに近い方を残す");
         Assert.Equal("Hello, this is a pen.", EngineContext.Passage("Hello, this is a pen. ") ?? "(なし)", "英文もそのまま渡す");
-        // Mozc の文脈は、同じ文の日本語 (最大 10 文字)
-        Assert.Equal("今日は", EngineContext.Sentence("昨日は雨でした。今日は") ?? "(なし)");
     }
     [Fact]
     public static void ParticleAfterACommittedPath()
