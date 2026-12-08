@@ -485,17 +485,11 @@ public static class NotationTypingTests
         // 設定ファイルにはほかの選択肢と同じく名前で保存する
         var settings = new Meltype.Config.Settings { Punctuation = Meltype.Config.PunctuationStyle.FullWidthCommaKuten };
         Assert.True(settings.ToJson().Contains("\"Punctuation\": \"FullWidthCommaKuten\""), "名前で保存");
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-punctuation-{Guid.NewGuid():N}.json");
-        try
-        {
-            settings.Save(path);
-            Assert.Equal(Meltype.Config.PunctuationStyle.FullWidthCommaKuten, Meltype.Config.Settings.Load(path).Punctuation);
-            Assert.Equal(Meltype.Config.PunctuationStyle.Japanese, new Meltype.Config.Settings().Punctuation, "既定は 、。");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        Assert.Equal(Meltype.Config.PunctuationStyle.FullWidthCommaKuten, Meltype.Config.Settings.Load(path).Punctuation);
+        Assert.Equal(Meltype.Config.PunctuationStyle.Japanese, new Meltype.Config.Settings().Punctuation, "既定は 、。");
     }
     [Fact]
     public static void ProperNouns_AreEnglishEvenIfRomajiReadable()
@@ -660,19 +654,11 @@ public static class NotationTypingTests
         Assert.Equal("iPhone", choice.Showing, "候補で正式表記を選び直したら戻る");
 
         // ユーザーの propernouns.txt は同梱の表記を上書きでき、追加した語も自動で直す
-        var userDir = Path.Combine(Path.GetTempPath(), $"meltype-proper-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(userDir);
-        try
-        {
-            File.WriteAllText(Path.Combine(userDir, "propernouns.txt"), "github MyApp");
-            var nouns = ProperNouns.Load(userDir);
-            Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
-            Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
-        }
-        finally
-        {
-            Directory.Delete(userDir, recursive: true);
-        }
+        using var userDir = new TempDirectory();
+        userDir.Write("propernouns.txt", "github MyApp");
+        var nouns = ProperNouns.Load(userDir.Path);
+        Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
+        Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
     }
     [Fact]
     public static void Symbols_StartComposition()
