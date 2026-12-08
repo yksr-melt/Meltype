@@ -106,14 +106,6 @@ public enum TypedKeysStyle
     [Description("漢字変換前 (きょうはgoogle)")] Kana,
 }
 
-/// <summary>かなのすぐ後ろで打った / に出す文字。</summary>
-public enum SlashStyle
-{
-    [Description("/ のまま")] Slash,
-    [Description("中黒「・」")] MiddleDot,
-    [Description("全角のスラッシュ「／」")] FullWidth,
-}
-
 /// <summary>日本語入力のときの Space (何も打っていないとき) と Shift + Space で入れるスペース。</summary>
 public enum SpaceWidth
 {
@@ -232,7 +224,7 @@ public enum AppProfile
     [Description("一般")] General,
     /// <summary>コードエディター・ターミナル。英数が基本で、コメントと文字列 ("…") の中だけ日本語を判定する。</summary>
     [Description("コード")] Code,
-    /// <summary>ゲーム。Meltype キーボードは何もしない (キーを横取りせず、Windows の IME の ON/OFF にも触らない。ゲームのチャットは Windows の IME で打つ)。Meltype IME は英数で始め、英数ではキーを横取りしない (ImeSession.IsGame)。</summary>
+    /// <summary>ゲーム。Meltype キーボードは何もしない (キーを横取りせず、Windows の IME の ON/OFF にも触らない。ゲームのチャットは Windows の IME で打つ)。Meltype IME は英数で始め、英数ではキーを横取りしない (ImeFields.IsGame)。</summary>
     [Description("ゲーム")] Game,
 }
 
@@ -254,21 +246,13 @@ public sealed class Settings
     public string? Schema { get; set; } = "./" + SettingsSchema.FileName;
 
     // 設定画面は、分類の中の項目をここに書いた順に並べる。分類の並びは設定アプリ (src/Meltype.Settings) の MainWindow.PageOrder
-    [Category("全般"), DisplayName("Meltype を有効にする")]
+    [Category("Meltype"), DisplayName("Meltype を有効にする")]
     public bool Enabled { get; set; } = true;
 
-    [Category("全般"), DisplayName("Meltype の一時停止 / 再開のホットキー"), Platforms(Platform.Windows),
-     Description("Meltype 全体の一時停止 / 再開に使うキーの組み合わせ (例: Ctrl+Alt+F10)。空のときは Ctrl+Alt+F12 (使えなければ Ctrl+Alt+F11 など)。変更は Meltype を起動し直すと効きます。変換・無変換キーが無い US 配列のキーボード向けです。")]
-    public string PauseHotkey { get; set; } = "";
-
-    [Category("全般"), DisplayName("動作モード"), Platforms(Platform.Windows),
+    [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows),
      Description("Tsf = Windows の IME として入力欄に直接入力 (Win + Space で Meltype を選ぶ) / Keyboard = Meltype の変換ボックスで入力 (英単語は自動で英字、Space で変換、Enter で確定)")]
     [JsonConverter(typeof(InputModeJsonConverter))]
     public InputMode Mode { get; set; } = InputMode.Tsf;
-
-    [Category("全般"), DisplayName("通知を出す"), Platforms(Platform.Windows),
-     Description("Meltype を有効・一時停止にしたときなどに、画面の右下に通知を出します (Windows の通知の音も鳴ります)。OFF にすると通知も音も出しません。")]
-    public bool ShowNotifications { get; set; } = true;
 
     [Category("入力方式"), DisplayName("入力方式"), Description("ローマ字入力 / かな入力 (JIS、α版: 試験中)。Meltype キーボードでは、かな入力を選ぶと JIS かな配列で入力し (Shift+E = ぃ, Shift+Z = っ, Shift+ね = 、)、打ったキーの英字が英単語なら英字で見せます。")]
     [JsonConverter(typeof(InputStyleJsonConverter))]
@@ -393,10 +377,6 @@ public sealed class Settings
      Description("日本語の中で , と . を打ったときに出す句読点です (Microsoft IME と同じ 4 通り)。論文などで「，．」「，。」「、．」を使うときに変えます。かな入力の 、 。 のキーにも効きます。数字の間の . , (1.5、1,000) や英単語の中の . (tetr.io) は半角のままです。")]
     public PunctuationStyle Punctuation { get; set; } = PunctuationStyle.Japanese;
 
-    [Category("記号・スペース"), DisplayName("英字の後ろの , . も句読点にする"),
-     Description("英字のすぐ後ろで打った , . も、日本語の句読点 (設定「句読点」の形) にします (IME, → IME、)。OFF だと、変換ボックスの中が英字だけなら半角の , . のままです (英文を打つとき)。ON でも、キャレットの前が空白で終わる英語 (Hello + world.) のときと、英単語の中の . (tetr.io) は半角のままです。")]
-    public bool JapanesePunctuationAfterEnglish { get; set; }
-
     [Category("記号・スペース"), DisplayName("英単語の前後に半角スペース"),
      Description("確定するときに、日本語と英単語の間に半角スペースを入れます (今日はGitHubにpushした → 今日は GitHub に push した)。数字だけの語 (3時) には入れません。")]
     public bool SpaceAroundEnglish { get; set; }
@@ -409,25 +389,21 @@ public sealed class Settings
      Description("日本語入力のときの Space (何も打っていないとき) と Shift + Space で入れるスペースです。標準は Microsoft IME と同じです。英数状態では、どちらも半角スペースです。")]
     public SpaceWidth SpaceWidth { get; set; } = SpaceWidth.Standard;
 
-    [Category("記号・スペース"), DisplayName("カッコを全角で入力"),
-     Description("日本語入力中の ( ) を全角の（ ）にします。英字の直後でも全角のままです (OFF のときは、打った幅の半角のままで、英語の中では半角です)。")]
-    public bool FullWidthParentheses { get; set; }
-
-    [Category("記号・スペース"), DisplayName("[ ] を角括弧［ ］にする"),
-     Description("日本語入力中の [ ] を「」ではなく全角の角括弧［ ］にします (Google 日本語入力の「記号」の設定と同じ)。")]
-    public bool SquareBrackets { get; set; }
+    [Category("記号・スペース"), DisplayName("記号の形"),
+     Description("日本語入力中に打った記号を、どの文字にするかを記号ごとに選びます。「自動」は Meltype が決めます (日本語の後ろの ! は ！、英語を囲む ( ) { } ' \" は半角、*太字* の * は半角など)。自動以外を選んだ記号は、英語のそばでもその文字にします。Markdown の記号 (*太字*・`code`・## 見出し) は、全角を選んでいても半角です。英語の中の記号 (Hello! の !・C++ の +) は打ったままの半角です。/ はかなのすぐ後ろの / だけに効き、英字・数字の後ろ (and/or、3/4、URL) は / のままです。文章の入力欄の打ち始めの / は、この設定に関係なく「・」になり、Space で / にできます。")]
+    public Dictionary<string, string> Symbols { get; set; } = [];
 
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動"),
      Description("カッコだけ（「」・（）・() など）を確定したときに、カーソルをカッコの中へ移動します。Windows の Meltype IME・Meltype キーボードで対応しています。macOS・Linux は未対応です。")]
     public bool CursorIntoBrackets { get; set; }
 
-    [Category("記号・スペース"), DisplayName("かなの後ろの /"),
-     Description("かなのすぐ後ろで打った / を、中黒「・」(いーろん/ますく → イーロン・マスク) か全角のスラッシュ「／」にします。英字・数字の後ろ (and/or、3/4、URL) は / のままです。文章の入力欄の打ち始めの / は、この設定に関係なく「・」になり、Space で / にできます。「/ のまま」のときも、z/ (設定「z + 記号・hjkl で記号・矢印を入れる」が ON のとき) または / を打って Space で「・」にできます。")]
-    public SlashStyle Slash { get; set; } = SlashStyle.Slash;
-
     [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),
      Description("日本語入力のとき、z の後ろに記号や h j k l を打つと記号・矢印にします (Microsoft IME・Google 日本語入力と同じ。z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』、zh zj zk zl → ← ↓ ↑ →)。OFF にすると、z はほかの英字と同じに扱います (1000Hz. や quiz. の z. を … にしません)。")]
     public bool ZSymbols { get; set; } = true;
+
+    [Category("キー操作"), DisplayName("Meltype の一時停止 / 再開のホットキー"), Platforms(Platform.Windows),
+     Description("Meltype 全体の一時停止 / 再開に使うキーの組み合わせ (例: Ctrl+Alt+F10)。空のときは Ctrl+Alt+F12 (使えなければ Ctrl+Alt+F11 など)。変更は Meltype を起動し直すと効きます。変換・無変換キーが無い US 配列のキーボード向けです。")]
+    public string PauseHotkey { get; set; } = "";
 
     [Category("キー操作"), DisplayName("入力モード切り替えキー"),
      Description("日本語／英数の入力モードを切り替えるキーを複数登録できます。Windows や他のアプリで使うキー操作を登録すると、元の操作が使えなくなったり、入力モードの切り替えと同時に動いたりする場合があります。")]
@@ -497,6 +473,10 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("Control キーの個別の割り当て"),
      Description("入力中の Control + 英字に、別のキーの働きを割り当てます。「T=F6;Y=F7;U=F8;I=F9;O=F10」のように、英字=キー名を ; で区切って書きます (F キーが無い HHKB やノートパソコン向け)。キー名: F6〜F10・HalfWidth (かなは半角カタカナ、それ以外は半角英数)・Left・Right・Up・Down・Home・End・Delete・Back・Enter・Esc・Tab。ここに書いた英字は、「Control キーの割り当て」より優先します。")]
     public string ControlKeyBindings { get; set; } = "";
+
+    [Category("表示"), DisplayName("通知を出す"), Platforms(Platform.Windows),
+     Description("Meltype を有効・一時停止にしたときなどに、画面の右下に通知を出します (Windows の通知の音も鳴ります)。OFF にすると通知も音も出しません。")]
+    public bool ShowNotifications { get; set; } = true;
 
     [Category("表示"), DisplayName("入力モードをカーソルの近くに表示"),
      Description("入力モードを切り替えたとき (と入力欄に入ったとき) に、カーソルの近くに「あ」(日本語) か「A」(英数) を一瞬表示します。Meltype キーボードの使用中は Windows の IME を OFF にしているので、タスクバーの IME の表示は常に「A」になります。今のモードはこの表示かトレイの Meltype のアイコンで確認してください。")]
@@ -590,14 +570,14 @@ public sealed class Settings
      Description("キーごと・日ごと・時間帯ごとの打鍵数を数えて、この PC の中に保存します (打った文字の並びは保存しません)。Windows 以外では、Meltype で入力しているときの打鍵だけを数えます (Shift などの修飾キーは数えません)。端末版と Android では数えません。パスワード欄では数えませんが、macOS ではアプリによってパスワード欄の打鍵も数えることがあります。「Discord に表示する」を選ぶと、今日と合計の打鍵数・1 分あたりの打鍵数・Meltype を起動してからの時間を、この PC の Discord のアプリに送ります。既定は「数えない」です。")]
     public KeyCountMode KeyCount { get; set; }
 
-    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log にログを書きます (OFF でも、トレイの「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
+    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log にログを書きます (OFF でも、下の「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
     public bool FileLog { get; set; }
 
     [Category("打鍵数・ログ"), DisplayName("ログに入力した文字を残す"), Description("確定した文字列・打った英字・読み・直した語をログに残します (不具合を調べるとき用)。OFF なら文字数だけを残します。パスワード欄では入力を扱わないので残りません。")]
     public bool LogTypedText { get; set; }
 
     [Category("更新"), DisplayName("自動で更新する"), Platforms(Platform.Windows),
-     Description("新しい版が公開されたら自動でダウンロードし、次に Meltype を起動したとき (Windows にサインインしたとき) に更新します。トレイの「更新して再起動」で今すぐ更新もできます。設定・学習データはそのまま残ります。")]
+     Description("新しい版が公開されたら自動でダウンロードし、次に Meltype を起動したとき (Windows にサインインしたとき) に更新します。下の「今すぐ更新を確認」で今すぐ更新もできます。設定・学習データはそのまま残ります。")]
     public bool AutoUpdate { get; set; } = true;
 
     [Category("更新"), DisplayName("プレリリース版も自動で更新する"), Platforms(Platform.Windows),
@@ -605,7 +585,7 @@ public sealed class Settings
     public bool UpdatePrerelease { get; set; }
 
     [Category("更新"), DisplayName("更新後にリリースノートを表示する"), Platforms(Platform.Windows),
-     Description("新しい版に更新したあとの最初の起動で、その版のリリースノートを表示します。OFF にすると自動では表示しません (インストール版では、トレイの「更新」→「リリースノート...」からいつでも見られます)。リリースノートの画面の「今後表示しない」でも変えられます。全プロファイル共通です。")]
+     Description("新しい版に更新したあとの最初の起動で、その版のリリースノートを表示します。OFF にすると自動では表示しません (インストール版では、下の「リリースノート」からいつでも見られます)。リリースノートの画面の「今後表示しない」でも変えられます。全プロファイル共通です。")]
     public bool ShowReleaseNotesAfterUpdate { get; set; } = true;
 
     // v5 以前の設定を読み込むためだけに残す。移行後は保存しない。
@@ -679,7 +659,7 @@ public sealed class Settings
     [Browsable(false)]
     public int SettingsVersion { get; set; } = CurrentVersion;
 
-    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定画面の上と、トレイのメニューで切り替える。</summary>
+    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定アプリの「プロファイル」で切り替える。</summary>
     [Browsable(false)]
     public List<SettingsProfile> Profiles { get; set; } = [];
 
@@ -822,6 +802,7 @@ public sealed class Settings
             if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
             if (fileVersion < 11) MigrateToV11(raw);
             if (fileVersion < 13) MigrateToV13(raw);
+            if (fileVersion < 15) MigrateToV15(raw);
             InitializeToggleShortcuts(raw, name.Length == 0 ? "読み込んだプロファイル" : name);
             // 既定の設定に、知っている項目だけを重ねてから読み直す (型の違う値はここで例外になる)
             var merged = JsonSerializer.SerializeToNode(new Settings().Normalize(), JsonType)!.AsObject();
@@ -896,7 +877,7 @@ public sealed class Settings
             if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 15;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -1024,6 +1005,7 @@ public sealed class Settings
         copy.AppKinds = AppKinds.Select(k => k.Clone()).ToList();
         copy.Profiles = (Profiles ?? []).Select(p => p.Clone()).ToList();
         copy.ToggleShortcuts = ToggleShortcuts?.Select(b => b is null ? null! : b with { }).ToList();
+        copy.Symbols = new(Symbols);
         return copy;
     }
 
@@ -1054,6 +1036,8 @@ public sealed class Settings
         if (!Enum.IsDefined(KeyCount)) KeyCount = KeyCountMode.Off;
         AppRules ??= [];
         AppKinds ??= [];
+        // 手で書いた config.json の、選べない記号の形は Meltype が決める形にする
+        Symbols = (Symbols ?? []).Where(p => SymbolRow.IsValid(p.Key, p.Value)).ToDictionary();
         AppRules.RemoveAll(r => r is null || string.IsNullOrWhiteSpace(r.Process));
         // プロファイル: 名前の無いもの・同じ名前のものは除き、使っているプロファイルは必ず一覧にある
         Profiles ??= [];
@@ -1115,6 +1099,8 @@ public sealed class Settings
         // v11: GitHubIssueCandidates を消した。プロファイルの値にも効くよう、読み込む前の JSON で移す (MigrateToV11)。
         // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした。読み込む前の JSON で移す (MigrateToV13)。
         // v14: コード入力のコメントの記号を 1 つずつ ON / OFF にする設定を足した。既定は今までの動きと同じすべて ON なので、移す値は無い。
+        // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) にまとめた。読み込む前の JSON で移す (MigrateToV15)。
+        //      JapanesePunctuationAfterEnglish (英字の後ろの , . も句読点にする) を消して、いつも ON の動きにした。移す値は無い。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1161,6 +1147,30 @@ public sealed class Settings
             values[nameof(TypedKeys)] = (on ? TypedKeysStyle.Keys : TypedKeysStyle.Off).ToString();
     }
 
+    /// <summary>
+    /// v15: 記号ごとの設定「カッコを全角で入力」(FullWidthParentheses)・「[ ] を角括弧［ ］にする」(SquareBrackets)・「かなの後ろの /」(Slash) を、
+    /// 「記号の形」(Symbols) の行にした。既定 (OFF・/ のまま) は行にしない。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// プロファイルは Symbols を丸ごと上書きするので、プロファイルに無い項目は global (移す前の config.json の一番上) の値で補う。
+    /// </summary>
+    internal static void MigrateToV15(JsonObject values, JsonObject? global = null)
+    {
+        string[] legacy = ["FullWidthParentheses", "SquareBrackets", "Slash"];
+        if (!legacy.Any(values.ContainsKey)) return;
+        JsonNode? Value(string key) => values.ContainsKey(key) ? values[key] : global?[key];
+        static bool On(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var on) && on;
+        var symbols = new JsonObject();
+        if (On(Value("FullWidthParentheses"))) symbols["()"] = "（）";
+        if (On(Value("SquareBrackets"))) symbols["[]"] = "［］";
+        if (Value("Slash") is JsonValue slash && slash.TryGetValue<string>(out var style))
+        {
+            if (string.Equals(style, "MiddleDot", StringComparison.OrdinalIgnoreCase)) symbols["/"] = "・";
+            else if (string.Equals(style, "FullWidth", StringComparison.OrdinalIgnoreCase)) symbols["/"] = "／";
+        }
+        foreach (var key in legacy) values.Remove(key);
+        values[nameof(Symbols)] = symbols;
+    }
+
     private static bool IsKeyboardMode(JsonObject values) =>
         values[nameof(Mode)] is JsonValue mode && mode.TryGetValue<string>(out var name) && string.Equals(name, nameof(InputMode.Keyboard), StringComparison.OrdinalIgnoreCase);
 
@@ -1186,15 +1196,23 @@ public sealed class Settings
     /// </summary>
     internal static void MigrateToV8(JsonObject values)
     {
+        MigrateChoicesToV8(values);
+        MigrateDetectionLevelToV8(values);
+        MigrateAppListsToV8(values);
+    }
+
+    private static void MigrateChoicesToV8(JsonObject values)
+    {
         bool Flag(string key, bool fallback) => values[key] is JsonValue value && value.TryGetValue<bool>(out var on) ? on : fallback;
-        void Replace(string key, string[] legacy, Func<Enum> choose)
+        void Replace(string key, string[] legacy, Func<object> choose)
         {
             if (!legacy.Any(values.ContainsKey)) return;
             values[key] = choose().ToString();
             foreach (var old in legacy) values.Remove(old);
         }
-        Replace(nameof(Slash), ["SlashAsMiddleDot", "FullWidthSlash"],
-            () => Flag("SlashAsMiddleDot", false) ? SlashStyle.MiddleDot : Flag("FullWidthSlash", false) ? SlashStyle.FullWidth : SlashStyle.Slash);
+        // v8 の Slash (選択肢) は v15 で Symbols に移す (MigrateToV15)
+        Replace("Slash", ["SlashAsMiddleDot", "FullWidthSlash"],
+            () => Flag("SlashAsMiddleDot", false) ? "MiddleDot" : Flag("FullWidthSlash", false) ? "FullWidth" : "Slash");
         Replace(nameof(SpaceWidth), ["FullWidthSpaceByDefault", "ShiftSpaceHalfWidth"],
             () => Flag("FullWidthSpaceByDefault", false) ? SpaceWidth.FullWidth : Flag("ShiftSpaceHalfWidth", false) ? SpaceWidth.HalfWidth : SpaceWidth.Standard);
         // 両方 ON だと、変換中の Ctrl + K / L だけ ATOK 風、ほかは macOS 風だった。macOS 風にする
@@ -1202,7 +1220,10 @@ public sealed class Settings
             () => Flag("MacControlKeys", false) ? ControlKeyLayout.Mac : Flag("CompatibleShortcuts", false) ? ControlKeyLayout.Atok : ControlKeyLayout.Standard);
         Replace(nameof(ModeIndicator), ["ShowModeIndicator", "ShowModeIndicatorOnFocus"],
             () => !Flag("ShowModeIndicator", true) ? ModeIndicatorTiming.Never : Flag("ShowModeIndicatorOnFocus", true) ? ModeIndicatorTiming.OnSwitchAndFocus : ModeIndicatorTiming.OnSwitch);
+    }
 
+    private static void MigrateDetectionLevelToV8(JsonObject values)
+    {
         // 自動判定の強さ (積極的・標準・慎重・手動) は、手動だけを AutoDetection の OFF にする (積極的・慎重は標準として読む: #1232)。数値で書いたものは 3 が手動
         static bool? Manual(JsonNode? level) => level is not JsonValue value ? null
             : value.TryGetValue<string>(out var name) ? string.Equals(name, "Manual", StringComparison.OrdinalIgnoreCase)
@@ -1212,7 +1233,10 @@ public sealed class Settings
         {
             if (kind.Remove("DetectionLevel", out var kindLevel) && Manual(kindLevel) is { } manual) kind[nameof(AppKind.AutoDetection)] = !manual;
         }
+    }
 
+    private static void MigrateAppListsToV8(JsonObject values)
+    {
         string[] lists = ["PasteApps", "NoPasteApps", "TextInputApps"];
         if (!lists.Any(values.ContainsKey)) return;
         if (values[nameof(AppRules)] is not JsonArray rules)
@@ -1290,36 +1314,21 @@ public sealed class Settings
         var json = File.ReadAllText(path);
         if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject values) throw new JsonException("config.json の一番上が { } ではありません");
         var version = values[nameof(SettingsVersion)] is JsonValue number && number.TryGetValue<int>(out var v) ? v : 1;
-        if (version < 8)
-        {
-            MigrateToV8(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV8(profileValues);
-        }
-        if (version < 9)
-        {
-            MigrateToV9(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV9(profileValues);
-        }
+        if (version < 8) MigrateWithProfiles(values, MigrateToV8);
+        if (version < 9) MigrateWithProfiles(values, MigrateToV9);
         if (version < 10)
         {
             var keyboard = IsKeyboardMode(values);
-            MigrateToV10(values, OperatingSystem.IsWindows(), keyboard);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV10(profileValues, OperatingSystem.IsWindows(), keyboard);
+            MigrateWithProfiles(values, v => MigrateToV10(v, OperatingSystem.IsWindows(), keyboard));
         }
-        if (version < 11)
+        if (version < 11) MigrateWithProfiles(values, MigrateToV11);
+        if (version < 13) MigrateWithProfiles(values, MigrateToV13);
+        if (version < 15)
         {
-            MigrateToV11(values);
+            // プロファイルを、一番上の前の項目を消す前に移す (一番上の値で補う。MigrateWithProfiles は一番上を先に移す)
             foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV11(profileValues);
-        }
-        if (version < 13)
-        {
-            MigrateToV13(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV13(profileValues);
+                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV15(profileValues, values);
+            MigrateToV15(values);
         }
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
@@ -1333,6 +1342,14 @@ public sealed class Settings
         settings.Normalize();
         if (migrated || autoSwitch || legacyKeyCount is not null) settings.SaveMigrated(path);
         return settings;
+    }
+
+    /// <summary>config.json の一番上と、プロファイルの値 (同じ形) を migrate で移行する。</summary>
+    private static void MigrateWithProfiles(JsonObject values, Action<JsonObject> migrate)
+    {
+        migrate(values);
+        foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
+            if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) migrate(profileValues);
     }
 
     // 保存できなくても、読み込んだ設定は使う (既定値に戻すと、次の保存でユーザーの設定が消える)。

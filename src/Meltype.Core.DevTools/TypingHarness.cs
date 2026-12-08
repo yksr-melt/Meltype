@@ -206,7 +206,7 @@ internal static class TypingHarness
         /// <summary>入力欄のアプリの設定。下の設定のプロパティはこれを読み書きする。</summary>
         public Meltype.Config.Settings Settings { get; }
 
-        /// <summary>ユーザーが判定を直した記録 (トレイの「直した誤判定を報告...」)。</summary>
+        /// <summary>ユーザーが判定を直した記録 (設定アプリの「直した誤判定を報告」)。</summary>
         public CorrectionLog Corrections { get; } = new();
 
         private static readonly Detection.ScoreEngine DirectEngine = TestSupport.CreateEngine();
@@ -230,9 +230,8 @@ internal static class TypingHarness
         public bool SpaceAroundEnglish { get => Settings.SpaceAroundEnglish; set => Settings.SpaceAroundEnglish = value; }
         public Meltype.Config.SpaceWidth SpaceWidth { get => Settings.SpaceWidth; set => Settings.SpaceWidth = value; }
         public bool AlphanumericKeyStartsAsTyped { get => Settings.AlphanumericKeyStartsAsTyped; set => Settings.AlphanumericKeyStartsAsTyped = value; }
-        public bool FullWidthParentheses { get => Settings.FullWidthParentheses; set => Settings.FullWidthParentheses = value; }
-        public Meltype.Config.SlashStyle Slash { get => Settings.Slash; set => Settings.Slash = value; }
-        public bool SquareBrackets { get => Settings.SquareBrackets; set => Settings.SquareBrackets = value; }
+        /// <summary>設定「記号の形」。<c>new Keyboard { Symbols = { ["()"] = "（）" } }</c> のように足す。</summary>
+        public Dictionary<string, string> Symbols => Settings.Symbols;
         public bool EscStepsBack { get => Settings.EscStepsBack; set => Settings.EscStepsBack = value; }
         public bool EscRevertsSelectedClause { get => Settings.EscRevertsSelectedClause; set => Settings.EscRevertsSelectedClause = value; }
         public bool FunctionKeysAffectSelectedClause { get => Settings.FunctionKeysAffectSelectedClause; set => Settings.FunctionKeysAffectSelectedClause = value; }

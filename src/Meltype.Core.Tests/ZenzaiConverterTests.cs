@@ -989,7 +989,7 @@ public static class ZenzaiConverterTests
         try
         {
             ZenzaiConverter.EndStaleServers();
-            Assert.True(!other.WaitForExit(2000), "起動した時刻が違うプロセスは終わらせない");
+            Assert.False(other.WaitForExit(2000), "起動した時刻が違うプロセスは終わらせない");
         }
         finally
         {
@@ -1025,6 +1025,31 @@ public static class ZenzaiConverterTests
             if (!server.HasExited) server.Kill();
             File.Delete(staleFile);
             File.Delete(serverFile);
+        }
+    }
+
+    [Fact]
+    public static void RecordsInTheSharedTempFolder_AreNotRead()
+    {
+        // 記録はユーザーのデータフォルダーに置き、一時フォルダー (Linux ではすべてのユーザーが書ける /tmp) の記録は読まない
+        Assert.True(ZenzaiConverter.PidDirectory.StartsWith(AppPaths.DataDirectory, StringComparison.Ordinal), ZenzaiConverter.PidDirectory);
+        if (OperatingSystem.IsWindows()) return;
+        using var other = Sleep();
+        var (ownerPid, ownerTicks) = EndedProcess();
+        var shared = Path.Combine(Path.GetTempPath(), "meltype-zenzai");
+        Directory.CreateDirectory(shared);
+        var file = Path.Combine(shared, $"{other.Id}.pid");
+        File.WriteAllText(file, $"{other.Id}\nsleep\n{Ticks(other)}\n{ownerPid}\n{ownerTicks}\n{(OperatingSystem.IsLinux() ? "proc-starttime" : "utc-ticks")}");
+        try
+        {
+            ZenzaiConverter.EndStaleServers();
+            Assert.False(other.WaitForExit(2000), "一時フォルダーの記録のプロセスは終わらせない");
+            Assert.True(File.Exists(file), "一時フォルダーの記録は読まない");
+        }
+        finally
+        {
+            if (!other.HasExited) other.Kill();
+            File.Delete(file);
         }
     }
 
