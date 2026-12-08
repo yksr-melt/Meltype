@@ -124,16 +124,33 @@ public static class ClipboardHistoryTests
         Assert.False(fixture.Capture(generation, Now, [new(StoredName: invalid)]).Saved);
         Assert.Equal("外部ファイル", File.ReadAllText(outside));
 
-        string first = fixture.WriteMedia("同じファイル");
-        string second = fixture.WriteMedia("同じファイル");
-        var existing = fixture.Capture(generation, Now, [new(StoredName: first)]).Clips![0];
-        var duplicate = fixture.Capture(generation, Now + 1, [new(StoredName: second)]).Clips![0];
+        string first = fixture.WriteMedia("同じ画像");
+        string second = fixture.WriteMedia("同じ画像");
+        var existing = fixture.Capture(generation, Now, [new(StoredName: first, Mime: "image/png")]).Clips![0];
+        var duplicate = fixture.Capture(generation, Now + 1, [new(StoredName: second, Mime: "image/png")]).Clips![0];
         Assert.Equal(existing.Id, duplicate.Id);
         Assert.Equal(first, duplicate.StoredName);
         Assert.True(File.Exists(fixture.MediaPath(first)));
         Assert.False(File.Exists(fixture.MediaPath(second)));
         Assert.True(fixture.Store.Delete(existing.Id, generation, Now + 1).Ok);
         Assert.False(File.Exists(fixture.MediaPath(first)));
+    }
+
+    [Fact]
+    public static void ClipboardRecordsOnlyImageMedia()
+    {
+        using var fixture = new ClipboardFixture();
+        var generation = fixture.Enable();
+        string pdf = fixture.WriteMedia("%PDF-1.7");
+        Assert.False(fixture.Capture(generation, Now, [new(StoredName: pdf, Mime: "application/pdf", FileName: "a.pdf")]).Saved);
+        Assert.False(File.Exists(fixture.MediaPath(pdf)));
+
+        // ファイルと一緒に OS からテキストが渡った場合は、テキストとして記録する。
+        string withText = fixture.WriteMedia("%PDF-1.7");
+        var clip = fixture.Capture(generation, Now, [new(Text: "a.pdf", StoredName: withText, Mime: "application/pdf")]).Clips![0];
+        Assert.Equal(ClipboardKind.Text, clip.Kind);
+        Assert.Null(clip.StoredName);
+        Assert.False(File.Exists(fixture.MediaPath(withText)));
     }
 
     [Fact]
@@ -203,7 +220,7 @@ public static class ClipboardHistoryTests
         using var fixture = new ClipboardFixture();
         var generation = fixture.Enable();
         string name = fixture.WriteMedia("保存済み");
-        var clip = fixture.Capture(generation, Now, [new(StoredName: name)]).Clips![0];
+        var clip = fixture.Capture(generation, Now, [new(StoredName: name, Mime: "image/png")]).Clips![0];
         string temporary = System.IO.Path.Combine(fixture.Path, "clipboard-history.json.tmp");
         Directory.CreateDirectory(temporary);
         try

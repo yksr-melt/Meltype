@@ -42,7 +42,6 @@ class ClipboardIconView(
             "text" -> R.drawable.ms_notes
             "rich" -> R.drawable.ms_article
             "image" -> R.drawable.ms_image
-            "file" -> R.drawable.ms_description
             "link" -> R.drawable.ms_link
             "clipboard" -> R.drawable.ms_content_paste
             "copy" -> R.drawable.ms_content_copy

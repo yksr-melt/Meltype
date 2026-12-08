@@ -12,9 +12,8 @@ internal enum ClipboardKind
     [JsonStringEnumMemberName("link")] Link,
     [JsonStringEnumMemberName("rich")] Rich,
     [JsonStringEnumMemberName("image")] Image,
-    [JsonStringEnumMemberName("file")] File,
 }
-internal enum ClipboardFilter { All, Text, Link, Rich, Image, File }
+internal enum ClipboardFilter { All, Text, Link, Rich, Image }
 internal enum ClipboardFieldAccess { NoField, Allowed, Blocked }
 internal enum ClipboardAccessState
 {
@@ -64,7 +63,7 @@ internal sealed record HistoryClip(
     long Id, ClipboardKind Kind, [property: JsonRequired] string Text, string? Html,
     [property: JsonRequired] string Mime, string? FileName, string? StoredName, long CreatedAtMs, string? SourcePackage = null)
 {
-    public bool IsMedia => Kind is ClipboardKind.Image or ClipboardKind.File;
+    public bool IsMedia => Kind == ClipboardKind.Image;
     public bool CanCleanUrl => Kind == ClipboardKind.Link && ClipboardUrl.StripParameters(Text) != Text;
 
     public bool IsRetained(long nowMs, long retentionMs) => CreatedAtMs >= nowMs - retentionMs;

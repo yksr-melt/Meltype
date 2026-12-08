@@ -361,7 +361,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         ClipboardFilter.Link => kind == ClipboardKind.Link,
         ClipboardFilter.Rich => kind == ClipboardKind.Rich,
         ClipboardFilter.Image => kind == ClipboardKind.Image,
-        ClipboardFilter.File => kind == ClipboardKind.File,
         _ => true,
     };
 
@@ -370,13 +369,12 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         var package = source.PackageName ?? (source.PreserveExisting ? null : ClipboardSourceTracker.ExternalPackage(item.ProviderPackage, self));
         if (item.Uri is { } uri && ClipboardUrl.IsNetworkUrl(uri))
             return new(0, ClipboardKind.Link, Truncate(uri), null, "text/plain", null, null, copiedAt, package);
-        if (IsOwnedName(item.StoredName))
+        // 履歴に残すメディアは画像だけ。画像以外の実体は記録せず、OS から渡ったテキストがあればテキストとして記録する。
+        if (IsOwnedName(item.StoredName) && item.Mime is { } mime && mime.StartsWith("image/", StringComparison.Ordinal))
         {
-            var mime = string.IsNullOrEmpty(item.Mime) ? "application/octet-stream" : item.Mime;
-            var image = mime.StartsWith("image/", StringComparison.Ordinal);
-            var name = item.FileName ?? (image ? "image" : "file");
+            var name = item.FileName ?? "image";
             if (name.Length > 100) name = name[^100..];
-            return new(0, image ? ClipboardKind.Image : ClipboardKind.File, name, null, mime, name, item.StoredName, copiedAt, package);
+            return new(0, ClipboardKind.Image, name, null, mime, name, item.StoredName, copiedAt, package);
         }
         return string.IsNullOrWhiteSpace(item.Text) ? null : TextClip(item.Text, item.Html, copiedAt, package);
     }

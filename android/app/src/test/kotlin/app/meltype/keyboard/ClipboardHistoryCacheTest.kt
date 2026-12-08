@@ -192,7 +192,6 @@ class ClipboardHistoryCacheTest {
         assertEquals(191, clipboardCardHeightPx("image", 1f, textHeightPx = 14))
         assertEquals(93, clipboardCardHeightPx("link", 1f, textHeightPx = 14))
         assertEquals(93, clipboardCardHeightPx("text", 1f, textHeightPx = 14))
-        assertEquals(94, clipboardCardHeightPx("file", 1f, textHeightPx = 14))
         assertEquals(clipboardCardHeightPx("image", 2.625f, 0), clipboardCardHeightPx("image", 2.625f, 50))
     }
 

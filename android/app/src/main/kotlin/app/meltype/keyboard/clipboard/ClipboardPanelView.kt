@@ -32,13 +32,12 @@ private const val CARD_BOTTOM_PADDING_DP = 6
 private const val CARD_METADATA_HEIGHT_DP = 24
 private const val CARD_ACTIONS_HEIGHT_DP = 35
 private const val CARD_ACTIONS_GAP_DP = 2
+private const val CARD_BODY_GAP_DP = 4
 internal const val PERMISSION_BUTTON_MIN_HEIGHT_DP = 48
 
 /** フィルターチップ直下と先頭カードの間の余白を px で返す（縦横どちらも詰まりすぎない 5dp）。 */
 internal fun clipboardListTopMarginPx(density: Float): Int =
     (CLIPBOARD_LIST_TOP_MARGIN_DP * density + 0.5f).toInt()
-
-private fun clipboardCardBodyGapDp(kind: String): Int = if (kind == "file") 5 else 4
 
 private fun clipboardCardBodyHeightDp(kind: String): Int? = if (kind == "image") 112 else null
 
@@ -46,7 +45,7 @@ private fun clipboardCardBodyHeightDp(kind: String): Int? = if (kind == "image")
 internal fun clipboardCardHeightPx(kind: String, density: Float, textHeightPx: Int): Int {
     fun px(dp: Int) = (dp * density + 0.5f).toInt()
     return px(CARD_TOP_PADDING_DP) + px(CARD_BOTTOM_PADDING_DP) + px(CARD_METADATA_HEIGHT_DP) +
-        px(clipboardCardBodyGapDp(kind)) + (clipboardCardBodyHeightDp(kind)?.let(::px) ?: textHeightPx) +
+        px(CARD_BODY_GAP_DP) + (clipboardCardBodyHeightDp(kind)?.let(::px) ?: textHeightPx) +
         px(CARD_ACTIONS_GAP_DP) + px(CARD_ACTIONS_HEIGHT_DP)
 }
 
@@ -211,7 +210,7 @@ class ClipboardPanelView(
         filters.removeAllViews()
         for ((id, name) in listOf(
             "all" to "すべて", "text" to "テキスト", "link" to "リンク",
-            "rich" to "書式付き", "image" to "画像", "file" to "ファイル",
+            "rich" to "書式付き", "image" to "画像",
         )) {
             val active = filter == id
             filters.addView(label(name, 12f,
@@ -284,12 +283,7 @@ class ClipboardPanelView(
                     "。タップで貼り付け"
                 setOnClickListener { onPick?.invoke(item) }
                 setOnLongClickListener {
-                    val action = when (item.kind) {
-                        "image" -> "copy"
-                        "file" -> "copy"
-                        else -> "edit"
-                    }
-                    onAction?.invoke(item, action)
+                    onAction?.invoke(item, if (item.kind == "image") "copy" else "edit")
                     true
                 }
             }
@@ -309,7 +303,6 @@ class ClipboardPanelView(
 
             when (item.kind) {
                 "image" -> drawImage(card, item)
-                "file" -> drawFile(card, item)
                 else -> drawText(card, item)
             }
 
@@ -398,16 +391,7 @@ class ClipboardPanelView(
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(clipboardCardBodyGapDp(clip.kind))
-        })
-    }
-
-    private fun drawFile(card: LinearLayout, clip: HistoryClip) {
-        card.addView(label(clip.fileName ?: "ファイル", 13.5f, colors.text).apply {
-            maxLines = 2
-            ellipsize = TextUtils.TruncateAt.END
-        }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(clipboardCardBodyGapDp(clip.kind))
+            topMargin = dp(CARD_BODY_GAP_DP)
         })
     }
 
@@ -428,7 +412,7 @@ class ClipboardPanelView(
     private fun fixedBodyLayout(kind: String) = LayoutParams(
         LayoutParams.MATCH_PARENT, dp(requireNotNull(clipboardCardBodyHeightDp(kind))),
     ).apply {
-        topMargin = dp(clipboardCardBodyGapDp(kind))
+        topMargin = dp(CARD_BODY_GAP_DP)
     }
 
     private fun thumbnailSlot(view: ImageView) = ClipboardThumbnailSlot<Bitmap> { bitmap ->
@@ -477,7 +461,6 @@ class ClipboardPanelView(
     private fun kindColor(kind: String): Int = when (kind) {
         "link" -> 0xFF1766CB.toInt()
         "image" -> 0xFF9254BB.toInt()
-        "file" -> 0xFFB77A16.toInt()
         "rich" -> 0xFF16836D.toInt()
         else -> 0xFF586474.toInt()
     }
@@ -485,7 +468,6 @@ class ClipboardPanelView(
     private fun kindLabel(kind: String): String = when (kind) {
         "link" -> "リンク"
         "image" -> "画像"
-        "file" -> "ファイル"
         "rich" -> "書式付き"
         else -> "テキスト"
     }

@@ -43,13 +43,14 @@ internal class ClipboardMedia(private val context: Context) {
                                 Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
                     }
                 }
-                val stored = readable?.let { stage(it, canRead) }
-                if (stored != null) staged += stored
-                val mime = if (stored != null) {
-                    runCatching { context.contentResolver.getType(uri!!) }.getOrNull()
+                // 履歴に残すのは画像だけ。PDF などのファイルは実体をコピーしない。
+                val mime = readable?.let { candidate ->
+                    runCatching { context.contentResolver.getType(candidate) }.getOrNull()
                         ?: (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)
-                            .firstOrNull { it.startsWith("image/") || it.startsWith("application/") || it == "text/plain" }
-                } else null
+                            .firstOrNull { it.startsWith("image/") }
+                }?.takeIf { it.startsWith("image/") }
+                val stored = readable?.takeIf { mime != null }?.let { stage(it, canRead) }
+                if (stored != null) staged += stored
                 val provider = readable?.authority?.let {
                     context.packageManager.resolveContentProvider(it, 0)?.packageName
                 }
