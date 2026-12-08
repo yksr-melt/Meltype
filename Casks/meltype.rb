@@ -1,8 +1,8 @@
 cask "meltype" do
-  version "1.8.0-pre.1"
-  sha256 "3c42c72254dff38373a3a043b8e9214660a4662f6154bbd3bc62e4515149dd01"
+  version "1.8.0"
+  sha256 "6e2c167c7f34bd6dd08ce5bfba79fa52aa9755426d2510a0ae6dff65472b305a"
 
-  url "https://github.com/yksr-melt/Meltype/releases/download/v1.8.0-pre.1/Meltype-#{version}-mac.zip"
+  url "https://github.com/yksr-melt/Meltype/releases/download/v1.8.0/Meltype-#{version}-mac.zip"
   name "Meltype"
   desc "半角/全角を押さずに、日本語と英語をそのまま打てる日本語入力 (英単語は英字のまま、ローマ字は日本語に)"
   homepage "https://github.com/yksr-melt/Meltype"
@@ -39,6 +39,5 @@ cask "meltype" do
     初めてのときは、システム設定 → キーボード → 入力ソース →「編集…」→「+」→ 日本語 → Meltype を追加してください
     (出てこないときは、ログアウトしてログインし直してください)。
     設定と学習データも消すときは brew uninstall --zap --cask meltype です。
-    Meltype for Mac はプレビュー版です。
   EOS
 end

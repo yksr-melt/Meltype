@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Avalonia.Threading;
 using Meltype.Config;
@@ -46,7 +46,7 @@ internal sealed class SettingsStore
 
     /// <summary>
     /// 1 つの項目 (と、それに合わせて変える項目) を変えて保存する。profile は、変える部品を作ったときのプロファイル。
-    /// 保存するまでにほかのプロセス (トレイ) がプロファイルを切り替えていたら、保存しない
+    /// 保存するまでにほかのプロセス (エディター) がプロファイルを切り替えていたら、保存しない
     /// (外の書き換えで画面を作り直すと、外される入力欄に LostFocus が来て、前のプロファイルの打ちかけを保存しようとする)。
     /// showAll なら、保存したあとにページを出し直す (変えた部品のほかの値も変わったとき)。
     /// </summary>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Eisenferik
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Libraries.Lexicon;
 
@@ -34,13 +34,9 @@ internal sealed class PackedLines
     public static PackedLines FromText(string text)
     {
         var lines = new List<(int Start, int KeyLength)>();
-        for (var at = 0; at < text.Length;)
+        foreach (var (at, line) in DictionarySource.ScanDataLines(text))
         {
-            var end = text.IndexOf('\n', at);
-            if (end < 0) end = text.Length;
-            var line = text.AsSpan(at, end - at).TrimEnd('\r');
-            if (line.Length > 0 && line[0] != '#' && line.Count('\t') >= 2) lines.Add((at, line.IndexOf('\t')));
-            at = end + 1;
+            if (line.Count('\t') >= 2) lines.Add((at, line.IndexOf('\t')));
         }
         ReadOnlySpan<char> Key((int Start, int KeyLength) line) => text.AsSpan(line.Start, line.KeyLength);
         int Compare((int Start, int KeyLength) a, (int Start, int KeyLength) b)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Serugu
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Engine;
 
@@ -12,9 +12,11 @@ namespace Meltype.Engine;
 /// </summary>
 /// <param name="create">llama-server と GGUF の場所と使う GPU から作る (テストでは差し替える)。</param>
 /// <param name="now">今の時刻 (ミリ秒。テストでは差し替える)。</param>
-internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>? create = null, Func<long>? now = null) : IDisposable
+/// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
+internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>? create = null, Func<long>? now = null, MozcConverter? mozc = null)
+    : IDisposable
 {
-    private readonly Func<string, string, string, ZenzaiConverter> _create = create ?? CreateAndWarmUp;
+    private readonly Func<string, string, string, ZenzaiConverter> _create = create ?? ((server, model, device) => CreateAndWarmUp(server, model, device, mozc));
     private readonly Func<long> _now = now ?? (() => Environment.TickCount64);
     private ZenzaiConverter? _zenzai;
     private string _key = "";
@@ -85,7 +87,7 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
         Stop();
     }
 
-    /// <summary>Zenzai の今の状態 (トレイのメニューに出す。issue #1152)。OFF・まだ一度も変換していなければ null。</summary>
+    /// <summary>Zenzai の今の状態 (トレイのアイコンのツールチップに出す。issue #1152)。OFF・まだ一度も変換していなければ null。</summary>
     public string? Status => _key.Length == 0 ? null : _zenzai switch
     {
         null => "使えません (しばらくしてもう一度試します。ログに理由があります)",
@@ -119,9 +121,9 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
         return wait;
     }
 
-    private static ZenzaiConverter CreateAndWarmUp(string server, string model, string device)
+    private static ZenzaiConverter CreateAndWarmUp(string server, string model, string device, MozcConverter? mozc)
     {
-        var zenzai = new ZenzaiConverter(server, model, device: device);
+        var zenzai = new ZenzaiConverter(server, model, device: device, mozc: mozc);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

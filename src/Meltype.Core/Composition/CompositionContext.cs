@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
-// Copyright (C) 2026 aster-void
-// Copyright (C) 2026 yksr-melt
+// Copyright (C) 2026 Meltype Contributors
 
 using static Meltype.Libraries.Chars.TextChars;
 
@@ -22,9 +20,10 @@ internal static class CompositionContext
     /// </summary>
     internal static TextContext ContextOf(CompositionState state, CompositionEnv env)
     {
-        var before = state.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(state.Out, env);
+        var before = state.Last.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(env);
         var after = CompositionOutput.After(env);
-        return new TextContext(before, LanguageBefore(before), IsEnglishSentence(before), IsEnglishNameContext(before), after, LanguageOfStart(after));
+        var englishSentence = IsEnglishSentence(before);
+        return new TextContext(before, LanguageBefore(before), englishSentence, IsEnglishNameContext(before, englishSentence), after, LanguageOfStart(after));
     }
 
     /// <summary>
@@ -37,12 +36,20 @@ internal static class CompositionContext
         return LanguageOf(before);
     }
 
+    /// <summary>入力欄の末尾に Meltype が直前に確定したパスがあるか。</summary>
+    internal static bool AfterCommittedPath(CompositionState state, string before)
+    {
+        if (state.Last.Own is not { } own || !before.EndsWith(own.Text, StringComparison.Ordinal)) return false;
+        return ProtectedSpanScanner.Scan(before).Any(span => span.End == before.Length &&
+            span.Kind is ProtectedKind.PosixPath or ProtectedKind.WindowsPath);
+    }
+
     /// <summary>確定する text を記録する。text を入れる前に、キャレットの前を deleteBefore 文字だけ消す。</summary>
     internal static void NoteCommit(CompositionState state, CompositionEnv env, int deleteBefore, ComposedText text)
     {
         var before = env.Context().PrecedingText ?? "";
         var committed = before[..^Math.Min(deleteBefore, before.Length)] + NotationRules.Read(NotationRules.Write(text, env.Settings.Punctuation), env.Settings.Punctuation);
-        state.Own = new OwnCommit(env.Before, committed.Length > OwnTextLength ? committed[^OwnTextLength..] : committed);
+        state.Last = state.Last with { Own = new OwnCommit(env.Before, committed.Length > OwnTextLength ? committed[^OwnTextLength..] : committed) };
     }
 
     /// <summary>
@@ -68,13 +75,26 @@ internal static class CompositionContext
         // 感動詞 (oh・wow・yeah …) は日本語の後ろでも英文の始まり (爆弾にはなれない oh + no! の no を の にしない)
         if (words is [var interjection] && Interjections.Contains(interjection.TrimEnd(',', '!', '.').ToLowerInvariant())) return true;
         // 行の始めの、' で縮めた英語 (I'll・We're・don't) も 1 語で英文の始まり ("I'll " の後の go)。ローマ字には ' が入らない
-        if (lineStart && words is [var contraction] && System.Text.RegularExpressions.Regex.IsMatch(contraction, @"^[A-Za-z]+['’][A-Za-z]{1,2}$")) return true;
+        if (lineStart && words is [var contraction] && IsContraction(contraction)) return true;
         return words.Length >= 2 && words.All(w => w.Any(char.IsAsciiLetter) && w.All(c => char.IsAsciiLetterOrDigit(c) || c is ',' or '.' or '\'' or '-' or '!' or '?' or ':' or ';'));
     }
 
-    internal static bool IsEnglishNameContext(string? text)
+    private static bool IsContraction(string word)
     {
-        if (!IsEnglishSentence(text)) return false;
+        var apos = word.IndexOfAny(['\'', '’']);
+        if (apos <= 0 || word.Length - apos - 1 is not (1 or 2)) return false;
+        for (var i = 0; i < apos; i++)
+            if (!char.IsAsciiLetter(word[i])) return false;
+        for (var i = apos + 1; i < word.Length; i++)
+            if (!char.IsAsciiLetter(word[i])) return false;
+        return true;
+    }
+
+    internal static bool IsEnglishNameContext(string? text) => IsEnglishNameContext(text, IsEnglishSentence(text));
+
+    private static bool IsEnglishNameContext(string? text, bool isEnglishSentence)
+    {
+        if (!isEnglishSentence) return false;
         var words = text!.TrimEnd().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var last = words[^1].ToLowerInvariant();
         return last is "called" or "named" || words.Length >= 2 && last == "is" &&

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
 using Meltype.Config;
 
 namespace Meltype.Detection;
 
-/// <summary>英字で打った語を英語・日本語のどちらで出すかを学習したもの (トレイの「学習した語」の一覧に出す)。Active は今有効になっているか (2 回目を待っている語は false)。</summary>
+/// <summary>英字で打った語を英語・日本語のどちらで出すかを学習したもの (設定アプリの「学習データ」の一覧に出す)。Active は今有効になっているか (2 回目を待っている語は false)。</summary>
 public sealed record LearnedLanguage(string Word, bool English, int Count, DateTime Used, bool Active, string? Key = null, string? Context = null)
 {
     /// <summary>忘れるときに渡す名前 (文脈ごとに分けて覚えた語は、印 @e / @j 付き)。</summary>
@@ -33,7 +33,7 @@ internal sealed class LanguageMemory
 {
     private const int MaxEntries = 3000;
     private readonly string? _path;
-    // 覚える・忘れるは中身を書き換えるので、読むときも _gate を取る (設定・トレイの一覧は入力と別のスレッドから読む: issue #2271)
+    // 覚える・忘れるは中身を書き換えるので、読むときも _gate を取る (設定の一覧は入力と別のスレッドから読む: issue #2271)
     private Dictionary<string, Entry> _entries;
     private readonly object _gate = new();
     private readonly object _fileGate = new();
@@ -86,7 +86,7 @@ internal sealed class LanguageMemory
         var entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
         var read = Config.DataFile.Load(path, "英語 / 日本語の学習データ", content =>
         {
-            var loaded = JsonSerializer.Deserialize(content, Config.LearningJsonContext.Default.Languages);
+            var loaded = JsonSerializer.Deserialize(content, LanguageJsonContext.Default.Languages);
             // 値が null の語は捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (word, entry) in loaded)
@@ -234,7 +234,7 @@ internal sealed class LanguageMemory
         _saver.WriteNow();
     }
 
-    /// <summary>sinceUtc より後に覚えた (直した) 語を忘れる (トレイの「最近の学習を消す」)。忘れた数を返す。</summary>
+    /// <summary>sinceUtc より後に覚えた (直した) 語を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
         List<string> recent;
@@ -256,7 +256,7 @@ internal sealed class LanguageMemory
                     return true;
                 }
                 string json;
-                lock (_gate) json = JsonSerializer.Serialize(_entries, Config.LearningJsonContext.Default.Languages);
+                lock (_gate) json = JsonSerializer.Serialize(_entries, LanguageJsonContext.Default.Languages);
                 Config.DataFile.Write(_path, temp => File.WriteAllText(temp, json));
                 _stamp.Synced();
             }

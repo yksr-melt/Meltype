@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Drawing.Drawing2D;
 using Meltype.Dictionary;
@@ -160,13 +160,14 @@ internal sealed class CompositionWindow : PopupForm
         var size = Measure(view);
         if (anchor is not null) _above = above ? (anchor.Value.Y, belowY) : null;
         var location = anchor ?? Location;
-        if (rightEdge is { } edge) location.X = Math.Max(Screen.FromPoint(new Point(edge - 1, location.Y)).WorkingArea.Left, edge - size.Width);
-        // 画面からはみ出さないようにする。
-        var screen = Screen.FromPoint(location).WorkingArea;
+        // 長い変換中文字列も、変換ボックスの幅は置くモニターの作業領域に収める。
+        var screen = Screen.FromPoint(rightEdge is { } edge ? new Point(edge - 1, location.Y) : location).WorkingArea;
+        var width = Math.Min(size.Width, screen.Width);
+        if (rightEdge is { } right) location.X = Math.Max(screen.Left, right - width);
         if (_above is { } a) location.Y = a.Bottom - size.Height >= screen.Top ? a.Bottom - size.Height : a.BelowY;
-        if (location.X + size.Width > screen.Right) location.X = Math.Max(screen.Left, screen.Right - size.Width);
+        if (location.X + width > screen.Right) location.X = Math.Max(screen.Left, screen.Right - width);
         if (location.Y + size.Height > screen.Bottom) location.Y = overlay ? Math.Max(screen.Top, screen.Bottom - size.Height) : Math.Max(screen.Top, location.Y - size.Height - 28);
-        SetBounds(location.X, location.Y, size.Width, size.Height);
+        SetBounds(location.X, location.Y, width, size.Height);
         ShowOnTop();
         Invalidate();
         UpdateMeaning(view);
@@ -332,14 +333,15 @@ internal sealed class CompositionWindow : PopupForm
         if (view is null) return;
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var border = new Pen(Accent)) g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 
         var y = 8;
+        // 変換ボックスの幅には上限があるので、入りきらない入力行は、選択中の文節の終わりかカーソルが見えるように左へずらす (#2249)
+        int LineStart(int visibleEnd) => 10 - Math.Max(0, visibleEnd - (Width - 20));
         if (view.Clauses is { Count: > 0 } clauses)
         {
             // 変換中: 文節ごとに下線を引き、選択中の文節は背景を付けて太線にする。
             const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-            var x = 10;
+            var x = LineStart(clauses.Take(view.SelectedClause + 1).Sum(c => TextWidth(c) + 4));
             for (var i = 0; i < clauses.Count; i++)
             {
                 var width = TextRenderer.MeasureText(g, clauses[i], _textFont, Size.Empty, flags).Width;
@@ -360,22 +362,25 @@ internal sealed class CompositionWindow : PopupForm
         }
         else
         {
-            DrawText(g, view.Text, _textFont, new Point(10, y), _palette.Text, Background, TextFormatFlags.NoPrefix);
+            var caretOffset = TextWidth(view.Text[..Math.Max(0, view.Text.Length - view.CaretBack)]);
+            var x = LineStart(caretOffset);
+            DrawText(g, view.Text, _textFont, new Point(x, y), _palette.Text, Background, TextFormatFlags.NoPrefix);
             var textWidth = TextRenderer.MeasureText(g, view.Text, _textFont).Width;
             if (view.CaretBack > 0 && view.CaretBack <= view.Text.Length)
             {
                 // 読みの途中を直している間は、カーソルの位置に縦線を引く
-                var caretX = 10 + TextRenderer.MeasureText(g, view.Text[..^view.CaretBack], _textFont, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Width;
                 using var caret = new Pen(Accent, 2);
-                g.DrawLine(caret, caretX, y, caretX, y + _textFont.Height);
+                g.DrawLine(caret, x + caretOffset, y, x + caretOffset, y + _textFont.Height);
             }
             y += _textFont.Height;
             using (var underline = new Pen(_palette.Text, 1) { DashStyle = DashStyle.Dot })
             {
-                g.DrawLine(underline, 12, y, 10 + textWidth - 4, y);
+                g.DrawLine(underline, x + 2, y, x + textWidth - 4, y);
             }
             y += 8;
         }
+        // 左へずらした入力行が枠に重なるので、枠は後に描く
+        using (var border = new Pen(Accent)) g.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
 
         if (view.Typed is { Length: > 0 } typed)
         {

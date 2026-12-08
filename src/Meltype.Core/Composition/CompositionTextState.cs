@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
+using Meltype.Notation;
 
 namespace Meltype.Composition;
 
@@ -13,6 +14,8 @@ internal abstract record TypedKey
     private TypedKey() { }
 
     public abstract char Raw { get; }
+
+    public virtual string KeyLabel => Raw.ToString();
 
     /// <summary>この要素を、前の要素までの読み reading に足す。</summary>
     internal abstract void ReadInto(TextReading reading, TextEnv env);
@@ -48,9 +51,10 @@ internal abstract record TypedKey
     }
 
     /// <summary>キー以外から入った読み (選んだ候補の読み・再変換・NICOLA・打ち直した文節・もしかしての修正)。</summary>
-    public sealed record Reading(char Value) : TypedKey
+    public sealed record Reading(char Value, string? PhysicalKeys = null) : TypedKey
     {
         public override char Raw => Value;
+        public override string KeyLabel => PhysicalKeys ?? base.KeyLabel;
         internal override void ReadInto(TextReading reading, TextEnv env) => CompositionText.ReadKana(reading, Value, Value);
     }
 }
@@ -79,29 +83,31 @@ internal sealed record CompositionTextState
 
     /// <summary>
     /// 確定・変換に進んだ (Space・Enter など) ときに打ってあった範囲。その範囲は、表示の形 (F6〜F10) を変えても続けて打っても、進んだときの読み
-    /// (打ち間違いの直し・笑いの w・入力途中の子音を確定した形) を使う。範囲の後ろに打った英字は、範囲の境で切って読む。
+    /// (笑いの w・数字の後ろの単位・入力途中の子音を確定した形) を使う。範囲の後ろに打った英字は、範囲の境で切って読む。
     /// </summary>
     public Settlement? Settled { get; init; }
 
-    /// <summary>かな入力 (JIS) か。</summary>
-    public bool KanaInput { get; init; }
-
-    /// <summary>
-    /// この入力の打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた: 本体が入力を始めるときに決める)。
-    /// 入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる。
-    /// </summary>
-    public bool SlashAtStart { get; init; }
-
-    /// <summary>( ) を全角にするか (設定「カッコを全角で入力」)。</summary>
-    public bool FullWidthParentheses { get; init; }
-
-    /// <summary>[ ] を「」ではなく［］にするか (設定)。</summary>
-    public bool SquareBrackets { get; init; }
+    /// <summary>入力を始めたときに決めた、打ったものの読み方。</summary>
+    public InputOptions Options { get; init; } = InputOptions.Default;
 
     public bool IsEmpty => Keys.IsEmpty;
 
     /// <summary>打った文字そのもの。</summary>
     public string TypedRaw => string.Concat(Keys.Take(Caret ?? Keys.Count).Select(k => k.Raw));
+
+    /// <summary>かな配列で押したキーを表示する。シフトの組み合わせは、読みの先頭の要素にまとめて持つ。</summary>
+    public string KanaKeyLabels => string.Concat(Keys.Take(Caret ?? Keys.Count).Select(k => k.KeyLabel));
+}
+
+/// <summary>
+/// 入力を始めたときに設定・入力欄から決める、打ったものの読み方。入力の間は変えない。
+/// KanaInput はかな入力 (JIS) か。EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
+/// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
+/// Symbols は設定「記号の形」。
+/// </summary>
+internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols)
+{
+    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto);
 }
 
 /// <summary>
@@ -111,7 +117,7 @@ internal sealed record CompositionTextState
 internal sealed record Settlement(int Count, DisplayMode Mode, Settlement? Previous);
 
 /// <summary>読んだ結果を決める env の値。どれかが変わったら読み直す。</summary>
-internal readonly record struct ReadingKey(CompositionDetector Detector, Config.Settings Settings, RomajiTypoCorrector? RomajiTypos, FragmentOrigin? Fragment, TextContext Context, LanguageMemory? Memory, int MemoryVersion);
+internal readonly record struct ReadingKey(CompositionDetector Detector, Config.Settings Settings, FragmentOrigin? Fragment, TextContext Context, LanguageMemory? Memory, int MemoryVersion);
 
 /// <summary>
 /// 打ったもの (<see cref="State"/>) を読んだもの: かな 1 音ずつの単位と、まだ音にならない子音 (k, ky, n …)。
@@ -125,7 +131,7 @@ internal sealed class TextReading(CompositionTextState state)
 
     public readonly StringBuilder Pending = new();
 
-    /// <summary>確定・変換に進んだ範囲 (<see cref="CompositionTextState.Settled"/>) を読んだ単位の数。この単位は、後ろのキーを読むときも打ち間違いを直すときも変えない。</summary>
+    /// <summary>確定・変換に進んだ範囲 (<see cref="CompositionTextState.Settled"/>) を読んだ単位の数。この単位は、後ろのキーを読むときも仕上げるときも変えない。</summary>
     public int SettledUnits { get; set; }
 
     /// <summary>残した音 (<see cref="TypedKey.Kept"/>) までの単位の数。この単位は、後ろに打った英字と合わせて読み直さない。</summary>
@@ -134,10 +140,10 @@ internal sealed class TextReading(CompositionTextState state)
     public DisplayMode Mode => State.Mode;
     public LetterCase Case => State.Case;
     public bool SuggestionAccepted => State.SuggestionAccepted;
-    public bool KanaInput => State.KanaInput;
-    public bool SlashAtStart => State.SlashAtStart;
-    public bool FullWidthParentheses => State.FullWidthParentheses;
-    public bool SquareBrackets => State.SquareBrackets;
+    public bool KanaInput => State.Options.KanaInput;
+    public bool EnglishMentions => State.Options.EnglishMentions;
+    public bool SlashAtStart => State.Options.SlashAtStart;
+    public SymbolStyle Symbols => State.Options.Symbols;
 
     public TextReading Clone(CompositionTextState state)
     {

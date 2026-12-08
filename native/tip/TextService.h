@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 //
 // Meltype IME のテキストサービス本体。TSF から読んだ事実 (キー・キャレットの前後の文字・入力欄の種類・IME の開閉) を
 // Meltype.exe (TipServer の ImeHost) に渡し、返ってきた指示 (確定する文字・未確定の文字・候補・IME の開閉) を入力欄に反映する。
@@ -35,9 +34,11 @@ struct ServerState {
     bool Active() const { return input == Input::Active; }
     bool open = true;
     bool japanese = true;
-    // 変換していないときに受け取るキー (ImeCapture)。text は ! から ~ までの文字 (except を除く)、keys はそれ以外に受け取るキー
+    // 変換していないときに受け取るキー (ImeCapture)。text は ! から ~ までの文字 (except を除く)、kana は文字によらず受け取るかな入力のキー、
+    // keys はそれ以外に受け取るキー
     bool text = true;
     std::wstring except;
+    std::vector<UINT> kana;
     std::vector<ToggleShortcut> keys = {{0x19, 0}, {0xC0, 4}, {0xF3, 0}, {0xF4, 0}, {0xF0, 0}, {0x15, 0}, {0x20, 1}};
     // 変換中に Ctrl と一緒に押しても Meltype.exe に送るキー (ほかの Ctrl・Alt・Windows キーとの組み合わせは、確定して通す)
     std::vector<UINT> composing;
@@ -102,6 +103,8 @@ public:
     bool IsOpen() const { return state_.known && state_.Active() ? state_.japanese : open_; }
     // タスクバーのボタンから日本語 ⇔ 英数を切り替える。context が null なら、フォーカスのある入力欄を使う
     void ToggleInputMode(ITfContext* context);
+    // タスクバーのボタンの右クリック: Meltype.exe に「Meltype」(設定アプリ) を開かせる
+    void OpenSettings();
 
 private:
     ~TextService();
@@ -118,7 +121,7 @@ private:
     void HandleAltKey(UINT vk, UINT flags);
     bool IsReinjected(UINT vk);
     bool Reinject(UINT vk);
-    void RememberPassed(ITfContext* context, UINT vk);
+    void RememberPassed(ITfContext* context, UINT vk, wchar_t ch);
     void ForgetSecretField();
     // Meltype.exe から受け取った切り替えキーのうち、修飾キー付きのものを TSF (PreserveKey) に登録し直す
     void RefreshPreservedKeys();
@@ -137,7 +140,12 @@ private:
     // 確定 (commit) の出来事の追加の項目
     static std::string CaretMoved(bool left);
     // 前の入力欄の、日本語にしていたコードの行などを忘れさせる (キャレットが動いた)
-    void SendCaret(TfEditCookie ec, ITfContext* context, bool selectionChanged);
+    void SendCaret(TfEditCookie ec, ITfContext* context, ITfEditRecord* record, bool selectionChanged);
+    // スムーズカーソルが有効なとき、編集後のキャレット位置だけを Meltype.exe に知らせる
+    void SendCaretPosition(const RECT& caret);
+    // 編集セッション (文書ロック) の中からは直接パイプを待たず、メッセージ経由でロック解放後に送る
+    void PostCaretPosition(const RECT& caret);
+    void QueryAndSendCaretAsync();
     // 状態を受け取る。type は sync か focus (入力欄にフォーカスが入った)
     // entered: 入力欄にフォーカスが入った (入力欄の事実も送る)
     void Sync(bool entered = false);
@@ -147,6 +155,10 @@ private:
     static constexpr UINT kConversionWaitDone = WM_APP + 1;
     // Meltype.exe (TipServer.AltKeyMessage) が送る、左右の Alt の押下・解放。wParam は仮想キーコード、lParam は次の印 (TipServer.AltFlags と同じ)
     static constexpr UINT kAltKey = WM_APP + 2;
+    static constexpr UINT kSendCaret = WM_APP + 3;
+    // Meltype.exe (TipServer.SettingsChangedMessage) が送る、設定が変わった知らせ
+    static constexpr UINT kSettingsChanged = WM_APP + 4;
+    static constexpr UINT_PTR kDeferredCaretTimer = 1;
     static constexpr UINT kAltShift = 1, kAltCtrl = 2, kAltCommand = 8, kAltReleased = 0x100, kAltInterrupted = 0x200;
     void CreateMessageWindow();
     void DestroyMessageWindow();
@@ -221,8 +233,11 @@ private:
 
     const HWND stub_;
     PipeClient pipe_;
+    PipeClient caretPipe_;         // スムーズカーソル位置通知専用。入力用の pipe_ を塞がない・切断しない
     std::string instance_;
     ServerState state_;
+    bool smoothCaret_ = false;     // Meltype.exe 側でスムーズカーソルが有効か
+    std::optional<RECT> pendingCaret_;  // 編集セッション終了後に送るキャレット矩形
     bool open_ = true;             // TSF の IME の開閉 (OS の事実)
     int pendingOpen_ = -1;         // 応答の開閉を、編集セッションを終えてから入れる (-1 = 入れない)
     bool settingOpen_ = false;     // 自分で開閉を変えている (OnChange で Meltype.exe に伝え直さない)
@@ -234,6 +249,7 @@ private:
     int conversionGeneration_ = -1;    // 知っている世代 (Meltype.exe の ConversionSignal)。-1 は未取得
 
     UINT passedVk_ = 0;            // 最後にアプリに通したキー (キャレットが動いたときに Meltype.exe に伝える)
+    wchar_t passedChar_ = 0;       // そのキーで入力する文字 (ショートカットなら 0)
     bool passedControl_ = false;   // そのとき Ctrl を押していたか
     ULONGLONG passedTime_ = 0;
     bool eatenDown_[256] = {};     // 受け取って、まだ離していないキー (離したことも受け取る。押したままなら自動の繰り返し)

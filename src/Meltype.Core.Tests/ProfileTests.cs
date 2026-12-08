@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 
 namespace Meltype.Tests;
 
 /// <summary>プロファイル (仕事用・趣味用・SNS 用など): 設定の値をまとめて切り替える。</summary>
-internal static class ProfileTests
+public static class ProfileTests
 {
-    [Test]
+    [Fact]
     public static void Profiles_SwitchValuesAndKeepSharedOnes()
     {
         var settings = new Settings().Normalize();
         Assert.Equal("標準", settings.ActiveProfile, "最初は「標準」だけ");
-        Assert.Equal(1, settings.Profiles.Count);
+        Assert.Single(settings.Profiles);
 
         // 「仕事用」を足す (今の値を写す) → 仕事用だけ自動判定・ライブ変換 OFF にする
         var work = settings.AddProfile("仕事用")!;
@@ -52,7 +52,7 @@ internal static class ProfileTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void Profiles_RenameAndRemove()
     {
         var settings = new Settings().Normalize().AddProfile("SNS")!;
@@ -65,10 +65,10 @@ internal static class ProfileTests
         // 使っているものを消すと、残りの最初のものに切り替わる。最後の 1 つは消せない
         var removed = renamed.RemoveProfile("SNS 用")!;
         Assert.Equal("標準", removed.ActiveProfile);
-        Assert.Equal(1, removed.Profiles.Count);
+        Assert.Single(removed.Profiles);
         Assert.True(removed.RemoveProfile("標準") is null, "最後の 1 つは消せない");
     }
-    [Test]
+    [Fact]
     public static void Profiles_ExportAndImportBetweenUsers()
     {
         // A さんが「配信用」を作って書き出す
@@ -103,14 +103,35 @@ internal static class ProfileTests
 
         // v8 より前に書き出したプロファイルは、まとめた項目を新しい項目に移して読む
         var old = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":7,\"name\":\"old\",\"values\":{\"SlashAsMiddleDot\":true,\"FullWidthSpaceByDefault\":true,\"PasteApps\":\"foo.exe\"}}")!;
-        Assert.Equal(SlashStyle.MiddleDot, old.Slash, "/ キーで中黒 → 中黒");
+        Assert.Equal("・", old.Symbols["/"], "/ キーで中黒 → 中黒");
         Assert.Equal(SpaceWidth.FullWidth, old.SpaceWidth, "スペースを全角で入力 → 全角");
         Assert.Equal(CommitMethod.Paste, old.CommitMethodFor("foo.exe"), "貼り付けで入力するアプリ → アプリ別設定");
         var current = b.ImportProfile("{\"format\":\"meltype-profile\",\"version\":8,\"name\":\"new\",\"values\":{\"SlashAsMiddleDot\":true}}")!;
-        Assert.Equal(SlashStyle.Slash, current.Slash, "v8 の書き出しは移さない (前の項目名は無視する)");
+        Assert.True(!current.Symbols.ContainsKey("/"), "v8 の書き出しは移さない (前の項目名は無視する)");
     }
 
-    [Test]
+    [Fact]
+    public static void Profiles_KeepThisPcValues()
+    {
+        // 起動する llama-server・モデル・GPU はこの PC で決める値。書き出さず、読み込んでも切り替えても今の値のまま
+        var a = new Settings { ZenzaiServerPath = "A:\\server.exe", ZenzaiModelPath = "A:\\model.gguf", ZenzaiDevice = "Vulkan0" }.Normalize();
+        var file = a.ExportProfile();
+        Assert.True(!file.Contains("A:\\\\server.exe") && !file.Contains("A:\\\\model.gguf") && !file.Contains("Vulkan0"), "書き出さない");
+
+        var b = new Settings { ZenzaiServerPath = "B:\\server.exe" }.Normalize();
+        var imported = b.ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"x\",\"values\":{\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\",\"LogTypedText\":true,\"AllowInjectedInput\":true}}")!;
+        Assert.Equal("B:\\server.exe", imported.ZenzaiServerPath, "llama-server の場所は読み込まない");
+        Assert.Equal("", imported.ZenzaiModelPath, "モデルの場所は読み込まない");
+        Assert.Equal("", imported.ZenzaiDevice, "GPU は読み込まない");
+        Assert.True(!imported.LogTypedText && !imported.AllowInjectedInput, "記録・ほかのアプリが送ったキーの扱いは読み込まない");
+
+        // 前の版が保存したプロファイルに入っている場所も、切り替えで読まない
+        var old = new Settings { ZenzaiServerPath = "B:\\server.exe" }.Normalize();
+        old.Profiles.Add(new SettingsProfile { Name = "前の版", Values = new System.Text.Json.Nodes.JsonObject { ["ZenzaiServerPath"] = "A:\\server.exe" } });
+        Assert.Equal("B:\\server.exe", old.SwitchProfile("前の版").ZenzaiServerPath, "切り替えても今の値");
+    }
+
+    [Fact]
     public static void ProfileNames_AreNotWrittenToJson()
     {
         // プロファイルの名前の一覧は Profiles から作るので、config.json にも書き出したファイルにも入れない
@@ -118,7 +139,7 @@ internal static class ProfileTests
         Assert.True(!settings.ToJson().Contains("ProfileNames"), "config.json に入れない");
         Assert.True(!settings.ExportProfile().Contains("ProfileNames"), "書き出したファイルに、ほかのプロファイルの名前を入れない");
     }
-    [Test]
+    [Fact]
     public static void PasteApps_MatchProcessNames()
     {
         // #5: DaVinci Resolve は 1 文字ずつ送ると取り違えるので、最初から貼り付けで入れる
@@ -126,7 +147,7 @@ internal static class ProfileTests
         Assert.True(settings.CommitMethodFor("Resolve.exe") == CommitMethod.Paste && settings.CommitMethodFor("resolve.EXE") == CommitMethod.Paste, "Resolve は最初から (大文字小文字は問わない)");
         Assert.True(settings.CommitMethodFor("notepad.exe") == CommitMethod.Auto && settings.CommitMethodFor(null) == CommitMethod.Auto, "ほかのアプリは自動");
     }
-    [Test]
+    [Fact]
     public static void TextInputApps_MatchProcessNames()
     {
         // #52: Premiere Pro は入力欄と判定されないので、アプリ別設定で「入力欄とみなす」にしたアプリではフォーカスのある所を入力欄として扱う

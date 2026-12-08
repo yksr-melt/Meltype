@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Diagnostics;
@@ -23,8 +23,12 @@ internal static class Program
         }
         // Meltype.exe --selftest [結果ファイル]: キーボードフックを掛けずに、主な機能が動くかだけを確かめる。
         if (args.FirstOrDefault() == "--selftest") return SelfTest.Run(args.ElementAtOrDefault(1));
-        // Meltype.exe --exit: 動いている Meltype を終了させる (インストール・アンインストール用。管理者として動いていても止められる)。
-        if (args.FirstOrDefault() == "--exit") return ExitSignal.Send() ? 0 : 1;
+        // Meltype.exe --exit: このフォルダーの Meltype を終了させる (インストール・アンインストールと設定アプリ用。管理者として動いていても止められる)。
+        // 終了コードは AppSignal.ExitResult。
+        if (args.FirstOrDefault() == "--exit") return (int)AppSignal.SendExit();
+        // Meltype.exe --open <AppWindow の名前>: このフォルダーの Meltype に画面を開いてもらう (設定アプリ用)。終了コードは AppSignal.OpenResult。
+        if (args.FirstOrDefault() == "--open")
+            return (int)(AppSignal.ParseWindow(args.ElementAtOrDefault(1)) is { } window ? AppSignal.SendOpen(window) : AppSignal.OpenResult.UnknownWindow);
 
         // フックを二重に掛けると同じ打鍵を二重に保留・再入力してしまうので、多重起動させない。
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Meltype.SingleInstance", out var createdNew);
@@ -88,32 +92,18 @@ internal static class Program
         }
 
         // スタートアップのフォルダー・Run の登録 (サインインの後、遅れて起動する) を、すぐ起動するタスクに移す (#283)
-        if (!AppPaths.IsPortable) ThreadPool.QueueUserWorkItem(_ => Startup.MigrateToTask());
+        if (!AppPaths.IsPortable) ThreadPool.QueueUserWorkItem(_ => WindowsStartup.MigrateToTask());
 
         using (engine)
         {
-            using var exitSignal = new ExitSignal();
-            Application.Run(new TrayApplicationContext(engine, state));
+            using var signal = new AppSignal();
+            var tray = new TrayApplicationContext(engine, state);
+            signal.OpenRequested += tray.Open;
+            Application.Run(tray);
         }
         Config.LearningSaves.FlushAll();
         return 0;
     }
 
-    /// <summary>
-    /// 落ちたとき (起動できなかったとき) の例外を crash.log に書き足す。ファイルへのログ (設定) が OFF でも書く:
-    /// 起動直後に落ちる報告で、原因の手がかりが何も残っていなかった。打った文字は含まない (例外の種類と場所だけ)。
-    /// </summary>
-    private static void WriteCrashLog(object exception)
-    {
-        try
-        {
-            Directory.CreateDirectory(AppPaths.DataDirectory);
-            File.AppendAllText(AppPaths.CrashLogFile,
-                $"==== {DateTime.Now:yyyy-MM-dd HH:mm:ss} Meltype {AppInfo.Version} / {Environment.OSVersion} ====\n{exception}\n\n");
-        }
-        catch
-        {
-            // 書けなくても、元の例外の処理を続ける
-        }
-    }
+    private static void WriteCrashLog(object exception) => CrashLog.Write($"Meltype {AppInfo.Version}", exception);
 }

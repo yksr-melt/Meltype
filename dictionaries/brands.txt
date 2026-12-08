@@ -1,6 +1,7 @@
-# Meltype 英字で書く社名・サービス名・製品名の候補 (読み 英字 …)。しゃおみ → Xiaomi
+# Meltype 英字で書く社名・サービス名・製品名とその中の用語の候補 (読み 英字 …)。しゃおみ → Xiaomi
 # JMdict (loanwords.txt) に無い語を手で補う。形式は candidates.txt と同じ。
 # 地名・人名は日本語ではカタカナで書くことが多いので入れない。
+# 英字は小文字で打っても英単語になる (propernouns.txt と同じ)。小文字の綴りが日本語の語 (zenzai = ぜんざい) なら、japanese.txt に書くと小文字では日本語になる。
 
 # IT・サービス
 あまぞん Amazon
@@ -9,6 +10,23 @@
 うぃんどうず Windows
 まっくおーえす macOS
 あいおーえす iOS
+# https://github.com/yksr-melt/Meltype/issues/2834
+ゔぃゔぁん VIVANT
+# https://github.com/yksr-melt/Meltype/issues/2830
+ぶれいなっくす brainux
+# https://github.com/yksr-melt/Meltype/issues/2829
+ばば baba
+けけ keke
+ふぉふぉ fofo
+じじ jiji
+# https://github.com/yksr-melt/Meltype/issues/2833
+ちょくだい chokudai
+こどん codon
+えもじこーど emojicode
+じょい joi
+ゆきこーだー yukicoder
+しぇあおーじぇい ShareOJ
+なびすてっぷす novisteps
 いめ IME
 めるたいぷ Meltype
 あんどろいど Android
@@ -17,6 +35,8 @@
 ふぇどら Fedora
 ぎっとはぶ GitHub
 ぎっとらぼ GitLab
+ぷるりく PR
+ぷるりくえすと PR
 どっかー Docker
 くばねてぃす Kubernetes
 くーばねてぃす Kubernetes
@@ -171,6 +191,8 @@
 れのぼー Lenovo
 えいすーす ASUS
 えーすーす ASUS
+えれこむ ELECOM
+だいなぶっく dynabook
 えいさー Acer
 いんてる Intel
 えぬびでぃあ NVIDIA
@@ -247,3 +269,12 @@
 
 # Issue #1460
 さいき PSYQUI
+
+# 辞書追加リクエストのメモの語 (VRChat の信頼ランク・ゲーム名)
+とらすてっど Trusted
+ふれぷら Friends+
+ふれんずぷらす Friends+
+おす osu!
+
+# Issue #2608 (VRChat は phrases.txt で最初の候補にする)
+ぶいちゃ VRChat VRC

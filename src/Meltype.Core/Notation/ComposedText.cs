@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Notation;
 
@@ -9,9 +9,6 @@ internal enum SpanKind
     /// <summary>かな・変換した語・候補から選んだ文字 (語の中の 、。 も含む)。</summary>
     Japanese,
 
-    /// <summary>英語と判定した、打ったままの文字。表記を決める前で、<see cref="NotationRules.Typed"/> を通すと <see cref="English"/> になる。</summary>
-    Typed,
-
     /// <summary>英字・打ったままの文字。</summary>
     English,
 
@@ -20,6 +17,9 @@ internal enum SpanKind
 
     /// <summary>かなと一緒に打った句読点 (読みの 、。)。</summary>
     Punctuation,
+
+    /// <summary>日本語の区間に打った記号 (<see cref="SymbolForms.Is"/>)。文字は打った半角で、形は <see cref="NotationRules.Show"/> が決めると <see cref="Japanese"/> か <see cref="English"/> になる。</summary>
+    Symbol,
 }
 
 internal readonly record struct TextSpan(SpanKind Kind, string Text);
@@ -61,6 +61,22 @@ internal sealed class ComposedText
             start = i + 1;
         }
         return new(spans);
+    }
+
+    /// <summary>打っている間の読み。<see cref="Kana"/> と同じく 、。 を句読点の区間にし、打った記号を <see cref="SpanKind.Symbol"/> の区間にする。</summary>
+    public static ComposedText Reading(string kana)
+    {
+        if (!kana.Any(SymbolForms.Is)) return Kana(kana);
+        var parts = new List<ComposedText>();
+        var start = 0;
+        for (var i = 0; i <= kana.Length; i++)
+        {
+            if (i < kana.Length && !SymbolForms.Is(kana[i])) continue;
+            parts.Add(Kana(kana[start..i]));
+            if (i < kana.Length) parts.Add(Of(SpanKind.Symbol, kana[i].ToString()));
+            start = i + 1;
+        }
+        return Concat(parts);
     }
 
     /// <summary>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
 using Meltype.Composition.Utility;
@@ -47,7 +47,7 @@ public sealed class MeltypeRuntime : IDisposable
         });
         // ログの設定を、入力の前に入れる
         _ = Settings.Current;
-        Detector = CompositionDetector.CreateDefault(_userDirectory);
+        Detector = CompositionDetector.CreateDefault(_userDirectory, Settings.Current.RomajiTable);
         Learning = new LearningData(dataDirectory);
         _shared = new CompositionServices
         {
@@ -59,8 +59,9 @@ public sealed class MeltypeRuntime : IDisposable
             FieldModes = Learning.FieldModes,
             Translations = TranslationDictionary.Load(),
             Meanings = MeaningDictionary.Load(),
-            RomajiTypos = RomajiTypoCorrector.Load(Detector.Romaji),
+            Lexicon = JapaneseLexicon.Load(Detector.Romaji),
             TranslationHistory = Learning.Translations,
+            UtilityFormats = Learning.UtilityFormats,
             GitHubTitles = () => GitHubTitles,
         };
         Connect(Detector, _shared);
@@ -107,7 +108,7 @@ public sealed class MeltypeRuntime : IDisposable
 
     internal LanguageMemory Languages => Learning.LanguageMemory;
 
-    internal TranslationHistory TranslationHistory => Learning.Translations;
+    internal ChoiceCounts TranslationHistory => Learning.Translations;
 
     /// <summary>予測変換のために覚えた、確定した語句。</summary>
     internal PhraseHistory Phrases => Learning.Phrases;
@@ -186,7 +187,7 @@ public sealed class MeltypeRuntime : IDisposable
         ZenzaiConverter.EndStaleServers();
         var helper = Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "meltype_mozc_helper.exe" : "meltype_mozc_helper");
         var mozc = new MozcConverter(mozcHelper ?? new MozcHelperProcess(helper, MozcProfile()));
-        var zenzai = new ZenzaiHolder();
+        var zenzai = new ZenzaiHolder(mozc: mozc);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
@@ -247,7 +248,7 @@ public sealed class MeltypeRuntime : IDisposable
         Send();
     }
 
-    /// <summary>Zenzai の今の状態 (トレイのメニューに出す。issue #1152)。OFF・変換エンジンを作っていなければ null。</summary>
+    /// <summary>Zenzai の今の状態 (トレイのアイコンのツールチップに出す。issue #1152)。OFF・変換エンジンを作っていなければ null。</summary>
     public Func<string?> ZenzaiStatus { get; private set; } = () => null;
 
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。converter は変換エンジン (テストでは偽物)。</summary>
@@ -278,7 +279,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     internal static void Connect(CompositionDetector detector, CompositionServices services)
     {
-        if (services.Languages is { } languages && services.RomajiTypos is { } typos) languages.IsCommonJapanese ??= typos.IsCommonJapanese;
+        if (services.Languages is { } languages && services.Lexicon is { } lexicon) languages.IsCommonJapanese ??= lexicon.IsCommonJapanese;
         if (services.Languages is { } memory) memory.IsReadableRomaji ??= LanguageMemory.ReadableBy(detector.Romaji);
     }
 
@@ -303,7 +304,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// 入力スレッドから呼ぶ (ユーザー辞書は入力スレッドで読む)。Mozc に聞いて消すのは裏のスレッドで行う。
     /// </summary>
     // TODO: 壊れた答えを学習したのは 1.5.0 以前 (#1776 は 1.5.1 から)。1.5.0 以前から更新する人がいなくなったら、
-    // これと、これだけが使う HybridConverter.IsBuiltFromMozcCandidatesNow・MozcConverter.ConvertWithCandidatesNow・PhraseHistory.Entries・PhraseHistory.Forget(reading, text) と、
+    // これと、これだけが使う HybridConverter.IsBuiltFromMozcCandidatesNow・PhraseHistory.Entries・PhraseHistory.Forget(reading, text) と、
     // ConversionHistory・PhraseHistory の読むときのロックを消す
     internal void ForgetZenzaiHallucinations(HybridConverter converter)
     {
@@ -327,7 +328,7 @@ public sealed class MeltypeRuntime : IDisposable
         });
     }
 
-    /// <summary>英字 (letters) がローマ字 (日本語) か英語かの判定 (トレイの「ログ / 判定理由」の判定にも使う)。final は、もう続きが無いか。</summary>
+    /// <summary>英字 (letters) がローマ字 (日本語) か英語かの判定 (Windows の「ログ / 判定理由」の判定にも使う)。final は、もう続きが無いか。</summary>
     public DetectionResult Evaluate(string letters, bool final, Settings settings) => Evaluate(_directEngine.Value, letters, final, settings);
 
     private static DetectionResult Evaluate(ScoreEngine engine, string letters, bool final, Settings settings) =>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 cet-t
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Reflection;
 using System.Text.Json;
@@ -8,9 +8,9 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class TipIndicatorTests
+public static class TipIndicatorTests
 {
-    [Test]
+    [StaFact]
     public static void Indicator_TsfPositionSupportsNegativeCoordinates()
     {
         static string Request(string position) => $"{{\"thread\":1{position},\"event\":{{\"version\":{Ime.ImeHost.Version},\"type\":\"ModeToggleRequested\"}}}}";
@@ -21,9 +21,19 @@ internal static class TipIndicatorTests
             Assert.True(request is not null && request.Anchor is null, "位置なし・不正な座標では、常駐側で位置を探す: " + position);
         }
         Assert.True(Tip.TipRequest.Parse("{\"op\":\"indicator\",\"thread\":1}") is null, "古い DLL の要求は読まない");
+
+        // スムーズカーソル用のキャレット矩形 (イベント同送と位置単独通知の両方)
+        var withCaret = Tip.TipRequest.Parse(Request(",\"caret\":[-400,120,-399,140]"));
+        Assert.Equal<Rectangle?>(new Rectangle(-400, 120, 1, 20), withCaret?.Caret, "TSF のキャレット矩形を保持する");
+        var caretOnly = Tip.TipRequest.Parse("{\"impl\":\"abc\",\"thread\":42,\"caret\":[100,200,102,218]}");
+        Assert.True(caretOnly is { CaretOnly: true, Thread: 42 } && caretOnly.Caret == new Rectangle(100, 200, 2, 18), "編集後の位置単独通知を読む");
+        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"thread\":42,\"caret\":[100,200,102,200]}") is null, "高さ 0 の不正な矩形は読まない");
+
+        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":true}") is { OpenSettings: true }, "入力モードの表示の右クリックを読む");
+        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":1}") is null, "true でない値は読まない");
     }
 
-    [Test]
+    [StaFact]
     public static void Indicator_UsesTsfPositionAndExpiresWithoutTakingFocus()
     {
         using var invoker = new Control();
@@ -59,7 +69,7 @@ internal static class TipIndicatorTests
         Assert.True(elapsed.ElapsedMilliseconds >= 1000, "表示がすぐ消えない");
     }
 
-    [Test]
+    [StaFact]
     public static void Indicator_IsShownWhenTheCoreSaysSo()
     {
         // 出すかは本体が state.modeIndicatorMs で決める (設定「入力モードをカーソルの近くに表示」)。TipServer は、入力スレッドが分かるときに出すだけ。

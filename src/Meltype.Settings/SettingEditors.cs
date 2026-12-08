@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -41,6 +41,7 @@ internal static class SettingEditors
         [nameof(Settings.AppRules)] = AppRuleEditors.Rules,
         [nameof(Settings.AppKinds)] = AppRuleEditors.Kinds,
         [nameof(Settings.ToggleShortcuts)] = ShortcutEditors.ToggleShortcuts,
+        [nameof(Settings.Symbols)] = CustomEditors.Symbols,
     };
 
     public static Editor Create(EditorContext context)

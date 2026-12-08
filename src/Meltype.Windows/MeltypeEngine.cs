@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Yukishiro
+// Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
 using Meltype.Detection;
@@ -37,7 +37,7 @@ internal sealed class MeltypeEngine : IDisposable
 
     private readonly HashSet<int> _toggleKeyDown = [];
 
-    /// <summary>打鍵数のカウンター (トレイの「打鍵数...」)。</summary>
+    /// <summary>打鍵数のカウンター (設定アプリの「打鍵数」)。</summary>
     public KeyCounter KeyCounter { get; }
 
     // ほかのソフトが送ったキーを通したことを、1 回だけログに書いたか (#250)
@@ -55,8 +55,10 @@ internal sealed class MeltypeEngine : IDisposable
             Load(next);
             SettingsChanged?.Invoke(previous, _running);
             if (choseTsf && _running.Mode != InputMode.Tsf) TsfUnavailable?.Invoke();
+            SaveKeyboardIfTsfUnusable();
         };
         Load(runtime.Settings.Current);
+        SaveKeyboardIfTsfUnusable();
         _monitor = new KeyboardMonitor(OnKey, OnMouseButton, OnForegroundChanged, OnFocusChanged);
         KeyCounter = runtime.StartKeyCount();
     }
@@ -64,7 +66,7 @@ internal sealed class MeltypeEngine : IDisposable
     /// <summary>設定・辞書・学習データ (どの OS も同じもの)。</summary>
     public Ime.MeltypeRuntime Runtime { get; }
 
-    /// <summary>config.json の設定。設定画面・トレイはこれを写して変える (<see cref="Running"/> を写すと、Meltype キーボードを保存してしまう)。</summary>
+    /// <summary>config.json の設定。トレイはこれを写して変える (<see cref="Running"/> を写すと、Meltype キーボードを保存してしまう)。</summary>
     public Settings Settings => _settings;
 
     /// <summary>動かしている設定。入力・表示・報告はこれを読む。動作モードが Meltype IME でも、使えなければ Meltype キーボード。</summary>
@@ -84,8 +86,7 @@ internal sealed class MeltypeEngine : IDisposable
     }
 
     // 動作モードが Meltype IME なのに使えなければ (ポータブル版・登録されていない・登録済みの Meltype IME がこの Meltype.exe と別ビルド・
-    // キーボードの一覧に無い)、Meltype キーボードで動かす。
-    // config.json は書き換えないので、Meltype IME を入れ直してから読み直すと Meltype IME で動く
+    // キーボードの一覧に無い)、Meltype キーボードで動かす。config.json を書き換えるのは SaveKeyboardIfTsfUnusable
     private static Settings RunningSettings(Settings? previous, Settings next)
     {
         if (next.Mode != InputMode.Tsf || (!AppPaths.IsPortable && Tip.TipServer.IsUsable)) return next;
@@ -93,6 +94,20 @@ internal sealed class MeltypeEngine : IDisposable
         var running = next.Clone();
         running.Mode = InputMode.Keyboard;
         return running;
+    }
+
+    /// <summary>
+    /// 動作モードが Meltype IME なのに使えないと確かに分かる (<see cref="Tip.TipServer.IsKnownUnusable"/>) なら、config.json も Meltype キーボードにする。
+    /// 設定アプリは config.json の動作モードを出すので、書き換えないと Meltype キーボードで動いているのに「Meltype IME」と出て、
+    /// 選び直しても値が変わらず登録を聞かれなかった (#2547)。登録すると EnableTsf が Meltype IME に戻す。
+    /// レジストリを読めないときは、次に読めたら Meltype IME で動くように書き換えない。別ビルドの Meltype IME が登録されているときは、
+    /// 更新を聞く (OfferTsfUpdate) ので書き換えない。ポータブル版は動作モードを選べないので書き換えない
+    /// </summary>
+    private void SaveKeyboardIfTsfUnusable()
+    {
+        if (_settings.Mode != InputMode.Tsf || AppPaths.IsPortable || !Tip.TipServer.IsKnownUnusable) return;
+        Log.Info("Meltype IME を使えないので、動作モードを Meltype キーボードにしました。");
+        EditSettings(settings => settings.Mode = InputMode.Keyboard);
     }
 
     /// <summary>前面のアプリの独自の種類 (自動判定・ライブ変換) を反映した設定。</summary>
@@ -126,7 +141,7 @@ internal sealed class MeltypeEngine : IDisposable
     {
         var settings = _running;
         // 遠隔操作 (AnyDesk・VNC) のキーは、ほかのソフトが送ったキー (LLKHF_INJECTED) として届く。設定で許可していれば手で打ったキーとして扱う。
-        // Meltype 自身が送り直したキーは、印 (InjectedMarker) でフックの入口で除いているので、ここには来ない (自分の出力を処理し直さない)。
+        // Meltype 自身が送り直したキーと整合性レベルの低いプロセスが送ったキーは、フックの入口 (KeyboardMonitor.PassesThrough) で除いているので、ここには来ない。
         // Chrome リモート デスクトップ・Parsec で操作されている間も同じ (#372)。
         if (e.Injected && (settings.AllowInjectedInput || _remote.Active is not null)) e = e with { Injected = false };
         else if (e.Injected && e.IsDown && !_injectedHintLogged && settings.Mode == InputMode.Keyboard &&
@@ -188,15 +203,12 @@ internal sealed class MeltypeEngine : IDisposable
     /// config.json を読み直してから change で 1 項目を変えて保存する (設定アプリが直前に書いた値を戻さない)。
     /// 保存できなくても、このプロセスでは変えた設定を使う (一時停止などが効かなくならないように)。
     /// </summary>
-    public void EditSettings(Action<Settings> change) => ReplaceSettings(settings =>
+    public void EditSettings(Action<Settings> change) => Runtime.Settings.Edit(settings =>
     {
         var next = settings.Clone();
         change(next);
         return next;
-    });
-
-    /// <summary><see cref="EditSettings"/> と同じで、プロファイルの切り替えなど設定全体を作り直す。</summary>
-    public void ReplaceSettings(Func<Settings, Settings> change) => Runtime.Settings.Edit(change, useUnsaved: true);
+    }, useUnsaved: true);
 
     /// <summary>設定が変わった後の処理 (UI スレッド)。設定画面で変えたときも、config.json を外で書き換えたときも呼ぶ。</summary>
     public void OnSettingsChanged(Settings previous, Settings next)
@@ -204,8 +216,9 @@ internal sealed class MeltypeEngine : IDisposable
         // Meltype キーボードを使わなくなった: 変換中の内容を確定する。どちらでも、本体の状態を受け取り直す
         if (previous is { Enabled: true, Mode: InputMode.Keyboard } && next is not { Enabled: true, Mode: InputMode.Keyboard }) Keyboard?.Stop();
         else Keyboard?.Refresh();
-        // Meltype IME のモードにしたら (トレイでも設定画面でも)、いま使う入力方式も Meltype IME にする (Win + Space で選び直さなくてよいように)
+        // Meltype IME のモードにしたら (設定アプリでも、Meltype IME の登録でも)、いま使う入力方式も Meltype IME にする (Win + Space で選び直さなくてよいように)
         if (SwitchesToTsf(previous.Mode, next.Mode)) Tip.TipServer.ActivateForSession();
+        if (next.Mode == InputMode.Tsf) Tip.TipServer.NotifySettingsChanged();
         Log.Info($"設定を反映しました (モード: {next.Mode}, 有効: {(next.Enabled ? "ON" : "OFF")}, 自動判定: {(next.AutoDetection ? "ON" : "OFF")}, 入力方式: {next.InputStyle})。");
     }
 

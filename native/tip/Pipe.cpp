@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
+// Copyright (C) 2026 Meltype Contributors
 
 #include "Pipe.h"
 
@@ -158,6 +158,12 @@ bool PipeClient::Connect() {
     SetNamedPipeHandleState(pipe_, &mode, nullptr, nullptr);
     if (event_ == nullptr) event_ = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     return true;
+}
+
+DWORD PipeClient::ServerProcessId() {
+    ULONG pid = 0;
+    if (!Connect() || !GetNamedPipeServerProcessId(pipe_, &pid)) return 0;
+    return pid;
 }
 
 void PipeClient::Close() {

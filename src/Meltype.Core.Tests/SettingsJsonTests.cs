@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 0924haruto12
+// Copyright (C) 2026 Meltype Contributors
 
 using System.Text.Json;
 using Meltype.Config;
 
 namespace Meltype.Tests;
 
-internal static class SettingsJsonTests
+public static class SettingsJsonTests
 {
-    [Test]
+    [Fact]
     public static void SettingsJson_CommentChoicesDefaultOnAndRoundTripProfiles()
     {
         string[] keys = [nameof(Settings.CodeCommentSlash), nameof(Settings.CodeCommentHash), nameof(Settings.CodeCommentDash),
@@ -53,7 +53,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_ShowGuideDefaultsOnAndRoundTrips()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-guide-settings-" + Guid.NewGuid().ToString("N"));
@@ -75,7 +75,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void Display_DefaultsFollowEachFrontBeforeTheyWereUnified()
     {
         // 表示を揃える前 (1.5.0) の、フロントごとの既定
@@ -91,7 +91,7 @@ internal static class SettingsJsonTests
         Assert.Equal(ModeIndicatorTiming.Never, new Settings { ModeIndicator = ModeIndicatorTiming.Never }.EffectiveModeIndicator, "選んだ値はそのまま");
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_GitHubCandidatesFollowTheRepository()
     {
         // v11: GitHubIssueCandidates を消した。OFF のままリポジトリだけ書いてあった人は、問い合わせが始まらないようリポジトリを空にする
@@ -109,7 +109,36 @@ internal static class SettingsJsonTests
         }
     }
 
-    [Test]
+    [Fact]
+    public static void SettingsJson_SymbolSettingsMoveToSymbolForms()
+    {
+        // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) の行にした。既定の値は行にしない
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """
+                { "SettingsVersion": 14, "FullWidthParentheses": true, "SquareBrackets": true, "Slash": "MiddleDot",
+                  "Profiles": [ { "Name": "別", "Values": { "FullWidthParentheses": false, "Slash": "FullWidth" } } ] }
+                """);
+            var loaded = Settings.Load(path);
+            Assert.Equal("()=（）,/=・,[]=［］", string.Join(",", loaded.Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")));
+            Assert.Equal("/=／,[]=［］", string.Join(",", loaded.SwitchProfile("別").Symbols.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}")),
+                "プロファイルの中も移す。プロファイルに無い項目は一番上の値");
+
+            File.WriteAllText(path, "{ \"SettingsVersion\": 14, \"FullWidthParentheses\": false, \"Slash\": \"Slash\" }");
+            Assert.Empty(Settings.Load(path).Symbols);
+
+            // 選べない形・行の無い記号は、Meltype が決める形にする
+            File.WriteAllText(path, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Symbols\": {{ \"*\": \"*\", \"!\": \"?\", \"a\": \"a\", \"(\": \"（\" }} }}");
+            Assert.Equal("*=*", string.Join(",", Settings.Load(path).Symbols.Select(p => $"{p.Key}={p.Value}")));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public static void SettingsJson_ShowTypedKeysMovesToTheChoice()
     {
         // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした。プロファイルごとの ON・OFF も残る
@@ -135,7 +164,7 @@ internal static class SettingsJsonTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_TsfIndicatorMovesToTheSharedSetting()
     {
         // v10: Meltype IME だけの ShowTsfModeIndicator を ModeIndicator に移す。Meltype キーボードの人の ModeIndicator はそのまま。
@@ -180,7 +209,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_PreservesEnumsAndSpacingAcrossSaveLoad()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-json-" + Guid.NewGuid().ToString("N"));
@@ -207,7 +236,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_StillAcceptsCommentsTrailingCommasAndNumericEnums()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-json-" + Guid.NewGuid().ToString("N"));
@@ -224,7 +253,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_KeepsMigratedSettingsWhenSaveFails()
     {
         var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-json-" + Guid.NewGuid().ToString("N"));
@@ -252,7 +281,7 @@ internal static class SettingsJsonTests
         }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_ReadsRemovedChoicesAsCurrentOnes()
     {
         // 消した動作モード「IME 自動切替」は Meltype IME、消した入力方式「両方を判定」はローマ字入力として読む。
@@ -296,7 +325,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void ModeIndicatorColors_AreParsed()
     {
         // #359: 入力モードの表示の色は #RRGGBB (# は無くても・#RGB でも)。空・読めない値は既定の色
@@ -307,7 +336,7 @@ internal static class SettingsJsonTests
         Assert.Equal("", new Settings().ModeIndicatorDirectColor, "既定は空 (今までの色)");
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_V7ValuesMoveToV8Choices()
     {
         // v8 で 1 つの選択肢にまとめた項目・アプリ別設定に移したアプリの一覧は、一番上とプロファイルの両方で移す。消した項目は保存で消える
@@ -325,7 +354,7 @@ internal static class SettingsJsonTests
                   "ShowModeIndicator": true, "ShowModeIndicatorOnFocus": false,
                   "PasteApps": "Resolve.exe, foo.exe", "NoPasteApps": "LINE.exe", "TextInputApps": "Adobe Premiere Pro.exe;a.exe b.exe",
                   "AppRules": [ { "Process": "line.exe", "Enabled": false, "Profile": "General" } ],
-                  "JapaneseThreshold": 12, "TypoEnabled": false, "MaxPendingKeys": 3, "ImeTimeoutMs": 500, "LogKeyIntervals": true,
+                  "JapaneseThreshold": 12, "TypoEnabled": false, "CorrectTypos": false, "ExcludeFullscreen": true, "MaxPendingKeys": 3, "ImeTimeoutMs": 500, "LogKeyIntervals": true,
                   "DetectionLevel": "Conservative",
                   "AppKinds": [ { "Name": "チャット", "DetectionLevel": "Manual" }, { "Name": "仕事", "DetectionLevel": "Aggressive" }, { "Name": "ゲーム" } ],
                   "ActiveProfile": "標準",
@@ -333,7 +362,7 @@ internal static class SettingsJsonTests
                 }
                 """);
             var loaded = Settings.Load(path);
-            Assert.Equal(SlashStyle.MiddleDot, loaded.Slash, "中黒が ON なら中黒 (前も中黒が優先)");
+            Assert.Equal("・", loaded.Symbols["/"], "中黒が ON なら中黒 (前も中黒が優先)");
             Assert.Equal(SpaceWidth.HalfWidth, loaded.SpaceWidth, "Shift + Space で半角 → どちらも半角");
             Assert.Equal(ControlKeyLayout.Atok, loaded.ControlKeys, "Ctrl + K / L → ATOK 風");
             // Mac・Linux では、v10 で Meltype キーボードだけの設定だった ModeIndicator を既定に戻す
@@ -348,7 +377,7 @@ internal static class SettingsJsonTests
             Assert.Equal("False,True,", string.Join(",", loaded.AppKinds.Select(k => k.AutoDetection)), "独自の種類の 手動 → OFF・積極的 → ON・指定なし → 全体と同じ");
 
             var hobby = loaded.SwitchProfile("趣味");
-            Assert.Equal(SlashStyle.FullWidth, hobby.Slash, "プロファイルの中も移す");
+            Assert.Equal("／", hobby.Symbols["/"], "プロファイルの中も移す");
             Assert.Equal(ControlKeyLayout.Mac, hobby.ControlKeys, "macOS 風と ATOK 風の両方なら macOS 風");
             Assert.Equal(OperatingSystem.IsWindows() ? ModeIndicatorTiming.Never : ModeIndicatorTiming.Default, hobby.ModeIndicator);
             Assert.Equal(SpaceWidth.FullWidth, hobby.SpaceWidth, "スペースを全角で入力が優先 (前も Shift + Space で半角だった)");
@@ -356,7 +385,7 @@ internal static class SettingsJsonTests
 
             var saved = File.ReadAllText(path);
             foreach (var key in new[] { "SlashAsMiddleDot", "FullWidthSlash", "ShiftSpaceHalfWidth", "FullWidthSpaceByDefault", "CompatibleShortcuts", "MacControlKeys",
-                         "ShowModeIndicator\"", "ShowModeIndicatorOnFocus", "PasteApps", "NoPasteApps", "TextInputApps", "JapaneseThreshold", "TypoEnabled", "MaxPendingKeys", "ImeTimeoutMs", "LogKeyIntervals", "DetectionLevel" })
+                         "ShowModeIndicator\"", "ShowModeIndicatorOnFocus", "PasteApps", "NoPasteApps", "TextInputApps", "JapaneseThreshold", "TypoEnabled", "CorrectTypos", "ExcludeFullscreen", "MaxPendingKeys", "ImeTimeoutMs", "LogKeyIntervals", "DetectionLevel" })
                 Assert.True(!saved.Contains(key), $"移した・消した項目は保存しない: {key}");
             Assert.True(saved.Contains($"\"SettingsVersion\": {Settings.CurrentVersion}"), "版を上げて保存する");
             Assert.Equal(loaded.ToJson(), Settings.Load(path).ToJson(), "保存したものを読み直しても同じ");
@@ -364,7 +393,7 @@ internal static class SettingsJsonTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void SettingsJson_V8DoesNotReadOldNames()
     {
         // v8 の config.json に前の項目名を手で書いても、移さない (移すのは版を上げる前の 1 回だけ)
@@ -373,13 +402,13 @@ internal static class SettingsJsonTests
         try
         {
             var path = Path.Combine(directory, "config.json");
-            File.WriteAllText(path, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"SlashAsMiddleDot\": true, \"Slash\": \"FullWidth\" }}");
-            Assert.Equal(SlashStyle.FullWidth, Settings.Load(path).Slash);
+            File.WriteAllText(path, "{ \"SettingsVersion\": 8, \"SlashAsMiddleDot\": true, \"Slash\": \"FullWidth\" }");
+            Assert.Equal("／", Settings.Load(path).Symbols["/"]);
         }
         finally { Directory.Delete(directory, recursive: true); }
     }
 
-    [Test]
+    [Fact]
     public static void AppState_MovesOutOfConfigJson()
     {
         // v8 より前は Meltype の状態も config.json に入っていた。state.json が無ければ config.json から読んで state.json に書き、config.json からは消す

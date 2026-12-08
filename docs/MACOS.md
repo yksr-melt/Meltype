@@ -10,8 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
-  <img src="https://img.shields.io/badge/macOS-13.3%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 13.3 以降">
-  <img src="https://img.shields.io/badge/プレビュー版-7a96f0" alt="プレビュー版">
+  <img src="https://img.shields.io/badge/macOS-14.0%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 14.0 以降">
 </p>
 
 <p align="center">
@@ -30,13 +29,11 @@
 
 Mac 版のインストール・設定・困ったときの説明です。キー操作と、どの OS でも共通の機能は [USAGE.md](USAGE.md) にあります。
 
-> **プレビュー版です。** 動かないところやビルドエラーがあれば、エラーの全文とあわせて [Issues](https://github.com/yksr-melt/Meltype/issues) で教えてください！
-
 <a name="動く環境"></a>
 
 ## 動く環境
 
-- macOS 13.3 以降
+- macOS 14.0 以降
 - 配布している zip と DMG は Apple シリコン (M1 / M2 / M3 / M4 …) の Mac 用です。Intel の Mac では、[ソースからビルド](../mac/README.md#ビルドする)してください (ビルドした CPU 向けのアプリができるので、Apple シリコン版と Intel 版は互換ではありません)
 
 <a name="インストール"></a>
@@ -79,6 +76,8 @@ brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
 brew install --cask yksr-melt/Meltype/meltype
 ```
 
+更新後に入力メニューから Meltype が消えたときは、[困ったとき](#困ったとき)の「設定にはあるのに入力メニューに出ない」の手順で、入力ソースに追加し直してください。
+
 <a name="使い方"></a>
 
 ## 使い方
@@ -87,9 +86,9 @@ brew install --cask yksr-melt/Meltype/meltype
 
 変換の候補と入力中の案内は、入力位置の近くに表示します。候補はキー操作やクリックで選べます。
 
-設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype の設定」(入力メニューの「Meltype の設定…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。
+設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype を開く…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。
 
-かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype の設定」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
+かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
 
 <a name="入力モードのショートカット"></a>
 
@@ -112,11 +111,16 @@ brew install --cask yksr-melt/Meltype/meltype
 - 切り替えると、入力カーソルの下 (位置が分からないときは画面の中央) に「あ」か「A」を約 1 秒出します。JIS の 英数 / かな キーで切り替えたときも出ます。出すかは設定 `ModeIndicator` で決めます (Windows 版と同じ。入力欄に入ったときも出すには `OnSwitchAndFocus`)
 - VS Code・ターミナルなど「コード」のアプリでは、コメント・文字列の外は英数のまま入ります (Windows 版と同じアプリ別設定。既定で主なエディター・ターミナルが入っています。[共通の使い方](USAGE.md#コードエディターとターミナル))
 
+### 空の括弧の中にカーソルを移動
+
+設定「カッコを打ったら中にカーソルを移動」を ON にすると、`「」`・`（）`・`()` などの空の括弧を確定したときに、カーソルを括弧の中に移せます。
+システム設定の「プライバシーとセキュリティ」→「アクセシビリティ」で Meltype を許可してください。一覧に無い場合は「＋」からインストール先の Meltype.app を追加します。許可がない場合や、アプリから確定直後のカーソル位置を読み取れない場合は、括弧だけを確定します。
+
 <a name="ユーザー辞書"></a>
 
 ### ユーザー辞書
 
-「Meltype の設定」の「ユーザー辞書」で登録・編集できます。ファイルを直接編集する場合は、Meltype を終了してから、データフォルダ (`~/Library/Application Support/Meltype`) の `userdict.txt` に、1 行に「読み<Tab>単語」(UTF-8、読みはひらがな) で書きます。動詞・形容詞などは「読み<Tab>単語<Tab>品詞」と 3 列目に品詞 (`動詞ラ行五段`・`形容詞` など。Google 日本語入力・Microsoft IME の品詞名も使えます) を書くと、活用した形も変換できます。品詞を書かなければ名詞です。登録した語は Mozc のユーザー辞書に入り、ほかの語の途中の読み (わたしのことがすき の しの) には当てはめません。
+「Meltype」の「ユーザー辞書」で登録・編集できます。ファイルを直接編集する場合は、Meltype を終了してから、データフォルダ (`~/Library/Application Support/Meltype`) の `userdict.txt` に、1 行に「読み<Tab>単語」(UTF-8、読みはひらがな) で書きます。動詞・形容詞などは「読み<Tab>単語<Tab>品詞」と 3 列目に品詞 (`動詞ラ行五段`・`形容詞` など。Google 日本語入力・Microsoft IME の品詞名も使えます) を書くと、活用した形も変換できます。品詞を書かなければ名詞です。登録した語は Mozc のユーザー辞書に入り、ほかの語の途中の読み (わたしのことがすき の しの) には当てはめません。
 
 macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取り込めます。
 
@@ -131,7 +135,6 @@ macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取�
 ### Windows 版との違い (今のところ)
 
 - トレイはありません (入力メニューから操作します)
-- 設定「カッコを打ったら中にカーソルを移動」は未対応です
 
 <a name="困ったとき"></a>
 
@@ -167,7 +170,7 @@ macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取�
 
 Chrome でパスワード欄にフォーカスしたまま別のアプリに切り替えると、切り替え先の入力メニューで Meltype を選べなくなります。Chrome に戻り、パスワード欄以外にフォーカスしてから、別のアプリに切り替えてください。
 
-Safari や一般のネイティブアプリのパスワード欄は、現在 Meltype で判別できません。入力メニューで入力ソースを ABC に変更してから、パスワードを入力してください。
+前面の Safari 自身が macOS の Secure Event Input を有効にしている場合は、パスワード欄とみなして打鍵を通します。アクセシビリティで Meltype を許可すると、Safari や AppKit がパスワード欄として通知する欄を見分けられます。判別できない欄では、入力メニューで入力ソースを ABC に変更してから入力してください。
 
 <a name="アンインストール"></a>
 

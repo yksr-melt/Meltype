@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
+// Copyright (C) 2026 Meltype Contributors
 //
-// タスクバーの入力モードの表示 (「あ」= 日本語 /「A」= 英数)。クリックで切り替える。
+// タスクバーの入力モードの表示 (「あ」= 日本語 /「A」= 英数)。クリックで切り替え、右クリックで「Meltype」(設定アプリ) を開く。
 
 #pragma once
 

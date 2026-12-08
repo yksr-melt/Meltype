@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 lnkiai
+// Copyright (C) 2026 Meltype Contributors
 
 #include "LangBar.h"
 
@@ -127,12 +127,15 @@ STDMETHODIMP LangBarButton::GetStatus(DWORD* status) {
 STDMETHODIMP LangBarButton::GetTooltipString(BSTR* tooltip) {
     if (tooltip == nullptr) return E_INVALIDARG;
     bool open = service_ == nullptr || service_->IsOpen();
-    *tooltip = SysAllocString(open ? L"Meltype: 日本語 (クリックで英数)" : L"Meltype: 英数 (クリックで日本語)");
+    *tooltip = SysAllocString(open ? L"Meltype: 日本語 (クリックで英数、右クリックで「Meltype」を開く)"
+                                   : L"Meltype: 英数 (クリックで日本語、右クリックで「Meltype」を開く)");
     return *tooltip ? S_OK : E_OUTOFMEMORY;
 }
 
-STDMETHODIMP LangBarButton::OnClick(TfLBIClick, POINT, const RECT*) {
-    if (service_ != nullptr) service_->ToggleInputMode(nullptr);
+STDMETHODIMP LangBarButton::OnClick(TfLBIClick click, POINT, const RECT*) {
+    if (service_ == nullptr) return S_OK;
+    if (click == TF_LBI_CLK_RIGHT) service_->OpenSettings();
+    else service_->ToggleInputMode(nullptr);
     return S_OK;
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 Eisenferik
+// Copyright (C) 2026 Meltype Contributors
 
 namespace Meltype.Libraries.Lexicon;
 
@@ -17,7 +17,14 @@ internal sealed class PackedWordSet
     {
         (_chars, _starts) = (chars, starts);
         _index = new(Count);
-        for (var k = 0; k < Count; k++) _index.Add(HashIndex.Of(Word(k)), k + 1);
+        var max = 0;
+        for (var k = 0; k < Count; k++)
+        {
+            var word = Word(k);
+            if (word.Length > max) max = word.Length;
+            _index.Add(HashIndex.Of(word), k + 1);
+        }
+        MaxLength = max;
     }
 
     internal ReadOnlySpan<char> Word(int k) => _chars.AsSpan(_starts[k], _starts[k + 1] - _starts[k]);
@@ -29,23 +36,20 @@ internal sealed class PackedWordSet
     public static PackedWordSet FromLines(string text, bool firstField = false)
     {
         var words = new List<(int Start, int Length)>();
-        for (var at = 0; at < text.Length;)
+        foreach (var (start, rawLine) in DictionarySource.ScanDataLines(text))
         {
-            var end = text.IndexOf('\n', at);
-            if (end < 0) end = text.Length;
-            var line = text.AsSpan(at, end - at);
+            var line = rawLine;
             if (firstField)
             {
                 var tab = line.IndexOf('\t');
                 if (tab >= 0) line = line[..tab];
             }
             var trimmed = line.Trim();
-            if (trimmed.Length > 0 && trimmed[0] != '#')
+            if (!trimmed.IsEmpty)
             {
                 var leading = line.Length - line.TrimStart().Length;
-                words.Add((at + leading, trimmed.Length));
+                words.Add((start + leading, trimmed.Length));
             }
-            at = end + 1;
         }
         return Pack(text, words);
     }
@@ -92,15 +96,7 @@ internal sealed class PackedWordSet
 
     public int Count => _starts.Length - 1;
 
-    public int MaxLength
-    {
-        get
-        {
-            var max = 0;
-            for (var k = 0; k < Count; k++) max = Math.Max(max, Word(k).Length);
-            return max;
-        }
-    }
+    public int MaxLength { get; }
 
     public bool Contains(ReadOnlySpan<char> word)
     {

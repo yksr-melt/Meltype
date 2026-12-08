@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 aster-void
+// Copyright (C) 2026 Meltype Contributors
 
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -89,5 +89,49 @@ internal static class CustomEditors
                 warning,
             },
         });
+    }
+
+    private const string AutoSymbol = "自動";
+
+    /// <summary>
+    /// 設定「記号の形」(<see cref="Settings.Symbols"/>): 打った記号ごとに、自動か選べる形 (<see cref="SymbolRow.Forms"/>) のどれかを選ぶ。
+    /// 対になる記号は開きと閉じを 1 つで選ぶ。自動を選んだ記号は設定の値から消す。
+    /// </summary>
+    public static Editor Symbols(EditorContext context)
+    {
+        var symbols = new Dictionary<string, string>((Dictionary<string, string>)context.Value!);
+        var cells = new WrapPanel { Orientation = Orientation.Horizontal };
+        foreach (var row in SymbolRow.All)
+        {
+            List<string?> forms = [null, .. row.Forms];
+            var choice = new ComboBox
+            {
+                ItemsSource = forms.Select(f => f is null ? AutoSymbol : string.Join(" ", f.ToCharArray())).ToList(),
+                SelectedIndex = forms.IndexOf(symbols.GetValueOrDefault(row.Typed)),
+                MinWidth = 96,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            var label = string.Join(" ", row.Typed.ToCharArray());
+            Avalonia.Automation.AutomationProperties.SetName(choice, label);
+            choice.SelectionChanged += (_, _) =>
+            {
+                if (choice.SelectedIndex < 0) return;
+                if (forms[choice.SelectedIndex] is { } form) symbols[row.Typed] = form;
+                else symbols.Remove(row.Typed);
+                context.Set(new Dictionary<string, string>(symbols));
+            };
+            cells.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Margin = new Avalonia.Thickness(0, 0, 24, 6),
+                Children =
+                {
+                    new TextBlock { Text = label, Width = 32, FontFamily = new FontFamily("monospace"), VerticalAlignment = VerticalAlignment.Center },
+                    choice,
+                },
+            });
+        }
+        return new Editor(cells, Wide: true);
     }
 }
