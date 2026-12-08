@@ -3,6 +3,7 @@
 
 import { LIMITS, formById, titleFor, validateFields, validateFiles } from "../public/assets/js/report-schema.js";
 import { error, json, now, randomToken, readJson, sha256Hex } from "./http.js";
+import { issueUrl } from "./triage.js";
 
 const DAY = 24 * 60 * 60;
 // 回数制限は種類 (rate_events.kind) ごとに数える
@@ -207,6 +208,13 @@ export async function uploadFile(request, env, id, index) {
   return json({ ok: true });
 }
 
+// 添付を送っている途中の報告は、全部届くか受付時間が過ぎる (cleanup.js) まで受信箱に出さない
+const BOXES = {
+  inbox: "r.archived_at IS NULL AND r.status = 'new'",
+  issue: "r.issue IS NOT NULL",
+  archived: "r.archived_at IS NOT NULL AND r.issue IS NULL",
+};
+
 function likePattern(text) {
   return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
 }
@@ -219,11 +227,9 @@ export async function listReports(env, url) {
     where.push("r.form = ?");
     binds.push(form);
   }
-  const status = url.searchParams.get("status");
-  if (status === "new" || status === "uploading") {
-    where.push("r.status = ?");
-    binds.push(status);
-  }
+  const box = BOXES[url.searchParams.get("box") || "inbox"];
+  if (!box) return error(400, "box は inbox・issue・archived のどれかです");
+  where.push(box);
   const q = (url.searchParams.get("q") || "").trim().slice(0, 100);
   if (q) {
     where.push("(r.title LIKE ? ESCAPE '\\' OR r.fields LIKE ? ESCAPE '\\')");
@@ -236,21 +242,21 @@ export async function listReports(env, url) {
   }
   const limit = Math.min(50, Math.max(1, Number(url.searchParams.get("limit")) || 30));
   const sql =
-    "SELECT r.id, r.form, r.title, r.status, r.created_at, COUNT(a.idx) AS files, COALESCE(SUM(a.uploaded_at IS NOT NULL), 0) AS uploaded, " +
+    "SELECT r.id, r.form, r.title, r.created_at, r.issue, r.archived_at, COUNT(a.idx) AS files, COALESCE(SUM(a.uploaded_at IS NOT NULL), 0) AS uploaded, " +
     "COALESCE(GROUP_CONCAT(DISTINCT a.grp), '') AS groups FROM reports r LEFT JOIN attachments a ON a.report_id = r.id" +
     (where.length ? " WHERE " + where.join(" AND ") : "") +
     " GROUP BY r.id ORDER BY r.id DESC LIMIT ?";
   const { results } = await env.DB.prepare(sql).bind(...binds, limit + 1).all();
   const more = results.length > limit;
-  const reports = results.slice(0, limit).map((row) => ({ ...row, groups: row.groups ? row.groups.split(",") : [] }));
+  const reports = results.slice(0, limit).map((row) => ({ ...row, issue_url: issueUrl(env, row.issue), groups: row.groups ? row.groups.split(",") : [] }));
   return json({ reports, next: more ? reports[reports.length - 1].id : null });
 }
 
 export async function getReport(env, id) {
-  const report = await env.DB.prepare("SELECT id, form, title, fields, status, created_at FROM reports WHERE id = ?").bind(id).first();
+  const report = await env.DB.prepare("SELECT id, form, title, fields, status, created_at, issue, archived_at FROM reports WHERE id = ?").bind(id).first();
   if (!report) return error(404, "その報告は見つかりません");
   const { results } = await env.DB.prepare("SELECT idx, name, mime, grp, size, uploaded_at FROM attachments WHERE report_id = ? ORDER BY idx").bind(id).all();
-  return json({ ...report, fields: JSON.parse(report.fields), attachments: results });
+  return json({ ...report, issue_url: issueUrl(env, report.issue), fields: JSON.parse(report.fields), attachments: results });
 }
 
 function parseRange(header, size) {
@@ -307,23 +313,16 @@ function dayLabel(day) {
 export async function stats(env) {
   const at = now();
   const today = Math.floor((at + JST) / DAY);
-  const [byForm, daily, extra] = await env.DB.batch([
+  const [byForm, daily, inbox] = await env.DB.batch([
     env.DB.prepare("SELECT form, COUNT(*) AS count FROM reports GROUP BY form"),
     env.DB.prepare("SELECT CAST((created_at + ?) / ? AS INTEGER) AS day, COUNT(*) AS count FROM reports WHERE created_at >= ? GROUP BY day").bind(JST, DAY, (today - 29) * DAY - JST),
-    env.DB.prepare(
-      "SELECT (SELECT COUNT(*) FROM reports) AS total, (SELECT COUNT(DISTINCT report_id) FROM attachments) AS withFiles, (SELECT COUNT(*) FROM reports WHERE status = 'uploading') AS uploading",
-    ),
+    env.DB.prepare(`SELECT COUNT(*) AS count FROM reports r WHERE ${BOXES.inbox}`),
   ]);
   const counts = new Map(daily.results.map((row) => [row.day, row.count]));
   const days = [];
   for (let day = today - 29; day <= today; day++) days.push({ day: dayLabel(day), count: counts.get(day) || 0 });
-  const summary = extra.results[0] || {};
   return json({
-    total: summary.total || 0,
-    withFiles: summary.withFiles || 0,
-    uploading: summary.uploading || 0,
-    today: days[days.length - 1].count,
-    week: days.slice(-7).reduce((sum, d) => sum + d.count, 0),
+    inbox: inbox.results[0].count,
     byForm: Object.fromEntries(byForm.results.map((row) => [row.form, row.count])),
     days,
   });
