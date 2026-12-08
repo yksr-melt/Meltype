@@ -3,9 +3,9 @@
 
 //! 実際の TSF のコンパートメント・入力欄・composition で、自動開閉・明示的な切り替え・キーの受け渡し・キャレットの通知・
 //! 未確定入力のフォーカスの切り替えを確かめる。impl は MeltypeTipCreate で作り、シンクを TSF と同じ順番で呼ぶ。
-//! Meltype.exe の代わりに、このプロセスが同じ名前のパイプのサーバーになる (impl とは本物のパイプとプロトコルでやり取りする。
-//! 通常の Meltype・辞書・設定には接続しない)。タスクバーは、このプロセスに同じクラス名のウィンドウを作って再現する。
-//! 前面に出せるデスクトップが要り、Meltype.exe が動いていると同じ名前のパイプを作れないので、CI では流さない:
+//! Meltype.exe の代わりに、このプロセスがテスト専用の名前のパイプのサーバーになる (impl とは本物のパイプとプロトコルでやり取りする。
+//! 通常の Meltype・辞書・設定には接続しないので、Meltype.exe を止めなくていい)。タスクバーは、このプロセスに同じクラス名のウィンドウを作って再現する。
+//! 前面に出せるデスクトップ (ssh からは対話型のログオンのタスク) が要るので、CI では流さない:
 //!   cargo test --test input_events -- --ignored --nocapture
 #![cfg(windows)]
 
@@ -27,15 +27,13 @@ use serde_json::{Value, json};
 use windows::Win32::Foundation::{
     E_FAIL, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, ERROR_MORE_DATA, ERROR_PIPE_CONNECTED, HANDLE, HWND, LPARAM, POINT, RECT, S_OK, WPARAM,
 };
-use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
-use windows::Win32::Security::{GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser};
 use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, FORMATETC, IDataObject};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_MESSAGE, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
-use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThreadId, OpenProcessToken};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     ACTIVATE_KEYBOARD_LAYOUT_FLAGS, GetKeyboardState, LoadKeyboardLayoutW, SetFocus as SetWindowFocus, SetKeyboardState, VK_ESCAPE, VK_NUMPAD5,
@@ -76,16 +74,13 @@ pub(crate) struct Env {
 }
 
 #[test]
-#[ignore = "前面に出せるデスクトップが要り、Meltype.exe を止めておく"]
+#[ignore = "前面に出せるデスクトップが要る"]
 fn input_events() {
     unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok().unwrap();
     let name = pipe_name();
-    let Some(first) = create_pipe(&name, true) else {
-        println!("SKIP: Meltype.exe が動いているので、同じ名前のパイプを作れません");
-        return;
-    };
+    let first = create_pipe(&name, true).expect("テストのパイプを作れません");
     let fake: Shared = Arc::new(Mutex::new(Fake { handles_input: true, ..Fake::default() }));
-    serve(name, first, fake.clone());
+    serve(name.clone(), first, fake.clone());
     let f = || fake.lock().unwrap();
 
     let top = window(w!("STATIC"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, None, (100, 100, 420, 180));
@@ -101,10 +96,8 @@ fn input_events() {
         let _ = SetWindowFocus(Some(normal));
     }
     pump();
-    if unsafe { GetForegroundWindow() } != top {
-        println!("SKIP: テストのウィンドウを前面に出せません");
-        return;
-    }
+    // ssh のセッションのウィンドウは前面に出せない (対話型のログオンのスケジュールされたタスクから流す)
+    assert_eq!(unsafe { GetForegroundWindow() }, top, "テストのウィンドウを前面に出せません");
     let mut checks = Checks(0);
 
     let manager: ITfThreadMgr = unsafe { CoCreateInstance(&CLSID_TF_ThreadMgr, None, CLSCTX_INPROC_SERVER) }.unwrap();
@@ -112,7 +105,7 @@ fn input_events() {
     let compartments: ITfCompartmentMgr = manager.cast().unwrap();
     let no_document = Rc::new(std::cell::Cell::new(false));
     let focus_manager: ITfThreadMgr = FocusManager(Local((manager.clone(), no_document.clone()))).into();
-    let service = Service::create();
+    let service = Service::create(&name);
     // テストのウィンドウを作った時点で、このスレッドの TSF は PC にインストールしてある IME (Meltype IME も) を読み込んでいる。
     // Meltype IME は同じ名前のパイプ (このテスト) につなぎ、入力モードのボタンもテストの impl と同じ CLSID・GUID で出す
     // (同じボタンがあると、テストの impl のボタンは足されない) ので、このスレッドだけ英語 (US) のキーボードに切り替えて外す
@@ -172,7 +165,7 @@ fn input_events() {
     for guid in [GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_COMPARTMENT_EMPTYCONTEXT] {
         assert!(set_compartment(&caret_compartments, &guid, client, 0));
     }
-    let caret_service = Service::create();
+    let caret_service = Service::create(&name);
     f().smooth_caret = true;
     unsafe {
         caret_service.processor.ActivateEx(&manager, client, 0).unwrap();

@@ -93,11 +93,8 @@ pub(crate) struct Service {
 }
 
 impl Service {
-    pub(crate) fn create() -> Service {
-        let mut raw = std::ptr::null_mut();
-        let hr = unsafe { meltype_tip::MeltypeTipCreate(HWND::default(), &mut raw) };
-        assert!(hr.is_ok(), "MeltypeTipCreate");
-        let processor = unsafe { ITfTextInputProcessorEx::from_raw(raw) };
+    pub(crate) fn create(pipe: &str) -> Service {
+        let processor = meltype_tip::create_with_pipe(pipe);
         Service { keys: processor.cast().unwrap(), documents: processor.cast().unwrap(), thread: processor.cast().unwrap(), processor }
     }
 

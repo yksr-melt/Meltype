@@ -16,4 +16,4 @@ mod text;
 mod tip;
 
 #[cfg(windows)]
-pub use tip::exports::*;
+pub use tip::{create_with_pipe, exports::*};

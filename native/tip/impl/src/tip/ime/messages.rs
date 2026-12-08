@@ -217,14 +217,14 @@ impl Ime {
             Ok(worker) => self.waiter.replace(Some(Waiter::Waiting(worker))),
             Err(_) => {
                 log!("変換の結果を待つスレッドを開始できません");
-                self.waiter.replace(Some(Waiter::Idle(Pipe::default())))
+                self.waiter.replace(Some(Waiter::Idle(Pipe::new(self.endpoint.clone()))))
             }
         };
     }
 
     fn finish_conversion_wait(&self) {
         let Some(Waiter::Waiting(worker)) = self.waiter.take() else { return };
-        let (mut pipe, generation) = worker.join().unwrap_or_else(|_| (Pipe::default(), None));
+        let (mut pipe, generation) = worker.join().unwrap_or_else(|_| (Pipe::new(self.endpoint.clone()), None));
         let composing = self.composing();
         if composing.is_none() {
             // 入力していない間はつながりを持たない (全アプリの全スレッドの分がつながり続ける)

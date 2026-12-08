@@ -90,18 +90,9 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
     .to_string()
 }
 
+/// Meltype.exe のパイプ (\\.\pipe\Meltype.Tip.<SID>) とは別の名前にして、Meltype.exe が動いていても流せるようにする
 pub(crate) fn pipe_name() -> String {
-    unsafe {
-        let mut token = HANDLE::default();
-        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).unwrap();
-        let mut size = 0u32;
-        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut size);
-        let mut buffer = vec![0u64; (size as usize).div_ceil(8)];
-        GetTokenInformation(token, TokenUser, Some(buffer.as_mut_ptr().cast()), size, &mut size).unwrap();
-        let mut sid = PWSTR::null();
-        ConvertSidToStringSidW((*(buffer.as_ptr() as *const TOKEN_USER)).User.Sid, &mut sid).unwrap();
-        format!(r"\\.\pipe\Meltype.Tip.{}", sid.to_string().unwrap())
-    }
+    format!(r"\\.\pipe\Meltype.Tip.test.{}", std::process::id())
 }
 
 pub(crate) fn create_pipe(name: &str, first: bool) -> Option<HANDLE> {

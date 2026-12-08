@@ -49,6 +49,8 @@ impl Wait {
 }
 
 pub struct Pipe {
+    /// つなぐ先のパイプの名前 (ふつうは meltype_exe())
+    name: HSTRING,
     link: Link,
     /// 最後に時間切れになった時刻 (Wait::Optional の問い合わせは数えない)
     last_timeout: Option<Instant>,
@@ -75,13 +77,11 @@ enum Failure {
     Unreachable,
 }
 
-impl Default for Pipe {
-    fn default() -> Self {
-        Pipe { link: Link::Closed { retry_after: None }, last_timeout: None }
-    }
-}
-
 impl Pipe {
+    pub fn new(name: HSTRING) -> Self {
+        Pipe { name, link: Link::Closed { retry_after: None }, last_timeout: None }
+    }
+
     /// 要求を送って応答を待つ。つながらない・時間切れなら None (次の呼び出しでつなぎ直す)
     pub fn transact(&mut self, request: &str, wait: Wait) -> Option<Vec<u8>> {
         let deadline = Instant::now() + wait.timeout();
@@ -145,7 +145,7 @@ impl Pipe {
             if retry_after.is_some_and(|at| Instant::now() < at) {
                 return None;
             }
-            match open() {
+            match open(&self.name) {
                 Ok((pipe, event)) => self.link = Link::Open { pipe, event },
                 Err(retry) => {
                     self.link = Link::Closed { retry_after: Some(Instant::now() + retry) };
@@ -246,7 +246,7 @@ fn finish(pipe: HANDLE, event: HANDLE, overlapped: &mut OVERLAPPED, timeout: Dur
 }
 
 /// \\.\pipe\Meltype.Tip.<ユーザーの SID> (TipServer.PipeName と同じ)
-fn pipe_name() -> HSTRING {
+pub fn meltype_exe() -> HSTRING {
     let sid = own_user().and_then(|user| {
         let mut text = PWSTR::null();
         unsafe { ConvertSidToStringSidW(user.sid(), &mut text) }.ok()?;
@@ -258,16 +258,15 @@ fn pipe_name() -> HSTRING {
 }
 
 /// つなぐ。失敗したら、つなぎ直すまでの時間
-fn open() -> Result<(Owned, Owned), Duration> {
-    let name = pipe_name();
+fn open(name: &HSTRING) -> Result<(Owned, Owned), Duration> {
     // GENERIC_WRITE には FILE_APPEND_DATA (パイプでは「パイプを増やす」権限) が含まれ、ストアアプリにはその権限を渡していないので
     // 開けなくなる。読み書きと、メッセージ単位の読み取りにする (SetNamedPipeHandleState) のに要る権限だけにする
     let access = GENERIC_READ.0 | FILE_WRITE_DATA.0 | FILE_WRITE_ATTRIBUTES.0;
     // サーバーには、こちらの身元を確かめることだけを許す (なりすまして動くことはさせない)
     let flags = FILE_FLAGS_AND_ATTRIBUTES(FILE_FLAG_OVERLAPPED.0 | SECURITY_SQOS_PRESENT.0 | SECURITY_IDENTIFICATION.0);
-    let create = || unsafe { CreateFileW(&name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, flags, None) };
+    let create = || unsafe { CreateFileW(name, access, FILE_SHARE_NONE, None, OPEN_EXISTING, flags, None) };
     let pipe = match create() {
-        Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() && unsafe { WaitNamedPipeW(&name, 100) }.as_bool() => create(),
+        Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() && unsafe { WaitNamedPipeW(name, 100) }.as_bool() => create(),
         other => other,
     }
     .map_err(|e| {

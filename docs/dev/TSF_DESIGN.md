@@ -43,7 +43,7 @@ flowchart TD
 
 impl を更新した後の確認では、入力先アプリの再起動は要りません (下の「stub と impl」)。stub (`Dll.cpp`・`Stub.cpp`・`Common.cpp`) を変更したときは、入力先アプリのプロセスを再起動します。Windows Terminal は複数ウィンドウでプロセスを共有するため、新しいウィンドウを作るだけでは古い stub が残ることがあります。
 
-自動開閉の検証は次で行えます (`native/tip/impl/tests/input_events/`)。短時間テスト画面が前面に出ます。Windows の実際の TSF コンパートメントと通常欄・パスワード欄を使い、プログラムからの開閉は明示的な切り替え (`ModeToggleRequested`) として送らず、タスクバーのボタンでは 1 回ずつ送ることを確認します。テストのプロセスが Meltype.exe と同じ名前のパイプのサーバーになり、impl とは実際のパイプでやり取りします。通常の Meltype 本体・設定・学習データには接続しません。Meltype.exe が動いている・前面に出せない場合は、何も確かめずに終わります (SKIP と出ます)。
+自動開閉の検証は次で行えます (`native/tip/impl/tests/input_events/`)。短時間テスト画面が前面に出ます。Windows の実際の TSF コンパートメントと通常欄・パスワード欄を使い、プログラムからの開閉は明示的な切り替え (`ModeToggleRequested`) として送らず、タスクバーのボタンでは 1 回ずつ送ることを確認します。テストのプロセスがテスト専用の名前のパイプのサーバーになり、impl とは実際のパイプでやり取りします。通常の Meltype 本体・設定・学習データには接続しないので、Meltype.exe やインストール済みの Meltype IME を動かしたまま流せます。テストのウィンドウを前面に出せない (ssh のセッションから直接流した) 場合は失敗します。ssh からは、対話型のログオン (`New-ScheduledTaskPrincipal -LogonType Interactive`) のスケジュールされたタスクで流します。
 
 同じテストで、タスクバーと同じクラス名のウィンドウにフォーカスを移し、最初の打鍵から英数字と Space をメニューに通すこと、タスクバーの Edit (アドレス ツールバー) とタスクバーから出た後は通常どおり受け取ることも確かめます。IME を使わない文書 (`GUID_COMPARTMENT_KEYBOARD_DISABLED`) では、受け取るキーに設定した Space も Meltype.exe に送らずにアプリに通すことも確かめます。
 

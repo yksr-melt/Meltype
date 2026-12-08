@@ -36,7 +36,13 @@ pub mod exports {
     #[unsafe(no_mangle)]
     pub unsafe extern "system" fn MeltypeTipCreate(stub: HWND, service: *mut *mut core::ffi::c_void) -> HRESULT {
         let Some(service) = (unsafe { service.as_mut() }) else { return E_INVALIDARG };
-        *service = TextService::create(stub).into_raw();
+        *service = TextService::create(stub, super::pipe::meltype_exe()).into_raw();
         S_OK
     }
+}
+
+/// tests/input_events: Meltype.exe の代わりに、テストのプロセスが作った名前のパイプにつなぐ (Meltype.exe と同時に動かせる)
+#[doc(hidden)]
+pub fn create_with_pipe(pipe: &str) -> windows::Win32::UI::TextServices::ITfTextInputProcessorEx {
+    service::TextService::create(windows::Win32::Foundation::HWND::default(), pipe.into())
 }

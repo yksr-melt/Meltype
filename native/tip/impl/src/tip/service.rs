@@ -14,7 +14,7 @@ use windows::Win32::UI::TextServices::{
     ITfKeyEventSink, ITfKeyEventSink_Impl, ITfTextEditSink, ITfTextEditSink_Impl, ITfTextInputProcessor_Impl, ITfTextInputProcessorEx,
     ITfTextInputProcessorEx_Impl, ITfThreadFocusSink, ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
 };
-use windows::core::{BOOL, GUID, Ref, Result, implement};
+use windows::core::{BOOL, GUID, HSTRING, Ref, Result, implement};
 use windows_core::IUnknownImpl;
 
 use super::affine::Affine;
@@ -36,14 +36,16 @@ pub struct TextService(Affine<Inner>);
 
 struct Inner {
     stub: HWND,
+    /// Meltype.exe のパイプの名前
+    endpoint: HSTRING,
     /// ActivateEx から Deactivate まで。Windows は、一度終えた IME を同じオブジェクトのまま起動し直すことがあり、起動ごとに作り直す
     ime: RefCell<Option<Rc<Ime>>>,
 }
 
 impl TextService {
     /// stub: stub のウィンドウ (STUB_IMPL_STALE の送り先)
-    pub fn create(stub: HWND) -> ITfTextInputProcessorEx {
-        TextService(Affine::new(Inner { stub, ime: RefCell::new(None) })).into()
+    pub fn create(stub: HWND, endpoint: HSTRING) -> ITfTextInputProcessorEx {
+        TextService(Affine::new(Inner { stub, endpoint, ime: RefCell::new(None) })).into()
     }
 }
 
@@ -86,7 +88,7 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
             text_edit: object.to_interface::<ITfTextEditSink>(),
         };
         let inner = self.0.get()?;
-        let ime = Ime::new(thread, client, flags, inner.stub, sinks);
+        let ime = Ime::new(thread, client, flags, inner.stub, inner.endpoint.clone(), sinks);
         inner.ime.replace(Some(ime.clone()));
         ime.start();
         Ok(())

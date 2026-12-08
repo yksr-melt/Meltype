@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetGUIThreadInfo, GetWindowLongPtrW, HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassW, SetTimer, SetWindowLongPtrW, WINDOW_EX_STYLE,
     WINDOW_STYLE, WM_APP, WM_NCCREATE, WM_NCDESTROY, WM_TIMER, WNDCLASSW,
 };
-use windows::core::{GUID, Interface, w};
+use windows::core::{GUID, HSTRING, Interface, w};
 use windows_core::ComObject;
 
 use crate::keys::{self, Composing as ComposingKey, Document, Edge, Idle, Modifiers, VK_EISU, VK_GRAVE, VK_HANKAKU, VK_KANA, VK_SPACE};
@@ -216,6 +216,8 @@ pub struct Ime {
     lang_bar: RefCell<Option<ComObject<Button>>>,
     candidates: CandidateWindow,
     window: Cell<Option<HWND>>,
+    /// Meltype.exe のパイプの名前
+    endpoint: HSTRING,
     pipe: RefCell<Pipe>,
     /// スムーズカーソルの位置の通知だけに使う (入力用のパイプを塞がない・切らない)
     caret_pipe: RefCell<Pipe>,
@@ -301,7 +303,7 @@ impl Owner for Ime {
 }
 
 impl Ime {
-    pub fn new(thread: ITfThreadMgr, client: u32, flags: u32, stub: HWND, sinks: Sinks) -> Rc<Ime> {
+    pub fn new(thread: ITfThreadMgr, client: u32, flags: u32, stub: HWND, endpoint: HSTRING, sinks: Sinks) -> Rc<Ime> {
         let secure = flags & TF_TMAE_SECUREMODE != 0;
         let instance = format!("{}-{}-{}", std::process::id(), unsafe { GetCurrentThreadId() }, now_millis());
         log!("Activate ({}){}", process_name(), if secure { " 無効: セキュリティ保護された画面" } else { "" });
@@ -328,9 +330,10 @@ impl Ime {
                 lang_bar: RefCell::new(None),
                 candidates,
                 window: Cell::new(None),
-                pipe: RefCell::new(Pipe::default()),
-                caret_pipe: RefCell::new(Pipe::default()),
-                waiter: RefCell::new(Some(Waiter::Idle(Pipe::default()))),
+                pipe: RefCell::new(Pipe::new(endpoint.clone())),
+                caret_pipe: RefCell::new(Pipe::new(endpoint.clone())),
+                waiter: RefCell::new(Some(Waiter::Idle(Pipe::new(endpoint.clone())))),
+                endpoint,
                 generation: Cell::new(None),
                 server: RefCell::new(Server::Unknown),
                 input: RefCell::new(Input::Idle),
