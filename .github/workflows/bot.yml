@@ -1,7 +1,7 @@
 # Meltype の GitHub bot。
 #   Issue を作ったとき:「要トリアージ」を付ける。Issue を作った・直したとき: 誤判定の報告なら最新のコードで打ってみて結果を返す。
 #   コメントの行の先頭のコマンド (1 つのコメントに 1 つ。/repro だけは複数行):
-#     だれでも: /repro /explain /ca /jht /help (/learn は /repro・/ca と同じコメントに書き、先に学習させる手順)
+#     だれでも: /repro /explain /ca /jht /help (/learn・/context は /repro・/ca と同じコメントに書く。/learn は先に学習させる手順、/context は入力欄の前の文)
 #     メンテナー (PR のみ): /repro <SHA> /test /pack /test-jht /test-explain (どれも 1 語目に確かめた commit の SHA (40 桁)。PR の head と違えば動かさない)
 #       /repro <SHA> は PR・PR の前 (main との merge base)・main の 3 つの commit で打って比べる
 #     管理者: /release <版> /pre-release <版> (コメントの 1 行目だけ。タグとリリースの下書きを作り、配布物のビルドを始める)
@@ -220,7 +220,9 @@ jobs:
               New-Item -ItemType Directory -Force "results/$i" | Out-Null
               # /learn の手順 (学習に対応する前の版は --learn を読まない。結果に learned が無いことで report が見分ける)
               $learn = @($r.learn | Where-Object { $_ } | ForEach-Object { '--learn'; $_ })
-              dotnet run --project $devTools -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
+              # /context の前の文 (前の文に対応する前の版は --context を読まない。結果に context が無いことで report が見分ける)
+              $context = if ($r.context) { '--context'; $r.context }
+              dotnet run --project $devTools -c Release $build -- --repro "$($r.keys)" "$($r.last)" @learn @context | Out-File "results/$i/repro-$($v.name).json" -Encoding utf8
               $i++
             }
           }
