@@ -31,6 +31,9 @@ public sealed class MeltypeRuntime : IDisposable
     // (config.json を読み直したら SettingsChanged を出す)
     private readonly Timer _settingsCheck;
 
+    /// <summary>設定「ファイルにログを残す」の書き出し先。</summary>
+    public static string LogFile(string dataDirectory) => Path.Combine(dataDirectory, "meltype.log");
+
     /// <param name="dataDirectory">設定・辞書・学習データの置き場所 (<see cref="AppPaths.DataDirectory"/>。テストでは一時フォルダー)。</param>
     /// <param name="nowPlaying">再生中の曲を OS から読み始める (テストでは読まない)。</param>
     public MeltypeRuntime(string dataDirectory, bool nowPlaying = false)
@@ -41,7 +44,7 @@ public sealed class MeltypeRuntime : IDisposable
         SettingsSchema.Write(dataDirectory);
         Settings = new SettingsFile(Path.Combine(dataDirectory, "config.json"), loaded =>
         {
-            Diagnostics.Log.SetFileOutput(loaded.FileLog ? Path.Combine(dataDirectory, "meltype.log") : null);
+            Diagnostics.Log.SetFileOutput(loaded.FileLog ? LogFile(dataDirectory) : null);
             Diagnostics.Log.RecordText = loaded.LogTypedText;
             SettingsChanged?.Invoke(loaded);
         });

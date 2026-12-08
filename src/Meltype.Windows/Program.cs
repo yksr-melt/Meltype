@@ -65,7 +65,7 @@ internal static class Program
         }
 
         // 更新の結果もファイルに残せるよう、更新の確認前にログを有効にする。
-        if (settings.FileLog) Log.SetFileOutput(Path.Combine(AppPaths.DataDirectory, "meltype.log"));
+        if (settings.FileLog) Log.SetFileOutput(Ime.MeltypeRuntime.LogFile(AppPaths.DataDirectory));
         // ダウンロード済みの新しい版があれば、起動せずに更新する (インストーラーが新しい版を起動する)。
         if (!AppPaths.IsPortable && Updater.ApplyStagedAtStartup(() => settings.AutoUpdate, settings.UpdatePrerelease))
         {
