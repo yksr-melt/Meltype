@@ -76,7 +76,8 @@ foreach ($arch in $Architectures) {
     New-Item -ItemType Directory -Force -Path (@($out, $obj) + $passes.Dir) | Out-Null
     Write-Host "== $arch =="
     $impl = @($passes | ForEach-Object { Build-Impl $_.Target })
-    $machine = if ($arch -eq 'arm64') { '/MACHINE:ARM64X' } else { '' }
+    # impl のリンクの入力は静的ライブラリだけで、link がマシンを決められない (決めないと x64 とみなし、x86 の関数名を見つけない) ので指定する
+    $machine = @{ x64 = '/MACHINE:X64'; arm64 = '/MACHINE:ARM64X'; x86 = '/MACHINE:X86' }[$arch]
     # ARM64X の DLL は、ARM64 から見える関数 (/DEFARM64NATIVE) と x64 から見える関数 (/DEF) を別々に指定する
     $def = { param($name) if ($arch -eq 'arm64') { "/DEFARM64NATIVE:$name.def /DEF:$name.def" } else { "/DEF:$name.def" } }
     $stubObjects = foreach ($pass in $passes) { foreach ($source in $stubSources) { "`"$($pass.Dir)\$([IO.Path]::ChangeExtension($source, 'obj'))`"" } }
