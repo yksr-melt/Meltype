@@ -8,7 +8,7 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// 報告された「打ったもの」を Meltype キーボードで打ってみる (GitHub の bot が誤判定の報告を再現するのに使う)。
-/// アプリと同じく Mozc (MELTYPE_MOZC) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
+/// アプリと同じく Mozc (<see cref="MozcHelperPath"/>) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
 /// Mozc に加えて MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL があれば、Zenzai も使って打った結果を zenzai に出す。
 ///   --repro 26niti space --learn "niti → （日）" --context "今月の"
 /// --context は、打つ入力欄のキャレットの前にある文 (変換エンジンに文脈として渡る)。
@@ -287,7 +287,7 @@ internal static class Checks
 
 /// <summary>
 /// henkan-test: 打ったキーを Meltype キーボードで打ち、変換ボックスの表示・Enter で確定した結果・Space で変換した結果を JSON で返す。
-/// アプリと同じく、環境変数 MELTYPE_MOZC の Mozc の変換ヘルパーで漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
+/// アプリと同じく、Mozc の変換ヘルパー (<see cref="MozcHelperPath"/>) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --henkan kyouhagoogledekensaku
 /// </summary>
 internal static class Henkan
@@ -316,10 +316,7 @@ internal static class Henkan
     public static bool JudgeOnly { get; set; }
 
     private static readonly Lazy<Engine.MozcConverter?> Mozc = new(() =>
-        JudgeOnly ? null
-        : Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } helper && File.Exists(helper)
-            ? WithBuiltInPhrases(new Engine.MozcConverter(new Engine.MozcHelperProcess(helper, ProfileDirectory)))
-            : throw new InvalidOperationException("MELTYPE_MOZC に Mozc の変換ヘルパーの場所を入れてください (判定だけで打つなら --judge-only を付ける)"));
+        JudgeOnly ? null : WithBuiltInPhrases(new Engine.MozcConverter(new Engine.MozcHelperProcess(MozcHelperPath.Find(), ProfileDirectory))));
 
     /// <summary>アプリ (MeltypeRuntime) と同じく、同梱の語句を Mozc のユーザー辞書に渡す。</summary>
     private static Engine.MozcConverter WithBuiltInPhrases(Engine.MozcConverter mozc)
@@ -359,7 +356,7 @@ internal static class Henkan
         _ => null,
     };
 
-    /// <summary>MELTYPE_MOZC の Mozc (--judge-only なら null)。</summary>
+    /// <summary>Mozc (--judge-only なら null)。</summary>
     public static Engine.MozcConverter? Engine => Mozc.Value;
 
     public static Dictionary.TranslationDictionary TranslationDictionary => Translations.Value;

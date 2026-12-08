@@ -117,7 +117,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --version
 node tools/check-dictionaries.ts
 ```
 
-`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc 変換ヘルパーで漢字変換する。ヘルパーは `node tools/fetch-mozc-helper.ts` で取得する（`native/mozc/HELPER_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc-helper.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 
@@ -184,7 +184,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 ## PR の「期待する打鍵と変換」
 
-`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードと Mozc で検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。main で既に通る例 (リグレッションの検出用) も含める。期待する結果は Mozc で変換した結果を書く (`MELTYPE_MOZC` が未指定の `--repro` が出す、かなのままの結果は書かない)。
+`打ったもの → 期待する結果` の行を、チェック「報告の再現」が PR のコードと Mozc で検証する。`Fixes` で閉じる Issue の報告例と、変更した条件に該当する語を書く。main で既に通る例 (リグレッションの検出用) も含める。期待する結果は Mozc で変換した結果を書く (`--judge-only --repro` が出す、かなのままの結果は書かない)。
 
 ```
 - midi → midi
