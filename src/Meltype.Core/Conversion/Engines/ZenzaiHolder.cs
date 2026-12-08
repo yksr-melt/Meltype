@@ -10,13 +10,12 @@ namespace Meltype.Conversion.Engines;
 /// 続けて使えないときは、待つ時間を <see cref="RetryAfter"/> から倍にしていく (<see cref="MaxRetryAfter"/> まで)。
 /// 止める (Dispose) のはここだけで、使う側 (HybridConverter) は止めない。
 /// </summary>
-/// <param name="create">llama-server と GGUF の場所と使う GPU から作る (テストでは差し替える)。</param>
-/// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
-internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>? create = null, TimeProvider? time = null, MozcConverter? mozc = null)
+/// <param name="create">llama-server と GGUF の場所と使う GPU から作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
+internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter> create, TimeProvider? time = null)
     : IDisposable
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly Func<string, string, string, ZenzaiConverter> _create = create ?? ((server, model, device) => CreateAndWarmUp(server, model, device, mozc, time));
+    private readonly Func<string, string, string, ZenzaiConverter> _create = create;
     private ZenzaiConverter? _zenzai;
     private string _key = "";
     // 止めた時刻 (_time.GetTimestamp) と、作り直すまで待つ時間 (待たないなら 0)
@@ -122,9 +121,12 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
         return _wait;
     }
 
-    private static ZenzaiConverter CreateAndWarmUp(string server, string model, string device, MozcConverter? mozc, TimeProvider? time)
+    /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
+    /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
+    /// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
+    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string device, string serverRecords, MozcConverter? mozc, TimeProvider? time)
     {
-        var zenzai = new ZenzaiConverter(server, model, device: device, mozc: mozc, time: time);
+        var zenzai = new ZenzaiConverter(server, model, serverRecords, device: device, mozc: mozc, time: time);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();
