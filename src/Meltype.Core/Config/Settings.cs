@@ -394,7 +394,7 @@ public sealed class Settings
     public Dictionary<string, string> Symbols { get; set; } = [];
 
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動"),
-     Description("カッコ・引用符の組だけ（「」・（）・()・“”・'' など）を確定したときに、カーソルをカッコの中へ移動します。Windows の Meltype IME・Meltype キーボードで対応しています。macOS・Linux は未対応です。")]
+     Description("カッコ・引用符の組だけ（「」・（）・()・“”・'' など）を確定したときに、カーソルをカッコの中へ移動します。")]
     public bool CursorIntoBrackets { get; set; }
 
     [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),
