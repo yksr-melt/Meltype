@@ -50,19 +50,29 @@ internal sealed class JapaneseLexicon
         public static Conjugation Parse(string readingsText, Func<string, bool> isForm, IEnumerable<string> extraForms)
         {
             List<string> forms = [], inflecting = [], irrealis = [];
-            foreach (var line in Libraries.Lexicon.DictionarySource.DataLines(readingsText))
+            foreach (var (_, line) in DictionarySource.ScanDataLines(readingsText))
             {
-                var parts = line.Split('\t');
-                if (parts.Length < 2) continue;
-                inflecting.Add(parts[0]);
+                var tab = line.IndexOf('\t');
+                if (tab <= 0) continue;
+                var word = line[..tab].ToString();
+                var kindsSpan = line[(tab + 1)..];
+                var nextTab = kindsSpan.IndexOf('\t');
+                if (nextTab >= 0) kindsSpan = kindsSpan[..nextTab];
+                inflecting.Add(word);
                 // 同じ読みで活用の違う語 (くる = 繰る v5r・来る vk) は , でつないである
-                foreach (var kind in parts[1].Split(','))
+                foreach (var range in kindsSpan.Split(','))
                 {
-                    AddConjugations(parts[0], kind, forms);
-                    irrealis.AddRange(IrrealisForms(parts[0], kind));
+                    var kind = kindsSpan[range].ToString();
+                    AddConjugations(word, kind, forms);
+                    irrealis.AddRange(IrrealisForms(word, kind));
                 }
             }
-            return new(PackedWordSet.FromWords(extraForms.Concat(forms).Where(isForm)), PackedWordSet.FromWords(forms.Where(form => !isForm(form))),
+            List<string> included = [], excluded = [];
+            foreach (var extra in extraForms)
+                if (isForm(extra)) included.Add(extra);
+            foreach (var form in forms)
+                (isForm(form) ? included : excluded).Add(form);
+            return new(PackedWordSet.FromWords(included), PackedWordSet.FromWords(excluded),
                 PackedWordSet.FromWords(inflecting), PackedWordSet.FromWords(irrealis));
         }
 
