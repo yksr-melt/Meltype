@@ -1007,7 +1007,7 @@ em {
   display: none;
 }
 
-.pills a {
+.pills :is(a, button) {
   flex: none;
   font-family: var(--font-head);
   font-weight: 700;
@@ -1018,11 +1018,12 @@ em {
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 5px 14px;
+  cursor: pointer;
   transition: border-color 0.15s, background 0.15s, color 0.15s;
 }
 
-.pills a:hover,
-.pills a.is-current {
+.pills :is(a, button):hover,
+.pills [aria-selected="true"] {
   border-color: var(--sky);
   color: var(--sky-deep);
   background: var(--sky-soft);
@@ -1492,7 +1493,8 @@ em {
   font-size: 0.93rem;
 }
 
-.releases {
+.releases,
+.release-list {
   display: grid;
   gap: 18px;
 }
@@ -1551,6 +1553,7 @@ em {
 .release-notes {
   position: relative;
   font-size: 0.93rem;
+  overflow-wrap: anywhere;
   max-height: 260px;
   overflow: hidden;
 }

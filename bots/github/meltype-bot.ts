@@ -35,6 +35,8 @@ const MaxRepros = 10;
 // /learn の手順の数と、確定した語の長さの上限 (Repro.cs の MaxLessons と同じ数)
 const MaxLessons = 5;
 const MaxLessonText = 50;
+// /context の前の文の長さの上限 (Repro.cs の MaxContext と同じ数)
+const MaxContext = 200;
 
 async function gh(method: string, url: string, body?: unknown, auth = token): Promise<unknown> {
   const response = await fetch(`${api}/repos/${repo}${url}`, {
@@ -100,7 +102,7 @@ async function react(content: string) {
 }
 
 const Help = [
-  'Meltype bot のコマンド (コメントの行の先頭に書いてください。`/release`・`/pre-release` は 1 行目だけ。1 つのコメントに 1 つ。`/repro` だけは 1 行に 1 つずつ複数書けます。`/learn` は `/repro`・`/ca` と同じコメントに書きます):',
+  'Meltype bot のコマンド (コメントの行の先頭に書いてください。`/release`・`/pre-release` は 1 行目だけ。1 つのコメントに 1 つ。`/repro` だけは 1 行に 1 つずつ複数書けます。`/learn`・`/context` は `/repro`・`/ca` と同じコメントに書きます):',
   '',
   '| コマンド | すること | 使える人 |',
   '|---|---|---|',
@@ -109,20 +111,21 @@ const Help = [
   '| `/explain <打ったキー>` | 英数状態の検知での 1 文字ずつの判定理由 | だれでも |',
   '| `/ca <打ったキー>` | Space で変換して、文節の区切りと最初の文節の候補 (9 件まで) を出す | だれでも |',
   `| \`/learn <打ったキー> [→ <確定した語>]\` | 同じコメントの \`/repro\`・\`/ca\` の前に、別の入力欄で打って確定し、学習させる (確定した語があれば Space で変換して候補から選ぶ)。${MaxLessons} 行まで | だれでも |`,
+  `| \`/context <前の文>\` | 同じコメントの \`/repro\`・\`/ca\` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。${MaxContext} 文字まで | だれでも |`,
   '| `/jht <出てほしい文> [/ 読み]` | 考えられるローマ字打ちで変換テスト (読みはオプション) | だれでも |',
   '| `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |',
   '| `/pack <SHA>` | Pull Request のコードでテスト版のインストーラー (setup.exe) を作る | メンテナー |',
   '| `/test-jht <SHA> <文> [/ 読み]` | PR のコードで `/jht` | メンテナー |',
   '| `/test-explain <SHA> <キー>` | PR のコードで `/explain` | メンテナー |',
-  '| `/release <版>` | 版 (例: `1.2.3`) のタグとリリースの下書きを作り、Windows・Mac・Linux の配布物のビルドを始める。src/Directory.Build.props・Info.plist の版が <版> でないか、docs/release-notes/<版>.md が無ければ止める | 管理者 |',
-  '| `/pre-release <版>` | `/release` のプレリリース版 (版は `1.2.3-pre.1`・`1.2.3-rc.1` の形) | 管理者 |',
+  '| `/release <版>` | 版 (例: `1.2.3`) のタグとリリースの下書きを作り、Windows・Mac・Linux の配布物のビルドを始める。src/Directory.Build.props・Info.plist の版が <版> でないか、docs/release-notes/<版>.md が無ければ止める | メンテナー (admin / maintain) |',
+  '| `/pre-release <版>` | `/release` のプレリリース版 (版は `1.2.3-pre.1`・`1.2.3-rc.1` の形) | メンテナー (admin / maintain) |',
   '| `/self-assign` | 自分を Issue の Assignees に入れる (担当になる)。`要トリアージ` の間はメンテナーだけ | だれでも |',
   '| `/help` | この一覧 | だれでも |',
   '',
   'PR のコードを動かすコマンドの `<SHA>` は、中身を確かめた commit の SHA (40 桁)。PR の今の head と違えば動かしません。',
 ].join('\n');
 
-// /release <版>・/pre-release <版> (issue #665)。管理者 (admin / maintain) だけ。
+// /release <版>・/pre-release <版> (issue #665)。メンテナー (admin / maintain) だけ。
 //   1. 版の形を確かめる (release: 1.2.3 / pre-release: 1.2.3-pre.1・1.2.3-rc.1)
 //   2. main の src/Directory.Build.props・Info.plist の版が <版> と合うか確かめる (版を上げ忘れた配布を防ぐ: issue #601)
 //   3. タグ v<版> を main の先頭に作る (もうあれば止める)
@@ -135,7 +138,7 @@ async function releaseCommand(issue: number, command: string, version: string) {
   const reply = (text: string) => upsertComment(issue, `release-${event.comment!.id}`, text);
   const pre = command === 'pre-release';
   const permission = await get(v.object({ permission: v.string() }), `/collaborators/${event.comment!.user.login}/permission`).then(r => r.permission).catch(() => 'none');
-  if (!['admin', 'maintain'].includes(permission)) return reply(`\`/${command}\` は管理者 (admin / maintain) だけが使えます。`);
+  if (!['admin', 'maintain'].includes(permission)) return reply(`\`/${command}\` はメンテナー (admin / maintain) だけが使えます。`);
   const shape = pre ? /^\d+\.\d+\.\d+-(pre|rc)\.\d+$/ : /^\d+\.\d+\.\d+$/;
   if (!shape.test(version)) return reply(`版を ${pre ? '`1.2.3-pre.1`・`1.2.3-rc.1`' : '`1.2.3`'} の形で書いてください (例: \`/${command} ${pre ? '1.2.3-pre.1' : '1.2.3'}\`)。`);
   await react('eyes');
@@ -216,17 +219,27 @@ async function parse() {
   // コマンドはどの行に書いてもよい。/test/foo のようなパスはコマンドにしない。
   // /release・/pre-release は 1 行目だけ (手順の説明やコードブロックの中の行でタグとリリースを作らないため)
   // 2 つのグループはどちらも、一致すれば必ず文字列になる
-  const matched = lines.map(l => l.match(/^\/(self-assign|repro|explain|ca|jht|test-jht|test-explain|test|pack|pre-release|release|help|learn)(?=\s|$)\s*(.*)$/) as [string, string, string] | null)
+  const matched = lines.map(l => l.match(/^\/(self-assign|repro|explain|ca|jht|test-jht|test-explain|test|pack|pre-release|release|help|learn|context)(?=\s|$)\s*(.*)$/) as [string, string, string] | null)
     .filter((m, i): m is [string, string, string] => m !== null && (i === 0 || !['release', 'pre-release'].includes(m[1])));
   if (matched.length === 0 || event.comment.user?.type === 'Bot') return output({ action: 'none' });
   // /learn は、同じコメントの /repro・/ca の前に学習させる手順 (学習した後で起きる誤変換を再現する)
   const lessons = matched.filter(([, c]) => c === 'learn').map(([, , r]) => learnRequest(r));
-  const commands = matched.filter(([, c]) => c !== 'learn');
-  if (lessons.length > 0) {
+  // /context は、同じコメントの /repro・/ca を打つ入力欄のキャレットの前の文。前後の空白は `` で囲んで書く (`I love `)
+  const contexts = matched.filter(([, c]) => c === 'context').map(([, , r]) => unquote(r));
+  const commands = matched.filter(([, c]) => c !== 'learn' && c !== 'context');
+  if (lessons.length > 0 || contexts.length > 0) {
     const fail = (text: string) => upsertComment(issue, `error-${event.comment!.id}`, `${text}\n\n${Help}`);
     // commands が空なら undefined で、どちらにも一致しない
     if (!(['repro', 'ca'] as (string | undefined)[]).includes(commands[0]?.[1])) {
-      await fail('`/learn` は、`/repro` か `/ca` と同じコメントに書いてください。');
+      await fail('`/learn`・`/context` は、`/repro` か `/ca` と同じコメントに書いてください。');
+      return output({ action: 'none' });
+    }
+    if (contexts.length > 1) {
+      await fail('`/context` は 1 つのコメントに 1 つまでです。');
+      return output({ action: 'none' });
+    }
+    if (!contexts.every(c => c.length > 0 && c.length <= MaxContext)) {
+      await fail(`\`/context\` には、${MaxContext} 文字までの前の文を書いてください (例: \`/context AI\`)。`);
       return output({ action: 'none' });
     }
     if (lessons.length > MaxLessons) {
@@ -252,7 +265,7 @@ async function parse() {
 
   if (command === 'release' || command === 'pre-release') {
     // 権限の広い処理は parse では行わない (parse はだれのコメントでも動くので、権限は contents: read のまま)。
-    // 別の job (release) に頼む。管理者かどうかの確認は release の中で、書き込みの前に行う
+    // 別の job (release) に頼む。メンテナーかどうかの確認は release の中で、書き込みの前に行う
     return output({ action: 'none', release_command: command, release_version: rest.trim().replace(/^`|`$/g, '').replace(/^v/, '').slice(0, 40) });
   }
   if (command === 'self-assign') {
@@ -347,7 +360,8 @@ async function parse() {
   if (command === 'explain') return output({ action: command, issue, keys: requests[0]!.keys, comment: event.comment.id });
   // 手順は Repro.cs の --learn に「打ったキー → 確定した語」で渡す
   const learn = lessons.map(l => l.text ? `${l.keys} → ${l.text}` : l.keys);
-  return output({ action: command, issue, repros: JSON.stringify(requests.map(({ keys, last }) => ({ keys, last, learn }))), versions, reported: '', expected: '', comment: event.comment.id });
+  const [context] = contexts;
+  return output({ action: command, issue, repros: JSON.stringify(requests.map(({ keys, last }) => ({ keys, last, learn, context }))), versions, reported: '', expected: '', comment: event.comment.id });
 }
 
 const unquote = (text: string) => text.replace(/^`|`$/g, '');
@@ -417,7 +431,7 @@ const ReproOutcome = v.object({
 });
 type ReproOutcome = v.InferOutput<typeof ReproOutcome>;
 const ReproResult = v.object({
-  ...ReproOutcome.entries, engine: v.nullish(v.string()), zenzai: v.nullish(ReproOutcome), learned: v.nullish(v.array(v.nullable(v.string()))),
+  ...ReproOutcome.entries, engine: v.nullish(v.string()), zenzai: v.nullish(ReproOutcome), learned: v.nullish(v.array(v.nullable(v.string()))), context: v.nullish(v.string()),
   clauses: v.nullish(v.array(v.string())), candidates: v.nullish(v.array(v.string())),
 });
 type ReproResult = v.InferOutput<typeof ReproResult>;
@@ -431,7 +445,7 @@ const JhtResult = v.object({
   results: v.optional(v.array(JhtRow)),
 });
 // parse の job が出力に書いたもの
-const ReproRequests = v.array(v.object({ keys: v.string(), last: v.string(), learn: v.optional(v.array(v.string())) }));
+const ReproRequests = v.array(v.object({ keys: v.string(), last: v.string(), learn: v.optional(v.array(v.string())), context: v.optional(v.string()) }));
 const Versions = v.array(v.object({ name: v.string(), sha: v.string() }));
 
 async function report() {
@@ -483,6 +497,13 @@ async function report() {
     }
     return [...lines, ''];
   };
+  // /context の前の文。context が無いのは、前の文に対応する前の版 (結果は前の文なしで打ったもの)
+  const withoutContext = (context: string | undefined, r: ReproResult | null) => Boolean(context) && r && !r.error && typeof r.context !== 'string';
+  const contextNotes = (context: string | undefined, results: VersionResult[]) => !context ? [] : [
+    `入力欄の ${cell(context)} の後ろで打ちました。`,
+    ...results.filter(({ r }) => withoutContext(context, r)).map(({ name }) => `ℹ️ ${md(versionLabel(name))} は前の文に対応していない版なので、前の文なしで打ちました。`),
+    '',
+  ];
   const usable = (o: ReproOutcome | null | undefined) => o && !o.error;
   // filter(usable) で undefined (zenzai が無い) は除かれる
   const outcomes = (r: ReproResult) => [r, r.zenzai].filter(usable) as ReproOutcome[];
@@ -500,7 +521,7 @@ async function report() {
     }
     const sections = [], verdicts = [];
     let engine = '';
-    for (const { keys, last, learn, results } of runs) {
+    for (const { keys, last, learn, context, results } of runs) {
       if (results.length === 0) {
         sections.push(`${code(keys)} は再現を試せませんでした。`);
         continue;
@@ -512,7 +533,7 @@ async function report() {
         if (!r) { rows.push(`| ${md(versionLabel(name))} | (失敗) |${withZenzai ? ' (失敗) |' : ''}`); continue; }
         if (r.engine) engine = r.engine;
         rows.push(`| ${md(versionLabel(name))} | ${outcomeCell(r)} |${withZenzai ? ` ${outcomeCell(r.zenzai)} |` : ''}`);
-        if ((name === 'main' || name === 'pr') && !verdict && !unlearned(learn, r)) {
+        if ((name === 'main' || name === 'pr') && !verdict && !unlearned(learn, r) && !withoutContext(context, r)) {
           // Mozc だけか Mozc + Zenzai のどちらかで報告と同じなら、もう一方が期待どおりでも再現とする
           // (Zenzai が遅い PC では Mozc の結果になる。アプリは Zenzai が既定で ON)
           const texts = outcomes(r).flatMap(o => [typedOf(o), o.converted]);
@@ -526,6 +547,7 @@ async function report() {
       const change = pr && base ? (sameOutcome(pr, base) ? 'PR の前と同じ結果です。' : 'PR で結果が変わりました。') : '';
       sections.push([
         ...learnNotes(learn, results),
+        ...contextNotes(context, results),
         `${code(keys)} を打ってみました (最後のキー: ${last})。`,
         '',
         withZenzai ? '| 版 | Mozc | Mozc + Zenzai |' : '| 版 | 結果 |',
@@ -539,7 +561,7 @@ async function report() {
     if (!hasMozc) lines.push('ℹ️ Mozc の変換ヘルパーが使えなかったため、**漢字変換は検証していません** (日本語 / 英語の判定と入力結果のみ)。');
     else if (verdicts.includes('reproduced')) lines.push('🔁 報告と同じ結果になりました。**再現しました。**');
     else if (verdicts.includes('match')) lines.push('✅ 最新のコードでは期待どおりでした。次の版で直っているかもしれません。');
-    else if (expected || reported) lines.push('報告とは違う結果になりました。アプリ・前後の文・学習で変わることがあります (学習は `/learn` で先に学習させてから試せます)。');
+    else if (expected || reported) lines.push('報告とは違う結果になりました。アプリ・前後の文・学習で変わることがあります (前の文は `/context`、学習は `/learn` で与えて試せます)。');
     lines.push('', `<sub>変換エンジン: ${engine ? md(engine) : 'なし (判定だけ)'}。${!hasMozc ? '漢字の正しさは未確認。' : ''}[実行結果](${runUrl})</sub>`);
     await upsertComment(issue, marker, lines.join('\n'));
     if (verdicts.includes('reproduced')) await gh('POST', `/issues/${issue}/labels`, { labels: ['再現済み'] }).catch(() => {});
@@ -570,6 +592,7 @@ async function report() {
     const names = results.map(v => md(v.name));
     const lines = [
       ...learnNotes(repros[0]?.learn, results),
+      ...contextNotes(repros[0]?.context, results),
       `${code(keys)} を Space で変換しました。`,
       '',
       '| 版 | 文節 |',
