@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-//! Meltype.exe (TipServer) との名前付きパイプ `\\.\pipe\Meltype.Tip.<ユーザーの SID>`。1 要求 1 応答で、待つのは決まった時間まで。
+//! Meltype.exe (TipServer) との名前付きパイプ `\\.\pipe\Meltype.Tip.<ユーザーの SID>` (テストは別の名前を渡す)。1 要求 1 応答で、待つのは決まった時間まで。
 
 use std::time::{Duration, Instant};
 
