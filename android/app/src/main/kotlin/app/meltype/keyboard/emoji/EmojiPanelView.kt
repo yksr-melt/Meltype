@@ -34,7 +34,7 @@ class EmojiPanelView(context: Context) : LinearLayout(context) {
     /** 操作キーの行（戻る、空白、削除、確定）。押されたキーは、キーボードのキーと同じ相手に知らせる。 */
     val keys = KeyboardView(context)
 
-    private val palette = Palette.of(context)
+    private var palette = Palette.of(context)
     private val density = resources.displayMetrics.density
     private val grid = EmojiGridView(context)
     private val tabs = EmojiCategory.entries.map { category ->
@@ -89,6 +89,26 @@ class EmojiPanelView(context: Context) : LinearLayout(context) {
     fun cancelTouch() {
         grid.cancelTouch()
         keys.cancelTouch()
+    }
+
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            for (tab in tabs) tab.invalidate()
+        }
+        grid.applyPalette(next)
+        keys.applyPalette(next)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyPalette(Palette.of(newConfig))
+        requestLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 
     private fun select(category: EmojiCategory) {

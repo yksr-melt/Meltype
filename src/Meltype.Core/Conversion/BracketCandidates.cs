@@ -50,6 +50,9 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         new("''", Group.SingleQuote, CandidateNote.HalfWidth, "＇＇"),
     ];
 
+    /// <summary>空の括弧ペア (候補に出す組) か。設定「カッコを打ったら中にカーソルを移動」の対象。</summary>
+    internal static bool IsEmptyPair(string text) => Entries.Any(e => e.Pair == text);
+
     internal static BracketCandidates? For(string input, string? precedingText = null)
     {
         // 本文・空白・不一致の組・複数組は対象外。文章中の括弧の変換には介入しない。
