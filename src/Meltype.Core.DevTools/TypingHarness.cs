@@ -318,7 +318,6 @@ internal static class TypingHarness
                 Candidates = Candidates,
                 ContextRules = Rules,
                 History = history ?? new ConversionHistory(null),
-                MoreCandidates = moreCandidates is null ? null : (reading, _) => moreCandidates(reading),
                 UserDictionary = userDictionary,
                 Misspellings = Misspellings,
                 Languages = languages,
@@ -331,7 +330,8 @@ internal static class TypingHarness
                 Now = now ?? (() => DateTime.Now),
             };
             MeltypeRuntime.Connect(detector, services);
-            _ime = new ImeHost(this, new SessionParts(detector, converter ?? Converter, services)
+            _ime = new ImeHost(this, new SessionParts(detector,
+                new ConversionService(converter ?? Converter, moreCandidates is null ? null : (reading, _) => moreCandidates(reading)), services)
             {
                 ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(DirectEngine, letters, final, settings),
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
