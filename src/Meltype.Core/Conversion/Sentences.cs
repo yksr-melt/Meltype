@@ -164,8 +164,17 @@ internal static class Sentences
     private static UtilityCandidates? Utilities(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool direct)
     {
         var reading = segments is [{ IsEnglish: false, Kana.Length: > 0 } only] ? only.Kana : null;
+        return UtilityConversions.Convert(UtilityInputOf(text, env, reading, direct));
+    }
+
+    /// <summary>
+    /// ユーティリティ変換に渡す入力。reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
+    /// direct は英数 (Composition の <c>CompositionState.Direct</c>) か。
+    /// </summary>
+    internal static UtilityInput UtilityInputOf(CompositionTextState text, ConversionEnv env, string? reading, bool direct)
+    {
         var context = new UtilityContext(env.Settings, env.Sources.Now(), env.Clipboard, env.NowPlaying, env.Sources.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText);
-        return UtilityConversions.Convert(new UtilityInput(CompositionText.Read(text, env), reading, direct, context));
+        return new UtilityInput(CompositionText.Read(text, env), reading, direct, context);
     }
 
     /// <summary>
