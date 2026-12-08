@@ -47,27 +47,28 @@ impl Ime {
         // キャレットがその文字の後ろのままなら、次のキーで変換中に戻して続ける (resume_or_commit)
         let scope = if self.secure { Scope::Unreadable } else { tsf::read_scope(cookie, &c.context) };
         let field = if self.secure { None } else { self.field_for(cookie, &c.context, scope) };
-        let mut resumable = None;
-        if matches!(scope, Scope::Regular | Scope::Private)
-            && !c.converting
-            && !tsf::disabled(&c.context)
-            && let Ok(range) = unsafe { composition.GetRange() }
-            && let Some(text) = tsf::text(cookie, &range, 64).filter(|t| !t.is_empty() && t.len() < 64)
-        {
-            // 再開まで Private を DLL に保持せず、未確定入力を持つ Core に先に渡す。
-            // 応答がなければ Core が同じ未確定入力を持つと分からないので、再開しない
-            let core_holds = || self.send(EventKind::StateRequested, field.as_ref(), QUERY, None).is_some_and(|o| o.result.view.is_some());
-            if field.is_none() || core_holds() {
-                resumable = Some(Resumable { range, context: c.context.clone(), text });
-            }
-        }
-        let resumed = resumable.is_some();
-        self.input.replace(resumable.map_or(Input::Idle, Input::Resumable));
+        let typing = matches!(scope, Scope::Regular | Scope::Private) && !c.converting && !tsf::disabled(&c.context);
+        let resumable = typing
+            .then(|| {
+                let range = unsafe { composition.GetRange() }.ok()?;
+                let text = tsf::text(cookie, &range, 64).filter(|t| !t.is_empty() && t.len() < 64)?;
+                // 再開まで Private を DLL に保持せず、未確定入力を持つ Core に先に渡す。
+                // 応答がなければ Core が同じ未確定入力を持つと分からないので、再開しない
+                let core_holds = || self.send(EventKind::StateRequested, field.as_ref(), QUERY, None).is_some_and(|o| o.result.view.is_some());
+                (field.is_none() || core_holds()).then(|| Resumable { range, context: c.context.clone(), text })
+            })
+            .flatten();
         self.candidates.hide();
         log!("アプリが変換中の文字を確定しました");
-        if !resumed {
-            // 入力欄の文字は、アプリが書き換えたかもしれない: 前に確定した語を、次のキーで確定し直さない (関係ない文字を消さないように)
-            self.committed_outside(field.as_ref());
+        match resumable {
+            Some(resumable) => {
+                self.input.replace(Input::Resumable(resumable));
+            }
+            None => {
+                self.input.replace(Input::Idle);
+                // 入力欄の文字は、アプリが書き換えたかもしれない: 前に確定した語を、次のキーで確定し直さない (関係ない文字を消さないように)
+                self.committed_outside(field.as_ref());
+            }
         }
     }
 
@@ -75,41 +76,38 @@ impl Ime {
     pub(super) fn resume_or_commit(&self, context: Option<&ITfContext>) {
         let Some(r) = self.resumable() else { return };
         self.input.replace(Input::Idle);
-        let mut field = None;
-        let mut resumed = false;
-        if let Some(context) = context.filter(|c| tsf::same(&r.context, *c)) {
-            let _ = session::now(context, self.client, Access::Write, |cookie| {
+        // 戻せなければ Err (確定したことにして送る欄の事実)
+        let resumed = context.filter(|c| tsf::same(&r.context, *c)).map_or(Err(None), |context| {
+            let resumed = session::now(context, self.client, Access::Write, |cookie| {
                 let scope = tsf::read_scope(cookie, context);
-                field = self.field_for(cookie, context, scope);
+                let field = self.field_for(cookie, context, scope);
                 if matches!(scope, Scope::Password | Scope::Unreadable) || tsf::disabled(context) {
-                    return;
+                    return Err(field);
                 }
                 // 文字がアプリに確定されたときのままで、キャレットがその後ろにある (選んでいない) ときだけ
-                if !tsf::text_is(cookie, &r.range, &r.text) {
-                    return;
-                }
-                let Some(selection) = tsf::selection(cookie, context) else { return };
+                let Some(selection) = tsf::selection(cookie, context).filter(|_| tsf::text_is(cookie, &r.range, &r.text)) else { return Err(field) };
                 let at_end = unsafe {
                     selection.range.CompareStart(cookie, &r.range, TF_ANCHOR_END) == Ok(0)
                         && selection.range.CompareEnd(cookie, &r.range, TF_ANCHOR_END) == Ok(0)
                 };
                 if !at_end {
-                    return;
+                    return Err(field);
                 }
                 self.mark_own_edit(context);
-                if self.start_composition(cookie, context, &r.range, r.text.clone()) {
-                    tsf::set_attribute(cookie, context, &r.range, self.atom(Attribute::Input));
-                    resumed = true;
+                if !self.start_composition(cookie, context, &r.range, r.text.clone()) {
+                    return Err(field);
                 }
+                tsf::set_attribute(cookie, context, &r.range, self.atoms.get(Attribute::Input));
+                Ok(())
             });
             self.own_edit.set(false);
+            resumed.unwrap_or(Err(None))
+        });
+        match resumed {
+            Ok(()) => log!("アプリが確定した打ちかけの文字を、変換中に戻しました"),
+            // 戻せない (キャレットが動いた・文字が変わった・別の入力欄): 確定したことにする
+            Err(field) => self.committed_outside(field.as_ref()),
         }
-        if resumed {
-            log!("アプリが確定した打ちかけの文字を、変換中に戻しました");
-            return;
-        }
-        // 戻せない (キャレットが動いた・文字が変わった・別の入力欄): 確定したことにする
-        self.committed_outside(field.as_ref());
     }
 
     /// 未確定の内容を確定する (フォーカスが移った・英数にしたなど)。非同期の編集セッションで行う

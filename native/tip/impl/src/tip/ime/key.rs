@@ -45,6 +45,18 @@ enum PressKind {
     Text,
 }
 
+/// 受け取ったキーの処理の結果
+enum Handled {
+    /// Meltype.exe が答えた。used: キーを使った・英数の文字をここで入れた。carets: スムーズカーソルの編集の前後のキャレットの位置
+    Answered { used: bool, carets: Option<(Option<Rect>, Option<Rect>)> },
+    /// パスワード欄・IME を使わない文書だった (アプリに送り直す)
+    Unused,
+    /// Meltype.exe が応答しない。inserted: 打った文字をここで入れた
+    NoAnswer { inserted: bool },
+    /// 編集セッションを始められない (入力欄が無い・アプリが文書をロックしている)
+    NoSession,
+}
+
 /// 入力モードのキー。Meltype.exe につながらない (管理者として動くアプリなど) ときは、開閉だけを切り替え、アプリには通さない
 /// (アプリに通すと、PowerShell (PSReadLine) は文字の無いキーを @ として入れる)
 enum ModeKey {
@@ -277,104 +289,103 @@ impl Ime {
     /// 受け取ったキーを Meltype.exe に送り、応答を入力欄に反映する
     fn handle_key(&self, context: Option<&ITfContext>, press: Press) {
         let Press { vk, param, ch, repeat, kind } = press;
-        let listed = matches!(kind, PressKind::Shortcut);
+        let shortcut = matches!(kind, PressKind::Shortcut);
         let held = keyboard::held();
-        let mut failed = false;
-        let mut consumed = true;
-        let mut inserted = false;
-        let mut carets: Option<(Option<Rect>, Option<Rect>)> = None;
-        let session = context.map(|context| {
-            session::now(context, self.client, Access::Write, |cookie| {
-                // 復帰の通知の中で読めなかった場合も、Core に次のキーを送る前に未確定範囲からの離脱を確かめる
-                self.prepare_composition(cookie, context);
-                // 受け取る前に読んだ属性は変わることがある。編集セッションで読み直してから打鍵を送る
-                let field = match self.read_field(cookie, context) {
-                    Read::Field(field) => field,
-                    read => {
-                        if matches!(read, Read::Password) {
-                            self.finish_password_transition(cookie, context);
+        let handled = context
+            .and_then(|context| {
+                session::now(context, self.client, Access::Write, |cookie| {
+                    // 復帰の通知の中で読めなかった場合も、Core に次のキーを送る前に未確定範囲からの離脱を確かめる
+                    self.prepare_composition(cookie, context);
+                    // 受け取る前に読んだ属性は変わることがある。編集セッションで読み直してから打鍵を送る
+                    let field = match self.read_field(cookie, context) {
+                        Read::Field(field) => field,
+                        read => {
+                            if matches!(read, Read::Password) {
+                                self.finish_password_transition(cookie, context);
+                            }
+                            log!("パスワードの入力欄なので何もしません");
+                            return Handled::Unused;
                         }
-                        consumed = false;
-                        log!("パスワードの入力欄なので何もしません");
-                        return;
+                    };
+                    if tsf::disabled(context) {
+                        self.commit_in_session(cookie, context, Trigger::CaretMoved);
+                        return Handled::Unused;
                     }
-                };
-                if tsf::disabled(context) {
-                    self.commit_in_session(cookie, context, Trigger::CaretMoved);
-                    consumed = false;
-                    return;
-                }
-                let smooth = self.smooth_caret.get();
-                // 受け取るように言われたキーは、入力モードを表示する位置も送る。スムーズカーソルでは編集の前後の比較に使う
-                let before = if listed || smooth { tsf::caret_rect(cookie, context) } else { None };
-                self.own_edit.set(true);
-                let key = Key {
-                    vk: u32::from(vk),
-                    ch: ch.map_or(0, u32::from),
-                    physical: Physical::windows(param.scan()),
-                    shift: held.shift,
-                    ctrl: held.ctrl,
-                    alt: held.alt,
-                    command: held.win,
-                    caps_lock: keyboard::caps_lock(),
-                    repeat,
-                };
-                let Some(output) = self.send(EventKind::KeyPressed { key }, Some(&field), KEY, if listed { before } else { None }) else {
-                    // Meltype.exe が応答しない: 変換中の文字はそのまま確定する。打った文字はここで入れる
-                    // (送り直すと、その間に打った次のキーより後に届いて順番が入れ替わる)
-                    failed = true;
-                    self.server.replace(Server::Unknown);
-                    self.candidates.hide();
-                    self.end_composition(cookie);
-                    if let Some(ch) = ch.filter(|c| *c >= 0x20 && !held.system()) {
-                        inserted = self.insert_at_caret(cookie, context, &[ch]);
-                    }
-                    return;
-                };
-                consumed = self.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
-                // 英数で使わなかった文字は、送り直さずにここで入れる (送り直しが届かないアプリがある)
-                let result = &output.result;
-                if !consumed
-                    && !self.open()
-                    && let Some(ch) = ch.filter(|c| (0x20..=0x7E).contains(c))
-                    && vk != VK_SPACE
-                    && !held.system()
-                    && result.commits.is_empty()
-                    && result.view.is_none()
-                {
-                    inserted = self.insert_at_caret(cookie, context, &[ch]);
-                    if !inserted {
-                        log!("英数の文字を直接入力できませんでした。キーをアプリへ送り直します");
-                    }
-                }
-                if self.smooth_caret.get() && self.active() && (consumed || inserted) {
-                    carets = Some((before, tsf::caret_rect(cookie, context)));
-                }
+                    let smooth = self.smooth_caret.get();
+                    // 受け取るように言われたキーは、入力モードを表示する位置も送る。スムーズカーソルでは編集の前後の比較に使う
+                    let before = if shortcut || smooth { tsf::caret_rect(cookie, context) } else { None };
+                    self.own_edit.set(true);
+                    let key = Key {
+                        vk: u32::from(vk),
+                        ch: ch.map_or(0, u32::from),
+                        physical: Physical::windows(param.scan()),
+                        shift: held.shift,
+                        ctrl: held.ctrl,
+                        alt: held.alt,
+                        command: held.win,
+                        caps_lock: keyboard::caps_lock(),
+                        repeat,
+                    };
+                    let Some(output) = self.send(EventKind::KeyPressed { key }, Some(&field), KEY, if shortcut { before } else { None }) else {
+                        // Meltype.exe が応答しない: 変換中の文字はそのまま確定する。打った文字はここで入れる
+                        // (送り直すと、その間に打った次のキーより後に届いて順番が入れ替わる)
+                        self.server.replace(Server::Unknown);
+                        self.candidates.hide();
+                        self.end_composition(cookie);
+                        let inserted = ch.filter(|c| *c >= 0x20 && !held.system()).is_some_and(|ch| self.insert_at_caret(cookie, context, &[ch]));
+                        return Handled::NoAnswer { inserted };
+                    };
+                    let consumed = self.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
+                    // 英数で使わなかった文字は、送り直さずにここで入れる (送り直しが届かないアプリがある)
+                    let result = &output.result;
+                    let inserted = !consumed
+                        && !self.open()
+                        && vk != VK_SPACE
+                        && !held.system()
+                        && result.commits.is_empty()
+                        && result.view.is_none()
+                        && ch.filter(|c| (0x20..=0x7E).contains(c)).is_some_and(|ch| {
+                            let inserted = self.insert_at_caret(cookie, context, &[ch]);
+                            if !inserted {
+                                log!("英数の文字を直接入力できませんでした。キーをアプリへ送り直します");
+                            }
+                            inserted
+                        });
+                    let carets =
+                        (self.smooth_caret.get() && self.active() && (consumed || inserted)).then(|| (before, tsf::caret_rect(cookie, context)));
+                    Handled::Answered { used: consumed || inserted, carets }
+                })
+                .ok()
             })
-        });
+            .unwrap_or(Handled::NoSession);
         // 同期の編集セッションの終わりの通知 (OnEndEdit) はもう来ている。何も変えなかったときに印が残らないように戻す
         self.own_edit.set(false);
-        if let Some((before, after)) = carets {
+        if let Handled::Answered { carets: Some((before, after)), .. } = handled {
             match after {
                 Some(after) if after.is_caret() && Some(after) != before => self.send_caret_position(after),
                 // 編集セッションを終えてから描画の位置を変えるアプリ向けに、1 回だけ後で読む
                 _ => self.defer_caret(),
             }
         }
-        match session {
-            Some(Ok(())) if failed => log!("Meltype.exe から応答が来ないので、打った文字をそのまま入れました"),
-            Some(Ok(())) => {}
-            _ => {
+        let mode_key = ModeKey::of(vk);
+        // Meltype.exe が使わなかったキーは、アプリに送り直す
+        let unused = match handled {
+            Handled::Answered { used, .. } => !used,
+            Handled::Unused => true,
+            Handled::NoAnswer { inserted } => {
+                log!("Meltype.exe から応答が来ないので、打った文字をそのまま入れました");
+                !inserted && mode_key.is_none()
+            }
+            Handled::NoSession => {
                 log!("編集セッションを始められません");
-                failed = true;
                 // キーを送り直す前に、変換中の文字を確定する (キャレットは動かさない)
                 if self.composing().is_some() {
                     self.commit_async(Trigger::CaretMoved);
                 }
+                mode_key.is_none()
             }
-        }
-        let mode_key = ModeKey::of(vk);
-        if failed
+        };
+        if matches!(handled, Handled::NoAnswer { .. } | Handled::NoSession)
             && !repeat
             && let Some(mode_key) = &mode_key
         {
@@ -385,8 +396,7 @@ impl Ime {
             }));
         }
         self.flush_open();
-        // Meltype.exe が使わなかったキーは、アプリに送り直す
-        if !inserted && (if failed { mode_key.is_none() } else { !consumed }) {
+        if unused {
             self.reinject(vk);
         }
     }
@@ -418,9 +428,9 @@ impl Ime {
         }
         self.resume_or_commit(context.as_ref());
         // 単独押しで切り替えるときは変換中の文字を確定するので、入力欄を書き換えられる編集で送る
-        let mut sent = false;
-        if let Some(context) = &context {
-            let result = session::now(context, self.client, Access::Write, |cookie| {
+        // 送れたか (パスワード欄・読めない欄では送らない)
+        let sent = context.as_ref().is_some_and(|context| {
+            let sent = session::now(context, self.client, Access::Write, |cookie| {
                 self.prepare_composition(cookie, context);
                 // パスワード欄の文字は読まずに、パスワード欄であることだけを伝える
                 let field = match self.read_field(cookie, context) {
@@ -429,22 +439,24 @@ impl Ime {
                         if matches!(read, Read::Password) {
                             self.finish_password_transition(cookie, context);
                         }
-                        sent = true;
-                        return;
+                        return true;
                     }
                 };
                 let anchor = tsf::caret_rect(cookie, context);
                 self.own_edit.set(true);
-                if let Some(output) = self.send(kind(), Some(&field), KEY, anchor) {
-                    sent = true;
-                    self.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
-                }
+                let output = self.send(kind(), Some(&field), KEY, anchor);
+                output
+                    .inspect(|output| {
+                        self.apply_output(cookie, context, output, Some(&field), Trigger::Key);
+                    })
+                    .is_some()
             });
             self.own_edit.set(false);
-            if let Err(e) = result {
+            sent.unwrap_or_else(|e| {
                 log!("編集セッションを始められません: {e}");
-            }
-        }
+                false
+            })
+        });
         // 入力欄が無い・編集できない: 本体には知らせる (押下と解放が対にならないと、次の単独押しを見分けられない)
         if !sent {
             // 編集できない場合も、保持した入力を残したまま確定の結果を捨てない

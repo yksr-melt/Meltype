@@ -163,13 +163,28 @@ struct Shared {
     state: RefCell<State>,
 }
 
+/// 候補の一覧を描くもの
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Drawer {
+    /// この impl の窓
+    #[default]
+    Meltype,
+    /// 候補を自分で描くアプリ (UILess。BeginUIElement の show が FALSE・ITfUIElement::Show(FALSE))
+    App,
+}
+
+impl Drawer {
+    fn from_show(show: BOOL) -> Drawer {
+        if show.as_bool() { Drawer::Meltype } else { Drawer::App }
+    }
+}
+
 #[derive(Default)]
 struct State {
     element: Option<ITfCandidateListUIElement>,
     /// 出している UI Element (BeginUIElement から EndUIElement まで)
     element_id: Option<u32>,
-    /// 窓を出すか (アプリが自分で描くなら false)
-    shown: bool,
+    drawer: Drawer,
     list: Option<Window>,
     meaning: Option<Window>,
     layout: Option<Layout>,
@@ -195,7 +210,7 @@ pub struct CandidateWindow(Rc<Shared>);
 impl CandidateWindow {
     pub fn new(thread: ITfThreadMgr, on_select: Box<dyn Fn(usize)>) -> Self {
         let elements = thread.cast::<ITfUIElementMgr>().ok();
-        let shared = Rc::new(Shared { on_select, thread, elements, state: RefCell::new(State { shown: true, ..State::default() }) });
+        let shared = Rc::new(Shared { on_select, thread, elements, state: RefCell::new(State::default()) });
         if shared.elements.is_some() {
             let element: ITfCandidateListUIElement = Element(Affine::new(Rc::downgrade(&shared))).into();
             shared.state.borrow_mut().element = Some(element);
@@ -208,7 +223,7 @@ impl CandidateWindow {
         if let (Some(id), Some(elements)) = (id, &self.0.elements) {
             let _ = unsafe { elements.EndUIElement(id) };
         }
-        self.0.state.borrow_mut().shown = true;
+        self.0.state.borrow_mut().drawer = Drawer::Meltype;
         self.0.hide_windows();
     }
 
@@ -229,17 +244,17 @@ impl CandidateWindow {
                 if unsafe { elements.BeginUIElement(&element, &mut show, &mut id) }.is_ok() {
                     let mut state = self.0.state.borrow_mut();
                     state.element_id = Some(id);
-                    state.shown = show.as_bool();
-                    if !state.shown {
+                    state.drawer = Drawer::from_show(show);
+                    if state.drawer == Drawer::App {
                         log!("候補の一覧はアプリが描きます (UI Element)");
                     }
                 }
-                if self.0.state.borrow().shown {
+                if self.0.state.borrow().drawer == Drawer::Meltype {
                     self.0.render(view, anchor);
                 }
             }
             (Some(elements), Some(_)) => {
-                if self.0.state.borrow().shown {
+                if self.0.state.borrow().drawer == Drawer::Meltype {
                     self.0.render(view, anchor);
                 } else {
                     self.0.set_view(view, anchor);

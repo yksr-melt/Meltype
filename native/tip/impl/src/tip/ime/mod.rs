@@ -15,13 +15,14 @@ mod apply;
 mod commit;
 mod focus;
 mod key;
+mod messages;
+mod server;
+
 pub use key::Phase;
 
 use commit::Trigger;
 use focus::Selection;
 use server::Sync;
-mod messages;
-mod server;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -51,8 +52,8 @@ use windows_core::ComObject;
 
 use crate::keys::{self, Composing as ComposingKey, Document, Edge, Idle, Modifiers, VK_EISU, VK_GRAVE, VK_HANKAKU, VK_KANA, VK_SPACE};
 use crate::protocol::{
-    Caret, Event, EventKind, Field, FieldText, Key, KeyRelease, LanguageMode, Outcome, Output, Physical, Rect, Request, Response, State, View,
-    parse_generation,
+    Capture, Caret, Event, EventKind, Field, FieldText, Key, KeyRelease, LanguageMode, Outcome, Output, Physical, Rect, Request, Response, State,
+    View, parse_generation,
 };
 use crate::text::Wide;
 
@@ -83,7 +84,7 @@ struct Known {
     handling: Handling,
     /// 打ったら効く言語モード (タスクバーの「あ / A」)。コードの行では、IME は開いたまま英数になる
     mode: LanguageMode,
-    capture: crate::protocol::Capture,
+    capture: Capture,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,7 +108,8 @@ impl Server {
         self.handling() == Some(Handling::Active)
     }
 
-    fn capture(&self) -> crate::protocol::Capture {
+    /// 写しを返す (キーの判定の途中で TSF を呼び、応答で状態が置き換わるので、借りたままにしない)
+    fn capture(&self) -> Capture {
         match self {
             Server::Unknown => keys::fallback_capture(),
             Server::Known(known) => known.capture.clone(),
@@ -209,7 +211,7 @@ pub struct Ime {
     /// stub のウィンドウ (STUB_IMPL_STALE の送り先)
     stub: HWND,
     sinks: Sinks,
-    atoms: [Cell<u32>; 3],
+    atoms: Atoms,
     cookies: Cookies,
     lang_bar: RefCell<Option<ComObject<Button>>>,
     candidates: CandidateWindow,
@@ -244,6 +246,29 @@ pub struct Ime {
     preserved: RefCell<Vec<(keys::PreservedKey, GUID)>>,
 }
 
+/// 下線の種類の GUID の番号 (TfGuidAtom)。登録できなかった種類は None (下線を付けない)
+struct Atoms {
+    input: Option<u32>,
+    converted: Option<u32>,
+    target: Option<u32>,
+}
+
+impl Atoms {
+    fn register() -> Atoms {
+        let category = unsafe { CoCreateInstance::<_, ITfCategoryMgr>(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER) }.ok();
+        let atom = |attribute: Attribute| category.as_ref().and_then(|c| unsafe { c.RegisterGUID(&attribute.guid()) }.ok());
+        Atoms { input: atom(Attribute::Input), converted: atom(Attribute::Converted), target: atom(Attribute::Target) }
+    }
+
+    fn get(&self, attribute: Attribute) -> Option<u32> {
+        match attribute {
+            Attribute::Input => self.input,
+            Attribute::Converted => self.converted,
+            Attribute::Target => self.target,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Cookies {
     thread_mgr: Cell<Option<u32>>,
@@ -253,11 +278,12 @@ struct Cookies {
 
 impl Owner for Ime {
     fn mode(&self) -> LanguageMode {
-        match &*self.server.borrow() {
-            Server::Known(known) if known.handling == Handling::Active => known.mode,
-            _ if self.open() => LanguageMode::Japanese,
-            _ => LanguageMode::Alphanumeric,
-        }
+        let told = match &*self.server.borrow() {
+            Server::Known(known) if known.handling == Handling::Active => Some(known.mode),
+            _ => None,
+        };
+        // 受け持たない間は、IME の開閉 (コンパートメント) のまま
+        told.unwrap_or(if self.open() { LanguageMode::Japanese } else { LanguageMode::Alphanumeric })
     }
 
     fn toggle(&self) {
@@ -297,7 +323,7 @@ impl Ime {
                 instance,
                 stub,
                 sinks,
-                atoms: Default::default(),
+                atoms: Atoms::register(),
                 cookies: Cookies::default(),
                 lang_bar: RefCell::new(None),
                 candidates,
@@ -334,12 +360,6 @@ impl Ime {
             }
             if let Ok(keystroke) = self.thread.cast::<ITfKeystrokeMgr>() {
                 let _ = keystroke.AdviseKeyEventSink(self.client, &self.sinks.key, true);
-            }
-            // 下線の種類を GUID → 番号 (atom) にしておく
-            if let Ok(category) = CoCreateInstance::<_, ITfCategoryMgr>(&CLSID_TF_CategoryMgr, None, CLSCTX_INPROC_SERVER) {
-                for (atom, attribute) in self.atoms.iter().zip(Attribute::ALL) {
-                    atom.set(category.RegisterGUID(&attribute.guid()).unwrap_or(0));
-                }
             }
         }
         // 日本語 / 英数 (IME の開閉)。Meltype は日本語から始める (半角/全角 を押さなくてよいのが Meltype なので)。
@@ -448,10 +468,6 @@ impl Ime {
 
     fn active(&self) -> bool {
         self.server.borrow().active()
-    }
-
-    fn atom(&self, attribute: Attribute) -> u32 {
-        self.atoms[attribute as usize].get()
     }
 
     fn is_edit_sink(&self, context: &ITfContext) -> bool {

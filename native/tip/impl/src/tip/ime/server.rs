@@ -35,9 +35,9 @@ impl Ime {
         if anchor.is_none() {
             log!("キャレットの前の文字を読めません");
         }
-        // 選んでいる文字 (変換キーで再変換する)
         // IME を使わない欄の文字は送らない
         let readable = anchor.as_ref().filter(|_| !tsf::disabled(context));
+        // 選んでいる文字 (変換キーで再変換する)
         let selection = readable.filter(|_| composing.is_none()).and_then(|a| tsf::text(cookie, a, 1000));
         let surrounding = readable.and_then(|a| tsf::surrounding(cookie, a));
         Field::Read(FieldText {
@@ -127,9 +127,9 @@ impl Ime {
             self.commit_on_focus_loss();
         }
         self.resume_or_commit(context.as_ref());
-        let mut sent = false;
-        if let Some(context) = &context {
-            let _ = session::now(context, self.client, Access::Write, |cookie| {
+        // 送れたか (パスワード欄・読めない欄では送らないが、開閉も切り替えない)
+        let sent = context.as_ref().is_some_and(|context| {
+            let sent = session::now(context, self.client, Access::Write, |cookie| {
                 self.prepare_composition(cookie, context);
                 let field = match self.read_field(cookie, context) {
                     Read::Field(field) => field,
@@ -137,19 +137,21 @@ impl Ime {
                         if matches!(read, Read::Password) {
                             self.finish_password_transition(cookie, context);
                         }
-                        sent = true;
-                        return;
+                        return true;
                     }
                 };
                 let anchor = tsf::caret_rect(cookie, context);
                 self.own_edit.set(true);
-                if let Some(output) = self.send(EventKind::ModeToggleRequested, Some(&field), KEY, anchor) {
-                    self.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
-                    sent = true;
-                }
+                let output = self.send(EventKind::ModeToggleRequested, Some(&field), KEY, anchor);
+                output
+                    .inspect(|output| {
+                        self.apply_output(cookie, context, output, Some(&field), Trigger::Key);
+                    })
+                    .is_some()
             });
             self.own_edit.set(false);
-        }
+            sent.unwrap_or(false)
+        });
         // Meltype.exe につながらない (管理者として動くアプリなど): 開閉だけを切り替える
         if !sent {
             if self.holds_input() {
@@ -220,21 +222,21 @@ impl Ime {
 
     /// 状態を受け取る。応答が遅ければ待たない (次のキーで受け取る)。
     pub(super) fn sync(&self, sync: Sync) {
-        let mut field = None;
-        let mut anchor = None;
-        if sync == Sync::FocusEntered
-            && let Some(context) = tsf::focused(&self.thread)
-        {
-            let _ = session::now(&context, self.client, Access::Read, |cookie| {
-                // パスワード欄の文字は読まずに、パスワード欄であることだけを伝える
-                field = match self.read_field(cookie, &context) {
-                    Read::Field(field) => Some(field),
-                    Read::Password => Some(Field::Password),
-                    Read::Unreadable => None,
-                };
-                anchor = tsf::caret_rect(cookie, &context);
-            });
-        }
+        let context = (sync == Sync::FocusEntered).then(|| tsf::focused(&self.thread)).flatten();
+        let (field, anchor) = context
+            .and_then(|context| {
+                session::now(&context, self.client, Access::Read, |cookie| {
+                    // パスワード欄の文字は読まずに、パスワード欄であることだけを伝える
+                    let field = match self.read_field(cookie, &context) {
+                        Read::Field(field) => Some(field),
+                        Read::Password => Some(Field::Password),
+                        Read::Unreadable => None,
+                    };
+                    (field, tsf::caret_rect(cookie, &context))
+                })
+                .ok()
+            })
+            .unwrap_or_default();
         let kind = match sync {
             Sync::State => EventKind::StateRequested,
             Sync::FocusEntered => EventKind::CaretMoved { caret: Caret::entered_field() },

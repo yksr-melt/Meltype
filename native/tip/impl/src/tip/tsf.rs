@@ -210,8 +210,10 @@ pub fn clear_attribute(cookie: u32, context: &ITfContext, range: &ITfRange) {
     }
 }
 
-pub fn set_attribute(cookie: u32, context: &ITfContext, range: &ITfRange, atom: u32) {
-    if let Ok(property) = unsafe { context.GetProperty(&GUID_PROP_ATTRIBUTE) } {
+pub fn set_attribute(cookie: u32, context: &ITfContext, range: &ITfRange, atom: Option<u32>) {
+    if let Some(atom) = atom
+        && let Ok(property) = unsafe { context.GetProperty(&GUID_PROP_ATTRIBUTE) }
+    {
         let value = variant_i4(atom as i32);
         let _ = unsafe { property.SetValue(cookie, range, &value) };
     }

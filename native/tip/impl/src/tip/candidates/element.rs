@@ -36,13 +36,13 @@ impl ITfUIElement_Impl for Element_Impl {
 
     fn Show(&self, show: BOOL) -> Result<()> {
         if let Some(shared) = self.0.get().ok().and_then(Weak::upgrade) {
-            shared.set_shown(show.as_bool());
+            shared.set_drawer(Drawer::from_show(show));
         }
         Ok(())
     }
 
     fn IsShown(&self) -> Result<BOOL> {
-        Ok(self.with(|_, s| s.shown).unwrap_or(false).into())
+        Ok(self.with(|_, s| s.drawer == Drawer::Meltype).unwrap_or(false).into())
     }
 }
 

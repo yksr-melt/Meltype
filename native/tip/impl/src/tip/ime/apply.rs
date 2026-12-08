@@ -37,18 +37,17 @@ impl Ime {
         let continues_after = result.view.as_ref().is_some_and(|v| !v.text.is_empty());
         for (i, commit) in result.commits.iter().enumerate() {
             // 確定し直すときの、キャレットの前の消す文字 (本体が照合済み)
-            let delete_before = commit.remove_before.as_ref().map_or(0, Wide::len);
-            let mut caret_back = commit.move_caret_back;
-            let mut caret_after_commit = 0;
-            if caret_back > 0 && tsf::transitory(context) {
+            let rewrites = commit.remove_before.as_ref().is_some_and(|r| !r.is_empty());
+            // (同じ編集セッションでキャレットを戻す数, 確定の後でアプリに送る左キーの数)
+            let (caret_back, left_keys) = if commit.move_caret_back > 0 && tsf::transitory(context) {
                 // Chromium は次の変換の開始位置を確定範囲の境界に使う。続きがあるときは閉じ括弧の後ろから入力する。
                 // 一時的なコンテキストでは選択位置を移せないので、入力を消費して括弧だけを確定したときは、確定の後でアプリに左キーを送る
                 let continues = i + 1 != result.commits.len() || continues_after;
-                if !continues && delete_before == 0 && !trigger.keeps_caret() && result.consumed {
-                    caret_after_commit = caret_back;
-                }
-                caret_back = 0;
-            }
+                let last_bracket = !continues && !rewrites && !trigger.keeps_caret() && result.consumed;
+                (0, last_bracket.then_some(commit.move_caret_back))
+            } else {
+                (commit.move_caret_back, None)
+            };
             let range = match (self.composing(), &next) {
                 (Some(c), _) => unsafe { c.composition.GetRange() }.ok(),
                 (None, Some(next)) => tsf::clone(next),
@@ -73,15 +72,14 @@ impl Ime {
                 _ => {
                     // 確定し直し: 前に確定した文字を消して入れ直す。前の文字が確定したときのままでなければ (アプリが書き換えた・前の文字を読めない)、
                     // 関係ない文字を消したり、古い文字に重ねて入れたりしないように、確定し直さない (変換中の文字は、次の確定でそのまま確定する)
-                    if let Some(remove) = &commit.remove_before
-                        && delete_before > 0
+                    if let Some(remove) = commit.remove_before.as_ref().filter(|_| rewrites)
                         && !extend_over_previous(cookie, &range, remove)
                     {
                         continue;
                     }
                     let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
-                    if caret_after_commit > 0 {
-                        self.move_caret_after_commit(cookie, context, &range, &commit.text, caret_after_commit);
+                    if let Some(count) = left_keys {
+                        self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
                     }
                     written.caret
                 }
@@ -121,7 +119,6 @@ impl Ime {
         let me = self.me.clone();
         let target = context.clone();
         let text = text.clone();
-        let window = window.0 as isize;
         session::later(context, self.client, Access::Read, When::Async, move |cookie| {
             let Some(ime) = me.upgrade() else { return };
             // 動くまでに次の入力を始めた・ほかの入力欄に移った・キャレットが動いた・アプリが文字を書き換えたら送らない
@@ -136,7 +133,7 @@ impl Ime {
             let pressed = [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_LBUTTON, VK_RBUTTON]
                 .iter()
                 .any(|k| unsafe { GetAsyncKeyState(i32::from(k.0)) } as u16 & 0x8000 != 0);
-            if unsafe { GetGUIThreadInfo(0, &mut foreground) }.is_err() || foreground.hwndFocus.0 as isize != window || pressed {
+            if unsafe { GetGUIThreadInfo(0, &mut foreground) }.is_err() || foreground.hwndFocus != window || pressed {
                 return;
             }
             for _ in 0..count {
@@ -260,12 +257,12 @@ impl Ime {
             for (i, clause) in view.clauses.iter().enumerate() {
                 if let Some(part) = tsf::sub_range(cookie, &range, offset, clause.len()) {
                     let attribute = if view.selected_clause == Some(i) { Attribute::Target } else { Attribute::Converted };
-                    tsf::set_attribute(cookie, context, &part, self.atom(attribute));
+                    tsf::set_attribute(cookie, context, &part, self.atoms.get(attribute));
                 }
                 offset += clause.len();
             }
         } else {
-            tsf::set_attribute(cookie, context, &range, self.atom(Attribute::Input));
+            tsf::set_attribute(cookie, context, &range, self.atoms.get(Attribute::Input));
         }
         // キャレットは変換中の文字の後ろ。読みの途中を直している間は、末尾から caretBack 文字 (UTF-16) 前
         if let Some(caret) = tsf::collapsed(cookie, &range, true) {

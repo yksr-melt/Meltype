@@ -32,16 +32,13 @@ impl Ime {
         {
             // 未確定範囲へ戻る一時的な文書フォーカスの切り替えでは入力を続ける。
             // 通知中は同期の読み取りができない場合もあるので、そのときは次のキーの編集セッションで確かめる
-            let mut inside = true;
-            if self.composing().is_some() {
-                let _ = session::now(context, self.client, Access::Read, |cookie| {
-                    inside = match self.selection_in_composition(cookie, context) {
-                        Selection::Inside => !tsf::disabled(context) && tsf::read_scope(cookie, context) != Scope::Password,
-                        Selection::Outside => false,
-                        Selection::Unknown => true,
-                    };
-                });
-            }
+            let inside = self.composing().is_none()
+                || session::now(context, self.client, Access::Read, |cookie| match self.selection_in_composition(cookie, context) {
+                    Selection::Inside => !tsf::disabled(context) && tsf::read_scope(cookie, context) != Scope::Password,
+                    Selection::Outside => false,
+                    Selection::Unknown => true,
+                })
+                .unwrap_or(true);
             if inside {
                 // フォーカスが無い間に受け取った背景の変換の世代も、戻ったときに取り直して候補を出す
                 self.generation.set(None);

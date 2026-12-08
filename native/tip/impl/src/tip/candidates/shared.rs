@@ -275,9 +275,9 @@ impl Shared {
     }
 
     /// アプリが UI Element の表示を切り替えた (ITfUIElement::Show)
-    pub(super) fn set_shown(self: &Rc<Self>, show: bool) {
-        self.state.borrow_mut().shown = show;
-        if !show {
+    pub(super) fn set_drawer(self: &Rc<Self>, drawer: Drawer) {
+        self.state.borrow_mut().drawer = drawer;
+        if drawer == Drawer::App {
             self.hide_windows();
             return;
         }
