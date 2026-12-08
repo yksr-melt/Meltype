@@ -4,7 +4,7 @@
 namespace Meltype.Tests;
 
 /// <summary>
-/// typing/ の TSV の 1 行を 1 件のテストにする。アプリと同じ Meltype キーボード (<see cref="Henkan.Keyboard()"/>。ライブ変換 ON、Mozc で変換) で
+/// Typing/Cases/ の TSV の 1 行を 1 件のテストにする。アプリと同じ Meltype キーボード (<see cref="Henkan.Keyboard()"/>。ライブ変換 ON、Mozc で変換) で
 /// 打鍵列を打って Enter で確定し、確定した文字を比べる。
 /// TSV は 1 行に「打鍵列&lt;Tab&gt;確定した文字」。# で始まる行はコメントで、すぐ下のケースの理由を書く。
 /// ケースはテーマのフォルダーに、テストの名前のファイルで足す (別々の Pull Request が同じファイルの末尾に足すと、コンフリクトする)。
@@ -21,7 +21,7 @@ public sealed class TypingCaseTests : IClassFixture<TypingCaseTests.Mozc>
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Meltype.sln"))) root = Path.GetDirectoryName(root) ?? throw new InvalidOperationException("リポジトリ (Meltype.sln) が見つからない");
-        var typing = Path.Combine(root, "src", "Meltype.Core.Tests", "typing");
+        var typing = Path.Combine(root, "src", "Meltype.Core.Tests", "Typing", "Cases");
         foreach (var file in Directory.GetFiles(typing, "*.tsv", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
         {
             var name = Path.GetRelativePath(typing, file).Replace('\\', '/');

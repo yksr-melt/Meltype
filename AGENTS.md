@@ -177,8 +177,6 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
 
-打って Enter で確定した結果だけを確かめる例は、`src/Meltype.Core.Tests/typing/` の TSV に書く (形式は `TypingCaseTests.cs`)。期待は Mozc で変換した結果を書く。
-
 報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
 今の実装で満たせない期待はテストにしない。残すならコメントに書く。
