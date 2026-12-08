@@ -17,7 +17,14 @@ internal sealed class PackedWordSet
     {
         (_chars, _starts) = (chars, starts);
         _index = new(Count);
-        for (var k = 0; k < Count; k++) _index.Add(HashIndex.Of(Word(k)), k + 1);
+        var max = 0;
+        for (var k = 0; k < Count; k++)
+        {
+            var word = Word(k);
+            if (word.Length > max) max = word.Length;
+            _index.Add(HashIndex.Of(word), k + 1);
+        }
+        MaxLength = max;
     }
 
     internal ReadOnlySpan<char> Word(int k) => _chars.AsSpan(_starts[k], _starts[k + 1] - _starts[k]);
@@ -92,15 +99,7 @@ internal sealed class PackedWordSet
 
     public int Count => _starts.Length - 1;
 
-    public int MaxLength
-    {
-        get
-        {
-            var max = 0;
-            for (var k = 0; k < Count; k++) max = Math.Max(max, Word(k).Length);
-            return max;
-        }
-    }
+    public int MaxLength { get; }
 
     public bool Contains(ReadOnlySpan<char> word)
     {

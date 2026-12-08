@@ -380,6 +380,9 @@ internal static class ImeSession
         var lateResults = env.Parts.LateResults();
         var before = CodeLines.LineBefore(state, state.Field);
         CompositionEnv composition = null!;
+        OwnCommit? cachedOwn = null;
+        var cachedCommits = -1;
+        TextContext cachedContext = default!;
         composition = new(env.Parts.Detector, env.Parts.Converter, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
             ReadingOf = env.Parts.ReadingOf,
@@ -401,7 +404,15 @@ internal static class ImeSession
             Deadline = lateResults ? 0 : long.MaxValue,
             LiveCache = state.Composition.LiveCache,
             Shown = state.ShownView,
-            Context = () => CompositionContext.ContextOf(state.Composition, composition),
+            Context = () =>
+            {
+                var own = state.Composition.Last.Own;
+                var commits = composition.Output.Commits.Count;
+                if (cachedCommits == commits && ReferenceEquals(cachedOwn, own)) return cachedContext;
+                cachedOwn = own;
+                cachedCommits = commits;
+                return cachedContext = CompositionContext.ContextOf(state.Composition, composition);
+            },
         };
         return composition;
     }

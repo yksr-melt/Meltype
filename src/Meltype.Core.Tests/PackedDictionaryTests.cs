@@ -175,4 +175,20 @@ public static class PackedDictionaryTests
         foreach (var word in (string[])["たべる", "たべ", "たべろ", "かく", "かき", "かか", "かい", "かいて", "かいた", "はやい", "はやく", "はやかっ", "きょう", "ます", "は"]) Assert.True(lexicon.IsWord(word), word);
         foreach (var word in (string[])["たべり", "かくる", "きょ", "v1", "# 読み"]) Assert.True(!lexicon.IsWord(word), word);
     }
+
+    [Fact]
+    public static void CandidateDictionary_BuiltInPackedTablesAndIsolation()
+    {
+        var first = CandidateDictionary.Load(null);
+        var second = CandidateDictionary.Load(null);
+        // 組み込みの分野辞書・カタカナ表記がパック表から引け、インスタンス間の追加が共有データへ漏れない
+        Assert.Contains("会沢線", first.LookupDomain("あいざわせん"));
+        Assert.Contains("エクスポート", first.KatakanaSpellings("export"));
+        first.Add("てすとどくじ", ["独自候補"]);
+        Assert.Contains("独自候補", first.LookupWords("てすとどくじ"));
+        Assert.DoesNotContain("独自候補", second.LookupWords("てすとどくじ"));
+        // PackedWordSet.MaxLength は空・非空ともに最大長を返す
+        Assert.Equal(0, PackedWordSet.FromLines("").MaxLength);
+        Assert.Equal(4, PackedWordSet.FromLines("a\nabcd\nab\n").MaxLength);
+    }
 }
