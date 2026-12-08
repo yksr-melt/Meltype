@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Learning;

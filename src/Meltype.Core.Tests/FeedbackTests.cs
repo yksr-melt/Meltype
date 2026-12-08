@@ -1351,7 +1351,7 @@ public static class LanguageLearningTests
         {
             string Segments(CompositionDetector detector)
             {
-                var text = new Composition.CompositionTextState();
+                var text = new Conversion.CompositionTextState();
                 var env = TestSupport.Env(detector);
                 foreach (var c in "game") text = CompositionText.Append(text, c);
                 return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
@@ -1366,7 +1366,7 @@ public static class LanguageLearningTests
             var registered = CompositionDetector.CreateDefault(directory);
             foreach (var (typed, expected) in new[] { ("sakurazaka", "さくらざか"), ("papatto", "ぱぱっと") })
             {
-                var text = new Composition.CompositionTextState();
+                var text = new Conversion.CompositionTextState();
                 var env = TestSupport.Env(registered);
                 foreach (var c in typed) text = CompositionText.Append(text, c);
                 Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);

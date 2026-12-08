@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 
+using Meltype.Conversion;
+
 namespace Meltype.Composition;
 
 /// <summary>打っている間に出す文節の候補 (Android のキーボードの候補の列): 見えているライブ変換の文節に、変換エンジンの候補を足す。</summary>

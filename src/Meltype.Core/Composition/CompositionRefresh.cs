@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
+
 namespace Meltype.Composition;
 
 /// <summary>後から届いた変換結果の反映。ユーザーが選んだ候補・文節の区切りを維持する。</summary>

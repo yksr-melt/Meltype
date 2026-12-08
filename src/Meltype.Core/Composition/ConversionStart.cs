@@ -3,7 +3,7 @@
 
 using System.Collections.Immutable;
 using System.Text;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;

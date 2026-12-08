@@ -42,13 +42,13 @@ internal static class Program
             case "--segments":
                 // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
                 {
-                    var text = new Composition.CompositionTextState();
+                    var text = new Conversion.CompositionTextState();
                     var env = TestSupport.Env(TypingHarness.Detector);
-                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Composition.CompositionText.Append(text, c);
+                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Conversion.CompositionText.Append(text, c);
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                    Console.WriteLine("units: " + string.Join(" ", Composition.TypedMarks.Read(Composition.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Composition.CompositionText.Pending(Composition.CompositionText.Read(text, env)).Length > 0 ? $" +{Composition.CompositionText.Pending(Composition.CompositionText.Read(text, env))}" : ""));
+                    Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(Conversion.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env)).Length > 0 ? $" +{Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env))}" : ""));
                     TypingHarness.Detector.Lattice.LatticeTrace = Console.WriteLine;
-                    var segments = Composition.CompositionText.Segments(Composition.CompositionText.Read(text, env), env);
+                    var segments = Conversion.CompositionText.Segments(Conversion.CompositionText.Read(text, env), env);
                     TypingHarness.Detector.Lattice.LatticeTrace = null;
                     Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
                 }

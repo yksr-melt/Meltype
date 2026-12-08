@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
@@ -1632,7 +1632,7 @@ public static class IssueReproTests
             ("suityoku", "すいちょく"),
             ("githubya", "GitHubや"),
             ("edityo", "editよ"));
-        var text = new Composition.CompositionTextState();
+        var text = new Conversion.CompositionTextState();
         var env = TestSupport.Env(Detector);
         foreach (var c in "suityoku") text = CompositionText.Append(text, c);
         Assert.Equal("JA:suityoku", string.Join(" | ", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
@@ -1684,7 +1684,7 @@ public static class IssueReproTests
             }
 
             // 保護区間を含む入力も、保護区間以外の区切りの重みを出す
-            var text = new Composition.CompositionTextState();
+            var text = new Conversion.CompositionTextState();
             var env = TestSupport.Env(Detector);
             foreach (var c in "@kuraido kyouha") text = CompositionText.Append(text, c);
             var mention = CompositionText.ExplainSegments(CompositionText.Read(text, env), env);

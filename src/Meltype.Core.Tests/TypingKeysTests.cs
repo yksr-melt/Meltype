@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
@@ -575,7 +575,7 @@ public static class TypingKeysTests
         {
             File.WriteAllText(Path.Combine(dir, "romaji.txt"), "ngh\tにゅう\n");
             var detector = CompositionDetector.CreateDefault(dir);
-            var text = new Composition.CompositionTextState();
+            var text = new Conversion.CompositionTextState();
             var env = TestSupport.Env(detector);
             text = CompositionText.Append(text, 'n');
             Assert.Equal("n", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "n だけなら打ちかけのまま");
@@ -584,7 +584,7 @@ public static class TypingKeysTests
             text = CompositionText.Append(text, 'h');
             Assert.Equal("にゅう", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "続けて打つと登録した読みになる");
             // 表を登録していない場合 (main 側の判定に従う)
-            var plain = new Composition.CompositionTextState();
+            var plain = new Conversion.CompositionTextState();
             var plainEnv = TestSupport.Env(Detector);
             foreach (var c in "ng") plain = CompositionText.Append(plain, c);
             // main の判定では、語頭の ng は表の有無に関係なく英字の ng として表示される (main だけの状態でも同じ結果を確認済み)。

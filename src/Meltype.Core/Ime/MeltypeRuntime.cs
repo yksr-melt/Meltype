@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
@@ -12,7 +12,7 @@ using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
-using Meltype.Composition.Utility.NowPlaying;
+using Meltype.Conversion.Utility.NowPlaying;
 
 namespace Meltype.Ime;
 

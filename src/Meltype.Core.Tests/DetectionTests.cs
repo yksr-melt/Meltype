@@ -357,10 +357,10 @@ public static class DetectionTests
         {
             File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tかん\n");
             var detector = Detection.CompositionDetector.CreateDefault(dir);
-            var text = new Composition.CompositionTextState();
+            var text = new Conversion.CompositionTextState();
             var env = TestSupport.Env(detector);
-            foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
-            Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
+            foreach (var c in "kzji") text = Conversion.CompositionText.Append(text, c);
+            Assert.Equal("かんじ", Conversion.CompositionText.Display(Conversion.CompositionText.Read(text, env), env, final: true));
         }
         finally { Directory.Delete(dir, recursive: true); }
     }

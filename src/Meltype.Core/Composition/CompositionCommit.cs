@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using System.Collections.Immutable;
 using Meltype.Detection;
 using Meltype.Libraries.Chars;
@@ -248,8 +249,14 @@ internal static class CompositionCommit
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(state, input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(Clause.SplitRewritten)], CompositionText.LearningContext(env)));
+        if (CompositionLifecycle.Learning(state, input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], CompositionText.LearningContext(env)));
     }
+
+    /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>
+    internal static IEnumerable<ChosenClause> SplitRewritten(ChosenClause chosen) =>
+        chosen.Clause is Clause.Rewritten rewritten && chosen.Text == rewritten.OriginalText && !rewritten.Built.Take(rewritten.Built.Count - 1).Contains(chosen.Text)
+            ? rewritten.Original.Select(c => new ChosenClause(c, ClauseEdit.None))
+            : [chosen];
 
     /// <summary>予測変換の候補を確定する。日本語なら覚え直して、次からより前に出す。</summary>
     internal static void CommitPrediction(CompositionState state, CompositionInput input, CompositionEnv env, Prediction prediction)
