@@ -3,19 +3,27 @@
 package app.meltype.keyboard
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.widget.ScrollView
 import android.widget.TextView
-import app.meltype.keyboard.view.Palette
+import app.meltype.keyboard.view.SettingsPalette
 
 /** ライセンスの表示。長いので、読み込みは別のスレッドで行う。 */
 class LicensesActivity : Activity() {
+    private lateinit var scrollView: ScrollView
     private lateinit var text: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val palette = Palette.of(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.setDecorFitsSystemWindows(false)
+        }
+        val palette = SettingsPalette.of(this)
+        applySystemBarTheme(palette.background, palette.isDark)
         val pad = (16 * resources.displayMetrics.density).toInt()
         text = TextView(this).apply {
             typeface = Typeface.MONOSPACE
@@ -25,11 +33,12 @@ class LicensesActivity : Activity() {
             setTextIsSelectable(true)
             this.text = getString(R.string.licenses_loading)
         }
-        setContentView(ScrollView(this).apply {
+        scrollView = ScrollView(this).apply {
             setBackgroundColor(palette.background)
             addView(text)
             padForSystemBars()
-        })
+        }
+        setContentView(scrollView)
         title = getString(R.string.licenses_link)
         val assets = applicationContext.assets
         Thread {
@@ -42,6 +51,14 @@ class LicensesActivity : Activity() {
             }
             runOnUiThread { if (!isDestroyed) text.text = all }
         }.start()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val palette = SettingsPalette.of(newConfig)
+        applySystemBarTheme(palette.background, palette.isDark)
+        scrollView.setBackgroundColor(palette.background)
+        text.setTextColor(palette.text)
     }
 
     companion object {

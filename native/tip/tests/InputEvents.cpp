@@ -16,6 +16,7 @@
 namespace meltype {
 HINSTANCE g_module = nullptr;
 int toggleRequests = 0;
+bool handlesInput = true;  // Meltype.exe が受け持つか (一時停止していないか)
 double revision = 0;
 std::vector<JsonValue> caretEvents;
 bool smoothCaretTest = false;
@@ -83,7 +84,7 @@ bool PipeClient::Transact(const std::string& request, std::string& response, DWO
     const bool open = (request.find("\"imeOpen\":true") != std::string::npos) != toggle;
     const char* shown = open ? "true" : "false";
     // l の打鍵は、アプリの編集からキャレット通知を送るテストのためにアプリへ通す。
-    response = std::string("{\"version\":1,\"state\":{\"handlesInput\":true,\"imeOpen\":") + shown +
+    response = std::string("{\"version\":1,\"state\":{\"handlesInput\":") + (handlesInput ? "true" : "false") + ",\"imeOpen\":" + shown +
                ",\"languageMode\":\"" + (open ? "Japanese" : "Alphanumeric") + "\"" +
                ",\"modeIndicatorMs\":" + (toggle ? "1200" : "0") +
                ",\"capture\":{\"printableAscii\":true,\"printableAsciiExcept\":\"l\",\"shortcuts\":[{\"vk\":32,\"modifiers\":0}]},\"revision\":" +
@@ -727,6 +728,22 @@ int main(int argc, char** argv) {
               "removing the owning context neither writes late text nor commits again");
         commitResult.clear();
         composingTest = false;
+        {
+            // 一時停止を解いた知らせ (TipServer.NotifySettingsChanged) で、フォーカスを移さなくても次のキーから受け取る (#2675)
+            auto takesLetter = [&] {
+                BOOL eaten = FALSE;
+                service->OnTestKeyDown(context.Get(), 'K', 1, &eaten);
+                return eaten != FALSE;
+            };
+            handlesInput = false;
+            service->OnSetFocus(TRUE);
+            check(!takesLetter(), "a paused Meltype.exe leaves keys to the application");
+            handlesInput = true;
+            // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけに送る
+            for (HWND messages = nullptr; (messages = FindWindowExW(HWND_MESSAGE, messages, L"Meltype.Tip.Messages", nullptr)) != nullptr;)
+                if (GetWindowThreadProcessId(messages, nullptr) == GetCurrentThreadId()) SendMessageW(messages, WM_APP + 4, 0, 0);
+            check(takesLetter(), "resuming Meltype.exe takes keys again in the same field");
+        }
         if (!compositionOnly) {
             auto takesKey = [&](UINT vk) {
                 BOOL eaten = FALSE;

@@ -6,10 +6,12 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as SystemSettings
@@ -33,6 +35,8 @@ import app.meltype.keyboard.dictionary.TypedReading
 import app.meltype.keyboard.dictionary.CoreUserDictionary
 import app.meltype.keyboard.dictionary.UserWord
 import app.meltype.keyboard.layout.LayoutId
+import app.meltype.keyboard.view.Palette
+import app.meltype.keyboard.view.SettingsPalette
 
 /**
  * Settings screens inspired by the Android keyboard settings information
@@ -113,21 +117,11 @@ class MainActivity : Activity() {
         return root
     }
 
-    private data class Theme(val background: Int, val card: Int, val text: Int,
-                             val secondary: Int, val line: Int)
-    private val theme by lazy {
-        if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-            Configuration.UI_MODE_NIGHT_YES) Theme(
-            0xFF1D1D1F.toInt(), 0xFF39393C.toInt(), Color.WHITE,
-            0xFFC4C4CA.toInt(), 0xFF505055.toInt()
-        ) else Theme(
-            0xFFF5F5F8.toInt(), Color.WHITE, 0xFF1A1A20.toInt(),
-            0xFF686872.toInt(), 0xFFE5E5EA.toInt()
-        )
-    }
+    private var theme: SettingsPalette = SettingsPalette.light
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        theme = SettingsPalette.of(this)
         page = state?.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
         // 直していた語は覚えていないので、作り直された画面では一覧に戻る。
         if (page == Page.WORD_EDIT) page = Page.DICTIONARY
@@ -135,26 +129,23 @@ class MainActivity : Activity() {
         // regardless of target window flags; explicitly match that behavior
         // on Android 11-14 so our layout receives unconsumed status insets.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
             window.setDecorFitsSystemWindows(false)
         }
-        window.statusBarColor = theme.background
-        window.navigationBarColor = theme.background
-        if (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK !=
-            Configuration.UI_MODE_NIGHT_YES) {
-            @Suppress("DEPRECATION")
-            // Keep LAYOUT_FULLSCREEN / LAYOUT_HIDE_NAVIGATION flags installed
-            // by setDecorFitsSystemWindows(false); replacing all flags here
-            // would silently undo the edge-to-edge layout policy.
-            window.decorView.systemUiVisibility =
-                window.decorView.systemUiVisibility or
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        }
+        applySystemBarTheme(theme.background, theme.isDark)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val callback = OnBackInvokedCallback { navigateBack() }
             systemBackCallback = callback
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
                 OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
         }
+        render()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        theme = SettingsPalette.of(newConfig)
+        applySystemBarTheme(theme.background, theme.isDark)
         render()
     }
 
@@ -170,7 +161,15 @@ class MainActivity : Activity() {
         state.putString("page", page.name)
         super.onSaveInstanceState(state)
     }
-    override fun onResume() { super.onResume(); render() }
+    override fun onResume() {
+        super.onResume()
+        val current = SettingsPalette.of(this)
+        if (theme != current) {
+            theme = current
+            applySystemBarTheme(theme.background, theme.isDark)
+        }
+        render()
+    }
     @Deprecated("Android 13+ uses the registered platform callback")
     override fun onBackPressed() = navigateBack()
 
@@ -201,6 +200,27 @@ class MainActivity : Activity() {
         setColor(color)
         cornerRadius = dp(22).toFloat()
     }
+    private fun pressableBackground(normalColor: Int, pressedColor: Int, oval: Boolean = false) =
+        StateListDrawable().apply {
+            val make: (Int) -> GradientDrawable = { fillColor ->
+                GradientDrawable().apply {
+                    setColor(fillColor)
+                    if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(22).toFloat()
+                }
+            }
+            addState(intArrayOf(android.R.attr.state_pressed), make(pressedColor))
+            addState(IntArray(0), make(normalColor))
+        }
+    private fun rowBackground(selected: Boolean, interactive: Boolean): StateListDrawable? {
+        if (!selected && !interactive) return null
+        val normalColor = if (selected) theme.selectedRow else Color.TRANSPARENT
+        return StateListDrawable().apply {
+            if (interactive) {
+                addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply { setColor(theme.cardPressed) })
+            }
+            addState(IntArray(0), GradientDrawable().apply { setColor(normalColor) })
+        }
+    }
     private fun text(value: String, size: Float, muted: Boolean = false, strong: Boolean = false) =
         TextView(this).apply {
             text = value; textSize = size
@@ -225,10 +245,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(10))
             minimumHeight = dp(if (detail == null) 68 else 84)
-            if (selected) setBackgroundColor(
-                if (theme.background == 0xFF1D1D1F.toInt()) 0xFF25252A.toInt()
-                else 0xFFE8EDF6.toInt()
-            )
+            background = rowBackground(selected = selected, interactive = checked != null || action != null)
         }
         if (symbol != null) row.addView(text(symbol, 21f, muted = true).apply {
             gravity = Gravity.CENTER
@@ -351,10 +368,7 @@ class MainActivity : Activity() {
             val back = text("‹", 31f).apply {
                 gravity = Gravity.CENTER
                 contentDescription = "戻る"
-                background = GradientDrawable().apply {
-                    setColor(theme.card)
-                    shape = GradientDrawable.OVAL
-                }
+                background = pressableBackground(theme.card, theme.cardPressed, oval = true)
                 setOnClickListener { navigateBack() }
                 isFocusable = true
                 isClickable = true
@@ -699,6 +713,10 @@ class MainActivity : Activity() {
             setSingleLine(true)
             setTextColor(theme.text)
             setHintTextColor(theme.secondary)
+            backgroundTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_focused), IntArray(0)),
+                intArrayOf(theme.accent, theme.line),
+            )
         }
         container.addView(input, LinearLayout.LayoutParams(-1, -2).apply {
             marginStart = dp(14); marginEnd = dp(14); bottomMargin = dp(8)
@@ -706,10 +724,25 @@ class MainActivity : Activity() {
         return input
     }
 
-    private fun button(container: LinearLayout, label: String, action: (TextView) -> Unit) {
+    private fun button(
+        container: LinearLayout,
+        label: String,
+        primary: Boolean = false,
+        danger: Boolean = false,
+        action: (TextView) -> Unit,
+    ) {
+        val imePalette = if (theme.isDark) Palette.dark else Palette.light
+        val normalBg = if (primary) theme.accent else theme.card
+        val pressedBg = if (primary) imePalette.pillPressed else theme.cardPressed
+        val textColor = when {
+            primary -> theme.onAccent
+            danger -> theme.danger
+            else -> theme.text
+        }
         container.addView(text(label, 16f, strong = true).apply {
             gravity = Gravity.CENTER
-            background = this@MainActivity.background(theme.card)
+            setTextColor(textColor)
+            background = pressableBackground(normalBg, pressedBg)
             isClickable = true
             isFocusable = true
             setOnClickListener { action(this) }
@@ -740,13 +773,16 @@ class MainActivity : Activity() {
             })
             word = inputField(this, "単語", original?.word.orEmpty(), "Meltype")
         }
-        val error = text("", 13f, muted = true).apply { visibility = View.GONE }
+        val error = text("", 13f).apply {
+            setTextColor(theme.danger)
+            visibility = View.GONE
+        }
         content.addView(error, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(8) })
         fun failed(message: String) {
             error.text = message
             error.visibility = View.VISIBLE
         }
-        button(content, "保存") {
+        button(content, "保存", primary = true) {
             // 英字の読みをひらがなにできなければ、登録しない (英字のまま残ると変換に出ない)
             val kana = TypedReading.toHiragana(this@MainActivity, reading.text.toString())
             if (kana == null) {
@@ -762,7 +798,7 @@ class MainActivity : Activity() {
         if (original != null) {
             // 確かめの画面を出さず、2 回目のタップで消す。
             var confirming = false
-            button(content, "削除") { label ->
+            button(content, "削除", danger = true) { label ->
                 if (!confirming) {
                     confirming = true
                     label.text = "もう一度タップして削除"
