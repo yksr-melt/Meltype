@@ -195,12 +195,10 @@ export async function flaggedSessions(env) {
   return json({ threshold: FLAG_ACCURACY, scanned: FLAG_SCAN, sessions });
 }
 
-// お手本とかけ離れた文 (一致率が FLAG_ACCURACY 未満) を、その参加から消す。
-// ダッシュボードは Access の内側だが、別のサイトから送らせる書き込みを防ぐため同じオリジンからだけ受け付ける
-export async function deleteFlagged(request, env, url, sessionId) {
+// お手本とかけ離れた文 (一致率が FLAG_ACCURACY 未満) を、その参加から消す
+export async function deleteFlagged(env, sessionId) {
   const missing = noDatabase(env);
   if (missing) return missing;
-  if (request.headers.get("origin") !== url.origin) return error(403, "このページからは操作できません");
   const ids = (await flaggedTrials(env, sessionId)).map((trial) => trial.id);
   // D1 は 1 つの文に渡せる値が 100 個までなので、分けて消す
   const chunks = [];
