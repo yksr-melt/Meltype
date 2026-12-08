@@ -78,13 +78,14 @@ internal static partial class CompositionText
     /// <summary>区間分けの結果を決めるもの (打った単位・入力途中の子音・前後・自動判定を使うか・学習した語の版) をつないだもの。</summary>
     private static string SegmentsKey(TextReading state, TextEnv env)
     {
+        var context = env.Context();
         var key = new StringBuilder();
         foreach (var unit in state.Units) key.Append(unit.Kana).Append('\u0001').Append(unit.Raw).Append('\u0002');
         key.Append('\u0003').Append(state.Pending).Append('\u0003')
-            .Append(env.Context().PrecedingEnglish switch { true => 'E', false => 'J', null => '-' })
-            .Append(env.Context().FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
-            .Append(env.Context().PrecedingEnglishSentence ? 'S' : '-').Append(env.Context().EndsWithEnglishAndSpace ? 'P' : '-').Append(state.KanaInput ? 'K' : '-')
-            .Append(env.Context().PrecedingEnglishName ? 'N' : '-').Append(state.Symbols.Key)
+            .Append(context.PrecedingEnglish switch { true => 'E', false => 'J', null => '-' })
+            .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
+            .Append(context.PrecedingEnglishSentence ? 'S' : '-').Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(state.KanaInput ? 'K' : '-')
+            .Append(context.PrecedingEnglishName ? 'N' : '-').Append(state.Symbols.Key)
             .Append(CompositionText.EffectiveManual(state, env) ? 'M' : '-').Append(':').Append(LearnedMemory(env)?.Version ?? -1).Append(':').Append(LearningContext(env) switch { true => 'e', false => 'j', null => '-' });
         return key.ToString();
     }
@@ -93,9 +94,13 @@ internal static partial class CompositionText
     /// 名前を紹介する英文の名前か。辞書にないローマ字の名前も英字で残す。
     /// 手動・かな入力・明示的な日本語学習・後ろの日本語は優先する。
     /// </summary>
-    private static bool IsNameInEnglishSentence(TextReading state, TextEnv env) =>
-        !state.KanaInput && env.Context().PrecedingEnglishName && env.Context().FollowingEnglish != false && !CompositionText.EffectiveManual(state, env) &&
-        CompositionText.Raw(state) is { Length: > 0 } raw && raw.All(char.IsAsciiLetter) && LearnedLanguages(env).Get(raw.ToLowerInvariant()) != false;
+    private static bool IsNameInEnglishSentence(TextReading state, TextEnv env)
+    {
+        if (state.KanaInput) return false;
+        var context = env.Context();
+        return context.PrecedingEnglishName && context.FollowingEnglish != false && !CompositionText.EffectiveManual(state, env) &&
+            CompositionText.Raw(state) is { Length: > 0 } raw && raw.All(char.IsAsciiLetter) && LearnedLanguages(env).Get(raw.ToLowerInvariant()) != false;
+    }
 
     /// <summary>
     /// 区間分けと、その英日の区切りの別案 (軽い順に count 案まで。先頭が表示・確定に使う区切り)。reasons には先頭の区切りの理由を足す。
@@ -127,9 +132,11 @@ internal static partial class CompositionText
     /// <summary>保護区間を英字のまま区切る。保護区間があれば別案は出さない (1 案だけ)。</summary>
     private static IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentWithProtection(TextReading state, TextEnv env, IReadOnlyList<CompositionUnit> units, List<Func<string>> reasons, int count)
     {
+        var context = env.Context();
+        var punctuateAfterEnglish = !context.EndsWithEnglishAndSpace;
         var spans = CompositionText.ProtectedSpans(state);
         if (spans.Count == 0)
-            return env.Detector.SegmentAlternatives(LearnedLanguages(env), units, CompositionText.Pending(state), env.Context().PrecedingEnglish, env.Context().FollowingEnglish, CompositionText.EffectiveManual(state, env), env.Context().PrecedingEnglishSentence, state.KanaInput, CompositionText.PunctuatesAfterEnglish(env), state.EnglishMentions, count, reasons);
+            return env.Detector.SegmentAlternatives(LearnedLanguages(env), units, CompositionText.Pending(state), context.PrecedingEnglish, context.FollowingEnglish, CompositionText.EffectiveManual(state, env), context.PrecedingEnglishSentence, state.KanaInput, punctuateAfterEnglish, state.EnglishMentions, count, reasons);
         var raw = CompositionText.Raw(state);
         var result = new List<CompositionSegment>();
         var start = 0;
