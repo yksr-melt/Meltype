@@ -559,6 +559,18 @@
       "pullRequest": 2882,
       "comment": "https://github.com/yksr-melt/Meltype/pull/2882#issuecomment-7473280343",
       "createdAt": "2026-12-07T05:57:10Z"
+    },
+    {
+      "login": "KoheiTakada",
+      "id": 222144384,
+      "version": 2,
+      "pullRequest": 2841,
+      "comment": "https://github.com/yksr-melt/Meltype/pull/2841#issuecomment-7502707281",
+      "createdAt": "2026-12-08T02:00:10Z",
+      "text": {
+        "url": "https://github.com/yksr-melt/Meltype/blob/f490b61f7292003e5bff2414ca075974a8b06da1/CLA.md",
+        "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
+      }
     }
   ]
 }
