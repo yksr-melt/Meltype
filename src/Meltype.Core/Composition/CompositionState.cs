@@ -19,21 +19,12 @@ namespace Meltype.Composition;
 /// 変換ボックスの処理が使う、入力欄の状態でないもの (判定器・変換エンジン・辞書・学習データ・入力欄のアプリの設定・OS の機能)。出来事ごとに作って渡す。
 /// </summary>
 internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
-    : TextEnv(Detector, Settings, Services.History, Services.Languages)
+    : ConversionEnv(Detector, Conversion, Services, Settings)
 {
     public CompositionLearning Learning { get; } = new(Services, Detector.ProperNouns);
 
-    /// <summary>
-    /// 変換エンジンの答えを後から受け取れるフロント (答えが届いたら <see cref="CompositionController.RefreshConversion"/> を呼ぶ) か。
-    /// false なら答えるまで待つ (--repro・--self-test)。
-    /// </summary>
-    public bool LateResults { get; init; }
-
     /// <summary>フロントが入力中の文節の候補も出すか。</summary>
     public bool ShowTypingCandidates { get; init; }
-
-    /// <summary>変換エンジンの答えを待ってよい時刻 (Environment.TickCount64。long.MaxValue なら答えるまで待つ)。</summary>
-    public long Deadline { get; init; } = long.MaxValue;
 
     /// <summary>前の出来事までに出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す。持つのはホスト (<see cref="Ime.ImeSessionState.ShownView"/>)。</summary>
     public CompositionView? Shown { get; init; }
@@ -76,9 +67,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
 
-    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Shown"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
-    public ConversionService.ShownView? ShownConversion { get; init; }
-
     /// <summary>
     /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
     /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
@@ -90,18 +78,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
-
-    /// <summary>
-    /// クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に 1 回読む)。
-    /// 読めない・文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときは null。
-    /// </summary>
-    public Func<string?> Clipboard { get; init; } = () => null;
-
-    /// <summary>今再生している曲 (曲名・アーティスト。「なう」の候補に出す。issue #1400)。読めない・再生していなければ null。</summary>
-    public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
-
-    /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (<see cref="Ime.IImeEnvironment.OtherTipVersion"/>。「ばーじょん」の候補に出す)。</summary>
-    public Func<string?> OtherTipVersion { get; init; } = () => null;
 
     /// <summary>
     /// ユーザーが自動の判定を自分で直して確定したとき (F6〜F10 で英字 / かなにした、変換の候補から打ったままの英字・日本語を選んだ)。
@@ -170,7 +146,7 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
         : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
     /// <summary>
-    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="ClauseCandidates.ExpandSelected"/>)。
+    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="CandidateChoice.ExpandSelected"/>)。
     /// 変換エンジンから届いた一覧なので、ユーザーの操作 (<see cref="Edits"/>) でなく変換の側に、文節の参照ごとに持つ。文全体の文節の案の中の文節の一覧も入る。
     /// </summary>
     public ImmutableDictionary<Clause, IReadOnlyList<string>> Expansions { get; init; } = ImmutableDictionary<Clause, IReadOnlyList<string>>.Empty.WithComparers(ReferenceEqualityComparer.Instance);
@@ -264,6 +240,9 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
     }
 
     public string Text => Edit.Choice ?? Listed[0];
+
+    /// <summary>文節の並びの、選んでいる候補の文字 (<see cref="ClauseText.Candidate"/>)。</summary>
+    public static ComposedText Composed(IEnumerable<ChosenClause> clauses) => ComposedText.Concat(clauses.Select(c => ClauseText.Candidate(c.Clause, c.Text)));
 
     public bool Changed => Edit.Changed;
 

@@ -2,13 +2,12 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Detection;
-using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Notation;
 using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
 
-namespace Meltype.Composition;
+namespace Meltype.Conversion;
 
 /// <summary>読みの区間を変換エンジンで文節にし、変換エンジンの答えを直す (打った記号を残す・記号の幅)。変換エンジンへの要求はここから出す。</summary>
 internal static class EngineClauses
@@ -22,9 +21,9 @@ internal static class EngineClauses
     /// <summary>
     /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は文脈を付けて変換エンジンで文節に区切って変換する。
     /// 英語区間も、ローマ字として読めれば日本語の候補 (go → 語 ご ゴ) を後ろに足す。preferJapanese (Shift+Space) なら前に出す。
-    /// use は変換エンジンに頼む用途 (英日の区切りの案の 2 番目以降は <see cref="ConversionUse.Alternative"/>: <see cref="ConversionStart.OtherAlternatives"/>)。
+    /// use は変換エンジンに頼む用途 (英日の区切りの案の 2 番目以降は <see cref="ConversionUse.Alternative"/>: <see cref="Sentences"/> の OtherAlternatives)。
     /// </summary>
-    internal static List<Clause> BuildClauses(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
+    internal static List<Clause> BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
     {
         var clauses = new List<Clause>();
         var rewritten = CompositionText.Rewritten(segments, env);
@@ -38,9 +37,9 @@ internal static class EngineClauses
                     clauses.Add(new Clause.English(segment.Raw, [segment.Raw]));
                     continue;
                 }
-                var english = ClauseCandidates.Distinct([.. env.Services.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, rewritten[s])]);
+                var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, rewritten[s])]);
                 // 子音の略入力 (ast → 明日): 英字のまま見える語にも、candidates.txt の英字の読みの候補を足す (issue #62)
-                if (env.Settings.ConsonantAbbreviations && segment.Raw.Length >= 2 && segment.Raw.All(char.IsAsciiLetter) && env.Services.Candidates is { } abbreviations)
+                if (env.Settings.ConsonantAbbreviations && segment.Raw.Length >= 2 && segment.Raw.All(char.IsAsciiLetter) && env.Sources.Candidates is { } abbreviations)
                 {
                     foreach (var word in abbreviations.Lookup(segment.Raw.ToLowerInvariant()))
                     {
@@ -49,39 +48,39 @@ internal static class EngineClauses
                 }
                 // 記号だけの英語区間にも、同梱の記号候補 (... → …) を出す。
                 if (segment.Raw.All(c => !char.IsLetterOrDigit(c)))
-                    english = ClauseCandidates.Distinct([.. english, .. env.Services.Candidates?.Lookup(segment.Raw) ?? []]);
+                    english = ClauseCandidates.Distinct([.. english, .. env.Sources.Candidates?.Lookup(segment.Raw) ?? []]);
                 var reading = ClauseCandidates.RomajiReading(env, segment.Raw);
                 List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), use);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
-                var katakana = (env.Services.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
+                var katakana = (env.Sources.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
                 // カタカナ表記を選んでも、英語の綴りは日本語の読みでないので、その語を日本語として覚えない (覚えると次から export が えxぽrt になる)
                 clauses.Add(new Clause.English(segment.Raw, preferJapanese && romaji.Count > 0
                     ? ClauseCandidates.Distinct([.. romaji, .. english, .. katakana])
                     : ClauseCandidates.Distinct([.. english, .. romaji, .. katakana]))
-                { RomajiKana = CompositionText.KanaForSegment(CompositionText.Read(input.Text, env), env, segments, s), NotLearned = [.. katakana] });
+                { RomajiKana = CompositionText.KanaForSegment(CompositionText.Read(text, env), env, segments, s), NotLearned = [.. katakana] });
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
             var before = SegmentBefore(env, string.Concat(clauses.Select(c => c.First)));
-            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(input, env, segment.Kana, s > 0 && segments[s - 1].IsEnglish, before, use), env, before);
+            var japanese = PostProcessJapaneseClauses(ConvertJapaneseSegment(text, env, segment.Kana, s > 0 && segments[s - 1].IsEnglish, before, use), env, before);
             // 候補の最後に、打ったままの英字 (あぴ → api) と全角の英字も出す (Space を連打して英字に戻せる)。
             var offset = 0;
             foreach (var converted in japanese)
             {
-                var clause = converted with { Raw = CompositionText.RawForReading(CompositionText.Read(input.Text, env), env, segments, s, offset, converted.Reading.Length) };
+                var clause = converted with { Raw = CompositionText.RawForReading(CompositionText.Read(text, env), env, segments, s, offset, converted.Reading.Length) };
                 offset += clause.Reading.Length;
                 // 書き換えた文節は 1 つのまとまりで、書き換えた形と元の文字のほかの候補を足さない
-                clauses.Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(input, env, ClauseCandidates.AddCandidates(env, clause)));
+                clauses.Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(text, env, ClauseCandidates.AddCandidates(env, clause)));
             }
         }
-        return WithSymbolWidths(input, env, clauses);
+        return WithSymbolWidths(text, env, clauses);
     }
 
     /// <summary>
     /// 変換エンジンが返した文節の並びに、書き換えの規則 (<see cref="RewriteRules.Converted"/>: 敬語) を当てる。
     /// 書き換えた文節は、書き換えた形と元の文字だけを候補にする 1 つのまとまり (<see cref="Clause.Rewritten"/>)。
     /// </summary>
-    internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, CompositionEnv env, string? before) =>
+    internal static List<Clause> PostProcessJapaneseClauses(IReadOnlyList<Clause> clauses, ConversionEnv env, string? before) =>
         RewriteConverted(clauses, new ConvertedContext(before ?? "", env.Settings.KeigoMode));
 
     /// <summary><see cref="PostProcessJapaneseClauses"/> の、文脈 context で書き換えた文節の並び。</summary>
@@ -110,7 +109,7 @@ internal static class EngineClauses
     /// 英日の区間分けの日本語の区間を変換エンジンで変換する。英字・記号の部分はそのままの文節にする。Space の変換もライブ変換も、区間ごとにこれを通す。
     /// afterEnglish は、区間が英語の区間のすぐ後ろか (英単語の後ろの付属語の直し)。
     /// </summary>
-    internal static List<Clause> ConvertJapaneseSegment(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ConversionUse use)
+    internal static List<Clause> ConvertJapaneseSegment(CompositionTextState text, ConversionEnv env, string kana, bool afterEnglish, string before, ConversionUse use)
     {
         // ローマ字として読めずに残った英字 (こほぃc の c) と半角の記号 (... @) は、変換エンジンに渡すと別の記号 (© ．．． ＠) にされるので、
         // そのままの文節にする。数字は、記号・英字とつながっていればそのまま (3.0 の 3 を 1 文字だけ渡すと ❸ にされる)、
@@ -138,29 +137,29 @@ internal static class EngineClauses
                 // ユーザー辞書に英字のまま登録した読み (zh → ←) はここでも引く
                 if (keep[start])
                 {
-                    Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Services.UserDictionary?.Lookup(run) ?? [], run, .. env.Services.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)]));
+                    Clause kept = new Clause.Japanese(run, ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(run) ?? [], run, .. env.Sources.Candidates?.Lookup(run) ?? [], CompositionText.ToFullWidth(run)]));
                     // 記号だけを打って変換したときは、覚えた候補 (? → ⁉)。英数字と一緒に打った記号は打ったまま (#519)
-                    if (!TypedLetterOrDigit(input) && env.Learning.LearnedConversion(run) is { } learned) kept = ClauseCandidates.Prefer(kept, learned);
+                    if (!TypedLetterOrDigit(text) && env.LearnedConversion(run) is { } learned) kept = ClauseCandidates.Prefer(kept, learned);
                     result.Add(kept);
                 }
-                else result.AddRange(ConvertWithEngine(input, env, run, afterEnglish && start == 0, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
+                else result.AddRange(ConvertWithEngine(text, env, run, afterEnglish && start == 0, before + string.Concat(result.Select(c => c.First)), use, i < kana.Length ? kana[i] : null));
                 start = i;
             }
             return result;
         }
-        return ConvertWithEngine(input, env, kana, afterEnglish, before, use);
+        return ConvertWithEngine(text, env, kana, afterEnglish, before, use);
     }
 
     /// <summary>日本語のかなを変換エンジンで文節に区切って変換し、変換エンジンの答えを直す (<see cref="AnswerFixes.Fix"/>)。</summary>
-    private static List<Clause> ConvertWithEngine(CompositionInput input, CompositionEnv env, string kana, bool afterEnglish, string before, ConversionUse use, char? following = null)
+    private static List<Clause> ConvertWithEngine(CompositionTextState text, ConversionEnv env, string kana, bool afterEnglish, string before, ConversionUse use, char? following = null)
     {
         var result = Engine(env, kana, before, use, following);
         IReadOnlyList<ConversionClause> parts = result ?? [.. SplitAtMarks(new ConversionClause(kana, kana))];
-        var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(input, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(input),
-            ContextRule: (reading, surrounding, text) => env.Services.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
-            Learned: env.Learning.LearnedConversion,
-            UserWords: reading => env.Services.UserDictionary?.Lookup(reading) ?? [],
-            IsListedReading: reading => env.Services.Candidates?.Contains(reading) == true,
+        var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", afterEnglish, TypedLetterOrDigit(text),
+            ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
+            Learned: env.LearnedConversion,
+            UserWords: reading => env.Sources.UserDictionary?.Lookup(reading) ?? [],
+            IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
             Convert: (reading, text) => Convert(env, reading, text, use),
             StartsWithSuruForm: reading => WordJudge.SuruForms.Any(reading.StartsWith));
         return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
@@ -171,12 +170,12 @@ internal static class EngineClauses
     }
 
     /// <summary>打ったものに英数字があるか (打った記号を戻すか決める <see cref="AnswerFixes"/>・<see cref="KeepTypedSymbols"/> が見る。ライブ変換の控えの key にも入れる)。</summary>
-    internal static bool TypedLetterOrDigit(CompositionInput input) => input.Text.TypedRaw.Any(char.IsLetterOrDigit);
+    internal static bool TypedLetterOrDigit(CompositionTextState text) => text.TypedRaw.Any(char.IsLetterOrDigit);
 
     /// <summary>1 つの文節の最初の候補を決める所 (Reconvert・WholeClause) の最後に呼ぶ。打った記号を最初の候補に戻す (<see cref="AnswerFixes.KeepTypedSymbols"/>)。</summary>
-    internal static Clause KeepTypedSymbols(CompositionInput input, Clause clause, string reading)
+    internal static Clause KeepTypedSymbols(CompositionTextState text, Clause clause, string reading)
     {
-        if (!TypedLetterOrDigit(input)) return clause;
+        if (!TypedLetterOrDigit(text)) return clause;
         var answer = new FixedAnswer(reading, clause.Engine ?? clause.First, clause.Built, clause.ZenzaiText);
         if (AnswerFixes.KeepTypedSymbols([answer], reading) is not [var kept] || ReferenceEquals(kept, answer)) return clause;
         return clause is Clause.Japanese japanese ? japanese with { Built = [.. kept.Candidates], Zenzai = kept.Zenzai } : clause with { Built = [.. kept.Candidates] };
@@ -189,7 +188,7 @@ internal static class EngineClauses
     private static readonly HashSet<string> SuruRomajiKeepJapanese =
         ["site", "sita", "suru", "shite", "shita", "shimasu", "shinai", "shiyou", "shiro", "sezu"];
 
-    internal static bool IsSuruRomajiKeepJapanese(CompositionEnv env, string raw)
+    internal static bool IsSuruRomajiKeepJapanese(ConversionEnv env, string raw)
     {
         var lower = raw.ToLowerInvariant();
         if (!SuruRomajiKeepJapanese.Contains(lower)) return false;
@@ -203,9 +202,9 @@ internal static class EngineClauses
     /// 形は文の並び全体で決まる (<see cref="NotationRules.Show"/>。"google" の " は半角、「きょう」の [ は「) ので、文節の並びの文字をつないで決める。
     /// chosen は、ユーザーが選び直した文節の文字 (選び直した記号の形に、対の相手を合わせる)。
     /// </summary>
-    internal static List<Clause> WithSymbolWidths(CompositionInput input, CompositionEnv env, IReadOnlyList<Clause> clauses, Func<Clause, string?>? chosen = null)
+    internal static List<Clause> WithSymbolWidths(CompositionTextState text, ConversionEnv env, IReadOnlyList<Clause> clauses, Func<Clause, string?>? chosen = null)
     {
-        var state = CompositionText.Read(input.Text, env);
+        var state = CompositionText.Read(text, env);
         bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
         if (!clauses.Any(Decides)) return [.. clauses];
         var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
@@ -216,9 +215,9 @@ internal static class EngineClauses
         var offset = 0;
         for (var i = 0; i < clauses.Count; i++)
         {
-            var text = shown.Substring(offset, parts[i].Length);
+            var part = shown.Substring(offset, parts[i].Length);
             offset += parts[i].Length;
-            result.Add(Decides(clauses[i]) && text != clauses[i].First ? ClauseCandidates.Prefer(clauses[i], text) : clauses[i]);
+            result.Add(Decides(clauses[i]) && part != clauses[i].First ? ClauseCandidates.Prefer(clauses[i], part) : clauses[i]);
         }
         return result;
     }
@@ -236,7 +235,7 @@ internal static class EngineClauses
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.ShownConversion) なら、その問い合わせを通す。
     /// そうでなければ env.Deadline まで待つ。
     /// </summary>
-    private static List<ConversionClause>? Engine(CompositionEnv env, string kana, string? before, ConversionUse use, char? following = null)
+    private static List<ConversionClause>? Engine(ConversionEnv env, string kana, string? before, ConversionUse use, char? following = null)
     {
         // 読みのすぐ後ろに打った ! ? は、変換エンジンに全角で付けて渡し、答えから外す。変換エンジンは文の終わりの ？ ！ で区切りを変える
         // (ちがくない だけでは 土地学内、ちがくない？ なら 違くない？)。答えの最後が付けた記号で終わらなければ、付けずに変換し直す。
@@ -271,7 +270,7 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列と、Zenzai の答え (すべての文節が Zenzai の答えのとき。そうでなければ null)。変換できなければかなのまま。</summary>
-    internal static (string Text, string? Zenzai) ConvertWithAttribution(CompositionEnv env, string kana, string? before, ConversionUse use)
+    internal static (string Text, string? Zenzai) ConvertWithAttribution(ConversionEnv env, string kana, string? before, ConversionUse use)
     {
         var clauses = Engine(env, kana, before, use);
         var text = NormalizeHalfWidth(clauses is { Count: > 0 } ? string.Concat(clauses.Select(c => c.Text)) : kana, kana);
@@ -279,30 +278,30 @@ internal static class EngineClauses
     }
 
     /// <summary>読み全体を変換した文字列。変換できなければかなのまま。</summary>
-    internal static string Convert(CompositionEnv env, string kana, string? before, ConversionUse use) => ConvertWithAttribution(env, kana, before, use).Text;
+    internal static string Convert(ConversionEnv env, string kana, string? before, ConversionUse use) => ConvertWithAttribution(env, kana, before, use).Text;
 
     /// <summary>
     /// 文の中での変換結果がある文節の候補に足す「その読みだけの変換」(前の文脈なし)。
     /// 最初の候補は文の中での変換結果なので変わらない。
     /// </summary>
-    internal static string Standalone(CompositionEnv env, string kana) => Convert(env, kana, null, ConversionUse.Standalone);
+    internal static string Standalone(ConversionEnv env, string kana) => Convert(env, kana, null, ConversionUse.Standalone);
 
     /// <summary>
     /// 同じ変換ボックスの英字の区間 (ph|しけんし の ph)。日本語の区間は区間ごとに変換するので、文脈の手がかりに足す (issue #1276)。
     /// 続いた英字の区間 (gra|ph) は 1 語のままにし、日本語の区間を空白にする (英字の手がかりは英単語の境界で当てるため)。
     /// </summary>
-    internal static string EnglishInComposition(CompositionInput input, CompositionEnv env) =>
-        string.Concat(CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env).Select(s => s.IsEnglish ? s.Raw : " "));
+    internal static string EnglishInComposition(CompositionTextState text, ConversionEnv env) =>
+        string.Concat(CompositionText.ConversionSegments(CompositionText.Read(text, env), env).Select(s => s.IsEnglish ? s.Raw : " "));
 
     /// <summary>
     /// 変換ボックスの日本語の区間を変換するときの、キャレットの前の文字列: 入力欄のキャレットの前に、変換ボックスの中でその区間より前に出ている文字
     /// (英語の区間は英字のまま) を足したもの (github + にpushした の に は、github の後ろとして変換する)。
     /// </summary>
-    internal static string SegmentBefore(CompositionEnv env, string inComposition) => (env.Context().PrecedingText ?? "") + inComposition;
+    internal static string SegmentBefore(ConversionEnv env, string inComposition) => (env.Context().PrecedingText ?? "") + inComposition;
 
     /// <summary>
     /// 文脈の手がかり (ContextRules) を探すキャレットの前: 近くの 20 文字だけ。手がかりは同じ話題の近くの語 (気温 → 暑い) で、
     /// 入力欄の前のほうにある語まで見ると、別の話題の語でも当たる。
     /// </summary>
-    internal static string CueBefore(CompositionEnv env) => env.Context().PrecedingText is { } before ? before[^Math.Min(20, before.Length)..] : "";
+    internal static string CueBefore(ConversionEnv env) => env.Context().PrecedingText is { } before ? before[^Math.Min(20, before.Length)..] : "";
 }

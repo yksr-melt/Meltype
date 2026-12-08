@@ -34,11 +34,11 @@ internal static class CompositionCommit
         if (scene.Input.Reconversion is not null)
         {
             // 残りの文節は、置き換えた文字の後ろに続く通常の未確定入力になる。置き換えた文字を、残りの文節を確定するときの直前の自分の確定として覚える
-            CommitReplacingSelection(state, partial, env, ClauseText.Composed(done), "選択していた文字の再変換", noteCommit: true);
+            CommitReplacingSelection(state, partial, env, ChosenClause.Composed(done), "選択していた文字の再変換", noteCommit: true);
         }
         else
         {
-            CommitText(state, env, ClauseText.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
+            CommitText(state, env, ChosenClause.Composed(done), done.All(c => c.IsEnglish), "", chosen: true);
         }
         var input = CompositionLifecycle.Begin(state, env, scene.Input.Learning.Private);
         // 英字を主に入力する設定でも、日本語の文節を含む変換から戻した読みはかなとして扱う
@@ -85,7 +85,7 @@ internal static class CompositionCommit
         var clauses = conversion?.ChosenClauses;
         // 区間分けの重みで決まらなかった確定の決まり。誤変換の報告をログから読み解けるよう、通った決まりを確定のログに書く (issue #1644)
         var rules = new List<string>();
-        var text = clauses is not null ? ClauseText.Composed(clauses) : LiveConversion.CommittedDisplay(input, env);
+        var text = clauses is not null ? ChosenClause.Composed(clauses) : LiveConversion.CommittedDisplay(input.Text, env);
         if (clauses is null && ShownLettersInEnglishContext(input, env, text) is { } shown)
         {
             text = ComposedText.English(shown);
@@ -112,7 +112,7 @@ internal static class CompositionCommit
     /// 文脈がない単独の語 (mine → みね) は、今までどおり確定時の判定に任せる (null)。
     /// </summary>
     private static string? ShownLettersInEnglishContext(CompositionInput input, CompositionEnv env, ComposedText text) =>
-        input.Text.Mode == DisplayMode.Auto && !input.Text.Options.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input, env, final: false) is { Length: > 0 } shown &&
+        input.Text.Mode == DisplayMode.Auto && !input.Text.Options.KanaInput && env.Context().PrecedingEnglish == true && LiveConversion.CurrentDisplay(input.Text, env, final: false) is { Length: > 0 } shown &&
         shown.All(char.IsAsciiLetter) && shown != text.Text && text.Text.Any(c => c > 0x7F) ? shown : null;
 
     /// <summary>確定した入力 (変換した文節 clauses。変換していなければ null) の学習。</summary>
@@ -222,7 +222,7 @@ internal static class CompositionCommit
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)
     {
         // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
-        var clauses = LiveConversion.AutoClauses(input with { Text = CompositionText.Automatic(input.Text) }, env, final, shownOnly);
+        var clauses = LiveConversion.AutoClauses(CompositionText.Automatic(input.Text), env, final, shownOnly);
         return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
     }
 
@@ -233,7 +233,7 @@ internal static class CompositionCommit
     internal static void CommitProtected(CompositionState state, CompositionInput input, CompositionEnv env, string suffix)
     {
         // 表示の再計算に依存せず、打った原文そのものを使う (確定条件で区間分けが変わっても記号を変えない)。
-        var text = (CompositionText.IsProtectedRaw(CompositionText.Read(input.Text, env)) ? ComposedText.Of(SpanKind.Protected, CompositionText.Raw(CompositionText.Read(input.Text, env))) : LiveConversion.CurrentComposed(input, env, final: true)) + ComposedText.English(suffix);
+        var text = (CompositionText.IsProtectedRaw(CompositionText.Read(input.Text, env)) ? ComposedText.Of(SpanKind.Protected, CompositionText.Raw(CompositionText.Read(input.Text, env))) : LiveConversion.CurrentComposed(input.Text, env, final: true)) + ComposedText.English(suffix);
         CompositionLifecycle.ForgetCorrectable(state);
         // raw を空にして渡し、保護原文を確定後補正・学習の対象にしない (INV-06)。
         CommitText(state, env, text, english: false, preserveText: true, rule: "保護区間 (メンション・URL・メール・パス) で終わるので、打ったまま");

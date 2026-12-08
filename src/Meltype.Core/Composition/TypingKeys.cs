@@ -298,7 +298,7 @@ internal static class TypingKeys
     /// 関数記法のユーティリティ変換 (hex(dadada)・uuid()・unix() など)。
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
-        ConversionStart.HasRegisteredReading(text, env) ||
+        Sentences.HasRegisteredReading(text, env) ||
         (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>

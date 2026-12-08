@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Meltype.Conversion.Utility;
 using Meltype.Dictionary;
+using Meltype.Notation;
 
 namespace Meltype.Conversion;
 
@@ -119,7 +120,7 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 
     /// <summary>
     /// ユーティリティ変換の候補と、その候補を出す書式の ID (<see cref="UtilityCandidates.RankingKeys"/>)。候補を足した順に並べる
-    /// (いちばん多く選んだ書式が同じ回数なら、先に並んだ候補を上げる: <see cref="ConversionStart"/> の WithUtility)。
+    /// (いちばん多く選んだ書式が同じ回数なら、先に並んだ候補を上げる: <see cref="Sentences"/> の WithUtility)。
     /// </summary>
     public ImmutableList<(string Text, IReadOnlyList<UtilityFormat> Formats)> UtilityRankingKeys { get; init; } = [];
 
@@ -135,4 +136,16 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
     public virtual bool Equals(Clause? other) => ReferenceEquals(this, other);
 
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
+}
+
+/// <summary>文節の候補の見せる文字。表示・確定・変換エンジンの答えの直しが、同じ形にする。</summary>
+internal static class ClauseText
+{
+    /// <summary>文節 clause の候補 candidate の文字。文全体の文節の案は、確定と同じく案の文節 (それぞれ最初の候補) から作る (Composition の ConversionStart.SplitWholeSentence)。</summary>
+    /// <remarks>英語の文節のかな・漢字の入った候補 (ハロー・midiか) は日本語の区間にする (英単語の前後の空白は、日本語の区間の中の英字の並びの前後に入る)。</remarks>
+    internal static ComposedText Candidate(Clause clause, string candidate) =>
+        clause is Clause.Whole whole && whole.Alternatives.TryGetValue(candidate, out var clauses) ? ComposedText.Concat(clauses.Select(c => Candidate(c, c.First)))
+        : clause.IsEnglish && !NotationRules.HasJapanese(candidate) ? ComposedText.English(candidate)
+        : clause.IsEnglish ? ComposedText.Of(SpanKind.Japanese, candidate)
+        : ComposedText.Converted(clause.Reading, candidate);
 }

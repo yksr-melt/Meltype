@@ -108,7 +108,7 @@ internal static class CompositionKeys
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
             CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
-            if (ConversionStart.IsRomajiText(selection.Text))
+            if (Sentences.IsRomajiText(selection.Text))
             {
                 ConversionStart.StartRomajiReconversion(state, env, selection);
                 return;

@@ -51,7 +51,7 @@ internal static class FormKeys
     internal static bool StepBack(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env)
     {
         var input = scene.Input;
-        var before = LiveConversion.CurrentDisplay(input, env, final: false);
+        var before = LiveConversion.CurrentDisplay(input.Text, env, final: false);
         // 今のモードより先の段だけ (ひらがなの次はローマ字。カタカナなどはひらがなへ)
         DisplayMode[] steps = input.Text.Mode switch
         {
@@ -65,7 +65,7 @@ internal static class FormKeys
         foreach (var mode in steps)
         {
             var next = left with { Text = left.Text with { Mode = mode, Case = LetterCase.AsTyped }, Learning = left.Learning with { EscReverted = true }, ModeByKey = true };
-            if (LiveConversion.CurrentDisplay(next, env, final: false) == before) continue;
+            if (LiveConversion.CurrentDisplay(next.Text, env, final: false) == before) continue;
             CompositionLifecycle.StopConverting(state, next);
             return true;
         }
@@ -85,7 +85,7 @@ internal static class FormKeys
             case DisplayMode.HalfWidthKatakana: return DisplayMode.Hiragana;
             case DisplayMode.Auto:
                 // 自動判定中は、表示中の文字列にひらがな (長音を含む) が含まれているかで判定する。含まれていれば全角カタカナにし、含まれていなければひらがなにする。
-                var shown = LiveConversion.CurrentDisplay(input, env, final: false);
+                var shown = LiveConversion.CurrentDisplay(input.Text, env, final: false);
                 return shown.Length > 0 && shown.Any(KanaChars.IsHiraganaOrLongMark) ? DisplayMode.Katakana : DisplayMode.Hiragana;
             default: return DisplayMode.Hiragana;
         }
@@ -108,7 +108,7 @@ internal static class FormKeys
     /// </summary>
     private static CompositionInput AlphanumericMode(CompositionScene.WithInput scene, CompositionEnv env, DisplayMode mode)
     {
-        var before = scene is CompositionScene.Converting ? null : LiveConversion.CurrentDisplay(scene.Input, env, final: false);
+        var before = scene is CompositionScene.Converting ? null : LiveConversion.CurrentDisplay(scene.Input.Text, env, final: false);
         var sameMode = scene is CompositionScene.Typing && scene.Input.Text.Mode == mode;
         var input = LeaveConversion(scene);
         if (!sameMode)
@@ -117,12 +117,12 @@ internal static class FormKeys
             // 設定「F9 / F10 の 1 回目は打ったまま」: 見えている内容にかかわらず、1 回目は打ったままにする (issue #515)
             if (env.Settings.AlphanumericKeyStartsAsTyped) return input;
             // 英単語と判定して英字で見せていた (Auto) ときは、F10 を押した時点で見た目が変わるように次の段へ進める。
-            if (LiveConversion.CurrentDisplay(input, env, final: false) != before) return input;
+            if (LiveConversion.CurrentDisplay(input.Text, env, final: false) != before) return input;
         }
         for (var i = 0; i < 3; i++)
         {
             input = input with { Text = input.Text with { Case = (LetterCase)(((int)input.Text.Case + 1) % 3) } };
-            if (LiveConversion.CurrentDisplay(input, env, final: false) != before) return input;
+            if (LiveConversion.CurrentDisplay(input.Text, env, final: false) != before) return input;
         }
         return input;
     }

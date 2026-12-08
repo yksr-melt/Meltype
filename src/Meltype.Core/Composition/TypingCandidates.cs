@@ -28,7 +28,7 @@ internal static class TypingCandidates
     internal static Conversion? BuildTypingConversion(CompositionInput input, CompositionEnv env)
     {
         // フロントに見せるのは確定するときの形 (SessionResult.ForFront)。入力途中の子音 (k) は確定の形でも残る
-        var shown = LiveConversion.AutoClauses(input, env, final: true, shownOnly: true);
+        var shown = LiveConversion.AutoClauses(input.Text, env, final: true, shownOnly: true);
         if (shown.Any(c => c is TypingClause.Japanese { Pending.Length: > 0 })) return null;
         var clauses = new List<Clause>(shown.Count);
         foreach (var typing in shown)
@@ -48,12 +48,12 @@ internal static class TypingCandidates
             clauses.Add(clause);
         }
         // 打った記号の形は、表示と同じく並び全体で決める
-        clauses = EngineClauses.WithSymbolWidths(input, env, clauses);
+        clauses = EngineClauses.WithSymbolWidths(input.Text, env, clauses);
         var selected = clauses.FindLastIndex(c => c is Clause.Japanese && c.Reading.Any(ch => ch != 'ー' && char.IsLetterOrDigit(ch)));
         if (selected < 0 || clauses[selected] is not Clause.Japanese { EngineCandidates: { } engine } last) return null;
         clauses[selected] = last with { Built = ClauseCandidates.Distinct([.. last.Built, .. ClauseCandidates.CandidateList(env, last.Reading, last.First, standalone: last.EngineAnswer)]) };
         var conversion = new Conversion(clauses, ConversionTrigger.Other, preferJapanese: false, selected);
-        conversion = ClauseCandidates.Expand(env, conversion, conversion.SelectedClause, engine);
+        conversion = CandidateChoice.Expand(env, conversion, conversion.SelectedClause, engine);
         return conversion.SelectedClause.Candidates.Count > 1 ? conversion : null;
     }
 }

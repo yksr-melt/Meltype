@@ -30,7 +30,7 @@ internal static class CompositionRefresh
         var open = scene.Conversion;
         if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
         var incoming = ConversionStart.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese, state.Direct);
-        var merged = Merge(open, incoming, ConversionStart.InitialClause(env, open.Clauses));
+        var merged = Merge(open, incoming, Sentences.InitialClause(env, open.Clauses));
         if (ReferenceEquals(merged, open)) return false;
         CompositionLifecycle.Convert(state, scene.Input, merged);
         return true;
