@@ -29,7 +29,7 @@ internal static class CompositionPresentation
     private static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
     {
         var hints = TypingPresentation.Hints(scene.Input, env);
-        var predicted = CompositionPredictions.WithPredictions(scene.Input, env, blocked: hints.BlocksPredictions);
+        var predicted = CompositionPredictions.WithPredictions(scene.Input, env, state.Direct, blocked: hints.BlocksPredictions);
         var input = ReferenceEquals(predicted, scene.Input) ? scene.Input : CompositionLifecycle.UpdateInput(state, scene.Input, predicted).Input;
         return TypingPresentation.TypingView(input, hints, env);
     }

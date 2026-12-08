@@ -6,6 +6,7 @@ import { cleanup } from "./cleanup.js";
 import { githubSummary } from "./github.js";
 import { error } from "./http.js";
 import { createReport, getFile, getReport, listReports, stats, uploadFile } from "./reports.js";
+import { archive, createIssue, unarchive } from "./triage.js";
 import { addTrial, createSession, deleteFlagged, deleteSession, exportTrials, flaggedSessions, sentenceCounts } from "./typing.js";
 
 const routes = [
@@ -17,12 +18,15 @@ const routes = [
   ["GET", /^\/api\/dashboard\/typing\/sentences$/, (c) => sentenceCounts(c.env)],
   ["GET", /^\/api\/dashboard\/typing\/trials$/, (c) => exportTrials(c.env, c.url)],
   ["GET", /^\/api\/dashboard\/typing\/flagged$/, (c) => flaggedSessions(c.env)],
-  ["DELETE", /^\/api\/dashboard\/typing\/sessions\/([A-Za-z0-9_-]+)\/flagged$/, (c) => deleteFlagged(c.request, c.env, c.url, c.match[1])],
+  ["DELETE", /^\/api\/dashboard\/typing\/sessions\/([A-Za-z0-9_-]+)\/flagged$/, (c) => deleteFlagged(c.env, c.match[1])],
   ["GET", /^\/api\/github$/, (c) => githubSummary(c.env, c.ctx)],
   ["GET", /^\/api\/dashboard\/stats$/, (c) => stats(c.env)],
   ["GET", /^\/api\/dashboard\/reports$/, (c) => listReports(c.env, c.url)],
   ["GET", /^\/api\/dashboard\/reports\/(\d+)$/, (c) => getReport(c.env, Number(c.match[1]))],
   ["GET", /^\/api\/dashboard\/reports\/(\d+)\/files\/(\d+)$/, (c) => getFile(c.env, c.request, Number(c.match[1]), Number(c.match[2]), c.url)],
+  ["POST", /^\/api\/dashboard\/reports\/(\d+)\/issue$/, (c) => createIssue(c.request, c.env, Number(c.match[1]))],
+  ["PUT", /^\/api\/dashboard\/reports\/(\d+)\/archive$/, (c) => archive(c.env, Number(c.match[1]))],
+  ["DELETE", /^\/api\/dashboard\/reports\/(\d+)\/archive$/, (c) => unarchive(c.env, Number(c.match[1]))],
 ];
 
 class SetAttribute {
@@ -79,6 +83,8 @@ export default {
     if (isAdminPath(url.pathname)) {
       const denied = await requireAccess(request, env);
       if (denied) return denied;
+      // Access の Cookie は別のサイトからの送信にも付くので、書き込みは同じオリジンのページからだけ受け付ける
+      if (!["GET", "HEAD"].includes(request.method) && request.headers.get("origin") !== url.origin) return error(403, "このページからは操作できません");
     }
     if (!url.pathname.startsWith("/api/")) return page(request, env, url);
     const matching = routes.filter(([, pattern]) => pattern.test(url.pathname));

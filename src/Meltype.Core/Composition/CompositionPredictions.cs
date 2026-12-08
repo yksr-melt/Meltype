@@ -13,28 +13,23 @@ internal static class CompositionPredictions
 {
     /// <summary>
     /// 予測変換の候補を、今の打ちかけから作り直した入力 (作り直さなくていいなら input)。打った内容が変わったら選んでいた候補は戻す。
-    /// もしかして・手動の提案があるときは、Tab をそちらに使うので出さない。
+    /// もしかして・手動の提案があるときは、Tab をそちらに使うので出さない。direct は英数 (<see cref="CompositionState.Direct"/>) か。
     /// </summary>
-    internal static CompositionInput WithPredictions(CompositionInput input, CompositionEnv env, bool blocked)
+    internal static CompositionInput WithPredictions(CompositionInput input, CompositionEnv env, bool direct, bool blocked)
     {
         // 出さないときは覚えない (同じ打ちかけのまま出せるようになったら、作り直す)
         if (blocked) return input.Predictions is null ? input : input with { Predictions = null };
         var key = PredictionKey(input);
-        return input.Predictions?.Key == key ? input : input with { Predictions = new PredictionList(key, BuildPredictions(input, env)) };
+        return input.Predictions?.Key == key ? input : input with { Predictions = new PredictionList(key, BuildPredictions(input, env, direct)) };
     }
 
-    private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env)
+    private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env, bool direct)
     {
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
-        var raw = CompositionText.Raw(CompositionText.Read(input.Text, env));
+        var read = CompositionText.Read(input.Text, env);
+        var raw = CompositionText.Raw(read);
         if (env.Services.Predictor is not { } predictor) return [];
         IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => RewriteRules.Word(w, env.Rewriting).Text);
-        if (CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env))
-        {
-            // 英単語 1 語の打ちかけ (decis → decisions)
-            return raw.All(char.IsAsciiLetter) ? PredictEnglish().Select(w => new Prediction(w, "", raw)).ToList() : [];
-        }
-        var kana = CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: false);
         var predictions = new List<Prediction>();
         void Add(IEnumerable<string> words, string before, string reading)
         {
@@ -43,7 +38,18 @@ internal static class CompositionPredictions
                 if (predictions.Count < Predictor.MaxPredictions && !predictions.Any(p => p.Text == word)) predictions.Add(new Prediction(word, before, reading));
             }
         }
-        if (kana.All(KanaChars.IsHiraganaOrLongMark))
+        var alphanumeric = CompositionText.IsAlphanumeric(read, env);
+        var kana = alphanumeric ? "" : CompositionText.AllKana(read, env, final: false);
+        var japanese = !alphanumeric && kana.All(KanaChars.IsHiraganaOrLongMark);
+        // ユーティリティ変換の、予測にも出す候補 (ver・ばーじょん → Meltype の版) を先頭にする
+        Add(Utility.UtilityConversions.Predictions(ConversionStart.UtilityInputOf(input, env, japanese ? kana : null, direct)), "", japanese ? kana : raw);
+        if (alphanumeric)
+        {
+            // 英単語 1 語の打ちかけ (decis → decisions)
+            if (raw.All(char.IsAsciiLetter)) Add(PredictEnglish(), "", raw);
+            return predictions;
+        }
+        if (japanese)
         {
             foreach (var (before, reading, heads) in PredictionStarts(input, env, kana))
             {
@@ -84,7 +90,7 @@ internal static class CompositionPredictions
     private static string PredictionKey(CompositionInput input) => input.Text.TypedRaw + "\u0001" + input.Text.Mode;
 
     /// <summary>今の打ちかけの予測の候補を持つ入力 (キーをまとめて処理しているときにも、打った内容に合わせて作り直す)。</summary>
-    internal static CompositionInput WithCurrentPredictions(CompositionInput input, CompositionEnv env) => WithPredictions(input, env, blocked: false);
+    internal static CompositionInput WithCurrentPredictions(CompositionInput input, CompositionEnv env, bool direct) => WithPredictions(input, env, direct, blocked: false);
 
     /// <summary>Tab で選んでいる予測の候補 (打った内容が選んだときのままのときだけ)。</summary>
     internal static Prediction? SelectedPrediction(CompositionInput input) =>

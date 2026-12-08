@@ -109,9 +109,9 @@ public static class SessionFacadeTests
     [Fact]
     public static void Issue1581_CaretBackFollowsTheSelectedPair()
     {
-        foreach (var raw in new[] { "[]", "()", "{}" })
+        foreach (var raw in new[] { "[]", "()", "{}", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
+            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
             for (var index = 0; index < expected.Count; index++)
             {
                 var session = new TestSession(() => new Settings { CursorIntoBrackets = true });
@@ -121,8 +121,7 @@ public static class SessionFacadeTests
                 var edit = result.Commits.Single();
                 Assert.True(result.Consumed, result.ToJson());
                 Assert.Equal(expected[index], edit.Text);
-                // 半角の ｢｣ は既存の BracketPairs の対象外。この修正では対象を広げない。
-                Assert.Equal(expected[index] == "｢｣" ? 0 : 1, edit.CaretBack, edit.Text);
+                Assert.Equal(1, edit.CaretBack, edit.Text);
             }
         }
     }
@@ -1938,7 +1937,8 @@ public static class SessionFacadeTests
         var directory = Path.Combine(Path.GetTempPath(), "meltype-session-reload-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using var runtime = new MeltypeRuntime(directory);
+            var time = new FakeTimeProvider();
+            using var runtime = new MeltypeRuntime(directory, time: time);
             var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
             var session = new TestSession(parts, () => runtime.Settings.Current);
             Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
@@ -1946,8 +1946,8 @@ public static class SessionFacadeTests
             File.WriteAllText(config, $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"FullWidthCommaPeriod\" }}");
             // 同じ時刻に書かれても読み直すことは保証しないので、時刻を進める
             File.SetLastWriteTimeUtc(config, DateTime.UtcNow.AddSeconds(1));
-            // 更新時刻を見るのは SettingsFile.CheckIntervalMs に 1 回 (間隔は SettingsFileTests で確かめる)
-            Thread.Sleep(TimeSpan.FromMilliseconds(SettingsFile.CheckIntervalMs + 100));
+            // 更新時刻を見るのは SettingsFile.CheckInterval に 1 回 (間隔は SettingsFileTests で確かめる)
+            time.Advance(SettingsFile.CheckInterval);
             Assert.Equal("ね，", Type(session, "ne,\n")[^1].Commits.Single().Text, "書き換えた config.json の句読点");
             var other = new TestSession(parts, () => runtime.Settings.Current);
             Assert.Equal("ね，", Type(other, "ne,\n")[^1].Commits.Single().Text, "後から開いた入力欄も同じ設定");
