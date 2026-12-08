@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Composition;
 
@@ -66,6 +68,36 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         return new BracketCandidates(
             ordered.Select(e => side < 0 ? e.Pair : e.Pair[side].ToString()).ToList(),
             ordered.Select(e => e.Note).ToList());
+    }
+
+    /// <summary>
+    /// 選択中の 1 行テキスト selected を、押した開き記号 opener に対応する括弧ペアで両端から囲んだ候補を生成する。
+    /// 末尾には単体の開き記号を残し、選択を上書きして打ち直したい場合にも対応する。
+    /// 対象外の記号・空・複数行・制御文字・256 文字超の選択には null を返す。
+    /// </summary>
+    internal static BracketCandidates? Wrap(char opener, string selected, SymbolStyle symbols)
+    {
+        if (selected.Length is 0 or > 256 || string.IsNullOrWhiteSpace(selected) || !TextChars.IsOneLine(selected))
+            return null;
+        if (opener == '`')
+            return new([$"`{selected}`", "`"], [CandidateNote.None, CandidateNote.None]);
+
+        var preferredPair = opener switch
+        {
+            '[' => $"{NotationRules.Symbol('[', symbols)}{NotationRules.Symbol(']', symbols)}",
+            '(' => $"{NotationRules.Symbol('(', symbols)}{NotationRules.Symbol(')', symbols)}",
+            '{' => $"{NotationRules.Symbol('{', symbols)}{NotationRules.Symbol('}', symbols)}",
+            '"' => $"{NotationRules.Symbol('"', symbols)}{NotationRules.Symbol('"', symbols)}",
+            '\'' => $"{NotationRules.Symbol('\'', symbols)}{NotationRules.Symbol('\'', symbols)}",
+            _ => null,
+        };
+        if (preferredPair is null || For(preferredPair) is not { } pairs) return null;
+
+        var candidates = pairs.Candidates.Select(pair => $"{pair[0]}{selected}{pair[1]}").ToList();
+        var notes = pairs.Notes.ToList();
+        candidates.Add(preferredPair[0].ToString());
+        notes.Add(CandidateNote.None);
+        return new(candidates, notes);
     }
 
     // 同じ行の閉じられていない括弧を探す。

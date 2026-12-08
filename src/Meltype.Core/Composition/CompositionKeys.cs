@@ -158,11 +158,39 @@ internal static class CompositionKeys
         // 句読点・かぎかっこ・長音・中黒・数字でも入力を始める (、。「」ー・)。英数状態ではそのまま通す。
         if (letter || (c is { } symbol && StartsWithSymbol(symbol) && !direct))
         {
-            var begun = CompositionLifecycle.Begin(state, env);
-            CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.Append(begun.Text, c!.Value) });
+            StartComposition(state, env, letter, c!.Value);
             return;
         }
         KeyStrokes.PassKey(state, env);
+    }
+
+    private static void StartComposition(CompositionState state, CompositionEnv env, bool letter, char ch)
+    {
+        if (!letter && TryWrapSelection(state, env, ch)) return;
+        var begun = CompositionLifecycle.Begin(state, env);
+        CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.Append(begun.Text, ch) });
+    }
+
+    /// <summary>設定「カッコを打ったら中にカーソルを移動」ON で選択範囲があるとき、開き記号で選択文字を囲む候補を開く。</summary>
+    private static bool TryWrapSelection(CompositionState state, CompositionEnv env, char opener)
+    {
+        if (CompositionLifecycle.KanaInput(env) || !env.Settings.CursorIntoBrackets ||
+            env.Selection is not { Length: > 0 } selected ||
+            BracketCandidates.Wrap(opener, selected, SymbolStyle.Of(env.Settings.Symbols)) is not { } wrapped)
+            return false;
+
+        CompositionLifecycle.ForgetCorrectable(state);
+        var selection = new ReconversionSelection(selected, selected);
+        var begunWrap = CompositionLifecycle.Begin(state, env, reconversion: selection);
+        var wrapInput = CompositionLifecycle.UpdateInput(state, begunWrap, begunWrap with { Text = CompositionText.Append(begunWrap.Text, opener) }).Input;
+        var clause = new Clause.Fixed(opener.ToString(), false, wrapped.Candidates)
+        {
+            Raw = opener.ToString(),
+            FixedNotes = wrapped.Notes,
+            NotLearned = [.. wrapped.Candidates],
+        };
+        CompositionLifecycle.Convert(state, wrapInput, new Conversion([clause], ConversionTrigger.Other, preferJapanese: false));
+        return true;
     }
 
     /// <summary>
