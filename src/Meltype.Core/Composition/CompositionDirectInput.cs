@@ -44,11 +44,11 @@ internal static class CompositionDirectInput
             var prefix = !judging.Word.Letters.Contains('-') && WordJudge.IsHyphenPrefix(part);
             judging = AddKey(state, judging, env, '-', 0, key.TimeMs, sent: prefix, KeyStrokes.PassedChar(key));
             if (prefix) return true;
-            Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters)} (母音の後の長音)");
+            Diagnostics.Log.Decision($"英数状態でローマ字を検知: {Diagnostics.Log.Text(judging.Word.Letters, env.Settings.LogTypedText)} (母音の後の長音)");
             SwitchToJapanese(state, judging, env);
             return true;
         }
-        Diagnostics.Log.Info($"英数状態の判定を打ち切り: {(Diagnostics.Log.RecordText ? $"キー 0x{vk:X2}" : "英字以外のキー")} (Shift {key.Shift})");
+        Diagnostics.Log.Info($"英数状態の判定を打ち切り: {(env.Settings.LogTypedText ? $"キー 0x{vk:X2}" : "英字以外のキー")} (Shift {key.Shift})");
         ReleaseAsEnglish(state);
         return false;
     }
@@ -89,7 +89,7 @@ internal static class CompositionDirectInput
             if (DecideExtended(state, judging, env, part, resume) is not { } resumed) return;
             (judging, verdict) = resumed;
         }
-        Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Word.Letters)}→ {verdict}{(final ? " (打ち終わり)" : "")}");
+        Diagnostics.Log.Info($"英数状態の判定: {Diagnostics.Log.Text(judging.Word.Letters, env.Settings.LogTypedText)}→ {verdict}{(final ? " (打ち終わり)" : "")}");
         if (verdict == Verdict.Japanese) SwitchToJapanese(state, judging, env);
         else if (verdict != Verdict.Undecided || final) ReleaseAsEnglish(state);
     }

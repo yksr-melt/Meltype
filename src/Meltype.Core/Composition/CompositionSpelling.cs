@@ -17,7 +17,7 @@ internal static class CompositionSpelling
     /// <summary>書き間違い typo を直した入力。</summary>
     internal static CompositionInput FixMisspelling(CompositionInput input, CompositionEnv env, (int Start, int End, Misspelling Misspelling) typo)
     {
-        Diagnostics.Log.Decision($"もしかして: {Diagnostics.Log.Text(typo.Misspelling.Wrong)}→{Diagnostics.Log.Text(typo.Misspelling.Right)}に直しました。");
+        Diagnostics.Log.Decision($"もしかして: {Diagnostics.Log.Text(typo.Misspelling.Wrong, env.Settings.LogTypedText)}→{Diagnostics.Log.Text(typo.Misspelling.Right, env.Settings.LogTypedText)}に直しました。");
         return input with { Text = CompositionText.ReplaceReading(input.Text, env, typo.Start, typo.End, typo.Misspelling.Right) };
     }
 

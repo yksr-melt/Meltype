@@ -13,19 +13,20 @@ namespace Meltype.Ime;
 /// 入力する Meltype は <see cref="MeltypeRuntime"/> の中に 1 つ持ち、設定アプリは <see cref="OpenStandalone"/> で開く。
 /// どちらも、ほかのプロセスが書き換えたファイルは保存せずに読み直す (<see cref="Config.FileStamp"/>)。一覧を返す前・消す前にも読み直す。
 /// </summary>
-public sealed class LearningData(string dataDirectory)
+/// <param name="saves">まとめて保存する時間と時計。null なら変わるたびにすぐ保存する。</param>
+public sealed class LearningData(string dataDirectory, Config.LearningSaves? saves = null)
 {
-    internal ConversionHistory History { get; } = new(Path.Combine(dataDirectory, "conversions.json"));
+    internal ConversionHistory History { get; } = new(Path.Combine(dataDirectory, "conversions.json"), saves);
 
-    internal LanguageMemory LanguageMemory { get; } = new(Path.Combine(dataDirectory, "languages.json"));
+    internal LanguageMemory LanguageMemory { get; } = new(Path.Combine(dataDirectory, "languages.json"), saves);
 
-    internal PhraseHistory Phrases { get; } = new(Path.Combine(dataDirectory, "phrases.txt"));
+    internal PhraseHistory Phrases { get; } = new(Path.Combine(dataDirectory, "phrases.txt"), saves);
 
-    internal ChoiceCounts Translations { get; } = new(Path.Combine(dataDirectory, "translations.json"), "英訳の学習データ");
+    internal ChoiceCounts Translations { get; } = new(Path.Combine(dataDirectory, "translations.json"), "英訳の学習データ", saves);
 
-    internal ChoiceCounts UtilityFormats { get; } = new(Path.Combine(dataDirectory, "utility-formats.json"), "ユーティリティ変換の書式の学習データ");
+    internal ChoiceCounts UtilityFormats { get; } = new(Path.Combine(dataDirectory, "utility-formats.json"), "ユーティリティ変換の書式の学習データ", saves);
 
-    internal FieldModes FieldModes { get; } = new(Path.Combine(dataDirectory, "fieldmodes.json"));
+    internal FieldModes FieldModes { get; } = new(Path.Combine(dataDirectory, "fieldmodes.json"), saves);
 
     /// <summary>
     /// 入力する Meltype の外 (設定アプリ) で開く。判定器は作らないので、学習した語が今有効か (<see cref="LearnedLanguage.Active"/>) を決める

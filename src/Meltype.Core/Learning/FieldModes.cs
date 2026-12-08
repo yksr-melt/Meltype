@@ -10,6 +10,7 @@ namespace Meltype.Learning;
 /// 入力欄ごとの入力モードの学習 (fieldmodes.json。入力欄 → 日本語なら true)。
 /// 入力欄に入ってまだ何も打たないうちに切り替えたモードを覚え、次にその入力欄に入ったらそのモードにする。
 /// 覚えるのは直したことだけで、何も覚えていない入力欄では今までどおり (前のモードのまま)。
+/// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
 /// </summary>
 internal sealed class FieldModes
 {
@@ -21,9 +22,9 @@ internal sealed class FieldModes
     private readonly DeferredSaver _saver;
     private readonly FileStamp _stamp;
 
-    public FieldModes(string? path)
+    public FieldModes(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         Reload();

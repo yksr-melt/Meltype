@@ -53,50 +53,39 @@ public static class UserDictionaryFileTests
     public static void Category_IsKeptInUserdictAndDoesNotChangeConversion()
     {
         // #856: 語を分類に分けて管理する。分類は変換に使わない
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-userdict-category-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var path = Path.Combine(directory, "userdict.txt");
-            var dictionary = new UserDictionary(path, builtIn: false);
-            Assert.Null(dictionary.Add("ほしの", "星野", "配信者"));
-            dictionary.Add("きごうとう", "記号等");
-            var lines = File.ReadAllLines(path);
-            Assert.True(lines.Contains("ほしの\t星野\t名詞\t配信者"), "分類は 4 列目");
-            Assert.True(lines.Contains("きごうとう\t記号等"), "分類の無い名詞は前の版と同じ 2 列");
-            var reloaded = new UserDictionary(path, builtIn: false);
-            Assert.Equal("配信者", reloaded.Words.Single(w => w.Word == "星野").Category, "読み直しても分類が残る");
-            Assert.Equal("星野", reloaded.Lookup("ほしの").Single());
-            reloaded.SetCategory(reloaded.Words.Where(w => w.Word == "記号等").ToList(), "記号");
-            var categories = new UserDictionary(path, builtIn: false).Categories;
-            Assert.True(categories.Count == 2 && categories.Contains("配信者") && categories.Contains("記号"), string.Join(",", categories));
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var dictionary = new UserDictionary(path, builtIn: false);
+        Assert.Null(dictionary.Add("ほしの", "星野", "配信者"));
+        dictionary.Add("きごうとう", "記号等");
+        var lines = File.ReadAllLines(path);
+        Assert.True(lines.Contains("ほしの\t星野\t名詞\t配信者"), "分類は 4 列目");
+        Assert.True(lines.Contains("きごうとう\t記号等"), "分類の無い名詞は前の版と同じ 2 列");
+        var reloaded = new UserDictionary(path, builtIn: false);
+        Assert.Equal("配信者", reloaded.Words.Single(w => w.Word == "星野").Category, "読み直しても分類が残る");
+        Assert.Equal("星野", reloaded.Lookup("ほしの").Single());
+        reloaded.SetCategory(reloaded.Words.Where(w => w.Word == "記号等").ToList(), "記号");
+        var categories = new UserDictionary(path, builtIn: false).Categories;
+        Assert.True(categories.Count == 2 && categories.Contains("配信者") && categories.Contains("記号"), string.Join(",", categories));
     }
 
     [Fact]
     public static void PartOfSpeech_IsKeptInUserdictAndExport()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-userdict-pos-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var path = Path.Combine(directory, "userdict.txt");
-            // 前の版の userdict.txt は品詞の列が無い。名詞として読む
-            File.WriteAllText(path, "# Meltype ユーザー辞書\nきごうとう\t記号等\n");
-            var dictionary = new UserDictionary(path, builtIn: false);
-            Assert.Equal(new UserWord("きごうとう", "記号等", UserWord.Noun), dictionary.Words.Single(), "品詞の列が無い行は名詞");
-            dictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段"), new UserWord("てすと", "テスト", "さ変名詞")]);
-            var lines = File.ReadAllLines(path);
-            Assert.True(lines.Contains("きごうとう\t記号等"), "名詞は前の版と同じ 2 列で書く");
-            Assert.True(lines.Contains("ぐぐる\tググる\t動詞ラ行五段"), "名詞でない品詞は 3 列目に書く");
-            var reloaded = new UserDictionary(path, builtIn: false);
-            Assert.Equal("動詞ラ行五段", reloaded.Words.Single(w => w.Word == "ググる").Pos, "読み直しても品詞が残る");
-            Assert.Equal("さ変名詞", reloaded.Words.Single(w => w.Word == "テスト").Pos, "取り込んだ辞書の品詞名のまま残す");
-            var exported = UserDictionaryFile.Parse(UserDictionaryFile.Export(reloaded.Words));
-            Assert.Equal("動詞ラ行五段", exported.Words.Single(w => w.Word == "ググる").Pos, "書き出しても品詞が残る");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        // 前の版の userdict.txt は品詞の列が無い。名詞として読む
+        var path = directory.Write("userdict.txt", "# Meltype ユーザー辞書\nきごうとう\t記号等\n");
+        var dictionary = new UserDictionary(path, builtIn: false);
+        Assert.Equal(new UserWord("きごうとう", "記号等", UserWord.Noun), dictionary.Words.Single(), "品詞の列が無い行は名詞");
+        dictionary.AddRange([new UserWord("ぐぐる", "ググる", "動詞ラ行五段"), new UserWord("てすと", "テスト", "さ変名詞")]);
+        var lines = File.ReadAllLines(path);
+        Assert.True(lines.Contains("きごうとう\t記号等"), "名詞は前の版と同じ 2 列で書く");
+        Assert.True(lines.Contains("ぐぐる\tググる\t動詞ラ行五段"), "名詞でない品詞は 3 列目に書く");
+        var reloaded = new UserDictionary(path, builtIn: false);
+        Assert.Equal("動詞ラ行五段", reloaded.Words.Single(w => w.Word == "ググる").Pos, "読み直しても品詞が残る");
+        Assert.Equal("さ変名詞", reloaded.Words.Single(w => w.Word == "テスト").Pos, "取り込んだ辞書の品詞名のまま残す");
+        var exported = UserDictionaryFile.Parse(UserDictionaryFile.Export(reloaded.Words));
+        Assert.Equal("動詞ラ行五段", exported.Words.Single(w => w.Word == "ググる").Pos, "書き出しても品詞が残る");
     }
 
     [Fact]
@@ -167,31 +156,21 @@ public static class UserDictionaryFileTests
     [Fact]
     public static void UserDictionary_ReadsPlistInFolder_AndKeepsUserdict()
     {
-        var directory = Path.Combine(Path.GetTempPath(), $"meltype-plist-{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(directory);
-            var path = Path.Combine(directory, "userdict.txt");
-            File.WriteAllText(path, "ゆきしろ\t雪城\nかいしゃ\t会社名\n");
-            var folder = Path.Combine(directory, "dictionaries");
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(Path.Combine(folder, "ユーザ辞書.plist"), MacPlist);
-            File.WriteAllBytes(Path.Combine(folder, "binary.plist"), Encoding.ASCII.GetBytes("bplist00"));
-            var dictionary = new UserDictionary(path, builtIn: false, importDirectory: folder);
-            Assert.Equal(2, dictionary.Count, "userdict.txt の語だけを数える (.plist の語は保存しない)");
-            Assert.Equal(3, dictionary.ImportedCount, "読めない plist は飛ばす");
-            Assert.Equal("亜", dictionary.Lookup("あ").Single(), "1 文字の読みも使える");
-            Assert.Equal("雪城,雪代", string.Join(",", dictionary.Lookup("ゆきしろ")), "userdict.txt の登録が先");
-            Assert.Equal("Meltype", dictionary.Lookup("めるたいぷ")[0]);
-            Assert.Equal("会社名", dictionary.Lookup("かいしゃ")[0]);
-            dictionary.Add("てすと", "テスト");
-            var saved = File.ReadAllText(path);
-            Assert.True(saved.Contains("かいしゃ\t会社名") && !saved.Contains("めるたいぷ"), "保存は userdict.txt の語だけ");
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.Write("userdict.txt", "ゆきしろ\t雪城\nかいしゃ\t会社名\n");
+        var folder = directory.File("dictionaries");
+        directory.Write("dictionaries/ユーザ辞書.plist", MacPlist);
+        directory.Write("dictionaries/binary.plist", "bplist00");
+        var dictionary = new UserDictionary(path, builtIn: false, importDirectory: folder);
+        Assert.Equal(2, dictionary.Count, "userdict.txt の語だけを数える (.plist の語は保存しない)");
+        Assert.Equal(3, dictionary.ImportedCount, "読めない plist は飛ばす");
+        Assert.Equal("亜", dictionary.Lookup("あ").Single(), "1 文字の読みも使える");
+        Assert.Equal("雪城,雪代", string.Join(",", dictionary.Lookup("ゆきしろ")), "userdict.txt の登録が先");
+        Assert.Equal("Meltype", dictionary.Lookup("めるたいぷ")[0]);
+        Assert.Equal("会社名", dictionary.Lookup("かいしゃ")[0]);
+        dictionary.Add("てすと", "テスト");
+        var saved = File.ReadAllText(path);
+        Assert.True(saved.Contains("かいしゃ\t会社名") && !saved.Contains("めるたいぷ"), "保存は userdict.txt の語だけ");
     }
 
     [Fact]
@@ -219,18 +198,11 @@ public static class UserDictionaryFileTests
     [Fact]
     public static void UserDictionary_SkipsControlCharsInUserdict()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-userdict-{Guid.NewGuid():N}.txt");
-        try
-        {
-            File.WriteAllText(path, "ゆきしろ\t雪代\nえすけーぷ\ta\u001Bb\n");
-            var dictionary = new UserDictionary(path, builtIn: false);
-            Assert.Equal(1, dictionary.Count, "前に取り込んだ制御文字を含む語は読まない");
-            Assert.Empty(dictionary.Lookup("えすけーぷ"));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.Write("userdict.txt", "ゆきしろ\t雪代\nえすけーぷ\ta\u001Bb\n");
+        var dictionary = new UserDictionary(path, builtIn: false);
+        Assert.Equal(1, dictionary.Count, "前に取り込んだ制御文字を含む語は読まない");
+        Assert.Empty(dictionary.Lookup("えすけーぷ"));
     }
 
     private static bool Throws(Action action)

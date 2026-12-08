@@ -21,7 +21,7 @@ namespace Meltype.Composition;
 internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
     : ConversionEnv(Detector, Conversion, Services, Settings)
 {
-    public CompositionLearning Learning { get; } = new(Services, Detector.ProperNouns);
+    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns);
 
     /// <summary>フロントが入力中の文節の候補も出すか。</summary>
     public bool ShowTypingCandidates { get; init; }
