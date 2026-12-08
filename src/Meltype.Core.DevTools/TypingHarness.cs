@@ -104,8 +104,8 @@ internal static class TypingHarness
         /// <summary>フロントが渡すキャレットの前の文字。</summary>
         public string Before => PrecedingText ?? Document;
 
-        /// <summary>入力欄の中身 (確定した文字列と、確定し直すときの削除を反映したもの)。</summary>
-        public string Document { get; private set; } = "";
+        /// <summary>入力欄の中身 (確定した文字列と、確定し直すときの削除を反映したもの)。打つ前に入れた文字列は、キャレットの前の文になる。</summary>
+        public string Document { get; set; } = "";
 
         public string? ClipboardText { get; set; }
         public (string Title, string Artist)? NowPlaying { get; set; }

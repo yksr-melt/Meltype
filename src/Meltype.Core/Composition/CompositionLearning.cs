@@ -138,7 +138,10 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     }
 
     /// <summary>予測変換の候補を確定したら、覚え直して次からより前に出す。</summary>
-    public void RememberPrediction(string reading, string text) => services.Predictor?.Phrases?.Remember(reading, text);
+    public void RememberPrediction(string reading, string text)
+    {
+        if (!StaleWords.IsStale(reading, text)) services.Predictor?.Phrases?.Remember(reading, text);
+    }
 }
 
 /// <summary>
