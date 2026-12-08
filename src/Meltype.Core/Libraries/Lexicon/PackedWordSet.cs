@@ -36,23 +36,20 @@ internal sealed class PackedWordSet
     public static PackedWordSet FromLines(string text, bool firstField = false)
     {
         var words = new List<(int Start, int Length)>();
-        for (var at = 0; at < text.Length;)
+        foreach (var (start, rawLine) in DictionarySource.ScanDataLines(text))
         {
-            var end = text.IndexOf('\n', at);
-            if (end < 0) end = text.Length;
-            var line = text.AsSpan(at, end - at);
+            var line = rawLine;
             if (firstField)
             {
                 var tab = line.IndexOf('\t');
                 if (tab >= 0) line = line[..tab];
             }
             var trimmed = line.Trim();
-            if (trimmed.Length > 0 && trimmed[0] != '#')
+            if (!trimmed.IsEmpty)
             {
                 var leading = line.Length - line.TrimStart().Length;
-                words.Add((at + leading, trimmed.Length));
+                words.Add((start + leading, trimmed.Length));
             }
-            at = end + 1;
         }
         return Pack(text, words);
     }

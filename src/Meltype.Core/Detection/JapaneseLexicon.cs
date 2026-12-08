@@ -50,13 +50,8 @@ internal sealed class JapaneseLexicon
         public static Conjugation Parse(string readingsText, Func<string, bool> isForm, IEnumerable<string> extraForms)
         {
             List<string> forms = [], inflecting = [], irrealis = [];
-            for (var at = 0; at < readingsText.Length;)
+            foreach (var (_, line) in DictionarySource.ScanDataLines(readingsText))
             {
-                var end = readingsText.IndexOf('\n', at);
-                if (end < 0) end = readingsText.Length;
-                var line = readingsText.AsSpan(at, end - at).TrimEnd('\r');
-                at = end + 1;
-                if (line.Length == 0 || line[0] == '#') continue;
                 var tab = line.IndexOf('\t');
                 if (tab <= 0) continue;
                 var word = line[..tab].ToString();
@@ -65,15 +60,11 @@ internal sealed class JapaneseLexicon
                 if (nextTab >= 0) kindsSpan = kindsSpan[..nextTab];
                 inflecting.Add(word);
                 // 同じ読みで活用の違う語 (くる = 繰る v5r・来る vk) は , でつないである
-                var i = 0;
-                while (i <= kindsSpan.Length)
+                foreach (var range in kindsSpan.Split(','))
                 {
-                    var comma = kindsSpan[i..].IndexOf(',');
-                    var kind = (comma >= 0 ? kindsSpan.Slice(i, comma) : kindsSpan[i..]).ToString();
+                    var kind = kindsSpan[range].ToString();
                     AddConjugations(word, kind, forms);
                     irrealis.AddRange(IrrealisForms(word, kind));
-                    if (comma < 0) break;
-                    i += comma + 1;
                 }
             }
             List<string> included = [], excluded = [];
