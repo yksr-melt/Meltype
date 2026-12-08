@@ -84,11 +84,13 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     /// <param name="serverPath">llama-server の実行ファイル。</param>
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
+    /// <param name="serverRecords">起動した llama-server の記録を置くフォルダー (<see cref="ServerRecords"/>)。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
     /// <param name="device">使う GPU (llama-server の --device)。空なら CPU だけで計算する。</param>
     /// <param name="mozc">答えを確かめる Mozc (<see cref="DropUntypedReading"/>)。null なら確かめない。止めるのは持ち主。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, int timeoutMs = DefaultTimeoutMs, string device = "", MozcConverter? mozc = null, TimeProvider? time = null)
+    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs = DefaultTimeoutMs, string device = "", MozcConverter? mozc = null, TimeProvider? time = null)
     {
+        _serverRecords = serverRecords;
         _mozc = mozc;
         _time = time ?? TimeProvider.System;
         _serverPath = serverPath;
@@ -116,7 +118,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     }
 
     /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", timeoutMs, time: time)
+    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", serverRecords: "", timeoutMs, time: time)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -454,14 +456,14 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             info.ArgumentList.Add("--poll");
             info.ArgumentList.Add("0");
             info.Environment.TryAdd("KMP_BLOCKTIME", "5");
-            EndStaleServers();
+            EndStaleServers(_serverRecords);
             var process = Process.Start(info);
             if (process is null) { Fail(); return; }
             // Meltype が強制終了されても、llama-server が残らないようにする (Windows: ジョブに入れる。入れておくと、親が消えたとき OS が一緒に終わらせる)
             BindToThisProcess(process);
             using (var self = Process.GetCurrentProcess())
             {
-                _pidFile = RecordServer(process.Id, Path.GetFileNameWithoutExtension(_serverPath), StartStamp(process), self.Id, StartStamp(self));
+                _pidFile = RecordServer(_serverRecords, process.Id, Path.GetFileNameWithoutExtension(_serverPath), StartStamp(process), self.Id, StartStamp(self));
             }
             // 出力は待ち受けたアドレスの行だけを見て、ほかは読み捨てる (読まないとパイプが詰まってサーバーが止まる)
             var listening = new TaskCompletionSource<Uri>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -521,17 +523,18 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     // 起動した llama-server 1 つにつき 1 ファイル。同じ PC で Meltype が複数動く (IME と自己診断など) ので、持ち主の Meltype も書く。
     // 置き場所はユーザーのデータフォルダー。一時フォルダーは Linux ではすべてのユーザーが書ける /tmp なので、ほかのユーザーが置いた記録を読まないように使わない。
     // 前の版が一時フォルダー (meltype-zenzai) に書いた記録は読まない
-    internal static string PidDirectory => Path.Combine(Meltype.Config.AppPaths.DataDirectory, "zenzai-servers");
+    internal static string ServerRecords(string dataDirectory) => Path.Combine(dataDirectory, "zenzai-servers");
 
+    private readonly string _serverRecords;
     private string? _pidFile;
 
-    /// <summary>起動した llama-server と、持ち主の Meltype を書いておく (<see cref="EndStaleServers"/> が読む)。書いたファイルを返す。</summary>
-    internal static string? RecordServer(int pid, string name, long startTicks, int ownerPid, long ownerStartTicks)
+    /// <summary>起動した llama-server と、持ち主の Meltype を directory に書いておく (<see cref="EndStaleServers"/> が読む)。書いたファイルを返す。</summary>
+    internal static string? RecordServer(string directory, int pid, string name, long startTicks, int ownerPid, long ownerStartTicks)
     {
         try
         {
-            Directory.CreateDirectory(PidDirectory);
-            var file = Path.Combine(PidDirectory, $"{pid}.pid");
+            Directory.CreateDirectory(directory);
+            var file = Path.Combine(directory, $"{pid}.pid");
             File.WriteAllText(file, $"{pid}\n{name}\n{startTicks}\n{ownerPid}\n{ownerStartTicks}\n{StampUnit}");
             return file;
         }
@@ -542,10 +545,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// 持ち主の Meltype が終わったのに残っている llama-server (強制終了されたときなど) を終わらせる。持ち主が動いているものは止めない。
     /// PID は使い回されるので、プロセスは名前と起動した時刻も同じときだけ同じものとみなす (ユーザーが自分で動かしている別の llama-server を止めないように)。
     /// </summary>
-    public static void EndStaleServers()
+    public static void EndStaleServers(string directory)
     {
         string[] files;
-        try { files = Directory.Exists(PidDirectory) ? Directory.GetFiles(PidDirectory, "*.pid") : []; }
+        try { files = Directory.Exists(directory) ? Directory.GetFiles(directory, "*.pid") : []; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
         foreach (var file in files)
         {
