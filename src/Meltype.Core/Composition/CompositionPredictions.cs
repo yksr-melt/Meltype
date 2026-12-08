@@ -13,17 +13,17 @@ internal static class CompositionPredictions
 {
     /// <summary>
     /// 予測変換の候補を、今の打ちかけから作り直した入力 (作り直さなくていいなら input)。打った内容が変わったら選んでいた候補は戻す。
-    /// もしかして・手動の提案があるときは、Tab をそちらに使うので出さない。
+    /// もしかして・手動の提案があるときは、Tab をそちらに使うので出さない。direct は英数 (<see cref="CompositionState.Direct"/>) か。
     /// </summary>
-    internal static CompositionInput WithPredictions(CompositionInput input, CompositionEnv env, bool blocked)
+    internal static CompositionInput WithPredictions(CompositionInput input, CompositionEnv env, bool direct, bool blocked)
     {
         // 出さないときは覚えない (同じ打ちかけのまま出せるようになったら、作り直す)
         if (blocked) return input.Predictions is null ? input : input with { Predictions = null };
         var key = PredictionKey(input);
-        return input.Predictions?.Key == key ? input : input with { Predictions = new PredictionList(key, BuildPredictions(input, env)) };
+        return input.Predictions?.Key == key ? input : input with { Predictions = new PredictionList(key, BuildPredictions(input, env, direct)) };
     }
 
-    private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env)
+    private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env, bool direct)
     {
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
         var read = CompositionText.Read(input.Text, env);
@@ -42,7 +42,7 @@ internal static class CompositionPredictions
         var kana = alphanumeric ? "" : CompositionText.AllKana(read, env, final: false);
         var japanese = !alphanumeric && kana.All(KanaChars.IsHiraganaOrLongMark);
         // ユーティリティ変換の、予測にも出す候補 (ver・ばーじょん → Meltype の版) を先頭にする
-        Add(Utility.UtilityConversions.Predictions(ConversionStart.UtilityInputOf(input, env, japanese ? kana : null)), "", japanese ? kana : raw);
+        Add(Utility.UtilityConversions.Predictions(ConversionStart.UtilityInputOf(input, env, japanese ? kana : null, direct)), "", japanese ? kana : raw);
         if (alphanumeric)
         {
             // 英単語 1 語の打ちかけ (decis → decisions)
@@ -90,7 +90,7 @@ internal static class CompositionPredictions
     private static string PredictionKey(CompositionInput input) => input.Text.TypedRaw + "\u0001" + input.Text.Mode;
 
     /// <summary>今の打ちかけの予測の候補を持つ入力 (キーをまとめて処理しているときにも、打った内容に合わせて作り直す)。</summary>
-    internal static CompositionInput WithCurrentPredictions(CompositionInput input, CompositionEnv env) => WithPredictions(input, env, blocked: false);
+    internal static CompositionInput WithCurrentPredictions(CompositionInput input, CompositionEnv env, bool direct) => WithPredictions(input, env, direct, blocked: false);
 
     /// <summary>Tab で選んでいる予測の候補 (打った内容が選んだときのままのときだけ)。</summary>
     internal static Prediction? SelectedPrediction(CompositionInput input) =>

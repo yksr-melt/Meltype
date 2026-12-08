@@ -14,7 +14,9 @@ internal sealed class VersionConversion : IUtilityConversion
 {
     public UtilityCandidates? Convert(UtilityInput input) =>
         IsVersionInput(input.Reading) || (!input.Text.KanaInput && IsVersionInput(CompositionText.Raw(input.Text)))
-            ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) with { Predictable = true } : null;
+            ? UtilityCandidates.Rankable("version", [("version", Candidate(input.Context.Settings, input.Context.OtherTipVersion()))]) : null;
+
+    public bool Predictable => true;
 
     /// <summary>版を出す入力: 読みの ばーじょん か、打った英字の ver (Ver・VER も)。</summary>
     private static bool IsVersionInput(string? typed) => typed == "ばーじょん" || "ver".Equals(typed, StringComparison.OrdinalIgnoreCase);

@@ -21,6 +21,8 @@ public:
     // 要求を送って応答を待つ。つながらない・時間切れなら false (次の呼び出しでつなぎ直す)。
     // optional: 失敗しても入力に困らない問い合わせ。時間切れでも、しばらくつながないようにはしない
     bool Transact(const std::string& request, std::string& response, DWORD timeoutMs, bool optional = false);
+    // つないで (Connect で確かめた) Meltype.exe のプロセス ID。つながらなければ 0
+    DWORD ServerProcessId();
     void Close();
 
 private:
