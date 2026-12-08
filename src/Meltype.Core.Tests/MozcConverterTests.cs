@@ -94,7 +94,7 @@ public static class MozcConverterTests
         // Zenzai を使わない設定・入っていない PC では、ライブ変換の表示 (ZenzaiUse.Require) も Mozc の答えを見せる
         var helper = new FakeMozcHelper((_, reading) => reading + "\x1f漢字");
         using var mozc = new MozcConverter(helper);
-        using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf");
+        using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf", "/no/such/zenzai-servers");
         var request = new ConversionRequest("かんじ", null) { Zenzai = ZenzaiUse.Require };
         Assert.Equal("漢字", new HybridConverter(mozc, () => zenzai).Convert(request)?[0].Text);
         Assert.Equal("漢字", new HybridConverter(mozc).Convert(request)?[0].Text);

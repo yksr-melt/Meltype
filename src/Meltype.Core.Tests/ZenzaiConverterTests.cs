@@ -470,7 +470,7 @@ public static class ZenzaiConverterTests
         using var zenzai = new ZenzaiConverter(server.Endpoint);
         for (var i = 0; i < 3; i++) Assert.True(zenzai.ConvertClauses("あ" + new string('い', i), "前の文") is null, "失敗したら null");
         Assert.True(!zenzai.IsAvailable, "3 回失敗したら諦める");
-        Assert.True(!new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf").IsAvailable, "実行ファイルが無ければ使えない");
+        Assert.True(!new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf", "/no/such/zenzai-servers").IsAvailable, "実行ファイルが無ければ使えない");
     }
 
     [Fact]
@@ -633,7 +633,7 @@ public static class ZenzaiConverterTests
         Assert.True(holder.Status is null, "OFF・まだ使っていなければ出さない");
         holder.Get("server", "model");
         Assert.Equal("使えます", holder.Status ?? "");
-        using var missing = new ZenzaiHolder();
+        using var missing = new ZenzaiHolder((s, m, _) => new ZenzaiConverter(s, m, "/no/such/zenzai-servers"));
         missing.Get("/no/such/llama-server", "/no/such.gguf");
         Assert.Equal("llama-server かモデルが見つかりません", missing.Status ?? "");
         holder.Get("", "");
@@ -771,7 +771,7 @@ public static class ZenzaiConverterTests
         string StartAndConvert()
         {
             fake.Authorizations.Clear();
-            using var zenzai = new ZenzaiConverter(server, model, timeoutMs: 5000);
+            using var zenzai = new ZenzaiConverter(server, model, app.File("zenzai-servers"), timeoutMs: 5000);
             zenzai.WarmUp();
             for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(50);
             Assert.True(zenzai.IsReady, "出力に書いたアドレスで使えるようになる");
@@ -836,7 +836,7 @@ public static class ZenzaiConverterTests
         Assert.True(holder.Get("server", "model") is null, "また諦めたら止める");
         time.Advance(holder.RetryAfter);
         Assert.True(holder.Get("server", "model") is not null && created.Count == 3, "使えていたあとの失敗は、最初の待ち時間で作り直す");
-        using var missing = new ZenzaiHolder(time: time);
+        using var missing = new ZenzaiHolder((s, m, _) => new ZenzaiConverter(s, m, "/no/such/zenzai-servers"), time);
         var notInstalled = missing.Get("/no/such/llama-server", "/no/such.gguf");
         Assert.True(notInstalled is not null && ReferenceEquals(missing.Get("/no/such/llama-server", "/no/such.gguf"), notInstalled), "場所にファイルが無いだけなら、作り直さない (場所を直すまで同じ)");
     }
@@ -872,7 +872,8 @@ public static class ZenzaiConverterTests
     {
         if (Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is not { Length: > 0 } server ||
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is not { Length: > 0 } model) return;
-        using var zenzai = new ZenzaiConverter(server, model, timeoutMs: 5000);
+        using var records = new TempDirectory();
+        using var zenzai = new ZenzaiConverter(server, model, records.Path, timeoutMs: 5000);
         zenzai.WarmUp();
         // 起動を待つ (モデルを読み込むので数秒かかる)
         var clauses = (IReadOnlyList<ConversionClause>?)null;
@@ -899,7 +900,8 @@ public static class ZenzaiConverterTests
     {
         if (Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is not { Length: > 0 } server ||
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is not { Length: > 0 } model) return;
-        using var zenzai = new ZenzaiConverter(server, model, timeoutMs: 5000);
+        using var records = new TempDirectory();
+        using var zenzai = new ZenzaiConverter(server, model, records.Path, timeoutMs: 5000);
         zenzai.WarmUp();
         for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(300);
         Assert.True(zenzai.IsReady, "llama-server が起動しなかった");
@@ -927,19 +929,19 @@ public static class ZenzaiConverterTests
     {
         // Meltype が強制終了されて llama-server が残ったときは、次の Meltype が終わらせる (PID と名前と起動した時刻が合うときだけ)
         if (OperatingSystem.IsWindows()) return;
+        using var records = new TempDirectory();
         using var stale = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
-        var file = ZenzaiConverter.RecordServer(stale.Id, "sleep", Ticks(stale), ownerPid, ownerTicks);
+        var file = ZenzaiConverter.RecordServer(records.Path, stale.Id, "sleep", Ticks(stale), ownerPid, ownerTicks);
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            ZenzaiConverter.EndStaleServers(records.Path);
             Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
             Assert.True(!File.Exists(file), "終わらせたサーバーの記録は消す");
         }
         finally
         {
             if (!stale.HasExited) stale.Kill();
-            if (file is not null) File.Delete(file);
         }
     }
 
@@ -948,18 +950,18 @@ public static class ZenzaiConverterTests
     {
         // 自己診断 (--self-test) などで別の Meltype が Zenzai を起動しても、動いている IME の llama-server は止めない
         if (OperatingSystem.IsWindows()) return;
+        using var records = new TempDirectory();
         using var server = Sleep();
-        var file = ZenzaiConverter.RecordServer(server.Id, "sleep", Ticks(server), Environment.ProcessId, Ticks(System.Diagnostics.Process.GetCurrentProcess()));
+        var file = ZenzaiConverter.RecordServer(records.Path, server.Id, "sleep", Ticks(server), Environment.ProcessId, Ticks(System.Diagnostics.Process.GetCurrentProcess()));
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            ZenzaiConverter.EndStaleServers(records.Path);
             Assert.True(!server.WaitForExit(2000), "持ち主が動いているサーバーは終わらせない");
             Assert.True(File.Exists(file), "持ち主が動いている間は記録を残す");
         }
         finally
         {
             if (!server.HasExited) server.Kill();
-            if (file is not null) File.Delete(file);
         }
     }
 
@@ -968,18 +970,18 @@ public static class ZenzaiConverterTests
     {
         // PID が使い回されて、同じ名前の別のプロセス (ユーザーが自分で動かしている llama-server など) になっていたら終わらせない
         if (OperatingSystem.IsWindows()) return;
+        using var records = new TempDirectory();
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
-        var file = ZenzaiConverter.RecordServer(other.Id, "sleep", Ticks(other) - 1, ownerPid, ownerTicks);
+        ZenzaiConverter.RecordServer(records.Path, other.Id, "sleep", Ticks(other) - 1, ownerPid, ownerTicks);
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            ZenzaiConverter.EndStaleServers(records.Path);
             Assert.False(other.WaitForExit(2000), "起動した時刻が違うプロセスは終わらせない");
         }
         finally
         {
             if (!other.HasExited) other.Kill();
-            if (file is not null) File.Delete(file);
         }
     }
 
@@ -993,11 +995,12 @@ public static class ZenzaiConverterTests
         using var server = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess(UtcTicks);
         using var self = System.Diagnostics.Process.GetCurrentProcess();
-        var staleFile = PreviousVersionRecord(stale.Id, UtcTicks(stale), ownerPid, ownerTicks);
-        var serverFile = PreviousVersionRecord(server.Id, UtcTicks(server), self.Id, UtcTicks(self));
+        using var records = new TempDirectory();
+        var staleFile = records.Write($"{stale.Id}.pid", $"{stale.Id}\nsleep\n{UtcTicks(stale)}\n{ownerPid}\n{ownerTicks}");
+        var serverFile = records.Write($"{server.Id}.pid", $"{server.Id}\nsleep\n{UtcTicks(server)}\n{self.Id}\n{UtcTicks(self)}");
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            ZenzaiConverter.EndStaleServers(records.Path);
             if (OperatingSystem.IsLinux()) Assert.True(!stale.WaitForExit(2000), "Linux の旧版の記録のサーバーは終わらせない");
             else Assert.True(stale.WaitForExit(5000), "持ち主が終わったサーバーを終わらせる");
             Assert.True(!File.Exists(staleFile), "持ち主が終わった記録は消す");
@@ -1008,8 +1011,6 @@ public static class ZenzaiConverterTests
         {
             if (!stale.HasExited) stale.Kill();
             if (!server.HasExited) server.Kill();
-            File.Delete(staleFile);
-            File.Delete(serverFile);
         }
     }
 
@@ -1017,7 +1018,9 @@ public static class ZenzaiConverterTests
     public static void RecordsInTheSharedTempFolder_AreNotRead()
     {
         // 記録はユーザーのデータフォルダーに置き、一時フォルダー (Linux ではすべてのユーザーが書ける /tmp) の記録は読まない
-        Assert.True(ZenzaiConverter.PidDirectory.StartsWith(AppPaths.DataDirectory, StringComparison.Ordinal), ZenzaiConverter.PidDirectory);
+        using var data = new TempDirectory();
+        var records = ZenzaiConverter.ServerRecords(data.Path);
+        Assert.True(records.StartsWith(data.Path, StringComparison.Ordinal), records);
         if (OperatingSystem.IsWindows()) return;
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
@@ -1027,7 +1030,7 @@ public static class ZenzaiConverterTests
         File.WriteAllText(file, $"{other.Id}\nsleep\n{Ticks(other)}\n{ownerPid}\n{ownerTicks}\n{(OperatingSystem.IsLinux() ? "proc-starttime" : "utc-ticks")}");
         try
         {
-            ZenzaiConverter.EndStaleServers();
+            ZenzaiConverter.EndStaleServers(records);
             Assert.False(other.WaitForExit(2000), "一時フォルダーの記録のプロセスは終わらせない");
             Assert.True(File.Exists(file), "一時フォルダーの記録は読まない");
         }
@@ -1036,14 +1039,6 @@ public static class ZenzaiConverterTests
             if (!other.HasExited) other.Kill();
             File.Delete(file);
         }
-    }
-
-    private static string PreviousVersionRecord(int pid, long startTicks, int ownerPid, long ownerStartTicks)
-    {
-        Directory.CreateDirectory(ZenzaiConverter.PidDirectory);
-        var file = Path.Combine(ZenzaiConverter.PidDirectory, $"{pid}.pid");
-        File.WriteAllText(file, $"{pid}\nsleep\n{startTicks}\n{ownerPid}\n{ownerStartTicks}");
-        return file;
     }
 
     private static long UtcTicks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
