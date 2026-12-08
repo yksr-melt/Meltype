@@ -92,7 +92,5 @@ internal static class EngineContext
         var text = before?.Replace("\r", "").Replace("\n", "").Trim();
         return string.IsNullOrEmpty(text) ? null : text.Length > 100 ? text[^100..] : text;
     }
-
-    private static readonly System.Buffers.SearchValues<char> SentenceEndSearch = System.Buffers.SearchValues.Create("。．！？\n\r");
 }
 

@@ -74,7 +74,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// Convert と同じ文節と、この変換で受け取った文節ごとの候補。
     /// 候補の控え (Candidates) は、ほかの変換や覚えさせたときに捨てられることがあるので使わない。
     /// 前の文脈 (request.Before) は Mozc に渡さない。Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、
-    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineAnswers)。
+    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineRequest)。
     /// </summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidates(ConversionRequest request) =>
         WithCandidates(Query(request.Hiragana, request.Deadline));

@@ -286,6 +286,23 @@ public static class ProtectionTests
             Assert.Equal("今日は「" + token + "」明日", shown, token);
             Assert.True(calls.All(kana => !kana.Contains(token)), "保護原文を漢字変換へ渡さない");
             Assert.Equal(token, CompositionText.ConversionSegments(CompositionText.Read(text, env), env).Single(s => s.IsProtected).Raw);
+            // 変換エンジンには入力全体を頼むが、保護区間は読みに入れない (ライブ変換も Space の変換も)
+            var recorder = new ReadingRecorder();
+            var recorded = env with { Conversion = new ConversionService(recorder), Settings = new Settings { LiveConversion = true } };
+            LiveConversion.CurrentDisplay(text, recorded, final: true);
+            Sentences.Start(text, recorded, preferJapanese: false, direct: false);
+            Assert.True(recorder.Readings.Count > 0 && recorder.Readings.All(reading => !reading.Contains(token)), token + ": " + string.Join(" / ", recorder.Readings));
+        }
+    }
+
+    private sealed class ReadingRecorder : TestConverter
+    {
+        public List<string> Readings { get; } = [];
+
+        public override string? Convert(string hiragana, string? before)
+        {
+            Readings.Add(hiragana);
+            return null;
         }
     }
 

@@ -54,7 +54,7 @@ internal static class LiveConversion
     /// </summary>
     private static List<IReadOnlyList<TypingClause.Japanese>> Shown(CompositionTextState text, ConversionEnv env, IReadOnlyList<TextSpan> spans, bool shownOnly)
     {
-        var shown = env.Conversion.Shown(EngineClauses.EngineReading(env, spans), cachedOnly: false, env.LateResults ? null : env.Deadline, peek: shownOnly);
+        var shown = env.Conversion.Shown(EngineClauses.EngineRequest(env, spans).Reading, cachedOnly: false, env.LateResults ? null : env.Deadline, peek: shownOnly);
         var clauses = ConvertLive(text, env with { ShownConversion = shown }, spans);
         if (shown.Unseen) return Kana(spans);
         if (!env.LateResults || shown.Outcome != ShownOutcome.Missed) return clauses;
@@ -86,9 +86,9 @@ internal static class LiveConversion
             List<TextSpan> head = [.. spans.Take(span), .. offset > 0 ? [spans[span] with { Text = spans[span].Text[..offset] }] : (TextSpan[])[]];
             if (!head.Any(s => s.Kind == SpanKind.Japanese && CountsAsLive(s.Text))) break;
             // 答えが控えにあるかを読みだけで確かめてから、文節にする (答えを直す処理は重いので、前の部分ごとには回さない)
-            var reading = EngineClauses.EngineReading(env, head);
+            var (reading, before) = EngineClauses.EngineRequest(env, head);
             var shown = env.Conversion.Shown(reading, cachedOnly: true, waitUntil: null, peek: shownOnly);
-            var answer = shown.Convert(reading, EngineClauses.EngineBefore(env), ConversionUse.Sentence);
+            var answer = shown.Convert(reading, before, ConversionUse.Sentence);
             if (shown.Unseen) return ([], true);
             if (answer is null) continue;
             var converted = ConvertLive(text, env with { ShownConversion = shown }, head);

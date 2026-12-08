@@ -19,7 +19,7 @@ internal static class EngineClauses
     internal static bool IsSymbols(Clause clause) => clause is Clause.Japanese && clause.Reading.Length > 0 && clause.Reading.All(NotationRules.IsTypedSymbol);
 
     /// <summary>
-    /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は文脈を付けて変換エンジンで文節に区切って変換する。
+    /// 区切りの 1 案の文節。英語区間はそのまま、日本語区間は入力全体を 1 回で変換エンジンに頼んで文節にする (<see cref="ConvertSegments"/>)。
     /// 英語区間も、ローマ字として読めれば日本語の候補 (go → 語 ご ゴ) を後ろに足す。preferJapanese (Shift+Space) なら前に出す。
     /// use は変換エンジンに頼む用途 (英日の区切りの案の 2 番目以降は <see cref="ConversionUse.Alternative"/>: <see cref="Sentences"/> の OtherAlternatives)。
     /// </summary>
@@ -27,7 +27,7 @@ internal static class EngineClauses
     {
         var clauses = new List<Clause>();
         var rewritten = CompositionText.Rewritten(segments, env);
-        var japanese = ConvertSegments(text, env, [.. segments.Select((s, i) => s.IsEnglish ? new TextSpan(SpanKind.English, rewritten[i].Text) : new TextSpan(SpanKind.Japanese, s.Kana))], use);
+        var japanese = ConvertSegments(text, env, [.. segments.Select((s, i) => new TextSpan(s.IsProtected ? SpanKind.Protected : s.IsEnglish ? SpanKind.English : SpanKind.Japanese, s.IsEnglish || s.IsProtected ? rewritten[i].Text : s.Kana))], use);
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -197,42 +197,44 @@ internal static class EngineClauses
     /// <summary>
     /// 区間の部分 (runs。Keep の部分は打ったままの文字) をつなげた入力全体を 1 回で変換エンジンに頼み、変換する部分ごとの答えに切り分ける (Keep の部分は null)。
     /// Mozc は読みの英字の後ろのかなを付属語として変換し (githubに|ｐｕｓｈする)、打った ! ? で文節の区切りを変えるので、区間ごとに頼むより区切りと漢字が正しい。
-    /// キャレットの前の文字の最後の英数字の語 (python + なら) も読みの頭に付ける。Zenzai に渡す前の文脈からは、その語を除く。
     /// 変換エンジンが答えなければ null。
     /// </summary>
     private static List<List<IReadOnlyList<ConversionClause>?>>? EngineAnswers(ConversionEnv env, IReadOnlyList<List<(string Text, bool Keep)>> runs, ConversionUse use)
     {
         if (!runs.Any(r => r.Any(p => !p.Keep && p.Text.Length > 0))) return null;
-        var parts = EngineParts(env, runs);
-        var answer = Engine(env, string.Concat(parts.Select(p => p.Text)), EngineBefore(env), use);
+        var parts = EngineParts(runs);
+        var answer = Engine(env, string.Concat(parts.Select(p => p.Text)), env.Context().PrecedingText, use);
         if (answer is null) return null;
         var split = SplitAnswer(answer, parts);
-        var index = 1;
+        var index = 0;
         return [.. runs.Select(r => r.Select(_ => split[index++]).ToList())];
     }
 
-    /// <summary>区間の並び spans を変換エンジンに頼むときの読み (<see cref="EngineAnswers"/>)。ライブ変換が、答えが控えにあるかを読みで確かめるのに使う。</summary>
-    internal static string EngineReading(ConversionEnv env, IReadOnlyList<TextSpan> spans) =>
-        string.Concat(EngineParts(env, [.. spans.Select(EngineRuns)]).Select(p => p.Text));
+    /// <summary>区間の並び spans を変換エンジンに頼むときの読みと前の文脈 (<see cref="EngineAnswers"/>・<see cref="Engine"/>)。ライブ変換が、答えが控えにあるかを確かめるのに使う。</summary>
+    internal static (string Reading, string? Before) EngineRequest(ConversionEnv env, IReadOnlyList<TextSpan> spans) =>
+        EngineRequest(string.Concat(EngineParts([.. spans.Select(EngineRuns)]).Select(p => p.Text)), env.Context().PrecedingText);
 
     /// <summary>
-    /// 変換エンジンに渡す部分の並び。頭はキャレットの前の最後の英数字の語 (Keep)、続いて区間の部分 runs (<see cref="EngineText"/>)。
+    /// 読み kana を変換エンジンに頼むときの読みと前の文脈。前の文字の最後の英数字の語 (python + なら・2026 + ねん) は読みの頭に付けて、前の文脈からは除く。
+    /// Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、それも後ろのかなを付属語にしない (python + なら → 奈良) が、読みに入れれば付属語にする (pythonなら)。
+    /// </summary>
+    private static (string Reading, string? Before) EngineRequest(string kana, string? before)
+    {
+        var word = TrailingAsciiWord(before ?? "");
+        return (word + kana, before?[..^word.Length]);
+    }
+
+    /// <summary>
+    /// 変換エンジンに渡す部分の並び (区間の部分 runs。<see cref="EngineText"/>)。
     /// 最後の変換する部分より後ろの区間 (打っている途中の英単語) は渡さない (空にする)。後ろの英単語は前のかなの変換をほとんど変えず、
     /// 渡すと英字を打つたびに読みが変わって、変換エンジンの控えの答えを使えない。
     /// </summary>
-    private static List<(string Text, bool Keep)> EngineParts(ConversionEnv env, IReadOnlyList<List<(string Text, bool Keep)>> runs)
+    private static List<(string Text, bool Keep)> EngineParts(IReadOnlyList<List<(string Text, bool Keep)>> runs)
     {
         var last = -1;
         for (var s = 0; s < runs.Count; s++)
             if (runs[s].Any(p => !p.Keep && p.Text.Length > 0)) last = s;
-        return [(TrailingAsciiWord(env.Context().PrecedingText ?? ""), true), .. runs.SelectMany((r, s) => r.Select(p => (s > last ? "" : EngineText(p), p.Keep)))];
-    }
-
-    /// <summary>区間の並びを変換エンジンに頼むときの前の文脈 (<see cref="EngineAnswers"/>)。読みの頭に付けた英数字の語は除く。</summary>
-    internal static string EngineBefore(ConversionEnv env)
-    {
-        var preceding = env.Context().PrecedingText ?? "";
-        return preceding[..^TrailingAsciiWord(preceding).Length];
+        return [.. runs.SelectMany((r, s) => r.Select(p => (s > last ? "" : EngineText(p), p.Keep)))];
     }
 
     /// <summary>
@@ -384,12 +386,16 @@ internal static class EngineClauses
 
     /// <summary>
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.ShownConversion) なら、その問い合わせを通す。
-    /// そうでなければ env.Deadline まで待つ。
+    /// そうでなければ env.Deadline まで待つ。前の文字の最後の英数字の語は読みに入れて頼む (<see cref="EngineRequest(string, string?)"/>)。
     /// </summary>
     private static List<ConversionClause>? Engine(ConversionEnv env, string kana, string? before, ConversionUse use)
     {
-        var result = env.ShownConversion is { } shown ? shown.Convert(kana, before, use) : env.Conversion.Convert(kana, before, use, env.Deadline);
-        return result?.SelectMany(SplitAtMarks).ToList();
+        var (reading, context) = EngineRequest(kana, before);
+        var result = env.ShownConversion is { } shown ? shown.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.Deadline);
+        if (result is null) return null;
+        List<ConversionClause> clauses = [.. result.SelectMany(SplitAtMarks)];
+        // 読みの頭に付けた英数字の語の分を除く
+        return reading.Length == kana.Length ? clauses : [.. SplitAnswer(clauses, [(reading[..^kana.Length], true), (kana, false)])[1]!];
     }
 
     /// <summary>
