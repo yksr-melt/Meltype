@@ -169,44 +169,39 @@ public static class ZenzaiConverterTests
     {
         // 前の版が学習した Zenzai の壊れた答えは消し、表記が読みと違う Mozc の候補・ユーザー辞書の語は残す (issue #1779)。
         // 偽の Mozc のヘルパーは、きずくのがはやい の文節ごとの候補に 気づくのが・早い があり、ほかの読みは読みのまま返す
-        var directory = Path.Combine(Path.GetTempPath(), $"meltype-hallucinations-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        try
-        {
-            string[][] conversions =
-            [
-                ["はーどうぇ", "ハードウェアウェア"], ["きょうはで", "今日はでで"],
-                ["きずくのがはやい", "気づくのが早い"], ["おせわ", "お世話になっております"], ["はーどうぇあ", "ハードウェア"], ["ほし", "☆"],
-            ];
-            File.WriteAllText(Path.Combine(directory, "conversions.json"),
-                "{" + string.Join(",", conversions.Select(e => $"\"{e[0]}\":{{\"Text\":\"{e[1]}\",\"Used\":\"2026-11-01T00:00:00Z\"}}")) + "}");
-            File.WriteAllLines(Path.Combine(directory, "phrases.txt"),
-            [
-                "なまえは\t名前は魚のは\t3\t0", "なまえは\t名前は\t3\t0", "きずくのがはやい\t気づくのが早い\t3\t0",
-                "おせわに\tお世話になっております\t3\t0", "おせわになっております\tお世話になっております\t3\t0",
-                "わたしは、いく\t私は，行く\t3\t0",
-            ]);
-            File.WriteAllText(Path.Combine(directory, "userdict.txt"), "おせわ\tお世話になっております\n");
-            using var runtime = new MeltypeRuntime(directory);
-            using var mozc = FakeMozcHelper.Converter();
-            var hybrid = new HybridConverter(mozc);
+        using var directory = new TempDirectory();
+        string[][] conversions =
+        [
+            ["はーどうぇ", "ハードウェアウェア"], ["きょうはで", "今日はでで"],
+            ["きずくのがはやい", "気づくのが早い"], ["おせわ", "お世話になっております"], ["はーどうぇあ", "ハードウェア"], ["ほし", "☆"],
+        ];
+        directory.Write("conversions.json",
+            "{" + string.Join(",", conversions.Select(e => $"\"{e[0]}\":{{\"Text\":\"{e[1]}\",\"Used\":\"2026-11-01T00:00:00Z\"}}")) + "}");
+        File.WriteAllLines(directory.File("phrases.txt"),
+        [
+            "なまえは\t名前は魚のは\t3\t0", "なまえは\t名前は\t3\t0", "きずくのがはやい\t気づくのが早い\t3\t0",
+            "おせわに\tお世話になっております\t3\t0", "おせわになっております\tお世話になっております\t3\t0",
+            "わたしは、いく\t私は，行く\t3\t0",
+        ]);
+        directory.Write("userdict.txt", "おせわ\tお世話になっております\n");
+        using var runtime = new MeltypeRuntime(directory.Path);
+        using var mozc = FakeMozcHelper.Converter();
+        var hybrid = new HybridConverter(mozc);
 
-            // 裏のスレッドで Mozc に聞き終えると、全部まとめて消す (予測変換の語句は最後に消す)
-            runtime.ForgetZenzaiHallucinations(hybrid);
-            for (var i = 0; i < 300 && runtime.Phrases.Entries().Any(e => e is ("なまえは", "名前は魚のは") or ("おせわに", "お世話になっております")); i++) Thread.Sleep(50);
-            foreach (var e in conversions.Take(2)) Assert.True(runtime.History.Get(e[0]) is null, $"{e[0]} → {e[1]} は消す");
-            foreach (var e in conversions.Skip(2)) Assert.Equal(e[1], runtime.History.Get(e[0]), $"{e[0]} → {e[1]} は残す");
-            Assert.Equal("名前は", string.Join(",", runtime.Phrases.StartingWith("なま")), "予測変換の語句も消す");
-            Assert.Equal("気づくのが早い", string.Join(",", runtime.Phrases.StartingWith("きず")), "Mozc の候補で作れる語句は残す");
-            Assert.Equal("私は，行く", string.Join(",", runtime.Phrases.StartingWith("わたし")), "設定の句読点で覚えた語句は残す");
-            Assert.Equal("おせわになっております", string.Join(",", runtime.Phrases.Entries().Where(e => e.Text == "お世話になっております").Select(e => e.Reading)),
-                "壊れた答えと同じ語句を正しい読みで覚えたものは残す");
+        // 裏のスレッドで Mozc に聞き終えると、全部まとめて消す (予測変換の語句は最後に消す)
+        runtime.ForgetZenzaiHallucinations(hybrid);
+        for (var i = 0; i < 300 && runtime.Phrases.Entries().Any(e => e is ("なまえは", "名前は魚のは") or ("おせわに", "お世話になっております")); i++) Thread.Sleep(50);
+        foreach (var e in conversions.Take(2)) Assert.True(runtime.History.Get(e[0]) is null, $"{e[0]} → {e[1]} は消す");
+        foreach (var e in conversions.Skip(2)) Assert.Equal(e[1], runtime.History.Get(e[0]), $"{e[0]} → {e[1]} は残す");
+        Assert.Equal("名前は", string.Join(",", runtime.Phrases.StartingWith("なま")), "予測変換の語句も消す");
+        Assert.Equal("気づくのが早い", string.Join(",", runtime.Phrases.StartingWith("きず")), "Mozc の候補で作れる語句は残す");
+        Assert.Equal("私は，行く", string.Join(",", runtime.Phrases.StartingWith("わたし")), "設定の句読点で覚えた語句は残す");
+        Assert.Equal("おせわになっております", string.Join(",", runtime.Phrases.Entries().Where(e => e.Text == "お世話になっております").Select(e => e.Reading)),
+            "壊れた答えと同じ語句を正しい読みで覚えたものは残す");
 
-            // Mozc が答えないときは、Mozc の候補で作れるか分からないので消さない
-            using var missing = new MozcConverter(new MozcHelperProcess(Path.Combine(directory, "missing-helper"), null));
-            Assert.True(new HybridConverter(missing).IsBuiltFromMozcCandidatesNow("きょうはで", "今日はでで") is null, "Mozc が無い");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        // Mozc が答えないときは、Mozc の候補で作れるか分からないので消さない
+        using var missing = new MozcConverter(new MozcHelperProcess(directory.File("missing-helper"), null));
+        Assert.True(new HybridConverter(missing).IsBuiltFromMozcCandidatesNow("きょうはで", "今日はでで") is null, "Mozc が無い");
     }
 
     [Fact]
@@ -767,33 +762,27 @@ public static class ZenzaiConverterTests
         // 起動した llama-server (偽物) が書いたアドレスに、環境変数で渡した API キーを付けて頼む
         if (OperatingSystem.IsWindows()) return;
         using var fake = new FakeServer { Answer = _ => "橋" };
-        var app = Path.Combine(Path.GetTempPath(), "meltype-zenzai-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(app);
-        var server = Path.Combine(app, "llama-server");
-        var key = Path.Combine(app, "key");
-        File.WriteAllText(server, $"#!/bin/sh\nprintf %s \"$LLAMA_API_KEY\" > '{key}'\necho \"$*\" > '{key}.args'\necho 'srv  llama_server: listening on http://127.0.0.1:{fake.Endpoint.Port}'\nexec sleep 120\n");
+        using var app = new TempDirectory();
+        var key = app.File("key");
+        var server = app.Write("llama-server", $"#!/bin/sh\nprintf %s \"$LLAMA_API_KEY\" > '{key}'\necho \"$*\" > '{key}.args'\necho 'srv  llama_server: listening on http://127.0.0.1:{fake.Endpoint.Port}'\nexec sleep 120\n");
         File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        File.WriteAllText(Path.Combine(app, "model.gguf"), "");
-        try
+        var model = app.Write("model.gguf", "");
+        string StartAndConvert()
         {
-            string StartAndConvert()
-            {
-                fake.Authorizations.Clear();
-                using var zenzai = new ZenzaiConverter(server, Path.Combine(app, "model.gguf"), timeoutMs: 5000);
-                zenzai.WarmUp();
-                for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(50);
-                Assert.True(zenzai.IsReady, "出力に書いたアドレスで使えるようになる");
-                zenzai.ConvertClauses("はし", null);
-                zenzai.ConvertClauses("かわ", null);
-                var expected = File.ReadAllText(key);
-                Assert.Equal(64, expected.Length);
-                Assert.True(!File.ReadAllText(key + ".args").Contains(expected, StringComparison.Ordinal), "API キーは引数に入れない");
-                Assert.Equal(["Bearer " + expected, "Bearer " + expected], fake.Authorizations);
-                return expected;
-            }
-            Assert.NotEqual(StartAndConvert(), StartAndConvert());
+            fake.Authorizations.Clear();
+            using var zenzai = new ZenzaiConverter(server, model, timeoutMs: 5000);
+            zenzai.WarmUp();
+            for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(50);
+            Assert.True(zenzai.IsReady, "出力に書いたアドレスで使えるようになる");
+            zenzai.ConvertClauses("はし", null);
+            zenzai.ConvertClauses("かわ", null);
+            var expected = File.ReadAllText(key);
+            Assert.Equal(64, expected.Length);
+            Assert.True(!File.ReadAllText(key + ".args").Contains(expected, StringComparison.Ordinal), "API キーは引数に入れない");
+            Assert.Equal(["Bearer " + expected, "Bearer " + expected], fake.Authorizations);
+            return expected;
         }
-        finally { Directory.Delete(app, recursive: true); }
+        Assert.NotEqual(StartAndConvert(), StartAndConvert());
     }
 
     [Fact]

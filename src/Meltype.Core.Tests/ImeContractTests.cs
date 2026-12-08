@@ -1236,18 +1236,9 @@ public static class ImeContractTests
     {
         foreach (var mode in new[] { "通常", "設定OFF", "Private", "Privateから通常欄へ移動", "Password" })
         {
-            var directory = Directory.CreateTempSubdirectory();
+            using var directory = new TempDirectory();
             // 時計を進めないので、学習データは FlushAll のときだけ書く
-            var saves = new LearningSaves(TimeSpan.FromMinutes(1), new FakeTimeProvider());
-            try
-            {
-                CheckLearning(directory.FullName, mode, saves);
-            }
-            finally
-            {
-                saves.FlushAll();
-                directory.Delete(recursive: true);
-            }
+            CheckLearning(directory.Path, mode, new LearningSaves(TimeSpan.FromMinutes(1), new FakeTimeProvider()));
         }
     }
 
@@ -1465,32 +1456,25 @@ public static class ImeContractTests
     {
         foreach (var isPrivate in new[] { false, true })
         {
-            var directory = Directory.CreateTempSubdirectory();
-            try
+            using var directory = new TempDirectory();
+            var path = directory.File("phrases.txt");
+            var phrases = new PhraseHistory(path);
+            phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
+            var originalPhrases = File.ReadAllText(path);
+            var front = new Front
             {
-                var path = Path.Combine(directory.FullName, "phrases.txt");
-                var phrases = new PhraseHistory(path);
-                phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
-                var originalPhrases = File.ReadAllText(path);
-                var front = new Front
-                {
-                    Sends = null,
-                    Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) },
-                };
-                front.Settings.PredictiveCandidates = true;
-                var index = Candidates(front.Type("nihongo")[^1]).IndexOf("日本語で入力");
-                Assert.True(index >= 0, front.Trace);
+                Sends = null,
+                Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) },
+            };
+            front.Settings.PredictiveCandidates = true;
+            var index = Candidates(front.Type("nihongo")[^1]).IndexOf("日本語で入力");
+            Assert.True(index >= 0, front.Trace);
 
-                // 候補を出したあと、属性の変化をクリックの出来事で初めて知らせる。
-                if (isPrivate) front.Traits.Add("Private");
-                front.Event("CandidateClicked", extra: $",\"index\":{index}");
-                Assert.Equal("日本語で入力", front.Document, front.Trace);
-                Assert.Equal(isPrivate, originalPhrases == File.ReadAllText(path), front.Trace);
-            }
-            finally
-            {
-                directory.Delete(recursive: true);
-            }
+            // 候補を出したあと、属性の変化をクリックの出来事で初めて知らせる。
+            if (isPrivate) front.Traits.Add("Private");
+            front.Event("CandidateClicked", extra: $",\"index\":{index}");
+            Assert.Equal("日本語で入力", front.Document, front.Trace);
+            Assert.Equal(isPrivate, originalPhrases == File.ReadAllText(path), front.Trace);
         }
     }
 
