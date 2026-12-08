@@ -16,6 +16,7 @@
 namespace meltype {
 HINSTANCE g_module = nullptr;
 int toggleRequests = 0;
+bool handlesInput = true;  // Meltype.exe が受け持つか (一時停止していないか)
 double revision = 0;
 std::vector<JsonValue> caretEvents;
 bool smoothCaretTest = false;
@@ -46,6 +47,7 @@ std::wstring FromUtf8(const std::string& text) {
     return result;
 }
 void PipeClient::Close() {}
+DWORD PipeClient::ServerProcessId() { return 0; }
 // Meltype.exe の代わり: 開閉の事実をそのまま返し、toggle なら開閉を入れ替えて、入力モードの表示を求める
 bool PipeClient::Transact(const std::string& request, std::string& response, DWORD, bool) {
     if (request.find("\"wait\"") != std::string::npos) return false;
@@ -82,7 +84,7 @@ bool PipeClient::Transact(const std::string& request, std::string& response, DWO
     const bool open = (request.find("\"imeOpen\":true") != std::string::npos) != toggle;
     const char* shown = open ? "true" : "false";
     // l の打鍵は、アプリの編集からキャレット通知を送るテストのためにアプリへ通す。
-    response = std::string("{\"version\":1,\"state\":{\"handlesInput\":true,\"imeOpen\":") + shown +
+    response = std::string("{\"version\":1,\"state\":{\"handlesInput\":") + (handlesInput ? "true" : "false") + ",\"imeOpen\":" + shown +
                ",\"languageMode\":\"" + (open ? "Japanese" : "Alphanumeric") + "\"" +
                ",\"modeIndicatorMs\":" + (toggle ? "1200" : "0") +
                ",\"capture\":{\"printableAscii\":true,\"printableAsciiExcept\":\"l\",\"shortcuts\":[{\"vk\":32,\"modifiers\":0}]},\"revision\":" +
@@ -413,6 +415,69 @@ int main(int argc, char** argv) {
         automatic(true);
         check(toggleRequests == 0, "password-field exit and automatic open are not explicit toggles");
 
+        {
+            // 9 行が画面に収まらない大きさの文字でも、一覧は画面に収まり、選んでいる候補が見えて押せる (#2151)
+            int clicked = -1;
+            CandidateWindow candidates(manager.Get(), [&](int index) { clicked = index; });
+            CandidateView view;
+            view.candidates.assign(11, L"候補");
+            view.fontScale = 8;
+            MONITORINFO monitor = {sizeof(monitor)};
+            GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
+            const RECT& area = monitor.rcWork;
+            bool fits = true, reachable = true;
+            for (view.selected = 0; view.selected < 11; ++view.selected) {
+                candidates.Show(view, {area.right - 20, area.bottom - 40, area.right - 10, area.bottom - 20});
+                // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけを見る
+                HWND list = nullptr;
+                do list = FindWindowExW(nullptr, list, L"MeltypeCandidateWindow", nullptr);
+                while (list != nullptr && GetWindowThreadProcessId(list, nullptr) != GetCurrentThreadId());
+                RECT rect = {};
+                fits = fits && GetWindowRect(list, &rect) && rect.top >= area.top && rect.bottom <= area.bottom && rect.right <= area.right;
+                bool found = false;
+                for (int y = 0; y < rect.bottom - rect.top; y += 8) {
+                    clicked = -1;
+                    SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
+                    found = found || clicked == view.selected;
+                }
+                reachable = reachable && found;
+            }
+            check(fits, "a candidate list with huge text stays inside the work area");
+            check(reachable, "every selected candidate is visible and clickable with huge text");
+
+            // 選んでいる候補を変えずに、ホイールだけで全部の候補を押せる
+            const RECT anchor = {area.right - 20, area.bottom - 40, area.right - 10, area.bottom - 20};
+            view.selected = 0;
+            candidates.Show(view, anchor);
+            HWND list = nullptr;
+            do list = FindWindowExW(nullptr, list, L"MeltypeCandidateWindow", nullptr);
+            while (list != nullptr && GetWindowThreadProcessId(list, nullptr) != GetCurrentThreadId());
+            const auto wheel = [&](int delta) { SendMessageW(list, WM_MOUSEWHEEL, MAKEWPARAM(0, delta), 0); };
+            const auto firstRow = [&] {
+                clicked = -1;
+                for (int y = 0; clicked < 0 && y < 400; y += 8) SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
+                return clicked;
+            };
+            RECT rect = {};
+            GetWindowRect(list, &rect);
+            std::vector<bool> clickable(view.candidates.size());
+            for (int i = 0; i < 11; ++i) {
+                for (int y = 0; y < rect.bottom - rect.top; y += 8) {
+                    clicked = -1;
+                    SendMessageW(list, WM_LBUTTONUP, 0, MAKELPARAM(60, y));
+                    if (clicked >= 0) clickable[clicked] = true;
+                }
+                wheel(-WHEEL_DELTA);
+            }
+            check(std::count(clickable.begin(), clickable.end(), true) == 11, "the mouse wheel alone reaches every candidate");
+            const int scrolled = firstRow();
+            candidates.Show(view, anchor);
+            check(scrolled > 0 && firstRow() == scrolled, "showing the same list again keeps the scrolled position");
+            for (int i = 0; i < 11; ++i) wheel(WHEEL_DELTA);
+            wheel(-WHEEL_DELTA / 4);
+            check(firstRow() == 0, "scrolling back returns to the top, and a slight touch does not move the list");
+        }
+
         ComPtr<ITfDocumentMgr> document;
         ComPtr<ITfContext> context;
         ComPtr<TextStore> store;
@@ -663,6 +728,22 @@ int main(int argc, char** argv) {
               "removing the owning context neither writes late text nor commits again");
         commitResult.clear();
         composingTest = false;
+        {
+            // 一時停止を解いた知らせ (TipServer.NotifySettingsChanged) で、フォーカスを移さなくても次のキーから受け取る (#2675)
+            auto takesLetter = [&] {
+                BOOL eaten = FALSE;
+                service->OnTestKeyDown(context.Get(), 'K', 1, &eaten);
+                return eaten != FALSE;
+            };
+            handlesInput = false;
+            service->OnSetFocus(TRUE);
+            check(!takesLetter(), "a paused Meltype.exe leaves keys to the application");
+            handlesInput = true;
+            // ほかのアプリの Meltype IME も同じクラスのウィンドウを持つので、このスレッドのものだけに送る
+            for (HWND messages = nullptr; (messages = FindWindowExW(HWND_MESSAGE, messages, L"Meltype.Tip.Messages", nullptr)) != nullptr;)
+                if (GetWindowThreadProcessId(messages, nullptr) == GetCurrentThreadId()) SendMessageW(messages, WM_APP + 4, 0, 0);
+            check(takesLetter(), "resuming Meltype.exe takes keys again in the same field");
+        }
         if (!compositionOnly) {
             auto takesKey = [&](UINT vk) {
                 BOOL eaten = FALSE;
