@@ -76,30 +76,20 @@ public static class SettingsSchemaTests
     [Fact]
     public static void SettingsJson_KeepsSchemaReferenceAcrossSaveAndOutOfProfiles()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var path = Path.Combine(directory, "config.json");
-            File.WriteAllText(path, "{ \"$schema\": \"../my.schema.json\", \"SettingsVersion\": 5 }");
-            var loaded = Settings.Load(path);
-            loaded.Save(path);
-            Assert.True(File.ReadAllText(path).Contains("\"$schema\": \"../my.schema.json\""), "ユーザーが書いた $schema を保存で消さない");
-            Assert.True(!loaded.ProfileValues().ContainsKey("$schema"), "$schema はプロファイルの値に入れない");
-            Assert.True(new Settings().ToJson().Contains($"\"$schema\": \"./{SettingsSchema.FileName}\""), "新しく作る config.json は同じフォルダーの schema を指す");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"$schema\": \"../my.schema.json\", \"SettingsVersion\": 5 }");
+        var loaded = Settings.Load(path);
+        loaded.Save(path);
+        Assert.True(File.ReadAllText(path).Contains("\"$schema\": \"../my.schema.json\""), "ユーザーが書いた $schema を保存で消さない");
+        Assert.True(!loaded.ProfileValues().ContainsKey("$schema"), "$schema はプロファイルの値に入れない");
+        Assert.True(new Settings().ToJson().Contains($"\"$schema\": \"./{SettingsSchema.FileName}\""), "新しく作る config.json は同じフォルダーの schema を指す");
     }
 
     [Fact]
     public static void Runtime_WritesSchemaNextToConfig()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            new MeltypeRuntime(directory).Dispose();
-            Assert.Equal(SettingsSchema.Create(), File.ReadAllText(Path.Combine(directory, SettingsSchema.FileName)), "config.json の隣に schema を書く");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        new MeltypeRuntime(directory.Path).Dispose();
+        Assert.Equal(SettingsSchema.Create(), File.ReadAllText(directory.File(SettingsSchema.FileName)), "config.json の隣に schema を書く");
     }
 }

@@ -341,18 +341,13 @@ public static class DetectionTests
     [Fact]
     public static void CustomRomajiTable_LoadsFromUserDirectory()
     {
-        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tかん\n");
-            var detector = Detection.CompositionDetector.CreateDefault(dir);
-            var text = new Composition.CompositionTextState();
-            var env = TestSupport.Env(detector);
-            foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
-            Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "kz\tかん\n");
+        var detector = Detection.CompositionDetector.CreateDefault(dir.Path);
+        var text = new Composition.CompositionTextState();
+        var env = TestSupport.Env(detector);
+        foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
+        Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
     }
 
     [Fact]
@@ -378,15 +373,10 @@ public static class DetectionTests
     public static void PresetRomajiTable_UserTableWins()
     {
         // romaji.txt の綴りは組み込みの表より優先する (AZIK の kz = かん を くず にする)
-        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tくず\n");
-            var romaji = RomajiDetector.CreateDefault(dir, Config.RomajiTable.Azik);
-            Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
-            Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "kz\tくず\n");
+        var romaji = RomajiDetector.CreateDefault(dir.Path, Config.RomajiTable.Azik);
+        Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
+        Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
     }
 }
