@@ -75,5 +75,6 @@ fn writes_caret_moved_by_focus() {
 fn writes_control_requests() {
     assert_eq!(Request::Wait { generation: -1 }.to_json("A"), r#"{"impl":"A","wait":-1}"#);
     assert_eq!(Request::OpenSettings.to_json("A"), r#"{"impl":"A","openSettings":true}"#);
+    assert_eq!(Request::Panic { message: "panicked at a.rs:1:1:\n\"x\"" }.to_json("A"), r#"{"impl":"A","panic":"panicked at a.rs:1:1:\n\"x\""}"#);
     assert_eq!(parse_generation(br#"{"generation":4}"#), Some(4));
 }

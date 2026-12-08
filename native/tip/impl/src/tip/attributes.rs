@@ -12,6 +12,8 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::core::{BSTR, GUID, Result, implement};
 
+use super::guard;
+
 /// 打っている途中・変換した文節・選んでいる文節。{C8107D36-…}・{E17AA399-…}・{CEF94813-…}
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Attribute {
@@ -58,27 +60,29 @@ struct Info(Attribute);
 
 impl ITfDisplayAttributeInfo_Impl for Info_Impl {
     fn GetGUID(&self) -> Result<GUID> {
-        Ok(self.0.guid())
+        guard::com(|| Ok(self.0.guid()))
     }
 
     fn GetDescription(&self) -> Result<BSTR> {
-        Ok(BSTR::from(self.0.description()))
+        guard::com(|| Ok(BSTR::from(self.0.description())))
     }
 
     fn GetAttributeInfo(&self, attribute: *mut TF_DISPLAYATTRIBUTE) -> Result<()> {
-        let attribute = unsafe { attribute.as_mut() }.ok_or(E_INVALIDARG)?;
-        let (line, bold, info) = self.0.style();
-        // TF_CT_NONE は 0
-        *attribute = TF_DISPLAYATTRIBUTE { lsStyle: line, fBoldLine: bold.into(), bAttr: info, ..Default::default() };
-        Ok(())
+        guard::com(|| {
+            let attribute = unsafe { attribute.as_mut() }.ok_or(E_INVALIDARG)?;
+            let (line, bold, info) = self.0.style();
+            // TF_CT_NONE は 0
+            *attribute = TF_DISPLAYATTRIBUTE { lsStyle: line, fBoldLine: bold.into(), bAttr: info, ..Default::default() };
+            Ok(())
+        })
     }
 
     fn SetAttributeInfo(&self, _: *const TF_DISPLAYATTRIBUTE) -> Result<()> {
-        Err(E_NOTIMPL.into())
+        guard::com(|| Err(E_NOTIMPL.into()))
     }
 
     fn Reset(&self) -> Result<()> {
-        Ok(())
+        guard::com(|| Ok(()))
     }
 }
 
@@ -93,33 +97,39 @@ impl Enum {
 
 impl IEnumTfDisplayAttributeInfo_Impl for Enum_Impl {
     fn Clone(&self) -> Result<IEnumTfDisplayAttributeInfo> {
-        Ok(Enum(AtomicUsize::new(self.0.load(Ordering::Relaxed))).into())
+        guard::com(|| Ok(Enum(AtomicUsize::new(self.0.load(Ordering::Relaxed))).into()))
     }
 
     fn Next(&self, count: u32, infos: *mut Option<ITfDisplayAttributeInfo>, fetched: *mut u32) -> Result<()> {
-        if infos.is_null() {
-            return Err(E_INVALIDARG.into());
-        }
-        let mut n = 0usize;
-        while n < count as usize && self.0.load(Ordering::Relaxed) < Attribute::ALL.len() {
-            unsafe { infos.add(n).write(Some(Info(Attribute::ALL[self.0.load(Ordering::Relaxed)]).into())) };
-            self.0.fetch_add(1, Ordering::Relaxed);
-            n += 1;
-        }
-        if let Some(fetched) = unsafe { fetched.as_mut() } {
-            *fetched = n as u32;
-        }
-        if n == count as usize { Ok(()) } else { Err(S_FALSE.into()) }
+        guard::com(|| {
+            if infos.is_null() {
+                return Err(E_INVALIDARG.into());
+            }
+            let mut n = 0usize;
+            while n < count as usize && self.0.load(Ordering::Relaxed) < Attribute::ALL.len() {
+                unsafe { infos.add(n).write(Some(Info(Attribute::ALL[self.0.load(Ordering::Relaxed)]).into())) };
+                self.0.fetch_add(1, Ordering::Relaxed);
+                n += 1;
+            }
+            if let Some(fetched) = unsafe { fetched.as_mut() } {
+                *fetched = n as u32;
+            }
+            if n == count as usize { Ok(()) } else { Err(S_FALSE.into()) }
+        })
     }
 
     fn Reset(&self) -> Result<()> {
-        self.0.store(0, Ordering::Relaxed);
-        Ok(())
+        guard::com(|| {
+            self.0.store(0, Ordering::Relaxed);
+            Ok(())
+        })
     }
 
     fn Skip(&self, count: u32) -> Result<()> {
-        let next = (self.0.load(Ordering::Relaxed) + count as usize).min(Attribute::ALL.len());
-        self.0.store(next, Ordering::Relaxed);
-        if next < Attribute::ALL.len() { Ok(()) } else { Err(S_FALSE.into()) }
+        guard::com(|| {
+            let next = (self.0.load(Ordering::Relaxed) + count as usize).min(Attribute::ALL.len());
+            self.0.store(next, Ordering::Relaxed);
+            if next < Attribute::ALL.len() { Ok(()) } else { Err(S_FALSE.into()) }
+        })
     }
 }

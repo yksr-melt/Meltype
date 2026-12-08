@@ -24,6 +24,7 @@ use windows::core::{BSTR, GUID, IUnknown, Interface, Ref, Result, implement, w};
 use crate::protocol::LanguageMode;
 
 use super::affine::Affine;
+use super::guard;
 use super::guids::CLSID_TEXT_SERVICE;
 
 /// ボタンが TextService に頼むこと。TextService が終わったら (Deactivate)、タスクバーがまだボタンを持っていても何もしない
@@ -82,80 +83,90 @@ impl Button {
 
 impl ITfLangBarItem_Impl for Button_Impl {
     fn GetInfo(&self, info: *mut TF_LANGBARITEMINFO) -> Result<()> {
-        let info = unsafe { info.as_mut() }.ok_or(E_INVALIDARG)?;
-        info.clsidService = CLSID_TEXT_SERVICE;
-        // Windows 8 以降のタスクバーの入力モードの表示は GUID_LBI_INPUTMODE の項目を見る
-        info.guidItem = GUID_LBI_INPUTMODE;
-        info.dwStyle = TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY;
-        info.ulSort = 0;
-        let description: Vec<u16> = "Meltype の入力モード".encode_utf16().collect();
-        info.szDescription = [0; 32];
-        info.szDescription[..description.len()].copy_from_slice(&description);
-        Ok(())
+        guard::com(|| {
+            let info = unsafe { info.as_mut() }.ok_or(E_INVALIDARG)?;
+            info.clsidService = CLSID_TEXT_SERVICE;
+            // Windows 8 以降のタスクバーの入力モードの表示は GUID_LBI_INPUTMODE の項目を見る
+            info.guidItem = GUID_LBI_INPUTMODE;
+            info.dwStyle = TF_LBI_STYLE_BTN_BUTTON | TF_LBI_STYLE_SHOWNINTRAY;
+            info.ulSort = 0;
+            let description: Vec<u16> = "Meltype の入力モード".encode_utf16().collect();
+            info.szDescription = [0; 32];
+            info.szDescription[..description.len()].copy_from_slice(&description);
+            Ok(())
+        })
     }
 
     fn GetStatus(&self) -> Result<u32> {
-        Ok(0)
+        guard::com(|| Ok(0))
     }
 
     fn Show(&self, _: windows::core::BOOL) -> Result<()> {
-        Err(windows::Win32::Foundation::E_NOTIMPL.into())
+        guard::com(|| Err(windows::Win32::Foundation::E_NOTIMPL.into()))
     }
 
     fn GetTooltipString(&self) -> Result<BSTR> {
-        Ok(BSTR::from(match self.mode() {
-            LanguageMode::Japanese => "Meltype: 日本語 (クリックで英数、右クリックで「Meltype」を開く)",
-            LanguageMode::Alphanumeric => "Meltype: 英数 (クリックで日本語、右クリックで「Meltype」を開く)",
-        }))
+        guard::com(|| {
+            Ok(BSTR::from(match self.mode() {
+                LanguageMode::Japanese => "Meltype: 日本語 (クリックで英数、右クリックで「Meltype」を開く)",
+                LanguageMode::Alphanumeric => "Meltype: 英数 (クリックで日本語、右クリックで「Meltype」を開く)",
+            }))
+        })
     }
 }
 
 impl ITfLangBarItemButton_Impl for Button_Impl {
     fn OnClick(&self, click: TfLBIClick, _: &POINT, _: *const RECT) -> Result<()> {
-        if let Some(owner) = self.owner() {
-            if click == TF_LBI_CLK_RIGHT { owner.open_settings() } else { owner.toggle() }
-        }
-        Ok(())
+        guard::com(|| {
+            if let Some(owner) = self.owner() {
+                if click == TF_LBI_CLK_RIGHT { owner.open_settings() } else { owner.toggle() }
+            }
+            Ok(())
+        })
     }
 
     fn InitMenu(&self, _: Ref<ITfMenu>) -> Result<()> {
-        Ok(())
+        guard::com(|| Ok(()))
     }
 
     fn OnMenuSelect(&self, _: u32) -> Result<()> {
-        Ok(())
+        guard::com(|| Ok(()))
     }
 
     fn GetIcon(&self) -> Result<HICON> {
-        text_icon(self.label())
+        guard::com(|| text_icon(self.label()))
     }
 
     fn GetText(&self) -> Result<BSTR> {
-        Ok(BSTR::from(self.label()))
+        guard::com(|| Ok(BSTR::from(self.label())))
     }
 }
 
 impl ITfSource_Impl for Button_Impl {
     fn AdviseSink(&self, riid: *const GUID, sink: Ref<IUnknown>) -> Result<u32> {
-        if unsafe { riid.as_ref() } != Some(&ITfLangBarItemSink::IID) {
-            return Err(CONNECT_E_CANNOTCONNECT.into());
-        }
-        let state = self.0.get()?;
-        if state.sink.borrow().is_some() {
-            return Err(CONNECT_E_ADVISELIMIT.into());
-        }
-        let sink = sink.ok()?.cast::<ITfLangBarItemSink>()?;
-        state.sink.replace(Some(sink));
-        Ok(SINK_COOKIE)
+        guard::com(|| {
+            if unsafe { riid.as_ref() } != Some(&ITfLangBarItemSink::IID) {
+                return Err(CONNECT_E_CANNOTCONNECT.into());
+            }
+            let state = self.0.get()?;
+            if state.sink.borrow().is_some() {
+                return Err(CONNECT_E_ADVISELIMIT.into());
+            }
+            let sink = sink.ok()?.cast::<ITfLangBarItemSink>()?;
+            state.sink.replace(Some(sink));
+            Ok(SINK_COOKIE)
+        })
     }
 
     fn UnadviseSink(&self, cookie: u32) -> Result<()> {
-        let state = self.0.get()?;
-        if cookie != SINK_COOKIE || state.sink.borrow().is_none() {
-            return Err(CONNECT_E_NOCONNECTION.into());
-        }
-        state.sink.replace(None);
-        Ok(())
+        guard::com(|| {
+            let state = self.0.get()?;
+            if cookie != SINK_COOKIE || state.sink.borrow().is_none() {
+                return Err(CONNECT_E_NOCONNECTION.into());
+            }
+            state.sink.replace(None);
+            Ok(())
+        })
     }
 }
 

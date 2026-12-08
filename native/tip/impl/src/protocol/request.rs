@@ -20,6 +20,8 @@ pub enum Request<'a> {
     OpenSettings,
     /// 背景の変換の結果を、世代が generation から変わるまで待つ (未取得なら -1)
     Wait { generation: i64 },
+    /// impl が panic した (message は場所と内容)。Meltype.exe がログに書き、通知を出す
+    Panic { message: &'a str },
 }
 
 impl Request<'_> {
@@ -56,6 +58,10 @@ impl Request<'_> {
         struct WaitBody {
             wait: i64,
         }
+        #[derive(Serialize)]
+        struct PanicBody<'a> {
+            panic: &'a str,
+        }
         let corners = |r: &Rect| [r.left, r.top, r.right, r.bottom];
         let json = match self {
             Request::Event { thread, anchor, event } => {
@@ -77,6 +83,7 @@ impl Request<'_> {
             }
             Request::OpenSettings => serde_json::to_string(&Envelope { implementation, body: OpenSettingsBody { open_settings: true } }),
             Request::Wait { generation } => serde_json::to_string(&Envelope { implementation, body: WaitBody { wait: *generation } }),
+            Request::Panic { message } => serde_json::to_string(&Envelope { implementation, body: PanicBody { panic: message } }),
         };
         // 文字列・数・真偽値だけなので、書き出しは失敗しない
         json.unwrap_or_default()

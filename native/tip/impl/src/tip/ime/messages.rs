@@ -3,6 +3,7 @@
 
 //! メッセージ用のウィンドウ (Meltype.exe と背景のスレッドからの知らせを、IME のスレッドで受ける)・スムーズカーソル・背景の変換。
 
+use super::super::guard;
 use super::*;
 
 /// メッセージ用のウィンドウが受け取る知らせ。番号は Meltype.exe (TipServer) と同じにする
@@ -276,7 +277,7 @@ impl Ime {
 }
 
 unsafe extern "system" fn message_proc(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    unsafe {
+    guard::window(window, message, wparam, lparam, || unsafe {
         if message == WM_NCCREATE {
             let create = &*(lparam.0 as *const CREATESTRUCTW);
             SetWindowLongPtrW(window, GWLP_USERDATA, create.lpCreateParams as _);
@@ -291,5 +292,5 @@ unsafe extern "system" fn message_proc(window: HWND, message: u32, wparam: WPARA
             return LRESULT(0);
         }
         DefWindowProcW(window, message, wparam, lparam)
-    }
+    })
 }

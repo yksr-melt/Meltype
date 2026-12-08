@@ -3,6 +3,7 @@
 
 //! ウィンドウクラスとウィンドウ関数。
 
+use super::super::guard;
 use super::*;
 
 pub(super) fn register_classes() -> bool {
@@ -50,56 +51,60 @@ fn busy(owner: &Shared) -> bool {
 }
 
 unsafe extern "system" fn list_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let Some(owner) = owner(hwnd, message, lparam) else { return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) } };
-    match message {
-        // クリックしても入力欄からフォーカスを奪わない
-        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
-        WM_ERASEBKGND => LRESULT(1),
-        WM_DPICHANGED => LRESULT(0),
-        WM_PAINT if !busy(&owner) => {
-            let mut paint = PAINTSTRUCT::default();
-            unsafe { BeginPaint(hwnd, &mut paint) };
-            owner.paint(hwnd, Pane::List);
-            let _ = unsafe { EndPaint(hwnd, &paint) };
-            LRESULT(0)
-        }
-        WM_MOUSEMOVE if !busy(&owner) => {
-            owner.hover(hwnd, y_of(lparam));
-            LRESULT(0)
-        }
-        WM_MOUSELEAVE if !busy(&owner) => {
-            if let Some(layout) = &mut owner.state.borrow_mut().layout {
-                layout.hover = None;
+    guard::window(hwnd, message, wparam, lparam, || {
+        let Some(owner) = owner(hwnd, message, lparam) else { return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) } };
+        match message {
+            // クリックしても入力欄からフォーカスを奪わない
+            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_ERASEBKGND => LRESULT(1),
+            WM_DPICHANGED => LRESULT(0),
+            WM_PAINT if !busy(&owner) => {
+                let mut paint = PAINTSTRUCT::default();
+                unsafe { BeginPaint(hwnd, &mut paint) };
+                owner.paint(hwnd, Pane::List);
+                let _ = unsafe { EndPaint(hwnd, &paint) };
+                LRESULT(0)
             }
-            let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
-            LRESULT(0)
-        }
-        WM_LBUTTONUP if !busy(&owner) => {
-            if let Some(index) = owner.hit(y_of(lparam)) {
-                (owner.on_select)(index);
+            WM_MOUSEMOVE if !busy(&owner) => {
+                owner.hover(hwnd, y_of(lparam));
+                LRESULT(0)
             }
-            LRESULT(0)
+            WM_MOUSELEAVE if !busy(&owner) => {
+                if let Some(layout) = &mut owner.state.borrow_mut().layout {
+                    layout.hover = None;
+                }
+                let _ = unsafe { InvalidateRect(Some(hwnd), None, false) };
+                LRESULT(0)
+            }
+            WM_LBUTTONUP if !busy(&owner) => {
+                if let Some(index) = owner.hit(y_of(lparam)) {
+                    (owner.on_select)(index);
+                }
+                LRESULT(0)
+            }
+            WM_TIMER if wparam.0 == MEANING_TIMER && !busy(&owner) => {
+                owner.show_meaning();
+                LRESULT(0)
+            }
+            _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
         }
-        WM_TIMER if wparam.0 == MEANING_TIMER && !busy(&owner) => {
-            owner.show_meaning();
-            LRESULT(0)
-        }
-        _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
-    }
+    })
 }
 
 unsafe extern "system" fn meaning_proc(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    let Some(owner) = owner(hwnd, message, lparam) else { return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) } };
-    match message {
-        WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
-        WM_ERASEBKGND => LRESULT(1),
-        WM_PAINT if !busy(&owner) => {
-            let mut paint = PAINTSTRUCT::default();
-            unsafe { BeginPaint(hwnd, &mut paint) };
-            owner.paint(hwnd, Pane::Meaning);
-            let _ = unsafe { EndPaint(hwnd, &paint) };
-            LRESULT(0)
+    guard::window(hwnd, message, wparam, lparam, || {
+        let Some(owner) = owner(hwnd, message, lparam) else { return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) } };
+        match message {
+            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_ERASEBKGND => LRESULT(1),
+            WM_PAINT if !busy(&owner) => {
+                let mut paint = PAINTSTRUCT::default();
+                unsafe { BeginPaint(hwnd, &mut paint) };
+                owner.paint(hwnd, Pane::Meaning);
+                let _ = unsafe { EndPaint(hwnd, &paint) };
+                LRESULT(0)
+            }
+            _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
         }
-        _ => unsafe { DefWindowProcW(hwnd, message, wparam, lparam) },
-    }
+    })
 }

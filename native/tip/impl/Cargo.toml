@@ -44,7 +44,6 @@ windows = { version = "0.101", features = [
 ] }
 
 [profile.release]
-panic = "abort"
 lto = true
 codegen-units = 1
 opt-level = "s"

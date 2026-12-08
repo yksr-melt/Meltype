@@ -4,6 +4,7 @@
 mod affine;
 mod attributes;
 mod candidates;
+mod guard;
 mod guids;
 mod handle;
 mod ime;

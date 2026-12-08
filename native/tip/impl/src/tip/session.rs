@@ -12,6 +12,7 @@ use windows::Win32::UI::TextServices::{
 use windows::core::{Result, implement};
 
 use super::affine::Affine;
+use super::guard;
 
 type Action<'a> = Box<dyn FnOnce(u32) + 'a>;
 
@@ -20,12 +21,14 @@ struct EditSession(Affine<RefCell<Option<Action<'static>>>>);
 
 impl ITfEditSession_Impl for EditSession_Impl {
     fn DoEditSession(&self, cookie: u32) -> Result<()> {
-        // 取り出してから呼ぶ (中から TSF が別の編集セッションを要求しても、この RefCell を借りたままにしない)
-        let action = self.0.get()?.borrow_mut().take();
-        if let Some(action) = action {
-            action(cookie);
-        }
-        Ok(())
+        guard::com(|| {
+            // 取り出してから呼ぶ (中から TSF が別の編集セッションを要求しても、この RefCell を借りたままにしない)
+            let action = self.0.get()?.borrow_mut().take();
+            if let Some(action) = action {
+                action(cookie);
+            }
+            Ok(())
+        })
     }
 }
 
