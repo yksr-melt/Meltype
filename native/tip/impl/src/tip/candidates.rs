@@ -1200,9 +1200,8 @@ mod tests {
     use windows::Win32::Foundation::POINT;
     use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint};
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
-    use windows::Win32::System::Threading::GetCurrentThreadId;
     use windows::Win32::UI::TextServices::CLSID_TF_ThreadMgr;
-    use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GetWindowThreadProcessId, SendMessageW, WM_MOUSEWHEEL};
+    use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_MOUSEWHEEL};
 
     use super::*;
 
@@ -1231,16 +1230,9 @@ mod tests {
             Rect { left: self.area.right - 20, top: self.area.bottom - 40, right: self.area.right - 10, bottom: self.area.bottom - 20 }
         }
 
-        /// このスレッドの一覧の窓 (ほかのアプリの Meltype IME も同じクラスのウィンドウを持つ)
+        /// 一覧の窓 (テストは並べて流れ、ほかのテストのスレッドも同じクラスの窓を作っては消すので、クラスでは探さない)
         fn window(&self) -> HWND {
-            let mut found = None;
-            while let Ok(window) = unsafe { FindWindowExW(None, found, CLASS, None) } {
-                if unsafe { GetWindowThreadProcessId(window, None) } == unsafe { GetCurrentThreadId() } {
-                    return window;
-                }
-                found = Some(window);
-            }
-            panic!("一覧の窓がありません");
+            self.list.0.state.borrow().list.as_ref().map(|w| w.hwnd).expect("一覧の窓がありません")
         }
 
         fn click(&self, y: i32) -> Option<usize> {
