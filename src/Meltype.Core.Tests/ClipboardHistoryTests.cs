@@ -142,8 +142,8 @@ public static class ClipboardHistoryTests
         using var fixture = new ClipboardFixture();
         var generation = fixture.Enable();
         string upper = fixture.WriteMedia("大文字の型");
-        var image = fixture.Capture(generation, Now, [new(StoredName: upper, Mime: "IMAGE/PNG")]).Clips![0];
-        Assert.Equal(ClipboardKind.Image, image.Kind);
+        var image = fixture.Capture(generation, Now, [new(StoredName: upper, Mime: " IMAGE/PNG ", FileName: " ")]).Clips![0];
+        Assert.Equal((ClipboardKind.Image, "image/png", "image"), (image.Kind, image.Mime, image.FileName));
 
         string pdf = fixture.WriteMedia("%PDF-1.7");
         var file = fixture.Capture(generation, Now + 1, [new(Text: "a.pdf", StoredName: pdf, Mime: "application/pdf", FileName: "a.pdf")]).Clips![0];
@@ -151,7 +151,7 @@ public static class ClipboardHistoryTests
         Assert.True(file.IsMedia);
         Assert.Equal(("application/pdf", "a.pdf", pdf), (file.Mime, file.Text, file.StoredName));
         string untyped = fixture.WriteMedia("型のない実体");
-        var unknown = fixture.Capture(generation, Now + 2, [new(StoredName: untyped)]).Clips![0];
+        var unknown = fixture.Capture(generation, Now + 2, [new(StoredName: untyped, Mime: " ")]).Clips![0];
         Assert.Equal((ClipboardKind.File, "application/octet-stream", "file"), (unknown.Kind, unknown.Mime, unknown.Text));
 
         Assert.Equal(3, fixture.Store.List(Now + 2, ClipboardFilter.All).Clips!.Length);

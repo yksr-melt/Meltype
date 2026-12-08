@@ -104,7 +104,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     var fingerprint = Fingerprint(clip);
                     if (fingerprint is null)
                     {
-                        // 画像を読めなかった場合も OS からテキストが渡っていれば記録できる。
+                        // 実体を読めなかった場合も OS からテキストが渡っていれば記録できる。
                         clip = MakeClip(item with { StoredName = null }, self, source, copiedAt);
                         if (clip is null) continue;
                         fingerprint = Fingerprint(clip);
@@ -372,9 +372,10 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         // 取り込んだ実体は型を問わず記録する。画像の型でなければ、貼り付けられるかは入力欄が mime で決める。
         if (IsOwnedName(item.StoredName))
         {
-            var mime = string.IsNullOrEmpty(item.Mime) ? "application/octet-stream" : item.Mime;
-            var image = mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
-            var name = item.FileName ?? (image ? "image" : "file");
+            // 入力欄が宣言する型と照合するので小文字にそろえる。
+            var mime = string.IsNullOrWhiteSpace(item.Mime) ? "application/octet-stream" : item.Mime.Trim().ToLowerInvariant();
+            var image = mime.StartsWith("image/", StringComparison.Ordinal);
+            var name = string.IsNullOrWhiteSpace(item.FileName) ? (image ? "image" : "file") : item.FileName;
             if (name.Length > 100) name = name[^100..];
             return new(0, image ? ClipboardKind.Image : ClipboardKind.File, name, null, mime, name, item.StoredName, copiedAt, package);
         }

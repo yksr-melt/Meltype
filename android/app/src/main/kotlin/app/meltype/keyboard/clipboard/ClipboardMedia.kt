@@ -49,10 +49,11 @@ internal class ClipboardMedia(private val context: Context) {
                 if (stored != null) staged += stored
                 val mime = stored?.let { file ->
                     clipboardMediaMime(runCatching { context.contentResolver.getType(readable) }.getOrNull(),
-                        (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType)) {
+                        (0 until clip.description.mimeTypeCount).map(clip.description::getMimeType), clip.itemCount) {
                         // 大きさだけを読むので、画素はデコードしない。
-                        BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            .also { runCatching { BitmapFactory.decodeFile(file.path, it) } }.outMimeType
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        runCatching { BitmapFactory.decodeFile(file.path, bounds) }
+                        bounds.outMimeType.takeIf { bounds.outWidth > 0 && bounds.outHeight > 0 }
                     }
                 }
                 val provider = readable?.authority?.let {
@@ -108,15 +109,27 @@ internal class ClipboardMedia(private val context: Context) {
 }
 
 /**
- * 取り込んだ実体の mime。入力欄は画像を画像の型で受け付けるので、提供元の getType、ClipDescription、
- * 実体のデコード (decoded) の順に画像の型を探す。提供元によっては、画像でも getType が application/octet-stream や
- * null を返し、ClipDescription も画像の型を持たない。画像でなければ提供元の型をそのまま使う。
+ * 取り込んだ実体の mime。項目の getType、ClipDescription (described)、実体のデコード (decoded) の順に具体的な型を探す。
+ * ClipDescription は ClipData 全体の型なので、項目の型として使えるのは項目が 1 つのときだけ。
+ * 入力欄は具体的な型 (image/png など) だけを宣言することがあり、ワイルドカードの型では貼り付けられない。
+ * 提供元によっては、画像でも getType が application/octet-stream・image/星印・null を返し、ClipDescription も
+ * text/uri-list だけになる。具体的な型が分からなければ application/octet-stream にする。
  */
-internal fun clipboardMediaMime(resolved: String?, described: List<String>, decoded: () -> String?): String? {
-    val types = (listOfNotNull(resolved) + described).map { it.lowercase(Locale.ROOT) }
-    return types.firstOrNull { it.startsWith("image/") }
-        ?: decoded()?.lowercase(Locale.ROOT)?.takeIf { it.startsWith("image/") }
-        ?: types.firstOrNull()
+internal fun clipboardMediaMime(
+    resolved: String?, described: List<String>, itemCount: Int, decoded: () -> String?,
+): String {
+    fun isImage(type: String) = type.startsWith("image/")
+    val listed = if (itemCount == 1) described.mapNotNull(::specificMime) else emptyList()
+    val declared = specificMime(resolved) ?: listed.firstOrNull(::isImage) ?: listed.firstOrNull()
+    if (declared != null && isImage(declared)) return declared
+    return specificMime(decoded())?.takeIf(::isImage) ?: declared ?: GENERIC_MIME
+}
+
+private const val GENERIC_MIME = "application/octet-stream"
+
+/** 実体の種類を表す具体的な型。ワイルドカード・URI の一覧・中身の分からない型は null。 */
+private fun specificMime(type: String?): String? = type?.trim()?.lowercase(Locale.ROOT)?.takeIf {
+    it.isNotEmpty() && '*' !in it && it != "text/uri-list" && it != GENERIC_MIME
 }
 
 internal fun canReadClipboardContent(scheme: String?, hasReadPermission: () -> Boolean): Boolean =

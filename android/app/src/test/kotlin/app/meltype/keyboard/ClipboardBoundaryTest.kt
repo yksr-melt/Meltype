@@ -21,18 +21,28 @@ class ClipboardBoundaryTest {
         assertTrue(canReadClipboardContent("content") { true })
     }
 
-    @Test fun mediaMimePrefersAnImageTypeFromTheProviderTheDescriptionOrTheDecodedFile() {
-        val notDecoded = { error("型が分かれば実体をデコードしない") }
-        assertEquals("image/jpeg", clipboardMediaMime("IMAGE/JPEG", listOf("text/uri-list"), notDecoded))
-        assertEquals("image/png", clipboardMediaMime("application/octet-stream", listOf("image/png"), notDecoded))
-        assertEquals("image/webp", clipboardMediaMime(null, listOf("text/uri-list", "image/webp"), notDecoded))
-        // 型のない画像は、デコードで分かった型で記録する。
-        assertEquals("image/png", clipboardMediaMime("application/octet-stream", listOf("*/*")) { "image/png" })
-        assertEquals("image/gif", clipboardMediaMime(null, emptyList()) { "image/gif" })
-        // 画像でなければ提供元の型のまま記録する。
-        assertEquals("application/pdf", clipboardMediaMime(null, listOf("application/pdf")) { null })
-        assertEquals("application/octet-stream", clipboardMediaMime("application/octet-stream", listOf("*/*")) { null })
-        assertNull(clipboardMediaMime(null, emptyList()) { null })
+    @Test fun mediaMimeUsesOnlySpecificTypesSoFieldsDeclaringThemAcceptThePaste() {
+        val notDecoded = { error("具体的な画像の型が分かれば実体をデコードしない") }
+        fun mime(resolved: String?, vararg described: String, itemCount: Int = 1, decoded: () -> String? = { null }) =
+            clipboardMediaMime(resolved, described.toList(), itemCount, decoded)
+        assertEquals("image/jpeg", mime(" IMAGE/JPEG ", "text/uri-list", decoded = notDecoded))
+        assertEquals("image/png", mime("application/octet-stream", "image/png", decoded = notDecoded))
+        assertEquals("image/webp", mime(null, "text/uri-list", "image/webp", decoded = notDecoded))
+        // ワイルドカード・URI の一覧・空白の型は採用せず、デコードで分かった具体的な型にする。
+        assertEquals("image/png", mime("image/*", "image/*") { "image/png" })
+        assertEquals("image/png", mime("application/octet-stream", "*/*") { "image/png" })
+        assertEquals("image/gif", mime(" ", "text/uri-list") { "image/gif" })
+        assertEquals("image/jpeg", mime(null, "*/*") { "IMAGE/JPEG" })
+        // 画像でなければ、具体的な型か application/octet-stream。
+        assertEquals("application/pdf", mime(null, "text/uri-list", "application/pdf"))
+        assertEquals("application/octet-stream", mime(null, "text/uri-list"))
+        assertEquals("application/octet-stream", mime(null, "*/*"))
+        assertEquals("application/octet-stream", mime("image/*", "image/*") { "image/*" })
+        assertEquals("application/octet-stream", mime("", " "))
+        // 項目の getType は ClipDescription より優先し、複数の項目なら ClipDescription を使わない。
+        assertEquals("application/pdf", mime("application/pdf", "image/png"))
+        assertEquals("application/octet-stream", mime(null, "image/png", "application/pdf", itemCount = 2))
+        assertEquals("image/png", mime(null, "application/pdf", itemCount = 2) { "image/png" })
     }
 
     @Test fun aMissingLibraryOrSymbolDisablesOnlyTheClipboardNativeCall() {

@@ -689,8 +689,8 @@ class MainActivity : Activity() {
                     options.map { count -> "${count}日" to { clipboardAccess.setRetention(count) } })
             }
         }
-        hint(content, "コピーした文字と画像を端末の中に残し、キーボードのクリップボードのボタンから貼り付ける。" +
-            "保存期間を短くすると、期限を過ぎた履歴と画像は削除される。")
+        hint(content, "コピーした文字・画像・ファイルを端末の中に残し、キーボードのクリップボードのボタンから貼り付ける。" +
+            "保存期間を短くすると、期限を過ぎた履歴は削除される。")
     }
 
     private fun dictionary(content: LinearLayout) {
