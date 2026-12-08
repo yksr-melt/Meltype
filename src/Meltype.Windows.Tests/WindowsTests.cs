@@ -206,10 +206,8 @@ public static class WindowsTests
         using var invoker = new Control();
         invoker.CreateControl();
         using var runtime = TestRuntime.Create(settings);
-        using var composition = new Composition.CompositionService(invoker, runtime, () => settings);
         var injector = new RecordingKeyInjector();
-        typeof(Composition.CompositionService).GetField("_injector", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .SetValue(composition, injector);
+        using var composition = new Composition.CompositionService(invoker, runtime, () => settings, injector);
         using var front = new Keyboard.KeyboardFront(invoker, composition, environment => composition.CreateHost(environment, () => settings), () => null);
         front.OnForegroundChanged(form.Handle);
         front.OnTextInputEntered();

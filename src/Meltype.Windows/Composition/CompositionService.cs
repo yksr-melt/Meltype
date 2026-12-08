@@ -21,15 +21,21 @@ internal sealed class CompositionService : IDisposable
     private readonly ModeIndicatorWindow _indicator = new();
     private readonly SmoothCaretWindow _smoothCaret;
     private readonly Func<Config.Settings> _settings;
-    private readonly IKeyInjector _injector = new KeyInjector();
+    private readonly IKeyInjector _injector;
 
     /// <param name="runtime">設定・辞書・学習データ (どの OS も同じもの)。</param>
     /// <param name="settings">Meltype の設定 (入力欄ごとの設定は <see cref="Ime.ImeHost"/> が決める)。変換ボックスの見た目を決める。</param>
-    public CompositionService(Control invoker, MeltypeRuntime runtime, Func<Config.Settings> settings)
+    /// <param name="injector">キー操作 (Windows の入力テストで置き換える)。</param>
+    public CompositionService(
+        Control invoker,
+        MeltypeRuntime runtime,
+        Func<Config.Settings> settings,
+        IKeyInjector? injector = null)
     {
         _invoker = invoker;
         Runtime = runtime;
         _settings = settings;
+        _injector = injector ?? new KeyInjector();
         _smoothCaret = new SmoothCaretWindow(invoker);
         _smoothCaret.SetEnabled(settings().UsesSmoothCaret);
         runtime.SettingsChanged += _ =>
