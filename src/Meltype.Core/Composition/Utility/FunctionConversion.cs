@@ -29,7 +29,6 @@ internal sealed class FunctionConversion : IUtilityConversion
         var raw = CompositionText.Raw(input.Text);
         if (UtilityConversions.Parse(raw, input.Context.Settings) is not { } candidatesAt) return null;
         var candidates = candidatesAt(input.Context).ToList();
-        if (candidates.Count == 0) return null;
         if (!candidates.Any(c => c.Text == raw)) candidates.Add(new(raw));
         return new(candidates.Select(c => c.Text).ToList(), UtilityPlacement.Replace)
         {

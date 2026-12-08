@@ -131,15 +131,14 @@ internal static class UtilityConversions
     ];
 
     /// <summary>打った英字の全体が関数記法 (英字の名前 + (引数)) なら、最初に解釈できた変換の、候補を作る関数。そうでなければ null。</summary>
-    internal static Func<UtilityContext, IReadOnlyList<FunctionCandidate>>? Parse(string raw, Settings? settings = null)
+    internal static Func<UtilityContext, IReadOnlyList<FunctionCandidate>>? Parse(string raw, Settings settings)
     {
         var trimmed = raw.Trim();
         var open = trimmed.IndexOf('(');
         if (open <= 0 || !trimmed.EndsWith(')') || !trimmed[..open].All(char.IsAsciiLetter)) return null;
         var name = trimmed[..open].ToLowerInvariant();
         var args = trimmed[(open + 1)..^1].Trim();
-        var effective = settings ?? new Settings();
-        return Functions.Select(c => c.Parse(name, args, effective)).FirstOrDefault(f => f is not null);
+        return Functions.Select(c => c.Parse(name, args, settings)).FirstOrDefault(f => f is not null);
     }
 
     /// <summary>一致したすべての変換の候補。1 つでも Replace なら Replace、そうでなく 1 つでも Prepend なら Prepend にする。どれも一致しなければ null。</summary>

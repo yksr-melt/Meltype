@@ -71,11 +71,15 @@ public static class ClipboardConversionTests
         multiline.Type("kurippu ");
         Assert.DoesNotContain(multiline.Host.View!.Candidates, c => c.Contains("1行目", StringComparison.Ordinal));
 
-        // 複数行や空のクリップボードでは clip() で不正な候補を出さない
-        var emptyFn = new Keyboard { ClipboardCandidates = true };
-        emptyFn.Host.ClipboardText = "1行目\n2行目";
-        emptyFn.Type("clip() ");
-        Assert.DoesNotContain(emptyFn.Host.View!.Candidates, c => c.Contains("1行目", StringComparison.Ordinal));
+        // 複数行や空のクリップボードでは、clip() は打った clip() のまま変換する (候補が 1 つなので一覧は出ない)
+        foreach (var clipboard in new[] { "1行目\n2行目", null })
+        {
+            var unusable = new Keyboard { ClipboardCandidates = true };
+            unusable.Host.ClipboardText = clipboard;
+            unusable.Type("clip() ");
+            Assert.Equal("clip()", unusable.Host.View!.Text);
+            Assert.Empty(unusable.Host.View.Candidates);
+        }
 
         // 設定 OFF 時は関数記法も含め通常入力に干渉しない
         var off = new Keyboard { ClipboardCandidates = false };
