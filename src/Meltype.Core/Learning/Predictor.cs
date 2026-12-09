@@ -25,9 +25,9 @@ internal sealed class PhraseHistory
     private int _version;
     private (int Version, (string Reading, string Text, int Count, long Used, int Order)[] Items)? _index;
 
-    public PhraseHistory(string? path)
+    public PhraseHistory(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = [];

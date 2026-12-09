@@ -72,6 +72,15 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         }
         shown = candidates
         shownSelected = selected
+        applyCandidateStyles()
+        if (selected != null && selected in 0 until row.childCount) {
+            val target = row.getChildAt(selected)
+            post { scrollIntoView(target) }
+        }
+    }
+
+    private fun applyCandidateStyles() {
+        val selected = shownSelected
         for (i in 0 until row.childCount) {
             val tv = row.getChildAt(i) as TextView
             val on = i == selected
@@ -82,9 +91,13 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             tv.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tv.setTextColor(if (on) palette.pill else palette.text)
         }
-        if (selected != null && selected in 0 until row.childCount) {
-            val target = row.getChildAt(selected)
-            post { scrollIntoView(target) }
+    }
+
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            applyCandidateStyles()
+            invalidate()
         }
     }
 
@@ -100,11 +113,13 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     /** 画面が回ったら、作り直されなくても、その向きの高さで測り直す。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        palette = Palette.of(context)
-        val currentSelection = shownSelected
-        shownSelected = null
-        show(shown, currentSelection)
+        applyPalette(Palette.of(newConfig))
         requestLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -103,8 +103,8 @@ internal static class TypingHarness
         /// <summary>フロントが渡すキャレットの前の文字。</summary>
         public string Before => PrecedingText ?? Document;
 
-        /// <summary>入力欄の中身 (確定した文字列と、確定し直すときの削除を反映したもの)。</summary>
-        public string Document { get; private set; } = "";
+        /// <summary>入力欄の中身 (確定した文字列と、確定し直すときの削除を反映したもの)。打つ前に入れた文字列は、キャレットの前の文になる。</summary>
+        public string Document { get; set; } = "";
 
         public string? ClipboardText { get; set; }
         public (string Title, string Artist)? NowPlaying { get; set; }
@@ -318,7 +318,6 @@ internal static class TypingHarness
                 Candidates = Candidates,
                 ContextRules = Rules,
                 History = history ?? new ConversionHistory(null),
-                MoreCandidates = moreCandidates is null ? null : (reading, _) => moreCandidates(reading),
                 UserDictionary = userDictionary,
                 Misspellings = Misspellings,
                 Languages = languages,
@@ -331,7 +330,8 @@ internal static class TypingHarness
                 Now = now ?? (() => DateTime.Now),
             };
             MeltypeRuntime.Connect(detector, services);
-            _ime = new ImeHost(this, new SessionParts(detector, converter ?? Converter, services)
+            _ime = new ImeHost(this, new SessionParts(detector,
+                new ConversionService(converter ?? Converter, moreCandidates is null ? null : (reading, _) => moreCandidates(reading)), services)
             {
                 ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(DirectEngine, letters, final, settings),
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,

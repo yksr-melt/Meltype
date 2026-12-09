@@ -218,6 +218,7 @@ internal sealed class MeltypeEngine : IDisposable
         else Keyboard?.Refresh();
         // Meltype IME のモードにしたら (設定アプリでも、Meltype IME の登録でも)、いま使う入力方式も Meltype IME にする (Win + Space で選び直さなくてよいように)
         if (SwitchesToTsf(previous.Mode, next.Mode)) Tip.TipServer.ActivateForSession();
+        if (next.Mode == InputMode.Tsf) Tip.TipServer.NotifySettingsChanged();
         Log.Info($"設定を反映しました (モード: {next.Mode}, 有効: {(next.Enabled ? "ON" : "OFF")}, 自動判定: {(next.AutoDetection ? "ON" : "OFF")}, 入力方式: {next.InputStyle})。");
     }
 
@@ -234,8 +235,8 @@ internal sealed class MeltypeEngine : IDisposable
         _disposed = true;
         _monitor.Dispose();
         _remote.Dispose();
-        Runtime.Dispose();
+        // ログのファイルは Runtime が閉じるので、先に書く
         Log.Info("Meltype を終了しました。");
-        Log.FlushFile();
+        Runtime.Dispose();
     }
 }

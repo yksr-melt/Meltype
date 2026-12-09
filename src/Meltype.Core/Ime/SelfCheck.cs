@@ -39,7 +39,7 @@ public static class SelfCheck
         {
             // フロントと同じく ImeHost に打ったキーを送る (変換エンジンは使わない)
             var settings = new Config.Settings();
-            var host = new ImeHost(new NoEnvironment(), new SessionParts(CompositionDetector.CreateDefault(), new NoConverter(), new CompositionServices()), () => settings);
+            var host = new ImeHost(new NoEnvironment(), new SessionParts(CompositionDetector.CreateDefault(), new ConversionService(new NoConverter()), new CompositionServices()), () => settings);
             ImeOutput? output = null;
             foreach (var c in "kyouhagoogle") output = host.Handle(new ImeEvent.KeyPressed(new ImeKey { Ch = c }));
             return output?.Result.View?.Text ?? "(表示なし)";
@@ -70,9 +70,7 @@ public static class SelfCheck
             try
             {
                 new ConversionHistory(Path.Combine(directory, "conversions.json")).Remember("はしを", "箸を");
-                Diagnostics.Log.SetFileOutput(Path.Combine(directory, "meltype.log"));
-                Diagnostics.Log.Info("自己診断");
-                Diagnostics.Log.SetFileOutput(null);
+                using (new Diagnostics.LogFile(Path.Combine(directory, "meltype.log"))) Diagnostics.Log.Info("自己診断");
                 return string.Join(",", Directory.GetFiles(directory).Select(Path.GetFileName));
             }
             finally

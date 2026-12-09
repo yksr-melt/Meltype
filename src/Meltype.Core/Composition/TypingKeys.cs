@@ -130,7 +130,7 @@ internal static class TypingKeys
             Set(state, scene, input with { Text = input.Text with { SuggestionAccepted = true } });
             return true;
         }
-        if (CompositionPredictions.WithCurrentPredictions(input, env) is { Predictions: { Items.Count: > 0 } list } predicted)
+        if (CompositionPredictions.WithCurrentPredictions(input, env, state.Direct) is { Predictions: { Items.Count: > 0 } list } predicted)
         {
             // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
             var step = key.Shift ? -1 : 1;
@@ -297,7 +297,7 @@ internal static class TypingKeys
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
         ConversionStart.HasRegisteredReading(text, env) ||
-        (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
+        (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env)), env.Settings) is not null);
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
     private static bool EditsReading(CompositionScene.WithInput scene) =>
