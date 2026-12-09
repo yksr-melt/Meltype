@@ -37,8 +37,13 @@ pub mod exports {
     #[unsafe(no_mangle)]
     pub unsafe extern "system" fn MeltypeTipCreate(stub: HWND, service: *mut *mut core::ffi::c_void) -> HRESULT {
         let Some(service) = (unsafe { service.as_mut() }) else { return E_INVALIDARG };
-        *service = TextService::create(stub, super::pipe::meltype_exe()).into_raw();
-        S_OK
+        match super::guard::com(|| Ok(TextService::create(stub, super::pipe::meltype_exe()))) {
+            Ok(created) => {
+                *service = created.into_raw();
+                S_OK
+            }
+            Err(e) => e.code(),
+        }
     }
 }
 
