@@ -227,7 +227,7 @@ internal static class Performance
 
     public sealed record Distribution(int Count, double Mean, double P50, double P95, double P99, double Max);
 
-    private static Distribution Summary(IEnumerable<double> values)
+    internal static Distribution Summary(IEnumerable<double> values)
     {
         var sorted = values.Order().ToArray();
         if (sorted.Length == 0) return new(0, 0, 0, 0, 0, 0);
