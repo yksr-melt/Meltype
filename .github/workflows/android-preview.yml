@@ -29,6 +29,9 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
+      # Zenzai のテストは本物の llama-server と zenz のモデルを起動して確かめる
+      - name: Engines
+        run: node tools/fetch-engines.ts
       - name: Run desktop shared Core regression tests
         run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Install Android NDK and source-build prerequisites

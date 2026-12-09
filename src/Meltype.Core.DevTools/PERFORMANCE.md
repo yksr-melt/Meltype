@@ -6,12 +6,12 @@ Meltype キーボードで決まった例文を打ち、1 キーの遅延・Spac
 精度は `--perf` では測りません。[開発文書の「精度の比較」](../../docs/dev/DEVELOPMENT.md#精度の比較) の手順で比べます。
 
 ```bash
-node tools/fetch-mozc-helper.ts
+node tools/fetch-engines.ts
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
 ```
 
 `--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.DevTools/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
-Mozc の変換ヘルパーは、`MELTYPE_MOZC` に指定したもの、無ければ `node tools/fetch-mozc-helper.ts` で取得したものを使います。どちらも無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
+Mozc の変換ヘルパーは、`MELTYPE_MOZC` に指定したもの、無ければ `node tools/fetch-engines.ts` で取得したものを使います。どちらも無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
 ## 前と後を比べる

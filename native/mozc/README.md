@@ -10,14 +10,13 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、ヘルパ�
 | `meltype_mozc_helper.cc` | ヘルパーのソース。標準入出力で 変換 (`C`)・逆変換 (`R`) を受け付ける (やり取りの形式はファイルの先頭に説明) |
 | `BUILD.fragment` | Mozc の `src/converter/BUILD.bazel` に足す Bazel の定義 |
 | `MOZC_COMMIT` | ビルドする Mozc の commit (動作を確かめた版に固定)。版を上げるときは、`src/data/dictionary_oss/BUILD.bazel` に `"dictionary09.txt",` の行が 1 か所だけあることを確かめる (`dictionary_ut.txt` を足す処理が目印にしている。直す場所は `build-mozc-helper.sh` のコメントに書いてある) |
-| `HELPER_RELEASE` | 開発の道具 (`src/Meltype.Core.DevTools`) が使うヘルパーのリリースのタグ。`node tools/fetch-mozc-helper.ts` がそのリリースの zip から `bin/release/<タグ>/` に取り出す。ヘルパーのソースや `MOZC_COMMIT` を変えたら、その変更を含むリリースのタグに上げる |
 | `BAZEL_SHA256` | Bazelisk が取得する Bazel の SHA-256。`MOZC_COMMIT` を上げて Mozc の Bazel の版が変わったら、ファイルの先頭のコメントに従って置き換える (無いとビルドが止まる) |
 | `Build-MozcHelper.ps1` | Mozc を取得してヘルパーをビルドし、`bin\` にライセンスと一緒に置く |
 | `build-mozc-helper.sh` | 同じことを Linux・macOS で行う (`bin/linux/`・`bin/mac/` に置く) |
 | `bazel-downloader.cfg` | Linux・macOS の Bazel が、GitHub Releases の依存ファイルを公式ミラーからも取得するための設定 |
 | `merge-ut-dictionary.py` | Mozc-UT の辞書 (`mozcdic-ut.txt`) を Mozc の辞書に統合する (下の「Mozc-UT の辞書を使う」) |
 | `tests/` | `merge-ut-dictionary.py` のテスト。本物の Mozc も UT の辞書も要らない |
-| `bin\` | ビルドしたヘルパー (Git には入れない)。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-mozc-helper.ts` が取り出したもの |
+| `bin\` | ビルドしたヘルパー (Git には入れない)。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-engines.ts` が `../ENGINES_RELEASE` の版のリリースの zip から取り出したもの (開発の道具とテストが使う)。ヘルパーのソースや `MOZC_COMMIT` を変えたら、その変更を含むリリースのタグに `../ENGINES_RELEASE` を上げる |
 
 ## ビルド
 

@@ -58,6 +58,12 @@ jobs:
             }
           }
           "version=$version" >> $env:GITHUB_OUTPUT
+      # テストは本物の Mozc の変換ヘルパーと Zenzai を起動して確かめる
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Engines
+        run: node tools/fetch-engines.ts
       # publish の構成も確かめた後、テスト成功を Artifact 保存と署名の必須条件にする。
       - name: Test application before uploading
         run: |

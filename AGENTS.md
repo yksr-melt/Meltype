@@ -97,6 +97,9 @@ OS 間の差分はできるだけ作らない。
 ```bash
 dotnet build Meltype.sln
 
+# テストが起動する変換エンジン (Mozc 変換ヘルパーと Zenzai) を取得する
+node tools/fetch-engines.ts
+
 # コアのテスト（Linux / macOS / Windows どれでも。xUnit）
 dotnet test --project src/Meltype.Core.Tests
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
@@ -117,7 +120,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --version
 node tools/check-dictionaries.ts
 ```
 
-`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc 変換ヘルパーで漢字変換する。ヘルパーは `node tools/fetch-mozc-helper.ts` で取得する（`native/mozc/HELPER_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc-helper.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc 変換ヘルパーで漢字変換する。ヘルパーは `node tools/fetch-engines.ts` で取得する（`native/ENGINES_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc-helper.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 
