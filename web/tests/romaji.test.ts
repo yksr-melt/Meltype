@@ -57,7 +57,7 @@ describe("ローマ字→かな", () => {
 
 describe("お手本と打ったものの並べ方", () => {
   it("抜け・置き換え・余計な字を分ける", () => {
-    const kinds = (a, b) =>
+    const kinds = (a: string, b: string) =>
       align(a, b).map((op) => op.op + (op.want || op.got));
     assert.deepEqual(kinds("きょうは", "きうは"), [
       "sameき",
@@ -100,7 +100,7 @@ describe("お手本のローマ字と、関係ない入力", async () => {
     );
   });
 
-  const keysOf = (text) =>
+  const keysOf = (text: string) =>
     [...text].map((char) => [
       char === "<" ? "Backspace" : "Key",
       char === "<" ? "Backspace" : char,

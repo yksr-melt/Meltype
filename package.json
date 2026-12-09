@@ -2,6 +2,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "typecheck": "tsc -p . && echo 'Type checks succeeded.'"
+  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
