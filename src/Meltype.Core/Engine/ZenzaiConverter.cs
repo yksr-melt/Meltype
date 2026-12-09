@@ -283,6 +283,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 span[i] = source[i] is >= 'ぁ' and <= 'ゖ' ? (char)(source[i] + 0x60) : source[i];
         });
 
+    /// <summary>答えがひらがなの読みをそのままカタカナにしただけか。</summary>
+    internal static bool IsKatakanaEcho(string hiragana, string answer) =>
+        hiragana.Any(c => c is >= 'ぁ' and <= 'ゖ') && answer == ToKatakana(hiragana);
+
     private string? Complete(string prompt, CancellationToken timeout)
     {
         try

@@ -104,6 +104,9 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         var other = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
         if (other is not null && string.Concat(other.Select(c => c.Text)) == z[0].Text) return other.Select(c => c with { Zenzai = true }).ToList();
+        // Zenzai が読みをそのままカタカナにした答えは、内容のある Mozc の変換結果を置き換えない
+        if (other is not null && ZenzaiConverter.IsKatakanaEcho(hiragana, z[0].Text) &&
+            (fromMozc is null || MozcConverter.Align(fromMozc, z[0].Text) is null)) return other;
         // 候補は、この変換で文節と一緒に受け取ったものを使う (ヘルパーには聞き直さない)。
         // 文節の読みは Mozc が返したまま (全角の（ を ( にするなど、読み全体と少し違うことがある。Mozc だけで変換するときと同じ)
         if (fromMozc is not null && fromMozc.Any(s => s.Clause.UserWord))
