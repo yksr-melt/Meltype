@@ -922,6 +922,12 @@ public static class NotationTypingTests
             ("に", "GitHub", null, " に"),                           // 前に確定した英単語に続ける
             ("GitHub", "今日は", "に", " GitHub "),                  // キャレットの前後が日本語
             ("I want to go", null, null, "I want to go"),          // 英文はそのまま
+            // #2930: 々 〆 〇 も漢字と同じく日本語の文字
+            ("日々GitHubを使う", null, null, "日々 GitHub を使う"),
+            ("色々APIを試す", null, null, "色々 API を試す"),
+            ("締〆API", null, null, "締〆 API"),
+            ("〇GitHub", null, null, "〇 GitHub"),
+            ("GitHub", "日々", null, " GitHub"),
         })
         {
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
