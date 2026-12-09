@@ -339,6 +339,9 @@ internal static class Henkan
             ? new Engine.ZenzaiConverter(server, model, Meltype.Engine.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), ZenzaiTimeoutMs, mozc: Mozc.Value)
             : null);
 
+    /// <summary>MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL の Zenzai (無ければ null)。</summary>
+    public static Engine.ZenzaiConverter? ZenzaiEngine => Zenzai.Value;
+
     /// <summary>MELTYPE_ZENZAI_SERVER と MELTYPE_ZENZAI_MODEL があるか (ファイルがあるかは <see cref="StartZenzai"/> で確かめる)。</summary>
     public static bool HasZenzai => Zenzai.Value is not null;
 
