@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Text;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Rewriting;
@@ -695,12 +696,12 @@ internal static class KeigoRule
         if (stem.Length < 2) return false;
         var a = stem[^2];
         var b = stem[^1];
-        var bothKanji = IsKanji(a) && IsKanji(b);
+        var bothKanji = KanaChars.IsKanji(a) && KanaChars.IsKanji(b);
         var bothKatakana = IsKatakana(a) && IsKatakana(b);
         return bothKanji || bothKatakana;
     }
 
-    private static bool IsKanji(char c) => c is >= '一' and <= '鿿' or '々';
+    // KanaChars.IsKatakana と違い、長音符 (ー) を含める (サーバー・ユーザー のサ変動詞の語幹)
     private static bool IsKatakana(char c) => c is (>= 'ァ' and <= 'ヺ') or 'ー';
 
     private static string? ConvertQuestion(string readingCore, string textCore, string punct, SubjectRole subjectRole)
