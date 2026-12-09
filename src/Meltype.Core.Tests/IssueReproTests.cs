@@ -28,11 +28,19 @@ public static class IssueReproTests
             ("tukimete", "つきめて"),
             ("tukimeta", "つきめた"),
             ("2tukimeta", "2つきめた"),
+            ("2tukimete", "2つきめて"),
         })
         {
             var keyboard = new Keyboard();
             keyboard.Type(typed);
             Assert.Equal(expected, keyboard.Showing, typed);
+        }
+
+        foreach (var word in new[] { "meta", "mete" })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(word);
+            Assert.Equal(word, keyboard.Showing, $"単独の英単語 {word} は英字のまま");
         }
     }
 
