@@ -201,10 +201,11 @@ public sealed class MeltypeRuntime : IDisposable
     internal HybridConverter CreateConverter(string appDirectory, IMozcHelper? mozcHelper = null)
     {
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
-        ZenzaiConverter.EndStaleServers();
+        var records = ZenzaiConverter.ServerRecords(DataDirectory);
+        ZenzaiConverter.EndStaleServers(records);
         var helper = Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "meltype_mozc_helper.exe" : "meltype_mozc_helper");
         var mozc = new MozcConverter(mozcHelper ?? new MozcHelperProcess(helper, MozcProfile()), _time);
-        var zenzai = new ZenzaiHolder(time: _time, mozc: mozc);
+        var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, mozc, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
@@ -278,9 +279,8 @@ public sealed class MeltypeRuntime : IDisposable
         {
             UserDictionary = UserDictionary,
             Predictor = new Predictor(Phrases, () => UserDictionary.Words.Select(w => (w.Reading, w.Word)), History),
-            MoreCandidates = candidates,
         };
-        return new SessionParts(Detector, converter, services)
+        return new SessionParts(Detector, new ConversionService(converter, candidates), services)
         {
             // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,

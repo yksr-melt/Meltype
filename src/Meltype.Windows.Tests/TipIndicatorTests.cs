@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Meltype.Composition;
@@ -101,5 +102,61 @@ public static class TipIndicatorTests
         Assert.True(!Shown("ModeToggleRequested", thread: 0), "入力スレッドが分からなければ出さない");
         settings.Mode = InputMode.Keyboard;
         Assert.True(!Shown("ModeToggleRequested"), "動作モードが Meltype キーボードなら、Meltype IME の切り替えでは出さない");
+    }
+
+    [StaFact]
+    public static void Indicator_OnFocusIsShownOnlyAtTheTsfPosition()
+    {
+        // #2083: 入力欄に入った知らせに DLL が位置を付けられなかったら、表示せず、常駐側でキャレットも探さない。
+        // 位置が付いた知らせ (ふつうの入力欄) と、明示的な切り替えは今までどおり出す
+        var settings = new Settings { Mode = InputMode.Tsf, ModeIndicator = ModeIndicatorTiming.OnSwitchAndFocus };
+        using var invoker = new Control();
+        invoker.CreateControl();
+        using var runtime = TestRuntime.Create();
+        using var composition = new Composition.CompositionService(invoker, runtime, () => new Settings());
+        var indicator = (ModeIndicatorWindow)typeof(CompositionService).GetField("_indicator", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(composition)!;
+        using var server = new Tip.TipServer(invoker, composition, environment => composition.CreateHost(environment, () => settings));
+        var host = server.Connect("harness", 0);
+        var foreground = WindowsIme.ImeTarget.FromForeground()?.ThreadId ?? 0;
+        Assert.True(foreground != 0, "前面の入力スレッドがある");
+        Point? Shown(string type, string position, string fields = "")
+        {
+            indicator.Hide();
+            var request = Tip.TipRequest.Parse($"{{\"thread\":{foreground}{position},\"event\":{{\"version\":{Ime.ImeHost.Version},\"type\":\"{type}\",\"instance\":\"t1\",\"imeOpen\":true{fields}}}}}")!;
+            server.Handle(host, request);
+            Application.DoEvents();
+            return indicator.Visible ? indicator.Location : null;
+        }
+        const string entered = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}";
+        // 表示は作業領域に収めるので、期待する位置も同じく収める
+        Point Placed(Point anchor)
+        {
+            var location = new Point(anchor.X + 2, anchor.Y + 2);
+            var area = Screen.FromPoint(location).WorkingArea;
+            return new Point(Math.Clamp(location.X, area.Left, area.Right - indicator.Width), Math.Clamp(location.Y, area.Top, area.Bottom - indicator.Height));
+        }
+
+        var area = Screen.PrimaryScreen!.WorkingArea;
+        var tsf = new Point(area.Left + 40, area.Top + 40);
+        var position = $",\"x\":{tsf.X},\"y\":{tsf.Y}";
+        Assert.Equal<Point?>(Placed(tsf), Shown("CaretMoved", position, entered), "入力欄に入った知らせに DLL の位置があれば、そこに出す");
+        Assert.Equal<Point?>(Placed(tsf), Shown("ModeToggleRequested", position), "明示的な切り替えは今までどおり出す");
+
+        // 知らせは、FocusInspector が新しいフォーカスを知る前に届くことがある (Steam の検索欄からメニューへ移ったとき)。
+        // そのときは直前の欄 (入力欄) を調べ終えた結果が残っているが、それでも表示せず、キャレットも探さない
+        var inspector = composition.Focus;
+        var fields = typeof(FocusInspector);
+        var stateType = fields.GetNestedType("FocusState", BindingFlags.NonPublic)!;
+        fields.GetField("_state", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector,
+            Activator.CreateInstance(stateType, new FocusInfo(true, false, new Rectangle(area.Left + 40, area.Top + 40, 200, 24), "Edit \"名前で検索\" ()"), IntPtr.Zero));
+        fields.GetField("_resolvedSequence", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector, 0L);
+        Assert.True(inspector is { Resolved: true, Current: { IsTextInput: true, IsPassword: false } }, "直前の欄が入力欄と判定済み");
+        Assert.Equal<Point?>(null, Shown("CaretMoved", "", entered), "入力欄に入った知らせに位置が無ければ、表示しない");
+        // UI Automation は、フォーカスを一度も調べていないこの FocusInspector では、キャレットを探したときにしか作らない (CaretBounds は最大 60ms 待つ)
+        var searched = Stopwatch.StartNew();
+        bool Searched() => fields.GetField("_automation", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inspector) is not null ||
+            (bool)fields.GetField("_automationUnavailable", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inspector)!;
+        while (!Searched() && searched.ElapsedMilliseconds < 300) Thread.Sleep(10);
+        Assert.True(!Searched(), "キャレットを UI Automation・MSAA で問い合わせない");
     }
 }

@@ -45,8 +45,11 @@ public static class UtilityConversionTests
             Assert.True(UtilityConversions.Functions.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.Functions に無い");
     }
 
-    private static IEnumerable<string> FunctionCandidates(string raw) =>
-        UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
+    private static IEnumerable<string> FunctionCandidates(string raw)
+    {
+        var settings = new Meltype.Config.Settings();
+        return UtilityConversions.Parse(raw, settings)?.Invoke(new UtilityContext(settings, Tuesday, () => null, () => null, null, () => null, null)).Select(c => c.Text) ?? [];
+    }
 
     [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()
@@ -154,29 +157,23 @@ public static class UtilityConversionTests
     public static void StaleLearning_IsDroppedWhenLoaded()
     {
         // 前の版が覚えてしまった日時・版・時候の挨拶・クリップボードの文字は、読み込むときに捨てる。普通の語は残す
-        var directory = Path.Combine(Path.GetTempPath(), $"meltype-stale-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var conversions = Path.Combine(directory, "conversions.json");
-            string[][] entries =
-            [
-                ["あした", "2026/11/11"], ["きのう", "月曜日"], ["ことし", "令和八年"], ["ばーじょん", "Meltype-1.4.1"],
-                ["じこう", "晩秋の候"], ["くりっぷぼーど", "パスワード123"], ["ほかの", "！\uFFFC他のメッセージオプション"],
-                ["きょう", "京"], ["かようび", "火曜日"], ["じこう", "時効"], ["れいわ8ねん", "2026年"], ["くりっぷぼーど", "クリップボード"],
-            ];
-            File.WriteAllText(conversions, "{" + string.Join(",", entries.Take(9).Select(e => $"\"{e[0]}\":{{\"Text\":\"{e[1]}\",\"Used\":\"2026-11-01T00:00:00Z\"}}")) + "}");
-            var history = new ConversionHistory(conversions);
-            foreach (var reading in new[] { "あした", "きのう", "ことし", "ばーじょん", "ほかの" }) Assert.True(history.Get(reading) is null, $"{reading} は捨てる");
-            Assert.Equal("京", history.Get("きょう"));
-            Assert.Equal("火曜日", history.Get("かようび"), "読みに ようび がある語は残す");
-            foreach (var (reading, text, kept) in new[] { ("じこう", "晩秋の候", false), ("くりっぷぼーど", "パスワード123", false), ("じこう", "時効", true), ("れいわ8ねん", "2026年", true), ("くりっぷぼーど", "クリップボード", true) })
-                Assert.Equal(!kept, StaleWords.IsStale(reading, text), $"{reading} → {text}");
-            var phrases = Path.Combine(directory, "phrases.txt");
-            File.WriteAllLines(phrases, ["きょうは\t2026/11/10は\t3\t0", "きょうは\t今日は\t3\t0", "きょうの\t今日の！\uFFFC他のメッセージオプション\t3\t0"]);
-            Assert.Equal("今日は", string.Join(",", new PhraseHistory(phrases).StartingWith("きょ")), "予測変換の語句も捨てる");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        string[][] entries =
+        [
+            ["あした", "2026/11/11"], ["きのう", "月曜日"], ["ことし", "令和八年"], ["ばーじょん", "Meltype-1.4.1"],
+            ["じこう", "晩秋の候"], ["くりっぷぼーど", "パスワード123"], ["ほかの", "！\uFFFC他のメッセージオプション"],
+            ["きょう", "京"], ["かようび", "火曜日"], ["じこう", "時効"], ["れいわ8ねん", "2026年"], ["くりっぷぼーど", "クリップボード"],
+        ];
+        var conversions = directory.Write("conversions.json", "{" + string.Join(",", entries.Take(9).Select(e => $"\"{e[0]}\":{{\"Text\":\"{e[1]}\",\"Used\":\"2026-11-01T00:00:00Z\"}}")) + "}");
+        var history = new ConversionHistory(conversions);
+        foreach (var reading in new[] { "あした", "きのう", "ことし", "ばーじょん", "ほかの" }) Assert.True(history.Get(reading) is null, $"{reading} は捨てる");
+        Assert.Equal("京", history.Get("きょう"));
+        Assert.Equal("火曜日", history.Get("かようび"), "読みに ようび がある語は残す");
+        foreach (var (reading, text, kept) in new[] { ("じこう", "晩秋の候", false), ("くりっぷぼーど", "パスワード123", false), ("じこう", "時効", true), ("れいわ8ねん", "2026年", true), ("くりっぷぼーど", "クリップボード", true) })
+            Assert.Equal(!kept, StaleWords.IsStale(reading, text), $"{reading} → {text}");
+        var phrases = directory.File("phrases.txt");
+        File.WriteAllLines(phrases, ["きょうは\t2026/11/10は\t3\t0", "きょうは\t今日は\t3\t0", "きょうの\t今日の！\uFFFC他のメッセージオプション\t3\t0"]);
+        Assert.Equal("今日は", string.Join(",", new PhraseHistory(phrases).StartingWith("きょ")), "予測変換の語句も捨てる");
     }
 
     [Fact]

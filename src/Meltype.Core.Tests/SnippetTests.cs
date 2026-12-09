@@ -46,27 +46,19 @@ public static class SnippetTests
     [Fact]
     public static void Store_SavesExportsAndImports()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-snippets-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var path = Path.Combine(directory, "snippets.json");
-            var store = new SnippetStore(path);
-            Assert.True(store.Set("sig", "--\r\n雪代"), "複数行も登録できる");
-            Assert.True(!store.Set("bad name", "x") && !store.Set("a;b", "x") && !store.Set("empty", ""), "名前に空白・; は使えない。文が空なら登録しない");
-            Assert.Equal("--\n雪代", new SnippetStore(path).Get("sig"), "保存して読み込める");
+        using var directory = new TempDirectory();
+        var path = directory.File("snippets.json");
+        var store = new SnippetStore(path);
+        Assert.True(store.Set("sig", "--\r\n雪代"), "複数行も登録できる");
+        Assert.True(!store.Set("bad name", "x") && !store.Set("a;b", "x") && !store.Set("empty", ""), "名前に空白・; は使えない。文が空なら登録しない");
+        Assert.Equal("--\n雪代", new SnippetStore(path).Get("sig"), "保存して読み込める");
 
-            var exported = store.Export();
-            var other = new SnippetStore(null);
-            other.Set("sig", "古い");
-            Assert.Equal(1, other.Import(exported));
-            Assert.Equal("--\n雪代", other.Get("sig"), "同じ名前は取り込んだ方にする");
-            store.Remove("sig");
-            Assert.Equal(0, new SnippetStore(path).Count, "消したら残らない");
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        var exported = store.Export();
+        var other = new SnippetStore(null);
+        other.Set("sig", "古い");
+        Assert.Equal(1, other.Import(exported));
+        Assert.Equal("--\n雪代", other.Get("sig"), "同じ名前は取り込んだ方にする");
+        store.Remove("sig");
+        Assert.Equal(0, new SnippetStore(path).Count, "消したら残らない");
     }
 }
