@@ -324,7 +324,7 @@ internal static class Performance
         }
     }
 
-    /// <summary>候補の一覧 (MoreCandidates) を引いた時間を数える。</summary>
+    /// <summary>候補の一覧 (ConversionService.Candidates) を引いた時間を数える。</summary>
     private sealed class TimedCandidates(Func<string, IReadOnlyList<string>> inner)
     {
         private long _ticks;

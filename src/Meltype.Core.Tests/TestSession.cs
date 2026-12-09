@@ -23,8 +23,9 @@ internal sealed class TestSession : IImeEnvironment
     /// <param name="timeMs">キーを処理した時刻 (ミリ秒)。null なら実際の時刻。</param>
     /// <param name="lateResults">変換エンジンの答えを待たず、後から RefreshConversion で受け取るか (<see cref="SessionParts.LateResults"/>)。</param>
     public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
-        Func<string, bool, Detection.Verdict>? classifyDirect = null, Func<long>? timeMs = null, bool lateResults = false)
-        : this(new SessionParts(detector ?? TypingHarness.Detector, converter ?? new TypingHarness.FakeConverter(), services ?? new CompositionServices())
+        Func<string, bool, Detection.Verdict>? classifyDirect = null, Func<long>? timeMs = null, bool lateResults = false,
+        Func<string, long, IReadOnlyList<string>>? candidates = null)
+        : this(new SessionParts(detector ?? TypingHarness.Detector, new ConversionService(converter ?? new TypingHarness.FakeConverter(), candidates), services ?? new CompositionServices())
         {
             ClassifyDirect = classifyDirect is null ? null : (letters, final, _) => classifyDirect(letters, final),
             TimeMs = timeMs ?? (() => Environment.TickCount64),

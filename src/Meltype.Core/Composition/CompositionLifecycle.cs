@@ -134,8 +134,8 @@ internal static class CompositionLifecycle
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
         };
-        // ライブ変換の控えは 1 回の入力の間だけ使う (前の入力の後に登録した語・変わった設定・変換エンジンの失敗を持ち越さない)
-        state.LiveCache.Clear();
+        // 見せる答えは 1 回の入力の間だけ同じにする (前の入力の後に登録した語・変換エンジンの失敗を持ち越さない)
+        env.Conversion.Accept();
         state.Scene = new CompositionScene.Typing(input);
         return input;
     }
