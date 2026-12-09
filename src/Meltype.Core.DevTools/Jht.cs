@@ -15,7 +15,7 @@ namespace Meltype.DevTools;
 internal static class Jht
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-    private const int MaxPatterns = 24;
+    internal const int MaxPatterns = 24;
 
     private static readonly Dictionary<string, string[]> Romaji = Build();
 
@@ -134,9 +134,13 @@ internal static class Jht
         return patterns.Distinct().Take(MaxPatterns).ToList();
     }
 
-    public static void Run(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine)
+    /// <summary>
+    /// 出てほしい文を打ってみて、結果を 1 行の JSON で出す。zenzai があれば、同じ打ち方を Zenzai も使って打った結果を zenzai に出す
+    /// (Mozc だけの結果と比べるため。--repro と同じ)。patterns は試す打ち方の数 (多くの文を続けて試すとき、1 にして時間を省く)。
+    /// </summary>
+    public static void Run(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine, Func<TypingHarness.Keyboard>? zenzai = null, int patterns = MaxPatterns)
     {
-        try { RunCore(expected, reading, readingOf, keyboard, engine); }
+        try { RunCore(expected, reading, readingOf, keyboard, engine, zenzai, patterns); }
         catch (InvalidDataException ex)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
@@ -144,7 +148,7 @@ internal static class Jht
         }
     }
 
-    public static void Batch(Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, Func<string> engine)
+    public static void Batch(Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, Func<string> engine, Func<TypingHarness.Keyboard>? zenzai, int patterns)
     {
         Console.InputEncoding = new UTF8Encoding(false);
         Console.OutputEncoding = new UTF8Encoding(false);
@@ -152,13 +156,13 @@ internal static class Jht
         {
             var slash = line.IndexOf(" / ", StringComparison.Ordinal);
             Henkan.Reset();
-            try { Run(slash >= 0 ? line[..slash] : line, slash >= 0 ? line[(slash + 3)..] : null, readingOf, keyboard, engine()); }
+            try { Run(slash >= 0 ? line[..slash] : line, slash >= 0 ? line[(slash + 3)..] : null, readingOf, keyboard, engine(), zenzai, patterns); }
             catch (Exception ex) { Console.WriteLine(JsonSerializer.Serialize(new { error = $"試せませんでした ({ex.GetType().Name})" })); }
             Console.Out.Flush();
         }
     }
 
-    private static void RunCore(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine)
+    private static void RunCore(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine, Func<TypingHarness.Keyboard>? zenzai, int patterns)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
         expected = expected.Trim();
@@ -195,69 +199,96 @@ internal static class Jht
         expected = System.Text.RegularExpressions.Regex.Replace(expected, @"(?<=[^ -~]) +(?=[^ -~])", "");
 
         var results = new List<object>();
-        foreach (var keys in Patterns(runs, readings))
+        foreach (var keys in Patterns(runs, readings).Take(patterns))
         {
-            var live = keyboard();
-            live.Type(keys + "\n");
-            var entered = live.Host.Document;
-
-            var k = keyboard();
-            k.Type(keys + " ");
-            var notes = new List<string>();
-            string first;
-            if (k.Host.View is { Converting: true, Clauses: { } clauses } view)
+            var mozc = Try(keys, expected, keyboard);
+            object? withZenzai = null;
+            if (zenzai is not null)
             {
-                var committed = k.Host.Document;
-                first = committed + string.Concat(clauses);
-                var all = new List<List<string>>();
-                for (var c = 0; c < clauses.Count; c++)
-                {
-                    if (c > 0) k.Press(VirtualKeys.Right);
-                    all.Add(k.Host.View!.Candidates.ToList());
-                }
-                var remaining = expected;
-                if (committed.Length > 0)
-                {
-                    var same = 0;
-                    while (same < committed.Length && same < expected.Length && committed[same] == expected[same]) same++;
-                    if (same < committed.Length) notes.Add($"空白までで確定した部分: 「{Trim(committed[same..], 12)}」が違う (出てほしいのは「{Trim(expected[same..], 12)}」)");
-                    remaining = expected[Math.Min(committed.Length, expected.Length)..];
-                }
-                for (var c = 0; c < clauses.Count; c++)
-                {
-                    if (remaining.Length == 0) { notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 出てほしい文より文節が多い (余分)"); continue; }
-                    var candidates = all[c];
-                    var found = candidates.FindIndex(x => x.Length > 0 && remaining.StartsWith(x, StringComparison.Ordinal));
-                    if (found >= 0)
-                    {
-                        if (found > 0 && HalfWidth(candidates[0]) == HalfWidth(candidates[found])) notes.Add($"記号の全角 / 半角だけが違う: 「{candidates[0]}」→「{candidates[found]}」 (日本語の文の中の記号は全角になる。半角は候補の {found + 1} 番目)");
-                        else if (found > 0) notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 「{candidates[found]}」は候補の {found + 1} 番目 (最初の変換では出ない)");
-                        remaining = remaining[candidates[found].Length..];
-                        continue;
-                    }
-                    var length = remaining.Length;
-                    if (c + 1 < clauses.Count)
-                    {
-                        var next = all[c + 1];
-                        length = Enumerable.Range(1, remaining.Length - 1)
-                            .FirstOrDefault(p => next.Any(x => x.Length > 0 && remaining[p..].StartsWith(x, StringComparison.Ordinal)), Math.Min(clauses[c].Length, remaining.Length));
-                    }
-                    notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 出てほしい「{remaining[..length]}」が候補に無い (区切りが違うか、候補に無い)");
-                    remaining = remaining[length..];
-                }
-                if (remaining.Length > 0) notes.Add($"最後の「{remaining}」が出ていない (文節が足りない)");
+                var z = Try(keys, expected, zenzai);
+                // Zenzai が答えなかった変換は Mozc の結果になるので、Zenzai の結果として出さない
+                withZenzai = Henkan.ZenzaiFailure is { } failure ? new { error = failure } : new { entered = z.Entered, first = z.First, liveOk = z.Entered == expected, firstOk = z.First == expected, notes = z.Notes };
             }
-            else first = k.Host.Document.TrimEnd();
-            var split = Words(entered) == Words(expected);
-            if (!split) notes.Insert(0, $"日本語 / 英語の分かれ方が違う (英字: {(Words(entered) is { Length: > 0 } w ? w : "なし")}、出てほしいのは {(Words(expected) is { Length: > 0 } e ? e : "なし")})");
-            foreach (var result in new[] { first, entered }.Distinct())
-            {
-                if (result != expected && HalfWidth(result) == HalfWidth(expected)) notes.Add($"記号の全角 / 半角だけが違う: {WidthDifference(result, expected)} (日本語の文の中の記号は全角になる。半角は候補にある)");
-            }
-            results.Add(new { keys, entered, first, liveOk = entered == expected, firstOk = first == expected, splitOk = split, notes });
+            results.Add(new { keys, entered = mozc.Entered, first = mozc.First, liveOk = mozc.Entered == expected, firstOk = mozc.First == expected, splitOk = mozc.SplitOk, notes = mozc.Notes, rank = mozc.Rank, zenzai = withZenzai });
         }
         Console.WriteLine(JsonSerializer.Serialize(new { expected, reading = string.Join(" / ", readings), engine, results },
             Json));
+    }
+
+    /// <param name="Rank">
+    /// 文節ごとに、出てほしい表記が候補の何番目 (1 から) にあるかの最大。どれかの文節で候補に無いか、文節が多すぎる・足りないなら null。
+    /// 候補から選び直せば出てほしい文になるか (候補を並べ替えて伸ばせる上限) を数えるのに使う。変換にならなかった (英語だけの) 文は、出てほしい文と同じなら 1。
+    /// </param>
+    private sealed record Attempt(string Entered, string First, bool SplitOk, List<string> Notes, int? Rank);
+
+    private static Attempt Try(string keys, string expected, Func<TypingHarness.Keyboard> keyboard)
+    {
+        var live = keyboard();
+        live.Type(keys + "\n");
+        var entered = live.Host.Document;
+
+        var k = keyboard();
+        k.Type(keys + " ");
+        var notes = new List<string>();
+        string first;
+        int? rank;
+        if (k.Host.View is { Converting: true, Clauses: { } clauses } view)
+        {
+            var committed = k.Host.Document;
+            first = committed + string.Concat(clauses);
+            var all = new List<List<string>>();
+            for (var c = 0; c < clauses.Count; c++)
+            {
+                if (c > 0) k.Press(VirtualKeys.Right);
+                all.Add(k.Host.View!.Candidates.ToList());
+            }
+            var remaining = expected;
+            rank = 1;
+            if (committed.Length > 0)
+            {
+                var same = 0;
+                while (same < committed.Length && same < expected.Length && committed[same] == expected[same]) same++;
+                if (same < committed.Length) { notes.Add($"空白までで確定した部分: 「{Trim(committed[same..], 12)}」が違う (出てほしいのは「{Trim(expected[same..], 12)}」)"); rank = null; }
+                remaining = expected[Math.Min(committed.Length, expected.Length)..];
+            }
+            for (var c = 0; c < clauses.Count; c++)
+            {
+                if (remaining.Length == 0) { notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 出てほしい文より文節が多い (余分)"); rank = null; continue; }
+                var candidates = all[c];
+                var found = candidates.FindIndex(x => x.Length > 0 && remaining.StartsWith(x, StringComparison.Ordinal));
+                if (found >= 0)
+                {
+                    if (found > 0 && HalfWidth(candidates[0]) == HalfWidth(candidates[found])) notes.Add($"記号の全角 / 半角だけが違う: 「{candidates[0]}」→「{candidates[found]}」 (日本語の文の中の記号は全角になる。半角は候補の {found + 1} 番目)");
+                    else if (found > 0) notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 「{candidates[found]}」は候補の {found + 1} 番目 (最初の変換では出ない)");
+                    rank = rank is { } r ? Math.Max(r, found + 1) : null;
+                    remaining = remaining[candidates[found].Length..];
+                    continue;
+                }
+                var length = remaining.Length;
+                if (c + 1 < clauses.Count)
+                {
+                    var next = all[c + 1];
+                    length = Enumerable.Range(1, remaining.Length - 1)
+                        .FirstOrDefault(p => next.Any(x => x.Length > 0 && remaining[p..].StartsWith(x, StringComparison.Ordinal)), Math.Min(clauses[c].Length, remaining.Length));
+                }
+                notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 出てほしい「{remaining[..length]}」が候補に無い (区切りが違うか、候補に無い)");
+                rank = null;
+                remaining = remaining[length..];
+            }
+            if (remaining.Length > 0) { notes.Add($"最後の「{remaining}」が出ていない (文節が足りない)"); rank = null; }
+        }
+        else
+        {
+            first = k.Host.Document.TrimEnd();
+            rank = first == expected ? 1 : null;
+        }
+        var split = Words(entered) == Words(expected);
+        if (!split) notes.Insert(0, $"日本語 / 英語の分かれ方が違う (英字: {(Words(entered) is { Length: > 0 } w ? w : "なし")}、出てほしいのは {(Words(expected) is { Length: > 0 } e ? e : "なし")})");
+        foreach (var result in new[] { first, entered }.Distinct())
+        {
+            if (result != expected && HalfWidth(result) == HalfWidth(expected)) notes.Add($"記号の全角 / 半角だけが違う: {WidthDifference(result, expected)} (日本語の文の中の記号は全角になる。半角は候補にある)");
+        }
+        return new(entered, first, split, notes, rank);
     }
 
     private static string HalfWidth(string text) => new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
