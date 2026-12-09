@@ -29,7 +29,7 @@
 | 端末 (pty) | `tui/meltype-tty` | 同じフォルダーの `libMeltypeNative.so` を dlopen する。`tui/build.sh` が同梱する |
 | Android | `android/app/src/main/kotlin/app/meltype/keyboard/KeyboardService.kt`・`core/ImeJson.kt` (イベントと応答の JSON) | `src/Meltype.Core.CApi` を Android 向けにビルドした `libMeltypeNative.so` を JNI (`android/app/src/main/cpp/meltype_jni.cpp`) から呼ぶ |
 
-変換エンジンは Core が別プロセスで実行する。Mozc は `meltype_mozc_helper`、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、`meltype_mozc_helper` と同じ 1 行の要求に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
+変換エンジンは Core が別プロセスで実行する。Mozc は `mozc_server` (Mozc に `native/mozc/mozc.patch` を当ててビルドしたもの。Core の `src/Meltype.Core/Engine/MozcServer.cs` が Mozc の IPC で Mozc の命令を送る)、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、1 行の要求 (`src/Meltype.Core/Engine/LineMozcEngine.cs`) に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
 `src/Meltype.Core` の namespace は `Ime` → `Composition` (と `Composition.Utility`) → `Detection`・`Learning`・`Engine`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Engine`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
 
@@ -117,7 +117,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --version
 node tools/check-dictionaries.ts
 ```
 
-`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した Mozc 変換ヘルパーで漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。ヘルパーは最新のリリースの zip から取得する（Linux は `Meltype-<版>-linux.zip` 内 `Meltype-linux/mozc/meltype_mozc_helper`、Mac は `Meltype-<版>-mac.zip` 内 `Meltype-mac/Meltype.app/Contents/Resources/mozc/meltype_mozc_helper`、Windows は `Meltype-<版>-windows-portable.zip` 内 `meltype_mozc_helper.exe`）。1.7.1 以前のヘルパーは同梱の語句を受け取れず、`--repro`・`--expect` がエラーになるので、次のリリースまでは main の `linux`・`mac` のワークフローの Artifacts の zip から取得する。`native/mozc/build-mozc-helper.sh` で手元ビルドするのは、ヘルパーのソースや `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、環境変数 `MELTYPE_MOZC` に指定した `mozc_server` で漢字変換する（未指定だとエラーになる。判定だけで打つならコマンドの前に `--judge-only` を付ける）。`mozc_server` は main の `linux`・`mac` のワークフローの Artifacts の zip から取得する（Linux は `Meltype-linux/mozc/mozc_server`、Mac は `Meltype-mac/Meltype.app/Contents/Resources/mozc/mozc_server`）。1.8.0 以前のリリースの zip には `mozc_server` が無い (Mozc の変換ヘルパー `meltype_mozc_helper` が入っている)。`native/mozc/build-mozc.sh` で手元ビルドするのは、`mozc.patch` や `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 

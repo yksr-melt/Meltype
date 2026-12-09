@@ -6,32 +6,32 @@ using Meltype.Engine;
 namespace Meltype.Tests;
 
 /// <summary>
-/// Mozc の変換ヘルパーの代わりに、同じプロセスで答える。変換 (C) は <paramref name="convert"/> (文脈, 読み) の答えを返し、
-/// 答えが null ならヘルパーが落ちたとして扱う (次の <see cref="Start"/> で起動し直す)。受け取った要求は <see cref="Requests"/> に残す。
+/// Mozc の代わりに、同じプロセスで答える。変換 (C) は <paramref name="convert"/> (文脈, 読み) の答え (<see cref="LineMozcEngine"/> の形) を返し、
+/// 答えが null なら Mozc が落ちたとして扱う (次の <see cref="Start"/> で起動し直す)。受け取った要求は <see cref="Requests"/> に残す。
 /// </summary>
 /// <param name="readingOf">逆変換 (R) の答え。null なら 漢字 だけ読める。</param>
 /// <param name="startupMs">起動にかかる時間 (起動を待たずに変換するかのテスト用)。</param>
-internal sealed class FakeMozcHelper(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, int startupMs = 0) : IMozcHelper
+internal sealed class FakeMozc(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, int startupMs = 0) : LineMozcEngine
 {
     private bool _running;
 
+    private int _launches;
+
     public List<string> Requests { get; } = [];
-    public bool IsInstalled => true;
-    public int Launches { get; private set; }
-    public long WorkingSet => 0;
+    public override int Launches => _launches;
 
     /// <summary>1 秒かけて起動し、<see cref="Answer"/> で答える Mozc。</summary>
-    public static MozcConverter Converter() => new(new FakeMozcHelper(Answer, startupMs: 1000));
+    public static MozcConverter Converter() => new(new FakeMozc(Answer, startupMs: 1000));
 
-    public bool Start()
+    public override bool Start()
     {
         if (_running) return true;
         Thread.Sleep(startupMs);
-        Launches++;
+        _launches++;
         return _running = true;
     }
 
-    public string? Send(string request)
+    protected override string? Send(string request)
     {
         Start();
         Requests.Add(request);
@@ -46,9 +46,7 @@ internal sealed class FakeMozcHelper(Func<string, string, string?> convert, Func
         return answer;
     }
 
-    public void Reset() => _running = false;
-
-    public void Dispose() { }
+    public override void Reset() => _running = false;
 
     /// <summary>読みをそのまま候補にして返す。読みが おちる なら落ちる。テストで使う読みには、それぞれの答えを返す。</summary>
     public static string? Answer(string context, string reading)
@@ -57,7 +55,7 @@ internal sealed class FakeMozcHelper(Func<string, string, string?> convert, Func
         {
             case "おちる":
                 return null;
-            // 応答が遅い読み (ヘルパーの応答を待っている間も、キャッシュの答えを読めるかのテスト)
+            // 応答が遅い読み (Mozc の応答を待っている間も、キャッシュの答えを読めるかのテスト)
             case "おそい":
                 Thread.Sleep(1000);
                 return reading + '\x1f' + reading;

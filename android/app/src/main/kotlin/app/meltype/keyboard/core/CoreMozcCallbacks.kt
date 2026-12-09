@@ -7,7 +7,7 @@ import app.meltype.keyboard.mozc.MozcBackend
 import app.meltype.keyboard.mozc.MozcWord
 
 /**
- * Core の MozcConverter が送る変換ヘルパーの要求 (native/mozc/meltype_mozc_helper.cc の先頭) に、[mozc] で答える。
+ * Core が送る Mozc の要求 (src/Meltype.Core/Engine/LineMozcEngine.cs) に、[mozc] で答える。
  * JNI が Core の変換のスレッド (入力のスレッドとは別) から呼ぶ。
  */
 internal class CoreMozcCallbacks(
@@ -39,7 +39,7 @@ internal class CoreMozcCallbacks(
                 // 変換できない読みは空行 (Core はかなのまま見せ、同じ読みでは聞き直さない)
                 segments?.takeIf { found -> found.joinToString("") { it.reading } == reading }
                     ?.joinToString(RECORD) { s ->
-                        // ユーザー辞書の語を含む候補は頭に GS を付ける (デスクトップの meltype_mozc_helper と同じ)
+                        // ユーザー辞書の語を含む候補は頭に GS を付ける
                         val candidates = s.candidates.mapIndexed { i, c -> if (i == 0 && s.userWord) USER_WORD + c else c }
                         (listOf(s.reading) + candidates).joinToString(UNIT)
                     }

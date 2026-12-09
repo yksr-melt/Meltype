@@ -9,20 +9,22 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | 部品 | ライセンス | 同梱先 |
 | --- | --- | --- |
 | .NET ランタイム (Microsoft.NETCore.App, Microsoft.WindowsDesktop.App) | MIT License | `app\dotnet\` (ライセンス: `app\dotnet\LICENSE.txt`、同梱部品の通知: `app\dotnet\ThirdPartyNotices.txt`) |
-| Microsoft Visual C++ のランタイム (`msvcp140.dll`・`vcruntime140.dll` など、Mozc の変換ヘルパーと llama-server が使うもの。一覧は `app\mozc\VC-RUNTIME.txt`・`app\zenzai\VC-RUNTIME.txt`) | Microsoft Visual Studio ソフトウェア ライセンス条項の「再頒布可能コード」(Visual Studio の VC\Redist にあり、REDIST の一覧に載っているファイル。変えずにアプリと一緒に配ることが認められている) | `app\mozc\`・`app\zenzai\` |
-| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`meltype_mozc_helper.exe`。Meltype 用の小さな入出力部分 `native/mozc/meltype_mozc_helper.cc` を足してビルドしたもの) | Mozc: BSD-3-Clause (Copyright Google Inc.)。辞書: IPAdic (NAIST)・ICOT・沖縄辞書 のライセンス。組み込みのライブラリ: Abseil (Apache-2.0)・Protocol Buffers (BSD-3-Clause)・Japanese Usage Dictionary など | `app\mozc\` (ライセンス: `app\mozc\MOZC-LICENSE.txt`、辞書とライブラリの全文: `app\mozc\MOZC-CREDITS.html`。Qt は使っていない) |
+| Microsoft Visual C++ のランタイム (`msvcp140.dll`・`vcruntime140.dll` など、Mozc (mozc_server) と llama-server が使うもの。一覧は `app\mozc\VC-RUNTIME.txt`・`app\zenzai\VC-RUNTIME.txt`) | Microsoft Visual Studio ソフトウェア ライセンス条項の「再頒布可能コード」(Visual Studio の VC\Redist にあり、REDIST の一覧に載っているファイル。変えずにアプリと一緒に配ることが認められている) | `app\mozc\`・`app\zenzai\` |
+| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`mozc_server.exe`。Meltype のプロファイルと IPC を使うパッチ `native/mozc/mozc.patch` を当ててビルドしたもの) | Mozc: BSD-3-Clause (Copyright Google Inc.)。辞書: IPAdic (NAIST)・ICOT・沖縄辞書 のライセンス。組み込みのライブラリ: Abseil (Apache-2.0)・Protocol Buffers (BSD-3-Clause)・Japanese Usage Dictionary など | `app\mozc\` (ライセンス: `app\mozc\MOZC-LICENSE.txt`、辞書とライブラリの全文: `app\mozc\MOZC-CREDITS.html`。Qt は使っていない) |
+| [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | `app\` (`Google.Protobuf.dll`。生成したコードは `Meltype.Core.dll` に組み込まれる) |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server.exe` と DLL (CPU 版。Zenzai に使う。版とハッシュは `native/zenzai/Get-Zenzai.ps1` で固定。横に置く Visual C++ のランタイムの一覧は `app\zenzai\VC-RUNTIME.txt`) | MIT License (Copyright The ggml authors)。組み込みの LLVM OpenMP (`libomp.dll`): Apache-2.0 WITH LLVM-exception | `app\zenzai\` (ライセンス: `app\zenzai\LICENSE-llama.cpp.txt`・`LICENSE-LLVM-OpenMP`、`app\zenzai\ZENZAI-NOTICE.txt`) |
 | [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のかな漢字変換モデル。`zenz-v3.2-small-Q5_K_M.gguf`) | Apache License 2.0 (Miwa-Keita) | `app\zenzai\` (ライセンス: `app\zenzai\LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `app\` (`MeltypeSettings.exe` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは横の DLL) |
 
-ポータブル版も通常版と同じフォルダー構成で配布します。アプリと .NET ランタイムに関するライセンス・第三者通知、および Mozc をビルドに含める場合のライセンス・辞書クレジットは、各配布物に同梱します。Mozc の変換ヘルパーと llama-server の横に置く VC ランタイム DLL は元のバイナリを変更せずに置き、対象ファイルの一覧をそれぞれの `VC-RUNTIME.txt` に記載します。
+ポータブル版も通常版と同じフォルダー構成で配布します。アプリと .NET ランタイムに関するライセンス・第三者通知、および Mozc をビルドに含める場合のライセンス・辞書クレジットは、各配布物に同梱します。Mozc (mozc_server) と llama-server の横に置く VC ランタイム DLL は元のバイナリを変更せずに置き、対象ファイルの一覧をそれぞれの `VC-RUNTIME.txt` に記載します。
 
 ## Mac 版 (mac/) に同梱するもの
 
 | 部品 | ライセンス | 使い方 |
 | --- | --- | --- |
 | .NET ランタイム (NativeAOT) | MIT License | libMeltypeNative.dylib に組み込まれる |
-| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`meltype_mozc_helper`。Windows 版と同じソース) | Windows 版と同じ | `Meltype.app/Contents/Resources/mozc/` (ライセンス: `MOZC-LICENSE.txt`、辞書とライブラリの全文: `MOZC-CREDITS.html`) |
+| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`mozc_server`。Windows 版と同じソース) | Windows 版と同じ | `Meltype.app/Contents/Resources/mozc/` (ライセンス: `MOZC-LICENSE.txt`、辞書とライブラリの全文: `MOZC-CREDITS.html`) |
+| [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | libMeltypeNative.dylib に組み込まれる |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` と dylib (Zenzai に使う。版とハッシュは `native/zenzai/zenzai.env` で固定) | MIT License (Copyright The ggml authors) | `Meltype.app/Contents/Resources/zenzai/` (ライセンス: `LICENSE-llama.cpp.txt`) |
 | [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `Meltype.app/Contents/Resources/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `Meltype Settings.app/Contents/MacOS/` (`MeltypeSettings` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは横の dylib) |
@@ -32,7 +34,8 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 | 部品 | ライセンス | 使い方 |
 | --- | --- | --- |
 | .NET ランタイム (NativeAOT) | MIT License | libMeltypeNative.so に組み込まれる |
-| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`meltype_mozc_helper`。Windows 版と同じソース) | Windows 版と同じ | `/opt/meltype/mozc/` (ライセンス: `MOZC-LICENSE.txt`、辞書とライブラリの全文: `MOZC-CREDITS.html`) |
+| [Mozc](https://github.com/google/mozc) の変換エンジンと辞書 (`mozc_server`。Windows 版と同じソース) | Windows 版と同じ | `/opt/meltype/mozc/` (ライセンス: `MOZC-LICENSE.txt`、辞書とライブラリの全文: `MOZC-CREDITS.html`) |
+| [Protocol Buffers の C# ライブラリ](https://github.com/protocolbuffers/protobuf) (Google.Protobuf) と、Mozc の命令の定義・品詞の表 (`native/mozc/src`) から生成したコード (Mozc とやり取りするため) | BSD-3-Clause (Copyright Google Inc.) | libMeltypeNative.so に組み込まれる |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) の `llama-server` と共有ライブラリ (CPU 版。Zenzai に使う。`native/zenzai/zenzai.env` で固定した版のソースからビルド) | MIT License (Copyright The ggml authors) | `/opt/meltype/zenzai/` (ライセンス: `LICENSE-llama.cpp.txt`) |
 | [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Zenzai のモデル) | Apache License 2.0 (Miwa-Keita) | `/opt/meltype/zenzai/` (ライセンス: `LICENSE-zenz.txt`) |
 | 設定アプリの UI ライブラリ: [Avalonia](https://github.com/AvaloniaUI/Avalonia) (DataGrid・ColorPicker を含む)・[FluentAvaloniaUI](https://github.com/amwx/FluentAvalonia)・[SkiaSharp・HarfBuzzSharp](https://github.com/mono/SkiaSharp) | MIT License (Avalonia: Copyright The AvaloniaUI Project。FluentAvaloniaUI: Copyright amwx。SkiaSharp・HarfBuzzSharp: Copyright Microsoft Corporation) | `/opt/meltype/` (`meltype-settings` に組み込まれる。SkiaSharp・HarfBuzzSharp のネイティブライブラリは `libSkiaSharp.so`・`libHarfBuzzSharp.so`) |
@@ -528,7 +531,7 @@ above as far as the program is concerned.
 | `domain-propernouns-sudachi.txt`・`domain-words-sudachi.txt` | [SudachiDict](https://github.com/WorksApplications/SudachiDict) core (20261015) の固有名詞 (一般)・普通名詞 (正規化表記と同じ表記だけ) | Works Applications Co., Ltd.。一部は UniDic (Copyright (c) 2011-2013, The UniDic Consortium) | Apache License 2.0。UniDic 由来の部分は BSD-3-Clause (下の全文) |
 | `domain-laws.txt` | [e-Gov 法令検索](https://laws.e-gov.go.jp/) の法令 API の、今ある法律の題名と読み | デジタル庁 | [公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換)。出典: e-Gov 法令検索。題名と読みを取り出して加工した |
 
-どの辞書も、Mozc が読みから出せる語を除いています (Mozc の変換ヘルパーに読みを変換させて比べた)。SudachiDict は漢字を含む表記だけを入れ、人名 (固有名詞,人名。まれな字の組み合わせが多く、名前として確かめられない) と地名 (固有名詞,地名,一般。町名・字名がほとんど) は入れていません。
+どの辞書も、Mozc が読みから出せる語を除いています (Mozc に読みを変換させて比べた)。SudachiDict は漢字を含む表記だけを入れ、人名 (固有名詞,人名。まれな字の組み合わせが多く、名前として確かめられない) と地名 (固有名詞,地名,一般。町名・字名がほとんど) は入れていません。
 
 SudachiDict に含まれる UniDic のライセンス (SudachiDict の LEGAL):
 

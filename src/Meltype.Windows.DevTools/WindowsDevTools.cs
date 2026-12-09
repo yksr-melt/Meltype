@@ -23,7 +23,7 @@ internal static class WindowsDevTools
         // henkan-test / japanese-henkan-test を Windows で。Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの。
         if (args.FirstOrDefault() is "--henkan" or "--jht" or "--jht-batch")
         {
-            if (MozcHelper() is { } helper) Environment.SetEnvironmentVariable("MELTYPE_MOZC", helper);
+            if (MozcServer() is { } server) Environment.SetEnvironmentVariable("MELTYPE_MOZC", server);
             if (args[0] == "--jht-batch")
             {
                 Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
@@ -47,7 +47,7 @@ internal static class WindowsDevTools
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの (Zenzai は使わない)。
-            using var mozc = new Engine.MozcConverter(new Engine.MozcHelperProcess(MozcHelper() ?? "", Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+            using var mozc = new Engine.MozcConverter(new Engine.MozcServer(MozcServer() ?? "", Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
             var converter = new Engine.HybridConverter(mozc);
             Console.WriteLine($"変換エンジン: {(mozc.IsInstalled ? "Mozc" : "なし (かなのまま)")}");
             var translations = Dictionary.TranslationDictionary.Load();
@@ -124,11 +124,11 @@ internal static class WindowsDevTools
         return 2;
     }
 
-    /// <summary>Mozc の変換ヘルパー (MELTYPE_MOZC、無ければ native\mozc\bin のもの)。どちらも無ければ null。</summary>
-    internal static string? MozcHelper()
+    /// <summary>Mozc の mozc_server (MELTYPE_MOZC、無ければ native\mozc\bin のもの)。どちらも無ければ null。</summary>
+    internal static string? MozcServer()
     {
         if (Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } configured) return configured;
-        var bundled = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
+        var bundled = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
         return File.Exists(bundled) ? bundled : null;
     }
 

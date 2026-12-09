@@ -4,7 +4,7 @@
 #
 # Meltype の Linux 版 (IBus の入力エンジン)。IBus から読んだ事実 (キー・キャレットの前後の文字・入力欄の種類) を
 # 本体 (libMeltypeNative.so の ImeHost) に渡し、返ってきた指示 (確定・変換中の表示・候補・入力モードの表示) を入力欄に出す。
-# 入力モードとモードを切り替えるキーの意味は本体が決めるので、ここでは持たない。漢字変換は Mozc の変換ヘルパーを本体が呼ぶ。
+# 入力モードとモードを切り替えるキーの意味は本体が決めるので、ここでは持たない。漢字変換は Mozc (mozc_server) を本体が呼ぶ。
 #   ibus-engine-meltype --ibus   IBus から起動されるとき (コンポーネントの <exec>)
 #   ibus-engine-meltype --version  版だけを出して終わる
 import ctypes

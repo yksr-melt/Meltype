@@ -287,7 +287,7 @@ internal static class Checks
 
 /// <summary>
 /// henkan-test: 打ったキーを Meltype キーボードで打ち、変換ボックスの表示・Enter で確定した結果・Space で変換した結果を JSON で返す。
-/// アプリと同じく、環境変数 MELTYPE_MOZC の Mozc の変換ヘルパーで漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
+/// アプリと同じく、環境変数 MELTYPE_MOZC の mozc_server で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --henkan kyouhagoogledekensaku
 /// </summary>
 internal static class Henkan
@@ -295,10 +295,10 @@ internal static class Henkan
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private const int MaxKeys = 300;
 
-    /// <summary>Mozc の学習データの場所。bot が同時にいくつも動かすので、プロセスごとに分ける (終わったら消す)。</summary>
+    /// <summary>Mozc のプロファイル。bot が同時にいくつも動かすので、プロセスごとに分ける (mozc_server もプロセスごとに動く。終わったら消す)。</summary>
     private static readonly string ProfileDirectory = Path.Combine(Path.GetTempPath(), $"meltype-henkan-mozc-{Environment.ProcessId}");
 
-    /// <summary>終わるときに、Mozc の変換ヘルパーを止めて、学習データの場所を消す。</summary>
+    /// <summary>終わるときに、mozc_server を止めて、プロファイルを消す。</summary>
     public static void Shutdown()
     {
         if (Mozc.IsValueCreated) Mozc.Value?.Dispose();
@@ -317,15 +317,15 @@ internal static class Henkan
 
     private static readonly Lazy<Engine.MozcConverter?> Mozc = new(() =>
         JudgeOnly ? null
-        : Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } helper && File.Exists(helper)
-            ? WithBuiltInPhrases(new Engine.MozcConverter(new Engine.MozcHelperProcess(helper, ProfileDirectory)))
-            : throw new InvalidOperationException("MELTYPE_MOZC に Mozc の変換ヘルパーの場所を入れてください (判定だけで打つなら --judge-only を付ける)"));
+        : Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } server && File.Exists(server)
+            ? WithBuiltInPhrases(new Engine.MozcConverter(new Engine.MozcServer(server, ProfileDirectory)))
+            : throw new InvalidOperationException("MELTYPE_MOZC に mozc_server の場所を入れてください (判定だけで打つなら --judge-only を付ける)"));
 
     /// <summary>アプリ (MeltypeRuntime) と同じく、同梱の語句を Mozc のユーザー辞書に渡す。</summary>
     private static Engine.MozcConverter WithBuiltInPhrases(Engine.MozcConverter mozc)
     {
         if (!mozc.SetUserDictionary([.. new Meltype.Dictionary.UserDictionary(null).EngineWords().Words.Select(w => (w.Reading, w.Word, w.Pos))]))
-            throw new InvalidOperationException("Mozc の変換ヘルパーが同梱の語句を受け取りませんでした");
+            throw new InvalidOperationException("Mozc が同梱の語句を受け取りませんでした");
         return mozc;
     }
 

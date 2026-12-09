@@ -168,7 +168,7 @@ public static class ZenzaiConverterTests
     public static void LearnedHallucinations_AreForgottenWithMozcCandidates()
     {
         // 前の版が学習した Zenzai の壊れた答えは消し、表記が読みと違う Mozc の候補・ユーザー辞書の語は残す (issue #1779)。
-        // 偽の Mozc のヘルパーは、きずくのがはやい の文節ごとの候補に 気づくのが・早い があり、ほかの読みは読みのまま返す
+        // 偽の Mozc は、きずくのがはやい の文節ごとの候補に 気づくのが・早い があり、ほかの読みは読みのまま返す
         using var directory = new TempDirectory();
         string[][] conversions =
         [
@@ -185,7 +185,7 @@ public static class ZenzaiConverterTests
         ]);
         directory.Write("userdict.txt", "おせわ\tお世話になっております\n");
         using var runtime = new MeltypeRuntime(directory.Path);
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc);
 
         // 裏のスレッドで Mozc に聞き終えると、全部まとめて消す (予測変換の語句は最後に消す)
@@ -200,15 +200,15 @@ public static class ZenzaiConverterTests
             "壊れた答えと同じ語句を正しい読みで覚えたものは残す");
 
         // Mozc が答えないときは、Mozc の候補で作れるか分からないので消さない
-        using var missing = new MozcConverter(new MozcHelperProcess(directory.File("missing-helper"), null));
+        using var missing = new MozcConverter(new MozcServer(directory.File("missing-server"), directory.File("profile")));
         Assert.True(new HybridConverter(missing).IsBuiltFromMozcCandidatesNow("きょうはで", "今日はでで") is null, "Mozc が無い");
     }
 
     [Fact]
     public static void Answers_AreCheckedWithMozcCandidates()
     {
-        // 偽の Mozc のヘルパーは、きずくのがはやい を 築くのが|早い で返し、文節ごとの候補に 気づくのが・速い もある。ほかの読みは読みのまま返す
-        using var mozc = FakeMozcHelper.Converter();
+        // 偽の Mozc は、きずくのがはやい を 築くのが|早い で返し、文節ごとの候補に 気づくのが・速い もある。ほかの読みは読みのまま返す
+        using var mozc = FakeMozc.Converter();
         using var server = new FakeServer
         {
             Answer = p => p.Contains("キズクノガハヤイ") ? "気づくのが早い" : p.Contains("ハードウェ") ? "ハードウェアウェアウェア" : p.Contains("ナマエ") ? "名前は魚の" : ReadingIn(p),
@@ -217,7 +217,7 @@ public static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => zenzai);
         mozc.WarmUp();
         for (var i = 0; i < 200 && mozc.ConvertClauses("きずくのがはやい", null) is null; i++) Thread.Sleep(50);
-        Assert.True(mozc.ConvertClauses("きずくのがはやい", null) is [_, _], "偽の Mozc のヘルパーが 10 秒で起動しなかった");
+        Assert.True(mozc.ConvertClauses("きずくのがはやい", null) is [_, _], "偽の Mozc (mozc_server) が 10 秒で起動しなかった");
 
         // かなが読みと合わない答え (ず の読みの づ) も、Mozc の候補で作れるなら使う
         var variant = hybrid.ConvertClauses("きずくのがはやい", "前の文");
@@ -267,7 +267,7 @@ public static class ZenzaiConverterTests
         // github と続けて打った についてはなす は、github の後ろとして Zenzai に頼む (入力欄のキャレットの前だけを渡すと、「に」を語の頭と読む)
         using var server = new FakeServer { Answer = p => ReadingIn(p) == "についてはなす" ? "について話す</s>" : ReadingIn(p) };
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var session = new TestSession(() => new Settings { LiveConversion = true }, new HybridConverter(mozc, () => zenzai));
         SessionFacadeTests.Type(session, "githubnitsuitehanasu", before: "昨日は");
         SpinWait.SpinUntil(() => server.Prompts.Any(p => ReadingIn(p) == "についてはなす"), 5000);
@@ -301,7 +301,7 @@ public static class ZenzaiConverterTests
             },
         };
         var zenzai = timeoutMs is { } timeout ? new ZenzaiConverter(server.Endpoint, timeout) : new ZenzaiConverter(server.Endpoint);
-        var mozc = FakeMozcHelper.Converter();
+        var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc, () => zenzai);
         var session = new TestSession(() => new Settings { LiveConversion = true }, hybrid, lateResults: true);
         // Mozc の起動を待つ
@@ -361,7 +361,7 @@ public static class ZenzaiConverterTests
         // 頼み直すと、知らせるたびに再描画が同じ読みを頼み、同じ失敗が続いて諦めてしまう
         using var server = new FakeServer { Answer = p => p.Contains("キシャガキタ") ? "汽車が\0来た" : ReadingIn(p) };
         using var zenzai = new ZenzaiConverter(server.Endpoint);
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var session = new TestSession(() => new Settings { LiveConversion = true }, new HybridConverter(mozc, () => zenzai), lateResults: true);
         mozc.ConvertClauses("あ", null, deadline: Environment.TickCount64 + 10000);
         zenzai.ConvertClauses("あ", null, deadline: 0);
@@ -506,7 +506,7 @@ public static class ZenzaiConverterTests
     {
         using var server = new FakeServer { Answer = p => p.Contains("タンイヲトル") ? "単位を取る" : "丹位" };
         using var zenzai = new ZenzaiConverter(server.Endpoint);
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc, () => zenzai);
         // 偽の Mozc は たんいをとる を 単位を|取る の 2 文節にする。同じ文字列なら、その区切りを使う
         var same = hybrid.ConvertClauses("たんいをとる", null);
@@ -548,8 +548,8 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void Hybrid_AlignsZenzaiToMozcClauses_AndLearningStillApplies()
     {
-        // 偽の Mozc のヘルパーは、きしゃがきた を 記者が|来た の 2 文節で、文節ごとの候補も付けて返す
-        using var mozc = FakeMozcHelper.Converter();
+        // 偽の Mozc は、きしゃがきた を 記者が|来た の 2 文節で、文節ごとの候補も付けて返す
+        using var mozc = FakeMozc.Converter();
         // ほかの読み (文節ごとの候補を作るときの きしゃが・きた など) は読みのまま返す。空を返すと失敗と数えられ、3 回で Zenzai を使わなくなる
         using var server = new FakeServer
         {
@@ -560,7 +560,7 @@ public static class ZenzaiConverterTests
         var hybrid = new HybridConverter(mozc, () => zenzai);
         mozc.WarmUp();
         for (var i = 0; i < 200 && mozc.ConvertClauses("きしゃがきた", null) is null; i++) Thread.Sleep(50);
-        Assert.True(mozc.ConvertClauses("きしゃがきた", null) is [_, _], "偽の Mozc のヘルパーが 10 秒で起動しなかった");
+        Assert.True(mozc.ConvertClauses("きしゃがきた", null) is [_, _], "偽の Mozc (mozc_server) が 10 秒で起動しなかった");
 
         // Zenzai の結果 (汽車が着た) は Mozc の 1 番目 (記者が来た) と違うが、文節ごとの候補でできるので、Mozc の文節で返す
         var aligned = hybrid.ConvertClauses("きしゃがきた", "前の文");
@@ -595,7 +595,7 @@ public static class ZenzaiConverterTests
         using var server = new FakeServer { Answer = _ => "日本語を書く" };
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
         var useZenzai = true;
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc, () => useZenzai ? zenzai : null);
         Assert.True(hybrid.ConvertClauses("にほんごをかく", null) is { } z && z.All(c => c.Zenzai), "Zenzai の答えの文節に印を付ける");
         // 変換ボックスの説明の行に出す。Zenzai の答えを出しているときだけ
@@ -643,7 +643,7 @@ public static class ZenzaiConverterTests
     public static void Hybrid_ZenzaiThatCannotBeCreated_FallsBackToOtherEngine()
     {
         // #973: 同梱の .NET に System.Net.Http が無く、Zenzai を作るたびに例外になった。例外が入力まで届き、日本語を打てなくなった
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         using var holder = new ZenzaiHolder((s, m, _) => throw new FileNotFoundException("Could not load file or assembly 'System.Net.Http'"));
         var hybrid = new HybridConverter(mozc, () => holder.Get("server", "model"));
         Assert.True(hybrid.ConvertClauses("たんいをとる", null) is [{ Text: "単位を" }, { Text: "取る" }], "文節に分けた変換は、ほかの変換エンジンで");
@@ -661,7 +661,7 @@ public static class ZenzaiConverterTests
         {
             var created = 0;
             using var holder = new ZenzaiHolder((s, m, _) => { created++; throw failure; });
-            using var mozc = FakeMozcHelper.Converter();
+            using var mozc = FakeMozc.Converter();
             var hybrid = new HybridConverter(mozc, () => holder.Get("server", "model"));
             Assert.True(hybrid.ConvertClauses("たんいをとる", null) is [{ Text: "単位を" }, { Text: "取る" }], $"{failure.GetType().Name}: ほかの変換エンジンで変換する");
             hybrid.ConvertClauses("たんいをとる", null);
@@ -675,7 +675,7 @@ public static class ZenzaiConverterTests
         // 答えの content が文字列でない: 答えなかったのと同じに数え、続いたら Zenzai を諦める。そのあいだもほかの変換エンジンで変換する
         using var server = new FakeServer { RawBody = "{\"content\":1}" };
         using var zenzai = new ZenzaiConverter(server.Endpoint, timeoutMs: 5000);
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc, () => zenzai);
         // 答えが無かった読みは頼み直さないので、違う読みで続ける
         foreach (var (reading, text) in new[] { ("たんいをとる", "単位を取る"), ("にほんごをかく", "日本語を書く"), ("きしゃがきた", "記者が来た") })
@@ -905,7 +905,7 @@ public static class ZenzaiConverterTests
         for (var i = 0; i < 100 && !zenzai.IsReady; i++) Thread.Sleep(300);
         Assert.True(zenzai.IsReady, "llama-server が起動しなかった");
 
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var hybrid = new HybridConverter(mozc, () => zenzai);
         foreach (var (typed, context, expected) in new[]
         {

@@ -9,7 +9,7 @@ namespace Meltype.DevTools;
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
 ///   dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello … 1 文字ずつの判定理由
-/// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (環境変数 MELTYPE_MOZC の変換ヘルパー) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (環境変数 MELTYPE_MOZC の mozc_server) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
 internal static class Program
@@ -89,6 +89,10 @@ internal static class Program
                 // 標準入力から 1 行に 1 つ「出てほしい文 [/ 読み]」を受け取り、1 行ずつ結果を返す (多くの文を続けて試すとき。起動の待ちを省く)
                 Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
                 Henkan.Shutdown();
+                return 0;
+            case "--mozc-convert":
+                // 標準入力の読みを Mozc だけで変換する (tools/make-domain-dictionaries.py が使う)
+                MozcConvert.Run();
                 return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);

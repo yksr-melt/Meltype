@@ -78,7 +78,7 @@ internal static class Performance
                 allocated, view is { Converting: true } ? view.Candidates.Count : 0, text);
         }
 
-        // 1 回目は JIT と変換ヘルパーの起動を済ませるためだけに打つ (数えない)
+        // 1 回目は JIT と mozc_server の起動を済ませるためだけに打つ (数えない)
         foreach (var c in cases)
         {
             mozc?.ClearCache();
@@ -204,11 +204,11 @@ internal static class Performance
         ("1 文 cold: 変換エンジンの呼び出し", "stages.cold.ConverterCalls"),
         ("変換の控えの使い回し率", "cache.ConversionHitRate"),
         ("候補の控えの使い回し率", "cache.CandidateHitRate"),
-        ("ヘルパー 1 回の時間 (ms)", "cache.HelperMsPerCall"),
+        ("Mozc 1 回の時間 (ms)", "cache.HelperMsPerCall"),
         ("候補の数 (平均)", "candidates.Mean"),
         ("常駐のヒープ (MB)", "memory.managedHeapEndBytes"),
         ("ワーキングセットの最大 (MB)", "memory.peakWorkingSetBytes"),
-        ("変換ヘルパーのメモリ (MB)", "memory.helperWorkingSetBytes"),
+        ("mozc_server のメモリ (MB)", "memory.helperWorkingSetBytes"),
         ("1 キーの一時メモリ p50 (KB)", "memory.allocatedBytesPerKey.P50"),
     ];
 

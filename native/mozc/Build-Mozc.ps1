@@ -1,14 +1,14 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Mozc の変換ヘルパー (meltype_mozc_helper.exe) をビルドして native\mozc\bin に置く。
-# Build-Package.ps1 / Install-Meltype.ps1 は、bin にヘルパーがあれば Meltype に同梱する (無ければ漢字に変換できない)。
+# Mozc の変換サーバー (mozc_server.exe) に mozc.patch を当ててビルドし、native\mozc\bin に置く。
+# Build-Package.ps1 / Install-Meltype.ps1 は、bin に mozc_server.exe があれば Meltype に同梱する (無ければ漢字に変換できない)。
 # GitHub Actions (.github/workflows/windows.yml の mozc) でも同じスクリプトでビルドする。
 #
 # 必要なもの (Mozc の docs/build_mozc_in_windows.md と同じ):
 #   Visual Studio 2022 (「C++ によるデスクトップ開発」、Windows 11 SDK、C++ ATL)、Python 3.12 以降、Bazelisk、Git
 #
-#   .\native\mozc\Build-MozcHelper.ps1 -Python C:\tools\python\python.exe -Bazelisk C:\tools\bazelisk.exe
+#   .\native\mozc\Build-Mozc.ps1 -Python C:\tools\python\python.exe -Bazelisk C:\tools\bazelisk.exe
 param(
     # Mozc のソースを置く場所 (無ければ取得する)。Windows のパスの長さの制限があるので短い場所がよい。
     [string]$MozcSource = (Join-Path $env:USERPROFILE 'mozc'),
@@ -19,7 +19,7 @@ param(
     # Bazel の結果を保存しておく場所 (GitHub Actions でビルドを速くするため)。省略すると使わない。
     [string]$DiskCache = '',
     # Mozc-UT の辞書 (mozcdic-ut.txt) を足す場合に指定する。省略すると環境変数 MELTYPE_UT_DICTIONARY。
-    # 指定しなければ、これまでどおり Mozc だけのヘルパーを作る (前回の統合は自動で取り消す)。
+    # 指定しなければ、Mozc の辞書だけの mozc_server を作る (前回の統合は自動で取り消す)。
     # 辞書は Mozc の辞書に足すだけで、同梱も再配布もしない (ライセンスは README.md)。
     [string]$UtDictionary = $env:MELTYPE_UT_DICTIONARY
 )
@@ -66,11 +66,11 @@ if (-not $VcPath) {
     $VcPath = Join-Path $vs 'VC'
 }
 
-# ヘルパーが使う Visual C++ のランタイム (MSVCP140.dll など) は、ビルドに使った Visual Studio から横に置く。
+# mozc_server が使う Visual C++ のランタイム (MSVCP140.dll など) は、ビルドに使った Visual Studio から横に置く。
 # 「Visual C++ 再頒布可能パッケージ」が入っていない PC でも動くように (Microsoft が、アプリと一緒に配ることを認めているファイル)。
-# ビルドに使った Visual Studio に入っている、いちばん新しいランタイムにする (古い版のランタイムでは、新しい版でビルドしたヘルパーが落ちることがある。
+# ビルドに使った Visual Studio に入っている、いちばん新しいランタイムにする (古い版のランタイムでは、新しい版でビルドした mozc_server が落ちることがある。
 # ランタイムとビルドのツールは版の番号が一致しないので、番号では合わせない)。
-# どの DLL が要るかは、ビルドしたヘルパーを dumpbin で調べて決める (Mozc やビルドの設定で変わるので決め打ちしない)。
+# どの DLL が要るかは、ビルドした mozc_server を dumpbin で調べて決める (Mozc やビルドの設定で変わるので決め打ちしない)。
 # 無ければ配れないので、時間のかかるビルドの前に確かめて止める
 # Redist\MSVC\<版>\x64\Microsoft.VC*.CRT なので、2 つ上のフォルダーの名前が版
 $crt = Get-ChildItem (Join-Path $VcPath 'Redist\MSVC\*\x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue |
@@ -93,11 +93,15 @@ if (-not (Test-Path (Join-Path $MozcSource '.git'))) {
 }
 # 前に取ってきた版が MOZC_COMMIT と違えば取り直す (取ってきていなければ HEAD は空)
 $head = & git -C $MozcSource rev-parse -q --verify HEAD
+# mozc.patch が書き換えるファイル
+$patch = Join-Path $here 'mozc.patch'
+$patched = & git -C $MozcSource apply --numstat $patch | ForEach-Object { ($_ -split "`t")[2] }
+if ($LASTEXITCODE -ne 0 -or -not $patched) { throw 'mozc.patch を読めませんでした。' }
 if ($head) {
-    # 前に足したヘルパーの定義を消し、取ってきたときの BUILD.bazel に戻す (BUILD.fragment の変更を反映し、checkout が止まらないように)
-    Invoke-Native git @('-C', $MozcSource, 'checkout', '-q', 'HEAD', '--', 'src/converter/BUILD.bazel', 'src/dictionary/BUILD.bazel') 'BUILD.bazel を戻せませんでした。'
+    # 前に当てたパッチを戻す (パッチの変更を反映し、checkout が止まらないように)
+    Invoke-Native git (@('-C', $MozcSource, 'checkout', '-q', 'HEAD', '--') + $patched) 'パッチを当てたファイルを戻せませんでした。'
     # 辞書の BUILD.bazel は利用者が書き換えていることがあるので、checkout せずに、足した dictionary_ut.txt の行だけを消す
-    # (build-mozc-helper.sh は Mozc の版を変えないので、この処理が無い。版を合わせる処理を足すときは同じ手当てが要る)
+    # (build-mozc.sh は Mozc の版を変えないので、この処理が無い。版を合わせる処理を足すときは同じ手当てが要る)
     $dictionaryBuild = Join-Path $MozcSource 'src\data\dictionary_oss\BUILD.bazel'
     $buildText = [IO.File]::ReadAllText($dictionaryBuild)
     if ($buildText -match '"dictionary_ut\.txt"') {
@@ -120,15 +124,15 @@ if ($UtDictionary) {
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
 $utReport = Join-Path $bin 'MOZC-UT.json'
 # 統合した内容 (辞書と Mozc のハッシュ) は、ビルドが通ってから印 (MOZC-UT.json) にする。
-# 途中で失敗したときに印だけ消すと、前のビルドのヘルパー (Mozc-UT 入りのことがある) が
-# 標準のヘルパーに見えてしまうため、ビルドが終わるまでは書かない。
+# 途中で失敗したときに印だけ消すと、前のビルドの mozc_server (Mozc-UT 入りのことがある) が
+# 標準の mozc_server に見えてしまうため、ビルドが終わるまでは書かない。
 $utPending = Join-Path $bin 'MOZC-UT.json.tmp'
 if (Test-Path -LiteralPath $utPending) { Remove-Item -LiteralPath $utPending -Force }
 
 # Mozc-UT の語は Mozc の辞書とは別の dictionary_ut.txt に置き、ビルドのたびに作り直す
 # (Mozc の辞書は書き換えないので、手元で書き換えた辞書も残る)。
 # dictionary_ut.txt はいつもビルドに含め、-UtDictionary が無いときは空にする。
-# BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを build-mozc-helper.sh も行い、
+# BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを build-mozc.sh も行い、
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
 $dictionaryBuild = Join-Path $src 'data\dictionary_oss\BUILD.bazel'
 $buildText = [IO.File]::ReadAllText($dictionaryBuild)
@@ -145,32 +149,30 @@ if ($UtDictionary) {
     Invoke-PythonUtf8 @($merge, '--mozc-src', $src, '--dictionary', $UtDictionary, '--report', $utPending) 'Mozc-UT の辞書を統合できませんでした。'
 }
 
-# ヘルパーは、ほかの日本語入力の品詞名を Mozc の品詞に読み替えるのに、Mozc の辞書の取り込み (user_dictionary_importer) を使う。
-# 取り込みは Mozc の設定画面だけに公開されているので、visibility に converter パッケージを足す (build-mozc-helper.sh と同じ書き換え)。
-$dictionaryRules = Join-Path $src 'dictionary\BUILD.bazel'
-$rulesText = [IO.File]::ReadAllText($dictionaryRules)
-$importerVisibility = '(?m)^( *)textual_hdrs = \[":pos_map"\],(\r?\n)( *)visibility = \[\r?\n'
-if ($rulesText -notmatch ($importerVisibility + ' *"//converter:__pkg__",')) {
-    $rulesText = $rulesText -replace $importerVisibility, "`$0`$3    `"//converter:__pkg__`",`$2"
-    if ($rulesText -notmatch ($importerVisibility + ' *"//converter:__pkg__",')) {
-        throw "$dictionaryRules の取り込みの visibility に converter を足せませんでした (Mozc の BUILD.bazel の形が変わった可能性があります)。"
+# Core (src\Meltype.Core) が使う Mozc の命令と品詞の表の写し (native\mozc\src) が、この版の Mozc と同じか確かめる。
+# 違えば Core が Mozc と違う形でやり取りするので止める (build-mozc.sh と同じ)。
+$copies = Join-Path $here 'src'
+foreach ($copy in Get-ChildItem -LiteralPath $copies -File -Recurse) {
+    $relative = $copy.FullName.Substring($copies.Length + 1)
+    $original = Join-Path $src $relative
+    if (-not (Test-Path -LiteralPath $original) -or
+        [Convert]::ToBase64String([IO.File]::ReadAllBytes($copy.FullName)) -ne [Convert]::ToBase64String([IO.File]::ReadAllBytes($original))) {
+        throw "native\mozc\src\$relative が Mozc ($commit) の src\$relative と違います。Mozc のファイルで置き換えてください。"
     }
-    [IO.File]::WriteAllText($dictionaryRules, $rulesText)
 }
 
-# ヘルパーのソースと BUILD の定義を Mozc の converter パッケージに入れる (エンジンを使えるのがこのパッケージのため)。
-Copy-Item -LiteralPath (Join-Path $here 'meltype_mozc_helper.cc') -Destination (Join-Path $src 'converter') -Force
-$build = Join-Path $src 'converter\BUILD.bazel'
-Add-Content -LiteralPath $build -Value ("`n" + (Get-Content -Raw -LiteralPath (Join-Path $here 'BUILD.fragment'))) -Encoding utf8
+# Meltype のプロファイルを使うパッチ (mozc.patch) を当てる
+Invoke-Native git @('-C', $MozcSource, 'apply', $patch) 'mozc.patch を当てられませんでした。'
 
 Push-Location $src
 try {
     # LLVM・MSYS2・Ninja (Qt・WiX・Android NDK は使わない)
     Invoke-Native $Python @('build_tools/update_deps.py', '--noqt', '--nowix', '--nondk') '依存関係を取得できませんでした。'
     $env:BAZEL_VC = $VcPath
-    $options = @('build', '//converter:meltype_mozc_helper', '--config', 'release_build')
+    $target = '//server:mozc_server_win'
+    $options = @('build', $target, '--config', 'release_build')
     if ($DiskCache) { $options += "--disk_cache=$DiskCache" }
-    # Bazelisk が取ってくる Bazel を BAZEL_SHA256 の SHA-256 で確かめる (build-mozc-helper.sh と同じ)
+    # Bazelisk が取ってくる Bazel を BAZEL_SHA256 の SHA-256 で確かめる (build-mozc.sh と同じ)
     $bazelVersion = ((Get-Content -LiteralPath '.bazeliskrc') -match '^USE_BAZEL_VERSION=' | Select-Object -First 1) -replace '^USE_BAZEL_VERSION=', ''
     $bazelCpu = switch ($env:PROCESSOR_ARCHITECTURE) { 'AMD64' { 'x86_64' } 'ARM64' { 'arm64' } default { throw "対応していない CPU です: $env:PROCESSOR_ARCHITECTURE" } }
     $bazelFile = "bazel-$bazelVersion-windows-$bazelCpu.exe"
@@ -179,9 +181,16 @@ try {
     $env:BAZELISK_VERIFY_SHA256 = $bazelSha
     # シンボリックリンクは Windows の開発者モードか管理者権限が要るので使わない。
     Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'ビルドに失敗しました。'
+    # 出力の場所は Mozc の Windows 用の規則 (mozc_win32_cc_prod_binary) が決めるので、Bazel に聞く
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { $built = & $Bazelisk --nowindows_enable_symlinks cquery $target --config release_build --output=files 2>$null | Where-Object { $_ -like '*mozc_server.exe' } | Select-Object -First 1 }
+    finally { $ErrorActionPreference = $previous }
+    if ($LASTEXITCODE -ne 0 -or -not $built) { throw 'ビルドした mozc_server.exe の場所が分かりませんでした。' }
+    $built = Join-Path $src $built
 }
 catch {
-    # ビルドできなかったので、前のヘルパーとその印はそのまま残す。
+    # ビルドできなかったので、前の mozc_server とその印はそのまま残す。
     if (Test-Path -LiteralPath $utPending) { Remove-Item -LiteralPath $utPending -Force }
     throw
 }
@@ -189,23 +198,23 @@ finally {
     Pop-Location
 }
 
-Copy-Item -LiteralPath (Join-Path $src 'bazel-bin\converter\meltype_mozc_helper.exe') -Destination $bin -Force
-# ビルドが通ったので、このフォルダーのヘルパーに合わせて印を入れ替える。
+Copy-Item -LiteralPath $built -Destination (Join-Path $bin 'mozc_server.exe') -Force
+# ビルドが通ったので、このフォルダーの mozc_server に合わせて印を入れ替える。
 if (Test-Path -LiteralPath $utReport) { Remove-Item -LiteralPath $utReport -Force }
 if (Test-Path -LiteralPath $utPending) { Move-Item -LiteralPath $utPending -Destination $utReport -Force }
 # Bazel の出力は読み取り専用なので、上書きやアンインストールで困らないように外す。
-(Get-Item -LiteralPath (Join-Path $bin 'meltype_mozc_helper.exe')).IsReadOnly = $false
+(Get-Item -LiteralPath (Join-Path $bin 'mozc_server.exe')).IsReadOnly = $false
 # Mozc と辞書 (IPAdic など)・ライブラリのライセンス
 Copy-Item -LiteralPath (Join-Path $src 'data\installer\credits_en.html') -Destination (Join-Path $bin 'MOZC-CREDITS.html') -Force
 Copy-Item -LiteralPath (Join-Path $MozcSource 'LICENSE') -Destination (Join-Path $bin 'MOZC-LICENSE.txt') -Force
-# ヘルパーが読み込む DLL のうち、Visual C++ のランタイムにあるものを横に置く。置いた DLL がさらに読み込むものも辿る。
+# mozc_server が読み込む DLL のうち、Visual C++ のランタイムにあるものを横に置く。置いた DLL がさらに読み込むものも辿る。
 # ランタイムにも Windows にも無い DLL を使っていたら、配っても動かないので止める
-$helper = Join-Path $bin 'meltype_mozc_helper.exe'
+$server = Join-Path $bin 'mozc_server.exe'
 $system = [Environment]::SystemDirectory
 $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 $placed = New-Object 'System.Collections.Generic.List[string]'
 $queue = New-Object 'System.Collections.Generic.Queue[string]'
-$queue.Enqueue($helper)
+$queue.Enqueue($server)
 while ($queue.Count -gt 0) {
     $file = $queue.Dequeue()
     $dependents = & $dumpbin.FullName /nologo /dependents $file | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[\w.-]+\.dll$' }
@@ -220,17 +229,17 @@ while ($queue.Count -gt 0) {
             $queue.Enqueue($runtime.FullName)
         }
         elseif ($dll -notlike 'api-ms-win-*' -and $dll -notlike 'ext-ms-*' -and -not (Test-Path -LiteralPath (Join-Path $system $dll))) {
-            throw "ヘルパーが使う $dll が、Visual C++ のランタイム ($($crt.FullName)) にも Windows にもありません。"
+            throw "mozc_server が使う $dll が、Visual C++ のランタイム ($($crt.FullName)) にも Windows にもありません。"
         }
     }
 }
-if ($placed.Count -eq 0) { throw 'ヘルパーが Visual C++ のランタイムを使っていません (dumpbin の出力を読めなかった可能性があります)。' }
+if ($placed.Count -eq 0) { throw 'mozc_server が Visual C++ のランタイムを使っていません (dumpbin の出力を読めなかった可能性があります)。' }
 # 置いたランタイムの一覧 (Build-Package.ps1 が、全部そろっているかを確かめるのに使う)
 Set-Content -LiteralPath (Join-Path $bin 'VC-RUNTIME.txt') -Value $placed -Encoding ASCII
 Write-Host "Visual C++ のランタイムを置きました ($($crt.FullName)): $($placed -join ', ')"
 Write-Host "作成しました: $bin"
 if ($UtDictionary) {
-    Write-Host "このヘルパーには Mozc-UT の辞書が入っています ($utReport)。"
+    Write-Host "この mozc_server には Mozc-UT の辞書が入っています ($utReport)。"
     Write-Host '再配布するときは、辞書ごとのライセンスに従ってください (native\mozc\README.md)。'
 }
 else {

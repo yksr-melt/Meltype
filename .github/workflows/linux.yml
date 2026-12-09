@@ -1,5 +1,5 @@
 # Linux 版 (linux/、IBus・fcitx5) をビルドしてテストし、ビルド済みのファイルの zip と .deb・.rpm を Artifacts に置く。
-#   app・rpm・rpm-el9 … Linux 版・Mozc のヘルパー・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
+#   app・rpm・rpm-el9 … Linux 版・Mozc (mozc_server)・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
 #                       Linux 版のコードを変えた Pull Request では、app のビルドとテストだけを流す (.deb・.rpm は作らない)
 #   ime-ci   … IME の E2E の基盤 (linux/ime-tests) の契約のテスト
 #   ime-real … app が作った x64 の zip を、IBus と Chromium で実際に打って確かめる
@@ -148,7 +148,7 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 install -y ./linux/build/meltype_*.deb
           test -x /opt/meltype/ibus-engine-meltype
-          test -x /opt/meltype/mozc/meltype_mozc_helper
+          test -x /opt/meltype/mozc/mozc_server
           # 設定アプリ (と描画に使う Skia) の要るライブラリが、deb の依存で入っているか
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
           test -f /usr/share/applications/ibus-setup-meltype.desktop
@@ -171,7 +171,7 @@ jobs:
             linux/build/meltype_*.deb
           retention-days: 14
 
-  # dnf で入れられる .rpm (Fedora・RHEL 9 系)。本体と Mozc のヘルパーは app のジョブがビルドした zip のものを使い、
+  # dnf で入れられる .rpm (Fedora・RHEL 9 系)。本体と Mozc (mozc_server) は app のジョブがビルドした zip のものを使い、
   # fcitx5 のアドオン (meltype-fcitx5) だけ Fedora の fcitx5 に対してビルドし直す (Ubuntu 24.04 の fcitx5 とは版が違う)
   rpm:
     if: github.event_name != 'pull_request'
@@ -212,7 +212,7 @@ jobs:
           cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON
           cmake --build linux/build/fcitx5-test
           HOME="$RUNNER_TEMP/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
-      # app のジョブがビルドした本体と Mozc のヘルパーが、Fedora のライブラリで動くか
+      # app のジョブがビルドした本体と Mozc (mozc_server) が、Fedora のライブラリで動くか
       - name: IBus and real Mozc integration tests
         run: timeout 120 python3 linux/tests/test_integration.py linux/build/Meltype-linux
       - name: Package (.rpm)
@@ -229,7 +229,7 @@ jobs:
           dnf install -y ./linux/build/meltype-*.rpm
           test -x /opt/meltype/ibus-engine-meltype
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
-          test -x /opt/meltype/mozc/meltype_mozc_helper
+          test -x /opt/meltype/mozc/mozc_server
           /opt/meltype/zenzai/llama-server --version
           grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
           ibus read-cache --system | grep /opt/meltype/ibus-engine-meltype >/dev/null

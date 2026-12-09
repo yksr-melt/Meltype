@@ -74,7 +74,7 @@ public static class UserDictionaryEngineTests
     [Fact]
     public static void Zenzai_DoesNotReplaceUserWords()
     {
-        // ヘルパーは、ユーザー辞書の語を含む候補 (活用した形も) の頭に GS を付けて返す
+        // Mozc は、ユーザー辞書の語を含む候補 (活用した形も) の頭に GS を付けて返す
         var helper = new FakeHelper("OK") { Conversion = "とった\x1f\x1d撮った\x1f取った\x1eから\x1fから" };
         using var mozc = new MozcConverter(helper);
         var took = mozc.ConvertWithCandidatesNow("とったから")!;
@@ -122,10 +122,10 @@ public static class UserDictionaryEngineTests
         var helper = new FakeHelper("OK") { Conversion = "しの\x1f紫乃" };
         using var mozc = new MozcConverter(helper);
         mozc.SetUserDictionary([("しの", "紫乃", "名詞")]);
-        // ヘルパーが落ちて起動し直し、送り直したユーザー辞書に答えなかった
-        helper.Launches++;
+        // Mozc が落ちて起動し直し、送り直したユーザー辞書に答えなかった
+        helper.LaunchCount++;
         helper.Next.Enqueue(null);
-        Assert.True(mozc.ConvertClauses("しの", null) is null, "ユーザー辞書の無いヘルパーには変換を頼まない");
+        Assert.True(mozc.ConvertClauses("しの", null) is null, "ユーザー辞書の無い Mozc には変換を頼まない");
         Assert.Equal("紫乃", mozc.ConvertText("しの", null) ?? "", "次の変換で送り直してから頼む");
         Assert.Equal("D|D|D|C", string.Join("|", helper.Requests.Select(r => r[..1])));
     }
@@ -156,7 +156,7 @@ public static class UserDictionaryEngineTests
         Assert.True(mozc.SetUserDictionary([("しの", "紫乃", "名詞"), ("き\tごう", "記号", "名詞")]), "OK なら受け取った");
         Assert.Equal("D\tしの\x1f紫乃\x1f名詞\x1eき ごう\x1f記号\x1f名詞", helper.Requests.Single());
         using var old = new MozcConverter(new FakeHelper(""));
-        Assert.Equal(false, old.SetUserDictionary([("しの", "紫乃", "名詞")]), "要求を知らない前の版のヘルパー (空行) は受け取っていない");
+        Assert.Equal(false, old.SetUserDictionary([("しの", "紫乃", "名詞")]), "OK でない答え (空行) は受け取っていない");
     }
 
     [Fact]
@@ -167,8 +167,8 @@ public static class UserDictionaryEngineTests
         mozc.SetUserDictionary([("しの", "紫乃", "名詞")]);
         mozc.Reading("紫乃");
         Assert.Equal(2, helper.Requests.Count, "起動し直していなければ送り直さない: " + string.Join(" / ", helper.Requests));
-        // ヘルパーが落ちて起動し直した (ユーザー辞書はメモリにだけ置いている)
-        helper.Launches++;
+        // Mozc が落ちて起動し直した (起動し直した Mozc は、送ったユーザー辞書を持っていないことがある)
+        helper.LaunchCount++;
         mozc.Reading("紫乃");
         Assert.Equal("D\tしの\x1f紫乃\x1f名詞|R\t紫乃", string.Join("|", helper.Requests.Skip(2)));
     }
@@ -210,7 +210,7 @@ public static class UserDictionaryEngineTests
         Assert.True(mozc.IsAvailable, "答えたら元に戻る");
     }
 
-    private sealed class FakeHelper(string answer) : IMozcHelper
+    private sealed class FakeHelper(string answer) : LineMozcEngine
     {
         private readonly object _gate = new();
 
@@ -222,13 +222,10 @@ public static class UserDictionaryEngineTests
             lock (_gate) return Requests.LastOrDefault(r => r.StartsWith("D\t", StringComparison.Ordinal)) ?? "";
         }
 
-        public bool IsInstalled => true;
+        /// <summary>起動した回数 (起動し直したことにするときに増やす)。</summary>
+        public int LaunchCount { get; set; } = 1;
 
-        public int Launches { get; set; } = 1;
-
-        public long WorkingSet => 0;
-
-        public bool Start() => true;
+        public override int Launches => LaunchCount;
 
         /// <summary>次に返す答え (空なら answer)。</summary>
         public Queue<string?> Next { get; } = new();
@@ -236,21 +233,13 @@ public static class UserDictionaryEngineTests
         /// <summary>変換 (C) の答え。null なら answer。</summary>
         public string? Conversion { get; set; }
 
-        public string? Send(string request)
+        protected override string? Send(string request)
         {
             lock (_gate)
             {
                 Requests.Add(request);
                 return Next.Count > 0 ? Next.Dequeue() : Conversion is not null && request.StartsWith("C\t", StringComparison.Ordinal) ? Conversion : answer;
             }
-        }
-
-        public void Reset()
-        {
-        }
-
-        public void Dispose()
-        {
         }
     }
 }

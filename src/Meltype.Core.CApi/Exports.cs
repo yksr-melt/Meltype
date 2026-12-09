@@ -22,8 +22,8 @@ namespace Meltype.CApi;
 public static unsafe class Exports
 {
     /// <summary>
-    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc のヘルパー (mozc/meltype_mozc_helper) と Zenzai (zenzai/) を置いたフォルダー。
-    /// Mozc のヘルパーがあれば 1、無ければ 0 (変換はかなのまま)。
+    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
+    /// Mozc があれば 1、無ければ 0 (変換はかなのまま)。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_init")]
     public static int Init(byte* appDirectory)
@@ -50,7 +50,7 @@ public static unsafe class Exports
     private static bool s_lateResults;
 
     /// <summary>
-    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、変換ヘルパーの要求 1 行 (native/mozc/meltype_mozc_helper.cc の先頭) を
+    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、要求 1 行 (<see cref="LineMozcEngine"/>) を
     /// mozcRequest に渡し、答えの 1 行を受け取る。mozcRequest は変換のスレッドから呼ばれ、malloc した UTF-8 (失敗なら NULL) を返す。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_android_init")]
@@ -60,7 +60,7 @@ public static unsafe class Exports
         {
             if (mozcRequest == null) return 0;
             // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
-            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozcHelper(mozcRequest));
+            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozc(mozcRequest));
             return 1;
         }
         catch (Exception ex)
@@ -252,19 +252,13 @@ public static unsafe class Exports
     [UnmanagedCallersOnly(EntryPoint = "meltype_free")]
     public static void Free(byte* text) => NativeMemory.Free(text);
 
-    /// <summary>Android: アプリのプロセスの Mozc。動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。</summary>
-    private sealed class CallbackMozcHelper(delegate* unmanaged<byte*, byte*> request) : IMozcHelper
+    /// <summary>
+    /// Android: アプリのプロセスの Mozc (android/app/src/main/kotlin/app/meltype/keyboard/core/CoreMozcCallbacks.kt)。
+    /// 動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。
+    /// </summary>
+    private sealed class CallbackMozc(delegate* unmanaged<byte*, byte*> request) : LineMozcEngine
     {
-        public bool IsInstalled => true;
-
-        // アプリの Mozc はユーザー辞書をファイルに保存している
-        public int Launches => 1;
-
-        public long WorkingSet => 0;
-
-        public bool Start() => true;
-
-        public string? Send(string line)
+        protected override string? Send(string line)
         {
             var input = ToUtf8(line);
             try
@@ -275,14 +269,6 @@ public static unsafe class Exports
             {
                 NativeMemory.Free(input);
             }
-        }
-
-        public void Reset()
-        {
-        }
-
-        public void Dispose()
-        {
         }
     }
 

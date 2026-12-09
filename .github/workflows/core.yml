@@ -3,7 +3,7 @@
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
 #   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
 #                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
-#                  main の側も Pull Request の Mozc の変換ヘルパーを使う (MOZC_COMMIT を変えた影響は比べない)
+#                  main の側も Pull Request の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)
 #                  Core・辞書を変えない Pull Request では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
@@ -95,7 +95,7 @@ jobs:
     # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
     timeout-minutes: 90
     env:
-      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/meltype_mozc_helper
+      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
