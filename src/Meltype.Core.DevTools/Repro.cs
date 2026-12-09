@@ -351,6 +351,17 @@ internal static class Henkan
         return zenzai.IsReady ? null : "llama-server が起動しませんでした";
     }
 
+    /// <summary>
+    /// Zenzai も使って打つ Meltype キーボード (--jht が Mozc だけの結果と並べて出す)。MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL が無いか、
+    /// --judge-only なら null。Zenzai が起動しなければ例外にする (Mozc だけの結果を Zenzai の結果として数えないように)。
+    /// </summary>
+    public static Func<TypingHarness.Keyboard>? ZenzaiKeyboard()
+    {
+        if (Mozc.Value is null || !HasZenzai) return null;
+        if (StartZenzai() is { } error) throw new InvalidOperationException(error);
+        return () => Keyboard(zenzai: true);
+    }
+
     /// <summary>打った後に、Zenzai が途中で答えなくなっていた理由 (答えなかった変換は Mozc の結果になる)。答えていれば null。</summary>
     public static string? ZenzaiFailure => Zenzai.Value switch
     {
