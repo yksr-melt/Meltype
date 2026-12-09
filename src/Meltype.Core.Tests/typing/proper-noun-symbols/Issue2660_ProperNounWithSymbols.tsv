@@ -1,11 +1,11 @@
-imatukutteru.NETnoba-jonntte	今作ってる.NETのバージョンって
+imatukutteru.NETnoba-jonntte	いまつくってる.NETのばーじょんって
 kore.NETde	これ.NETで
 .NETde	.NETで
 korehaASP.NETde	これはASP.NETで
 korehaNode.jsde	これはNode.jsで
 korehaC++de	これはC++で
 # 一覧に無い大文字で始まる語の前の . は句点 (次の文の頭)
-kyouha.GitHubde	今日は。GitHubで
+kyouha.GitHubde	きょうは。GitHubで
 # 小文字の拡張子・ドメインは、ローマ字として読める語とまとめたまま
 llama.cpp	llama.cpp
 hoge.io	hoge.io

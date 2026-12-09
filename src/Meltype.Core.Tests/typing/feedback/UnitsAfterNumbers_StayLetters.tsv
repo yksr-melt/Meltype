@@ -1,21 +1,21 @@
 # 単位 (mm、min) が打ちにくく、日本語になることがあった (10mmで → 10っまで、5min → 5みん)。
 10mmde	10mmで
-kyouha10mmdesu	今日は10mmです
+kyouha10mmdesu	きょうは10mmです
 5min	5min
 3mol	3mol
 2mmol	2mmol
-100mlnomizu	100mlの水
-3nin	3人
-1man	1万
-10mina	10皆
+100mlnomizu	100mlのみず
+3nin	3にん
+1man	1まん
+10mina	10みな
 5ko	5こ
 # cc も 1 語の単位 (50cc原付 が 50っc原付 になっていた: issue #130)。ppm・ppb・ppt も同じく促音になっていた
 50cc	50cc
-50ccgenntuki	50cc原付
+50ccgenntuki	50ccげんつき
 150ccdattara	150ccだったら
-50ccwokatta	50ccを買った
+50ccwokatta	50ccをかった
 100ppm	100ppm
-50ppbhikaku	50ppb比較
+50ppbhikaku	50ppbひかく
 # 数字の後ろでない っ (ccha・tchi 系) は今までどおりかな
 cchau	っちゃう
 yacchatta	やっちゃった
