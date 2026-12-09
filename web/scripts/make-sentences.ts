@@ -171,20 +171,24 @@ export function parseLine(
   if (parts.length !== 2) return error(`「表示する文|読み」の形にしてください`);
   const [text, reading] = parts.map((part) => part.trim());
   if (!text || !reading) return error(`文と読みの両方を書いてください`);
-  if (!READING.test(reading))
-    return error(
-      "読みは、ひらがなと「ー、。！？〜...「」（）」(英語の部分は英小文字・数字・「-」・空白) だけで書いてください",
-    );
-  if ([...reading].length > MAX_KANA)
-    return error(`読みは ${MAX_KANA} 字までにしてください`);
-  for (const mark of ["、", "。"]) {
-    if (text.split(mark).length !== reading.split(mark).length)
-      return error(`文と読みで「${mark}」の数が違います`);
+  // only run non-necessary format checks for active lines, because these checks update but retired lines don't
+  if (!retired) {
+    if (!READING.test(reading))
+      return error(
+        "読みは、ひらがなと「ー、。！？〜...「」（）」(英語の部分は英小文字・数字・「-」・空白) だけで書いてください",
+      );
+    if ([...reading].length > MAX_KANA)
+      return error(`読みは ${MAX_KANA} 字までにしてください`);
+    for (const mark of ["、", "。"]) {
+      if (text.split(mark).length !== reading.split(mark).length)
+        return error(`文と読みで「${mark}」の数が違います`);
+    }
+    // 日本語の部分が、ローマ字で打ってそのかなになるか
+    const kana = reading.split(/[a-z0-9 -]+/).filter(Boolean);
+    if (kana.some((part) => finalKana(toRomaji(part)) !== part))
+      return error("ローマ字で打てない読みです");
   }
-  // 日本語の部分が、ローマ字で打ってそのかなになるか
-  const kana = reading.split(/[a-z0-9 -]+/).filter(Boolean);
-  if (kana.some((part) => finalKana(toRomaji(part)) !== part))
-    return error("ローマ字で打てない読みです");
+
   const sentence: SentenceData = {
     id: sentenceId(text, reading),
     text,

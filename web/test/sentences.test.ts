@@ -37,9 +37,9 @@ describe("お手本の txt", () => {
 
   it("「！？〜...」を読みに書ける", () => {
     const parsed = parseShouldSucceed(
-      "種類: x\nまじ！？|まじ！？\nまあいいか...|まあいいか...\nえ〜、ほんとに？|えー、ほんとに？\n",
+      "種類: x\nまじ！？|まじ！？\n 出さない:まあいいか…|まあいいか…\nまあいいか...|まあいいか...\nえ〜、ほんとに？|えー、ほんとに？\n",
     );
-    assert.equal(parsed.sentences.length, 3);
+    assert.equal(parsed.sentences.length, 4);
     for (const sentence of [
       "まじ", // so we can check the parsing itself is not throwing
       "まあいいか…",
