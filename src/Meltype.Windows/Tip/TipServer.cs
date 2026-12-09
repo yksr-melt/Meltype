@@ -566,7 +566,10 @@ internal sealed class TipServer : IDisposable
         var output = connection.Host.Handle(e);
         if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
-        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
+        // 入力欄に入った知らせに DLL が位置を付けられなかったら、表示しない (常駐側でキャレットも探さない)。
+        // 位置の無い知らせは入力欄でない所 (IME を使わない文書) からも来て、そこへ UI Automation・MSAA で問い合わせるとアプリが応答しなくなることがある (#2083)。
+        // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
+        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
         if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
         {
