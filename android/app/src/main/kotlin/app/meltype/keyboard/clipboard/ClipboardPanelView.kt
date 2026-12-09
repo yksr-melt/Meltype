@@ -3,6 +3,7 @@
 package app.meltype.keyboard.clipboard
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Outline
 import android.graphics.drawable.BitmapDrawable
@@ -49,6 +50,14 @@ internal fun clipboardCardHeightPx(kind: String, density: Float, textHeightPx: I
         px(CARD_ACTIONS_GAP_DP) + px(CARD_ACTIONS_HEIGHT_DP)
 }
 
+/** 種別アイコンの色。ダークモードでは暗いカード面でも読める明るい色を使う。 */
+internal fun clipboardKindColor(kind: String, palette: Palette): Int = when (kind) {
+    "link" -> palette.accent
+    "image" -> if (palette.isDark) 0xFFCFA0F5.toInt() else 0xFF9254BB.toInt()
+    "rich" -> if (palette.isDark) 0xFF5BD4B8.toInt() else 0xFF16836D.toInt()
+    else -> palette.subText
+}
+
 /**
  * The clipboard is another keyboard mode: no pop-up menus, no extra screen
  * height, tap the card to paste, tap an icon to perform a secondary operation.
@@ -63,9 +72,9 @@ class ClipboardPanelView(
     var onRequestPermission: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
-    private val colors = Palette.of(context)
+    private var palette = Palette.of(context)
     private val singleLineHeight by lazy {
-        val metrics = label("", 13.5f, colors.text).paint.fontMetricsInt
+        val metrics = label("", 13.5f, palette.text).paint.fontMetricsInt
         metrics.bottom - metrics.top
     }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
@@ -80,17 +89,18 @@ class ClipboardPanelView(
         gravity = Gravity.CENTER_VERTICAL
         addView(filterScroll, LayoutParams(0, dp(29), 1f))
     }
+    private val closeButton = ClipboardIconView(context, "close", palette.subText).apply {
+        contentDescription = "履歴を閉じる"
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClose?.invoke() }
+    }
     private val toolbar = LinearLayout(context).apply {
         orientation = HORIZONTAL
         addView(tools, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
             marginEnd = dp(FILTER_GAP_DP)
         })
-        addView(ClipboardIconView(context, "close", colors.subText).apply {
-            contentDescription = "履歴を閉じる"
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { onClose?.invoke() }
-        }, closeLayout)
+        addView(closeButton, closeLayout)
     }
     private val scroll = ScrollView(context).apply {
         isFillViewport = true
@@ -98,7 +108,7 @@ class ClipboardPanelView(
         addView(list, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         setOnScrollChangeListener { _, _, _, _, _ -> requestVisiblePreviews() }
     }
-    private val permissionButton = label("クリップボードへのアクセスを許可する", 14f, colors.onAccent).apply {
+    private val permissionButton = label("クリップボードへのアクセスを許可する", 14f, palette.onAccent).apply {
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
         gravity = Gravity.CENTER
         minimumHeight = dp(PERMISSION_BUTTON_MIN_HEIGHT_DP)
@@ -191,6 +201,34 @@ class ClipboardPanelView(
         requestVisiblePreviews()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyPalette(Palette.of(newConfig))
+    }
+
+    internal fun applyPalette(next: Palette) {
+        if (palette == next) return
+        palette = next
+        closeButton.setIconColor(palette.subText)
+        permissionButton.setTextColor(palette.onAccent)
+        permissionButton.background = permissionButtonBackground()
+        renderTabs()
+        if (displayState.mode != null) {
+            val savedScrollY = scroll.scrollY
+            renderList()
+            if (savedScrollY > 0) scroll.post {
+                scroll.scrollTo(0, savedScrollY)
+                requestVisiblePreviews()
+            }
+        }
+        invalidate()
+    }
+
     override fun onDetachedFromWindow() {
         releasePreviews()
         super.onDetachedFromWindow()
@@ -214,10 +252,10 @@ class ClipboardPanelView(
         )) {
             val active = filter == id
             filters.addView(label(name, 12f,
-                if (active) colors.onAccent else colors.text).apply {
+                if (active) palette.onAccent else palette.text).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(13), 0, dp(13), 0)
-                background = shape(if (active) colors.accent else colors.functionKey, 14f)
+                background = shape(if (active) palette.accent else palette.functionKey, 14f)
                 isClickable = true
                 setOnClickListener {
                     filter = id
@@ -265,7 +303,7 @@ class ClipboardPanelView(
         val current = displayState.clips ?: return
         val shown = current.filter { filter == "all" || it.kind == filter }
         if (shown.isEmpty()) {
-            list.addView(label("まだ履歴がありません", 13f, colors.subText).apply {
+            list.addView(label("まだ履歴がありません", 13f, palette.subText).apply {
                 gravity = Gravity.CENTER
             }, LayoutParams(LayoutParams.MATCH_PARENT, dp(110)))
             return
@@ -276,7 +314,7 @@ class ClipboardPanelView(
                 orientation = VERTICAL
                 setPadding(dp(11), dp(CARD_TOP_PADDING_DP), dp(11), dp(CARD_BOTTOM_PADDING_DP))
                 minimumHeight = clipboardCardHeightPx(item.kind, density, singleLineHeight)
-                background = shape(colors.key, KeyboardView.KEY_CORNER_RADIUS_DP)
+                background = shape(palette.key, KeyboardView.KEY_CORNER_RADIUS_DP)
                 isClickable = true
                 isLongClickable = true
                 contentDescription = kindLabel(item.kind) + "。" + item.text.take(60) +
@@ -287,7 +325,7 @@ class ClipboardPanelView(
                     true
                 }
             }
-            val timeView = label(relativeTime(item.createdAt), 11f, colors.subText)
+            val timeView = label(relativeTime(item.createdAt), 11f, palette.subText)
             timeLabels += TimeLabel(timeView, item.createdAt)
             val metadata = LinearLayout(context).apply {
                 orientation = HORIZONTAL
@@ -357,7 +395,7 @@ class ClipboardPanelView(
                 buttons += "delete" to "削除"
                 for ((action, title) in buttons) {
                     addView(ClipboardIconView(context, action,
-                        if (action == "delete") colors.subText else colors.accent).apply {
+                        if (action == "delete") palette.subText else palette.accent).apply {
                         contentDescription = title
                         isClickable = true
                         isFocusable = true
@@ -388,7 +426,7 @@ class ClipboardPanelView(
     }
 
     private fun drawText(card: LinearLayout, clip: HistoryClip) {
-        card.addView(label(clip.text, 13.5f, colors.text).apply {
+        card.addView(label(clip.text, 13.5f, palette.text).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -399,7 +437,7 @@ class ClipboardPanelView(
     private fun drawImage(card: LinearLayout, clip: HistoryClip) {
         val preview = ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            background = shape(0xFFF3F5F7.toInt(), 10f)
+            background = shape(palette.solidBackground, 10f)
             contentDescription = "クリップボードの画像"
         }
         card.addView(preview, fixedBodyLayout(clip.kind))
@@ -445,26 +483,20 @@ class ClipboardPanelView(
     }
 
     private fun placeholderCardBackground(): GradientDrawable {
-        val fill = (colors.key and 0x00FFFFFF) or 0xD9000000.toInt()
-        val stroke = (colors.subText and 0x00FFFFFF) or 0x29000000
+        val fill = (palette.key and 0x00FFFFFF) or 0xD9000000.toInt()
         return GradientDrawable().apply {
             setColor(fill)
-            setStroke(dp(1).coerceAtLeast(1), stroke)
+            setStroke(dp(1).coerceAtLeast(1), palette.outline)
             cornerRadius = dpF(KeyboardView.KEY_CORNER_RADIUS_DP)
         }
     }
 
     private fun permissionButtonBackground() = StateListDrawable().apply {
-        addState(intArrayOf(android.R.attr.state_pressed), shape(colors.pillPressed, 24f))
-        addState(intArrayOf(), shape(colors.accent, 24f))
+        addState(intArrayOf(android.R.attr.state_pressed), shape(palette.pillPressed, 24f))
+        addState(intArrayOf(), shape(palette.accent, 24f))
     }
 
-    private fun kindColor(kind: String): Int = when (kind) {
-        "link" -> 0xFF1766CB.toInt()
-        "image" -> 0xFF9254BB.toInt()
-        "rich" -> 0xFF16836D.toInt()
-        else -> 0xFF586474.toInt()
-    }
+    private fun kindColor(kind: String): Int = clipboardKindColor(kind, palette)
 
     private fun kindLabel(kind: String): String = when (kind) {
         "link" -> "リンク"

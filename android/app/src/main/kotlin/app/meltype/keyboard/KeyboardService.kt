@@ -388,7 +388,7 @@ class KeyboardService : InputMethodService(), KeyListener {
             }
         }
     }
-    private var clipboardButton: View? = null
+    private var clipboardButton: ClipboardIconView? = null
     // onStartInput は onStartInputView より先に来る。履歴の通知はその間にも届くので、Core の表示用の欄とは別に追う。
     private val clipboardFieldSession = ClipboardFieldSession()
     private val clipboardField get() = clipboardFieldSession.field
@@ -523,6 +523,8 @@ class KeyboardService : InputMethodService(), KeyListener {
         keyboardView?.applyPalette(palette)
         candidateBar?.applyPalette(palette)
         emojiPanel?.applyPalette(palette)
+        clipboardPanel?.applyPalette(palette)
+        clipboardButton?.setIconColor(palette.text)
         topEdgeHighlight?.applyPalette(palette)
         floatingModeButton?.applyPalette(palette)
     }
@@ -671,9 +673,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         keyboardView = keys
         emojiPanel = emoji
         showLayout()
-        val background = Palette.of(this).background
-        styleNavigationBar(background)
-        ImeGlassSurface.configureWindow(window?.window, this)
         val density = resources.displayMetrics.density
         fun dp(number: Int) = (number * density + 0.5f).toInt()
         val clipboardButtonLayout = LinearLayout.LayoutParams(dp(50), dp(46)).apply {

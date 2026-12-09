@@ -17,7 +17,16 @@ class ClipboardIconView(
     symbol: String,
     color: Int,
 ) : View(context) {
+    private var iconColor: Int = color
     private val icon: Drawable = context.getDrawable(iconOf(symbol))!!.mutate().apply { setTint(color) }
+
+    fun setIconColor(color: Int) {
+        if (iconColor != color) {
+            iconColor = color
+            icon.setTint(color)
+            invalidate()
+        }
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)

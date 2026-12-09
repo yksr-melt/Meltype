@@ -56,7 +56,7 @@ data class ClipboardPill(val text: String, val image: Boolean, val thumbnail: Bi
         val density = context.resources.displayMetrics.density
         fun dp(n: Int) = (n * density + .5f).toInt()
         val strokeWidth = dp(1).coerceAtLeast(1)
-        val strokeColor = (palette.subText and 0x00FFFFFF) or 0x26000000
+        val strokeColor = palette.outline
         val normalBg = GradientDrawable().apply {
             setColor(palette.key)
             setStroke(strokeWidth, strokeColor)
