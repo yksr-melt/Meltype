@@ -380,7 +380,7 @@ internal static class ImeSession
         var lateResults = env.Parts.LateResults();
         var before = CodeLines.LineBefore(state, state.Field);
         CompositionEnv composition = null!;
-        composition = new(env.Parts.Detector, env.Parts.Converter, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
+        composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
             ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
@@ -399,7 +399,6 @@ internal static class ImeSession
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
             Deadline = lateResults ? 0 : long.MaxValue,
-            LiveCache = state.Composition.LiveCache,
             Shown = state.ShownView,
             Context = () => CompositionContext.ContextOf(state.Composition, composition),
         };
@@ -573,7 +572,7 @@ internal static class ImeSession
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま (変換中ならその表示)。</summary>
     public static SessionResult Unchanged(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Current(state.Composition, c));
 
-    /// <summary>背景の変換の結果が届いたとき (IKanjiConverter.ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
+    /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
     public static SessionResult? RefreshConversion(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.RefreshConversion(state.Composition, c));
 
     /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>

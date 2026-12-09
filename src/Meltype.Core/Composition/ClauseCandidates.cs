@@ -122,7 +122,7 @@ internal static class ClauseCandidates
     {
         if (clause.Engine is not { } engine) return clause;
         var chosen = clause.Built;
-        return clause with { Built = [.. chosen, .. JapaneseCandidates(env, clause.Reading, engine, null, ZenzaiUse.MozcOnly).Where(c => !chosen.Contains(c))] };
+        return clause with { Built = [.. chosen, .. JapaneseCandidates(env, clause.Reading, engine, null, ConversionUse.Standalone).Where(c => !chosen.Contains(c))] };
     }
 
     /// <summary>
@@ -133,10 +133,10 @@ internal static class ClauseCandidates
     /// 絵文字・顔文字は最後に逆順で並べるので、変換してすぐ ↑ を押すと、いちばんよく使う絵文字 (えがお → 😊) になる (issue #133)。
     /// </summary>
     /// <param name="before">文の中での変換結果 (inContext) が無いときに、その読みだけの変換に渡す文脈 (<see cref="EngineClauses.SegmentBefore"/>)。inContext があれば null。</param>
-    internal static List<string> JapaneseCandidates(CompositionEnv env, string reading, string? inContext, string? before, ZenzaiUse zenzai)
+    internal static List<string> JapaneseCandidates(CompositionEnv env, string reading, string? inContext, string? before, ConversionUse use)
     {
-        // 文の中での変換結果が無いとき (文節の区切りを変えた・英語の文節をローマ字として読んだ) は、その読みだけの変換が最初の候補になるので、Zenzai も使う (Convert)
-        var standalone = inContext is null ? EngineClauses.Convert(env, reading, before, zenzai) : EngineClauses.Standalone(env, reading);
+        // 文の中での変換結果が無いとき (文節の区切りを変えた・英語の文節をローマ字として読んだ) は、その読みだけの変換が最初の候補になるので、文と同じ用途 (use) で頼む
+        var standalone = inContext is null ? EngineClauses.Convert(env, reading, before, use) : EngineClauses.Standalone(env, reading);
         return CandidateList(env, reading, inContext, standalone);
     }
 
@@ -295,15 +295,14 @@ internal static class ClauseCandidates
         var candidates = chosen.Candidates;
         // 文全体の文節は、文節が 1 つの案のその文節の一覧を足す
         if (clause is Clause.Whole whole) return ConversionStart.WithSingleClauseCandidates(whole, candidates, chosen.Expansions);
-        var more = env.Services.MoreCandidates;
-        if (engineCandidates is null && more is null) return candidates;
+        if (engineCandidates is null && !env.Conversion.HasCandidates) return candidates;
         var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
         if (reading is null) return candidates;
         // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
         if (anchor < 0) return candidates;
-        var engine = engineCandidates ?? more!(reading, env.Deadline);
+        var engine = engineCandidates ?? env.Conversion.Candidates(reading, env.Deadline);
         return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
 

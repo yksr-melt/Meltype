@@ -19,6 +19,7 @@ import path from 'node:path';
 const Comments = new Map(Object.entries({
   cs: '//|/\\*', swift: '//|/\\*', kt: '//|/\\*', kts: '//|/\\*', cpp: '//|/\\*', c: '//|/\\*', h: '//|/\\*', hpp: '//|/\\*',
   m: '//|/\\*', mm: '//|/\\*', mjs: '//|/\\*', js: '//|/\\*', ts: '//|/\\*',
+  rs: '//|/\\*',
   ps1: '#', psm1: '#', sh: '#', py: '#',
   lisp: ';', iss: ';',
 }));
