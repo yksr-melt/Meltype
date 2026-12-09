@@ -6,15 +6,15 @@
 \frac	\frac
 \begin	\begin
 \1000	￥1000
-kaigyouha\ndesu	開業は\nです
+kaigyouha\ndesu	かいぎょうは\nです
 sorede\tde	それで\tで
-nedanha\1000desu	値段は￥1000です
+nedanha\1000desu	ねだんは￥1000です
 --expect	--expect
 --help	--help
 -v	-v
 git --amend	git --amend
 --sorede	ーーそれで
 -ta	ーた
-ko-hi-shop	コーヒーshop
+ko-hi-shop	こーひーshop
 /repro	/repro
-/kyou	・今日
+/kyou	・きょう

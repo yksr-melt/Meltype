@@ -97,8 +97,7 @@ OS 間の差分はできるだけ作らない。
 ```bash
 dotnet build Meltype.sln
 
-# コアのテスト（Linux / macOS / Windows どれでも。xUnit）。打鍵の表のテスト (TypingCaseTests) は Mozc 変換ヘルパーで変換する
-node tools/fetch-mozc-helper.ts
+# コアのテスト（Linux / macOS / Windows どれでも。xUnit）
 dotnet test --project src/Meltype.Core.Tests
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests' # クラスの名前で絞る (--filter-method でメソッドの名前)
 

@@ -1,9 +1,9 @@
-ashitadebug	明日debug
-kyoudeploy	今日deploy
-kyoudesign	今日design
-kyoudelete	今日delete
+ashitadebug	あしたdebug
+kyoudeploy	きょうdeploy
+kyoudesign	きょうdesign
+kyoudelete	きょうdelete
 # 付属語の綴りと合わせても english.txt の語にならない英単語の前の付属語は残す
-iedeiPhone	家でiPhone
+iedeiPhone	いえでiPhone
 kokodevote	ここでvote
 korewotoken	これをtoken
-kyoudemo	今日でも
+kyoudemo	きょうでも

@@ -1,11 +1,11 @@
 # ローマ字の打ち間違いは直さない (#2527)。見えている子音のまま確定する (anb は あんb: issue #2461)
 anb	あんb
-kanb	感b
+kanb	かんb
 anm	あんm
 anh	あんh
 a-nb	あーんb
 # かなの後ろの 1 つの w は笑いとして残す (余計な 1 文字として消して くさ になっていた)
-kusaw	草w
-onegaishimsu	お願いしmす
-sumimasne	済masね
+kusaw	くさw
+onegaishimsu	おねがいしmす
+sumimasne	すみmasね
 tabde	tabで

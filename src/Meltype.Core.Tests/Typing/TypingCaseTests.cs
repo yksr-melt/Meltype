@@ -4,19 +4,13 @@
 namespace Meltype.Tests;
 
 /// <summary>
-/// Typing/Cases/ の TSV の 1 行を 1 件のテストにする。アプリと同じ Meltype キーボード (<see cref="Henkan.Keyboard()"/>。ライブ変換 ON、Mozc で変換) で
-/// 打鍵列を打って Enter で確定し、確定した文字を比べる。
+/// Typing/Cases/ の TSV の 1 行を 1 件のテストにする。変換エンジンを使わない Meltype キーボード (<see cref="TypingHarness.Keyboard"/>) で
+/// 打鍵列を打って Enter で確定し、確定した文字 (判定だけで決まる英字とかな) を比べる。
 /// TSV は 1 行に「打鍵列&lt;Tab&gt;確定した文字」。# で始まる行はコメントで、すぐ下のケースの理由を書く。
 /// ケースはテーマのフォルダーに、テストの名前のファイルで足す (別々の Pull Request が同じファイルの末尾に足すと、コンフリクトする)。
 /// </summary>
-public sealed class TypingCaseTests : IClassFixture<TypingCaseTests.Mozc>
+public static class TypingCaseTests
 {
-    /// <summary>テストが終わったら Mozc の変換ヘルパーを止める。</summary>
-    public sealed class Mozc : IDisposable
-    {
-        public void Dispose() => Henkan.Shutdown();
-    }
-
     public static IEnumerable<TheoryDataRow<string, int, string, string>> Cases()
     {
         var root = AppContext.BaseDirectory;
@@ -40,9 +34,7 @@ public sealed class TypingCaseTests : IClassFixture<TypingCaseTests.Mozc>
     [MemberData(nameof(Cases))]
     public static void TypedAndEntered_CommitsTheExpectedText(string file, int line, string keys, string expected)
     {
-        // 前のケースの変換の控えを持ち越さない
-        Henkan.Reset();
-        var k = Henkan.Keyboard();
+        var k = new TypingHarness.Keyboard();
         k.Type(keys + "\n");
         Assert.Equal(expected, k.Host.Document, $"{file}:{line} {keys}");
     }

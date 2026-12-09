@@ -59,10 +59,9 @@ jobs:
           }
           "version=$version" >> $env:GITHUB_OUTPUT
       # publish の構成も確かめた後、テスト成功を Artifact 保存と署名の必須条件にする。
-      # 打鍵の表のテスト (TypingCaseTests) は Mozc の変換ヘルパーが要るので、core.yml で流す
       - name: Test application before uploading
         run: |
-          dotnet test --solution Meltype.sln -c Release --no-build --filter-not-class '*TypingCaseTests'
+          dotnet test --solution Meltype.sln -c Release --no-build
       - name: Upload unsigned input for origin verification
         id: unsigned
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

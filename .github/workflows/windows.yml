@@ -60,9 +60,8 @@ jobs:
         shell: powershell
         run: .\packaging\Test-WindowsPackageScan.ps1
 
-      # 打鍵の表のテスト (TypingCaseTests) は Mozc の変換ヘルパーが要るので、core.yml で流す
       - name: Test
-        run: dotnet test --solution Meltype.sln -c Release --no-build --filter-not-class '*TypingCaseTests'
+        run: dotnet test --solution Meltype.sln -c Release --no-build
 
   # インストーラーの台本 (packaging/Meltype.iss) が Inno Setup で通るか。中身はダミーのファイルで確かめる (本物は package で作る)。
   installer-script:
