@@ -103,6 +103,7 @@ public:
     bool failSelection = false;
     bool emptySelection = false;
     std::optional<RECT> caretRect;
+    void SetWindow(HWND window) { window_ = window; }
     LONG CaretStart() const { return selection_.acpStart; }
     LONG CaretEnd() const { return selection_.acpEnd; }
     void MoveCaret(LONG position) {
@@ -555,6 +556,41 @@ int main(int argc, char** argv) {
         check(committedText.empty() && pendingText == L"te" && store->text == L"te" && composingKeys.back(),
               "an unavailable selection without an error also keeps input continuous");
         store->emptySelection = false;
+
+        // リッチエディットのパスワード欄は、伏せ字にするだけで、入力欄の種類も IME の無効化も知らせない (#2782)
+        LoadLibraryW(L"Msftedit.dll");
+        HWND rich = CreateWindowExW(0, L"RICHEDIT50W", L"", WS_CHILD, 0, 0, 10, 10, window, nullptr, g_module, nullptr);
+        check(rich != nullptr, "a rich edit control is available");
+        store->SetWindow(rich);
+        resetInput();
+        press('T');
+        check(keyEaten && pendingText == L"t", "a rich edit that shows its text receives input");
+        resetInput();
+        SendMessageW(rich, EM_SETPASSWORDCHAR, L'*', 0);
+        service->OnTestKeyDown(context.Get(), 'T', 1, &keyEaten);
+        check(!keyEaten, "a rich edit that hides its text receives keys directly");
+        press('T');
+        check(!keyEaten && pendingText.empty() && composingKeys.empty() && store->text.empty(), "keys in a rich edit that hides its text are not sent to Meltype.exe");
+        SendMessageW(rich, EM_SETPASSWORDCHAR, 0, 0);
+        press('E');
+        check(keyEaten && pendingText == L"e" && store->text == L"e", "input resumes when the rich edit shows its text again");
+        // 伏せ字の問い合わせに別の意味で答える窓と、窓の無い欄は、ふつうの欄のまま
+        WNDCLASSW otherClass = {};
+        otherClass.lpfnWndProc = [](HWND target, UINT message, WPARAM wParam, LPARAM lParam) -> LRESULT {
+            return message == EM_GETPASSWORDCHAR ? 1 : DefWindowProcW(target, message, wParam, lParam);
+        };
+        otherClass.hInstance = g_module;
+        otherClass.lpszClassName = L"MeltypeTestOtherField";
+        RegisterClassW(&otherClass);
+        HWND other = CreateWindowExW(0, otherClass.lpszClassName, L"", WS_CHILD, 0, 0, 10, 10, window, nullptr, g_module, nullptr);
+        check(other != nullptr, "a custom field window is available");
+        for (HWND target : {other, static_cast<HWND>(nullptr)}) {
+            store->SetWindow(target);
+            resetInput();
+            press('T');
+            check(keyEaten && pendingText == L"t", target ? "a custom window that answers the message is not a password field" : "a field without a window still receives input");
+        }
+        store->SetWindow(normal);
 
         resetInput();
         press('T');
