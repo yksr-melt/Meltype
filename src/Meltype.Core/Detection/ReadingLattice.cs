@@ -183,7 +183,6 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private readonly Lexeme[] lexemes;
         private readonly List<(LatticeEdge, double)> japaneseEdgeBuffer = [];
         private readonly List<(LatticeEdge, double)> englishEdgeBuffer = [];
-        private readonly Dictionary<string, bool> wordPrefixCache = new(StringComparer.Ordinal);
 
         public SpanSearch(ReadingLattice lattice, Prepared prepared, LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, SpanConditions conditions, int keep)
         {
@@ -252,17 +251,15 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var count = 0;
             for (var i = start; i + 3 <= end; i++)
             {
-                if (LowerTextAt(i) is not ('l' or 'x') || LowerTextAt(i + 1) != 't') continue;
-                var tail = LowerTextAt(i + 2) == 's' ? i + 4 : i + 3;
-                if (tail <= end && LowerTextAt(tail - 1) == 'u' && tail < length) count++;
+                if (lowerText[i] is not ('l' or 'x') || lowerText[i + 1] != 't') continue;
+                var tail = lowerText[i + 2] == 's' ? i + 4 : i + 3;
+                if (tail <= end && lowerText[tail - 1] == 'u' && tail < length) count++;
             }
             return count;
         }
 
-        private char LowerTextAt(int position) => text[position] <= 0x7F ? lowerText[position] : char.ToLowerInvariant(text[position]);
-
         // position の英字が、次の文字と同じ子音を重ねたもの (tt の t = っ)
-        private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && LowerTextAt(position + 1) == lowerText[position];
+        private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && lowerText[position + 1] == lowerText[position];
 
         // 辺をつなぐときに当てはまる特徴を数える。重みは LinkWeight の表だけが持つ (ここでは値を足さない)
         private void CountLinks(LatticeNode from, LatticeState state, LatticeEdge edge, Span<int> counts)
@@ -412,7 +409,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private void Step(int p)
         {
             japaneseEdgeBuffer.Clear();
-            var japanese = lattice.JapaneseEdges(prepared, units, text, p, unitOf, unitsEnd, pending, conditions.KanaInput, japaneseEdgeBuffer, wordPrefixCache);
+            var japanese = lattice.JapaneseEdges(prepared, units, text, p, unitOf, unitsEnd, pending, conditions.KanaInput, japaneseEdgeBuffer);
             englishEdgeBuffer.Clear();
             var english = lattice.EnglishEdges(prepared, learning, text, lowerText, p, unknown, conditions.KanaInput, conditions.Manual, IsBoundary, conditions.PrecedingEnglish == true, englishEdgeBuffer);
             var unit = p < unitsEnd ? unitAt[p] : -1;
@@ -659,7 +656,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// 日本語の語は、後ろに英語が続くときは単位の途中で終わってもよい (単位の頭をローマ字として読み直す)。大文字を含む単位は日本語にしない (かな入力を除く)。
     /// </summary>
     private List<(LatticeEdge, double)> JapaneseEdges(Prepared prepared, IReadOnlyList<CompositionUnit> units, string text, int start, int[] unitOf, int unitsEnd, string pending,
-        bool kanaInput, List<(LatticeEdge, double)> edges, Dictionary<string, bool> wordPrefixCache)
+        bool kanaInput, List<(LatticeEdge, double)> edges)
     {
         var list = new JapaneseEdgeList(this, text, start, edges);
         // 入力途中の子音 (pending) から始まる
@@ -694,7 +691,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (rest.Next == units.Count) AddPending(list, kana, text.Length, unitsEnd, pending);
             u = rest.Next;
         }
-        AddWords(list, prepared, units, text, u, kana, unitsEnd, pending, kanaInput, wordPrefixCache);
+        AddWords(list, prepared, units, text, u, kana, unitsEnd, pending, kanaInput);
         if (start == prepared.RawOffsets[unitOf[start]]) AddLoanwords(list, prepared, units, start, u);
         return list.Edges;
     }
@@ -775,13 +772,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>単位 u から、読み kana に単位のかなを 1 つずつ足した語。</summary>
-    private void AddWords(JapaneseEdgeList list, Prepared prepared, IReadOnlyList<CompositionUnit> units, string text, int u, string kana, int unitsEnd, string pending, bool kanaInput,
-        Dictionary<string, bool> wordPrefixCache)
+    private void AddWords(JapaneseEdgeList list, Prepared prepared, IReadOnlyList<CompositionUnit> units, string text, int u, string kana, int unitsEnd, string pending, bool kanaInput)
     {
         for (var k = u; k < units.Count; k++)
         {
             // 語の頭でなくなったら、それより長い語は無い (1 音目は語にならなくても読む)
-            if (!list.First && !IsWordPrefix(kana, wordPrefixCache)) break;
+            if (!list.First && !IsWordPrefix(kana)) break;
             var unit = units[k];
             if (!IsKanaUnit(unit) || !kanaInput && unit.Raw.Any(char.IsAsciiLetterUpper)) break;
             var from = prepared.RawOffsets[k];
@@ -794,14 +790,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         }
     }
 
-    private bool IsWordPrefix(string kana, Dictionary<string, bool> cache)
-    {
-        if (cache.TryGetValue(kana, out var found)) return found;
-        found = JapaneseLexicon.CommonHasPrefix(kana) || JapaneseLexicon.RareHasPrefix(kana) || CommonReadings.Katakana.HasPrefix(kana) ||
-            CommonReadings.Brands.HasPrefix(kana) || CommonReadings.Phrases.HasPrefix(kana) || words.UserJapanesePrefixes.Contains(kana);
-        cache.Add(kana, found);
-        return found;
-    }
+    private bool IsWordPrefix(string kana) =>
+        JapaneseLexicon.CommonHasPrefix(kana) || JapaneseLexicon.RareHasPrefix(kana) || CommonReadings.Katakana.HasPrefix(kana) || CommonReadings.Brands.HasPrefix(kana) ||
+        CommonReadings.Phrases.HasPrefix(kana) || words.UserJapanesePrefixes.Contains(kana);
 
     // 入力の最後まで: 後ろの入力途中の子音 (pending) と、する の活用を打っている途中 (commit|す・test|す|r。名詞に付く付属語)
     private void AddPending(JapaneseEdgeList list, string kana, int length, int unitsEnd, string pending)
