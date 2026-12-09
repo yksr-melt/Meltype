@@ -91,6 +91,11 @@ internal static class Program
                 Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : Jht.MaxPatterns);
                 Henkan.Shutdown();
                 return 0;
+            case "--mixed-context":
+                // --mixed-context [例のファイル]: 英単語が決め手になる変換の評価セットの、種類ごとの正解率 (MixedContext)
+                MixedContext.Measure(args.ElementAtOrDefault(1));
+                Henkan.Shutdown();
+                return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);
                 Explain.Run(args.Skip(1));

@@ -219,9 +219,9 @@ internal static class Jht
     /// 文節ごとに、出てほしい表記が候補の何番目 (1 から) にあるかの最大。どれかの文節で候補に無いか、文節が多すぎる・足りないなら null。
     /// 候補から選び直せば出てほしい文になるか (候補を並べ替えて伸ばせる上限) を数えるのに使う。変換にならなかった (英語だけの) 文は、出てほしい文と同じなら 1。
     /// </param>
-    private sealed record Attempt(string Entered, string First, bool SplitOk, List<string> Notes, int? Rank);
+    internal sealed record Attempt(string Entered, string First, bool SplitOk, List<string> Notes, int? Rank);
 
-    private static Attempt Try(string keys, string expected, Func<TypingHarness.Keyboard> keyboard)
+    internal static Attempt Try(string keys, string expected, Func<TypingHarness.Keyboard> keyboard)
     {
         var live = keyboard();
         live.Type(keys + "\n");
