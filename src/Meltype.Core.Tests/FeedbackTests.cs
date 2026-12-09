@@ -1161,8 +1161,3 @@ public static class RawCandidateTests
         }
     }
 }
-
-public static class RomajiTypoTests
-{
-
-}
