@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# C ランタイムを DLL に入れる: アプリのプロセスに読み込まれるので、VC++ 再頒布可能パッケージ (vcruntime140.dll) が無い PC でも動くように
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

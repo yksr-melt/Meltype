@@ -35,7 +35,7 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(TypingHarness.Detector, Services);
-            return new ImeHost(this, new SessionParts(TypingHarness.Detector, Converter, Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(TypingHarness.Detector, new ConversionService(Converter, Candidates), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
@@ -52,6 +52,7 @@ public static class ImeContractTests
 
         public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
+        public Func<string, long, IReadOnlyList<string>>? Candidates { get; init; }
 
         public SnippetStore Snippets { get; } = new(null);
 
@@ -998,10 +999,10 @@ public static class ImeContractTests
             ShowTypingCandidates = showTypingCandidates,
             LateResults = true,
             Converter = converter,
+            Candidates = converter.Candidates,
             Services = new CompositionServices
             {
                 Predictor = new Predictor(null, () => [("にほんごをかくれんしゅう", "日本語を書く練習")], null),
-                MoreCandidates = converter.Candidates,
             },
         };
         front.Settings.LiveConversion = true;
@@ -1258,12 +1259,13 @@ public static class ImeContractTests
         var converter = new LearningConverter();
         var front = new Front
         {
-            Converter = converter, Services = new CompositionServices
+            Converter = converter,
+            Candidates = (reading, _) => reading == "にほんご" ? ["日本語", "日本語文"] : [],
+            Services = new CompositionServices
             {
                 // 学習 OFF でも出る候補 (ユーザー辞書の語) を確定しても覚えないことを見る
                 Languages = languages, History = history, Predictor = new Predictor(phrases, () => [("にほんごでにゅうりょく", "日本語で入力")], history),
                 Translations = TranslationDictionary.Parse("川\tn\triver"), TranslationHistory = translationHistory,
-                MoreCandidates = (reading, _) => reading == "にほんご" ? ["日本語", "日本語文"] : [],
             }
         };
         front.Settings.PredictiveCandidates = true;
