@@ -51,14 +51,14 @@ export function parse(files) {
       if (parts.length !== 2) return errors.push(`${where}: 「表示する文|読み」の形にしてください`);
       const [text, reading] = parts.map((part) => part.trim());
       if (!text || !reading) return errors.push(`${where}: 文と読みの両方を書いてください`);
-      if (!READING.test(reading)) return errors.push(`${where}: 読みは、ひらがなと「ー、。！？〜...「」（）」(英語の部分は英小文字・数字・「-」・空白) だけで書いてください`);
+      if (!retired && !READING.test(reading)) return errors.push(`${where}: 読みは、ひらがなと「ー、。！？〜...「」（）」(英語の部分は英小文字・数字・「-」・空白) だけで書いてください`);
       if ([...reading].length > MAX_KANA) return errors.push(`${where}: 読みは ${MAX_KANA} 字までにしてください`);
       for (const mark of ["、", "。"]) {
         if (text.split(mark).length !== reading.split(mark).length) return errors.push(`${where}: 文と読みで「${mark}」の数が違います`);
       }
       // 日本語の部分が、ローマ字で打ってそのかなになるか
       const kana = reading.split(/[a-z0-9 -]+/).filter(Boolean);
-      if (kana.some((part) => finalKana(toRomaji(part)) !== part)) return errors.push(`${where}: ローマ字で打てない読みです`);
+      if (!retired && kana.some((part) => finalKana(toRomaji(part)) !== part)) return errors.push(`${where}: ローマ字で打てない読みです`);
       if (seen.has(reading)) return errors.push(`${where}: 同じ読みの文が ${seen.get(reading)} にあります`);
       seen.set(reading, where);
       sentences.push({ kind: kind.id, id: sentenceId(text, reading), text, reading, ...(retired ? { retired: true } : {}) });
