@@ -446,7 +446,9 @@ internal static class ImeSession
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
         var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
         if (Direct(state) && (!settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
-            CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
+            CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) ||
+            !modifier && MathEnglishAt(state, before, settings, ch) ||
+            PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
         {
             return Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, now));
         }
@@ -457,6 +459,10 @@ internal static class ImeSession
         if (!result.Consumed && !IsComposing(state)) ForgetLastCommit(state);
         return result;
     }
+
+    /// <summary>一般の文章入力欄で、未閉じの LaTeX 数式 ($...$ / $$...$$) の中なので英数のままアプリに通すか。</summary>
+    internal static bool MathEnglishAt(ImeSessionState state, string? before, Settings settings, char? nextChar = null) =>
+        settings.LatexSupport && !CodeLines.CodeInput(state) && !Direct(state) && !IsComposing(state) && LineContext.IsInLatexMath(before, nextChar);
 
     /// <summary>英数で英語と判定した語の続きを終える文字 (英数字・@・_ でない文字)。</summary>
     private static bool EndsEnglishWord(char? c) => c is { } ch && !char.IsAsciiLetterOrDigit(ch) && ch is not ('@' or '_');

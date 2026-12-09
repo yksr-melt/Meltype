@@ -105,7 +105,7 @@ internal sealed record CompositionTextState
 /// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
 /// Symbols は設定「記号の形」。
 /// </summary>
-internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols)
+internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, bool LatexSupport = false)
 {
     public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto);
 }
@@ -144,6 +144,7 @@ internal sealed class TextReading(CompositionTextState state)
     public bool EnglishMentions => State.Options.EnglishMentions;
     public bool SlashAtStart => State.Options.SlashAtStart;
     public SymbolStyle Symbols => State.Options.Symbols;
+    public bool LatexSupport => State.Options.LatexSupport;
 
     public TextReading Clone(CompositionTextState state)
     {

@@ -405,6 +405,61 @@ internal static class LineContext
     private static bool StartsWithIgnoreCase(string text, int index, string value) =>
         index + value.Length <= text.Length && string.Compare(text, index, value, 0, value.Length, StringComparison.OrdinalIgnoreCase) == 0;
 
+    /// <summary>
+    /// 同じ行のキャレットより前に未閉じの LaTeX 数式 ($...$ または $$...$$) があるか。
+    /// 価格表記 ($100 や $9.99) や空白直後の $ ($ テスト)、エスケープされた \$ には反応しない。
+    /// </summary>
+    public static bool IsInLatexMath(string? before, char? nextChar = null)
+    {
+        if (string.IsNullOrEmpty(before)) return false;
+        var lineStart = before.LastIndexOfAny(['\r', '\n']) + 1;
+        var line = before.AsSpan(lineStart);
+        var inDisplay = false;
+        var inInline = false;
+        var openIndex = -1;
+        for (var i = 0; i < line.Length; i++)
+        {
+            if (line[i] == '\\') { i++; continue; }
+            if (line[i] != '$') continue;
+            if (!inInline && i + 1 < line.Length && line[i + 1] == '$')
+            {
+                inDisplay = !inDisplay;
+                i++;
+                continue;
+            }
+            if (inDisplay) continue;
+            if (!inInline)
+            {
+                // Chri$tian・Ke$ha のような英単語の途中の $ は数式の開始にしない
+                if (i > 0 && char.IsAsciiLetterOrDigit(line[i - 1])) continue;
+                inInline = true;
+                openIndex = i;
+            }
+            else
+            {
+                inInline = false;
+                openIndex = -1;
+            }
+        }
+        if (inDisplay) return true;
+        if (!inInline) return false;
+
+        var content = line[(openIndex + 1)..];
+        if (content.IsEmpty)
+            return nextChar is { } c && (char.IsAsciiLetter(c) || c is '\\' or '(' or '{' or '[' or '+' or '-' or '=');
+        if (char.IsWhiteSpace(content[0])) return false;
+        if (char.IsAsciiDigit(content[0]))
+        {
+            // $100 や $9.99 のような価格表記を数式と誤認しない。演算子やバックスラッシュを含む ($1 + 2 など) 場合のみ数式とする
+            foreach (var c in content)
+            {
+                if (c is '+' or '-' or '*' or '/' or '=' or '<' or '>' or '^' or '_' or '\\' or '(' or ')') return true;
+            }
+            return false;
+        }
+        return true;
+    }
+
     /// <summary>ウィンドウのタイトルが文章のファイル (README.md など) を開いているか。コードエディターでも文章なら「一般」として扱う。</summary>
     public static bool IsDocumentTitle(string title)
     {

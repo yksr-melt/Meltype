@@ -255,6 +255,7 @@ internal static class TypingHarness
         public bool NonConvertCyclesKana { get => Settings.NonConvertCyclesKana; set => Settings.NonConvertCyclesKana = value; }
         public bool EnglishFirstInput { get => Settings.EnglishFirstInput; set => Settings.EnglishFirstInput = value; }
         public bool ConsonantAbbreviations { get => Settings.ConsonantAbbreviations; set => Settings.ConsonantAbbreviations = value; }
+        public bool LatexSupport { get => Settings.LatexSupport; set => Settings.LatexSupport = value; }
         public bool KeigoMode { get => Settings.KeigoMode; set => Settings.KeigoMode = value; }
 
         /// <summary>句読点の組み合わせ (設定)。</summary>

@@ -373,6 +373,10 @@ public sealed class Settings
      Description("子音だけの略入力 (ast → 明日、ngt → ノート など) を、変換の候補に出します。候補は同梱の candidates.txt の英字の読みから出します。既定は OFF です。")]
     public bool ConsonantAbbreviations { get; set; }
 
+    [Category("便利変換"), DisplayName("LaTeX のコマンド保護・数式モード・記号変換を使う"),
+     Description("LaTeX のコマンド（\\alpha・\\sin・\\section* など）をローマ字に誤変換せず保護し、未閉じの数式（$...$・$$...$$）の中は自動で英数入力にします（$100 などの価格表記や \\$ は除外）。また、\\alpha・\\sum・\\to などを変換キーで押すと対応する Unicode 記号（α・∑・→）を候補に出します。既定は OFF です。")]
+    public bool LatexSupport { get; set; }
+
     [Category("記号・スペース"), DisplayName("句読点"),
      Description("日本語の中で , と . を打ったときに出す句読点です (Microsoft IME と同じ 4 通り)。論文などで「，．」「，。」「、．」を使うときに変えます。かな入力の 、 。 のキーにも効きます。数字の間の . , (1.5、1,000) や英単語の中の . (tetr.io) は半角のままです。")]
     public PunctuationStyle Punctuation { get; set; } = PunctuationStyle.Japanese;

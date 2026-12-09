@@ -129,7 +129,7 @@ internal static class CompositionLifecycle
             {
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput && !kana ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
-                Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, SymbolStyle.Of(env.Settings.Symbols)),
+                Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, SymbolStyle.Of(env.Settings.Symbols), env.Settings.LatexSupport),
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,

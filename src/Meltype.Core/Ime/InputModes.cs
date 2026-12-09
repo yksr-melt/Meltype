@@ -116,7 +116,8 @@ internal static class InputModes
         return new(result, ExplicitChange: true);
     }
 
-    internal static bool ShowsJapanese(ImeSessionState state, string? before, Settings settings) => !ImeSession.Direct(state) && !CodeLines.CodeEnglishAt(state, before, settings);
+    internal static bool ShowsJapanese(ImeSessionState state, string? before, Settings settings) =>
+        !ImeSession.Direct(state) && !CodeLines.CodeEnglishAt(state, before, settings) && !ImeSession.MathEnglishAt(state, before, settings);
 
     internal static ShortcutModifiers Modifiers(ImeKey key) =>
         (key.Shift ? ShortcutModifiers.Shift : 0) | (key.Ctrl ? ShortcutModifiers.Control : 0) |
