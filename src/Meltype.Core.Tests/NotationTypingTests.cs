@@ -928,6 +928,11 @@ public static class NotationTypingTests
             ("締〆API", null, null, "締〆 API"),
             ("〇GitHub", null, null, "〇 GitHub"),
             ("GitHub", "日々", null, " GitHub"),
+            // 日本語で終わる文・前の文脈だけが英語の文の後ろには入れない
+            ("今日はGitHubにpushしてからReviewを頼んで、CIが通ったのでmergeしておきました", null, null, "今日は GitHub に push してから Review を頼んで、CI が通ったので merge しておきました"),
+            ("今日はいい天気ですね", "GitHub", null, " 今日はいい天気ですね"),
+            ("今日はいい天気ですね", "I pushed to GitHub. ", null, "今日はいい天気ですね"),
+            ("今日はいい天気ですね", "GitHub", "", " 今日はいい天気ですね"),
         })
         {
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
@@ -957,6 +962,11 @@ public static class NotationTypingTests
             ("kyouhashoppingniiku\n", "きょうは shopping にいく"),
             // 別々に確定しても、前に確定した英単語との間に入れる
             ("GitHub\nni\n", "GitHub に"),
+            // 日本語で終わる文・前の文脈だけが英語の文の後ろには入れない
+            ("kyouhaGooglenipushshitekaraReviewwotanondenemasita\n", "きょうは Google に push してから Review をたのんでねました"),
+            ("GitHub\nkyouhaiitenkidesune\n", "GitHub きょうはいいてんきですね"),
+            ("GitHub kyouhaiitenkidesune\n", "GitHub きょうはいいてんきですね"),
+            ("GitHub\nkyouha\niitenkidesune\n", "GitHub きょうはいいてんきですね"),
         })
         {
             var k = new Keyboard { SpaceAroundEnglish = true };
