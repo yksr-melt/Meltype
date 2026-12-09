@@ -23,7 +23,7 @@ legacy/
 mac/.build/
 mac/build/
 
-# Mozc の変換ヘルパー (native/mozc/Build-MozcHelper.ps1 で作る)
+# Mozc の変換ヘルパー (native/mozc/Build-MozcHelper.ps1・build-mozc-helper.sh で作る。bin/release/ は tools/fetch-mozc-helper.ts で取ってくる)
 native/mozc/bin/
 # Zenzai の llama-server とモデル (native/zenzai/Get-Zenzai.ps1 で取ってくる・native/zenzai/build-llama-server.sh でビルドする)
 native/zenzai/bin/
