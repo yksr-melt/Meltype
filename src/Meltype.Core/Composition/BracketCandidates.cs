@@ -70,14 +70,18 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
             ordered.Select(e => e.Note).ToList());
     }
 
+    // 候補ウィンドウに「括弧で囲んだ選択文字」を複数並べて表示するため、段落や長文の選択で候補一覧が極端に長くなったり
+    // 上書き打ち直しの意図と衝突したりしないよう、1 語〜短い 1 文を想定した上限を 256 文字とする。
+    private const int MaxSelectionLength = 256;
+
     /// <summary>
     /// 選択中の 1 行テキスト selected を、押した開き記号 opener に対応する括弧ペアで両端から囲んだ候補を生成する。
     /// 末尾には単体の開き記号を残し、選択を上書きして打ち直したい場合にも対応する。
-    /// 対象外の記号・空・複数行・制御文字・256 文字超の選択には null を返す。
+    /// 対象外の記号・空・複数行・制御文字・<see cref="MaxSelectionLength"/> 文字超の選択には null を返す。
     /// </summary>
     internal static BracketCandidates? Wrap(char opener, string selected, SymbolStyle symbols)
     {
-        if (selected.Length is 0 or > 256 || string.IsNullOrWhiteSpace(selected) || !TextChars.IsOneLine(selected))
+        if (selected.Length is 0 or > MaxSelectionLength || string.IsNullOrWhiteSpace(selected) || !TextChars.IsOneLine(selected))
             return null;
         if (opener == '`')
             return new([$"`{selected}`", "`"], [CandidateNote.None, CandidateNote.None]);

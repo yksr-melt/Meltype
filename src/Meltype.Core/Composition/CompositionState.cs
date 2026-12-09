@@ -181,7 +181,7 @@ internal sealed record KeyLayer(KanaLayoutEngine KanaLayout, ImmutableHashSet<in
     public KeyLayer AfterEvent(bool captured) => captured || Holding ? this : this with { Pressed = [] };
 }
 
-internal enum ConversionTrigger { Other, Space, Tab }
+internal enum ConversionTrigger { Other, Space, Tab, WrapSelection }
 
 /// <summary>自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。</summary>
 internal sealed record OwnCommit(string? Shown, string Text);

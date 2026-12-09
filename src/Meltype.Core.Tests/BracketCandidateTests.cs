@@ -544,4 +544,36 @@ public static class BracketCandidateTests
         Assert.False(tooLong.Host.View?.Converting == true);
         Assert.Equal("「", tooLong.Showing);
     }
+
+    [Fact]
+    public static void Brackets_WrapSelectionOverwritesWhenTypingContinuesAfterOpener()
+    {
+        // foo を選択した状態で (bar) + Enter を打つと、(foo)bar) にならず (bar) で上書きされる
+        var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        k.Host.Selection = new ReconversionSelection("foo", "foo");
+        k.Type("(bar)\n");
+        Assert.Contains("replace:foo:(bar)", k.Host.Events);
+        Assert.Equal("(bar)", k.Host.Document);
+
+        // 日本語の入力を続けても同様に選択文字を上書きする
+        var ja = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        ja.Host.Selection = new ReconversionSelection("foo", "foo");
+        ja.Type("[aiu]\n");
+        Assert.Contains("replace:foo:「あいう」", ja.Host.Events);
+        Assert.Equal("「あいう」", ja.Host.Document);
+
+        // 開き記号に続けて閉じ記号を打ったときは空の括弧で上書きし、中にカーソルを移す
+        var empty = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        empty.Host.Selection = new ReconversionSelection("foo", "foo");
+        empty.Type("()\n");
+        Assert.Equal("()", empty.Host.Document);
+        Assert.Contains("down:25", empty.Host.Events);
+
+        // Space で別候補を選んだあとに Enter で確定すると、その候補で選択文字を囲む
+        var chosen = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        chosen.Host.Selection = new ReconversionSelection("foo", "foo");
+        chosen.Type("( \n");
+        Assert.Contains("replace:foo:（foo）", chosen.Host.Events);
+        Assert.Equal("（foo）", chosen.Host.Document);
+    }
 }
