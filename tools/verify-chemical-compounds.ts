@@ -3,7 +3,12 @@
 //
 // chemical-compounds.txt の各行の出典 (PubChem の CID か Wikidata の QID のページ) を確かめ、5 列目に書く。
 //
-//   node tools/verify-chemical-compounds.ts [--report ファイル] [--dry-run] [--strict] [--limit 行数] [--only 名前]
+//   node tools/verify-chemical-compounds.ts [--report ファイル] [--dry-run] [--strict] [--limit 行数] [--only 名前] [--names]
+//
+// --names を付けると、規則で名前を作った行 (アルケン・アルキン・シクロ化合物・エステル・エーテル) の
+// 日本語名を、出典の名前 (PubChem の Title・IUPAC 名・別名、Wikidata の日本語ラベル) と照合する。
+// 名前から規則で作った英語名と、出典の名前から同じ規則で作った英語名が一致すれば同じ物質とみなす。
+// 化学式の組成だけでは、別の物質の名前を書いていても検出できないため。
 //
 // 日本語名から CID を引くのには Wikidata の日本語ラベル・別名を使う。Wikidata の化学式 (P274) は
 // 誤りがある (塩素酸カリウムが KCIO3 になっている) ので、式の照合には使わず、PubChem の
@@ -356,7 +361,8 @@ async function lookupQids(qids: string[]): Promise<Map<string, Item>> {
   return result;
 }
 
-type PubChemProperty = { CID?: number; MolecularFormula?: string; MolecularWeight?: number };
+type PubChemProperty = { CID?: number; MolecularFormula?: string; MolecularWeight?: number; Title?: string; IUPACName?: string };
+type PubChemSynonym = { CID?: number; Synonym?: string[] };
 
 function properties(data: unknown): PubChemProperty[] {
   return ((data as { PropertyTable?: { Properties?: PubChemProperty[] } } | null)?.PropertyTable?.Properties) ?? [];
@@ -383,6 +389,148 @@ async function fetchCandidate(candidate: Candidate): Promise<PubChemProperty[]> 
     case 'smiles': return properties(await pubChem(`compound/smiles/${encoded}/property/MolecularFormula/JSON`));
     case 'name': return properties(await pubChem(`compound/name/${encoded}/property/MolecularFormula/JSON`));
   }
+}
+
+// --- 名前の照合 -------------------------------------------------------------------------------
+
+type NameInfo = { ja: Set<string>; en: Set<string> };
+
+function cidOfSource(source: string): string | undefined {
+  return /^https:\/\/pubchem\.ncbi\.nlm\.nih\.gov\/compound\/(\d+)$/.exec(source)?.[1];
+}
+
+function qidOfSource(source: string): string | undefined {
+  return /^https:\/\/www\.wikidata\.org\/wiki\/(Q\d+)$/.exec(source)?.[1];
+}
+
+function nameInfoOf(map: Map<string, NameInfo>, key: string): NameInfo {
+  let info = map.get(key);
+  if (info === undefined) map.set(key, info = { ja: new Set(), en: new Set() });
+  return info;
+}
+
+function addName(info: NameInfo, language: 'ja' | 'en', value: string | undefined): void {
+  if (value !== undefined && value !== '') info[language].add(value);
+}
+
+/** CID ごとに、Wikidata の日本語・英語のラベルと別名、PubChem の Title・IUPAC 名・別名を集める。 */
+async function lookupNamesByCids(cids: string[]): Promise<Map<string, NameInfo>> {
+  const result = new Map<string, NameInfo>();
+  for (let i = 0; i < cids.length; i += 50) {
+    const batch = cids.slice(i, i + 50);
+    const values = batch.map((cid) => `"${cid}"`).join(' ');
+    const query = `SELECT ?cid ?item ?jaLabel ?jaAlias ?enLabel ?enAlias WHERE {
+  VALUES ?cid { ${values} }
+  ?item wdt:P662 ?cid .
+  OPTIONAL { ?item rdfs:label ?jaLabel. FILTER(LANG(?jaLabel)="ja") }
+  OPTIONAL { ?item skos:altLabel ?jaAlias. FILTER(LANG(?jaAlias)="ja") }
+  OPTIONAL { ?item rdfs:label ?enLabel. FILTER(LANG(?enLabel)="en") }
+  OPTIONAL { ?item skos:altLabel ?enAlias. FILTER(LANG(?enAlias)="en") }
+}`;
+    const data = await wikidata(query) as SparqlResult | null;
+    for (const binding of data?.results?.bindings ?? []) {
+      const cid = binding.cid?.value;
+      if (cid === undefined) continue;
+      const info = nameInfoOf(result, cid);
+      addName(info, 'ja', binding.jaLabel?.value);
+      addName(info, 'ja', binding.jaAlias?.value);
+      addName(info, 'en', binding.enLabel?.value);
+      addName(info, 'en', binding.enAlias?.value);
+    }
+    await sleep(350);
+  }
+
+  for (let i = 0; i < cids.length; i += 40) {
+    const batch = cids.slice(i, i + 40);
+    for (const property of properties(await pubChem(`compound/cid/${batch.join(',')}/property/Title,IUPACName/JSON`))) {
+      if (property.CID === undefined) continue;
+      const info = nameInfoOf(result, String(property.CID));
+      addName(info, 'en', property.Title);
+      addName(info, 'en', property.IUPACName);
+    }
+    const synonymData = await pubChem(`compound/cid/${batch.join(',')}/synonyms/JSON`);
+    const information = (synonymData as { InformationList?: { Information?: PubChemSynonym[] | PubChemSynonym } } | null)?.InformationList?.Information;
+    const entries = information === undefined ? [] : Array.isArray(information) ? information : [information];
+    for (const entry of entries) {
+      if (entry.CID === undefined) continue;
+      const info = nameInfoOf(result, String(entry.CID));
+      for (const synonym of entry.Synonym ?? []) addName(info, 'en', synonym);
+    }
+  }
+  return result;
+}
+
+/** QID ごとに、Wikidata の日本語・英語のラベルと別名を集める。 */
+async function lookupNamesByQids(qids: string[]): Promise<Map<string, NameInfo>> {
+  const result = new Map<string, NameInfo>();
+  for (let i = 0; i < qids.length; i += 50) {
+    const batch = qids.slice(i, i + 50);
+    const values = batch.map((qid) => `wd:${qid}`).join(' ');
+    const query = `SELECT ?item ?jaLabel ?jaAlias ?enLabel ?enAlias WHERE {
+  VALUES ?item { ${values} }
+  OPTIONAL { ?item rdfs:label ?jaLabel. FILTER(LANG(?jaLabel)="ja") }
+  OPTIONAL { ?item skos:altLabel ?jaAlias. FILTER(LANG(?jaAlias)="ja") }
+  OPTIONAL { ?item rdfs:label ?enLabel. FILTER(LANG(?enLabel)="en") }
+  OPTIONAL { ?item skos:altLabel ?enAlias. FILTER(LANG(?enAlias)="en") }
+}`;
+    const data = await wikidata(query) as SparqlResult | null;
+    for (const binding of data?.results?.bindings ?? []) {
+      const item = binding.item?.value;
+      if (item === undefined) continue;
+      const info = nameInfoOf(result, qidOf(item));
+      addName(info, 'ja', binding.jaLabel?.value);
+      addName(info, 'ja', binding.jaAlias?.value);
+      addName(info, 'en', binding.enLabel?.value);
+      addName(info, 'en', binding.enAlias?.value);
+    }
+    await sleep(350);
+  }
+  return result;
+}
+
+function normalizeEnglish(text: string): string {
+  return text.normalize('NFKC').toLowerCase().replace(/[\s\-‐−–—,()[\]{}·・]/g, '');
+}
+
+function normalizeJapanese(text: string): string {
+  return text.normalize('NFKC').replace(/[\s\-‐−–—·・]/g, '');
+}
+
+/** 名前から規則で作れる英語名 (エステル・エーテル・アルケンなど)。 */
+function ruleEnglishNames(name: string): string[] {
+  return ruleCandidates(name).filter((candidate) => candidate.kind === 'name').map((candidate) => normalizeEnglish(candidate.value));
+}
+
+/** 名前が規則で作った行 (アルケン・アルキン・シクロ化合物・エステル・エーテル) か。 */
+function isRuleName(name: string): boolean {
+  // 位置番号を持つ名前はすべて照合する。表に無い鎖名 (誤った名前) でも、
+  // 位置番号で始まるなら出典の名前と照合して誤りを見つけられるようにする。
+  if (/^\d+-/.test(name)) return true;
+  if (/^(シス|トランス)-/.test(name)) return true;
+  if (/^シクロ/.test(name)) return true;
+  if (/エーテル$/.test(name)) return true;
+  return /酸(メチル|エチル|プロピル|ブチル|ペンチル|ヘキシル|ヘプチル|オクチル|ノニル|デシル|ウンデシル|ドデシル)$/.test(name);
+}
+
+/**
+ * 名前が資料の名前と一致するか。日本語のラベル・別名が一致するか、
+ * 名前から規則で作った英語名が PubChem などの英語名と一致すればよい。
+ * 出典を規則で作った候補 (SMILES・英語名・CID) から確認できていれば、その名前も正しい。
+ */
+function matchesName(name: string, info: NameInfo | undefined, verified: Verified | undefined): boolean {
+  const candidates = ruleCandidates(name);
+  if (verified !== undefined && candidates.some((candidate) => candidate.kind === verified.method && candidate.value === verified.value)) return true;
+  if (info === undefined) return false;
+  const japanese = normalizeJapanese(name);
+  if ([...info.ja].some((label) => normalizeJapanese(label) === japanese)) return true;
+  const english = candidates.filter((candidate) => candidate.kind === 'name').map((candidate) => normalizeEnglish(candidate.value));
+  if (english.length === 0) return false;
+  if ([...info.en].some((label) => english.includes(normalizeEnglish(label)))) return true;
+  // 資料の日本語名が共通名 (酢酸エチル) でも、規則で作った英語名が一致すれば同じ物質。
+  for (const label of info.ja) {
+    if (ruleEnglishNames(label).some((name) => english.includes(name))) return true;
+  }
+  return false;
 }
 
 // --- 化学名から英語名・SMILES を作る ----------------------------------------------------------
@@ -432,8 +580,8 @@ const alkeneGroups: Record<string, { en: string; carbons: number; kind: 'ene' | 
   ブテン: { en: 'butene', carbons: 4, kind: 'ene' },
   ペンチン: { en: 'pentyne', carbons: 5, kind: 'yne' },
   ペンテン: { en: 'pentene', carbons: 5, kind: 'ene' },
-  ヘキチン: { en: 'hexyne', carbons: 6, kind: 'yne' },
-  ヘキテン: { en: 'hexene', carbons: 6, kind: 'ene' },
+  ヘキシン: { en: 'hexyne', carbons: 6, kind: 'yne' },
+  ヘキセン: { en: 'hexene', carbons: 6, kind: 'ene' },
   ヘプチン: { en: 'heptyne', carbons: 7, kind: 'yne' },
   ヘプテン: { en: 'heptene', carbons: 7, kind: 'ene' },
   オクチン: { en: 'octyne', carbons: 8, kind: 'yne' },
@@ -447,16 +595,14 @@ const alkeneGroups: Record<string, { en: string; carbons: number; kind: 'ene' | 
 };
 
 const cycloGroups: Record<string, { en: string; carbons: number; kind: 'ene' | 'yne' }> = {
-  ブタンエン: { en: 'cyclobutene', carbons: 4, kind: 'ene' },
-  ペンタンエン: { en: 'cyclopentene', carbons: 5, kind: 'ene' },
-  ヘキサンエン: { en: 'cyclohexene', carbons: 6, kind: 'ene' },
-  ヘプタンエン: { en: 'cycloheptene', carbons: 7, kind: 'ene' },
-  オクタンエン: { en: 'cyclooctene', carbons: 8, kind: 'ene' },
-  ノナンエン: { en: 'cyclononene', carbons: 9, kind: 'ene' },
-  デカンエン: { en: 'cyclodecene', carbons: 10, kind: 'ene' },
-  オクタンイン: { en: 'cyclooctyne', carbons: 8, kind: 'yne' },
-  ノナンイン: { en: 'cyclononyne', carbons: 9, kind: 'yne' },
-  デカンイン: { en: 'cyclodecyne', carbons: 10, kind: 'yne' },
+  ブテン: { en: 'cyclobutene', carbons: 4, kind: 'ene' },
+  ペンテン: { en: 'cyclopentene', carbons: 5, kind: 'ene' },
+  ヘキセン: { en: 'cyclohexene', carbons: 6, kind: 'ene' },
+  ヘプテン: { en: 'cycloheptene', carbons: 7, kind: 'ene' },
+  オクテン: { en: 'cyclooctene', carbons: 8, kind: 'ene' },
+  ノネン: { en: 'cyclononene', carbons: 9, kind: 'ene' },
+  デセン: { en: 'cyclodecene', carbons: 10, kind: 'ene' },
+  オクチン: { en: 'cyclooctyne', carbons: 8, kind: 'yne' },
   ノニン: { en: 'cyclononyne', carbons: 9, kind: 'yne' },
   デシン: { en: 'cyclodecyne', carbons: 10, kind: 'yne' },
 };
@@ -831,7 +977,7 @@ function ruleCandidates(name: string): Candidate[] {
     return result;
   }
 
-  // シクロアルケン・シクロアルキン: シクロヘキサンエン -> cyclohexene
+  // シクロアルケン・シクロアルキン: シクロヘキセン -> cyclohexene
   const cyclo = /^シクロ(.+)$/.exec(name);
   if (cyclo !== null) {
     const group = cycloGroups[cyclo[1]!];
@@ -962,12 +1108,15 @@ async function resolveRow(row: Row, items: Item[], cidFormulas: Map<string, stri
 
 // --- 書き出し ---------------------------------------------------------------------------------
 
+type NameMismatch = { row: Row; source: string };
+
 type Report = {
   verified: RowResult[];
   wikidataOnly: RowResult[];
   unresolved: RowResult[];
   nonSingle: RowResult[];
   mismatched: RowResult[];
+  nameMismatches: NameMismatch[];
 };
 
 function writeReport(report: Report, file: string): void {
@@ -1000,6 +1149,10 @@ function writeReport(report: Report, file: string): void {
   for (const result of report.mismatched) {
     lines.push(`${result.row.name}\t${result.row.formula}\t${result.row.kind}\t${result.mismatch.map((m) => `${m.candidate.kind}:${m.candidate.value} => ${m.formula}`).join(' | ')}`);
   }
+  lines.push('', '# 名前を出典の名前と照合できなかった行');
+  for (const result of report.nameMismatches) {
+    lines.push(`${result.row.name}\t${result.row.formula}\t${result.row.kind}\t${result.source}`);
+  }
   fs.writeFileSync(file, `${lines.join('\n')}\n`);
 }
 
@@ -1030,6 +1183,7 @@ async function main(): Promise<void> {
   const reportPath = argument('--report');
   const dryRun = process.argv.includes('--dry-run');
   const strict = process.argv.includes('--strict');
+  const checkNames = process.argv.includes('--names');
   const limitText = argument('--limit');
   const limit = limitText === undefined ? rows.length : Number(limitText);
   const only = argument('--only');
@@ -1064,7 +1218,7 @@ async function main(): Promise<void> {
   const cidFormulas = await fetchCidFormulas(allCids);
 
   const results = new Map<number, RowResult>();
-  const report: Report = { verified: [], wikidataOnly: [], unresolved: [], nonSingle: [], mismatched: [] };
+  const report: Report = { verified: [], wikidataOnly: [], unresolved: [], nonSingle: [], mismatched: [], nameMismatches: [] };
   let done = 0;
   for (const row of target) {
     const result = await resolveRow(row, items.get(row.name) ?? [], cidFormulas);
@@ -1080,6 +1234,23 @@ async function main(): Promise<void> {
     if (done % 50 === 0) console.error(`${done}/${target.length}`);
   }
 
+  if (checkNames) {
+    const nameTargets = [...results.values()].filter((result) => isRuleName(result.row.name));
+    const cids = [...new Set(nameTargets.map((result) => result.verified?.cid ?? cidOfSource(result.row.source)).filter((cid): cid is string => cid !== undefined))];
+    const qids = [...new Set(nameTargets.map((result) => result.wikidataOnly ?? qidOfSource(result.row.source)).filter((qid): qid is string => qid !== undefined))];
+    console.error(`名前を照合しています (PubChem ${cids.length} 件、Wikidata ${qids.length} 件)…`);
+    const [namesByCid, namesByQid] = await Promise.all([lookupNamesByCids(cids), lookupNamesByQids(qids)]);
+    for (const result of nameTargets) {
+      const cid = result.verified?.cid ?? cidOfSource(result.row.source);
+      const qid = result.wikidataOnly ?? qidOfSource(result.row.source);
+      const info = (cid === undefined ? undefined : namesByCid.get(cid)) ?? (qid === undefined ? undefined : namesByQid.get(qid));
+      if (!matchesName(result.row.name, info, result.verified)) {
+        const source = cid !== undefined ? `https://pubchem.ncbi.nlm.nih.gov/compound/${cid}` : qid !== undefined ? `https://www.wikidata.org/wiki/${qid}` : result.row.source;
+        report.nameMismatches.push({ row: result.row, source });
+      }
+    }
+  }
+
   if (!dryRun) writeDictionary(lines, results);
   if (reportPath !== undefined) writeReport(report, reportPath);
 
@@ -1091,8 +1262,9 @@ async function main(): Promise<void> {
   console.error(`単一物質でない: ${report.nonSingle.length}`);
   console.error(`出典なし: ${report.unresolved.length}`);
   console.error(`式が合わない候補があった行: ${report.mismatched.length}`);
+  if (checkNames) console.error(`名前が合わない行: ${report.nameMismatches.length}`);
   if (reportPath !== undefined) console.error(`報告: ${reportPath}`);
-  if (strict && report.unresolved.length > 0) process.exitCode = 1;
+  if (strict && (report.unresolved.length > 0 || report.nameMismatches.length > 0)) process.exitCode = 1;
 }
 
 await main();

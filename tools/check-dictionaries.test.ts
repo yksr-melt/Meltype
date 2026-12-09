@@ -159,6 +159,14 @@ test('起動したファイルの実体のパスを調べられないときは�
   assert.match(run.stderr, /起動したファイル .* の実体のパスを調べられない/);
 });
 
+test('chemical-compounds: カタカナだけの名前は読みと一致させる (食い違っていると打っても引けない)', () => {
+  const line = (reading: string, name: string): string => `${reading}\t${name}\tC6H12\tMW\thttps://pubchem.ncbi.nlm.nih.gov/compound/8078\n`;
+  assert.deepEqual(checkDictionary('chemical-compounds.txt', line('しくろへきせん', 'シクロヘキセン')), { errors: [], warnings: [] });
+  assert.deepEqual(messages(checkDictionary('chemical-compounds.txt', line('1へきてん', '1-ヘキセン')).errors), ['1: 名前「1-ヘキセン」の読みは「1へきせん」']);
+  // 漢字を含む名前は、読みを機械的に作れないので検査しない。
+  assert.deepEqual(checkDictionary('chemical-compounds.txt', line('ふたるさんじめちる', 'フタル酸ジメチル')), { errors: [], warnings: [] });
+});
+
 test('domain-*.txt: 読みはひらがな、表記はタブ区切り。同じ読みが 2 行あればエラー (読みで 1 行にまとめる)', () => {
   const { errors } = checkDictionary('domain-medical.txt', '# 見出し\nせんたんきょだいしょう\t先端巨大症\nカタカナ\t片仮名\nせんたんきょだいしょう\t末端肥大症\n');
   assert.deepEqual(messages(errors), [

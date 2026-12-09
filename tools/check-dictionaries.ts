@@ -23,6 +23,16 @@ const coreTokens = (line: string): string[] => line.split(/[ \t\r,]+/).filter(Bo
 
 type Problem = string | null;
 type Format = (line: string) => Problem[];
+
+/**
+ * カタカナだけで書いた名前の読み。名前がカタカナ・数字・ハイフン・中黒だけのとき、
+ * カタカナをひらがなにしてハイフンと中黒を除いたものを返す。それ以外の名前は null。
+ * 数字の位置や長音まで名前から決まるので、読みが名前と食い違っていれば打っても引けない。
+ */
+function kanaReadingOf(name: string): string | null {
+  if (!/^[ァ-ヺー・0-9-]+$/.test(name)) return null;
+  return name.replace(/[ァ-ヺ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[・-]/g, '');
+}
 interface Config {
   format: Format;
   commentAt?: (line: string) => number;
@@ -201,13 +211,17 @@ const dictionaries: Record<string, Config> = {
     format: tabbed(1, 1, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
   },
   'chemical-compounds.txt': {
-    format: tabbed(5, 5, ([reading, name, formula, kind, source]) => [
-      /^[ぁ-ゖー゛゜ゔ0-9A-Za-z]+$/.test(reading) ? null : `物質名の読み「${reading}」がひらがな・数字・英字でない`,
-      name.length > 0 ? null : '日本語名が無い',
-      formula.length > 0 ? null : '化学式が無い',
-      ['MW', 'FW', '-'].includes(kind) ? null : `質量種別「${kind}」が MW・FW・- でない`,
-      source === '-' || /^https:\/\/(pubchem\.ncbi\.nlm\.nih\.gov\/compound\/\d+|www\.wikidata\.org\/wiki\/Q\d+)$/.test(source) ? null : `出典「${source}」が PubChem の CID か Wikidata の QID の URL でも - でもない`,
-    ]),
+    format: tabbed(5, 5, ([reading, name, formula, kind, source]) => {
+      const kanaReading = kanaReadingOf(name);
+      return [
+        /^[ぁ-ゖー゛゜ゔ0-9A-Za-z]+$/.test(reading) ? null : `物質名の読み「${reading}」がひらがな・数字・英字でない`,
+        name.length > 0 ? null : '日本語名が無い',
+        formula.length > 0 ? null : '化学式が無い',
+        ['MW', 'FW', '-'].includes(kind) ? null : `質量種別「${kind}」が MW・FW・- でない`,
+        source === '-' || /^https:\/\/(pubchem\.ncbi\.nlm\.nih\.gov\/compound\/\d+|www\.wikidata\.org\/wiki\/Q\d+)$/.test(source) ? null : `出典「${source}」が PubChem の CID か Wikidata の QID の URL でも - でもない`,
+        kanaReading === null || kanaReading === reading ? null : `名前「${name}」の読みは「${kanaReading}」`,
+      ];
+    }),
     commentAt: line => line.startsWith('#') ? 0 : -1,
     keysOf: line => {
       const [reading, , formula] = line.split('\t');

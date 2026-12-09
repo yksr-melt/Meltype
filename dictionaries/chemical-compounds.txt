@@ -1,6 +1,7 @@
 # 読み<Tab>日本語名<Tab>化学式<Tab>質量の種類 (MW / FW / -)<Tab>出典 (PubChem の CID か Wikidata の QID のページ)
 # Copyright (C) 2026 Meltype Contributors
 # 出典は tools/verify-chemical-compounds.ts で Wikidata と PubChem を照合して書く。単一の物質でない行 (高分子・混合物・溶液・異性体の総称) は、物質の種類を表す Wikidata の項目を出典にする。出典を確認できない行は - 。
+# 価数は元素名の直後に数字で書く。水和物で水和数と続けて読めないときだけ、価数を「に」で書く (りゅうさんてつに1すいわぶつ = 硫酸鉄(II)一水和物)。
 1おくちん	1-オクチン	CH≡C(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12370
 1おくてん	1-オクテン	CH2=CH(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8125
 1でしん	1-デシン	CH≡C(CH2)7CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12997
@@ -11,8 +12,8 @@
 1のねん	1-ノネン	CH2=CH(CH2)6CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/31285
 1ぶちん	1-ブチン	CH≡CCH2CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/7846
 1ぶてん	1-ブテン	CH2=CHCH2CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/7844
-1へきちん	1-ヘキチン	CH≡C(CH2)3CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12732
-1へきてん	1-ヘキテン	CH2=CH(CH2)3CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/11597
+1へきしん	1-ヘキシン	CH≡C(CH2)3CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12732
+1へきせん	1-ヘキセン	CH2=CH(CH2)3CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/11597
 1へぷちん	1-ヘプチン	CH≡C(CH2)4CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12350
 1へぷてん	1-ヘプテン	CH2=CH(CH2)4CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/11610
 1ぺんちん	1-ペンチン	CH≡C(CH2)2CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12309
@@ -371,28 +372,24 @@
 しえんかたんそ	四塩化炭素	CCl4	MW	https://pubchem.ncbi.nlm.nih.gov/compound/5943
 しくろおくたてとらえん	シクロオクタテトラエン	C8H8	MW	https://pubchem.ncbi.nlm.nih.gov/compound/637866
 しくろおくたん	シクロオクタン	C8H16	MW	https://pubchem.ncbi.nlm.nih.gov/compound/9266
-しくろおくたんいん	シクロオクタンイン	C8H12	MW	https://pubchem.ncbi.nlm.nih.gov/compound/137207
-しくろおくたんせん	シクロオクタンエン	C8H14	MW	https://pubchem.ncbi.nlm.nih.gov/compound/638079
 しくろおくちん	シクロオクチン	C8H12	MW	https://pubchem.ncbi.nlm.nih.gov/compound/137207
+しくろおくてん	シクロオクテン	C8H14	MW	https://pubchem.ncbi.nlm.nih.gov/compound/638079
 しくろでかん	シクロデカン	C10H20	MW	https://pubchem.ncbi.nlm.nih.gov/compound/9267
-しくろでかんいん	シクロデカンイン	C10H16	MW	https://pubchem.ncbi.nlm.nih.gov/compound/137799
-しくろでかんせん	シクロデカンエン	C10H18	MW	https://pubchem.ncbi.nlm.nih.gov/compound/13633
 しくろでしん	シクロデシン	C10H16	MW	https://pubchem.ncbi.nlm.nih.gov/compound/137799
+しくろでせん	シクロデセン	C10H18	MW	https://pubchem.ncbi.nlm.nih.gov/compound/13633
 しくろのなん	シクロノナン	C9H18	MW	https://pubchem.ncbi.nlm.nih.gov/compound/136143
-しくろのなんいん	シクロノナンイン	C9H14	MW	https://pubchem.ncbi.nlm.nih.gov/compound/138773
-しくろのなんせん	シクロノナンエン	C9H16	MW	https://pubchem.ncbi.nlm.nih.gov/compound/136739
 しくろのにん	シクロノニン	C9H14	MW	https://pubchem.ncbi.nlm.nih.gov/compound/138773
+しくろのねん	シクロノネン	C9H16	MW	https://pubchem.ncbi.nlm.nih.gov/compound/136739
 しくろぶたん	シクロブタン	C4H8	MW	https://pubchem.ncbi.nlm.nih.gov/compound/9250
-しくろぶたんせん	シクロブタンエン	C4H6	MW	https://pubchem.ncbi.nlm.nih.gov/compound/69972
+しくろぶてん	シクロブテン	C4H6	MW	https://pubchem.ncbi.nlm.nih.gov/compound/69972
 しくろぷろぱん	シクロプロパン	C3H6	MW	https://pubchem.ncbi.nlm.nih.gov/compound/6351
 しくろぷろぺん	シクロプロペン	C3H4	MW	https://pubchem.ncbi.nlm.nih.gov/compound/123173
 しくろへきさん	シクロヘキサン	C6H12	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8078
-しくろへきさんせん	シクロヘキサンエン	C6H10	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8079
 しくろへきせん	シクロヘキセン	C6H10	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8079
 しくろへぷたん	シクロヘプタン	C7H14	MW	https://pubchem.ncbi.nlm.nih.gov/compound/9265
-しくろへぷたんせん	シクロヘプタンエン	C7H12	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12363
+しくろへぷてん	シクロヘプテン	C7H12	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12363
 しくろぺんたん	シクロペンタン	C5H10	MW	https://pubchem.ncbi.nlm.nih.gov/compound/9253
-しくろぺんたんせん	シクロペンタンエン	C5H8	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8882
+しくろぺんてん	シクロペンテン	C5H8	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8882
 しさんかさんてつ	四酸化三鉄	Fe3O4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/16211978
 しさんかさんなまり	四酸化三鉛	Pb3O4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/22833428
 しさんかにちっそ	四酸化二窒素	N2O4	MW	https://pubchem.ncbi.nlm.nih.gov/compound/25352
@@ -712,7 +709,7 @@
 ふぇのーるじゅし	フェノール樹脂	(C7H6O)n	-	https://www.wikidata.org/wiki/Q145897
 ふぇのーるふたれいん	フェノールフタレイン	C20H14O4	MW	https://pubchem.ncbi.nlm.nih.gov/compound/4764
 ふたるさん	フタル酸	C6H4(COOH)2	MW	https://pubchem.ncbi.nlm.nih.gov/compound/18183610
-ふたるさんめちる	フタル酸メチル	C6H4(COOCH3)2	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8554
+ふたるさんじめちる	フタル酸ジメチル	C6H4(COOCH3)2	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8554
 ふっかかるしうむ	フッ化カルシウム	CaF2	FW	https://pubchem.ncbi.nlm.nih.gov/compound/84512
 ふっかぎん	フッ化銀	AgF	FW	https://pubchem.ncbi.nlm.nih.gov/compound/165912
 ふっかすいそ	フッ化水素	HF	MW	https://pubchem.ncbi.nlm.nih.gov/compound/16211014
@@ -806,7 +803,7 @@
 へきさあんみんにっける2いおん	ヘキサアンミンニッケル(II)イオン	[Ni(NH3)6]²⁺	-	https://pubchem.ncbi.nlm.nih.gov/compound/6857628
 へきさしあのこばると3さんいおん	ヘキサシアノコバルト(III)酸イオン	[Co(CN)6]³⁻	-	https://pubchem.ncbi.nlm.nih.gov/compound/6098024
 へきさしあのてつ2さんいおん	ヘキサシアノ鉄(II)酸イオン	[Fe(CN)6]⁴⁻	-	https://pubchem.ncbi.nlm.nih.gov/compound/9552077
-へきさしあのてつにさんかりうむ3すいわぶつ	ヘキサシアノ鉄(II)酸カリウム三水和物	K4[Fe(CN)6]・3H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/161067
+へきさしあのてつ2さんかりうむ3すいわぶつ	ヘキサシアノ鉄(II)酸カリウム三水和物	K4[Fe(CN)6]・3H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/161067
 へきさしあのてつ3さんいおん	ヘキサシアノ鉄(III)酸イオン	[Fe(CN)6]³⁻	-	https://pubchem.ncbi.nlm.nih.gov/compound/439210
 へきさしあのてつ3さんかりうむ	ヘキサシアノ鉄(III)酸カリウム	K3[Fe(CN)6]	FW	https://pubchem.ncbi.nlm.nih.gov/compound/12605093
 へきさのーる	ヘキサノール	C6H13OH	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8103
@@ -958,7 +955,7 @@
 めたんさんへぷちる	メタン酸ヘプチル	HCOOCH2(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8169
 めたんさんぺんちる	メタン酸ペンチル	HCOOCH2(CH2)3CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12529
 めたんさんめちる	メタン酸メチル	HCOOCH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/7865
-めたんはどれーと	メタンハイドレート	CH4・5.75H2O	-	https://www.wikidata.org/wiki/Q389036
+めたんはいどれーと	メタンハイドレート	CH4・5.75H2O	-	https://www.wikidata.org/wiki/Q389036
 めちおにん	メチオニン	CH3SCH2CH2CH(NH2)COOH	MW	https://pubchem.ncbi.nlm.nih.gov/compound/135373086
 めちるあみん	メチルアミン	CH3NH2	MW	https://pubchem.ncbi.nlm.nih.gov/compound/6329
 めちるあるこーる	メチルアルコール	CH3OH	MW	https://pubchem.ncbi.nlm.nih.gov/compound/887
