@@ -3,7 +3,9 @@
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -12,7 +14,14 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowJs": true
   },
-  "include": ["mac/Tests", "android/tools", "bots", "tools"]
+  "include": [
+    "mac/Tests",
+    "android/tools",
+    "bots",
+    "tools",
+    "web"
+  ]
 }
