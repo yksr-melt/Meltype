@@ -168,10 +168,10 @@ public static class CommittedClausesTests
     private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Engine.IKanjiConverter? converter = null, CompositionServices? services = null)
     {
         var state = new CompositionState();
-        var env = new CompositionEnv(TypingHarness.Detector, converter ?? new TypingHarness.FakeConverter(), services ?? new CompositionServices(), new Settings { LiveConversion = liveConversion })
+        var env = new CompositionEnv(TypingHarness.Detector, new Engine.ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices(),
+            new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,
-            LiveCache = state.LiveCache,
         };
         foreach (var c in typed) Press(state, env, char.ToUpperInvariant(c), c);
         return (state, env);
