@@ -463,6 +463,29 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void Hybrid_KatakanaEchoDoesNotReplaceMozcConversion()
+    {
+        const string reading = "なんかかってにおん";
+        var result = HybridConverter.Choose(reading,
+            [(new ConversionClause(reading, "なんか勝手にオン"), ["なんか勝手にオン", "なんか勝手に音"])],
+            [new ConversionClause(reading, "ナンカカッテニオン", Zenzai: true)])!;
+        Assert.Equal("なんか勝手にオン", string.Concat(result.Select(c => c.Text)));
+        Assert.True(result.All(c => !c.Zenzai), "読みのカタカナ化では Mozc の変換を保つ");
+
+        const string anotherReading = "きょうはいいてんき";
+        var another = HybridConverter.Choose(anotherReading,
+            [(new ConversionClause(anotherReading, "今日はいい天気"), ["今日はいい天気"])],
+            [new ConversionClause(anotherReading, "キョウハイイテンキ", Zenzai: true)])!;
+        Assert.Equal("今日はいい天気", string.Concat(another.Select(c => c.Text)));
+        Assert.True(another.All(c => !c.Zenzai), "同じ原因の別の読みでも Mozc を使う");
+
+        var legitimateKatakana = HybridConverter.Choose("はたはた",
+            [(new ConversionClause("はたはた", "旗旗"), ["旗旗", "ハタハタ"])],
+            [new ConversionClause("はたはた", "ハタハタ", Zenzai: true)])!;
+        Assert.True(legitimateKatakana.All(c => c.Zenzai), "Mozc 候補にもある正当なカタカナ語は Zenzai を使う");
+    }
+
+    [Fact]
     public static void ServerErrors_FallBackAndGiveUp()
     {
         using var server = new FakeServer { Status = 500 };
