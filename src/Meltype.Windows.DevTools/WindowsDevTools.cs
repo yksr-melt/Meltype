@@ -26,7 +26,7 @@ internal static class WindowsDevTools
             if (MozcHelper() is { } helper) Environment.SetEnvironmentVariable("MELTYPE_MOZC", helper);
             if (args[0] == "--jht-batch")
             {
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
+                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
                 Henkan.Shutdown();
                 return 0;
             }
@@ -38,7 +38,7 @@ internal static class WindowsDevTools
                 return 0;
             }
             var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName);
+            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName, Henkan.ZenzaiKeyboard());
             Henkan.Shutdown();
             return 0;
         }
