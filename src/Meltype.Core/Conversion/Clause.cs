@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Meltype.Conversion.Utility;
 using Meltype.Dictionary;
+using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Conversion;
@@ -145,7 +146,7 @@ internal static class ClauseText
     /// <remarks>英語の文節のかな・漢字の入った候補 (ハロー・midiか) は日本語の区間にする (英単語の前後の空白は、日本語の区間の中の英字の並びの前後に入る)。</remarks>
     internal static ComposedText Candidate(Clause clause, string candidate) =>
         clause is Clause.Whole whole && whole.Alternatives.TryGetValue(candidate, out var clauses) ? ComposedText.Concat(clauses.Select(c => Candidate(c, c.First)))
-        : clause.IsEnglish && !NotationRules.HasJapanese(candidate) ? ComposedText.English(candidate)
+        : clause.IsEnglish && !TextChars.IsJapaneseText(candidate) ? ComposedText.English(candidate)
         : clause.IsEnglish ? ComposedText.Of(SpanKind.Japanese, candidate)
         : ComposedText.Converted(clause.Reading, candidate);
 }

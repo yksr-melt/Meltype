@@ -133,7 +133,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     public void RememberPhrase(string reading, string text)
     {
         if (services.Predictor?.Phrases is not { } phrases) return;
-        if (!text.Any(c => c is >= '一' and <= '鿿' or >= '㐀' and <= '䶿') || reading.Length < 3 || reading.Any(char.IsAsciiLetter)) return;
+        if (!text.Any(KanaChars.IsKanji) || reading.Length < 3 || reading.Any(char.IsAsciiLetter)) return;
         if (StaleWords.IsStale(reading, text)) return;
         phrases.Remember(reading, text);
     }
