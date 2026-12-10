@@ -181,6 +181,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         // [位置, 状態, 軽い順]
         private readonly LatticeNode?[,,] best;
         private readonly Lexeme[] lexemes;
+        private readonly List<(LatticeEdge, double)> japaneseEdgeBuffer = [];
+        private readonly List<(LatticeEdge, double)> englishEdgeBuffer = [];
 
         public SpanSearch(ReadingLattice lattice, Prepared prepared, LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, SpanConditions conditions, int keep)
         {
@@ -249,15 +251,15 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             var count = 0;
             for (var i = start; i + 3 <= end; i++)
             {
-                if (char.ToLowerInvariant(text[i]) is not ('l' or 'x') || char.ToLowerInvariant(text[i + 1]) != 't') continue;
-                var tail = char.ToLowerInvariant(text[i + 2]) == 's' ? i + 4 : i + 3;
-                if (tail <= end && char.ToLowerInvariant(text[tail - 1]) == 'u' && tail < length) count++;
+                if (lowerText[i] is not ('l' or 'x') || lowerText[i + 1] != 't') continue;
+                var tail = lowerText[i + 2] == 's' ? i + 4 : i + 3;
+                if (tail <= end && lowerText[tail - 1] == 'u' && tail < length) count++;
             }
             return count;
         }
 
         // position の英字が、次の文字と同じ子音を重ねたもの (tt の t = っ)
-        private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && char.ToLowerInvariant(text[position + 1]) == char.ToLowerInvariant(text[position]);
+        private bool DoubledAt(int position) => position + 1 < length && char.IsAsciiLetter(text[position]) && lowerText[position + 1] == lowerText[position];
 
         // 辺をつなぐときに当てはまる特徴を数える。重みは LinkWeight の表だけが持つ (ここでは値を足さない)
         private void CountLinks(LatticeNode from, LatticeState state, LatticeEdge edge, Span<int> counts)
@@ -406,8 +408,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
         private void Step(int p)
         {
-            var japanese = lattice.JapaneseEdges(prepared, units, text, p, unitOf, unitsEnd, pending, conditions.KanaInput);
-            var english = lattice.EnglishEdges(prepared, learning, text, lowerText, p, unknown, conditions.KanaInput, conditions.Manual, IsBoundary, conditions.PrecedingEnglish == true);
+            japaneseEdgeBuffer.Clear();
+            var japanese = lattice.JapaneseEdges(prepared, units, text, p, unitOf, unitsEnd, pending, conditions.KanaInput, japaneseEdgeBuffer);
+            englishEdgeBuffer.Clear();
+            var english = lattice.EnglishEdges(prepared, learning, text, lowerText, p, unknown, conditions.KanaInput, conditions.Manual, IsBoundary, conditions.PrecedingEnglish == true, englishEdgeBuffer);
             var unit = p < unitsEnd ? unitAt[p] : -1;
             // 記号・数字・空白・z の記号 (zh = ←) の単位: 言語を切り替えない
             LatticeEdge? neutral = unit >= 0 && !IsKanaUnit(units[unit]) && !IsLetterUnit(units[unit])
@@ -652,9 +656,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// 日本語の語は、後ろに英語が続くときは単位の途中で終わってもよい (単位の頭をローマ字として読み直す)。大文字を含む単位は日本語にしない (かな入力を除く)。
     /// </summary>
     private List<(LatticeEdge, double)> JapaneseEdges(Prepared prepared, IReadOnlyList<CompositionUnit> units, string text, int start, int[] unitOf, int unitsEnd, string pending,
-        bool kanaInput)
+        bool kanaInput, List<(LatticeEdge, double)> edges)
     {
-        var list = new JapaneseEdgeList(this, text, start);
+        var list = new JapaneseEdgeList(this, text, start, edges);
         // 入力途中の子音 (pending) から始まる
         if (start >= unitsEnd)
         {
@@ -712,9 +716,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary><see cref="JapaneseEdges"/> が集める、start から始まる日本語の候補。</summary>
-    private sealed class JapaneseEdgeList(ReadingLattice lattice, string text, int start)
+    private sealed class JapaneseEdgeList(ReadingLattice lattice, string text, int start, List<(LatticeEdge, double)> edges)
     {
-        public List<(LatticeEdge, double)> Edges { get; } = [];
+        public List<(LatticeEdge, double)> Edges { get; } = edges;
         /// <summary>まだ 1 音目を足していないか。</summary>
         public bool First { get; private set; } = true;
 
@@ -812,9 +816,9 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// start から始まる、綴りで決まる候補: 英語 (知っている英単語・知らない英字・短縮形) と、
     /// ユーザーがかなに直して覚えた語 (日本語の語として重み 1)。
     /// </summary>
-    private List<(LatticeEdge, double)> EnglishEdges(Prepared prepared, LanguageLearning learning, string text, string lowerText, int start, int[] unknown, bool kanaInput, bool manual, Func<int, bool> isBoundary, bool afterEnglish)
+    private List<(LatticeEdge, double)> EnglishEdges(Prepared prepared, LanguageLearning learning, string text, string lowerText, int start, int[] unknown, bool kanaInput, bool manual, Func<int, bool> isBoundary, bool afterEnglish,
+        List<(LatticeEdge, double)> edges)
     {
-        var edges = new List<(LatticeEdge, double)>();
         if (!char.IsAsciiLetter(text[start])) return edges;
         // 自動判定を使わないときは、Shift を押して打った大文字で始まる語だけ
         if (manual && !char.IsAsciiLetterUpper(text[start])) return edges;

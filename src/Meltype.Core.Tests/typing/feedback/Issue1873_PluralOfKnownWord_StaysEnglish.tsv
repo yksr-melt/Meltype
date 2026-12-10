@@ -1,0 +1,6 @@
+# Issue #1873: english-words.txt は deploy を持たず ploys を持つので、deploys が de|ploys に割れていた
+deploys	deploys
+updates	updates
+# 逆向き: 英単語の後ろの す で始まる日本語はそのまま
+deploysuru	deployする
+reflectsareta	reflectされた

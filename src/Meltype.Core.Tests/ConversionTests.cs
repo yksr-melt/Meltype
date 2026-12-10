@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -319,7 +320,7 @@ public static class ConversionTests
     [Fact]
     public static void LearningOff_RemembersNothing()
     {
-        // #277: 設定「ユーザー学習を使う」が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
+        // #277: 設定 Settings.LearningEnabled が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
         var history = new ConversionHistory(null);
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
@@ -337,7 +338,7 @@ public static class ConversionTests
     [Fact]
     public static void LearningOff_DoesNotUseLearnedData()
     {
-        // 設定「ユーザー学習を使う」が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
+        // 設定 Settings.LearningEnabled が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
         var history = new ConversionHistory(null);
         history.Remember("はしを", "箸を");
         var languages = new LanguageMemory(null);
