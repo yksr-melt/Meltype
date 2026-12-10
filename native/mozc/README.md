@@ -8,7 +8,7 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 
 | ファイル | 中身 |
 | --- | --- |
-| `mozc.patch` | Mozc に当てるパッチ。プロファイルの場所を環境変数 `MELTYPE_MOZC_PROFILE` で受け取り、macOS でも Unix ソケットで IPC する (Mozc の macOS 版は launchd に登録した Mach port を使う) |
+| `mozc.patch` | Mozc に当てるパッチ (下の「パッチ」) |
 | `src/` | Mozc の `src/` のうち、Core が使う命令の定義 (`.proto`) と品詞の表の写し (`MOZC_COMMIT` の版と同じもの) |
 | `MOZC_COMMIT` | ビルドする Mozc の commit (動作を確かめた版に固定)。版を上げるときは、`mozc.patch` を当てられることと `src/` が同じことを確かめ (ビルドスクリプトが止める)、`src/data/dictionary_oss/BUILD.bazel` に `"dictionary09.txt",` の行が 1 か所だけあることを確かめる (`dictionary_ut.txt` を足す処理が目印にしている。直す場所は `build-mozc.sh` のコメントに書いてある) |
 | `MOZC_RELEASE` | 開発の道具 (`src/Meltype.Core.DevTools`) が使う `mozc_server` のリリースのタグ。`node tools/fetch-mozc.ts` がそのリリースの zip から `bin/release/<タグ>/` に取り出す。`mozc.patch` や `MOZC_COMMIT` を変えたら、その変更を含むリリースのタグに上げる |
@@ -19,6 +19,19 @@ Android では同じプロセス内の Mozc を JNI 経由で使い、1 行の�
 | `merge-ut-dictionary.py` | Mozc-UT の辞書 (`mozcdic-ut.txt`) を Mozc の辞書に統合する (下の「Mozc-UT の辞書を使う」) |
 | `tests/` | `merge-ut-dictionary.py` のテスト。本物の Mozc も UT の辞書も要らない |
 | `bin\` | ビルドした `mozc_server` (Git には入れない)。`Build-Package.ps1` / `Install-Meltype.ps1` が `app\mozc\` に同梱する。`bin/release/` は `tools/fetch-mozc.ts` が取り出したもの |
+
+## パッチ
+
+`mozc.patch` は、利用者が別に入れた Mozc (OSS 版) とプロファイル・IPC を共有しないためのものです。変換の手順は Core (`src/Meltype.Core/Conversion/Engines/MozcServer.cs`) が Mozc の命令で組み立て、パッチには入れません。
+
+| 箇所 | 消すとどうなるか | パッチを使わない方法 |
+| --- | --- | --- |
+| `base/system_util.cc`: プロファイルの場所を環境変数 `MELTYPE_MOZC_PROFILE` で受け取る | Windows のプロファイルは `%LOCALAPPDATA%` 系の `Mozc` に固定で、利用者の Mozc の `user_dictionary.db` を Meltype の語で上書きする | Linux は `HOME`・`XDG_CONFIG_HOME`、macOS は `CFFIXED_USER_HOME` (確かめていない) で分けられる。Windows には無い |
+| `ipc/ipc_path_manager.cc`: Windows の IPC のキーにプロファイルの場所を混ぜる | Windows のキーは利用者の SID だけから作られ、名前付きパイプの名前が利用者の Mozc と同じになる | 無い |
+| `ipc/*`: macOS も Unix ソケット (`unix_ipc.cc`) で IPC する | macOS の Mozc は launchd に登録した Mach port (名前は `org.mozc.inputmethod.Japanese.Converter.session` に固定) を使う | launchd に `MachServices` を登録し、Core から Mach の IPC (`mach_msg`) を呼ぶ |
+
+Google 日本語入力は名前 (`googlejapaneseinput.`・`com.google…`) が違うので、パッチが無くても共有しません。
+`mozc_server` は root で起動すると断ります (`base/run_level.cc`)。root で動かした Meltype は、漢字に変換しません。
 
 ## ビルド
 

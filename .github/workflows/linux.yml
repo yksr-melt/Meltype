@@ -191,7 +191,7 @@ jobs:
     steps:
       - name: Packages
         run: |
-          dnf install -y git unzip rpm-build cmake gcc-c++ fcitx5 fcitx5-devel ibus python3 python3-gobject procps-ng
+          dnf install -y git unzip rpm-build cmake gcc-c++ fcitx5 fcitx5-devel ibus python3 python3-gobject procps-ng shadow-utils util-linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -213,8 +213,11 @@ jobs:
           cmake --build linux/build/fcitx5-test
           HOME="$RUNNER_TEMP/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
       # app のジョブがビルドした本体と Mozc (mozc_server) が、Fedora のライブラリで動くか
+      # mozc_server は root で起動すると断る (Mozc の base/run_level.cc)。コンテナは root で動くので、ほかのユーザーで動かす
       - name: IBus and real Mozc integration tests
-        run: timeout 120 python3 linux/tests/test_integration.py linux/build/Meltype-linux
+        run: |
+          useradd --create-home meltype-test
+          timeout 120 runuser -u meltype-test -- python3 linux/tests/test_integration.py linux/build/Meltype-linux
       - name: Package (.rpm)
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else
@@ -268,7 +271,8 @@ jobs:
           name: meltype-${{ matrix.asset }}-rpm
           path: rpms
       - name: Install .rpm
-        run: dnf install -y ./rpms/meltype-[0-9]*.rpm
+        # shadow-utils・util-linux は、結合テストを root 以外で動かすため (useradd・runuser)
+        run: dnf install -y shadow-utils util-linux ./rpms/meltype-[0-9]*.rpm
       # 同梱の llama-server が、サポートする中で一番古い glibc 2.34・libstdc++ (GCC 11) で起動できるか
       - name: Zenzai llama-server
         run: /opt/meltype/zenzai/llama-server --version
@@ -279,8 +283,11 @@ jobs:
       - name: Python tests
         run: |
           python3 linux/tests/test_virtual_key.py
+      # mozc_server は root で起動すると断る (Mozc の base/run_level.cc)。コンテナは root で動くので、ほかのユーザーで動かす
       - name: IBus and real Mozc integration tests
-        run: timeout 120 python3 linux/tests/test_integration.py /opt/meltype
+        run: |
+          useradd --create-home meltype-test
+          timeout 120 runuser -u meltype-test -- python3 linux/tests/test_integration.py /opt/meltype
 
   # IME の E2E の基盤 (linux/ime-tests) 自身の契約のテスト。製品はビルドしない
   ime-ci:
