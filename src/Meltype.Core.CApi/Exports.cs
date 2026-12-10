@@ -186,25 +186,6 @@ public static unsafe class Exports
     public static byte* Version() => ToUtf8(Config.ProjectInfo.CoreVersion);
 
     /// <summary>
-    /// 不具合報告を開く URL (OS・版・実行環境を入れたもの)。platform は "Mac" か "Linux"。meltype_free で解放する。
-    /// </summary>
-    [UnmanagedCallersOnly(EntryPoint = "meltype_report_url")]
-    public static byte* ReportUrl(byte* platform)
-    {
-        try
-        {
-            var name = FromUtf8(platform) ?? "Mac";
-            var settings = Runtime.Settings.Current;
-            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", name, Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
-        }
-        catch (Exception ex)
-        {
-            Diagnostics.Log.Error($"報告の URL を作れませんでした: {ex}");
-            return ToUtf8($"{Config.ProjectInfo.SourceUrl}/issues/new/choose");
-        }
-    }
-
-    /// <summary>
     /// Android の設定画面のユーザー辞書の登録で打った読みを、ひらがなにする (設定アプリと同じ <see cref="TypedReading"/>。kigoutou → きごうとう)。
     /// dataDirectory の dictionaries/romaji.txt (ユーザーのローマ字の表) も使う。英字が無ければ前後の空白を除いただけで返す。
     /// meltype_free で解放する。変換できなければ NULL。

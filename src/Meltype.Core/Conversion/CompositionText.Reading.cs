@@ -126,7 +126,7 @@ internal static partial class CompositionText
     private static ComposedText? Formed(TextReading state, TextEnv env, bool final) => state.Mode switch
     {
         DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(CompositionText.Raw(state), state.Case)),
-        DisplayMode.FullWidthAlphanumeric => ComposedText.English(ToFullWidth(ApplyCase(CompositionText.Raw(state), state.Case))),
+        DisplayMode.FullWidthAlphanumeric => ComposedText.English(TextChars.ToFullWidth(ApplyCase(CompositionText.Raw(state), state.Case))),
         DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana => CompositionText.KanaForm(state, env, final),
         DisplayMode.Auto => null,
         var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
@@ -139,8 +139,8 @@ internal static partial class CompositionText
         return ComposedText.Kana(state.Mode switch
         {
             DisplayMode.Hiragana => hiragana,
-            DisplayMode.Katakana => ToKatakana(hiragana),
-            _ => ToHalfWidthKatakana(ToKatakana(hiragana)),
+            DisplayMode.Katakana => KanaChars.ToKatakana(hiragana),
+            _ => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(hiragana)),
         });
     }
 

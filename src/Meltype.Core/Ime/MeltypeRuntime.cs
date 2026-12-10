@@ -134,7 +134,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>登録した定型文 (;名前 + Space で入れる: issue #290)。</summary>
     public SnippetStore Snippets { get; }
 
-    /// <summary>#123 の候補で調べた GitHub のタイトル (設定「#番号で Issue・PR のタイトルを出す GitHub のリポジトリ」)。プロセスの間だけ覚える。</summary>
+    /// <summary>#123 の候補で調べた GitHub のタイトル (設定 Settings.GitHubRepository)。プロセスの間だけ覚える。</summary>
     internal GitHubIssueTitles GitHubTitles { get; }
 
     /// <summary>
