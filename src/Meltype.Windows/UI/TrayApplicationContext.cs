@@ -290,7 +290,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     /// <summary>
-    /// プレリリース版も更新の対象にするか (設定の「プレリリース版も自動で更新する」)。
+    /// プレリリース版も更新の対象にするか (設定 Settings.UpdatePrerelease)。
     /// ダウンロード (Updater) と更新 (Staged・Apply) のどちらも、そのときのこの値で決める。
     /// </summary>
     private bool Prerelease => _engine.Settings.UpdatePrerelease;
@@ -555,7 +555,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
         ];
 
-        /// <summary>設定「一時停止 / 再開のホットキー」(Ctrl+Alt+F10 など) を先頭の候補にする。読めなければ組み込みの候補だけ。</summary>
+        /// <summary>設定 Settings.PauseHotkey (Ctrl+Alt+F10 など) を先頭の候補にする。読めなければ組み込みの候補だけ。</summary>
         public static (uint Modifiers, uint Key, string Name)[] WithCustom(string? setting, (uint Modifiers, uint Key, string Name)[] defaults)
         {
             var custom = Meltype.Input.KeyShortcut.ParseList(setting).Take(1)

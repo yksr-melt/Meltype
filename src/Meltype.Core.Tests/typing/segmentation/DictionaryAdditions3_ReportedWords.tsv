@@ -1,0 +1,10 @@
+# #1696・#499: 固有名詞がかなに割れる
+pixiv	pixiv
+sbisinnseiginnkou	sbiしんせいぎんこう
+# 固有名詞の後ろに続く日本語は日本語のまま
+pixivno	pixivの
+sbini	sbiに
+# #1456・#1491: 読みが無くて英日に割れる日本語
+supika	すぴか
+kennpa	けんぱ
+kenpachi	けんぱち
