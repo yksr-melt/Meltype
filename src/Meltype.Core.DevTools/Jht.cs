@@ -4,6 +4,7 @@
 using System.Text;
 using System.Text.Json;
 using Meltype.Input;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.DevTools;
 
@@ -258,7 +259,7 @@ internal static class Jht
                 var found = candidates.FindIndex(x => x.Length > 0 && remaining.StartsWith(x, StringComparison.Ordinal));
                 if (found >= 0)
                 {
-                    if (found > 0 && HalfWidth(candidates[0]) == HalfWidth(candidates[found])) notes.Add($"記号の全角 / 半角だけが違う: 「{candidates[0]}」→「{candidates[found]}」 (日本語の文の中の記号は全角になる。半角は候補の {found + 1} 番目)");
+                    if (found > 0 && TextChars.ToHalfWidth(candidates[0]) == TextChars.ToHalfWidth(candidates[found])) notes.Add($"記号の全角 / 半角だけが違う: 「{candidates[0]}」→「{candidates[found]}」 (日本語の文の中の記号は全角になる。半角は候補の {found + 1} 番目)");
                     else if (found > 0) notes.Add($"{c + 1} 番目の文節「{clauses[c]}」: 「{candidates[found]}」は候補の {found + 1} 番目 (最初の変換では出ない)");
                     rank = rank is { } r ? Math.Max(r, found + 1) : null;
                     remaining = remaining[candidates[found].Length..];
@@ -286,12 +287,11 @@ internal static class Jht
         if (!split) notes.Insert(0, $"日本語 / 英語の分かれ方が違う (英字: {(Words(entered) is { Length: > 0 } w ? w : "なし")}、出てほしいのは {(Words(expected) is { Length: > 0 } e ? e : "なし")})");
         foreach (var result in new[] { first, entered }.Distinct())
         {
-            if (result != expected && HalfWidth(result) == HalfWidth(expected)) notes.Add($"記号の全角 / 半角だけが違う: {WidthDifference(result, expected)} (日本語の文の中の記号は全角になる。半角は候補にある)");
+            if (result != expected && TextChars.ToHalfWidth(result) == TextChars.ToHalfWidth(expected)) notes.Add($"記号の全角 / 半角だけが違う: {WidthDifference(result, expected)} (日本語の文の中の記号は全角になる。半角は候補にある)");
         }
         return new(entered, first, split, notes, rank);
     }
 
-    private static string HalfWidth(string text) => new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
     private static string WidthDifference(string actual, string expected) =>
         string.Join("、", actual.Zip(expected).Where(p => p.First != p.Second).Select(p => $"「{p.First}」→「{p.Second}」").Distinct());
     private static string Trim(string text, int max) => text.Length > max ? text[..max] + "…" : text;
