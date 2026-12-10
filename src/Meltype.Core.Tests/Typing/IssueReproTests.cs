@@ -1512,7 +1512,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue958_SpaceAroundNumbers()
     {
-        // #958: 設定「半角数字の前後に半角スペース」。英単語の設定とは別に切り替える
+        // #958: 設定 Settings.SpaceAroundNumbers。英単語の設定とは別に切り替える
         foreach (var (text, before, after, english, expected) in new (string, string?, string?, bool, string)[]
         {
             ("この処理を3回実行します", null, null, false, "この処理を 3 回実行します"),
@@ -1579,7 +1579,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
-        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
+        // Issue #1008: 設定 Settings.ZSymbols を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
         foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
         {
             var k = new Keyboard { ZSymbols = false };

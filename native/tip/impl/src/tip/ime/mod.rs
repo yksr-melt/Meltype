@@ -53,7 +53,7 @@ use windows_core::ComObject;
 use crate::keys::{self, Composing as ComposingKey, Document, Edge, Idle, Modifiers, VK_EISU, VK_GRAVE, VK_HANKAKU, VK_KANA, VK_SPACE};
 use crate::protocol::{
     Capture, Caret, Event, EventKind, Field, FieldText, Key, KeyRelease, LanguageMode, Outcome, Output, Physical, Rect, Request, Response, State,
-    View, parse_generation,
+    Traits, View, parse_generation,
 };
 use crate::text::Wide;
 
@@ -244,6 +244,8 @@ pub struct Ime {
     /// OnTestKeyDown で素通しにしたキー (アプリによっては、このあと OnKeyDown も呼ぶ)
     pass_through: Cell<Option<(u8, Instant)>>,
     probe: RefCell<Option<Probe>>,
+    /// フォーカスが入った入力欄の状態を、まだ Meltype.exe から受け取っていない (最初の打鍵の前に受け取る)
+    stale_state: Cell<bool>,
     reinjector: RefCell<Reinjector>,
     preserved: RefCell<Vec<(keys::PreservedKey, GUID)>>,
 }
@@ -348,6 +350,7 @@ impl Ime {
                 passed: Cell::new(None),
                 pass_through: Cell::new(None),
                 probe: RefCell::new(None),
+                stale_state: Cell::new(false),
                 reinjector: RefCell::new(Reinjector::default()),
                 preserved: RefCell::new(Vec::new()),
             }

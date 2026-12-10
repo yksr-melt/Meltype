@@ -160,8 +160,11 @@ impl Ime {
         if self.composing().is_some_and(|c| !tsf::same_option(Some(&c.context), context)) {
             self.commit_on_focus_loss();
         }
-        if self.server.borrow().handling() == Some(Handling::Password) {
-            // 同じ入力欄が通常欄へ戻ったときも、最初の打鍵の前に状態を受け取り直す
+        if self.stale_state.replace(false) || self.server.borrow().handling() == Some(Handling::Password) {
+            // 最初の打鍵の前に、この入力欄を受け持つか (数字・メール欄・アプリ別設定など) を Meltype.exe から受け取り直す。
+            // 受け取ってから送り直すと、送り直したキーが届かないアプリがある。
+            // stale_state: フォーカスが入ったときの受け取り (sync) が間に合わなかった。受け取れなくても待つのは 1 回だけにする。
+            // Password: パスワード欄で止めたあと、同じ入力欄が通常欄へ戻ることがある。
             let Some(context) = context.filter(|c| !tsf::disabled(c)) else { return Decision::PASS };
             let _ = session::now(context, self.client, Access::Read, |cookie| {
                 if let Read::Field(field) = self.read_field(cookie, context)
@@ -220,7 +223,7 @@ impl Ime {
                         passed
                     }
                     Scope::Unreadable => passed,
-                    Scope::Regular | Scope::Private => Decision::Eat,
+                    Scope::Regular(_) => Decision::Eat,
                 }
             }
         }
