@@ -21,12 +21,12 @@ impl Ime {
         match tsf::read_scope(cookie, context) {
             Scope::Password => Read::Password,
             Scope::Unreadable => Read::Unreadable,
-            scope => Read::Field(self.field_text(cookie, context, scope)),
+            Scope::Regular(traits) => Read::Field(self.field_text(cookie, context, traits)),
         }
     }
 
     /// 入力欄の事実。キャレット (変換中なら変換中の文字) の前と後ろの文字・変換中か・選んでいる文字
-    fn field_text(&self, cookie: u32, context: &ITfContext, scope: Scope) -> Field {
+    fn field_text(&self, cookie: u32, context: &ITfContext, traits: Traits) -> Field {
         let composing = self.composing();
         let anchor = match composing.as_ref().filter(|c| tsf::same(&c.context, context)) {
             Some(c) => unsafe { c.composition.GetRange() }.ok(),
@@ -44,7 +44,7 @@ impl Ime {
             surrounding: surrounding.map(|(before, after)| (before.to_string_lossy(), after.to_string_lossy())),
             composing: composing.is_some(),
             selection: selection.map(|s| s.to_string_lossy()),
-            private: scope == Scope::Private,
+            traits,
         })
     }
 
@@ -52,15 +52,15 @@ impl Ime {
     pub(super) fn field_for(&self, cookie: u32, context: &ITfContext, scope: Scope) -> Option<Field> {
         match scope {
             Scope::Password => Some(Field::Password),
-            Scope::Private => Some(self.field_text(cookie, context, scope)),
+            Scope::Regular(traits) if !traits.is_empty() => Some(self.field_text(cookie, context, traits)),
             Scope::Unreadable => Some(Field::PrivateUnread),
-            Scope::Regular => None,
+            Scope::Regular(_) => None,
         }
     }
 
     /// キーを受け取る前の読み取り専用のセッションで、入力欄の種類を読む。開けなければ通常欄 (キーの処理の中で読み直す)
     pub(super) fn probe_scope(&self, context: &ITfContext) -> Scope {
-        session::now(context, self.client, Access::Read, |cookie| tsf::read_scope(cookie, context)).unwrap_or(Scope::Regular)
+        session::now(context, self.client, Access::Read, |cookie| tsf::read_scope(cookie, context)).unwrap_or_default()
     }
 
     // ---- 日本語 / 英数 ----
@@ -223,6 +223,7 @@ impl Ime {
     /// 状態を受け取る。応答が遅ければ待たない (次のキーで受け取る)。
     pub(super) fn sync(&self, sync: Sync) {
         let context = (sync == Sync::FocusEntered).then(|| tsf::focused(&self.thread)).flatten();
+        let entered = context.is_some();
         let (field, anchor) = context
             .and_then(|context| {
                 session::now(&context, self.client, Access::Read, |cookie| {
@@ -242,8 +243,12 @@ impl Ime {
             Sync::FocusEntered => EventKind::CaretMoved { caret: Caret::entered_field() },
         };
         let anchor = anchor.filter(|_| field.is_some());
-        if let Some(output) = self.send(kind, field.as_ref(), QUERY, anchor) {
+        let output = self.send(kind, field.as_ref(), QUERY, anchor);
+        if let Some(output) = &output {
             self.apply_state(&output.state, field.as_ref());
+        }
+        if entered {
+            self.stale_state.set(output.is_none());
         }
         self.flush_open();
     }
