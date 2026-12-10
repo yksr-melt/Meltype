@@ -88,6 +88,7 @@ Meltype IME の DLL と、それに要る Visual Studio Installer の「個別�
 ## テスト
 
 ```powershell
+node tools/fetch-engines.ts                                                     # テストが起動する変換エンジン (Mozc の変換ヘルパーと Zenzai)
 dotnet test --solution Meltype.sln                                              # すべてのテスト (Windows。共通部分と Windows 版)
 dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests'   # クラスの名前で絞る (--filter-method でメソッドの名前)
 ```
@@ -97,6 +98,7 @@ dotnet test --project src/Meltype.Core.Tests --filter-class '*TypingKeysTests'  
 OS に依存しない部分 (`src/Meltype.Core`) とそのテストは、Mac・Linux でも動きます。.NET 11 SDK を入れて次を実行します。GitHub Actions でも、Ubuntu と macOS で毎回流しています。
 
 ```bash
+node tools/fetch-engines.ts                                     # テストが起動する変換エンジン (Mozc の変換ヘルパーと Zenzai)
 dotnet test --project src/Meltype.Core.Tests                    # すべてのテスト
 dotnet run --project src/Meltype.Core.DevTools -- --eval        # 品質テストの正解率と外れた例
 dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello   # 1 文字ずつの判定理由
@@ -108,7 +110,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語�
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
-打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の変換ヘルパーで漢字に変換します。ヘルパーは `node tools/fetch-mozc-helper.ts` で公開版の zip から取得します (`native/mozc/HELPER_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) して `MELTYPE_MOZC` に指定します。
+打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の変換ヘルパーで漢字に変換します。ヘルパーは `node tools/fetch-engines.ts` で公開版の zip から取得します (`native/ENGINES_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) して `MELTYPE_MOZC` に指定します。
 
 `--repro`・`--jht` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します (Mozc だけの結果と並べて `zenzai` に出ます)。
 

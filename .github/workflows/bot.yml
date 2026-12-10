@@ -259,11 +259,17 @@ jobs:
       - name: Mozc helper
         if: needs.mozc.result == 'success'
         run: *mozc-helper
+      - if: needs.parse.outputs.action == 'test'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: Test
         if: needs.parse.outputs.action == 'test'
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
           New-Item -ItemType Directory -Force results | Out-Null
+          # テストは本物の Mozc の変換ヘルパーと Zenzai を起動して確かめる (取得のスクリプトより前の PR のテストは、どちらも無ければ通る)
+          if (Test-Path tools/fetch-engines.ts) { node tools/fetch-engines.ts *> results/engines.txt }
           dotnet build Meltype.sln -c Release *> results/build.txt
           if (Test-Path src/Meltype.Core.DevTools) {
             dotnet test --solution Meltype.sln -c Release --no-build *> results/test.txt

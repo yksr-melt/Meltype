@@ -158,15 +158,13 @@ public static class WindowsTests
     public static void Mozc_DoesNotRestartAfterDispose()
     {
         // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。ヘルパーを起動し直さない
-        var helper = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
-        if (!File.Exists(helper)) return; // Mozc の変換ヘルパーが無い環境
+        var helper = Meltype.DevTools.EnginePaths.Mozc();
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
         static int Helpers() => System.Diagnostics.Process.GetProcessesByName("meltype_mozc_helper").Length;
         var mozc = new MozcConverter(new MozcHelperProcess(helper, profile));
         try
         {
-            if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
+            Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is not null, "Dispose の前は変換する");
             mozc.Dispose();
             var before = Helpers();
             Assert.Equal(before, Helpers(), "Dispose のあとで覚えさせても、ヘルパーを起動しない");

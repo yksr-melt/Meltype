@@ -761,7 +761,7 @@ public static class ZenzaiConverterTests
     public static void StartedServer_GetsTheApiKeyFromTheEnvironment()
     {
         // 起動した llama-server (偽物) が書いたアドレスに、環境変数で渡した API キーを付けて頼む
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip("偽の llama-server が sh のスクリプト");
         using var fake = new FakeServer { Answer = _ => "橋" };
         using var app = new TempDirectory();
         var key = app.File("key");
@@ -864,14 +864,13 @@ public static class ZenzaiConverterTests
     private static string Joined(IReadOnlyList<ConversionClause>? clauses) => clauses is null ? "(null)" : string.Join("|", clauses.Select(c => $"{c.Reading}→{c.Text}"));
 
     /// <summary>
-    /// 本物の llama-server と zenz のモデルがあるときだけ動かす (環境変数 MELTYPE_ZENZAI_SERVER と MELTYPE_ZENZAI_MODEL)。
-    /// zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無いが、起動するときに gpt-2 に差し替えて読む (本家の b11719 と zenz-v3.1-small で確かめた)。
+    /// 本物の llama-server と zenz のモデル (<see cref="EnginePaths.Zenzai"/>) で変換する。
+    /// zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無いが、起動するときに gpt-2 に差し替えて読む (本家の b11719 と zenz-v3.2-small で確かめた)。
     /// </summary>
     [Fact]
-    public static void RealZenz_ConvertsWhenAvailable()
+    public static void RealZenz_Converts()
     {
-        if (Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is not { Length: > 0 } server ||
-            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is not { Length: > 0 } model) return;
+        var (server, model) = EnginePaths.Zenzai();
         using var records = new TempDirectory();
         using var zenzai = new ZenzaiConverter(server, model, records.Path, timeoutMs: 5000);
         zenzai.WarmUp();
@@ -898,8 +897,7 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void RealZenz_ConvertsOnlyTheCurrentReading()
     {
-        if (Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is not { Length: > 0 } server ||
-            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is not { Length: > 0 } model) return;
+        var (server, model) = EnginePaths.Zenzai();
         using var records = new TempDirectory();
         using var zenzai = new ZenzaiConverter(server, model, records.Path, timeoutMs: 5000);
         zenzai.WarmUp();
@@ -928,7 +926,7 @@ public static class ZenzaiConverterTests
     public static void StaleServerFromAKilledMeltype_IsEnded()
     {
         // Meltype が強制終了されて llama-server が残ったときは、次の Meltype が終わらせる (PID と名前と起動した時刻が合うときだけ)
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip(SleepIsUnix);
         using var records = new TempDirectory();
         using var stale = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
@@ -949,7 +947,7 @@ public static class ZenzaiConverterTests
     public static void ServerOfARunningMeltype_IsNotEnded()
     {
         // 自己診断 (--self-test) などで別の Meltype が Zenzai を起動しても、動いている IME の llama-server は止めない
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip(SleepIsUnix);
         using var records = new TempDirectory();
         using var server = Sleep();
         var file = ZenzaiConverter.RecordServer(records.Path, server.Id, "sleep", Ticks(server), Environment.ProcessId, Ticks(System.Diagnostics.Process.GetCurrentProcess()));
@@ -969,7 +967,7 @@ public static class ZenzaiConverterTests
     public static void ProcessWithReusedPid_IsNotEnded()
     {
         // PID が使い回されて、同じ名前の別のプロセス (ユーザーが自分で動かしている llama-server など) になっていたら終わらせない
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip(SleepIsUnix);
         using var records = new TempDirectory();
         using var other = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess();
@@ -990,7 +988,7 @@ public static class ZenzaiConverterTests
     {
         // 起動した時刻を StartTime (UTC の tick) で書いていた版の記録 (5 行) も、その単位で持ち主を照合する。持ち主が動いている記録は残す。
         // Linux ではその単位でサーバーが同じプロセスか確かめられないので、持ち主が終わった記録は消すだけで、サーバーは終わらせない
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) throw Xunit.Sdk.SkipException.ForSkip(SleepIsUnix);
         using var stale = Sleep();
         using var server = Sleep();
         var (ownerPid, ownerTicks) = EndedProcess(UtcTicks);
@@ -1042,6 +1040,8 @@ public static class ZenzaiConverterTests
     }
 
     private static long UtcTicks(System.Diagnostics.Process process) => process.StartTime.ToUniversalTime().Ticks;
+
+    private const string SleepIsUnix = "llama-server の代わりに Unix の sleep のプロセスを使う";
 
     private static System.Diagnostics.Process Sleep() =>
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("sleep", "120") { UseShellExecute = false })!;

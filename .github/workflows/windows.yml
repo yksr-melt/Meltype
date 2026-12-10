@@ -68,6 +68,12 @@ jobs:
         shell: powershell
         run: .\packaging\Test-WindowsPackageScan.ps1
 
+      # テストは本物の Mozc の変換ヘルパーと Zenzai を起動して確かめる
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Engines
+        run: node tools/fetch-engines.ts
       - name: Test
         run: dotnet test --solution Meltype.sln -c Release --no-build
 

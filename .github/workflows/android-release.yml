@@ -88,6 +88,9 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      # Zenzai のテストは本物の llama-server と zenz のモデルを起動して確かめる
+      - name: 変換エンジン
+        run: node tools/fetch-engines.ts
       - name: 共有 Core のテスト
         run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: ビルドに必要なものを入れる
