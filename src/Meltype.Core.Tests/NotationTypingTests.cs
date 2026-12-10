@@ -929,10 +929,27 @@ public static class NotationTypingTests
             ("締〆API", null, null, "締〆 API"),
             ("〇GitHub", null, null, "〇 GitHub"),
             ("GitHub", "日々", null, " GitHub"),
-            // 日本語で終わる文・前の文脈だけが英語の文の後ろには入れない
+            // 々 〆 〇 と英単語の間が空白・記号なら入れない
+            ("日々 GitHubを使う", null, null, "日々 GitHub を使う"),
+            ("日々　GitHubを使う", null, null, "日々　GitHub を使う"),
+            ("日々\"GitHub\"を使う", null, null, "日々\"GitHub\"を使う"),
+            ("日々,APIを試す", null, null, "日々,API を試す"),
+            ("締〆、API", null, null, "締〆、API"),
+            ("〇 GitHub", null, null, "〇 GitHub"),
+            ("GitHub", "日々 ", null, "GitHub"),
+            ("GitHub", "日々　", null, "GitHub"),
+            ("GitHub", "日々\"", null, "GitHub"),
+            ("GitHub", "日々,", null, "GitHub"),
+            ("GitHub", null, " 日々", "GitHub"),
+            ("GitHub", null, "　日々", "GitHub"),
+            ("GitHub", null, "\"日々", "GitHub"),
+            ("GitHub", null, ",日々", "GitHub"),
+            ("日々", "GitHub ", null, "日々"),
+            ("日々", "GitHub\"", null, "日々"),
+            // 英単語の入っていない日本語の文: 文末には入れず、キャレットの前の英単語との間には入れる
             ("今日はGitHubにpushしてからReviewを頼んで、CIが通ったのでmergeしておきました", null, null, "今日は GitHub に push してから Review を頼んで、CI が通ったので merge しておきました"),
             ("今日はいい天気ですね", "GitHub", null, " 今日はいい天気ですね"),
-            ("今日はいい天気ですね", "I pushed to GitHub. ", null, "今日はいい天気ですね"),
+            ("今日はいい天気ですね", "I pushed to GitHub. ", null, "今日はいい天気ですね"), // 英文の文末の . の後ろには入れない
             ("今日はいい天気ですね", "GitHub", "", " 今日はいい天気ですね"),
         })
         {
@@ -963,7 +980,7 @@ public static class NotationTypingTests
             ("kyouhashoppingniiku\n", "きょうは shopping にいく"),
             // 別々に確定しても、前に確定した英単語との間に入れる
             ("GitHub\nni\n", "GitHub に"),
-            // 日本語で終わる文・前の文脈だけが英語の文の後ろには入れない
+            // 日本語で終わる文の文末には入れず、前に確定した英単語との間には入れる
             ("kyouhaGooglenipushshitekaraReviewwotanondenemasita\n", "きょうは Google に push してから Review をたのんでねました"),
             ("GitHub\nkyouhaiitenkidesune\n", "GitHub きょうはいいてんきですね"),
             ("GitHub kyouhaiitenkidesune\n", "GitHub きょうはいいてんきですね"),
