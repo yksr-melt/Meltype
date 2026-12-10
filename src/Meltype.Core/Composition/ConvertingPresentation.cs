@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Dictionary;
 using Meltype.Notation;
 
@@ -45,7 +46,7 @@ internal static class ConvertingPresentation
         // 出している文節に Zenzai の答えがあれば、説明の頭に「Zenzai」と出す (学習・選び直しで変わった文節は数えない。issue #1152)
         var zenzai = conversion.ChosenClauses.Any(c => c.ZenzaiText is { } z && c.Text == z);
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, zenzai ? "Zenzai" : null);
-        var clauses = conversion.ChosenClauses.Select(c => ClauseText.Composed([c])).ToList();
+        var clauses = conversion.ChosenClauses.Select(c => ChosenClause.Composed([c])).ToList();
         return new ComposedView(
             ComposedText.Concat(clauses),
             [.. selected.Candidates.Select(c => ClauseText.Candidate(selected.Clause, c))],

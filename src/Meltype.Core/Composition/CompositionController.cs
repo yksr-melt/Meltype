@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Notation;
 
@@ -76,7 +77,7 @@ internal static class CompositionController
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
-            var chosen = CompositionLifecycle.Update(state, converting, ClauseCandidates.Choose(converting.Input, converting.Conversion, env, candidates[index]));
+            var chosen = CompositionLifecycle.Update(state, converting, CandidateChoice.Choose(converting.Input, converting.Conversion, env, candidates[index]));
             if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
             CompositionPresentation.UpdateView(state, env);
         }
