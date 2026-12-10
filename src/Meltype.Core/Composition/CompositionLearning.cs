@@ -3,17 +3,12 @@
 
 using System.Text.RegularExpressions;
 using Meltype.Detection;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Composition;
-
-/// <summary>
-/// 確定した入力の文節 1 つ (<see cref="CompositionCommit.CommittedClauses"/>)。Engine は変換エンジンの答え (英語の文節など、変換エンジンに頼まなかった文節は null)。
-/// Text は確定した文字のうちこの文節の分 (F6〜F8 の形を当てた入力で、文節の読みをつなげたものが入力のかなと合わなければ null)。
-/// </summary>
-internal sealed record CommittedClause(string Reading, string? Engine, string? Text);
 
 /// <summary>
 /// 確定した入力を学習する (変換履歴・言語の学習・英訳の記録・予測変換の語句)。

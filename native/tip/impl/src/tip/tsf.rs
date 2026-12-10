@@ -11,15 +11,16 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::{VARIANT, VT_EMPTY, VT_I4, VT_NULL, VT_UNKNOWN};
 use windows::Win32::UI::TextServices::{
-    GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_PROP_ATTRIBUTE, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET,
-    IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_PASSWORD, IS_PRIVATE, ITfCompartmentMgr, ITfContext, ITfInputScope, ITfRange, ITfReadOnlyProperty,
-    ITfThreadMgr, InputScope, TF_AE_NONE, TF_AE_START, TF_ANCHOR_END, TF_ANCHOR_START, TF_DEFAULT_SELECTION, TF_SELECTION, TF_SELECTIONSTYLE,
-    TfActiveSelEnd,
+    GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_PROP_ATTRIBUTE, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET, IS_DIGITS,
+    IS_EMAIL_SMTPEMAILADDRESS, IS_EMAIL_USERNAME, IS_NUMBER, IS_NUMBER_FULLWIDTH, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_PASSWORD, IS_PRIVATE,
+    IS_TELEPHONE_AREACODE, IS_TELEPHONE_COUNTRYCODE, IS_TELEPHONE_FULLTELEPHONENUMBER, IS_TELEPHONE_LOCALNUMBER, ITfCompartmentMgr, ITfContext,
+    ITfInputScope, ITfRange, ITfReadOnlyProperty, ITfThreadMgr, InputScope, TF_AE_NONE, TF_AE_START, TF_ANCHOR_END, TF_ANCHOR_START,
+    TF_DEFAULT_SELECTION, TF_SELECTION, TF_SELECTIONSTYLE, TfActiveSelEnd,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo};
 use windows::core::{GUID, IUnknown, Interface};
 
-use crate::protocol::Rect;
+use crate::protocol::{Rect, Traits};
 use crate::text::Wide;
 
 use super::module::{log, process_name};
@@ -222,12 +223,37 @@ pub fn set_attribute(cookie: u32, context: &ITfContext, range: &ITfRange, atom: 
 /// 入力欄の種類
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scope {
-    Regular,
-    /// 入力を覚えないように求める欄 (IS_PRIVATE。ブラウザーのシークレット / InPrivate ウィンドウ)
-    Private,
+    Regular(Traits),
     Password,
     /// 種類の値はあるのに中身を読めない (パスワード欄かもしれないので、打った文字と周辺の文字を送らない)
     Unreadable,
+}
+
+/// 種類を決めていない入力欄
+impl Default for Scope {
+    fn default() -> Self {
+        Scope::Regular(Traits::default())
+    }
+}
+
+/// 入力欄の種類の一覧から、Core に知らせるもの
+fn traits(list: &[InputScope]) -> Traits {
+    Traits {
+        private: list.contains(&IS_PRIVATE),
+        numeric: list.iter().any(|&s| {
+            matches!(
+                s,
+                IS_DIGITS
+                    | IS_NUMBER
+                    | IS_NUMBER_FULLWIDTH
+                    | IS_TELEPHONE_FULLTELEPHONENUMBER
+                    | IS_TELEPHONE_COUNTRYCODE
+                    | IS_TELEPHONE_AREACODE
+                    | IS_TELEPHONE_LOCALNUMBER
+            )
+        }),
+        email: list.iter().any(|&s| matches!(s, IS_EMAIL_SMTPEMAILADDRESS | IS_EMAIL_USERNAME)),
+    }
 }
 
 /// 入力欄の種類 (InputScope) のプロパティ。{1713DD5A-68E7-4A5B-9AF6-592A595C778D}
@@ -256,7 +282,7 @@ fn chromium() -> bool {
 #[derive(Default)]
 struct Scopes {
     secret: bool,
-    private: bool,
+    traits: Traits,
     unreadable: bool,
 }
 
@@ -279,7 +305,7 @@ fn read_property(cookie: u32, property: &ITfReadOnlyProperty, range: &ITfRange) 
         return Scopes { unreadable: true, ..Scopes::default() };
     }
     let list = if scopes.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(scopes, count as usize) } };
-    let result = Scopes { secret: list.iter().any(|s| secret(*s)), private: list.contains(&IS_PRIVATE), unreadable: false };
+    let result = Scopes { secret: list.iter().any(|s| secret(*s)), traits: traits(list), unreadable: false };
     if !scopes.is_null() {
         unsafe { CoTaskMemFree(Some(scopes.cast())) };
     }
@@ -295,15 +321,16 @@ pub fn read_scope(cookie: u32, context: &ITfContext) -> Scope {
     let windows_property = unsafe { context.GetProperty(&PROP_INPUTSCOPE) }.ok().and_then(|p| p.cast::<ITfReadOnlyProperty>().ok());
     let app_property = unsafe { context.GetAppProperty(&PROP_INPUTSCOPE) }.ok();
     if windows_property.is_none() && app_property.is_none() {
-        return Scope::Regular;
+        return Scope::default();
     }
-    let Some(selection) = selection(cookie, context) else { return Scope::Regular };
+    let Some(selection) = selection(cookie, context) else { return Scope::default() };
     let windows = windows_property.map(|p| read_property(cookie, &p, &selection.range)).unwrap_or_default();
     let app = app_property.map(|p| read_property(cookie, &p, &selection.range)).unwrap_or_default();
     // Chromium 系のブラウザーで、アプリだけがパスワードと言い、IME も無効にしていない入力欄は、パスワード欄とみなさない (#878)。
     // Chromium はパスワード欄も IS_PRIVATE で知らせるので、IME の無効化と両方が揃ったときだけパスワード欄とする
     let browser_field = chromium() && !windows.secret;
-    let secret = windows.secret || (app.secret && (!browser_field || disabled(context))) || (app.private && browser_field && disabled(context));
+    let secret =
+        windows.secret || (app.secret && (!browser_field || disabled(context))) || (app.traits.private && browser_field && disabled(context));
     if app.secret && !secret {
         log!("アプリがパスワード欄と知らせてきましたが、IME を無効にしていないので入力欄として扱います");
     }
@@ -312,10 +339,8 @@ pub fn read_scope(cookie: u32, context: &ITfContext) -> Scope {
     } else if windows.unreadable || app.unreadable {
         log!("入力欄の種類を読めないので、キーや周辺の文字を送りません");
         Scope::Unreadable
-    } else if windows.private || app.private {
-        Scope::Private
     } else {
-        Scope::Regular
+        Scope::Regular(windows.traits | app.traits)
     }
 }
 
