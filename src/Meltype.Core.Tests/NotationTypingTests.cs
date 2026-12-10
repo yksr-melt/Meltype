@@ -951,6 +951,11 @@ public static class NotationTypingTests
             ("今日はいい天気ですね", "GitHub", null, " 今日はいい天気ですね"),
             ("今日はいい天気ですね", "I pushed to GitHub. ", null, "今日はいい天気ですね"), // 英文の文末の . の後ろには入れない
             ("今日はいい天気ですね", "GitHub", "", " 今日はいい天気ですね"),
+            // "" の中にキャレットを置いて打つ: キャレットの前が記号なら入れない
+            ("今日は", "\"", null, "今日は"),
+            ("GitHub", "\"", null, "GitHub"),
+            ("GitHubを使う", "\"", null, "GitHub を使う"),
+            ("日々", "GitHub \"", null, "日々"),
         })
         {
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
@@ -988,6 +993,19 @@ public static class NotationTypingTests
         })
         {
             var k = new Keyboard { SpaceAroundEnglish = true };
+            k.Type(typed);
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        // "" の中にキャレットを置いて打つ: キャレットの前の " との間には入れない
+        foreach (var (typed, expected) in new[]
+        {
+            ("kyouha\n", "きょうは"),
+            ("GitHub\n", "GitHub"),
+            ("GitHubwotukau\n", "GitHub をつかう"),
+        })
+        {
+            var k = new Keyboard { SpaceAroundEnglish = true };
+            k.Host.PrecedingText = "\"";
             k.Type(typed);
             Assert.Equal(expected, k.Host.Document, typed);
         }
