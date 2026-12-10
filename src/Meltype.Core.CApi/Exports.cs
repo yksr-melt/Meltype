@@ -193,9 +193,7 @@ public static unsafe class Exports
     {
         try
         {
-            var name = FromUtf8(platform) ?? "Mac";
-            var settings = Runtime.Settings.Current;
-            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", name, Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
+            return ToUtf8(Config.ProjectInfo.BugReportUrl(Runtime.Settings.Current, FromUtf8(platform) ?? "Mac"));
         }
         catch (Exception ex)
         {
