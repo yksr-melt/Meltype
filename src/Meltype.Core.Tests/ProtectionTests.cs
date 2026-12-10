@@ -9,6 +9,7 @@ using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Tests;
 
@@ -346,7 +347,7 @@ public static class ProtectionTests
         TypeText(session2, "@kuraido");
         session2.HandleKey(VirtualKeys.F9, null, false, false, false, false);
         var committed = TypeOne(session2, '\n').Commits.Single().Text;
-        Assert.Equal(CompositionText.ToFullWidth("@kuraido"), committed);
+        Assert.Equal(TextChars.ToFullWidth("@kuraido"), committed);
     }
 
     [Fact]
