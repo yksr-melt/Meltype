@@ -179,7 +179,8 @@ internal sealed class RomajiDetector
     private static bool IsVowel(char c) => c is 'a' or 'i' or 'u' or 'e' or 'o';
     private static bool IsConsonant(char c) => c is >= 'a' and <= 'z' && !IsVowel(c);
 
-    internal RomajiAnalysis Analyze(string letters) => Analyze(letters, strictStart: true, composition: false);
+    /// <summary>語の頭から解析する。final なら確定したときの読み: 末尾の n を ん と読み、ユーザーの表の綴りの打ちかけを待たない (ng → んg)。</summary>
+    internal RomajiAnalysis Analyze(string letters, bool final = false) => Analyze(letters, strictStart: true, composition: false, final);
 
     /// <summary>c 行 (ca / cu / co = か く こ) を k 行に読み替える (ch は そのまま)。英数状態の判定で、fucarete を fukarete として調べるのに使う。</summary>
     public static string ReadCRow(string letters)
@@ -197,9 +198,9 @@ internal sealed class RomajiDetector
     /// 変換ボックス用。語の途中から解析し (語頭の「ん」「っ」も許す)、"nn" は Microsoft IME と同じく常に「ん」と読む
     /// (tanni → たんい。こんにちは は konnnichiha)。
     /// </summary>
-    internal RomajiAnalysis AnalyzeFragment(string letters) => Analyze(letters, strictStart: false, composition: true);
+    internal RomajiAnalysis AnalyzeFragment(string letters, bool final = false) => Analyze(letters, strictStart: false, composition: true, final);
 
-    private RomajiAnalysis Analyze(string letters, bool strictStart, bool composition, bool allowCustomWait = true)
+    private RomajiAnalysis Analyze(string letters, bool strictStart, bool composition, bool final)
     {
         var tokens = new List<RomajiToken>();
         int strongYouon = 0, tsu = 0, sokuon = 0, longVowels = 0;
@@ -228,7 +229,7 @@ internal sealed class RomajiDetector
                 // 組み込みの綴りとして完成している語 (ka など) は待たない。対象は ん・っ だけ。
                 // 語頭の「ん」をはじく確認 (strictStart) は待つ処理より先。表を登録していても語頭の ng ははじく (issue #979 レビュー)
                 if (i == 0 && strictStart) return Invalid("語頭の「ん」");
-                if (CustomWaiting(s, i, allowCustomWait) is { } nWaiting)
+                if (CustomWaiting(s, i, final) is { } nWaiting)
                     return new RomajiAnalysis(true, tokens.ToArray(), nWaiting, null, strongYouon, tsu, sokuon, longVowels);
                 var consumed = SyllabicNLength(s, i, composition);
                 tokens.Add(new RomajiToken(s.Substring(i, consumed), "ん"));
@@ -241,7 +242,7 @@ internal sealed class RomajiDetector
                 // ユーザーの表の綴りの打ちかけ (kkq の kk) なら、「っ」と読まずに続きを待つ (issue #979)
                 // 語頭の「っ」をはじく確認 (strictStart) は待つ処理より先。表を登録していても語頭の kk ははじく (issue #979 レビュー)
                 if (i == 0 && strictStart) return Invalid("語頭の「っ」");
-                if (CustomWaiting(s, i, allowCustomWait) is { } sWaiting)
+                if (CustomWaiting(s, i, final) is { } sWaiting)
                     return new RomajiAnalysis(true, tokens.ToArray(), sWaiting, null, strongYouon, tsu, sokuon, longVowels);
                 tokens.Add(new RomajiToken(c.ToString(), "っ"));
                 sokuon++;
@@ -263,6 +264,11 @@ internal sealed class RomajiDetector
             }
 
             var rest = s[i..];
+            if (final && rest == "n" && !(i == 0 && strictStart))
+            {
+                tokens.Add(new RomajiToken(rest, "ん"));
+                break;
+            }
             if (IsSpellingPrefix(spellings, s, i))
             {
                 return new RomajiAnalysis(true, tokens.ToArray(), rest, null, strongYouon, tsu, sokuon, longVowels);
@@ -288,7 +294,7 @@ internal sealed class RomajiDetector
             (s[i + 1] == c || (c == 't' && s[i + 1] == 'c' && i + 2 < s.Length && s[i + 2] == 'h'));
     }
 
-    private string? CustomWaiting(string s, int i, bool allowCustomWait) => allowCustomWait && _custom is not null ? CustomPrefixTail(s, i) : null;
+    private string? CustomWaiting(string s, int i, bool final) => !final && _custom is not null ? CustomPrefixTail(s, i) : null;
 
     /// <summary>s の i から末尾までが、組み込みかユーザーの表の綴りの打ちかけか。</summary>
     private bool IsSpellingPrefix(SpellingTrie spellings, string s, int i) => spellings.IsPrefix(s, i) || s[i..] is "n" or "tc" || _custom?.IsPrefix(s, i) == true;
@@ -314,29 +320,11 @@ internal sealed class RomajiDetector
         var rest = letters;
         while (rest.Length > 0)
         {
-            var analysis = Analyze(rest, strictStart: false, composition: true);
+            var analysis = Analyze(rest, strictStart: false, composition: true, final);
             foreach (var token in analysis.Tokens) builder.Append(token.Kana);
             if (analysis.IsValid)
             {
-                var partial = analysis.Partial;
-                // 確定のときは、ユーザーの表の綴りの打ちかけを待たずに組み込みの読みに戻す (ng → んg)
-                if (final && _custom is not null && partial.Length > 0 && _custom.IsOnlyPrefix(partial, 0))
-                {
-                    var settled = Analyze(partial, strictStart: false, composition: true, allowCustomWait: false);
-                    builder.Append(settled.Kana);
-                    if (settled.IsValid)
-                    {
-                        builder.Append(settled.Partial == "n" ? "ん" : settled.Partial);
-                    }
-                    else
-                    {
-                        // 再解析で読めなかった文字は捨てずに残す (ngh → んgh、kkq → っkq)
-                        var unread = settled.Tokens.Sum(t => t.Romaji.Length);
-                        builder.Append(partial[unread..]);
-                    }
-                    break;
-                }
-                builder.Append(final && partial == "n" ? "ん" : partial);
+                builder.Append(analysis.Partial);
                 break;
             }
             var consumed = analysis.Tokens.Sum(t => t.Romaji.Length);
@@ -352,15 +340,9 @@ internal sealed class RomajiDetector
         return analysis.IsValid ? analysis.Kana + analysis.Partial : letters;
     }
 
-    internal RomajiAnalysis AnalyzeWord(string word)
-    {
-        var analysis = Analyze(word);
-        return analysis.IsValid && analysis.Partial == "n" ? Analyze(word + "n") : analysis;
-    }
-
     public IReadOnlyList<string> SpellingVariants(string canonical, int limit = 64)
     {
-        var analysis = AnalyzeWord(canonical);
+        var analysis = Analyze(canonical, final: true);
         if (!analysis.IsValid || analysis.Partial.Length > 0) return [canonical];
 
         var tokens = analysis.Tokens;

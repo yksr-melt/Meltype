@@ -18,7 +18,7 @@ internal sealed class WordJudge
         var userJapanesePrefixes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var word in userJapaneseWords ?? [])
         {
-            if (romaji.AnalyzeWord(word) is not { IsValid: true, Partial: "" } reading) continue;
+            if (romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" } reading) continue;
             userJapanese.Add(reading.Kana);
             for (var i = 1; i <= reading.Kana.Length; i++) userJapanesePrefixes.Add(reading.Kana[..i]);
         }

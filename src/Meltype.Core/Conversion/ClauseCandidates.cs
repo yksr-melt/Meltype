@@ -185,10 +185,7 @@ internal static class ClauseCandidates
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
         // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の英文の中の語 (pen) は日本語にしない
-        var finalN = raw.All(char.IsAsciiLetterUpper);
-        if (env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant()) is not { IsValid: true } analysis || analysis.Partial != "" && !(finalN && analysis.Partial == "n") ||
-            analysis.Kana.Length == 0 && analysis.Partial.Length == 0) return null;
-        return analysis.Kana + (analysis.Partial == "n" ? "ん" : "");
+        return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
 
     /// <summary>日本語の候補 (かな・漢字) か。英語の文節で選ばれたら、その語を日本語として覚える。</summary>

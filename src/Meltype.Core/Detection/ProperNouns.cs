@@ -26,7 +26,7 @@ internal sealed class ProperNouns
         // #1869 で判定を直したら、この絞り込みを外して国名の語をすべて入れる (#1615 の方針)。
         // それまで英語にしたい国名は、確かめて propernouns.txt に書く (Benin・Panama)
         var romaji = new RomajiDetector();
-        nouns.AddText(DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word) is not { IsValid: true, Partial: "" or "n" });
+        nouns.AddText(DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" });
         Config.DataFile.LoadUserText(userDirectory, "propernouns.txt", "ユーザーの固有名詞辞書", text => nouns.AddText(text));
         return nouns;
     }

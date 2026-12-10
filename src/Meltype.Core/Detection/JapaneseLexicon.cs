@@ -244,10 +244,7 @@ internal sealed class JapaneseLexicon
     public bool IsCommonJapanese(string letters)
     {
         var lower = letters.ToLowerInvariant();
-        var analysis = _romaji.AnalyzeFragment(lower);
-        if (!analysis.IsValid || analysis.Partial is { Length: > 0 } and not "n") return false;
-        var kana = analysis.Kana + (analysis.Partial == "n" ? "ん" : "");
-        if (kana.Length < 2) return false;
+        if (_romaji.AnalyzeFragment(lower, final: true) is not { IsValid: true, Partial: "", Kana: { Length: >= 2 } kana }) return false;
         return Segment(kana) <= kana.Length / 2.0;
     }
 

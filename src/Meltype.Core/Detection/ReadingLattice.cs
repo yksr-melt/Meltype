@@ -1058,7 +1058,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     // 打っている途中も、最後の子音までかなになるときだけ読めるとみなす (Meltype.bas を ばs と表示すると、確定で打ち間違いとして ば に直される)
     // . - でつないだ名前は区切りごとに調べる。ローマ字入力では . が 。なので、全体を 1 語として調べると、句点で区切った文 (kyouha.hare.desu) を読めない名前として英字にしていた (#1923)
-    private bool IsReadableName(string text) => text.Split('.', '-').All(label => words.Romaji.Analyze(label) is { IsValid: true, Partial: "" or "n" });
+    private bool IsReadableName(string text) => text.Split('.', '-').All(label => words.Romaji.Analyze(label, final: true) is { IsValid: true, Partial: "" });
 
     /// <summary>
     /// 短い語 (拡張子の長さ) の後ろが助詞で始まる日本語なら、その語の長さ。無ければ -1。
@@ -1136,7 +1136,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var end = p + 1;
         while (end < text.Length && char.IsAsciiLetter(text[end])) end++;
         var letters = text[(p + 1)..end].ToLowerInvariant();
-        var whole = words.IsLatticeEnglishWord(learning, letters) || words.Romaji.AnalyzeFragment(letters[1..]) is not { IsValid: true, Partial: "" or "n" };
+        var whole = words.IsLatticeEnglishWord(learning, letters) || words.Romaji.AnalyzeFragment(letters[1..], final: true) is not { IsValid: true, Partial: "" };
         return whole ? end : p + 2;
     }
 
