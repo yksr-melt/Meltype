@@ -468,18 +468,23 @@ public static class BracketCandidateTests
     }
 
     [Fact]
-    public static void Brackets_WrapSelectionOffersWrappedCandidatesAndReplacesOnCommit()
+    public static void Brackets_WrapSelectionOffersWrappedCandidatesOnSpaceAndReplacesOnCommit()
     {
         var history = new ConversionHistory(null);
         var k = new TypingHarness.Keyboard(history: history) { CursorIntoBrackets = true };
         k.Host.Selection = new ReconversionSelection("今日", "きょう");
         k.Type("[");
-        Assert.True(k.Host.View?.Converting == true, "選択中に開き記号を押すと囲み候補を開く");
+        // 開き記号を押した時点では変換を始めず、通常の入力のまま
+        Assert.False(k.Host.View?.Converting == true);
+        Assert.Equal("「", k.Showing);
+
+        k.Type(" ");
+        Assert.True(k.Host.View?.Converting == true, "開き記号だけの状態で Space を押すと囲み候補を開く");
         Assert.Equal("「今日」", k.Host.View!.Candidates[0]);
         Assert.Contains("『今日』", k.Host.View.Candidates);
         Assert.Contains("【今日】", k.Host.View.Candidates);
         Assert.Contains("[今日]", k.Host.View.Candidates);
-        Assert.Equal("「", k.Host.View.Candidates[^1]);
+        Assert.Contains("「", k.Host.View.Candidates);
         Assert.Empty(k.Host.Output);
 
         k.Press(VirtualKeys.Return);
@@ -488,10 +493,18 @@ public static class BracketCandidateTests
         Assert.DoesNotContain("down:25", k.Host.Events);
         Assert.Null(history.Get("["));
 
+        // 入力開始後にフロント側で選択範囲が消えても (TSF・macOS・IBus 等)、開始時の選択文字から囲み候補を出せる
+        var cleared = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        cleared.Host.Selection = new ReconversionSelection("今日", "きょう");
+        cleared.Type("[");
+        cleared.Host.Selection = null;
+        cleared.Type(" ");
+        Assert.Equal("「今日」", cleared.Host.View!.Candidates[0]);
+
         // バッククォート・記号の形の設定 (Symbols) に応じた囲み
         var backtick = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         backtick.Host.Selection = new ReconversionSelection("api", "api");
-        backtick.Type("`");
+        backtick.Type("` ");
         Assert.Equal(["`api`", "`"], backtick.Host.View!.Candidates);
         backtick.Press(VirtualKeys.Return);
         Assert.Equal("`api`", backtick.Host.Document);
@@ -499,61 +512,78 @@ public static class BracketCandidateTests
         var square = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         square.Settings.Symbols["[]"] = "［］";
         square.Host.Selection = new ReconversionSelection("api", "api");
-        square.Type("[");
+        square.Type("[ ");
         Assert.Equal("［api］", square.Host.View!.Candidates[0]);
 
         var fullRound = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         fullRound.Settings.Symbols["()"] = "（）";
         fullRound.Host.Selection = new ReconversionSelection("api", "api");
-        fullRound.Type("(");
+        fullRound.Type("( ");
         Assert.Equal("（api）", fullRound.Host.View!.Candidates[0]);
     }
 
     [Fact]
     public static void Brackets_WrapSelectionRespectsEscapeAndExclusions()
     {
-        // Esc で取り消すと元の選択文字を置換せず残す
+        // Esc で変換を抜け、もう一度 Esc で取り消すと元の選択文字を置換せず残す
         var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         var selection = new ReconversionSelection("今日", "きょう");
         k.Host.Selection = selection;
-        k.Type("[");
+        k.Type("[ ");
         Assert.Equal("「今日」", k.Showing);
+        k.Press(VirtualKeys.Escape);
+        Assert.Equal("「", k.Showing);
         k.Press(VirtualKeys.Escape);
         Assert.True(ReferenceEquals(selection, k.Host.Selection));
         Assert.DoesNotContain(k.Host.Events, e => e.StartsWith("replace:", StringComparison.Ordinal));
         Assert.False(k.Captured);
 
-        // CursorIntoBrackets が OFF のときは通常の開き記号入力のまま
+        // CursorIntoBrackets が OFF のときは Space でも囲み候補を出さない
         var off = new TypingHarness.Keyboard { CursorIntoBrackets = false };
         off.Host.Selection = new ReconversionSelection("今日", "きょう");
-        off.Type("[");
-        Assert.False(off.Host.View?.Converting == true);
-        Assert.Equal("「", off.Showing);
+        off.Type("[ ");
+        Assert.Equal("「", off.Host.View!.Candidates[0]);
+        Assert.DoesNotContain("「今日」", off.Host.View.Candidates);
 
-        // 複数行選択や 256 文字超の選択では発動しない
+        // 複数行選択や 256 文字超の選択では囲み候補を出さない
         var multiline = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         multiline.Host.Selection = new ReconversionSelection("a\nb", "a\nb");
-        multiline.Type("[");
-        Assert.False(multiline.Host.View?.Converting == true);
-        Assert.Equal("「", multiline.Showing);
+        multiline.Type("[ ");
+        Assert.Equal("「", multiline.Host.View!.Candidates[0]);
 
         var tooLong = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         var longText = new string('あ', 257);
         tooLong.Host.Selection = new ReconversionSelection(longText, longText);
-        tooLong.Type("[");
-        Assert.False(tooLong.Host.View?.Converting == true);
-        Assert.Equal("「", tooLong.Showing);
+        tooLong.Type("[ ");
+        Assert.Equal("「", tooLong.Host.View!.Candidates[0]);
     }
 
     [Fact]
     public static void Brackets_WrapSelectionOverwritesWhenTypingContinuesAfterOpener()
     {
-        // foo を選択した状態で (bar) + Enter を打つと、(foo)bar) にならず (bar) で上書きされる
+        // foo を選択した状態で (bar)・(1)・[1]・( Tab x を打つと、いずれも main と同じく選択文字を上書きする
         var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         k.Host.Selection = new ReconversionSelection("foo", "foo");
         k.Type("(bar)\n");
         Assert.Contains("replace:foo:(bar)", k.Host.Events);
         Assert.Equal("(bar)", k.Host.Document);
+
+        var numRound = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        numRound.Host.Selection = new ReconversionSelection("foo", "foo");
+        numRound.Type("(1)\n");
+        Assert.Contains("replace:foo:(1)", numRound.Host.Events);
+        Assert.Equal("(1)", numRound.Host.Document);
+
+        var numSquare = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        numSquare.Host.Selection = new ReconversionSelection("foo", "foo");
+        numSquare.Type("[1]\n");
+        Assert.Contains("replace:foo:「1」", numSquare.Host.Events);
+        Assert.Equal("「1」", numSquare.Host.Document);
+
+        var tab = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+        tab.Host.Selection = new ReconversionSelection("foo", "foo");
+        tab.Type("(\tx\n");
+        Assert.Equal("(x", tab.Host.Document);
 
         // 日本語の入力を続けても同様に選択文字を上書きする
         var ja = new TypingHarness.Keyboard { CursorIntoBrackets = true };
@@ -569,10 +599,10 @@ public static class BracketCandidateTests
         Assert.Equal("()", empty.Host.Document);
         Assert.Contains("down:25", empty.Host.Events);
 
-        // Space で別候補を選んだあとに Enter で確定すると、その候補で選択文字を囲む
+        // Space で囲み候補を開き、さらに Space で別候補を選んだあとに Enter で確定すると、その候補で選択文字を囲む
         var chosen = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         chosen.Host.Selection = new ReconversionSelection("foo", "foo");
-        chosen.Type("( \n");
+        chosen.Type("(  \n");
         Assert.Contains("replace:foo:（foo）", chosen.Host.Events);
         Assert.Equal("（foo）", chosen.Host.Document);
     }

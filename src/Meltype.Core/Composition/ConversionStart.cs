@@ -91,7 +91,7 @@ internal static class ConversionStart
     {
         var asKana = input.Text.Mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
         var segments = asKana ? CompositionText.AllJapaneseSegments(CompositionText.Read(input.Text, env), env) : CompositionText.ConversionSegments(CompositionText.Read(input.Text, env), env);
-        var utility = Utilities(input, env, segments, direct);
+        var utility = Utilities(input, env, segments, direct, trigger);
         if (utility is { Placement: UtilityPlacement.Replace }) return ReplacedByUtility(input, env, utility, trigger, preferJapanese);
         // 打った英字全体がユーザー辞書の読み (helloworld → 登録した語) か子音の略入力の読み (ast → 明日。issue #62) なら、
         // 区間に分けずに 1 つの文節にして、その語を候補の先頭にする。ローマ字として読めれば、その読みの漢字も出す (go → 後・語・碁)
@@ -215,19 +215,19 @@ internal static class ConversionStart
         clause.Clause is Clause.Whole whole && SelectedAlternative(whole, clause) is { } selected ? string.Concat(selected.Select(c => c.Reading)) : clause.Reading;
 
     /// <summary>入力の全体に一致したユーティリティ変換の候補。一致しなければ null。</summary>
-    private static UtilityCandidates? Utilities(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool direct)
+    private static UtilityCandidates? Utilities(CompositionInput input, CompositionEnv env, IReadOnlyList<CompositionSegment> segments, bool direct, ConversionTrigger trigger)
     {
         var reading = segments is [{ IsEnglish: false, Kana.Length: > 0 } only] ? only.Kana : null;
-        return UtilityConversions.Convert(UtilityInputOf(input, env, reading, direct));
+        return UtilityConversions.Convert(UtilityInputOf(input, env, reading, direct, trigger));
     }
 
     /// <summary>
     /// ユーティリティ変換に渡す入力。reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
     /// direct は英数 (<see cref="CompositionState.Direct"/>) か。
     /// </summary>
-    internal static UtilityInput UtilityInputOf(CompositionInput input, CompositionEnv env, string? reading, bool direct)
+    internal static UtilityInput UtilityInputOf(CompositionInput input, CompositionEnv env, string? reading, bool direct, ConversionTrigger trigger = ConversionTrigger.Other)
     {
-        var context = new UtilityContext(env.Settings, env.Services.Now(), env.Clipboard, env.NowPlaying, env.Services.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText);
+        var context = new UtilityContext(env.Settings, env.Services.Now(), env.Clipboard, env.NowPlaying, env.Services.GitHubTitles(), env.OtherTipVersion, env.Context().PrecedingText, input.SelectionAtStart, trigger);
         return new UtilityInput(CompositionText.Read(input.Text, env), reading, direct, context);
     }
 

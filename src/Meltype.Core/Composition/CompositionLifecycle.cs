@@ -133,6 +133,7 @@ internal static class CompositionLifecycle
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
+            SelectionAtStart = env.Selection is { Length: > 0 } selected ? selected : null,
         };
         // ライブ変換の控えは 1 回の入力の間だけ使う (前の入力の後に登録した語・変わった設定・変換エンジンの失敗を持ち越さない)
         state.LiveCache.Clear();

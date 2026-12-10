@@ -37,7 +37,9 @@ internal sealed record UtilityContext(
     Func<(string Title, string Artist)?> NowPlaying,
     GitHubIssueTitles? GitHubTitles,
     Func<string?> OtherTipVersion,
-    string? PrecedingText);
+    string? PrecedingText,
+    string? SelectionAtStart = null,
+    ConversionTrigger Trigger = ConversionTrigger.Other);
 
 internal enum UtilityPlacement
 {

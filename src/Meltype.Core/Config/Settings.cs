@@ -394,7 +394,7 @@ public sealed class Settings
     public Dictionary<string, string> Symbols { get; set; } = [];
 
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動"),
-     Description("カッコ・引用符の組だけ（「」・（）・()・“”・'' など）を確定したときに、カーソルをカッコの中へ移動します。また、1 行のテキストを選択した状態で開き記号（[ ( { \" ' `）を押すと、選択文字を囲む候補を出します。")]
+     Description("カッコ・引用符の組だけ（「」・（）・()・“”・'' など）を確定したときに、カーソルをカッコの中へ移動します。また、1 行のテキストを選択した状態で開き記号（[ ( { \" ' `）を打って Space で変換すると、選択文字を囲む候補を出します。")]
     public bool CursorIntoBrackets { get; set; }
 
     [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),

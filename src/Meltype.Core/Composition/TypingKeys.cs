@@ -231,13 +231,6 @@ internal static class TypingKeys
     private static CompositionInput CommitOrKeepConversion(CompositionState state, CompositionScene.Converting scene, CompositionEnv env)
     {
         var input = scene.Input;
-        if (scene.Conversion.StartedBy == ConversionTrigger.WrapSelection && !scene.Conversion.SelectedClause.Changed)
-        {
-            // 選択を囲む候補を開いた直後に続けて文字を打ったら、囲み候補を確定せず通常の開き記号からの入力に戻して選択を上書きする
-            var unwrapped = input with { Reconversion = null };
-            CompositionLifecycle.StopConverting(state, unwrapped);
-            return unwrapped;
-        }
         if (!env.Settings.ContinueAfterConversion || input.Reconversion is not null)
         {
             CompositionCommit.Commit(state, scene, env);

@@ -76,7 +76,6 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
 
     /// <summary>
     /// 選択中の 1 行テキスト selected を、押した開き記号 opener に対応する括弧ペアで両端から囲んだ候補を生成する。
-    /// 末尾には単体の開き記号を残し、選択を上書きして打ち直したい場合にも対応する。
     /// 対象外の記号・空・複数行・制御文字・<see cref="MaxSelectionLength"/> 文字超の選択には null を返す。
     /// </summary>
     internal static BracketCandidates? Wrap(char opener, string selected, SymbolStyle symbols)
@@ -84,7 +83,7 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         if (selected.Length is 0 or > MaxSelectionLength || string.IsNullOrWhiteSpace(selected) || !TextChars.IsOneLine(selected))
             return null;
         if (opener == '`')
-            return new([$"`{selected}`", "`"], [CandidateNote.None, CandidateNote.None]);
+            return new([$"`{selected}`"], [CandidateNote.None]);
 
         var preferredPair = opener switch
         {
@@ -97,11 +96,7 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         };
         if (preferredPair is null || For(preferredPair) is not { } pairs) return null;
 
-        var candidates = pairs.Candidates.Select(pair => $"{pair[0]}{selected}{pair[1]}").ToList();
-        var notes = pairs.Notes.ToList();
-        candidates.Add(preferredPair[0].ToString());
-        notes.Add(CandidateNote.None);
-        return new(candidates, notes);
+        return new(pairs.Candidates.Select(pair => $"{pair[0]}{selected}{pair[1]}").ToList(), pairs.Notes.ToList());
     }
 
     // 同じ行の閉じられていない括弧を探す。

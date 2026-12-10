@@ -104,7 +104,17 @@ internal static class CompositionKeys
         var direct = CompositionLifecycle.IsDirect(state);
         if (key.Vk == VirtualKeys.Convert)
         {
-            StartReconversion(state, env);
+            if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
+            CompositionLifecycle.ForgetCorrectable(state);
+            // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
+            if (ConversionStart.IsRomajiText(selection.Text))
+            {
+                ConversionStart.StartRomajiReconversion(state, env, selection);
+                return;
+            }
+            var begun = CompositionLifecycle.Begin(state, env, reconversion: selection);
+            var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendReading(begun.Text, selection.Reading) with { Mode = DisplayMode.Hiragana } }).Input;
+            ConversionStart.StartConversion(state, input, env, preferJapanese: true);
             return;
         }
         // 日本語入力のときの Shift+Space は全角スペース (Microsoft IME と同じ: issue #24)。英数状態では普通の空白のまま。
@@ -145,8 +155,6 @@ internal static class CompositionKeys
             else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, key);
             return;
         }
-        // 選択範囲がある状態で開き記号を押したときは、選択文字を囲む候補を開く
-        if (TryWrapSelection(state, env, c, letter, direct)) return;
         // 句読点・かぎかっこ・長音・中黒・数字でも入力を始める (、。「」ー・)。英数状態ではそのまま通す。
         if (letter || (c is { } symbol && StartsWithSymbol(symbol) && !direct))
         {
@@ -155,43 +163,6 @@ internal static class CompositionKeys
             return;
         }
         KeyStrokes.PassKey(state, env);
-    }
-
-    private static void StartReconversion(CompositionState state, CompositionEnv env)
-    {
-        if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
-        CompositionLifecycle.ForgetCorrectable(state);
-        // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
-        if (ConversionStart.IsRomajiText(selection.Text))
-        {
-            ConversionStart.StartRomajiReconversion(state, env, selection);
-            return;
-        }
-        var begun = CompositionLifecycle.Begin(state, env, reconversion: selection);
-        var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendReading(begun.Text, selection.Reading) with { Mode = DisplayMode.Hiragana } }).Input;
-        ConversionStart.StartConversion(state, input, env, preferJapanese: true);
-    }
-
-    /// <summary>設定「カッコを打ったら中にカーソルを移動」ON で選択範囲があるとき、開き記号で選択文字を囲む候補を開く。</summary>
-    private static bool TryWrapSelection(CompositionState state, CompositionEnv env, char? ch, bool letter, bool direct)
-    {
-        if (letter || direct || ch is not { } opener || CompositionLifecycle.KanaInput(env) || !env.Settings.CursorIntoBrackets ||
-            env.Selection is not { Length: > 0 } selected ||
-            BracketCandidates.Wrap(opener, selected, SymbolStyle.Of(env.Settings.Symbols)) is not { } wrapped)
-            return false;
-
-        CompositionLifecycle.ForgetCorrectable(state);
-        var selection = new ReconversionSelection(selected, selected);
-        var begunWrap = CompositionLifecycle.Begin(state, env, reconversion: selection);
-        var wrapInput = CompositionLifecycle.UpdateInput(state, begunWrap, begunWrap with { Text = CompositionText.Append(begunWrap.Text, opener) }).Input;
-        var clause = new Clause.Fixed(opener.ToString(), false, wrapped.Candidates)
-        {
-            Raw = opener.ToString(),
-            FixedNotes = wrapped.Notes,
-            NotLearned = [.. wrapped.Candidates],
-        };
-        CompositionLifecycle.Convert(state, wrapInput, new Conversion([clause], ConversionTrigger.WrapSelection, preferJapanese: false));
-        return true;
     }
 
     /// <summary>
