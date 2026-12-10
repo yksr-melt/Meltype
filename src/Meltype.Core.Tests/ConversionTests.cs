@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -443,20 +444,14 @@ public static class ConversionTests
     [Fact]
     public static void UserDictionary_SavesAndLoads()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-userdict-{Guid.NewGuid():N}.txt");
-        try
-        {
-            var dictionary = new UserDictionary(path);
-            dictionary.Add("きごうとう", "記号等");
-            dictionary.Add("おーとあいえむいー", "Meltype");
-            var loaded = new UserDictionary(path);
-            Assert.Equal("記号等", loaded.Lookup("きごうとう").Single());
-            Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var dictionary = new UserDictionary(path);
+        dictionary.Add("きごうとう", "記号等");
+        dictionary.Add("おーとあいえむいー", "Meltype");
+        var loaded = new UserDictionary(path);
+        Assert.Equal("記号等", loaded.Lookup("きごうとう").Single());
+        Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
     }
     [Fact]
     public static void Learning_SkipsSingleKana()

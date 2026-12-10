@@ -357,7 +357,7 @@ public sealed class Settings
     public bool CalculatorCandidates { get; set; }
 
     [Category("便利変換"), DisplayName("クリップボードの文字を変換候補に出す"), Platforms(Platform.Windows),
-     Description("「くりっぷぼーど」「ぺーすと」を変換したとき、クリップボードにある 1 行の文字 (256 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
+     Description("「くりっぷぼーど」「ぺーすと」「くりっぷ」「はりつけ」「clip」「paste」「clip()」「paste()」を変換したとき、クリップボードにある 1 行の文字 (256 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
     public bool ClipboardCandidates { get; set; }
 
     [Category("便利変換"), DisplayName("「なう」で再生中の曲を候補に出す"), Platforms(Platform.Windows),
@@ -394,7 +394,7 @@ public sealed class Settings
     public Dictionary<string, string> Symbols { get; set; } = [];
 
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動"),
-     Description("カッコだけ（「」・（）・() など）を確定したときに、カーソルをカッコの中へ移動します。Windows の Meltype IME・Meltype キーボードで対応しています。macOS・Linux は未対応です。")]
+     Description("カッコ・引用符の組だけ（「」・（）・()・“”・'' など）を確定したときに、カーソルをカッコの中へ移動します。")]
     public bool CursorIntoBrackets { get; set; }
 
     [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),
@@ -666,6 +666,10 @@ public sealed class Settings
     /// <summary>使っているプロファイルの名前。</summary>
     [Browsable(false)]
     public string ActiveProfile { get; set; } = DefaultProfileName;
+
+    /// <summary>直前の <see cref="Normalize"/> で、使えないので除いた入力モード切り替えキー (Windows のトレイが知らせる)。</summary>
+    [JsonIgnore, Browsable(false)]
+    public IReadOnlyList<Diagnostics.ShortcutExclusion> ShortcutExclusions { get; private set; } = [];
 
     public const string DefaultProfileName = "標準";
 
@@ -1013,6 +1017,7 @@ public sealed class Settings
     public Settings Normalize(bool reportShortcutExclusions = true)
     {
         MigrateLegacyToggleShortcuts(reportShortcutExclusions);
+        var excluded = new List<Diagnostics.ShortcutExclusion>();
         if (ToggleShortcuts is { } shortcuts)
         {
             var valid = new List<ToggleShortcut>();
@@ -1022,10 +1027,15 @@ public sealed class Settings
                 if (shortcut is not null && error == ShortcutValidationError.None)
                     valid.Add(shortcut with { Key = ToggleShortcut.NormalizeKey(shortcut.Key) });
                 else if (reportShortcutExclusions)
-                    Diagnostics.ShortcutExclusions.Report(shortcut, error, ActiveProfile);
+                {
+                    var exclusion = new Diagnostics.ShortcutExclusion(shortcut, error, ActiveProfile);
+                    Diagnostics.Log.Warn(exclusion.LogMessage);
+                    excluded.Add(exclusion);
+                }
             }
             ToggleShortcuts = valid;
         }
+        ShortcutExclusions = excluded;
         ZenzaiDevice = ZenzaiDevice?.Trim() ?? "";
         // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替・両方を判定) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;

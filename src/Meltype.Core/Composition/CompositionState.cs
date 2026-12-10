@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Diagnostics;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Notation;
@@ -13,70 +15,16 @@ using System.Collections.Immutable;
 
 namespace Meltype.Composition;
 
-/// <summary>入力中の文字列の処理 (<see cref="CompositionText"/>) が使う、入力欄の状態でないもの (判定器・入力欄のアプリの設定)。</summary>
-internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, ConversionHistory? History = null, LanguageMemory? Languages = null)
-{
-    /// <summary>打った英字を読み直す断片なら、読み直す元の入力 (<see cref="CompositionText.FragmentEnv"/>)。断片でなければ null。</summary>
-    public FragmentOrigin? Fragment { get; init; }
-
-    /// <summary>コードの入力欄の文字列リテラルの中か (require('jquery') などの識別子を自動で大文字にしない)。</summary>
-    public bool CodeString { get; init; }
-
-    /// <summary>入力欄の文脈。使うたびに、そのときの入力欄の文字と自分の確定の記録から決める (<see cref="CompositionContext.ContextOf"/>)。</summary>
-    public required Func<TextContext> Context { get; init; }
-
-    /// <summary>
-    /// すべて小文字で打った英単語を、自動で正しい大文字小文字に直した形 (iphone → iPhone、iphone's → iPhone's)。直さないなら null。
-    /// コードの文字列の中 (require('jquery')) や、ユーザーが小文字で確定して覚えた語は直さない。
-    /// </summary>
-    internal string? ProperNoun(string raw)
-    {
-        if (CodeString) return null;
-        var stem = raw.EndsWith("'s", StringComparison.Ordinal) ? raw[..^2] : raw;
-        if (History?.Get(stem) == stem) return null;
-        return Detector.ProperNouns.AutoCanonical(raw);
-    }
-
-    /// <summary>書き換えの規則に渡す文脈。</summary>
-    internal TypedContext Rewriting => new(ProperNoun);
-}
-
-/// <summary>
-/// 入力欄の文脈。PrecedingText・FollowingText はキャレットの前後の確定済みの文字列 (変換エンジンに渡す・英単語の前後の空白を決める)。
-/// PrecedingEnglish・FollowingEnglish は、前・後ろの文字が英語なら true、日本語なら false、分からなければ null。英語とも日本語とも読める語 (sushi など) の扱いを決める。
-/// PrecedingEnglishSentence は、キャレットの前が英文の途中 ("I want ") か。日本語の文の中の英単語 (GitHub の) より強い英語の根拠。
-/// PrecedingEnglishName は、キャレットの前が名前を言う英文 ("my name is ") か。
-/// </summary>
-internal sealed record TextContext(string? PrecedingText, bool? PrecedingEnglish, bool PrecedingEnglishSentence, bool PrecedingEnglishName, string? FollowingText, bool? FollowingEnglish)
-{
-    public static readonly TextContext None = new(null, null, false, false, null, null);
-
-    /// <summary>キャレットの前が空白で終わる英語 ("Hello "・"GitHub ") か。英単語を確定したすぐ後 ("GitHub") は含まない。</summary>
-    public bool EndsWithEnglishAndSpace => PrecedingEnglish == true && PrecedingText is [.., ' '];
-}
-
-/// <summary>打った英字を読み直す断片が、読み直す元の入力から引き継ぐもの。Languages は元の入力で使う英語 / 日本語の学習。</summary>
-internal sealed record FragmentOrigin(LanguageLearning Languages);
-
 /// <summary>
 /// 変換ボックスの処理が使う、入力欄の状態でないもの (判定器・変換エンジン・辞書・学習データ・入力欄のアプリの設定・OS の機能)。出来事ごとに作って渡す。
 /// </summary>
-internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConverter Converter, CompositionServices Services, Config.Settings Settings)
-    : TextEnv(Detector, Settings, Services.History, Services.Languages)
+internal sealed record CompositionEnv(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services, Config.Settings Settings)
+    : ConversionEnv(Detector, Conversion, Services, Settings)
 {
-    public CompositionLearning Learning { get; } = new(Services, Detector.ProperNouns);
-
-    /// <summary>
-    /// 変換エンジンの答えを後から受け取れるフロント (<see cref="IKanjiConverter.ResultReady"/> を受けて <see cref="CompositionController.RefreshConversion"/> を呼ぶ) か。
-    /// false なら答えるまで待つ (--repro・--self-test)。
-    /// </summary>
-    public bool LateResults { get; init; }
+    public CompositionLearning Learning { get; } = new(Services, Settings.LogTypedText, Detector.ProperNouns);
 
     /// <summary>フロントが入力中の文節の候補も出すか。</summary>
     public bool ShowTypingCandidates { get; init; }
-
-    /// <summary>変換エンジンの答えを待ってよい時刻 (<see cref="ConversionRequest.Deadline"/>)。</summary>
-    public long Deadline { get; init; } = long.MaxValue;
 
     /// <summary>前の出来事までに出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す。持つのはホスト (<see cref="Ime.ImeSessionState.ShownView"/>)。</summary>
     public CompositionView? Shown { get; init; }
@@ -119,9 +67,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
 
-    /// <summary>ライブ変換の控え (<see cref="CompositionState.LiveCache"/>)。</summary>
-    public required Dictionary<string, List<TypingClause.Japanese>> LiveCache { get; init; }
-
     /// <summary>
     /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
     /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
@@ -133,18 +78,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, IKanjiConver
 
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
-
-    /// <summary>
-    /// クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に 1 回読む)。
-    /// 読めない・文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときは null。
-    /// </summary>
-    public Func<string?> Clipboard { get; init; } = () => null;
-
-    /// <summary>今再生している曲 (曲名・アーティスト。「なう」の候補に出す。issue #1400)。読めない・再生していなければ null。</summary>
-    public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
-
-    /// <summary>Windows に登録されている、別のビルドの Meltype IME の版 (<see cref="Ime.IImeEnvironment.OtherTipVersion"/>。「ばーじょん」の候補に出す)。</summary>
-    public Func<string?> OtherTipVersion { get; init; } = () => null;
 
     /// <summary>
     /// ユーザーが自動の判定を自分で直して確定したとき (F6〜F10 で英字 / かなにした、変換の候補から打ったままの英字・日本語を選んだ)。
@@ -213,7 +146,7 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
         : this(clauses, startedBy, preferJapanese, new ConversionEdits(selected, false, ImmutableDictionary<Clause, ClauseEdit>.Empty.WithComparers(ReferenceEqualityComparer.Instance))) { }
 
     /// <summary>
-    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="ClauseCandidates.ExpandSelected"/>)。
+    /// 文節を選んだときに、変換エンジンの候補の一覧を文節の候補 (<see cref="Clause.Built"/>) に入れた並び (<see cref="CandidateChoice.ExpandSelected"/>)。
     /// 変換エンジンから届いた一覧なので、ユーザーの操作 (<see cref="Edits"/>) でなく変換の側に、文節の参照ごとに持つ。文全体の文節の案の中の文節の一覧も入る。
     /// </summary>
     public ImmutableDictionary<Clause, IReadOnlyList<string>> Expansions { get; init; } = ImmutableDictionary<Clause, IReadOnlyList<string>>.Empty.WithComparers(ReferenceEqualityComparer.Instance);
@@ -308,6 +241,9 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
 
     public string Text => Edit.Choice ?? Listed[0];
 
+    /// <summary>文節の並びの、選んでいる候補の文字 (<see cref="ClauseText.Candidate"/>)。</summary>
+    public static ComposedText Composed(IEnumerable<ChosenClause> clauses) => ComposedText.Concat(clauses.Select(c => ClauseText.Candidate(c.Clause, c.Text)));
+
     public bool Changed => Edit.Changed;
 
     public string Reading => Clause.Reading;
@@ -330,7 +266,7 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
 
     public ImmutableHashSet<string> Translations => Clause.Translations;
 
-    public ImmutableList<(string Text, IReadOnlyList<Composition.Utility.UtilityFormat> Formats)> UtilityRankingKeys => Clause.UtilityRankingKeys;
+    public ImmutableList<(string Text, IReadOnlyList<UtilityFormat> Formats)> UtilityRankingKeys => Clause.UtilityRankingKeys;
 }
 
 /// <summary>打ちかけの読み・英字の続きの予測の候補。Key は作ったときの打ちかけ。Index は Tab で選んでいるもの (-1 なら選んでいない)。</summary>
@@ -353,9 +289,6 @@ internal sealed class CompositionState
 
     /// <summary>物理キーの層。</summary>
     public KeyLayer Keys = KeyLayer.Initial;
-
-    /// <summary>ライブ変換の控え (<see cref="LiveConversion.LiveClauses"/>)。入力を始めるときに空にする。</summary>
-    public readonly Dictionary<string, List<TypingClause.Japanese>> LiveCache = new(StringComparer.Ordinal);
 
     /// <summary>直前の確定。</summary>
     public LastCommit Last = LastCommit.None;

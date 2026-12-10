@@ -3,8 +3,8 @@
 
 using Meltype.Composition;
 using Meltype.Config;
+using Meltype.Conversion.Engines;
 using Meltype.Dictionary;
-using Meltype.Engine;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Tests;

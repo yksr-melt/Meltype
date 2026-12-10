@@ -4,7 +4,8 @@
 using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Ime;
 using Meltype.Learning;
@@ -314,7 +315,7 @@ public static class BackgroundConversionTests
 
     /// <summary>変換エンジンの候補の一覧 (文節を選んだときに取る) を、答えを待たずにすぐ返す入力欄。</summary>
     private static TestSession SessionWithEngineList(IKanjiConverter converter) =>
-        new(() => new Settings { LiveConversion = true }, converter, new CompositionServices { MoreCandidates = (_, _) => ["候補1", "候補2"] }, lateResults: true);
+        new(() => new Settings { LiveConversion = true }, converter, lateResults: true, candidates: (_, _) => ["候補1", "候補2"]);
 
     [Fact]
     public static void Refresh_KeepsACandidateChosenFromTheEngineList()
