@@ -25,7 +25,7 @@ internal static class AppRuleEditors
         var kinds = Enum.GetValues<AppProfile>().Select(p => SettingsCatalog.ChoiceName(typeof(AppProfile), p))
             .Concat(context.Store.Current.AppKinds.Select(k => k.Name)).Distinct().ToList();
         var commits = Enum.GetValues<CommitMethod>().ToList();
-        var table = new Table(["プロセス名", "有効", "種類", Name(nameof(AppRule.Commit)), Name(nameof(AppRule.TextInput))]);
+        var table = new Table(["プロセス名", Name(nameof(AppRule.Enabled)), "種類", Name(nameof(AppRule.Commit)), Name(nameof(AppRule.TextInput))]);
         void Save() => context.Set(Settings.AppRulesToSave(rules.Where(r => r.Process.Trim().Length > 0).Select(r => r with { }).ToList()));
         void AddRow(AppRule rule)
         {

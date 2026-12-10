@@ -54,7 +54,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     // event の受け手から呼ぶ (Meltype の中で 1 つだけ)
     private static volatile WindowsMediaSession? s_instance;
 
-    /// <param name="enabled">設定「なうで再生中の曲を候補に出す」。OFF の間は読まない・event も受け取らない。</param>
+    /// <param name="enabled">設定 Settings.NowPlayingCandidates。OFF の間は読まない・event も受け取らない。</param>
     public WindowsMediaSession(Func<bool> enabled)
     {
         _enabled = enabled;
