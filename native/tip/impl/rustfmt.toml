@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# ほかの言語のソース (C#・C++) と同じく、150 桁まで 1 行に書く
+max_width = 150
+use_small_heuristics = "Max"
