@@ -107,7 +107,7 @@ internal sealed class ReleaseNotesDialog : Form
         if (notes is null) Height = intro.PreferredHeight + footer.PreferredSize.Height + buttons.PreferredSize.Height + LogicalToDeviceUnits(60);
     }
 
-    /// <summary>見出しは大きく太く、強調は太字、インラインコードは等幅で出す。リンクは文字だけ出す。</summary>
+    /// <summary>見出しは大きく太く Meltype の水色に、強調は太字、インラインコードは等幅で出す。リンクは文字だけ出す。</summary>
     private static void Render(RichTextBox text, string markdown)
     {
         var baseFont = text.Font;
@@ -130,6 +130,7 @@ internal sealed class ReleaseNotesDialog : Form
                 using var font = new Font(span.Code ? "Consolas" : baseFont.FontFamily.Name, size,
                     span.Bold || heading ? FontStyle.Bold : FontStyle.Regular);
                 text.SelectionFont = font;
+                text.SelectionColor = heading ? MeltypeLook.SkyDeep : text.ForeColor;
                 text.AppendText(span.Text);
             }
         }
