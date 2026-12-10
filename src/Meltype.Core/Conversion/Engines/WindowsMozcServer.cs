@@ -107,8 +107,15 @@ internal static class WindowsMozcServer
         {
             if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY, out token)
                 || !DuplicateTokenEx(token, TOKEN_IMPERSONATE | TOKEN_QUERY, IntPtr.Zero, SecurityImpersonation, TokenImpersonation, out impersonation)
-                || !SetThreadToken(ref started.hThread, impersonation)
-                || ResumeThread(started.hThread) == uint.MaxValue)
+                || !SetThreadToken(ref started.hThread, impersonation))
+            {
+                var error = Marshal.GetLastWin32Error();
+                TerminateProcess(started.hProcess, 1);
+                throw new Win32Exception(error);
+            }
+            // 動き出す前に、Meltype と一緒に終わるジョブに入れる (Meltype が強制終了されても残らない)
+            WindowsProcessJob.Bind(started.hProcess);
+            if (ResumeThread(started.hThread) == uint.MaxValue)
             {
                 var error = Marshal.GetLastWin32Error();
                 TerminateProcess(started.hProcess, 1);
