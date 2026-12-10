@@ -229,21 +229,30 @@ pub enum Scope {
     Unreadable,
 }
 
+/// 種類を決めていない入力欄
+impl Default for Scope {
+    fn default() -> Self {
+        Scope::Regular(Traits::default())
+    }
+}
+
 /// 入力欄の種類の一覧から、Core に知らせるもの
 fn traits(list: &[InputScope]) -> Traits {
-    const NUMERIC: [InputScope; 7] = [
-        IS_DIGITS,
-        IS_NUMBER,
-        IS_NUMBER_FULLWIDTH,
-        IS_TELEPHONE_FULLTELEPHONENUMBER,
-        IS_TELEPHONE_COUNTRYCODE,
-        IS_TELEPHONE_AREACODE,
-        IS_TELEPHONE_LOCALNUMBER,
-    ];
     Traits {
         private: list.contains(&IS_PRIVATE),
-        numeric: list.iter().any(|s| NUMERIC.contains(s)),
-        email: list.iter().any(|s| [IS_EMAIL_SMTPEMAILADDRESS, IS_EMAIL_USERNAME].contains(s)),
+        numeric: list.iter().any(|&s| {
+            matches!(
+                s,
+                IS_DIGITS
+                    | IS_NUMBER
+                    | IS_NUMBER_FULLWIDTH
+                    | IS_TELEPHONE_FULLTELEPHONENUMBER
+                    | IS_TELEPHONE_COUNTRYCODE
+                    | IS_TELEPHONE_AREACODE
+                    | IS_TELEPHONE_LOCALNUMBER
+            )
+        }),
+        email: list.iter().any(|&s| matches!(s, IS_EMAIL_SMTPEMAILADDRESS | IS_EMAIL_USERNAME)),
     }
 }
 
@@ -312,9 +321,9 @@ pub fn read_scope(cookie: u32, context: &ITfContext) -> Scope {
     let windows_property = unsafe { context.GetProperty(&PROP_INPUTSCOPE) }.ok().and_then(|p| p.cast::<ITfReadOnlyProperty>().ok());
     let app_property = unsafe { context.GetAppProperty(&PROP_INPUTSCOPE) }.ok();
     if windows_property.is_none() && app_property.is_none() {
-        return Scope::Regular(Traits::default());
+        return Scope::default();
     }
-    let Some(selection) = selection(cookie, context) else { return Scope::Regular(Traits::default()) };
+    let Some(selection) = selection(cookie, context) else { return Scope::default() };
     let windows = windows_property.map(|p| read_property(cookie, &p, &selection.range)).unwrap_or_default();
     let app = app_property.map(|p| read_property(cookie, &p, &selection.range)).unwrap_or_default();
     // Chromium 系のブラウザーで、アプリだけがパスワードと言い、IME も無効にしていない入力欄は、パスワード欄とみなさない (#878)。
@@ -331,7 +340,7 @@ pub fn read_scope(cookie: u32, context: &ITfContext) -> Scope {
         log!("入力欄の種類を読めないので、キーや周辺の文字を送りません");
         Scope::Unreadable
     } else {
-        Scope::Regular(windows.traits.merge(app.traits))
+        Scope::Regular(windows.traits | app.traits)
     }
 }
 

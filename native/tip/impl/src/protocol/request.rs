@@ -3,6 +3,8 @@
 
 //! Meltype.exe への要求 (TipServer.cs の TipRequest と、その中の ImeEvent)。
 
+use std::ops::BitOr;
+
 use serde::Serialize;
 
 use super::Rect;
@@ -168,8 +170,15 @@ pub struct Traits {
 }
 
 impl Traits {
-    /// Windows とアプリの 2 か所が知らせる種類を合わせる (どちらかが言えば、その種類の欄)
-    pub fn merge(self, other: Traits) -> Traits {
+    pub fn is_empty(self) -> bool {
+        self == Traits::default()
+    }
+}
+
+impl BitOr for Traits {
+    type Output = Traits;
+
+    fn bitor(self, other: Traits) -> Traits {
         Traits { private: self.private || other.private, numeric: self.numeric || other.numeric, email: self.email || other.email }
     }
 }

@@ -52,7 +52,7 @@ impl Ime {
     pub(super) fn field_for(&self, cookie: u32, context: &ITfContext, scope: Scope) -> Option<Field> {
         match scope {
             Scope::Password => Some(Field::Password),
-            Scope::Regular(traits) if traits != Traits::default() => Some(self.field_text(cookie, context, traits)),
+            Scope::Regular(traits) if !traits.is_empty() => Some(self.field_text(cookie, context, traits)),
             Scope::Unreadable => Some(Field::PrivateUnread),
             Scope::Regular(_) => None,
         }
@@ -60,7 +60,7 @@ impl Ime {
 
     /// キーを受け取る前の読み取り専用のセッションで、入力欄の種類を読む。開けなければ通常欄 (キーの処理の中で読み直す)
     pub(super) fn probe_scope(&self, context: &ITfContext) -> Scope {
-        session::now(context, self.client, Access::Read, |cookie| tsf::read_scope(cookie, context)).unwrap_or(Scope::Regular(Traits::default()))
+        session::now(context, self.client, Access::Read, |cookie| tsf::read_scope(cookie, context)).unwrap_or_default()
     }
 
     // ---- 日本語 / 英数 ----
