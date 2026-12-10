@@ -168,7 +168,8 @@ pub struct Traits {
 }
 
 impl Traits {
-    pub fn or(self, other: Traits) -> Traits {
+    /// Windows とアプリの 2 か所が知らせる種類を合わせる (どちらかが言えば、その種類の欄)
+    pub fn merge(self, other: Traits) -> Traits {
         Traits { private: self.private || other.private, numeric: self.numeric || other.numeric, email: self.email || other.email }
     }
 }

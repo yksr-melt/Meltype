@@ -331,7 +331,7 @@ pub fn read_scope(cookie: u32, context: &ITfContext) -> Scope {
         log!("入力欄の種類を読めないので、キーや周辺の文字を送りません");
         Scope::Unreadable
     } else {
-        Scope::Regular(windows.traits.or(app.traits))
+        Scope::Regular(windows.traits.merge(app.traits))
     }
 }
 
