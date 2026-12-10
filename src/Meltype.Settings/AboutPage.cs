@@ -35,7 +35,7 @@ internal static class AboutPage
             Pages.Card(
                 Pages.Heading($"Meltype {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}"),
                 Pages.Hint("Copyright (C) 2026 雪代 / Yukishiro。GNU GPL v3 以降で配布する無保証のソフトウェアです。"),
-                Pages.Row(source, SettingEditors.Button("ライセンス…", async () => await Pages.Popup(owner, "ライセンス", 640, _ => Pages.Layout("ライセンス", "", License()))))),
+                Pages.Row(source, SettingEditors.Button("ライセンス…", async () => await Pages.Popup(owner, "ライセンス", 640, Pages.Layout("ライセンス", "", License()))))),
             Pages.Card(
                 Pages.Heading("データフォルダー"),
                 Pages.Hint("設定 (config.json)・ユーザー辞書・学習データ・定型文・ログの置き場所です。"),

@@ -266,26 +266,38 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         return y + U(32);
     }
 
-    // キーボードの図: JIS 配列。1 行に (名前, 表示, 幅) を並べる。幅の単位は 1 キーの幅、名前が null なら隙間。
-    // 名前は KeyCounter.KeyName と同じ (左右のある修飾キーは 1 つにまとめて数えるので、左右のキーに同じ数を出す)
-    private static readonly (string? Key, string Label, float Width)[][] Rows =
+    // キーボードの図: JIS 配列。1 行に (仮想キーコード, 表示, 幅) を並べる。幅の単位は 1 キーの幅、仮想キーコードが 0 なら隙間。
+    // 数は KeyCounter.KeyName(仮想キーコード) の名前で引く (数えるときと同じ名前になる)
+    private static readonly (int Vk, string Label, float Width)[][] Rows =
     [
-        [("Esc", "Esc", 1), (null, "", 0.5F), ("F1", "F1", 1), ("F2", "F2", 1), ("F3", "F3", 1), ("F4", "F4", 1), (null, "", 0.25F),
-            ("F5", "F5", 1), ("F6", "F6", 1), ("F7", "F7", 1), ("F8", "F8", 1), (null, "", 0.25F),
-            ("F9", "F9", 1), ("F10", "F10", 1), ("F11", "F11", 1), ("F12", "F12", 1)],
-        [("半角/全角", "半/全", 1), ("1", "1", 1), ("2", "2", 1), ("3", "3", 1), ("4", "4", 1), ("5", "5", 1), ("6", "6", 1), ("7", "7", 1),
-            ("8", "8", 1), ("9", "9", 1), ("0", "0", 1), ("-", "-", 1), ("^", "^", 1), ("\\", "¥", 1), ("BackSpace", "BS", 1),
-            (null, "", 0.25F), ("Delete", "Del", 1)],
-        [("Tab", "Tab", 1.5F), ("Q", "Q", 1), ("W", "W", 1), ("E", "E", 1), ("R", "R", 1), ("T", "T", 1), ("Y", "Y", 1), ("U", "U", 1),
-            ("I", "I", 1), ("O", "O", 1), ("P", "P", 1), ("@", "@", 1), ("[", "[", 1), ("Enter", "", 1.5F)],
-        [("CapsLock", "英数", 1.75F), ("A", "A", 1), ("S", "S", 1), ("D", "D", 1), ("F", "F", 1), ("G", "G", 1), ("H", "H", 1), ("J", "J", 1),
-            ("K", "K", 1), ("L", "L", 1), (";", ";", 1), (":", ":", 1), ("]", "]", 1), ("Enter", "Enter", 1.25F)],
-        [("Shift", "Shift", 2.25F), ("Z", "Z", 1), ("X", "X", 1), ("C", "C", 1), ("V", "V", 1), ("B", "B", 1), ("N", "N", 1), ("M", "M", 1),
-            (",", ",", 1), (".", ".", 1), ("/", "/", 1), ("\\", "_", 1), ("Shift", "Shift", 1.75F), (null, "", 1.25F), ("↑", "↑", 1)],
-        [("Ctrl", "Ctrl", 1.5F), ("Win", "Win", 1.25F), ("Alt", "Alt", 1.25F), ("無変換", "無変換", 1.25F), ("Space", "", 4.5F),
-            ("変換", "変換", 1.25F), ("カタカナ/ひらがな", "かな", 1.25F), ("Alt", "Alt", 1.25F), ("Ctrl", "Ctrl", 1.5F),
-            (null, "", 0.25F), ("←", "←", 1), ("↓", "↓", 1), ("→", "→", 1)],
+        [(0x1B, "Esc", 1), (0, "", 0.5F), (0x70, "F1", 1), (0x71, "F2", 1), (0x72, "F3", 1), (0x73, "F4", 1), (0, "", 0.25F),
+            (0x74, "F5", 1), (0x75, "F6", 1), (0x76, "F7", 1), (0x77, "F8", 1), (0, "", 0.25F),
+            (0x78, "F9", 1), (0x79, "F10", 1), (0x7A, "F11", 1), (0x7B, "F12", 1)],
+        [(VirtualKeys.Kanji, "半/全", 1), (0x31, "1", 1), (0x32, "2", 1), (0x33, "3", 1), (0x34, "4", 1), (0x35, "5", 1), (0x36, "6", 1), (0x37, "7", 1),
+            (0x38, "8", 1), (0x39, "9", 1), (0x30, "0", 1), (VirtualKeys.OemMinus, "-", 1), (0xDE, "^", 1), (0xDC, "¥", 1), (VirtualKeys.Back, "BS", 1),
+            (0, "", 0.25F), (0x2E, "Del", 1)],
+        [(VirtualKeys.Tab, "Tab", 1.5F), (0x51, "Q", 1), (0x57, "W", 1), (0x45, "E", 1), (0x52, "R", 1), (0x54, "T", 1), (0x59, "Y", 1), (0x55, "U", 1),
+            (0x49, "I", 1), (0x4F, "O", 1), (0x50, "P", 1), (0xC0, "@", 1), (VirtualKeys.Oem4, "[", 1), (VirtualKeys.Return, "", 1.5F)],
+        [(0x14, "英数", 1.75F), (0x41, "A", 1), (0x53, "S", 1), (0x44, "D", 1), (0x46, "F", 1), (0x47, "G", 1), (0x48, "H", 1), (0x4A, "J", 1),
+            (0x4B, "K", 1), (0x4C, "L", 1), (0xBB, ";", 1), (0xBA, ":", 1), (VirtualKeys.Oem6, "]", 1), (VirtualKeys.Return, "Enter", 1.25F)],
+        [(VirtualKeys.LShift, "Shift", 2.25F), (0x5A, "Z", 1), (0x58, "X", 1), (0x43, "C", 1), (0x56, "V", 1), (0x42, "B", 1), (0x4E, "N", 1), (0x4D, "M", 1),
+            (VirtualKeys.OemComma, ",", 1), (VirtualKeys.OemPeriod, ".", 1), (VirtualKeys.Oem2, "/", 1), (0xE2, "_", 1), (VirtualKeys.RShift, "Shift", 1.75F),
+            (0, "", 1.25F), (VirtualKeys.Up, "↑", 1)],
+        [(VirtualKeys.LControl, "Ctrl", 1.5F), (VirtualKeys.LWin, "Win", 1.25F), (VirtualKeys.LMenu, "Alt", 1.25F), (VirtualKeys.NonConvert, "無変換", 1.25F),
+            (VirtualKeys.Space, "", 4.5F), (VirtualKeys.Convert, "変換", 1.25F), (VirtualKeys.Kana, "かな", 1.25F), (VirtualKeys.RMenu, "Alt", 1.25F),
+            (VirtualKeys.RControl, "Ctrl", 1.5F), (0, "", 0.25F), (VirtualKeys.Left, "←", 1), (VirtualKeys.Down, "↓", 1), (VirtualKeys.Right, "→", 1)],
     ];
+
+    /// <summary>
+    /// 2 つのキーをまとめて数える名前に付ける注記。左右のある修飾キーと、¥ と _ のキー (KeyName が同じ名前にする) は、
+    /// 図では 2 つのキーが同じ色になるので、ツールチップでそう書く。
+    /// </summary>
+    private static string Merged(int vk) => KeyCounter.KeyName(vk) switch
+    {
+        "Shift" or "Ctrl" or "Alt" or "Win" => " (左右の合計)",
+        "\\" => " (¥ と _ の合計)",
+        _ => "",
+    };
 
     // 右の矢印キーまで入れた幅 (キーの数)
     private const float KeyboardUnits = 18.25F;
@@ -303,17 +315,17 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
             // ファンクションキーの段は低くし、下を少し空ける
             var rowHeight = row == 0 ? height * 0.72F : height;
             var left = (float)x;
-            foreach (var (key, label, w) in Rows[row])
+            foreach (var (vk, label, w) in Rows[row])
             {
                 var bounds = new RectangleF(left + gap / 2, top + gap / 2, unit * w - gap, rowHeight - gap);
                 left += unit * w;
-                if (key is null) continue;
+                if (vk == 0) continue;
                 // Enter は 2 段にまたがる (上の段の幅 1.5・下の段の幅 1.25 で、右をそろえる)。下の段は上へのばして、上の段との隙間を埋め、名前を書く
-                if (key == "Enter" && row == 3) bounds = bounds with { Y = bounds.Y - gap - rowHeight * 0.5F, Height = bounds.Height + gap + rowHeight * 0.5F };
+                if (vk == VirtualKeys.Return && row == 3) bounds = bounds with { Y = bounds.Y - gap - rowHeight * 0.5F, Height = bounds.Height + gap + rowHeight * 0.5F };
+                var key = KeyCounter.KeyName(vk);
                 var count = _keys.GetValueOrDefault(key);
                 if (g is not null) Keycap(g, bounds, label, Shade(count, max), unit);
-                var merged = key is "Shift" or "Ctrl" or "Alt" or "Win" ? " (左右の合計)" : "";
-                Tip(bounds, $"{key}{merged}  {N(count)} 打 ({100.0 * count / _keyTotal:0.0}%)");
+                Tip(bounds, $"{key}{Merged(vk)}  {N(count)} 打 ({100.0 * count / _keyTotal:0.0}%)");
             }
             top += rowHeight + (row == 0 ? gap * 2.5F : 0);
         }

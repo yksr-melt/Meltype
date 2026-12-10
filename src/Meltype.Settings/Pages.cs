@@ -39,11 +39,8 @@ internal static class Pages
 
     public static TextBlock Header(string title) => new() { Text = title, Classes = { "pageHeader" } };
 
-    /// <summary>
-    /// 別の窓を開いて content を出す (閉じるまで待つ)。設定の細かい項目をまとめたもの・ライセンスなど、ページに並べると長くなるもの。
-    /// content は開いた窓を受け取って作る (窓の中で開くダイアログの親にする)。
-    /// </summary>
-    public static async Task Popup(Window owner, string title, double width, Func<Window, Control> content)
+    /// <summary>別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。</summary>
+    public static async Task Popup(Window owner, string title, double width, Control content)
     {
         var window = new Window
         {
@@ -60,7 +57,7 @@ internal static class Pages
         close.Click += (_, _) => window.Close();
         var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } };
         DockPanel.SetDock(footer, Dock.Bottom);
-        window.Content = new DockPanel { Children = { footer, new ScrollViewer { Content = content(window) } } };
+        window.Content = new DockPanel { Children = { footer, new ScrollViewer { Content = content } } };
         await window.ShowDialog(owner);
     }
 

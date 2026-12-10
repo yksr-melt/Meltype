@@ -148,6 +148,30 @@ internal static class MeltypeTheme
                 },
             };
         }
+        // まとまりのページの上の、分類の名前 (押すと分類のページに戻る)。見出しと同じ大きさで、薄い色にする
+        yield return new Style(x => x.OfType<Button>().Class("breadcrumb"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(0)),
+                new Setter(TemplatedControl.FontSizeProperty, 24.0),
+                new Setter(TemplatedControl.FontWeightProperty, FontWeight.SemiBold),
+                new Setter(TemplatedControl.ForegroundProperty, Brush("MeltMuted")),
+            },
+        };
+        foreach (var state in new[] { ":pointerover", ":pressed" })
+        {
+            yield return new Style(x => x.OfType<Button>().Class("breadcrumb").Class(state).Template().OfType<ContentPresenter>())
+            {
+                Setters =
+                {
+                    new Setter(ContentPresenter.BackgroundProperty, Brushes.Transparent),
+                    new Setter(ContentPresenter.ForegroundProperty, Brush("MeltSkyDeep")),
+                },
+            };
+        }
         yield return new Style(x => x.OfType<TextBlock>().Class("pageHeader"))
         {
             Setters =
