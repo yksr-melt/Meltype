@@ -58,7 +58,8 @@ internal static class AppRuleEditors
             };
             table.AddRow(() =>
             {
-                rules.Remove(rule);
+                // AppRule は record で値で比べるので、Remove だと値の同じ別の行 (空の行など) を消す
+                rules.RemoveAll(r => ReferenceEquals(r, rule));
                 Save();
             },
                 SettingEditors.Text(rule.Process, text =>
