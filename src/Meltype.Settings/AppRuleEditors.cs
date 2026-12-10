@@ -12,7 +12,7 @@ namespace Meltype.SettingsApp;
 
 /// <summary>
 /// アプリ別設定 (<see cref="Settings.AppRules"/>) と独自の種類 (<see cref="Settings.AppKinds"/>) の表。1 行が 1 つの規則で、
-/// 行を変えるたびに表全体を保存する。
+/// 行を変えるたびに表全体を保存する。表には既定のアプリ別設定も並べ、保存するのは既定と違うルールだけ (<see cref="Settings.AppRulesToSave"/>)。
 /// </summary>
 internal static class AppRuleEditors
 {
@@ -20,13 +20,13 @@ internal static class AppRuleEditors
 
     public static Editor Rules(EditorContext context)
     {
-        var rules = context.Store.Current.AppRules.Select(r => r.Clone()).ToList();
+        var rules = context.Store.Current.AppRulesWithDefaults();
         // 種類の選択肢: 一般 / コード / ゲーム と、独自の種類の名前
         var kinds = Enum.GetValues<AppProfile>().Select(p => SettingsCatalog.ChoiceName(typeof(AppProfile), p))
             .Concat(context.Store.Current.AppKinds.Select(k => k.Name)).Distinct().ToList();
         var commits = Enum.GetValues<CommitMethod>().ToList();
         var table = new Table(["プロセス名", "有効", "種類", Name(nameof(AppRule.Commit)), Name(nameof(AppRule.TextInput))]);
-        void Save() => context.Set(rules.Where(r => r.Process.Trim().Length > 0).Select(r => r.Clone()).ToList());
+        void Save() => context.Set(Settings.AppRulesToSave(rules.Where(r => r.Process.Trim().Length > 0).Select(r => r with { }).ToList()));
         void AddRow(AppRule rule)
         {
             var kind = rule.Kind is { Length: > 0 } name && kinds.Contains(name) ? name : SettingsCatalog.ChoiceName(typeof(AppProfile), rule.Profile);
