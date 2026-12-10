@@ -6,6 +6,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using FluentAvalonia.UI.Controls;
 using Meltype.Config;
 using Meltype.Dictionary;
 
@@ -15,15 +18,29 @@ namespace Meltype.SettingsApp;
 internal sealed class MainWindow : Window
 {
     /// <summary>
-    /// 左の一覧の順。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
+    /// 左の一覧の順とアイコン。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
     /// 分類と同じ名前のページは、ページの上に分類の設定を並べる (設定と、それが使うデータを 1 か所で見せる)。
+    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。
     /// </summary>
-    private static readonly string[] PageOrder =
+    private static readonly (string Title, FASymbol Icon)[] PageOrder =
     [
-        AboutPage.Title, "入力方式", "英語 / 日本語の判定", "変換", "便利変換", "記号・スペース", "キー操作", "表示", "動作する場面",
-        UserDictionaryPage.Title, SnippetsPage.Title, LearningPage.Title, "打鍵数・ログ", "更新", "バックアップ",
+        (AboutPage.Title, FASymbol.Home),
+        ("入力方式", FASymbol.Edit),
+        ("英語 / 日本語の判定", FASymbol.Globe),
+        ("変換", FASymbol.Character),
+        ("便利変換", FASymbol.StarEmphasis),
+        ("記号・スペース", FASymbol.Font),
+        ("キー操作", FASymbol.Keyboard),
+        ("表示", FASymbol.View),
+        ("動作する場面", FASymbol.ViewAll),
+        (UserDictionaryPage.Title, FASymbol.Library),
+        (SnippetsPage.Title, FASymbol.Comment),
+        (LearningPage.Title, FASymbol.Bookmark),
+        ("打鍵数・ログ", FASymbol.Clock),
+        ("更新", FASymbol.Sync),
+        ("バックアップ", FASymbol.Save),
         // プロファイルは使う人が少ないので、一覧の下に置く
-        "プロファイル",
+        ("プロファイル", FASymbol.Contact),
     ];
 
     private readonly SettingsStore _store = new();
@@ -47,7 +64,7 @@ internal sealed class MainWindow : Window
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, search: false), ShowsSettings: true))
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
-        _navigation.ItemsSource = _pages.Select(p => p.Title).ToList();
+        _navigation.ItemsSource = _pages.Select(p => NavigationItem(p.Title)).ToList();
         // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
         _view = args is ["--add-word", .. var word]
             ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
@@ -78,8 +95,9 @@ internal sealed class MainWindow : Window
         };
         _store.Failed += message => _ = Dialogs.Inform(this, "設定を保存できませんでした", $"{AppPaths.ConfigFile}\n\n{message}");
 
-        var sidebar = new DockPanel { Width = 240, Margin = new Thickness(8) };
-        _search.Margin = new Thickness(0, 0, 0, 8);
+        var sidebar = new DockPanel { Width = 240, Margin = new Thickness(10, 12, 10, 8) };
+        _search.Margin = new Thickness(0, 0, 0, 10);
+        sidebar.Children.Add(Dock(Brand(), Avalonia.Controls.Dock.Top));
         sidebar.Children.Add(Dock(_search, Avalonia.Controls.Dock.Top));
         sidebar.Children.Add(_navigation);
         var root = new DockPanel();
@@ -132,7 +150,38 @@ internal sealed class MainWindow : Window
         return new Border { Classes = { "preview" }, Child = new StackPanel { Spacing = 8, Children = { header, text } } };
     }
 
-    private static int PageIndex(string title) => Array.IndexOf(PageOrder, title) is >= 0 and var index ? index
+    /// <summary>左の一覧の上の、ロゴと名前。</summary>
+    private static StackPanel Brand()
+    {
+        var logo = new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://MeltypeSettings/Assets/icon.png"))), Width = 36, Height = 36 };
+        var name = new TextBlock { Text = "Meltype", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = MeltypeTheme.Ribbon };
+        var caption = new TextBlock { Text = "せってい", FontSize = 11, Classes = { "hint" } };
+        return new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Margin = new Thickness(6, 0, 0, 14),
+            Children = { logo, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, caption } } },
+        };
+    }
+
+    private static StackPanel NavigationItem(string title)
+    {
+        var item = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 12,
+            Children =
+            {
+                new FASymbolIcon { Symbol = PageOrder[PageIndex(title)].Icon, FontSize = 18, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        AutomationProperties.SetName(item, title);
+        return item;
+    }
+
+    private static int PageIndex(string title) => Array.FindIndex(PageOrder, p => p.Title == title) is >= 0 and var index ? index
         : throw new InvalidOperationException($"左の一覧のどこに並べるかを決めていないページ: 「{title}」 (MainWindow.PageOrder に足す)");
 
     private static Control Dock(Control control, Dock dock)

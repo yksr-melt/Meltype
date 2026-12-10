@@ -31,10 +31,47 @@ internal static class Pages
     public static StackPanel Layout(string title, string description, params Control[] parts)
     {
         var page = new StackPanel { Spacing = 12, Classes = { "page" } };
-        page.Children.Add(new TextBlock { Text = title, Classes = { "pageHeader" } });
+        page.Children.Add(Header(title));
         if (description.Length > 0) page.Children.Add(Hint(description));
         foreach (var part in parts) page.Children.Add(part);
         return page;
+    }
+
+    /// <summary>ページの見出し。下に水色からピンクの短い線を引く (Meltype のロゴの色)。</summary>
+    public static StackPanel Header(string title) => new()
+    {
+        Spacing = 6,
+        Margin = new Thickness(0, 0, 0, 8),
+        Children =
+        {
+            new TextBlock { Text = title, Classes = { "pageHeader" } },
+            new Border { Width = 44, Height = 5, CornerRadius = new CornerRadius(3), Background = MeltypeTheme.Ribbon, HorizontalAlignment = HorizontalAlignment.Left },
+        },
+    };
+
+    /// <summary>
+    /// 別の窓を開いて content を出す (閉じるまで待つ)。設定の細かい項目をまとめたもの・ライセンスなど、ページに並べると長くなるもの。
+    /// content は開いた窓を受け取って作る (窓の中で開くダイアログの親にする)。
+    /// </summary>
+    public static async Task Popup(Window owner, string title, double width, Func<Window, Control> content)
+    {
+        var window = new Window
+        {
+            Title = title,
+            Width = width,
+            SizeToContent = SizeToContent.Height,
+            // 項目が多くても画面からはみ出さないように、高さに上限を付けて中をスクロールする
+            MaxHeight = Math.Max(400, (owner.Screens.ScreenFromWindow(owner)?.WorkingArea.Height ?? 900) / (owner.RenderScaling) - 80),
+            MinWidth = 420,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var close = new Button { Content = "閉じる", IsCancel = true, IsDefault = true, Classes = { "accent" }, MinWidth = 96 };
+        close.Click += (_, _) => window.Close();
+        var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        window.Content = new DockPanel { Children = { footer, new ScrollViewer { Content = content(window) } } };
+        await window.ShowDialog(owner);
     }
 
     public static Border Card(params Control[] children)
@@ -44,7 +81,7 @@ internal static class Pages
         return new Border { Classes = { "card" }, Child = stack };
     }
 
-    public static TextBlock Hint(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
+    public static TextBlock Hint(string text) => new() { Text = text, Classes = { "hint" } };
 
     public static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeight.SemiBold };
 
