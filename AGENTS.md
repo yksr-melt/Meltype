@@ -31,7 +31,7 @@
 
 変換エンジンは Core が別プロセスで実行する。Mozc は `meltype_mozc_helper`、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、`meltype_mozc_helper` と同じ 1 行の要求に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` (と `Composition.Utility`) → `Detection`・`Learning`・`Engine`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Engine`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
+`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 
@@ -41,7 +41,7 @@
 - キーを処理するスレッドでは待機せず、I/O もしない。時間のかかる処理はバックグラウンドのスレッドで実行し、キーの処理では結果を即座に返す。`ImeHost` は 1 つのスレッドから呼ぶ前提で排他制御しない。
 - Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
-- Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/CandidateWindow.cpp` が描画するので、見た目を変更するときは両方を修正する。
+- Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
 - マージした PR のブランチは Mergify が削除し、GitHub はそのブランチに向いた PR の base を変更せずに閉じる (#1909)。PR は main に向けて作成する。ほかの PR に依存する変更は、main に向けた PR の本文に `Depends-On: #<番号>` の行を書く。Mergify は、依存先の PR がマージされるまでその PR をマージしない (チェック「Mergify Merge Protections」)。
 - 曖昧なテキスト
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
@@ -148,6 +148,10 @@ dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:Treat
 
 # ソースファイルの先頭のライセンス・著作権の表記
 node tools/check-license-headers.ts
+
+# Meltype IME の impl (native/tip/impl・Rust) を変更したとき。Linux でも Windows のターゲットを検査できる (CI は lint.yml の rust)
+# Rust の版 (rust-toolchain.toml) とビルドの設定 (.cargo/config.toml) は作業ディレクトリから探すので、そのフォルダーで実行する
+cd native/tip/impl && cargo fmt && cargo clippy --all-targets --target x86_64-pc-windows-msvc -- -D warnings && cargo test
 ```
 
 ## 判定・変換を修正するとき

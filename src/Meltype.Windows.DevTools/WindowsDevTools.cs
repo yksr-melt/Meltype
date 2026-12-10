@@ -25,7 +25,7 @@ internal static class WindowsDevTools
         {
             if (args[0] == "--jht-batch")
             {
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
+                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
                 Henkan.Shutdown();
                 return 0;
             }
@@ -37,7 +37,7 @@ internal static class WindowsDevTools
                 return 0;
             }
             var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName);
+            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName, Henkan.ZenzaiKeyboard());
             Henkan.Shutdown();
             return 0;
         }
@@ -46,8 +46,8 @@ internal static class WindowsDevTools
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Zenzai は使わない
-            using var mozc = new Engine.MozcConverter(new Engine.MozcHelperProcess(MozcHelperPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
-            var converter = new Engine.HybridConverter(mozc);
+            using var mozc = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcHelperProcess(MozcHelperPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+            var converter = new Conversion.Engines.HybridConverter(mozc);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
             {

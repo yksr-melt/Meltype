@@ -32,10 +32,10 @@
 `src/Meltype.Core/` の中は、次のように分かれています。参照の向きは AGENTS.md の「構成」のとおりです。
 
 - `Ime/`: `ImeHost`・`ImeSession` (入力の判断を受け持ち、各 OS のフロントはこれを呼ぶ)・部品の組み立て (`MeltypeRuntime`)・コードの行の判定
-- `Composition/`: 変換ボックスの中身 (変換の流れ・候補・文脈・確定・学習の呼び出し)。`Composition/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)
+- `Composition/`: 変換ボックスの状態と出来事の処理 (場面の遷移・キー・F6〜F10・文節の移動・候補の選択・確定・学習の呼び出し)
+- `Conversion/`: 打ったキーの読み・英日の区間分け・文節を作る処理・候補の元の一覧・変換サービス。`Conversion/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)、`Conversion/Engines/` は変換エンジン (Mozc・Zenzai) とのやり取り
 - `Detection/`: ローマ字・英語・辞書・かなの判定と、英語か日本語かの学習
 - `Learning/`: 変換の学習と予測変換
-- `Engine/`: 変換エンジン (Mozc・Zenzai)
 - `Dictionary/`: ユーザー辞書・補助辞書・英訳・意味・もしかしての辞書・スニペット
 - `Libraries/Chars/`・`Libraries/Lexicon/`: どこからでも使う文字の判定と、同梱の辞書の読み込み
 - `Input/`・`Config/`・`Diagnostics/`: キーの表し方・設定・ログと誤判定の報告
@@ -57,7 +57,7 @@ powershell -ExecutionPolicy Bypass -File .\Install-Meltype.ps1
 - Windows 10 / 11 (x64)、Windows 11 (ARM64)
 - .NET 11 SDK
 - Inno Setup 6 (インストーラーを作ります。無ければ Chocolatey で入れます)
-- Visual Studio (Build Tools でもよい) の「C++ によるデスクトップ開発」(Meltype IME の DLL を作ります)
+- Visual Studio (Build Tools でもよい) の「C++ によるデスクトップ開発」と [rustup](https://rustup.rs) (Meltype IME の DLL を作ります。Rust の版とターゲットは `native\tip\impl\rust-toolchain.toml` で固定していて、初めてビルドするときに rustup が入れます)
 
 Meltype IME の DLL と、それに要る Visual Studio Installer の「個別のコンポーネント」:
 
@@ -104,12 +104,16 @@ dotnet run --project src/Meltype.Core.DevTools -- --version     # 版 (Meltype.C
 dotnet run --project src/Meltype.Core.DevTools -- --repro kyouhagoogle enter   # 打ったときの見え方と確定の結果
 dotnet run --project src/Meltype.Core.DevTools -- --repro 26niti space --learn "niti → （日）"  # 先に niti を （日） と確定して学習させてから打つ (--learn は 5 つまで)
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json  # 報告された誤変換
+dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語が決め手になる変換の、種類ごとの正解率
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
 打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の変換ヘルパーで漢字に変換します。ヘルパーは `node tools/fetch-mozc-helper.ts` で公開版の zip から取得します (`native/mozc/HELPER_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) して `MELTYPE_MOZC` に指定します。
 
-`--repro` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します。
+`--repro`・`--jht` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します (Mozc だけの結果と並べて `zenzai` に出ます)。
+
+`mixed-context-cases.tsv` は、変換ボックスの中の英単語で同音の語が決まる例 (`TypeScriptの型`・`mergeしたら競合`・`pianoを弾く`) と、その対照 (英単語の無い文・英単語が関係ない文) です。どの例も英単語が英語として区切られることを確かめてあります。1 行に「打つキー<Tab>期待する確定結果<Tab>種類」で、種類は技術・ゲーム・日常・対照・表記ゆれです。表記ゆれ (`coffeeを淹れる` / `coffeeを入れる`) の例は、4 列目からほかの正しい表記を書いてあります。`--mixed-context` は、種類ごとに Mozc だけ (A)・Zenzai も使ったとき (B) の Enter で確定した結果の正解率と、Space で変換したときに出てほしい表記が文節ごとに候補の 10 番目以内にある割合 (C) を表にします (B は `MELTYPE_ZENZAI_*` があるときだけ)。
+多くの文の正解率を測るときは、`--jht-batch 1` に「出てほしい文 / 読み」を 1 行ずつ渡します (打ち方を 1 通りだけ試す)。結果の `rank` は、文節ごとに出てほしい表記が候補の何番目にあるかの最大で、候補から選び直せば届くかを数えるのに使えます。
 
 Windows のアプリ本体・Mac / Linux の IME も同じ形で版を出せます (`Meltype.exe --version`、`Meltype.app/.../Meltype --version`、`ibus-engine-meltype --version`)。
 Windows のアプリ本体は GUI アプリ (WinExe) なので、cmd では版がプロンプトの後に出ます。

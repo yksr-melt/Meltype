@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -317,8 +318,8 @@ public static class FormKeysTests
     [Fact]
     public static void HalfWidthKatakana_HandlesDakutenAndSmallKana()
     {
-        Assert.Equal("ｶﾞｯﾂﾎﾟｰｽﾞ", CompositionText.ToHalfWidthKatakana("ガッツポーズ"));
-        Assert.Equal("ｷｮｳ", CompositionText.ToHalfWidthKatakana("キョウ"));
+        Assert.Equal("ｶﾞｯﾂﾎﾟｰｽﾞ", KanaChars.ToHalfWidthKatakana("ガッツポーズ"));
+        Assert.Equal("ｷｮｳ", KanaChars.ToHalfWidthKatakana("キョウ"));
     }
     [Fact]
     public static void FunctionKeys_ChangeDisplay()

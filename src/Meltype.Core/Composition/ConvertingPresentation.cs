@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Dictionary;
+using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -25,18 +27,14 @@ internal static class ConvertingPresentation
         {
             if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            var half = ToHalfWidth(c);
+            var half = TextChars.ToHalfWidth(c);
             if (half != c && clause.Candidates.Contains(half)) return CandidateNote.FullWidth;
-            var full = CompositionText.ToFullWidth(c);
+            var full = TextChars.ToFullWidth(c);
             if (full != c && clause.Candidates.Contains(full)) return CandidateNote.HalfWidth;
             return CandidateNote.None;
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }
-
-    /// <summary>全角の英数字・記号 (！〜～) と全角の空白を半角にする。</summary>
-    private static string ToHalfWidth(string text) =>
-        new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
 
     internal static ComposedView ConvertingView(CompositionScene.Converting scene, CompositionEnv env)
     {
@@ -45,7 +43,7 @@ internal static class ConvertingPresentation
         // 出している文節に Zenzai の答えがあれば、説明の頭に「Zenzai」と出す (学習・選び直しで変わった文節は数えない。issue #1152)
         var zenzai = conversion.ChosenClauses.Any(c => c.ZenzaiText is { } z && c.Text == z);
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, zenzai ? "Zenzai" : null);
-        var clauses = conversion.ChosenClauses.Select(c => ClauseText.Composed([c])).ToList();
+        var clauses = conversion.ChosenClauses.Select(c => ChosenClause.Composed([c])).ToList();
         return new ComposedView(
             ComposedText.Concat(clauses),
             [.. selected.Candidates.Select(c => ClauseText.Candidate(selected.Clause, c))],
