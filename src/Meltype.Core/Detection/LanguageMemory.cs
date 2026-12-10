@@ -15,7 +15,7 @@ public sealed record LearnedLanguage(string Word, bool English, int Count, DateT
 
 /// <summary>
 /// 判定に使う英語 / 日本語の学習と、それを引く文脈 (<see cref="LanguageMemory.Get(string, bool?)"/>)。
-/// Memory が null なら使わない (設定「ユーザー学習を使う」が OFF)。
+/// Memory が null なら使わない (設定 Settings.LearningEnabled が OFF)。
 /// </summary>
 internal readonly record struct LanguageLearning(LanguageMemory? Memory, bool? Context)
 {
@@ -121,7 +121,7 @@ internal sealed class LanguageMemory
 
     /// <summary>
     /// 文脈ごとに分けるときの、語の後ろにつける印 (分けないときは空)。context は今の入力の前が英語か (true)・日本語か (false) で、
-    /// 学習を前の文脈ごとに分けない (設定「英語 / 日本語の学習を前の文脈ごとに分ける」が OFF: issue #491)・前が分からないなら null。
+    /// 学習を前の文脈ごとに分けない (設定 Settings.ContextualLearning が OFF: issue #491)・前が分からないなら null。
     /// </summary>
     private static string ContextSuffix(bool? context) => context is { } english ? (english ? "@e" : "@j") : "";
 

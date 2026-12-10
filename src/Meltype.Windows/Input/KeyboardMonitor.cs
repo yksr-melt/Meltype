@@ -128,7 +128,7 @@ internal sealed class KeyboardMonitor : IDisposable
     /// 判定せずにそのままアプリに通す打鍵。
     /// Meltype 自身が再入力した打鍵 (ループ防止) と、整合性レベルの低いプロセスが送った打鍵。
     /// 後者を手で打ったキーとして扱うと、Meltype の整合性レベルで送り直すことになり、Windows がそのプロセスに許していない入力の制限 (UIPI) を越えてしまう。
-    /// そのため設定「遠隔操作などの入力も処理する」が ON でも、遠隔操作の接続中でも通す。同じか高い整合性レベルのソフトからの入力には、この印は付かない。
+    /// そのため設定「ほかのソフトが送ったキーも処理する」が ON でも、遠隔操作の接続中でも通す。同じか高い整合性レベルのソフトからの入力には、この印は付かない。
     /// </summary>
     internal static bool PassesThrough(in Native.KBDLLHOOKSTRUCT data) =>
         data.dwExtraInfo == InjectedMarker || (data.flags & Native.LLKHF_LOWER_IL_INJECTED) != 0;

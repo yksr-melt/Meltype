@@ -25,7 +25,7 @@ internal enum LetterCase { AsTyped, Upper, Capitalized }
 internal static partial class CompositionText
 {
     /// <summary>
-    /// 英語 / 日本語の学習を引く文脈: 前が英語か (true)・日本語か (false)。設定「英語 / 日本語の学習を前の文脈ごとに分ける」が OFF なら null。
+    /// 英語 / 日本語の学習を引く文脈: 前が英語か (true)・日本語か (false)。設定 Settings.ContextualLearning が OFF なら null。
     /// </summary>
     public static bool? LearningContext(TextEnv env) => LearnedLanguages(env).Context;
 
