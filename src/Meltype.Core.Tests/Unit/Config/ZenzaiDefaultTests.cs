@@ -14,7 +14,7 @@ public static class ZenzaiDefaultTests
     public static void ZenzaiDefault_NewSettingsUseZenzai()
     {
         Assert.True(new Settings().UseZenzai, "新しい設定では Zenzai を使う");
-        Assert.Equal("", new Settings().ZenzaiServerPath, "場所は空 (同梱のものを使う)");
+        Assert.Equal("", new Settings().ZenzaiModelPath, "モデルの場所は空 (同梱のものを使う)");
     }
 
     [Fact]
@@ -53,12 +53,25 @@ public static class ZenzaiDefaultTests
     }
 
     [Fact]
+    public static void ServerPath_MovesToGpuDirectoryOnlyWhenAGpuWasUsed()
+    {
+        // v16: llama-server の場所 (ZenzaiServerPath) を消した。GPU を使っていたなら、その llama-server のフォルダーから GPU で計算する部分を読む
+        var server = Path.Combine("llama", "llama-server");
+        foreach (var (device, expected, why) in new[] { ("Vulkan0", "llama", "GPU を使っていたら、llama-server のフォルダー"), ("", "", "CPU だけなら移さない (同梱の llama.cpp を使う)") })
+        {
+            using var directory = new TempDirectory();
+            var json = $$"""{ "SettingsVersion": 15, "ZenzaiServerPath": {{System.Text.Json.JsonSerializer.Serialize(server)}}, "ZenzaiDevice": "{{device}}" }""";
+            Assert.Equal(expected, Settings.Load(directory.Write("config.json", json)).ZenzaiGpuDirectory, why);
+        }
+    }
+
+    [Fact]
     public static void ZenzaiBundle_EmptyPathUsesBundledFiles()
     {
         using var directory = new TempDirectory();
         var root = directory.Path;
         Directory.CreateDirectory(Path.Combine(root, "zenzai"));
-        Assert.Equal(Path.Combine(root, "zenzai", ZenzaiBundle.ServerFileName), ZenzaiBundle.ServerPath("  ", root), "空白だけなら同梱の llama-server");
+        Assert.Equal(Path.Combine(root, "zenzai", ZenzaiBundle.HelperFileName), ZenzaiBundle.HelperPath(root), "同梱の変換ヘルパー");
         Assert.True(!File.Exists(ZenzaiBundle.ModelPath("", root)), "同梱のモデルが無ければ、無い場所 (見つからないと答える)");
         var model = directory.Write(Path.Combine("zenzai", "zenz-test.gguf"), "");
         Assert.Equal(model, ZenzaiBundle.ModelPath("", root), "名前によらず、同梱の .gguf を使う");

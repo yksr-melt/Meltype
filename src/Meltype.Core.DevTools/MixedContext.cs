@@ -12,7 +12,7 @@ namespace Meltype.DevTools;
 /// 例は 1 行に「打つキー&lt;Tab&gt;期待する確定結果&lt;Tab&gt;種類[&lt;Tab&gt;ほかの正しい表記…]」。種類は例と同じ行に書き、行の対応がずれないようにする。
 /// A は Mozc だけ、B は Zenzai も使って打ち、Enter で確定した結果が期待 (かほかの正しい表記) と同じか。
 /// C は Mozc で Space を押したとき、文節ごとに期待の表記が候補の 10 番目以内にあるか (候補を並べ替えて届く上限。--jht の rank)。
-/// B は MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL があるときだけ測る。Zenzai が答えなかった例があれば、Mozc の結果を Zenzai の結果として数えないよう例外にする。
+/// B は MELTYPE_ZENZAI_HELPER・MELTYPE_ZENZAI_MODEL があるときだけ測る。Zenzai が答えなかった例があれば、Mozc の結果を Zenzai の結果として数えないよう例外にする。
 /// </summary>
 internal static class MixedContext
 {

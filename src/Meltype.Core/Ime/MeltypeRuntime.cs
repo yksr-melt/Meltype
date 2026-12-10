@@ -201,16 +201,13 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>変換エンジン (テストでは <see cref="StartConverter"/> を通さずに作って直接使う)。</summary>
     internal HybridConverter CreateConverter(string appDirectory, IMozcEngine? mozcEngine = null)
     {
-        // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
-        var records = ZenzaiConverter.ServerRecords(DataDirectory);
-        ZenzaiConverter.EndStaleServers(records);
         var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
-        var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, mozc, _time), _time);
+        var zenzai = new ZenzaiHolder((helper, model, device, gpuDirectory) => ZenzaiHolder.CreateAndWarmUp(helper, model, device, gpuDirectory, mozc, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
+            ? zenzai.Get(ZenzaiBundle.HelperPath(appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice, settings.ZenzaiGpuDirectory)
             : zenzai.Get("", ""));
         ForgetZenzaiHallucinations(converter);
         ConnectUserDictionary(converter);

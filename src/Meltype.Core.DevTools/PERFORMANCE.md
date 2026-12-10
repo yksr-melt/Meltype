@@ -64,12 +64,12 @@ Zenzai は `--perf` では測りません。下の `--zenzai-perf` で測りま�
 
 ## Zenzai (--zenzai-perf)
 
-`--zenzai-perf [読みのファイル] [回数]` は、Zenzai が長い読みを 1 回で変換する時間を、読みごとの p50 / p95 と 1 文字あたりの時間の Markdown の表で出します。読みは既定で `src/Meltype.Core.DevTools/data/zenzai-perf-cases.txt`、回数は 5 回です。
-`MELTYPE_ZENZAI_SERVER` (llama-server)・`MELTYPE_ZENZAI_MODEL` (zenz の .gguf)・`MELTYPE_MOZC` が要ります。
+`--zenzai-perf [読みのファイル] [回数]` は、Zenzai が長い読みを 1 回で変換する時間を、読みごとの p50 / p95 と 1 文字あたりの時間の Markdown の表で出します。続けて、同じ読みを 1 文字ずつ伸ばして順に変換したとき (ライブ変換) の、打鍵ごとと最後の 5 打鍵の時間を出します。読みは既定で `src/Meltype.Core.DevTools/data/zenzai-perf-cases.txt`、回数は 5 回です。
+`MELTYPE_ZENZAI_HELPER` (`meltype_zenzai_helper`)・`MELTYPE_ZENZAI_MODEL` (zenz の .gguf)・`MELTYPE_MOZC` が要ります。
 
 ```bash
-MELTYPE_MOZC=/path/to/mozc_server MELTYPE_ZENZAI_SERVER=/path/to/llama-server MELTYPE_ZENZAI_MODEL=/path/to/zenz.gguf \
+MELTYPE_MOZC=/path/to/mozc_server MELTYPE_ZENZAI_HELPER=/path/to/meltype_zenzai_helper MELTYPE_ZENZAI_MODEL=/path/to/zenz.gguf \
   dotnet run -c Release --project src/Meltype.Core.DevTools -- --zenzai-perf
 ```
 
-毎回 `ZenzaiConverter` の控えを捨てて頼むので、時間には打鍵の区切りを待つ時間・llama-server の推論・Mozc で答えを確かめる時間が入ります。
+1 回で変換する時間は、毎回 `ZenzaiConverter` の控えを捨てて頼むので、Mozc の変換結果が下書きになります。時間には下書きを作る時間・推論・Mozc で答えを確かめる時間が入ります。ライブ変換は、前の打鍵の答えが下書きになります。

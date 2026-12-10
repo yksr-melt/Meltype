@@ -82,7 +82,8 @@ cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
 # Mozc (mozc_server) (本体が Contents/Resources/mozc/mozc_server を起動する)
 mkdir -p "$APP/Contents/Resources/mozc"
 cp "$MOZC/mozc_server" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$APP/Contents/Resources/mozc/"
-# Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
+# Zenzai: 変換ヘルパー (native/zenzai/meltype_zenzai_helper.cpp) と llama.cpp (MIT) と zenz-v3.2-small (Apache-2.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
+# ヘルパーは、llama.cpp のリリースの dylib にリンクする。ヘッダーは同じ版のソースから取る。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
 # 取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
 # 自分の Mac で使うビルドなら、同梱せずに続ける (Zenzai なしで、Mozc だけで変換する)
@@ -114,14 +115,19 @@ else
     zenzai_missing "モデル"
 fi
 LLAMA_CACHE="$BUILD/cache/llama-$LLAMA_BUILD-macos-$LLAMA_ARCH.tar.gz"
-if fetch_verified "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_BUILD/llama-$LLAMA_BUILD-bin-macos-$LLAMA_ARCH.tar.gz" "$LLAMA_CACHE" "${!LLAMA_SHA}"; then
-    rm -rf "$BUILD/llama"
-    mkdir -p "$BUILD/llama"
+LLAMA_SOURCE_CACHE="$BUILD/cache/llama.cpp-$LLAMA_BUILD-src.tar.gz"
+if fetch_verified "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_BUILD/llama-$LLAMA_BUILD-bin-macos-$LLAMA_ARCH.tar.gz" "$LLAMA_CACHE" "${!LLAMA_SHA}" &&
+    fetch_verified "https://github.com/ggml-org/llama.cpp/archive/refs/tags/$LLAMA_BUILD.tar.gz" "$LLAMA_SOURCE_CACHE" "$LLAMA_SOURCE_SHA256"; then
+    rm -rf "$BUILD/llama" "$BUILD/llama-source"
+    mkdir -p "$BUILD/llama" "$BUILD/llama-source"
     tar -xzf "$LLAMA_CACHE" -C "$BUILD/llama" --strip-components 1
-    cp "$BUILD/llama/llama-server" "$ZENZAI/"
+    tar -xzf "$LLAMA_SOURCE_CACHE" -C "$BUILD/llama-source" --strip-components 1 "llama.cpp-$LLAMA_BUILD/include" "llama.cpp-$LLAMA_BUILD/ggml/include"
+    clang++ -O2 -std=c++17 -mmacosx-version-min="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist")" \
+        ../native/zenzai/meltype_zenzai_helper.cpp -I"$BUILD/llama-source/include" -I"$BUILD/llama-source/ggml/include" \
+        -L"$BUILD/llama" -lllama -lggml -lggml-base -Wl,-rpath,@loader_path -o "$ZENZAI/meltype_zenzai_helper"
     cp "$BUILD/llama/LICENSE" "$ZENZAI/LICENSE-llama.cpp.txt"
-    # llama-server が @rpath (@loader_path) で読むライブラリを、読む側から順にたどって隣に置く (版の付いた実体を、読む名前で)
-    pending=(llama-server)
+    # ヘルパーが @rpath (@loader_path) で読むライブラリを、読む側から順にたどって隣に置く (版の付いた実体を、読む名前で)
+    pending=(meltype_zenzai_helper)
     while [[ ${#pending[@]} -gt 0 ]]; do
         file="${pending[0]}"
         pending=("${pending[@]:1}")
@@ -133,9 +139,9 @@ if fetch_verified "https://github.com/ggml-org/llama.cpp/releases/download/$LLAM
             fi
         done < <(otool -L "$ZENZAI/$file" | awk '/@rpath\//{print $1}')
     done
-    echo "Zenzai の llama-server を同梱しました: $LLAMA_BUILD"
+    echo "Zenzai の変換ヘルパーを同梱しました: $LLAMA_BUILD"
 else
-    zenzai_missing "llama-server"
+    zenzai_missing "llama.cpp"
 fi
 echo "== 4/4 設定アプリ (C#, NativeAOT) をビルドして Meltype Settings.app を組み立て"
 dotnet publish ../src/Meltype.Settings/Meltype.Settings.csproj -c Release -r "$RID" \
@@ -164,9 +170,9 @@ done < <(find "$APP/Contents" "$SETTINGS_APP/Contents" -type f -print0)
 if [[ $too_new -ne 0 ]]; then exit 1; fi
 # 署名: 環境変数 MELTYPE_MAC_IDENTITY (Developer ID Application の証明書の名前) があれば配布用に署名する
 # (Hardened Runtime・タイムスタンプ付き。公証 (notarization) は mac.yml で行う)。無ければ自分の Mac で使うための署名。
-# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・llama-server) は --deep では署名されないので、1 つずつ署名する
+# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・Zenzai の変換ヘルパーと llama.cpp) は --deep では署名されないので、1 つずつ署名する
 nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/mozc_server" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
-for item in "$ZENZAI"/llama-server "$ZENZAI"/*.dylib; do
+for item in "$ZENZAI"/meltype_zenzai_helper "$ZENZAI"/*.dylib; do
     if [[ -e "$item" ]]; then nested+=("$item"); fi
 done
 if [[ -n "${MELTYPE_MAC_IDENTITY:-}" ]]; then

@@ -116,7 +116,7 @@ if [[ $setup -eq 1 ]]; then
                 fcitx5-modules-dev libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev
             ;;
         dnf)
-            # rpm-build は --install、cmake は Zenzai の llama-server と fcitx5 のアドオン、fcitx5-devel は fcitx5 のアドオンのビルドに使う
+            # rpm-build は --install、cmake は Zenzai の変換ヘルパーと fcitx5 のアドオン、fcitx5-devel は fcitx5 のアドオンのビルドに使う
             sudo dnf install -y \
                 gcc gcc-c++ make clang lld curl git ibus ibus-devel pkgconf-pkg-config python3 python3-gobject \
                 zlib-ng-compat-devel dbus-devel glib2-devel gtk3-devel libxcb-devel qt6-qtbase-devel \
@@ -171,12 +171,13 @@ fi
 if [[ $package -eq 1 ]]; then
     need dotnet
     need clang
-    # llama-server は、zenzai.env の版のビルドが無いときだけビルドする (native/zenzai/build-llama-server.sh を直接流すと作り直す)
+    # Zenzai の変換ヘルパーは、zenzai.env の版のビルドが無いか、ヘルパーのソースのほうが新しいときだけビルドする (native/zenzai/build-zenzai-helper.sh を直接流すと作り直す)
     # shellcheck source=../native/zenzai/zenzai.env
     source "$root/native/zenzai/zenzai.env"
-    if [[ ! -x "$root/native/zenzai/bin/linux-$LLAMA_BUILD/llama-server" ]]; then
+    zenzai_helper="$root/native/zenzai/bin/linux-$LLAMA_BUILD/meltype_zenzai_helper"
+    if [[ ! -x "$zenzai_helper" || "$root/native/zenzai/meltype_zenzai_helper.cpp" -nt "$zenzai_helper" ]]; then
         need cmake
-        bash "$root/native/zenzai/build-llama-server.sh"
+        bash "$root/native/zenzai/build-zenzai-helper.sh"
     fi
     bash "$root/linux/build.sh"
 fi

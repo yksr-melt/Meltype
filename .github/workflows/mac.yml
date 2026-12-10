@@ -131,6 +131,9 @@ jobs:
       - name: Build
         working-directory: mac
         run: ./build.sh --no-install
+      # 同梱した Zenzai の変換ヘルパーが、リリースの dylib とモデルで起動して変換できるか
+      - name: Zenzai helper
+        run: native/zenzai/check-zenzai-helper.sh mac/build/Meltype.app/Contents/Resources/zenzai
       - name: NativeAOT and Swift boundary tests
         run: |
           python3 src/Meltype.Core.CApi/tests/test-native-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib

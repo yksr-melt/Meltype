@@ -1,8 +1,8 @@
-# Linux の変換エンジン (Mozc (mozc_server) と Zenzai の llama-server) を、ランナーの CPU 向けにビルドして
+# Linux の変換エンジン (Mozc (mozc_server) と Zenzai の変換ヘルパー) を、ランナーの CPU 向けにビルドして
 # native/mozc/bin/linux/・native/zenzai/bin/linux-<版>/ に置き、NativeAOT のリンクに使う sysroot を MELTYPE_SYSROOT に設定する。
 # linux.yml (IBus・fcitx5) と tui.yml (端末版) が使う。
 name: linux-native
-description: Build mozc_server and llama-server for Linux, and prepare the NativeAOT sysroot
+description: Build mozc_server and the Zenzai helper for Linux, and prepare the NativeAOT sysroot
 
 runs:
   using: composite
@@ -13,15 +13,15 @@ runs:
       id: llama-cache
       with:
         path: native/zenzai/bin
-        key: llama-server-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/zenzai/zenzai.env', 'native/zenzai/build-llama-server.sh') }}
-    # Zenzai の llama-server も、Mozc (mozc_server) と同じ manylinux のコンテナでビルドする (llama.cpp の Ubuntu 向けのビルドは RHEL 9 系・Debian 12 で動かない)
-    - name: Build llama-server
+        key: zenzai-helper-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/zenzai/zenzai.env', 'native/zenzai/build-zenzai-helper.sh', 'native/zenzai/meltype_zenzai_helper.cpp') }}
+    # Zenzai の変換ヘルパー も、Mozc (mozc_server) と同じ manylinux のコンテナでビルドする (llama.cpp の Ubuntu 向けのビルドは RHEL 9 系・Debian 12 で動かない)
+    - name: Build Zenzai helper
       if: steps.llama-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD:/repo" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
-          native/zenzai/build-llama-server.sh
+          native/zenzai/build-zenzai-helper.sh
     # NativeAOT (本体・設定アプリ) は、同じ manylinux のコンテナの中身を sysroot にしてリンクする (MELTYPE_SYSROOT は src/Directory.Build.props が読む)。
     # ランナーの glibc (Ubuntu 24.04 は 2.39) に対してリンクすると、RHEL 9 系で動かない (設定アプリが fmod@GLIBC_2.38 を要求した)。
     # 展開するのは、リンクに要るヘッダーとライブラリのフォルダーだけ。clang は --sysroot の中の gcc-toolset (/opt/rh) を探さず、
