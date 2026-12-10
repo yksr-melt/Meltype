@@ -27,7 +27,7 @@ internal static class SettingsPage
     [
         new("コードのコメント", "種類「コード」のアプリで、日本語を判定するコメントの記号です。",
             [nameof(Settings.CodeCommentSlash), nameof(Settings.CodeCommentBlock), nameof(Settings.CodeCommentHash), nameof(Settings.CodeCommentDash), nameof(Settings.CodeCommentHtml), nameof(Settings.CodeCommentRem)]),
-        new("Zenzai の詳しい設定", "llama-server・モデル・GPU。ふつうは空のままで使えます。",
+        new("Zenzai の詳しい設定", "llama-server・モデル・GPU。通常は空のままで使えます。",
             [nameof(Settings.ZenzaiServerPath), nameof(Settings.ZenzaiModelPath), nameof(Settings.ZenzaiDevice)]),
         new("文節の操作", "文節に分けて変換しているときのキーの動きです。",
             [nameof(Settings.EscRevertsSelectedClause), nameof(Settings.FunctionKeysAffectSelectedClause), nameof(Settings.AtokConversionKeys), nameof(Settings.PartialCommit), nameof(Settings.ConversionStartsAtLastClause)]),

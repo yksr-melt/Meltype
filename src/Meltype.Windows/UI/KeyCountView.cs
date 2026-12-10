@@ -152,7 +152,7 @@ internal abstract class KeyCountCanvas : Control
     }
 }
 
-/// <summary>上の帯: 今日の打鍵数を大きく、きのうとの差と、14 日間の棒、これまでの合計。</summary>
+/// <summary>上の帯: 今日の打鍵数を大きく、昨日との差と、14 日間の棒、累計。</summary>
 internal sealed class KeyCountToday : KeyCountCanvas
 {
     private long _total;
@@ -164,7 +164,7 @@ internal sealed class KeyCountToday : KeyCountCanvas
     {
         if (total == _total && days.SequenceEqual(_days) && IsHandleCreated) return;
         (_total, _days) = (total, days);
-        AccessibleName = $"今日 {N(days[^1])} 打、きのう {N(days[^2])} 打、合計 {N(total)} 打";
+        AccessibleName = $"今日 {N(days[^1])} 打、昨日 {N(days[^2])} 打、合計 {N(total)} 打";
         Fit();
     }
 
@@ -182,13 +182,13 @@ internal sealed class KeyCountToday : KeyCountCanvas
         Write(g, "打", Body, left + numberSize.Width + U(4), U(32) + numberSize.Height - Measure(g, "打", Body).Height - U(6), Muted);
         var diff = today - yesterday;
         var (mark, color) = diff >= 0 ? ("▲", MeltypeLook.SkyDeep) : ("▼", Muted);
-        Write(g, $"{mark} きのうより {N(Math.Abs(diff))}", Small, left, U(32) + numberSize.Height + U(2), color);
+        Write(g, $"{mark} 昨日より {N(Math.Abs(diff))}", Small, left, U(32) + numberSize.Height + U(2), color);
 
         // 右に 14 日間の棒 (今日だけ濃く)。上に合計
         var barsWidth = U(14 * 11);
         var right = Width - U(20);
         var bars = new RectangleF(right - barsWidth, U(46), barsWidth, U(44));
-        var totalText = $"これまで {N(_total)} 打";
+        var totalText = $"累計 {N(_total)} 打";
         Write(g, totalText, Small, right - Measure(g, totalText, Small).Width, U(18), Muted);
         var max = Math.Max(1, _days.Max());
         var slot = bars.Width / _days.Length;
@@ -214,7 +214,7 @@ internal sealed class KeyCountToday : KeyCountCanvas
 }
 
 /// <summary>
-/// 分析: キーボードの図 (よく打つキーほど濃い)、1 日のリズム (24 時間の輪)、これまでの日々 (日ごとのます目)。
+/// 分析: キーボードの図 (よく打つキーほど濃い)、1 日のリズム (24 時間の輪)、日ごとの記録 (1 マス 1 日)。
 /// 読み上げ用に、同じ内容を AccessibleName に持つ。
 /// </summary>
 internal sealed class KeyCountAnalysis : KeyCountCanvas
@@ -235,7 +235,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
             $"よく打つキー {string.Join(" ", keys.Take(5).Select(p => p.Key))}",
             $"左手 {a.LeftHandShare:P0}",
             $"よく打つ時間帯 {(a.PeakHour < 0 ? "-" : $"{a.PeakHour} 時台")}",
-            $"続けて打った日数 {a.Streak} 日",
+            $"連続日数 {a.Streak} 日",
             $"この 7 日間 {N(a.Last7Days)} 打");
         Fit();
     }
@@ -251,7 +251,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         y = Hands(g, a, margin, y, width) + U(28);
         y = Section(g, "1 日のリズム", "時間帯ごとの打鍵数", margin, y, width);
         y = Rhythm(g, a, margin, y, width) + U(28);
-        y = Section(g, "これまでの日々", "1 ます 1 日", margin, y, width);
+        y = Section(g, "日ごとの記録", "1 マス 1 日", margin, y, width);
         return Calendar(g, margin, y, width) + U(20);
     }
 
@@ -283,7 +283,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         [("Shift", "Shift", 2.25F), ("Z", "Z", 1), ("X", "X", 1), ("C", "C", 1), ("V", "V", 1), ("B", "B", 1), ("N", "N", 1), ("M", "M", 1),
             (",", ",", 1), (".", ".", 1), ("/", "/", 1), ("\\", "_", 1), ("Shift", "Shift", 1.75F), (null, "", 1.25F), ("↑", "↑", 1)],
         [("Ctrl", "Ctrl", 1.5F), ("Win", "Win", 1.25F), ("Alt", "Alt", 1.25F), ("無変換", "無変換", 1.25F), ("Space", "", 4.5F),
-            ("変換", "変換", 1.25F), ("カタカナ/ひらがな", "かな", 1.25F), ("Alt", "Alt", 1.25F), ("Ctrl", "Ctrl", 1.5F),
+            ("変換", "変換", 1.25F), ("カタカナ/ひらがな", "カナ", 1.25F), ("Alt", "Alt", 1.25F), ("Ctrl", "Ctrl", 1.5F),
             (null, "", 0.25F), ("←", "←", 1), ("↓", "↓", 1), ("→", "→", 1)],
     ];
 
@@ -363,8 +363,8 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
     }
 
     /// <summary>
-    /// 24 時間の輪: 時計のように真上を 0 時にして、時間帯ごとの数を外へのびる花びらで描く。いちばん多い時間帯は濃い色。
-    /// 右に、日ごとの数 (1 日の平均・いちばん打った日・続けて打った日数・この 7 日間)。
+    /// 24 時間の輪: 時計のように真上を 0 時にして、時間帯ごとの数を外へ伸びる花びらで描く。最も多い時間帯は濃い色。
+    /// 右に、日ごとの数 (1 日の平均・最多の日・連続日数・この 7 日間)。
     /// </summary>
     private int Rhythm(Graphics? g, KeyCounter.Analysis a, int x, int y, int width)
     {
@@ -421,10 +421,10 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
             // 右の数
             (string Label, string Value, string Note)[] facts =
             [
-                ("1 日の平均", $"{N(a.DailyAverage)} 打", $"{a.ActiveDays} 日打った"),
+                ("1 日の平均", $"{N(a.DailyAverage)} 打", $"{a.ActiveDays} 日分"),
                 ("この 7 日間", $"{N(a.Last7Days)} 打", Change(a.Last7Days, a.Previous7Days)),
-                ("続けて打った日数", $"{a.Streak} 日", ""),
-                ("いちばん打った日", a.BestDay is null ? "-" : $"{N(a.BestDayCount)} 打", a.BestDay ?? ""),
+                ("連続日数", $"{a.Streak} 日", ""),
+                ("最多の日", a.BestDay is null ? "-" : $"{N(a.BestDayCount)} 打", a.BestDay ?? ""),
             ];
             var fx = x + size + U(24);
             var fy = y + U(6);
@@ -443,7 +443,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
     private static string Change(long now, long before) =>
         before == 0 ? "" : $"前の 7 日間から {(now - before) * 100.0 / before:+0;-0;±0}%";
 
-    /// <summary>これまでの日々: 1 列が 1 週間 (上が月曜)、右の端が今週。幅に入るだけの週を出す。</summary>
+    /// <summary>日ごとの記録: 1 列が 1 週間 (上が月曜)、右の端が今週。幅に入るだけの週を出す。</summary>
     private int Calendar(Graphics? g, int x, int y, int width)
     {
         var labelWidth = U(22);
