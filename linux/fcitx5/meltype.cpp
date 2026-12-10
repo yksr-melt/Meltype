@@ -447,7 +447,7 @@ public:
             native_.startKeyCount();
         }
         instance_->inputContextManager().registerProperty("meltypeState", &factory_);
-        settingsAction_.setShortText("Meltype を開く…");
+        settingsAction_.setShortText("Meltype の設定…");
         settingsAction_.connect<fcitx::SimpleAction::Activated>(
             [](fcitx::InputContext *) { fcitx::startProcess({meltypeDir() + "/meltype-settings"}); });
         instance_->userInterfaceManager().registerAction("meltype-settings", &settingsAction_);

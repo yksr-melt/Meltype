@@ -19,8 +19,6 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 _lib = ctypes.CDLL(os.path.join(HERE, "libMeltypeNative.so"))
 _lib.meltype_free.argtypes = [ctypes.c_void_p]
 _lib.meltype_version.restype = ctypes.c_void_p
-_lib.meltype_report_url.argtypes = [ctypes.c_char_p]
-_lib.meltype_report_url.restype = ctypes.c_void_p
 _lib.meltype_init.argtypes = [ctypes.c_char_p]
 _lib.meltype_init.restype = ctypes.c_int
 _lib.meltype_set_conversion_ready.argtypes = [ctypes.CFUNCTYPE(None)]
@@ -75,11 +73,6 @@ def _refresh_focused():
 # ワーカーのスレッドで呼ばれるので、メインループに移す。ctypes の関数オブジェクトはプロセスが終わるまで持つ
 _conversion_ready = ctypes.CFUNCTYPE(None)(lambda: GLib.idle_add(_refresh_focused) and None)
 _lib.meltype_set_conversion_ready(_conversion_ready)
-
-
-def _report_url():
-    """不具合報告を開く URL (OS・版・実行環境を入れたもの)。"""
-    return _take(_lib.meltype_report_url(b"Linux")) or "https://github.com/yksr-melt/Meltype/issues/new/choose"
 
 
 # ---- キー: 文字の無いキー (keyval) → 本体が使う Windows の仮想キーコード。文字を入力するキーは文字だけを渡す ----
@@ -194,10 +187,7 @@ class MeltypeEngine(IBus.Engine):
                                             symbol=IBus.Text.new_from_string("あ"), sensitive=False, visible=True)
         self._properties.append(self._mode_property)
         self._properties.append(IBus.Property.new(
-            "settings", IBus.PropType.NORMAL, IBus.Text.new_from_string("Meltype を開く…"),
-            "", IBus.Text.new_from_string(""), True, True, IBus.PropState.UNCHECKED, IBus.PropList()))
-        self._properties.append(IBus.Property.new(
-            "report", IBus.PropType.NORMAL, IBus.Text.new_from_string("不具合の報告・提案…"),
+            "settings", IBus.PropType.NORMAL, IBus.Text.new_from_string("Meltype の設定…"),
             "", IBus.Text.new_from_string(""), True, True, IBus.PropState.UNCHECKED, IBus.PropList()))
 
     # ---- 本体とのやり取り ----
@@ -370,11 +360,6 @@ class MeltypeEngine(IBus.Engine):
                 subprocess.Popen([os.path.join(HERE, "meltype-settings")])
             except OSError as error:
                 print(f"Meltype: 設定画面を開けませんでした: {error}", file=sys.stderr)
-        elif prop_name == "report":
-            try:
-                subprocess.Popen(["xdg-open", _report_url()])
-            except OSError as error:
-                print(f"Meltype: 報告の画面を開けませんでした: {error}", file=sys.stderr)
 
     def do_destroy(self):
         global _focused
