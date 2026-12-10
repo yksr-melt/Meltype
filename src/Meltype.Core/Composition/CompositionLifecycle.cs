@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -129,13 +130,13 @@ internal static class CompositionLifecycle
             {
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput && !kana ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
-                Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, SymbolStyle.Of(env.Settings.Symbols), env.Settings.LatexSupport),
+                Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, SymbolStyle.Of(env.Settings.Symbols)),
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
         };
-        // ライブ変換の控えは 1 回の入力の間だけ使う (前の入力の後に登録した語・変わった設定・変換エンジンの失敗を持ち越さない)
-        state.LiveCache.Clear();
+        // 見せる答えは 1 回の入力の間だけ同じにする (前の入力の後に登録した語・変換エンジンの失敗を持ち越さない)
+        env.Conversion.Accept();
         state.Scene = new CompositionScene.Typing(input);
         return input;
     }

@@ -52,9 +52,17 @@ jobs:
       - name: Test Mozc-UT dictionary merge
         run: python native/mozc/tests/test_merge_ut_dictionary.py
 
-      # Meltype IME (入力欄に直接入力する TSF の DLL)。C++ なので dotnet build とは別にビルドする (x64・ARM64X・x86)。
+      # Meltype IME (入力欄に直接入力する TSF の DLL)。stub は C++、impl は Rust なので、dotnet build とは別にビルドする (x64・ARM64X・x86)。
+      # Rust の版は native/tip/impl/rust-toolchain.toml で固定している
+      - name: Rust
+        working-directory: native/tip/impl
+        run: rustup toolchain install
       - name: Build Meltype IME
         run: ./native/tip/build.ps1 -Configuration Release
+      # 実際の TSF と打鍵を使うテスト (tests/input_events/) は、前面に出せるデスクトップが要るので流さない (#[ignore])
+      - name: Test Meltype IME
+        working-directory: native/tip/impl
+        run: cargo test --locked
 
       - name: Test package scan failure handling
         shell: powershell
@@ -186,6 +194,10 @@ jobs:
       - name: Fetch Zenzai
         shell: powershell
         run: .\native\zenzai\Get-Zenzai.ps1
+      # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
+      - name: Rust
+        working-directory: native/tip/impl
+        run: rustup toolchain install
       # 署名の秘密は、署名する step (Sign) にだけ渡す。ビルドしたもの (Meltype.exe --selftest と、
       # それが起動する Mozc のヘルパー) は、秘密の無い step (Package / Portable) でだけ実行する。
       - name: Package

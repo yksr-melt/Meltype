@@ -26,14 +26,9 @@ fun Activity.applySystemBarTheme(backgroundColor: Int, dark: Boolean) {
         val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
             WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         val appearance = if (dark) 0 else mask
-        val controller = window.insetsController
-        if (controller != null) {
-            controller.setSystemBarsAppearance(appearance, mask)
-        } else {
-            window.decorView.post {
-                window.insetsController?.setSystemBarsAppearance(appearance, mask)
-            }
-        }
+        // window.insetsController は decorView ができる前だと NPE になる（API 35 以降）。
+        // decorView から取れば、まだなければ作ってから返すので null にならない。
+        window.decorView.windowInsetsController?.setSystemBarsAppearance(appearance, mask)
     } else {
         @Suppress("DEPRECATION")
         val lightFlags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR

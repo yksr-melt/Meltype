@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -380,7 +381,7 @@ internal static class ImeSession
         var lateResults = env.Parts.LateResults();
         var before = CodeLines.LineBefore(state, state.Field);
         CompositionEnv composition = null!;
-        composition = new(env.Parts.Detector, env.Parts.Converter, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
+        composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
             ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
@@ -399,7 +400,6 @@ internal static class ImeSession
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
             Deadline = lateResults ? 0 : long.MaxValue,
-            LiveCache = state.Composition.LiveCache,
             Shown = state.ShownView,
             Context = () => CompositionContext.ContextOf(state.Composition, composition),
         };
@@ -446,9 +446,7 @@ internal static class ImeSession
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
         var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
         if (Direct(state) && (!settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
-            CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) ||
-            !modifier && MathEnglishAt(state, before, settings, ch) ||
-            PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
+            CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
         {
             return Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, now));
         }
@@ -459,10 +457,6 @@ internal static class ImeSession
         if (!result.Consumed && !IsComposing(state)) ForgetLastCommit(state);
         return result;
     }
-
-    /// <summary>一般の文章入力欄で、未閉じの LaTeX 数式 ($...$ / $$...$$) の中なので英数のままアプリに通すか。</summary>
-    internal static bool MathEnglishAt(ImeSessionState state, string? before, Settings settings, char? nextChar = null) =>
-        settings.LatexSupport && !CodeLines.CodeInput(state) && !Direct(state) && !IsComposing(state) && LineContext.IsInLatexMath(before, nextChar);
 
     /// <summary>英数で英語と判定した語の続きを終える文字 (英数字・@・_ でない文字)。</summary>
     private static bool EndsEnglishWord(char? c) => c is { } ch && !char.IsAsciiLetterOrDigit(ch) && ch is not ('@' or '_');
@@ -579,7 +573,7 @@ internal static class ImeSession
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま (変換中ならその表示)。</summary>
     public static SessionResult Unchanged(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Current(state.Composition, c));
 
-    /// <summary>背景の変換の結果が届いたとき (IKanjiConverter.ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
+    /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
     public static SessionResult? RefreshConversion(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.RefreshConversion(state.Composition, c));
 
     /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>

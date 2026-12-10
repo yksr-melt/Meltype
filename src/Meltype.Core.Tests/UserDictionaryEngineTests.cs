@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 
 namespace Meltype.Tests;

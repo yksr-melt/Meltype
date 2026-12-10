@@ -20,13 +20,12 @@ internal static class WindowsDevTools
             Console.WriteLine(AppInfo.GitHubReportUrl("2-misdetection.yml", environment));
             return 0;
         }
-        // henkan-test / japanese-henkan-test を Windows で。Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの。
+        // henkan-test / japanese-henkan-test を Windows で
         if (args.FirstOrDefault() is "--henkan" or "--jht" or "--jht-batch")
         {
-            if (MozcHelper() is { } helper) Environment.SetEnvironmentVariable("MELTYPE_MOZC", helper);
             if (args[0] == "--jht-batch")
             {
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName);
+                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
                 Henkan.Shutdown();
                 return 0;
             }
@@ -38,7 +37,7 @@ internal static class WindowsDevTools
                 return 0;
             }
             var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName);
+            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName, Henkan.ZenzaiKeyboard());
             Henkan.Shutdown();
             return 0;
         }
@@ -46,10 +45,9 @@ internal static class WindowsDevTools
         {
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
-            // Mozc は MELTYPE_MOZC、無ければ native\mozc\bin のもの (Zenzai は使わない)。
-            using var mozc = new Engine.MozcConverter(new Engine.MozcHelperProcess(MozcHelper() ?? "", Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
-            var converter = new Engine.HybridConverter(mozc);
-            Console.WriteLine($"変換エンジン: {(mozc.IsInstalled ? "Mozc" : "なし (かなのまま)")}");
+            // Zenzai は使わない
+            using var mozc = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcHelperProcess(MozcHelperPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+            var converter = new Conversion.Engines.HybridConverter(mozc);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
             {
@@ -122,14 +120,6 @@ internal static class WindowsDevTools
         // テストはここに無い (dotnet test src/Meltype.Windows.Tests)
         Console.Error.WriteLine($"コマンドが分かりません: {string.Join(" ", args)} (使えるコマンドは src/Meltype.Windows.DevTools/WindowsDevTools.cs)");
         return 2;
-    }
-
-    /// <summary>Mozc の変換ヘルパー (MELTYPE_MOZC、無ければ native\mozc\bin のもの)。どちらも無ければ null。</summary>
-    internal static string? MozcHelper()
-    {
-        if (Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } configured) return configured;
-        var bundled = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
-        return File.Exists(bundled) ? bundled : null;
     }
 
     /// <summary>画面の中から条件に合うコントロールを探す (--render-forms 用)。</summary>
