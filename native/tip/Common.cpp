@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// stub (MeltypeTip.dll) と impl (MeltypeTipImpl.dll) の両方にリンクする、文字コードの変換とログ。
+// stub (MeltypeTip.dll) のログ。impl のログは impl\src\tip\module.rs (同じファイルに書く)。
 
 #include <strsafe.h>
 
@@ -13,19 +13,11 @@ namespace meltype {
 
 HINSTANCE g_module = nullptr;
 
-std::string ToUtf8(const std::wstring& text) {
+static std::string ToUtf8(const std::wstring& text) {
     if (text.empty()) return {};
     int size = WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
     std::string out(size, '\0');
     WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), size, nullptr, nullptr);
-    return out;
-}
-
-std::wstring FromUtf8(const std::string& text) {
-    if (text.empty()) return {};
-    int size = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(size, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), size);
     return out;
 }
 

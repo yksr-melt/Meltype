@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Composition.Utility;
-using Meltype.Engine;
+using Meltype.Conversion.Utility;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using static Meltype.DevTools.TypingHarness;
@@ -45,8 +46,11 @@ public static class UtilityConversionTests
             Assert.True(UtilityConversions.Functions.Any(c => c.GetType() == type), $"{type.Name} が UtilityConversions.Functions に無い");
     }
 
-    private static IEnumerable<string> FunctionCandidates(string raw) =>
-        UtilityConversions.Parse(raw)?.Invoke(Tuesday).Select(c => c.Text) ?? [];
+    private static IEnumerable<string> FunctionCandidates(string raw)
+    {
+        var settings = new Meltype.Config.Settings();
+        return UtilityConversions.Parse(raw, settings)?.Invoke(new UtilityContext(settings, Tuesday, () => null, () => null, null, () => null, null)).Select(c => c.Text) ?? [];
+    }
 
     [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()

@@ -33,6 +33,7 @@ tui/build/
 tools/data/
 native/tip/bin/
 native/tip/obj/
+native/tip/impl/target/
 
 # Python のキャッシュ (tools/*.py を動かすと作られる)
 __pycache__/

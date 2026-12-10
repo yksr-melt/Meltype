@@ -4,7 +4,8 @@
 using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.WindowsIme;
 

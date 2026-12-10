@@ -19,7 +19,7 @@ internal static class EmojiGenerator
 
     public static void Run(string annotations, string derived, string output)
     {
-        using var converter = new Engine.MozcConverter(new Engine.MozcHelperProcess(EnginePaths.Mozc(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+        using var converter = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcHelperProcess(EnginePaths.Mozc(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
         var readingCache = new Dictionary<string, string?>();
         string? ReadingOf(string term)
         {

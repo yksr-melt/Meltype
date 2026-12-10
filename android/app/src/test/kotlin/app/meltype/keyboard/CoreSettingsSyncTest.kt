@@ -11,9 +11,7 @@ import kotlin.test.assertTrue
 
 class CoreSettingsSyncTest {
     private fun tempDir(): File {
-        val base = File("/private/var/folders/gj/l9nstkkn2g51byy8w3_7sc2w0000gn/T/opencode")
-        base.mkdirs()
-        val dir = java.nio.file.Files.createTempDirectory(base.toPath(), "core-config-test-").toFile()
+        val dir = java.nio.file.Files.createTempDirectory("core-config-test-").toFile()
         dir.deleteOnExit()
         return dir
     }

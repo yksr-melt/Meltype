@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
@@ -268,7 +269,7 @@ public static class ProtectionTests
     {
         foreach (var token in new[] { "@kuraido", "https://example.com/nihongo", "taro@example.com", "./shumire-shon", @"C:\Users\taro" })
         {
-            var text = new Composition.CompositionTextState();
+            var text = new Conversion.CompositionTextState();
             var env = TestSupport.Env(TypingHarness.Detector);
             foreach (var c in "kyouha「" + token + "」ashita") text = CompositionText.Append(text, c);
             var calls = new List<string>();

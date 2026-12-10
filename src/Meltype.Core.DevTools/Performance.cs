@@ -6,7 +6,8 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 
 namespace Meltype.DevTools;
 
@@ -227,7 +228,7 @@ internal static class Performance
 
     public sealed record Distribution(int Count, double Mean, double P50, double P95, double P99, double Max);
 
-    private static Distribution Summary(IEnumerable<double> values)
+    internal static Distribution Summary(IEnumerable<double> values)
     {
         var sorted = values.Order().ToArray();
         if (sorted.Length == 0) return new(0, 0, 0, 0, 0, 0);
@@ -324,7 +325,7 @@ internal static class Performance
         }
     }
 
-    /// <summary>候補の一覧 (MoreCandidates) を引いた時間を数える。</summary>
+    /// <summary>候補の一覧 (ConversionService.Candidates) を引いた時間を数える。</summary>
     private sealed class TimedCandidates(Func<string, IReadOnlyList<string>> inner)
     {
         private long _ticks;
