@@ -66,10 +66,23 @@ index 5ce8650..34ada2d 100644
    std::string server_address_;
  #endif  // _WIN32
 diff --git a/src/ipc/ipc_path_manager.cc b/src/ipc/ipc_path_manager.cc
-index 40db9a4..d1f4702 100644
+index 40db9a4..c723d38 100644
 --- a/src/ipc/ipc_path_manager.cc
 +++ b/src/ipc/ipc_path_manager.cc
-@@ -273,9 +273,7 @@ bool IPCPathManager::GetPathName(std::string *ipc_name) const {
+@@ -122,8 +122,11 @@ bool IsValidKey(absl::string_view name) {
+ std::string CreateIPCKey() {
+   // key is 128 bit
+ #ifdef _WIN32
++  // Meltype: the profile is in the key, so the pipe name is not shared with a
++  // Mozc the user installed.
+   const std::string sid = SystemUtil::GetUserSidAsString();
+-  const std::string buf = internal::UnverifiedSHA1::MakeDigest(sid);
++  const std::string buf = internal::UnverifiedSHA1::MakeDigest(
++      absl::StrCat(sid, "\n", SystemUtil::GetUserProfileDirectory()));
+ #else   // _WIN32
+   // get 128 bit key: Note that collision will happen.
+   Random random;
+@@ -273,9 +276,7 @@ bool IPCPathManager::GetPathName(std::string *ipc_name) const {
  
  #ifdef _WIN32
    *ipc_name = mozc::kIPCPrefix;

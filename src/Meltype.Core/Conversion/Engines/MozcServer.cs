@@ -315,7 +315,10 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         IPCPathInfo info;
         try
         {
-            info = IPCPathInfo.Parser.ParseFrom(File.ReadAllBytes(KeyFile));
+            // Windows の mozc_server は、キーのファイルを書き込みのロックを持ったまま開いている (base/process_mutex.cc)。
+            // Mozc の読み方 (ipc/ipc_path_manager.cc) と同じく、書き込み・削除を共有して読む
+            using var file = new FileStream(KeyFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            info = IPCPathInfo.Parser.ParseFrom(file);
         }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex) || ex is InvalidProtocolBufferException)
         {
