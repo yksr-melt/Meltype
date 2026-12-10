@@ -245,6 +245,7 @@ internal static class TypingHarness
         public bool ContextualLearning { get => Settings.ContextualLearning; set => Settings.ContextualLearning = value; }
         public string GitHubRepository { get => Settings.GitHubRepository; set => Settings.GitHubRepository = value; }
         public GitHubIssueTitles? GitHubTitles { get; set; }
+        public PluginHost? Plugins { get; set; }
         public bool ClipboardCandidates { get => Settings.ClipboardCandidates; set => Settings.ClipboardCandidates = value; }
         public bool NowPlayingCandidates { get => Settings.NowPlayingCandidates; set => Settings.NowPlayingCandidates = value; }
         public bool ContinueAfterConversion { get => Settings.ContinueAfterConversion; set => Settings.ContinueAfterConversion = value; }
@@ -327,6 +328,7 @@ internal static class TypingHarness
                 UtilityFormats = utilityFormats,
                 Lexicon = Lexicon,
                 GitHubTitles = () => GitHubTitles,
+                Plugins = () => Plugins,
                 Predictor = predictor,
                 Now = now ?? (() => DateTime.Now),
             };

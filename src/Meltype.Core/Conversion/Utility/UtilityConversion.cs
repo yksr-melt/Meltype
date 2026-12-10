@@ -28,7 +28,10 @@ internal interface IUtilityConversion
 /// </summary>
 internal sealed record UtilityInput(TextReading Text, string? Reading, bool Direct, UtilityContext Context);
 
-/// <summary>変換を始めたときの設定と、候補に使う外の値。</summary>
+/// <summary>
+/// 変換を始めたときの設定と、候補に使う外の値。Plugins はユーザーが入れたプラグイン (無ければ null)。
+/// Deadline は答えを待ってよい時刻 (変換エンジンの答えを待つ ConversionEnv.Deadline と同じ。後から届いた答えで変換し直すときは待たない)。
+/// </summary>
 internal sealed record UtilityContext(
     Settings Settings,
     DateTime Now,
@@ -36,7 +39,9 @@ internal sealed record UtilityContext(
     Func<(string Title, string Artist)?> NowPlaying,
     GitHubIssueTitles? GitHubTitles,
     Func<string?> OtherTipVersion,
-    string? PrecedingText);
+    string? PrecedingText,
+    PluginHost? Plugins = null,
+    long Deadline = long.MaxValue);
 
 internal enum UtilityPlacement
 {
@@ -124,6 +129,8 @@ internal static class UtilityConversions
         new VersionConversion(),
         new RelatedTermsConversion(),
         new KanjiPartsConversion(),
+        // ユーザーが入れたものは、組み込みの変換の候補の後ろ
+        new PluginConversion(),
     ];
 
     /// <summary>関数記法の変換の一覧。名前が重なったら先のものを使う。</summary>

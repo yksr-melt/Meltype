@@ -81,6 +81,7 @@ public sealed class MeltypeRuntime : IDisposable
             TranslationHistory = Learning.Translations,
             UtilityFormats = Learning.UtilityFormats,
             GitHubTitles = () => GitHubTitles,
+            Plugins = () => _plugins,
         };
         Connect(Detector, _shared);
         // dictionaries/ に置いた macOS の「ユーザ辞書」の .plist も読む (#40)
@@ -93,6 +94,7 @@ public sealed class MeltypeRuntime : IDisposable
             _ = Settings.Current;
             Learning.Refresh();
             Snippets.Refresh();
+            _plugins?.Refresh();
         }, null, SettingsFile.CheckInterval, SettingsFile.CheckInterval);
     }
 
@@ -139,7 +141,7 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>
     /// 入力欄の本体が使う変換エンジン (Mozc と、設定で ON なら Zenzai) を用意する。<see cref="CreateHost"/> の前に 1 回呼ぶ。止めるのは <see cref="Dispose"/>。
-    /// appDirectory は、同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
+    /// appDirectory は、同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/)、プラグインを動かす子プロセス (<see cref="PluginHost.HostPath"/>) を置いたフォルダー。
     /// mozc は、mozc_server を起動せずにアプリのプロセスの Mozc を使うとき (Android)。Mozc を使えれば true (使えなければ変換はかなのまま)。
     /// </summary>
     public bool StartConverter(string appDirectory, IMozcEngine? mozc = null)
@@ -147,10 +149,18 @@ public sealed class MeltypeRuntime : IDisposable
         var converter = CreateConverter(appDirectory, mozc);
         _converter = converter;
         converter.WarmUp();
+        var plugins = new PluginHost(Path.Combine(DataDirectory, "plugins"), PluginHost.HostPath(appDirectory), () => Settings.Current.LogTypedText);
+        _converters.Add(plugins);
+        _plugins = plugins;
+        // フォルダーを読み、子プロセスの起動を待つので、呼んだスレッド (Mac では入力のスレッド) では待たない
+        ThreadPool.QueueUserWorkItem(_ => plugins.Refresh());
         return converter.MozcInstalled;
     }
 
     private HybridConverter? _converter;
+
+    // ユーザーが入れたプラグイン。appDirectory の子プロセスで動かすので、StartConverter で作る。設定を読み直すタイマーのスレッドも読む
+    private volatile PluginHost? _plugins;
 
     private HybridConverter Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 

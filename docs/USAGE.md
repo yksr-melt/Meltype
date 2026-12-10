@@ -204,6 +204,8 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 **定型文**: 「Meltype」の「定型文」で登録して、`;名前` と打って <kbd>Space</kbd> で呼び出します。
 
+**プラグイン**: JavaScript で書いたプラグインをデータフォルダーの `plugins` に置くと、決まった読みで変換したときの候補を足せます (Android を除く)。書き方は [プラグイン](PLUGINS.md) にあります。
+
 <a name="かな入力とほかの配列-α版"></a>
 
 ## かな入力とほかの配列 (α版)

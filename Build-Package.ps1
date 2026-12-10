@@ -109,6 +109,10 @@ if ($LASTEXITCODE -ne 0) { throw "ビルドに失敗しました (exit code $LAS
 dotnet publish (Join-Path $root 'src\Meltype.Settings\Meltype.Settings.csproj') -c Release -r win-x64 -o $app -p:DebugType=none '-warnaserror:NU1903,NU1904'
 if ($LASTEXITCODE -ne 0) { throw "設定アプリのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 
+# プラグインを動かす子プロセス (src\Meltype.Plugins)。設定アプリと同じく NativeAOT でビルドし、Core が appDirectory (Meltype.exe のフォルダー) から起動する
+dotnet publish (Join-Path $root 'src\Meltype.Plugins\Meltype.Plugins.csproj') -c Release -r win-x64 -o $app -p:DebugType=none '-warnaserror:NU1903,NU1904'
+if ($LASTEXITCODE -ne 0) { throw "プラグインを動かす子プロセスのビルドに失敗しました (exit code $LASTEXITCODE)。" }
+
 # Mozc (mozc_server) (native\mozc\Build-Mozc.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
 if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
     # mozc_server が使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-Mozc.ps1 がビルドに使った Visual Studio から bin に置いている。
@@ -260,13 +264,13 @@ if ($Step -eq 'Build') {
 }
 
 # コード署名 (証明書があるときだけ): 環境変数 MELTYPE_SIGN_PFX (証明書の .pfx) と MELTYPE_SIGN_PASSWORD を設定すると、
-# Meltype.exe・Meltype.dll・設定アプリ・Mozc (mozc_server) に署名する (SmartScreen の警告とウイルス対策ソフトの誤検知を減らすため)。
+# Meltype.exe・Meltype.dll・設定アプリ・プラグインを動かす子プロセス・Mozc (mozc_server) に署名する (SmartScreen の警告とウイルス対策ソフトの誤検知を減らすため)。
 # GitHub Actions では、秘密 SIGN_PFX_BASE64 / SIGN_PASSWORD を登録すると windows.yml が設定する。
 if ($env:MELTYPE_SIGN_PFX -and (Test-Path -LiteralPath $env:MELTYPE_SIGN_PFX)) {
     $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName | Select-Object -Last 1
     if (-not $signtool) { throw 'signtool.exe が見つかりません (Windows SDK が必要です)。' }
-    $targets = @(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'mozc\mozc_server.exe') |
+    $targets = @(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'MeltypePlugins.exe', 'mozc\mozc_server.exe') |
         ForEach-Object { Join-Path $app $_ } | Where-Object { Test-Path -LiteralPath $_ }) + @(Get-MeltypeImeDlls)
     & $signtool.FullName sign /f $env:MELTYPE_SIGN_PFX /p $env:MELTYPE_SIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $targets
     if ($LASTEXITCODE -ne 0) { throw "署名に失敗しました (exit code $LASTEXITCODE)。" }
