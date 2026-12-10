@@ -3,6 +3,7 @@
 
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
@@ -44,8 +45,17 @@ internal sealed class PluginSandbox
     // localStorage に置けるキーと値の文字数の合計 (ブラウザーの localStorage と同じくらい)。保存するファイルがディスクを埋めない
     private const int StorageQuota = 5_000_000;
 
-    // fetch はクッキーを持たない (プラグインどうしで、ログインした状態などを分け合わない)
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { UseCookies = false, AutomaticDecompression = DecompressionMethods.All })
+    // fetch はクッキーを持たない (プラグインどうしで、ログインした状態などを分け合わない)。
+    // 問い合わせられるのは同じ PC の中 (手元の LLM のサーバーなど) とインターネットだけで、LAN (ルーター・NAS など) には問い合わせない。
+    // 接続する直前のアドレスで確かめる (名前を引いた後に LAN のアドレスに変える DNS もあるので、URL では確かめない)。
+    // プロキシを通すと、プロキシの先のアドレスを確かめられないので、プロキシは使わない
+    private static readonly HttpClient Http = new(new SocketsHttpHandler
+    {
+        UseCookies = false,
+        UseProxy = false,
+        AutomaticDecompression = DecompressionMethods.All,
+        ConnectCallback = Connect,
+    })
     {
         Timeout = Timeout.InfiniteTimeSpan,
         MaxResponseContentBufferSize = MaxResponseBytes,
@@ -210,6 +220,39 @@ internal sealed class PluginSandbox
         // 正規表現には TimeoutInterval が効かない (Jint の既定は 10 秒) ので、同じ長さにする
         options.Constraints.RegexTimeout = TimeLimit;
         options.Constraint(new StackGuard());
+    }
+
+    private static async ValueTask<Stream> Connect(SocketsHttpConnectionContext context, CancellationToken token)
+    {
+        var host = context.DnsEndPoint.Host;
+        var addresses = (await Dns.GetHostAddressesAsync(host, token).ConfigureAwait(false)).Where(a => !IsLocalNetwork(a)).ToArray();
+        if (addresses.Length == 0) throw new HttpRequestException($"LAN のアドレスには問い合わせられません ({host})");
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(addresses, context.DnsEndPoint.Port, token).ConfigureAwait(false);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>LAN のアドレスか。ループバック (同じ PC) は含まない。VPN (Tailscale など) が使う 100.64.0.0/10 と、マルチキャスト・使わないアドレスも含む。</summary>
+    private static bool IsLocalNetwork(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (IPAddress.IsLoopback(address)) return false;
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            return address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6UniqueLocal || address.IsIPv6Multicast || address.Equals(IPAddress.IPv6Any);
+        var b = address.GetAddressBytes();
+        return b[0] is 0 or 10 or >= 224
+            || (b[0] == 100 && b[1] is >= 64 and < 128)
+            || (b[0] == 169 && b[1] == 254)
+            || (b[0] == 172 && b[1] is >= 16 and < 32)
+            || (b[0] == 192 && b[1] == 168);
     }
 
     private static string? Argument(JsValue[] arguments, int index) =>

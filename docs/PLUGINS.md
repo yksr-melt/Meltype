@@ -32,7 +32,7 @@ function convert(input) {
 
 JavaScript に組み込みのもの (`Math`・`Date`・`JSON`・`RegExp`・`Promise` など) のほかに、次のものを使えます。
 
-- `fetch(url, { method, headers, body })`: http・https の URL に問い合わせます。答えは `status`・`ok`・`headers.get(名前)`・`text()`・`json()` で読めます。クッキーは送りません。
+- `fetch(url, { method, headers, body })`: http・https の URL に問い合わせます。答えは `status`・`ok`・`headers.get(名前)`・`text()`・`json()` で読めます。問い合わせられるのはインターネットと同じ PC の中 (`localhost`・`127.0.0.1`) だけで、LAN (`192.168.x.x` など) には問い合わせられません。クッキーは送らず、プロキシは使いません。
 - `localStorage`: `getItem`・`setItem`・`removeItem`・`clear`・`key`・`length` で文字列を保存します。プラグインごとに `plugins/storage/<ファイル名>.json` に保存し、Meltype を終えても残ります。キーと値を合わせて 500 万文字まで置けます。
 - `console.log` (`info`・`warn`・`error`・`debug` も同じ): [ログ](#ログ) に書きます。
 - グローバルの変数は、プラグインのファイルを書き換えるか Meltype を終えるまで残ります。前に変換した読みを覚えておけます。

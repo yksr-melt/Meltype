@@ -172,6 +172,23 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
+    public void Plugin_CannotAskTheLocalNetwork()
+    {
+        // ルーター・クラウドのメタデータ (169.254.169.254)・IPv6 の LAN。つながる前に断るので、LAN が無い PC でも待たない
+        Write("lan.js", """
+            async function convert(input) {
+              const answers = [];
+              for (const url of ["http://192.168.0.1/", "http://10.0.0.1/", "http://172.16.0.1/", "http://169.254.169.254/", "http://[fd00::1]/"]) {
+                try { await fetch(url); answers.push("つながった " + url); } catch (e) { answers.push(e.message.includes("LAN") ? "LAN" : e.message); }
+              }
+              return answers;
+            }
+            """);
+        _host.Refresh();
+        Assert.Equal(["LAN", "LAN", "LAN", "LAN", "LAN"], Candidates("らん"));
+    }
+
+    [Fact]
     public void Plugin_ThatCrashes_DoesNotStopTheOthers()
     {
         // Jint の制限に数えられない再帰。子プロセスが落ちるか、1 回の呼び出しの限度を超えて終わる

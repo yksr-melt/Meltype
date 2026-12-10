@@ -32,6 +32,10 @@ function convert(input) {
   console.log("かず", { calls, saved });
   return [`${calls}/${saved}`];
 }""",
+    "lan.js": """async function convert(input) {
+  if (input.reading !== "らん") return null;
+  try { await fetch("http://192.168.0.1/"); return ["つながった"]; } catch (e) { return [e.message.includes("LAN") ? "LAN" : e.message]; }
+}""",
     # しっぱい で制限に当たり、あと で同じプラグインがまだ動くか
     "async.js": 'async function convert(input) { if (input.reading === "しっぱい") throw new Error("あとで"); return null; }',
     "loop.js": 'function convert(input) { if (input.reading === "しっぱい") while (true) {} return input.reading === "あと" ? ["loop"] : null; }',
@@ -46,7 +50,7 @@ function convert(input) { return input.reading === "しっぱい" ? [String(f())
     "throw.js": 'function convert(input) {\n  if (input.reading === "しっぱい") throw new Error("だめ");\n  return null;\n}',
 }
 
-READINGS = ["おみくじ", "そと", "かず", "かず", "てんき", "しっぱい", "あと"]
+READINGS = ["おみくじ", "そと", "かず", "かず", "てんき", "らん", "しっぱい", "あと"]
 
 
 class WordHandler(BaseHTTPRequestHandler):
@@ -120,6 +124,9 @@ class PluginHostTests(unittest.TestCase):
     def test_plugin_can_fetch(self):
         self.assertEqual(["200 application/json; charset=utf-8 天気"], self.answer("てんき")["candidates"])
         self.assertEqual([("/word?q=%E3%81%A6%E3%82%93%E3%81%8D", "1")], self.server.requests)
+
+    def test_plugin_cannot_fetch_the_local_network(self):
+        self.assertEqual(["LAN"], self.answer("らん")["candidates"])
 
     def test_stops_plugins_by_the_limits(self):
         reasons = {e["plugin"]: e["reason"] for e in self.answer("しっぱい")["errors"]}
