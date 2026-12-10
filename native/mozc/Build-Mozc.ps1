@@ -181,10 +181,11 @@ try {
     $env:BAZELISK_VERIFY_SHA256 = $bazelSha
     # シンボリックリンクは Windows の開発者モードか管理者権限が要るので使わない。
     Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'ビルドに失敗しました。'
-    # 出力の場所は Mozc の Windows 用の規則 (mozc_win32_cc_prod_binary) が決めるので、Bazel に聞く
+    # 出力の場所と名前 (mozc_server_win.exe) は Mozc の Windows 用の規則 (mozc_win32_cc_prod_binary) が決めるので、Bazel に聞く。
+    # 同梱するときは mozc_server.exe にする (Core が起動する名前)
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
-    try { $built = & $Bazelisk --nowindows_enable_symlinks cquery $target --config release_build --output=files 2>$null | Where-Object { $_ -like '*mozc_server.exe' } | Select-Object -First 1 }
+    try { $built = & $Bazelisk --nowindows_enable_symlinks cquery $target --config release_build --output=files 2>$null | Where-Object { $_ -like '*.exe' } | Select-Object -First 1 }
     finally { $ErrorActionPreference = $previous }
     if ($LASTEXITCODE -ne 0 -or -not $built) { throw 'ビルドした mozc_server.exe の場所が分かりませんでした。' }
     $built = Join-Path $src $built

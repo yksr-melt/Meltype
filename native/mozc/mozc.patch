@@ -1,3 +1,21 @@
+diff --git a/src/base/run_level.cc b/src/base/run_level.cc
+index 02327b0..b72d5db 100644
+--- a/src/base/run_level.cc
++++ b/src/base/run_level.cc
+@@ -245,7 +245,12 @@ RunLevel::RunLevelType RunLevel::GetRunLevel(RunLevel::RequestType type) {
+   // WASM doesn't have runlevels. Always return normal.
+   return RunLevel::NORMAL;
+ #else  // _WIN32
+-  if (type == SERVER || type == RENDERER) {
++  // Meltype: the server runs with Meltype's own profile, so it also runs for
++  // root (a terminal or a container).
++  if (type == SERVER) {
++    return RunLevel::NORMAL;
++  }
++  if (type == RENDERER) {
+     if (::geteuid() == 0) {
+       // This process is started by root, or the executable is setuid to root.
+ 
 diff --git a/src/base/system_util.cc b/src/base/system_util.cc
 index 0981fa1..2a6b0dc 100644
 --- a/src/base/system_util.cc
