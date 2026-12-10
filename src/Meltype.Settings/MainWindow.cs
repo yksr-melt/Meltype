@@ -27,7 +27,7 @@ internal sealed class MainWindow : Window
         (AboutPage.Title, FASymbol.Home),
         ("入力方式", FASymbol.Edit),
         ("英語 / 日本語の判定", FASymbol.Globe),
-        ("変換", FASymbol.Character),
+        ("変換", FASymbol.Switch),
         ("便利変換", FASymbol.StarEmphasis),
         ("記号・スペース", FASymbol.Font),
         ("キー操作", FASymbol.Keyboard),
