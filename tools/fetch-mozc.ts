@@ -70,7 +70,11 @@ for (let p = 0; p < directory.length;) {
   p += 46 + nameLength + directory.readUInt16LE(p + 30) + directory.readUInt16LE(p + 32);
 }
 const server = process.platform === "win32" ? "mozc_server.exe" : "mozc_server";
-if (!entries.some(e => e.name === server)) throw new Error(`${platform.zip} の mozc/ に ${server} がありません`);
+// 1.8.0 以前のリリースには mozc_server が無い (Mozc の変換ヘルパー meltype_mozc_helper が入っている)
+if (!entries.some(e => e.name === server)) {
+  throw new Error(`${tag} の ${platform.zip} の mozc/ に ${server} がありません。` +
+    `main の linux・mac・windows のワークフローの Artifacts の zip から ${server} を取り出し、MELTYPE_MOZC にその場所を入れてください`);
+}
 
 // 取り出し終わってから名前を付ける (途中で止まっても、取得済みに見えないように)
 const partial = `${out}.partial`;
