@@ -20,28 +20,43 @@ internal sealed class MainWindow : Window
     /// <summary>
     /// 左の一覧の順とアイコン。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
     /// 分類と同じ名前のページは、ページの上に分類の設定を並べる (設定と、それが使うデータを 1 か所で見せる)。
-    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。
+    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。地の色 (<see cref="MeltypeTheme.Tone"/>) もページごとに変え、
+    /// 隣どうしが同じ色にならないようにする (色でも見分けられる)。
     /// </summary>
-    private static readonly (string Title, FASymbol Icon)[] PageOrder =
+    private static readonly (string Title, FASymbol Icon, MeltypeTheme.Tone Tone)[] PageOrder =
     [
-        (AboutPage.Title, FASymbol.Home),
-        ("入力方式", FASymbol.Edit),
-        ("英語 / 日本語の判定", FASymbol.Globe),
-        ("変換", FASymbol.Switch),
-        ("便利変換", FASymbol.StarEmphasis),
-        ("記号・スペース", FASymbol.Font),
-        ("キー操作", FASymbol.Keyboard),
-        ("表示", FASymbol.View),
-        ("動作する場面", FASymbol.ViewAll),
-        (UserDictionaryPage.Title, FASymbol.Library),
-        (SnippetsPage.Title, FASymbol.Comment),
-        (LearningPage.Title, FASymbol.Bookmark),
-        ("打鍵数・ログ", FASymbol.Clock),
-        ("更新", FASymbol.Sync),
-        ("バックアップ", FASymbol.Save),
+        (AboutPage.Title, FASymbol.Home, MeltypeTheme.Tone.Sky),
+        ("入力方式", FASymbol.Edit, MeltypeTheme.Tone.Pink),
+        ("英語 / 日本語の判定", FASymbol.Globe, MeltypeTheme.Tone.Peri),
+        ("変換", FASymbol.Switch, MeltypeTheme.Tone.Sky),
+        ("便利変換", FASymbol.StarEmphasis, MeltypeTheme.Tone.Pink),
+        ("記号・スペース", FASymbol.Font, MeltypeTheme.Tone.Mint),
+        ("キー操作", FASymbol.Keyboard, MeltypeTheme.Tone.Peri),
+        ("表示", FASymbol.View, MeltypeTheme.Tone.Sky),
+        ("動作する場面", FASymbol.ViewAll, MeltypeTheme.Tone.Mint),
+        (UserDictionaryPage.Title, FASymbol.Library, MeltypeTheme.Tone.Peri),
+        (SnippetsPage.Title, FASymbol.Comment, MeltypeTheme.Tone.Pink),
+        (LearningPage.Title, FASymbol.Bookmark, MeltypeTheme.Tone.Mint),
+        ("打鍵数・ログ", FASymbol.Clock, MeltypeTheme.Tone.Sky),
+        ("更新", FASymbol.Sync, MeltypeTheme.Tone.Peri),
+        ("バックアップ", FASymbol.Save, MeltypeTheme.Tone.Mint),
         // プロファイルは使う人が少ないので、一覧の下に置く
-        ("プロファイル", FASymbol.Contact),
+        ("プロファイル", FASymbol.Contact, MeltypeTheme.Tone.Pink),
     ];
+
+    /// <summary>ページのアイコンを、ページの色の角の丸い地に載せる (左の一覧と、ページの見出し)。一覧に無いページなら null。</summary>
+    internal static Border? Tile(string title, double size)
+    {
+        var index = Array.FindIndex(PageOrder, p => p.Title == title);
+        if (index < 0) return null;
+        var (_, icon, tone) = PageOrder[index];
+        var glyph = new FASymbolIcon { Symbol = icon, FontSize = size * 0.58, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var tile = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.3), VerticalAlignment = VerticalAlignment.Center, Child = glyph };
+        // 色はライト / ダークで変わるので、リソースの名前で引く
+        tile.Bind(Border.BackgroundProperty, tile.GetResourceObservable($"MeltTile{tone}"));
+        glyph.Bind(FASymbolIcon.ForegroundProperty, glyph.GetResourceObservable($"MeltTile{tone}Ink"));
+        return tile;
+    }
 
     private readonly SettingsStore _store = new();
     private readonly IReadOnlyList<(string Category, IReadOnlyList<SettingItem> Items)> _catalog = [.. SettingsCatalog.ForThisPlatform().OrderBy(g => PageIndex(g.Category))];
@@ -184,7 +199,7 @@ internal sealed class MainWindow : Window
             Spacing = 12,
             Children =
             {
-                new FASymbolIcon { Symbol = PageOrder[PageIndex(title)].Icon, FontSize = 18, VerticalAlignment = VerticalAlignment.Center },
+                Tile(title, 26)!,
                 new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
             },
         };

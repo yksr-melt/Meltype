@@ -32,7 +32,19 @@ internal static class MeltypeTheme
         ("MeltMuted", "#5D6984", "#A3AEC7"),
         ("MeltSkyDeep", "#1679B8", "#7FD0F5"),
         ("MeltSkySoft", "#E5F5FD", "#15304A"),
+        // ページのアイコンの地 (MeltTile…) と、その上のアイコン (MeltTile…Ink)。ロゴの水色・ペリウィンクル・ピンクと、それに合うミント
+        ("MeltTileSky", "#DDF1FC", "#173A55"),
+        ("MeltTileSkyInk", "#1679B8", "#8FD3F7"),
+        ("MeltTilePeri", "#E6EBFD", "#262F5C"),
+        ("MeltTilePeriInk", "#4A63C9", "#AFC0FF"),
+        ("MeltTilePink", "#FFE3EE", "#4A2135"),
+        ("MeltTilePinkInk", "#C2336A", "#FFAACB"),
+        ("MeltTileMint", "#DDF5EC", "#183F35"),
+        ("MeltTileMintInk", "#1E8A63", "#86DDBB"),
     ];
+
+    /// <summary>ページのアイコンの地の色 (MeltTile… の名前)。</summary>
+    public enum Tone { Sky, Peri, Pink, Mint }
 
     public static void Apply(Application app)
     {
@@ -61,8 +73,8 @@ internal static class MeltypeTheme
         {
             Setters =
             {
-                new Setter(Border.PaddingProperty, new Thickness(16, 14)),
-                new Setter(Border.CornerRadiusProperty, new CornerRadius(8)),
+                new Setter(Border.PaddingProperty, new Thickness(18, 12)),
+                new Setter(Border.CornerRadiusProperty, new CornerRadius(12)),
                 new Setter(Border.BorderThicknessProperty, new Thickness(1)),
                 new Setter(Border.BackgroundProperty, Brush("MeltCard")),
                 new Setter(Border.BorderBrushProperty, Brush("MeltLine")),
@@ -73,8 +85,8 @@ internal static class MeltypeTheme
         {
             Setters =
             {
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(16, 14)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(8)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(18, 12)),
+                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(12)),
                 new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
                 new Setter(TemplatedControl.BackgroundProperty, Brush("MeltCard")),
                 new Setter(TemplatedControl.BorderBrushProperty, Brush("MeltLine")),
@@ -94,6 +106,41 @@ internal static class MeltypeTheme
                 },
             };
         }
+        // 1 枚のカードにまとめた項目 (SettingsPage.Cards)。項目は縁を消し、2 つ目からは上に区切りの線を引く。
+        // 角の丸みからはみ出さないように中を切る (押せる項目は、乗せると地の色が変わる)
+        yield return new Style(x => x.OfType<Border>().Class("cardGroup"))
+        {
+            Setters =
+            {
+                new Setter(Border.CornerRadiusProperty, new CornerRadius(12)),
+                new Setter(Border.BorderThicknessProperty, new Thickness(1)),
+                new Setter(Border.BackgroundProperty, Brush("MeltCard")),
+                new Setter(Border.BorderBrushProperty, Brush("MeltLine")),
+                new Setter(Visual.ClipToBoundsProperty, true),
+            },
+        };
+        yield return new Style(x => x.OfType<StackPanel>().Class("rows").Child().OfType<Border>().Class("card"))
+        {
+            Setters =
+            {
+                new Setter(Border.CornerRadiusProperty, new CornerRadius(0)),
+                new Setter(Border.BorderThicknessProperty, new Thickness(0, 1, 0, 0)),
+                new Setter(Border.BackgroundProperty, Brushes.Transparent),
+            },
+        };
+        yield return new Style(x => x.OfType<StackPanel>().Class("rows").Child().OfType<Button>().Class("cardButton"))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(0)),
+                new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(0, 1, 0, 0)),
+                new Setter(TemplatedControl.BackgroundProperty, Brushes.Transparent),
+            },
+        };
+        yield return new Style(x => x.OfType<StackPanel>().Class("rows").Child().Is<Control>().NthChild(0, 1))
+        {
+            Setters = { new Setter(Border.BorderThicknessProperty, new Thickness(0)) },
+        };
         // ページの中身: 広い窓でも 1 行が長くなりすぎないように、幅に上限を付ける。
         // 左に寄せると、カードの幅がページごとにいちばん長い文字に合わせて変わるので、窓の幅に広げる (上限を超えた窓では中央に寄る)
         yield return new Style(x => x.OfType<StackPanel>().Class("page"))

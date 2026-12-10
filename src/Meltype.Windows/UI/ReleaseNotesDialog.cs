@@ -50,48 +50,70 @@ internal sealed class ReleaseNotesDialog : Form
         Text = $"Meltype {version} のリリースノート";
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Yu Gothic UI", 9.5F);
-        Size = new Size(LogicalToDeviceUnits(600), LogicalToDeviceUnits(500));
-        MinimumSize = new Size(400, 300);
+        BackColor = Color.White;
+        ForeColor = MeltypeLook.Ink;
+        Icon = MeltypeLook.Logo(32);
+        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(560));
+        MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(300));
 
+        // 上: ロゴと「更新しました」。下に細い線を引いて本文と分ける
+        var logo = new PictureBox { Image = MeltypeLook.Logo(LogicalToDeviceUnits(40)).ToBitmap(), SizeMode = PictureBoxSizeMode.AutoSize, Margin = new Padding(0, 2, 12, 0) };
+        var title = new Label { Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}", AutoSize = true, Font = new Font("Yu Gothic UI", 13F, FontStyle.Bold), Margin = new Padding(0) };
         var intro = new Label
         {
-            Dock = DockStyle.Top,
+            Text = notes is null ? "この版のリリースノートは、GitHub のリリースのページで見られます。" : "新しい機能・直した不具合など、この版で変わったことです。",
             AutoSize = true,
-            MaximumSize = new Size(LogicalToDeviceUnits(560), 0),
-            Padding = new Padding(10, 10, 10, 6),
-            Text = (updated ? $"Meltype を {version} に更新しました。" : $"Meltype {version} です。")
-                + (notes is null ? "\nこの版のリリースノートは、GitHub のリリースのページで見られます。" : "\n新しい機能・直した不具合など、この版で変わったことです。"),
+            ForeColor = MeltypeLook.Muted,
+            Margin = new Padding(1, 2, 0, 0),
         };
+        var heading = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 2, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(16), LogicalToDeviceUnits(20), LogicalToDeviceUnits(14)) };
+        heading.Controls.Add(logo, 0, 0);
+        heading.SetRowSpan(logo, 2);
+        heading.Controls.Add(title, 1, 0);
+        heading.Controls.Add(intro, 1, 1);
+        heading.Paint += (_, e) =>
+        {
+            using var line = new Pen(MeltypeLook.Line);
+            e.Graphics.DrawLine(line, 0, heading.Height - 1, heading.Width, heading.Height - 1);
+        };
+
         var text = new RichTextBox
         {
             Dock = DockStyle.Fill,
             ReadOnly = true,
             ScrollBars = RichTextBoxScrollBars.Vertical,
-            BackColor = SystemColors.Window,
+            BackColor = Color.White,
+            ForeColor = MeltypeLook.Ink,
+            BorderStyle = BorderStyle.None,
             DetectUrls = false,
         };
-        var textPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 0, 10, 0), Visible = notes is not null };
+        var textPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(LogicalToDeviceUnits(24), LogicalToDeviceUnits(12), LogicalToDeviceUnits(8), 0), Visible = notes is not null };
         textPanel.Controls.Add(text);
 
         // 次に更新したときから自動で出さない (設定の「更新後にリリースノートを表示する」と同じ)
-        var dontShow = new CheckBox { Text = "今後表示しない", AutoSize = true, Checked = !showAfterUpdate };
+        var dontShow = new CheckBox { Text = "今後表示しない", AutoSize = true, Checked = !showAfterUpdate, ForeColor = MeltypeLook.Muted, Margin = new Padding(0, LogicalToDeviceUnits(7), 0, 0) };
         dontShow.CheckedChanged += (_, _) => setShowAfterUpdate?.Invoke(!dontShow.Checked);
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
-        footer.Controls.Add(dontShow);
 
-        var close = new Button { Text = "閉じる", AutoSize = true, DialogResult = DialogResult.OK };
+        var close = MeltypeLook.Flat(new Button { Text = "閉じる", DialogResult = DialogResult.OK }, primary: true);
         close.Click += (_, _) => Close();
-        var page = new Button { Text = "GitHub で見る", AutoSize = true };
+        var page = MeltypeLook.Flat(new Button { Text = "GitHub で見る" });
         page.Click += (_, _) => Open(Config.ProjectInfo.ReleaseUrl(version));
-        var all = new Button { Text = "過去のリリースノート...", AutoSize = true };
+        var all = MeltypeLook.Flat(new Button { Text = "過去のリリースノート..." });
         all.Click += (_, _) => Open(Config.ProjectInfo.ReleasesUrl);
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         buttons.Controls.AddRange([close, page, all]);
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(52), BackColor = MeltypeLook.Footer, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(10), LogicalToDeviceUnits(14), LogicalToDeviceUnits(8)) };
+        footer.Controls.Add(buttons);
+        footer.Controls.Add(new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, Controls = { dontShow } });
+        footer.Paint += (_, e) =>
+        {
+            using var line = new Pen(MeltypeLook.Line);
+            e.Graphics.DrawLine(line, 0, 0, footer.Width, 0);
+        };
 
         Controls.Add(textPanel);
-        Controls.Add(intro);
+        Controls.Add(heading);
         Controls.Add(footer);
-        Controls.Add(buttons);
         AcceptButton = close;
         CancelButton = close;
         // WinForms の TextBox は、選択範囲をコードで指定していないと最初のフォーカスで中身を全選択する (TextBox.OnGotFocus)。
@@ -104,10 +126,15 @@ internal sealed class ReleaseNotesDialog : Form
             text.Select(0, 0);
             close.Focus();
         };
-        if (notes is null) Height = intro.PreferredHeight + footer.PreferredSize.Height + buttons.PreferredSize.Height + LogicalToDeviceUnits(60);
+        // 本文が無ければ、見出しとボタンだけの高さにする
+        if (notes is null)
+        {
+            MinimumSize = new Size(MinimumSize.Width, 0);
+            ClientSize = new Size(ClientSize.Width, heading.PreferredSize.Height + footer.Height);
+        }
     }
 
-    /// <summary>見出しは大きく太く Meltype の水色に、強調は太字、インラインコードは等幅で出す。リンクは文字だけ出す。</summary>
+    /// <summary>見出しは大きく太く Meltype の水色に、強調は太字、インラインコードは等幅で淡い水色の地に出す。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
     private static void Render(RichTextBox text, string markdown)
     {
         var baseFont = text.Font;
@@ -123,7 +150,9 @@ internal sealed class ReleaseNotesDialog : Form
             if (line.Kind == Config.ReleaseNotesMarkdown.LineKind.Bullet)
             {
                 text.SelectionFont = baseFont;
-                text.AppendText(new string(' ', line.Indent) + "・");
+                text.AppendText(new string(' ', line.Indent));
+                text.SelectionColor = MeltypeLook.Pink;
+                text.AppendText("・");
             }
             foreach (var span in line.Spans)
             {
@@ -131,6 +160,7 @@ internal sealed class ReleaseNotesDialog : Form
                     span.Bold || heading ? FontStyle.Bold : FontStyle.Regular);
                 text.SelectionFont = font;
                 text.SelectionColor = heading ? MeltypeLook.SkyDeep : text.ForeColor;
+                text.SelectionBackColor = span.Code ? MeltypeLook.SkySoft : text.BackColor;
                 text.AppendText(span.Text);
             }
         }

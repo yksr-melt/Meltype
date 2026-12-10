@@ -86,16 +86,19 @@ internal abstract class KeyCountCanvas : Control
     }
 
     /// <summary>
-    /// 数の多さの色。0 は灰色、少ないほど淡い水色、多いほど濃い水色。
+    /// 数の多さの色。0 は灰色、少ないほど淡い水色で、多くなるにつれてロゴの色の順 (水色 → ペリウィンクル → ピンク) に移る。
     /// 平方根で伸ばす (よく打つキーの数は少ないキーの何十倍もあるので、そのままでは少ないキーがみな同じ淡さになる)。
     /// </summary>
     protected static Color Shade(long value, long max)
     {
         if (value <= 0 || max <= 0) return Empty;
         var t = Math.Sqrt((double)value / max);
-        return t < 0.5
-            ? Mix(Color.FromArgb(0xDC, 0xF0, 0xFC), MeltypeLook.Sky, t / 0.5)
-            : Mix(MeltypeLook.Sky, Color.FromArgb(0x12, 0x5E, 0x96), (t - 0.5) / 0.5);
+        return t switch
+        {
+            < 0.45 => Mix(Color.FromArgb(0xDC, 0xF0, 0xFC), MeltypeLook.Sky, t / 0.45),
+            < 0.8 => Mix(MeltypeLook.Sky, MeltypeLook.Peri, (t - 0.45) / 0.35),
+            _ => Mix(MeltypeLook.Peri, MeltypeLook.Pink, (t - 0.8) / 0.2),
+        };
     }
 
     /// <summary>Shade の地に載せる文字の色 (濃い地なら白)。</summary>
@@ -172,7 +175,11 @@ internal sealed class KeyCountToday : KeyCountCanvas
     {
         var height = U(112);
         if (g is null) return height;
-        var left = U(20);
+        // 左にロゴ
+        var logoSize = U(48);
+        using (var logo = MeltypeLook.Logo(logoSize))
+            g.DrawIcon(logo, new Rectangle(U(20), U(30), logoSize, logoSize));
+        var left = U(20) + logoSize + U(16);
         var today = _days[^1];
         var yesterday = _days[^2];
         Write(g, "今日", Body, left, U(16), Muted);
@@ -184,7 +191,7 @@ internal sealed class KeyCountToday : KeyCountCanvas
         var (mark, color) = diff >= 0 ? ("▲", MeltypeLook.SkyDeep) : ("▼", Muted);
         Write(g, $"{mark} 昨日より {N(Math.Abs(diff))}", Small, left, U(32) + numberSize.Height + U(2), color);
 
-        // 右に 14 日間の棒 (今日だけ濃く)。上に合計
+        // 右に 14 日間の棒 (今日だけピンク)。上に累計
         var barsWidth = U(14 * 11);
         var right = Width - U(20);
         var bars = new RectangleF(right - barsWidth, U(46), barsWidth, U(44));
@@ -196,7 +203,7 @@ internal sealed class KeyCountToday : KeyCountCanvas
         {
             var h = Math.Max(U(3), bars.Height * _days[i] / max);
             var r = new RectangleF(bars.X + i * slot + U(1.5F), bars.Bottom - h, slot - U(3), h);
-            Fill(g, r, U(2), i == _days.Length - 1 ? MeltypeLook.SkyDeep : _days[i] == 0 ? Empty : Color.FromArgb(0xB9, 0xE2, 0xF8));
+            Fill(g, r, U(2), i == _days.Length - 1 ? MeltypeLook.Pink : _days[i] == 0 ? Empty : Color.FromArgb(0xB9, 0xE2, 0xF8));
             var day = DateTime.Today.AddDays(i - _days.Length + 1);
             Tip(new RectangleF(bars.X + i * slot, bars.Y, slot, bars.Height), $"{day:M/d (ddd)}  {N(_days[i])} 打");
         }
@@ -223,6 +230,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
     private Dictionary<string, long> _keys = [];
     private Dictionary<string, long> _days = [];
     private long _keyTotal;
+    private List<KeyValuePair<string, long>> _top = [];
 
     public void Show(KeyCounter.Analysis analysis, List<KeyValuePair<string, long>> keys, List<KeyValuePair<string, long>> days)
     {
@@ -230,6 +238,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         _keys = keys.ToDictionary(p => p.Key, p => p.Value);
         _days = days.ToDictionary(p => p.Key, p => p.Value);
         _keyTotal = Math.Max(1, _keys.Values.Sum());
+        _top = [.. keys.Take(10)];
         var a = analysis;
         AccessibleName = string.Join("、",
             $"よく打つキー {string.Join(" ", keys.Take(5).Select(p => p.Key))}",
@@ -246,9 +255,11 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         var margin = U(20);
         var width = Math.Max(U(300), Width - margin * 2);
         var y = U(16);
-        y = Section(g, "キーボード", "よく打つキーほど濃い色", margin, y, width);
+        y = Section(g, "キーボード", "よく打つキーほどピンクに近い色", margin, y, width);
         y = Keyboard(g, margin, y, width) + U(14);
         y = Hands(g, a, margin, y, width) + U(28);
+        y = Section(g, "よく打つキー", "上位 10 キー", margin, y, width);
+        y = Ranking(g, margin, y, width) + U(28);
         y = Section(g, "1 日のリズム", "時間帯ごとの打鍵数", margin, y, width);
         y = Rhythm(g, a, margin, y, width) + U(28);
         y = Section(g, "日ごとの記録", "1 マス 1 日", margin, y, width);
@@ -374,8 +385,48 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         return y + U(48);
     }
 
+    /// <summary>よく打つキーの順位。広い窓では 2 列 (1〜5 位・6〜10 位) に並べる。</summary>
+    private int Ranking(Graphics? g, int x, int y, int width)
+    {
+        if (_top.Count == 0)
+        {
+            if (g is not null) Write(g, "まだ数えていません。", Body, x, y, Muted);
+            return y + U(20);
+        }
+        var rowHeight = U(30);
+        var columns = width >= U(520) ? 2 : 1;
+        var perColumn = (_top.Count + columns - 1) / columns;
+        if (g is null) return y + perColumn * rowHeight;
+        var columnGap = U(28);
+        var columnWidth = (width - columnGap * (columns - 1)) / columns;
+        var max = _top[0].Value;
+        for (var i = 0; i < _top.Count; i++)
+        {
+            var (key, count) = _top[i];
+            var left = x + i / perColumn * (columnWidth + columnGap);
+            var top = y + i % perColumn * rowHeight;
+            var shade = Shade(count, max);
+            var rank = (i + 1).ToString(CultureInfo.InvariantCulture);
+            Write(g, rank, Bold, left + U(14) - Measure(g, rank, Bold).Width, top + (rowHeight - Measure(g, rank, Bold).Height) / 2, Muted);
+            // キーの名前は、キーボードの図と同じ色のキーの形に書く
+            var chip = new RectangleF(left + U(22), top + U(3), U(76), rowHeight - U(8));
+            Fill(g, chip, U(6), shade);
+            var font = Measure(g, key, Small).Width <= chip.Width - U(8) ? Small : Tiny;
+            var keySize = Measure(g, key, font);
+            Write(g, key, font, chip.X + (chip.Width - keySize.Width) / 2, chip.Y + (chip.Height - keySize.Height) / 2, OnShade(shade));
+            var value = N(count);
+            var valueWidth = U(64);
+            Write(g, value, Body, left + columnWidth - Measure(g, value, Body).Width, top + (rowHeight - Measure(g, value, Body).Height) / 2 - U(1), Ink);
+            var bar = new RectangleF(chip.Right + U(10), top + rowHeight / 2F - U(5), Math.Max(U(10), columnWidth - (chip.Right - left) - U(10) - valueWidth - U(8)), U(8));
+            Fill(g, bar, U(4), Empty);
+            Fill(g, bar with { Width = Math.Max(bar.Height, bar.Width * count / max) }, U(4), shade);
+            Tip(new RectangleF(left, top, columnWidth, rowHeight), $"{key}  {N(count)} 打 ({100.0 * count / _keyTotal:0.0}%)");
+        }
+        return y + perColumn * rowHeight;
+    }
+
     /// <summary>
-    /// 24 時間の輪: 時計のように真上を 0 時にして、時間帯ごとの数を外へ伸びる花びらで描く。最も多い時間帯は濃い色。
+    /// 24 時間の輪: 時計のように真上を 0 時にして、時間帯ごとの数を外へ伸びる花びらで描く。色はキーボードの図と同じく、多いほどピンクに近づく。
     /// 右に、日ごとの数 (1 日の平均・最多の日・連続日数・この 7 日間)。
     /// </summary>
     private int Rhythm(Graphics? g, KeyCounter.Analysis a, int x, int y, int width)
@@ -401,7 +452,7 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
                 var length = (outer - inner - petal) * a.Hours[h] / max;
                 var from = new PointF(center.X + cos * (inner + petal / 2), center.Y + sin * (inner + petal / 2));
                 var to = new PointF(from.X + cos * length, from.Y + sin * length);
-                using var pen = new Pen(h == a.PeakHour ? Color.FromArgb(0x12, 0x5E, 0x96) : a.Hours[h] == 0 ? Empty : Shade(a.Hours[h], max), petal)
+                using var pen = new Pen(a.Hours[h] == 0 ? Empty : Shade(a.Hours[h], max), petal)
                 {
                     StartCap = LineCap.Round,
                     EndCap = LineCap.Round,

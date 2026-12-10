@@ -37,7 +37,15 @@ internal static class Pages
         return page;
     }
 
-    public static TextBlock Header(string title) => new() { Text = title, Classes = { "pageHeader" } };
+    /// <summary>ページの見出し。左の一覧にあるページなら、左にそのページのアイコンを置く。</summary>
+    public static Control Header(string title)
+    {
+        var text = new TextBlock { Text = title, Classes = { "pageHeader" } };
+        if (MainWindow.Tile(title, 38) is not { } tile) return text;
+        text.Margin = default;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 0, 0, 10), Children = { tile, text } };
+    }
 
     /// <summary>別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。</summary>
     public static async Task Popup(Window owner, string title, double width, Control content)
