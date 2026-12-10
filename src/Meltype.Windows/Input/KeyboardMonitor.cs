@@ -24,6 +24,9 @@ internal sealed class KeyboardMonitor : IDisposable
     /// <summary>Meltype 自身が SendInput した打鍵に付ける印 ("MELT")。InjectedInput と PhysicalInput の区別に使う (設計書 §7)。</summary>
     public static readonly UIntPtr InjectedMarker = unchecked((UIntPtr)0x4D454C54u);
 
+    /// <summary>Meltype IME の DLL が送り直した打鍵に付ける印 ("MLTP"。native/tip/impl/src/tip/keyboard.rs の REINJECT_MARKER)。</summary>
+    public static readonly UIntPtr TipReinjectMarker = unchecked((UIntPtr)0x4D4C5450u);
+
     private readonly Func<KeyEvent, bool> _onKey;
     private readonly Func<MouseButtonEvent, bool> _onMouseButton;
     private readonly Action<IntPtr> _onForegroundChanged;
@@ -126,12 +129,12 @@ internal sealed class KeyboardMonitor : IDisposable
 
     /// <summary>
     /// 判定せずにそのままアプリに通す打鍵。
-    /// Meltype 自身が再入力した打鍵 (ループ防止) と、整合性レベルの低いプロセスが送った打鍵。
+    /// Meltype 自身 (Meltype.exe と Meltype IME の DLL) が再入力した打鍵 (ループ防止) と、整合性レベルの低いプロセスが送った打鍵。
     /// 後者を手で打ったキーとして扱うと、Meltype の整合性レベルで送り直すことになり、Windows がそのプロセスに許していない入力の制限 (UIPI) を越えてしまう。
     /// そのため設定「ほかのソフトが送ったキーも処理する」が ON でも、遠隔操作の接続中でも通す。同じか高い整合性レベルのソフトからの入力には、この印は付かない。
     /// </summary>
     internal static bool PassesThrough(in Native.KBDLLHOOKSTRUCT data) =>
-        data.dwExtraInfo == InjectedMarker || (data.flags & Native.LLKHF_LOWER_IL_INJECTED) != 0;
+        data.dwExtraInfo == InjectedMarker || data.dwExtraInfo == TipReinjectMarker || (data.flags & Native.LLKHF_LOWER_IL_INJECTED) != 0;
 
     private IntPtr MouseCallback(int code, IntPtr wParam, IntPtr lParam)
     {

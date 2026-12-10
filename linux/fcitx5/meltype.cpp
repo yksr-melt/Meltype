@@ -304,6 +304,8 @@ const char *boolean(bool value) { return value ? "true" : "false"; }
 // ---- キー: 文字の無いキー → 本体が使う Windows の仮想キーコード (ibus-engine-meltype と同じ)。文字を入力するキーは文字だけを渡す ----
 
 int specialKey(fcitx::KeySym sym) {
+    // F13〜F24 (切り替えキーに登録したときだけ本体が使う。CapsLock のロックを切り替えずに CapsLock の位置で切り替えるには、CapsLock を割り当て直す)
+    if (sym >= FcitxKey_F13 && sym <= FcitxKey_F24) return 0x7C + (sym - FcitxKey_F13);
     switch (sym) {
     case FcitxKey_Return: case FcitxKey_KP_Enter: return 0x0D;
     case FcitxKey_Tab: return 0x09;
