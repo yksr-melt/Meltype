@@ -339,7 +339,7 @@ public sealed class Settings
      Description("例: Vulkan0。空なら CPU。")]
     public string ZenzaiDevice { get; set; } = "";
 
-    [Category("変換"), DisplayName("リアルタイム敬語変換"),
+    [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
 
