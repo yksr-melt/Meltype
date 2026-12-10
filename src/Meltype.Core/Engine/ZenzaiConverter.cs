@@ -167,6 +167,12 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? Answer(live, answered) : null;
     }
 
+    /// <summary>答えの控えを捨てる (DevTools の --zenzai-perf が、同じ読みを毎回 llama-server に頼んで測る)。</summary>
+    internal void ClearCache()
+    {
+        lock (_gate) _cache.Clear();
+    }
+
     public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
     {
         if (Live(request) is not { } live) return null;

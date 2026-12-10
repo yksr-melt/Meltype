@@ -20,12 +20,6 @@ internal sealed record CompositionServices
     /// <summary>ユーザーが選び直した変換の記録 (次から最初の候補にする)。</summary>
     public ConversionHistory? History { get; init; }
 
-    /// <summary>
-    /// 読みに対する変換エンジンの候補の一覧 (読み, 答えを待ってよい時刻 <see cref="Engine.ConversionRequest.Deadline"/>)。時間がかかることがあるので、
-    /// 候補を切り替え始めたときだけ呼ぶ。null なら補助辞書の候補だけ。
-    /// </summary>
-    public Func<string, long, IReadOnlyList<string>>? MoreCandidates { get; init; }
-
     /// <summary>英訳の候補 (複雑な → complex)。null なら出さない。</summary>
     public TranslationDictionary? Translations { get; init; }
 

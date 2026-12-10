@@ -484,6 +484,11 @@ internal sealed class TipServer : IDisposable
                         if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(() => SettingsRequested?.Invoke());
                         reply = "{}";
                     }
+                    else if (request.Panic is { } panic)
+                    {
+                        ReportPanic(host.Process ?? "Meltype", panic);
+                        reply = "{}";
+                    }
                     else if (request.CaretOnly && request.Caret is { } caretRect)
                     {
                         _composition.NotifyCaretRect(request.Thread, caretRect);
@@ -566,7 +571,10 @@ internal sealed class TipServer : IDisposable
         var output = connection.Host.Handle(e);
         if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
-        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0)
+        // 入力欄に入った知らせに DLL が位置を付けられなかったら、表示しない (常駐側でキャレットも探さない)。
+        // 位置の無い知らせは入力欄でない所 (IME を使わない文書) からも来て、そこへ UI Automation・MSAA で問い合わせるとアプリが応答しなくなることがある (#2083)。
+        // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
+        if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
         if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
         {
@@ -725,6 +733,15 @@ internal sealed class TipServer : IDisposable
     /// <summary>タスクバーの入力モードの表示 (「あ」「A」) が右クリックされた (UI スレッド)。</summary>
     public event Action? SettingsRequested;
 
+    /// <summary>DLL がアプリ (1 つ目の引数) の中で panic した。2 つ目の引数は場所と内容。DLL はその操作を途中でやめて動き続ける (UI スレッド)。</summary>
+    public event Action<string, string>? ClientPanicked;
+
+    private void ReportPanic(string process, string message)
+    {
+        process = Shown(process);
+        if (_invoker.IsHandleCreated && !_invoker.IsDisposed) _invoker.BeginInvoke(() => ClientPanicked?.Invoke(process, message));
+    }
+
     private void ReportOutdated(string process)
     {
         process = Shown(process);
@@ -835,11 +852,12 @@ internal sealed class TipServer : IDisposable
 
 /// <summary>
 /// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"caret":[l,t,r,b],"event":{ImeEvent}}、編集後の位置通知 {"thread":…,"caret":[l,t,r,b]}、
-/// 変換の結果を待つ {"wait":世代}、または「Meltype」を開く {"openSettings":true}。thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
+/// 変換の結果を待つ {"wait":世代}、「Meltype」を開く {"openSettings":true}、または DLL が panic した {"panic":"場所と内容"}。
+/// thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
 /// </summary>
-internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false, bool OpenSettings = false)
+internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false, bool OpenSettings = false, string? Panic = null)
 {
-    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : OpenSettings ? "openSettings" : Event.GetType().Name;
+    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : OpenSettings ? "openSettings" : Panic is not null ? "panic" : Event.GetType().Name;
 
     /// <summary>読めない・形の違う要求なら null。</summary>
     public static TipRequest? Parse(string json)
@@ -851,6 +869,7 @@ internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, 
             if (root.ValueKind != JsonValueKind.Object) return null;
             if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, null, Waiting, since) : null;
             if (root.TryGetProperty("openSettings", out var open)) return open.ValueKind == JsonValueKind.True ? new(0, null, null, Waiting, null, OpenSettings: true) : null;
+            if (root.TryGetProperty("panic", out var panic)) return panic.ValueKind == JsonValueKind.String ? new(0, null, null, Waiting, null, Panic: panic.GetString()) : null;
             // 数でない値 (null・文字列) は TryGet… が例外を投げるので、先に種類を見る
             static bool Number(JsonElement root, string name, out JsonElement value) =>
                 root.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number;
