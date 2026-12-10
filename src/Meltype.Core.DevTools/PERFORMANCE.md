@@ -5,17 +5,13 @@ Meltype キーボードで決まった例文を打ち、1 キーの遅延・Spac
 アプリ本体には組み込まないので、ふだんの入力では何も測らず、何もログに残しません。
 精度は `--perf` では測りません。[開発文書の「精度の比較」](../../docs/dev/DEVELOPMENT.md#精度の比較) の手順で比べます。
 
-```powershell
-$env:MELTYPE_MOZC = "$PWD\native\mozc\bin\mozc_server.exe"
+```bash
+node tools/fetch-mozc.ts
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
 ```
 
-```bash
-MELTYPE_MOZC=/path/to/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json
-```
-
 `--perf 出力ファイル [例文のファイル] [回数]` です。例文は既定で `src/Meltype.Core.DevTools/data/perf-cases.txt` (1 行に 1 つの打ったもの)、回数は 5 回です。
-`MELTYPE_MOZC` が無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
+`mozc_server` は、`MELTYPE_MOZC` に指定したもの、無ければ `node tools/fetch-mozc.ts` で取得したものを使います。どちらも無いとエラーになります。`--judge-only --perf` は判定だけ (漢字にしない) で測るので、時間は Mozc ありのものと比べられません。
 必ず `-c Release` で動かしてください (結果の `meta.configuration` に残ります)。
 
 ## 前と後を比べる
@@ -64,4 +60,16 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare "$tm
 
 Windows のキーボードフック・TSF・IMK・IBus とのやり取りと、画面に描くまでの時間は含みません (`Meltype.Core` の中だけ)。
 テストは JIT で動くので、Mac・Linux の NativeAOT の Core の時間とは一致しません。前と後の比較には使えます。
-Zenzai を含む実際の入力は `--repro` で別に確認します ([開発文書](../../docs/dev/DEVELOPMENT.md#maclinux-でのテスト))。
+Zenzai は `--perf` では測りません。下の `--zenzai-perf` で測ります。
+
+## Zenzai (--zenzai-perf)
+
+`--zenzai-perf [読みのファイル] [回数]` は、Zenzai が長い読みを 1 回で変換する時間を、読みごとの p50 / p95 と 1 文字あたりの時間の Markdown の表で出します。読みは既定で `src/Meltype.Core.DevTools/data/zenzai-perf-cases.txt`、回数は 5 回です。
+`MELTYPE_ZENZAI_SERVER` (llama-server)・`MELTYPE_ZENZAI_MODEL` (zenz の .gguf)・`MELTYPE_MOZC` が要ります。
+
+```bash
+MELTYPE_MOZC=/path/to/mozc_server MELTYPE_ZENZAI_SERVER=/path/to/llama-server MELTYPE_ZENZAI_MODEL=/path/to/zenz.gguf \
+  dotnet run -c Release --project src/Meltype.Core.DevTools -- --zenzai-perf
+```
+
+毎回 `ZenzaiConverter` の控えを捨てて頼むので、時間には打鍵の区切りを待つ時間・llama-server の推論・Mozc で答えを確かめる時間が入ります。

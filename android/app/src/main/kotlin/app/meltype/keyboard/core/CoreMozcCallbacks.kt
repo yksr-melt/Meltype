@@ -7,7 +7,7 @@ import app.meltype.keyboard.mozc.MozcBackend
 import app.meltype.keyboard.mozc.MozcWord
 
 /**
- * Core が送る Mozc の要求 (src/Meltype.Core/Engine/LineMozcEngine.cs) に、[mozc] で答える。
+ * Core が送る Mozc の要求 (src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs) に、[mozc] で答える。
  * JNI が Core の変換のスレッド (入力のスレッドとは別) から呼ぶ。
  */
 internal class CoreMozcCallbacks(

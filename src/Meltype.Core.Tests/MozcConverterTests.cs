@@ -3,7 +3,8 @@
 
 using System.Diagnostics;
 using System.Text;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 
 namespace Meltype.Tests;
 
