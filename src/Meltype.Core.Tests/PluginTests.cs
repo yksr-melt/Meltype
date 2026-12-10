@@ -2,6 +2,11 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Meltype.Composition;
+using Meltype.Config;
 using Meltype.Conversion.Utility;
 using Meltype.Input;
 using static Meltype.DevTools.TypingHarness;
@@ -30,18 +35,20 @@ public sealed class PluginTests : IDisposable
     private void Write(string name, string source) => File.WriteAllText(Path.Combine(_directory, name), source);
 
     /// <summary>
-    /// 答えが届くまで、同じ読みを変換し直す。子プロセスはテストでは JIT で動くので、最初の答えが <see cref="PluginHost.WaitMs"/> に間に合わないことがある
-    /// (間に合わなかった答えは、同じ読みの次の変換で出る)。
+    /// 変換を始めたときの、読みへのプラグインの候補 (プラグインを 1 回動かす)。子プロセスはテストでは JIT で動くので、答えが <see cref="PluginHost.WaitMs"/> に
+    /// 間に合わないことがある。そのときは入力欄と同じく、答えが届くまで、プラグインを動かさずに変換し直す (deadline を過ぎた問い合わせ)。
+    /// 前の答えと区別するため、続けて呼ぶときは違う読みにする。
     /// </summary>
     private IReadOnlyList<string> Candidates(string reading)
     {
+        var candidates = _host.Candidates(reading, long.MaxValue);
         var watch = Stopwatch.StartNew();
-        while (true)
+        while (candidates.Count == 0 && watch.Elapsed < TimeSpan.FromSeconds(30))
         {
-            var candidates = _host.Candidates(reading, long.MaxValue);
-            if (candidates.Count > 0 || watch.Elapsed > TimeSpan.FromSeconds(20)) return candidates;
             Thread.Sleep(50);
+            candidates = _host.Candidates(reading, 0);
         }
+        return candidates;
     }
 
     private const string Omikuji = """
@@ -73,7 +80,7 @@ public sealed class PluginTests : IDisposable
         var mixed = new Keyboard { Plugins = _host };
         mixed.Type("kyouhagoogle");
         mixed.Press(VirtualKeys.Convert);
-        // 間に合わなかった答えは同じ入力の次の変換で出るので、答えが届くのを待って変換し直す
+        // 間に合わなかったときは同じ読みの前の答えを出すので、答えが届くのを待って変換し直す
         mixed.Press(VirtualKeys.Escape);
         Thread.Sleep(1000);
         mixed.Press(VirtualKeys.Convert);
@@ -83,52 +90,108 @@ public sealed class PluginTests : IDisposable
     }
 
     [Fact]
-    public void Plugin_CannotReachOutsideOrRememberEarlierInput()
+    public void LateAnswer_IsAddedToTheCandidates_WhenItArrives()
     {
-        // ファイル・ネット・プロセス・.NET の型に触れる名前が無い
-        Write("outside.js", """
+        Write("slow.js", """
             function convert(input) {
-              if (input.reading !== "そと") return null;
-              return [typeof require, typeof fetch, typeof XMLHttpRequest, typeof process, typeof setTimeout, typeof System, typeof importNamespace].map(String);
+              const until = Date.now() + 300;
+              while (Date.now() < until) {}
+              return ["おそい"];
             }
             """);
-        // 呼ぶたびに作り直すので、前に打ったものを覚えておけない
-        Write("memory.js", """
-            var typed = [];
+        _host.Refresh();
+        using var answered = new ManualResetEventSlim();
+        _host.Answered += answered.Set;
+        var session = new TestSession(() => new Settings(), services: new CompositionServices { Plugins = () => _host }, lateResults: true);
+        var converted = SessionFacadeTests.Type(session, "matsu ")[^1];
+        Assert.DoesNotContain("おそい", converted.View!.Candidates);
+        Assert.True(answered.Wait(TimeSpan.FromSeconds(30)), "答えが届いたら知らせる");
+        Assert.Contains("おそい", session.RefreshConversion()?.View?.Candidates ?? []);
+    }
+
+    [Fact]
+    public void Plugin_CannotRunProgramsOrUseDotNet()
+    {
+        Write("outside.js", """
             function convert(input) {
-              if (!input.reading.startsWith("めも")) return null;
-              typed.push(input.reading);
-              return [typed.join(",")];
+              return [typeof require, typeof process, typeof System, typeof importNamespace].map(String);
             }
             """);
         _host.Refresh();
         Assert.All(Candidates("そと"), type => Assert.Equal("undefined", type));
-        Assert.Equal(["めもいち"], Candidates("めもいち"));
-        Assert.Equal(["めもに"], Candidates("めもに"));
     }
 
     [Fact]
-    public void Plugin_ThatNeverEndsOrCrashes_DoesNotStopTheOthers()
+    public void Plugin_RemembersEarlierInput_AndKeepsLocalStorageWhenReadAgain()
     {
-        Write("a-loop.js", """
-            function convert(input) { while (true) {} }
+        const string Memory = """
+            var typed = [];
+            function convert(input) {
+              typed.push(input.reading);
+              localStorage.setItem("count", String(Number(localStorage.getItem("count") ?? 0) + 1));
+              return [typed.join(",") + "/" + localStorage.getItem("count")];
+            }
+            """;
+        Write("memory.js", Memory);
+        _host.Refresh();
+        Assert.Equal(["いち/1"], Candidates("いち"));
+        Assert.Equal(["いち,に/2"], Candidates("に"));
+        // 書き換えたプラグインは読み直すので、グローバルの値は消え、localStorage は残る
+        Write("memory.js", Memory + "// 2");
+        _host.Refresh();
+        Assert.Equal(["さん/3"], Candidates("さん"));
+    }
+
+    [Fact]
+    public void Plugin_CanAskTheNetwork()
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        var serving = Task.Run(() =>
+        {
+            using var client = server.AcceptTcpClient();
+            using var stream = client.GetStream();
+            var request = new StringBuilder();
+            var buffer = new byte[4096];
+            while (!request.ToString().Contains("\r\n\r\n", StringComparison.Ordinal) && stream.Read(buffer) is > 0 and var read)
+                request.Append(Encoding.ASCII.GetString(buffer, 0, read));
+            var body = Encoding.UTF8.GetBytes("""{"word":"天気"}""");
+            stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+            stream.Write(body);
+            return request.ToString();
+        });
+        Write("net.js", $$"""
+            async function convert(input) {
+              const response = await fetch("http://127.0.0.1:{{((IPEndPoint)server.LocalEndpoint).Port}}/word?q=" + encodeURIComponent(input.reading));
+              return [(await response.json()).word];
+            }
             """);
-        // Jint の再帰の制限に数えられない再帰。子プロセスが落ちるか、1 回の問い合わせの限度を超えて終わる
-        Write("b-crash.js", """
+        _host.Refresh();
+        Assert.Equal(["天気"], Candidates("てんき"));
+        Assert.StartsWith("GET /word?q=%E3%81%A6%E3%82%93%E3%81%8D ", serving.Result, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Plugin_ThatCrashes_DoesNotStopTheOthers()
+    {
+        // Jint の制限に数えられない再帰。子プロセスが落ちるか、1 回の呼び出しの限度を超えて終わる
+        Write("a-crash.js", """
             function convert(input) {
               if (input.reading !== "おちる") return null;
               function* deep() { yield* deep(); }
               return [...deep()];
             }
             """);
-        Write("c-omikuji.js", Omikuji);
+        Write("b-echo.js", """
+            function convert(input) { return ["「" + input.reading + "」"]; }
+            """);
         _host.Refresh();
-        Assert.Equal(["大吉"], Candidates("おみくじ"));
+        Assert.Equal(["「まえ」"], Candidates("まえ"));
         var watch = Stopwatch.StartNew();
         Assert.Empty(_host.Candidates("おちる", long.MaxValue));
         Assert.True(watch.ElapsedMilliseconds < 1000, $"落ちるプラグインを {watch.ElapsedMilliseconds}ms 待った");
         // 次の問い合わせで起動し直す
-        Assert.Equal(["大吉"], Candidates("おみくじ"));
+        Assert.Equal(["「あと」"], Candidates("あと"));
     }
 
     [Fact]

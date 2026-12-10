@@ -164,11 +164,19 @@ public sealed class MeltypeRuntime : IDisposable
 
     private HybridConverter Converter => _converter ?? throw new InvalidOperationException("変換エンジンを先に用意してください (StartConverter)");
 
-    /// <summary>変換エンジンの答えが後から届いた (入力欄に refresh を送る)。ワーカーのスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
+    /// <summary>変換エンジン・プラグインの答えが後から届いた (入力欄に refresh を送る)。ワーカーのスレッドで呼ぶ。<see cref="StartConverter"/> の後に登録する。</summary>
     public event Action? ConversionReady
     {
-        add => Converter.ResultReady += value;
-        remove => Converter.ResultReady -= value;
+        add
+        {
+            Converter.ResultReady += value;
+            _plugins!.Answered += value;
+        }
+        remove
+        {
+            Converter.ResultReady -= value;
+            _plugins!.Answered -= value;
+        }
     }
 
     /// <summary>

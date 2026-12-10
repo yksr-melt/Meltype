@@ -15,20 +15,20 @@ namespace Meltype.Conversion.Utility;
 /// プラグインは Meltype の外の人が書いたコードなので、入力する Meltype のプロセスでは動かさない (子プロセスが落ちても止まっても、入力は止まらない)。
 /// 子プロセスは、プラグインのファイルがあるときだけ起動し、ファイルが変わったら起動し直す (<see cref="Refresh"/>)。
 /// 落ちた・答えなかった子プロセスは終わらせ、次の問い合わせで起動し直す。
-/// 子プロセスは標準入力が閉じたら終わり、1 回の問い合わせが長すぎても自分で終わるので、Meltype が強制終了しても残らない。
+/// 子プロセスは標準入力が閉じたら終わり、1 つのプラグインが長すぎても自分で終わるので、Meltype が強制終了しても残らない。
 /// </summary>
 internal sealed class PluginHost : IDisposable
 {
     /// <summary>
-    /// 変換を始めたときに答えを待つ長さ。プラグインは手元の計算だけなので、普段は 1ms もかからない。
+    /// 変換を始めたときに答えを待つ長さ。手元の計算だけのプラグインは、普段は 1ms もかからない。
     /// 遅い・止まったプラグインがあっても、Space から候補が出るまでの遅れをこれまでにする (変換エンジンの答えを待つ時間とは別)。
-    /// 間に合わなかった答えは覚えておき、同じ入力をもう一度変換したときに出す。
+    /// 間に合わなかった答え (ネットに問い合わせるプラグインなど) は、届いたときに <see cref="Answered"/> で知らせて候補に足す。
     /// </summary>
     internal const int WaitMs = 50;
 
-    // 子プロセスの起動と 1 回の問い合わせを待つ長さ。子プロセスは 1 回の問い合わせが 1 秒を超えたら自分で終わる (src/Meltype.Plugins/Program.cs) ので、
-    // これを超えても答えなければ、子プロセスが動いていない (起動できない・止まった) として終わらせる
-    private const int AnswerMs = 3000;
+    // 子プロセスが動いていない (止まった) とみなす長さ。子プロセスは、1 つのプラグインが制限 (5 秒) を超えても終わらなければ自分で終わる
+    // (src/Meltype.Plugins/Program.cs) ので、プラグインが多くて遅いだけなら、これより先に答える
+    private const int AnswerMs = 60_000;
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -36,17 +36,24 @@ internal sealed class PluginHost : IDisposable
     private readonly string _hostPath;
     private readonly Func<bool> _logTypedText;
     private readonly LatestRequestWorker<Query> _worker;
-    // 子プロセスと、そのときのプラグインのファイル。ワーカー (問い合わせ) とタイマー (Refresh) が _gate の中で使う
+    // 子プロセスと、そのときのプラグインのファイル。ワーカー (問い合わせ)・タイマー (Refresh)・Dispose が _gate の中で読み書きする。
+    // 子プロセスとのやり取り (プラグインを動かす数秒) は lock の外で行い、Refresh と Dispose を待たせない。
+    // _generation は、ワーカーが lock の外で起動した子プロセスが、その間にファイルが変わって古くなっていないかを見るため
     private readonly object _gate = new();
     private Process? _process;
     private string _files = "";
+    private long _generation;
+    // 最後の答えと、入力スレッドが待ちきれなかった問い合わせ。入力スレッドとワーカーが _answerGate の中で読み書きする
+    private readonly object _answerGate = new();
+    private Answer? _last;
+    private long _missed;
+    private long _sequence;
     // 入力スレッドは lock の外で読む
     private volatile bool _enabled;
-    private volatile Answer? _last;
 
     /// <param name="directory">プラグインのフォルダー (データフォルダーの plugins)。</param>
     /// <param name="hostPath">子プロセスの実行ファイル (<see cref="HostPath"/>)。</param>
-    /// <param name="logTypedText">設定「ログに入力した文字を残す」。プラグインが投げた例外の文をログに書くか。</param>
+    /// <param name="logTypedText">設定「ログに入力した文字を残す」。プラグインが投げた例外の文と console に書いた文を、そのままログに書くか。</param>
     public PluginHost(string directory, string hostPath, Func<bool> logTypedText)
     {
         _directory = directory;
@@ -55,77 +62,132 @@ internal sealed class PluginHost : IDisposable
         _worker = new(Ask);
     }
 
+    /// <summary>入力スレッドが待ちきれなかった答えが届いた (入力欄に refresh を送る)。ワーカーのスレッドで呼ぶ。</summary>
+    public event Action? Answered;
+
     /// <summary>同梱の子プロセスの実行ファイル。各 OS の build スクリプトが、同梱の Mozc と同じフォルダー (appDirectory) に置く。</summary>
     internal static string HostPath(string appDirectory) =>
         Path.Combine(appDirectory, OperatingSystem.IsWindows() ? "MeltypePlugins.exe" : "meltype-plugins");
 
     /// <summary>
-    /// 読みへのプラグインの候補。入力スレッドから呼び、答えを <see cref="WaitMs"/> と deadline (Environment.TickCount64) の早いほうまで待つ。
-    /// プラグインが無い・間に合わない・失敗したら空。
+    /// 読みへのプラグインの候補。入力スレッドから呼ぶ。プラグインは前の呼び出しを覚えていることがある (おみくじ・回数など) ので、変換するたびに動かし、
+    /// 答えを <see cref="WaitMs"/> と deadline (Environment.TickCount64) の早いほうまで待つ。間に合わなければ同じ読みの前の答えを返し、
+    /// 届いたら <see cref="Answered"/> で知らせる。deadline を過ぎていれば (届いた答えで変換し直すとき) 動かさずに、最後の答えを返す。
+    /// プラグインが無い・答えが無いなら空。
     /// </summary>
     public IReadOnlyList<string> Candidates(string reading, long deadline)
     {
         if (!_enabled) return [];
-        var query = new Query(reading);
-        if (_last?.Query != query)
+        var wait = Math.Min(WaitMs, ConversionRequest.RemainingMs(deadline));
+        if (wait > 0)
         {
+            var query = new Query(reading, Interlocked.Increment(ref _sequence));
             _worker.Submit(query);
-            _worker.Wait(query, Math.Min(WaitMs, ConversionRequest.RemainingMs(deadline)));
+            var done = _worker.Wait(query, wait);
+            lock (_answerGate)
+            {
+                if (!done && _last?.Id != query.Id) _missed = query.Id;
+            }
         }
-        return _last is { } answer && answer.Query == query ? answer.Candidates : [];
+        lock (_answerGate) return _last is { } answer && answer.Reading == reading ? answer.Candidates : [];
     }
 
     /// <summary>
     /// プラグインのファイルが変わっていたら、子プロセスを起動し直す (ファイルが無くなったら終わらせる)。
-    /// フォルダーを読み、子プロセスの起動を待つので、入力スレッドからは呼ばない (Core の起動時と、設定を読み直すタイマー)。
+    /// フォルダーを読むので、入力スレッドからは呼ばない (Core の起動時と、設定を読み直すタイマー)。
     /// </summary>
     public void Refresh()
     {
         var files = Files(_directory);
+        Process? old;
         lock (_gate)
         {
             if (files == _files) return;
             _files = files;
-            Stop();
-            _last = null;
+            _generation++;
+            old = _process;
+            _process = null;
             _enabled = files.Length > 0 && File.Exists(_hostPath);
-            // 子プロセスを同梱しないのは Android と、手元で組み立てたもの
-            if (files.Length > 0 && !_enabled) Diagnostics.Log.Warn($"プラグインを動かす {Path.GetFileName(_hostPath)} が無いので、プラグインを使えません");
-            // 最初の変換で起動を待たないよう、先に起動しておく
-            if (_enabled) _process = Start();
         }
+        lock (_answerGate) _last = null;
+        if (old is not null) End(old);
+        // 子プロセスを同梱しないのは Android と、手元で組み立てたもの
+        if (files.Length > 0 && !_enabled) Diagnostics.Log.Warn($"プラグインを動かす {Path.GetFileName(_hostPath)} が無いので、プラグインを使えません");
+        // 最初の変換で起動を待たないよう、先にワーカーで起動しておく (読みの無い問い合わせ)
+        if (_enabled) _worker.Submit(new Query(null, Interlocked.Increment(ref _sequence)));
     }
 
     public void Dispose()
     {
         _worker.Dispose();
+        Process? process;
         lock (_gate)
         {
             _enabled = false;
-            Stop();
+            _generation++;
+            process = _process;
+            _process = null;
         }
+        if (process is not null) End(process);
     }
 
-    /// <summary>ワーカーのスレッドで、子プロセスに 1 つ問い合わせる。</summary>
+    /// <summary>ワーカーのスレッドで、子プロセスに 1 つ問い合わせる。読みが無ければ、子プロセスを起動するだけ。</summary>
     private void Ask(Query query)
     {
+        Process? process;
+        long generation;
         lock (_gate)
         {
             if (!_enabled) return;
-            _process ??= Start();
-            if (_process is not { } process) return;
-            try
-            {
-                process.StandardInput.WriteLine(JsonSerializer.Serialize(new PluginRequest(query.Reading), PluginJsonContext.Default.PluginRequest));
-                process.StandardInput.Flush();
-            }
-            catch (IOException)
-            {
-                // 子プロセスが落ちていた (書けなくても、終わったことは次の Read で分かる)
-            }
-            if (Read(process) is { } response) _last = new Answer(query, response.Candidates);
-            else Stop();
+            process = _process;
+            generation = _generation;
         }
+        if (process is null)
+        {
+            if (Start() is not { } started) return;
+            bool current;
+            lock (_gate)
+            {
+                // 起動している間に、ファイルが変わった・Meltype が終わったなら捨てる
+                current = _generation == generation;
+                if (current) _process = started;
+            }
+            if (!current)
+            {
+                End(started);
+                return;
+            }
+            process = started;
+        }
+        if (query.Reading is not { } reading) return;
+        PluginResponse? response;
+        try
+        {
+            process.StandardInput.WriteLine(JsonSerializer.Serialize(new PluginRequest(reading), PluginJsonContext.Default.PluginRequest));
+            process.StandardInput.Flush();
+            response = Read(process);
+        }
+        // 子プロセスが落ちていた、または Refresh・Dispose が終わらせた (読んでいる途中に閉じた出力は、Task の AggregateException で来る)
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or AggregateException)
+        {
+            response = null;
+        }
+        if (response is null)
+        {
+            lock (_gate)
+            {
+                if (_process == process) _process = null;
+            }
+            End(process);
+            return;
+        }
+        bool missed;
+        lock (_answerGate)
+        {
+            _last = new Answer(reading, query.Id, response.Candidates);
+            missed = _missed == query.Id;
+        }
+        if (missed) Answered?.Invoke();
     }
 
     /// <summary>子プロセスを起動し、プラグインを読み終えるまで待つ。起動できなければ null。</summary>
@@ -160,7 +222,7 @@ internal sealed class PluginHost : IDisposable
         }
     }
 
-    /// <summary>子プロセスの 1 行の答え。子プロセスが終わった・答えなかったら null。失敗したプラグインはログに書く。</summary>
+    /// <summary>子プロセスの 1 行の答え。子プロセスが終わった・答えなかったら null。失敗したプラグインと、プラグインが console に書いた文をログに書く。</summary>
     private PluginResponse? Read(Process process)
     {
         var line = process.StandardOutput.ReadLineAsync();
@@ -168,20 +230,16 @@ internal sealed class PluginHost : IDisposable
         {
             Diagnostics.Log.Warn(process.HasExited
                 ? $"プラグインを動かすプロセスが終了しました (終了コード {process.ExitCode})。次の変換で起動し直します"
-                : $"プラグインを動かすプロセスが {AnswerMs}ms 答えないので終了します");
+                : $"プラグインを動かすプロセスが {AnswerMs / 1000} 秒答えないので終了します");
             return null;
         }
         var response = JsonSerializer.Deserialize(text, PluginJsonContext.Default.PluginResponse)
             ?? throw new InvalidDataException("プラグインを動かすプロセスの答えが null です");
         foreach (var error in response.Errors)
             Diagnostics.Log.Warn($"プラグイン {error.Plugin}: {error.Reason}{(error.Message is { } message ? $" {Diagnostics.Log.Text(message, _logTypedText())}" : "")}");
+        foreach (var log in response.Logs)
+            Diagnostics.Log.Info($"プラグイン {log.Plugin}: {Diagnostics.Log.Text(log.Message, _logTypedText())}");
         return response;
-    }
-
-    private void Stop()
-    {
-        if (_process is { } process) End(process);
-        _process = null;
     }
 
     private static void End(Process process)
@@ -192,7 +250,7 @@ internal sealed class PluginHost : IDisposable
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
-            // Kill の前に終わった
+            // Kill の前に終わった、またはほかのスレッドが終わらせた
         }
         process.Dispose();
     }
@@ -213,7 +271,8 @@ internal sealed class PluginHost : IDisposable
         }
     }
 
-    private readonly record struct Query(string Reading);
+    /// <summary>1 回の問い合わせ。Id は問い合わせごとに違うので、同じ読みを続けて変換しても、そのたびにプラグインを動かす。</summary>
+    private readonly record struct Query(string? Reading, long Id);
 
-    private sealed record Answer(Query Query, IReadOnlyList<string> Candidates);
+    private sealed record Answer(string Reading, long Id, IReadOnlyList<string> Candidates);
 }
