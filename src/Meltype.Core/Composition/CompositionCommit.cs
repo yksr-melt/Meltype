@@ -47,11 +47,11 @@ internal static class CompositionCommit
         {
             if (clause.IsEnglish)
             {
-                text = (clause.Raw ?? clause.Reading).Aggregate(text, CompositionText.Append);
+                text = (clause.Raw ?? clause.Reading).Aggregate(text, (s, c) => s.Append(c));
             }
             else
             {
-                text = CompositionText.AppendReading(text, clause.Reading);
+                text = text.AppendReading(clause.Reading);
             }
         }
         CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
@@ -91,7 +91,7 @@ internal static class CompositionCommit
             text = ComposedText.English(shown);
             rules.Add("英語の文脈なので見えていた英字のまま (#127)");
         }
-        var english = clauses is not null ? clauses.All(c => c.IsEnglish) : CompositionText.IsAlphanumericAt(CompositionText.Read(input.Text, env), env, final: true);
+        var english = clauses is not null ? clauses.All(c => c.IsEnglish) : TypedText.Of(input.Text, env).IsAlphanumericAt(final: true);
         // F6〜F10 で、はっきり英字 / かなを選んで確定した語も、後から確定し直さない。
         var chosen = clauses is not null ? chosenWhole || clauses.Any(c => c.Changed) : input.Text.Mode != DisplayMode.Auto;
         if (input.Reconversion is not null)
@@ -104,7 +104,7 @@ internal static class CompositionCommit
         }
         CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
         LearnCommitted(state, input, clauses, env, text, english);
-        CommitText(state, env, text + ComposedText.English(suffix), english, CompositionText.Raw(CompositionText.Read(input.Text, env)), chosen, preserveText, string.Join("、", rules));
+        CommitText(state, env, text + ComposedText.English(suffix), english, TypedText.Of(input.Text, env).Raw, chosen, preserveText, string.Join("、", rules));
     }
 
     /// <summary>
@@ -121,12 +121,12 @@ internal static class CompositionCommit
         if (clauses is not null) LearnClauses(state, input, clauses, env);
         else if (CompositionLifecycle.Learning(state, input, env) && !input.Learning.EscReverted)
         {
-            env.Output.Learned.Add(new LearningEffect.Language(CompositionText.Read(input.Text, env), CompositionText.Segments(CompositionText.Read(CompositionText.Automatic(input.Text), env), env), CompositionText.LearningContext(env)));
+            env.Output.Learned.Add(new LearningEffect.Language(TypedText.Of(input.Text, env), TypedText.Of(input.Text.Automatic(), env).Segments(), env.LearningContext));
             LearnKanaForm(input, env);
         }
         // 変換していない入力の読みは、英語の区間もかなに読んだもの (hello → へっぉ) なので、英語の区間があれば覚えない
         if (clauses is null ? !HasEnglishSegment(input.Text, env) : clauses.All(CompositionLearning.Learnable))
-            RememberPhrase(state, input, env, clauses is not null ? string.Concat(clauses.Select(c => c.IsEnglish ? "" : c.Reading)) : CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true), NotationRules.Write(text, env.Settings.Punctuation), english);
+            RememberPhrase(state, input, env, clauses is not null ? string.Concat(clauses.Select(c => c.IsEnglish ? "" : c.Reading)) : TypedText.Of(input.Text, env).AllKana(final: true), NotationRules.Write(text, env.Settings.Punctuation), english);
     }
 
     /// <summary>再変換の確定: 入れた文字は、アプリが選択していた文字と置き換える。</summary>
@@ -150,16 +150,16 @@ internal static class CompositionCommit
         var typed = scene.Input.Text;
         var record = env.Settings.LogTypedText;
         var parts = new List<string>();
-        if (record) parts.Add($"読み「{CompositionText.AllKana(CompositionText.Read(typed, env), env, final: true)}」");
+        if (record) parts.Add($"読み「{TypedText.Of(typed, env).AllKana(final: true)}」");
         // 区切りは、表示に使ったのと同じ計算 (Segments) から取る
-        if (typed.Mode == DisplayMode.Auto) parts.Add(CompositionText.ExplainSegments(CompositionText.Read(typed, env), env));
+        if (typed.Mode == DisplayMode.Auto) parts.Add(TypedText.Of(typed, env).ExplainSegments());
         else parts.Add($"F6〜F10 で選んだ表示 ({typed.Mode})");
         if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
             parts.Add("文節 " + string.Join(" | ", clauses.Select(c => (record ? $"{c.Reading}→{c.Text}" : $"({c.Reading.Length} 文字)") + (c.Changed ? " (選び直した)" : ""))));
         else if (record && IsKanaMode(typed.Mode))
             parts.Add("形を当てる前の文節 " + string.Join(" | ", CommittedClauses(scene, env).Select(c => $"{c.Reading}→{c.Engine ?? "(英語)"}")));
         if (rule.Length > 0) parts.Add(rule);
-        Diagnostics.Log.Decision($"確定: {Diagnostics.Log.Text(CompositionText.Raw(CompositionText.Read(typed, env)), record)}→{Diagnostics.Log.Text(text, record)}; {string.Join("; ", parts.Where(p => p.Length > 0))}");
+        Diagnostics.Log.Decision($"確定: {Diagnostics.Log.Text(TypedText.Of(typed, env).Raw, record)}→{Diagnostics.Log.Text(text, record)}; {string.Join("; ", parts.Where(p => p.Length > 0))}");
     }
 
     /// <summary>
@@ -188,7 +188,7 @@ internal static class CompositionCommit
 
     /// <summary>文節の読みをつなげたものが、入力全体のかなと合うか (合わなければ、文節ごとのかなの形が分からない)。</summary>
     private static bool ReadingsMatch(CompositionInput input, CompositionEnv env, IEnumerable<CommittedClause> clauses) =>
-        string.Concat(clauses.Select(c => c.Reading)) == CompositionText.AllKana(CompositionText.Read(input.Text, env), env, final: true);
+        string.Concat(clauses.Select(c => c.Reading)) == TypedText.Of(input.Text, env).AllKana(final: true);
 
     /// <summary>
     /// F6〜F8 で入力全体をかなにして確定したとき、日本語の文節が 1 つで、その文節を変換して見せていたなら、見えていた文字と違えばその読みをかなの形で覚える (#1570)。
@@ -223,7 +223,7 @@ internal static class CompositionCommit
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)
     {
         // F6〜F8 の確定は自動の表示の答えを待たずに確定するので、見えていた答え
-        var clauses = LiveConversion.AutoClauses(CompositionText.Automatic(input.Text), env, final, shownOnly);
+        var clauses = LiveConversion.AutoClauses(input.Text.Automatic(), env, final, shownOnly);
         return [.. clauses.Select(c => (c.Committed, c is TypingClause.Japanese, c is TypingClause.Converted))];
     }
 
@@ -234,7 +234,7 @@ internal static class CompositionCommit
     internal static void CommitProtected(CompositionState state, CompositionInput input, CompositionEnv env, string suffix)
     {
         // 表示の再計算に依存せず、打った原文そのものを使う (確定条件で区間分けが変わっても記号を変えない)。
-        var text = (CompositionText.IsProtectedRaw(CompositionText.Read(input.Text, env)) ? ComposedText.Of(SpanKind.Protected, CompositionText.Raw(CompositionText.Read(input.Text, env))) : LiveConversion.CurrentComposed(input.Text, env, final: true)) + ComposedText.English(suffix);
+        var text = (TypedText.Of(input.Text, env).IsProtectedRaw() ? ComposedText.Of(SpanKind.Protected, TypedText.Of(input.Text, env).Raw) : LiveConversion.CurrentComposed(input.Text, env, final: true)) + ComposedText.English(suffix);
         CompositionLifecycle.ForgetCorrectable(state);
         // raw を空にして渡し、保護原文を確定後補正・学習の対象にしない (INV-06)。
         CommitText(state, env, text, english: false, preserveText: true, rule: "保護区間 (メンション・URL・メール・パス) で終わるので、打ったまま");
@@ -250,7 +250,7 @@ internal static class CompositionCommit
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(state, input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], CompositionText.LearningContext(env)));
+        if (CompositionLifecycle.Learning(state, input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.LearningContext));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>
@@ -267,7 +267,7 @@ internal static class CompositionCommit
         // 最後の文節の続きの候補なら、前の文節 (見えているとおり) とつなげて確定する
         var text = CompositionPredictions.PredictionText(prediction);
         var english = text.Text.All(c => c < 0x80);
-        CommitText(state, env, text, english, english ? text.Text : CompositionText.Raw(CompositionText.Read(input.Text, env)), chosen: true);
+        CommitText(state, env, text, english, english ? text.Text : TypedText.Of(input.Text, env).Raw, chosen: true);
     }
 
     /// <summary>予測の候補の読み (前に確定したときの読み)。分からなければ打ちかけの読み。</summary>
@@ -292,7 +292,7 @@ internal static class CompositionCommit
                 : null;
         if (correction is not var (targets, replacement)) return null;
         // ユーザーが英字 / かなに直して覚えた語 (F10 で英字にした api) は、覚えたとおりなら書き換えない (issue #124)。
-        if (targets.Any(t => CompositionText.LearnedLanguages(env).Get(t.Raw.ToLowerInvariant()) == t.English)) return null;
+        if (targets.Any(t => env.LearnedLanguages.Get(t.Raw.ToLowerInvariant()) == t.English)) return null;
         var original = string.Concat(targets.Select(t => t.Text.Text));
         if (replacement.Text == original) return null;
         // 直前に確定した語が、今のキャレットの位置に無い (別の場所をクリックした等) ときは書き換えない。
@@ -383,9 +383,9 @@ internal static class CompositionCommit
     }
 
     private static bool HasEnglishSegment(CompositionTextState text, CompositionEnv env) =>
-        text.Mode == DisplayMode.Auto && CompositionText.Segments(CompositionText.Read(text, env), env).Any(s => s.IsEnglish);
+        text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments().Any(s => s.IsEnglish);
 
     /// <summary>変換ボックスの最後が英語の区間か (Space を空白として扱うか)。</summary>
     internal static bool EndsWithEnglish(CompositionTextState text, CompositionEnv env) =>
-        text.Mode == DisplayMode.Auto && CompositionText.Segments(CompositionText.Read(text, env), env) is { Count: > 0 } segments && segments[^1].IsEnglish;
+        text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Segments() is { Count: > 0 } segments && segments[^1].IsEnglish;
 }

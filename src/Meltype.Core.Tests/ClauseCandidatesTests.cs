@@ -475,7 +475,7 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void TypedSymbols_StayAfterConversion()
     {
-        // #519 #1669: 変換エンジン・Mozc の学習が記号を別の文字にしても、かなと一緒に打った記号は打ったときの文字 (CompositionText.Symbol) のまま
+        // #519 #1669: 変換エンジン・Mozc の学習が記号を別の文字にしても、かなと一緒に打った記号は打ったときの文字 (KeyReader) のまま
         foreach (var split in new[] { true, false })
         {
             foreach (var (keys, expected) in new[]

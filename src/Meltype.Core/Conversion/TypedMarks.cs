@@ -22,17 +22,17 @@ internal enum MarkRole
 }
 
 /// <summary>
-/// 打った , . の役割を、打ったもの全体から決める。単位 (<see cref="TextReading.Units"/>) は , . を打った文字のまま持ち、
+/// 打った , . の役割を、打ったもの全体から決める。単位 (<see cref="TypedText.Units"/>) は , . を打った文字のまま持ち、
 /// 読みにするときに、ここで役割から文字を決める。かな入力の 、 。 のキーは、単位が読みの 、 。 を持つので役割を持たない。
 /// </summary>
 internal static class TypedMarks
 {
     /// <summary>読みを決めた単位の並び。halfWidth の単位 (語の頭の - /) は、打った半角のままにする。</summary>
-    public static IReadOnlyList<CompositionUnit> Read(TextReading state, TextEnv env, IReadOnlySet<int>? halfWidth = null)
+    public static IReadOnlyList<CompositionUnit> Read(TypedText state, IReadOnlySet<int>? halfWidth = null)
     {
         var units = state.Units;
         if (halfWidth is null && !units.Any(IsMark)) return units;
-        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, env, i), unit.Raw) }
+        return [.. units.Select((unit, i) => IsMark(unit) ? unit with { Kana = Text(RoleOf(state, state.Env, i), unit.Raw) }
             : halfWidth?.Contains(i) == true ? unit with { Kana = unit.Raw } : unit)];
     }
 
@@ -47,7 +47,7 @@ internal static class TypedMarks
         _ => throw new InvalidOperationException($"不明な MarkRole: {role}"),
     };
 
-    private static MarkRole RoleOf(TextReading state, TextEnv env, int i)
+    private static MarkRole RoleOf(TypedText state, TextEnv env, int i)
     {
         var units = state.Units;
         var (start, end) = (i, i + 1);
@@ -65,7 +65,7 @@ internal static class TypedMarks
     }
 
     /// <summary>i 番目の単位のすぐ後ろに打った文字。かな入力のかなのキーは、打った文字 (Raw) が入力した文字でないので除く。</summary>
-    private static char? NextChar(TextReading state, int i)
+    private static char? NextChar(TypedText state, int i)
     {
         if (i + 1 == state.Units.Count) return state.Pending.Length > 0 ? state.Pending[0] : null;
         var unit = state.Units[i + 1];
@@ -82,7 +82,7 @@ internal static class TypedMarks
         var lower = word.ToLowerInvariant();
         var acronym = word.Any(char.IsAsciiLetterUpper) && word.All(c => char.IsAsciiLetterUpper(c) || char.IsAsciiDigit(c));
         var readable = env.Detector.Romaji.AnalyzeFragment(lower).IsValid;
-        var knownUnambiguous = word.Length >= 3 && env.Detector.Words.IsKnownEnglishWord(CompositionText.LearnedLanguages(env), word) && !readable;
+        var knownUnambiguous = word.Length >= 3 && env.Detector.Words.IsKnownEnglishWord(env.LearnedLanguages, word) && !readable;
         var properNoun = env.Detector.ProperNouns.Contains(lower) && (units[i].Raw != "-" || word.Any(char.IsAsciiLetterUpper) || !readable);
         return acronym || knownUnambiguous || properNoun;
     }

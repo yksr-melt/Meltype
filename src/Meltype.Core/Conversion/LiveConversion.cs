@@ -113,15 +113,15 @@ internal static class LiveConversion
 
     /// <summary>今の表示 (確定するときと同じ読み。ライブ変換が有効なら日本語区間は漢字に変換済み)。</summary>
     internal static ComposedText CurrentComposed(CompositionTextState text, ConversionEnv env, bool final) =>
-        ComposedBeforeCaret(text, env, final) + ComposedText.Kana(CompositionText.TailText(text));
+        ComposedBeforeCaret(text, env, final) + ComposedText.Kana(text.TailText);
 
     // 読みの途中を直している間の、カーソルより前 (後ろはひらがなのまま足す)
     private static ComposedText ComposedBeforeCaret(CompositionTextState text, ConversionEnv env, bool final) =>
-        CompositionText.Compose(CompositionText.Read(text, env), env, final, Answer(text, env, wait: false));
+        TypedText.Of(text, env).Compose(final, Answer(text, env, wait: false));
 
-    /// <summary>自動の表示の文節の並び (<see cref="CompositionText.Clauses"/>)。ライブ変換の答えは待たない。shownOnly なら、見せた (控えにある) 答えだけを使う。</summary>
+    /// <summary>自動の表示の文節の並び (<see cref="TextComposer.Clauses"/>)。ライブ変換の答えは待たない。shownOnly なら、見せた (控えにある) 答えだけを使う。</summary>
     internal static IReadOnlyList<TypingClause> AutoClauses(CompositionTextState text, ConversionEnv env, bool final, bool shownOnly = false) =>
-        CompositionText.Clauses(CompositionText.Read(text, env), env, final, Answer(text, env, wait: false, shownOnly));
+        TypedText.Of(text, env).Clauses(final, Answer(text, env, wait: false, shownOnly));
 
     private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionTextState text, ConversionEnv env, bool wait, bool shownOnly = false) => env.Settings.LiveConversion
         ? (kana, afterEnglish, shown) => LiveAnswer(text, env, kana, afterEnglish, EngineClauses.SegmentBefore(env, shown), wait, shownOnly)
@@ -135,5 +135,5 @@ internal static class LiveConversion
     /// (受け取れないフロントは、表示のときから待っている)。
     /// </summary>
     internal static ComposedText CommittedDisplay(CompositionTextState text, ConversionEnv env) =>
-        CompositionText.Compose(CompositionText.Read(text, env), env, final: true, Answer(text, env, wait: env.LateResults));
+        TypedText.Of(text, env).Compose(final: true, Answer(text, env, wait: env.LateResults));
 }

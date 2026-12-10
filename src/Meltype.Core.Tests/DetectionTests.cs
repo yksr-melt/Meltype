@@ -346,8 +346,8 @@ public static class DetectionTests
         var detector = Detection.CompositionDetector.CreateDefault(dir.Path);
         var text = new Conversion.CompositionTextState();
         var env = TestSupport.Env(detector);
-        foreach (var c in "kzji") text = Conversion.CompositionText.Append(text, c);
-        Assert.Equal("かんじ", Conversion.CompositionText.Display(Conversion.CompositionText.Read(text, env), env, final: true));
+        foreach (var c in "kzji") text = Conversion.TextEdits.Append(text, c);
+        Assert.Equal("かんじ", Conversion.TextComposer.Display(Conversion.TypedText.Of(text, env), final: true));
     }
 
     [Fact]
