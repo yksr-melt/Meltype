@@ -22,7 +22,11 @@ internal static class KanaChars
     public static bool IsSmallKana(char c) => c is 'ぁ' or 'ぃ' or 'ぅ' or 'ぇ' or 'ぉ' or 'ゃ' or 'ゅ' or 'ょ' or 'ゎ'
         or 'ァ' or 'ィ' or 'ゥ' or 'ェ' or 'ォ' or 'ャ' or 'ュ' or 'ョ' or 'ヮ';
 
-    public static bool IsKanji(char c) => c is >= '㐀' and <= '䶿' or >= '一' and <= '鿿' or '々';
+    /// <summary>漢字・互換漢字 (﨑)・漢字と同じ位置に書く記号 (々 〆 〇)。</summary>
+    public static bool IsKanji(char c) => c is >= '㐀' and <= '䶿' or >= '一' and <= '鿿' or >= '\uF900' and <= '\uFAFF' or >= '々' and <= '〇';
+
+    /// <summary>かな・漢字。日本語の文字か (英単語の前後の空白・候補が日本語か) を、どこでもこの条件で見る。</summary>
+    public static bool IsJapanese(char c) => c is >= '\u3040' and <= '\u30FF' || IsKanji(c);
 
     /// <summary>漢字かカタカナ。かな (助詞・送り仮名) だけでない語かを見るのに使う。</summary>
     public static bool IsKanjiOrKatakana(char c) => IsKanji(c) || IsKatakana(c);

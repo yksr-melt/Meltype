@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -312,7 +313,7 @@ public static class ConversionTests
     [Fact]
     public static void LearningOff_RemembersNothing()
     {
-        // #277: 設定「ユーザー学習を使う」が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
+        // #277: 設定 Settings.LearningEnabled が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
         var history = new ConversionHistory(null);
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
@@ -330,7 +331,7 @@ public static class ConversionTests
     [Fact]
     public static void LearningOff_DoesNotUseLearnedData()
     {
-        // 設定「ユーザー学習を使う」が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
+        // 設定 Settings.LearningEnabled が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
         var history = new ConversionHistory(null);
         history.Remember("はしを", "箸を");
         var languages = new LanguageMemory(null);
@@ -436,20 +437,14 @@ public static class ConversionTests
     [Fact]
     public static void UserDictionary_SavesAndLoads()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-userdict-{Guid.NewGuid():N}.txt");
-        try
-        {
-            var dictionary = new UserDictionary(path);
-            dictionary.Add("きごうとう", "記号等");
-            dictionary.Add("おーとあいえむいー", "Meltype");
-            var loaded = new UserDictionary(path);
-            Assert.Equal("記号等", loaded.Lookup("きごうとう").Single());
-            Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var dictionary = new UserDictionary(path);
+        dictionary.Add("きごうとう", "記号等");
+        dictionary.Add("おーとあいえむいー", "Meltype");
+        var loaded = new UserDictionary(path);
+        Assert.Equal("記号等", loaded.Lookup("きごうとう").Single());
+        Assert.Equal("Meltype", loaded.Lookup("おーとあいえむいー").Single());
     }
     [Fact]
     public static void Learning_SkipsSingleKana()

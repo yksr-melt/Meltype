@@ -20,16 +20,16 @@ internal static class WindowsCards
     /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 使い方・報告。</summary>
     public static IEnumerable<Control> Home()
     {
-        yield return WindowCard("使い方", "基本のキーと、思いどおりにならないときのキーです。", AppWindow.Guide);
-        yield return WindowCard("不具合の報告・提案", "実行環境とログを確かめてから、GitHub で報告できます。", AppWindow.Report);
-        yield return WindowCard("直した誤判定を報告", "最近自分で直した判定を、中身を確かめてから GitHub で報告できます。記録は Meltype を終了すると消えます。", AppWindow.Corrections);
+        yield return WindowCard("使い方", AppWindow.Guide);
+        yield return WindowCard("不具合の報告・提案", AppWindow.Report);
+        yield return WindowCard("直した誤判定を報告", AppWindow.Corrections);
     }
 
     /// <summary>ホームのいちばん下に並べるカード: 終了と、インストール版ならアンインストール (うっかり押さないように、よく使うものから離す)。</summary>
     public static IEnumerable<Control> Bottom()
     {
         var message = Pages.Message();
-        yield return Row("Meltype を終了", "Meltype の入力の処理と、この画面を閉じます。もう一度使うときは、スタートメニューの「Meltype」を開きます。",
+        yield return Row("Meltype を終了",
             SettingEditors.Button("終了", () => Exit(message)), message);
         if (!AppPaths.IsPortable) yield return Uninstall();
     }
@@ -100,12 +100,12 @@ internal static class WindowsCards
     /// <summary>設定の項目のすぐ後ろに並べるカード。ポータブル版は起動の登録・更新を扱わない。</summary>
     public static IEnumerable<Control> After(SettingItem item) => item.Property.Name switch
     {
-        nameof(Settings.KeyCount) => [WindowCard("打鍵数を見る", "キーごと・日ごと・時間帯ごとの打鍵数です。", AppWindow.KeyCount)],
-        nameof(Settings.FileLog) => [WindowCard("ログ / 判定理由", "動作のログと、打った英字を日本語・英語のどちらと判定したかの理由です。", AppWindow.Log)],
+        nameof(Settings.KeyCount) => [WindowCard("打鍵数を見る", AppWindow.KeyCount)],
+        nameof(Settings.FileLog) => [WindowCard("ログ / 判定理由", AppWindow.Log)],
         _ when AppPaths.IsPortable => [],
         nameof(Settings.Enabled) => [StartupCard()],
-        nameof(Settings.AutoUpdate) => [WindowCard("今すぐ更新を確認", "新しい版があれば、ダウンロードしてから、更新するかを聞きます。結果は別の画面に出ます。", AppWindow.CheckForUpdate, "確認")],
-        nameof(Settings.ShowReleaseNotesAfterUpdate) => [WindowCard("リリースノート", "今の版で変わったことです。", AppWindow.ReleaseNotes)],
+        nameof(Settings.AutoUpdate) => [WindowCard("今すぐ更新を確認", AppWindow.CheckForUpdate, "確認")],
+        nameof(Settings.ShowReleaseNotesAfterUpdate) => [WindowCard("リリースノート", AppWindow.ReleaseNotes)],
         _ => [],
     };
 
@@ -124,7 +124,7 @@ internal static class WindowsCards
                 Pages.Show(message, $"アンインストールを始められませんでした: {ex.Message}\nWindows の「設定」→「アプリ」→「インストールされているアプリ」からアンインストールしてください。", error: true);
             }
         });
-        return Row("アンインストール", "Meltype を PC から取り除きます。", start, message);
+        return Row("アンインストール", start, message);
     }
 
     private static Border StartupCard()
@@ -133,7 +133,7 @@ internal static class WindowsCards
         // 今の登録を調べ終えるまで押せない
         var toggle = new ToggleSwitch { OnContent = null, OffContent = null, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
         Load();
-        return Row("Windows の起動時に起動", "サインインしたらすぐ起動するよう、タスク スケジューラに「Meltype」というタスクを登録します (OFF にすると消します)。", toggle, message);
+        return Row("Windows の起動時に起動", toggle, message);
 
         async void Load()
         {
@@ -170,19 +170,16 @@ internal static class WindowsCards
     }
 
     /// <summary>動いている Meltype.exe の画面を開くカード。Meltype が動いていなければ、カードにそう出す。</summary>
-    private static Border WindowCard(string title, string description, AppWindow window, string action = "開く…")
+    private static Border WindowCard(string title, AppWindow window, string action = "開く…")
     {
         var message = Pages.Message();
-        return Row(title, description, SettingEditors.Button(action, () => Open(window, message)), message);
+        return Row(title, SettingEditors.Button(action, () => Open(window, message)), message);
     }
 
-    private static Border Row(string title, string description, Control control, TextBlock message)
+    private static Border Row(string title, Control control, TextBlock message)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24 };
-        var hint = Pages.Hint(description);
-        // 設定の項目のカード (SettingsPage.Card) の説明と同じ大きさ
-        hint.FontSize = 12;
-        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Pages.Heading(title), hint, message } };
+        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Pages.Heading(title), message } };
         AutomationProperties.SetName(control, title);
         Grid.SetColumn(control, 1);
         grid.Children.Add(text);

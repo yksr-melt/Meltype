@@ -150,7 +150,7 @@ internal sealed class MeltypeEngine : IDisposable
             // キー配列を変えるソフト (ULE4JIS: US 配列にする) も、押したキーを別のキーとして送り直すので、ほかのソフトが送ったキーとして届く (issue #250)。
             // Windows のタッチキーボードの打鍵も同じ (issue #729)
             _injectedHintLogged = true;
-            Log.Info("ほかのソフトが送ったキーを、変換せずにそのままアプリに通しました。Windows のタッチキーボード・ULE4JIS などキー配列を変えるソフト・遠隔操作で打っているなら、設定「遠隔操作などの入力も処理する」を ON にしてください。");
+            Log.Info("ほかのソフトが送ったキーを、変換せずにそのままアプリに通しました。Windows のタッチキーボード・ULE4JIS などキー配列を変えるソフト・遠隔操作で打っているなら、設定「ほかのソフトが送ったキーも処理する」を ON にしてください。");
         }
         if (e.Injected) return false;
         KeyCounter.Count(e, DateTime.Now, KeyCountAllowed(settings));
@@ -235,8 +235,8 @@ internal sealed class MeltypeEngine : IDisposable
         _disposed = true;
         _monitor.Dispose();
         _remote.Dispose();
-        Runtime.Dispose();
+        // ログのファイルは Runtime が閉じるので、先に書く
         Log.Info("Meltype を終了しました。");
-        Log.FlushFile();
+        Runtime.Dispose();
     }
 }

@@ -16,7 +16,7 @@ public static class DetectionTests
         foreach (var word in words)
         {
             var result = Classify(Engine, word);
-            Assert.True(result.Verdict == Verdict.Japanese, $"「{word}」は日本語と判定されるべき: {result.Describe()}");
+            Assert.True(result.Verdict == Verdict.Japanese, $"「{word}」は日本語と判定されるべき: {result.Describe(recordText: true)}");
         }
     }
 
@@ -25,7 +25,7 @@ public static class DetectionTests
         foreach (var word in words)
         {
             var result = Classify(Engine, word);
-            Assert.True(result.Verdict != Verdict.Japanese, $"「{word}」を日本語と誤判定した: {result.Describe()}");
+            Assert.True(result.Verdict != Verdict.Japanese, $"「{word}」を日本語と誤判定した: {result.Describe(recordText: true)}");
         }
     }
 
@@ -118,7 +118,7 @@ public static class DetectionTests
         {
             var letter = char.ToLowerInvariant((char)key).ToString();
             var result = engine.Evaluate(new DetectionInput(letter, [key], true));
-            Assert.True(result.Verdict != Verdict.English, $"{letter.ToUpperInvariant()} は JIS かな入力の {kana} として扱う: {result.Describe()}");
+            Assert.True(result.Verdict != Verdict.English, $"{letter.ToUpperInvariant()} は JIS かな入力の {kana} として扱う: {result.Describe(recordText: true)}");
             Assert.Equal(kana, KanaDetector.ToKana([key]));
         }
     }
@@ -163,7 +163,7 @@ public static class DetectionTests
             result = engine.Evaluate(new DetectionInput(letters, keys[..i], i == keys.Length));
             if (result.Verdict != Verdict.Undecided) break;
         }
-        Assert.Equal(Verdict.Japanese, result!.Verdict, result.Describe());
+        Assert.Equal(Verdict.Japanese, result!.Verdict, result.Describe(recordText: true));
         Assert.Equal("こんにちは", KanaDetector.ToKana(keys));
         Assert.Equal("が", KanaDetector.ToKana([0x54, 0xC0]));
     }
@@ -232,19 +232,9 @@ public static class DetectionTests
     {
         // ログに出す判定の説明に、打った文字を出さない (入力した文字をログに出す設定が OFF のとき)
         var result = Engine.Evaluate(new DetectionInput("kyouha", "KYOUHA".Select(c => (int)c).ToArray(), true));
-        var before = Diagnostics.Log.RecordText;
-        try
-        {
-            Diagnostics.Log.RecordText = false;
-            var hidden = result.Describe();
-            Assert.True(!hidden.Contains("kyou") && hidden.Contains("(6 文字)"), $"打った文字を出さない: {hidden}");
-            Diagnostics.Log.RecordText = true;
-            Assert.True(result.Describe().Contains("kyouha"), "ON なら出す");
-        }
-        finally
-        {
-            Diagnostics.Log.RecordText = before;
-        }
+        var hidden = result.Describe(recordText: false);
+        Assert.True(!hidden.Contains("kyou") && hidden.Contains("(6 文字)"), $"打った文字を出さない: {hidden}");
+        Assert.True(result.Describe(recordText: true).Contains("kyouha"), "ON なら出す");
     }
 
     [Fact]
@@ -351,18 +341,13 @@ public static class DetectionTests
     [Fact]
     public static void CustomRomajiTable_LoadsFromUserDirectory()
     {
-        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tかん\n");
-            var detector = Detection.CompositionDetector.CreateDefault(dir);
-            var text = new Composition.CompositionTextState();
-            var env = TestSupport.Env(detector);
-            foreach (var c in "kzji") text = Composition.CompositionText.Append(text, c);
-            Assert.Equal("かんじ", Composition.CompositionText.Display(Composition.CompositionText.Read(text, env), env, final: true));
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "kz\tかん\n");
+        var detector = Detection.CompositionDetector.CreateDefault(dir.Path);
+        var text = new Conversion.CompositionTextState();
+        var env = TestSupport.Env(detector);
+        foreach (var c in "kzji") text = Conversion.CompositionText.Append(text, c);
+        Assert.Equal("かんじ", Conversion.CompositionText.Display(Conversion.CompositionText.Read(text, env), env, final: true));
     }
 
     [Fact]
@@ -388,15 +373,10 @@ public static class DetectionTests
     public static void PresetRomajiTable_UserTableWins()
     {
         // romaji.txt の綴りは組み込みの表より優先する (AZIK の kz = かん を くず にする)
-        var dir = Path.Combine(Path.GetTempPath(), $"meltype-romaji-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            File.WriteAllText(Path.Combine(dir, "romaji.txt"), "kz\tくず\n");
-            var romaji = RomajiDetector.CreateDefault(dir, Config.RomajiTable.Azik);
-            Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
-            Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "kz\tくず\n");
+        var romaji = RomajiDetector.CreateDefault(dir.Path, Config.RomajiTable.Azik);
+        Assert.Equal("くず", romaji.AnalyzeFragment("kz").Kana);
+        Assert.Equal("こと", romaji.AnalyzeFragment("kt").Kana);
     }
 }

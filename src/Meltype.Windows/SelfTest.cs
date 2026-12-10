@@ -66,7 +66,7 @@ internal static class SelfTest
             // TsfIntroduced にしておく (作る人の PC に Meltype IME があると、入力方式が Meltype IME に切り替わってしまう)。
             using var data = new TemporaryData();
             using var engine = new MeltypeEngine(new MeltypeRuntime(data.Directory));
-            var tray = new UI.TrayApplicationContext(engine, new Config.AppState { TsfIntroduced = true });
+            var tray = new UI.TrayApplicationContext(engine, new Config.AppState { TsfIntroduced = true }, new Config.LearningSaves(TimeSpan.FromSeconds(2)));
             tray.ExitThread();
             return "OK";
         });

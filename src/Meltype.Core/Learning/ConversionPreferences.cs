@@ -131,9 +131,9 @@ internal sealed class ConversionHistory
             ? string.Concat(reading.Select(c => c switch { '’' => '\'', '”' => '"', '￥' => '\\', _ => (char)(c - 0xFEE0) }))
             : reading;
 
-    public ConversionHistory(string? path)
+    public ConversionHistory(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);

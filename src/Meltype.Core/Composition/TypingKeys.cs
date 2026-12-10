@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion.Utility;
+using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Notation;
 
@@ -130,7 +132,7 @@ internal static class TypingKeys
             Set(state, scene, input with { Text = input.Text with { SuggestionAccepted = true } });
             return true;
         }
-        if (CompositionPredictions.WithCurrentPredictions(input, env) is { Predictions: { Items.Count: > 0 } list } predicted)
+        if (CompositionPredictions.WithCurrentPredictions(input, env, state.Direct) is { Predictions: { Items.Count: > 0 } list } predicted)
         {
             // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
             var step = key.Shift ? -1 : 1;
@@ -296,8 +298,8 @@ internal static class TypingKeys
     /// 関数記法のユーティリティ変換 (hex(dadada)・uuid()・unix() など)。
     /// </summary>
     private static bool StartsConversionDespiteEnglish(CompositionTextState text, CompositionEnv env) =>
-        ConversionStart.HasRegisteredReading(text, env) ||
-        (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && Utility.UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env))) is not null);
+        Sentences.HasRegisteredReading(text, env) ||
+        (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && UtilityConversions.Parse(CompositionText.Raw(CompositionText.Read(text, env)), env.Settings) is not null);
 
     /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
     private static bool EditsReading(CompositionScene.WithInput scene) =>

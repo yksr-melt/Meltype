@@ -5,7 +5,8 @@ using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 
@@ -336,11 +337,11 @@ public static class BracketCandidateTests
     }
 
     [Fact]
-    public static void Brackets_CursorIntoBracketsKeepsTheExistingPairs()
+    public static void Brackets_CursorIntoBracketsCoversEveryPairCandidate()
     {
-        foreach (var raw in new[] { "[]", "()", "{}", "<>" })
+        foreach (var raw in new[] { "[]", "()", "{}", "<>", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
+            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
             for (var i = 0; i < expected.Count; i++)
             {
                 var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
@@ -348,13 +349,15 @@ public static class BracketCandidateTests
                 k.SelectCandidate(i);
                 k.Press(VirtualKeys.Return);
                 Assert.Equal(expected[i], k.Host.Document);
-                // 従来のカッコの組だけが対象。<>・＜＞・｢｣ は含めない。
-                Assert.Equal(expected[i] is not ("<>" or "＜＞" or "｢｣"), k.Host.Events.Contains("down:25"), expected[i]);
+                Assert.True(k.Host.Events.Contains("down:25"), expected[i]);
             }
         }
-        var unconverted = new TypingHarness.Keyboard { CursorIntoBrackets = true };
-        unconverted.Type("<>\n");
-        Assert.True(!unconverted.Host.Events.Contains("down:25"), "変換せずに確定した <> でもカーソルを戻さない");
+        foreach (var raw in new[] { "<>", "\"\"", "''" })
+        {
+            var unconverted = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+            unconverted.Type(raw + "\n");
+            Assert.True(unconverted.Host.Events.Contains("down:25"), raw);
+        }
         var single = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         single.Type("[ \n");
         Assert.True(!single.Host.Events.Contains("down:25"), "片括弧ではカーソルを戻さない");

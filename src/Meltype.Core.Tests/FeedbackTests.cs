@@ -5,7 +5,8 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -600,23 +601,15 @@ public static class CodeProfileTests
     public static void AppRules_LaterRuleForTheSameApp_Wins()
     {
         // #233: 既定の一覧の Code.exe (コード) の後ろに、config.json で Enabled: false の Code.exe を足しても OFF にならなかった
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-test-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var config = Path.Combine(directory, "config.json");
-            var settings = new Settings();
-            settings.AppRules.Add(new AppRule { Process = "code.exe", Enabled = false });
-            settings.Save(config);
-            var loaded = Settings.Load(config);
-            Assert.True(!loaded.IsAppEnabled("Code.exe"), "後から足した OFF を使う");
-            Assert.Equal(1, loaded.AppRules.Count(r => string.Equals(r.Process, "Code.exe", StringComparison.OrdinalIgnoreCase)), "1 つにまとめる");
-            Assert.True(loaded.IsAppEnabled("pwsh.exe"), "ほかのアプリはそのまま");
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        using var directory = new TempDirectory();
+        var config = directory.File("config.json");
+        var settings = new Settings();
+        settings.AppRules.Add(new AppRule { Process = "code.exe", Enabled = false });
+        settings.Save(config);
+        var loaded = Settings.Load(config);
+        Assert.True(!loaded.IsAppEnabled("Code.exe"), "後から足した OFF を使う");
+        Assert.Equal(1, loaded.AppRules.Count(r => string.Equals(r.Process, "Code.exe", StringComparison.OrdinalIgnoreCase)), "1 つにまとめる");
+        Assert.True(loaded.IsAppEnabled("pwsh.exe"), "ほかのアプリはそのまま");
     }
 
     [Fact]
@@ -634,21 +627,15 @@ public static class CodeProfileTests
         Assert.True(settings.ForApp("chrome.exe").AutoDetection, "ほかのアプリは全体の設定");
         Assert.Equal(AppProfile.Code, settings.ProfileFor("Code.exe"));
 
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-kinds-{Guid.NewGuid():N}.json");
-        try
-        {
-            settings.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.Equal("チャット", loaded.KindFor("Discord.exe")?.Name, "保存して読み込んでも種類を保つ");
-            Assert.True(!loaded.Clone().ForApp("Discord.exe").AutoDetection, "複製しても保つ");
-            // 消した項目 (独自の種類の「最初は英数」) が残っている config.json も読める
-            File.WriteAllText(path, $"{{\"SettingsVersion\":{Settings.CurrentVersion},\"AppKinds\":[{{\"Name\":\"チャット\",\"StartInEnglish\":true}}]}}");
-            Assert.Equal("チャット", Settings.Load(path).AppKinds.Single().Name, "消した項目は無視する");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.Equal("チャット", loaded.KindFor("Discord.exe")?.Name, "保存して読み込んでも種類を保つ");
+        Assert.True(!loaded.Clone().ForApp("Discord.exe").AutoDetection, "複製しても保つ");
+        // 消した項目 (独自の種類の「最初は英数」) が残っている config.json も読める
+        File.WriteAllText(path, $"{{\"SettingsVersion\":{Settings.CurrentVersion},\"AppKinds\":[{{\"Name\":\"チャット\",\"StartInEnglish\":true}}]}}");
+        Assert.Equal("チャット", Settings.Load(path).AppKinds.Single().Name, "消した項目は無視する");
     }
 }
 
@@ -914,10 +901,10 @@ public static class LanguageLearningTests
     public static void Issue1488_OldVersionInHistoryDoesNotOverrideNormalConversion()
     {
         // 前の版で Meltype や Mozc の版を選んだ履歴が残っていても (conversions.json)、通常の「バージョン」にする
+        using var directory = new TempDirectory();
         foreach (var old in new[] { "Meltype-1.4.1-pre.2", "Mozc-3.34.6239.102+24.11.oss" })
         {
-            var path = Path.Combine(Path.GetTempPath(), $"meltype-version-{Guid.NewGuid():N}.json");
-            File.WriteAllText(path, $"{{\"ばーじょん\":{{\"Text\":\"{old}\",\"Used\":\"2026-11-01T00:00:00Z\"}}}}");
+            var path = directory.Write("conversions.json", $"{{\"ばーじょん\":{{\"Text\":\"{old}\",\"Used\":\"2026-11-01T00:00:00Z\"}}}}");
             var history = new ConversionHistory(path);
             File.Delete(path);
             foreach (var live in new[] { false, true })
@@ -977,18 +964,12 @@ public static class LanguageLearningTests
     public static void CompositionSize_LargerChoicesAreSaved()
     {
         // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-size-{Guid.NewGuid():N}.json");
-        try
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
         {
-            foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
-            {
-                new Settings { CompositionSize = size }.Save(path);
-                Assert.Equal(size, Settings.Load(path).CompositionSize);
-            }
-        }
-        finally
-        {
-            File.Delete(path);
+            new Settings { CompositionSize = size }.Save(path);
+            Assert.Equal(size, Settings.Load(path).CompositionSize);
         }
     }
 
@@ -997,16 +978,10 @@ public static class LanguageLearningTests
     {
         // 変換ボックスのフォントを変えたい (issue #165): 既定は空 (Yu Gothic UI)、選んだフォントは保存しても残る
         Assert.Equal("", new Settings().CompositionFont);
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-font-{Guid.NewGuid():N}.json");
-        try
-        {
-            new Settings { CompositionFont = "Meiryo UI" }.Save(path);
-            Assert.Equal("Meiryo UI", Settings.Load(path).CompositionFont);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        new Settings { CompositionFont = "Meiryo UI" }.Save(path);
+        Assert.Equal("Meiryo UI", Settings.Load(path).CompositionFont);
     }
 
     [Fact]
@@ -1017,27 +992,21 @@ public static class LanguageLearningTests
         Assert.Equal(CompositionTheme.Dark, defaults.CompositionTheme);
         Assert.Equal(CompositionOpacity.Opaque, defaults.CompositionOpacity);
         Assert.Equal(1.0, defaults.CompositionOpacityValue);
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-theme-{Guid.NewGuid():N}.json");
-        try
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        new Settings { CompositionTheme = CompositionTheme.System, CompositionOpacity = CompositionOpacity.Percent80, CompositionPlacement = CompositionPlacement.AboveCaret }.Save(path);
+        var json = File.ReadAllText(path);
+        Assert.True(json.Contains("\"CompositionTheme\": \"System\"") && json.Contains("\"CompositionOpacity\": \"Percent80\"") && json.Contains("\"AboveCaret\""), json);
+        var loaded = Settings.Load(path);
+        Assert.Equal(CompositionTheme.System, loaded.CompositionTheme);
+        Assert.Equal(CompositionOpacity.Percent80, loaded.CompositionOpacity);
+        Assert.Equal(0.8, loaded.CompositionOpacityValue);
+        Assert.Equal(CompositionPlacement.AboveCaret, loaded.CompositionPlacement);
+        foreach (var (theme, opacity) in new[] { (CompositionTheme.Light, CompositionOpacity.Percent90), (CompositionTheme.Dark, CompositionOpacity.Percent70) })
         {
-            new Settings { CompositionTheme = CompositionTheme.System, CompositionOpacity = CompositionOpacity.Percent80, CompositionPlacement = CompositionPlacement.AboveCaret }.Save(path);
-            var json = File.ReadAllText(path);
-            Assert.True(json.Contains("\"CompositionTheme\": \"System\"") && json.Contains("\"CompositionOpacity\": \"Percent80\"") && json.Contains("\"AboveCaret\""), json);
-            var loaded = Settings.Load(path);
-            Assert.Equal(CompositionTheme.System, loaded.CompositionTheme);
-            Assert.Equal(CompositionOpacity.Percent80, loaded.CompositionOpacity);
-            Assert.Equal(0.8, loaded.CompositionOpacityValue);
-            Assert.Equal(CompositionPlacement.AboveCaret, loaded.CompositionPlacement);
-            foreach (var (theme, opacity) in new[] { (CompositionTheme.Light, CompositionOpacity.Percent90), (CompositionTheme.Dark, CompositionOpacity.Percent70) })
-            {
-                new Settings { CompositionTheme = theme, CompositionOpacity = opacity }.Save(path);
-                Assert.Equal(theme, Settings.Load(path).CompositionTheme);
-                Assert.Equal(opacity, Settings.Load(path).CompositionOpacity);
-            }
-        }
-        finally
-        {
-            File.Delete(path);
+            new Settings { CompositionTheme = theme, CompositionOpacity = opacity }.Save(path);
+            Assert.Equal(theme, Settings.Load(path).CompositionTheme);
+            Assert.Equal(opacity, Settings.Load(path).CompositionOpacity);
         }
     }
 
@@ -1108,19 +1077,15 @@ public static class LanguageLearningTests
     public static void AllowInjectedInput_IsSharedAndOffByDefault()
     {
         // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残り、全プロファイル共通
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-injected-{Guid.NewGuid():N}.json");
-        try
-        {
-            File.WriteAllText(path, "{}");
-            Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
-            var settings = new Settings { AllowInjectedInput = true };
-            settings.Clone().Normalize().Save(path);
-            Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
-            var profile = settings.Normalize().AddProfile("仕事用")!;
-            profile.AllowInjectedInput = false;
-            Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
-        }
-        finally { File.Delete(path); }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{}");
+        Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
+        var settings = new Settings { AllowInjectedInput = true };
+        settings.Clone().Normalize().Save(path);
+        Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
+        var profile = settings.Normalize().AddProfile("仕事用")!;
+        profile.AllowInjectedInput = false;
+        Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
     }
 
     [Fact]
@@ -1128,32 +1093,24 @@ public static class LanguageLearningTests
     {
         // Mac・Linux (NativeAOT) で config.json・languages.json・conversions.json が読めず、上書きで消えていた (issue #151)。
         // 読み書きをビルド時に作った型の情報 (ソース生成) に変えたので、今までの形式のファイルがそのまま読めることを確かめる
-        var dir = Path.Combine(Path.GetTempPath(), $"meltype-json-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var config = Path.Combine(dir, "config.json");
-            File.WriteAllText(config, "{\n  // コメント\n  \"FileLog\": true,\n  \"Mode\": \"Keyboard\",\n  \"Punctuation\": \"FullWidthCommaPeriod\",\n  \"AppRules\": [{ \"Process\": \"code.exe\", \"Profile\": \"Code\" }],\n}");
-            var settings = Settings.Load(config);
-            Assert.True(settings.FileLog, "FileLog");
-            Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, settings.Punctuation);
-            Assert.Equal(AppProfile.Code, settings.ProfileFor("code.exe"));
-            Assert.True(!File.Exists(config + ".broken"), "壊れたとみなさない");
-            settings.Save(config);
-            Assert.True(File.ReadAllText(config).Contains("\"Punctuation\": \"FullWidthCommaPeriod\""), "列挙型は名前で保存する");
+        using var directory = new TempDirectory();
+        var config = directory.Write("config.json", "{\n  // コメント\n  \"FileLog\": true,\n  \"Mode\": \"Keyboard\",\n  \"Punctuation\": \"FullWidthCommaPeriod\",\n  \"AppRules\": [{ \"Process\": \"code.exe\", \"Profile\": \"Code\" }],\n}");
+        var settings = Settings.Load(config);
+        Assert.True(settings.FileLog, "FileLog");
+        Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, settings.Punctuation);
+        Assert.Equal(AppProfile.Code, settings.ProfileFor("code.exe"));
+        Assert.True(!File.Exists(config + ".broken"), "壊れたとみなさない");
+        settings.Save(config);
+        Assert.True(File.ReadAllText(config).Contains("\"Punctuation\": \"FullWidthCommaPeriod\""), "列挙型は名前で保存する");
 
-            var languages = Path.Combine(dir, "languages.json");
-            File.WriteAllText(languages, "{\"emoji\":{\"English\":true,\"Used\":\"2026-10-01T00:00:00Z\",\"Count\":3,\"Explicit\":true}}");
-            Assert.Equal(true, new LanguageMemory(languages).Get("emoji"));
+        var languages = directory.Write("languages.json", "{\"emoji\":{\"English\":true,\"Used\":\"2026-10-01T00:00:00Z\",\"Count\":3,\"Explicit\":true}}");
+        Assert.Equal(true, new LanguageMemory(languages).Get("emoji"));
 
-            var conversions = Path.Combine(dir, "conversions.json");
-            File.WriteAllText(conversions, "{\"ごかん\":{\"Text\":\"互換\",\"Used\":\"2026-10-01T00:00:00Z\"}}");
-            var history = new ConversionHistory(conversions);
-            Assert.Equal("互換", history.Get("ごかん"));
-            history.Remember("きごう", "記号");
-            Assert.Equal("互換", new ConversionHistory(conversions).Get("ごかん"), "保存しても前の学習が残る");
-        }
-        finally { Directory.Delete(dir, recursive: true); }
+        var conversions = directory.Write("conversions.json", "{\"ごかん\":{\"Text\":\"互換\",\"Used\":\"2026-10-01T00:00:00Z\"}}");
+        var history = new ConversionHistory(conversions);
+        Assert.Equal("互換", history.Get("ごかん"));
+        history.Remember("きごう", "記号");
+        Assert.Equal("互換", new ConversionHistory(conversions).Get("ごかん"), "保存しても前の学習が残る");
     }
 
     [Fact]
@@ -1345,35 +1302,28 @@ public static class LanguageLearningTests
     [Fact]
     public static void UserJapaneseTxt_IsJapaneseWord()
     {
-        var directory = Directory.CreateTempSubdirectory().FullName;
-        try
+        using var directory = new TempDirectory();
+        string Segments(CompositionDetector detector)
         {
-            string Segments(CompositionDetector detector)
-            {
-                var text = new Composition.CompositionTextState();
-                var env = TestSupport.Env(detector);
-                foreach (var c in "game") text = CompositionText.Append(text, c);
-                return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
-            }
-            Assert.Equal("EN:game", Segments(CompositionDetector.CreateDefault(directory)));
-            File.WriteAllText(Path.Combine(directory, "japanese.txt"), "game\n");
-            Assert.Equal("JA:game", Segments(CompositionDetector.CreateDefault(directory)), "ユーザーの japanese.txt の語は日本語の語");
-
-            // 読みの途中 (さくらざ・ぱぱっ) が同梱の辞書の語の頭でなくても、登録した語の最後まで探す
-            File.WriteAllText(Path.Combine(directory, "japanese.txt"), "sakurazaka\npapatto\n");
-            File.WriteAllText(Path.Combine(directory, "english.txt"), "sakurazaka\npapatto\n");
-            var registered = CompositionDetector.CreateDefault(directory);
-            foreach (var (typed, expected) in new[] { ("sakurazaka", "さくらざか"), ("papatto", "ぱぱっと") })
-            {
-                var text = new Composition.CompositionTextState();
-                var env = TestSupport.Env(registered);
-                foreach (var c in typed) text = CompositionText.Append(text, c);
-                Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);
-            }
+            var text = new Conversion.CompositionTextState();
+            var env = TestSupport.Env(detector);
+            foreach (var c in "game") text = CompositionText.Append(text, c);
+            return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
         }
-        finally
+        Assert.Equal("EN:game", Segments(CompositionDetector.CreateDefault(directory.Path)));
+        directory.Write("japanese.txt", "game\n");
+        Assert.Equal("JA:game", Segments(CompositionDetector.CreateDefault(directory.Path)), "ユーザーの japanese.txt の語は日本語の語");
+
+        // 読みの途中 (さくらざ・ぱぱっ) が同梱の辞書の語の頭でなくても、登録した語の最後まで探す
+        directory.Write("japanese.txt", "sakurazaka\npapatto\n");
+        directory.Write("english.txt", "sakurazaka\npapatto\n");
+        var registered = CompositionDetector.CreateDefault(directory.Path);
+        foreach (var (typed, expected) in new[] { ("sakurazaka", "さくらざか"), ("papatto", "ぱぱっと") })
         {
-            Directory.Delete(directory, recursive: true);
+            var text = new Conversion.CompositionTextState();
+            var env = TestSupport.Env(registered);
+            foreach (var c in typed) text = CompositionText.Append(text, c);
+            Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);
         }
     }
 
