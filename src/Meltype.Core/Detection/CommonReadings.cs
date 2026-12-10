@@ -62,8 +62,8 @@ internal static class CommonReadings
     /// <summary>助数詞の読み (dictionaries/counters.txt の ぷん・ぽん)。日英の区切りで、数字の直後だけに使う。</summary>
     public static PackedWordSet Counters => SharedCounters.Value;
 
-    private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromLines(
-        string.Join('\n', DictionarySource.ReadEmbedded("brands.txt").Split('\n').Select(line => line.Split(' ')[0]))));
+    private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromWords(
+        WordDictionary.ReadEmbedded("brands.txt").SelectMany(w => w.Readings).Select(r => r.Text)));
 
     /// <summary>英字で書く社名・サービス名の読み (dictionaries/brands.txt の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;

@@ -349,24 +349,23 @@ internal sealed class Predictor
         return low;
     }
 
-    /// <summary>brands.txt・loanwords.txt (読み 英字 英字 …) から、英字を含む語だけを読みの順に並べる。</summary>
+    /// <summary>brands.txt と loanwords.txt から、英字を含む語だけを読みの順に並べる。</summary>
     private static EnglishName[] LoadEnglishNames()
     {
         var names = new List<EnglishName>();
-        void Add(string file, bool brand)
+        foreach (var word in Libraries.Lexicon.WordDictionary.ReadEmbedded("brands.txt"))
         {
-            foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(Libraries.Lexicon.DictionarySource.ReadEmbedded(file)))
+            foreach (var reading in word.Readings) names.Add(new(reading.Text, word.Surface, true, names.Count));
+        }
+        foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(Libraries.Lexicon.DictionarySource.ReadEmbedded("loanwords.txt")))
+        {
+            var parts = line.Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            foreach (var word in parts.Skip(1))
             {
-                var parts = line.Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 2) continue;
-                foreach (var word in parts.Skip(1))
-                {
-                    if (word.Any(char.IsAsciiLetter)) names.Add(new(parts[0], word, brand, names.Count));
-                }
+                if (word.Any(char.IsAsciiLetter)) names.Add(new(parts[0], word, false, names.Count));
             }
         }
-        Add("brands.txt", brand: true);
-        Add("loanwords.txt", brand: false);
         return names.OrderBy(n => n.Reading, StringComparer.Ordinal).ThenBy(n => n.Order).ToArray();
     }
 

@@ -12,7 +12,6 @@ const self = fileURLToPath(import.meta.url);
 const root = path.join(path.dirname(self), '..', 'dictionaries');
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
-const ascii = /^[\x21-\x7e]+$/;
 // Mozc の品詞名 (src/data/rules/user_pos.def の 1 列目)
 const mozcPos = new Set(['品詞なし', '名詞', '短縮よみ', 'サジェストのみ', '固有名詞', '人名', '姓', '名', '組織', '地名', '名詞サ変', '名詞形動', '数',
   'アルファベット', '記号', '顔文字', '副詞', '連体詞', '接続詞', '感動詞', '接頭語', '助数詞', '接尾一般', '接尾人名', '接尾地名',
@@ -53,13 +52,8 @@ const dictionaries: Record<string, Config> = {
       rest.length === 0 ? '候補が無い' : null,
     ]),
   },
-  'brands.txt': {
-    format: spaced((reading, rest) => [
-      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
-      rest.length === 0 ? '候補が無い' : null,
-      ...rest.filter(w => !ascii.test(w.replace(/[ÈÉÊËÀÂÔÛÙ'’&-]/g, 'x'))).map(w => `「${w}」が英字でない`),
-    ]),
-  },
+  // 語の辞書 (表記<Tab>CLASS …) は Core の WordDictionary が読めない行を例外にするので、Meltype.Core.Tests の WordDictionaryTests が検査する
+  'brands.txt': { format: () => [], keysOf: () => [] },
   'loanwords.txt': {
     format: spaced((reading, rest) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`, rest.length === 0 ? '候補が無い' : null]),
   },

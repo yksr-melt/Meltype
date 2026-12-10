@@ -18,7 +18,11 @@ internal sealed class ProperNouns
     {
         var nouns = new ProperNouns();
         // propernouns.txt を後に読み、同じ語の大文字・小文字は propernouns.txt の形にする (Asus・Nvidia)
-        nouns.AddText(DictionarySource.ReadEmbedded("brands.txt"));
+        foreach (var word in WordDictionary.ReadEmbedded("brands.txt"))
+        {
+            // 空白を含む綴り (louis vuitton) は、判定で 1 つの語として区切らないので入れない
+            if (word.Spelling is { } spelling && !spelling.Contains(' ')) nouns.Add(spelling, word.Surface);
+        }
         nouns.AddText(DictionarySource.ReadEmbedded("propernouns.txt"));
         // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)。
         // ワークアラウンド (#1869): ローマ字として最後まで読める語 (Oman・San・Mayotte) は入れない。
@@ -42,10 +46,15 @@ internal sealed class ProperNouns
                 if (!word.All(c => c is > ' ' and < '\x7f')) continue;
                 var lower = word.ToLowerInvariant();
                 if (accept?.Invoke(lower) == false) continue;
-                _canonical[lower] = word;
-                _words.Add(lower);
+                Add(lower, word);
             }
         }
+    }
+
+    private void Add(string lower, string canonical)
+    {
+        _canonical[lower] = canonical;
+        _words.Add(lower);
     }
 
     /// <summary>小文字の綴り (英語辞書に足す用)。</summary>

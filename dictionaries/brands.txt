@@ -1,280 +1,258 @@
-# Meltype 英字で書く社名・サービス名・製品名とその中の用語の候補 (読み 英字 …)。しゃおみ → Xiaomi
-# JMdict (loanwords.txt) に無い語を手で補う。形式は candidates.txt と同じ。
+# Meltype 英字で書く社名・サービス名・製品名とその中の用語。しゃおみ → Xiaomi
+# 形式: 表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み [SHORTENED] … (Core の Libraries/Lexicon/WordDictionary.cs が読む)
+# JMdict (loanwords.txt) に無い語を手で補う。
 # 地名・人名は日本語ではカタカナで書くことが多いので入れない。
 # 英字は小文字で打っても英単語になる (propernouns.txt と同じ)。小文字の綴りが日本語の語 (zenzai = ぜんざい) なら、japanese.txt に書くと小文字では日本語になる。
 
 # IT・サービス
-あまぞん Amazon
-あっぷる Apple
-まいくろそふと Microsoft
-うぃんどうず Windows
-まっくおーえす macOS
-あいおーえす iOS
+Amazon	CLASS PROPER_NOUN	SPELLING amazon	READING あまぞん
+Apple	CLASS PROPER_NOUN	SPELLING apple	READING あっぷる
+Microsoft	CLASS PROPER_NOUN	SPELLING microsoft	READING まいくろそふと
+Windows	CLASS PROPER_NOUN	SPELLING windows	READING うぃんどうず
+macOS	CLASS PROPER_NOUN	SPELLING macos	READING まっくおーえす
+iOS	CLASS PROPER_NOUN	SPELLING ios	READING あいおーえす
 # https://github.com/yksr-melt/Meltype/issues/2834
-ゔぃゔぁん VIVANT
+VIVANT	CLASS PROPER_NOUN	SPELLING vivant	READING ゔぃゔぁん
 # https://github.com/yksr-melt/Meltype/issues/2830
-ぶれいなっくす brainux
+brainux	CLASS PROPER_NOUN	SPELLING brainux	READING ぶれいなっくす
 # https://github.com/yksr-melt/Meltype/issues/2829
-ばば baba
-けけ keke
-ふぉふぉ fofo
-じじ jiji
+baba	CLASS PROPER_NOUN	SPELLING baba	READING ばば
+keke	CLASS PROPER_NOUN	SPELLING keke	READING けけ
+fofo	CLASS PROPER_NOUN	SPELLING fofo	READING ふぉふぉ
+jiji	CLASS PROPER_NOUN	SPELLING jiji	READING じじ
 # https://github.com/yksr-melt/Meltype/issues/2833
-ちょくだい chokudai
-こどん codon
-えもじこーど emojicode
-じょい joi
-ゆきこーだー yukicoder
-しぇあおーじぇい ShareOJ
-なびすてっぷす novisteps
-いめ IME
-めるたいぷ Meltype
-あんどろいど Android
-うぶんつ Ubuntu
-でびあん Debian
-ふぇどら Fedora
-ぎっとはぶ GitHub
-ぎっとらぼ GitLab
-ぷるりく PR
-ぷるりくえすと PR
-どっかー Docker
-くばねてぃす Kubernetes
-くーばねてぃす Kubernetes
-あじゅーる Azure
-ばーせる Vercel
-ねっとりふぁい Netlify
-ふぁいあべーす Firebase
-くらうどふれあ Cloudflare
-ゆーちゅーぶ YouTube
-ふぇいすぶっく Facebook
-いんすた Instagram
-いんすたぐらむ Instagram
-てぃっくとっく TikTok
-でぃすこーど Discord
-すらっく Slack
-ちーむず Teams
-ちーむす Teams
-のーしょん Notion
-ふぃぐま Figma
-きゃんば Canva
-とれろ Trello
-ねっとふりっくす Netflix
-すぽてぃふぁい Spotify
-でぃずにー Disney
-ついっち Twitch
-れでぃっと Reddit
-ぴんたれすと Pinterest
-りんくといん LinkedIn
-りんくどいん LinkedIn
-やふー Yahoo
-びんぐ Bing
-ばいどぅ Baidu
-ねいばー Naver
-かかお Kakao
-うぃーちゃっと WeChat
-わっつあっぷ WhatsApp
-てれぐらむ Telegram
-すかいぷ Skype
-ちゃっとじーぴーてぃー ChatGPT
-おーぷんえーあい OpenAI
-くろーど Claude
-あんそろぴっく Anthropic
-じぇみに Gemini
-こぱいろっと Copilot
-みっどじゃーにー Midjourney
-でぃーぷえる DeepL
-あいふぉん iPhone
-あいふぉーん iPhone
-あいぱっど iPad
-まっくぶっく MacBook
-えあーぽっず AirPods
-えあぽっず AirPods
-えくすぺりあ Xperia
-きんどる Kindle
-あれくさ Alexa
-くろーむ Chrome
-ふぁいあふぉっくす Firefox
-さふぁり Safari
-えくせる Excel
-ぱわーぽいんと PowerPoint
-ぱわぽ PowerPoint
-あうとるっく Outlook
-わんどらいぶ OneDrive
-わんのーと OneNote
-しぇあぽいんと SharePoint
-どろっぷぼっくす Dropbox
-えばーのーと Evernote
-ふぉとしょっぷ Photoshop
-いらすとれーたー Illustrator
-ぷれみあ Premiere
-らいとるーむ Lightroom
-あくろばっと Acrobat
-あどび Adobe
-あどーび Adobe
-ゆにてぃ Unity
-ゆにてぃー Unity
-あんりある Unreal
-ぶれんだー Blender
-ぱいそん Python
-じゃばすくりぷと JavaScript
-たいぷすくりぷと TypeScript
-じゃば Java
-ことりん Kotlin
-すうぃふと Swift
-らすと Rust
-るびー Ruby
-はすける Haskell
-えりくさー Elixir
-ふらったー Flutter
-りあくと React
-びゅー Vue
-あんぎゅらー Angular
-すべると Svelte
-じゃんご Django
-ふらすく Flask
-れいるず Rails
-ららべる Laravel
-うぇぶぱっく Webpack
-ているうぃんど Tailwind
-まいえすきゅーえる MySQL
-ぽすとぐれす PostgreSQL
-もんごでぃーびー MongoDB
-れでぃす Redis
-えんじんえっくす Nginx
-ぷれいすてーしょん PlayStation
-ぷれすて PlayStation
-えっくすぼっくす Xbox
-まいんくらふと Minecraft
-まいくら Minecraft
-ふぉーとないと Fortnite
-ろぶろっくす Roblox
-ばろらんと Valorant
-おーばーうぉっち Overwatch
-にんてんどー Nintendo
-ゆーばー Uber
-うーばー Uber
-えあびーあんどびー Airbnb
-てすら Tesla
-ぺいぱる PayPal
-すとらいぷ Stripe
-しょっぴふぁい Shopify
-いーべい eBay
-まっくすたーかーど Mastercard
-ますたーかーど Mastercard
-ういきぺでぃあ Wikipedia
-うぃきぺでぃあ Wikipedia
-くおら Quora
-ますとどん Mastodon
-ぶるーすかい Bluesky
-すなっぷちゃっと Snapchat
-さうんどくらうど SoundCloud
-じぇんきんす Jenkins
-てらふぉーむ Terraform
-ぐらふぁな Grafana
-ぱいとーち PyTorch
-てんさーふろー TensorFlow
-なんぱい NumPy
-ぱんだす Pandas
-じゅぴたー Jupyter
-えれくとろん Electron
-たうり Tauri
-ごどー Godot
-ごーらんぐ Golang
+chokudai	CLASS PROPER_NOUN	SPELLING chokudai	READING ちょくだい
+codon	CLASS PROPER_NOUN	SPELLING codon	READING こどん
+emojicode	CLASS PROPER_NOUN	SPELLING emojicode	READING えもじこーど
+joi	CLASS PROPER_NOUN	SPELLING joi	READING じょい
+yukicoder	CLASS PROPER_NOUN	SPELLING yukicoder	READING ゆきこーだー
+ShareOJ	CLASS PROPER_NOUN	SPELLING shareoj	READING しぇあおーじぇい
+novisteps	CLASS PROPER_NOUN	SPELLING novisteps	READING なびすてっぷす
+IME	CLASS NOUN	SPELLING ime	READING いめ
+Meltype	CLASS PROPER_NOUN	SPELLING meltype	READING めるたいぷ
+Android	CLASS PROPER_NOUN	SPELLING android	READING あんどろいど
+Ubuntu	CLASS PROPER_NOUN	SPELLING ubuntu	READING うぶんつ
+Debian	CLASS PROPER_NOUN	SPELLING debian	READING でびあん
+Fedora	CLASS PROPER_NOUN	SPELLING fedora	READING ふぇどら
+GitHub	CLASS PROPER_NOUN	SPELLING github	READING ぎっとはぶ
+GitLab	CLASS PROPER_NOUN	SPELLING gitlab	READING ぎっとらぼ
+PR	CLASS NOUN	SPELLING pr	READING ぷるりく SHORTENED	READING ぷるりくえすと
+Docker	CLASS PROPER_NOUN	SPELLING docker	READING どっかー
+Kubernetes	CLASS PROPER_NOUN	SPELLING kubernetes	READING くばねてぃす	READING くーばねてぃす
+Azure	CLASS PROPER_NOUN	SPELLING azure	READING あじゅーる
+Vercel	CLASS PROPER_NOUN	SPELLING vercel	READING ばーせる
+Netlify	CLASS PROPER_NOUN	SPELLING netlify	READING ねっとりふぁい
+Firebase	CLASS PROPER_NOUN	SPELLING firebase	READING ふぁいあべーす
+Cloudflare	CLASS PROPER_NOUN	SPELLING cloudflare	READING くらうどふれあ
+YouTube	CLASS PROPER_NOUN	SPELLING youtube	READING ゆーちゅーぶ
+Facebook	CLASS PROPER_NOUN	SPELLING facebook	READING ふぇいすぶっく
+Instagram	CLASS PROPER_NOUN	SPELLING instagram	READING いんすた SHORTENED	READING いんすたぐらむ
+TikTok	CLASS PROPER_NOUN	SPELLING tiktok	READING てぃっくとっく
+Discord	CLASS PROPER_NOUN	SPELLING discord	READING でぃすこーど
+Slack	CLASS PROPER_NOUN	SPELLING slack	READING すらっく
+Teams	CLASS PROPER_NOUN	SPELLING teams	READING ちーむず	READING ちーむす
+Notion	CLASS PROPER_NOUN	SPELLING notion	READING のーしょん
+Figma	CLASS PROPER_NOUN	SPELLING figma	READING ふぃぐま
+Canva	CLASS PROPER_NOUN	SPELLING canva	READING きゃんば
+Trello	CLASS PROPER_NOUN	SPELLING trello	READING とれろ
+Netflix	CLASS PROPER_NOUN	SPELLING netflix	READING ねっとふりっくす
+Spotify	CLASS PROPER_NOUN	SPELLING spotify	READING すぽてぃふぁい
+Disney	CLASS PROPER_NOUN	SPELLING disney	READING でぃずにー
+Twitch	CLASS PROPER_NOUN	SPELLING twitch	READING ついっち
+Reddit	CLASS PROPER_NOUN	SPELLING reddit	READING れでぃっと
+Pinterest	CLASS PROPER_NOUN	SPELLING pinterest	READING ぴんたれすと
+LinkedIn	CLASS PROPER_NOUN	SPELLING linkedin	READING りんくといん	READING りんくどいん
+Yahoo	CLASS PROPER_NOUN	SPELLING yahoo	READING やふー
+Bing	CLASS PROPER_NOUN	SPELLING bing	READING びんぐ
+Baidu	CLASS PROPER_NOUN	SPELLING baidu	READING ばいどぅ
+Naver	CLASS PROPER_NOUN	SPELLING naver	READING ねいばー
+Kakao	CLASS PROPER_NOUN	SPELLING kakao	READING かかお
+WeChat	CLASS PROPER_NOUN	SPELLING wechat	READING うぃーちゃっと
+WhatsApp	CLASS PROPER_NOUN	SPELLING whatsapp	READING わっつあっぷ
+Telegram	CLASS PROPER_NOUN	SPELLING telegram	READING てれぐらむ
+Skype	CLASS PROPER_NOUN	SPELLING skype	READING すかいぷ
+ChatGPT	CLASS PROPER_NOUN	SPELLING chatgpt	READING ちゃっとじーぴーてぃー
+OpenAI	CLASS PROPER_NOUN	SPELLING openai	READING おーぷんえーあい
+Claude	CLASS PROPER_NOUN	SPELLING claude	READING くろーど
+Anthropic	CLASS PROPER_NOUN	SPELLING anthropic	READING あんそろぴっく
+Gemini	CLASS PROPER_NOUN	SPELLING gemini	READING じぇみに
+Copilot	CLASS PROPER_NOUN	SPELLING copilot	READING こぱいろっと
+Midjourney	CLASS PROPER_NOUN	SPELLING midjourney	READING みっどじゃーにー
+DeepL	CLASS PROPER_NOUN	SPELLING deepl	READING でぃーぷえる
+iPhone	CLASS PROPER_NOUN	SPELLING iphone	READING あいふぉん	READING あいふぉーん
+iPad	CLASS PROPER_NOUN	SPELLING ipad	READING あいぱっど
+MacBook	CLASS PROPER_NOUN	SPELLING macbook	READING まっくぶっく
+AirPods	CLASS PROPER_NOUN	SPELLING airpods	READING えあーぽっず	READING えあぽっず
+Xperia	CLASS PROPER_NOUN	SPELLING xperia	READING えくすぺりあ
+Kindle	CLASS PROPER_NOUN	SPELLING kindle	READING きんどる
+Alexa	CLASS PROPER_NOUN	SPELLING alexa	READING あれくさ
+Chrome	CLASS PROPER_NOUN	SPELLING chrome	READING くろーむ
+Firefox	CLASS PROPER_NOUN	SPELLING firefox	READING ふぁいあふぉっくす
+Safari	CLASS PROPER_NOUN	SPELLING safari	READING さふぁり
+Excel	CLASS PROPER_NOUN	SPELLING excel	READING えくせる
+PowerPoint	CLASS PROPER_NOUN	SPELLING powerpoint	READING ぱわーぽいんと	READING ぱわぽ SHORTENED
+Outlook	CLASS PROPER_NOUN	SPELLING outlook	READING あうとるっく
+OneDrive	CLASS PROPER_NOUN	SPELLING onedrive	READING わんどらいぶ
+OneNote	CLASS PROPER_NOUN	SPELLING onenote	READING わんのーと
+SharePoint	CLASS PROPER_NOUN	SPELLING sharepoint	READING しぇあぽいんと
+Dropbox	CLASS PROPER_NOUN	SPELLING dropbox	READING どろっぷぼっくす
+Evernote	CLASS PROPER_NOUN	SPELLING evernote	READING えばーのーと
+Photoshop	CLASS PROPER_NOUN	SPELLING photoshop	READING ふぉとしょっぷ
+Illustrator	CLASS PROPER_NOUN	SPELLING illustrator	READING いらすとれーたー
+Premiere	CLASS PROPER_NOUN	SPELLING premiere	READING ぷれみあ
+Lightroom	CLASS PROPER_NOUN	SPELLING lightroom	READING らいとるーむ
+Acrobat	CLASS PROPER_NOUN	SPELLING acrobat	READING あくろばっと
+Adobe	CLASS PROPER_NOUN	SPELLING adobe	READING あどび	READING あどーび
+Unity	CLASS PROPER_NOUN	SPELLING unity	READING ゆにてぃ	READING ゆにてぃー
+Unreal	CLASS PROPER_NOUN	SPELLING unreal	READING あんりある
+Blender	CLASS PROPER_NOUN	SPELLING blender	READING ぶれんだー
+Python	CLASS PROPER_NOUN	SPELLING python	READING ぱいそん
+JavaScript	CLASS PROPER_NOUN	SPELLING javascript	READING じゃばすくりぷと
+TypeScript	CLASS PROPER_NOUN	SPELLING typescript	READING たいぷすくりぷと
+Java	CLASS PROPER_NOUN	SPELLING java	READING じゃば
+Kotlin	CLASS PROPER_NOUN	SPELLING kotlin	READING ことりん
+Swift	CLASS PROPER_NOUN	SPELLING swift	READING すうぃふと
+Rust	CLASS PROPER_NOUN	SPELLING rust	READING らすと
+Ruby	CLASS PROPER_NOUN	SPELLING ruby	READING るびー
+Haskell	CLASS PROPER_NOUN	SPELLING haskell	READING はすける
+Elixir	CLASS PROPER_NOUN	SPELLING elixir	READING えりくさー
+Flutter	CLASS PROPER_NOUN	SPELLING flutter	READING ふらったー
+React	CLASS PROPER_NOUN	SPELLING react	READING りあくと
+Vue	CLASS PROPER_NOUN	SPELLING vue	READING びゅー
+Angular	CLASS PROPER_NOUN	SPELLING angular	READING あんぎゅらー
+Svelte	CLASS PROPER_NOUN	SPELLING svelte	READING すべると
+Django	CLASS PROPER_NOUN	SPELLING django	READING じゃんご
+Flask	CLASS PROPER_NOUN	SPELLING flask	READING ふらすく
+Rails	CLASS PROPER_NOUN	SPELLING rails	READING れいるず
+Laravel	CLASS PROPER_NOUN	SPELLING laravel	READING ららべる
+Webpack	CLASS PROPER_NOUN	SPELLING webpack	READING うぇぶぱっく
+Tailwind	CLASS PROPER_NOUN	SPELLING tailwind	READING ているうぃんど
+MySQL	CLASS PROPER_NOUN	SPELLING mysql	READING まいえすきゅーえる
+PostgreSQL	CLASS PROPER_NOUN	SPELLING postgresql	READING ぽすとぐれす
+MongoDB	CLASS PROPER_NOUN	SPELLING mongodb	READING もんごでぃーびー
+Redis	CLASS PROPER_NOUN	SPELLING redis	READING れでぃす
+Nginx	CLASS PROPER_NOUN	SPELLING nginx	READING えんじんえっくす
+PlayStation	CLASS PROPER_NOUN	SPELLING playstation	READING ぷれいすてーしょん	READING ぷれすて SHORTENED
+Xbox	CLASS PROPER_NOUN	SPELLING xbox	READING えっくすぼっくす
+Minecraft	CLASS PROPER_NOUN	SPELLING minecraft	READING まいんくらふと	READING まいくら SHORTENED
+Fortnite	CLASS PROPER_NOUN	SPELLING fortnite	READING ふぉーとないと
+Roblox	CLASS PROPER_NOUN	SPELLING roblox	READING ろぶろっくす
+Valorant	CLASS PROPER_NOUN	SPELLING valorant	READING ばろらんと
+Overwatch	CLASS PROPER_NOUN	SPELLING overwatch	READING おーばーうぉっち
+Nintendo	CLASS PROPER_NOUN	SPELLING nintendo	READING にんてんどー
+Uber	CLASS PROPER_NOUN	SPELLING uber	READING ゆーばー	READING うーばー
+Airbnb	CLASS PROPER_NOUN	SPELLING airbnb	READING えあびーあんどびー
+Tesla	CLASS PROPER_NOUN	SPELLING tesla	READING てすら
+PayPal	CLASS PROPER_NOUN	SPELLING paypal	READING ぺいぱる
+Stripe	CLASS PROPER_NOUN	SPELLING stripe	READING すとらいぷ
+Shopify	CLASS PROPER_NOUN	SPELLING shopify	READING しょっぴふぁい
+eBay	CLASS PROPER_NOUN	SPELLING ebay	READING いーべい
+Mastercard	CLASS PROPER_NOUN	SPELLING mastercard	READING まっくすたーかーど	READING ますたーかーど
+Wikipedia	CLASS PROPER_NOUN	SPELLING wikipedia	READING ういきぺでぃあ	READING うぃきぺでぃあ
+Quora	CLASS PROPER_NOUN	SPELLING quora	READING くおら
+Mastodon	CLASS PROPER_NOUN	SPELLING mastodon	READING ますとどん
+Bluesky	CLASS PROPER_NOUN	SPELLING bluesky	READING ぶるーすかい
+Snapchat	CLASS PROPER_NOUN	SPELLING snapchat	READING すなっぷちゃっと
+SoundCloud	CLASS PROPER_NOUN	SPELLING soundcloud	READING さうんどくらうど
+Jenkins	CLASS PROPER_NOUN	SPELLING jenkins	READING じぇんきんす
+Terraform	CLASS PROPER_NOUN	SPELLING terraform	READING てらふぉーむ
+Grafana	CLASS PROPER_NOUN	SPELLING grafana	READING ぐらふぁな
+PyTorch	CLASS PROPER_NOUN	SPELLING pytorch	READING ぱいとーち
+TensorFlow	CLASS PROPER_NOUN	SPELLING tensorflow	READING てんさーふろー
+NumPy	CLASS PROPER_NOUN	SPELLING numpy	READING なんぱい
+Pandas	CLASS PROPER_NOUN	SPELLING pandas	READING ぱんだす
+Jupyter	CLASS PROPER_NOUN	SPELLING jupyter	READING じゅぴたー
+Electron	CLASS PROPER_NOUN	SPELLING electron	READING えれくとろん
+Tauri	CLASS PROPER_NOUN	SPELLING tauri	READING たうり
+Godot	CLASS PROPER_NOUN	SPELLING godot	READING ごどー
+Golang	CLASS PROPER_NOUN	SPELLING golang	READING ごーらんぐ
 # 会社・ブランド
-しゃおみ Xiaomi
-しゃおみー Xiaomi
-さむすん Samsung
-さむすんぐ Samsung
-ふぁーうぇい Huawei
-ふぁーうぇー Huawei
-れのぼ Lenovo
-れのぼー Lenovo
-えいすーす ASUS
-えーすーす ASUS
-えれこむ ELECOM
-だいなぶっく dynabook
-えいさー Acer
-いんてる Intel
-えぬびでぃあ NVIDIA
-くあるこむ Qualcomm
-しすこ Cisco
-ろじくーる Logicool
-ろじてっく Logitech
-れいざー Razer
-こるせあ Corsair
-そにー Sony
-ぱなそにっく Panasonic
-きやのん Canon
-にこん Nikon
-えぷそん Epson
-ありばば Alibaba
-てんせんと Tencent
-ばいとだんす ByteDance
-せーるすふぉーす Salesforce
-すぺーすえっくす SpaceX
-すたーりんく Starlink
-すたーばっくす Starbucks
-すたば Starbucks
-まくどなるど McDonald's
-けんたっきー KFC
-こすとこ Costco
-うぉるまーと Walmart
-いけあ IKEA
-ゆにくろ UNIQLO
-ないき NIKE
-あでぃだす adidas
-ぷーま PUMA
-ぐっち GUCCI
-ぷらだ PRADA
-しゃねる CHANEL
-えるめす HERMÈS
-るいゔぃとん Louis Vuitton
-るいびとん Louis Vuitton
-ろれっくす Rolex
-かるてぃえ Cartier
-てぃふぁにー Tiffany
-こかこーら Coca-Cola
-ぺぷし Pepsi
-れご LEGO
-ぼーいんぐ Boeing
-えあばす Airbus
-ぴくさー Pixar
-まーべる Marvel
-ぽるしぇ Porsche
-ふぇらーり Ferrari
-らんぼるぎーに Lamborghini
-ふぉるくすわーげん Volkswagen
-あうでぃ Audi
-びーえむだぶりゅー BMW
-めるせです Mercedes
-べんつ Mercedes-Benz
-ぼるぼ Volvo
-ひょんだい Hyundai
-ひゅんだい Hyundai
-れくさす Lexus
+Xiaomi	CLASS PROPER_NOUN	SPELLING xiaomi	READING しゃおみ	READING しゃおみー
+Samsung	CLASS PROPER_NOUN	SPELLING samsung	READING さむすん	READING さむすんぐ
+Huawei	CLASS PROPER_NOUN	SPELLING huawei	READING ふぁーうぇい	READING ふぁーうぇー
+Lenovo	CLASS PROPER_NOUN	SPELLING lenovo	READING れのぼ	READING れのぼー
+ASUS	CLASS PROPER_NOUN	SPELLING asus	READING えいすーす	READING えーすーす
+ELECOM	CLASS PROPER_NOUN	SPELLING elecom	READING えれこむ
+dynabook	CLASS PROPER_NOUN	SPELLING dynabook	READING だいなぶっく
+Acer	CLASS PROPER_NOUN	SPELLING acer	READING えいさー
+Intel	CLASS PROPER_NOUN	SPELLING intel	READING いんてる
+NVIDIA	CLASS PROPER_NOUN	SPELLING nvidia	READING えぬびでぃあ
+Qualcomm	CLASS PROPER_NOUN	SPELLING qualcomm	READING くあるこむ
+Cisco	CLASS PROPER_NOUN	SPELLING cisco	READING しすこ
+Logicool	CLASS PROPER_NOUN	SPELLING logicool	READING ろじくーる
+Logitech	CLASS PROPER_NOUN	SPELLING logitech	READING ろじてっく
+Razer	CLASS PROPER_NOUN	SPELLING razer	READING れいざー
+Corsair	CLASS PROPER_NOUN	SPELLING corsair	READING こるせあ
+Sony	CLASS PROPER_NOUN	SPELLING sony	READING そにー
+Panasonic	CLASS PROPER_NOUN	SPELLING panasonic	READING ぱなそにっく
+Canon	CLASS PROPER_NOUN	SPELLING canon	READING きやのん
+Nikon	CLASS PROPER_NOUN	SPELLING nikon	READING にこん
+Epson	CLASS PROPER_NOUN	SPELLING epson	READING えぷそん
+Alibaba	CLASS PROPER_NOUN	SPELLING alibaba	READING ありばば
+Tencent	CLASS PROPER_NOUN	SPELLING tencent	READING てんせんと
+ByteDance	CLASS PROPER_NOUN	SPELLING bytedance	READING ばいとだんす
+Salesforce	CLASS PROPER_NOUN	SPELLING salesforce	READING せーるすふぉーす
+SpaceX	CLASS PROPER_NOUN	SPELLING spacex	READING すぺーすえっくす
+Starlink	CLASS PROPER_NOUN	SPELLING starlink	READING すたーりんく
+Starbucks	CLASS PROPER_NOUN	SPELLING starbucks	READING すたーばっくす	READING すたば SHORTENED
+McDonald's	CLASS PROPER_NOUN	SPELLING mcdonald's	READING まくどなるど
+KFC	CLASS PROPER_NOUN	SPELLING kfc	READING けんたっきー
+Costco	CLASS PROPER_NOUN	SPELLING costco	READING こすとこ
+Walmart	CLASS PROPER_NOUN	SPELLING walmart	READING うぉるまーと
+IKEA	CLASS PROPER_NOUN	SPELLING ikea	READING いけあ
+UNIQLO	CLASS PROPER_NOUN	SPELLING uniqlo	READING ゆにくろ
+NIKE	CLASS PROPER_NOUN	SPELLING nike	READING ないき
+adidas	CLASS PROPER_NOUN	SPELLING adidas	READING あでぃだす
+PUMA	CLASS PROPER_NOUN	SPELLING puma	READING ぷーま
+GUCCI	CLASS PROPER_NOUN	SPELLING gucci	READING ぐっち
+PRADA	CLASS PROPER_NOUN	SPELLING prada	READING ぷらだ
+CHANEL	CLASS PROPER_NOUN	SPELLING chanel	READING しゃねる
+HERMÈS	CLASS PROPER_NOUN	SPELLING hermes	READING えるめす
+Louis Vuitton	CLASS PROPER_NOUN	SPELLING louis vuitton	READING るいゔぃとん	READING るいびとん
+Rolex	CLASS PROPER_NOUN	SPELLING rolex	READING ろれっくす
+Cartier	CLASS PROPER_NOUN	SPELLING cartier	READING かるてぃえ
+Tiffany	CLASS PROPER_NOUN	SPELLING tiffany	READING てぃふぁにー
+Coca-Cola	CLASS PROPER_NOUN	SPELLING coca-cola	READING こかこーら
+Pepsi	CLASS PROPER_NOUN	SPELLING pepsi	READING ぺぷし
+LEGO	CLASS PROPER_NOUN	SPELLING lego	READING れご
+Boeing	CLASS PROPER_NOUN	SPELLING boeing	READING ぼーいんぐ
+Airbus	CLASS PROPER_NOUN	SPELLING airbus	READING えあばす
+Pixar	CLASS PROPER_NOUN	SPELLING pixar	READING ぴくさー
+Marvel	CLASS PROPER_NOUN	SPELLING marvel	READING まーべる
+Porsche	CLASS PROPER_NOUN	SPELLING porsche	READING ぽるしぇ
+Ferrari	CLASS PROPER_NOUN	SPELLING ferrari	READING ふぇらーり
+Lamborghini	CLASS PROPER_NOUN	SPELLING lamborghini	READING らんぼるぎーに
+Volkswagen	CLASS PROPER_NOUN	SPELLING volkswagen	READING ふぉるくすわーげん
+Audi	CLASS PROPER_NOUN	SPELLING audi	READING あうでぃ
+BMW	CLASS PROPER_NOUN	SPELLING bmw	READING びーえむだぶりゅー
+Mercedes	CLASS PROPER_NOUN	SPELLING mercedes	READING めるせです
+Mercedes-Benz	CLASS PROPER_NOUN	SPELLING mercedes-benz	READING べんつ
+Volvo	CLASS PROPER_NOUN	SPELLING volvo	READING ぼるぼ
+Hyundai	CLASS PROPER_NOUN	SPELLING hyundai	READING ひょんだい	READING ひゅんだい
+Lexus	CLASS PROPER_NOUN	SPELLING lexus	READING れくさす
 # Issue #1318
-あいぞとーぷ iZotope
-にゅーとろん Neutron
-おぞん Ozone
+iZotope	CLASS PROPER_NOUN	SPELLING izotope	READING あいぞとーぷ
+Neutron	CLASS PROPER_NOUN	SPELLING neutron	READING にゅーとろん
+Ozone	CLASS PROPER_NOUN	SPELLING ozone	READING おぞん
 
 # Issue #1548 (IME の名前)
-ぜんざい Zenzai
-あずーきー azooKey
-はずきー Hazkey
-もずきー Mozkey
-かるかん Karukan
+Zenzai	CLASS PROPER_NOUN	SPELLING zenzai	READING ぜんざい
+azooKey	CLASS PROPER_NOUN	SPELLING azookey	READING あずーきー
+Hazkey	CLASS PROPER_NOUN	SPELLING hazkey	READING はずきー
+Mozkey	CLASS PROPER_NOUN	SPELLING mozkey	READING もずきー
+Karukan	CLASS PROPER_NOUN	SPELLING karukan	READING かるかん
 
 # Issue #1490
-えくすぷろーらー explorer
+explorer	CLASS NOUN	SPELLING explorer	READING えくすぷろーらー
 
 # Issue #1460
-さいき PSYQUI
+PSYQUI	CLASS PROPER_NOUN	SPELLING psyqui	READING さいき
 
 # 辞書追加リクエストのメモの語 (VRChat の信頼ランク・ゲーム名)
-とらすてっど Trusted
-ふれぷら Friends+
-ふれんずぷらす Friends+
-おす osu!
+Trusted	CLASS NOUN	SPELLING trusted	READING とらすてっど
+Friends+	CLASS PROPER_NOUN	SPELLING friends+	READING ふれぷら	READING ふれんずぷらす
+osu!	CLASS PROPER_NOUN	SPELLING osu!	READING おす
 
 # Issue #2608 (VRChat は phrases.txt で最初の候補にする)
-ぶいちゃ VRChat VRC
+VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいちゃ SHORTENED
+VRC	CLASS PROPER_NOUN	SPELLING vrc	READING ぶいちゃ

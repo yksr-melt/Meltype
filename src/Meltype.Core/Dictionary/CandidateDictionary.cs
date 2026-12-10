@@ -40,10 +40,11 @@ internal sealed class CandidateDictionary
     private static BuiltInData LoadBuiltIn()
     {
         // 英字で書く語 (loanwords.txt: リナックス → Linux) と社名・サービス名 (brands.txt: しゃおみ → Xiaomi) も同じ表にまとめる
-        var entries = PackedKeyTable.FromSpaceText(string.Join('\n',
-            DictionarySource.ReadEmbedded("candidates.txt"),
-            DictionarySource.ReadEmbedded("loanwords.txt"),
-            DictionarySource.ReadEmbedded("brands.txt")));
+        // 社名には空白の入る語 (Louis Vuitton) があるので、表はタブ区切りにする
+        var entries = PackedKeyTable.FromTabText(string.Join('\n',
+            SpaceToTab(DictionarySource.ReadEmbedded("candidates.txt")),
+            SpaceToTab(DictionarySource.ReadEmbedded("loanwords.txt")),
+            string.Join('\n', WordDictionary.ReadEmbedded("brands.txt").SelectMany(w => w.Readings.Select(r => $"{r.Text}\t{w.Surface}")))));
         // 絵文字・顔文字 (手で書いた emoji.txt の後に、Unicode CLDR から作った emoji-cldr.txt が並ぶ)
         var emoji = PackedKeyTable.FromTabText(string.Join('\n',
             DictionarySource.ReadEmbedded("emoji.txt"),
@@ -55,6 +56,11 @@ internal sealed class CandidateDictionary
             PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.txt")));
         return new(entries, emoji, domain, katakana);
     }
+
+    /// <summary>空白区切り・行内 # コメントの本文 (読み 候補 候補 …) を、タブ区切りの行にする。</summary>
+    private static string SpaceToTab(string text) =>
+        string.Join('\n', DictionarySource.LinesWithoutComments(text)
+            .Select(line => string.Join('\t', line.Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries))));
 
     public void AddText(string text)
     {
