@@ -25,7 +25,9 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
             CrashLog.Write($"Meltype の設定 {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}", e.ExceptionObject);
         FamilylessFonts.Exclude();
-        return AppBuilder.Configure<App>().UsePlatformDetect()
+        // --setup <setup.exe> <setup.exe の引数>: インストールのウィザード (setup.exe が一時フォルダーに展開したこの exe を起動する)
+        var setup = OperatingSystem.IsWindows() ? SetupWindow.FromArgs(args) : null;
+        return AppBuilder.Configure(() => new App(setup)).UsePlatformDetect()
             .With(new FontManagerOptions { DefaultFamilyName = JapaneseFont() })
             .StartWithClassicDesktopLifetime(args);
     }
@@ -54,7 +56,8 @@ internal static class Program
 }
 
 /// <summary>見た目は WinUI 3 の Fluent 2 (FluentAvalonia)。ライト / ダークとアクセントの色は OS に合わせる。</summary>
-internal sealed class App : Application
+/// <param name="setup">インストールのウィザードを出すなら、その窓を作るもの (null なら設定アプリ)。</param>
+internal sealed class App(Func<Window>? setup) : Application
 {
     public override void Initialize()
     {
@@ -128,6 +131,13 @@ internal sealed class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // ウィザードは一時フォルダーに展開した設定アプリで動くので、隣に Meltype.exe は無い
+        if (setup is not null)
+        {
+            if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime lifetime) lifetime.MainWindow = setup();
+            base.OnFrameworkInitializationCompleted();
+            return;
+        }
         if (OperatingSystem.IsWindows())
         {
             WindowsCards.StartMeltype();

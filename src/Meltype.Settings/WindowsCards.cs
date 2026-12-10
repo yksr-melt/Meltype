@@ -117,7 +117,7 @@ internal static class WindowsCards
         {
             try
             {
-                Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "unins000.exe")) { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() })?.Dispose();
+                Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, Setup.Payload.Uninstaller), ["/UNINSTALL"]) { UseShellExecute = true, WorkingDirectory = Path.GetTempPath() })?.Dispose();
             }
             catch (Win32Exception ex)
             {
