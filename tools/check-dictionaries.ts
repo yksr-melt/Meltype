@@ -146,7 +146,7 @@ const dictionaries: Record<string, Config> = {
     ]),
     keysOf: line => { const [layout, keys] = line.split('\t'); return [[`${layout}\t${keys}`, line]]; },
   },
-  // 読み<Tab>語句[<Tab>品詞]。Mozc のヘルパーは知らない品詞名を名詞にするので、品詞名は Mozc の user_pos.def の名前に限る
+  // 読み<Tab>語句[<Tab>品詞]。Mozc (mozc_server) は知らない品詞名を名詞にするので、品詞名は Mozc の user_pos.def の名前に限る
   'phrases.txt': {
     format: tabbed(2, 3, ([reading, , pos]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,

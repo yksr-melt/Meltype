@@ -130,7 +130,7 @@ final class NativeCore {
         shutdownFunction = symbol("meltype_shutdown", as: ShutdownFunction.self)
     }
 
-    /// 変換エンジンを用意する。Mozc のヘルパー (mozc/) と Zenzai (zenzai/) は Contents/Resources に置く (build.sh)。
+    /// 変換エンジンを用意する。Mozc (mozc_server) (mozc/) と Zenzai (zenzai/) は Contents/Resources に置く (build.sh)。
     func initialize() {
         guard let initFunction else { return }
         let resources = Bundle.main.resourcePath ?? ""
