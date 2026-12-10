@@ -13,7 +13,7 @@
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv > dictionaries/domain-propernouns-sudachi.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv > dictionaries/domain-words-sudachi.txt
 #
-# どの辞書も、Mozc の変換ヘルパー (環境変数 MELTYPE_MOZC) に読みを変換させ、Mozc が出せない語だけを入れる。
+# どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
 # 入手先:
 #   JMED-DICT-mini: https://sociocom.naist.jp/jmed-dict/ (zip を展開したフォルダーを渡す)
@@ -64,21 +64,20 @@ def add(entries, reading, word):
 
 
 def known_to_mozc(entries):
-    """Mozc の変換ヘルパーが読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。"""
+    """Mozc が読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。"""
     readings = sorted(entries)
-    helper = subprocess.Popen([os.environ['MELTYPE_MOZC'], ''], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
-    if helper.stdout.readline().strip() != 'READY':
-        raise RuntimeError('Mozc の変換ヘルパーが起動しない')
+    devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
+    mozc = subprocess.Popen(['dotnet', 'run', '-c', 'Release', '--project', str(devtools), '--', '--mozc-convert'],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
 
-    # 書き終わる前に読み始めないと、ヘルパーの出力のパイプが詰まって止まる
+    # 書き終わる前に読み始めないと、出力のパイプが詰まって止まる
     def feed():
         for reading in readings:
-            helper.stdin.write(f'C\t\t{reading}\n')
-        helper.stdin.write('Q\n')
-        helper.stdin.close()
+            mozc.stdin.write(f'{reading}\n')
+        mozc.stdin.close()
     threading.Thread(target=feed, daemon=True).start()
-    for reading, line in zip(readings, helper.stdout):
-        clauses = [c.split('\x1f') for c in line.rstrip('\n').split('\x1e')]
+    for reading, line in zip(readings, mozc.stdout):
+        clauses = json.loads(line)
         known = {''.join(c[1] for c in clauses if len(c) > 1)}
         if len(clauses) == 1:
             known.update(clauses[0][1:])
@@ -87,7 +86,8 @@ def known_to_mozc(entries):
             entries[reading] = words
         else:
             del entries[reading]
-    helper.wait()
+    if mozc.wait() != 0:
+        raise RuntimeError('Mozc で変換できなかった')
     return entries
 
 
@@ -252,7 +252,7 @@ def main():
     entries = known_to_mozc(entries)
     for line in header:
         print(line)
-    print('# Mozc の変換ヘルパー (MELTYPE_MOZC) に読みを変換させ、Mozc が出せる語は除いた。')
+    print('# Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。')
     print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} …')
     print('# 形式: 読み<Tab>表記<Tab>表記 …  (変換の候補では、ひらがな・カタカナの後ろに並ぶ)')
     for reading in sorted(entries):

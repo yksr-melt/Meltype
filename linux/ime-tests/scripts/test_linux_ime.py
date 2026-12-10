@@ -55,7 +55,7 @@ class LinuxImeRunnerTests(unittest.TestCase):
                 runner.package_files(root)
             (root / "libMeltypeNative.so").write_bytes(b"native")
             (root / "mozc").mkdir()
-            helper = root / "mozc/meltype_mozc_helper"
+            helper = root / "mozc/mozc_server"
             helper.write_bytes(b"mozc")
             with self.assertRaisesRegex(RuntimeError, "not executable"):
                 runner.package_files(root)

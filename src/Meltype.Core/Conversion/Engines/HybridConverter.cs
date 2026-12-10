@@ -14,7 +14,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     private ZenzaiConverter? _subscribedZenzai;
     private Action? _zenzaiReady;
 
-    /// <summary>Mozc のヘルパーがあるか (起動できるかは使ってみるまで分からない)。</summary>
+    /// <summary>Mozc (mozc_server) があるか (起動できるかは使ってみるまで分からない)。</summary>
     public bool MozcInstalled => mozc.IsInstalled;
 
     public event Action? ResultReady
@@ -31,7 +31,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         }
     }
 
-    /// <summary>Mozc のヘルパーを裏で起動しておく (最初の変換を待たせない)。</summary>
+    /// <summary>Mozc (mozc_server) を裏で起動しておく (最初の変換を待たせない)。</summary>
     public void WarmUp()
     {
         if (mozc.IsInstalled) mozc.WarmUp();
@@ -63,7 +63,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
 
     /// <summary>
     /// Zenzai の答え (answer) を、Mozc の文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。Mozc が答えなかったら null。
-    /// ヘルパーが答えるまで待つので、入力スレッドでは呼ばない (Ime の MeltypeRuntime.ForgetZenzaiHallucinations が裏のスレッドで呼ぶ)。
+    /// Mozc が答えるまで待つので、入力スレッドでは呼ばない (Ime の MeltypeRuntime.ForgetZenzaiHallucinations が裏のスレッドで呼ぶ)。
     /// </summary>
     public bool? IsBuiltFromMozcCandidatesNow(string hiragana, string answer) => mozc.IsBuiltFromCandidatesNow(hiragana, answer);
 
@@ -104,7 +104,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         var other = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
         if (other is not null && string.Concat(other.Select(c => c.Text)) == z[0].Text) return other.Select(c => c with { Zenzai = true }).ToList();
-        // 候補は、この変換で文節と一緒に受け取ったものを使う (ヘルパーには聞き直さない)。
+        // 候補は、この変換で文節と一緒に受け取ったものを使う (Mozc には聞き直さない)。
         // 文節の読みは Mozc が返したまま (全角の（ を ( にするなど、読み全体と少し違うことがある。Mozc だけで変換するときと同じ)
         if (fromMozc is not null && fromMozc.Any(s => s.Clause.UserWord))
         {
