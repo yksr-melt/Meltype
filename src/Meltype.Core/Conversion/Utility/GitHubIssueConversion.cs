@@ -8,7 +8,7 @@ namespace Meltype.Conversion.Utility;
 
 /// <summary>
 /// #123 の形は、# と数字を別々の文節にしない (issue #865)。
-/// 設定「#番号で Issue・PR のタイトルを出す GitHub のリポジトリ」が書いてあれば、タイトルも出す (issue #291)。
+/// 設定 Settings.GitHubRepository が書いてあれば、タイトルも出す (issue #291)。
 /// </summary>
 internal sealed class GitHubIssueConversion : IUtilityConversion
 {
