@@ -130,6 +130,17 @@ public static class ConversionTests
         Assert.Equal("めるちゃん", ChooseKana(rules, "めるちゃん", "後輩")!);
     }
     [Fact]
+    public static void QuestionParticle_KaStaysKana()
+    {
+        // Mozc だけで変換したとき、名詞の後ろの疑問の か を 化 にしない (ワークアラウンド: Mozc の誤変換)
+        foreach (var (typed, expected) in new[] { ("hiruka ", "昼|か"), ("inuka ", "犬|か") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+        }
+    }
+    [Fact]
     public static void Context_FromTextBeforeCaret()
     {
         // 直前に確定済みの文字 (入力欄から読む) が英語なら英語、日本語なら日本語。
