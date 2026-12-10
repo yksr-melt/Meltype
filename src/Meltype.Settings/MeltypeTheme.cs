@@ -13,15 +13,13 @@ using Avalonia.Styling;
 namespace Meltype.SettingsApp;
 
 /// <summary>
-/// Meltype の色 (ロゴと Web サイトの水色・ペリウィンクル・ピンク) と、角を丸くしたカードの見た目。
+/// Meltype の色 (ロゴと Web サイトの水色) と、カードの見た目。
 /// 色はライト / ダークごとに <see cref="Resources"/> に置き、部品は名前 (Melt…) で引く (OS のテーマを切り替えたら変わる)。
 /// 値は Web サイトの色 (web/public/assets/css/site.css の --sky など) と同じ。
 /// </summary>
 internal static class MeltypeTheme
 {
     public static readonly Color Sky = Color.Parse("#3AAEE8");
-    public static readonly Color Pink = Color.Parse("#FF8AB4");
-    public static readonly Color Peri = Color.Parse("#7391EE");
 
     private static readonly (string Key, string Light, string Dark)[] Colors =
     [
@@ -34,8 +32,6 @@ internal static class MeltypeTheme
         ("MeltMuted", "#5D6984", "#A3AEC7"),
         ("MeltSkyDeep", "#1679B8", "#7FD0F5"),
         ("MeltSkySoft", "#E5F5FD", "#15304A"),
-        ("MeltPinkDeep", "#CF386F", "#FF9FC3"),
-        ("MeltPinkSoft", "#FFEEF4", "#3A1C2B"),
     ];
 
     public static void Apply(Application app)
@@ -49,14 +45,6 @@ internal static class MeltypeTheme
         foreach (var style in Styles()) app.Styles.Add(style);
     }
 
-    /// <summary>見出しの下の短い線 (水色からピンク)。</summary>
-    public static IBrush Ribbon { get; } = new LinearGradientBrush
-    {
-        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-        EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
-        GradientStops = { new GradientStop(Sky, 0), new GradientStop(Peri, 0.5), new GradientStop(Pink, 1) },
-    };
-
     private static DynamicResourceExtension Brush(string key) => new(key);
 
     private static IEnumerable<IStyle> Styles()
@@ -68,13 +56,13 @@ internal static class MeltypeTheme
                 new Setter(TemplatedControl.BackgroundProperty, Brush("MeltBackground")),
             },
         };
-        // 項目のカード。角を大きめに丸め、線を淡い青にする
+        // 項目のカード。線を淡い青にする
         yield return new Style(x => x.OfType<Border>().Class("card"))
         {
             Setters =
             {
-                new Setter(Border.PaddingProperty, new Thickness(18, 14)),
-                new Setter(Border.CornerRadiusProperty, new CornerRadius(14)),
+                new Setter(Border.PaddingProperty, new Thickness(16, 14)),
+                new Setter(Border.CornerRadiusProperty, new CornerRadius(8)),
                 new Setter(Border.BorderThicknessProperty, new Thickness(1)),
                 new Setter(Border.BackgroundProperty, Brush("MeltCard")),
                 new Setter(Border.BorderBrushProperty, Brush("MeltLine")),
@@ -85,8 +73,8 @@ internal static class MeltypeTheme
         {
             Setters =
             {
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(18, 14)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(14)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(16, 14)),
+                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(8)),
                 new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
                 new Setter(TemplatedControl.BackgroundProperty, Brush("MeltCard")),
                 new Setter(TemplatedControl.BorderBrushProperty, Brush("MeltLine")),
@@ -146,8 +134,6 @@ internal static class MeltypeTheme
             Setters =
             {
                 new Setter(Layoutable.MinHeightProperty, 36.0),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)),
-                new Setter(Layoutable.MarginProperty, new Thickness(0, 1)),
             },
         };
         // 選んでいるページは、水色の地に濃い水色の文字
@@ -162,24 +148,13 @@ internal static class MeltypeTheme
                 },
             };
         }
-        yield return new Style(x => x.OfType<TextBox>())
-        {
-            Setters = { new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)) },
-        };
-        yield return new Style(x => x.OfType<Button>())
-        {
-            Setters = { new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)) },
-        };
-        yield return new Style(x => x.OfType<ComboBox>())
-        {
-            Setters = { new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)) },
-        };
         yield return new Style(x => x.OfType<TextBlock>().Class("pageHeader"))
         {
             Setters =
             {
-                new Setter(TextBlock.FontSizeProperty, 26.0),
-                new Setter(TextBlock.FontWeightProperty, FontWeight.Bold),
+                new Setter(TextBlock.FontSizeProperty, 24.0),
+                new Setter(TextBlock.FontWeightProperty, FontWeight.SemiBold),
+                new Setter(Layoutable.MarginProperty, new Thickness(0, 0, 0, 8)),
             },
         };
         yield return new Style(x => x.Is<TextBlock>().Class("hint"))

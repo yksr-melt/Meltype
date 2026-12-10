@@ -49,66 +49,49 @@ internal sealed class ReleaseNotesDialog : Form
     {
         Text = $"Meltype {version} のリリースノート";
         StartPosition = FormStartPosition.CenterScreen;
-        Font = MeltypeLook.Font(9.5F);
-        BackColor = MeltypeLook.Background;
-        ForeColor = MeltypeLook.Ink;
-        Icon = MeltypeLook.Logo(32);
-        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(560));
-        MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(320));
+        Font = new Font("Yu Gothic UI", 9.5F);
+        Size = new Size(LogicalToDeviceUnits(600), LogicalToDeviceUnits(500));
+        MinimumSize = new Size(400, 300);
 
-        var header = new MeltypeLook.Header
+        var intro = new Label
         {
-            Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}",
-            Subtitle = notes is null ? "この版のリリースノートは、GitHub のリリースのページで見られます。" : "この版で新しくなったところです。",
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            MaximumSize = new Size(LogicalToDeviceUnits(560), 0),
+            Padding = new Padding(10, 10, 10, 6),
+            Text = (updated ? $"Meltype を {version} に更新しました。" : $"Meltype {version} です。")
+                + (notes is null ? "\nこの版のリリースノートは、GitHub のリリースのページで見られます。" : "\n新しい機能・直した不具合など、この版で変わったことです。"),
         };
         var text = new RichTextBox
         {
             Dock = DockStyle.Fill,
             ReadOnly = true,
             ScrollBars = RichTextBoxScrollBars.Vertical,
-            BackColor = Color.White,
-            ForeColor = MeltypeLook.Ink,
-            BorderStyle = BorderStyle.None,
+            BackColor = SystemColors.Window,
             DetectUrls = false,
         };
-        // 本文は白い角の丸いカードに入れる (RichTextBox は角を丸められないので、余白を取ったパネルにカードを描く)
-        var card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(LogicalToDeviceUnits(18), LogicalToDeviceUnits(14), LogicalToDeviceUnits(10), LogicalToDeviceUnits(14)), BackColor = Color.White };
-        card.Controls.Add(text);
-        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(LogicalToDeviceUnits(16), LogicalToDeviceUnits(14), LogicalToDeviceUnits(16), LogicalToDeviceUnits(6)), Visible = notes is not null };
-        body.Controls.Add(card);
-        body.Paint += (_, e) =>
-        {
-            MeltypeLook.Smooth(e.Graphics);
-            var bounds = card.Bounds;
-            bounds.Inflate(LogicalToDeviceUnits(1), LogicalToDeviceUnits(1));
-            MeltypeLook.Card(e.Graphics, bounds, LogicalToDeviceUnits(14));
-        };
-        // 白い地の四隅が、描いた枠の丸みからはみ出さないように切る
-        card.SizeChanged += (_, _) =>
-        {
-            using var path = MeltypeLook.Rounded(new RectangleF(0, 0, card.Width, card.Height), LogicalToDeviceUnits(13));
-            card.Region = new Region(path);
-        };
+        var textPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10, 0, 10, 0), Visible = notes is not null };
+        textPanel.Controls.Add(text);
 
         // 次に更新したときから自動で出さない (設定の「更新後にリリースノートを表示する」と同じ)
-        var dontShow = new CheckBox { Text = "今後表示しない", AutoSize = true, Checked = !showAfterUpdate, ForeColor = MeltypeLook.Muted, Margin = new Padding(0, LogicalToDeviceUnits(10), 0, 0) };
+        var dontShow = new CheckBox { Text = "今後表示しない", AutoSize = true, Checked = !showAfterUpdate };
         dontShow.CheckedChanged += (_, _) => setShowAfterUpdate?.Invoke(!dontShow.Checked);
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
+        footer.Controls.Add(dontShow);
 
-        var close = new MeltypeLook.RoundButton("閉じる", primary: true) { DialogResult = DialogResult.OK, MinimumSize = new Size(LogicalToDeviceUnits(96), 0) };
+        var close = new Button { Text = "閉じる", AutoSize = true, DialogResult = DialogResult.OK };
         close.Click += (_, _) => Close();
-        var page = new MeltypeLook.RoundButton("GitHub で見る");
+        var page = new Button { Text = "GitHub で見る", AutoSize = true };
         page.Click += (_, _) => Open(Config.ProjectInfo.ReleaseUrl(version));
-        var all = new MeltypeLook.RoundButton("過去のリリースノート…");
+        var all = new Button { Text = "過去のリリースノート...", AutoSize = true };
         all.Click += (_, _) => Open(Config.ProjectInfo.ReleasesUrl);
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
         buttons.Controls.AddRange([close, page, all]);
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(52), Padding = new Padding(LogicalToDeviceUnits(14), LogicalToDeviceUnits(6), LogicalToDeviceUnits(12), LogicalToDeviceUnits(8)) };
-        footer.Controls.Add(buttons);
-        footer.Controls.Add(new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, Controls = { dontShow } });
 
-        Controls.Add(body);
-        Controls.Add(header);
+        Controls.Add(textPanel);
+        Controls.Add(intro);
         Controls.Add(footer);
+        Controls.Add(buttons);
         AcceptButton = close;
         CancelButton = close;
         // WinForms の TextBox は、選択範囲をコードで指定していないと最初のフォーカスで中身を全選択する (TextBox.OnGotFocus)。
@@ -121,15 +104,10 @@ internal sealed class ReleaseNotesDialog : Form
             text.Select(0, 0);
             close.Focus();
         };
-        // 本文が無ければ、帯とボタンだけの高さにする
-        if (notes is null)
-        {
-            MinimumSize = new Size(MinimumSize.Width, 0);
-            ClientSize = new Size(ClientSize.Width, LogicalToDeviceUnits(84 + 16) + footer.Height);
-        }
+        if (notes is null) Height = intro.PreferredHeight + footer.PreferredSize.Height + buttons.PreferredSize.Height + LogicalToDeviceUnits(60);
     }
 
-    /// <summary>見出しは大きく太く水色に、強調は太字、インラインコードは等幅でピンクの地にする。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
+    /// <summary>見出しは大きく太く Meltype の水色に、強調は太字、インラインコードは等幅で出す。リンクは文字だけ出す。</summary>
     private static void Render(RichTextBox text, string markdown)
     {
         var baseFont = text.Font;
@@ -145,17 +123,14 @@ internal sealed class ReleaseNotesDialog : Form
             if (line.Kind == Config.ReleaseNotesMarkdown.LineKind.Bullet)
             {
                 text.SelectionFont = baseFont;
-                text.AppendText(new string(' ', line.Indent));
-                text.SelectionColor = MeltypeLook.Pink;
-                text.AppendText("・");
+                text.AppendText(new string(' ', line.Indent) + "・");
             }
             foreach (var span in line.Spans)
             {
                 using var font = new Font(span.Code ? "Consolas" : baseFont.FontFamily.Name, size,
                     span.Bold || heading ? FontStyle.Bold : FontStyle.Regular);
                 text.SelectionFont = font;
-                text.SelectionColor = heading ? MeltypeLook.SkyDeep : span.Code ? MeltypeLook.PinkDeep : MeltypeLook.Ink;
-                text.SelectionBackColor = span.Code ? MeltypeLook.PinkSoft : Color.White;
+                text.SelectionColor = heading ? MeltypeLook.SkyDeep : text.ForeColor;
                 text.AppendText(span.Text);
             }
         }

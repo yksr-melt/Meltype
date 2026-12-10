@@ -37,17 +37,7 @@ internal static class Pages
         return page;
     }
 
-    /// <summary>ページの見出し。下に水色からピンクの短い線を引く (Meltype のロゴの色)。</summary>
-    public static StackPanel Header(string title) => new()
-    {
-        Spacing = 6,
-        Margin = new Thickness(0, 0, 0, 8),
-        Children =
-        {
-            new TextBlock { Text = title, Classes = { "pageHeader" } },
-            new Border { Width = 44, Height = 5, CornerRadius = new CornerRadius(3), Background = MeltypeTheme.Ribbon, HorizontalAlignment = HorizontalAlignment.Left },
-        },
-    };
+    public static TextBlock Header(string title) => new() { Text = title, Classes = { "pageHeader" } };
 
     /// <summary>
     /// 別の窓を開いて content を出す (閉じるまで待つ)。設定の細かい項目をまとめたもの・ライセンスなど、ページに並べると長くなるもの。

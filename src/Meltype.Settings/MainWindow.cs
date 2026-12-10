@@ -153,15 +153,14 @@ internal sealed class MainWindow : Window
     /// <summary>左の一覧の上の、ロゴと名前。</summary>
     private static StackPanel Brand()
     {
-        var logo = new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://MeltypeSettings/Assets/icon.png"))), Width = 36, Height = 36 };
-        var name = new TextBlock { Text = "Meltype", FontSize = 20, FontWeight = FontWeight.Bold, Foreground = MeltypeTheme.Ribbon };
-        var caption = new TextBlock { Text = "せってい", FontSize = 11, Classes = { "hint" } };
+        var logo = new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://MeltypeSettings/Assets/icon.png"))), Width = 28, Height = 28 };
+        var name = new TextBlock { Text = "Meltype", FontSize = 18, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
         return new StackPanel
         {
             Orientation = Orientation.Horizontal,
             Spacing = 10,
-            Margin = new Thickness(6, 0, 0, 14),
-            Children = { logo, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, caption } } },
+            Margin = new Thickness(8, 2, 0, 12),
+            Children = { logo, name },
         };
     }
 
