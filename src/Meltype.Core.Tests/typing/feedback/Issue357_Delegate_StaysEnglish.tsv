@@ -1,0 +1,4 @@
+# Issue #357: handanwodelegatesuru が 判断をでlegateする (de|legate) になっていた。今の main では delegate のまま (戻らないように)
+handanwodelegatesuru	はんだんをdelegateする
+delegate	delegate
+delegatewotsukau	delegateをつかう

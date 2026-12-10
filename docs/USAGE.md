@@ -62,7 +62,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 ### 自動判定を使わない
 
-設定「英語 / 日本語を自動で判定する」を OFF にすると、日本語を基本にし、英語の候補は提案から選べます。Shift で打った大文字で始まる語は英字になります。
+設定の「英語 / 日本語の判定」→「自動で判定する」を OFF にすると、日本語を基本にし、英語の候補は提案から選べます。Shift で打った大文字で始まる語は英字になります。
 
 主に英語を打つなら、設定「英字を主に入力 (変換キー / ↓ で日本語に)」を ON にします。打った英字はそのまま入り、日本語にしたい語だけ <kbd>変換</kbd> か <kbd>↓</kbd> で変換します。
 
@@ -220,7 +220,9 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 - **中指NICOLA**: NICOLA に加えて、<kbd>K</kbd> を押したまま左手のキーを押して先に離すと左シフト、<kbd>D</kbd> を押したまま右手のキーを押して先に離すと右シフトになります。
 - 月配列・花配列・NICOLA・中指NICOLA・TRON 配列で <kbd>Shift</kbd> を押したキーは、ふつうの英字・記号になります (JIS かなでは、ふつうの JIS かなと同じく Shift で ぃ・っ などになります)。
 
-**ローマ字の表**: `dictionaries/romaji.txt` ([データフォルダー](#データと学習) 内) に、1 行に `綴り<Tab>かな` を書くと、その綴りで打てます。組み込みの綴りより優先され、Meltype を起動し直すと効きます。AZIK の一部を書いた見本が [romaji-azik-sample.txt](romaji-azik-sample.txt) にあります。
+**ローマ字の表**: 設定「ローマ字の表」を AZIK にすると、kz = かん、q = ん、kt = こと などで打てます。AZIK では n + 子音・sh・ch・th も AZIK の読みになります (kanji → かぬんい、shi → すうい。ん は q か nn、し は si で打ちます)。
+
+`dictionaries/romaji.txt` ([データフォルダー](#データと学習) 内) に、1 行に `綴り<Tab>かな` を書くと、その綴りで打てます。組み込みの綴りより優先され、Meltype を起動し直すと効きます。AZIK の一部を書いた見本が [romaji-azik-sample.txt](romaji-azik-sample.txt) にあります。
 
 英語 (US) 配列で JIS かなを使うときも、キーの位置でかなを入力します。<kbd>&#96;</kbd> で「ろ」、<kbd>\</kbd> で「む」、<kbd>Shift</kbd> + <kbd>-</kbd> で「ー」が入ります。
 
