@@ -47,7 +47,7 @@ impl Ime {
         // キャレットがその文字の後ろのままなら、次のキーで変換中に戻して続ける (resume_or_commit)
         let scope = if self.secure { Scope::Unreadable } else { tsf::read_scope(cookie, &c.context) };
         let field = if self.secure { None } else { self.field_for(cookie, &c.context, scope) };
-        let typing = matches!(scope, Scope::Regular | Scope::Private) && !c.converting && !tsf::disabled(&c.context);
+        let typing = matches!(scope, Scope::Regular(_)) && !c.converting && !tsf::disabled(&c.context);
         let resumable = typing
             .then(|| {
                 let range = unsafe { composition.GetRange() }.ok()?;
