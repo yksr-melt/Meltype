@@ -1738,7 +1738,7 @@ public static class SessionFacadeTests
     [Fact]
     public static void SpaceAroundEnglish_ForgetsOwnCommitAfterKeyPassedToTheApp()
     {
-        // 設定「英単語の前後に半角スペース」: アプリに通したキー (BackSpace・改行・空白) の後は、前に確定した文字がキャレットの前に
+        // 設定 Settings.SpaceAroundEnglish: アプリに通したキー (BackSpace・改行・空白) の後は、前に確定した文字がキャレットの前に
         // あるとは限らない。入力欄が前の文字を教えてくれなくても (readable = false)、消した後・行の先頭・空白の後に空白を足さない。
         foreach (var readable in new[] { true, false })
         {

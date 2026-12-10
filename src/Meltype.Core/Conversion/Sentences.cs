@@ -4,6 +4,7 @@
 using System.Text;
 using Meltype.Conversion.Utility;
 using Meltype.Detection;
+using Meltype.Libraries.Chars;
 using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
@@ -183,9 +184,9 @@ internal static class Sentences
         var built = clause.Built.ToList();
         var rankingKeys = clause.UtilityRankingKeys;
         var leading = clause.Leading;
-        var katakana = CompositionText.ToKatakana(reading);
+        var katakana = KanaChars.ToKatakana(reading);
         var at = utility.Placement == UtilityPlacement.Prepend ? 0
-            : new[] { reading, katakana, CompositionText.ToHalfWidthKatakana(katakana) }.Max(built.IndexOf) + 1;
+            : new[] { reading, katakana, KanaChars.ToHalfWidthKatakana(katakana) }.Max(built.IndexOf) + 1;
         if (at == 0 && utility.Placement != UtilityPlacement.Prepend) at = built.Count;
         foreach (var candidate in utility.Candidates)
         {

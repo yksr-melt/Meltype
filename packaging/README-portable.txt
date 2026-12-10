@@ -14,4 +14,4 @@ Meltype キーボード方式で動作します。フォルダーごと移動す
 
 Meltype は GNU GPL v3 です。.NET ランタイムのライセンス・通知は、同梱の
 DOTNET-LICENSE.txt、DOTNET-THIRD-PARTY-NOTICES.txt と THIRD-PARTY-NOTICES.txt を参照してください。
-Mozc ヘルパーが含まれる配布物では、MOZC-LICENSE.txt、MOZC-CREDITS.html、VC-RUNTIME.txt も同梱します。
+Mozc (mozc_server) が含まれる配布物では、MOZC-LICENSE.txt、MOZC-CREDITS.html、VC-RUNTIME.txt も同梱します。

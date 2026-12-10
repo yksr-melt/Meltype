@@ -10,7 +10,7 @@ Mozc-UT の辞書は、そのままでは Mozc の辞書と同じ形 (読み<Tab
 出力は Mozc の data/dictionary_oss/dictionary_ut.txt で、実行するたびに丸ごと書き直す。
 Mozc の辞書 (dictionary00.txt〜dictionary09.txt) は読むだけで書き換えないので、手元で書き換えた辞書も残る。
 dictionary_ut.txt を Mozc のビルドに含める BUILD.bazel の変更と、UT を使わないときに空にするのは
-ビルドスクリプト (build-mozc-helper.sh / Build-MozcHelper.ps1) が行う (UT を使わないときは Python が要らないため)。
+ビルドスクリプト (build-mozc.sh / Build-Mozc.ps1) が行う (UT を使わないときは Python が要らないため)。
 
 使い方:
   python3 native/mozc/merge-ut-dictionary.py --mozc-src ~/mozc/src --dictionary mozcdic-ut.txt
@@ -377,7 +377,7 @@ def remove_duplicates(entries: list[Entry],
 def ensure_registered(mozc_src: Path) -> None:
     """出力先が Mozc のビルドに含まれるか確かめる。含まれないと、書いた語が黙って捨てられる。
 
-    出力先の行は、ビルドスクリプト (build-mozc-helper.sh の sed と Build-MozcHelper.ps1 の正規表現) が
+    出力先の行は、ビルドスクリプト (build-mozc.sh の sed と Build-Mozc.ps1 の正規表現) が
     BUILD.bazel の "dictionary09.txt", の行を目印に足す。Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
     """
     build = mozc_src / BUILD_RELATIVE
@@ -385,7 +385,7 @@ def ensure_registered(mozc_src: Path) -> None:
     if f'"{OUTPUT_RELATIVE.name}"' not in text:
         raise MergeError(
             f"{build} に {OUTPUT_RELATIVE.name} がありません (このままでは UT の語がビルドに入りません)。\n"
-            "build-mozc-helper.sh / Build-MozcHelper.ps1 から実行してください。"
+            "build-mozc.sh / Build-Mozc.ps1 から実行してください。"
         )
 
 

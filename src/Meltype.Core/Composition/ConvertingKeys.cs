@@ -3,6 +3,7 @@
 
 using Meltype.Conversion;
 using Meltype.Input;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Composition;
 
@@ -181,9 +182,9 @@ internal static class ConvertingKeys
         var text = vk switch
         {
             VirtualKeys.F6 => reading,
-            VirtualKeys.F7 => reading is null ? null : CompositionText.ToKatakana(reading),
-            VirtualKeys.F8 => reading is null ? null : CompositionText.ToHalfWidthKatakana(CompositionText.ToKatakana(reading)),
-            VirtualKeys.F9 => raw is null ? null : CompositionText.ToFullWidth(raw),
+            VirtualKeys.F7 => reading is null ? null : KanaChars.ToKatakana(reading),
+            VirtualKeys.F8 => reading is null ? null : KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(reading)),
+            VirtualKeys.F9 => raw is null ? null : TextChars.ToFullWidth(raw),
             _ => raw,
         };
         return text is null ? null : ChooseForm(conversion, text);
