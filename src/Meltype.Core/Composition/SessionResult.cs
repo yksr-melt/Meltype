@@ -8,7 +8,8 @@ using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 
 namespace Meltype.Composition;
 
@@ -192,7 +193,7 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
 /// 入力欄の本体 (<see cref="Ime.ImeSession"/>) を作る部品。プロセスで 1 つ作り、入力欄で共有する。
 /// 本物は Ime の MeltypeRuntime.SessionParts で作り、テストは偽の変換エンジン・学習データで作る。
 /// </summary>
-internal sealed record SessionParts(CompositionDetector Detector, IKanjiConverter Converter, CompositionServices Services)
+internal sealed record SessionParts(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services)
 {
     /// <summary>英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか, 入力欄のアプリの設定)。null なら判定しない。</summary>
     public Func<string, bool, Settings, Verdict>? ClassifyDirect { get; init; }
@@ -210,7 +211,7 @@ internal sealed record SessionParts(CompositionDetector Detector, IKanjiConverte
     public Action<Correction>? Corrected { get; init; }
 
     /// <summary>
-    /// 変換エンジンの答えを後から受け取れるフロントか (Converter の <see cref="IKanjiConverter.ResultReady"/> を受けて ConversionFinished を送る)。
+    /// 変換エンジンの答えを後から受け取れるフロントか (変換エンジンの答えが届いたら ConversionFinished を送る)。
     /// true なら入力スレッドは答えを待たない (Space・確定のときだけ少し待つ)。false なら答えるまで待つ (--repro・--self-test)。
     /// 出来事ごとに読む (フロントは入力欄を作った後に、答えを後から受け取ると知らせることがある: fcitx5)。
     /// </summary>

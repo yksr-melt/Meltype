@@ -6,7 +6,8 @@ using System.Text;
 using Meltype.Composition;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Learning;
 
 namespace Meltype.Ime;
@@ -39,7 +40,7 @@ public static class SelfCheck
         {
             // フロントと同じく ImeHost に打ったキーを送る (変換エンジンは使わない)
             var settings = new Config.Settings();
-            var host = new ImeHost(new NoEnvironment(), new SessionParts(CompositionDetector.CreateDefault(), new NoConverter(), new CompositionServices()), () => settings);
+            var host = new ImeHost(new NoEnvironment(), new SessionParts(CompositionDetector.CreateDefault(), new ConversionService(new NoConverter()), new CompositionServices()), () => settings);
             ImeOutput? output = null;
             foreach (var c in "kyouhagoogle") output = host.Handle(new ImeEvent.KeyPressed(new ImeKey { Ch = c }));
             return output?.Result.View?.Text ?? "(表示なし)";
