@@ -858,7 +858,7 @@ internal static class KeigoRule
 
     // 「〜だ → 〜です」を安全に適用できる直前文字 (漢字・カタカナ・英数字・一部の記号。ひらがなの「んだ」「まだ」は除外)
     private static bool IsNominalStem(char c) =>
-        c is (>= '一' and <= '鿿') or (>= 'ァ' and <= 'ヺ') or 'ー' or '%' or '％' or '）' or ')' or '」' || char.IsAsciiLetterOrDigit(c);
+        KanaChars.IsKanji(c) || IsKatakana(c) || c is '%' or '％' or '）' or ')' or '」' || char.IsAsciiLetterOrDigit(c);
 
     private static bool IsPunctuationChar(char c) =>
         c is '。' or '、' or '．' or '，' or '.' or ',' or '！' or '？' or '!' or '?' or '…' or '‥';
