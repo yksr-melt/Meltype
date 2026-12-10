@@ -169,9 +169,24 @@ pub struct Traits {
     pub email: bool,
 }
 
+/// ImeTrait のうち、DLL が送るもの
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+enum ImeTrait {
+    Password,
+    Private,
+    Numeric,
+    Email,
+}
+
 impl Traits {
     pub fn is_empty(self) -> bool {
         self == Traits::default()
+    }
+
+    fn iter(self) -> impl Iterator<Item = ImeTrait> {
+        [(self.private, ImeTrait::Private), (self.numeric, ImeTrait::Numeric), (self.email, ImeTrait::Email)]
+            .into_iter()
+            .filter_map(|(has, ime_trait)| has.then_some(ime_trait))
     }
 }
 
@@ -203,20 +218,17 @@ impl Serialize for Field {
             #[serde(skip_serializing_if = "Option::is_none")]
             selection: Option<&'a str>,
             #[serde(skip_serializing_if = "Vec::is_empty")]
-            traits: Vec<&'a str>,
+            traits: Vec<ImeTrait>,
         }
         let json = match self {
-            Field::Password => Json { before: None, after: None, composing: None, selection: None, traits: vec!["Password"] },
-            Field::PrivateUnread => Json { before: None, after: None, composing: None, selection: None, traits: vec!["Private"] },
+            Field::Password => Json { before: None, after: None, composing: None, selection: None, traits: vec![ImeTrait::Password] },
+            Field::PrivateUnread => Json { before: None, after: None, composing: None, selection: None, traits: vec![ImeTrait::Private] },
             Field::Read(text) => Json {
                 before: text.surrounding.as_ref().map(|(before, _)| before.as_str()),
                 after: text.surrounding.as_ref().map(|(_, after)| after.as_str()),
                 composing: Some(text.composing),
                 selection: text.selection.as_deref().filter(|s| !s.is_empty()),
-                traits: [(text.traits.private, "Private"), (text.traits.numeric, "Numeric"), (text.traits.email, "Email")]
-                    .into_iter()
-                    .filter_map(|(has, name)| has.then_some(name))
-                    .collect(),
+                traits: text.traits.iter().collect(),
             },
         };
         json.serialize(serializer)
