@@ -32,10 +32,10 @@
 `src/Meltype.Core/` の中は、次のように分かれています。参照の向きは AGENTS.md の「構成」のとおりです。
 
 - `Ime/`: `ImeHost`・`ImeSession` (入力の判断を受け持ち、各 OS のフロントはこれを呼ぶ)・部品の組み立て (`MeltypeRuntime`)・コードの行の判定
-- `Composition/`: 変換ボックスの中身 (変換の流れ・候補・文脈・確定・学習の呼び出し)。`Composition/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)
+- `Composition/`: 変換ボックスの状態と出来事の処理 (場面の遷移・キー・F6〜F10・文節の移動・候補の選択・確定・学習の呼び出し)
+- `Conversion/`: 打ったキーの読み・英日の区間分け・文節を作る処理・候補の元の一覧・変換サービス。`Conversion/Utility/` はユーティリティ変換 (計算・日付・再生中の曲など)、`Conversion/Engines/` は変換エンジン (Mozc・Zenzai) とのやり取り
 - `Detection/`: ローマ字・英語・辞書・かなの判定と、英語か日本語かの学習
 - `Learning/`: 変換の学習と予測変換
-- `Engine/`: 変換エンジン (Mozc・Zenzai)
 - `Dictionary/`: ユーザー辞書・補助辞書・英訳・意味・もしかしての辞書・スニペット
 - `Libraries/Chars/`・`Libraries/Lexicon/`: どこからでも使う文字の判定と、同梱の辞書の読み込み
 - `Input/`・`Config/`・`Diagnostics/`: キーの表し方・設定・ログと誤判定の報告
@@ -108,7 +108,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語�
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
-打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、環境変数 `MELTYPE_MOZC` に指定したヘルパーで漢字に変換します。未指定ならエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。最新の公開版の zip から取り出す方法とパスは [AGENTS.md](../../AGENTS.md#ビルドとテスト) にあります。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) します。
+打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の変換ヘルパーで漢字に変換します。ヘルパーは `node tools/fetch-mozc-helper.ts` で公開版の zip から取得します (`native/mozc/HELPER_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) して `MELTYPE_MOZC` に指定します。
 
 `--repro`・`--jht` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します (Mozc だけの結果と並べて `zenzai` に出ます)。
 

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
+using Meltype.Conversion.Utility;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
@@ -42,7 +44,7 @@ internal static class CompositionPredictions
         var kana = alphanumeric ? "" : CompositionText.AllKana(read, env, final: false);
         var japanese = !alphanumeric && kana.All(KanaChars.IsHiraganaOrLongMark);
         // ユーティリティ変換の、予測にも出す候補 (ver・ばーじょん → Meltype の版) を先頭にする
-        Add(Utility.UtilityConversions.Predictions(ConversionStart.UtilityInputOf(input, env, japanese ? kana : null, direct)), "", japanese ? kana : raw);
+        Add(UtilityConversions.Predictions(Sentences.UtilityInputOf(input.Text, env, japanese ? kana : null, direct)), "", japanese ? kana : raw);
         if (alphanumeric)
         {
             // 英単語 1 語の打ちかけ (decis → decisions)
@@ -77,11 +79,11 @@ internal static class CompositionPredictions
         var starts = new List<(string Before, string Reading, string[] Heads)> { ("", kana, []) };
         // ライブ変換が OFF のときは、文節に区切らずに読み全体の続きだけを探す
         if (!env.Settings.LiveConversion) return starts;
-        if (LiveConversion.AutoClauses(input, env, final: false) is not [_, _, ..] clauses || clauses[^1] is not TypingClause.Japanese last) return starts;
+        if (LiveConversion.AutoClauses(input.Text, env, final: false) is not [_, _, ..] clauses || clauses[^1] is not TypingClause.Japanese last) return starts;
         var text = last is TypingClause.Converted converted ? converted.Text : last.Reading;
         // 見えている文字の終わりが最後の文節 (変換した文字か、変換していない読み) のときだけ。
         // 英語として見せている所があるときなどは、前に残す文字が分からないので読み全体の続きだけにする
-        var display = LiveConversion.CurrentDisplay(input, env, final: false);
+        var display = LiveConversion.CurrentDisplay(input.Text, env, final: false);
         var shown = display.EndsWith(text, StringComparison.Ordinal) ? text : display.EndsWith(last.Reading, StringComparison.Ordinal) ? last.Reading : null;
         if (shown is not null) starts.Add((display[..^shown.Length], last.Reading, [text, last.Reading]));
         return starts;

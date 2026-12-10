@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
@@ -62,7 +63,7 @@ internal static class ClauseResize
         clauses[selected] = Reconvert(input, clauses, conversion, env, selected, reading[..boundary]);
         if (joinsNext) clauses.RemoveAt(selected + 1);
         if (boundary < reading.Length) clauses.Insert(selected + 1, Reconvert(input, clauses, conversion, env, selected + 1, reading[boundary..]));
-        var decided = EngineClauses.WithSymbolWidths(input, env, clauses);
+        var decided = EngineClauses.WithSymbolWidths(input.Text, env, clauses);
         for (var i = 0; i < clauses.Count; i++)
             if (!conversion.Clauses.Contains(clauses[i])) clauses[i] = decided[i];
         var reconverted = clauses.Where(c => !conversion.Clauses.Contains(c)).ToHashSet();
@@ -83,7 +84,7 @@ internal static class ClauseResize
         for (var i = 0; i < clauses.Count; i++)
         {
             var clause = raws is not null && !clauses[i].IsEnglish ? clauses[i] with { Raw = raws[i] } : clauses[i];
-            if (reconverted.Contains(clauses[i])) clause = ClauseCandidates.WithTypedCandidates(input, env, clause);
+            if (reconverted.Contains(clauses[i])) clause = ClauseCandidates.WithTypedCandidates(input.Text, env, clause);
             if (clause.Raw != clauses[i].Raw || !clause.Built.SequenceEqual(clauses[i].Built) || !clause.Translations.SetEquals(clauses[i].Translations))
                 conversion = conversion.Replace(clauses[i], clause);
         }
@@ -119,6 +120,6 @@ internal static class ClauseResize
             Zenzai = zenzai,
         };
         if (env.Learning.LearnedConversion(clause.Reading) is { } learned) clause = ClauseCandidates.Prefer(clause, learned);
-        return EngineClauses.KeepTypedSymbols(input, clause, clause.Reading);
+        return EngineClauses.KeepTypedSymbols(input.Text, clause, clause.Reading);
     }
 }
