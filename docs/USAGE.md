@@ -39,8 +39,8 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 | OS | 開き方 |
 | --- | --- |
 | Windows | スタートメニューの「Meltype」。タスクバーの右の「^」を開き、Meltype のアイコンをクリックしても開けます (「^」の外に出ていることもあります) |
-| Mac | Launchpad の「Meltype」。メニューバーの入力メニュー →「Meltype を開く…」でも開けます |
-| Linux | アプリの一覧の「Meltype」 |
+| Mac | Launchpad の「Meltype」。メニューバーの入力メニュー →「Meltype の設定…」でも開けます |
+| Linux | アプリの一覧の「Meltype」。IBus のパネル・fcitx5 のトレイのメニュー →「Meltype の設定…」でも開けます |
 
 ![Windows のタスクバーの「^」を開き、Meltype のアイコンをクリックする](images/windows-settings-tray.svg)
 

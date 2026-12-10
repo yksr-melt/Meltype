@@ -24,7 +24,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCT_FILES = ("ibus-engine-meltype", "libMeltypeNative.so", "mozc/meltype_mozc_helper")
+PRODUCT_FILES = ("ibus-engine-meltype", "libMeltypeNative.so", "mozc/mozc_server")
 KEYS = {"Return", "space", "Escape", "BackSpace", "Tab", "Shift+Tab", "Shift+Return",
         "Left", "Right", "Up", "Down", "Home", "End", "ctrl+a"}
 SETTINGS = {"LiveConversion": False, "LearningEnabled": False, "SpaceAroundEnglish": False,
@@ -37,8 +37,8 @@ def package_files(directory):
     for name, path in files.items():
         if not path.is_file():
             raise RuntimeError("Product file is missing: " + name)
-    if not os.access(files["mozc/meltype_mozc_helper"], os.X_OK):
-        raise RuntimeError("Mozc helper is not executable")
+    if not os.access(files["mozc/mozc_server"], os.X_OK):
+        raise RuntimeError("mozc_server is not executable")
     return package, files
 
 

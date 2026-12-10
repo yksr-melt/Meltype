@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// この PC の OS 向けのリリースの zip から Mozc の変換ヘルパー (zip の mozc/ フォルダー) を取り出し、
-// native/mozc/bin/release/<タグ>/<OS>/ に置く。タグは native/mozc/HELPER_RELEASE。DevTools とテストは MELTYPE_MOZC が無いときここを使う。
-//   node tools/fetch-mozc-helper.ts
+// この PC の OS 向けのリリースの zip から Mozc の mozc_server (zip の mozc/ フォルダー) を取り出し、
+// native/mozc/bin/release/<タグ>/<OS>/ に置く。タグは native/mozc/MOZC_RELEASE。DevTools とテストは MELTYPE_MOZC が無いときここを使う。
+//   node tools/fetch-mozc.ts
 // zip は 130〜190 MB あるので、HTTP の Range で zip の末尾の目次と mozc/ のファイルだけを取る。
-// Windows のヘルパーは隣の VC++ ランタイムの DLL を読むので、ヘルパー 1 つでなくフォルダーごと取り出す。
+// Windows の mozc_server は隣の VC++ ランタイムの DLL を読むので、mozc_server 1 つでなくフォルダーごと取り出す。
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, inflateRawSync } from "node:zlib";
 
 const mozcDirectory = join(dirname(fileURLToPath(import.meta.url)), "..", "native", "mozc");
-const tag = readFileSync(join(mozcDirectory, "HELPER_RELEASE"), "utf8").trim();
+const tag = readFileSync(join(mozcDirectory, "MOZC_RELEASE"), "utf8").trim();
 const version = tag.replace(/^v/, "");
 
-// OS ごとの zip と、取り出す場所の名前。src/Meltype.Core.DevTools/MozcHelperPath.cs の Platform と同じ名前にする
+// OS ごとの zip と、取り出す場所の名前。src/Meltype.Core.DevTools/MozcServerPath.cs の Platform と同じ名前にする
 const platforms: Record<string, { zip: string; name: string }> = {
   "linux-x64": { zip: `Meltype-${version}-linux.zip`, name: "linux" },
   "linux-arm64": { zip: `Meltype-${version}-linux-arm64.zip`, name: "linux-arm64" },
@@ -23,7 +23,7 @@ const platforms: Record<string, { zip: string; name: string }> = {
   "win32-x64": { zip: `Meltype-${version}-windows-portable.zip`, name: "windows" },
 };
 const platform = platforms[`${process.platform}-${process.arch}`];
-if (!platform) throw new Error(`この OS・CPU のヘルパーはリリースにありません: ${process.platform}-${process.arch}`);
+if (!platform) throw new Error(`この OS・CPU の mozc_server はリリースにありません: ${process.platform}-${process.arch}`);
 
 const out = join(mozcDirectory, "bin", "release", tag, platform.name);
 if (existsSync(out)) {
@@ -69,8 +69,12 @@ for (let p = 0; p < directory.length;) {
   }
   p += 46 + nameLength + directory.readUInt16LE(p + 30) + directory.readUInt16LE(p + 32);
 }
-const helper = process.platform === "win32" ? "meltype_mozc_helper.exe" : "meltype_mozc_helper";
-if (!entries.some(e => e.name === helper)) throw new Error(`${platform.zip} の mozc/ に ${helper} がありません`);
+const server = process.platform === "win32" ? "mozc_server.exe" : "mozc_server";
+// 1.8.0 以前のリリースには mozc_server が無い (Mozc の変換ヘルパー meltype_mozc_helper が入っている)
+if (!entries.some(e => e.name === server)) {
+  throw new Error(`${tag} の ${platform.zip} の mozc/ に ${server} がありません。` +
+    `main の linux・mac・windows のワークフローの Artifacts の zip から ${server} を取り出し、MELTYPE_MOZC にその場所を入れてください`);
+}
 
 // 取り出し終わってから名前を付ける (途中で止まっても、取得済みに見えないように)
 const partial = `${out}.partial`;
@@ -84,7 +88,7 @@ for (const entry of entries) {
   const data = entry.method === 8 ? inflateRawSync(stored) : entry.method === 0 ? stored : undefined;
   if (!data) throw new Error(`${entry.name} の圧縮の形式 (${entry.method}) を読めません`);
   if (data.length !== entry.size || crc32(data) !== entry.crc) throw new Error(`${entry.name} の中身が目次と合いません`);
-  writeFileSync(join(partial, entry.name), data, { mode: entry.name === helper ? 0o755 : 0o644 });
+  writeFileSync(join(partial, entry.name), data, { mode: entry.name === server ? 0o755 : 0o644 });
 }
 renameSync(partial, out);
-console.log(`${tag} の ${platform.zip} から取り出しました: ${join(out, helper)}`);
+console.log(`${tag} の ${platform.zip} から取り出しました: ${join(out, server)}`);

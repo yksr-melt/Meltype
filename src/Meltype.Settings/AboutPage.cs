@@ -15,7 +15,7 @@ internal static class AboutPage
 {
     public const string Title = "Meltype";
 
-    public static Control Build(Window owner, Control settings)
+    public static Control Build(Window owner, SettingsStore store, Control settings)
     {
         var message = Pages.Message();
         var folder = new SelectableTextBlock { Text = AppPaths.DataDirectory, FontFamily = "monospace" };
@@ -26,12 +26,12 @@ internal static class AboutPage
                 Pages.Show(message, "フォルダーを開けませんでした。上のパスをファイルマネージャーで開いてください。", error: true);
         });
         var source = SettingEditors.Button("ソースコード", async () => await owner.Launcher.LaunchUriAsync(new Uri(ProjectInfo.SourceUrl)));
-        Control[] windows = OperatingSystem.IsWindows() ? [.. WindowsCards.Home()] : [];
+        Control[] home = OperatingSystem.IsWindows() ? [.. WindowsCards.Home()] : [Report(owner, store)];
         Control[] bottom = OperatingSystem.IsWindows() ? [.. WindowsCards.Bottom()] : [];
         return Pages.Layout(Title, "",
         [
             settings,
-            .. windows,
+            .. home,
             Pages.Card(
                 Pages.Heading($"Meltype {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}"),
                 new SelectableTextBlock
@@ -57,5 +57,22 @@ internal static class AboutPage
                 message),
             .. bottom,
         ]);
+    }
+
+    /// <summary>Mac 版・Linux 版の「不具合の報告・提案」。Windows 版は Meltype.exe の報告の画面を開く (<see cref="WindowsCards.Home"/>)。</summary>
+    private static Border Report(Window owner, SettingsStore store)
+    {
+        var message = Pages.Message();
+        var open = SettingEditors.Button("GitHub で報告…", async () =>
+        {
+            var url = ProjectInfo.BugReportUrl(store.Current, OperatingSystem.IsMacOS() ? "Mac" : "Linux");
+            if (!await owner.Launcher.LaunchUriAsync(new Uri(url)))
+                Pages.Show(message, $"ブラウザーを開けませんでした。{ProjectInfo.SourceUrl}/issues から報告してください。", error: true);
+        });
+        return Pages.Card(
+            Pages.Heading("不具合の報告・提案"),
+            Pages.Hint("Meltype の版と実行環境を入れた、GitHub の報告の画面を開きます。"),
+            Pages.Row(open),
+            message);
     }
 }

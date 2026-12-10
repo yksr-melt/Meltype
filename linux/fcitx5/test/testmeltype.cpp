@@ -5,6 +5,7 @@
 // 本体 (libMeltypeNative.so) の場所を環境変数 MELTYPE_DIR で渡す (Mozc が無ければ、変換はひらがなのまま)。
 //   cmake -S linux/fcitx5 -B build -DBUILD_TESTING=ON && cmake --build build && MELTYPE_DIR=… ctest --test-dir build
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <testfrontend_public.h>
@@ -13,6 +14,7 @@
 #include <fcitx-utils/log.h>
 #include <fcitx-utils/stringutils.h>
 #include <fcitx-utils/testing.h>
+#include <fcitx/action.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/inputcontextmanager.h>
 #include <fcitx/inputmethodgroup.h>
@@ -22,6 +24,7 @@
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/inputmethodentry.h>
 #include <fcitx/instance.h>
+#include <fcitx/statusarea.h>
 
 using namespace fcitx;
 
@@ -60,6 +63,10 @@ void scheduleEvent(EventDispatcher *dispatcher, Instance *instance) {
         ic->focusIn();
         instance->setCurrentInputMethod(ic, "meltype", true);
         FCITX_ASSERT(instance->inputMethod(ic) == "meltype");
+        // トレイのメニューに、設定画面を開く項目がある
+        auto actions = ic->statusArea().actions(StatusGroup::InputMethod);
+        FCITX_ASSERT(std::any_of(actions.begin(), actions.end(),
+                                 [](Action *action) { return action->name() == "meltype-settings"; }));
 
         // ローマ字の日本語 (Mozc が無いのでひらがなのまま確定)
         frontend->call<ITestFrontend::pushCommitExpectation>("にほんご");
