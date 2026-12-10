@@ -976,7 +976,7 @@ public static class NotationTypingTests
     [Fact]
     public static void SpaceAroundEnglish_WhenTypingInTheCompositionBox()
     {
-        // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定「英単語の前後に半角スペース」が効く
+        // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定 Settings.SpaceAroundEnglish が効く
         foreach (var (typed, expected) in new[]
         {
             ("kyouhaGooglenipushshita\n", "きょうは Google に push した"),

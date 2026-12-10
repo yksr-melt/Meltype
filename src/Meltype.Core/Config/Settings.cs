@@ -246,7 +246,7 @@ public sealed class Settings
     public string? Schema { get; set; } = "./" + SettingsSchema.FileName;
 
     // 設定画面は、分類の中の項目をここに書いた順に並べる。分類の並びは設定アプリ (src/Meltype.Settings) の MainWindow.PageOrder
-    [Category("Meltype"), DisplayName("Meltype を有効にする")]
+    [Category("Meltype"), DisplayName("有効にする")]
     public bool Enabled { get; set; } = true;
 
     [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows)]
@@ -269,7 +269,7 @@ public sealed class Settings
      Description("Meltype キーボードのみ。")]
     public KanaLayout KanaLayout { get; set; } = KanaLayout.Jis;
 
-    [Category("英語 / 日本語の判定"), DisplayName("英語 / 日本語を自動で判定する")]
+    [Category("英語 / 日本語の判定"), DisplayName("自動で判定する")]
     public bool AutoDetection { get; set; } = true;
 
     [Category("英語 / 日本語の判定"), DisplayName("英字を主に入力 (変換キー / ↓ で日本語に)"),
@@ -279,7 +279,7 @@ public sealed class Settings
     [Category("英語 / 日本語の判定"), DisplayName("英数状態でもローマ字を検知"), Platforms(Platform.Windows | Platform.Linux)]
     public bool DirectModeAutoDetect { get; set; }
 
-    [Category("英語 / 日本語の判定"), DisplayName("確定後も文脈に合わせて直す"),
+    [Category("英語 / 日本語の判定"), DisplayName("確定後も直す"),
      Description("例: 胃 want → I want")]
     public bool AutoCorrectAfterCommit { get; set; } = true;
 
@@ -343,34 +343,34 @@ public sealed class Settings
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
 
-    [Category("便利変換"), DisplayName("計算式を変換すると結果を候補に出す"),
+    [Category("便利変換"), DisplayName("計算式"),
      Description("例: 1+2*3 → 7")]
     public bool CalculatorCandidates { get; set; }
 
-    [Category("便利変換"), DisplayName("クリップボードの文字を変換候補に出す"), Platforms(Platform.Windows),
+    [Category("便利変換"), DisplayName("クリップボード"), Platforms(Platform.Windows),
      Description("「くりっぷぼーど」「paste」などを変換したときに出します。")]
     public bool ClipboardCandidates { get; set; }
 
-    [Category("便利変換"), DisplayName("「なう」で再生中の曲を候補に出す"), Platforms(Platform.Windows)]
+    [Category("便利変換"), DisplayName("「なう」で再生中の曲"), Platforms(Platform.Windows)]
     public bool NowPlayingCandidates { get; set; } = true;
 
     // 候補を出すかは、リポジトリが書いてあるかで決める。ON/OFF とリポジトリを別にすると、片方だけでは何も起きない組ができる (issue #1934)
-    [Category("便利変換"), DisplayName("#番号で Issue・PR のタイトルを出す GitHub のリポジトリ"),
-     Description("例: yksr-melt/Meltype。番号を api.github.com に問い合わせます。")]
+    [Category("便利変換"), DisplayName("#番号で GitHub の Issue・PR"),
+     Description("リポジトリを書きます (例: yksr-melt/Meltype)。番号を api.github.com に問い合わせます。")]
     public string GitHubRepository { get; set; } = "";
 
-    [Category("便利変換"), DisplayName("子音の略入力を候補に出す"),
+    [Category("便利変換"), DisplayName("子音の略入力"),
      Description("例: ast → 明日")]
     public bool ConsonantAbbreviations { get; set; }
 
     [Category("記号・スペース"), DisplayName("句読点")]
     public PunctuationStyle Punctuation { get; set; } = PunctuationStyle.Japanese;
 
-    [Category("記号・スペース"), DisplayName("英単語の前後に半角スペース"),
+    [Category("記号・スペース"), DisplayName("英単語の前後にスペース"),
      Description("例: 今日は GitHub に")]
     public bool SpaceAroundEnglish { get; set; }
 
-    [Category("記号・スペース"), DisplayName("半角数字の前後に半角スペース"),
+    [Category("記号・スペース"), DisplayName("半角数字の前後にスペース"),
      Description("例: 3 回")]
     public bool SpaceAroundNumbers { get; set; }
 
@@ -384,11 +384,11 @@ public sealed class Settings
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動")]
     public bool CursorIntoBrackets { get; set; }
 
-    [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),
+    [Category("記号・スペース"), DisplayName("z + 記号・hjkl"),
      Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
 
-    [Category("キー操作"), DisplayName("Meltype の一時停止 / 再開のホットキー"), Platforms(Platform.Windows),
+    [Category("キー操作"), DisplayName("一時停止 / 再開"), Platforms(Platform.Windows),
      Description("空なら Ctrl+Alt+F12。変更は再起動後に反映します。")]
     public string PauseHotkey { get; set; } = "";
 
@@ -448,7 +448,7 @@ public sealed class Settings
      Description("例: T=F6;Y=F7。キー名: F6〜F10・HalfWidth・Left・Right・Up・Down・Home・End・Delete・Back・Enter・Esc・Tab")]
     public string ControlKeyBindings { get; set; } = "";
 
-    [Category("表示"), DisplayName("通知を出す"), Platforms(Platform.Windows)]
+    [Category("表示"), DisplayName("通知"), Platforms(Platform.Windows)]
     public bool ShowNotifications { get; set; } = true;
 
     [Category("表示"), DisplayName("入力モードをカーソルの近くに表示")]
@@ -493,7 +493,7 @@ public sealed class Settings
     [Category("表示"), DisplayName("打ったキーを表示"), Platforms(Platform.Windows)]
     public TypedKeysStyle TypedKeys { get; set; } = TypedKeysStyle.Keys;
 
-    [Category("表示"), DisplayName("カーソルを滑らかに動かす (スムーズカーソル)"), Platforms(Platform.Windows),
+    [Category("表示"), DisplayName("スムーズカーソル"), Platforms(Platform.Windows),
      Description("Meltype IME のみ。")]
     public bool SmoothCaret { get; set; }
 
@@ -501,7 +501,7 @@ public sealed class Settings
     [JsonIgnore, Browsable(false)]
     public bool UsesSmoothCaret => Enabled && Mode == InputMode.Tsf && SmoothCaret;
 
-    [Category("動作する場面"), DisplayName("入力言語が日本語のときだけ動作"), Platforms(Platform.Windows)]
+    [Category("動作する場面"), DisplayName("入力言語が日本語のときだけ"), Platforms(Platform.Windows)]
     public bool JapaneseKeyboardOnly { get; set; }
 
     [Category("動作する場面"), DisplayName("ほかのソフトが送ったキーも処理する"), Platforms(Platform.Windows),
@@ -519,15 +519,15 @@ public sealed class Settings
     [Category("動作する場面"), DisplayName("独自の種類"), Description("アプリ別設定の「種類」に使えます。")]
     public List<AppKind> AppKinds { get; set; } = [];
 
-    [Category("定型文"), DisplayName("定型文を出す記号"),
+    [Category("定型文"), DisplayName("記号"),
      Description("空なら使いません。")]
     public string SnippetMark { get; set; } = ";";
 
-    [Category("学習"), DisplayName("ユーザー学習を使う"),
+    [Category("学習"), DisplayName("学習する"),
      Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;
 
-    [Category("学習"), DisplayName("英語 / 日本語の学習を前の文脈ごとに分ける")]
+    [Category("学習"), DisplayName("英語 / 日本語を前の文脈ごとに覚える")]
     public bool ContextualLearning { get; set; }
 
     // 打った時刻 (日・時間帯) を残すので、使う人が自分で選ぶまで数えない
@@ -541,10 +541,10 @@ public sealed class Settings
     [Category("打鍵数・ログ"), DisplayName("ログに入力した文字を残す"), Description("OFF なら文字数だけを残します。")]
     public bool LogTypedText { get; set; }
 
-    [Category("更新"), DisplayName("自動で更新する"), Platforms(Platform.Windows)]
+    [Category("更新"), DisplayName("自動更新"), Platforms(Platform.Windows)]
     public bool AutoUpdate { get; set; } = true;
 
-    [Category("更新"), DisplayName("プレリリース版も自動で更新する"), Platforms(Platform.Windows)]
+    [Category("更新"), DisplayName("プレリリース版も含める"), Platforms(Platform.Windows)]
     public bool UpdatePrerelease { get; set; }
 
     [Category("更新"), DisplayName("更新後にリリースノートを表示する"), Platforms(Platform.Windows)]
