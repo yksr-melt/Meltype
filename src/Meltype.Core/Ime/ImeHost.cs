@@ -17,7 +17,7 @@ public interface IImeEnvironment
     /// <summary>ユーザーが登録した定型文。</summary>
     SnippetStore Snippets { get; }
 
-    /// <summary>クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
+    /// <summary>クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
     string? ClipboardText { get; }
 
     /// <summary>

@@ -128,6 +128,17 @@ public static class ConversionTests
         Assert.Equal("めるちゃん", ChooseKana(rules, "めるちゃん", "後輩")!);
     }
     [Fact]
+    public static void QuestionParticle_KaStaysKana()
+    {
+        // Mozc だけで変換したとき、名詞の後ろの疑問の か を 化 にしない (ワークアラウンド: Mozc の誤変換)
+        foreach (var (typed, expected) in new[] { ("hiruka ", "昼|か"), ("inuka ", "犬|か") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+        }
+    }
+    [Fact]
     public static void Context_FromTextBeforeCaret()
     {
         // 直前に確定済みの文字 (入力欄から読む) が英語なら英語、日本語なら日本語。
@@ -311,7 +322,7 @@ public static class ConversionTests
     [Fact]
     public static void LearningOff_RemembersNothing()
     {
-        // #277: 設定「ユーザー学習を使う」が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
+        // #277: 設定 Settings.LearningEnabled が OFF なら、選び直した変換も、F10 で英字に直した語も覚えない
         var history = new ConversionHistory(null);
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
@@ -329,7 +340,7 @@ public static class ConversionTests
     [Fact]
     public static void LearningOff_DoesNotUseLearnedData()
     {
-        // 設定「ユーザー学習を使う」が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
+        // 設定 Settings.LearningEnabled が OFF なら、今まで覚えた分も使わない。消しはしないので、ON に戻すとまた使う
         var history = new ConversionHistory(null);
         history.Remember("はしを", "箸を");
         var languages = new LanguageMemory(null);

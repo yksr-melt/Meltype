@@ -243,6 +243,9 @@ public static class KeigoTests
         var percentDa = Keigo([new Clause.Japanese("100%だ", ["100%だ"])]);
         Assert.Equal("100%です", percentDa[0].First, "記号+だ → です");
 
+        var iterationDa = Keigo([new Clause.Japanese("いろいろだ", ["色々だ"])]);
+        Assert.Equal("色々です", iterationDa[0].First, "々+だ → です");
+
         // 尊敬語と謙譲語のさらなる判別 (進行形・自分主語の疑問文・〜てくれた)
         var bossProgressive = Keigo([new Clause.Japanese("ぶちょうが", ["部長が"]), new Clause.Japanese("みている", ["見ている"])]);
         Assert.Equal("部長がご覧になっています", string.Concat(bossProgressive.Select(c => c.First)), "目上主語の進行形 → ご覧になっています");

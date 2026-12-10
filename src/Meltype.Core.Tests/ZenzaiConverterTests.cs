@@ -581,13 +581,13 @@ public static class ZenzaiConverterTests
         lock (server.Prompts) asked = server.Prompts.Select(ReadingIn).ToArray();
         Assert.True(!asked.Contains("きしゃが") && !asked.Contains("きた"), "文節だけを Zenzai に頼まない: " + string.Join("|", asked));
 
-        // 助詞と同じ読みの文節 (に・か) も、かな以外の答え (2・化) のまま
+        // Zenzai の答えの文節は、助詞と同じ読み (に・か) でも、かな以外の答え (2・化) のまま (Mozc の誤変換のワークアラウンドを当てない)
         var cargo = new TypingHarness.Keyboard(converter: hybrid);
         cargo.Type("nimotsuwonikainihakobu ");
-        Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "助詞と同じ読みの文節を数字のまま");
+        Assert.Equal("荷物を2階に運ぶ", cargo.Showing ?? "", "Zenzai の答えの、助詞と同じ読みの文節を数字のまま");
         var general = new TypingHarness.Keyboard(converter: hybrid);
         general.Type("ippanka ");
-        Assert.Equal("一般化", general.Showing ?? "", "助詞と同じ読みの文節を漢字のまま");
+        Assert.Equal("一般化", general.Showing ?? "", "Zenzai の答えの、助詞と同じ読みの文節を漢字のまま");
     }
 
     [Fact]

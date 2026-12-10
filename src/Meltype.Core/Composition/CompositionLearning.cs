@@ -12,7 +12,7 @@ namespace Meltype.Composition;
 
 /// <summary>
 /// 確定した入力を学習する (変換履歴・言語の学習・英訳の記録・予測変換の語句)。
-/// 設定「ユーザー学習を使う」と入力欄が学習を求めないかは、呼ぶ側 (<see cref="CompositionCommit"/>) が見る。
+/// 設定 Settings.LearningEnabled と入力欄が学習を求めないかは、呼ぶ側 (<see cref="CompositionCommit"/>) が見る。
 /// 学習しない候補は <see cref="Learnable"/> の 1 か所で決める。
 /// </summary>
 /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
@@ -133,7 +133,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     public void RememberPhrase(string reading, string text)
     {
         if (services.Predictor?.Phrases is not { } phrases) return;
-        if (!text.Any(c => c is >= '一' and <= '鿿' or >= '㐀' and <= '䶿') || reading.Length < 3 || reading.Any(char.IsAsciiLetter)) return;
+        if (!text.Any(KanaChars.IsKanji) || reading.Length < 3 || reading.Any(char.IsAsciiLetter)) return;
         if (StaleWords.IsStale(reading, text)) return;
         phrases.Remember(reading, text);
     }
