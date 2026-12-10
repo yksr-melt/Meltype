@@ -20,6 +20,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly Tip.TipServer _tipServer;
     // 更新前の Meltype IME が残っているアプリ (TipServer.ClientOutdated)
     private readonly HashSet<string> _outdatedApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
     private LogForm? _logForm;
     private ReportDialog? _reportDialog;
@@ -61,6 +63,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
             // (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
             if (_outdatedApps.Count == 1)
                 ShowBalloonTip(10000, "Meltype IME", $"更新前から開いているアプリ (「{process}」など) は、PC を再起動するまで Meltype IME で入力できません。PC を再起動してください。");
+        };
+        // DLL の不具合。panic しても入力は続くので、ログだけだと気付かれない。通知はアプリごとに 1 回、ログは同じ内容ごとに 1 回
+        // (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
+        _tipServer.ClientPanicked += (process, message) =>
+        {
+            if (_panics.Add(message)) Diagnostics.Log.Error($"Meltype IME: {process} で内部エラーが起きました: {message}");
+            if (_panickedApps.Add(process))
+                ShowBalloonTip(10000, "Meltype IME の内部エラー", $"「{process}」で Meltype IME の内部エラーが起きました。ログ (「Meltype」の「打鍵数・ログ」) を添えて報告してください。");
         };
         _tipServer.SettingsRequested += SettingsApp.Show;
         _tipServer.Start();

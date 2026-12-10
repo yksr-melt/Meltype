@@ -2,16 +2,17 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
-using Meltype.Composition.Utility.NowPlaying;
+using Meltype.Conversion.Utility.NowPlaying;
 
 namespace Meltype.Ime;
 
@@ -279,9 +280,8 @@ public sealed class MeltypeRuntime : IDisposable
         {
             UserDictionary = UserDictionary,
             Predictor = new Predictor(Phrases, () => UserDictionary.Words.Select(w => (w.Reading, w.Word)), History),
-            MoreCandidates = candidates,
         };
-        return new SessionParts(Detector, converter, services)
+        return new SessionParts(Detector, new ConversionService(converter, candidates), services)
         {
             // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,
