@@ -667,6 +667,18 @@
         "url": "https://github.com/yksr-melt/Meltype/blob/3ac85eec5dbd6fe93b25b8b49d168a97c99453d9/CLA.md",
         "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
       }
+    },
+    {
+      "login": "HR0101",
+      "id": 186650906,
+      "version": 2,
+      "pullRequest": 1363,
+      "comment": "https://github.com/yksr-melt/Meltype/pull/1363#issuecomment-7581253236",
+      "createdAt": "2026-12-10T09:21:15Z",
+      "text": {
+        "url": "https://github.com/yksr-melt/Meltype/blob/3ac85eec5dbd6fe93b25b8b49d168a97c99453d9/CLA.md",
+        "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
+      }
     }
   ]
 }
