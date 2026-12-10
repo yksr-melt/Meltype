@@ -26,7 +26,7 @@ namespace Meltype.SettingsApp;
 /// 入れる・外す処理は Meltype.Setup.Core の <see cref="Installer"/>・<see cref="Uninstaller"/> (画面を出さない /VERYSILENT と同じ)。
 /// 画面は 3 つ: 始める前 (入るもの・消すものと、選ぶもの) → 手順の一覧に印を付けながら進める → 結果 (手順の一覧をそのまま残す)。
 /// /SILENT は進めている間だけを出す。終了コードは setup.exe の終了コードになる (0: 終えた・1: 失敗した・2: 取りやめた)。
-/// 見た目は公式サイトに合わせる (丸ゴシックの Zen Maru Gothic・水色とピンク・角の丸いカード)。
+/// 色は設定アプリと同じ (<see cref="MeltypeTheme"/>)。この窓だけ、公式サイトの丸ゴシック (Zen Maru Gothic) にし、押すものをピンクに、角をさらに丸くする。
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed class SetupWindow : Window
@@ -105,14 +105,12 @@ internal sealed class SetupWindow : Window
         DockPanel.SetDock(_buttons, Dock.Right);
         footer.Children.Add(_buttons);
         footer.Children.Add(_license);
-        _footer = new Border { Padding = new Thickness(24, 14), Child = footer };
-        Themed(_footer, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
+        _footer = new Border { Classes = { "preview" }, Padding = new Thickness(24, 14), Child = footer };
         var root = new DockPanel();
         DockPanel.SetDock(_footer, Dock.Bottom);
         root.Children.Add(_footer);
         root.Children.Add(new ScrollViewer { Content = _body });
         Content = root;
-        Themed(this, BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
 
         // 窓を閉じると、Avalonia は終了コード 0 で終わる。終了コードを渡せるよう、閉じるのは Finish で行う (進めている間は閉じない)
         Closing += (_, e) =>
@@ -343,7 +341,7 @@ internal sealed class SetupWindow : Window
         Button button;
         if (error is not null)
         {
-            parts.Add(Themed(new SelectableTextBlock { Text = error, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "MtDanger"));
+            parts.Add(Themed(new SelectableTextBlock { Text = error, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "SetupDanger"));
             parts.Add(new SelectableTextBlock { Text = $"記録: {log.Path}", FontSize = 12, TextWrapping = TextWrapping.Wrap });
             button = new Button { Content = "閉じる", Classes = { "accent" }, IsDefault = true, IsCancel = true };
             button.Click += (_, _) => Finish();
@@ -416,12 +414,12 @@ internal sealed class SetupWindow : Window
     }
 
     private static TextBlock Heading(string text) =>
-        Themed(new TextBlock { Text = text, FontSize = 22, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "MtStrong");
+        Themed(new TextBlock { Text = text, FontSize = 22, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "MeltInk");
 
     private static TextBlock Muted(string text, double size = 14) =>
-        Themed(new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        Themed(new TextBlock { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap }, TextBlock.ForegroundProperty, "MeltMuted");
 
-    /// <summary>property を、ライト / ダークで変わる色 (<see cref="Palette"/> の key) にする。</summary>
+    /// <summary>property を、ライト / ダークで変わる色 (<see cref="MeltypeTheme"/>・<see cref="Palette"/> の key) にする。</summary>
     private static T Themed<T>(T control, AvaloniaProperty property, string key) where T : Control
     {
         control.Bind(property, control.GetResourceObservable(key));
@@ -432,9 +430,7 @@ internal sealed class SetupWindow : Window
     {
         var panel = new StackPanel { Spacing = 10 };
         panel.Children.AddRange(children);
-        var card = new Border { Classes = { "card" }, BorderThickness = new Thickness(1), Child = panel };
-        Themed(card, Border.BackgroundProperty, "CardBackgroundFillColorDefaultBrush");
-        return Themed(card, Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+        return new Border { Classes = { "card" }, Child = panel };
     }
 
     private static ToggleSwitch Toggle(bool value) => new() { OnContent = null, OffContent = null, IsChecked = value, VerticalAlignment = VerticalAlignment.Center };
@@ -537,14 +533,14 @@ internal sealed class SetupWindow : Window
         private static Grid Outline(string? path)
         {
             var grid = new Grid();
-            grid.Children.Add(Themed(new Ellipse { Width = 18, Height = 18, StrokeThickness = 1.5 }, Shape.StrokeProperty, "MtLineStrong"));
-            if (path is not null) grid.Children.Add(Themed(new Path { Data = Geometry.Parse(path), StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round }, Shape.StrokeProperty, "TextFillColorSecondaryBrush"));
+            grid.Children.Add(Themed(new Ellipse { Width = 18, Height = 18, StrokeThickness = 1.5 }, Shape.StrokeProperty, "MeltLine"));
+            if (path is not null) grid.Children.Add(Themed(new Path { Data = Geometry.Parse(path), StrokeThickness = 1.5, StrokeLineCap = PenLineCap.Round }, Shape.StrokeProperty, "MeltMuted"));
             return grid;
         }
     }
 
-    // 色は公式サイト (web/public/assets/css/site.css) と同じ
-    private static readonly Color Sky = Color.Parse("#3AAEE8");
+    // 公式サイト (web/public/assets/css/site.css) の --danger と、入るものの色分けに使うほかの色
+    private static readonly Color Sky = MeltypeTheme.Sky;
     private static readonly Color Danger = Color.Parse("#D9466F");
     private static readonly Color OtherColor = Color.Parse("#A3AEC7");
 
@@ -559,8 +555,8 @@ internal sealed class SetupWindow : Window
     ];
 
     /// <summary>
-    /// ライト / ダークの色。FluentAvalonia の色のリソースを、この窓の中だけ上書きする (窓の背景・カード・文字・トグル・ボタンなど)。
-    /// 押すもの (ボタン・トグル・チェック) はピンク、進み具合と完了の印は水色。
+    /// この窓だけの色 (ほかは <see cref="MeltypeTheme"/>)。押すもの (ボタン・トグル・チェック) を公式サイトのピンクにする
+    /// (FluentAvalonia の色のリソースを、この窓の中だけ上書きする)。進み具合と完了の印は、設定アプリと同じ水色のまま。
     /// </summary>
     private static ResourceDictionary Palette(bool dark)
     {
@@ -568,26 +564,7 @@ internal sealed class SetupWindow : Window
         var accentHover = dark ? "#FF9FC3" : "#B92F61";
         var accentPressed = dark ? "#F27AA6" : "#A32955";
         var onAccent = dark ? "#0D1424" : "#FFFFFF";
-        var colors = new Dictionary<string, string>
-        {
-            ["SolidBackgroundFillColorBaseBrush"] = dark ? "#0D1424" : "#F6FBFF",
-            ["CardBackgroundFillColorDefaultBrush"] = dark ? "#111A2E" : "#FFFFFF",
-            ["CardStrokeColorDefaultBrush"] = dark ? "#2A3657" : "#E3E8F8",
-            ["MtLineStrong"] = dark ? "#3A4870" : "#CBD5EA",
-            ["TextFillColorPrimaryBrush"] = dark ? "#DBE3F4" : "#33415C",
-            ["TextFillColorSecondaryBrush"] = dark ? "#A3AEC7" : "#5D6984",
-            ["MtStrong"] = dark ? "#F3F6FC" : "#1F2A44",
-            ["MtDanger"] = dark ? "#FF7D9F" : "#D9466F",
-            ["HyperlinkButtonForeground"] = dark ? "#7FD0F5" : "#1679B8",
-            ["HyperlinkButtonForegroundPointerOver"] = dark ? "#9EDCF8" : "#3AAEE8",
-            ["HyperlinkButtonForegroundPressed"] = dark ? "#4CBBEF" : "#1679B8",
-            ["ProgressBarForeground"] = dark ? "#4CBBEF" : "#3AAEE8",
-            ["ProgressBarBackground"] = dark ? "#15304A" : "#E5F5FD",
-            ["AccentFillColorDefaultBrush"] = accent,
-            ["AccentFillColorSecondaryBrush"] = accentHover,
-            ["AccentFillColorTertiaryBrush"] = accentPressed,
-            ["TextOnAccentFillColorPrimaryBrush"] = onAccent,
-        };
+        var colors = new Dictionary<string, string> { ["SetupDanger"] = dark ? "#FF7D9F" : "#D9466F" };
         foreach (var (suffix, color) in new[] { ("", accent), ("PointerOver", accentHover), ("Pressed", accentPressed) })
         {
             colors["AccentButtonBackground" + suffix] = color;

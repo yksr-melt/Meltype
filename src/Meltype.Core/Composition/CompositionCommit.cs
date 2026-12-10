@@ -214,8 +214,8 @@ internal static class CompositionCommit
 
     private static string KanaForm(DisplayMode mode, string hiragana) => mode switch
     {
-        DisplayMode.Katakana => CompositionText.ToKatakana(hiragana),
-        DisplayMode.HalfWidthKatakana => CompositionText.ToHalfWidthKatakana(CompositionText.ToKatakana(hiragana)),
+        DisplayMode.Katakana => KanaChars.ToKatakana(hiragana),
+        DisplayMode.HalfWidthKatakana => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(hiragana)),
         _ => hiragana,
     };
 
@@ -246,7 +246,7 @@ internal static class CompositionCommit
         if (!english && CompositionLifecycle.Learning(state, input, env) && env.Settings.PredictiveCandidates) env.Output.Learned.Add(new LearningEffect.Phrase(reading, text));
     }
 
-    /// <summary>確定した文節を学習する。設定「ユーザー学習を使う」が OFF なら覚えない (issue #277)</summary>
+    /// <summary>確定した文節を学習する。設定 Settings.LearningEnabled が OFF なら覚えない (issue #277)</summary>
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionState state, CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {

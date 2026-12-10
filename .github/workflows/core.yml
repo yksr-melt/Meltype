@@ -3,7 +3,7 @@
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
 #   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
 #                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
-#                  main の側も Pull Request の Mozc の変換ヘルパーを使う (MOZC_COMMIT を変えた影響は比べない)
+#                  main の側も Pull Request の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)
 #                  Core・辞書を変えない Pull Request では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
@@ -95,7 +95,7 @@ jobs:
     # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
     timeout-minutes: 90
     env:
-      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/meltype_mozc_helper
+      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -105,6 +105,10 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - uses: ./.github/actions/linux-mozc
+      # tools/ の .ts を動かす (精度 (main) の取得と、比べる)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
       - name: 精度 (Pull Request)
         run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
       - name: 精度 (main)
@@ -117,6 +121,12 @@ jobs:
           if ! dotnet build "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
             exit 0
+          fi
+          # ワークアラウンド: main が Mozc の変換ヘルパーを使う版 (native/mozc/mozc.patch が無い) なら、Pull Request の mozc_server とは
+          # やり取りできないので、main の取得スクリプトでリリースのヘルパーを取って使う。mozc_server に移す Pull Request が main に入ったら消す
+          if [ ! -f "$RUNNER_TEMP/base/native/mozc/mozc.patch" ]; then
+            node "$RUNNER_TEMP/base/tools/fetch-mozc-helper.ts"
+            unset MELTYPE_MOZC
           fi
           # Pull Request の例も確かめる (Pull Request で足した例も比べる)
           dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
@@ -134,9 +144,6 @@ jobs:
             cp "$RUNNER_TEMP/pr-first.json" "$RUNNER_TEMP/pr.json"
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
       - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - name: 比べる
         run: |

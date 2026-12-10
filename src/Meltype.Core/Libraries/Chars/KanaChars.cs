@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text;
+
 namespace Meltype.Libraries.Chars;
 
-/// <summary>かな・カタカナ・漢字の文字種の判定と、ひらがな ⇔ カタカナの変換。複数の場所に同じ式を書かないためにまとめた。</summary>
+/// <summary>かな・カタカナ・漢字の文字種の判定と、ひらがな ⇔ カタカナ・半角カタカナへの変換。複数の場所に同じ式を書かないためにまとめた。</summary>
 internal static class KanaChars
 {
     private const int KatakanaOffset = 0x60;
@@ -34,4 +36,28 @@ internal static class KanaChars
     public static string ToHiragana(string text) => new(text.Select(c => IsKatakana(c) ? (char)(c - KatakanaOffset) : c).ToArray());
 
     public static string ToKatakana(string text) => new(text.Select(c => IsHiragana(c) ? (char)(c + KatakanaOffset) : c).ToArray());
+
+    /// <summary>全角カタカナを半角カタカナにする。濁点・半濁点は半角の ﾞ / ﾟ に分ける。</summary>
+    public static string ToHalfWidthKatakana(string katakana)
+    {
+        const string full = "。「」、・ヲァィゥェォャュョッーアイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワンヵヶ";
+        const string half = "｡｢｣､･ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝｶｹ";
+        var builder = new StringBuilder(katakana.Length);
+        foreach (var c in katakana.Normalize(NormalizationForm.FormD))
+        {
+            if (c is '゙' or '゛')
+            {
+                builder.Append('ﾞ');
+                continue;
+            }
+            if (c is '゚' or '゜')
+            {
+                builder.Append('ﾟ');
+                continue;
+            }
+            var index = full.IndexOf(c);
+            builder.Append(index >= 0 ? half[index] : c);
+        }
+        return builder.ToString();
+    }
 }

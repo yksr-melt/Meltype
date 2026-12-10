@@ -29,6 +29,6 @@ internal sealed record CompositionServices : ConversionSources
     /// <summary>予測変換の候補を出す元 (null なら出さない)。</summary>
     public Predictor? Predictor { get; init; }
 
-    /// <summary>学習データを除いたもの (設定「ユーザー学習を使う」が OFF のとき)。学習データを足したら、ここでも除く。</summary>
+    /// <summary>学習データを除いたもの (設定 Settings.LearningEnabled が OFF のとき)。学習データを足したら、ここでも除く。</summary>
     public CompositionServices WithoutLearning() => this with { History = null, TranslationHistory = null, UtilityFormats = null, Languages = null, FieldModes = null, Predictor = Predictor?.WithoutLearning() };
 }

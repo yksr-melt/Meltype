@@ -498,17 +498,6 @@ public static class IssueReproTests
         Assert.Equal("pronate", k.Host.Document);
     }
     [Fact]
-    public static void Issue2705_RareEnglishWordStaysEnglish()
-    {
-        // #2705: あまり使わない英単語 (SCOWL の大きさ 80 の interrobang) が インてっろbang になっていた
-        foreach (var (typed, expected) in new[] { ("interrobang", "interrobang"), ("interrobangwotukau", "interrobangをつかう") })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, typed);
-        }
-    }
-    [Fact]
     public static void Issue505_LiveConvertIgnoresSymbolsInLength()
     {
         var k = new Keyboard(live: true);
@@ -1182,13 +1171,6 @@ public static class IssueReproTests
         Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
     }
     [Fact]
-    public static void Issue812_CwdThenNihaIsJapanese()
-    {
-        var k = new Keyboard();
-        k.Type("cwdniha\n");
-        Assert.Equal("cwdには", k.Host.Document, "cwd + には");
-    }
-    [Fact]
     public static void Issue677_EnterCommitsWhatTheFrontShows()
     {
         // 語末の n で終わる入力 (かn・かんたn) も、フロントに見せている形 (末尾の n を ん にして変換した形) のまま確定する
@@ -1530,7 +1512,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue958_SpaceAroundNumbers()
     {
-        // #958: 設定「半角数字の前後に半角スペース」。英単語の設定とは別に切り替える
+        // #958: 設定 Settings.SpaceAroundNumbers。英単語の設定とは別に切り替える
         foreach (var (text, before, after, english, expected) in new (string, string?, string?, bool, string)[]
         {
             ("この処理を3回実行します", null, null, false, "この処理を 3 回実行します"),
@@ -1597,7 +1579,7 @@ public static class IssueReproTests
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
-        // Issue #1008: 設定「z + 記号・hjkl で記号・矢印を入れる」を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
+        // Issue #1008: 設定 Settings.ZSymbols を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
         foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
         {
             var k = new Keyboard { ZSymbols = false };

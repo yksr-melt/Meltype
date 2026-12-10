@@ -9,16 +9,17 @@ namespace Meltype.UI;
 
 /// <summary>
 /// 打鍵数 (設定アプリの「打鍵数」)。typect (タイプ数カウンター) のように、合計・今日・キーごと・日ごとの打鍵数を見せる。
+/// 上に今日の数、「分析」にキーボード・時間帯・日ごとの図 (<see cref="KeyCountAnalysis"/>)。
 /// typect で数えた分は「typect から引き継ぐ...」で足せる (一覧をコピーしたテキスト・CSV)。
 /// </summary>
 internal sealed class KeyCountForm : Form
 {
     private readonly KeyCounter _counter;
-    private readonly Label _summary = new() { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8), Font = new Font("Yu Gothic UI", 12F) };
-    private readonly ComboBox _mode = new() { Dock = DockStyle.Top, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly KeyCountToday _summary = new() { Dock = DockStyle.Top };
+    private readonly ComboBox _mode = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
     private readonly DataGridView _keyGrid = FormControls.ReadOnlyGrid();
     private readonly DataGridView _dayGrid = FormControls.ReadOnlyGrid();
-    private readonly TextBox _analysis = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Font = new Font("BIZ UDGothic", 10F), BorderStyle = BorderStyle.None };
+    private readonly KeyCountAnalysis _analysis = new() { Dock = DockStyle.Top };
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1000 };
 
     public KeyCountForm(MeltypeEngine engine)
@@ -26,8 +27,9 @@ internal sealed class KeyCountForm : Form
         _counter = engine.KeyCounter;
         Text = "Meltype 打鍵数";
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(520, 560);
-        MinimumSize = new Size(400, 360);
+        Size = new Size(LogicalToDeviceUnits(680), LogicalToDeviceUnits(820));
+        // 幅の下限は、下の「数え方」とボタンが 1 行に並ぶ幅
+        MinimumSize = new Size(LogicalToDeviceUnits(600), LogicalToDeviceUnits(420));
         Font = new Font("Yu Gothic UI", 9.5F);
 
         _keyGrid.Columns.Add("key", "キー");
@@ -41,7 +43,8 @@ internal sealed class KeyCountForm : Form
         keyPage.Controls.Add(_keyGrid);
         var dayPage = new TabPage("日ごと");
         dayPage.Controls.Add(_dayGrid);
-        var analysisPage = new TabPage("分析");
+        // 分析は縦に長いので、窓が低いときはスクロールする
+        var analysisPage = new TabPage("分析") { AutoScroll = true, BackColor = Color.White };
         analysisPage.Controls.Add(_analysis);
         tabs.TabPages.Add(analysisPage);
         tabs.TabPages.Add(keyPage);
@@ -53,13 +56,19 @@ internal sealed class KeyCountForm : Form
         reset.Click += (_, _) => Reset();
         var close = new Button { Text = "閉じる", AutoSize = true, DialogResult = DialogResult.Cancel };
         close.Click += (_, _) => Close();
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         buttons.Controls.AddRange([close, reset, import]);
+        var mode = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false };
+        mode.Controls.Add(new Label { Text = "数え方", AutoSize = true, Margin = new Padding(3, 8, 3, 0) });
+        mode.Controls.Add(_mode);
+        _mode.Margin = new Padding(3, 4, 3, 3);
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(40), Padding = new Padding(6, 4, 6, 4) };
+        footer.Controls.Add(buttons);
+        footer.Controls.Add(mode);
 
         Controls.Add(tabs);
-        Controls.Add(_mode);
         Controls.Add(_summary);
-        Controls.Add(buttons);
+        Controls.Add(footer);
         CancelButton = close;
 
         var modes = Enum.GetValues<KeyCountMode>();
@@ -82,7 +91,7 @@ internal sealed class KeyCountForm : Form
     }
 
     private void UpdateSummary() =>
-        _summary.Text = $"合計 {_counter.Total:N0} 打    今日 {_counter.OnDay(DateTime.Today):N0} 打";
+        _summary.Show(_counter.Total, [.. Enumerable.Range(0, 14).Select(i => _counter.OnDay(DateTime.Today.AddDays(i - 13)))]);
 
     private long _shownTotal = -1;
 
@@ -97,35 +106,8 @@ internal sealed class KeyCountForm : Form
         _dayGrid.Rows.Clear();
         foreach (var (day, count) in _counter.RecentDays())
             _dayGrid.Rows.Add(day, count.ToString("N0", CultureInfo.CurrentCulture));
-        _analysis.Text = AnalysisText(_counter.Analyze(DateTime.Today));
+        _analysis.Show(_counter.Analyze(DateTime.Today), _counter.TopKeys(), _counter.RecentDays());
     }
-
-    private static string AnalysisText(KeyCounter.Analysis a)
-    {
-        var lines = new List<string>
-        {
-            $"打った日数        {a.ActiveDays:N0} 日",
-            $"1 日の平均        {a.DailyAverage:N0} 打",
-            $"いちばん打った日  {(a.BestDay is null ? "-" : $"{a.BestDay} ({a.BestDayCount:N0} 打)")}",
-            $"続けて打った日数  {a.Streak:N0} 日",
-            $"この 7 日間       {a.Last7Days:N0} 打 (その前の 7 日間 {a.Previous7Days:N0} 打{Change(a.Last7Days, a.Previous7Days)})",
-            $"よく打つ時間帯    {(a.PeakHour < 0 ? "-" : $"{a.PeakHour} 時台")}",
-            "",
-            $"左手 / 右手       {a.LeftHandShare:P0} / {(a.LeftHandShare == 0 ? 0 : 1 - a.LeftHandShare):P0} (英字・数字・記号)",
-            $"打ち直し          {a.CorrectionShare:P1} (BackSpace・Delete)",
-            $"スペース          {a.SpaceShare:P1}",
-            $"修飾キー          {a.ModifierShare:P1} (Shift・Ctrl・Alt・Win)",
-            "",
-            "時間帯ごと",
-        };
-        var max = Math.Max(1, a.Hours.Max());
-        for (var h = 0; h < 24; h++)
-            lines.Add($"{h,2} 時 {new string('█', (int)(30 * a.Hours[h] / max)),-30} {a.Hours[h]:N0}");
-        return string.Join("\r\n", lines);
-    }
-
-    private static string Change(long now, long before) =>
-        before == 0 ? "" : $", {(now - before) * 100.0 / before:+0;-0;±0}%";
 
     private void Import()
     {

@@ -5,7 +5,7 @@
 # -Portable を付けると、アプリ内にデータを保存するポータブル版 zip を作る。
 # -ReuseBuild を -Portable と一緒に付けると、直前に作った通常版の app を再利用する (CI 用)。
 # -Step は通常版を段階に分けて作る (CI 用)。署名の秘密 (MELTYPE_SIGN_PFX / MELTYPE_SIGN_PASSWORD) がある間に、
-# ビルドしたもの (Meltype.exe・Mozc のヘルパー・インストーラーのエンジン) を実行しないため。
+# ビルドしたもの (Meltype.exe・mozc_server・インストーラーのエンジン) を実行しないため。
 #   Build: app とインストーラーのエンジンを作って自己診断する → Sign: それらに署名する
 #   → Pack: エンジンで setup.exe を作る → SignSetup: setup.exe に署名し、互換の zip を作る
 # 通常版には、いつも Meltype IME の DLL を入れる (ビルドに失敗したら止める)。-ImeArchitectures は、どのアーキテクチャの DLL を入れるかだけを決める。
@@ -136,24 +136,24 @@ if (-not $Portable) {
     if ($LASTEXITCODE -ne 0) { throw "インストーラーのエンジンのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 }
 
-# Mozc の変換ヘルパー (native\mozc\Build-MozcHelper.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
-if (Test-Path -LiteralPath (Join-Path $mozcBin 'meltype_mozc_helper.exe')) {
-    # ヘルパーが使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-MozcHelper.ps1 がビルドに使った Visual Studio から bin に置いている。
-    # 前の版の Build-MozcHelper.ps1 で作った bin には無い。版がずれないよう、ほかから補わずに止める
-    # (無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC でヘルパーが起動できない)
-    # どれを置いたかは、Build-MozcHelper.ps1 が VC-RUNTIME.txt に書いている (ヘルパーを dumpbin で調べて決めたもの)
+# Mozc (mozc_server) (native\mozc\Build-Mozc.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
+if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
+    # mozc_server が使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-Mozc.ps1 がビルドに使った Visual Studio から bin に置いている。
+    # 前の版の Build-Mozc.ps1 で作った bin には無い。版がずれないよう、ほかから補わずに止める
+    # (無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC で mozc_server が起動できない)
+    # どれを置いたかは、Build-Mozc.ps1 が VC-RUNTIME.txt に書いている (mozc_server を dumpbin で調べて決めたもの)
     $runtimeList = Join-Path $mozcBin 'VC-RUNTIME.txt'
     $runtimeDlls = if (Test-Path -LiteralPath $runtimeList) { @(Get-Content -LiteralPath $runtimeList | Where-Object { $_.Trim() }) } else { @() }
     $missing = $runtimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $mozcBin $_)) }
     if ($runtimeDlls.Count -eq 0 -or $missing) {
-        throw "Mozc の変換ヘルパーと一緒に置く Visual C++ のランタイムがありません ($(if ($missing) { $missing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\mozc\Build-MozcHelper.ps1 でヘルパーを作り直してください。"
+        throw "Mozc (mozc_server) と一緒に置く Visual C++ のランタイムがありません ($(if ($missing) { $missing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\mozc\Build-Mozc.ps1 で mozc_server を作り直してください。"
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $app 'mozc') | Out-Null
     Copy-Item -Path (Join-Path $mozcBin '*') -Destination (Join-Path $app 'mozc') -Force
-    Write-Host 'Mozc の変換ヘルパーを同梱しました。'
+    Write-Host 'Mozc (mozc_server) を同梱しました。'
 }
 else {
-    Write-Warning 'Mozc の変換ヘルパーがありません (native\mozc\Build-MozcHelper.ps1)。漢字に変換できません (かなのまま確定します)。'
+    Write-Warning 'Mozc (mozc_server) がありません (native\mozc\Build-Mozc.ps1)。漢字に変換できません (かなのまま確定します)。'
 }
 
 # Zenzai (llama.cpp の llama-server と zenz-v3.2-small。native\zenzai\Get-Zenzai.ps1 で取ってきたもの) を同梱する (issue #1120)。
@@ -286,9 +286,9 @@ if ($Step -eq 'Build') {
     return
 }
 
-# Meltype.exe・Meltype.dll・設定アプリ・Mozc のヘルパー・Meltype IME の DLL と、インストーラーのエンジン (uninstall.exe にもなる) に署名する
+# Meltype.exe・Meltype.dll・設定アプリ・Mozc (mozc_server)・Meltype IME の DLL と、インストーラーのエンジン (uninstall.exe にもなる) に署名する
 if ($Step -in 'All', 'Sign') {
-    Invoke-Sign (@(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'mozc\meltype_mozc_helper.exe') | ForEach-Object { Join-Path $app $_ }) +
+    Invoke-Sign (@(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'mozc\mozc_server.exe') | ForEach-Object { Join-Path $app $_ }) +
         @(Get-MeltypeImeDlls) + @($engine) | Where-Object { Test-Path -LiteralPath $_ })
 }
 if ($Step -eq 'Sign') {
@@ -303,7 +303,7 @@ if ($Portable) {
     Copy-Item -Path (Join-Path $app '*') -Destination $stage -Recurse -Force
     Remove-Item -LiteralPath $app -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $root 'packaging\README-portable.txt') -Destination (Join-Path $stage 'README.txt')
-    if (Test-Path -LiteralPath (Join-Path $mozcBin 'meltype_mozc_helper.exe')) {
+    if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
         Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-LICENSE.txt') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-CREDITS.html') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $mozcBin 'VC-RUNTIME.txt') -Destination $stage

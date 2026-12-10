@@ -318,8 +318,8 @@ public static class FormKeysTests
     [Fact]
     public static void HalfWidthKatakana_HandlesDakutenAndSmallKana()
     {
-        Assert.Equal("ｶﾞｯﾂﾎﾟｰｽﾞ", CompositionText.ToHalfWidthKatakana("ガッツポーズ"));
-        Assert.Equal("ｷｮｳ", CompositionText.ToHalfWidthKatakana("キョウ"));
+        Assert.Equal("ｶﾞｯﾂﾎﾟｰｽﾞ", KanaChars.ToHalfWidthKatakana("ガッツポーズ"));
+        Assert.Equal("ｷｮｳ", KanaChars.ToHalfWidthKatakana("キョウ"));
     }
     [Fact]
     public static void FunctionKeys_ChangeDisplay()
