@@ -3,7 +3,7 @@
   "type": "module",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "typecheck": "tsc -p . && echo 'Type checks succeeded.'"
+    "typecheck": "node web/scripts/make-sentences.ts && tsc -p ."
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
