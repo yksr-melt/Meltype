@@ -18,8 +18,8 @@ public sealed record InstallChoice(bool Ime, bool Startup);
 
 /// <summary>
 /// Meltype をこのユーザーだけに入れる (管理者権限は使わない)。新規インストール・自動更新・winget・Install-Meltype.ps1 が同じ処理を通る。
-/// 動いている Meltype を止めずに済むよう、まず隣のフォルダー (Meltype.new) に展開し、Meltype IME を登録してから、フォルダーごと入れ替える。
-/// 途中で失敗しても、前の版のフォルダーは残る。
+/// 動いている Meltype を止める前に隣のフォルダー (Meltype.new) に展開する。フォルダーを入れ替えてから Meltype IME を登録し、
+/// 今使っている IME を更新できなければ、退避したフォルダーから前の版に戻す。
 /// </summary>
 [SupportedOSPlatform("windows")]
 public static class Installer
@@ -46,9 +46,9 @@ public static class Installer
 
     /// <summary>インストールの手順。<see cref="SetupReport"/> に渡す番号は、この並びの位置 (ウィザードは、この順に一覧にする)。</summary>
     public static IReadOnlyList<string> Steps { get; } =
-        ["ファイルを展開", "Meltype IME を登録", "動いている Meltype を終了", "新しい版に入れ替え", "スタートメニューに追加", "Windows の起動時に起動", "アプリの一覧に登録"];
+        ["ファイルを展開", "動いている Meltype を終了", "新しい版に入れ替え", "Meltype IME を登録", "スタートメニューに追加", "Windows の起動時に起動", "アプリの一覧に登録"];
 
-    private const int ExtractStep = 0, ImeStep = 1, StopStep = 2, ReplaceStep = 3, ShortcutStep = 4, StartupStep = 5, RegisterStep = 6;
+    private const int ExtractStep = 0, StopStep = 1, ReplaceStep = 2, ImeStep = 3, ShortcutStep = 4, StartupStep = 5, RegisterStep = 6;
 
     /// <summary>
     /// setup (setup.exe) の中身を入れる。silent: 画面を出していない (Meltype IME の UAC の前に説明を出す)。
@@ -58,10 +58,13 @@ public static class Installer
     {
         var staging = AppDirectory + ".new";
         var old = AppDirectory + ".old";
-        var fresh = InstalledVersion() is null;
-        log.Write($"インストール: {setup} → {AppDirectory} (前の版: {InstalledVersion() ?? "なし"}, 選択: {choice})");
         try
         {
+            // 本体の移動中に終了した場合は、退避した版を戻してから作業を始める。
+            if (!Directory.Exists(AppDirectory) && Directory.Exists(old)) Retry(() => Directory.Move(old, AppDirectory), log);
+            var previousVersion = InstalledVersion();
+            var fresh = previousVersion is null;
+            log.Write($"インストール: {setup} → {AppDirectory} (前の版: {previousVersion ?? "なし"}, 選択: {choice})");
             PayloadInfo? info = null;
             report.Run(ExtractStep, () =>
             {
@@ -74,9 +77,21 @@ public static class Installer
                 payload.ExtractAll(staging, (name, done) => report.Detail(name, (double)done / info.Size));
                 report.Detail("");
             });
-            RegisterIme(staging, info!.HasIme, choice.Ime, silent, log, report);
             report.Run(StopStep, () => MeltypeProcesses.Stop(AppDirectory, log));
             report.Run(ReplaceStep, () => Replace(staging, old, log));
+            try
+            {
+                RegisterIme(info!.HasIme, choice.Ime, silent, log, report);
+            }
+            catch
+            {
+                // フォルダーを移せない場合は IME の登録に進まない。登録で止まった場合は本体も前の版に戻す。
+                Retry(() => Directory.Move(AppDirectory, staging), log);
+                if (Directory.Exists(old)) Retry(() => Directory.Move(old, AppDirectory), log);
+                throw;
+            }
+            // 新しい本体と IME が揃ってから、退避した前の版を消す。
+            DeleteDirectory(old, log);
             report.Run(ShortcutStep, CreateStartMenuShortcut);
             // 更新では、設定アプリの「Windows の起動時に起動」で選んだものを変えない。
             // スタートアップのショートカットは、Meltype.exe が起動したときにサインインしたらすぐ起動するタスクに移す (WindowsStartup.MigrateToTask)
@@ -105,9 +120,9 @@ public static class Installer
     /// Meltype IME の登録を断られた・失敗したときに本体を入れるかは、このユーザーが Meltype IME を使っているかで決める。
     ///   使っている: 本体も入れない (本体だけ入れると、Meltype.exe が別ビルドの impl と通信できず Meltype キーボードで動く)
     ///   使っていない: 本体は入れる (Meltype キーボードで動く)。ほかのユーザーが登録した PC で、このユーザーのインストール・更新を止めないため
-    /// IME の DLL は PC 全体の Program Files にあり、本体はユーザーの LOCALAPPDATA にあるので、IME を先に登録する。
+    /// IME の DLL は PC 全体の Program Files にある。使用中の版と新しい本体を揃えられないときは呼び出し側で本体を戻す。
     /// </summary>
-    private static void RegisterIme(string staging, bool hasIme, bool selected, bool silent, SetupLog log, SetupReport report)
+    private static void RegisterIme(bool hasIme, bool selected, bool silent, SetupLog log, SetupReport report)
     {
         var inUse = hasIme && MeltypeIme.IsInUse();
         if (!inUse && !selected || !hasIme)
@@ -116,7 +131,7 @@ public static class Installer
             return;
         }
         report.Set(ImeStep, StepState.Running);
-        if (MeltypeIme.Register(staging, explain: silent, log))
+        if (MeltypeIme.Register(AppDirectory, explain: silent, log))
         {
             report.Set(ImeStep, StepState.Done);
             return;
@@ -143,11 +158,9 @@ public static class Installer
         }
         catch
         {
-            if (Directory.Exists(old)) Directory.Move(old, AppDirectory);
+            if (Directory.Exists(old)) Retry(() => Directory.Move(old, AppDirectory), log);
             throw;
         }
-        // 前の版 (1.8.0 までは Inno Setup のアンインストーラー unins000.exe もある) は消す。消せなければ次のインストールで消す
-        DeleteDirectory(old, log);
     }
 
     private static void CreateStartMenuShortcut()
