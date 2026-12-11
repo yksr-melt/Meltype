@@ -850,6 +850,15 @@ describe("ビジターカウンター", () => {
   it("報告の回数制限とは別に数える", async () => {
     await visit();
     assert.equal((await report()).status, 201);
+    assert.equal((await env.DB.prepare("SELECT count FROM visits").first()).count, 1);
+  });
+
+  it("加算に失敗したら同じ IP で数え直せる", async () => {
+    env.DB.db.exec(`CREATE TRIGGER fail_visit BEFORE UPDATE ON visits
+      BEGIN SELECT RAISE(ABORT, 'test failure'); END;`);
+    assert.equal((await visit()).status, 500);
+    env.DB.db.exec("DROP TRIGGER fail_visit");
+    assert.deepEqual(await (await visit()).json(), { count: 1 });
   });
 
   it("IP_HASH_SALT が無ければ数えずに 503", async () => {

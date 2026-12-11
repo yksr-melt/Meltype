@@ -14,9 +14,7 @@ export async function countVisit(request, env) {
     console.error("IP_HASH_SALT が設定されていないため、訪問者を数えていません");
     return error(503, "いまは訪問者を数えられません");
   }
-  const limited = await claimRate(env, await hashIp(request, env), now(), VISIT_RATE);
-  const row = limited
-    ? await env.DB.prepare("SELECT count FROM visits").first()
-    : await env.DB.prepare("UPDATE visits SET count = count + 1 RETURNING count").first();
+  await claimRate(env, await hashIp(request, env), now(), VISIT_RATE);
+  const row = await env.DB.prepare("SELECT count FROM visits").first();
   return json({ count: row.count });
 }
