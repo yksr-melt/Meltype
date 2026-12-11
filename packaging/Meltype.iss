@@ -75,6 +75,8 @@ Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignorev
 Type: files; Name: "{app}\uninstall.ps1"
 ; 前の版のスタートメニューの「Meltype の設定」(今は「Meltype」が設定アプリを開く)
 Type: files; Name: "{userprograms}\Meltype の設定.lnk"
+; 1.8.0 以前の Mozc の変換ヘルパー (今は mozc_server.exe)
+Type: files; Name: "{app}\mozc\meltype_mozc_helper.exe"
 
 [Icons]
 ; 設定アプリは開くと Meltype.exe も起動する (動いていれば何もしない)
@@ -122,7 +124,7 @@ begin
   Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
 end;
 
-// 動いている Meltype (と Mozc のヘルパー・設定アプリ) を止める。管理者として動いている Meltype も止まるよう、まず --exit で終了の合図を送る。
+// 動いている Meltype (と Mozc・設定アプリ) を止める。管理者として動いている Meltype も止まるよう、まず --exit で終了の合図を送る。
 procedure StopMeltype();
 var
   ResultCode: Integer;
@@ -132,6 +134,9 @@ begin
   if FileExists(Installed) then
     Exec(Installed, '--exit', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM Meltype.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // mozc_server.exe は利用者が別に入れた Mozc にもあるので、Meltype のフォルダーのものだけを止める
+  Exec(PowerShell(), '-NoProfile -NonInteractive -Command "Get-Process mozc_server -ErrorAction SilentlyContinue | Where-Object { $_.Path -like ''' + ExpandConstant('{app}') + '\*'' } | Stop-Process -Force"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // 1.8.0 以前の Mozc の変換ヘルパー
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM meltype_mozc_helper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM MeltypeSettings.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(300);
