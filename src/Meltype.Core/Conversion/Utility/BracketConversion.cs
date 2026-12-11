@@ -25,9 +25,8 @@ internal sealed class BracketConversion : IUtilityConversion
         // z] のように特定の括弧を明示した入力は、前の開き括弧で上書きせず入力形を第一候補に保つ。
         var precedingText = units is [{ Raw.Length: 1 }] ? input.Context.PrecedingText : null;
         var brackets = BracketCandidates.For(bracket, precedingText);
-        // 設定「カッコを打ったら中にカーソルを移動」ON で、入力開始時に 1 行の選択文字がある状態で
-        // 開き記号だけを Space で変換したときは、選択文字を囲んだ候補を括弧の候補の前に並べる。
-        if (!text.KanaInput && input.Context.Settings.CursorIntoBrackets &&
+        // 入力開始時に 1 行の選択文字がある状態で開き記号だけを Space で変換したときは、選択文字を囲んだ候補を括弧の候補の前に並べる。
+        if (!text.KanaInput &&
             units is [{ Raw: [var opener] }] && input.Context.SelectionAtStart is { Length: > 0 } selected &&
             BracketCandidates.Wrap(opener, selected, text.Symbols) is { } wrapped)
         {
