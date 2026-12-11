@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Windows のインストーラーのエンジン。Build-Package.ps1 が NativeAOT でビルドし、これに中身を付けて setup.exe を作る (MeltypeSetup.exe pack)。
+    インストール先には uninstall.exe として置く。ウィザードの画面は設定アプリ (src/Meltype.Settings) が出す。
+      dotnet publish src/Meltype.Setup -c Release -r win-x64
+  -->
+  <PropertyGroup>
+    <!-- WinExe: コンソールの窓を出さない -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>MeltypeSetup</AssemblyName>
+    <RootNamespace>Meltype.Setup</RootNamespace>
+    <Product>Meltype</Product>
+    <ApplicationIcon>..\..\native\tip\meltype.ico</ApplicationIcon>
+    <!-- メッセージボックスを高 DPI でぼやけさせず、今の見た目のボタンで出す -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</RuntimeIdentifier>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Meltype.Setup.Core\Meltype.Setup.Core.csproj" />
+  </ItemGroup>
+</Project>
