@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 using Meltype.Rewriting;
@@ -179,6 +180,26 @@ internal static class ClauseCandidates
         var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
         return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
+    }
+
+    /// <summary>
+    /// 文節を表示の形 mode (F6〜F10) にした文字。英語の文節は、打った英字 (Reading) を英数に、ローマ字として読んだかな (Kana) をかなにする。
+    /// 打った英字や読みが分からない文節 (かな入力、1 音の途中で区切れた文節) は null。
+    /// </summary>
+    public static string? Form(Clause clause, DisplayMode mode)
+    {
+        var kana = mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
+        var source = kana ? clause.IsEnglish ? clause.Kana : clause.Reading : clause.IsEnglish ? clause.Reading : clause.Raw;
+        return source is null ? null : kana ? TextComposer.Form(mode, source, "") : TextComposer.Form(mode, "", source);
+    }
+
+    /// <summary>候補 candidate の幅の注記: 同じ記号・英数字の半角と全角が両方 candidates にあるとき (# と ＃ は見分けにくい)。</summary>
+    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate)
+    {
+        var half = TextChars.ToHalfWidth(candidate);
+        if (half != candidate && candidates.Contains(half)) return CandidateNote.FullWidth;
+        var full = TextChars.ToFullWidth(candidate);
+        return full != candidate && candidates.Contains(full) ? CandidateNote.HalfWidth : CandidateNote.None;
     }
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>

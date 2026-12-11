@@ -81,13 +81,14 @@ internal static class Sentences
     internal static StartedSentence? Start(CompositionTextState text, ConversionEnv env, bool preferJapanese, bool direct)
     {
         var asKana = text.Mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
-        var segments = asKana ? TypedText.Of(text, env).AllJapaneseSegments() : TypedText.Of(text, env).ConversionSegments();
+        var typed = TypedText.Of(text, env);
+        var segments = asKana ? typed.AllJapaneseSegments() : typed.ConversionSegments();
         var utility = Utilities(text, env, segments, direct);
         if (utility is { Placement: UtilityPlacement.Replace })
         {
-            return new StartedSentence.Fixed(new Clause.Fixed(utility.Reading ?? TypedText.Of(text, env).Raw, utility.Reading is null, [.. utility.Candidates])
+            return new StartedSentence.Fixed(new Clause.Fixed(utility.Reading ?? typed.Raw, utility.Reading is null, [.. utility.Candidates])
             {
-                Raw = TypedText.Of(text, env).Raw,
+                Raw = typed.Raw,
                 FixedNotes = utility.Notes,
                 FixedColors = utility.Colors,
                 NotLearned = [.. utility.NotLearned],
@@ -97,7 +98,7 @@ internal static class Sentences
         // 区間に分けずに 1 つの文節にして、その語を候補の先頭にする。ローマ字として読めれば、その読みの漢字も出す (go → 後・語・碁)
         if (HasRegisteredReading(text, env))
         {
-            var typedRaw = TypedText.Of(text, env).Raw;
+            var typedRaw = typed.Raw;
             var lower = typedRaw.ToLowerInvariant();
             List<string> registered = [.. env.Sources.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Sources.Candidates?.Lookup(lower) ?? [] : []];
             var reading = ClauseCandidates.RomajiReading(env, typedRaw);
@@ -109,7 +110,7 @@ internal static class Sentences
             { Raw = typedRaw, RomajiKana = reading });
         }
         // 区切りの別案があれば、別案ごとに変換した文を 1 つの文節の候補にする (issue #1737)
-        var alternatives = utility is null && !asKana ? TypedText.Of(text, env).ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
+        var alternatives = utility is null && !asKana ? typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
         var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
         if (clauses.Count == 0) return null;
         if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
@@ -145,7 +146,8 @@ internal static class Sentences
         var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
         foreach (var clauses in alternatives) texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
         if (texts.Count < 2) return null;
-        var whole = new Clause.Whole(TypedText.Of(text, env).AllKana(final: true), [.. texts.Keys], texts) { Raw = TypedText.Of(text, env).Raw };
+        var typed = TypedText.Of(text, env);
+        var whole = new Clause.Whole(typed.AllKana(final: true), [.. texts.Keys], texts) { Raw = typed.Raw };
         return whole with { Built = WithSingleClauseCandidates(whole, whole.Built, c => c.Built) };
     }
 

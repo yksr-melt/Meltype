@@ -3,7 +3,6 @@
 
 using Meltype.Conversion;
 using Meltype.Input;
-using Meltype.Libraries.Chars;
 
 namespace Meltype.Composition;
 
@@ -171,22 +170,18 @@ internal static class ConvertingKeys
 
     /// <summary>
     /// 設定「変換中の F6〜F10 は選んだ文節だけに効かせる」: 選んでいる文節だけを、ひらがな / カタカナ / 半角カタカナ / 全角英数 / 半角英数にする。
-    /// 英語の文節は、打った英字 (Reading) を英数に、ローマ字として読んだかな (Kana) をかなにする。
-    /// 打った英字や読みが分からない文節 (かな入力、1 音の途中で区切れた文節) では、文全体に効かせずに何もしない (null)。issue #678
+    /// 打った英字や読みが分からない文節 (<see cref="ClauseCandidates.Form"/> が null) では、文全体に効かせずに何もしない (null)。issue #678
     /// </summary>
     private static Conversion? ApplyFunctionKeyToClause(Conversion conversion, int vk)
     {
-        var clause = conversion.SelectedClause.Clause;
-        var reading = clause.IsEnglish ? clause.Kana : clause.Reading;
-        var raw = clause.IsEnglish ? clause.Reading : clause.Raw;
-        var text = vk switch
+        var mode = vk switch
         {
-            VirtualKeys.F6 => reading,
-            VirtualKeys.F7 => reading is null ? null : KanaChars.ToKatakana(reading),
-            VirtualKeys.F8 => reading is null ? null : KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(reading)),
-            VirtualKeys.F9 => raw is null ? null : TextChars.ToFullWidth(raw),
-            _ => raw,
+            VirtualKeys.F6 => DisplayMode.Hiragana,
+            VirtualKeys.F7 => DisplayMode.Katakana,
+            VirtualKeys.F8 => DisplayMode.HalfWidthKatakana,
+            VirtualKeys.F9 => DisplayMode.FullWidthAlphanumeric,
+            _ => DisplayMode.HalfWidthAlphanumeric,
         };
-        return text is null ? null : ChooseForm(conversion, text);
+        return ClauseCandidates.Form(conversion.SelectedClause.Clause, mode) is { } text ? ChooseForm(conversion, text) : null;
     }
 }

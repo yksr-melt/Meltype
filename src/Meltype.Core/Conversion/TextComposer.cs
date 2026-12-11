@@ -126,24 +126,30 @@ internal static class TextComposer
     /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
     private static ComposedText? Formed(TypedText text, bool final) => text.Mode switch
     {
-        DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(text.Raw, text.Case)),
-        DisplayMode.FullWidthAlphanumeric => ComposedText.English(TextChars.ToFullWidth(ApplyCase(text.Raw, text.Case))),
-        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana => KanaForm(text, final),
+        DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric => ComposedText.English(Form(text.Mode, "", ApplyCase(text.Raw, text.Case))),
+        // 打った記号の形を決めてから、かなの形にする (「 → ｢)
+        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana =>
+            ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols).Text, "")),
         DisplayMode.Auto => null,
         var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
     };
 
-    /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
-    private static ComposedText KanaForm(TypedText text, bool final)
+    /// <summary>表示の形 mode (F6〜F10) にした文字。かなの形は読み reading (ひらがな) から、英数の形は打った英字 raw から作る。</summary>
+    public static string Form(DisplayMode mode, string reading, string raw) => mode switch
     {
-        var hiragana = NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols).Text;
-        return ComposedText.Kana(text.Mode switch
-        {
-            DisplayMode.Hiragana => hiragana,
-            DisplayMode.Katakana => KanaChars.ToKatakana(hiragana),
-            _ => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(hiragana)),
-        });
-    }
+        DisplayMode.Hiragana => reading,
+        DisplayMode.Katakana => KanaChars.ToKatakana(reading),
+        DisplayMode.HalfWidthKatakana => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(reading)),
+        DisplayMode.FullWidthAlphanumeric => TextChars.ToFullWidth(raw),
+        DisplayMode.HalfWidthAlphanumeric => raw,
+        _ => throw new InvalidOperationException($"表示の形でない DisplayMode: {mode}"),
+    };
+
+    /// <summary>
+    /// 変換中の文節の読みを、打っている間の表示と同じ形の記号にしたもの (設定「打ったキーを表示」)。readings は文節ごとの、英語か・読み。
+    /// </summary>
+    public static string ShownReadings(this TypedText text, IEnumerable<(bool English, string Reading)> readings) =>
+        NotationRules.Show(ComposedText.Concat(readings.Select(r => r.English ? ComposedText.English(r.Reading) : ComposedText.Reading(r.Reading))), text.TypedForNotation, text.Symbols).Text;
 
     /// <summary>数字だけの入力 (<see cref="TypedText.IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
     private static ComposedText Numeric(TypedText text) =>
