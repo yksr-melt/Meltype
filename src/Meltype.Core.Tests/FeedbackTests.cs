@@ -617,6 +617,30 @@ public static class CodeProfileTests
     }
 
     [Fact]
+    public static void AppRulesMigratedToV16_KeepTheLastRuleForTheSameApp()
+    {
+        // 同じアプリのルールは後ろを使う。後ろが既定と同じでも、前の OFF を使わない
+        using var directory = new TempDirectory();
+        const string rules = """[{ "Process": "Code.exe", "Enabled": false, "Profile": "Code" }, { "Process": " code.exe", "Enabled": true, "Profile": "Code" }]""";
+        var path = directory.Write("config.json", $$"""{ "SettingsVersion": 15, "AppRules": {{rules}}, "Profiles": [{ "Name": "標準", "Values": { "AppRules": {{rules}} } }, { "Name": "仕事", "Values": { "AppRules": {{rules}} } }] }""");
+        var loaded = Settings.Load(path);
+        foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+        {
+            Assert.True(settings.IsAppEnabled("Code.exe"), "後ろの ON を使う");
+            Assert.Equal(0, settings.AppRules.Count, "既定と同じルールだけが残ったので保存しない");
+        }
+
+        var table = new Settings().AppRulesWithDefaults();
+        table.Add(new AppRule { Process = "line.exe", Enabled = false });
+        table.Add(new AppRule { Process = "Line.exe" });
+        table.Add(new AppRule { Process = "Code.exe", Enabled = false, Profile = AppProfile.Code });
+        table.Add(new AppRule { Process = "code.exe", Profile = AppProfile.Code });
+        var saved = new Settings { AppRules = Settings.AppRulesToSave(table) }.Normalize();
+        Assert.True(saved.IsAppEnabled("Code.exe"), "表でも後ろの行 (既定と同じ) を使う");
+        Assert.True(saved.IsAppEnabled("line.exe"), "既定に無いアプリも後ろの行を使う");
+    }
+
+    [Fact]
     public static void AppRulesEditedOnScreen_SaveOnlyChangesFromTheDefaults()
     {
         var settings = new Settings { AppRules = [new AppRule { Process = "line.exe", Enabled = false }, new AppRule { Process = "Code.exe", Enabled = false, Profile = AppProfile.Code }] };

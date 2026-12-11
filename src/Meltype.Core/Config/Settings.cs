@@ -979,11 +979,23 @@ public sealed class Settings
     /// 設定画面で編集した表 (<see cref="AppRulesWithDefaults"/> の形) から、保存するルール (<see cref="AppRules"/>) を作る。
     /// 既定と同じルールは保存しない。表から消した既定のアプリは、一般・有効のルールとして保存する (保存しないと既定のルールに戻る)。
     /// </summary>
-    public static List<AppRule> AppRulesToSave(IReadOnlyList<AppRule> rules) =>
-    [
-        .. rules.Where(rule => !IsDefault(rule)),
-        .. DefaultAppRules.Where(preset => FindRule(rules, preset.Process) is null).Select(preset => new AppRule { Process = preset.Process }),
-    ];
+    public static List<AppRule> AppRulesToSave(IReadOnlyList<AppRule> rules)
+    {
+        // 同じアプリの行が 2 つ以上あれば後ろを使うので、後ろが既定と同じでも前の行が残らないように、先に後ろだけにする
+        var last = LastRulePerApp(rules);
+        return
+        [
+            .. last.Where(rule => !IsDefault(rule)),
+            .. DefaultAppRules.Where(preset => FindRule(last, preset.Process) is null).Select(preset => new AppRule { Process = preset.Process }),
+        ];
+    }
+
+    /// <summary>
+    /// 同じアプリ (大文字小文字は区別しない) のルールが 2 つ以上あれば、後ろ (あとから足した方) だけを残す。
+    /// config.json の Code.exe (コード) の後ろに Enabled: false の Code.exe を足しても、前の方が使われて OFF にならなかった (issue #233)
+    /// </summary>
+    private static List<AppRule> LastRulePerApp(IReadOnlyList<AppRule> rules) =>
+        rules.Where((rule, i) => !rules.Skip(i + 1).Any(later => string.Equals(later.Process, rule.Process, StringComparison.OrdinalIgnoreCase))).ToList();
 
     public Settings Clone()
     {
@@ -1040,9 +1052,7 @@ public sealed class Settings
         ActiveProfile = ActiveProfile.Trim();
         if (Profiles.All(p => p.Name != ActiveProfile)) Profiles.Insert(0, new SettingsProfile { Name = ActiveProfile });
         foreach (var rule in AppRules) rule.Process = rule.Process.Trim();
-        // 同じアプリの設定が 2 つ以上あれば、後ろ (あとから足した方) を使う。既定の一覧にある Code.exe (コード) の後ろに
-        // Enabled: false の Code.exe を足しても、前の方が使われて OFF にならなかった (issue #233)
-        AppRules = AppRules.Where((rule, i) => !AppRules.Skip(i + 1).Any(later => string.Equals(later.Process, rule.Process, StringComparison.OrdinalIgnoreCase))).ToList();
+        AppRules = LastRulePerApp(AppRules);
         return this;
     }
 
@@ -1223,9 +1233,12 @@ public sealed class Settings
     internal static void MigrateToV16(JsonObject values)
     {
         if (values[nameof(AppRules)] is not JsonArray rules) return;
-        foreach (var node in rules.ToList())
+        // 同じアプリのルールが 2 つ以上あれば後ろを使う (Normalize) ので、後ろが既定と同じでも前のルールが残らないように、先に後ろだけにする
+        var parsed = rules.Select(node => (Node: node, Rule: node is JsonObject ? node.Deserialize(SettingsJsonContext.Default.AppRule) is { } rule ? rule with { Process = rule.Process?.Trim() ?? "" } : null : null)).ToList();
+        var last = LastRulePerApp(parsed.Select(p => p.Rule).OfType<AppRule>().ToList());
+        foreach (var (node, rule) in parsed)
         {
-            if (node is JsonObject && node.Deserialize(SettingsJsonContext.Default.AppRule) is { } rule && IsDefault(rule with { Process = rule.Process?.Trim() ?? "" })) rules.Remove(node);
+            if (rule is not null && (!last.Contains(rule, ReferenceEqualityComparer.Instance) || IsDefault(rule))) rules.Remove(node);
         }
     }
 
