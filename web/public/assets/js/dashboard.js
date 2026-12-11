@@ -1,11 +1,30 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-import { escapeHtml, formatDate, formatNumber, getJson, icon, initHeader, relativeTime, toast } from "./common.js";
+import {
+  escapeHtml,
+  formatDate,
+  formatNumber,
+  getJson,
+  icon,
+  initHeader,
+  relativeTime,
+  toast,
+} from "./common.js";
 import { FORMS, formById, formatBytes, issueBody } from "./report-schema.js";
 
-const COLORS = { bug: "is-pink", misdetection: "is-sky", dictionary: "is-peri", idea: "is-sky" };
-const GROUP_ICONS = { image: "image", video: "video", text: "file", json: "braces" };
+const COLORS = {
+  bug: "is-pink",
+  misdetection: "is-sky",
+  dictionary: "is-peri",
+  idea: "is-sky",
+};
+const GROUP_ICONS = {
+  image: "image",
+  video: "video",
+  text: "file",
+  json: "braces",
+};
 const PREVIEW_BYTES = 64 * 1024;
 const BOXES = ["inbox", "issue", "archived"];
 
@@ -18,7 +37,16 @@ const filters = {
   form: document.querySelector('[data-filter="form"]'),
 };
 const initialBox = new URLSearchParams(location.search).get("box");
-const state = { box: BOXES.includes(initialBox) ? initialBox : "inbox", items: [], next: null, selected: null, topId: 0, loading: false, current: null, days: null };
+const state = {
+  box: BOXES.includes(initialBox) ? initialBox : "inbox",
+  items: [],
+  next: null,
+  selected: null,
+  topId: 0,
+  loading: false,
+  current: null,
+  days: null,
+};
 
 filters.form.innerHTML = `<option value="">すべての種類</option>${FORMS.map((form) => `<option value="${form.id}">${escapeHtml(form.label)}</option>`).join("")}`;
 
@@ -27,7 +55,8 @@ function query(extra = {}) {
   for (const [key, element] of Object.entries(filters)) {
     if (element.value.trim()) params.set(key, element.value.trim());
   }
-  for (const [key, value] of Object.entries(extra)) if (value != null) params.set(key, value);
+  for (const [key, value] of Object.entries(extra))
+    if (value != null) params.set(key, value);
   return params.toString();
 }
 
@@ -49,7 +78,9 @@ function drawChart(days) {
   const bottom = 136;
   const max = Math.max(1, ...days.map((d) => d.count));
   const slot = width / days.length;
-  const parts = [`<line class="grid" x1="0" y1="${bottom}" x2="${width}" y2="${bottom}"/>`];
+  const parts = [
+    `<line class="grid" x1="0" y1="${bottom}" x2="${width}" y2="${bottom}"/>`,
+  ];
   days.forEach((day, index) => {
     const h = Math.max(day.count ? 4 : 0, Math.round((day.count / max) * 118));
     const x = index * slot + 3;
@@ -59,7 +90,9 @@ function drawChart(days) {
     );
     const last = index === days.length - 1;
     if (index % 7 === 1 || last) {
-      parts.push(`<text class="axis" x="${(last ? x + slot - 6 : x + (slot - 6) / 2).toFixed(1)}" y="${height - 6}" text-anchor="${last ? "end" : "middle"}">${label}</text>`);
+      parts.push(
+        `<text class="axis" x="${(last ? x + slot - 6 : x + (slot - 6) / 2).toFixed(1)}" y="${height - 6}" text-anchor="${last ? "end" : "middle"}">${label}</text>`,
+      );
     }
   });
   parts.push(`<text class="axis" x="4" y="12">最大 ${max} 件</text>`);
@@ -73,13 +106,17 @@ function renderKinds(byForm) {
     const ratio = total ? Math.round((count / total) * 100) : 0;
     return `<div class="kind-bar ${COLORS[form.id]}"><div><span>${escapeHtml(form.label)}</span><b>${formatNumber(count)}</b></div><span class="meter"><span data-ratio="${ratio}"></span></span></div>`;
   }).join("");
-  document.querySelectorAll("[data-ratio]").forEach((bar) => (bar.style.width = `${bar.dataset.ratio}%`));
+  document
+    .querySelectorAll("[data-ratio]")
+    .forEach((bar) => (bar.style.width = `${bar.dataset.ratio}%`));
 }
 
 async function loadStats() {
   try {
     const stats = await getJson("/api/dashboard/stats");
-    document.querySelector("[data-inbox-count]").textContent = stats.inbox ? formatNumber(stats.inbox) : "";
+    document.querySelector("[data-inbox-count]").textContent = stats.inbox
+      ? formatNumber(stats.inbox)
+      : "";
     drawChart(stats.days);
     renderKinds(stats.byForm);
   } catch (e) {
@@ -101,7 +138,9 @@ function itemHtml(report) {
   const files = report.files
     ? `<span>${icon(report.groups.length === 1 ? GROUP_ICONS[report.groups[0]] || "clip" : "clip")} ${report.uploaded}/${report.files}</span>`
     : "";
-  const issue = report.issue ? `<span class="badge is-peri">#${report.issue}</span>` : "";
+  const issue = report.issue
+    ? `<span class="badge is-peri">#${report.issue}</span>`
+    : "";
   return `<li class="report-item"><button type="button" data-id="${report.id}"${state.selected === report.id ? ' aria-current="true"' : ""}>
     <span class="report-no">#${report.id}</span>
     <span class="report-title">${escapeHtml(report.title)}</span>
@@ -109,7 +148,11 @@ function itemHtml(report) {
   </button></li>`;
 }
 
-const EMPTY = { inbox: "受信箱は空です", issue: "Issue にした報告はありません", archived: "アーカイブした報告はありません" };
+const EMPTY = {
+  inbox: "受信箱は空です",
+  issue: "Issue にした報告はありません",
+  archived: "アーカイブした報告はありません",
+};
 
 function renderList() {
   list.innerHTML = state.items.length
@@ -122,10 +165,19 @@ async function loadList(reset) {
   if (state.loading) return;
   state.loading = true;
   try {
-    const result = await getJson(`/api/dashboard/reports?${query({ before: reset ? null : state.next })}`);
+    const result = await getJson(
+      `/api/dashboard/reports?${query({ before: reset ? null : state.next })}`,
+    );
     state.items = reset ? result.reports : [...state.items, ...result.reports];
     state.next = result.next;
-    if (reset && state.box === "inbox" && !filters.q.value && !filters.form.value && result.reports[0]) state.topId = Math.max(state.topId, result.reports[0].id);
+    if (
+      reset &&
+      state.box === "inbox" &&
+      !filters.q.value &&
+      !filters.form.value &&
+      result.reports[0]
+    )
+      state.topId = Math.max(state.topId, result.reports[0].id);
     renderList();
   } catch (e) {
     list.innerHTML = `<li class="empty">${escapeHtml(e.message)}</li>`;
@@ -142,9 +194,19 @@ function valueHtml(field, value) {
 
 function fieldsHtml(fields, values) {
   const rows = fields
-    .filter((field) => values[field.id] != null && values[field.id] !== "" && !(Array.isArray(values[field.id]) && !values[field.id].length))
-    .map((field) => `<div><dt>${escapeHtml(field.label)}</dt><dd>${valueHtml(field, values[field.id])}</dd></div>`);
-  return rows.length ? `<dl class="kv">${rows.join("")}</dl>` : '<p class="small">書かれていません</p>';
+    .filter(
+      (field) =>
+        values[field.id] != null &&
+        values[field.id] !== "" &&
+        !(Array.isArray(values[field.id]) && !values[field.id].length),
+    )
+    .map(
+      (field) =>
+        `<div><dt>${escapeHtml(field.label)}</dt><dd>${valueHtml(field, values[field.id])}</dd></div>`,
+    );
+  return rows.length
+    ? `<dl class="kv">${rows.join("")}</dl>`
+    : '<p class="small">書かれていません</p>';
 }
 
 function fileUrl(report, attachment, download) {
@@ -153,22 +215,32 @@ function fileUrl(report, attachment, download) {
 
 function attachmentHtml(report, attachment) {
   const head = `<div class="attach-head">${icon(GROUP_ICONS[attachment.grp] || "clip")}<b title="${escapeHtml(attachment.name)}">${escapeHtml(attachment.name)}</b><small>${formatBytes(attachment.size)}</small>`;
-  if (!attachment.uploaded_at) return `<div class="attach">${head}<span class="badge is-pink">届いていません</span></div></div>`;
+  if (!attachment.uploaded_at)
+    return `<div class="attach">${head}<span class="badge is-pink">届いていません</span></div></div>`;
   const links = `<a href="${fileUrl(report, attachment, false)}" target="_blank" rel="noopener">開く</a><a href="${fileUrl(report, attachment, true)}">保存</a></div>`;
-  if (attachment.grp === "image") return `<div class="attach">${head}${links}<a href="${fileUrl(report, attachment, false)}" target="_blank" rel="noopener"><img src="${fileUrl(report, attachment, false)}" alt="${escapeHtml(attachment.name)}" loading="lazy"></a></div>`;
-  if (attachment.grp === "video") return `<div class="attach">${head}${links}<video src="${fileUrl(report, attachment, false)}" controls preload="metadata"></video></div>`;
+  if (attachment.grp === "image")
+    return `<div class="attach">${head}${links}<a href="${fileUrl(report, attachment, false)}" target="_blank" rel="noopener"><img src="${fileUrl(report, attachment, false)}" alt="${escapeHtml(attachment.name)}" loading="lazy"></a></div>`;
+  if (attachment.grp === "video")
+    return `<div class="attach">${head}${links}<video src="${fileUrl(report, attachment, false)}" controls preload="metadata"></video></div>`;
   return `<div class="attach">${head}${links}<pre data-preview="${attachment.idx}">読み込んでいます…</pre></div>`;
 }
 
 async function loadPreviews(report) {
   for (const element of detail.querySelectorAll("[data-preview]")) {
-    const attachment = report.attachments.find((a) => String(a.idx) === element.dataset.preview);
+    const attachment = report.attachments.find(
+      (a) => String(a.idx) === element.dataset.preview,
+    );
     try {
-      const response = await fetch(fileUrl(report, attachment, false), { headers: { range: `bytes=0-${PREVIEW_BYTES - 1}` } });
+      const response = await fetch(fileUrl(report, attachment, false), {
+        headers: { range: `bytes=0-${PREVIEW_BYTES - 1}` },
+      });
       if (!response.ok) throw new Error(String(response.status));
       const text = await response.text();
       if (state.current !== report) return;
-      element.textContent = attachment.size > PREVIEW_BYTES ? `${text}\n\n… (最初の ${formatBytes(PREVIEW_BYTES)} だけ表示しています)` : text;
+      element.textContent =
+        attachment.size > PREVIEW_BYTES
+          ? `${text}\n\n… (最初の ${formatBytes(PREVIEW_BYTES)} だけ表示しています)`
+          : text;
     } catch {
       element.textContent = "読み込めませんでした";
     }
@@ -176,12 +248,14 @@ async function loadPreviews(report) {
 }
 
 function stateBadge(report) {
-  if (report.archived_at && !report.issue) return `<span class="badge is-peri">アーカイブ (${escapeHtml(formatDate(report.archived_at * 1000, true))})</span>`;
+  if (report.archived_at && !report.issue)
+    return `<span class="badge is-peri">アーカイブ (${escapeHtml(formatDate(report.archived_at * 1000, true))})</span>`;
   return "";
 }
 
 function actionsHtml(report) {
-  if (report.issue) return `<a class="btn btn-small" href="${escapeHtml(report.issue_url)}" target="_blank" rel="noopener">${icon("external")}#${report.issue} を開く</a>`;
+  if (report.issue)
+    return `<a class="btn btn-small" href="${escapeHtml(report.issue_url)}" target="_blank" rel="noopener">${icon("external")}#${report.issue} を開く</a>`;
   return `<button class="btn btn-small" type="button" data-compose>${icon("external")}Issue にする</button>${
     report.archived_at
       ? `<button class="btn btn-ghost btn-small" type="button" data-unarchive>受信箱に戻す</button>`
@@ -205,7 +279,10 @@ function composeHtml(report, form) {
 function renderDetail(report) {
   state.current = report;
   const form = formById(report.form);
-  const uploading = report.status === "uploading" ? '<span class="badge is-pink">添付を送っている途中</span>' : "";
+  const uploading =
+    report.status === "uploading"
+      ? '<span class="badge is-pink">添付を送っている途中</span>'
+      : "";
   detail.innerHTML = `<div class="detail-head">
       <div class="report-sub"><b>#${report.id}</b><span class="badge ${COLORS[report.form]}">${escapeHtml(form ? form.label : report.form)}</span>${stateBadge(report)}${uploading}<span>${escapeHtml(formatDate(report.created_at * 1000, true))}</span></div>
       <h2>${escapeHtml(report.title)}</h2>
@@ -215,7 +292,9 @@ function renderDetail(report) {
     <div class="detail-section"><h3><span class="pane-tag is-req">必須</span>かならず書く所</h3>${fieldsHtml(form ? form.required : [], report.fields)}</div>
     <div class="detail-section"><h3><span class="pane-tag is-opt">任意</span>あれば書く所</h3>${fieldsHtml(form ? [...form.optional, ...(form.retired ?? [])] : [], report.fields)}</div>
     <div class="detail-section"><h3>${icon("clip")}添付 (${report.attachments.length})</h3>${
-      report.attachments.length ? `<div class="attach-grid">${report.attachments.map((a) => attachmentHtml(report, a)).join("")}</div>` : '<p class="small">添付はありません</p>'
+      report.attachments.length
+        ? `<div class="attach-grid">${report.attachments.map((a) => attachmentHtml(report, a)).join("")}</div>`
+        : '<p class="small">添付はありません</p>'
     }</div>`;
   loadPreviews(report);
 }
@@ -223,14 +302,16 @@ function renderDetail(report) {
 async function select(id, scroll) {
   state.selected = id;
   list.querySelectorAll("button[data-id]").forEach((button) => {
-    if (Number(button.dataset.id) === id) button.setAttribute("aria-current", "true");
+    if (Number(button.dataset.id) === id)
+      button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   });
   setUrl({ id });
   detail.innerHTML = '<p class="detail-empty">読み込んでいます…</p>';
   try {
     renderDetail(await getJson(`/api/dashboard/reports/${id}`));
-    if (scroll && window.matchMedia("(max-width: 1000px)").matches) detail.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (scroll && window.matchMedia("(max-width: 1000px)").matches)
+      detail.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (e) {
     detail.innerHTML = `<p class="detail-empty">${escapeHtml(e.message)}</p>`;
   }
@@ -281,13 +362,19 @@ detail.addEventListener("click", (event) => {
   } else if (event.target.closest("[data-archive]")) {
     triage(
       event.target.closest("[data-archive]"),
-      (report) => getJson(`/api/dashboard/reports/${report.id}/archive`, { method: "PUT" }),
+      (report) =>
+        getJson(`/api/dashboard/reports/${report.id}/archive`, {
+          method: "PUT",
+        }),
       () => "アーカイブしました",
     );
   } else if (event.target.closest("[data-unarchive]")) {
     triage(
       event.target.closest("[data-unarchive]"),
-      (report) => getJson(`/api/dashboard/reports/${report.id}/archive`, { method: "DELETE" }),
+      (report) =>
+        getJson(`/api/dashboard/reports/${report.id}/archive`, {
+          method: "DELETE",
+        }),
       () => "受信箱に戻しました",
     );
   }
@@ -354,7 +441,13 @@ list.addEventListener("keydown", (event) => {
   const index = buttons.indexOf(document.activeElement);
   if (index < 0) return;
   event.preventDefault();
-  const next = buttons[Math.min(buttons.length - 1, Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)))];
+  const next =
+    buttons[
+      Math.min(
+        buttons.length - 1,
+        Math.max(0, index + (event.key === "ArrowDown" ? 1 : -1)),
+      )
+    ];
   next.focus();
   select(Number(next.dataset.id), false);
 });

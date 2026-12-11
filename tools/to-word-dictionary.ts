@@ -5,10 +5,16 @@
 // 辞書を作るスクリプト (make-loanwords.ts・make-domain-dictionaries.py・Windows.DevTools の --gen-emoji) の出力を通す。
 //   python3 tools/make-domain-dictionaries.py … | node tools/to-word-dictionary.ts > dictionaries/words/domain-….txt
 // コメント (# だけの行・「# 」で始まる行) と空行は、入力で直後にあった語の前に残す。
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
-interface Word { surface: string; wordClass: string; readings: string[]; first: number; after: Set<Word> }
+interface Word {
+  surface: string;
+  wordClass: string;
+  readings: string[];
+  first: number;
+  after: Set<Word>;
+}
 
 /** first の小さいものから取り出すヒープ。 */
 class MinHeap<T extends { first: number }> {
@@ -17,7 +23,7 @@ class MinHeap<T extends { first: number }> {
   push(x: T): void {
     const a = this.a;
     a.push(x);
-    for (let i = a.length - 1; i > 0;) {
+    for (let i = a.length - 1; i > 0; ) {
       const p = (i - 1) >> 1;
       if (a[p]!.first <= a[i]!.first) break;
       [a[p], a[i]] = [a[i]!, a[p]!];
@@ -31,8 +37,9 @@ class MinHeap<T extends { first: number }> {
     const last = a.pop();
     if (a.length > 0 && last) {
       a[0] = last;
-      for (let i = 0; ;) {
-        const l = 2 * i + 1, r = l + 1;
+      for (let i = 0; ; ) {
+        const l = 2 * i + 1,
+          r = l + 1;
         let m = i;
         if (l < a.length && a[l]!.first < a[m]!.first) m = l;
         if (r < a.length && a[r]!.first < a[m]!.first) m = r;
@@ -45,18 +52,24 @@ class MinHeap<T extends { first: number }> {
   }
 }
 
-const isComment = (line: string): boolean => line === '' || line === '#' || line.startsWith('# ');
+const isComment = (line: string): boolean =>
+  line === "" || line === "#" || line.startsWith("# ");
 
 /** 英字の語 (IIP・HERMÈS) の打つ綴り。アクセント記号を除いた小文字。英字の語でなければ null。 */
 export function spellingOf(surface: string): string | null {
-  const plain = surface.normalize('NFD').replace(/[̀-ͯ]/g, '');
-  return /^[ -~]+$/.test(plain) && /[A-Za-z]/.test(plain) ? plain.toLowerCase() : null;
+  const plain = surface.normalize("NFD").replace(/[̀-ͯ]/g, "");
+  return /^[ -~]+$/.test(plain) && /[A-Za-z]/.test(plain)
+    ? plain.toLowerCase()
+    : null;
 }
 
 /** 「a は b より前」の辺で結んだ語を、強連結成分 (順が循環する語の組) に分ける (Tarjan の方法)。 */
 function stronglyConnected(words: Word[]): Word[][] {
-  const index = new Map<Word, number>(), low = new Map<Word, number>(), onStack = new Set<Word>();
-  const stack: Word[] = [], groups: Word[][] = [];
+  const index = new Map<Word, number>(),
+    low = new Map<Word, number>(),
+    onStack = new Set<Word>();
+  const stack: Word[] = [],
+    groups: Word[][] = [];
   for (const root of words) {
     if (index.has(root)) continue;
     // 再帰の代わりに、辿っている語と、その次に見る辺の位置を積む
@@ -75,7 +88,8 @@ function stronglyConnected(words: Word[]): Word[][] {
       if (!next.done) {
         const b = next.value;
         if (!index.has(b)) visit(b);
-        else if (onStack.has(b)) low.set(w, Math.min(low.get(w)!, index.get(b)!));
+        else if (onStack.has(b))
+          low.set(w, Math.min(low.get(w)!, index.get(b)!));
         continue;
       }
       path.pop();
@@ -107,14 +121,28 @@ export function toWordDictionary(text: string): string {
   const words = new Map<string, Word>();
   const comments: { at: number; line: string }[] = [];
   const byReading = new Map<string, Word[]>();
-  for (const line of text.replace(/\n$/, '').split('\n')) {
-    if (isComment(line)) { comments.push({ at: words.size, line }); continue; }
-    const fields = line.split('\t');
-    if (fields.length !== 3 || fields.some(f => f === '')) throw new Error(`「読み<Tab>表記<Tab>CLASS」でない行: ${line}`);
+  for (const line of text.replace(/\n$/, "").split("\n")) {
+    if (isComment(line)) {
+      comments.push({ at: words.size, line });
+      continue;
+    }
+    const fields = line.split("\t");
+    if (fields.length !== 3 || fields.some((f) => f === ""))
+      throw new Error(`「読み<Tab>表記<Tab>CLASS」でない行: ${line}`);
     const [reading, surface, wordClass] = fields as [string, string, string];
     const key = `${surface}\t${wordClass}`;
     let word = words.get(key);
-    if (!word) words.set(key, word = { surface, wordClass, readings: [], first: words.size, after: new Set() });
+    if (!word)
+      words.set(
+        key,
+        (word = {
+          surface,
+          wordClass,
+          readings: [],
+          first: words.size,
+          after: new Set(),
+        }),
+      );
     if (!word.readings.includes(reading)) word.readings.push(reading);
     const list = byReading.get(reading) ?? [];
     if (!list.includes(word)) list.push(word);
@@ -131,21 +159,34 @@ export function toWordDictionary(text: string): string {
 
   // 順が循環する語の組 (強連結成分) の中の辺は、候補の先頭に近い辺から、循環を作らないものだけ残す
   const groupOf = new Map<Word, number>();
-  stronglyConnected([...words.values()]).forEach((members, i) => { for (const w of members) groupOf.set(w, i); });
-  for (const w of words.values()) w.after = new Set([...w.after].filter(b => groupOf.get(b) !== groupOf.get(w)));
+  stronglyConnected([...words.values()]).forEach((members, i) => {
+    for (const w of members) groupOf.set(w, i);
+  });
+  for (const w of words.values())
+    w.after = new Set(
+      [...w.after].filter((b) => groupOf.get(b) !== groupOf.get(w)),
+    );
   const reaches = (from: Word, to: Word): boolean => {
-    const seen = new Set<Word>([from]), stack = [from];
+    const seen = new Set<Word>([from]),
+      stack = [from];
     for (let w = stack.pop(); w; w = stack.pop()) {
       if (w === to) return true;
-      for (const b of w.after) if (groupOf.get(b) === groupOf.get(from) && !seen.has(b)) { seen.add(b); stack.push(b); }
+      for (const b of w.after)
+        if (groupOf.get(b) === groupOf.get(from) && !seen.has(b)) {
+          seen.add(b);
+          stack.push(b);
+        }
     }
     return false;
   };
-  for (const { a, b } of edges.filter(e => groupOf.get(e.a) === groupOf.get(e.b)).sort((x, y) => x.at - y.at)) {
+  for (const { a, b } of edges
+    .filter((e) => groupOf.get(e.a) === groupOf.get(e.b))
+    .sort((x, y) => x.at - y.at)) {
     if (!a.after.has(b) && !reaches(b, a)) a.after.add(b);
   }
-  const before = new Map<Word, number>([...words.values()].map(w => [w, 0]));
-  for (const w of words.values()) for (const b of w.after) before.set(b, before.get(b)! + 1);
+  const before = new Map<Word, number>([...words.values()].map((w) => [w, 0]));
+  for (const w of words.values())
+    for (const b of w.after) before.set(b, before.get(b)! + 1);
   const ready = new MinHeap<Word>();
   for (const w of words.values()) if (before.get(w) === 0) ready.push(w);
   const order: Word[] = [];
@@ -160,15 +201,26 @@ export function toWordDictionary(text: string): string {
   const out: string[] = [];
   let c = 0;
   for (const w of order) {
-    while (c < comments.length && comments[c]!.at <= w.first) out.push(comments[c++]!.line);
+    while (c < comments.length && comments[c]!.at <= w.first)
+      out.push(comments[c++]!.line);
     // 記号 (顔文字の (-_-)zzz・＠) は英字で打つ語でない
-    const spelling = w.wordClass === 'SYMBOL' ? null : spellingOf(w.surface);
-    out.push([w.surface, `CLASS ${w.wordClass}`, ...(spelling ? [`SPELLING ${spelling}`] : []), ...w.readings.map(r => `READING ${r}`)].join('\t'));
+    const spelling = w.wordClass === "SYMBOL" ? null : spellingOf(w.surface);
+    out.push(
+      [
+        w.surface,
+        `CLASS ${w.wordClass}`,
+        ...(spelling ? [`SPELLING ${spelling}`] : []),
+        ...w.readings.map((r) => `READING ${r}`),
+      ].join("\t"),
+    );
   }
   while (c < comments.length) out.push(comments[c++]!.line);
-  return out.join('\n') + '\n';
+  return out.join("\n") + "\n";
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.stdout.write(toWordDictionary(fs.readFileSync(0, 'utf8')));
+if (
+  process.argv[1] &&
+  fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  process.stdout.write(toWordDictionary(fs.readFileSync(0, "utf8")));
 }

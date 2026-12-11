@@ -24,12 +24,22 @@ const candidates = [
 const executablePath = candidates.find((path) => existsSync(path));
 
 const browser = await chromium.launch(executablePath ? { executablePath } : {});
-const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-await page.goto(pathToFileURL(join(here, "og.html")).href, { waitUntil: "networkidle" });
+const page = await browser.newPage({
+  viewport: { width: 1200, height: 630 },
+  deviceScaleFactor: 1,
+});
+await page.goto(pathToFileURL(join(here, "og.html")).href, {
+  waitUntil: "networkidle",
+});
 // Google Fonts の丸ゴシックが読み込まれてから撮る
 await page.evaluate(() => document.fonts.ready);
-const loaded = await page.evaluate(() => document.fonts.check('900 38px "Zen Maru Gothic"', "半角"));
-if (!loaded) throw new Error("Zen Maru Gothic を読み込めませんでした (ネットワークを確かめてください)");
+const loaded = await page.evaluate(() =>
+  document.fonts.check('900 38px "Zen Maru Gothic"', "半角"),
+);
+if (!loaded)
+  throw new Error(
+    "Zen Maru Gothic を読み込めませんでした (ネットワークを確かめてください)",
+  );
 const out = join(here, "..", "public", "og.png");
 await page.screenshot({ path: out });
 await browser.close();

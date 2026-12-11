@@ -1,9 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-import { detectOs, escapeHtml, formatDate, formatNumber, getJson, icon, initCopyButtons, initHeader, prefersReducedMotion } from "./common.js";
+import {
+  detectOs,
+  escapeHtml,
+  formatDate,
+  formatNumber,
+  getJson,
+  icon,
+  initCopyButtons,
+  initHeader,
+  prefersReducedMotion,
+} from "./common.js";
 import { formatBytes } from "./report-schema.js";
 
+// biome-ignore format: 対応表は 1 行に複数の項目を並べる
 const KANA = {
   a: "あ", i: "い", u: "う", e: "え", o: "お",
   ka: "か", ki: "き", ku: "く", ke: "け", ko: "こ",
@@ -72,21 +83,66 @@ const ja = (raw, kana, text) => ({ raw, kana, text, lang: "ja" });
 const en = (raw) => ({ raw, text: raw, lang: "en" });
 
 const EXAMPLES = [
-  { label: "kyouhagoogledekensaku", app: "メモ帳", note: "英単語は英字のまま、日本語はかな・漢字に", segs: [ja("kyouha", "きょうは", "今日は"), en("google"), ja("dekensaku", "でけんさく", "で検索")] },
-  { label: "ashitanomeetingwotsuika", app: "Slack", note: "日本語の文の中の英単語だけが英字に", segs: [ja("ashitano", "あしたの", "明日の"), en("meeting"), ja("wotsuika", "をついか", "を追加")] },
-  { label: "I want to go to the park", app: "Discord", note: "英文はそのまま入る", segs: [en("I want to go to the park")] },
-  { label: "// pythonnobug", app: "VS Code", ctx: "// ", note: "コードではコメントと文字列の中だけ日本語に", segs: [en("python"), ja("no", "の", "の"), en("bug")] },
-  { label: "/review kyouha", app: "ターミナル", ctx: "> ", note: "/command はそのままアプリへ渡す", segs: [en("/review "), ja("kyouha", "きょうは", "今日は")] },
-  { label: "egao", app: "メモ帳", note: "変換して ↑ で絵文字に", keys: ["Space", "↑", "Enter"], segs: [ja("egao", "えがお", "😊")] },
+  {
+    label: "kyouhagoogledekensaku",
+    app: "メモ帳",
+    note: "英単語は英字のまま、日本語はかな・漢字に",
+    segs: [
+      ja("kyouha", "きょうは", "今日は"),
+      en("google"),
+      ja("dekensaku", "でけんさく", "で検索"),
+    ],
+  },
+  {
+    label: "ashitanomeetingwotsuika",
+    app: "Slack",
+    note: "日本語の文の中の英単語だけが英字に",
+    segs: [
+      ja("ashitano", "あしたの", "明日の"),
+      en("meeting"),
+      ja("wotsuika", "をついか", "を追加"),
+    ],
+  },
+  {
+    label: "I want to go to the park",
+    app: "Discord",
+    note: "英文はそのまま入る",
+    segs: [en("I want to go to the park")],
+  },
+  {
+    label: "// pythonnobug",
+    app: "VS Code",
+    ctx: "// ",
+    note: "コードではコメントと文字列の中だけ日本語に",
+    segs: [en("python"), ja("no", "の", "の"), en("bug")],
+  },
+  {
+    label: "/review kyouha",
+    app: "ターミナル",
+    ctx: "> ",
+    note: "/command はそのままアプリへ渡す",
+    segs: [en("/review "), ja("kyouha", "きょうは", "今日は")],
+  },
+  {
+    label: "egao",
+    app: "メモ帳",
+    note: "変換して ↑ で絵文字に",
+    keys: ["Space", "↑", "Enter"],
+    segs: [ja("egao", "えがお", "😊")],
+  },
 ];
 
 const sleep = (ms, signal) =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
-      clearTimeout(timer);
-      reject(new DOMException("stopped", "AbortError"));
-    }, { once: true });
+    signal.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        reject(new DOMException("stopped", "AbortError"));
+      },
+      { once: true },
+    );
   });
 
 function initDemo() {
@@ -119,7 +175,10 @@ function initDemo() {
   picker.append(playButton);
   const syncPlay = () => {
     playButton.textContent = paused ? "▶ 再生" : "❚❚ 止める";
-    playButton.setAttribute("aria-label", paused ? "見本の再生を始める" : "見本の再生を止める");
+    playButton.setAttribute(
+      "aria-label",
+      paused ? "見本の再生を始める" : "見本の再生を止める",
+    );
   };
   playButton.addEventListener("click", () => {
     paused = !paused;
@@ -131,18 +190,28 @@ function initDemo() {
 
   function render(example, typed, stage) {
     const parts = [];
-    if (example.ctx) parts.push(`<span class="ctx">${escapeHtml(example.ctx)}</span>`);
+    if (example.ctx)
+      parts.push(`<span class="ctx">${escapeHtml(example.ctx)}</span>`);
     let remaining = typed;
     for (const seg of example.segs) {
       if (!remaining && stage === "typing") break;
-      const piece = stage === "typing" ? remaining.slice(0, seg.raw.length) : seg.raw;
+      const piece =
+        stage === "typing" ? remaining.slice(0, seg.raw.length) : seg.raw;
       remaining = stage === "typing" ? remaining.slice(seg.raw.length) : "";
       let text = piece;
-      if (seg.lang === "ja") text = stage === "typing" ? toKana(piece) : stage === "kana" ? seg.kana : seg.text;
+      if (seg.lang === "ja")
+        text =
+          stage === "typing"
+            ? toKana(piece)
+            : stage === "kana"
+              ? seg.kana
+              : seg.text;
       const classes = ["seg", seg.lang === "en" ? "is-en" : "is-ja"];
       if (stage === "converted") classes.push("is-conv");
       if (stage === "done") classes.push("is-done");
-      parts.push(`<span class="${classes.join(" ")}">${escapeHtml(text)}</span>`);
+      parts.push(
+        `<span class="${classes.join(" ")}">${escapeHtml(text)}</span>`,
+      );
     }
     if (stage !== "done") parts.push('<span class="caret"></span>');
     line.innerHTML = parts.join("");
@@ -162,7 +231,9 @@ function initDemo() {
 
   async function play(index, signal) {
     const example = EXAMPLES[index];
-    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+    buttons.forEach((button, i) =>
+      button.setAttribute("aria-pressed", String(i === index)),
+    );
     app.textContent = example.app;
     note.textContent = example.note;
     showKey("");
@@ -177,8 +248,11 @@ function initDemo() {
     }
     render(example, full, "kana");
     await sleep(600, signal);
-    const converts = example.segs.some((s) => s.lang === "ja" && s.kana !== s.text);
-    const sequence = example.keys || (converts ? ["Space", "Enter"] : ["Enter"]);
+    const converts = example.segs.some(
+      (s) => s.lang === "ja" && s.kana !== s.text,
+    );
+    const sequence =
+      example.keys || (converts ? ["Space", "Enter"] : ["Enter"]);
     for (const key of sequence) {
       showKey(key);
       if (key === "Enter") render(example, full, "done");
@@ -197,7 +271,9 @@ function initDemo() {
     stop();
     current = index;
     if (paused || !visible) {
-      buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
+      buttons.forEach((button, i) =>
+        button.setAttribute("aria-pressed", String(i === index)),
+      );
       showStatic(EXAMPLES[index]);
       return;
     }
@@ -249,7 +325,12 @@ function initSnow() {
     canvas.width = width * ratio;
     canvas.height = height * ratio;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const colors = palettes[getComputedStyle(document.documentElement).colorScheme === "dark" ? "dark" : "light"];
+    const colors =
+      palettes[
+        getComputedStyle(document.documentElement).colorScheme === "dark"
+          ? "dark"
+          : "light"
+      ];
     const count = Math.round(Math.min(18, width / 70));
     flakes = Array.from({ length: count }, () => ({
       x: Math.random() * width,
@@ -288,38 +369,58 @@ function initSnow() {
 
   resize();
   window.addEventListener("resize", resize);
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", resize);
-  new IntersectionObserver((entries) => setRunning(entries[entries.length - 1].isIntersecting && !document.hidden)).observe(canvas);
-  document.addEventListener("visibilitychange", () => setRunning(!document.hidden));
+  window
+    .matchMedia("(prefers-color-scheme: dark)")
+    .addEventListener("change", resize);
+  new IntersectionObserver((entries) =>
+    setRunning(entries[entries.length - 1].isIntersecting && !document.hidden),
+  ).observe(canvas);
+  document.addEventListener("visibilitychange", () =>
+    setRunning(!document.hidden),
+  );
 }
 
 // スクロールして見えてきたところを、下からふわっと出す。
 // 並んだカードは少しずつずらして出す。動きを減らす設定のときは何もしない (最初から全部見える)。
-const REVEAL = ".sec-title, .lead, .cards-3 > *, .pills, .group-head, .feat, .os-tabs, .os-panel, .start-grid > *, .release, .faq > *, .thanks-block, .star-history, .badges, #license .body-text, #license .fold";
+const REVEAL =
+  ".sec-title, .lead, .cards-3 > *, .pills, .group-head, .feat, .os-tabs, .os-panel, .start-grid > *, .release, .faq > *, .thanks-block, .star-history, .badges, #license .body-text, #license .fold";
 
 function initReveal() {
   if (prefersReducedMotion() || !("IntersectionObserver" in window)) return;
-  const targets = [...document.querySelectorAll(`main .section :is(${REVEAL})`)];
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add("is-in");
-      observer.unobserve(entry.target);
-    }
-  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+  const targets = [
+    ...document.querySelectorAll(`main .section :is(${REVEAL})`),
+  ];
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add("is-in");
+        observer.unobserve(entry.target);
+      }
+    },
+    { rootMargin: "0px 0px -8% 0px", threshold: 0.08 },
+  );
   const watch = (element) => {
     if (element.hasAttribute("data-reveal")) return;
-    const siblings = [...element.parentElement.children].filter((child) => child.matches(REVEAL));
+    const siblings = [...element.parentElement.children].filter((child) =>
+      child.matches(REVEAL),
+    );
     const index = Math.max(0, siblings.indexOf(element));
     element.dataset.reveal = "";
-    element.style.setProperty("--reveal-delay", `${Math.min(index % 3, 2) * 0.07}s`);
+    element.style.setProperty(
+      "--reveal-delay",
+      `${Math.min(index % 3, 2) * 0.07}s`,
+    );
     observer.observe(element);
   };
   targets.forEach(watch);
   document.documentElement.classList.add("has-reveal");
   // 後から差し込まれる更新情報も同じように出す
   const releases = document.querySelector("[data-releases]");
-  if (releases) new MutationObserver(() => releases.querySelectorAll(".release").forEach(watch)).observe(releases, { childList: true });
+  if (releases)
+    new MutationObserver(() =>
+      releases.querySelectorAll(".release").forEach(watch),
+    ).observe(releases, { childList: true });
 }
 
 // role="tab" の並び (tabs) と、それぞれで開く panels の切り替え。キー操作は WAI-ARIA のタブのとおり (矢印・Home・End)。
@@ -346,7 +447,9 @@ function initTablist(tabs, panels, { shown, clicked } = {}) {
       if (clicked) clicked(event, tab);
     });
     tab.addEventListener("keydown", (event) => {
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[
+        event.key
+      ];
       if (event.key === "Home") select(0, true);
       else if (event.key === "End") select(tabs.length - 1, true);
       else if (step) select((index + step + tabs.length) % tabs.length, true);
@@ -361,7 +464,12 @@ function initTabs(os) {
   const list = document.querySelector("[data-tabs]");
   if (!list) return;
   const tabs = [...list.querySelectorAll('[role="tab"]')];
-  const select = initTablist(tabs, tabs.map((tab) => document.getElementById(tab.getAttribute("aria-controls"))));
+  const select = initTablist(
+    tabs,
+    tabs.map((tab) =>
+      document.getElementById(tab.getAttribute("aria-controls")),
+    ),
+  );
   const preferred = tabs.findIndex((tab) => tab.dataset.os === os);
   if (preferred >= 0) select(preferred, false);
 }
@@ -373,7 +481,9 @@ function initFeatureTabs() {
   const list = document.querySelector(".pills");
   if (!list) return;
   const tabs = [...list.querySelectorAll('a[href^="#f-"]')];
-  const panels = tabs.map((tab) => document.querySelector(tab.getAttribute("href")));
+  const panels = tabs.map((tab) =>
+    document.querySelector(tab.getAttribute("href")),
+  );
   if (panels.some((panel) => !panel)) return;
   list.setAttribute("role", "tablist");
   tabs.forEach((tab, index) => {
@@ -387,7 +497,9 @@ function initFeatureTabs() {
   const select = initTablist(tabs, panels, {
     shown: (panel) => {
       // 開いた節の中身はスクロールで出す動きを待たずに見せ、節ごとふわっと出す
-      panel.querySelectorAll("[data-reveal]").forEach((element) => element.classList.add("is-in"));
+      panel
+        .querySelectorAll("[data-reveal]")
+        .forEach((element) => element.classList.add("is-in"));
       panel.classList.remove("is-entering");
       void panel.offsetWidth;
       panel.classList.add("is-entering");
@@ -399,7 +511,9 @@ function initFeatureTabs() {
     },
   });
   panels.forEach((panel) => (panel.hidden = true));
-  const fromHash = panels.findIndex((panel) => `#${panel.id}` === location.hash);
+  const fromHash = panels.findIndex(
+    (panel) => `#${panel.id}` === location.hash,
+  );
   select(Math.max(0, fromHash), false);
   list.classList.add("is-tabs");
 }
@@ -414,21 +528,31 @@ function initScrollSpy() {
     targets.get(target).push(link);
   }
   const visible = new Set();
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) visible.add(entry.target);
-      else visible.delete(entry.target);
-    }
-    const ordered = [...targets.keys()].filter((t) => visible.has(t));
-    links.forEach((link) => link.classList.remove("is-current"));
-    if (ordered[0]) targets.get(ordered[0]).forEach((link) => link.classList.add("is-current"));
-  }, { rootMargin: "-30% 0px -60% 0px" });
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      }
+      const ordered = [...targets.keys()].filter((t) => visible.has(t));
+      links.forEach((link) => link.classList.remove("is-current"));
+      if (ordered[0])
+        targets
+          .get(ordered[0])
+          .forEach((link) => link.classList.add("is-current"));
+    },
+    { rootMargin: "-30% 0px -60% 0px" },
+  );
   targets.forEach((_, target) => observer.observe(target));
 }
 
 // Linux はディストリビューションごとに入れ方が違うので、パッケージは直接落とさずに docs/LINUX.md の手順へ案内する。
 const OS_ASSET = { windows: "setup.exe", mac: "mac.zip" };
-const OS_LABEL = { windows: "Windows 版をダウンロード", mac: "Mac 版をダウンロード", linux: "Linux 版の入れ方" };
+const OS_LABEL = {
+  windows: "Windows 版をダウンロード",
+  mac: "Mac 版をダウンロード",
+  linux: "Linux 版の入れ方",
+};
 
 function inline(text) {
   const codes = [];
@@ -438,11 +562,18 @@ function inline(text) {
   });
   html = html
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
-    .replace(/(^|[\s(])(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/(\d+))/g, '$1<a href="$2">#$3</a>')
+    .replace(
+      /(^|[\s(])(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/(\d+))/g,
+      '$1<a href="$2">#$3</a>',
+    )
     .replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, '$1<a href="$2">$2</a>')
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[\s(（])@([A-Za-z0-9-]+(?:\[bot\])?)/g, (match, lead, login) =>
-      login.endsWith("[bot]") ? `${lead}@${login}` : `${lead}<a href="https://github.com/${login}">@${login}</a>`,
+    .replace(
+      /(^|[\s(（])@([A-Za-z0-9-]+(?:\[bot\])?)/g,
+      (match, lead, login) =>
+        login.endsWith("[bot]")
+          ? `${lead}@${login}`
+          : `${lead}<a href="https://github.com/${login}">@${login}</a>`,
     );
   return html.replace(/\u0000(\d+)\u0000/g, (_, index) => codes[Number(index)]);
 }
@@ -452,7 +583,8 @@ function markdown(text) {
   let list = null;
   let paragraph = [];
   const flush = () => {
-    if (paragraph.length) out.push(`<p>${paragraph.map(inline).join("<br>")}</p>`);
+    if (paragraph.length)
+      out.push(`<p>${paragraph.map(inline).join("<br>")}</p>`);
     paragraph = [];
   };
   const closeList = () => {
@@ -463,8 +595,11 @@ function markdown(text) {
   const closeTable = () => {
     if (table) {
       const [head, ...body] = table;
-      const cells = (row, tag) => row.map((cell) => `<${tag}>${inline(cell)}</${tag}>`).join("");
-      out.push(`<div class="table-wrap"><table><thead><tr>${cells(head, "th")}</tr></thead><tbody>${body.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div>`);
+      const cells = (row, tag) =>
+        row.map((cell) => `<${tag}>${inline(cell)}</${tag}>`).join("");
+      out.push(
+        `<div class="table-wrap"><table><thead><tr>${cells(head, "th")}</tr></thead><tbody>${body.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table></div>`,
+      );
     }
     table = null;
   };
@@ -473,7 +608,14 @@ function markdown(text) {
     if (/^\s*\|.*\|$/.test(lineText)) {
       flush();
       closeList();
-      if (!/^[\s|:-]+$/.test(lineText)) (table ||= []).push(lineText.trim().slice(1, -1).split("|").map((cell) => cell.trim()));
+      if (!/^[\s|:-]+$/.test(lineText))
+        (table ||= []).push(
+          lineText
+            .trim()
+            .slice(1, -1)
+            .split("|")
+            .map((cell) => cell.trim()),
+        );
       continue;
     }
     closeTable();
@@ -490,7 +632,10 @@ function markdown(text) {
       flush();
       (list ||= []).push(`<li>${inline(item[1])}</li>`);
     } else if (list && /^\s{2,}/.test(raw)) {
-      list[list.length - 1] = list[list.length - 1].replace(/<\/li>$/, ` ${inline(lineText.trim())}</li>`);
+      list[list.length - 1] = list[list.length - 1].replace(
+        /<\/li>$/,
+        ` ${inline(lineText.trim())}</li>`,
+      );
     } else {
       closeList();
       paragraph.push(lineText);
@@ -508,10 +653,15 @@ function assetFor(release, suffix) {
 
 function renderRelease(release, latest) {
   const badges = [];
-  if (release === latest) badges.push('<span class="badge is-sky">最新の版</span>');
-  if (release.prerelease) badges.push('<span class="badge is-pink">プレビュー版</span>');
+  if (release === latest)
+    badges.push('<span class="badge is-sky">最新の版</span>');
+  if (release.prerelease)
+    badges.push('<span class="badge is-pink">プレビュー版</span>');
   const assets = release.assets
-    .map((asset) => `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`)
+    .map(
+      (asset) =>
+        `<li><a href="${escapeHtml(asset.url)}">${icon("download")}${escapeHtml(asset.name)} <small>${formatBytes(asset.size)}・${formatNumber(asset.downloads)} 回</small></a></li>`,
+    )
     .join("");
   return `<article class="release${release === latest ? " is-latest" : ""}">
     <div class="release-head">
@@ -531,19 +681,32 @@ function renderReleases(data) {
   if (!box || !data.releases.length) return;
   const stable = data.releases.filter((r) => !r.prerelease);
   // 最新の通常版より古いプレビュー版は、その通常版に含まれるので出さない
-  const preview = data.releases.filter((r) => r.prerelease && (!stable[0] || new Date(r.publishedAt) > new Date(stable[0].publishedAt)));
+  const preview = data.releases.filter(
+    (r) =>
+      r.prerelease &&
+      (!stable[0] || new Date(r.publishedAt) > new Date(stable[0].publishedAt)),
+  );
   const lists = [
     { id: "releases-stable", label: "通常版", releases: stable },
     { id: "releases-preview", label: "プレビュー版", releases: preview },
   ].filter((list) => list.releases.length);
-  const tablist = lists.length > 1
-    ? `<div class="pills is-tabs" role="tablist" aria-label="版の種類">${lists
-        .map((list) => `<button type="button" role="tab" id="tab-${list.id}" aria-controls="${list.id}">${list.label}</button>`)
-        .join("")}</div>`
-    : "";
-  box.innerHTML = tablist + lists
-    .map((list) => `<div class="release-list" id="${list.id}"${tablist ? ` role="tabpanel" aria-labelledby="tab-${list.id}"` : ""}>${list.releases.map((release) => renderRelease(release, stable[0])).join("")}</div>`)
-    .join("");
+  const tablist =
+    lists.length > 1
+      ? `<div class="pills is-tabs" role="tablist" aria-label="版の種類">${lists
+          .map(
+            (list) =>
+              `<button type="button" role="tab" id="tab-${list.id}" aria-controls="${list.id}">${list.label}</button>`,
+          )
+          .join("")}</div>`
+      : "";
+  box.innerHTML =
+    tablist +
+    lists
+      .map(
+        (list) =>
+          `<div class="release-list" id="${list.id}"${tablist ? ` role="tabpanel" aria-labelledby="tab-${list.id}"` : ""}>${list.releases.map((release) => renderRelease(release, stable[0])).join("")}</div>`,
+      )
+      .join("");
   // 「続きを読む」が要るかは、どちらのタブも見えているうちに測る
   box.querySelectorAll(".release").forEach((article) => {
     const notes = article.querySelector(".release-notes");
@@ -560,14 +723,18 @@ function renderReleases(data) {
     });
   });
   const tabs = [...box.querySelectorAll('[role="tab"]')];
-  if (tabs.length) initTablist(tabs, [...box.querySelectorAll(".release-list")])(0, false);
+  if (tabs.length)
+    initTablist(tabs, [...box.querySelectorAll(".release-list")])(0, false);
 }
 
 function renderPeople(data) {
   const sponsors = document.querySelector("[data-sponsors]");
   if (sponsors && data.sponsors.length) {
     sponsors.innerHTML = data.sponsors
-      .map((login) => `<li><a href="https://github.com/${escapeHtml(login)}" title="@${escapeHtml(login)}"><img src="https://github.com/${escapeHtml(login)}.png?size=120" alt="@${escapeHtml(login)}" width="60" height="60" loading="lazy"></a></li>`)
+      .map(
+        (login) =>
+          `<li><a href="https://github.com/${escapeHtml(login)}" title="@${escapeHtml(login)}"><img src="https://github.com/${escapeHtml(login)}.png?size=120" alt="@${escapeHtml(login)}" width="60" height="60" loading="lazy"></a></li>`,
+      )
       .join("");
   }
   const contributors = document.querySelector("[data-contributors]");
@@ -596,7 +763,9 @@ function applyDownloads(data, os) {
     const element = document.querySelector(`[data-stat="${key}"]`);
     if (element) element.textContent = value;
   }
-  document.querySelectorAll("[data-version-inline]").forEach((element) => (element.textContent = version));
+  document
+    .querySelectorAll("[data-version-inline]")
+    .forEach((element) => (element.textContent = version));
   document.querySelectorAll("[data-asset-link]").forEach((link) => {
     const asset = assetFor(latest, link.dataset.assetLink);
     if (!asset) return;
@@ -606,21 +775,36 @@ function applyDownloads(data, os) {
   });
   // OS が分からない PC では、いちばん使われている Windows のインストーラーを直接落とす。
   // スマホでは落としても使えないので、リリースのページのままにする。
-  const target = OS_ASSET[os] ? os : os === "mobile" || os === "linux" ? null : "windows";
+  const target = OS_ASSET[os]
+    ? os
+    : os === "mobile" || os === "linux"
+      ? null
+      : "windows";
   const asset = target ? assetFor(latest, OS_ASSET[target]) : null;
   const main = document.querySelector("[data-download-main]");
   if (asset && main) {
     main.href = asset.url;
     main.querySelector("[data-download-label]").textContent = OS_LABEL[target];
-    main.querySelector("[data-download-meta]").textContent = `${latest.tag}・${asset.name.split("-").pop()}・${formatBytes(asset.size)}`;
-    document.querySelectorAll("[data-download-link]:not([data-download-main])").forEach((link) => (link.href = asset.url));
+    main.querySelector("[data-download-meta]").textContent =
+      `${latest.tag}・${asset.name.split("-").pop()}・${formatBytes(asset.size)}`;
+    document
+      .querySelectorAll("[data-download-link]:not([data-download-main])")
+      .forEach((link) => (link.href = asset.url));
   } else if (main && target) {
-    main.querySelector("[data-download-meta]").textContent = `${latest.tag}・Windows 10 / 11`;
+    main.querySelector("[data-download-meta]").textContent =
+      `${latest.tag}・Windows 10 / 11`;
   }
   const hashes = document.querySelector("[data-hashes]");
   const digests = latest.assets.filter((a) => a.digest);
   if (hashes && digests.length) {
-    hashes.innerHTML = `<p>${escapeHtml(latest.tag)} の SHA-256:</p>` + digests.map((a) => `<div><b>${escapeHtml(a.name)}</b><br><code>${escapeHtml(a.digest.replace(/^sha256:/, ""))}</code></div>`).join("");
+    hashes.innerHTML =
+      `<p>${escapeHtml(latest.tag)} の SHA-256:</p>` +
+      digests
+        .map(
+          (a) =>
+            `<div><b>${escapeHtml(a.name)}</b><br><code>${escapeHtml(a.digest.replace(/^sha256:/, ""))}</code></div>`,
+        )
+        .join("");
     hashes.hidden = false;
   }
 }
@@ -639,13 +823,19 @@ async function loadGitHub(os) {
 function initDownloadLabel(os) {
   const main = document.querySelector("[data-download-main]");
   if (!main) return;
-  if (OS_LABEL[os]) main.querySelector("[data-download-label]").textContent = OS_LABEL[os];
-  if (os === "mac") main.querySelector("[data-download-meta]").textContent = "macOS 14.0 以降・Apple シリコン";
+  if (OS_LABEL[os])
+    main.querySelector("[data-download-label]").textContent = OS_LABEL[os];
+  if (os === "mac")
+    main.querySelector("[data-download-meta]").textContent =
+      "macOS 14.0 以降・Apple シリコン";
   if (os === "linux") {
-    main.href = "https://github.com/yksr-melt/Meltype/blob/main/docs/LINUX.md#インストール";
+    main.href =
+      "https://github.com/yksr-melt/Meltype/blob/main/docs/LINUX.md#インストール";
     main.querySelector("[data-download-meta]").textContent = "IBus / fcitx5";
   }
-  if (os === "mobile") main.querySelector("[data-download-meta]").textContent = "PC で開いてください・Windows 10 / 11";
+  if (os === "mobile")
+    main.querySelector("[data-download-meta]").textContent =
+      "PC で開いてください・Windows 10 / 11";
 }
 
 initHeader();

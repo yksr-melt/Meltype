@@ -2,11 +2,31 @@
 /* Copyright (C) 2026 Meltype Contributors */
 
 import { escapeHtml, getJson, icon, initHeader } from "./common.js";
-import { FILE_ACCEPT, FORMS, LIMITS, fileTypeOf, formById, formByTemplate, formatBytes, maxLength, validateFields } from "./report-schema.js";
+import {
+  FILE_ACCEPT,
+  FORMS,
+  LIMITS,
+  fileTypeOf,
+  formById,
+  formByTemplate,
+  formatBytes,
+  maxLength,
+  validateFields,
+} from "./report-schema.js";
 
 const DRAFT_KEY = "meltype-report-draft";
-const FORM_ICONS = { bug: "bug", misdetection: "wand", dictionary: "book", idea: "sparkle" };
-const GROUP_ICONS = { image: "image", video: "video", text: "file", json: "braces" };
+const FORM_ICONS = {
+  bug: "bug",
+  misdetection: "wand",
+  dictionary: "book",
+  idea: "sparkle",
+};
+const GROUP_ICONS = {
+  image: "image",
+  video: "video",
+  text: "file",
+  json: "braces",
+};
 
 const root = document.querySelector("[data-report]");
 const formElement = root.querySelector("[data-form]");
@@ -43,7 +63,13 @@ function loadDraft() {
 
 function saveDraft() {
   try {
-    sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ form: state.form && state.form.id, values: state.values }));
+    sessionStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({
+        form: state.form && state.form.id,
+        values: state.values,
+      }),
+    );
   } catch {
     return;
   }
@@ -63,14 +89,17 @@ function matchOption(options, value) {
   const lower = value.toLowerCase();
   return (
     options.find((option) => option.toLowerCase().startsWith(lower)) ||
-    options.find((option) => lower.startsWith(option.toLowerCase().split(" ")[0])) ||
+    options.find((option) =>
+      lower.startsWith(option.toLowerCase().split(" ")[0]),
+    ) ||
     ""
   );
 }
 
 function applyQuery() {
   const params = new URLSearchParams(location.search);
-  const form = formById(params.get("form")) || formByTemplate(params.get("template"));
+  const form =
+    formById(params.get("form")) || formByTemplate(params.get("template"));
   for (const [key, value] of params) {
     if (key === "form" || key === "template" || !value) continue;
     state.values[key] = value;
@@ -97,18 +126,30 @@ function renderPicker() {
 
 function fieldHtml(field, required) {
   const id = `f-${field.id}`;
-  const wide = field.type === "textarea" || field.type === "code" || field.type === "checks";
-  const hint = field.hint ? `<span class="hint" id="${id}-hint">${escapeHtml(field.hint)}</span>` : "";
-  const describedBy = [field.hint ? `${id}-hint` : "", `${id}-error`].filter(Boolean).join(" ");
+  const wide =
+    field.type === "textarea" ||
+    field.type === "code" ||
+    field.type === "checks";
+  const hint = field.hint
+    ? `<span class="hint" id="${id}-hint">${escapeHtml(field.hint)}</span>`
+    : "";
+  const describedBy = [field.hint ? `${id}-hint` : "", `${id}-error`]
+    .filter(Boolean)
+    .join(" ");
   const common = `id="${id}" name="${field.id}" aria-describedby="${describedBy}"${required ? ' aria-required="true"' : ""}`;
-  const placeholder = field.placeholder ? ` placeholder="${escapeHtml(field.placeholder)}"` : "";
+  const placeholder = field.placeholder
+    ? ` placeholder="${escapeHtml(field.placeholder)}"`
+    : "";
   let control = "";
   let counter = "";
   if (field.type === "select") {
     control = `<select class="select" ${common}><option value="">選んでください</option>${field.options.map((o) => `<option>${escapeHtml(o)}</option>`).join("")}</select>`;
   } else if (field.type === "checks") {
     control = `<div class="checks">${field.options
-      .map((o, i) => `<label class="check"><input type="checkbox" name="${field.id}" value="${escapeHtml(o)}" id="${id}-${i}">${escapeHtml(o)}</label>`)
+      .map(
+        (o, i) =>
+          `<label class="check"><input type="checkbox" name="${field.id}" value="${escapeHtml(o)}" id="${id}-${i}">${escapeHtml(o)}</label>`,
+      )
       .join("")}</div>`;
     return `<div class="field is-wide" data-field="${field.id}"><fieldset aria-describedby="${describedBy}"><legend>${escapeHtml(field.label)}</legend>${hint}${control}</fieldset><span class="field-error" id="${id}-error"></span></div>`;
   } else if (field.type === "text") {
@@ -130,9 +171,14 @@ function fillValues(form) {
     if (value == null) continue;
     if (field.type === "checks") {
       const list = Array.isArray(value) ? value : String(value).split(",");
-      formElement.querySelectorAll(`input[name="${field.id}"]`).forEach((box) => (box.checked = list.includes(box.value)));
+      formElement
+        .querySelectorAll(`input[name="${field.id}"]`)
+        .forEach((box) => (box.checked = list.includes(box.value)));
     } else if (field.type === "select") {
-      formElement.querySelector(`#f-${field.id}`).value = matchOption(field.options, String(value));
+      formElement.querySelector(`#f-${field.id}`).value = matchOption(
+        field.options,
+        String(value),
+      );
     } else {
       formElement.querySelector(`#f-${field.id}`).value = String(value);
     }
@@ -147,8 +193,12 @@ function selectForm(id, focus) {
   const radio = picker.querySelector(`input[value="${id}"]`);
   if (radio) radio.checked = true;
   note.innerHTML = `${icon("info")}<span>${escapeHtml(form.note)}</span>`;
-  requiredBox.innerHTML = form.required.map((field) => fieldHtml(field, true)).join("");
-  optionalBox.innerHTML = form.optional.map((field) => fieldHtml(field, false)).join("");
+  requiredBox.innerHTML = form.required
+    .map((field) => fieldHtml(field, true))
+    .join("");
+  optionalBox.innerHTML = form.optional
+    .map((field) => fieldHtml(field, false))
+    .join("");
   body.hidden = false;
   fillValues(form);
   saveDraft();
@@ -160,24 +210,33 @@ function selectForm(id, focus) {
 }
 
 function readValue(field) {
-  if (field.type === "checks") return [...formElement.querySelectorAll(`input[name="${field.id}"]:checked`)].map((box) => box.value);
+  if (field.type === "checks")
+    return [
+      ...formElement.querySelectorAll(`input[name="${field.id}"]:checked`),
+    ].map((box) => box.value);
   const element = formElement.querySelector(`#f-${field.id}`);
   return element ? element.value : "";
 }
 
 function collect() {
   const values = {};
-  for (const field of [...state.form.required, ...state.form.optional]) values[field.id] = readValue(field);
+  for (const field of [...state.form.required, ...state.form.optional])
+    values[field.id] = readValue(field);
   return values;
 }
 
 function updateCounters() {
   if (!state.form) return;
   formElement.querySelectorAll("[data-counter]").forEach((counter) => {
-    const field = [...state.form.required, ...state.form.optional].find((f) => f.id === counter.dataset.counter);
+    const field = [...state.form.required, ...state.form.optional].find(
+      (f) => f.id === counter.dataset.counter,
+    );
     const length = readValue(field).length;
     const max = maxLength(field);
-    counter.textContent = length > max * 0.6 ? `${length.toLocaleString("ja-JP")} / ${max.toLocaleString("ja-JP")}` : "";
+    counter.textContent =
+      length > max * 0.6
+        ? `${length.toLocaleString("ja-JP")} / ${max.toLocaleString("ja-JP")}`
+        : "";
     counter.classList.toggle("is-over", length > max);
   });
 }
@@ -188,8 +247,11 @@ function showErrors(errors) {
     element.classList.toggle("is-invalid", Boolean(message));
     const target = element.querySelector(".field-error");
     target.textContent = message || "";
-    const control = element.querySelector("input:not([type=checkbox]), select, textarea");
-    if (control) control.setAttribute("aria-invalid", message ? "true" : "false");
+    const control = element.querySelector(
+      "input:not([type=checkbox]), select, textarea",
+    );
+    if (control)
+      control.setAttribute("aria-invalid", message ? "true" : "false");
   });
 }
 
@@ -206,7 +268,9 @@ function validateOne(fieldId) {
 function onInput(event) {
   const name = event.target.name;
   if (!name || !state.form || name === "form" || name === "website") return;
-  const field = [...state.form.required, ...state.form.optional].find((f) => f.id === name);
+  const field = [...state.form.required, ...state.form.optional].find(
+    (f) => f.id === name,
+  );
   if (!field) return;
   state.values[name] = readValue(field);
   saveDraft();
@@ -215,11 +279,14 @@ function onInput(event) {
 }
 
 function setStatus(kind, message) {
-  status.innerHTML = message ? `<p class="callout is-${kind}">${icon(kind === "danger" ? "alert" : "info")}<span>${escapeHtml(message)}</span></p>` : "";
+  status.innerHTML = message
+    ? `<p class="callout is-${kind}">${icon(kind === "danger" ? "alert" : "info")}<span>${escapeHtml(message)}</span></p>`
+    : "";
 }
 
 function fileRules() {
-  root.querySelector("[data-file-rules]").textContent = `画像 (PNG・JPEG・WebP・GIF)・動画 (MP4・WebM)・ログ (.log・.txt)・設定 (.json)。${LIMITS.maxFiles} ファイル・1 ファイル ${formatBytes(LIMITS.maxFileBytes)}・合計 ${formatBytes(LIMITS.maxTotalBytes)} まで`;
+  root.querySelector("[data-file-rules]").textContent =
+    `画像 (PNG・JPEG・WebP・GIF)・動画 (MP4・WebM)・ログ (.log・.txt)・設定 (.json)。${LIMITS.maxFiles} ファイル・1 ファイル ${formatBytes(LIMITS.maxFileBytes)}・合計 ${formatBytes(LIMITS.maxTotalBytes)} まで`;
   fileInput.accept = FILE_ACCEPT;
 }
 
@@ -237,7 +304,9 @@ function renderFiles() {
     thumb.className = "file-thumb";
     if (entry.type.group === "image" || entry.type.group === "video") {
       entry.url ||= URL.createObjectURL(entry.file);
-      const media = document.createElement(entry.type.group === "image" ? "img" : "video");
+      const media = document.createElement(
+        entry.type.group === "image" ? "img" : "video",
+      );
       media.src = entry.url;
       if (media.tagName === "VIDEO") media.muted = true;
       media.alt = "";
@@ -261,7 +330,9 @@ function renderFiles() {
     item.append(thumb, meta, remove);
     fileList.append(item);
   }
-  filesTotal.textContent = state.files.length ? `${state.files.length} / ${LIMITS.maxFiles} ファイル・${formatBytes(totalSize())} / ${formatBytes(LIMITS.maxTotalBytes)}` : "";
+  filesTotal.textContent = state.files.length
+    ? `${state.files.length} / ${LIMITS.maxFiles} ファイル・${formatBytes(totalSize())} / ${formatBytes(LIMITS.maxTotalBytes)}`
+    : "";
 }
 
 function addFiles(list) {
@@ -271,8 +342,18 @@ function addFiles(list) {
   for (const original of list) {
     let file = original;
     if (!fileTypeOf(file.name) && file.type.startsWith("image/")) {
-      const ext = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" }[file.type];
-      if (ext) file = new File([file], `screenshot-${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}.${ext}`, { type: file.type });
+      const ext = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/webp": "webp",
+        "image/gif": "gif",
+      }[file.type];
+      if (ext)
+        file = new File(
+          [file],
+          `screenshot-${new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)}.${ext}`,
+          { type: file.type },
+        );
     }
     const type = fileTypeOf(file.name);
     if (!type) {
@@ -284,7 +365,9 @@ function addFiles(list) {
       continue;
     }
     if (file.size > LIMITS.maxFileBytes) {
-      problems.push(`${file.name} は大きすぎます (1 ファイル ${formatBytes(LIMITS.maxFileBytes)} まで)`);
+      problems.push(
+        `${file.name} は大きすぎます (1 ファイル ${formatBytes(LIMITS.maxFileBytes)} まで)`,
+      );
       continue;
     }
     if (state.files.length >= LIMITS.maxFiles) {
@@ -292,7 +375,9 @@ function addFiles(list) {
       break;
     }
     if (totalSize() + file.size > LIMITS.maxTotalBytes) {
-      problems.push(`${file.name} を足すと合計 ${formatBytes(LIMITS.maxTotalBytes)} を超えます`);
+      problems.push(
+        `${file.name} を足すと合計 ${formatBytes(LIMITS.maxTotalBytes)} を超えます`,
+      );
       continue;
     }
     state.files.push({ file, type });
@@ -314,10 +399,13 @@ function initFiles() {
       dropzone.classList.add("is-over");
     }),
   );
-  ["dragleave", "drop"].forEach((type) => dropzone.addEventListener(type, () => dropzone.classList.remove("is-over")));
+  ["dragleave", "drop"].forEach((type) =>
+    dropzone.addEventListener(type, () => dropzone.classList.remove("is-over")),
+  );
   dropzone.addEventListener("drop", (event) => {
     event.preventDefault();
-    if (event.dataTransfer && event.dataTransfer.files.length) addFiles([...event.dataTransfer.files]);
+    if (event.dataTransfer && event.dataTransfer.files.length)
+      addFiles([...event.dataTransfer.files]);
   });
   document.addEventListener("paste", (event) => {
     if (!state.form || state.sending) return;
@@ -340,7 +428,8 @@ function uploadOne(id, token, index, entry) {
     request.setRequestHeader("Authorization", `Bearer ${token}`);
     request.setRequestHeader("Content-Type", "application/octet-stream");
     request.upload.addEventListener("progress", (event) => {
-      if (event.lengthComputable) bar.style.width = `${Math.round((event.loaded / event.total) * 100)}%`;
+      if (event.lengthComputable)
+        bar.style.width = `${Math.round((event.loaded / event.total) * 100)}%`;
     });
     request.addEventListener("load", () => {
       if (request.status >= 200 && request.status < 300) {
@@ -396,7 +485,9 @@ function resetTurnstile() {
 function retryText(seconds) {
   if (!seconds) return "";
   const minutes = Math.ceil(seconds / 60);
-  return minutes >= 60 ? `(あと約 ${Math.ceil(minutes / 60)} 時間)` : `(あと約 ${minutes} 分)`;
+  return minutes >= 60
+    ? `(あと約 ${Math.ceil(minutes / 60)} 時間)`
+    : `(あと約 ${minutes} 分)`;
 }
 
 async function submit(event) {
@@ -406,14 +497,24 @@ async function submit(event) {
   const { errors } = validateFields(state.form, values);
   showErrors(errors);
   if (Object.keys(errors).length) {
-    setStatus("danger", "書いていない欄があります。赤く示した欄を確かめてください");
-    const first = formElement.querySelector(".is-invalid input, .is-invalid select, .is-invalid textarea");
+    setStatus(
+      "danger",
+      "書いていない欄があります。赤く示した欄を確かめてください",
+    );
+    const first = formElement.querySelector(
+      ".is-invalid input, .is-invalid select, .is-invalid textarea",
+    );
     if (first) first.focus();
     return;
   }
   state.sending = true;
   submitButton.disabled = true;
-  setStatus("info", state.files.length ? "送っています。添付の大きさによっては少し時間がかかります" : "送っています");
+  setStatus(
+    "info",
+    state.files.length
+      ? "送っています。添付の大きさによっては少し時間がかかります"
+      : "送っています",
+  );
   try {
     const result = await getJson("/api/reports", {
       method: "POST",
@@ -421,7 +522,10 @@ async function submit(event) {
       body: JSON.stringify({
         form: state.form.id,
         fields: values,
-        files: state.files.map((entry) => ({ name: entry.file.name, size: entry.file.size })),
+        files: state.files.map((entry) => ({
+          name: entry.file.name,
+          size: entry.file.size,
+        })),
         website: trap.value,
         elapsed: Math.round(performance.now() - startedAt),
         turnstile: turnstileToken(),
@@ -438,7 +542,8 @@ async function submit(event) {
       filesError.textContent = e.body.files;
       filesError.style.display = "block";
     }
-    const retry = e.status === 429 && e.body ? ` ${retryText(e.body.retryAfter)}` : "";
+    const retry =
+      e.status === 429 && e.body ? ` ${retryText(e.body.retryAfter)}` : "";
     setStatus("danger", `${e.message}${retry}`);
   }
 }

@@ -10,7 +10,12 @@ const CACHE_KEY = "github";
 // 更新情報は通常版とプレビュー版を別のタブで出すので、それぞれ 3 件ずつ (#2618)
 const RELEASES_SHOWN = 3;
 const NOTES_LIMIT = 8000;
-const AI_ACCOUNTS = new Set(["claude", "cursoragent", "copilot", "devin-ai-integration"]);
+const AI_ACCOUNTS = new Set([
+  "claude",
+  "cursoragent",
+  "copilot",
+  "devin-ai-integration",
+]);
 
 async function api(path, env) {
   const headers = {
@@ -25,7 +30,10 @@ async function api(path, env) {
 }
 
 async function readme(repo) {
-  const response = await fetch(`https://raw.githubusercontent.com/${repo}/HEAD/README.md`, { headers: { "user-agent": "meltype-web" } });
+  const response = await fetch(
+    `https://raw.githubusercontent.com/${repo}/HEAD/README.md`,
+    { headers: { "user-agent": "meltype-web" } },
+  );
   return response.ok ? response.text() : "";
 }
 
@@ -35,7 +43,9 @@ export function parseSponsors(markdown) {
   if (start < 0 || end < start) return [];
   const block = markdown.slice(start, end);
   const logins = [];
-  for (const match of block.matchAll(/href="https:\/\/github\.com\/([A-Za-z0-9-]+)"/g)) {
+  for (const match of block.matchAll(
+    /href="https:\/\/github\.com\/([A-Za-z0-9-]+)"/g,
+  )) {
     if (!logins.includes(match[1])) logins.push(match[1]);
   }
   return logins;
@@ -50,7 +60,11 @@ async function fetchSummary(env) {
     readme(repo).catch(() => ""),
   ]);
   const published = releases.filter((release) => !release.draft);
-  const totalDownloads = published.reduce((sum, release) => sum + release.assets.reduce((s, asset) => s + asset.download_count, 0), 0);
+  const totalDownloads = published.reduce(
+    (sum, release) =>
+      sum + release.assets.reduce((s, asset) => s + asset.download_count, 0),
+    0,
+  );
   return {
     repo,
     url: info.html_url,
@@ -59,8 +73,12 @@ async function fetchSummary(env) {
     openIssues: info.open_issues_count,
     totalDownloads,
     releases: [
-      ...published.filter((release) => !release.prerelease).slice(0, RELEASES_SHOWN),
-      ...published.filter((release) => release.prerelease).slice(0, RELEASES_SHOWN),
+      ...published
+        .filter((release) => !release.prerelease)
+        .slice(0, RELEASES_SHOWN),
+      ...published
+        .filter((release) => release.prerelease)
+        .slice(0, RELEASES_SHOWN),
     ].map((release) => ({
       tag: release.tag_name,
       name: release.name || release.tag_name,
@@ -77,8 +95,18 @@ async function fetchSummary(env) {
       })),
     })),
     contributors: contributors
-      .filter((person) => person.type === "User" && !person.login.endsWith("[bot]") && !AI_ACCOUNTS.has(person.login.toLowerCase()))
-      .map((person) => ({ login: person.login, avatar: person.avatar_url, url: person.html_url, contributions: person.contributions })),
+      .filter(
+        (person) =>
+          person.type === "User" &&
+          !person.login.endsWith("[bot]") &&
+          !AI_ACCOUNTS.has(person.login.toLowerCase()),
+      )
+      .map((person) => ({
+        login: person.login,
+        avatar: person.avatar_url,
+        url: person.html_url,
+        contributions: person.contributions,
+      })),
     sponsors: parseSponsors(text),
     fetchedAt: new Date().toISOString(),
   };
@@ -88,7 +116,10 @@ let refreshStartedAt = 0;
 
 async function refresh(env) {
   const value = JSON.stringify(await fetchSummary(env));
-  await env.CACHE.put(CACHE_KEY, value, { expirationTtl: KEEP, metadata: { fetchedAt: now() } });
+  await env.CACHE.put(CACHE_KEY, value, {
+    expirationTtl: KEEP,
+    metadata: { fetchedAt: now() },
+  });
   return value;
 }
 
@@ -109,7 +140,11 @@ export async function githubSummary(env, ctx) {
     if (now() - fetchedAt >= FRESH) {
       if (now() - refreshStartedAt >= RETRY) {
         refreshStartedAt = now();
-        ctx.waitUntil(refresh(env).catch((e) => console.error("GitHub の情報を更新できませんでした", e)));
+        ctx.waitUntil(
+          refresh(env).catch((e) =>
+            console.error("GitHub の情報を更新できませんでした", e),
+          ),
+        );
       }
       return respond(cached.value, "stale");
     }

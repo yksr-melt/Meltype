@@ -4,7 +4,13 @@
 // 文書は docs/ の Markdown だけを直す (public/guide/ は作るたびに消して作り直すので、コミットしない)。
 //   node scripts/make-guide.ts
 // デプロイ (pnpm run deploy) の前にも実行する。
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
@@ -38,7 +44,12 @@ export function rewriteUrl(url: string): string {
   return repo + posix.normalize(posix.join("docs", path)) + suffix;
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+};
 const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
 /**
@@ -48,7 +59,11 @@ const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 export function slugger(): (text: string) => string {
   const seen = new Map<string, number>();
   return (text) => {
-    const base = text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
+    const base = text
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+      .replace(/ /g, "-");
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
     return count === 0 ? base : `${base}-${count}`;
@@ -60,7 +75,10 @@ export function render(markdown: string): string {
   const marked = new Marked({ gfm: true });
   const slug = slugger();
   marked.use({
-    walkTokens(token) { if (token.type === "link" || token.type === "image") token.href = rewriteUrl(token.href); },
+    walkTokens(token) {
+      if (token.type === "link" || token.type === "image")
+        token.href = rewriteUrl(token.href);
+    },
     renderer: {
       heading({ tokens, depth }) {
         // 見出しの文字だけ (リンク・強調・コードの印を除いたもの) で id を作る
@@ -69,11 +87,19 @@ export function render(markdown: string): string {
       },
     },
   });
-  return marked.parse(markdown, { async: false }).replace(/(<(?:img|a)\b[^>]*?\s(?:src|href)=")([^"]+)(")/g, (_, a: string, url: string, b: string) => a + rewriteUrl(url) + b);
+  return marked
+    .parse(markdown, { async: false })
+    .replace(
+      /(<(?:img|a)\b[^>]*?\s(?:src|href)=")([^"]+)(")/g,
+      (_, a: string, url: string, b: string) => a + rewriteUrl(url) + b,
+    );
 }
 
 function page({ file: source, title, slug }: Page, body: string): string {
-  const nav = PAGES.map((p) => `<a href="${pageUrl(p.slug)}"${p.slug === slug ? ' aria-current="page"' : ""}>${escapeHtml(p.title)}</a>`).join("\n      ");
+  const nav = PAGES.map(
+    (p) =>
+      `<a href="${pageUrl(p.slug)}"${p.slug === slug ? ' aria-current="page"' : ""}>${escapeHtml(p.title)}</a>`,
+  ).join("\n      ");
   return `<!doctype html>
 <html lang="ja">
 <head>
@@ -136,12 +162,18 @@ ${body}
 
 // node scripts/make-guide.ts で実行したときだけ作る (テストから読み込んだときは作らない)。
 // パスの書き方 (Windows のドライブ・空白・日本語) によらず、ファイルの場所で比べる
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   rmSync(out, { recursive: true, force: true });
   for (const p of PAGES) {
     const dir = p.slug ? join(out, p.slug) : out;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "index.html"), page(p, render(readFileSync(join(docs, p.file), "utf8"))));
+    writeFileSync(
+      join(dir, "index.html"),
+      page(p, render(readFileSync(join(docs, p.file), "utf8"))),
+    );
   }
   cpSync(join(docs, "images"), join(out, "images"), { recursive: true });
   console.log(`使い方ガイドを作りました: ${PAGES.length} ページ`);
