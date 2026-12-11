@@ -209,7 +209,7 @@ internal static class CompositionLifecycle
 
     /// <summary>今の未確定入力が、自動では変換してはいけない保護区間か (F9/F10 などの明示指定は除く)。</summary>
     internal static bool IsProtectedInput(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Typing { Input.Text: { Mode: DisplayMode.Auto } text } && CompositionText.HasProtectedTail(text);
+        scene is CompositionScene.Typing { Input.Text: { Mode: DisplayMode.Auto } text } && text.HasProtectedTail();
 
     /// <summary>無変換でかなの種類を切り替えるか。保護区間はカタカナに変えない (#1966)。</summary>
     internal static bool NonConvertCyclesKana(CompositionScene.WithInput scene, Config.Settings settings) =>

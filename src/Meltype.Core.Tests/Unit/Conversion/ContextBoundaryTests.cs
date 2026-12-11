@@ -28,26 +28,26 @@ public static class ContextBoundaryTests
         foreach (var word in new[] { "taro", "jirou", "haruto" })
         {
             var (text, env) = Create("my name is ");
-            foreach (var c in word) text = CompositionText.Append(text, c);
-            Assert.Equal(word, CompositionText.Display(CompositionText.Read(text, env), env, final: true), word);
+            foreach (var c in word) text = text.Append(c);
+            Assert.Equal(word, TypedText.Of(text, env).Display(final: true), word);
         }
         var japaneseMemory = new LanguageMemory(null);
         japaneseMemory.Remember("taro", english: false, explicitChoice: true);
         foreach (var (empty, env) in new[] { Create(), Create("my name is ", manual: true), Create("my name is ", memory: japaneseMemory) })
         {
-            var text = "taro".Aggregate(empty, CompositionText.Append);
-            Assert.Equal("たろ", CompositionText.Display(CompositionText.Read(text, env), env, final: true));
+            var text = "taro".Aggregate(empty, (s, c) => s.Append(c));
+            Assert.Equal("たろ", TypedText.Of(text, env).Display(final: true));
         }
         // 英字に直して覚えた日本語由来の語 (sushi) は英字のまま (src/Meltype.Core.CApi/tests/test-native-boundaries.py と同じ)
         var englishMemory = new LanguageMemory(null);
         englishMemory.Remember("sushi", english: true, explicitChoice: true);
         englishMemory.Remember("sushi", english: true, explicitChoice: true);
         var (learned, learnedEnv) = Create(memory: englishMemory);
-        foreach (var c in "sushi") learned = CompositionText.Append(learned, c);
-        Assert.Equal("sushi", CompositionText.Display(CompositionText.Read(learned, learnedEnv), learnedEnv, final: true), "覚えた sushi");
+        foreach (var c in "sushi") learned = learned.Append(c);
+        Assert.Equal("sushi", TypedText.Of(learned, learnedEnv).Display(final: true), "覚えた sushi");
         var (knownJapanese, knownEnv) = Create("I study ");
-        foreach (var c in "nihongo") knownJapanese = CompositionText.Append(knownJapanese, c);
-        Assert.Equal("にほんご", CompositionText.Display(CompositionText.Read(knownJapanese, knownEnv), knownEnv, final: true));
+        foreach (var c in "nihongo") knownJapanese = knownJapanese.Append(c);
+        Assert.Equal("にほんご", TypedText.Of(knownJapanese, knownEnv).Display(final: true));
     }
 
     [Fact]
@@ -73,14 +73,14 @@ public static class ContextBoundaryTests
         foreach (var (raw, expected) in new[] { ("apinoerror", "apiのerror"), ("apigabug", "apiがbug"), ("apinitests", "apiにtests") })
         {
             var (text, env) = Create();
-            foreach (var c in raw) text = CompositionText.Append(text, c);
-            Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, final: true), raw);
+            foreach (var c in raw) text = text.Append(c);
+            Assert.Equal(expected, TypedText.Of(text, env).Display(final: true), raw);
         }
         foreach (var (raw, expected) in new[] { ("api", "api"), ("sushinoerror", "すしのerror"), ("kapibara", "かぴばら") })
         {
             var (text, env) = Create();
-            foreach (var c in raw) text = CompositionText.Append(text, c);
-            Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, final: true), raw);
+            foreach (var c in raw) text = text.Append(c);
+            Assert.Equal(expected, TypedText.Of(text, env).Display(final: true), raw);
         }
     }
 }

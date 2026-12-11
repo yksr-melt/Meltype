@@ -19,7 +19,7 @@ internal static class TypingPresentation
     }
 
     internal static TypingHints Hints(CompositionInput input, CompositionEnv env) =>
-        new(CompositionText.Suggestion(CompositionText.Read(input.Text, env), env), CompositionSpelling.MisspellingSuggestion(input, env));
+        new(TypedText.Of(input.Text, env).Suggestion(), CompositionSpelling.MisspellingSuggestion(input, env));
 
     /// <summary>打っている間の表示。input は予測の候補を入れた入力、hints はその入力の案内 (<see cref="Hints"/>)。</summary>
     internal static ComposedView TypingView(CompositionInput input, TypingHints hints, CompositionEnv env)
@@ -29,7 +29,7 @@ internal static class TypingPresentation
         var predictions = input.Predictions?.Items ?? [];
         var predictionIndex = input.Predictions?.Index ?? -1;
         var tabConverts = env.Settings.TabConversion && misspelling is null && suggestion is null && predictions.Count == 0;
-        var baseHint = CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) ? "Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : (tabConverts ? "Space/Tab 変換" : "Space 変換") + "　←→ 文節　Enter 確定　F7 カタカナ　F10 英字";
+        var baseHint = TypedText.Of(input.Text, env).IsAlphanumeric() ? "Enter 確定　Space 確定+空白　Shift+Space 日本語で変換　半角/全角 日本語に" : (tabConverts ? "Space/Tab 変換" : "Space 変換") + "　←→ 文節　Enter 確定　F7 カタカナ　F10 英字";
         var actionHint = predictions.Count > 0 ? "Tab 予測の候補を選ぶ" : suggestion is null ? null : $"Tab → {suggestion} (英字に)";
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, actionHint);
         var hint = ViewParts.PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");
@@ -43,6 +43,6 @@ internal static class TypingPresentation
             Suggestion: ViewParts.Suggestion(misspelling),
             Predictions: listed.Count > 0 ? listed : null, SelectedPrediction: predictionIndex, Typed: ViewParts.TypedKeys(input, null, env),
             Committed: committed, ContextHint: contextHint,
-            CaretBack: selected is null ? CompositionText.TailText(input.Text).Length : 0);
+            CaretBack: selected is null ? input.Text.TailText.Length : 0);
     }
 }

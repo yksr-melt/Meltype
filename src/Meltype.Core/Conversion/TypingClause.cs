@@ -6,7 +6,7 @@ using Meltype.Notation;
 namespace Meltype.Conversion;
 
 /// <summary>
-/// 変換していない入力 (打っている間) の文節 1 つ。表示・確定の文字・確定の記録は、同じ文節の並び (<see cref="CompositionText.Clauses"/>) から作る。
+/// 変換していない入力 (打っている間) の文節 1 つ。表示・確定の文字・確定の記録は、同じ文節の並び (<see cref="TextComposer.Clauses"/>) から作る。
 /// 入力途中の子音は、それが入っている区間の文節が持つ (bug|w の g は英語の文節の打った文字、w は日本語の文節の Pending)。
 /// すべての種類で場合分けするときは <see cref="Match"/> を使う。
 /// </summary>
@@ -85,7 +85,7 @@ internal abstract record TypingClause
         internal override T Match<T>(Cases<T> cases) => cases.Formed(this);
     }
 
-    /// <summary>この文節の見せる文字。打った対になる記号の幅は、並び全体で決める (<see cref="CompositionText.Shown"/>)。</summary>
+    /// <summary>この文節の見せる文字。打った対になる記号の幅は、並び全体で決める (<see cref="TextComposer.Shown"/>)。</summary>
     public ComposedText Shown => Match(new Cases<ComposedText>
     {
         Kana = kana => ComposedText.Reading(kana.Reading) + ComposedText.Kana(kana.Pending),

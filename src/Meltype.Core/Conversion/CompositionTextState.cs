@@ -2,11 +2,15 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
-using System.Text;
-using Meltype.Detection;
 using Meltype.Notation;
 
 namespace Meltype.Conversion;
+
+/// <summary>変換ボックスの表示形式。Auto 以外は F6〜F10 などでユーザーが明示的に選んだもの。</summary>
+internal enum DisplayMode { Auto, Hiragana, Katakana, FullWidthAlphanumeric, HalfWidthAlphanumeric, HalfWidthKatakana }
+
+/// <summary>英字 (F9 / F10) で見せるときの大文字・小文字。F9 / F10 を続けて押すと 打ったまま → すべて大文字 → 先頭だけ大文字 と切り替わる。</summary>
+internal enum LetterCase { AsTyped, Upper, Capitalized }
 
 /// <summary>打ったものの 1 要素。打った文字 (<see cref="Raw"/>) は 1 要素 1 文字。</summary>
 internal abstract record TypedKey
@@ -24,14 +28,14 @@ internal abstract record TypedKey
     public sealed record Letter(char Char) : TypedKey
     {
         public override char Raw => Char;
-        internal override void ReadInto(TextReading reading, TextEnv env) => CompositionText.ReadLetter(reading, env, Char);
+        internal override void ReadInto(TextReading reading, TextEnv env) => KeyReader.ReadLetter(reading, env, Char);
     }
 
     /// <summary>かな入力 (JIS) のキー。Key は打ったキーの英字・記号。</summary>
     public sealed record Kana(char Key, char Value) : TypedKey
     {
         public override char Raw => Key;
-        internal override void ReadInto(TextReading reading, TextEnv env) => CompositionText.ReadKana(reading, Key, Value);
+        internal override void ReadInto(TextReading reading, TextEnv env) => KeyReader.ReadKana(reading, Key, Value);
     }
 
     /// <summary>
@@ -40,7 +44,7 @@ internal abstract record TypedKey
     public sealed record Kept(char Key, string Value) : TypedKey
     {
         public override char Raw => Key;
-        internal override void ReadInto(TextReading reading, TextEnv env) => CompositionText.ReadKept(reading, env, Key, Value);
+        internal override void ReadInto(TextReading reading, TextEnv env) => KeyReader.ReadKept(reading, env, Key, Value);
     }
 
     /// <summary>残した音 (<see cref="Kept"/>) の 2 文字目からの打った文字 (kyo の y・o)。残した音の単位に打った文字を足す。</summary>
@@ -55,12 +59,13 @@ internal abstract record TypedKey
     {
         public override char Raw => Value;
         public override string KeyLabel => PhysicalKeys ?? base.KeyLabel;
-        internal override void ReadInto(TextReading reading, TextEnv env) => CompositionText.ReadKana(reading, Value, Value);
+        internal override void ReadInto(TextReading reading, TextEnv env) => KeyReader.ReadKana(reading, Value, Value);
     }
 }
 
 /// <summary>
-/// 1 回の入力で打ったもの (書き換えない値)。単位・入力途中の子音は、打ったものと今の env から <see cref="CompositionText.Read"/> で作る。
+/// 1 回の入力で打ったもの (書き換えない値)。単位・入力途中の子音は、打ったものと今の env から <see cref="TypedText.Of"/> で作る。
+/// 足す・消す操作は <see cref="TextEdits"/>。
 /// </summary>
 internal sealed record CompositionTextState
 {
@@ -69,7 +74,7 @@ internal sealed record CompositionTextState
     /// <summary>
     /// 読みの途中を直している間の、カーソルの位置 (前にある打った要素の数。Esc でひらがなに戻してから ← で動かした)。直していなければ null。
     /// カーソルより後ろは、見えていた読みの単位どおりの要素 (<see cref="TypedKey.Kept"/>・<see cref="TypedKey.KeptRaw"/>)。
-    /// 打つ・消すのはカーソルの位置で、読むのはカーソルより前だけ。ほかのキー・確定の前にカーソルを外す (<see cref="CompositionText.MergeTail"/>)。
+    /// 打つ・消すのはカーソルの位置で、読むのはカーソルより前だけ。ほかのキー・確定の前にカーソルを外す (<see cref="TextEdits.MergeTail"/>)。
     /// </summary>
     public int? Caret { get; init; }
 
@@ -97,6 +102,17 @@ internal sealed record CompositionTextState
 
     /// <summary>かな配列で押したキーを表示する。シフトの組み合わせは、読みの先頭の要素にまとめて持つ。</summary>
     public string KanaKeyLabels => string.Concat(Keys.Take(Caret ?? Keys.Count).Select(k => k.KeyLabel));
+
+    /// <summary>カーソルより後ろに読みがある (読みの途中を直している)。</summary>
+    public bool HasTail => Caret is { } caret && caret < Keys.Count;
+
+    /// <summary>カーソルより後ろに見えている文字 (読みの途中を直している間だけ。ひらがなで見せる)。</summary>
+    public string TailText => Caret is { } caret ? string.Concat(Keys.Skip(caret).OfType<TypedKey.Kept>().Select(k => k.Value)) : "";
+
+    /// <summary>Markdown 記法の記号だけ (- > * + # ## …) の入力か。Space で、半角の記号と空白で確定する。</summary>
+    public bool IsMarkdownMarker =>
+        !Options.KanaInput && !IsEmpty &&
+        (TypedRaw is "-" or ">" or "*" or "+" || (TypedRaw.Length <= 6 && TypedRaw.All(c => c == '#')));  // 見出しは 6 段まで
 }
 
 /// <summary>
@@ -115,82 +131,3 @@ internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool S
 /// Previous は、その前に進んだときの範囲 (続けて打って、また Space を押した)。範囲を読むときに使う。
 /// </summary>
 internal sealed record Settlement(int Count, DisplayMode Mode, Settlement? Previous);
-
-/// <summary>読んだ結果を決める env の値。どれかが変わったら読み直す。</summary>
-internal readonly record struct ReadingKey(CompositionDetector Detector, Config.Settings Settings, FragmentOrigin? Fragment, TextContext Context, LanguageMemory? Memory, int MemoryVersion);
-
-/// <summary>
-/// 打ったもの (<see cref="State"/>) を読んだもの: かな 1 音ずつの単位と、まだ音にならない子音 (k, ky, n …)。
-/// <see cref="CompositionText.Read"/> が作る間だけ書き換え、作った後は書き換えない。
-/// </summary>
-internal sealed class TextReading(CompositionTextState state)
-{
-    public CompositionTextState State { get; } = state;
-
-    public readonly List<CompositionUnit> Units = [];
-
-    public readonly StringBuilder Pending = new();
-
-    /// <summary>確定・変換に進んだ範囲 (<see cref="CompositionTextState.Settled"/>) を読んだ単位の数。この単位は、後ろのキーを読むときも仕上げるときも変えない。</summary>
-    public int SettledUnits { get; set; }
-
-    /// <summary>残した音 (<see cref="TypedKey.Kept"/>) までの単位の数。この単位は、後ろに打った英字と合わせて読み直さない。</summary>
-    public int KeptUnits { get; set; }
-
-    public DisplayMode Mode => State.Mode;
-    public LetterCase Case => State.Case;
-    public bool SuggestionAccepted => State.SuggestionAccepted;
-    public bool KanaInput => State.Options.KanaInput;
-    public bool EnglishMentions => State.Options.EnglishMentions;
-    public bool SlashAtStart => State.Options.SlashAtStart;
-    public SymbolStyle Symbols => State.Options.Symbols;
-
-    public TextReading Clone(CompositionTextState state)
-    {
-        var copy = new TextReading(state) { SettledUnits = SettledUnits, KeptUnits = KeptUnits };
-        copy.Units.AddRange(Units);
-        copy.Pending.Append(Pending);
-        return copy;
-    }
-}
-
-/// <summary>最近入れた count 個だけを持つ控え。古いものから捨てる。</summary>
-internal sealed class Recent<TKey, TValue>(int count, IEqualityComparer<TKey> comparer) where TKey : notnull where TValue : class
-{
-    private readonly TKey?[] keys = new TKey?[count];
-    private readonly TValue?[] values = new TValue?[count];
-    private int next;
-
-    private int IndexOf(TKey key)
-    {
-        for (var i = 0; i < keys.Length; i++)
-        {
-            if (values[i] is not null && comparer.Equals(keys[i]!, key)) return i;
-        }
-        return -1;
-    }
-
-    public bool TryGetValue(TKey key, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TValue? value)
-    {
-        var i = IndexOf(key);
-        value = i >= 0 ? values[i] : null;
-        return value is not null;
-    }
-
-    public void Set(TKey key, TValue value)
-    {
-        var i = IndexOf(key);
-        if (i < 0)
-        {
-            i = next;
-            next = (next + 1) % keys.Length;
-        }
-        (keys[i], values[i]) = (key, value);
-    }
-
-    public void Remove(TKey key)
-    {
-        var i = IndexOf(key);
-        if (i >= 0) (keys[i], values[i]) = (default, null);
-    }
-}
