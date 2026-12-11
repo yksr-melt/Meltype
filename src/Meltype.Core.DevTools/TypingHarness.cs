@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -50,9 +51,9 @@ internal static class TypingHarness
                 "にほんごをかく" => [new("にほんごを", "日本語を"), new("かく", "書く")],
                 // 英語として見せている語 (Make) も、読み (まけ) にして区切る
                 "きょうはまけ" => [new("きょうは", "今日は"), new("まけ", "負け")],
+                // 本物の Mozc は、名詞の後ろの疑問の か を 化 にする
                 "ひるか" => [new("ひる", "昼"), new("か", "化")],
-                // 本物の変換エンジンは、前に同じ語があると区切りを変える (「記号等」含め、 + きごうとう → 気強盗)。
-                "きごうとう" when before?.Contains("記号等") == true => [new("き", "気"), new("ごうとう", "強盗")],
+                "いぬか" => [new("いぬ", "犬"), new("か", "化")],
                 "きごうとう" => [new("きごう", "記号"), new("とう", "等")],
                 "あつい" => [new("あつい", "熱い")],
                 "かわ" => [new("かわ", "川")],
@@ -66,10 +67,13 @@ internal static class TypingHarness
                 "え、しらん" => [new("え", "得"), new("、", "、"), new("しらん", "知らん")],
                 "えかく" => [new("え", "絵"), new("かく", "描く")],
                 "がちでやばい" => [new("がちで", "勝ちで"), new("やばい", "ヤバい")],
-                // 英単語の後ろの付属語・する の活用: なら → 奈良、した → 下、したい → 死体
+                // 付属語・する の活用だけを変換すると、本物の Mozc も なら → 奈良、した → 下、したい → 死体 にする
                 "なら" => [new("なら", "奈良")],
                 "した" => [new("した", "下")],
                 "したい" => [new("したい", "死体")],
+                // 本物の Mozc は、読みの英単語の後ろの付属語を英単語と 1 つの文節にする (pythonなら・ｐｕｓｈした。英字は全角にする)
+                _ when System.Text.RegularExpressions.Regex.IsMatch(hiragana, "[A-Za-z]+(なら|したい|した)") => [.. System.Text.RegularExpressions.Regex.Matches(hiragana, "[A-Za-z]+(?:なら|したい|した)?|[^A-Za-z]+")
+                    .Select(m => new ConversionClause(m.Value, m.Value.Any(char.IsAsciiLetter) ? Libraries.Chars.TextChars.ToFullWidth(m.Value) : Convert(m.Value, before) ?? m.Value))],
                 // 1 拍の拗音: 本物の変換エンジンは きょ を 虚 にする
                 "きょ" => [new("きょ", "虚")],
                 _ => null,
@@ -351,7 +355,7 @@ internal static class TypingHarness
         public string? OtherTipVersion { get; set; }
 
         /// <summary>今の「ばーじょん」の候補。</summary>
-        public string VersionCandidate => Composition.Utility.VersionConversion.Candidate(Settings, OtherTipVersion);
+        public string VersionCandidate => Conversion.Utility.VersionConversion.Candidate(Settings, OtherTipVersion);
 
         /// <summary>出来事を送り、応答を入力欄に当てる。vk は、本体が使わなかったらアプリに入れるキー (0 ならなし)。</summary>
         private SessionResult Send(ImeEvent e, int vk = 0, bool shift = false)

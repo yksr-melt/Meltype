@@ -39,8 +39,8 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 | OS | 開き方 |
 | --- | --- |
 | Windows | スタートメニューの「Meltype」。タスクバーの右の「^」を開き、Meltype のアイコンをクリックしても開けます (「^」の外に出ていることもあります) |
-| Mac | Launchpad の「Meltype」。メニューバーの入力メニュー →「Meltype を開く…」でも開けます |
-| Linux | アプリの一覧の「Meltype」 |
+| Mac | Launchpad の「Meltype」。メニューバーの入力メニュー →「Meltype の設定…」でも開けます |
+| Linux | アプリの一覧の「Meltype」。IBus のパネル・fcitx5 のトレイのメニュー →「Meltype の設定…」でも開けます |
 
 ![Windows のタスクバーの「^」を開き、Meltype のアイコンをクリックする](images/windows-settings-tray.svg)
 
@@ -62,7 +62,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 ### 自動判定を使わない
 
-設定「英語 / 日本語を自動で判定する」を OFF にすると、日本語を基本にし、英語の候補は提案から選べます。Shift で打った大文字で始まる語は英字になります。
+設定の「英語 / 日本語の判定」→「自動で判定する」を OFF にすると、日本語を基本にし、英語の候補は提案から選べます。Shift で打った大文字で始まる語は英字になります。
 
 主に英語を打つなら、設定「英字を主に入力 (変換キー / ↓ で日本語に)」を ON にします。打った英字はそのまま入り、日本語にしたい語だけ <kbd>変換</kbd> か <kbd>↓</kbd> で変換します。
 
@@ -112,7 +112,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 ### コメントの記号
 
-コメントとみなす記号は、設定の「英語 / 日本語の判定」にある「コード入力の … コメント」で 1 つずつ ON / OFF にできます。既定はすべて ON です。
+コメントとみなす記号は、設定の「英語 / 日本語の判定」→「コードのコメント」で 1 つずつ ON / OFF にできます。既定はすべて ON です。
 
 | 記号 | 主な言語 | コメントにならないもの |
 | --- | --- | --- |
@@ -186,6 +186,8 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 | えがお | 😊 |
 | かおもじ | 顔文字 |
 | ごんべんにふるとり | 誰 |
+| つちよし / はしごだか / たつさき | 𠮷・髙・﨑 (名前に使う異体字。よし・たか でも候補の一覧の後ろに出る) |
+| むずかしいほうのさいとう / むずかしいほうのさい | 齋藤・齊藤 / 齋・齊 (名前の旧字体・異体字。わたなべ・さわ・たか・よし・さき・しま なども) |
 | hex(dadada) | `#dadada`・`rgb(218, 218, 218)` など (色変換と色見本。`rgb(59,130,246)`・`hsl(217,91%,60%)` にも対応) |
 | uuid() | 新しい UUID v4・v7・大文字・ハイフンなし (`uuid(v7)` で v7 先頭、`uuid(n)` でハイフンなし先頭、`guid()` も可) |
 | uuid | 通常の英字候補に加えて、新しい UUID 候補も後ろに出す (`guid`・`ゆーゆーあいでぃー` も可) |
@@ -220,7 +222,9 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 - **中指NICOLA**: NICOLA に加えて、<kbd>K</kbd> を押したまま左手のキーを押して先に離すと左シフト、<kbd>D</kbd> を押したまま右手のキーを押して先に離すと右シフトになります。
 - 月配列・花配列・NICOLA・中指NICOLA・TRON 配列で <kbd>Shift</kbd> を押したキーは、ふつうの英字・記号になります (JIS かなでは、ふつうの JIS かなと同じく Shift で ぃ・っ などになります)。
 
-**ローマ字の表**: `dictionaries/romaji.txt` ([データフォルダー](#データと学習) 内) に、1 行に `綴り<Tab>かな` を書くと、その綴りで打てます。組み込みの綴りより優先され、Meltype を起動し直すと効きます。AZIK の一部を書いた見本が [romaji-azik-sample.txt](romaji-azik-sample.txt) にあります。
+**ローマ字の表**: 設定「ローマ字の表」を AZIK にすると、kz = かん、q = ん、kt = こと などで打てます。AZIK では n + 子音・sh・ch・th も AZIK の読みになります (kanji → かぬんい、shi → すうい。ん は q か nn、し は si で打ちます)。
+
+`dictionaries/romaji.txt` ([データフォルダー](#データと学習) 内) に、1 行に `綴り<Tab>かな` を書くと、その綴りで打てます。組み込みの綴りより優先され、Meltype を起動し直すと効きます。AZIK の一部を書いた見本が [romaji-azik-sample.txt](romaji-azik-sample.txt) にあります。
 
 英語 (US) 配列で JIS かなを使うときも、キーの位置でかなを入力します。<kbd>&#96;</kbd> で「ろ」、<kbd>\</kbd> で「む」、<kbd>Shift</kbd> + <kbd>-</kbd> で「ー」が入ります。
 
@@ -228,7 +232,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 ## ほかの IME から移るとき
 
-変換を <kbd>Enter</kbd> 以外で確定したいときは、設定の「キー操作」→「Control キーの個別の割り当て」に `J=Enter` と書くと、入力中の <kbd>Ctrl</kbd> + <kbd>J</kbd> で確定できます。チャット欄で確定と送信を押し分けたいときに使えます。入力していないときの <kbd>Ctrl</kbd> + <kbd>J</kbd> は、そのままアプリに渡ります。
+変換を <kbd>Enter</kbd> 以外で確定したいときは、設定の「キー操作」→「Control キーの割り当て」→「Control キーの個別の割り当て」に `J=Enter` と書くと、入力中の <kbd>Ctrl</kbd> + <kbd>J</kbd> で確定できます。チャット欄で確定と送信を押し分けたいときに使えます。入力していないときの <kbd>Ctrl</kbd> + <kbd>J</kbd> は、そのままアプリに渡ります。
 
 <kbd>Ctrl</kbd> + 英字を Microsoft IME と同じにするには、設定「Control キーの個別の割り当て」に次のとおり書きます。
 

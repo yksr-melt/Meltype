@@ -42,7 +42,12 @@ fn rejects_modifiers_outside_four_bits() {
 
 #[test]
 fn writes_key_event_with_anchor() {
-    let field = Field::Read(FieldText { surrounding: Some(("前".into(), "後".into())), composing: false, selection: None, private: true });
+    let field = Field::Read(FieldText {
+        surrounding: Some(("前".into(), "後".into())),
+        composing: false,
+        selection: None,
+        traits: Traits { private: true, ..Traits::default() },
+    });
     let key = Key { vk: 0x41, ch: 'a' as u32, physical: Physical::windows(crate::keys::ScanCode { code: 0x1E, extended: false }), ..Key::default() };
     let event = Event::new("1-2-3", true, Some(&field), EventKind::KeyPressed { key });
     let anchor = Rect { left: 10, top: 20, right: 11, bottom: 40 };
@@ -51,6 +56,13 @@ fn writes_key_event_with_anchor() {
         json,
         r#"{"impl":"ABC","thread":7,"x":10,"y":44,"caret":[10,20,11,40],"event":{"version":1,"instance":"1-2-3","imeOpen":true,"field":{"before":"前","after":"後","composing":false,"traits":["Private"]},"type":"KeyPressed","key":{"vk":65,"ch":97,"physical":{"type":"Windows","scan":30,"extended":false},"shift":false,"ctrl":false,"alt":false,"command":false}}}"#
     );
+}
+
+#[test]
+fn writes_numeric_and_email_traits() {
+    let field = Field::Read(FieldText { traits: Traits { numeric: true, email: true, ..Traits::default() }, ..FieldText::default() });
+    let json = serde_json::to_string(&field).unwrap();
+    assert_eq!(json, r#"{"composing":false,"traits":["Numeric","Email"]}"#);
 }
 
 #[test]

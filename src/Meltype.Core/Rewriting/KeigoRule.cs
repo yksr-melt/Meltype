@@ -3,6 +3,7 @@
 
 using System.Buffers;
 using System.Text;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Rewriting;
@@ -10,7 +11,7 @@ namespace Meltype.Rewriting;
 /// <summary>
 /// 敬語モード: 変換した後の日本語の文節の並びを、丁寧語・謙譲語・ビジネス敬語に書き換える規則。
 /// 隣り合う 2〜3 文節の定型句は 1 文節にまとめて書き換える ([うちの, 会社] → 弊社)。
-/// 語彙や変換表は dictionaries/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
+/// 語彙や変換表は dictionaries/tables/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
 /// </summary>
 internal static class KeigoRule
 {
@@ -695,12 +696,12 @@ internal static class KeigoRule
         if (stem.Length < 2) return false;
         var a = stem[^2];
         var b = stem[^1];
-        var bothKanji = IsKanji(a) && IsKanji(b);
+        var bothKanji = KanaChars.IsKanji(a) && KanaChars.IsKanji(b);
         var bothKatakana = IsKatakana(a) && IsKatakana(b);
         return bothKanji || bothKatakana;
     }
 
-    private static bool IsKanji(char c) => c is >= '一' and <= '鿿' or '々';
+    // KanaChars.IsKatakana と違い、長音符 (ー) を含める (サーバー・ユーザー のサ変動詞の語幹)
     private static bool IsKatakana(char c) => c is (>= 'ァ' and <= 'ヺ') or 'ー';
 
     private static string? ConvertQuestion(string readingCore, string textCore, string punct, SubjectRole subjectRole)
@@ -857,7 +858,7 @@ internal static class KeigoRule
 
     // 「〜だ → 〜です」を安全に適用できる直前文字 (漢字・カタカナ・英数字・一部の記号。ひらがなの「んだ」「まだ」は除外)
     private static bool IsNominalStem(char c) =>
-        c is (>= '一' and <= '鿿') or (>= 'ァ' and <= 'ヺ') or 'ー' or '%' or '％' or '）' or ')' or '」' || char.IsAsciiLetterOrDigit(c);
+        KanaChars.IsKanji(c) || IsKatakana(c) || c is '%' or '％' or '）' or ')' or '」' || char.IsAsciiLetterOrDigit(c);
 
     private static bool IsPunctuationChar(char c) =>
         c is '。' or '、' or '．' or '，' or '.' or ',' or '！' or '？' or '!' or '?' or '…' or '‥';

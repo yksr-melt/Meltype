@@ -9,7 +9,7 @@ namespace Meltype.DevTools;
 ///   dotnet run --project src/Meltype.Core.DevTools -- --eval       … 品質テストの正解率と外れた例
 ///   dotnet run --project src/Meltype.Core.DevTools -- --version    … 版 (Meltype.Core)
 ///   dotnet run --project src/Meltype.Core.DevTools -- --explain konnichiwa hello … 1 文字ずつの判定理由
-/// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (<see cref="MozcHelperPath"/>) で変換する。
+/// 打って変換するもの (--repro・--henkan・--jht・--perf・--accuracy・--expect) は、アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する。
 /// コマンドの前に --judge-only を付けると、変換エンジンを使わず判定だけで打つ (--judge-only --repro kyouhagoogle)。
 /// </summary>
 internal static class Program
@@ -42,13 +42,13 @@ internal static class Program
             case "--segments":
                 // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
                 {
-                    var text = new Composition.CompositionTextState();
+                    var text = new Conversion.CompositionTextState();
                     var env = TestSupport.Env(TypingHarness.Detector);
-                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Composition.CompositionText.Append(text, c);
+                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Conversion.CompositionText.Append(text, c);
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                    Console.WriteLine("units: " + string.Join(" ", Composition.TypedMarks.Read(Composition.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Composition.CompositionText.Pending(Composition.CompositionText.Read(text, env)).Length > 0 ? $" +{Composition.CompositionText.Pending(Composition.CompositionText.Read(text, env))}" : ""));
+                    Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(Conversion.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env)).Length > 0 ? $" +{Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env))}" : ""));
                     TypingHarness.Detector.Lattice.LatticeTrace = Console.WriteLine;
-                    var segments = Composition.CompositionText.Segments(Composition.CompositionText.Read(text, env), env);
+                    var segments = Conversion.CompositionText.Segments(Conversion.CompositionText.Read(text, env), env);
                     TypingHarness.Detector.Lattice.LatticeTrace = null;
                     Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
                 }
@@ -100,6 +100,10 @@ internal static class Program
                 // --mixed-context [例のファイル]: 英単語が決め手になる変換の評価セットの、種類ごとの正解率 (MixedContext)
                 MixedContext.Measure(args.ElementAtOrDefault(1));
                 Henkan.Shutdown();
+                return 0;
+            case "--mozc-convert":
+                // 標準入力の読みを Mozc だけで変換する (tools/make-domain-dictionaries.py が使う)
+                MozcConvert.Run();
                 return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);

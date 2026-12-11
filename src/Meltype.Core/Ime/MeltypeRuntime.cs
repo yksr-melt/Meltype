@@ -2,16 +2,17 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 using Meltype.Libraries.Chars;
-using Meltype.Composition.Utility.NowPlaying;
+using Meltype.Conversion.Utility.NowPlaying;
 
 namespace Meltype.Ime;
 
@@ -133,15 +134,15 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>登録した定型文 (;名前 + Space で入れる: issue #290)。</summary>
     public SnippetStore Snippets { get; }
 
-    /// <summary>#123 の候補で調べた GitHub のタイトル (設定「#番号で Issue・PR のタイトルを出す GitHub のリポジトリ」)。プロセスの間だけ覚える。</summary>
+    /// <summary>#123 の候補で調べた GitHub のタイトル (設定 Settings.GitHubRepository)。プロセスの間だけ覚える。</summary>
     internal GitHubIssueTitles GitHubTitles { get; }
 
     /// <summary>
     /// 入力欄の本体が使う変換エンジン (Mozc と、設定で ON なら Zenzai) を用意する。<see cref="CreateHost"/> の前に 1 回呼ぶ。止めるのは <see cref="Dispose"/>。
-    /// appDirectory は、同梱の Mozc のヘルパー (mozc/meltype_mozc_helper) と Zenzai (zenzai/) を置いたフォルダー。
-    /// mozc は、ヘルパーを起動せずにアプリのプロセスの Mozc を使うとき (Android)。Mozc を使えれば true (使えなければ変換はかなのまま)。
+    /// appDirectory は、同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
+    /// mozc は、mozc_server を起動せずにアプリのプロセスの Mozc を使うとき (Android)。Mozc を使えれば true (使えなければ変換はかなのまま)。
     /// </summary>
-    public bool StartConverter(string appDirectory, IMozcHelper? mozc = null)
+    public bool StartConverter(string appDirectory, IMozcEngine? mozc = null)
     {
         var converter = CreateConverter(appDirectory, mozc);
         _converter = converter;
@@ -198,13 +199,12 @@ public sealed class MeltypeRuntime : IDisposable
     public string GuessReading(string word) => Converter.Reading(word) ?? "";
 
     /// <summary>変換エンジン (テストでは <see cref="StartConverter"/> を通さずに作って直接使う)。</summary>
-    internal HybridConverter CreateConverter(string appDirectory, IMozcHelper? mozcHelper = null)
+    internal HybridConverter CreateConverter(string appDirectory, IMozcEngine? mozcEngine = null)
     {
         // 強制終了された Meltype の llama-server は、Zenzai が OFF でも起動したときに終わらせる
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
-        var helper = Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "meltype_mozc_helper.exe" : "meltype_mozc_helper");
-        var mozc = new MozcConverter(mozcHelper ?? new MozcHelperProcess(helper, MozcProfile()), _time);
+        var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
         var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, mozc, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
@@ -217,17 +217,20 @@ public sealed class MeltypeRuntime : IDisposable
         return converter;
     }
 
+    /// <summary>同梱の mozc_server の実行ファイル。</summary>
+    internal static string MozcServerPath(string appDirectory) =>
+        Path.Combine(appDirectory, "mozc", OperatingSystem.IsWindows() ? "mozc_server.exe" : "mozc_server");
+
     /// <summary>
-    /// Mozc のユーザーデータの場所。Meltype は Mozc に学習させないので、起動のたびに学習データだけを消す。
+    /// データフォルダーの mozc/ をプロファイルにする mozc_server。Meltype は Mozc に学習させないので、起動のたびに学習データだけを消す。
     /// 前の版が Mozc に覚えさせた文節の区切りと候補 (boundary.db・segment.db など) は、読みを誤った位置で区切る変換を固定するので捨てる (issue #2014)。
-    /// 場所は残す (渡さないと、Mozc は入れてある Mozc のユーザーデータを読む)。
     /// </summary>
-    private string MozcProfile()
+    private MozcServer MozcServer(string serverPath)
     {
         var profile = Path.Combine(DataDirectory, "mozc");
         try
         {
-            // MELTYPE_DATA_DIR がアプリの配置先と同じでも、mozc/ にあるヘルパーや辞書は消さない。
+            // MELTYPE_DATA_DIR がアプリの配置先と同じでも、mozc/ にある mozc_server や辞書は消さない。
             // 変換の区切りと候補を覚えるファイルだけを捨てる (#2014)。
             if (Directory.Exists(profile))
                 foreach (var name in new[] { "boundary.db", "segment.db" }) File.Delete(Path.Combine(profile, name));
@@ -237,14 +240,14 @@ public sealed class MeltypeRuntime : IDisposable
             // ほかのプロセスが開いている・権限が無い場合も、入力の起動は続け、次の起動時に消し直す。
             Diagnostics.Log.Warn($"前の版の Mozc の学習データを消せませんでした: {ex.Message}");
         }
-        return profile;
+        return new MozcServer(serverPath, profile);
     }
 
     private readonly object _engineDictionaryGate = new();
     private int _engineDictionarySent = -1;
 
     /// <summary>
-    /// ユーザー辞書の語を Mozc に渡す (変換エンジンを作ったとき・語が変わったとき)。ヘルパーの応答を待つので裏のスレッドで送る。
+    /// ユーザー辞書の語を Mozc に渡す (変換エンジンを作ったとき・語が変わったとき)。Mozc の応答を待つので裏のスレッドで送る。
     /// </summary>
     private void ConnectUserDictionary(HybridConverter converter)
     {
