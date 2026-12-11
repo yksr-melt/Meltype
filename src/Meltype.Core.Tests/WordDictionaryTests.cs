@@ -8,17 +8,41 @@ namespace Meltype.Tests;
 public static class WordDictionaryTests
 {
     [Fact]
-    public static void EmbeddedDictionaries_ParseWithoutDuplicateSurfaces()
+    public static void EmbeddedDictionaries_AgreeOnTheSameWord()
     {
-        // 表記の重複はファイルの中なら Parse が例外にする。ここではファイルをまたぐ重複を見る
-        var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        // 読めない行と、ファイルの中の同じ語の重複は Parse が例外にする。ファイルをまたぐ同じ語は、語の性質が一致していなければならない
+        var first = new Dictionary<(string, WordClass), (string Name, Word Word)>();
+        var mismatches = new List<string>();
         foreach (var name in WordDictionary.EmbeddedNames)
         {
             foreach (var word in WordDictionary.ReadEmbedded(name))
             {
-                Assert.True(owners.TryAdd(word.Surface, name), $"「{word.Surface}」が {owners.GetValueOrDefault(word.Surface)} と {name} にある");
+                if (!first.TryAdd((word.Surface, word.Class), (name, word)) && first[(word.Surface, word.Class)] is var (otherName, other) &&
+                    (other.Spelling != word.Spelling || other.Variant != word.Variant))
+                    mismatches.Add($"{word.Surface} ({otherName} と {name})");
             }
         }
+        Assert.Empty(mismatches);
+    }
+
+    [Fact]
+    public static void EmbeddedDictionaries_ReadingsCanBeTyped()
+    {
+        // 読みは打ったかなと完全一致で引くので、打って作れる文字列だけ: ひらがな、記号の読み (/ @ . ast)、
+        // ローマ字入力で全角になる記号 (-> の読みは ー＞)。全角の英数字は打っても出てこない
+        static bool Typeable(string reading) =>
+            reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜') ||
+            reading.All(c => c is > ' ' and <= '~') ||
+            reading.All(c => c is 'ー' or (>= '！' and <= '／') or (>= '：' and <= '＠') or (>= '［' and <= '｀') or (>= '｛' and <= '～'));
+        var untypeable = WordDictionary.EmbeddedNames
+            .SelectMany(name => WordDictionary.ReadEmbedded(name).SelectMany(w => w.Readings.Where(r => !Typeable(r.Text)).Select(r => $"{name}: {w.Surface} {r.Text}")));
+        Assert.Empty(untypeable);
+    }
+
+    [Fact]
+    public static void EveryWordClassHasMozcPos()
+    {
+        foreach (var wordClass in Enum.GetValues<WordClass>()) Assert.NotEmpty(Dictionary.UserDictionary.MozcPos(wordClass));
     }
 
     [Fact]
@@ -26,13 +50,16 @@ public static class WordDictionaryTests
     {
         var words = WordDictionary.Parse("test.txt", string.Join('\n',
             "# コメント",
+            "#",
             "",
+            "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",
             "ChatGPT\tCLASS NOUN\tSPELLING chatgpt\tREADING ちゃっとじーぴーてぃー\tREADING ちゃっぴー SHORTENED",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE\r",
             "Louis Vuitton\tCLASS PROPER_NOUN\tSPELLING louis vuitton\tREADING るいゔぃとん"));
         Assert.Equal(
             [
+                new Word("#⃣", WordClass.Symbol, null, false, [new("しゃーぷ", false, false, false)]),
                 new Word("ChatGPT", WordClass.Noun, "chatgpt", false, [new("ちゃっとじーぴーてぃー", false, false, false), new("ちゃっぴー", true, false, false)]),
                 new Word("氣", WordClass.Noun, null, true, [new("き", false, false, false)]),
                 new Word("上", WordClass.Noun, null, false, [new("うえ", false, false, false), new("かみ", false, false, true)]),
@@ -42,8 +69,15 @@ public static class WordDictionaryTests
             (a, b) => a.Surface == b.Surface && a.Class == b.Class && a.Spelling == b.Spelling && a.Variant == b.Variant && a.Readings.SequenceEqual(b.Readings));
     }
 
+    [Fact]
+    public static void Parse_KeepsSameSurfaceWithDifferentClass()
+    {
+        var words = WordDictionary.Parse("test.txt", "足\tCLASS NOUN\tREADING あし\n足\tCLASS PROPER_NOUN\tREADING たり");
+        Assert.Equal([WordClass.Noun, WordClass.ProperNoun], words.Select(w => w.Class));
+    }
+
     [Theory]
-    [InlineData("上\tREADING うえ")]                                   // CLASS が無い
+    [InlineData("上\tREADING うえ")]                                  // CLASS が無い
     [InlineData("上\tCLASS NOUN")]                                     // READING が無い
     [InlineData("上\tCLASS NOUN\tCLASS NOUN\tREADING うえ")]
     [InlineData("上\tCLASS PLACE\tREADING うえ")]
@@ -56,7 +90,7 @@ public static class WordDictionaryTests
     [InlineData("上\tCLASS NOUN\tREADING うえ ")]
     [InlineData("上\tCLASS NOUN\tVARIANT yes\tREADING うえ")]
     [InlineData("GitHub\tCLASS NOUN\tSPELLING GitHub\tREADING ぎっとはぶ")] // 綴りは小文字
-    [InlineData("上\tCLASS NOUN\tREADING うえ\n上\tCLASS NOUN\tREADING かみ")] // 表記の重複
+    [InlineData("上\tCLASS NOUN\tREADING うえ\n上\tCLASS NOUN\tREADING かみ")] // 同じ語の重複
     public static void Parse_RejectsMalformedLine(string text)
     {
         var e = Assert.Throws<FormatException>(() => WordDictionary.Parse("test.txt", text));

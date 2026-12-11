@@ -1,102 +1,101 @@
-# Meltype 同梱の語句 (読み<Tab>語句[<Tab>品詞]。品詞は Mozc の品詞名で、無ければ名詞)
+# Meltype 同梱の語句。形式は語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。CLASS は Mozc の品詞にして渡す
 # Mozc が間違えやすい語句を、ユーザー辞書の語と一緒に Mozc のユーザー辞書に渡す。文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
-# 動詞・形容詞は終止形を品詞と一緒に書く (Mozc が活用した形を作る)。
+# 動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
 # 語の数が増えると、ユーザーの語を含むすべての語のコストが上がるので、Mozc が間違える語句だけを入れる。
-はくばのおうじさま	白馬の王子様
-おうじさま	王子様
-おひめさま	お姫様
-はいかぶり	灰かぶり
-はいかぶりひめ	灰かぶり姫
-ばらまいてた	ばらまいてた
-ながされてけ	流されてけ
-おどりあかす	踊り明かす	動詞サ行五段
-しょせん	所詮
-なかてん	・
-めんてなー	メンテナー
-しょくじ	食事	名詞サ変
-かいしょうない	甲斐性ない	形容詞
-かいしょうなし	甲斐性なし
-えーめーる	Eメール
+白馬の王子様	CLASS NOUN	READING はくばのおうじさま
+王子様	CLASS NOUN	READING おうじさま
+お姫様	CLASS NOUN	READING おひめさま
+灰かぶり	CLASS NOUN	READING はいかぶり
+灰かぶり姫	CLASS NOUN	READING はいかぶりひめ
+ばらまいてた	CLASS NOUN	READING ばらまいてた
+流されてけ	CLASS NOUN	READING ながされてけ
+踊り明かす	CLASS VERB_GODAN_S	READING おどりあかす
+所詮	CLASS NOUN	READING しょせん
+・	CLASS SYMBOL	READING なかてん
+メンテナー	CLASS NOUN	READING めんてなー
+食事	CLASS SURU_NOUN	READING しょくじ
+甲斐性ない	CLASS ADJ_I	READING かいしょうない
+甲斐性なし	CLASS NOUN	READING かいしょうなし
+Eメール	CLASS NOUN	READING えーめーる
 # 関西弁の言い方 (や内科医・や内科 に区切られていた。しゃーなし は 西なし になっていた: issue #368)
-やないかい	やないかい	感動詞
-やないか	やないか	感動詞
-やないの	やないの	感動詞
-ちゃうやん	ちゃうやん
-しゃーなし	しゃーなし
-しゃあなし	しゃあなし
+やないかい	CLASS INTERJECTION	READING やないかい
+やないか	CLASS INTERJECTION	READING やないか
+やないの	CLASS INTERJECTION	READING やないの
+ちゃうやん	CLASS NOUN	READING ちゃうやん
+しゃーなし	CLASS NOUN	READING しゃーなし
+しゃあなし	CLASS NOUN	READING しゃあなし
 # funyaosu が「不ニャオス」になっていた (issue #928)
-ふにゃおす	ふにゃオス
-じゃくしゃだんせい	弱者男性
+ふにゃオス	CLASS NOUN	READING ふにゃおす
+弱者男性	CLASS NOUN	READING じゃくしゃだんせい
 # やほやほ が 谷保谷保 になっていた (issue #424)。やほ だけは地名のままにする
-やほやほ	やほやほ
+やほやほ	CLASS NOUN	READING やほやほ
 # 文の終わりで地名 (吹田) にされる語 (お腹吹田)
-おなかすく	お腹空く	動詞カ行五段
+お腹空く	CLASS VERB_GODAN_K	READING おなかすく
 # チャットでよく使う語 (summary.json: ブル赤・サブ赤・鯖主 になっていた)
-ぶるあか	ブルアカ	固有名詞
-さぶあか	サブ垢
-ほんあか	本垢
-うらあか	裏垢
-さばぬし	鯖主
+ブルアカ	CLASS PROPER_NOUN	READING ぶるあか
+サブ垢	CLASS NOUN	READING さぶあか
+本垢	CLASS NOUN	READING ほんあか
+裏垢	CLASS NOUN	READING うらあか
+鯖主	CLASS NOUN	READING さばぬし
 # 変換エンジンが ショタ|こん に区切る語 (#196)
-しょたこん	ショタコン
+ショタコン	CLASS NOUN	READING しょたこん
 # ドパガキ (チャット語。ど|ぱがき などに区切られやすい)
-どぱがき	ドパガキ
+ドパガキ	CLASS NOUN	READING どぱがき
 # Issue #2866: 「メスガキ口調」を文節に分けない
-めすがきくちょう	メスガキ口調
+メスガキ口調	CLASS NOUN	READING めすがきくちょう
 # 揚げ足を取る (揚げ足とルナ になっていた: issue #147)
-あげあしとる	揚げ足取る	動詞ラ行五段
-あげあしをとる	揚げ足を取る	動詞ラ行五段
+揚げ足取る	CLASS VERB_GODAN_R	READING あげあしとる
+揚げ足を取る	CLASS VERB_GODAN_R	READING あげあしをとる
 # todo + リスト (トドリスト にしない: issue #1028)
-とどりすと	todoリスト
+todoリスト	CLASS NOUN	READING とどりすと
 # りょかい (了解のくだけた書き方) を 呂会 にしない (issue #1041)
-りょかい	りょかい	感動詞
+りょかい	CLASS INTERJECTION	READING りょかい
 # にがっき (二学期) を に学期 にしない (issue #1037)。いちがっき も 一楽器 になる
-いちがっき	一学期	数
-にがっき	二学期	数
-さんがっき	三学期	数
+一学期	CLASS NUMBER	READING いちがっき
+二学期	CLASS NUMBER	READING にがっき
+三学期	CLASS NUMBER	READING さんがっき
 # どしたの (どうしたの のくだけた言い方) を 土下の にしない (issue #1014)
-どしたの	どしたの	感動詞
+どしたの	CLASS INTERJECTION	READING どしたの
 # したので を 下ので にしない (issue #1019)
-したので	したので
+したので	CLASS NOUN	READING したので
 # けんりつ (県立) を 県率 にしない (issue #1004)
-けんりつ	県立
+県立	CLASS NOUN	READING けんりつ
 # しりーず (シリーズ) を 知り-図 にしない。#298 も同じ (issue #853)
-しりーず	シリーズ
+シリーズ	CLASS NOUN	READING しりーず
 # きょうひさしぶり の きょうひ を 共 にしない (issue #872)
-きょうひさしぶり	今日久しぶり
+今日久しぶり	CLASS NOUN	READING きょうひさしぶり
 # なさそう を 無點そう にしない (issue #825)
-なさそう	なさそう
+なさそう	CLASS NOUN	READING なさそう
 # になった を 担った にしない (issue #917)
-になった	になった
+になった	CLASS NOUN	READING になった
 # フォロ爆 を フォロバ区 にしない (issue #1268)
-ふぉろばく	フォロ爆
+フォロ爆	CLASS NOUN	READING ふぉろばく
 # きゅうくらりん (曲名) を 旧クラリン にしない (issue #1278)
-きゅうくらりん	きゅうくらりん	固有名詞
+きゅうくらりん	CLASS PROPER_NOUN	READING きゅうくらりん
 # ぶいすぽ を 部位スポ にしない (issue #1286)。ぶいすぽっ！ は Space で選ぶ候補 (candidates.txt)
-ぶいすぽ	ぶいすぽ	固有名詞
+ぶいすぽ	CLASS PROPER_NOUN	READING ぶいすぽ
 # にじさんじ を に時三時 にしない。午後2時3時 のように助詞を挟まない時刻より優先する (#2781)
-にじさんじ	にじさんじ	固有名詞
-ぶいあーるちゃっと	VRChat	固有名詞
+にじさんじ	CLASS PROPER_NOUN	READING にじさんじ
+VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	READING ぶいちゃ
 # 誤解を生む (めちゃくちゃ誤解生んでた: issue #1204。変換エンジンは 五|回 と分ける)
-ごかいうむ	誤解生む	動詞マ行五段
+誤解生む	CLASS VERB_GODAN_M	READING ごかいうむ
 # Issue #2389 (まとめ) で Mozc が間違えていた語句
-こうしんまち	更新待ち
-ぶけしょはっと	武家諸法度
-すうけんしゅっぱん	数研出版
+更新待ち	CLASS NOUN	READING こうしんまち
+武家諸法度	CLASS NOUN	READING ぶけしょはっと
+数研出版	CLASS NOUN	READING すうけんしゅっぱん
 # こっかいかいせつのちょくゆ が 国会解説の直喩 (Zenzai では 国会開設の直輸) になっていた (#2693)
-こっかいかいせつのちょくゆ	国会開設の勅諭
-ぽんだし	ポン出し
+国会開設の勅諭	CLASS NOUN	READING こっかいかいせつのちょくゆ
+ポン出し	CLASS NOUN	READING ぽんだし
 # 辞書追加リクエストのメモで Mozc が間違えていた語句
-おまかん	おま環
-おどろきや	驚き屋
-きょうぷろ	競プロ
-べりぷ	Very Poor
-ふにゃ	ふにゃ
-しせいしき	示性式
+おま環	CLASS NOUN	READING おまかん
+驚き屋	CLASS NOUN	READING おどろきや
+競プロ	CLASS NOUN	READING きょうぷろ
+Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ
+ふにゃ	CLASS NOUN	READING ふにゃ
+示性式	CLASS NOUN	READING しせいしき
 # 違くない・違くて・違くなる を 地学 にしない (#2777)
-ちがい	違い	形容詞
+違い	CLASS ADJ_I	READING ちがい
 # Issue #2608・#2605 で Mozc が間違えていた語句
-ぶいちゃ	VRChat	固有名詞
-しるべすた	シルベスタ	固有名詞
+シルベスタ	CLASS PROPER_NOUN	READING しるべすた
 # ごじしゅうせい が 五次修正 (Zenzai では 5次修正) になっていた (#2594)
-ごじしゅうせい	誤字修正
+誤字修正	CLASS NOUN	READING ごじしゅうせい

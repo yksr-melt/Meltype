@@ -40,27 +40,23 @@ internal sealed class CandidateDictionary
     private static BuiltInData LoadBuiltIn()
     {
         // 英字で書く語 (loanwords.txt: リナックス → Linux) と社名・サービス名 (brands.txt: しゃおみ → Xiaomi) も同じ表にまとめる
-        // 社名には空白の入る語 (Louis Vuitton) があるので、表はタブ区切りにする
-        var entries = PackedKeyTable.FromTabText(string.Join('\n',
-            SpaceToTab(DictionarySource.ReadEmbedded("candidates.txt")),
-            SpaceToTab(DictionarySource.ReadEmbedded("loanwords.txt")),
-            string.Join('\n', WordDictionary.ReadEmbedded("brands.txt").SelectMany(w => w.Readings.Select(r => $"{r.Text}\t{w.Surface}")))));
+        var entries = ByReading("candidates.txt", "loanwords.txt", "brands.txt");
         // 絵文字・顔文字 (手で書いた emoji.txt の後に、Unicode CLDR から作った emoji-cldr.txt が並ぶ)
-        var emoji = PackedKeyTable.FromTabText(string.Join('\n',
-            DictionarySource.ReadEmbedded("emoji.txt"),
-            DictionarySource.ReadEmbedded("emoji-cldr.txt")));
+        var emoji = ByReading("emoji.txt", "emoji-cldr.txt");
         // 分野の辞書 (domain-*.txt) と英単語のカタカナ表記 (katakana-spellings.txt) は初回参照時に構築する
-        var domain = new Lazy<PackedKeyTable>(() =>
-            PackedKeyTable.FromTabText(string.Join('\n', DictionarySource.EmbeddedNames("domain-").Select(DictionarySource.ReadEmbedded))));
+        var domain = new Lazy<PackedKeyTable>(() => ByReading([.. DictionarySource.EmbeddedNames("domain-")]));
         var katakana = new Lazy<PackedKeyTable>(() =>
             PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.txt")));
         return new(entries, emoji, domain, katakana);
     }
 
-    /// <summary>空白区切り・行内 # コメントの本文 (読み 候補 候補 …) を、タブ区切りの行にする。</summary>
-    private static string SpaceToTab(string text) =>
-        string.Join('\n', DictionarySource.LinesWithoutComments(text)
-            .Select(line => string.Join('\t', line.Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries))));
+    /// <summary>語の辞書の「読み → 表記」の表。同じ読みの表記は、辞書の順・行の順に並ぶ。</summary>
+    private static PackedKeyTable ByReading(params string[] names)
+    {
+        var table = new System.Text.StringBuilder();
+        foreach (var name in names) WordDictionary.AppendReadingTable(name, table);
+        return PackedKeyTable.FromTabText(table.ToString());
+    }
 
     public void AddText(string text)
     {

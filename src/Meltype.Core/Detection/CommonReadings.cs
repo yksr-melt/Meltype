@@ -68,8 +68,8 @@ internal static class CommonReadings
     /// <summary>英字で書く社名・サービス名の読み (dictionaries/brands.txt の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
 
-    private static readonly Lazy<PackedWordSet> SharedPhrases = new(() => PackedWordSet.FromLines(
-        string.Join('\n', DictionarySource.DataLines(DictionarySource.ReadEmbedded("phrases.txt")).Select(line => line.Split('\t')[0]))));
+    private static readonly Lazy<PackedWordSet> SharedPhrases = new(() => PackedWordSet.FromWords(
+        WordDictionary.ReadEmbedded("phrases.txt").SelectMany(w => w.Readings).Select(r => r.Text)));
 
     /// <summary>同梱の語句の読み (dictionaries/phrases.txt の どしたの)。</summary>
     public static PackedWordSet Phrases => SharedPhrases.Value;

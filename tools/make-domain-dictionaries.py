@@ -2,16 +2,16 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # 分野ごとの辞書 dictionaries/domain-*.txt を、外部の辞書から作る (#1650)。
-# 形式は「読み<Tab>表記<Tab>表記 …」(読みはひらがな、1 つの読みは 1 行)。出典とライセンスはファイルの先頭のコメントに書く。
+# 出力は「読み<Tab>表記<Tab>CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ > dictionaries/domain-medical.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv > dictionaries/domain-it.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station > dictionaries/domain-stations.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun > dictionaries/domain-propernouns.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname > dictionaries/domain-names.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> > dictionaries/domain-laws.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv > dictionaries/domain-propernouns-sudachi.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv > dictionaries/domain-words-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/domain-medical.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/domain-it.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/domain-stations.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/domain-propernouns.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/domain-names.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/domain-laws.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/domain-propernouns-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/domain-words-sudachi.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
@@ -130,7 +130,7 @@ def medical(folder):
         '# Meltype 分野の辞書: 医療 (病名・症状・医薬品・体の部位)',
         '# 元データ: JMED-DICT-mini ver 1.1.2 (奈良先端科学技術大学院大学 ソーシャル・コンピューティング研究室) https://sociocom.naist.jp/jmed-dict/',
         '# ライセンス: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)。',
-        '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、読みで 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
     return header, entries
 
@@ -145,7 +145,7 @@ def it(path):
         '# Meltype 分野の辞書: 情報 (高等学校の情報科の用語)',
         '# 元データ: IDiME (https://github.com/ssvp003/IDiME)。情報処理学会 情報入試委員会「情報科全教科書用語リスト 第2版」をもとにしたもの',
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
-        '# 加工: 読みがひらがなだけの行を、読みで 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
     return header, entries
 
@@ -253,10 +253,17 @@ def main():
     for line in header:
         print(line)
     print('# Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。')
-    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} …')
-    print('# 形式: 読み<Tab>表記<Tab>表記 …  (変換の候補では、ひらがな・カタカナの後ろに並ぶ)')
+    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} … | node tools/to-word-dictionary.ts')
+    print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ')
+    word_class = CLASSES[kind] if kind != 'sudachi' else CLASSES[f'sudachi {args[0]}']
     for reading in sorted(entries):
-        print(reading + '\t' + '\t'.join(entries[reading]))
+        for word in entries[reading]:
+            print(f'{reading}\t{word}\t{word_class}')
+
+
+# 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
+CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN',
+           'sudachi propernouns': 'PROPER_NOUN', 'sudachi words': 'NOUN'}
 
 
 main()

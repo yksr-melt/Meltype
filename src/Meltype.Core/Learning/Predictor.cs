@@ -353,19 +353,16 @@ internal sealed class Predictor
     private static EnglishName[] LoadEnglishNames()
     {
         var names = new List<EnglishName>();
-        foreach (var word in Libraries.Lexicon.WordDictionary.ReadEmbedded("brands.txt"))
+        void Add(string file, bool brand)
         {
-            foreach (var reading in word.Readings) names.Add(new(reading.Text, word.Surface, true, names.Count));
-        }
-        foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(Libraries.Lexicon.DictionarySource.ReadEmbedded("loanwords.txt")))
-        {
-            var parts = line.Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length < 2) continue;
-            foreach (var word in parts.Skip(1))
+            foreach (var word in Libraries.Lexicon.WordDictionary.ReadEmbedded(file))
             {
-                if (word.Any(char.IsAsciiLetter)) names.Add(new(parts[0], word, false, names.Count));
+                if (!word.Surface.Any(char.IsAsciiLetter)) continue;
+                foreach (var reading in word.Readings) names.Add(new(reading.Text, word.Surface, brand, names.Count));
             }
         }
+        Add("brands.txt", brand: true);
+        Add("loanwords.txt", brand: false);
         return names.OrderBy(n => n.Reading, StringComparer.Ordinal).ThenBy(n => n.Order).ToArray();
     }
 

@@ -12,11 +12,6 @@ const self = fileURLToPath(import.meta.url);
 const root = path.join(path.dirname(self), '..', 'dictionaries');
 const hiragana = /^[ぁ-ゖー゛゜ゔ]+$/;
 const kana = /^[ぁ-ゖァ-ヺー・ゔヴ]+$/;
-// Mozc の品詞名 (src/data/rules/user_pos.def の 1 列目)
-const mozcPos = new Set(['品詞なし', '名詞', '短縮よみ', 'サジェストのみ', '固有名詞', '人名', '姓', '名', '組織', '地名', '名詞サ変', '名詞形動', '数',
-  'アルファベット', '記号', '顔文字', '副詞', '連体詞', '接続詞', '感動詞', '接頭語', '助数詞', '接尾一般', '接尾人名', '接尾地名',
-  '動詞ワ行五段', '動詞カ行五段', '動詞サ行五段', '動詞タ行五段', '動詞ナ行五段', '動詞マ行五段', '動詞ラ行五段', '動詞ガ行五段', '動詞バ行五段',
-  '動詞ハ行四段', '動詞一段', '動詞カ変', '動詞サ変', '動詞ザ変', '動詞ラ変', '形容詞', '終助詞', '句読点', '独立語', '抑制単語']);
 // Core (WordList.ParseWords・ProperNouns.AddText) の語の区切り。全角空白は区切りでない (含むトークンは語にならず捨てられる)
 const coreTokens = (line: string): string[] => line.split(/[ \t\r,]+/).filter(Boolean);
 
@@ -44,19 +39,6 @@ export interface Issue { line?: number; message: string }
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
 const dictionaries: Record<string, Config> = {
-  // 読み 候補 候補 … (空白区切り)。読みは打ったときの読みと完全一致で引くので、キーを打って作れる文字列だけを通す。
-  // 記号の行 (/ @ . ,) は読みが記号。ローマ字入力で全角になる記号 (-> の読みは ー＞) も通す。全角の英数字は打っても出てこない
-  'candidates.txt': {
-    format: spaced((reading, rest) => [
-      hiragana.test(reading) || /^[\x21-\x7e]+$/.test(reading) || /^[ー！-／：-＠［-｀｛-～]+$/.test(reading) ? null : `読み「${reading}」がひらがなでも記号でもない`,
-      rest.length === 0 ? '候補が無い' : null,
-    ]),
-  },
-  // 語の辞書 (表記<Tab>CLASS …) は Core の WordDictionary が読めない行を例外にするので、Meltype.Core.Tests の WordDictionaryTests が検査する
-  'brands.txt': { format: () => [], keysOf: () => [] },
-  'loanwords.txt': {
-    format: spaced((reading, rest) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`, rest.length === 0 ? '候補が無い' : null]),
-  },
   // 英単語 カタカナ カタカナ …。Core は打った英字を小文字にして引く
   'katakana-spellings.txt': {
     format: spaced((word, rest) => [
@@ -140,13 +122,6 @@ const dictionaries: Record<string, Config> = {
     ]),
     keysOf: line => { const [layout, keys] = line.split('\t'); return [[`${layout}\t${keys}`, line]]; },
   },
-  // 読み<Tab>語句[<Tab>品詞]。Mozc (mozc_server) は知らない品詞名を名詞にするので、品詞名は Mozc の user_pos.def の名前に限る
-  'phrases.txt': {
-    format: tabbed(2, 3, ([reading, , pos]) => [
-      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
-      pos === undefined || mozcPos.has(pos) ? null : `品詞「${pos}」が Mozc の品詞名でない`,
-    ]),
-  },
   // 読み<Tab>語句<Tab>出し始める読み (予測変換の定型句)。出し始める読みは、読みの打ちかけ
   'greetings.txt': {
     format: tabbed(3, 3, ([reading, , start]) => [
@@ -194,12 +169,6 @@ const dictionaries: Record<string, Config> = {
   'names.txt': {
     format: tabbed(1, 1, ([reading]) => [hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`]),
   },
-  // 顔文字に # が入るので、行頭の # だけがコメント。空白も中身なので前後の空白を除かない
-  'emoji.txt': {
-    format: tabbed(2, 99, () => []),
-    commentAt: line => line.trimStart().startsWith('#') ? 0 : -1,
-    untrimmed: true,
-  },
   // 漢字<Tab>要素 要素 … (tools/make-kanji-parts.ts で作る)
   'kanji-parts.txt': {
     format: tabbed(2, 2, ([kanji, parts]) => [
@@ -218,11 +187,6 @@ const dictionaries: Record<string, Config> = {
     commentAt: line => line.startsWith('#') ? 0 : -1,
     keysOf: line => [[line.split('\t')[0]!, line]],
   },
-  'emoji-cldr.txt': {
-    format: tabbed(2, 99, () => []),
-    commentAt: line => line.trimStart().startsWith('#') ? 0 : -1,
-    untrimmed: true,
-  },
   // リアルタイム敬語変換の語彙・表現辞書 (# [セクション名] の後にタブ区切り)
   'keigo.txt': {
     format: () => [],
@@ -234,19 +198,11 @@ const dictionaries: Record<string, Config> = {
 // 国名の語 (tools/make-countries.ts で作る)。Core は propernouns.txt と同じく読む
 dictionaries['countries.txt'] = dictionaries['propernouns.txt']!;
 
-/**
- * 分野の辞書 (dictionaries/domain-*.txt。tools/make-domain-dictionaries.py で作る)。読み<Tab>表記<Tab>表記 …。
- * Core (CandidateDictionary.AddDomainText) は行頭の # だけをコメントとし、タブだけで区切る。読みは打ったかなと完全一致で引く
- */
-const domain: Config = {
-  format: tabbed(2, Infinity, ([reading, ...words]) => [
-    hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
-    ...words.filter(w => w === '').map(() => '空の表記がある'),
-  ]),
-  commentAt: line => line.startsWith('#') ? 0 : -1,
-  keysOf: line => [[line.split('\t')[0]!, line]],
-};
-const configOf = (file: string): Config | undefined => dictionaries[file] ?? (/^domain-[a-z-]+\.txt$/.test(file) ? domain : undefined);
+// 語の辞書 (表記<Tab>CLASS …。分野の辞書 domain-*.txt を含む) は Core の WordDictionary が読めない行を例外にするので、
+// Meltype.Core.Tests の WordDictionaryTests が全行を読んで検査する
+const wordDictionary: Config = { format: () => [], keysOf: () => [] };
+for (const file of ['candidates.txt', 'loanwords.txt', 'brands.txt', 'phrases.txt', 'emoji.txt', 'emoji-cldr.txt']) dictionaries[file] = wordDictionary;
+const configOf = (file: string): Config | undefined => dictionaries[file] ?? (/^domain-[a-z-]+\.txt$/.test(file) ? wordDictionary : undefined);
 
 function spaced(check: (reading: string, rest: string[]) => Problem[]): Format {
   return line => {
