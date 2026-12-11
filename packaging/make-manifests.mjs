@@ -40,17 +40,22 @@ DefaultLocale: ja-JP
 ManifestType: version
 ManifestVersion: 1.6.0
 `);
-// インストーラー (Inno Setup、このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)
+// インストーラー (src/Meltype.Setup。このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)。
+// 独自のインストーラー (InstallerType: exe) なので、引数を書く。ProductCode は「設定 → アプリ」の項目の名前 (Installer.UninstallKey)
 write(`${wingetDir}/${id}.installer.yaml`, `PackageIdentifier: ${id}
 PackageVersion: ${version}
-InstallerType: inno
+InstallerType: exe
 Scope: user
 InstallModes:
   - interactive
   - silent
   - silentWithProgress
+InstallerSwitches:
+  Silent: /VERYSILENT
+  SilentWithProgress: /SILENT
+  Log: /LOG="<LOGPATH>"
 UpgradeBehavior: install
-ProductCode: Meltype_is1
+ProductCode: Meltype
 Installers:
   - Architecture: x64
     InstallerUrl: ${release}/${path.basename(windowsSetup)}
