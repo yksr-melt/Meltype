@@ -23,17 +23,19 @@ internal static class TypedSymbols
     private static readonly Dictionary<char, char> AllOpeners = new(Openers) { ['['] = ']' };
 
     /// <summary>
-    /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。
+    /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。openQuotes は入力の前で開いたままの引用符。
     /// 組の片方が決まった形 (英語の区間の半角・変換で選び直した ＂ “ など) なら、もう片方の打った記号も同じ形にする。
     /// </summary>
-    public static ComposedText Apply(ComposedText text, string typed, SymbolStyle style)
+    public static ComposedText Apply(ComposedText text, string typed, SymbolStyle style, OpenQuotes openQuotes)
     {
         if (!text.Spans.Any(s => s.Kind == SpanKind.Symbol)) return text;
         var chars = new List<(char C, SpanKind Kind)>();
         foreach (var span in text.Spans) foreach (var c in span.Text) chars.Add((c, span.Kind));
         var forms = new char?[chars.Count];
         var half = new bool[chars.Count];
-        if (typed.Length > 0) Decide(chars, forms, half, style);
+        var marks = Marks(chars);
+        var closing = Closing(marks, openQuotes);
+        if (typed.Length > 0) Decide(chars, marks, forms, half, style);
         var result = new List<ComposedText>();
         for (var i = 0; i < chars.Count; i++)
         {
@@ -42,7 +44,7 @@ internal static class TypedSymbols
             {
                 SpanKind.Symbol when forms[i] is { } form => ComposedText.Of(form < 0x80 ? SpanKind.English : SpanKind.Japanese, form.ToString()),
                 SpanKind.Symbol when half[i] || c == '/' && !(i > 0 && chars[i - 1] is { Kind: SpanKind.Japanese, C: >= '\u3000' }) => ComposedText.English(c.ToString()),
-                SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, SymbolForms.Japanese(c, style).ToString()),
+                SpanKind.Symbol => ComposedText.Of(SpanKind.Japanese, SymbolForms.Japanese(c, style, closing[i]).ToString()),
                 // 半角にした記号の間の句読点 ("Go Through, ok") は、打った , . のまま。ほかの記号 (Go！) も打った半角にする
                 SpanKind.Punctuation when half[i] => ComposedText.English(c == '、' ? "," : "."),
                 SpanKind.Japanese when half[i] => ComposedText.English(((char)(c - 0xFEE0)).ToString()),
@@ -52,9 +54,34 @@ internal static class TypedSymbols
         return Merge(ComposedText.Concat(result));
     }
 
-    private static void Decide(List<(char C, SpanKind Kind)> chars, char?[] forms, bool[] half, SymbolStyle style)
+    /// <summary>
+    /// 文字ごとの打った記号 (記号でなければ \0)。英字に挟まれた ' (it's・don't) はアポストロフィなので記号にしない (引用符の組に数えない)。
+    /// </summary>
+    private static List<char> Marks(List<(char C, SpanKind Kind)> chars) =>
+        chars.Select((c, i) => c.C == '\'' && i > 0 && i < chars.Count - 1 && char.IsAsciiLetter(chars[i - 1].C) && char.IsAsciiLetter(chars[i + 1].C) ? '\0'
+            : c.Kind == SpanKind.Symbol ? c.C : TypedOf(c.C)).ToList();
+
+    /// <summary>
+    /// 文字ごとの、引用符を閉じる位置か。同じ引用符は開きと閉じを交互にする (<see cref="Pairs"/> と同じ組)。入力の前で開いたままの引用符は、最初を閉じにする。
+    /// </summary>
+    private static bool[] Closing(List<char> marks, OpenQuotes openQuotes)
     {
-        var typed = chars.Select(c => c.Kind == SpanKind.Symbol ? c.C : TypedOf(c.C)).ToList();
+        var closing = new bool[marks.Count];
+        foreach (var quote in (ReadOnlySpan<char>)['"', '\''])
+        {
+            var close = openQuotes.Has(quote);
+            for (var i = 0; i < marks.Count; i++)
+            {
+                if (marks[i] != quote) continue;
+                closing[i] = close;
+                close = !close;
+            }
+        }
+        return closing;
+    }
+
+    private static void Decide(List<(char C, SpanKind Kind)> chars, List<char> typed, char?[] forms, bool[] half, SymbolStyle style)
+    {
         foreach (var (open, close) in Pairs(typed))
         {
             if (MatchPartner(chars, forms, open, close)) continue;
@@ -62,7 +89,7 @@ internal static class TypedSymbols
             // [ ] は日本語の入力では「」なので、英語の前後でも半角にしない
             if (!Openers.ContainsKey(typed[open])) continue;
             // 設定「記号の形」で形を決めた記号は、英語のそばでもその形のまま
-            if (style.Fixed(typed[open]) is not null) continue;
+            if (style.IsFixed(typed[open])) continue;
             DecideWidth(chars, half, style, open, close);
         }
         HalfWidthWordPrefixes(chars, half);
@@ -127,7 +154,7 @@ internal static class TypedSymbols
 
     // すでに半角の記号 (英語の区間の記号・日本語の中でも半角の ( ))
     private static bool IsHalf(List<(char C, SpanKind Kind)> chars, SymbolStyle style, int i) =>
-        chars[i].Kind == SpanKind.Symbol ? SymbolForms.Japanese(chars[i].C, style) == chars[i].C : chars[i].C < 0x80;
+        chars[i].Kind == SpanKind.Symbol ? SymbolForms.Japanese(chars[i].C, style, closing: false) == chars[i].C : chars[i].C < 0x80;
 
     // 間の記号。日本語の中で打った記号 (Go! の ！) は全角で、句読点は 、。 になっている
     private static bool IsTypedSymbol(List<(char C, SpanKind Kind)> chars, int i) =>
