@@ -67,20 +67,19 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// <summary>
     /// Convert と同じ文節と、この変換で受け取った文節ごとの候補。
     /// 候補の控え (Candidates) は、ほかの変換や覚えさせたときに捨てられることがあるので使わない。
-    /// 文脈は同じ文の日本語 (<see cref="EngineContext.Sentence"/>)。文脈付きと文脈なしの両方で変換し、文節の区切りが同じなら文脈付き
-    /// (漢字の選び方だけが文脈で変わる: この本は + あつい → 厚い)、区切りまで変わるなら文脈なしを使う。前に同じ語があると、
-    /// Mozc は文脈に引きずられて区切りを変えてしまうため (「記号等」含め、 + きごうとう → き|ごうとう → 気強盗)。
+    /// 前の文脈 (request.Before) は Mozc に渡さない (Mozc の文脈はいつも空)。Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、
+    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineRequest)。
     /// </summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidates(ConversionRequest request) =>
-        WithContext(request.Hiragana, request.Before, (context, reading) => Query(context, reading, request.Deadline));
+        WithCandidates(Query("", request.Hiragana, request.Deadline));
 
     /// <summary>ConvertWithCandidates と同じ文節と候補のうち、控えにあるもの (<see cref="IKanjiConverter.Cached"/>)。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? CachedWithCandidates(ConversionRequest request) =>
-        WithContext(request.Hiragana, request.Before, Peek);
+        WithCandidates(Peek("", request.Hiragana));
 
-    /// <summary>ConvertWithCandidates と同じ (前の文脈なし)。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
+    /// <summary>ConvertWithCandidates と同じ。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
-        WithContext(hiragana, null, Request);
+        WithCandidates(Request("", hiragana));
 
     /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。答えなかったら null。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) =>
@@ -91,15 +90,11 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// 作れなければ null。候補は順位の高い方から試す (同じ text を作れる選び方が複数あるとき、変換エンジンの順位に近い方)。
     /// 変換エンジンは読みの中の半角の英数字を全角にする (15にち → １５日) ので、文節の読みに半角の英数字があれば、
     /// 候補と text のその部分を半角にそろえてから比べる (TextChars.NormalizeHalfWidth と同じ。返す文字列も半角)。
-    /// 助詞だけの文節 (に・で など) は、かなの候補しか選ばない。CompositionController は助詞だけの文節をかなに戻すので、
-    /// ほかの候補で作ると Zenzai の結果と違ってしまう (にもつを|に|かいに の に を 2 にすると、荷物をに階に になる)。
     /// </summary>
     internal static IReadOnlyList<ConversionClause>? Align(IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> clauses, string text)
     {
-        var lists = clauses.Select(c => JapaneseParticles.IsParticle(c.Clause.Reading)
-            ? [c.Clause.Reading]
-            : (c.Candidates.Contains(c.Clause.Text) ? c.Candidates : [c.Clause.Text, .. c.Candidates])
-                .Select(candidate => TextChars.NormalizeHalfWidth(candidate, c.Clause.Reading)).ToList()).ToList();
+        var lists = clauses.Select(c => (c.Candidates.Contains(c.Clause.Text) ? c.Candidates : [c.Clause.Text, .. c.Candidates])
+            .Select(candidate => TextChars.NormalizeHalfWidth(candidate, c.Clause.Reading)).ToList()).ToList();
         var chosen = new string[clauses.Count];
         var dead = new HashSet<(int Clause, int Position)>();
         return Fill(0, 0) ? clauses.Select((c, i) => new ConversionClause(c.Clause.Reading, chosen[i]) { Candidates = c.Candidates }).ToList() : null;
@@ -124,17 +119,6 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
             dead.Add((clause, position));
             return false;
         }
-    }
-
-    /// <summary>before から Mozc に渡す文脈を決めて、request (待つ・待たない) で変換する。</summary>
-    private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithContext(string hiragana, string? before,
-        Func<string, string, List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>?> request)
-    {
-        if (EngineContext.Sentence(before) is not { } sentence) return WithCandidates(request("", hiragana));
-        var withContext = request(sentence, hiragana);
-        var plain = request("", hiragana);
-        if (withContext is null || plain is null) return WithCandidates(withContext ?? plain);
-        return WithCandidates(withContext.Select(s => s.Reading).SequenceEqual(plain.Select(s => s.Reading)) ? withContext : plain);
     }
 
     private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>

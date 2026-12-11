@@ -62,7 +62,7 @@ internal static class SettingsPage
     /// <summary>項目のカードを縦に並べる。設定以外のページ (<see cref="Pages"/>) の上にも置く。openGroup があれば <see cref="Groups"/> の項目を 1 枚にまとめる。</summary>
     public static StackPanel Cards(IEnumerable<SettingItem> items, SettingsStore store, Window owner, Action<string>? openGroup, bool profileNote = true)
     {
-        var cards = new StackPanel { Spacing = 4 };
+        var cards = new StackPanel { Spacing = 10 };
         // 値はトレイで選んだプロファイルにも入るので、プロファイルを使い分けている人には、どれを変えているかを出す
         if (profileNote && store.Current.Profiles.Count > 1)
             cards.Children.Add(new TextBlock { Text = $"プロファイル「{store.Current.ActiveProfile}」の値を変えています。", Classes = { "hint" }, Margin = new Thickness(0, 0, 0, 8) });
@@ -128,10 +128,11 @@ internal static class SettingsPage
         var path = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(0, 0, 0, 8),
+            Spacing = 10,
+            Margin = new Thickness(0, 0, 0, 10),
             Children =
             {
+                MainWindow.Tile(category, 38)!,
                 parent,
                 new FluentAvalonia.UI.Controls.FASymbolIcon { Symbol = FluentAvalonia.UI.Controls.FASymbol.ChevronRight, FontSize = 14, VerticalAlignment = VerticalAlignment.Center },
                 Pages.Header(title),
@@ -140,7 +141,9 @@ internal static class SettingsPage
         path.Children[^1].Margin = default;
         var page = new StackPanel { Spacing = 4, Classes = { "page" } };
         page.Children.Add(path);
-        page.Children.Add(Pages.Hint(group.Description));
+        var hint = Pages.Hint(group.Description);
+        hint.Margin = new Thickness(0, 0, 0, 8);
+        page.Children.Add(hint);
         page.Children.Add(Cards(items.Where(i => group.Properties.Contains(i.Property.Name)), store, owner, openGroup: null));
         return page;
     }
