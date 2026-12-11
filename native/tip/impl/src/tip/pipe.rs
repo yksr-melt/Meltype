@@ -23,10 +23,13 @@ use windows::Win32::System::SystemServices::SECURITY_MANDATORY_MEDIUM_RID;
 use windows::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, ResetEvent, WaitForSingleObject,
 };
+use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::{HSTRING, PWSTR};
 
+use crate::protocol::Request;
+
 use super::handle::Owned;
-use super::module::{integrity_of, log, own_integrity};
+use super::module::{implementation_id, integrity_of, log, own_integrity};
 
 /// 応答の上限。超えたら読まずに切る (アプリのメモリを食いつぶさない)
 const MAX_RESPONSE: usize = 1024 * 1024;
@@ -101,6 +104,15 @@ impl Pipe {
                 None
             }
         }
+    }
+
+    /// Meltype.exe に設定画面を開かせる (開くのは Meltype.exe。この DLL からはプロセスを起動しない)。Meltype.exe が応答したら true
+    pub fn open_settings(&mut self, timeout: Duration) -> bool {
+        // 前面のアプリにいるこのプロセスから、Meltype.exe に「Meltype」を前に出す権利を渡す
+        if let Some(pid) = self.server_process_id() {
+            let _ = unsafe { AllowSetForegroundWindow(pid) };
+        }
+        self.transact(&Request::OpenSettings.to_json(implementation_id()), Wait::Optional(timeout)).is_some()
     }
 
     /// つないだ Meltype.exe のプロセス ID

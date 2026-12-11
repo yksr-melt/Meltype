@@ -2,19 +2,20 @@
 // Copyright (C) 2026 Meltype Contributors
 
 //! TSF に渡すテキストサービスの COM オブジェクト。起動している間の Ime に渡すだけで、自分では状態を持たない。
-//! stub (MeltypeTip.dll) が ITfTextInputProcessorEx・ITfDisplayAttributeProvider を委譲し、シンクはこのオブジェクトを TSF に直接渡す。
+//! stub (MeltypeTip.dll) が ITfTextInputProcessorEx・ITfDisplayAttributeProvider・ITfFnConfigure を委譲し、シンクはこのオブジェクトを TSF に直接渡す。
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use windows::Win32::Foundation::{E_INVALIDARG, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::TextServices::{
     IEnumTfDisplayAttributeInfo, ITfCompartmentEventSink, ITfCompartmentEventSink_Impl, ITfComposition, ITfCompositionSink, ITfCompositionSink_Impl,
     ITfContext, ITfDisplayAttributeInfo, ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl, ITfDocumentMgr, ITfEditRecord,
-    ITfKeyEventSink, ITfKeyEventSink_Impl, ITfTextEditSink, ITfTextEditSink_Impl, ITfTextInputProcessor_Impl, ITfTextInputProcessorEx,
-    ITfTextInputProcessorEx_Impl, ITfThreadFocusSink, ITfThreadFocusSink_Impl, ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
+    ITfFnConfigure, ITfFnConfigure_Impl, ITfFunction_Impl, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfTextEditSink, ITfTextEditSink_Impl,
+    ITfTextInputProcessor_Impl, ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfThreadFocusSink, ITfThreadFocusSink_Impl, ITfThreadMgr,
+    ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl,
 };
-use windows::core::{BOOL, GUID, HSTRING, Ref, Result, implement};
+use windows::core::{BOOL, BSTR, GUID, HSTRING, Ref, Result, implement};
 use windows_core::IUnknownImpl;
 
 use super::affine::Affine;
@@ -22,6 +23,7 @@ use super::attributes::{Attribute, Enum};
 use super::guard;
 use super::ime::{Ime, Phase, Sinks};
 use super::keyboard::KeyParam;
+use super::pipe::Pipe;
 
 #[implement(
     ITfTextInputProcessorEx,
@@ -31,7 +33,8 @@ use super::keyboard::KeyParam;
     ITfCompositionSink,
     ITfDisplayAttributeProvider,
     ITfCompartmentEventSink,
-    ITfTextEditSink
+    ITfTextEditSink,
+    ITfFnConfigure
 )]
 pub struct TextService(Affine<Inner>);
 
@@ -235,3 +238,23 @@ impl ITfTextEditSink_Impl for TextService_Impl {
         })
     }
 }
+
+/// 設定画面。Windows の設定の「キーボード オプション」や、ほかのアプリの IME の一覧が、IME を起動せずにこのオブジェクトを作って呼ぶ。
+/// 言語バーの右クリックと同じく Meltype.exe に開かせる。Meltype.exe が応答しなければ失敗を返す (呼んだ側が代わりの画面を出せる)
+impl ITfFnConfigure_Impl for TextService_Impl {
+    fn Show(&self, _: HWND, _: u16, _: *const GUID) -> Result<()> {
+        guard::com(|| {
+            let mut pipe = Pipe::new(self.0.get()?.endpoint.clone());
+            if pipe.open_settings(SETTINGS_TIMEOUT) { Ok(()) } else { Err(E_FAIL.into()) }
+        })
+    }
+}
+
+impl ITfFunction_Impl for TextService_Impl {
+    fn GetDisplayName(&self) -> Result<BSTR> {
+        guard::com(|| Ok(BSTR::from("Meltype")))
+    }
+}
+
+/// 設定画面を開く要求の応答を待つ時間。Meltype.exe は開くのを待たずに応答する
+const SETTINGS_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(800);
