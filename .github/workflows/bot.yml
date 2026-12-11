@@ -225,7 +225,8 @@ jobs:
               git fetch --quiet --no-tags origin $v.sha
               git worktree add --quiet --detach $root $v.sha
             }
-            $devTools = "$root/src/Meltype.Core.DevTools"
+            # src/Meltype.Core.DevTools に分ける前の commit (/repro <SHA> の、古い main から分かれた PR の merge base) は、--repro が src/Meltype.Core.Tests にある
+            $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
             $i = 0
             foreach ($r in ($env:REPROS | ConvertFrom-Json)) {
               $build = if ($i -gt 0) { '--no-build' }
