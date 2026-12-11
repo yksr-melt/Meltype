@@ -131,8 +131,7 @@ internal sealed class WordJudge
     {
         if (manual || raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return false;
         var lower = raw.ToLowerInvariant();
-        var analysis = Romaji.Analyze(lower);
-        if (!analysis.IsValid || analysis.Partial.Length == 0 || analysis.Partial is "n" or "nn") return false;
+        if (Romaji.Analyze(lower, final: true) is not { IsValid: true, Partial.Length: > 0 }) return false;
         return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
     }
 
