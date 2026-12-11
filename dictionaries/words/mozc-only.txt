@@ -1,0 +1,16 @@
+# Meltype Zenzai を使わずに Mozc だけで変換するとき (Android・Zenzai を OFF にしたとき・Zenzai が時間切れで Mozc の答えを使うとき) の回避策。
+# ワークアラウンド (Mozc の誤変換): 語でない句を Mozc のユーザー辞書に渡し、Mozc の文節の区切りと活用を直す。Zenzai はこの辞書が無くても正しく変換する。
+# Zenzai を使わずに変換する場面が無くなったら消す。形式は mozc.txt と同じ。
+# 関西弁の言い方 (や内科医・や内科 に区切られていた: issue #368)
+やないかい	CLASS INTERJECTION	READING やないかい
+やないか	CLASS INTERJECTION	READING やないか
+# どしたの (どうしたの のくだけた言い方) を 土下の にしない (issue #1014)
+どしたの	CLASS INTERJECTION	READING どしたの
+# したので を 下ので にしない (issue #1019)
+したので	CLASS NOUN	READING したので
+# きょうひさしぶり の きょうひ を 共 にしない (issue #872)
+今日久しぶり	CLASS NOUN	READING きょうひさしぶり
+# になった を 担った にしない (issue #917)
+になった	CLASS NOUN	READING になった
+# 違くない・違くて・違くなる を 地学 にしない (#2777)。違い を形容詞にして、Mozc に 違く の活用を作らせる
+違い	CLASS ADJ_I	READING ちがい

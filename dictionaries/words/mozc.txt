@@ -1,4 +1,5 @@
-# Meltype 変換エンジン (Mozc) が誤変換する語句。Mozc のユーザー辞書にだけ渡し、文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
+# Meltype 変換エンジン (Mozc) が誤変換する語。Mozc のユーザー辞書にだけ渡し、文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
+# 語でない句で、Zenzai なら辞書なしで正しく変換されるもの (したので) は mozc-only.txt に入れる。
 # 形式は語の辞書。CLASS は Mozc の品詞にして渡す (UserDictionary.MozcPos)。動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
 # 語の数が増えると、ユーザーの語を含むすべての語のコストが上がるので、Mozc が間違える語句だけを入れる。
 # 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
@@ -10,9 +11,7 @@
 甲斐性ない	CLASS ADJ_I	READING かいしょうない
 甲斐性なし	CLASS NOUN	READING かいしょうなし
 Eメール	CLASS NOUN	READING えーめーる
-# 関西弁の言い方 (や内科医・や内科 に区切られていた。しゃーなし は 西なし になっていた: issue #368)
-やないかい	CLASS INTERJECTION	READING やないかい
-やないか	CLASS INTERJECTION	READING やないか
+# 関西弁の言い方 (やないの は 柳井の に、しゃーなし は 西なし になっていた: issue #368)
 やないの	CLASS INTERJECTION	READING やないの
 しゃーなし	CLASS NOUN	READING しゃーなし
 # funyaosu が「不ニャオス」になっていた (issue #928)
@@ -31,22 +30,12 @@ Eメール	CLASS NOUN	READING えーめーる
 ドパガキ	CLASS NOUN	READING どぱがき
 # 揚げ足取るな が 揚げ足とルナ になっていた (issue #147)
 揚げ足取る	CLASS VERB_GODAN_R	READING あげあしとる
-# 違くない・違くて・違くなる を 地学 にしない (#2777)
-違い	CLASS ADJ_I	READING ちがい
 # りょかい (了解のくだけた書き方) を 呂会 にしない (issue #1041)
 りょかい	CLASS INTERJECTION	READING りょかい
 # にがっき (二学期) を に学期 にしない (issue #1037)。いちがっき も 一楽器 になる
 一学期	CLASS NUMBER	READING いちがっき
 二学期	CLASS NUMBER	READING にがっき
 三学期	CLASS NUMBER	READING さんがっき
-# どしたの (どうしたの のくだけた言い方) を 土下の にしない (issue #1014)
-どしたの	CLASS INTERJECTION	READING どしたの
-# したので を 下ので にしない (issue #1019)
-したので	CLASS NOUN	READING したので
-# きょうひさしぶり の きょうひ を 共 にしない (issue #872)
-今日久しぶり	CLASS NOUN	READING きょうひさしぶり
-# になった を 担った にしない (issue #917)
-になった	CLASS NOUN	READING になった
 # フォロ爆 を フォロバ区 にしない (issue #1268)
 フォロ爆	CLASS NOUN	READING ふぉろばく
 # きゅうくらりん (曲名) を 旧クラリン にしない (issue #1278)

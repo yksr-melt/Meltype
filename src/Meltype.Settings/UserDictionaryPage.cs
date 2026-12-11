@@ -16,7 +16,7 @@ internal static class UserDictionaryPage
 {
     public const string Title = "ユーザー辞書";
 
-    // 同梱の語 (mozc.txt・zenzai.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
+    // 同梱の語 (mozc.txt・mozc-only.txt・zenzai.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
     private static UserDictionary Open() => new(AppPaths.UserDictionaryFile, builtIn: false);
 
     /// <param name="newWord">登録欄に入れておく語と読み (Windows の単語の登録のホットキーで、選んでいた語)。</param>
