@@ -78,11 +78,19 @@ test('同じ SHA の Pull Request に同意がまだの作者がいれば、一�
   }
 });
 
-test('同じ SHA の作者が全員同意済み・メンテナーなら成功にする。ほかの SHA の作者は見ない', () => {
-  const pulls = [pull(7, 6), pull(8, 7, 'abc', 'COLLABORATOR'), pull(9, 5, 'other')];
+test('同じ SHA の作者が全員同意済み・OWNER なら成功にする。ほかの SHA の作者は見ない', () => {
+  const pulls = [pull(7, 6), pull(8, 7, 'abc', 'OWNER'), pull(9, 5, 'other')];
   const writes = run(workflowRun, { pulls, signed: [signed(6)] });
   assert.deepEqual(statuses(writes), ['success']);
   assert.deepEqual(comments(writes), []);
+});
+
+test('MEMBER・COLLABORATOR でも同意がまだなら失敗にし、お願いする', () => {
+  for (const association of ['MEMBER', 'COLLABORATOR']) {
+    const writes = run(workflowRun, { pulls: [pull(7, 5, 'abc', association)], signed: [] });
+    assert.deepEqual(statuses(writes), ['failure']);
+    assert.deepEqual(comments(writes), ['/issues/7/comments']);
+  }
 });
 
 test('開いている Pull Request の 2 ページ目も見る', () => {

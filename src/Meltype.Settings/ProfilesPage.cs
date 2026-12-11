@@ -16,12 +16,8 @@ internal static class ProfilesPage
         // 一度もプロファイルを作っていない config.json は、Normalize で「標準」を足す
         var settings = store.Current.Clone().Normalize(reportShortcutExclusions: false);
         var page = new StackPanel { Spacing = 8, Classes = { "page" } };
-        page.Children.Add(new TextBlock
-        {
-            Text = "Meltype の有効 / 無効・ログ・更新はプロファイル共通です。",
-            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-            Opacity = 0.7,
-        });
+        page.Children.Add(Pages.Header("プロファイル"));
+        page.Children.Add(Pages.Hint("Meltype の有効 / 無効・ログ・更新はプロファイル共通です。"));
         foreach (var name in settings.ProfileNames)
         {
             var active = name == settings.ActiveProfile;

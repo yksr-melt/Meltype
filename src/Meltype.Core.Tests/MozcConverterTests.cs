@@ -8,14 +8,14 @@ using Meltype.Conversion.Engines;
 
 namespace Meltype.Tests;
 
-/// <summary>Mozc の変換ヘルパーの起動・起動し直し (本物の Mozc の代わりに、同じプロセスで答える <see cref="FakeMozcHelper"/> を使う)。</summary>
+/// <summary>Mozc (mozc_server) の起動・起動し直し (本物の Mozc の代わりに、同じプロセスで答える <see cref="FakeMozc"/> を使う)。</summary>
 public static class MozcConverterTests
 {
     [Fact]
     public static void Mozc_ConvertReturnsTheCandidatesReceivedWithEachClause()
     {
         // 入力中の文節の候補は、ライブ変換と一緒に届いたこの候補から作る (候補のために別の要求を出さない)
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         var plain = new ConversionRequest("かわいいね", null);
         Assert.Equal("可愛い", mozc.Convert(plain)![0].Candidates![0]);
     }
@@ -25,7 +25,7 @@ public static class MozcConverterTests
     {
         // ユーザー辞書を渡すと控えを捨てる。ワーカーが答えを控えてから、待っていた変換が控えを読むまでの間に渡されると、
         // 答えを待つ変換 (Deadline なし) が null を返していた (RuntimeTests.MissingZenzai_ConvertsWithInProcessMozc が負荷の高いときに落ちた)
-        using var mozc = new MozcConverter(new FakeMozcHelper(FakeMozcHelper.Answer));
+        using var mozc = new MozcConverter(new FakeMozc(FakeMozc.Answer));
         var sent = false;
         mozc.ResultReady += () =>
         {
@@ -40,7 +40,7 @@ public static class MozcConverterTests
     [Fact]
     public static void Mozc_StartsInBackground_AndDoesNotWaitForIt()
     {
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
 
         // 起動しているあいだ (READY を待っているあいだ) の変換は、待たずに null を返す (呼び出し側はかなのまま見せる)
         mozc.WarmUp();
@@ -49,7 +49,7 @@ public static class MozcConverterTests
         Assert.True(watch.ElapsedMilliseconds < 500, $"起動を待たない ({watch.ElapsedMilliseconds}ms)");
         Assert.True(WaitConverted(mozc, "い"), "起動したら変換する");
 
-        // ヘルパーが落ちたら、起動し直しを待たずに null を返し、起動し直したらまた変換する
+        // Mozc が落ちたら、起動し直しを待たずに null を返し、起動し直したらまた変換する
         Assert.True(mozc.ConvertClauses("おちる", null, deadline: Environment.TickCount64 + 5000) is null, "落ちた");
         watch.Restart();
         Assert.True(mozc.ConvertClauses("う", null, deadline: 0) is null, "起動し直しを待たない");
@@ -61,11 +61,11 @@ public static class MozcConverterTests
     [Fact]
     public static void Mozc_Reading_AsksTheHelper()
     {
-        using var mozc = FakeMozcHelper.Converter();
+        using var mozc = FakeMozc.Converter();
         Assert.Equal("かんじ", mozc.Reading("漢字"));
         Assert.True(mozc.Reading("読めない") is null, "逆変換できなければ null");
         Assert.True(mozc.IsAvailable, "逆変換できなくても使える");
-        // かなだけの文字列はヘルパーに聞かずにひらがなにする
+        // かなだけの文字列は Mozc に聞かずにひらがなにする
         var hybrid = new HybridConverter(mozc);
         Assert.Equal("めるたいぷ", hybrid.Reading("メルタイプ"));
         Assert.Equal("かんじ", hybrid.Reading("漢字"));
@@ -75,8 +75,8 @@ public static class MozcConverterTests
     [Fact]
     public static void Mozc_Cached_DoesNotAskTheHelper()
     {
-        // 見せる答えを探すだけの問い合わせは、ヘルパーへの依頼を出さない (出すと、最後の 1 件だけを処理するワーカーで、本当に要る依頼を上書きする)
-        var helper = new FakeMozcHelper((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
+        // 見せる答えを探すだけの問い合わせは、Mozc への依頼を出さない (出すと、最後の 1 件だけを処理するワーカーで、本当に要る依頼を上書きする)
+        var helper = new FakeMozc((_, reading) => reading + "\x1f" + reading.ToUpperInvariant());
         using var mozc = new MozcConverter(helper);
         Assert.True(mozc.Cached(new ConversionRequest("かな", null)) is null, "控えに無ければ null");
         Assert.Equal(0, helper.Requests.Count(r => r.StartsWith("C\t", StringComparison.Ordinal)));
@@ -91,7 +91,7 @@ public static class MozcConverterTests
     public static void Hybrid_Require_UsesMozcWhenZenzaiCannotAnswer()
     {
         // Zenzai を使わない設定・入っていない PC では、ライブ変換の表示 (ZenzaiUse.Require) も Mozc の答えを見せる
-        var helper = new FakeMozcHelper((_, reading) => reading + "\x1f漢字");
+        var helper = new FakeMozc((_, reading) => reading + "\x1f漢字");
         using var mozc = new MozcConverter(helper);
         using var zenzai = new ZenzaiConverter("/no/such/llama-server", "/no/such.gguf", "/no/such/zenzai-servers");
         var request = new ConversionRequest("かんじ", null) { Zenzai = ZenzaiUse.Require };
@@ -103,7 +103,7 @@ public static class MozcConverterTests
     public static void ZenzaiAnswer_DropsReadingNotTypedYet()
     {
         // Issue #1511: - の後の にゅうりょ を、Zenzai が 入力 と続きまで補って変換する。実際の Mozc の候補と逆変換の読み
-        var helper = new FakeMozcHelper(
+        var helper = new FakeMozc(
             (_, reading) => reading switch
             {
                 "ぶんぴ" => "ぶんぴ\x1f分泌",

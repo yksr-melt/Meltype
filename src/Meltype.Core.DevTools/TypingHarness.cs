@@ -73,7 +73,7 @@ internal static class TypingHarness
                 "したい" => [new("したい", "死体")],
                 // 本物の Mozc は、読みの英単語の後ろの付属語を英単語と 1 つの文節にする (pythonなら・ｐｕｓｈした。英字は全角にする)
                 _ when System.Text.RegularExpressions.Regex.IsMatch(hiragana, "[A-Za-z]+(なら|したい|した)") => [.. System.Text.RegularExpressions.Regex.Matches(hiragana, "[A-Za-z]+(?:なら|したい|した)?|[^A-Za-z]+")
-                    .Select(m => new ConversionClause(m.Value, m.Value.Any(char.IsAsciiLetter) ? CompositionText.ToFullWidth(m.Value) : Convert(m.Value, before) ?? m.Value))],
+                    .Select(m => new ConversionClause(m.Value, m.Value.Any(char.IsAsciiLetter) ? Libraries.Chars.TextChars.ToFullWidth(m.Value) : Convert(m.Value, before) ?? m.Value))],
                 // 1 拍の拗音: 本物の変換エンジンは きょ を 虚 にする
                 "きょ" => [new("きょ", "虚")],
                 _ => null,
