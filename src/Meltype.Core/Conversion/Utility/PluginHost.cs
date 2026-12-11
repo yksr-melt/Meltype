@@ -108,8 +108,8 @@ internal sealed class PluginHost : IDisposable
             old = _process;
             _process = null;
             _enabled = files.Length > 0 && File.Exists(_hostPath);
+            lock (_answerGate) _last = null;
         }
-        lock (_answerGate) _last = null;
         if (old is not null) End(old);
         // 子プロセスを同梱しないのは Android と、手元で組み立てたもの
         if (files.Length > 0 && !_enabled) Diagnostics.Log.Warn($"プラグインを動かす {Path.GetFileName(_hostPath)} が無いので、プラグインを使えません");
@@ -182,10 +182,14 @@ internal sealed class PluginHost : IDisposable
             return;
         }
         bool missed;
-        lock (_answerGate)
+        lock (_gate)
         {
-            _last = new Answer(reading, query.Id, response.Candidates);
-            missed = _missed == query.Id;
+            if (_generation != generation) return;
+            lock (_answerGate)
+            {
+                _last = new Answer(reading, query.Id, response.Candidates);
+                missed = _missed == query.Id;
+            }
         }
         if (missed) Answered?.Invoke();
     }
@@ -233,8 +237,20 @@ internal sealed class PluginHost : IDisposable
                 : $"プラグインを動かすプロセスが {AnswerMs / 1000} 秒答えないので終了します");
             return null;
         }
-        var response = JsonSerializer.Deserialize(text, PluginJsonContext.Default.PluginResponse)
-            ?? throw new InvalidDataException("プラグインを動かすプロセスの答えが null です");
+        PluginResponse? response;
+        try
+        {
+            response = JsonSerializer.Deserialize(text, PluginJsonContext.Default.PluginResponse);
+        }
+        catch (JsonException)
+        {
+            response = null;
+        }
+        if (response is null || response.Candidates is null || response.Errors is null || response.Logs is null)
+        {
+            Diagnostics.Log.Warn("プラグインを動かすプロセスから正しくない答えが届いたので終了します");
+            return null;
+        }
         foreach (var error in response.Errors)
             Diagnostics.Log.Warn($"プラグイン {error.Plugin}: {error.Reason}{(error.Message is { } message ? $" {Diagnostics.Log.Text(message, _logTypedText())}" : "")}");
         foreach (var log in response.Logs)

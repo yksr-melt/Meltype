@@ -37,7 +37,7 @@ public sealed class PluginTests : IDisposable
     /// <summary>
     /// 変換を始めたときの、読みへのプラグインの候補 (プラグインを 1 回動かす)。子プロセスはテストでは JIT で動くので、答えが <see cref="PluginHost.WaitMs"/> に
     /// 間に合わないことがある。そのときは入力欄と同じく、答えが届くまで、プラグインを動かさずに変換し直す (deadline を過ぎた問い合わせ)。
-    /// 前の答えと区別するため、続けて呼ぶときは違う読みにする。
+    /// 前の答えと区別するため、同じ読みの再実行のテストでは別に答えが変わることを待つ。
     /// </summary>
     private IReadOnlyList<string> Candidates(string reading)
     {
@@ -63,6 +63,19 @@ public sealed class PluginTests : IDisposable
         Write("omikuji.js", Omikuji);
         _host.Refresh();
         Assert.Equal(["大吉"], Candidates("おみくじ"));
+    }
+
+    [Fact]
+    public void SameReading_RunsThePluginAgain()
+    {
+        Write("count.js", """
+            let calls = 0;
+            function convert(input) { return [String(++calls)]; }
+            """);
+        _host.Refresh();
+        Assert.Equal(["1"], Candidates("おなじ"));
+        _host.Candidates("おなじ", long.MaxValue);
+        Assert.True(SpinWait.SpinUntil(() => _host.Candidates("おなじ", 0).SequenceEqual(["2"]), TimeSpan.FromSeconds(10)));
     }
 
     [Fact]
