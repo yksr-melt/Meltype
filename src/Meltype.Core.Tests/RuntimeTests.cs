@@ -20,7 +20,7 @@ public static class RuntimeTests
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
         Assert.True(runtime.Settings.Current.UseZenzai);
-        var converter = runtime.CreateConverter(directory.Path, new FakeMozcHelper(FakeMozcHelper.Answer));
+        var converter = runtime.CreateConverter(directory.Path, new FakeMozc(FakeMozc.Answer));
         Assert.True(converter.ConvertClauses("きょう", null) is [{ Text: "今日", Zenzai: false }]);
         Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
     }
@@ -64,12 +64,12 @@ public static class RuntimeTests
         Directory.CreateDirectory(profile);
         File.WriteAllText(Path.Combine(profile, "boundary.db"), "");
         File.WriteAllText(Path.Combine(profile, "segment.db"), "");
-        var helper = Path.Combine(profile, "meltype_mozc_helper");
-        File.WriteAllText(helper, "installed helper");
+        var server = MeltypeRuntime.MozcServerPath(directory.Path);
+        File.WriteAllText(server, "installed server");
         runtime.CreateConverter(directory.Path);
         Assert.True(!File.Exists(Path.Combine(profile, "boundary.db")), "前の版の区切りの学習を捨てる");
         Assert.True(!File.Exists(Path.Combine(profile, "segment.db")), "前の版の候補の学習を捨てる");
-        Assert.Equal("installed helper", File.ReadAllText(helper), "アプリの配置先と同じデータフォルダーでも、ヘルパーを残す");
+        Assert.Equal("installed server", File.ReadAllText(server), "アプリの配置先と同じデータフォルダーでも、mozc_server を残す");
     }
 
     [Fact]

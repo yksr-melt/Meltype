@@ -6,7 +6,7 @@
 | --- | --- |
 | IME 本体 (`Sources/MeltypeIME`, Swift) | キーを受け取り、変換中の文字と候補を表示し、確定した文字を入力欄に入れる |
 | 判定の本体 (`src/Meltype.Core.CApi` → `libMeltypeNative.dylib`) | Windows 版と共通の C# の部分 (`src/Meltype.Core`: 英語 / 日本語の判定・ローマ字・変換の流れ・学習・辞書) を NativeAOT で Mac 用のライブラリにしたもの |
-| 漢字変換 | 本体が `Resources/mozc/` の Mozc の変換ヘルパーを起動する (Windows・Linux 版と同じ)。Zenzai は、`build.sh` が取ってきて `Resources/zenzai/` に同梱する llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) |
+| 漢字変換 | 本体が `Resources/mozc/` の Mozc (mozc_server) を起動する (Windows・Linux 版と同じ)。Zenzai は、`build.sh` が取ってきて `Resources/zenzai/` に同梱する llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) |
 
 全体の仕組み・テストは [docs/dev/DEVELOPMENT.md](../docs/dev/DEVELOPMENT.md) にあります。コマンドはどれも、リポジトリのフォルダーで実行します。
 
@@ -16,7 +16,7 @@
 
 - Swift 6.1 以降を含む Xcode、またはコマンドライン ツール (`xcode-select --install`)
 - .NET 11 SDK (<https://dotnet.microsoft.com/download>。または `curl -sSL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 11.0`)
-- Mozc の変換ヘルパーとライセンスの 3 ファイル (`native/mozc/bin/mac/`)。以下の手順で用意します
+- Mozc (mozc_server) とライセンスの 3 ファイル (`native/mozc/bin/mac/`)。以下の手順で用意します
 
 Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から取得します。ソースから Mozc をビルドする必要はありません。
 [GitHub CLI](https://cli.github.com/) を入れて `gh auth login` で GitHub にログインした後、リポジトリのルートで次を実行してください。
@@ -34,22 +34,22 @@ Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から�
     gh run download "$run_id" --repo yksr-melt/Meltype --name meltype-mac --dir "$mozc_tmp"
     unzip -q "$mozc_tmp"/Meltype-*.zip -d "$mozc_tmp"
     mkdir -p native/mozc/bin/mac
-    cp "$mozc_tmp"/Meltype-mac/Meltype.app/Contents/Resources/mozc/{meltype_mozc_helper,MOZC-LICENSE.txt,MOZC-CREDITS.html} native/mozc/bin/mac/
-    chmod +x native/mozc/bin/mac/meltype_mozc_helper
+    cp "$mozc_tmp"/Meltype-mac/Meltype.app/Contents/Resources/mozc/{mozc_server,MOZC-LICENSE.txt,MOZC-CREDITS.html} native/mozc/bin/mac/
+    chmod +x native/mozc/bin/mac/mozc_server
 )
 ```
 
 ブラウザーで取得する場合も GitHub へのログインが必要です。[Actions の mac](https://github.com/yksr-melt/Meltype/actions/workflows/mac.yml) で、main の成功した実行を開き、Artifacts の `meltype-mac` をダウンロードします。
-ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `meltype_mozc_helper`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
-`meltype_mozc_helper` に実行権限がなければ、`chmod +x native/mozc/bin/mac/meltype_mozc_helper` を実行します。成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
+ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `mozc_server`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
+`mozc_server` に実行権限がなければ、`chmod +x native/mozc/bin/mac/mozc_server` を実行します。成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
 
-成果物は Apple シリコン用だけです。Intel Mac と、ヘルパーのソースや `native/mozc/MOZC_COMMIT` を変えた場合は、[Bazelisk](https://github.com/bazelbuild/bazelisk) を用意して、次のように手元でビルドします。`BAZEL` で Bazelisk の場所を指定します (初回 30〜40 分)。
+成果物は Apple シリコン用だけです。Intel Mac と、`native/mozc/mozc.patch` や `native/mozc/MOZC_COMMIT` を変えた場合は、[Bazelisk](https://github.com/bazelbuild/bazelisk) を用意して、次のように手元でビルドします。`BAZEL` で Bazelisk の場所を指定します (初回 30〜40 分)。
 
 ```bash
-BAZEL="$(command -v bazelisk)" native/mozc/build-mozc-helper.sh
+BAZEL="$(command -v bazelisk)" native/mozc/build-mozc.sh
 ```
 
-ヘルパーを用意した後、本体をビルドします。
+`mozc_server` を用意した後、本体をビルドします。
 
 ```bash
 mac/build-cli.sh --setup --all
@@ -69,7 +69,7 @@ macOS から Meltype の有効化を求められたら「許可」を押しま�
 
 ## 1 つのコマンドで更新する
 
-先に[ビルドする](#ビルドする)の手順で Mozc の変換ヘルパーを用意してください。手元のソースで、入れてある Meltype を新しくします。使用中の入力ソースを入れ替えるので、入れ替えてよいときだけ実行します。
+先に[ビルドする](#ビルドする)の手順で Mozc (mozc_server) を用意してください。手元のソースで、入れてある Meltype を新しくします。使用中の入力ソースを入れ替えるので、入れ替えてよいときだけ実行します。
 
 ```bash
 bash mac/update.sh

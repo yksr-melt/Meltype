@@ -75,7 +75,7 @@ unsigned char* malloc_java_bytes(JNIEnv* env, jbyteArray result) {
     return buffer;
 }
 
-// One Mozc helper request line in, one answer line out (native/mozc/meltype_mozc_helper.cc). NULL on failure.
+// One Mozc request line in, one answer line out (src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs). NULL on failure.
 unsigned char* mozc_request(unsigned char* request) {
     CallbackEnvironment jni;
     if (!jni.env || !callback_instance) return nullptr;

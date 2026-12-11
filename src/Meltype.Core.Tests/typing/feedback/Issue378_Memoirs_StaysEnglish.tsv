@@ -1,0 +1,4 @@
+# Issue #378: memoirs が メモリ絵s になる報告。今の main では memoirs・memories とも英字のまま (戻らないように)
+memoirs	memoirs
+memories	memories
+memoirsgaii	memoirsがいい
