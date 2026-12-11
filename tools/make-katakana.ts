@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、カタカナで書く語の読みの一覧 dictionaries/katakana.txt を作る。
+// JMdict (EDRDG、CC BY-SA 4.0) から、カタカナで書く語の読みの一覧 dictionaries/tables/katakana.txt を作る。
 // 日英の区切り (ReadingLattice.cs) で、readings.txt に無いカタカナ語 (ホスティング) を日本語の語として読むのに使う。
-//   node tools/make-katakana.ts JMdict_e.xml > dictionaries/katakana.txt
+//   node tools/make-katakana.ts JMdict_e.xml > dictionaries/tables/katakana.txt
 // よく使う語の印の有無によらず、カタカナだけの読みを入れる。
 // 3 文字以下の語は入れない。英単語をローマ字で読むと、その一部に短いカタカナ語がたまたま現れて、英単語が日本語に割られる
 // (gameover の ガメ、thin の ティン、massive の シヴェ)。よく使う短いカタカナ語 (ペン) は readings.txt にある。

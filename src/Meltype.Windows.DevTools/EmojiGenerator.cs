@@ -8,9 +8,11 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// Unicode CLDR の絵文字の日本語の名前・キーワード (common/annotations/ja.xml, annotationsDerived/ja.xml) から、
-/// 絵文字の辞書 dictionaries/emoji-cldr.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="MozcServerPath"/>)。
+/// 絵文字の辞書 dictionaries/words/emoji-cldr.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="MozcServerPath"/>)。
 ///
-///   dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji ja.xml ja-derived.xml dictionaries/emoji-cldr.txt
+///   dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji ja.xml ja-derived.xml emoji-cldr.tsv
+///   node tools/to-word-dictionary.ts &lt; emoji-cldr.tsv &gt; dictionaries/words/emoji-cldr.txt
+/// 出力は「読み&lt;Tab&gt;絵文字&lt;Tab&gt;CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。
 /// </summary>
 internal static class EmojiGenerator
 {
@@ -67,15 +69,13 @@ internal static class EmojiGenerator
 
         var builder = new StringBuilder();
         builder.AppendLine("# Meltype 絵文字の辞書 (Unicode CLDR の日本語の名前・キーワードから自動生成)");
-        builder.AppendLine("# 形式: 読み<Tab>絵文字<Tab>絵文字 …  (手で書いた emoji.txt の候補の後に並ぶ)");
+        builder.AppendLine("# 形式: 語の辞書 (表記<Tab>CLASS SYMBOL<Tab>READING 読み …)。手で書いた emoji.txt の候補の後に並ぶ");
         builder.AppendLine("# 元データ: Unicode CLDR common/annotations/ja.xml, common/annotationsDerived/ja.xml");
         builder.AppendLine("# Copyright © 1991-2026 Unicode, Inc. Unicode License v3 (SPDX: Unicode-3.0)。全文は THIRD-PARTY-NOTICES.md。");
-        builder.AppendLine("# 読みは Mozc の逆変換で求めた。作り直し: dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji …");
+        builder.AppendLine("# 読みは Mozc の逆変換で求めた。作り直し: dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji … の後に node tools/to-word-dictionary.ts");
         foreach (var (reading, list) in entries.OrderBy(e => e.Key, StringComparer.Ordinal))
         {
-            builder.Append(reading);
-            foreach (var emoji in list.Take(MaxPerReading)) builder.Append('\t').Append(emoji);
-            builder.Append('\n');
+            foreach (var emoji in list.Take(MaxPerReading)) builder.Append(reading).Append('\t').Append(emoji).Append("\tSYMBOL\n");
         }
         File.WriteAllText(output, builder.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"絵文字 {count} 個、読み {entries.Count} 個を {output} に書きました。");
