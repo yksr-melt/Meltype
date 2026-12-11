@@ -56,13 +56,7 @@ internal static class AnswerFixes
                 ? "ガチ" + clause.Text["勝ち".Length..] : null;
             if (preferred is not null) clauses[i] = Prefer(clause, preferred);
         }
-        IReadOnlyList<FixedAnswer> answers = clauses;
-        if (context.TypedLetterOrDigit) answers = KeepTypedSymbols(answers, kana);
-        // ワークアラウンド: 英単語 + 付属語 (python|なら、push|した): 変換エンジンは英語の後ろの読みだけを見て、文の頭の語 (奈良・下) にしてしまう。かなのまま。
-        // 変換エンジンに文脈 (英単語・これ) を渡しても、名詞の読みを前に付けて変換しても、なら・しか・しよう は直らなかった。
-        // 変換エンジンが英単語を前の文脈として受け取り、後ろの読みを付属語として変換するようになったら消せる
-        if (context.AfterEnglish && answers.Count > 0 && IsParticleAfterEnglish(context, answers[0])) answers = [Prefer(answers[0], answers[0].Reading), .. answers.Skip(1)];
-        return answers;
+        return context.TypedLetterOrDigit ? KeepTypedSymbols(clauses, kana) : clauses;
     }
 
     /// <summary>
@@ -128,25 +122,8 @@ internal static class AnswerFixes
         return joined;
     }
 
-    /// <summary>
-    /// 英単語の後ろの、名詞に付く付属語 (助詞・助動詞) か する の活用の文節を、変換エンジンが漢字で始めた
-    /// (なら → 奈良、しか → 歯科、なの → 名の、した → 下、したい → 死体)。
-    /// </summary>
-    private static bool IsParticleAfterEnglish(AnswerContext context, FixedAnswer clause) =>
-        (NounAttachedWords.Contains(clause.Reading) || context.StartsWithSuruForm(clause.Reading)) &&
-        clause.Text.Length > 0 && !KanaChars.IsKana(clause.Text[0]) && clause.Text != clause.Reading;
-
-    // 名詞に付く付属語。文節の読み全体と比べるので、変換エンジンが 1 つの文節にまとめる形 (には・なので) も並べる。
-    // か は入れない: 英単語の後ろの 化 (docker化・API化) を変換エンジンが出したときに、かなに戻してしまう
     // 助詞だけの文節の読み (ワークアラウンド (Mozc の誤変換) で、かなに戻す読み)
     private static readonly HashSet<string> MozcParticles = ["は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "から", "まで", "より"];
-
-    private static readonly HashSet<string> NounAttachedWords =
-    [
-        "が", "を", "に", "で", "と", "の", "は", "も", "へ", "や", "から", "まで", "より", "って", "とか", "とは", "には", "では", "にも", "でも",
-        "への", "での", "との", "なら", "しか", "だけ", "のみ", "ほど", "など", "くらい", "ぐらい", "ばかり", "さえ", "すら", "こそ", "ずつ", "ごと", "とも", "ども", "やら", "なり",
-        "だ", "です", "だった", "でした", "だろう", "でしょう", "だよ", "だね", "だし", "だから", "じゃ", "なの", "なのに", "なので", "かも", "みたい", "っぽい", "らしい",
-    ];
 
     private static readonly HashSet<char> SentencePunctuation = ['、', '。', '，', '．', ',', '.', '！', '？', '!', '?', '…', '‥', '「', '」', '(', ')', '（', '）', ' ', '　'];
 
@@ -178,15 +155,14 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 
 /// <summary>
 /// <see cref="AnswerFixes.Fix"/> が読む文脈。Surrounding は文脈の手がかりに渡す前の文字 (キャレットの前と変換ボックスの英語)、Following はキャレットの後ろ、
-/// PrecedingText はキャレットの前の文字。AfterEnglish は直す読みが英語の区間のすぐ後ろか、TypedLetterOrDigit は打ったものに英数字があるか。
+/// PrecedingText はキャレットの前の文字、TypedLetterOrDigit は打ったものに英数字があるか。
 /// </summary>
 /// <param name="ContextRule">文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</param>
 /// <param name="Learned">前に選び直した変換 (読み → 文字)。</param>
 /// <param name="UserWords">ユーザー辞書の、読みの語。</param>
 /// <param name="IsListedReading">補助辞書・絵文字の辞書に読み全体がある語か。</param>
 /// <param name="Convert">読み全体を、前の文字を文脈にして変換した文字。</param>
-/// <param name="StartsWithSuruForm">読みが する の活用で始まるか。</param>
 internal sealed record AnswerContext(
-    string Surrounding, string Following, string PrecedingText, bool AfterEnglish, bool TypedLetterOrDigit,
+    string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
     Func<string, string, string, string?> ContextRule, Func<string, string?> Learned, Func<string, IReadOnlyCollection<string>> UserWords,
-    Func<string, bool> IsListedReading, Func<string, string, string> Convert, Func<string, bool> StartsWithSuruForm);
+    Func<string, bool> IsListedReading, Func<string, string, string> Convert);

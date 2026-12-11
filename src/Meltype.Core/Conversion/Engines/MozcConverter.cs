@@ -67,20 +67,19 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// <summary>
     /// Convert と同じ文節と、この変換で受け取った文節ごとの候補。
     /// 候補の控え (Candidates) は、ほかの変換や覚えさせたときに捨てられることがあるので使わない。
-    /// 文脈は同じ文の日本語 (<see cref="EngineContext.Sentence"/>)。文脈付きと文脈なしの両方で変換し、文節の区切りが同じなら文脈付き
-    /// (漢字の選び方だけが文脈で変わる: この本は + あつい → 厚い)、区切りまで変わるなら文脈なしを使う。前に同じ語があると、
-    /// Mozc は文脈に引きずられて区切りを変えてしまうため (「記号等」含め、 + きごうとう → き|ごうとう → 気強盗)。
+    /// 前の文脈 (request.Before) は Mozc に渡さない (Mozc の文脈はいつも空)。Mozc は前の文字列のうち最後の英数字の語しか文脈にせず、
+    /// それも後ろのかなを付属語にしない (python + なら → 奈良) ので、英数字の語は読みに入れて頼む (Conversion の EngineClauses.EngineRequest)。
     /// </summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidates(ConversionRequest request) =>
-        WithContext(request.Hiragana, request.Before, (context, reading) => Query(context, reading, request.Deadline));
+        WithCandidates(Query("", request.Hiragana, request.Deadline));
 
     /// <summary>ConvertWithCandidates と同じ文節と候補のうち、控えにあるもの (<see cref="IKanjiConverter.Cached"/>)。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? CachedWithCandidates(ConversionRequest request) =>
-        WithContext(request.Hiragana, request.Before, Peek);
+        WithCandidates(Peek("", request.Hiragana));
 
-    /// <summary>ConvertWithCandidates と同じ (前の文脈なし)。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
+    /// <summary>ConvertWithCandidates と同じ。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
-        WithContext(hiragana, null, Request);
+        WithCandidates(Request("", hiragana));
 
     /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。答えなかったら null。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
     internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) =>
@@ -120,17 +119,6 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
             dead.Add((clause, position));
             return false;
         }
-    }
-
-    /// <summary>before から Mozc に渡す文脈を決めて、request (待つ・待たない) で変換する。</summary>
-    private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithContext(string hiragana, string? before,
-        Func<string, string, List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>?> request)
-    {
-        if (EngineContext.Sentence(before) is not { } sentence) return WithCandidates(request("", hiragana));
-        var withContext = request(sentence, hiragana);
-        var plain = request("", hiragana);
-        if (withContext is null || plain is null) return WithCandidates(withContext ?? plain);
-        return WithCandidates(withContext.Select(s => s.Reading).SequenceEqual(plain.Select(s => s.Reading)) ? withContext : plain);
     }
 
     private static List<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? WithCandidates(List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? segments) =>
