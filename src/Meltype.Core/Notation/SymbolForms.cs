@@ -15,16 +15,14 @@ internal static class SymbolForms
     /// </summary>
     public static bool Is(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c) && c is not ('-' or ',' or '.');
 
-    /// <summary>日本語の中で打った記号 c の文字。</summary>
-    public static char Japanese(char c, SymbolStyle style) => style.Fixed(c) ?? c switch
+    /// <summary>日本語の中で打った記号 c の文字。closing は引用符を閉じる位置か (設定「記号の形」で “” などを選んだときだけ形が変わる)。</summary>
+    public static char Japanese(char c, SymbolStyle style, bool closing) => style.Fixed(c, closing) ?? c switch
     {
         // [ ] は「」(Microsoft IME と同じ)
         '[' => '「',
         ']' => '」',
-        // ASCII の括弧・: ; | はチャット本文でもそのまま使われるため、入力した幅を保つ。
-        '(' or ')' or ':' or ';' or '|' => c,
-        '\'' => '’',
-        '"' => '”',
+        // ASCII の括弧・引用符・: ; | はチャット本文でもそのまま使われるため、入力した幅を保つ。
+        '(' or ')' or '"' or '\'' or ':' or ';' or '|' => c,
         '~' => '～',
         // ` は Markdown 記法に使うので、日本語の中でも半角のまま (Space で ‘ ｀)。
         '`' => '`',

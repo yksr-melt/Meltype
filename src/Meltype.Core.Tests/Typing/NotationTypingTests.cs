@@ -61,6 +61,33 @@ public static class NotationTypingTests
         }
     }
     [Fact]
+    public static void Symbols_QuoteFormsDistinguishOpenAndClose()
+    {
+        // 設定「記号の形」で開きと閉じの違う引用符を選んだら、同じ引用符を交互に開きと閉じにする。英語の中の ' (don't) は打ったまま
+        foreach (var (typed, row, form, expected) in new[]
+        {
+            ("\"kyou\"", "\"\"", "“”", "“きょう”"), ("\"kyou\"", "\"\"", "〝〟", "〝きょう〟"), ("\"kyou\"", "\"\"", "””", "”きょう”"),
+            ("\"a\"\"b\"", "\"\"", "“”", "“a”“b”"), ("\"hello\"toitta", "\"\"", "“”", "“hello”といった"),
+            ("'kyou'", "''", "‘’", "‘きょう’"), ("don't", "''", "‘’", "don't"),
+        })
+        {
+            var k = new Keyboard();
+            k.Symbols[row] = form;
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, $"{typed} ({row} → {form})");
+        }
+        // 入力の前で開いたままの引用符は、入力の最初の引用符で閉じる
+        var continued = new Keyboard();
+        continued.Symbols["\"\""] = "“”";
+        continued.Type("\"kyou\n\"toitta\n");
+        Assert.Equal("“きょう”といった", continued.Host.Document);
+        // 空の組の変換は、選んだ形を最初の候補にする
+        var empty = new Keyboard();
+        empty.Symbols["\"\""] = "“”";
+        empty.Type("\"\" ");
+        Assert.Equal("“”", empty.Host.View!.Candidates[0]);
+    }
+    [Fact]
     public static void Slash_AsMiddleDot_WhenEnabled()
     {
         // #122: 設定「記号の形」で / に ・ を選んだら、かなの後ろの / は ・。英字・数字の後ろ・打ち始めは / のまま。自動なら今までどおり /
@@ -100,19 +127,19 @@ public static class NotationTypingTests
         AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
             ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
             // 日本語だけの中の記号は全角のまま
-            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "\"きょう\""), ("[kyou]", "「きょう」"), ("don't", "don't"));
     }
     [Fact]
     public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
     {
-        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする (＂今日" にしない)
         var k = new Keyboard();
         k.Type("\"kyou\" ");
         Assert.Equal("今日", k.Host.View!.Candidates[0]);
         k.Press(VirtualKeys.Left);
         k.Press(VirtualKeys.Down);
         k.Press(VirtualKeys.Return);
-        Assert.Equal("\"今日\"", k.Host.Document);
+        Assert.Equal("＂今日＂", k.Host.Document);
         // 中が空の組のすぐ後ろが英語なら、組ごと半角
         AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
         foreach (var (typed, resize, committed) in new[]

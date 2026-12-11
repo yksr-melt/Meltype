@@ -41,7 +41,7 @@ internal static partial class CompositionText
     /// </summary>
     private static IReadOnlyList<CompositionSegment> Adjusted(TextReading state, TextEnv env, IReadOnlyList<CompositionSegment> result, List<Func<bool, string>> reasons)
     {
-        bool Fixes(CompositionSegment s) => s.IsEnglish && s.Raw is [var c] && NotationRules.IsPairedSymbol(c) && state.Symbols.Fixed(c) is not null;
+        bool Fixes(CompositionSegment s) => s.IsEnglish && s.Raw is [var c] && NotationRules.IsPairedSymbol(c) && state.Symbols.IsFixed(c);
         if (result.Any(Fixes))
         {
             result = [.. result.Select(s => Fixes(s) ? new CompositionSegment(false, s.Raw, s.Raw) : s)];

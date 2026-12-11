@@ -761,13 +761,7 @@ public sealed class Settings
             if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject file ||
                 file["format"]?.GetValue<string>() != ProfileFileFormat || file["values"] is not JsonObject raw) return null;
             name = (file["name"]?.GetValue<string>() ?? "").Trim();
-            var fileVersion = file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1;
-            if (fileVersion < 8) MigrateToV8(raw);
-            if (fileVersion < 9) MigrateToV9(raw);
-            if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
-            if (fileVersion < 11) MigrateToV11(raw);
-            if (fileVersion < 13) MigrateToV13(raw);
-            if (fileVersion < 15) MigrateToV15(raw);
+            MigrateExportedValues(raw, file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1);
             InitializeToggleShortcuts(raw, name.Length == 0 ? "読み込んだプロファイル" : name);
             // 既定の設定に、知っている項目だけを重ねてから読み直す (型の違う値はここで例外になる)
             var merged = JsonSerializer.SerializeToNode(new Settings().Normalize(), JsonType)!.AsObject();
@@ -791,6 +785,18 @@ public sealed class Settings
         current.Profiles.First(p => p.Name == current.ActiveProfile).Values = current.ProfileValues();
         current.Profiles.Add(new SettingsProfile { Name = unique, Values = values });
         return current.SwitchProfile(unique);
+    }
+
+    /// <summary>書き出したプロファイルの値 raw を、書き出した版 fileVersion から今の版の形に移す。</summary>
+    private void MigrateExportedValues(JsonObject raw, int fileVersion)
+    {
+        if (fileVersion < 8) MigrateToV8(raw);
+        if (fileVersion < 9) MigrateToV9(raw);
+        if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
+        if (fileVersion < 11) MigrateToV11(raw);
+        if (fileVersion < 13) MigrateToV13(raw);
+        if (fileVersion < 15) MigrateToV15(raw);
+        if (fileVersion < 16) MigrateToV16(raw);
     }
 
     /// <summary>旧プロファイルの追加キーを移行する。未設定と明示的な空の一覧は区別する。</summary>
@@ -842,7 +848,7 @@ public sealed class Settings
             if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -1072,6 +1078,7 @@ public sealed class Settings
         // v14: コード入力のコメントの記号を 1 つずつ ON / OFF にする設定を足した。既定は今までの動きと同じすべて ON なので、移す値は無い。
         // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) にまとめた。読み込む前の JSON で移す (MigrateToV15)。
         //      JapanesePunctuationAfterEnglish (英字の後ろの , . も句読点にする) を消して、いつも ON の動きにした。移す値は無い。
+        // v16: 「記号の形」の引用符の行 (" ') を、開きと閉じの組の行 ("" '') にした。読み込む前の JSON で移す (MigrateToV16)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1140,6 +1147,20 @@ public sealed class Settings
         }
         foreach (var key in legacy) values.Remove(key);
         values[nameof(Symbols)] = symbols;
+    }
+
+    /// <summary>
+    /// v16: 「記号の形」(Symbols) の引用符の行を、1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV16(JsonObject values)
+    {
+        if (values[nameof(Symbols)] is not JsonObject symbols) return;
+        foreach (var quote in (string[])["\"", "'"])
+        {
+            if (symbols.Remove(quote, out var form) && form is JsonValue value && value.TryGetValue<string>(out var text) && text.Length == 1)
+                symbols[quote + quote] = text + text;
+        }
     }
 
     private static bool IsKeyboardMode(JsonObject values) =>
@@ -1301,6 +1322,7 @@ public sealed class Settings
                 if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV15(profileValues, values);
             MigrateToV15(values);
         }
+        if (version < 16) MigrateWithProfiles(values, MigrateToV16);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();
