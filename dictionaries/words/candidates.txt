@@ -869,6 +869,55 @@ Union-Find	CLASS NOUN	SPELLING union-find	READING ゆにおんふぁいんど
 # 旧字体 (気 の旧字体の 氣。変換エンジンの候補に無いことがある: issue #371)
 気	CLASS NOUN	READING き
 氣	CLASS NOUN	READING き
+# 名前に使う異体字の呼び名 (つちよし = 下の横線が長い 吉) と「難しい方の斎藤」の呼び方。ふだんの語に無い読みなので、2 番目の候補に出す。
+# 「むずかしいほうの○○」は読み全体が補助辞書の語なので、変換エンジンが文節に分けても 1 つの文節にまとめる。
+# 1 字は Mozc の単漢字の表 (variant_rule.txt) の旧字体・異体字と、その表に無い異体字 (邉 﨑 嵜 嶋 嶌 𠮷 槗) を、名前で呼ぶ読みで書く。
+# 名字は、よくある名字の、Mozc の辞書にある書き方だけ (𠮷田 は Mozc に無いので、1 字ずつ打つ)。
+# 元の字の読み (よし → 𠮷) は、ふだんの候補の順位を変えないように domain-variant-kanji.txt に書く
+𠮷	CLASS NOUN	READING つちよし	READING むずかしいほうのよし
+吉	CLASS NOUN	READING さむらいよし
+髙	CLASS NOUN	READING はしごだか	READING むずかしいほうのたか
+高	CLASS NOUN	READING くちだか
+﨑	CLASS NOUN	READING たつさき	READING むずかしいほうのさき
+齋	CLASS PROPER_NOUN	READING むずかしいほうのさい
+齊	CLASS PROPER_NOUN	READING むずかしいほうのさい
+邊	CLASS NOUN	READING むずかしいほうのなべ
+邉	CLASS NOUN	READING むずかしいほうのなべ
+澤	CLASS NOUN	READING むずかしいほうのさわ
+濱	CLASS NOUN	READING むずかしいほうのはま
+濵	CLASS NOUN	READING むずかしいほうのはま
+嵜	CLASS NOUN	READING むずかしいほうのさき
+嶋	CLASS NOUN	READING むずかしいほうのしま
+嶌	CLASS NOUN	READING むずかしいほうのしま
+槗	CLASS NOUN	READING むずかしいほうのはし
+廣	CLASS NOUN	READING むずかしいほうのひろ
+國	CLASS NOUN	READING むずかしいほうのくに
+櫻	CLASS NOUN	READING むずかしいほうのさくら
+龍	CLASS NOUN	READING むずかしいほうのりゅう	READING むずかしいほうのたつ
+德	CLASS NOUN	READING むずかしいほうのとく
+關	CLASS NOUN	READING むずかしいほうのせき
+瀧	CLASS NOUN	READING むずかしいほうのたき
+黑	CLASS NOUN	READING むずかしいほうのくろ
+瀨	CLASS NOUN	READING むずかしいほうのせ
+藏	CLASS PROPER_NOUN	READING むずかしいほうのくら
+惠	CLASS PROPER_NOUN	READING むずかしいほうのめぐみ
+榮	CLASS NOUN	READING むずかしいほうのさかえ
+齋藤	CLASS PROPER_NOUN	READING むずかしいほうのさいとう
+齊藤	CLASS PROPER_NOUN	READING むずかしいほうのさいとう
+渡邊	CLASS PROPER_NOUN	READING むずかしいほうのわたなべ
+渡邉	CLASS PROPER_NOUN	READING むずかしいほうのわたなべ
+髙橋	CLASS PROPER_NOUN	READING むずかしいほうのたかはし
+山﨑	CLASS PROPER_NOUN	READING むずかしいほうのやまざき	READING むずかしいほうのやまさき
+山嵜	CLASS PROPER_NOUN	READING むずかしいほうのやまざき	READING むずかしいほうのやまさき
+宮﨑	CLASS PROPER_NOUN	READING むずかしいほうのみやざき
+宮嵜	CLASS PROPER_NOUN	READING むずかしいほうのみやざき
+中嶋	CLASS PROPER_NOUN	READING むずかしいほうのなかじま
+嶋田	CLASS PROPER_NOUN	READING むずかしいほうのしまだ
+澤田	CLASS PROPER_NOUN	READING むずかしいほうのさわだ
+大澤	CLASS PROPER_NOUN	READING むずかしいほうのおおさわ
+濱田	CLASS PROPER_NOUN	READING むずかしいほうのはまだ
+廣瀬	CLASS PROPER_NOUN	READING むずかしいほうのひろせ
+櫻井	CLASS PROPER_NOUN	READING むずかしいほうのさくらい
 
 # 記号 (Space を続けて押すと出る)
 ／	CLASS SYMBOL	READING /	READING すらっしゅ

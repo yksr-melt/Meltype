@@ -24,7 +24,27 @@ internal sealed class BracketConversion : IUtilityConversion
             : u.Kana is [var c] ? NotationRules.Symbol(c, text.Symbols, closing: i == 1).ToString() : u.Kana));
         // z] のように特定の括弧を明示した入力は、前の開き括弧で上書きせず入力形を第一候補に保つ。
         var precedingText = units is [{ Raw.Length: 1 }] ? input.Context.PrecedingText : null;
-        return BracketCandidates.For(bracket, precedingText) is { } brackets
+        var brackets = BracketCandidates.For(bracket, precedingText);
+        // 入力開始時に 1 行の選択文字がある状態で開き記号だけを Space で変換したときは、選択文字を囲んだ候補を括弧の候補の前に並べる。
+        if (!text.KanaInput &&
+            units is [{ Raw: [var opener] }] && input.Context.SelectionAtStart is { Length: > 0 } selected &&
+            BracketCandidates.Wrap(opener, selected, text.Symbols) is { } wrapped)
+        {
+            List<string> candidates = [.. wrapped.Candidates];
+            List<Dictionary.CandidateNote> notes = [.. wrapped.Notes];
+            if (brackets is not null)
+            {
+                candidates.AddRange(brackets.Candidates);
+                notes.AddRange(brackets.Notes);
+            }
+            else
+            {
+                candidates.Add(bracket);
+                notes.Add(Dictionary.CandidateNote.None);
+            }
+            return new(candidates, UtilityPlacement.Replace) { Reading = bracket, Notes = notes };
+        }
+        return brackets is not null
             ? new(brackets.Candidates, UtilityPlacement.Replace) { Reading = bracket, Notes = brackets.Notes }
             : null;
     }

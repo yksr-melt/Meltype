@@ -135,6 +135,7 @@ internal static class CompositionLifecycle
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
+            SelectionAtStart = env.Selection is { Length: > 0 } selected ? selected : null,
         };
         // 見せる答えは 1 回の入力の間だけ同じにする (前の入力の後に登録した語・変換エンジンの失敗を持ち越さない)
         env.Conversion.Accept();
