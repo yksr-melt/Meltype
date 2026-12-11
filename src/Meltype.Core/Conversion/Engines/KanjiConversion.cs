@@ -83,15 +83,6 @@ internal interface IKanjiConverter
 /// <summary>キャレットの前の確定済みの文字列から、変換エンジンが文脈に使う部分を取り出す。</summary>
 internal static class EngineContext
 {
-    /// <summary>Mozc の文脈: 同じ文の日本語の部分 (最大 10 文字)。前が日本語でなければ null。</summary>
-    public static string? Sentence(string? before)
-    {
-        if (string.IsNullOrEmpty(before) || TextChars.LanguageOf(before) != false) return null;
-        var start = before.AsSpan().LastIndexOfAny(SentenceEndSearch);
-        var text = before[(start + 1)..].Trim();
-        return text.Length == 0 ? null : text.Length > 10 ? text[^10..] : text;
-    }
-
     /// <summary>
     /// Zenzai の文脈: 改行を除いた、文をまたぐ文章 (最大 100 文字)。英語もそのまま渡す (GitHub + にわたるこうじ → に渡る工事)。無ければ null。
     /// ニューラルモデルは前の文までの長い文脈ほど強い (文脈の無い きょう → 強 が、「昨日」だけで 今日 になる)。
@@ -101,7 +92,5 @@ internal static class EngineContext
         var text = before?.Replace("\r", "").Replace("\n", "").Trim();
         return string.IsNullOrEmpty(text) ? null : text.Length > 100 ? text[^100..] : text;
     }
-
-    private static readonly System.Buffers.SearchValues<char> SentenceEndSearch = System.Buffers.SearchValues.Create("。．！？\n\r");
 }
 

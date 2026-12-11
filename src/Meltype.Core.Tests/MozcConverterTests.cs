@@ -18,7 +18,6 @@ public static class MozcConverterTests
         using var mozc = FakeMozc.Converter();
         var plain = new ConversionRequest("かわいいね", null);
         Assert.Equal("可愛い", mozc.Convert(plain)![0].Candidates![0]);
-        Assert.Equal("かわいい", mozc.Convert(plain with { Before = "猫は" })![0].Candidates![0]);
     }
 
     [Fact]
@@ -101,19 +100,6 @@ public static class MozcConverterTests
     }
 
     [Fact]
-    public static void Mozc_Context_DoesNotChangeClauseBoundaries()
-    {
-        // 報告: 記号等 がどうしても 機強盗 になる (前に「記号等」があると Mozc が き|ごうとう と区切る)。文脈で区切りが変わるなら文脈なしの結果を使う
-        var helper = new FakeMozc((context, reading) => context.Contains("記号等") ? "き\x1f気\x1eごうとう\x1f強盗" : "きごう\x1f記号\x1eとう\x1f等");
-        using var mozc = new MozcConverter(helper);
-        Assert.Equal("記号|等", string.Join("|", mozc.ConvertClauses("きごうとう", "文章を「記号等」含め、")!.Select(c => c.Text)));
-        // 区切りが同じなら、文脈付きの結果 (漢字の選び方だけが文脈で変わる)
-        var same = new FakeMozc((context, reading) => context.Length > 0 ? "あつい\x1f厚い" : "あつい\x1f暑い");
-        using var book = new MozcConverter(same);
-        Assert.Equal("厚い", book.ConvertClauses("あつい", "この本は")![0].Text);
-    }
-
-    [Fact]
     public static void ZenzaiAnswer_DropsReadingNotTypedYet()
     {
         // Issue #1511: - の後の にゅうりょ を、Zenzai が 入力 と続きまで補って変換する。実際の Mozc の候補と逆変換の読み
@@ -130,19 +116,6 @@ public static class MozcConverterTests
         Assert.Equal("設定をへんこ", ZenzaiConverter.DropUntypedReading(mozc, "せっていをへんこ", "設定を変更"), "打ち終えた前の文節は変換したまま");
         Assert.Equal("入力", ZenzaiConverter.DropUntypedReading(mozc, "にゅうりょく", "入力"), "打ち終えた語");
         Assert.Equal("分泌", ZenzaiConverter.DropUntypedReading(mozc, "ぶんぴ", "分泌"), "逆変換の読みが長くても、Mozc の候補にある");
-    }
-
-    [Fact]
-    public static void Mozc_GetsTheSentenceAsContext()
-    {
-        var helper = new FakeMozc((_, reading) => reading + '\x1f' + reading);
-        using var mozc = new MozcConverter(helper);
-        mozc.ConvertClauses("になってしまう", "〇〇");
-        Assert.True(helper.Requests.Contains("C\t〇〇\tになってしまう"), "○ などの記号も日本語の文脈として渡す: " + string.Join(" / ", helper.Requests));
-        mozc.ConvertClauses("になってしまう", "Hello, ");
-        Assert.Equal("C\t\tになってしまう", helper.Requests[^1], "英語の後ろは文脈なし");
-        mozc.ConvertClauses("になってしまう", null);
-        Assert.Equal("C\t\tになってしまう", helper.Requests[^1], "前の文脈が無ければ文脈なし");
     }
 
     private static bool WaitConverted(MozcConverter mozc, string reading)
