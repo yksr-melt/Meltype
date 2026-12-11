@@ -182,8 +182,22 @@ pub fn to_rect(rect: RECT) -> Rect {
 
 /// このスレッドの Win32 のキャレットの画面上の位置
 pub fn system_caret() -> Option<Rect> {
+    system_caret_details().ok()?.position
+}
+
+pub struct SystemCaret {
+    pub window: HWND,
+    pub client_rect: Rect,
+    pub position: Option<Rect>,
+}
+
+pub fn system_caret_details() -> windows::core::Result<SystemCaret> {
     let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info) }.ok()?;
+    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info)? };
+    Ok(SystemCaret { window: info.hwndCaret, client_rect: to_rect(info.rcCaret), position: caret_screen_rect(&info) })
+}
+
+fn caret_screen_rect(info: &GUITHREADINFO) -> Option<Rect> {
     if info.hwndCaret.is_invalid() || info.rcCaret.bottom <= info.rcCaret.top {
         return None;
     }

@@ -294,16 +294,19 @@ impl Ime {
             tsf::text_ext_details(cookie, context, &target).map_err(|error| error.code())
         });
         // 位置が分からないアプリ: キャレット → マウスカーソルの近く
-        let (source, anchor) = if let Some(anchor) = extent.as_ref().and_then(|extent| extent.as_ref().ok()?.position(true)) {
+        let range_position = extent.as_ref().and_then(|extent| extent.as_ref().ok()?.position(true));
+        let caret = range_position.is_none().then(tsf::system_caret_details);
+        let (source, anchor) = if let Some(anchor) = range_position {
             ("GetTextExt", anchor)
-        } else if let Some(caret) = tsf::system_caret() {
-            ("キャレット", caret)
+        } else if let Some(position) = caret.as_ref().and_then(|result| result.as_ref().ok()?.position) {
+            ("キャレット", position)
         } else {
             let mut point = POINT::default();
             let _ = unsafe { GetCursorPos(&mut point) };
             ("マウスカーソル", Rect { left: point.x, top: point.y, right: point.x + 1, bottom: point.y + 16 })
         };
-        log!("候補の位置: {source} {anchor:?}。GetTextExt: {extent:?}");
+        let caret_window = caret.as_ref().map(|result| result.as_ref().map(|c| (c.window, c.client_rect)).map_err(|e| e.code()));
+        log!("候補の位置: {source} {anchor:?}。GetTextExt: {extent:?}。キャレットの窓と矩形: {caret_window:?}");
         self.candidates.show(data, anchor);
     }
 }
