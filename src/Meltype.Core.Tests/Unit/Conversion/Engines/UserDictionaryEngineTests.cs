@@ -20,6 +20,8 @@ public static class UserDictionaryEngineTests
         Assert.True(words.Contains(new UserWord("あげあしとる", "揚げ足取る", "動詞ラ行五段")), "同梱の語句を品詞と一緒に Mozc に渡す");
         Assert.Equal(1, words.Count(w => w is { Reading: "ほんあか", Word: "本垢" }), "ユーザーの語と同じ語句は 1 つだけ渡す");
         Assert.Equal("ほんあか", string.Join(" ", dictionary.Words.Select(w => w.Reading)), "同梱の語句はユーザー辞書の一覧に出さない");
+        Assert.True(words.Contains(new UserWord("めすがきくちょう", "メスガキ口調", "名詞")), "Zenzai の誤変換を直す語句も Mozc に渡す");
+        Assert.Empty(dictionary.Lookup("あげあしとる"));
         Assert.Empty(new UserDictionary(null, builtIn: false).EngineWords().Words);
     }
 
@@ -64,12 +66,13 @@ public static class UserDictionaryEngineTests
     [Fact]
     public static void UserSymbolWord_IsNotTurnedBackIntoKana()
     {
-        // 記号だけの変換結果 (から → ～) はかなに戻すが、ユーザー辞書の語 (なかてん → ・) は戻さない
-        var dictionary = new UserDictionary(null, builtIn: false);
-        dictionary.Add("なかてん", "・");
-        var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["なかてん"] = [new("なかてん", "・")] }), userDictionary: dictionary);
-        k.Type("nakaten ");
-        Assert.Equal("・", string.Concat(k.Host.View!.Clauses!));
+        // 記号だけの変換結果 (から → ～) はかなに戻すが、Mozc がユーザー辞書の語にした記号 (なかてん → ・) は戻さない
+        var registered = new TypingHarness.Keyboard(converter: new Engine(new() { ["なかてん"] = [new("なかてん", "・") { UserWord = true }] }));
+        registered.Type("nakaten ");
+        Assert.Equal("・", string.Concat(registered.Host.View!.Clauses!));
+        var plain = new TypingHarness.Keyboard(converter: new Engine(new() { ["から"] = [new("から", "～")] }));
+        plain.Type("kara ");
+        Assert.Equal("から", string.Concat(plain.Host.View!.Clauses!));
     }
 
     [Fact]

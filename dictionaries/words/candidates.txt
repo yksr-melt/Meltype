@@ -976,7 +976,7 @@ Ray	CLASS PROPER_NOUN	SPELLING ray	READING れい
 # Issue #1135
 # Issue #1155 (ボカロP の Orangestar の別名)
 蜜柑星	CLASS NOUN	READING みかんせい
-# Issue #1286 (VTuber グループ。最初の候補は phrases.txt の ぶいすぽ)
+# Issue #1286 (VTuber グループ。最初の候補は mozc.txt の ぶいすぽ)
 ぶいすぽっ！	CLASS PROPER_NOUN	READING ぶいすぽ
 
 # Issue #1364

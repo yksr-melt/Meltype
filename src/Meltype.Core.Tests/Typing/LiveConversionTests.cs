@@ -55,11 +55,11 @@ public static class LiveConversionTests
     public static void LiveConversion_NextInputUsesWordRegisteredAfterInput()
     {
         // ライブ変換の控えを次の入力に持ち越さないことを確かめる。1 回目の入力の後に登録した語は、次の入力で同じ読みを打てば使う
-        // (変換エンジンの答えが記号だけ (にょろ → ～) のときは、ユーザー辞書の語でなければかなにする)。
+        // (変換エンジンの答えが記号だけ (にょろ → ～) のときは、Mozc がユーザー辞書の語にした答えでなければかなにする)。
         // 前の文字と学習を変えないために、1 回目は確定せずに Esc で取り消す
         using var directory = new TempDirectory();
         var dictionary = new UserDictionary(directory.File("userdict.txt"), builtIn: false);
-        var k = new Keyboard(live: true, converter: new WaveDashConverter(), userDictionary: dictionary);
+        var k = new Keyboard(live: true, converter: new WaveDashConverter(dictionary), userDictionary: dictionary);
         k.Type("nyoro");
         Assert.Equal("にょろ", k.Showing, "ユーザー辞書の語でない記号の答え");
         k.Press(VirtualKeys.Escape);
@@ -67,9 +67,11 @@ public static class LiveConversionTests
         k.Type("nyoro");
         Assert.Equal("～", k.Showing, "次の入力では登録した語");
     }
-    private sealed class WaveDashConverter : TestConverter
+    /// <summary>Mozc と同じく、ユーザー辞書の語にした答えに印 (UserWord) を付ける。</summary>
+    private sealed class WaveDashConverter(UserDictionary dictionary) : TestConverter
     {
-        public override string? Convert(string hiragana, string? before) => hiragana == "にょろ" ? "～" : null;
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            hiragana == "にょろ" ? [new ConversionClause(hiragana, "～") { UserWord = dictionary.Lookup(hiragana).Contains("～") }] : null;
     }
     [Fact]
     public static void LiveConversion_KeepsKanaTypedPartsOutOfLetters()

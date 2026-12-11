@@ -1,19 +1,12 @@
-# Meltype 同梱の語句。形式は語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。CLASS は Mozc の品詞にして渡す
-# Mozc が間違えやすい語句を、ユーザー辞書の語と一緒に Mozc のユーザー辞書に渡す。文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
-# 動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
+# Meltype 変換エンジン (Mozc) が誤変換する語句。Mozc のユーザー辞書にだけ渡し、文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
+# 形式は語の辞書。CLASS は Mozc の品詞にして渡す (UserDictionary.MozcPos)。動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
 # 語の数が増えると、ユーザーの語を含むすべての語のコストが上がるので、Mozc が間違える語句だけを入れる。
+# 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
 白馬の王子様	CLASS NOUN	READING はくばのおうじさま
-王子様	CLASS NOUN	READING おうじさま
-お姫様	CLASS NOUN	READING おひめさま
 灰かぶり	CLASS NOUN	READING はいかぶり
 灰かぶり姫	CLASS NOUN	READING はいかぶりひめ
-ばらまいてた	CLASS NOUN	READING ばらまいてた
-流されてけ	CLASS NOUN	READING ながされてけ
-踊り明かす	CLASS VERB_GODAN_S	READING おどりあかす
 所詮	CLASS NOUN	READING しょせん
 ・	CLASS SYMBOL	READING なかてん
-メンテナー	CLASS NOUN	READING めんてなー
-食事	CLASS SURU_NOUN	READING しょくじ
 甲斐性ない	CLASS ADJ_I	READING かいしょうない
 甲斐性なし	CLASS NOUN	READING かいしょうなし
 Eメール	CLASS NOUN	READING えーめーる
@@ -21,33 +14,25 @@ Eメール	CLASS NOUN	READING えーめーる
 やないかい	CLASS INTERJECTION	READING やないかい
 やないか	CLASS INTERJECTION	READING やないか
 やないの	CLASS INTERJECTION	READING やないの
-ちゃうやん	CLASS NOUN	READING ちゃうやん
 しゃーなし	CLASS NOUN	READING しゃーなし
-しゃあなし	CLASS NOUN	READING しゃあなし
 # funyaosu が「不ニャオス」になっていた (issue #928)
 ふにゃオス	CLASS NOUN	READING ふにゃおす
-弱者男性	CLASS NOUN	READING じゃくしゃだんせい
 # やほやほ が 谷保谷保 になっていた (issue #424)。やほ だけは地名のままにする
 やほやほ	CLASS NOUN	READING やほやほ
 # 文の終わりで地名 (吹田) にされる語 (お腹吹田)
 お腹空く	CLASS VERB_GODAN_K	READING おなかすく
 # チャットでよく使う語 (summary.json: ブル赤・サブ赤・鯖主 になっていた)
 ブルアカ	CLASS PROPER_NOUN	READING ぶるあか
-サブ垢	CLASS NOUN	READING さぶあか
 本垢	CLASS NOUN	READING ほんあか
 裏垢	CLASS NOUN	READING うらあか
-鯖主	CLASS NOUN	READING さばぬし
 # 変換エンジンが ショタ|こん に区切る語 (#196)
 ショタコン	CLASS NOUN	READING しょたこん
 # ドパガキ (チャット語。ど|ぱがき などに区切られやすい)
 ドパガキ	CLASS NOUN	READING どぱがき
-# Issue #2866: 「メスガキ口調」を文節に分けない
-メスガキ口調	CLASS NOUN	READING めすがきくちょう
-# 揚げ足を取る (揚げ足とルナ になっていた: issue #147)
+# 揚げ足取るな が 揚げ足とルナ になっていた (issue #147)
 揚げ足取る	CLASS VERB_GODAN_R	READING あげあしとる
-揚げ足を取る	CLASS VERB_GODAN_R	READING あげあしをとる
-# todo + リスト (トドリスト にしない: issue #1028)
-todoリスト	CLASS NOUN	READING とどりすと
+# 違くない・違くて・違くなる を 地学 にしない (#2777)
+違い	CLASS ADJ_I	READING ちがい
 # りょかい (了解のくだけた書き方) を 呂会 にしない (issue #1041)
 りょかい	CLASS INTERJECTION	READING りょかい
 # にがっき (二学期) を に学期 にしない (issue #1037)。いちがっき も 一楽器 になる
@@ -58,14 +43,8 @@ todoリスト	CLASS NOUN	READING とどりすと
 どしたの	CLASS INTERJECTION	READING どしたの
 # したので を 下ので にしない (issue #1019)
 したので	CLASS NOUN	READING したので
-# けんりつ (県立) を 県率 にしない (issue #1004)
-県立	CLASS NOUN	READING けんりつ
-# しりーず (シリーズ) を 知り-図 にしない。#298 も同じ (issue #853)
-シリーズ	CLASS NOUN	READING しりーず
 # きょうひさしぶり の きょうひ を 共 にしない (issue #872)
 今日久しぶり	CLASS NOUN	READING きょうひさしぶり
-# なさそう を 無點そう にしない (issue #825)
-なさそう	CLASS NOUN	READING なさそう
 # になった を 担った にしない (issue #917)
 になった	CLASS NOUN	READING になった
 # フォロ爆 を フォロバ区 にしない (issue #1268)
@@ -82,7 +61,6 @@ VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	REA
 # Issue #2389 (まとめ) で Mozc が間違えていた語句
 更新待ち	CLASS NOUN	READING こうしんまち
 武家諸法度	CLASS NOUN	READING ぶけしょはっと
-数研出版	CLASS NOUN	READING すうけんしゅっぱん
 # こっかいかいせつのちょくゆ が 国会解説の直喩 (Zenzai では 国会開設の直輸) になっていた (#2693)
 国会開設の勅諭	CLASS NOUN	READING こっかいかいせつのちょくゆ
 ポン出し	CLASS NOUN	READING ぽんだし
@@ -93,8 +71,6 @@ VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	REA
 Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ
 ふにゃ	CLASS NOUN	READING ふにゃ
 示性式	CLASS NOUN	READING しせいしき
-# 違くない・違くて・違くなる を 地学 にしない (#2777)
-違い	CLASS ADJ_I	READING ちがい
 # Issue #2608・#2605 で Mozc が間違えていた語句
 シルベスタ	CLASS PROPER_NOUN	READING しるべすた
 # ごじしゅうせい が 五次修正 (Zenzai では 5次修正) になっていた (#2594)
