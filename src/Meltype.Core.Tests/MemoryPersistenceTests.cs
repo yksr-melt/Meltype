@@ -3,6 +3,7 @@
 
 using Meltype.Detection;
 using Meltype.Dictionary;
+using Meltype.Ime;
 using Meltype.Learning;
 
 namespace Meltype.Tests;
@@ -115,5 +116,44 @@ public static class MemoryPersistenceTests
         translations.Remember("すし", "sushi");
         translations.Clear();
         Assert.True(new ChoiceCounts(translationsPath, "英訳の学習データ").Get("すし").Count == 0, "英訳の記録を消す");
+    }
+
+    [Fact]
+    public static void CountsForDeleteConfirmation_MatchWhatForgetSinceAndResetDelete()
+    {
+        // 削除前の確認ダイアログの件数 (CountSince / Count) は、実際に消える件数と一致させる
+        using var directory = new TempDirectory();
+        // 昨日覚えたもの
+        directory.Write("languages.json", "{\"api\":{\"English\":true,\"Used\":\"2026-10-01T00:00:00Z\",\"Count\":2,\"Explicit\":true}}");
+        directory.Write("conversions.json", "{\"はし\":{\"Text\":\"箸\",\"Used\":\"2026-10-01T00:00:00Z\"}}");
+        directory.Write("phrases.txt", $"きょうは\t今日は\t1\t{new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc).Ticks}\n");
+        directory.Write("translations.json", "{\"すし\":{\"sushi\":2,\"鮨\":1}}");
+        directory.Write("utility-formats.json", "{\"date\":{\"yyyy/MM/dd\":1}}");
+        directory.Write("fieldmodes.json", "{\"アプリ\\tクラス\":true}");
+        var data = new LearningData(directory.Path);
+        var since = DateTime.UtcNow.AddMinutes(-1);
+        // 今覚えたもの (英訳・ユーティリティ変換の書式・入力欄ごとのモードは時刻を持たないので、件数にだけ入る)
+        data.LanguageMemory.Remember("ok", english: true, explicitChoice: true);
+        data.History.Remember("かみ", "紙");
+        data.Phrases.Remember("あしたは", "明日は");
+        data.Translations.Remember("あめ", "雨");
+        data.UtilityFormats.Remember("time", "HH:mm");
+        data.FieldModes.Remember("アプリ2\tクラス2", japanese: false);
+
+        Assert.Equal(1, data.LanguageMemory.CountSince(since));
+        Assert.Equal(1, data.History.CountSince(since));
+        Assert.Equal(1, data.Phrases.CountSince(since));
+        Assert.Equal(3, data.CountSince(since), "ForgetSince で消える件数");
+        // 英訳は読み×選んだ語の組で数える (すしの sushi・鮨と、あめの雨で 3 件)
+        Assert.Equal(3, data.Translations.Count);
+        Assert.Equal(2, data.UtilityFormats.Count);
+        Assert.Equal(13, data.Count, "Reset で消えるすべての記録の数");
+
+        Assert.Equal(3, data.ForgetSince(since));
+        Assert.Equal(0, data.CountSince(since));
+        Assert.Equal(10, data.Reset(), "残りのすべての記録を消す");
+        Assert.Equal(0, data.Count);
+        Assert.Equal(0, data.Reset(), "2 回目は何も無い");
+        Assert.Equal(0, new LearningData(directory.Path).Count, "読み込み直しても戻らない");
     }
 }
