@@ -70,7 +70,9 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
             // 読みと表記が違う候補 (ず の読みの 気づく) がある (Zenzai の答えを Mozc の候補で確かめるテスト: ZenzaiConverterTests)
             case "きずくのがはやい":
                 return "きずくのが\x1f築くのが\x1f気づくのが" + '\x1e' + "はやい\x1f早い\x1f速い";
-            // 助詞だけの文節 (に) の候補に数字がある (Zenzai の 荷物を2階に運ぶ を当てはめると、に を 2 にしてしまう)
+            // 助詞と同じ読みの文節 (に・か) を、かな以外にする (ZenzaiConverterTests)
+            case "いっぱんか":
+                return "いっぱん\x1f一般" + '\x1e' + "か\x1f化\x1fか";
             case "にもつをにかいにはこぶ":
                 // (\x1f の後ろに 2 を続けて書くと \x1f2 という 1 文字になるので、区切りは別の文字として足す)
                 return "にもつを\x1f荷物を" + '\x1e' + "に\x1fに" + '\x1f' + "2" + '\x1f' + "二" + '\x1e' + "かいに\x1f階に\x1f回に" + '\x1e' + "はこぶ\x1f運ぶ";

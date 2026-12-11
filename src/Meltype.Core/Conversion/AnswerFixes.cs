@@ -41,8 +41,11 @@ internal static class AnswerFixes
             // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
             // ユーザー辞書・同梱の語句の記号 (なかてん → ・) はそのまま
             preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !context.UserWords(clause.Reading).Contains(clause.Text) ? clause.Reading : null;
-            // 英単語に挟まれて助詞だけの文節になると、変換エンジンは漢字にしてしまう (github + に + push → 二)。助詞はかなのまま。
-            preferred ??= JapaneseParticles.IsParticle(clause.Reading) && clause.Text != clause.Reading ? clause.Reading : null;
+            // ワークアラウンド (Mozc の誤変換): 助詞だけの文節を、Mozc は漢字にする (いぬ|か → 犬化、ひる|か → 昼化、github|に → 二)。かなに戻す。
+            // Zenzai を使わないとき (Android・Zenzai を OFF にしたとき・Zenzai が時間切れで Mozc の答えを使うとき) のためだけに残している。
+            // Zenzai の答えの文節には当てない。当てると、Zenzai が文全体から選んだ正しい答えを壊す (一般|化 → 一般か、2|個 → に個)。
+            // Mozc だけのときの 一般か・に個 は直らない。Zenzai を使わずに変換する場面が無くなったら消す
+            preferred ??= clause.Zenzai is null && MozcParticles.Contains(clause.Reading) && clause.Text != clause.Reading ? clause.Reading : null;
             // カタカナの語の後ろの「っ」で始まる文節 (スパイダーマ + っ！) は、カタカナの「ッ」にする (スパイダーマッ！)。
             preferred ??= i > 0 && clause.Text.StartsWith('っ') && clauses[i - 1].Text is [.., var last] && last is >= 'ァ' and <= 'ヺ' or 'ー'
                 ? "ッ" + clause.Text[1..] : null;
@@ -135,6 +138,9 @@ internal static class AnswerFixes
 
     // 名詞に付く付属語。文節の読み全体と比べるので、変換エンジンが 1 つの文節にまとめる形 (には・なので) も並べる。
     // か は入れない: 英単語の後ろの 化 (docker化・API化) を変換エンジンが出したときに、かなに戻してしまう
+    // 助詞だけの文節の読み (ワークアラウンド (Mozc の誤変換) で、かなに戻す読み)
+    private static readonly HashSet<string> MozcParticles = ["は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "から", "まで", "より"];
+
     private static readonly HashSet<string> NounAttachedWords =
     [
         "が", "を", "に", "で", "と", "の", "は", "も", "へ", "や", "から", "まで", "より", "って", "とか", "とは", "には", "では", "にも", "でも",

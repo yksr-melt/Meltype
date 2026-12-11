@@ -132,9 +132,13 @@ public static class ConversionTests
     [Fact]
     public static void QuestionParticle_KaStaysKana()
     {
-        var k = new Keyboard();
-        k.Type("hiruka ");
-        Assert.Equal("昼|か", string.Join("|", k.Host.View!.Clauses!));
+        // Mozc だけで変換したとき、名詞の後ろの疑問の か を 化 にしない (ワークアラウンド: Mozc の誤変換)
+        foreach (var (typed, expected) in new[] { ("hiruka ", "昼|か"), ("inuka ", "犬|か") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+        }
     }
     [Fact]
     public static void Context_FromTextBeforeCaret()
