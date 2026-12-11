@@ -414,8 +414,64 @@ public static class CodeProfileTests
         old.Migrate();
         Assert.Equal(AppProfile.Code, old.ProfileFor("Code.exe"));
         Assert.True(!old.IsAppEnabled("Code.exe"), "OFF のまま");
-        Assert.Equal(AppProfile.Code, old.ProfileFor("pwsh.exe"), "足りないコードアプリを追加");
+        Assert.Equal(AppProfile.Code, old.ProfileFor("pwsh.exe"), "ルールが無いコードアプリは既定のルール");
         Assert.Equal(AppProfile.General, old.ProfileFor("chrome.exe"));
+    }
+
+    [Fact]
+    public static void Issue2106_DefaultAppRulesAddedAfterTheConfigWasCreated_Apply()
+    {
+        // #2106: v1.5.1 で既定の「コード」に足したターミナルが、v1.5.0 の config.json (既定のルールを保存していた) に入らなかった。
+        // v1.5.0 の既定のルールのまま、プロファイルにも同じ一覧がある config.json
+        using var directory = new TempDirectory();
+        const string rules = """[{ "Process": "Code.exe", "Enabled": true, "Profile": "Code" }, { "Process": "mstsc.exe", "Enabled": false }, { "Process": "line.exe", "Enabled": false }]""";
+        var path = directory.Write("config.json", $$"""{ "SettingsVersion": 9, "AppRules": {{rules}}, "Profiles": [{ "Name": "標準", "Values": { "AppRules": {{rules}} } }, { "Name": "仕事", "Values": { "AppRules": {{rules}} } }] }""");
+        var loaded = Settings.Load(path);
+        foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+        {
+            foreach (var app in new[] { "com.apple.Terminal", "com.mitchellh.ghostty", "ghostty", "konsole" })
+                Assert.Equal(AppProfile.Code, settings.ProfileFor(app), app);
+            Assert.Equal("line.exe", string.Join(",", settings.AppRules.Select(r => r.Process)), "既定と同じルールは保存しない");
+            Assert.True(!settings.IsAppEnabled("mstsc.exe") && !settings.IsAppEnabled("line.exe"));
+        }
+        Assert.True(!File.ReadAllText(path).Contains("Code.exe", StringComparison.Ordinal), "移行した config.json にも既定のルールを書かない");
+    }
+
+    [Fact]
+    public static void AppRulesMigratedToV16_KeepTheLastRuleForTheSameApp()
+    {
+        // 同じアプリのルールは後ろを使う。後ろが既定と同じでも、前の OFF を使わない
+        using var directory = new TempDirectory();
+        const string rules = """[{ "Process": "Code.exe", "Enabled": false, "Profile": "Code" }, { "Process": " code.exe", "Enabled": true, "Profile": "Code" }]""";
+        var path = directory.Write("config.json", $$"""{ "SettingsVersion": 15, "AppRules": {{rules}}, "Profiles": [{ "Name": "標準", "Values": { "AppRules": {{rules}} } }, { "Name": "仕事", "Values": { "AppRules": {{rules}} } }] }""");
+        var loaded = Settings.Load(path);
+        foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+        {
+            Assert.True(settings.IsAppEnabled("Code.exe"), "後ろの ON を使う");
+            Assert.Equal(0, settings.AppRules.Count, "既定と同じルールだけが残ったので保存しない");
+        }
+
+        var table = new Settings().AppRulesWithDefaults();
+        table.Add(new AppRule { Process = "line.exe", Enabled = false });
+        table.Add(new AppRule { Process = "Line.exe" });
+        table.Add(new AppRule { Process = "Code.exe", Enabled = false, Profile = AppProfile.Code });
+        table.Add(new AppRule { Process = "code.exe", Profile = AppProfile.Code });
+        var saved = new Settings { AppRules = Settings.AppRulesToSave(table) }.Normalize();
+        Assert.True(saved.IsAppEnabled("Code.exe"), "表でも後ろの行 (既定と同じ) を使う");
+        Assert.True(saved.IsAppEnabled("line.exe"), "既定に無いアプリも後ろの行を使う");
+    }
+
+    [Fact]
+    public static void AppRulesEditedOnScreen_SaveOnlyChangesFromTheDefaults()
+    {
+        var settings = new Settings { AppRules = [new AppRule { Process = "line.exe", Enabled = false }, new AppRule { Process = "Code.exe", Enabled = false, Profile = AppProfile.Code }] };
+        var table = settings.AppRulesWithDefaults();
+        Assert.True(table.Any(r => r.Process == "konsole" && r.Profile == AppProfile.Code), "表には既定のルールも出す");
+        Assert.True(table.Single(r => r.Process == "Code.exe") is { Enabled: false }, "既定のアプリはユーザーのルールを出す");
+        Assert.True(Settings.AppRulesToSave(table).ToHashSet().SetEquals(settings.AppRules), "変えていなければ、保存するルールも変わらない");
+
+        table.RemoveAll(r => r.Process == "konsole");
+        Assert.Equal(new AppRule { Process = "konsole" }, Settings.AppRulesToSave(table).Single(r => r.Process == "konsole"), "表から消した既定のアプリは、一般・有効のルールにする");
     }
 
     [Fact]
