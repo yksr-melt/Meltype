@@ -22,16 +22,16 @@ internal static class LiveConversion
     /// shownOnly なら変換エンジンに頼まず、見せた答えだけを使う。見せていなければかなのまま。
     /// 見せる答えは表示と予測と確定の記録でしか問い合わせない前提 (表示しない用途で問い合わせると、見せていない答えから覚えるようになる)。
     /// </summary>
-    internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionTextState text, ConversionEnv env, string kana, bool afterEnglish, string before, bool wait, bool shownOnly = false)
+    internal static IReadOnlyList<TypingClause.Japanese> LiveAnswer(CompositionTextState text, ConversionEnv env, string kana, string before, bool wait, bool shownOnly = false)
     {
         // 記号 (～ ! ? …) は数えない。かなが短いうちに記号を足しただけで、的外れな漢字にしない (な～～～ が 名～～～ になっていた: issue #505)
         if (!CountsAsLive(kana)) return [new TypingClause.Kana(kana)];
-        return wait ? ConvertLive(text, env, kana, afterEnglish, before) : Shown(text, env, kana, afterEnglish, before, shownOnly);
+        return wait ? ConvertLive(text, env, kana, before) : Shown(text, env, kana, before, shownOnly);
     }
 
-    private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, bool afterEnglish, string before)
+    private static List<TypingClause.Converted> ConvertLive(CompositionTextState text, ConversionEnv env, string kana, string before)
     {
-        var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(text, env, kana, afterEnglish, before, ConversionUse.Sentence), env, before);
+        var clauses = EngineClauses.PostProcessJapaneseClauses(EngineClauses.ConvertJapaneseSegment(text, env, kana, before, ConversionUse.Sentence), env, before);
         return [.. clauses.Select(clause => LiveClause(clause, env))];
     }
 
@@ -47,13 +47,13 @@ internal static class LiveConversion
     /// 答えを待つフロントでは、答えが無いのは届いていないのでなく変換できない読みなので、前の部分の答えに替えない (読み全体から作る敬語の書き換えなどを失う)。
     /// shownOnly なら変換エンジンに頼まず、見せた答えだけを使う。見せていなければかなのまま。
     /// </summary>
-    private static List<TypingClause.Japanese> Shown(CompositionTextState text, ConversionEnv env, string kana, bool afterEnglish, string before, bool shownOnly)
+    private static List<TypingClause.Japanese> Shown(CompositionTextState text, ConversionEnv env, string kana, string before, bool shownOnly)
     {
-        var shown = env.Conversion.Shown(kana, cachedOnly: false, env.LateResults ? null : env.Deadline, peek: shownOnly);
-        var clauses = ConvertLive(text, env with { ShownConversion = shown }, kana, afterEnglish, before);
+        var shown = env.Conversion.Shown(EngineClauses.EngineRequest(kana, before).Reading, cachedOnly: false, env.LateResults ? null : env.Deadline, peek: shownOnly);
+        var clauses = ConvertLive(text, env with { ShownConversion = shown }, kana, before);
         if (shown.Unseen) return [new TypingClause.Kana(kana)];
         if (!env.LateResults || shown.Outcome != ShownOutcome.Missed) return [.. clauses];
-        return AnsweredHead(text, env, kana, afterEnglish, before, shownOnly) switch
+        return AnsweredHead(text, env, kana, before, shownOnly) switch
         {
             null => [.. clauses],
             { Unseen: true } => [new TypingClause.Kana(kana)],
@@ -65,13 +65,13 @@ internal static class LiveConversion
     /// kana の前の部分のうち、控えにある答えで変換できる最長のものの文節と、その長さ。変換エンジンには頼まない (頼むと、読み全体の依頼を上書きする)。
     /// 残りのかなは拍の頭から始める (きょ の ょ だけをかなで残さない)。Unseen は shownOnly で見せていない問い合わせがあった。
     /// </summary>
-    private static (List<TypingClause.Converted> Head, int End, bool Unseen)? AnsweredHead(CompositionTextState text, ConversionEnv env, string kana, bool afterEnglish, string before, bool shownOnly)
+    private static (List<TypingClause.Converted> Head, int End, bool Unseen)? AnsweredHead(CompositionTextState text, ConversionEnv env, string kana, string before, bool shownOnly)
     {
         for (var end = kana.Length - 1; end > 0 && CountsAsLive(kana[..end]); end--)
         {
             if (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー') continue;
-            var shown = env.Conversion.Shown(kana[..end], cachedOnly: true, waitUntil: null, peek: shownOnly);
-            var head = ConvertLive(text, env with { ShownConversion = shown }, kana[..end], afterEnglish, before);
+            var shown = env.Conversion.Shown(EngineClauses.EngineRequest(kana[..end], before).Reading, cachedOnly: true, waitUntil: null, peek: shownOnly);
+            var head = ConvertLive(text, env with { ShownConversion = shown }, kana[..end], before);
             if (shown.Unseen) return ([], 0, true);
             if (shown.Outcome == ShownOutcome.Answered) return (head, end, false);
         }
@@ -123,8 +123,8 @@ internal static class LiveConversion
     internal static IReadOnlyList<TypingClause> AutoClauses(CompositionTextState text, ConversionEnv env, bool final, bool shownOnly = false) =>
         TypedText.Of(text, env).Clauses(final, Answer(text, env, wait: false, shownOnly));
 
-    private static Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionTextState text, ConversionEnv env, bool wait, bool shownOnly = false) => env.Settings.LiveConversion
-        ? (kana, afterEnglish, shown) => LiveAnswer(text, env, kana, afterEnglish, EngineClauses.SegmentBefore(env, shown), wait, shownOnly)
+    private static Func<string, string, IReadOnlyList<TypingClause.Japanese>>? Answer(CompositionTextState text, ConversionEnv env, bool wait, bool shownOnly = false) => env.Settings.LiveConversion
+        ? (kana, shown) => LiveAnswer(text, env, kana, EngineClauses.SegmentBefore(env, shown), wait, shownOnly)
         : null;
 
     /// <summary><see cref="CurrentComposed"/> の文字。</summary>

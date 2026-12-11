@@ -15,8 +15,6 @@ import importlib.util
 import io
 import json
 import os
-import selectors
-import subprocess
 import tempfile
 import time
 import unittest
@@ -160,44 +158,14 @@ class IntegrationTests(unittest.TestCase):
     def special(self, key, state=0):
         return self.engine.do_process_key_event(key, 0, state)
 
-    def test_helper_ready_and_real_candidates(self):
-        with tempfile.TemporaryDirectory(prefix="meltype-mozc-protocol-") as profile:
-            process = subprocess.Popen([str(self.package / "mozc/meltype_mozc_helper"), profile],
-                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            self.addCleanup(lambda: process.kill() if process.poll() is None else None)
-            selector = selectors.DefaultSelector()
-            self.addCleanup(selector.close)
-            selector.register(process.stdout, selectors.EVENT_READ)
-
-            def line():
-                self.assertTrue(selector.select(timeout=30), "Mozc response timed out")
-                return process.stdout.readline().decode("utf-8").removesuffix("\n").removesuffix("\r")
-
-            def request(text):
-                process.stdin.write(f"{text}\n".encode("utf-8"))
-                process.stdin.flush()
-                return line()
-
-            def candidates(reading):
-                clauses = [record.split("\x1f") for record in request(f"C\t\t{reading}").split("\x1e")]
-                self.assertEqual(reading, "".join(clause[0] for clause in clauses))
-                return [candidate for clause in clauses for candidate in clause[1:]]
-
-            self.assertEqual("READY", line())
-            self.assertIn("今日", candidates("きょう"))
-            # Mozc が「ひみつ」に足す設定の操作 (シークレットモードをオン) は、入力する文字ではないので候補にしない
-            himitsu = candidates("ひみつ")
-            self.assertIn("秘密", himitsu)
-            self.assertNotIn("シークレットモードをオン", himitsu)
-            # 同じ文言でも、利用者が辞書に登録した語は候補に残す (\x1d はユーザー辞書の語の印)
-            self.assertEqual("OK", request("D\tひみつ\x1fシークレットモードをオン\x1f名詞"))
-            self.assertIn("\x1dシークレットモードをオン", candidates("ひみつ"))
-            process.stdin.write(b"Q\n")
-            process.stdin.flush()
-            self.assertEqual(0, process.wait(timeout=30))
-            process.stdin.close()
-            process.stdout.close()
-            process.stderr.close()
+    def test_real_mozc_hides_setting_commands(self):
+        # Mozc が「ひみつ」に足す設定の操作 (シークレットモードをオン) は、入力する文字ではないので候補にしない
+        self.type_text("himitsu")
+        self.assertTrue(self.special(IBus.KEY_space))
+        # IBus の候補には注記の欄が無いので、エンジンは注記を「　」で候補の後ろに付けて出す
+        candidates = [candidate.split("　")[0] for candidate in self.engine.visible_candidates]
+        self.assertIn("秘密", candidates)
+        self.assertNotIn("シークレットモードをオン", candidates)
 
     def test_live_conversion_result_reaches_preedit(self):
         # 変換エンジンの答えは後から届く。通知をメインループで受けて、入力中の表示を更新する

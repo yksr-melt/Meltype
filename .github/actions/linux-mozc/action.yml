@@ -1,8 +1,8 @@
-# Linux の Mozc の変換ヘルパーを、ランナーの CPU 向けにビルドして native/mozc/bin/linux/ に置く。
+# Linux の Mozc (mozc_server) を、ランナーの CPU 向けにビルドして native/mozc/bin/linux/ に置く。
 # linux-native・pr-expectations.yml・core.yml (精度の比較)・bot.yml が使う。
 # Mozc のビルドは初回 30〜40 分かかるので、Bazel の結果をキャッシュする (キャッシュはワークフローをまたいで共有される)。
 name: linux-mozc
-description: Build the Mozc helper for Linux
+description: Build mozc_server for Linux
 
 runs:
   using: composite
@@ -22,7 +22,7 @@ runs:
         path: |
           ~/bazel-cache
           ~/mozc/src/third_party_cache
-        key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/*.cc', 'native/mozc/BUILD.fragment') }}
+        key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
         restore-keys: |
           mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
     # Bazelisk は版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる。
@@ -37,12 +37,12 @@ runs:
         fi
         echo "$NATIVE_BAZELISK_SHA256  $HOME/tools/bazelisk" | sha256sum -c -
         chmod +x "$HOME/tools/bazelisk"
-    # Mozc のヘルパーは、サポートする中で一番古い glibc (2.34、RHEL 9 系) の manylinux のコンテナでビルドする (#1484)
-    - name: Build Mozc helper
+    # Mozc (mozc_server) は、サポートする中で一番古い glibc (2.34、RHEL 9 系) の manylinux のコンテナでビルドする (#1484)
+    - name: Build mozc_server
       shell: bash
       run: |
         mkdir -p "$HOME/mozc" "$HOME/bazel-cache"
         docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk \
           -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
-          native/mozc/build-mozc-helper.sh /mozc /cache
+          native/mozc/build-mozc.sh /mozc /cache

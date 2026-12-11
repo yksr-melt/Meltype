@@ -3,9 +3,18 @@
 
 namespace Meltype.Libraries.Lexicon;
 
-/// <summary>組み込み辞書 (dictionaries/*.txt を埋め込んだもの) とユーザー辞書を読む。</summary>
+/// <summary>
+/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式) と
+/// ファイルごとに形式の違う表 (dictionaries/tables/*.txt) を、フォルダーごとに埋め込んである。
+/// </summary>
 internal static class DictionarySource
 {
+    /// <summary>語の辞書 (dictionaries/words/) の埋め込みリソースの名前の頭。</summary>
+    public const string Words = "Meltype.dictionaries.words.";
+
+    /// <summary>表 (dictionaries/tables/) の埋め込みリソースの名前の頭。</summary>
+    public const string Tables = "Meltype.dictionaries.tables.";
+
     // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。
     private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt")));
 
@@ -14,24 +23,22 @@ internal static class DictionarySource
     /// <summary>空白区切りの辞書で欄を分ける空白文字 (半角空白・タブ・\r・全角空白)。</summary>
     public static bool IsSpaceSeparator(char c) => c is ' ' or '\t' or '\r' or '　';
 
-    public static string ReadEmbedded(string name)
+    /// <summary>組み込み辞書 name の本文。folder は <see cref="Tables"/> か <see cref="Words"/>。</summary>
+    public static string ReadEmbedded(string name, string folder = Tables)
     {
         var assembly = typeof(DictionarySource).Assembly;
-        using var stream = assembly.GetManifestResourceStream($"Meltype.dictionaries.{name}")
-            ?? throw new InvalidOperationException($"組み込み辞書 {name} が見つかりません。");
+        using var stream = assembly.GetManifestResourceStream(folder + name)
+            ?? throw new InvalidOperationException($"組み込み辞書 {folder}{name} が見つかりません。");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
 
-    /// <summary>組み込み辞書のうち、名前が prefix で始まるもの (domain- の分野の辞書) の名前。名前の順。</summary>
-    public static IEnumerable<string> EmbeddedNames(string prefix)
-    {
-        const string resource = "Meltype.dictionaries.";
-        return typeof(DictionarySource).Assembly.GetManifestResourceNames()
-            .Where(n => n.StartsWith(resource + prefix, StringComparison.Ordinal))
-            .Select(n => n[resource.Length..])
+    /// <summary>folder (<see cref="Tables"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>
+    public static IEnumerable<string> EmbeddedNames(string folder) =>
+        typeof(DictionarySource).Assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith(folder, StringComparison.Ordinal))
+            .Select(n => n[folder.Length..])
             .Order(StringComparer.Ordinal);
-    }
 
     /// <summary>辞書の本文を行に分ける。行末の \r を除き、空行と # で始まるコメント行は飛ばす。</summary>
     public static IEnumerable<string> DataLines(string text)
