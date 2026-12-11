@@ -5,6 +5,8 @@
 // 集めたデータには打ったローマ字をそのまま残すので、ここで読み替えを変えても過去のデータは作り直せる。
 // 決まり: 打ち方は変えさせない。ヘボン式・訓令式・x/l の小さい字のどれで打っても同じかなにする。
 
+import { at } from "./common.js";
+
 const VOWELS = ["a", "i", "u", "e", "o"];
 
 // 綴りは Meltype 本体 (src/Meltype.Core/Detection/RomajiDetector.cs の Table と CompositionTable) と同じにする。
@@ -58,23 +60,35 @@ const PREFIXES = new Set(
   ),
 );
 
+/** @param {string} c */
 const isConsonant = (c) => /[a-z]/.test(c) && !VOWELS.includes(c);
 
 // 打ったローマ字をかなにする。kana は確定した部分、pending は綴りの途中で残っている部分。
 // 打ち間違えた文字 (どの綴りにもならない文字) は、かなにせずそのまま kana に入れる。
 // 打ったローマ字を、かなの 1 音ずつ (units: 綴り raw とかな kana の組) に分ける。pending は綴りの途中で残っている部分。
 // 打ち間違えた文字 (どの綴りにもならない文字) は、その文字だけの 1 音にする
+/** @typedef {{ raw: string, kana: string }} Unit */
+
+/**
+ * @param {string} romaji
+ * @returns {{ units: Unit[], pending: string }}
+ */
 export function toUnits(romaji) {
   const raw = String(romaji);
   const text = raw.toLowerCase();
+  /** @type {Unit[]} */
   const units = [];
   let i = 0;
+  /**
+   * @param {number} length
+   * @param {string} kana
+   */
   const push = (length, kana) => {
     units.push({ raw: raw.slice(i, i + length), kana });
     i += length;
   };
   while (i < text.length) {
-    const c = text[i];
+    const c = text.charAt(i);
     const next = text[i + 1];
     // 子音を重ねたら「っ」(nn は「ん」なので除く)
     if (next !== undefined && c === next && isConsonant(c) && c !== "n") {
@@ -115,6 +129,7 @@ export function toUnits(romaji) {
 
 // 打ったローマ字をかなにする。kana は確定した部分、pending は綴りの途中で残っている部分。
 // 打ち間違えた文字 (どの綴りにもならない文字) は、かなにせずそのまま kana に入れる。
+/** @param {string} romaji */
 export function toKana(romaji) {
   const { units, pending } = toUnits(romaji);
   const kana = units
@@ -125,13 +140,20 @@ export function toKana(romaji) {
 }
 
 // 打ち終わった入力を読みとして見る。最後に残った n は「ん」にする (変換を確定するときと同じ)。
+/** @param {string} romaji */
 export function finalKana(romaji) {
   const { kana, pending } = toKana(romaji);
   return kana + (pending === "n" ? "ん" : pending);
 }
 
+/** @typedef {{ op: "same" | "sub" | "omit" | "extra", want: string, got: string }} AlignOp */
+
 // お手本 (target) と打ったもの (typed) を 1 文字ずつ並べる。
-// 返す ops は { op: "same" | "sub" | "omit" | "extra", want, got } の並び。
+/**
+ * @param {string} target
+ * @param {string} typed
+ * @returns {AlignOp[]}
+ */
 export function align(target, typed) {
   const a = [...target];
   const b = [...typed];
@@ -143,36 +165,38 @@ export function align(target, typed) {
   for (let i = 1; i < rows; i += 1) {
     for (let j = 1; j < cols; j += 1) {
       const diagonal =
-        cost[(i - 1) * cols + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+        at(cost, (i - 1) * cols + j - 1) + (a[i - 1] === b[j - 1] ? 0 : 1);
       cost[i * cols + j] = Math.min(
         diagonal,
-        cost[(i - 1) * cols + j] + 1,
-        cost[i * cols + j - 1] + 1,
+        at(cost, (i - 1) * cols + j) + 1,
+        at(cost, i * cols + j - 1) + 1,
       );
     }
   }
+  /** @type {AlignOp[]} */
   const ops = [];
   let i = a.length;
   let j = b.length;
   while (i > 0 || j > 0) {
-    const here = cost[i * cols + j];
+    const here = at(cost, i * cols + j);
     if (
       i > 0 &&
       j > 0 &&
-      here === cost[(i - 1) * cols + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      here ===
+        at(cost, (i - 1) * cols + j - 1) + (a[i - 1] === b[j - 1] ? 0 : 1)
     ) {
       ops.push({
         op: a[i - 1] === b[j - 1] ? "same" : "sub",
-        want: a[i - 1],
-        got: b[j - 1],
+        want: at(a, i - 1),
+        got: at(b, j - 1),
       });
       i -= 1;
       j -= 1;
-    } else if (i > 0 && here === cost[(i - 1) * cols + j] + 1) {
-      ops.push({ op: "omit", want: a[i - 1], got: "" });
+    } else if (i > 0 && here === at(cost, (i - 1) * cols + j) + 1) {
+      ops.push({ op: "omit", want: at(a, i - 1), got: "" });
       i -= 1;
     } else {
-      ops.push({ op: "extra", want: "", got: b[j - 1] });
+      ops.push({ op: "extra", want: "", got: at(b, j - 1) });
       j -= 1;
     }
   }
@@ -202,6 +226,7 @@ const HEPBURN = {
   "（": "(",
   "）": ")",
 };
+/** @type {Map<string, string>} */
 const TO_ROMAJI = new Map();
 for (const [key, value] of TABLE) {
   // 綴りの短いもの (x・l で始まらないもの) を優先する
@@ -216,20 +241,21 @@ for (const [key, value] of TABLE) {
   if (better && !/['n]$/.test(key)) TO_ROMAJI.set(value, key);
 }
 for (const [kana, key] of Object.entries(HEPBURN)) TO_ROMAJI.set(kana, key);
-for (const [kana, small] of [
-  ["しゃ", "sha"],
-  ["しゅ", "shu"],
-  ["しょ", "sho"],
-  ["ちゃ", "cha"],
-  ["ちゅ", "chu"],
-  ["ちょ", "cho"],
-  ["じゃ", "ja"],
-  ["じゅ", "ju"],
-  ["じょ", "jo"],
-])
+for (const [kana, small] of Object.entries({
+  しゃ: "sha",
+  しゅ: "shu",
+  しょ: "sho",
+  ちゃ: "cha",
+  ちゅ: "chu",
+  ちょ: "cho",
+  じゃ: "ja",
+  じゅ: "ju",
+  じょ: "jo",
+}))
   TO_ROMAJI.set(kana, small);
 
 // かなからローマ字を逆引きする (あした → asita)
+/** @param {string} kana */
 export function toRomaji(kana) {
   const chars = [...kana];
   let out = "";
@@ -238,7 +264,7 @@ export function toRomaji(kana) {
       // 次の音の子音を重ねる
       const next =
         TO_ROMAJI.get(chars[i + 1] + (chars[i + 2] || "")) ||
-        TO_ROMAJI.get(chars[i + 1]) ||
+        TO_ROMAJI.get(chars[i + 1] ?? "") ||
         "";
       out += /^[a-z]/.test(next) && !/^[aiueon]/.test(next) ? next[0] : "xtu";
       continue;
@@ -249,7 +275,8 @@ export function toRomaji(kana) {
       i += 1;
       continue;
     }
-    out += TO_ROMAJI.get(chars[i]) ?? chars[i];
+    const char = at(chars, i);
+    out += TO_ROMAJI.get(char) ?? char;
   }
   return out;
 }
