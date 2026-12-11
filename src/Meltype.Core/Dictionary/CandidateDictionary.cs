@@ -7,8 +7,8 @@ namespace Meltype.Dictionary;
 
 /// <summary>
 /// 変換候補の補助辞書 (読み → 候補)。変換エンジンの候補に無い同音異義語 (はし → 橋/箸/端、とうてん → 当店/読点) を足す。
-/// 形式は 1 行に「読み 候補 候補 …」。# 以降はコメント。
-/// 組み込みの dictionaries/words/candidates.txt と %LOCALAPPDATA%\Meltype\dictionaries\candidates.txt を読む。
+/// 組み込みの語の辞書 (dictionaries/words/candidates.txt など) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
+/// (1 行に「読み 候補 候補 …」。# 以降はコメント) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、分野辞書・カタカナ表記は初回参照時に構築する。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "日本語入力の辞書を表す既存の公開名。コレクション型を表すものではない。")]
