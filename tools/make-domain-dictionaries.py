@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# 分野ごとの辞書 dictionaries/domain-*.txt を、外部の辞書から作る (#1650)。
+# 分野ごとの辞書 dictionaries/words/domain-*.txt を、外部の辞書から作る (#1650)。
 # 出力は「読み<Tab>表記<Tab>CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/domain-medical.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/domain-it.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/domain-stations.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/domain-propernouns.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/domain-names.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/domain-laws.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/domain-propernouns-sudachi.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/domain-words-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/domain-medical.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-it.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/domain-stations.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/domain-names.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/domain-laws.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-words-sudachi.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
@@ -37,11 +37,11 @@ HIRAGANA = re.compile(r'^[ぁ-ゖー]+$')
 # 漢字を含む表記。大きな辞書では、英字だけの書き方 (あいしゃ → AISHA) や数字で始まる語 (1000本。数の変換で出る) を入れない
 KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
-# よく使う語の読み (dictionaries/readings.txt・readings-extra.txt)。この読みは変換エンジンの候補で足りていて、
+# よく使う語の読み (dictionaries/tables/readings.txt・readings-extra.txt)。この読みは変換エンジンの候補で足りていて、
 # 分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。分野の語は、よく使う語に無い読みだけにする
 ROOT = Path(__file__).resolve().parent.parent
 COMMON = {line.split('\t')[0] for name in ('readings.txt', 'readings-extra.txt')
-          for line in (ROOT / 'dictionaries' / name).read_text(encoding='utf-8').splitlines() if line and not line.startswith('#')}
+          for line in (ROOT / 'dictionaries' / 'tables' / name).read_text(encoding='utf-8').splitlines() if line and not line.startswith('#')}
 
 
 def to_hiragana(text):

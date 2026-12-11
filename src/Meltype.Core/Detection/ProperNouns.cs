@@ -6,7 +6,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// 英語の固有名詞 (dictionaries/propernouns.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
+/// 英語の固有名詞 (dictionaries/tables/propernouns.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
 /// ローマ字としても読めてしまう固有名詞 (amazon, adobe) を英語として扱うのに使う。
 /// </summary>
 internal sealed class ProperNouns

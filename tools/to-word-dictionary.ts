@@ -3,7 +3,7 @@
 //
 // 「読み<Tab>表記<Tab>CLASS」の行を、語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …) にする。
 // 辞書を作るスクリプト (make-loanwords.ts・make-domain-dictionaries.py・Windows.DevTools の --gen-emoji) の出力を通す。
-//   python3 tools/make-domain-dictionaries.py … | node tools/to-word-dictionary.ts > dictionaries/domain-….txt
+//   python3 tools/make-domain-dictionaries.py … | node tools/to-word-dictionary.ts > dictionaries/words/domain-….txt
 // コメント (# だけの行・「# 」で始まる行) と空行は、入力で直後にあった語の前に残す。
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';

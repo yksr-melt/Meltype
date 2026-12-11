@@ -8,10 +8,10 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// Unicode CLDR の絵文字の日本語の名前・キーワード (common/annotations/ja.xml, annotationsDerived/ja.xml) から、
-/// 絵文字の辞書 dictionaries/emoji-cldr.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="MozcServerPath"/>)。
+/// 絵文字の辞書 dictionaries/words/emoji-cldr.txt を作る道具。読みは Mozc の逆変換で求める (<see cref="MozcServerPath"/>)。
 ///
 ///   dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji ja.xml ja-derived.xml emoji-cldr.tsv
-///   node tools/to-word-dictionary.ts &lt; emoji-cldr.tsv &gt; dictionaries/emoji-cldr.txt
+///   node tools/to-word-dictionary.ts &lt; emoji-cldr.tsv &gt; dictionaries/words/emoji-cldr.txt
 /// 出力は「読み&lt;Tab&gt;絵文字&lt;Tab&gt;CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。
 /// </summary>
 internal static class EmojiGenerator

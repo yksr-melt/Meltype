@@ -36,7 +36,7 @@ public sealed class UserDictionary
     private readonly List<UserWord> _words = [];
     // dictionaries/*.plist から読んだ語。userdict.txt の登録の後、同梱の語句の前。保存も表示もしない。
     private readonly List<UserWord> _imported = [];
-    // 同梱の語句 (dictionaries/phrases.txt)。ユーザーの登録より後回しで、保存も表示もしない。
+    // 同梱の語句 (dictionaries/words/phrases.txt)。ユーザーの登録より後回しで、保存も表示もしない。
     private readonly List<UserWord> _builtIn = [];
     // すべての語 (Lookup)
     private Dictionary<string, List<string>> _byReading = new(StringComparer.Ordinal);

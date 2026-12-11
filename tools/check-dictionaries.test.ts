@@ -33,9 +33,9 @@ test('空白を含むパスに置いても辞書を検査する', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check dictionaries '));
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
-    fs.mkdirSync(path.join(dir, 'dictionaries'));
+    fs.mkdirSync(path.join(dir, 'dictionaries', 'tables'), { recursive: true });
     fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.ts'));
-    fs.writeFileSync(path.join(dir, 'dictionaries', 'english-readable.txt'), 'ab\n');
+    fs.writeFileSync(path.join(dir, 'dictionaries', 'tables', 'english-readable.txt'), 'ab\n');
     const run = spawnSync(process.execPath, [path.join(dir, 'tools', 'check-dictionaries.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /辞書の形式: 1 ファイル、エラー 1、/);
@@ -48,9 +48,9 @@ test('シンボリックリンク経由で起動しても辞書を検査する',
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-dictionaries-'));
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
-    fs.mkdirSync(path.join(dir, 'dictionaries'));
+    fs.mkdirSync(path.join(dir, 'dictionaries', 'tables'), { recursive: true });
     fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.ts'));
-    fs.writeFileSync(path.join(dir, 'dictionaries', 'english-readable.txt'), 'ab\n');
+    fs.writeFileSync(path.join(dir, 'dictionaries', 'tables', 'english-readable.txt'), 'ab\n');
     fs.symlinkSync(path.join(dir, 'tools', 'check-dictionaries.ts'), path.join(dir, 'link.ts'));
     const run = spawnSync(process.execPath, [path.join(dir, 'link.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stdout + run.stderr);

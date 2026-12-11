@@ -45,15 +45,14 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// </summary>
 internal static class WordDictionary
 {
-    /// <summary>この形式で書いた組み込みの辞書。</summary>
-    public static IReadOnlyList<string> EmbeddedNames { get; } =
-        ["candidates.txt", "loanwords.txt", "brands.txt", "phrases.txt", "emoji.txt", "emoji-cldr.txt", .. DictionarySource.EmbeddedNames("domain-")];
+    /// <summary>この形式で書いた組み込みの辞書 (dictionaries/words/ のファイル)。名前の順。</summary>
+    public static IReadOnlyList<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
 
     /// <summary>
     /// 組み込みの辞書 name の語 (行の順)。読む側はそれぞれの索引を作るので、語の一覧は持ち続けず、呼ぶたびに読む
     /// (分野の辞書は 6 万語あり、持ち続けると常駐のメモリが 20 MB ほど増える)。
     /// </summary>
-    public static IReadOnlyList<Word> ReadEmbedded(string name) => Parse(name, DictionarySource.ReadEmbedded(name));
+    public static IReadOnlyList<Word> ReadEmbedded(string name) => Parse(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words));
 
     private static readonly Dictionary<string, WordClass>.AlternateLookup<ReadOnlySpan<char>> ClassLookup = Classes().GetAlternateLookup<ReadOnlySpan<char>>();
 
@@ -110,7 +109,7 @@ internal static class WordDictionary
     /// </summary>
     public static void AppendReadingTable(string name, System.Text.StringBuilder table)
     {
-        Scan(name, DictionarySource.ReadEmbedded(name), (line, facts, readings) =>
+        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
         {
             foreach (var reading in readings) table.Append(line[reading.Text]).Append('\t').Append(line[facts.Surface]).Append('\n');
         });
