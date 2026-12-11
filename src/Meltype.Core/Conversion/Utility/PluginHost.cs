@@ -131,8 +131,8 @@ internal sealed class PluginHost : IDisposable
             old = _channel;
             _channel = null;
             _enabled = files.Length > 0 && File.Exists(_hostPath);
+            lock (_answerGate) _last = null;
         }
-        lock (_answerGate) _last = null;
         _hints = [];
         old?.Dispose();
         // 子プロセスを同梱しないのは Android と、手元で組み立てたもの
@@ -182,10 +182,14 @@ internal sealed class PluginHost : IDisposable
         }
         if (answer.Result is not { } response) return;
         bool missed;
-        lock (_answerGate)
+        lock (_gate)
         {
-            _last = new Answer(query.Reading, query.Id, response.Candidates);
-            missed = _missed == query.Id;
+            if (_channel != channel) return;
+            lock (_answerGate)
+            {
+                _last = new Answer(query.Reading, query.Id, response.Candidates);
+                missed = _missed == query.Id;
+            }
         }
         if (missed) Answered?.Invoke();
     }
@@ -397,8 +401,9 @@ internal sealed class PluginHost : IDisposable
             {
                 while (_process.StandardOutput.ReadLine() is { } line)
                 {
-                    var response = JsonSerializer.Deserialize(line, PluginJsonContext.Default.PluginResponse)
-                        ?? throw new InvalidDataException("プラグインを動かすプロセスの答えが null です");
+                    var response = JsonSerializer.Deserialize(line, PluginJsonContext.Default.PluginResponse);
+                    if (response is null || response.Candidates is null || response.Errors is null || response.Logs is null || response.Hints is null)
+                        throw new InvalidDataException("プラグインを動かすプロセスの答えに必要な項目がありません");
                     _received(response);
                     if (response.Plugins is { } plugins)
                     {
@@ -412,7 +417,11 @@ internal sealed class PluginHost : IDisposable
                     }
                 }
             }
-            catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or InvalidDataException)
+            catch (JsonException)
+            {
+                Diagnostics.Log.Warn("プラグインを動かすプロセスから正しくない答えが届いたので終了します");
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or InvalidDataException)
             {
                 Diagnostics.Log.Warn($"プラグインを動かすプロセスの答えを読めませんでした: {ex.Message}");
             }
