@@ -518,12 +518,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _engine.Keyboard = null;
         _keyboard.Dispose();
         _saves.FlushAll();
-        _composition.Dispose();
+        // フォームが使う変換サービスより先に、フォームを閉じる。
         _logForm?.Close();
         _reportDialog?.Close();
         _correctionDialog?.Close();
         _welcomeForm?.Close();
+        _keyCountForm?.Close();
         _updateCheckForm?.Close();
+        _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
         _registerHotkey.Dispose();
