@@ -16,10 +16,13 @@ import android.view.WindowManager
  * Real wallpaper-through transparency depends on OEM compositor behavior.
  */
 internal object ImeGlassSurface {
+    // ウィンドウ・キー面・上辺の光を、同じ円弧に重ねる。
+    const val CORNER_DP = 24f
+
     fun configureWindow(window: Window?, context: Context, palette: Palette = Palette.of(context)) {
         val ime = window ?: return
         val d = context.resources.displayMetrics.density
-        val corner = 28f * d
+        val corner = CORNER_DP * d
         ime.setBackgroundDrawable(GradientDrawable().apply {
             setColor(palette.windowScrim)
             cornerRadii = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)
@@ -52,7 +55,7 @@ internal object ImeGlassSurface {
     }
 
     fun keyboardBackground(context: Context, palette: Palette = Palette.of(context)): GradientDrawable {
-        val corner = 28f * context.resources.displayMetrics.density
+        val corner = CORNER_DP * context.resources.displayMetrics.density
         return GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(palette.surfaceTop, palette.surfaceBottom),

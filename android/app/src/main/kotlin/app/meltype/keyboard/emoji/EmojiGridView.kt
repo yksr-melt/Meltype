@@ -92,7 +92,7 @@ class EmojiGridView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthPx = MeasureSpec.getSize(widthMeasureSpec)
         val widthDp = widthPx / density
-        val displayHeightDp = EmojiPanelHeights.viewportHeightDp(resources, density)
+        val displayHeightDp = resources.configuration.screenHeightDp.toFloat()
         setMeasuredDimension(widthPx, EmojiPanelHeights.gridPx(widthDp, displayHeightDp, density))
     }
 

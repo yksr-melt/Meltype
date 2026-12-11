@@ -78,26 +78,20 @@ class KeyboardView(context: Context) : View(context) {
     private var palette = Palette.of(context)
     private val density = resources.displayMetrics.density
 
-    private fun displayHeightDp(): Float = maxOf(
-        resources.configuration.screenHeightDp.toFloat(),
-        resources.displayMetrics.heightPixels / density,
-    )
     private var metrics = KeyboardHeights.forViewport(
-        resources.configuration.screenWidthDp.toFloat(), displayHeightDp(),
+        resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
     )
     private val rowHeightPx: Float get() = metrics.rowDp * density
-    private val gapX: Float get() = metrics.gapXDp * density
-    private val gapY: Float get() = metrics.gapYDp * density
-    private val radius = 12 * density
+    private val gapPx = KeyboardHeights.GAP_DP * density
+    private val radius: Float get() = metrics.keyRadiusDp * density
     private val outerSidePx: Float get() = metrics.sideDp * density
-    private val outerTopPx: Float get() = metrics.topDp * density
-    private val outerBottomPx: Float get() = metrics.bottomDp * density
+    private val outerEdgePx: Float get() = metrics.edgeDp * density
 
     /** Update layout and hit geometry from the same measured viewport. */
     private fun reflow(widthPx: Int) {
         val widthDp = if (widthPx > 0) widthPx / density
                       else resources.configuration.screenWidthDp.toFloat()
-        val heightDp = displayHeightDp()
+        val heightDp = resources.configuration.screenHeightDp.toFloat()
         val nextMetrics = KeyboardHeights.forViewport(widthDp, heightDp)
         val nextLayout = FoldSplitLayout.forWindow(
             sourceLayout, widthDp, heightDp,
@@ -196,7 +190,7 @@ class KeyboardView(context: Context) : View(context) {
         reflow(availableWidth)
         setMeasuredDimension(
             availableWidth,
-            (rowHeightPx * layout.rows + outerTopPx + outerBottomPx).toInt(),
+            (rowHeightPx * layout.rows + 2f * outerEdgePx).toInt(),
         )
     }
 
@@ -228,7 +222,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun updateCells() {
         if (width <= 0 || height <= 0) return
         cellW = (width - 2f * outerSidePx).coerceAtLeast(1f) / layout.columns
-        cellH = (height - outerTopPx - outerBottomPx).coerceAtLeast(1f) / layout.rows
+        cellH = (height - 2f * outerEdgePx).coerceAtLeast(1f) / layout.rows
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -246,11 +240,7 @@ class KeyboardView(context: Context) : View(context) {
                 isChar -> if (isPressed) palette.keyPressed else palette.key
                 else -> if (isPressed) palette.functionKeyPressed else palette.functionKey
             }
-            // あa と確定キーは、両端を半円にする。
-            // Same 12dp corner geometry for Return and letter keys.
-            // Color—not a distinct capsule silhouette—marks the commit key.
-            val r = radius
-            canvas.drawRoundRect(rect, r, r, fill)
+            canvas.drawRoundRect(rect, radius, radius, fill)
 
             val foreground = if (isPill) palette.onPill else palette.text
             val stroke = strokes[i]
@@ -292,18 +282,18 @@ class KeyboardView(context: Context) : View(context) {
 
     private fun keyRect(k: Key, out: RectF) {
         out.set(
-            outerSidePx + k.col * cellW + gapX / 2,
-            outerTopPx + k.row * cellH + gapY / 2,
-            outerSidePx + (k.col + k.width) * cellW - gapX / 2,
-            outerTopPx + (k.row + k.rowSpan) * cellH - gapY / 2,
+            outerSidePx + k.col * cellW + gapPx / 2,
+            outerEdgePx + k.row * cellH + gapPx / 2,
+            outerSidePx + (k.col + k.width) * cellW - gapPx / 2,
+            outerEdgePx + (k.row + k.rowSpan) * cellH - gapPx / 2,
         )
     }
 
     private fun keyAtPoint(x: Float, y: Float): Key? {
         val unitX = (x - outerSidePx) / cellW
-        val unitY = (y - outerTopPx) / cellH
+        val unitY = (y - outerEdgePx) / cellH
         if (x < outerSidePx || x >= width - outerSidePx ||
-            y < outerTopPx || y >= height - outerBottomPx) return null
+            y < outerEdgePx || y >= height - outerEdgePx) return null
         if ((layout.id == LayoutId.ROMAJI || layout.id == LayoutId.QWERTY) &&
             displayedLayout !== sourceLayout &&
             FoldSplitLayout.isDeadZone(unitX, layout.columns)) return null

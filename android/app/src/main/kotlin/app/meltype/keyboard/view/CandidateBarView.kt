@@ -14,7 +14,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.meltype.keyboard.core.DisplayCandidate
 
-/** 変換候補を横に並べる。高さは候補が空でも変わらない（縦画面 44dp、横画面 36dp）。 */
+/** 変換候補を横に並べる。高さは候補が空でも変わらない。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     var onPick: ((index: Int) -> Unit)? = null
 
@@ -23,8 +23,6 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
 
     private val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        // Also restores the 12dp leading/trailing inset visible on iOS.
-        setPadding((7*density).toInt(), 0, (7*density).toInt(), 0)
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
@@ -33,9 +31,6 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         setBackgroundColor(Color.TRANSPARENT)
-        setPadding((10*density).toInt(), (10*density).toInt(),
-                   (10*density).toInt(), (8*density).toInt())
-        clipToPadding = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
@@ -63,8 +58,8 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = (3*density).toInt()
-                lp.marginEnd = (3*density).toInt()
+                lp.marginStart = (KeyboardHeights.GAP_DP * density / 2).toInt()
+                lp.marginEnd = (KeyboardHeights.GAP_DP * density / 2).toInt()
                 row.addView(tv, lp)
             }
             // 並びが変わったら先頭から見せる（前の並びを横に送った位置のままだと、第一候補が隠れる）。
@@ -124,11 +119,10 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-        val heightDp = maxOf(
-            resources.configuration.screenHeightDp.toFloat(),
-            resources.displayMetrics.heightPixels / density,
-        )
-        val barHeight = (KeyboardHeights.forViewport(widthDp, heightDp).barDp * density).toInt()
+        val metrics = KeyboardHeights.forViewport(widthDp, resources.configuration.screenHeightDp.toFloat())
+        val side = (metrics.sideDp * density).toInt()
+        row.setPadding(side, 0, side, 0)
+        val barHeight = (metrics.barDp * density).toInt()
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(barHeight, MeasureSpec.EXACTLY))
     }
 }
