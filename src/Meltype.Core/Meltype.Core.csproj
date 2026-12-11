@@ -20,7 +20,8 @@
     <InternalsVisibleTo Include="Meltype.Core.Tests" />
     <InternalsVisibleTo Include="Meltype.Core.DevTools" />
     <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
-    <EmbeddedResource Include="..\..\dictionaries\*.txt" LogicalName="Meltype.dictionaries.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\dictionaries\words\*.txt" LogicalName="Meltype.dictionaries.words.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\dictionaries\tables\*.txt" LogicalName="Meltype.dictionaries.tables.%(Filename)%(Extension)" />
     <!-- Mozc の命令と品詞の定義 (native/mozc/src は Mozc の src/ の写し。Conversion/Engines/MozcServer.cs) -->
     <Protobuf Include="..\..\native\mozc\src\**\*.proto" ProtoRoot="..\..\native\mozc\src" GrpcServices="None" Access="Internal" />
     <EmbeddedResource Include="..\..\native\mozc\src\data\rules\*.def" LogicalName="Meltype.mozc.%(Filename)%(Extension)" />

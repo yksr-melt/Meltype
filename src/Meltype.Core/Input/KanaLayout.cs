@@ -65,7 +65,7 @@ internal readonly record struct KanaStroke(bool Handled, int RemoveLast = 0, str
 internal readonly record struct KanaKeyUp(bool ThumbTap, KanaStroke Stroke);
 
 /// <summary>
-/// JIS かな以外のかな配列で、打鍵をかなにする (issue #1415)。表は dictionaries/kana-layouts.txt (配列ごとの「打つキー → かな」)。
+/// JIS かな以外のかな配列で、打鍵をかなにする (issue #1415)。表は dictionaries/tables/kana-layouts.txt (配列ごとの「打つキー → かな」)。
 /// 打つキーの書き方で、読み方が 2 つある。
 /// <list type="bullet">
 /// <item>並び (d f): 前置シフト。打ったキーの並びが表の並びの途中なら、次のキーを待つ。</item>
