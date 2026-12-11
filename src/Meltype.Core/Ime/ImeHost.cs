@@ -100,10 +100,24 @@ public sealed class ImeHost
 
     public ImeOutput Handle(ImeEvent e)
     {
-        var output = Respond(e);
+        var field = e.Field ?? _sessions.GetValueOrDefault(e.Instance)?.Field;
+        var output = _parts.Services.Plugins() is { } plugins && ReadableByPlugins(e, field)
+            ? PluginHooks.Handle(plugins, e, Composing(e), PastePolicy.ShouldPaste(_settings(), field?.App, PastePolicy.IsQtWindowClass(field?.WindowClass)), Respond)
+            : Respond(e);
         if (e is ImeEvent.KeyPressed pressed && output.State.HandlesInput) _keyPressed?.Invoke(pressed.Key);
         return output;
     }
+
+    /// <summary>
+    /// 許可 input のあるプラグインに、打つ文字を読ませてよい入力欄か。受け持つ入力欄 (一時停止中・パスワード欄などでない) で、
+    /// 学習しない入力欄 (シークレットウィンドウなど) でもない。
+    /// </summary>
+    private bool ReadableByPlugins(ImeEvent e, ImeField? field) =>
+        e.Version == Version && ImeFields.IsActive(_environment, _settings(), field) && !ImeFields.ForbidsLearning(field);
+
+    /// <summary>入力欄の変換中の文字。変換していなければ空。</summary>
+    private string Composing(ImeEvent e) =>
+        _sessions.GetValueOrDefault(e.Instance) is { } session && ImeSession.IsComposing(session) ? session.ShownView?.Text ?? "" : "";
 
     private ImeOutput Respond(ImeEvent e)
     {

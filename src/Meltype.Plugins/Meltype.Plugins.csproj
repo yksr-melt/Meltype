@@ -23,8 +23,9 @@
   </ItemGroup>
   <ItemGroup>
     <!--
-      Core との要求・応答の形。Meltype.Core は参照しない (参照すると、Core に埋め込んだ辞書まで子プロセスの実行ファイルに入る)。
+      Core との要求・応答の形と、プラグインの説明・許可。Meltype.Core は参照しない (参照すると、Core に埋め込んだ辞書まで子プロセスの実行ファイルに入る)。
     -->
     <Compile Include="..\Meltype.Core\Conversion\Utility\PluginProtocol.cs" Link="PluginProtocol.cs" />
+    <Compile Include="..\Meltype.Core\Conversion\Utility\PluginManifest.cs" Link="PluginManifest.cs" />
   </ItemGroup>
 </Project>

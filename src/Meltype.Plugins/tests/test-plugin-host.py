@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
-"""NativeAOT でビルドしたプラグインの子プロセスが、プラグインを動かして答え、制限で止めるかを確かめる。
+"""NativeAOT でビルドしたプラグインの子プロセスが、プラグインを動かして答え、制限で止め、許可したプラグインだけのフックを呼ぶかを確かめる。
 
 python3 src/Meltype.Plugins/tests/test-plugin-host.py path/to/meltype-plugins
 Core のテスト (PluginTests) は子プロセスを JIT で動かすので、Jint と fetch・localStorage が NativeAOT で動くかはここで確かめる。
@@ -48,7 +48,26 @@ function convert(input) {
 function convert(input) { return input.reading === "しっぱい" ? [String(f())] : input.reading === "あと" ? ["recursion"] : null; }""",
     "regex.js": 'function convert(input) { return input.reading === "しっぱい" ? [String(/^(a+)+$/.test("a".repeat(40) + "b"))] : null; }',
     "throw.js": 'function convert(input) {\n  if (input.reading === "しっぱい") throw new Error("だめ");\n  return null;\n}',
+    # settings.json で許可したプラグインのフックと、許可していないプラグインのフック
+    "hooks.js": """/* meltype {
+  "permissions": ["input"],
+  "keys": ["Ctrl+G"],
+  "settings": [{ "key": "suffix", "type": "text", "default": "にゃ" }, { "key": "times", "type": "number", "default": 1 }]
+} */
+meltype.hint = "ひんと";
+function onKey(input) {
+  if (input.key === "x") return { keys: "nya" };
+  if (input.key === "q") return false;
+  if (input.ctrl && input.key === "g") return { insert: input.composing + "★" };
+  return null;
 }
+function onCommit(input) { return input.text + meltype.settings.suffix.repeat(meltype.settings.times); }""",
+    "unallowed.js": """/* meltype { "permissions": ["input"] } */
+function onKey(input) { return { insert: "だめ" }; }
+function onCommit(input) { return "だめ"; }""",
+}
+
+SETTINGS = {"hooks.js": {"allowed": ["input"], "values": {"suffix": "わん"}}}
 
 READINGS = ["おみくじ", "そと", "かず", "かず", "てんき", "らん", "しっぱい", "あと"]
 
@@ -75,6 +94,7 @@ class PluginHostTests(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), WordHandler)
         server.requests = []
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        cls.addClassCleanup(server.server_close)
         cls.addClassCleanup(server.shutdown)
         cls.server = server
         directory = tempfile.TemporaryDirectory(prefix="meltype-plugins-")
@@ -87,26 +107,75 @@ class PluginHostTests(unittest.TestCase):
 }""" % server.server_address[1]})
         for name, source in plugins.items():
             (cls.directory / name).write_text(source, encoding="utf-8")
-        cls.ready, *cls.responses = cls.run_host(READINGS)
+        (cls.directory / "settings.json").write_text(json.dumps(SETTINGS), encoding="utf-8")
+        cls.ready, cls.responses = cls.run_host([convert(r) for r in READINGS])
         # 起動し直しても localStorage は残り、グローバルの値は残らない
-        cls.again = cls.run_host(["かず"])
+        _, cls.again = cls.run_host([convert("かず")])
+        # フックは Core と同じく、答えを待ってから次を送る (動いているプラグインは飛ばすので)
+        _, cls.hooks = cls.run_host([key("x"), key("q"), key("a"), key("g", ctrl=True, composing="ねこ"), commit("ねこ")], one_by_one=True)
 
     @classmethod
-    def run_host(cls, readings):
-        # 標準入力を閉じると子プロセスは終わる
-        result = subprocess.run(
-            [str(cls.host_path), str(cls.directory)],
-            input="".join(json.dumps({"reading": r}, ensure_ascii=False) + "\n" for r in readings),
-            capture_output=True, encoding="utf-8", timeout=120, check=True)
-        # 1 行目は起動したときの応答 (読めなかったプラグインと、読み込みで書いたログ)、続いて要求ごとに 1 行
-        return [json.loads(line) for line in result.stdout.splitlines()]
+    def run_host(cls, requests, one_by_one=False):
+        """要求を送り、答えを要求の順に返す。子プロセスは答えを要求の順に返すとは限らないので、id で並べる。1 行目は起動したときの答え。"""
+        with subprocess.Popen([str(cls.host_path), str(cls.directory)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8") as process:
+            return cls.talk(process, requests, one_by_one)
+
+    @staticmethod
+    def talk(process, requests, one_by_one):
+        timer = threading.Timer(120, process.kill)
+        timer.start()
+        try:
+            ready = json.loads(process.stdout.readline())
+            answers = {}
+
+            def receive(count):
+                while len(answers) < count:
+                    line = process.stdout.readline()
+                    if not line:
+                        raise AssertionError("子プロセスが答えずに終わりました")
+                    response = json.loads(line)
+                    if response["id"] != 0:
+                        answers[response["id"]] = response
+
+            for number, request in enumerate(requests, 1):
+                process.stdin.write(json.dumps(dict(request, id=number), ensure_ascii=False) + "\n")
+                process.stdin.flush()
+                if one_by_one:
+                    receive(number)
+            receive(len(requests))
+            # 標準入力を閉じると子プロセスは終わる
+            process.stdin.close()
+            process.wait(timeout=30)
+        finally:
+            timer.cancel()
+        return ready, [answers[number] for number in range(1, len(requests) + 1)]
 
     def answer(self, reading):
         return self.responses[READINGS.index(reading)]
 
     def test_loads_every_plugin(self):
-        self.assertEqual({"candidates": [], "errors": [], "logs": [{"plugin": "counter.js", "message": "よみこみ"}]}, self.ready)
+        self.assertEqual([], self.ready["errors"])
+        self.assertEqual([{"plugin": "counter.js", "message": "よみこみ"}], self.ready["logs"])
+        calls = {p["plugin"]: p["calls"] for p in self.ready["plugins"]}
+        self.assertEqual(set(PLUGINS) | {"net.js"}, set(calls))
         self.assertEqual(len(READINGS), len(self.responses))
+
+    def test_calls_hooks_only_of_allowed_plugins(self):
+        calls = {p["plugin"]: p for p in self.ready["plugins"]}
+        self.assertEqual(["Key", "Commit"], calls["hooks.js"]["calls"])
+        self.assertEqual(["Ctrl+G"], calls["hooks.js"]["keys"])
+        self.assertEqual([], calls["unallowed.js"]["calls"])
+        self.assertIn({"plugin": "hooks.js", "text": "ひんと"}, self.ready["hints"])
+
+    def test_hooks_change_keys_and_commits(self):
+        self.assertEqual([
+            {"ignore": False, "keys": "nya", "insert": None},
+            {"ignore": True, "keys": None, "insert": None},
+            None,
+            {"ignore": False, "keys": None, "insert": "ねこ★"},
+        ], [answer["action"] for answer in self.hooks[:4]])
+        # 設定アプリで変えた設定の値と、変えていない設定の既定の値
+        self.assertEqual("ねこわん", self.hooks[4]["text"])
 
     def test_answers_with_the_plugins_candidates(self):
         self.assertEqual(["大吉"], self.answer("おみくじ")["candidates"])
@@ -118,7 +187,7 @@ class PluginHostTests(unittest.TestCase):
         self.assertEqual(["1/1"], self.responses[2]["candidates"])
         self.assertEqual([{"plugin": "counter.js", "message": 'かず {"calls":1,"saved":1}'}], self.responses[2]["logs"])
         self.assertEqual(["2/2"], self.responses[3]["candidates"])
-        self.assertEqual(["1/3"], self.again[1]["candidates"])
+        self.assertEqual(["1/3"], self.again[0]["candidates"])
         self.assertEqual({"saved": "3"}, json.loads((self.directory / "storage" / "counter.json").read_text(encoding="utf-8")))
 
     def test_plugin_can_fetch(self):
@@ -140,7 +209,20 @@ class PluginHostTests(unittest.TestCase):
         self.assertEqual("例外 (2 行目)", reasons["throw.js"])
 
     def test_stopped_plugins_still_answer(self):
-        self.assertEqual({"candidates": ["loop", "memory", "recursion"], "errors": [], "logs": []}, self.answer("あと"))
+        self.assertEqual(["loop", "memory", "recursion"], self.answer("あと")["candidates"])
+        self.assertEqual([], self.answer("あと")["errors"])
+
+
+def convert(reading):
+    return {"call": "Convert", "reading": reading}
+
+
+def key(name, ctrl=False, composing=""):
+    return {"call": "Key", "key": {"key": name, "shift": False, "ctrl": ctrl, "alt": False, "meta": False, "composing": composing}}
+
+
+def commit(text):
+    return {"call": "Commit", "text": text}
 
 
 if __name__ == "__main__":

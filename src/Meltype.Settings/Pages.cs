@@ -22,6 +22,7 @@ internal static class Pages
         new(UserDictionaryPage.Title, () => UserDictionaryPage.Build(owner, newWord())),
         new(SnippetsPage.Title, () => SnippetsPage.Build(owner, store, settings(SnippetsPage.Title))),
         new(LearningPage.Title, () => LearningPage.Build(owner, settings(LearningPage.Title))),
+        new(PluginsPage.Title, () => PluginsPage.Build(owner)),
         new("バックアップ", () => BackupPage.Build(owner)),
         // 有効 / 一時停止と動作モードは、トレイ・ホットキーでも変わるので、config.json が書き換わったら作り直す
         new(AboutPage.Title, () => AboutPage.Build(owner, store, settings(AboutPage.Title)), ShowsSettings: true),

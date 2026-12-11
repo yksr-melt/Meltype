@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Conversion.Utility;
@@ -33,6 +34,33 @@ public sealed class PluginTests : IDisposable
     }
 
     private void Write(string name, string source) => File.WriteAllText(Path.Combine(_directory, name), source);
+
+    /// <summary>設定アプリでプラグイン name に許可 input を出し、設定の値を values にする。</summary>
+    private void Allow(string name, Dictionary<string, string>? values = null) =>
+        PluginConfig.Write(_directory, new()
+        {
+            [name] = new PluginConfig
+            {
+                Allowed = [PluginManifest.Input],
+                Values = (values ?? []).ToDictionary(p => p.Key, p => JsonElement.Parse(p.Value)),
+            },
+        });
+
+    /// <summary>
+    /// answered が true になるまで待つ。子プロセスはテストでは JIT で動くので、プラグインを読み終えるまでと、最初の呼び出し (Jint のコンパイル) が
+    /// <see cref="PluginHost.WaitMs"/> に間に合わない。キーの処理で呼ぶ前に、同じ関数を直接呼んで、間に合うようになるまで待つ。
+    /// </summary>
+    private static void Until(Func<bool> answered)
+    {
+        var watch = Stopwatch.StartNew();
+        while (!answered())
+        {
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), "プラグインが答えない");
+            Thread.Sleep(50);
+        }
+    }
+
+    private static PluginKey Key(string key, bool ctrl = false) => new(key, Shift: false, ctrl, Alt: false, Meta: false, Composing: "");
 
     /// <summary>
     /// 変換を始めたときの、読みへのプラグインの候補 (プラグインを 1 回動かす)。子プロセスはテストでは JIT で動くので、答えが <see cref="PluginHost.WaitMs"/> に
@@ -223,5 +251,101 @@ public sealed class PluginTests : IDisposable
         File.Delete(Path.Combine(_directory, "omikuji.js"));
         _host.Refresh();
         Assert.Empty(_host.Candidates("おみくじ", long.MaxValue));
+    }
+
+    private const string Keys = """
+        /* meltype {
+          "name": "キーを変える",
+          "permissions": ["input"],
+          "keys": ["Ctrl+G"]
+        } */
+        function convert(input) { return input.reading === "じゅんび" ? ["できた"] : null; }
+        function onKey(input) {
+          if (input.key === "x") return { keys: "nya" };
+          if (input.key === "q") return false;
+          if (input.ctrl && input.key === "g") return { insert: "★" };
+          return null;
+        }
+        """;
+
+    [Fact]
+    public void KeyHook_IsNotCalled_UntilAllowedInTheSettingsApp()
+    {
+        Write("keys.js", Keys);
+        _host.Refresh();
+        Assert.Equal(["できた"], Candidates("じゅんび"));
+        Assert.False(_host.HooksKeys);
+        var k = new Keyboard { Plugins = _host };
+        k.Type("kax\n");
+        Assert.Equal("かx", k.Host.Document);
+    }
+
+    [Fact]
+    public void KeyHook_TypesOtherKeys_IgnoresKeys_AndInserts()
+    {
+        Write("keys.js", Keys);
+        Allow("keys.js");
+        _host.Refresh();
+        Until(() => _host.Key(Key("x")) is not null && _host.Key(Key("g", ctrl: true)) is not null);
+        var k = new Keyboard { Plugins = _host };
+        k.Type("kaqx\n");
+        Assert.Equal("かにゃ", k.Host.Document);
+        // 説明の keys は、変換していないときも受け取る
+        k.Key(VirtualKeys.LControl);
+        k.Press('G');
+        k.Key(VirtualKeys.LControl, up: true);
+        Assert.Equal("かにゃ★", k.Host.Document);
+    }
+
+    [Fact]
+    public void CommitHook_RewritesTheCommittedText_WithTheSettingsValue()
+    {
+        Write("suffix.js", """
+            /* meltype {
+              "permissions": ["input"],
+              "settings": [{ "key": "suffix", "label": "語尾", "type": "text", "default": "にゃ" }]
+            } */
+            function onCommit(input) { return input.text + meltype.settings.suffix; }
+            """);
+        Allow("suffix.js", new() { ["suffix"] = "\"わん\"" });
+        _host.Refresh();
+        Until(() => _host.Commit("じゅんび") is not null);
+        var k = new Keyboard { Plugins = _host };
+        k.Type("neko\n");
+        Assert.Equal("ねこわん", k.Host.Document);
+    }
+
+    [Fact]
+    public void Hint_IsShownAtTheStartOfTheGuide()
+    {
+        Write("score.js", """
+            /* meltype { "permissions": ["input"] } */
+            let score = 0;
+            meltype.hint = "スコア 0";
+            function onKey(input) {
+              if (input.key.length === 1) meltype.hint = "スコア " + ++score;
+              return null;
+            }
+            """);
+        Allow("score.js");
+        _host.Refresh();
+        Until(() => _host.Hint == "スコア 0");
+        // 1 回目は Jint のコンパイルで間に合わないことがあるので、変換していないキーで済ませる
+        Until(() => _host.Key(Key("Escape")) is null && _host.HooksKeys);
+        var k = new Keyboard { Plugins = _host };
+        k.Type("ka");
+        Assert.StartsWith("スコア ", k.Host.View!.Hint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Hooks_AreNotCalled_InFieldsThatForbidLearning()
+    {
+        Write("keys.js", Keys);
+        Allow("keys.js");
+        _host.Refresh();
+        Until(() => _host.Key(Key("x")) is not null);
+        var k = new Keyboard { Plugins = _host, Private = true };
+        k.Type("kax\n");
+        Assert.Equal("かx", k.Host.Document);
     }
 }

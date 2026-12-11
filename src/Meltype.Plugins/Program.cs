@@ -10,9 +10,7 @@ using System.Text.Json;
 using Meltype.Conversion.Utility;
 using Meltype.Plugins;
 
-// プラグインは大きいスタックのスレッドで動かす。PluginSandbox がスタックの残りを確かめる間に、普通のスレッド (Windows は 1MB) では使い切ることがある
-const int StackSize = 16 * 1024 * 1024;
-// 1 つのプラグインの 1 回の呼び出しが、Jint の制限 (PluginSandbox.TimeLimit) をこれだけ超えても終わらなければ、プロセスごと終わる。
+// 1 つのプラグインの 1 回の呼び出しが、Jint の制限 (Plugin.TimeLimit) をこれだけ超えても終わらなければ、プロセスごと終わる。
 // Jint の制限が効かない経路 (yield* の深い再帰) は止まらず、スレッドは外から止められないため (Core が次の問い合わせで起動し直す)
 var grace = TimeSpan.FromSeconds(1);
 
@@ -20,35 +18,37 @@ var grace = TimeSpan.FromSeconds(1);
 var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 using var input = new StreamReader(Console.OpenStandardInput(), utf8);
 using var output = new StreamWriter(Console.OpenStandardOutput(), utf8);
-var sandbox = new PluginSandbox();
-PluginResponse? response = null;
-if (!Watch(() => response = sandbox.Load(args[0]))) return 1;
-Send(response!);
-while (input.ReadLine() is { } line)
+// 答えはプラグインのスレッドから届くので、1 行ずつ書く
+var writing = new Lock();
+var sandbox = new PluginSandbox(Send);
+new Thread(Watch) { IsBackground = true }.Start();
+Send(await sandbox.Load(args[0]));
+// 要求は答えを待たずに読み続ける (fetch を待っている convert の間も、onKey に答える)。
+// プラグインに呼び出しを渡す (Handle の最初の await の前) までは、読んだ順に行う (打ったキーが、打った順にプラグインに届くように)
+while (await input.ReadLineAsync() is { } line)
 {
     var request = JsonSerializer.Deserialize(line, PluginJsonContext.Default.PluginRequest) ?? throw new InvalidDataException("要求が null です");
-    if (!Watch(() => response = sandbox.Run(request))) return 1;
-    Send(response!);
+    _ = sandbox.Handle(request).ContinueWith(answer => Send(answer.Result), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
 }
 return 0;
 
-// work を大きいスタックのスレッドで動かし、終わるまで待つ。1 つのプラグインが止まらなければ、理由を送って false
-bool Watch(Action work)
+// 止まらないプラグインがあれば、理由を送って終わる
+void Watch()
 {
-    var worker = new Thread(() => work(), StackSize) { IsBackground = true };
-    worker.Start();
-    while (!worker.Join(100))
+    while (true)
     {
-        var (name, elapsed) = sandbox.Running;
-        if (elapsed <= PluginSandbox.TimeLimit + grace) continue;
-        Send(new PluginResponse([], [new PluginError(name ?? "", $"{(PluginSandbox.TimeLimit + grace).TotalSeconds} 秒で終わらないので、プラグインを動かすプロセスを終了しました", null)], []));
-        return false;
+        Thread.Sleep(100);
+        if (sandbox.Stuck(Plugin.TimeLimit + grace) is not { } name) continue;
+        Send(new PluginResponse(0) { Errors = [new PluginError(name, $"{(Plugin.TimeLimit + grace).TotalSeconds} 秒で終わらないので、プラグインを動かすプロセスを終了しました", null)] });
+        Environment.Exit(1);
     }
-    return true;
 }
 
 void Send(PluginResponse response)
 {
-    output.WriteLine(JsonSerializer.Serialize(response, PluginJsonContext.Default.PluginResponse));
-    output.Flush();
+    lock (writing)
+    {
+        output.WriteLine(JsonSerializer.Serialize(response, PluginJsonContext.Default.PluginResponse));
+        output.Flush();
+    }
 }
