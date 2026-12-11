@@ -14,6 +14,7 @@ internal enum ProtectedKind
     PosixPath,
     WindowsPath,
     EmojiShortcode,
+    LatexCommand,
 }
 
 /// <summary>
@@ -66,7 +67,7 @@ internal static class ProtectedSpanScanner
         if (TryWindowsPath(raw, start) is { } windowsPath) return windowsPath;
         // メールのローカル部は @ から左へ探す。先に保護したメンション等の文字を再利用しない。
         if (TryEmail(raw, start) is { } email && email.Start >= previousEnd) return email;
-        return TryMention(raw, start) ?? TryPosixPath(raw, start) ?? TryEmojiShortcode(raw, start);
+        return TryMention(raw, start) ?? TryPosixPath(raw, start) ?? TryEmojiShortcode(raw, start) ?? TryLatexCommand(raw, start);
     }
 
     // ---- URL ----
@@ -196,6 +197,21 @@ internal static class ProtectedSpanScanner
         }
         return null;
     }
+
+    // ---- LaTeX コマンド (\alpha, \frac, \section* など) ----
+    private static ProtectedSpan? TryLatexCommand(string raw, int start)
+    {
+        if (raw[start] != '\\' || start + 1 >= raw.Length || !char.IsAsciiLetter(raw[start + 1])) return null;
+        // 直前が英数字・パス記号なら相対パス断片 (foo\bar) や \\ 改行の途中とみなし、保護しない
+        if (start > 0 && !IsLatexCommandBoundary(raw[start - 1])) return null;
+        var end = start + 2;
+        while (end < raw.Length && char.IsAsciiLetter(raw[end])) end++;
+        if (end < raw.Length && raw[end] == '*') end++;
+        return new ProtectedSpan(start, end - start, ProtectedKind.LatexCommand);
+    }
+
+    private static bool IsLatexCommandBoundary(char previous) =>
+        !(char.IsAsciiLetterOrDigit(previous) || previous is '.' or '_' or ':' or '\\');
 
     /// <summary>語の区切り (直前が識別子・パスの文字でない)。</summary>
     private static bool IsTokenBoundary(char previous) =>

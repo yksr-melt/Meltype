@@ -490,7 +490,7 @@ public static class LanguageLearningTests
             ("let's go!", "let's go!"), ("I said no?", "I said no?"), ("sorena!", "それな！"), ("nande?", "なんで？"),
             // 記号の前・確定時の笑いの w (きたw！ の w が確定で消えていた)
             ("kitaw!", "きたw！"), ("hontow?w", "ほんとw？w"),
-            // readings.txt に手で足した読み (dictionaries/readings-extra.txt)
+            // readings.txt に手で足した読み (dictionaries/tables/readings-extra.txt)
             ("ryokai", "りょかい"), ("hontonisugoi", "ほんとにすごい"),
             // Issue #1216: not|とっている になっていた。Issue #1193: えんv になっていた
             ("nottotteiru", "のっとっている"), ("env", "env"),

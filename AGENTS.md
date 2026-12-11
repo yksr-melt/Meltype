@@ -113,8 +113,9 @@ dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単�
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
-# 辞書を変更したとき
+# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/ は WordDictionaryTests が検査する)
 node tools/check-dictionaries.ts
+dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
 `--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc の `mozc_server` で漢字変換する。`mozc_server` は `node tools/fetch-mozc.ts` で取得する（`native/mozc/MOZC_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、`mozc.patch` や `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
@@ -224,6 +225,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 配布用のパッケージを作成する・Windows にインストールして検証するときは [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md) を読む。
 機能を追加するか判断するときは [CONTRIBUTING.md](CONTRIBUTING.md) の「運営の方針」、PR を出すときは「Pull Request を送る場合」を読む。
+画面・Web サイト・画像の色を変更するときは、先に [docs/dev/VISUAL_DESIGN.md](docs/dev/VISUAL_DESIGN.md) を読み、変更した色を同じ PR で更新する。
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
 コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
 テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。

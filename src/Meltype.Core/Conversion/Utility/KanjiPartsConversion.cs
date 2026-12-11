@@ -9,7 +9,7 @@ namespace Meltype.Conversion.Utility;
 /// <summary>
 /// 部首・構成要素の呼び名を「に」でつないだ読み (ごんべんにふるとり) に、それらをすべて含む漢字 (誰・讎 …) を出す (#345)。
 /// 読みが分からない字や、口で説明された字を打つのに使う。
-/// 呼び名は dictionaries/radicals.txt、漢字の構成要素と並び (よく使う字が先) は dictionaries/kanji-parts.txt (KRADFILE・KANJIDIC2)。
+/// 呼び名は dictionaries/tables/radicals.txt、漢字の構成要素と並び (よく使う字が先) は dictionaries/tables/kanji-parts.txt (KRADFILE・KANJIDIC2)。
 /// 左右・上下の配置は KRADFILE に無いので見ない (同じ要素を含む字は並べて出す)。KRADFILE の要素は集合なので、
 /// 同じ要素を重ねた字 (林・森) は説明と区別できない。
 /// 候補は説明どおりの字 (余分な要素の少ない字) から出す。ほかの要素も含む字 (護 = 言 + 隹 + 又 …) はその後ろ。
