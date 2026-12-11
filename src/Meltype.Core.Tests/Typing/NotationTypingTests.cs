@@ -86,6 +86,15 @@ public static class NotationTypingTests
         empty.Symbols["\"\""] = "“”";
         empty.Type("\"\" ");
         Assert.Equal("“”", empty.Host.View!.Candidates[0]);
+        // 選択した文字を囲む候補も、選んだ形の開きと閉じで囲む
+        foreach (var (form, expected) in new[] { ((string?)null, "\"今日\""), ("“”", "“今日”"), ("〝〟", "〝今日〟") })
+        {
+            var wrap = new Keyboard();
+            if (form is not null) wrap.Symbols["\"\""] = form;
+            wrap.Host.Selection = new ReconversionSelection("今日", "きょう");
+            wrap.Type("\" ");
+            Assert.Equal(expected, wrap.Host.View!.Candidates[0]);
+        }
     }
     [Fact]
     public static void Slash_AsMiddleDot_WhenEnabled()

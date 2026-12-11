@@ -85,16 +85,17 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         if (opener == '`')
             return new([$"`{selected}`"], [CandidateNote.None]);
 
-        var preferredPair = opener switch
+        char? closer = opener switch
         {
-            '[' => $"{NotationRules.Symbol('[', symbols)}{NotationRules.Symbol(']', symbols)}",
-            '(' => $"{NotationRules.Symbol('(', symbols)}{NotationRules.Symbol(')', symbols)}",
-            '{' => $"{NotationRules.Symbol('{', symbols)}{NotationRules.Symbol('}', symbols)}",
-            '"' => $"{NotationRules.Symbol('"', symbols)}{NotationRules.Symbol('"', symbols)}",
-            '\'' => $"{NotationRules.Symbol('\'', symbols)}{NotationRules.Symbol('\'', symbols)}",
+            '[' => ']',
+            '(' => ')',
+            '{' => '}',
+            '"' or '\'' => opener,
             _ => null,
         };
-        if (preferredPair is null || For(preferredPair) is not { } pairs) return null;
+        if (closer is not { } close) return null;
+        var preferredPair = $"{NotationRules.Symbol(opener, symbols, closing: false)}{NotationRules.Symbol(close, symbols, closing: true)}";
+        if (For(preferredPair) is not { } pairs) return null;
 
         return new(pairs.Candidates.Select(pair => $"{pair[0]}{selected}{pair[1]}").ToList(), pairs.Notes.ToList());
     }
