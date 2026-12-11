@@ -180,6 +180,12 @@ internal sealed class PhraseHistory
         _saver.WriteNow();
     }
 
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Count(e => e.Value.Used >= sinceUtc.Ticks);
+    }
+
     /// <summary>sinceUtc より後に覚えた (確定した) 語句を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
