@@ -36,7 +36,7 @@ public sealed class UserDictionary
     private readonly List<UserWord> _words = [];
     // dictionaries/*.plist から読んだ語。userdict.txt の登録の後、同梱の語句の前。保存も表示もしない。
     private readonly List<UserWord> _imported = [];
-    // 同梱の語句 (dictionaries/phrases.txt)。ユーザーの登録より後回しで、保存も表示もしない。
+    // 同梱の語句 (dictionaries/words/phrases.txt)。ユーザーの登録より後回しで、保存も表示もしない。
     private readonly List<UserWord> _builtIn = [];
     // すべての語 (Lookup)
     private Dictionary<string, List<string>> _byReading = new(StringComparer.Ordinal);
@@ -51,7 +51,11 @@ public sealed class UserDictionary
     {
         _path = path;
         _importDirectory = importDirectory;
-        if (builtIn) Parse(DictionarySource.ReadEmbedded("phrases.txt").Split('\n'), _builtIn);
+        if (builtIn)
+        {
+            _builtIn.AddRange(WordDictionary.ReadEmbedded("phrases.txt")
+                .SelectMany(w => w.Readings.Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
+        }
         Load(FileTime(), ReadWords(warn: true));
     }
 
@@ -179,6 +183,31 @@ public sealed class UserDictionary
 
     /// <summary>.plist から読んだ語の数 (userdict.txt の語とは別)。</summary>
     public int ImportedCount => _imported.Count;
+
+    /// <summary>語の辞書の品詞を、Mozc のユーザー辞書の品詞名 (Mozc の src/data/rules/user_pos.def) にする。</summary>
+    internal static string MozcPos(WordClass wordClass) => wordClass switch
+    {
+        WordClass.Noun => UserWord.Noun,
+        WordClass.ProperNoun => "固有名詞",
+        WordClass.SuruNoun => "名詞サ変",
+        WordClass.VerbIchidan => "動詞一段",
+        WordClass.VerbGodanK or WordClass.VerbIku => "動詞カ行五段",
+        WordClass.VerbGodanG => "動詞ガ行五段",
+        WordClass.VerbGodanS => "動詞サ行五段",
+        WordClass.VerbGodanT => "動詞タ行五段",
+        WordClass.VerbGodanN => "動詞ナ行五段",
+        WordClass.VerbGodanB => "動詞バ行五段",
+        WordClass.VerbGodanM => "動詞マ行五段",
+        WordClass.VerbGodanR or WordClass.VerbAru or WordClass.VerbGozaru => "動詞ラ行五段",
+        WordClass.VerbGodanW or WordClass.VerbTou => "動詞ワ行五段",
+        WordClass.VerbKuru => "動詞カ変",
+        WordClass.VerbSuru => "動詞サ変",
+        WordClass.AdjI => "形容詞",
+        WordClass.Interjection => "感動詞",
+        WordClass.Number => "数",
+        WordClass.Symbol => "記号",
+        _ => throw new ArgumentOutOfRangeException(nameof(wordClass), wordClass, null),
+    };
 
     private static void Parse(IEnumerable<string> lines, List<UserWord> words)
     {

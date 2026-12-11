@@ -33,9 +33,9 @@ test('空白を含むパスに置いても辞書を検査する', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check dictionaries '));
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
-    fs.mkdirSync(path.join(dir, 'dictionaries'));
+    fs.mkdirSync(path.join(dir, 'dictionaries', 'tables'), { recursive: true });
     fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.ts'));
-    fs.writeFileSync(path.join(dir, 'dictionaries', 'english-readable.txt'), 'ab\n');
+    fs.writeFileSync(path.join(dir, 'dictionaries', 'tables', 'english-readable.txt'), 'ab\n');
     const run = spawnSync(process.execPath, [path.join(dir, 'tools', 'check-dictionaries.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.match(run.stdout, /辞書の形式: 1 ファイル、エラー 1、/);
@@ -48,9 +48,9 @@ test('シンボリックリンク経由で起動しても辞書を検査する',
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-dictionaries-'));
   try {
     fs.mkdirSync(path.join(dir, 'tools'));
-    fs.mkdirSync(path.join(dir, 'dictionaries'));
+    fs.mkdirSync(path.join(dir, 'dictionaries', 'tables'), { recursive: true });
     fs.copyFileSync(fileURLToPath(new URL('./check-dictionaries.ts', import.meta.url)), path.join(dir, 'tools', 'check-dictionaries.ts'));
-    fs.writeFileSync(path.join(dir, 'dictionaries', 'english-readable.txt'), 'ab\n');
+    fs.writeFileSync(path.join(dir, 'dictionaries', 'tables', 'english-readable.txt'), 'ab\n');
     fs.symlinkSync(path.join(dir, 'tools', 'check-dictionaries.ts'), path.join(dir, 'link.ts'));
     const run = spawnSync(process.execPath, [path.join(dir, 'link.ts')], { encoding: 'utf8' });
     assert.equal(run.status, 1, run.stdout + run.stderr);
@@ -88,11 +88,6 @@ test('contexts: : の前後の空白は問わない (Core は最初の : で分�
 test('contexts: 読み・候補・手がかりが揃わない行はエラー', () => {
   const { errors } = checkDictionary('contexts.txt', 'あつい 暑い 気温\nあつい : 気温\nあつい 暑い 熱い : 気温\nあつい 暑い :\n');
   assert.deepEqual(messages(errors), ['1: 「読み 候補 : 手がかり …」の形でない', '2: 候補が無い', '3: 候補は 1 つだけ', '4: 手がかりが無い']);
-});
-
-test('candidates: 全角空白は Core と同じく区切り', () => {
-  const { errors } = checkDictionary('candidates.txt', 'はし　橋　箸\n');
-  assert.deepEqual(errors, []);
 });
 
 test('propernouns: 大文字小文字だけ違う綴りはエラー (Core は先に出た綴りを正規形として表示する)', () => {
@@ -159,10 +154,3 @@ test('起動したファイルの実体のパスを調べられないときは�
   assert.match(run.stderr, /起動したファイル .* の実体のパスを調べられない/);
 });
 
-test('domain-*.txt: 読みはひらがな、表記はタブ区切り。同じ読みが 2 行あればエラー (読みで 1 行にまとめる)', () => {
-  const { errors } = checkDictionary('domain-medical.txt', '# 見出し\nせんたんきょだいしょう\t先端巨大症\nカタカナ\t片仮名\nせんたんきょだいしょう\t末端肥大症\n');
-  assert.deepEqual(messages(errors), [
-    '3: 読み「カタカナ」がひらがなでない',
-    '4: 「せんたんきょだいしょう」が 2 行目と食い違う (「せんたんきょだいしょう\t先端巨大症」と「せんたんきょだいしょう\t末端肥大症」)',
-  ]);
-});
