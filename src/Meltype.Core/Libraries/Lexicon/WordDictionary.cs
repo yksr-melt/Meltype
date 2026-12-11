@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Meltype Contributors
+
+namespace Meltype.Libraries.Lexicon;
+
+/// <summary>品詞と活用の種類。</summary>
+internal enum WordClass
+{
+    Noun,
+    ProperNoun,
+    SuruNoun,
+    VerbIchidan,
+    VerbGodanK,
+    VerbGodanG,
+    VerbGodanS,
+    VerbGodanT,
+    VerbGodanN,
+    VerbGodanB,
+    VerbGodanM,
+    VerbGodanR,
+    VerbGodanW,
+    VerbIku,
+    VerbAru,
+    VerbGozaru,
+    VerbTou,
+    VerbKuru,
+    VerbSuru,
+    AdjI,
+    Interjection,
+    Number,
+    Symbol,
+}
+
+/// <summary>語の 1 つの読み。</summary>
+internal sealed record WordReading(string Text, bool Shortened, bool Misspelled, bool Rare);
+
+/// <summary>語の辞書の 1 行 (1 語)。</summary>
+internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool Variant, IReadOnlyList<WordReading> Readings);
+
+/// <summary>
+/// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
+/// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
+/// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
+/// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
+/// </summary>
+internal static class WordDictionary
+{
+    /// <summary>この形式で書いた組み込みの辞書 (dictionaries/words/ のファイル)。名前の順。</summary>
+    public static IReadOnlyList<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
+
+    /// <summary>
+    /// 組み込みの辞書 name の語 (行の順)。読む側はそれぞれの索引を作るので、語の一覧は持ち続けず、呼ぶたびに読む
+    /// (分野の辞書は 6 万語あり、持ち続けると常駐のメモリが 20 MB ほど増える)。
+    /// </summary>
+    public static IReadOnlyList<Word> ReadEmbedded(string name) => Parse(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words));
+
+    private static readonly Dictionary<string, WordClass>.AlternateLookup<ReadOnlySpan<char>> ClassLookup = Classes().GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private static Dictionary<string, WordClass> Classes() => new(StringComparer.Ordinal)
+    {
+        ["NOUN"] = WordClass.Noun,
+        ["PROPER_NOUN"] = WordClass.ProperNoun,
+        ["SURU_NOUN"] = WordClass.SuruNoun,
+        ["VERB_ICHIDAN"] = WordClass.VerbIchidan,
+        ["VERB_GODAN_K"] = WordClass.VerbGodanK,
+        ["VERB_GODAN_G"] = WordClass.VerbGodanG,
+        ["VERB_GODAN_S"] = WordClass.VerbGodanS,
+        ["VERB_GODAN_T"] = WordClass.VerbGodanT,
+        ["VERB_GODAN_N"] = WordClass.VerbGodanN,
+        ["VERB_GODAN_B"] = WordClass.VerbGodanB,
+        ["VERB_GODAN_M"] = WordClass.VerbGodanM,
+        ["VERB_GODAN_R"] = WordClass.VerbGodanR,
+        ["VERB_GODAN_W"] = WordClass.VerbGodanW,
+        ["VERB_IKU"] = WordClass.VerbIku,
+        ["VERB_ARU"] = WordClass.VerbAru,
+        ["VERB_GOZARU"] = WordClass.VerbGozaru,
+        ["VERB_TOU"] = WordClass.VerbTou,
+        ["VERB_KURU"] = WordClass.VerbKuru,
+        ["VERB_SURU"] = WordClass.VerbSuru,
+        ["ADJ_I"] = WordClass.AdjI,
+        ["INTERJECTION"] = WordClass.Interjection,
+        ["NUMBER"] = WordClass.Number,
+        ["SYMBOL"] = WordClass.Symbol,
+    };
+
+    /// <summary>本文 text を読む。読めない行があれば、name と行番号を付けた <see cref="FormatException"/>。</summary>
+    public static IReadOnlyList<Word> Parse(string name, string text)
+    {
+        var words = new List<Word>();
+        var keys = new HashSet<(string, WordClass)>();
+        Scan(name, text, (line, facts, readings) =>
+        {
+            var surface = line[facts.Surface].ToString();
+            if (!keys.Add((surface, facts.Class))) throw new FormatException($"表記「{surface}」で CLASS の同じ行が重複している");
+            var wordReadings = new WordReading[readings.Count];
+            for (var i = 0; i < readings.Count; i++)
+            {
+                var r = readings[i];
+                wordReadings[i] = new(line[r.Text].ToString(), r.Shortened, r.Misspelled, r.Rare);
+            }
+            words.Add(new(surface, facts.Class, facts.Spelling is { } spelling ? line[spelling].ToString() : null, facts.Variant, wordReadings));
+        });
+        return words;
+    }
+
+    /// <summary>
+    /// 組み込みの辞書 name の「読み → 表記」を「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
+    /// 分野の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
+    /// </summary>
+    public static void AppendReadingTable(string name, System.Text.StringBuilder table)
+    {
+        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+        {
+            foreach (var reading in readings) table.Append(line[reading.Text]).Append('\t').Append(line[facts.Surface]).Append('\n');
+        });
+    }
+
+    /// <summary>1 行の語の性質 (位置は行の中)。</summary>
+    private readonly record struct LineFacts(Range Surface, WordClass Class, Range? Spelling, bool Variant);
+
+    /// <summary>1 行の読み (位置は行の中)。</summary>
+    private readonly record struct ReadingRange(Range Text, bool Shortened, bool Misspelled, bool Rare);
+
+    private delegate void LineAction(ReadOnlySpan<char> line, LineFacts facts, List<ReadingRange> readings);
+
+    private static void Scan(string name, string text, LineAction action)
+    {
+        var readings = new List<ReadingRange>(4);
+        var lineNo = 0;
+        foreach (var range in text.AsSpan().Split('\n'))
+        {
+            lineNo++;
+            var line = text.AsSpan(range).TrimEnd('\r');
+            // 表記が # で始まる語 (#⃣) があるので、コメントは # だけの行と「# 」で始まる行
+            if (line is "" or "#" || line.StartsWith("# ", StringComparison.Ordinal)) continue;
+            try
+            {
+                readings.Clear();
+                action(line, ParseLine(line, readings), readings);
+            }
+            catch (FormatException e)
+            {
+                throw new FormatException($"{name}:{lineNo}: {e.Message}", e);
+            }
+        }
+    }
+
+    private static LineFacts ParseLine(ReadOnlySpan<char> line, List<ReadingRange> readings)
+    {
+        Range? surface = null;
+        WordClass? wordClass = null;
+        Range? spelling = null;
+        var variant = false;
+        foreach (var fieldRange in line.Split('\t'))
+        {
+            var field = line[fieldRange];
+            if (field.IsEmpty || char.IsWhiteSpace(field[0]) || char.IsWhiteSpace(field[^1])) throw new FormatException("空の欄か、前後に空白のある欄がある");
+            if (surface is null)
+            {
+                surface = fieldRange;
+                continue;
+            }
+            if (field.Contains("  ", StringComparison.Ordinal)) throw new FormatException($"「{field}」に連続した空白がある");
+            var start = fieldRange.Start.GetOffset(line.Length);
+            var space = field.IndexOf(' ');
+            var key = space < 0 ? field : field[..space];
+            var value = space < 0 ? [] : field[(space + 1)..];
+            var valueRange = space < 0 ? default : (start + space + 1)..fieldRange.End.GetOffset(line.Length);
+            switch (key)
+            {
+                case "CLASS":
+                    if (wordClass is not null) throw new FormatException("CLASS が 2 つある");
+                    if (!ClassLookup.TryGetValue(value, out var parsed)) throw new FormatException($"「{field}」が知らない CLASS");
+                    wordClass = parsed;
+                    break;
+                case "SPELLING":
+                    if (spelling is not null) throw new FormatException("SPELLING が 2 つある");
+                    if (!IsSpelling(value)) throw new FormatException($"SPELLING「{value}」が大文字を含まない ASCII でない");
+                    spelling = valueRange;
+                    break;
+                case "VARIANT":
+                    if (variant) throw new FormatException("VARIANT が 2 つある");
+                    if (space >= 0) throw new FormatException($"「{field}」: VARIANT は値を持たない");
+                    variant = true;
+                    break;
+                case "READING":
+                    AddReading(line, valueRange, readings);
+                    break;
+                default:
+                    throw new FormatException($"「{key}」が知らないキー");
+            }
+        }
+        if (wordClass is not { } resolved) throw new FormatException("CLASS が無い");
+        if (readings.Count == 0) throw new FormatException("READING が無い");
+        return new(surface!.Value, resolved, spelling, variant);
+    }
+
+    /// <summary>打った英字は小文字にして引くので、綴りは大文字を含まない ASCII。</summary>
+    private static bool IsSpelling(ReadOnlySpan<char> value) =>
+        !value.IsEmpty && !value.ContainsAnyExceptInRange(' ', '~') && !value.ContainsAnyInRange('A', 'Z');
+
+    /// <summary>READING の欄 (行の中の valueRange) を readings に足す。</summary>
+    private static void AddReading(ReadOnlySpan<char> line, Range valueRange, List<ReadingRange> readings)
+    {
+        if (line[valueRange].IsEmpty) throw new FormatException("READING に読みが無い");
+        var reading = ParseReading(line, valueRange);
+        foreach (var other in readings)
+        {
+            if (line[other.Text].SequenceEqual(line[reading.Text])) throw new FormatException($"READING「{line[reading.Text]}」が重複している");
+        }
+        readings.Add(reading);
+    }
+
+    /// <summary>「読み [フラグ …]」(行の中の valueRange)。</summary>
+    private static ReadingRange ParseReading(ReadOnlySpan<char> line, Range valueRange)
+    {
+        var value = line[valueRange];
+        var start = valueRange.Start.GetOffset(line.Length);
+        Range? text = null;
+        bool shortened = false, misspelled = false, rare = false;
+        foreach (var partRange in value.Split(' '))
+        {
+            var part = value[partRange];
+            if (text is null)
+            {
+                text = (start + partRange.Start.GetOffset(value.Length))..(start + partRange.End.GetOffset(value.Length));
+                continue;
+            }
+            var duplicate = part switch
+            {
+                "SHORTENED" => shortened,
+                "MISSPELLED" => misspelled,
+                "RARE" => rare,
+                _ => throw new FormatException($"「{part}」が知らないフラグ"),
+            };
+            if (duplicate) throw new FormatException($"READING「{line[text.Value]}」のフラグが重複している");
+            shortened |= part is "SHORTENED";
+            misspelled |= part is "MISSPELLED";
+            rare |= part is "RARE";
+        }
+        return new(text!.Value, shortened, misspelled, rare);
+    }
+}

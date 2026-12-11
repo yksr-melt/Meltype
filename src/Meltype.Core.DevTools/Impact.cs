@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using System.Text;
 using Meltype.Composition;
 using Meltype.Detection;
@@ -55,7 +56,7 @@ internal static class Impact
 
     private static List<string> Lines(string name)
     {
-        using var stream = typeof(CompositionDetector).Assembly.GetManifestResourceStream("Meltype.dictionaries." + name)
+        using var stream = typeof(CompositionDetector).Assembly.GetManifestResourceStream("Meltype.dictionaries.tables." + name)
             ?? throw new InvalidOperationException($"辞書 {name} がありません");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var lines = new List<string>();

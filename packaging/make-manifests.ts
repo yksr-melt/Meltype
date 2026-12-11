@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // 公開版のリリースから、パッケージマネージャーに出すマニフェストを作る (winget・Homebrew)。
-//   node packaging/make-manifests.mjs <版> [Mac の zip] [Windows のインストーラー (setup.exe)]
-//   例: node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
-//   Homebrew だけ: node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip (release.yml がタグのときに作る)
+//   node packaging/make-manifests.ts <版> [Mac の zip] [Windows のインストーラー (setup.exe)]
+//   例: node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
+//   Homebrew だけ: node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip (release.yml がタグのときに作る)
 // ファイルは名前で見分ける (-mac.zip は Mac、-setup.exe は Windows のインストーラー)。
 // zip・setup.exe は GitHub のリリース (v<版>) に同じ名前で上げたもの。SHA-256 をここで計算する。
 // できたものは dist/manifests/ に置く。出し方は docs/dev/RELEASE.md。
@@ -17,7 +17,7 @@ const windowsSetup = files.find((file) => file.endsWith("-setup.exe"));
 const macZip = files.find((file) => file.endsWith("-mac.zip"));
 if (!version || (!windowsSetup && !macZip)) {
   console.error(
-    "使い方: node packaging/make-manifests.mjs <版> [Mac の zip] [Windows の setup.exe]",
+    "使い方: node packaging/make-manifests.ts <版> [Mac の zip] [Windows の setup.exe]",
   );
   process.exit(1);
 }
@@ -47,19 +47,24 @@ ManifestType: version
 ManifestVersion: 1.6.0
 `,
   );
-  // インストーラー (Inno Setup、このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)
+  // インストーラー (src/Meltype.Setup。このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)。
+  // 独自のインストーラー (InstallerType: exe) なので、引数を書く。ProductCode は「設定 → アプリ」の項目の名前 (Installer.UninstallKey)
   write(
     `${wingetDir}/${id}.installer.yaml`,
     `PackageIdentifier: ${id}
 PackageVersion: ${version}
-InstallerType: inno
+InstallerType: exe
 Scope: user
 InstallModes:
   - interactive
   - silent
   - silentWithProgress
+InstallerSwitches:
+  Silent: /VERYSILENT
+  SilentWithProgress: /SILENT
+  Log: /LOG="<LOGPATH>"
 UpgradeBehavior: install
-ProductCode: Meltype_is1
+ProductCode: Meltype
 Installers:
   - Architecture: x64
     InstallerUrl: ${release}/${path.basename(windowsSetup)}

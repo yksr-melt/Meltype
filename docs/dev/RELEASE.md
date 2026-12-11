@@ -18,7 +18,7 @@ flowchart TD
 1. 版を上げる
    - `src/Directory.Build.props` の `<Version>`
    - `mac/Resources/Info.plist` の `CFBundleShortVersionString` (プレリリースの接尾辞を除いた `X.Y.Z`。bot が照合する) と `CFBundleVersion` (バンドルのビルド番号)。ビルドしたアプリの表示用 `CFBundleShortVersionString` は `mac/build.sh` が Core と同じ版で書き換える
-   - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/exchange-rates.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
+   - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/tables/exchange-rates.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
    - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。配布物に同梱し、更新したあとの初めての起動で Meltype (Windows) が見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ Windows 版のビルドが止まる
 2. コミットして main に入れ、タグを付けて push する (例: `git tag v1.7.2 && git push origin v1.7.2`。準備した版に置き換える)
 3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf にも出さない
@@ -90,7 +90,7 @@ Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタ
 リリースの配布物から、winget・Homebrew のマニフェストを作れます。Linux の .deb と .rpm は linux.yml が作ります。
 
 ```
-node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
+node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
 ```
 
 `dist/manifests/` にできたものを出します。
@@ -103,7 +103,7 @@ node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-
   brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
   brew install --cask yksr-melt/Meltype/meltype
   ```
-  次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip` です
+  次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip` です
   - cask は Meltype.app を `~/Library/Input Methods` に入れ、`mac/install.sh` と同じく、隔離属性を外す・入力ソースに登録する・GUI のセッションで起動するところまでします。`brew upgrade` で更新、`brew uninstall --cask meltype` で外せます (`--zap` で設定と学習データも)
   - 署名と公証 (mac.yml の秘密) が無い版は、自分用の署名 (ad hoc) です。cask は隔離属性を外しますが、Homebrew の本家 (homebrew/cask) には出せません (自分の tap なら使えます)
 - **apt (.deb)**: linux.yml が amd64 / arm64 の `.deb` を作り、release.yml がリリースに付けます。署名鍵を登録すると、release.yml が署名付き apt リポジトリを GitHub Pages に自動公開します。

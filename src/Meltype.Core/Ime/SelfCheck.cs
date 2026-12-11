@@ -6,7 +6,8 @@ using System.Text;
 using Meltype.Composition;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Learning;
 
 namespace Meltype.Ime;
@@ -17,7 +18,7 @@ namespace Meltype.Ime;
 /// </summary>
 public static class SelfCheck
 {
-    /// <summary>確かめる名前と、確かめる処理 (結果の説明を返す。失敗は例外)。appDirectory は同梱の Mozc のヘルパーを置いたフォルダー。</summary>
+    /// <summary>確かめる名前と、確かめる処理 (結果の説明を返す。失敗は例外)。appDirectory は同梱の Mozc (mozc_server) を置いたフォルダー。</summary>
     public static IReadOnlyList<(string Name, Func<string> Run)> Checks(string appDirectory) =>
     [
         ("設定", () => new Config.Settings().Clone().Normalize().Mode.ToString()),
@@ -39,7 +40,7 @@ public static class SelfCheck
         {
             // フロントと同じく ImeHost に打ったキーを送る (変換エンジンは使わない)
             var settings = new Config.Settings();
-            var host = new ImeHost(new NoEnvironment(), new SessionParts(CompositionDetector.CreateDefault(), new NoConverter(), new CompositionServices()), () => settings);
+            var host = new ImeHost(new NoEnvironment(), new SessionParts(CompositionDetector.CreateDefault(), new ConversionService(new NoConverter()), new CompositionServices()), () => settings);
             ImeOutput? output = null;
             foreach (var c in "kyouhagoogle") output = host.Handle(new ImeEvent.KeyPressed(new ImeKey { Ch = c }));
             return output?.Result.View?.Text ?? "(表示なし)";
@@ -55,9 +56,13 @@ public static class SelfCheck
             {
                 using var runtime = new MeltypeRuntime(directory);
                 var converter = runtime.CreateConverter(appDirectory);
-                if (!converter.MozcInstalled) return "(Mozc のヘルパーが無い)";
+                if (!converter.MozcInstalled) return "(Mozc (mozc_server) が無い)";
                 // Zenzai (llama-server) は起動しない
-                return $"{(converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly }) is { } clauses ? string.Concat(clauses.Select(c => c.Text)) : "(変換できない)")} / 漢字 → {converter.Reading("漢字") ?? "(逆変換できない)"}";
+                // 同梱しているのに変換できないなら、配布物が壊れている (Mozc を起動できない・やり取りできない)
+                var clauses = converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly })
+                    ?? throw new InvalidOperationException("Mozc が変換しませんでした (理由はログの Mozc の行)");
+                var reading = converter.Reading("漢字") ?? throw new InvalidOperationException("Mozc が逆変換しませんでした (理由はログの Mozc の行)");
+                return $"{string.Concat(clauses.Select(c => c.Text))} / 漢字 → {reading}";
             }
             finally
             {
