@@ -59,7 +59,7 @@ internal static partial class Program
             var fresh = Installer.InstalledVersion() is null;
             // 選ばなければ、新規インストールでは登録する (ウィザードの既定と同じ)。更新では、使っていなければ登録しない (UAC を断った人に毎回聞かない)
             Installer.Install(self, new InstallChoice(options.Ime ?? fresh, options.Startup ?? true), silent: true, log, new SetupReport(log, Installer.Steps));
-            Installer.StartMeltype();
+            Installer.StartMeltype(log);
             return 0;
         }
         catch (InstallException)

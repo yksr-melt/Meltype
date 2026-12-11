@@ -172,7 +172,7 @@ public sealed class Payload : IDisposable
                 foreach (var name in WizardFiles.Concat(files.Keys.Except(WizardFiles))) writer.WriteEntry(files[name], name);
             }
             using var setup = File.Create(output);
-            using (var source = File.OpenRead(engine)) source.CopyTo(setup);
+            setup.Write(Unsigned(File.ReadAllBytes(engine)));
             var start = setup.Position;
             using (var source = File.OpenRead(tar)) Compress(source, setup);
             // 署名の証明書のテーブルは 8 バイトの境目から始まる。末尾を境目にそろえておけば、署名しても末尾の 16 バイトの位置がずれない
@@ -224,17 +224,34 @@ public sealed class Payload : IDisposable
         var header = new byte[4096];
         file.Position = 0;
         var length = file.ReadAtLeast(header, header.Length, throwOnEndOfStream: false);
-        var span = header.AsSpan(0, length);
-        if (span.Length < 0x40) return file.Length;
-        var pe = BinaryPrimitives.ReadInt32LittleEndian(span[0x3C..]);
+        return CertificateTable(header.AsSpan(0, length)) is (_, var offset) ? offset : file.Length;
+    }
+
+    /// <summary>
+    /// 署名したエンジンから、証明書のテーブルを除いたもの。setup.exe の PE ヘッダーはエンジンのものなので、残すと <see cref="OverlayEnd"/> が
+    /// 中身より前のエンジンの証明書のテーブルを中身の終わりと読む。setup.exe の署名は、作った後に setup.exe 全体に付ける (Build-Package.ps1 の SignSetup)。
+    /// </summary>
+    private static byte[] Unsigned(byte[] engine)
+    {
+        if (CertificateTable(engine) is not (var directory, var offset)) return engine;
+        var unsigned = engine[..(int)offset];
+        unsigned.AsSpan(directory, 8).Clear();
+        return unsigned;
+    }
+
+    /// <summary>証明書のテーブルを指すデータディレクトリの位置と、テーブルのファイルの中の位置。署名していない exe・PE でないものは null。</summary>
+    private static (int Directory, long Offset)? CertificateTable(ReadOnlySpan<byte> header)
+    {
+        if (header.Length < 0x40) return null;
+        var pe = BinaryPrimitives.ReadInt32LittleEndian(header[0x3C..]);
         // "PE\0\0" (4 バイト) と COFF ヘッダー (20 バイト) の後ろがオプションヘッダー。データディレクトリは PE32+ なら 112 バイト目から、PE32 なら 96 バイト目から
         var optional = pe + 24;
-        if (pe < 0 || optional + 2 > span.Length || BinaryPrimitives.ReadUInt32LittleEndian(span[pe..]) != 0x4550) return file.Length;
-        var directories = optional + (BinaryPrimitives.ReadUInt16LittleEndian(span[optional..]) == 0x20B ? 112 : 96);
+        if (pe < 0 || optional + 2 > header.Length || BinaryPrimitives.ReadUInt32LittleEndian(header[pe..]) != 0x4550) return null;
+        var directories = optional + (BinaryPrimitives.ReadUInt16LittleEndian(header[optional..]) == 0x20B ? 112 : 96);
         var security = directories + 4 * 8;
-        if (security + 8 > span.Length) return file.Length;
-        var offset = BinaryPrimitives.ReadUInt32LittleEndian(span[security..]);
-        var size = BinaryPrimitives.ReadUInt32LittleEndian(span[(security + 4)..]);
-        return offset > 0 && size > 0 ? offset : file.Length;
+        if (security + 8 > header.Length) return null;
+        var offset = BinaryPrimitives.ReadUInt32LittleEndian(header[security..]);
+        var size = BinaryPrimitives.ReadUInt32LittleEndian(header[(security + 4)..]);
+        return offset > 0 && size > 0 ? (security, offset) : null;
     }
 }

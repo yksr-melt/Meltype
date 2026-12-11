@@ -324,7 +324,7 @@ internal sealed class SetupWindow : Window
 
         if (_options.Mode == SetupMode.Progress)
         {
-            if (error is null && !_options.Uninstall) StartMeltype(log);
+            if (error is null && !_options.Uninstall) Installer.StartMeltype(log);
             Finish();
             return;
         }
@@ -362,24 +362,12 @@ internal sealed class SetupWindow : Window
             button = new Button { Content = "完了", Classes = { "accent" }, IsDefault = true };
             button.Click += (_, _) =>
             {
-                if (start.IsChecked == true) StartMeltype(log);
+                if (start.IsChecked == true) Installer.StartMeltype(log);
                 Finish();
             };
         }
         Show(parts);
         SetButtons(button);
-    }
-
-    private static void StartMeltype(SetupLog log)
-    {
-        try
-        {
-            Installer.StartMeltype();
-        }
-        catch (System.ComponentModel.Win32Exception ex)
-        {
-            log.Write($"Meltype を起動できませんでした: {ex.Message}");
-        }
     }
 
     /// <summary>上にロゴ、その下に parts を縦に並べる。</summary>

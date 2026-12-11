@@ -189,20 +189,21 @@ public static class Installer
     private static void Restore(string staging, SetupLog log)
     {
         DeleteDirectory(staging, log);
-        if (!File.Exists(MeltypeExe)) return;
+        if (File.Exists(MeltypeExe)) StartMeltype(log);
+    }
+
+    /// <summary>入れた Meltype を起動する。起動できなくてもインストールは終えているので、失敗にせずログに書く。</summary>
+    public static void StartMeltype(SetupLog log)
+    {
         try
         {
             Process.Start(new ProcessStartInfo(MeltypeExe) { UseShellExecute = false, WorkingDirectory = AppDirectory })?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
-            log.Write($"前の版を起動できませんでした: {ex.Message}");
+            log.Write($"Meltype を起動できませんでした: {ex.Message}");
         }
     }
-
-    /// <summary>入れた Meltype を起動する (インストールを終えたとき)。</summary>
-    public static void StartMeltype() =>
-        Process.Start(new ProcessStartInfo(MeltypeExe) { UseShellExecute = false, WorkingDirectory = AppDirectory })?.Dispose();
 
     internal static void DeleteDirectory(string directory, SetupLog log)
     {

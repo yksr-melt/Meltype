@@ -89,6 +89,33 @@ public static class SetupTests
     }
 
     [Fact]
+    public static void Pack_WithASignedEngine_FindsTheContents()
+    {
+        // 署名したエンジンの PE ヘッダーは、エンジンの末尾の証明書のテーブルを指す (Build-Package.ps1 は Sign の後に Pack する)
+        using var root = new TempDirectory();
+        var bytes = File.ReadAllBytes(Engine);
+        var offset = (bytes.Length + 7) / 8 * 8;
+        var signed = new byte[offset + 64];
+        bytes.CopyTo(signed, 0);
+        var pe = BitConverter.ToInt32(signed, 0x3C);
+        var security = pe + 24 + (BitConverter.ToUInt16(signed, pe + 24) == 0x20B ? 112 : 96) + 4 * 8;
+        BitConverter.TryWriteBytes(signed.AsSpan(security), offset);
+        BitConverter.TryWriteBytes(signed.AsSpan(security + 4), 64);
+        var engine = root.File("engine.exe");
+        File.WriteAllBytes(engine, signed);
+        var app = Path.Combine(root.Path, "app");
+        Directory.CreateDirectory(app);
+        File.Copy(Engine, Path.Combine(app, "Meltype.exe"));
+        foreach (var name in Payload.WizardFiles) root.Write($"app/{name}", name);
+        var setup = root.File("setup.exe");
+
+        Payload.Pack(engine, setup, [app]);
+
+        using var payload = Payload.Open(setup);
+        Assert.NotNull(payload);
+    }
+
+    [Fact]
     public static void Pack_WithoutMeltypeExe_Fails()
     {
         using var root = new TempDirectory();
