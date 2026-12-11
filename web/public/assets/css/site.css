@@ -2014,6 +2014,17 @@ em {
   color: var(--sky-deep);
 }
 
+.footer-visitors {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.footer-visitors b {
+  font-family: var(--font-head);
+  color: var(--ink);
+}
+
 .footer-copy {
   grid-column: 1 / -1;
   font-size: 0.8rem;

@@ -828,3 +828,37 @@ describe("タイピング調査", async () => {
     assert.equal((await trial(token)).status, 410);
   });
 });
+
+describe("ビジターカウンター", () => {
+  const visit = (ip = "203.0.113.5") => call("/api/visits", { method: "POST", headers: { "cf-connecting-ip": ip } });
+
+  it("開くたびに今の数を返し、同じ IP は 1 日に 1 回だけ数える", async () => {
+    assert.deepEqual(await (await visit()).json(), { count: 1 });
+    assert.deepEqual(await (await visit()).json(), { count: 1 });
+    assert.deepEqual(await (await visit("198.51.100.7")).json(), { count: 2 });
+    assert.deepEqual(await (await visit("2001:db8:0:1::1")).json(), { count: 3 });
+    // IPv6 は /64 ごとに数える
+    assert.deepEqual(await (await visit("2001:db8:0:1::2")).json(), { count: 3 });
+  });
+
+  it("1 日たって回数制限の記録が消えたら、また数える", async () => {
+    await visit();
+    await cleanup(env, Math.floor(Date.now() / 1000) + 24 * 60 * 60);
+    assert.deepEqual(await (await visit()).json(), { count: 2 });
+  });
+
+  it("報告の回数制限とは別に数える", async () => {
+    await visit();
+    assert.equal((await report()).status, 201);
+  });
+
+  it("IP_HASH_SALT が無ければ数えずに 503", async () => {
+    delete env.IP_HASH_SALT;
+    assert.equal((await visit()).status, 503);
+    assert.equal((await env.DB.prepare("SELECT count FROM visits").first()).count, 0);
+  });
+
+  it("GET では数えない", async () => {
+    assert.equal((await call("/api/visits")).status, 405);
+  });
+});

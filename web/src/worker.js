@@ -8,6 +8,7 @@ import { error } from "./http.js";
 import { createReport, getFile, getReport, listReports, stats, uploadFile } from "./reports.js";
 import { archive, createIssue, unarchive } from "./triage.js";
 import { addTrial, createSession, deleteFlagged, deleteSession, exportTrials, flaggedSessions, sentenceCounts } from "./typing.js";
+import { countVisit } from "./visits.js";
 
 const routes = [
   ["POST", /^\/api\/reports$/, (c) => createReport(c.request, c.env)],
@@ -20,6 +21,7 @@ const routes = [
   ["GET", /^\/api\/dashboard\/typing\/flagged$/, (c) => flaggedSessions(c.env)],
   ["DELETE", /^\/api\/dashboard\/typing\/sessions\/([A-Za-z0-9_-]+)\/flagged$/, (c) => deleteFlagged(c.env, c.match[1])],
   ["GET", /^\/api\/github$/, (c) => githubSummary(c.env, c.ctx)],
+  ["POST", /^\/api\/visits$/, (c) => countVisit(c.request, c.env)],
   ["GET", /^\/api\/dashboard\/stats$/, (c) => stats(c.env)],
   ["GET", /^\/api\/dashboard\/reports$/, (c) => listReports(c.env, c.url)],
   ["GET", /^\/api\/dashboard\/reports\/(\d+)$/, (c) => getReport(c.env, Number(c.match[1]))],

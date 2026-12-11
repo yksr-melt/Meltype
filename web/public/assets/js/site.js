@@ -636,6 +636,18 @@ async function loadGitHub(os) {
   }
 }
 
+// ビジターカウンター。同じ IP は 1 日に 1 回だけ数え、それ以外は今の数を出す (src/visits.js)
+async function loadVisitors() {
+  const element = document.querySelector("[data-visitors]");
+  if (!element) return;
+  try {
+    const data = await getJson("/api/visits", { method: "POST" });
+    element.textContent = formatNumber(data.count);
+  } catch (e) {
+    console.warn("訪問者数を読めませんでした", e);
+  }
+}
+
 function initDownloadLabel(os) {
   const main = document.querySelector("[data-download-main]");
   if (!main) return;
@@ -659,3 +671,4 @@ initSnow();
 initReveal();
 initDemo();
 loadGitHub(os);
+loadVisitors();

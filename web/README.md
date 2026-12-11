@@ -106,6 +106,10 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 
 トップページの Stars・ダウンロード数・リリースなど (`/api/github`) は、Workers KVの `CACHE` に入れて1時間使い回します。1時間を過ぎたら古いものを返しつつ裏で取り直し、KVの値そのものは1日 (`expirationTtl`) で消えます。GitHubが落ちていても 1日は古い値で表示でき、読めないときは数字の代わりに "-" で表示します。
 
+## ビジターカウンター
+
+トップページの下に「これまでの訪問者」を出します。ページを開くたびに `POST /api/visits` を呼び、D1 (`DB`) の `visits` の数を 1 増やして返します。同じ IP (IPv6 は /64 ごと) は 1 日に 1 回だけ数え、それ以外は増やさずに今の数を返します (読み込み直しで増えないように、また連打で D1 の書き込みを使い切られないように)。回数は報告と同じ `rate_events` で、報告とは別に数えます (`kind = 'visit'`)。IP はハッシュにして回数の制限にだけ使い、1 日で Cron が消します。`IP_HASH_SALT` が無いときは数えずに 503 を返し、数字の代わりに "-" を出します。
+
 ## URL で項目を埋める
 
 フォームはURLで項目を埋められます。`form` (bug / misdetection / dictionary / idea) か、GitHub のテンプレートの名前の `template` (1-bug.yml など) で種類を選び、他は項目の名前 (`os`・`version`・`environment`・`typed` など) で渡します。
