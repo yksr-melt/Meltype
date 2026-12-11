@@ -28,7 +28,7 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     public ConversionService.ShownView? ShownConversion { get; init; }
 
     /// <summary>
-    /// クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に 1 回読む)。
+    /// クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に 1 回読む)。
     /// 読めない・文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときは null。
     /// </summary>
     public Func<string?> Clipboard { get; init; } = () => null;

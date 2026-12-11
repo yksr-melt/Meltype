@@ -8,7 +8,7 @@ namespace Meltype.Conversion.Utility;
 
 /// <summary>
 /// #123 の形は、# と数字を別々の文節にしない (issue #865)。
-/// 設定「#番号で Issue・PR のタイトルを出す GitHub のリポジトリ」が書いてあれば、タイトルも出す (issue #291)。
+/// 設定 Settings.GitHubRepository が書いてあれば、タイトルも出す (issue #291)。
 /// </summary>
 internal sealed class GitHubIssueConversion : IUtilityConversion
 {
@@ -21,7 +21,7 @@ internal sealed class GitHubIssueConversion : IUtilityConversion
         List<string> candidates = [raw];
         if (TextChars.CandidateLine(input.Context.GitHubTitles?.Lookup(repository, int.Parse(digits, CultureInfo.InvariantCulture))) is { } title)
             candidates.AddRange([$"{raw} {title}", $"{title} ({raw})", $"{repository}{raw}"]);
-        candidates.Add(CompositionText.ToFullWidth(raw));
+        candidates.Add(TextChars.ToFullWidth(raw));
         return new(candidates, UtilityPlacement.Replace);
     }
 }

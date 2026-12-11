@@ -111,17 +111,15 @@ internal static class LearningPage
             message,
             Pages.Card(
                 languagesHeading,
-                Pages.Hint("英字で打った語を、自動の判定ではなく覚えた方 (英語 / 日本語) で出します。間違えて覚えた語は、選んで「忘れる」を押してください。"),
                 languages,
                 Pages.Row(SettingEditors.Button("選んだ語を忘れる", ForgetLanguages))),
             Pages.Card(
                 conversionsHeading,
-                Pages.Hint("変換で選び直した語は、次から最初の候補になります (はし → 箸)。"),
                 conversions,
                 Pages.Row(SettingEditors.Button("選んだ語を忘れる", ForgetConversions))),
             Pages.Card(
                 Pages.Heading("学習データを消す"),
-                Pages.Hint("間違えて覚えたものを、まとめて消します。ユーザー辞書と設定は消えません。"),
+                Pages.Hint("ユーザー辞書と設定は消えません。"),
                 Pages.Row(
                     SettingEditors.Button("この 1 時間に覚えたもの…", async () => await ForgetSince(DateTime.UtcNow.AddHours(-1), "この 1 時間")),
                     SettingEditors.Button("今日覚えたもの…", async () => await ForgetSince(DateTime.Today.ToUniversalTime(), "今日")),

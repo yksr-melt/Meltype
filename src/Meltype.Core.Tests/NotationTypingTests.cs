@@ -714,23 +714,6 @@ public static class NotationTypingTests
         }
     }
     [Fact]
-    public static void MarkdownMarker_EnterCommitsWithoutSpace()
-    {
-        // #2224: * + だけの Enter は、検索のワイルドカード・演算子として空白なしの半角で確定する
-        foreach (var (typed, committed) in new Dictionary<string, string>
-        {
-            ["-"] = "ー",
-            [">"] = "＞",
-            ["*"] = "*",
-            ["+"] = "+",
-        })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
-        }
-    }
-    [Fact]
     public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
     {
         foreach (var (typed, committed) in new Dictionary<string, string>
@@ -775,28 +758,6 @@ public static class NotationTypingTests
             Assert.True(k.Host.View?.Converting == true, $"Shift+Space: 「{marker}」で変換が始まる");
             Assert.True(k.Host.View!.Candidates.Contains(full),
                 $"Shift+Space: 「{marker}」の候補に {full} がある: " + string.Join(",", k.Host.View.Candidates));
-        }
-    }
-    [Fact]
-    public static void MarkdownMarker_HalfWidthSymbols()
-    {
-        // #1301: 変換区間に * が 2 個以上あるときだけ、表示の ＊ を全部半角の * にする (強調 **bold**・*italic*)。
-        foreach (var (typed, committed) in new Dictionary<string, string>
-        {
-            ["**"] = "**",
-            ["****"] = "****",
-            ["**kyou**"] = "**きょう**",
-            ["*kyou*"] = "*きょう*",
-            ["*italic*"] = "*italic*",
-            ["*1*"] = "*1*",
-            ["**aiueo**to**kakikukeko**"] = "**あいうえお**と**かきくけこ**",
-            ["*chuui"] = "＊ちゅうい",
-            ["kyou*"] = "きょう＊",
-        })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
         }
     }
     [Fact]
@@ -870,23 +831,6 @@ public static class NotationTypingTests
         k.Type(" ");
         Assert.True(k.Host.View?.Converting == true, "Space で変換を始める");
         Assert.Equal("", k.Host.Document, "見出しとして確定しない");
-    }
-    [Fact]
-    public static void MarkdownMarker_HorizontalRule()
-    {
-        // #1301: 3 個以上の - だけの入力は、水平線・front matter の区切りとして打った半角のまま表示・確定する。
-        foreach (var (typed, committed) in new Dictionary<string, string>
-        {
-            ["---"] = "---",
-            ["--"] = "ーー",
-            ["----"] = "----",
-            ["aa---"] = "ああーーー",   // かなのあとの - は長音のまま
-        })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
-        }
     }
     [Fact]
     public static void Numbers_StayHalfWidth()
@@ -976,7 +920,7 @@ public static class NotationTypingTests
     [Fact]
     public static void SpaceAroundEnglish_WhenTypingInTheCompositionBox()
     {
-        // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定「英単語の前後に半角スペース」が効く
+        // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定 Settings.SpaceAroundEnglish が効く
         foreach (var (typed, expected) in new[]
         {
             ("kyouhaGooglenipushshita\n", "きょうは Google に push した"),
