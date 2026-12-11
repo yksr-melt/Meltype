@@ -139,6 +139,7 @@ begin
   // 1.8.0 以前の Mozc の変換ヘルパー
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM meltype_mozc_helper.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM MeltypeSettings.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM MeltypePlugins.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(300);
 end;
 

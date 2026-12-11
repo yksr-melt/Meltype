@@ -12,6 +12,11 @@
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
     <ProjectReference Include="..\Meltype.Core.CApi\Meltype.Core.CApi.csproj" />
     <ProjectReference Include="..\Meltype.Core.DevTools\Meltype.Core.DevTools.csproj" />
+    <!--
+      プラグインのテスト (PluginTests) が、隣に置かれる子プロセス (MeltypePlugins) を起動する。
+      子プロセスは Core と同じファイル (PluginManifest.cs) をコンパイルするので、同じ名前の型がテストから Core の型に見えるよう、別名で参照する
+    -->
+    <ProjectReference Include="..\Meltype.Plugins\Meltype.Plugins.csproj" Aliases="plugins" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
     <Using Include="Xunit" />

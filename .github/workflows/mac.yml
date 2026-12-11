@@ -11,6 +11,7 @@ on:
       - 'mac/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
+      - 'src/Meltype.Plugins/**'
       - 'native/mozc/**'
       - 'native/zenzai/**'
       - '.github/workflows/mac.yml'
@@ -21,6 +22,7 @@ on:
       - 'src/Meltype.Core/**'
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
+      - 'src/Meltype.Plugins/**'
       - 'dictionaries/**'
       - 'native/mozc/**'
       - 'native/zenzai/**'
@@ -136,6 +138,8 @@ jobs:
           python3 src/Meltype.Core.CApi/tests/test-native-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
           python3 mac/Tests/test-mac-boundaries.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
           python3 mac/Tests/test-mac-events.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
+      - name: Plugin host
+        run: python3 src/Meltype.Plugins/tests/test-plugin-host.py mac/build/Meltype.app/Contents/Resources/meltype-plugins
       # 公証 (notarization): 署名したときだけ。秘密 NOTARY_APPLE_ID・NOTARY_TEAM_ID・NOTARY_PASSWORD (App 用パスワード)
       - name: Notarize
         if: env.MELTYPE_MAC_IDENTITY != ''

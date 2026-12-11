@@ -3,7 +3,8 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Linux のフロント (linux/・tui/) が同梱する本体を、指定したフォルダーに組み立てる。
-# 置くもの: libMeltypeNative.so (C#, NativeAOT)、mozc/ (Mozc の mozc_server)、zenzai/ (llama-server とモデル)、LICENSE・THIRD-PARTY-NOTICES.md
+# 置くもの: libMeltypeNative.so (C#, NativeAOT)、meltype-plugins (プラグインを動かす子プロセス。C#, NativeAOT)、mozc/ (Mozc の mozc_server)、
+# zenzai/ (llama-server とモデル)、LICENSE・THIRD-PARTY-NOTICES.md
 #   native/build-core-linux.sh <出力先> <作業用のフォルダー>
 # 先に Mozc (mozc_server) を native/mozc/build-mozc.sh で (native/mozc/bin/linux/)、
 # Zenzai の llama-server を native/zenzai/build-llama-server.sh で (native/zenzai/bin/linux-<版>/) ビルドしておく。
@@ -49,6 +50,12 @@ dotnet publish "$root/src/Meltype.Core.CApi/Meltype.Core.CApi.csproj" -c Release
     -p:PublishAot=true -p:NativeLib=Shared -p:StripSymbols=true -p:TreatWarningsAsErrors=true -o "$work/native"
 cp "$work/native/libMeltypeNative.so" "$out/libMeltypeNative.so"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out/"
+
+echo "== プラグインを動かす子プロセス (C#, NativeAOT)"
+# 本体が同じフォルダーの meltype-plugins を起動する (src/Meltype.Core/Conversion/Utility/PluginHost.cs)
+dotnet publish "$root/src/Meltype.Plugins/Meltype.Plugins.csproj" -c Release -r "$rid" \
+    -p:StripSymbols=true -p:TreatWarningsAsErrors=true -o "$work/plugins"
+cp "$work/plugins/MeltypePlugins" "$out/meltype-plugins"
 
 echo "== Mozc"
 cp "$mozc/mozc_server" "$mozc/MOZC-LICENSE.txt" "$mozc/MOZC-CREDITS.html" "$out/mozc/"

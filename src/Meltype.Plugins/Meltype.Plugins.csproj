@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    プラグイン (データフォルダーの plugins/*.js) を動かす子プロセス (Windows・Mac・Linux)。Core (src/Meltype.Core/Conversion/Utility/PluginHost.cs) が起動する。
+    プラグインは Meltype の外の人が書いたコードなので、入力する Meltype とは別のプロセスで動かす (落ちても止まっても、入力は止まらない)。
+    配布物は NativeAOT でビルドし、各 OS の build スクリプトが同梱の Mozc と同じフォルダー (Core の appDirectory) に置く:
+      dotnet publish src/Meltype.Plugins -c Release -r <RID>
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>MeltypePlugins</AssemblyName>
+    <RootNamespace>Meltype.Plugins</RootNamespace>
+    <Product>Meltype</Product>
+    <!-- プラグインの Date の toLocaleString などを、この PC の言語の書き方にする -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- 配布物は NativeAOT で publish する。各 OS の build スクリプトは -r <RID> だけを付ける -->
+    <PublishAot>true</PublishAot>
+    <!--
+      Jint は、使っていない経路 (.NET の名前空間・型を JavaScript に出す AllowClr と、JavaScript の関数から .NET のデリゲートを作る変換) に
+      NativeAOT の警告がある。Jint の中の警告なので、NativeAOT のコンパイル (ILC) の警告はエラーにしない (build スクリプトの
+      TreatWarningsAsErrors でも)。このプロジェクトのコードの NativeAOT の問題は、lint の NativeAOT のアナライザー (IsAotCompatible) がエラーにする
+    -->
+    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Jint" Version="4.18.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <!--
+      Core との要求・応答の形と、プラグインの説明・許可。Meltype.Core は参照しない (参照すると、Core に埋め込んだ辞書まで子プロセスの実行ファイルに入る)。
+    -->
+    <Compile Include="..\Meltype.Core\Conversion\Utility\PluginProtocol.cs" Link="PluginProtocol.cs" />
+    <Compile Include="..\Meltype.Core\Conversion\Utility\PluginManifest.cs" Link="PluginManifest.cs" />
+  </ItemGroup>
+</Project>

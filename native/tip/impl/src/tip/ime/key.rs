@@ -132,9 +132,14 @@ impl Ime {
             return false;
         }
         let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[slot], true);
-        self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut });
-        keyboard::mask_system_modifier();
-        true
+        let used = self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut });
+        if used {
+            keyboard::mask_system_modifier();
+        } else {
+            // TSF はこの返り値で元の押下をアプリに渡す。送り直すと PreserveKey にも捕まり直す。
+            self.eaten.borrow_mut()[slot] = false;
+        }
+        used
     }
 
     fn decide(&self, context: Option<&ITfContext>, vk: u8, param: KeyParam, phase: Phase) -> Decision {
@@ -264,12 +269,17 @@ impl Ime {
         }
         let shortcut = keyboard::shortcut_key(vk, param);
         let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[usize::from(shortcut)], true);
-        if self.captures(vk, param) {
-            let ch = (vk == VK_SPACE).then_some(u16::from(b' '));
-            self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut });
-            keyboard::mask_system_modifier();
+        let (press_vk, ch, kind) = if self.captures(vk, param) {
+            (shortcut, (vk == VK_SPACE).then_some(u16::from(b' ')), PressKind::Shortcut)
         } else {
-            self.handle_key(context, Press { vk, param, ch: keyboard::char_of(vk, param), repeat, kind: PressKind::Text });
+            (vk, keyboard::char_of(vk, param), PressKind::Text)
+        };
+        let masks_modifier = matches!(kind, PressKind::Shortcut);
+        if !self.handle_key(context, Press { vk: press_vk, param, ch, repeat, kind }) {
+            self.reinject(press_vk);
+        }
+        if masks_modifier {
+            keyboard::mask_system_modifier();
         }
         true
     }
@@ -290,7 +300,7 @@ impl Ime {
     }
 
     /// 受け取ったキーを Meltype.exe に送り、応答を入力欄に反映する
-    fn handle_key(&self, context: Option<&ITfContext>, press: Press) {
+    fn handle_key(&self, context: Option<&ITfContext>, press: Press) -> bool {
         let Press { vk, param, ch, repeat, kind } = press;
         let shortcut = matches!(kind, PressKind::Shortcut);
         let held = keyboard::held();
@@ -399,9 +409,7 @@ impl Ime {
             }));
         }
         self.flush_open();
-        if unused {
-            self.reinject(vk);
-        }
+        !unused
     }
 
     fn insert_at_caret(&self, cookie: u32, context: &ITfContext, text: &[u16]) -> bool {

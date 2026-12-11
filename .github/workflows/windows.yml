@@ -204,6 +204,8 @@ jobs:
         shell: powershell
         # 通常版の app を作って自己診断する。インストーラーは次の Sign で作る。
         run: .\Build-Package.ps1 -Step Build
+      - name: Plugin host
+        run: python src/Meltype.Plugins/tests/test-plugin-host.py dist/Meltype/app/MeltypePlugins.exe
       # Sign でインストーラーを作る Inno Setup を、秘密の無い step で入れておく (Find-InnoSetup.ps1 が Chocolatey で入れる)
       - name: Inno Setup
         shell: powershell

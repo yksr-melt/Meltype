@@ -7,6 +7,7 @@
 | 目的・環境 | 文書 |
 | --- | --- |
 | デスクトップ版のキー操作・判定・変換・辞書・学習 | [共通の使い方](USAGE.md) |
+| JavaScript のプラグインで変換の候補・キー・確定する文字を変える | [プラグイン](PLUGINS.md) |
 | Windows: Meltype IME / Meltype キーボード | [Windows](WINDOWS.md) |
 | macOS: 入力ソース | [Mac](MACOS.md) |
 | Linux: IBus / fcitx5、apt / dnf | [Linux](LINUX.md) |

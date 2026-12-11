@@ -32,7 +32,7 @@ if [[ ! "$debversion" =~ ^[0-9][A-Za-z0-9.+~]*$ ]]; then
     exit 1
 fi
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server zenzai/llama-server; do
+for f in libMeltypeNative.so meltype-plugins ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server zenzai/llama-server; do
     [[ -e "$src/$f" ]] || { echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2; exit 1; }
 done
 command -v dpkg-deb > /dev/null || { echo "dpkg-deb がありません (Debian / Ubuntu で実行してください)" >&2; exit 1; }
@@ -53,10 +53,10 @@ root="$stage/root"
 
 echo "== 中身を並べる ($root)"
 mkdir -p "$root$target" "$root/usr/share/ibus/component" "$root/usr/share/doc/meltype" "$root/usr/bin" "$root/usr/share/applications" "$root/DEBIAN"
-cp -R "$src/libMeltypeNative.so" "$src/ibus-engine-meltype" "$src/meltype-settings" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/mozc" "$src/zenzai" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$root$target/"
+cp -R "$src/libMeltypeNative.so" "$src/meltype-plugins" "$src/ibus-engine-meltype" "$src/meltype-settings" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/mozc" "$src/zenzai" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$root$target/"
 find "$root$target/zenzai" -type f -exec chmod 644 {} +
 chmod 644 "$root$target/libMeltypeNative.so" "$root$target/libSkiaSharp.so" "$root$target/libHarfBuzzSharp.so" "$root$target/icon.png" "$root$target/LICENSE" "$root$target/THIRD-PARTY-NOTICES.md"
-chmod 755 "$root$target/ibus-engine-meltype" "$root$target/meltype-settings" "$root$target/mozc/mozc_server" "$root$target/zenzai/llama-server"
+chmod 755 "$root$target/meltype-plugins" "$root$target/ibus-engine-meltype" "$root$target/meltype-settings" "$root$target/mozc/mozc_server" "$root$target/zenzai/llama-server"
 sed "s|@DIR@|$target|g" "$src/meltype.xml" > "$root/usr/share/ibus/component/meltype.xml"
 ln -s "$target/meltype-settings" "$root/usr/bin/meltype-settings"
 sed "s|@DIR@|$target|g" "$src/ibus-setup-meltype.desktop" > "$root/usr/share/applications/ibus-setup-meltype.desktop"

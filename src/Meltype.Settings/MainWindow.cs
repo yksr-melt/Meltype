@@ -36,6 +36,7 @@ internal sealed class MainWindow : Window
         (UserDictionaryPage.Title, FASymbol.Library),
         (SnippetsPage.Title, FASymbol.Comment),
         (LearningPage.Title, FASymbol.Bookmark),
+        (PluginsPage.Title, FASymbol.Code),
         ("打鍵数・ログ", FASymbol.Clock),
         ("更新", FASymbol.Sync),
         ("バックアップ", FASymbol.Save),

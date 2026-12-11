@@ -31,12 +31,15 @@ if [[ ! -x "$MOZC/mozc_server" ]]; then
     echo 'Mozc (mozc_server) がありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
     exit 1
 fi
-rm -rf "$BUILD/native" "$BUILD/settings" "$APP" "$SETTINGS_APP"
+rm -rf "$BUILD/native" "$BUILD/plugins" "$BUILD/settings" "$APP" "$SETTINGS_APP"
 mkdir -p "$BUILD"
 
 echo "== 1/4 本体 (C#, NativeAOT) をビルド"
 dotnet publish ../src/Meltype.Core.CApi/Meltype.Core.CApi.csproj -c Release -r "$RID" \
     -p:PublishAot=true -p:NativeLib=Shared -p:StripSymbols=true -p:Version="$VERSION" -p:TreatWarningsAsErrors=true -o "$BUILD/native"
+# ユーザーが入れたプラグインを動かす子プロセス (本体が Contents/Resources/meltype-plugins を起動する)
+dotnet publish ../src/Meltype.Plugins/Meltype.Plugins.csproj -c Release -r "$RID" \
+    -p:StripSymbols=true -p:Version="$VERSION" -p:TreatWarningsAsErrors=true -o "$BUILD/plugins"
 
 echo "== 2/4 IME (Swift) をビルド"
 swift build -c release
@@ -82,6 +85,7 @@ cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
 # Mozc (mozc_server) (本体が Contents/Resources/mozc/mozc_server を起動する)
 mkdir -p "$APP/Contents/Resources/mozc"
 cp "$MOZC/mozc_server" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$APP/Contents/Resources/mozc/"
+cp "$BUILD/plugins/MeltypePlugins" "$APP/Contents/Resources/meltype-plugins"
 # Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
 # 取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
@@ -164,8 +168,8 @@ done < <(find "$APP/Contents" "$SETTINGS_APP/Contents" -type f -print0)
 if [[ $too_new -ne 0 ]]; then exit 1; fi
 # 署名: 環境変数 MELTYPE_MAC_IDENTITY (Developer ID Application の証明書の名前) があれば配布用に署名する
 # (Hardened Runtime・タイムスタンプ付き。公証 (notarization) は mac.yml で行う)。無ければ自分の Mac で使うための署名。
-# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・llama-server) は --deep では署名されないので、1 つずつ署名する
-nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/mozc_server" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
+# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・プラグインの子プロセス・llama-server) は --deep では署名されないので、1 つずつ署名する
+nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/mozc_server" "$APP/Contents/Resources/meltype-plugins" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
 for item in "$ZENZAI"/llama-server "$ZENZAI"/*.dylib; do
     if [[ -e "$item" ]]; then nested+=("$item"); fi
 done
