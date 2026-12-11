@@ -33,8 +33,9 @@ internal static class TypedSymbols
         foreach (var span in text.Spans) foreach (var c in span.Text) chars.Add((c, span.Kind));
         var forms = new char?[chars.Count];
         var half = new bool[chars.Count];
-        var closing = Closing(chars, openQuotes);
-        if (typed.Length > 0) Decide(chars, forms, half, style);
+        var marks = Marks(chars);
+        var closing = Closing(marks, openQuotes);
+        if (typed.Length > 0) Decide(chars, marks, forms, half, style);
         var result = new List<ComposedText>();
         for (var i = 0; i < chars.Count; i++)
         {
@@ -54,17 +55,24 @@ internal static class TypedSymbols
     }
 
     /// <summary>
+    /// 文字ごとの打った記号 (記号でなければ \0)。英字に挟まれた ' (it's・don't) はアポストロフィなので記号にしない (引用符の組に数えない)。
+    /// </summary>
+    private static List<char> Marks(List<(char C, SpanKind Kind)> chars) =>
+        chars.Select((c, i) => c.C == '\'' && i > 0 && i < chars.Count - 1 && char.IsAsciiLetter(chars[i - 1].C) && char.IsAsciiLetter(chars[i + 1].C) ? '\0'
+            : c.Kind == SpanKind.Symbol ? c.C : TypedOf(c.C)).ToList();
+
+    /// <summary>
     /// 文字ごとの、引用符を閉じる位置か。同じ引用符は開きと閉じを交互にする (<see cref="Pairs"/> と同じ組)。入力の前で開いたままの引用符は、最初を閉じにする。
     /// </summary>
-    private static bool[] Closing(List<(char C, SpanKind Kind)> chars, OpenQuotes openQuotes)
+    private static bool[] Closing(List<char> marks, OpenQuotes openQuotes)
     {
-        var closing = new bool[chars.Count];
+        var closing = new bool[marks.Count];
         foreach (var quote in (ReadOnlySpan<char>)['"', '\''])
         {
             var close = openQuotes.Has(quote);
-            for (var i = 0; i < chars.Count; i++)
+            for (var i = 0; i < marks.Count; i++)
             {
-                if ((chars[i].Kind == SpanKind.Symbol ? chars[i].C : TypedOf(chars[i].C)) != quote) continue;
+                if (marks[i] != quote) continue;
                 closing[i] = close;
                 close = !close;
             }
@@ -72,9 +80,8 @@ internal static class TypedSymbols
         return closing;
     }
 
-    private static void Decide(List<(char C, SpanKind Kind)> chars, char?[] forms, bool[] half, SymbolStyle style)
+    private static void Decide(List<(char C, SpanKind Kind)> chars, List<char> typed, char?[] forms, bool[] half, SymbolStyle style)
     {
-        var typed = chars.Select(c => c.Kind == SpanKind.Symbol ? c.C : TypedOf(c.C)).ToList();
         foreach (var (open, close) in Pairs(typed))
         {
             if (MatchPartner(chars, forms, open, close)) continue;

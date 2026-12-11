@@ -63,12 +63,14 @@ public static class NotationTypingTests
     [Fact]
     public static void Symbols_QuoteFormsDistinguishOpenAndClose()
     {
-        // 設定「記号の形」で開きと閉じの違う引用符を選んだら、同じ引用符を交互に開きと閉じにする。英語の中の ' (don't) は打ったまま
+        // 設定「記号の形」で開きと閉じの違う引用符を選んだら、同じ引用符を交互に開きと閉じにする
         foreach (var (typed, row, form, expected) in new[]
         {
             ("\"kyou\"", "\"\"", "“”", "“きょう”"), ("\"kyou\"", "\"\"", "〝〟", "〝きょう〟"), ("\"kyou\"", "\"\"", "””", "”きょう”"),
             ("\"a\"\"b\"", "\"\"", "“”", "“a”“b”"), ("\"hello\"toitta", "\"\"", "“”", "“hello”といった"),
             ("'kyou'", "''", "‘’", "‘きょう’"), ("don't", "''", "‘’", "don't"),
+            // 英字に挟まれた ' はアポストロフィなので、引用符の組に数えない
+            ("'it's'", "''", "‘’", "‘it's’"), ("'kyou'it's'asita'", "''", "‘’", "‘きょう’it's‘あした’"),
         })
         {
             var k = new Keyboard();
