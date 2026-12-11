@@ -979,6 +979,18 @@
         "url": "https://github.com/yksr-melt/Meltype/blob/b750f4194b63e0ab227442759eb0b782fb1ea6e1/CLA.md",
         "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
       }
+    },
+    {
+      "login": "hirokawa-beach",
+      "id": 220656344,
+      "version": 2,
+      "pullRequest": 403,
+      "comment": "https://github.com/yksr-melt/Meltype/pull/403#issuecomment-7620945043",
+      "createdAt": "2026-12-11T12:49:19Z",
+      "text": {
+        "url": "https://github.com/yksr-melt/Meltype/blob/b750f4194b63e0ab227442759eb0b782fb1ea6e1/CLA.md",
+        "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
+      }
     }
   ]
 }
