@@ -17,6 +17,12 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <!-- 配布物は NativeAOT で publish する。各 OS の build スクリプトは -r <RID> だけを付ける -->
     <PublishAot>true</PublishAot>
+    <!--
+      Jint は、使っていない経路 (.NET の名前空間・型を JavaScript に出す AllowClr と、JavaScript の関数から .NET のデリゲートを作る変換) に
+      NativeAOT の警告がある。Jint の中の警告なので、NativeAOT のコンパイル (ILC) の警告はエラーにしない (build スクリプトの
+      TreatWarningsAsErrors でも)。このプロジェクトのコードの NativeAOT の問題は、lint の NativeAOT のアナライザー (IsAotCompatible) がエラーにする
+    -->
+    <IlcTreatWarningsAsErrors>false</IlcTreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Jint" Version="4.18.2" />
