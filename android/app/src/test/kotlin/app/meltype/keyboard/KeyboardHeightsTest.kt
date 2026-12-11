@@ -30,8 +30,13 @@ class KeyboardHeightsTest {
         assertTrue(short.barDp >= 48)
         assertTrue(short.rowDp * 4 + short.barDp + 2 * short.edgeDp < 250)
         assertTrue(short.rowDp < KeyboardHeights.forViewport(800f, 500f).rowDp)
-        assertTrue(short.keyRadiusDp in 8f..12f)
-        assertTrue(short.keyRadiusDp < cover.keyRadiusDp)
+    }
+
+    @Test fun keyCornersUseMaterialSmallInLandscapeAndMediumOnSquareOrTallWindows() {
+        assertEquals(8, KeyboardHeights.forViewport(927f, 424f).keyRadiusDp)
+        assertEquals(12, cover.keyRadiusDp)
+        assertEquals(12, inner.keyRadiusDp)
+        assertEquals(12, KeyboardHeights.forViewport(923f, 891f).keyRadiusDp)
     }
 
     @Test fun missingWindowDimensionsUsePhoneDefaults() {

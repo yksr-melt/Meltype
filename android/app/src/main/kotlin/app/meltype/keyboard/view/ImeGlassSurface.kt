@@ -17,7 +17,7 @@ import android.view.WindowManager
  */
 internal object ImeGlassSurface {
     // ウィンドウ・キー面・上辺の光を、同じ円弧に重ねる。
-    const val CORNER_DP = 24f
+    const val CORNER_DP = 28f
 
     fun configureWindow(window: Window?, context: Context, palette: Palette = Palette.of(context)) {
         val ime = window ?: return

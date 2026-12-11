@@ -11,11 +11,8 @@ object KeyboardHeights {
         val barDp: Int,
         val sideDp: Int,
         val edgeDp: Int,
-    ) {
-        // Pixel 10 Pro Fold 相当の外画面・内画面では、キー面の高さの約 1/5 を角丸にする。
-        // 低い横画面でも Material の small (8dp) から medium (12dp) の範囲に収める。
-        val keyRadiusDp = ((rowDp - GAP_DP) / 5f).coerceIn(8f, 12f)
-    }
+        val keyRadiusDp: Int,
+    )
 
     // キー面の間には 8dp 空ける。タップの判定には隙間も含めたセル全体を使う。
     const val GAP_DP = 8
@@ -33,6 +30,8 @@ object KeyboardHeights {
         val bar = (h * 0.07f).roundToInt().coerceIn(48, maxBar)
         // 左右は表示幅の約 2%。狭い外画面でキーを削りすぎず、大画面でも親指が端から届く幅にする。
         val side = (w * 0.02f).roundToInt().coerceIn(8, 20)
-        return Metrics(row, bar, side, if (wide) 4 else 10)
+        // 横長の低い行には Material 3 の small、それ以外には medium の角丸を使う。
+        return if (wide) Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8)
+               else Metrics(row, bar, side, edgeDp = 10, keyRadiusDp = 12)
     }
 }
