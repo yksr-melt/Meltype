@@ -141,14 +141,14 @@ function prepareBuildCli(work: Work): void {
 
 scenario('build-cli: --build はビルドだけをする', work => {
   prepareBuildCli(work);
-  fakeTool(work, 'native/mozc/bin/mac/meltype_mozc_helper', 'exit 0');
+  fakeTool(work, 'native/mozc/bin/mac/mozc_server', 'exit 0');
   runScript(work, 'mac/build-cli.sh', '--build');
   assert.deepEqual(calls(work), ['build:--no-install']);
 });
 
-scenario('build-cli: Mozc ヘルパーが無い・実行できないときは、テストやビルドの前に止める', work => {
+scenario('build-cli: Mozc (mozc_server) が無い・実行できないときは、テストやビルドの前に止める', work => {
   prepareBuildCli(work);
-  const helper = path.join(work, 'native/mozc/bin/mac/meltype_mozc_helper');
+  const helper = path.join(work, 'native/mozc/bin/mac/mozc_server');
   // 既定・--all・update.sh が使う組み合わせも、テストやビルドの実行前に止める。
   for (const args of [[], ['--build'], ['--install'], ['--all'], ['--test', '--build'], ['--test', '--install'], ['--setup', '--all']]) {
     for (const notExecutable of [false, true]) {
@@ -162,7 +162,7 @@ scenario('build-cli: Mozc ヘルパーが無い・実行できないときは、
   }
 });
 
-scenario('build-cli: --test・--help に Mozc ヘルパーは要らない', work => {
+scenario('build-cli: --test・--help に Mozc (mozc_server) は要らない', work => {
   prepareBuildCli(work);
   runScript(work, 'mac/build-cli.sh', '--test');
   assert.deepEqual(calls(work), ['dotnet', 'swift']);
@@ -171,9 +171,9 @@ scenario('build-cli: --test・--help に Mozc ヘルパーは要らない', work
   assert.deepEqual(calls(work), []);
 });
 
-scenario('build-cli: Mozc ヘルパーがあれば、既定・--all・--install の振り分けは変わらない', work => {
+scenario('build-cli: Mozc (mozc_server) があれば、既定・--all・--install の振り分けは変わらない', work => {
   prepareBuildCli(work);
-  fakeTool(work, 'native/mozc/bin/mac/meltype_mozc_helper', 'exit 0');
+  fakeTool(work, 'native/mozc/bin/mac/mozc_server', 'exit 0');
   for (const args of [[], ['--all'], ['--test', '--install'], ['--install']]) {
     clearCalls(work);
     runScript(work, 'mac/build-cli.sh', ...args);

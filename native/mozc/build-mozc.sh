@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Mozc の変換ヘルパー (meltype_mozc_helper) を Linux・macOS 用にビルドする (Windows 版は Build-MozcHelper.ps1)。
-#   native/mozc/build-mozc-helper.sh [Mozc を置く場所 (既定: ~/mozc)] [Bazel のディスクキャッシュ]
+# Mozc の変換サーバー (mozc_server) に mozc.patch を当てて、Linux・macOS 用にビルドする (Windows 版は Build-Mozc.ps1)。
+#   native/mozc/build-mozc.sh [Mozc を置く場所 (既定: ~/mozc)] [Bazel のディスクキャッシュ]
 # 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
 # Mozc-UT の辞書を扱うときは Python 3.10 以降 (PYTHON で場所を指定できる)。
@@ -11,8 +11,8 @@
 #
 # Mozc-UT の辞書 (https://github.com/utuhiro78/merge-ut-dictionaries などで作る mozcdic-ut.txt) を
 # 変換の候補に足す場合は、環境変数 MELTYPE_UT_DICTIONARY にそのファイルを指定する。
-#   MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc-helper.sh
-# 指定しなければ、これまでどおり Mozc だけのヘルパーを作る。
+#   MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc.sh
+# 指定しなければ、Mozc の辞書だけの mozc_server を作る。
 # 辞書は Mozc の辞書に足すだけで、同梱も再配布もしない (ライセンスは README.md)。
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -43,9 +43,9 @@ mkdir -p "$out"
 # Mozc-UT の語は Mozc の辞書とは別の dictionary_ut.txt に置き、ビルドのたびに作り直す
 # (Mozc の辞書は書き換えないので、手元で書き換えた辞書も残る)。
 # dictionary_ut.txt はいつもビルドに含め、MELTYPE_UT_DICTIONARY が無いときは空にする。
-# BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを Build-MozcHelper.ps1 も行い、
+# BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを Build-Mozc.ps1 も行い、
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
-# Build-MozcHelper.ps1 は Mozc の版を変える前に、足した dictionary_ut.txt の行を消している。このスクリプトは Mozc が無いときに
+# Build-Mozc.ps1 は Mozc の版を変える前に、足した dictionary_ut.txt の行を消している。このスクリプトは Mozc が無いときに
 # 取るだけで版を変えないので要らないが、版を合わせる処理を足すときは同じ手当てが要る。
 dictionary_build="$src/data/dictionary_oss/BUILD.bazel"
 if ! grep -q '"dictionary_ut.txt"' "$dictionary_build"; then
@@ -58,8 +58,8 @@ fi
 : > "$src/data/dictionary_oss/dictionary_ut.txt"
 
 # 統合した内容 (辞書と Mozc のハッシュ) は、ビルドが通ってから印 (MOZC-UT.json) にする。
-# 途中で失敗したときに印だけ消すと、前のビルドのヘルパー (Mozc-UT 入りのことがある) が
-# 標準のヘルパーに見えてしまうため、ビルドが終わるまでは書かない。
+# 途中で失敗したときに印だけ消すと、前のビルドの mozc_server (Mozc-UT 入りのことがある) が
+# 標準の mozc_server に見えてしまうため、ビルドが終わるまでは書かない。
 report=""
 if [[ -n "$ut_dictionary" ]]; then
     python="${PYTHON:-python3}"
@@ -75,21 +75,20 @@ if [[ -n "$ut_dictionary" ]]; then
     fi
 fi
 
-# ヘルパーは、ほかの日本語入力の品詞名を Mozc の品詞に読み替えるのに、Mozc の辞書の取り込み (user_dictionary_importer) を使う。
-# 取り込みは Mozc の設定画面だけに公開されているので、visibility に converter パッケージを足す。
-# 目印は取り込みだけにある textual_hdrs = [":pos_map"] の次の visibility。同じ書き換えを Build-MozcHelper.ps1 も行う。
-dictionary_rules="$src/dictionary/BUILD.bazel"
-perl -0pi -e 's/(textual_hdrs = \[":pos_map"\],\n( *)visibility = \[\n)(?!\2    "\/\/converter:__pkg__",)/$1$2    "\/\/converter:__pkg__",\n/' "$dictionary_rules"
-if ! perl -0ne 'exit(/textual_hdrs = \[":pos_map"\],\n *visibility = \[\n *"\/\/converter:__pkg__",/ ? 0 : 1)' "$dictionary_rules"; then
-    echo "エラー: $dictionary_rules の取り込みの visibility に converter を足せませんでした (Mozc の BUILD.bazel の形が変わった可能性があります)。" >&2
-    exit 1
-fi
+# Core (src/Meltype.Core) が使う Mozc の命令と品詞の表の写し (native/mozc/src) が、この版の Mozc と同じか確かめる。
+# 違えば Core が Mozc と違う形でやり取りするので止める。
+(cd "$here/src" && find . -type f) | while read -r copy; do
+    if ! cmp -s "$here/src/$copy" "$src/$copy"; then
+        echo "エラー: native/mozc/src/${copy#./} が Mozc ($commit) の src/${copy#./} と違います。Mozc のファイルで置き換えてください。" >&2
+        exit 1
+    fi
+done
 
-# ヘルパーのソースと BUILD の定義を Mozc の converter パッケージに入れる (エンジンを使えるのがこのパッケージのため)。
-# 前に足した定義は消してから足す (BUILD.fragment の変更を反映する。Build-MozcHelper.ps1 と同じ)。
-cp "$here/meltype_mozc_helper.cc" "$src/converter/"
-git -C "$mozc" checkout -q HEAD -- src/converter/BUILD.bazel
-printf '\n%s\n' "$(cat "$here/BUILD.fragment")" >> "$src/converter/BUILD.bazel"
+# Meltype のプロファイルと IPC を使うパッチ (mozc.patch) を当てる。前に当てたものは戻してから当てる (パッチの変更を反映する)
+patched=()
+while IFS=$'\t' read -r _ _ file; do patched+=("$file"); done < <(git -C "$mozc" apply --numstat "$here/mozc.patch")
+git -C "$mozc" checkout -q HEAD -- "${patched[@]}"
+git -C "$mozc" apply "$here/mozc.patch"
 
 cd "$src"
 # Bazelisk が取ってくる Bazel を BAZEL_SHA256 の SHA-256 で確かめる
@@ -106,28 +105,28 @@ if [[ -z "$BAZELISK_VERIFY_SHA256" ]]; then
     exit 1
 fi
 export BAZELISK_VERIFY_SHA256
-options=(build //converter:meltype_mozc_helper --config "$bazel_config" --config release_build)
+options=(build //server:mozc_server --config "$bazel_config" --config release_build)
 # 最低の macOS を Meltype.app (mac/Resources/Info.plist の LSMinimumSystemVersion) に合わせる (指定しないと、ビルドした Mac の SDK の版になる)
 if [[ $platform == mac ]]; then options+=(--macos_minimum_os=14.0); fi
 options+=("--downloader_config=$here/bazel-downloader.cfg")
 [[ -n "$cache" ]] && options+=("--disk_cache=$cache")
 if ! "${BAZEL:-bazel}" "${options[@]}"; then
-    # ビルドできなかったので、前のヘルパーとその印はそのまま残す。
+    # ビルドできなかったので、前の mozc_server とその印はそのまま残す。
     [[ -n "$report" ]] && rm -f "$report"
     exit 1
 fi
 
-cp -f bazel-bin/converter/meltype_mozc_helper "$out/"
+cp -f bazel-bin/server/mozc_server "$out/"
 # Bazel の出力は読み取り専用なので、上書きできるようにする。
-chmod u+w,a+x "$out/meltype_mozc_helper"
-# ヘルパーを置いたので、このヘルパーに合わせて印を入れ替える (最後に印を動かす)。
+chmod u+w,a+x "$out/mozc_server"
+# mozc_server を置いたので、この mozc_server に合わせて印を入れ替える (最後に印を動かす)。
 rm -f "$out/MOZC-UT.json"
 [[ -n "$report" ]] && mv -f "$report" "$out/MOZC-UT.json"
 cp -f data/installer/credits_en.html "$out/MOZC-CREDITS.html"
 cp -f "$mozc/LICENSE" "$out/MOZC-LICENSE.txt"
-echo "作成しました: $out/meltype_mozc_helper"
+echo "作成しました: $out/mozc_server"
 if [[ -n "$ut_dictionary" ]]; then
-    echo "このヘルパーには Mozc-UT の辞書が入っています ($out/MOZC-UT.json)。"
+    echo "この mozc_server には Mozc-UT の辞書が入っています ($out/MOZC-UT.json)。"
     echo "再配布するときは、辞書ごとのライセンスに従ってください (native/mozc/README.md)。"
 else
     echo "Mozc-UT の辞書は入っていません (MELTYPE_UT_DICTIONARY を指定すると入ります)。"

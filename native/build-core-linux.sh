@@ -3,9 +3,9 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Linux のフロント (linux/・tui/) が同梱する本体を、指定したフォルダーに組み立てる。
-# 置くもの: libMeltypeNative.so (C#, NativeAOT)、mozc/ (Mozc の変換ヘルパー)、zenzai/ (llama-server とモデル)、LICENSE・THIRD-PARTY-NOTICES.md
+# 置くもの: libMeltypeNative.so (C#, NativeAOT)、mozc/ (Mozc の mozc_server)、zenzai/ (llama-server とモデル)、LICENSE・THIRD-PARTY-NOTICES.md
 #   native/build-core-linux.sh <出力先> <作業用のフォルダー>
-# 先に Mozc の変換ヘルパーを native/mozc/build-mozc-helper.sh で (native/mozc/bin/linux/)、
+# 先に Mozc (mozc_server) を native/mozc/build-mozc.sh で (native/mozc/bin/linux/)、
 # Zenzai の llama-server を native/zenzai/build-llama-server.sh で (native/zenzai/bin/linux-<版>/) ビルドしておく。
 # 必要なもの: .NET 11 SDK、clang (NativeAOT のリンクに使う)、zlib (zlib1g-dev)、curl (Zenzai のモデルを取るのに使う)
 # 配布物と同じく glibc 2.34 (RHEL 9 系) で動くようにするには、環境変数 MELTYPE_SYSROOT に sysroot を設定し、lld も入れる (src/Directory.Build.props)。
@@ -33,8 +33,8 @@ case "$(uname -m)" in
     aarch64) rid=linux-arm64 ;;
     *) echo "対応していない CPU です: $(uname -m)" >&2; exit 1 ;;
 esac
-if [[ ! -x "$mozc/meltype_mozc_helper" ]]; then
-    echo "Mozc の変換ヘルパーがありません。先に native/mozc/build-mozc-helper.sh を実行してください。" >&2
+if [[ ! -x "$mozc/mozc_server" ]]; then
+    echo "Mozc (mozc_server) がありません。先に native/mozc/build-mozc.sh を実行してください。" >&2
     exit 1
 fi
 if [[ ! -x "$llama/llama-server" ]]; then
@@ -51,8 +51,8 @@ cp "$work/native/libMeltypeNative.so" "$out/libMeltypeNative.so"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$out/"
 
 echo "== Mozc"
-cp "$mozc/meltype_mozc_helper" "$mozc/MOZC-LICENSE.txt" "$mozc/MOZC-CREDITS.html" "$out/mozc/"
-chmod +x "$out/mozc/meltype_mozc_helper"
+cp "$mozc/mozc_server" "$mozc/MOZC-LICENSE.txt" "$mozc/MOZC-CREDITS.html" "$out/mozc/"
+chmod +x "$out/mozc/mozc_server"
 
 echo "== Zenzai"
 # llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を zenzai/ に同梱する (Windows の zenzai\・Mac と同じ)。

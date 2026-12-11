@@ -62,7 +62,8 @@ const claCommit = process.env.GITHUB_SHA;
 if (crypto.createHash('sha256').update(claText).digest('hex') !== ClaSha256) throw new Error(`CLA.md が v${ClaVersion} の本文と違います。ClaVersion を上げてください`);
 if (!Agreements.every(a => claText.includes(a))) throw new Error(`Agreements が CLA.md (v${ClaVersion}) 第2条第2項の同意文と違います`);
 const claRecord = { url: `https://github.com/${repo}/blob/${claCommit}/CLA.md`, sha256: ClaSha256 };
-const Maintainers = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+// 同意が要らないのは受領者 (OWNER) だけ。メンテナー (MEMBER・COLLABORATOR) の貢献も著作権は本人に残るので、同意してもらう
+const Exempt = ['OWNER'];
 
 async function gh(method: string, url: string, body?: unknown): Promise<unknown> {
   const response = await fetch(`${api}/repos/${repo}${url}`, {
@@ -129,7 +130,7 @@ async function postComment(issue: number, body: string) {
   await gh('POST', `/issues/${issue}/comments`, { body: `${Marker}\n${body}` });
 }
 
-const exempt = (association: string, type: string) => Maintainers.includes(association) || type === 'Bot';
+const exempt = (association: string, type: string) => Exempt.includes(association) || type === 'Bot';
 
 /** 同意のお願いのコメント。 */
 const greeting = (login: string) => [
