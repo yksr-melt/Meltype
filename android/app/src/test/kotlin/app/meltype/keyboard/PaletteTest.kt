@@ -3,6 +3,7 @@
 package app.meltype.keyboard
 
 import android.content.res.Configuration
+import app.meltype.keyboard.clipboard.clipboardKindColor
 import app.meltype.keyboard.view.Palette
 import app.meltype.keyboard.view.SettingsPalette
 import kotlin.math.abs
@@ -186,6 +187,17 @@ class PaletteTest {
         assertTrue(Palette.nightModeChanged(undefinedMode, darkMode))
         assertFalse(Palette.nightModeChanged(darkMode, darkDeskMode))
         assertFalse(Palette.nightModeChanged(lightMode, lightMode))
+    }
+
+    @Test fun clipboard_panel_kind_colors_and_image_frame_are_readable_in_light_and_dark_modes() {
+        for ((name, p) in listOf("light" to Palette.light, "dark" to Palette.dark)) {
+            for (kind in listOf("text", "link", "image", "rich", "file")) {
+                assertReadable("$name clipboard kind $kind / key", clipboardKindColor(kind, p), p.key)
+            }
+            assertTrue(luminance(p.solidBackground) < luminance(p.key), "$name clipboard image frame should sit below card")
+        }
+        assertTrue(luminance(Palette.dark.solidBackground) < 0.2, "dark clipboard image frame should be dark")
+        assertDistinct("dark clipboard image frame / key", Palette.dark.solidBackground, Palette.dark.key)
     }
 
     /** 見分けがつく: 明るさの比が 1.12 以上あるか、色みがはっきり違う。 */

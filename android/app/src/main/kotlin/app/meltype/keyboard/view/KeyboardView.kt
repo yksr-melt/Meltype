@@ -28,6 +28,7 @@ import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.nearestKeyAt
+import kotlin.math.roundToInt
 
 interface KeyListener {
     fun onKey(action: KeyAction, direction: Direction, timeMs: Long)
@@ -88,15 +89,23 @@ class KeyboardView(context: Context) : View(context) {
     private val rowHeightPx: Float get() = metrics.rowDp * density
     private val gapX: Float get() = metrics.gapXDp * density
     private val gapY: Float get() = metrics.gapYDp * density
-    private val radius = 12 * density
+    private val radius = KEY_CORNER_RADIUS_DP * density
     private val outerSidePx: Float get() = metrics.sideDp * density
     private val outerTopPx: Float get() = metrics.topDp * density
     private val outerBottomPx: Float get() = metrics.bottomDp * density
 
+    private fun viewportWidthDp(widthPx: Int): Float =
+        if (widthPx > 0) widthPx / density else resources.configuration.screenWidthDp.toFloat()
+
+    internal fun candidateBarHeightPx(keyboardWidthPx: Int): Int =
+        (KeyboardHeights.forViewport(viewportWidthDp(keyboardWidthPx), displayHeightDp()).barDp * density).toInt()
+
+    // 履歴も、計測済みのキーと同じ左右位置から一覧を描く。
+    internal val keySideInsetPx: Int get() = keyLeftPx(0f).roundToInt()
+
     /** Update layout and hit geometry from the same measured viewport. */
     private fun reflow(widthPx: Int) {
-        val widthDp = if (widthPx > 0) widthPx / density
-                      else resources.configuration.screenWidthDp.toFloat()
+        val widthDp = viewportWidthDp(widthPx)
         val heightDp = displayHeightDp()
         val nextMetrics = KeyboardHeights.forViewport(widthDp, heightDp)
         val nextLayout = FoldSplitLayout.forWindow(
@@ -290,10 +299,14 @@ class KeyboardView(context: Context) : View(context) {
         return bounds.centerX() to bounds.centerY()
     }
 
+    private fun keyLeftPx(columnStartPx: Float): Float = outerSidePx + columnStartPx + gapX / 2
+
+    private fun keyTopPx(rowStartPx: Float): Float = outerTopPx + rowStartPx + gapY / 2
+
     private fun keyRect(k: Key, out: RectF) {
         out.set(
-            outerSidePx + k.col * cellW + gapX / 2,
-            outerTopPx + k.row * cellH + gapY / 2,
+            keyLeftPx(k.col * cellW),
+            keyTopPx(k.row * cellH),
             outerSidePx + (k.col + k.width) * cellW - gapX / 2,
             outerTopPx + (k.row + k.rowSpan) * cellH - gapY / 2,
         )
@@ -451,6 +464,8 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     companion object {
+        internal const val KEY_CORNER_RADIUS_DP = 12f
+
         /** かなのキーの文字の大きさ。フリックの案内も、選んでいない向きはこの大きさで書く。 */
 
         /** 絵の大きさ（中心から端まで）。 */

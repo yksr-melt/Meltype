@@ -8,15 +8,16 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.core.DisplayCandidate
 
-/** 変換候補を横に並べる。高さは候補が空でも変わらない（縦画面 44dp、横画面 36dp）。 */
+/** 変換候補を、履歴ボタンの手前まで横にスクロールできるように並べる。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     var onPick: ((index: Int) -> Unit)? = null
+    var onClipboardPick: (() -> Unit)? = null
 
     private var palette = Palette.of(context)
     private val density = resources.displayMetrics.density
@@ -28,21 +29,55 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
+    private var clipboard: ClipboardPill? = null
+    private var barContentWidthPx = 0
 
     init {
+        isFillViewport = true
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         setBackgroundColor(Color.TRANSPARENT)
         setPadding((10*density).toInt(), (10*density).toInt(),
                    (10*density).toInt(), (8*density).toInt())
+        // 横に送る途中は、候補が左右の余白を通ってバーの端まで見えるようにする。
         clipToPadding = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // HorizontalScrollView は子へ UNSPECIFIED 幅を渡すため、最新クリップボードチップが
+        // 履歴ボタン手前の領域へ収まるようバー側の有効幅を記録してから計測する。
+        barContentWidthPx = (MeasureSpec.getSize(widthMeasureSpec) -
+            paddingLeft - paddingRight - row.paddingLeft - row.paddingRight).coerceAtLeast(0)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** 最近コピーしたものを、候補が無いあいだだけ出す。null なら出さない。 */
+    fun showClipboard(pill: ClipboardPill?) {
+        if (pill == clipboard) return
+        clipboard = pill
+        if (shown.isEmpty()) {
+            row.removeAllViews()
+            addClipboard()
+            scrollTo(0, 0)
+        }
+    }
+
+    private fun addClipboard() {
+        val pill = clipboard ?: return
+        row.gravity = Gravity.CENTER
+        val button = pill.view(context, palette) { barContentWidthPx }
+        // コピーや入力欄の切り替えで消えたボタンは、遅れてタップが届いても貼り付けない。
+        button.setOnClickListener { if (button.parent == row) onClipboardPick?.invoke() }
+        row.addView(button,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     fun show(candidates: List<DisplayCandidate>, selected: Int?) {
         if (candidates == shown && selected == shownSelected) return
         if (candidates != shown) {
             row.removeAllViews()
+            row.gravity = if (candidates.isEmpty()) Gravity.CENTER else Gravity.START or Gravity.CENTER_VERTICAL
             val pad = (17 * density).toInt()
             candidates.forEachIndexed { i, c ->
                 val tv = TextView(context).apply {
@@ -67,21 +102,20 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 lp.marginEnd = (3*density).toInt()
                 row.addView(tv, lp)
             }
+            if (candidates.isEmpty()) addClipboard()
             // 並びが変わったら先頭から見せる（前の並びを横に送った位置のままだと、第一候補が隠れる）。
             scrollTo(0, 0)
         }
         shown = candidates
         shownSelected = selected
         applyCandidateStyles()
-        if (selected != null && selected in 0 until row.childCount) {
-            val target = row.getChildAt(selected)
-            post { scrollIntoView(target) }
-        }
+        // 太字になった候補の幅は、行のレイアウトが終わってから確定する。
+        if (selected != null) requestLayout()
     }
 
     private fun applyCandidateStyles() {
         val selected = shownSelected
-        for (i in 0 until row.childCount) {
+        for (i in shown.indices) {
             val tv = row.getChildAt(i) as TextView
             val on = i == selected
             // Suggestions are text directly on the translucent IME surface.
@@ -93,19 +127,32 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         }
     }
 
+    /** 配色が変わったら、候補の文字色と、候補の無いあいだに出している最近のコピーを塗り直す。 */
     internal fun applyPalette(next: Palette) {
         if (palette != next) {
             palette = next
-            applyCandidateStyles()
+            restyleContent()
             invalidate()
         }
     }
 
-    private fun scrollIntoView(v: View) {
-        val left = v.left
-        val right = v.right
+    private fun restyleContent() {
+        if (shown.isEmpty() && clipboard != null) {
+            row.removeAllViews()
+            addClipboard()
+        } else {
+            applyCandidateStyles()
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val target = shownSelected?.let { row.getChildAt(it) } ?: return
+        val left = row.left + target.left
+        val right = left + target.width
         when {
-            left < scrollX -> scrollTo(left, 0)
+            // 収まらない候補は先頭から読める位置に置く。
+            left < scrollX || target.width > width -> scrollTo(left, 0)
             right > scrollX + width -> scrollTo(right - width, 0)
         }
     }
@@ -113,22 +160,13 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     /** 画面が回ったら、作り直されなくても、その向きの高さで測り直す。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyPalette(Palette.of(newConfig))
+        palette = Palette.of(newConfig)
+        restyleContent()
         requestLayout()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         applyPalette(Palette.of(context))
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-        val heightDp = maxOf(
-            resources.configuration.screenHeightDp.toFloat(),
-            resources.displayMetrics.heightPixels / density,
-        )
-        val barHeight = (KeyboardHeights.forViewport(widthDp, heightDp).barDp * density).toInt()
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(barHeight, MeasureSpec.EXACTLY))
     }
 }
