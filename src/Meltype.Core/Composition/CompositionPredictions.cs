@@ -28,8 +28,8 @@ internal static class CompositionPredictions
     private static List<Prediction> BuildPredictions(CompositionInput input, CompositionEnv env, bool direct)
     {
         if (!env.Settings.PredictiveCandidates || input.Text.Mode != DisplayMode.Auto) return [];
-        var read = CompositionText.Read(input.Text, env);
-        var raw = CompositionText.Raw(read);
+        var read = TypedText.Of(input.Text, env);
+        var raw = read.Raw;
         if (env.Services.Predictor is not { } predictor) return [];
         IEnumerable<string> PredictEnglish() => Predictor.PredictEnglish(raw).Select(w => RewriteRules.Word(w, env.Rewriting).Text);
         var predictions = new List<Prediction>();
@@ -40,8 +40,8 @@ internal static class CompositionPredictions
                 if (predictions.Count < Predictor.MaxPredictions && !predictions.Any(p => p.Text == word)) predictions.Add(new Prediction(word, before, reading));
             }
         }
-        var alphanumeric = CompositionText.IsAlphanumeric(read, env);
-        var kana = alphanumeric ? "" : CompositionText.AllKana(read, env, final: false);
+        var alphanumeric = read.IsAlphanumeric();
+        var kana = alphanumeric ? "" : read.AllKana(final: false);
         var japanese = !alphanumeric && kana.All(KanaChars.IsHiraganaOrLongMark);
         // ユーティリティ変換の、予測にも出す候補 (ver・ばーじょん → Meltype の版) を先頭にする
         Add(UtilityConversions.Predictions(Sentences.UtilityInputOf(input.Text, env, japanese ? kana : null, direct)), "", japanese ? kana : raw);

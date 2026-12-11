@@ -45,10 +45,9 @@ internal static class ClauseCandidates
     /// <summary>打った英字を英語寄りに区切り直して、英語と日本語が混ざる形 (midiか) になれば返す。</summary>
     private static string? EnglishSplit(ConversionEnv env, string raw)
     {
-        var typedEnv = CompositionText.FragmentEnv(env);
-        var typed = CompositionText.Typed(CompositionText.OfLetters(raw), typedEnv);
-        if (CompositionText.Pending(typed).Length > 0) return null;
-        var segments = env.Detector.SegmentLeaningEnglish(CompositionText.LearnedLanguages(env), TypedMarks.Read(typed, typedEnv));
+        var typed = TypedText.Fragment(raw, env);
+        if (typed.Pending.Length > 0) return null;
+        var segments = env.Detector.SegmentLeaningEnglish(env.LearnedLanguages, TypedMarks.Read(typed));
         if (!segments.Any(s => s.IsEnglish) || segments.All(s => s.IsEnglish)) return null;
         return string.Concat(segments.Select(s => s.IsEnglish ? s.Raw : s.Kana));
     }
@@ -66,7 +65,7 @@ internal static class ClauseCandidates
         }
         // 入力中の表示が半角の記号 (* が 2 個以上・---) のときは、最初の候補も同じ半角にする。
         if (text.Mode == DisplayMode.Auto && built.Count > 0 &&
-            CompositionText.AsDisplayedHalfWidth(CompositionText.Read(text, env), built[0], clause.Raw) is var shown && shown != built[0])
+            TypedText.Of(text, env).AsDisplayedHalfWidth(built[0], clause.Raw) is var shown && shown != built[0])
         {
             built.Remove(shown);
             built.Insert(0, shown);

@@ -26,7 +26,7 @@ internal static class EngineClauses
     internal static List<Clause> BuildClauses(CompositionTextState text, ConversionEnv env, IReadOnlyList<CompositionSegment> segments, bool preferJapanese, ConversionUse use)
     {
         var clauses = new List<Clause>();
-        var rewritten = CompositionText.Rewritten(segments, env);
+        var rewritten = TextComposer.Rewritten(segments, env);
         for (var s = 0; s < segments.Count; s++)
         {
             var segment = segments[s];
@@ -57,7 +57,7 @@ internal static class EngineClauses
                 clauses.Add(new Clause.English(segment.Raw, preferJapanese && romaji.Count > 0
                     ? ClauseCandidates.Distinct([.. romaji, .. english, .. katakana])
                     : ClauseCandidates.Distinct([.. english, .. romaji, .. katakana]))
-                { RomajiKana = CompositionText.KanaForSegment(CompositionText.Read(text, env), env, segments, s), NotLearned = [.. katakana] });
+                { RomajiKana = TypedText.Of(text, env).KanaForSegment(segments, s), NotLearned = [.. katakana] });
                 continue;
             }
             if (segment.Kana.Length == 0) continue;
@@ -67,7 +67,7 @@ internal static class EngineClauses
             var offset = 0;
             foreach (var converted in japanese)
             {
-                var clause = converted with { Raw = CompositionText.RawForReading(CompositionText.Read(text, env), env, segments, s, offset, converted.Reading.Length) };
+                var clause = converted with { Raw = TypedText.Of(text, env).RawForReading(segments, s, offset, converted.Reading.Length) };
                 offset += clause.Reading.Length;
                 // 書き換えた文節は 1 つのまとまりで、書き換えた形と元の文字のほかの候補を足さない
                 clauses.Add(clause.IsUnit ? clause : ClauseCandidates.WithTypedCandidates(text, env, ClauseCandidates.AddCandidates(env, clause)));
@@ -211,11 +211,11 @@ internal static class EngineClauses
     /// </summary>
     internal static List<Clause> WithSymbolWidths(CompositionTextState text, ConversionEnv env, IReadOnlyList<Clause> clauses, Func<Clause, string?>? chosen = null)
     {
-        var state = CompositionText.Read(text, env);
+        var state = TypedText.Of(text, env);
         bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
         if (!clauses.Any(Decides)) return [.. clauses];
         var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
-        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), state.Symbols).Text;
+        var shown = NotationRules.Show(ComposedText.Concat(parts), state.TypedForNotation, state.Symbols).Text;
         // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
         if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
         var result = new List<Clause>();
@@ -340,7 +340,7 @@ internal static class EngineClauses
     /// 続いた英字の区間 (gra|ph) は 1 語のままにし、日本語の区間を空白にする (英字の手がかりは英単語の境界で当てるため)。
     /// </summary>
     internal static string EnglishInComposition(CompositionTextState text, ConversionEnv env) =>
-        string.Concat(CompositionText.ConversionSegments(CompositionText.Read(text, env), env).Select(s => s.IsEnglish ? s.Raw : " "));
+        string.Concat(TypedText.Of(text, env).ConversionSegments().Select(s => s.IsEnglish ? s.Raw : " "));
 
     /// <summary>
     /// 変換ボックスの日本語の区間を変換するときの、キャレットの前の文字列: 入力欄のキャレットの前に、変換ボックスの中でその区間より前に出ている文字
