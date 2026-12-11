@@ -7,7 +7,7 @@ using Meltype.Config;
 namespace Meltype.Learning;
 
 /// <summary>
-/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/contexts.txt)。
+/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/tables/contexts.txt)。
 /// 形式は 1 行に「読み 候補 : 手がかり 手がかり …」。前後の文字列に手がかりが含まれていれば、その候補を最初にする
 /// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。変換エンジンだけでは文脈を読み切れない語を補う。
 /// </summary>
