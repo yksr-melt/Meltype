@@ -257,6 +257,7 @@ public static class WindowsTests
         Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED)), "低い整合性レベルから送られたキー");
         Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED | Native.LLKHF_UP)), "低い整合性レベルから送られたキーの解放");
         Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.InjectedMarker)), "Meltype 自身が送り直したキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.TipReinjectMarker)), "Meltype IME の DLL が送り直したキー");
         Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED)), "同じ整合性レベルのソフト (遠隔操作など) が送ったキーは判定する");
         Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(0)), "手で打ったキー");
     }

@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::protocol::{Capture, Shortcut};
 
 pub const VK_SPACE: u8 = 0x20;
+pub const VK_CAPS_LOCK: u8 = 0x14;
 /// 半角/全角。JIS の半角/全角キーは単独押しで 0xF3 の解放と 0xF4 の押下、Alt との組み合わせで 0x19 の押下を通知する。US の Alt+` も 0x19 になる
 pub const VK_HANKAKU: u8 = 0x19;
 pub const VK_GRAVE: u8 = 0xC0;
@@ -142,8 +143,9 @@ impl PreservedKey {
 /// grave_key: 今の配列で、スキャンコード 0x29 のキーが出す仮想キー (US 配列の Alt + ` は 0x19 で届く)
 pub fn preserved_keys(shortcuts: &[Shortcut], grave_key: Option<u8>) -> Vec<PreservedKey> {
     let mut keys: Vec<PreservedKey> = Vec::new();
-    // TSF は Win を表す修飾キーを持たないので、Win を含む組み合わせは通常のキーの通知で受け取る
-    for shortcut in shortcuts.iter().filter(|s| s.modifiers != Modifiers::NONE && !s.modifiers.win && !is_modifier(s.vk)) {
+    // TSF は Win を表す修飾キーを持たないので、Win を含む組み合わせは通常のキーの通知で受け取る。
+    // CapsLock は Meltype.exe のフックが止めて知らせる (TSF に届いた時点で OS がロックを切り替えている)
+    for shortcut in shortcuts.iter().filter(|s| s.modifiers != Modifiers::NONE && !s.modifiers.win && !is_modifier(s.vk) && s.vk != VK_CAPS_LOCK) {
         let mut codes = vec![shortcut.vk];
         if normalize(shortcut.vk) == VK_HANKAKU || (shortcut.vk == VK_GRAVE && grave_key == Some(VK_GRAVE)) {
             codes.extend([VK_HANKAKU, 0xF3, 0xF4]);
@@ -381,6 +383,7 @@ mod tests {
             Shortcut { vk: VK_SPACE, modifiers: CTRL },
             Shortcut { vk: VK_SPACE, modifiers: Modifiers::NONE },
             Shortcut { vk: 0x41, modifiers: WIN },
+            Shortcut { vk: VK_CAPS_LOCK, modifiers: Modifiers::SHIFT },
         ];
         let keys = preserved_keys(&shortcuts, None);
         assert_eq!(keys, vec![PreservedKey { vk: VK_SPACE, edge: Edge::Down(CTRL) }, PreservedKey { vk: VK_SPACE, edge: Edge::Up }]);

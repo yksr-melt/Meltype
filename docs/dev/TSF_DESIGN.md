@@ -242,8 +242,13 @@ DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る
   候補をクリックしたときも、DLL は入力欄の種類を読み直し、`CandidateClicked` の `field` で `Private` の有無を知らせる。
   アプリが確定した打ちかけの文字を再開する場合も、`Private` なら、その欄で読める周辺文字列などと一緒に、再開を保留する前に Core に通知する。
 - 左右の Alt の単独押し: キーのシンクには Alt が届かないので、`TipServer.OnKey` が低レベルフックで見て、DLL の入力スレッドのメッセージ用のウィンドウに知らせる。
-  DLL は押下を `KeyPressed`、解放を `KeyReleased` で送り、単独押しかは Core が決める。前面のスレッドの最後の応答が `capture.altKeys` のときだけ知らせる。
+  DLL は押下を `KeyPressed`、解放を `KeyReleased` で送り、単独押しかは Core が決める。フォーカスのあるウィンドウのスレッドの最後の応答が `capture.altKeys` のときだけ知らせる。
   解放は、単独押しでないとフックで分かるとき以外は 0xE8 のあとに送り直す (Core の答えは待たない)
+- 切り替えキーに登録した CapsLock: キーのシンクに届いた時点で OS がロックを切り替えているので、`TipServer.OnCapsLock` が低レベルフックで止め (ロックは切り替わらない)、
+  DLL の入力スレッドのメッセージ用のウィンドウに知らせる。フォーカスのあるウィンドウのスレッドの最後の応答の `capture.shortcuts` に、押していた修飾キーとの組み合わせがあるときだけ止める。
+  フックは本体の答えを待てないので最後の応答で決める。フォーカスが入ったときの応答より先に押すと、その 1 回はロックが切り替わる
+  DLL は `KeyPressed` で送り、Core が使わなければ送り直す (送り直した CapsLock でロックが切り替わる)。押したままの繰り返しと解放は、押下を止めたなら止める。
+  DLL のキーのシンクと PreserveKey は CapsLock を受け取らない。管理者として動くアプリには知らせを送れない (UIPI) ので、止めずにふつうの CapsLock として通す
 - Meltype IME が登録されていて、このユーザーのキーボードの一覧にも入っていれば、一度だけ自動で Tsf にする。
   そのとき (と動作モードを Meltype IME に変えたとき) は、いま使う入力方式も Meltype IME にする (ITfInputProcessorProfileMgr::ActivateProfile の TF_IPPMF_FORSESSION)
 - Meltype.exe 自身の画面 (はじめに・設定など) でも使える。そこでは UI スレッドが DLL の中で応答を待って止まるので、

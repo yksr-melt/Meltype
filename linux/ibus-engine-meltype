@@ -94,6 +94,8 @@ SPECIAL_KEYS = {
     IBus.KEY_Eisu_toggle: 0xF0, IBus.KEY_Hiragana_Katakana: 0x15, IBus.KEY_Henkan: 0x1C, IBus.KEY_Muhenkan: 0x1D,
     # CapsLock (切り替えキーに登録したときだけ本体が使う。ほかはアプリに通す)
     IBus.KEY_Caps_Lock: 0x14,
+    # F13〜F24 (切り替えキーに登録したときだけ本体が使う。CapsLock のロックを切り替えずに CapsLock の位置で切り替えるには、CapsLock を割り当て直す)
+    **{getattr(IBus, f"KEY_F{n}"): 0x6F + n for n in range(13, 25)},
 }
 
 

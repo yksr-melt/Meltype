@@ -570,7 +570,7 @@ internal sealed class TipServer : IDisposable
         var e = request.Event;
         if (e.Field is { } field) e = e with { Field = connection.WithFacts(field) };
         var output = connection.Host.Handle(e);
-        if (request.Thread != 0) _altKeys[request.Thread] = output.State.HandlesInput && output.State.Capture.AltKeys;
+        if (request.Thread != 0) _captures[request.Thread] = output.State.HandlesInput ? output.State.Capture : null;
         if (output.State.HandlesInput && connection.Process is { } process) Greet(process);
         // 入力欄に入った知らせに DLL が位置を付けられなかったら、表示しない (常駐側でキャレットも探さない)。
         // 位置の無い知らせは入力欄でない所 (IME を使わない文書) からも来て、そこへ UI Automation・MSAA で問い合わせるとアプリが応答しなくなることがある (#2083)。
@@ -597,12 +597,13 @@ internal sealed class TipServer : IDisposable
         return json;
     }
 
-    // ---- 左右の Alt (ImeCapture.AltKeys) ----
-    // TSF のキーのシンクには Alt の押下・解放 (WM_SYSKEYDOWN・WM_SYSKEYUP) が届かないので、Meltype.exe の低レベルフックで見て、
-    // DLL の入力スレッドのメッセージ用のウィンドウに知らせる (DLL が本体に送り、答えを入力欄に反映する)。単独押しかは本体が決める
+    // ---- フックで見て DLL に知らせるキー: 左右の Alt (ImeCapture.AltKeys)・切り替えキーに登録した CapsLock ----
+    // TSF のキーのシンクには Alt の押下・解放 (WM_SYSKEYDOWN・WM_SYSKEYUP) が届かない。CapsLock は届くが、届いた時点で OS がロックを切り替えている。
+    // そのため Meltype.exe の低レベルフックで見て、DLL の入力スレッドのメッセージ用のウィンドウに知らせる (DLL が本体に送り、答えを入力欄に反映する)。
+    // Alt の単独押しかは本体が決める
 
-    // DLL の入力スレッド → 最後の状態で、左右の Alt を受け取るか
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> _altKeys = new();
+    // DLL の入力スレッド → 最後の状態で受け取るキー (本体が受け持っていなければ null)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<uint, ImeCapture?> _captures = new();
     // ここから下はフックのスレッドだけが使う
     private readonly HashSet<int> _held = [];
     private readonly KeyInjector _injector = new();
@@ -611,9 +612,16 @@ internal sealed class TipServer : IDisposable
     private bool _altInterrupted;
     // 最後に Alt を本体に送らなかった理由 (ログ)
     private string? _altSkipped;
+    // CapsLock の押下を止めた (押したままの繰り返しと解放も止める)
+    private bool _capsLockEaten;
+    // 最後に CapsLock を本体に送らなかった理由 (ログ)
+    private string? _capsLockSkipped;
 
     /// <summary>DLL の TextService::kAltKey。wParam は仮想キーコード、lParam は AltFlags。</summary>
     private const uint AltKeyMessage = 0x8000 + 2;
+
+    /// <summary>DLL の Message::CapsLock。wParam は押していた修飾キー (ShortcutModifiers)。</summary>
+    private const uint CapsLockMessage = 0x8000 + 5;
 
     [Flags]
     private enum AltFlags
@@ -625,15 +633,17 @@ internal sealed class TipServer : IDisposable
     public bool OnKey(KeyEvent e, Input.AppInfo foreground)
     {
         var alt = e.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu;
+        var repeat = e.IsDown && !_held.Add(e.PhysicalId);
+        if (e.IsUp) _held.Remove(e.PhysicalId);
+        if (e.Vk == ToggleShortcut.CapsLock) return OnCapsLock(e, foreground, repeat);
         if (e.IsDown)
         {
-            var repeat = !_held.Add(e.PhysicalId);
             if (_alt != 0 && e.Vk != _alt) _altInterrupted = true;
             if (!alt || repeat || _alt != 0) return false;
-            var thread = Native.GetWindowThreadProcessId(foreground.Window, out _);
+            var thread = FocusThread(foreground.Window);
             var window = MessageWindow(thread);
-            var skipped = !_altKeys.TryGetValue(thread, out var wanted) ? $"前面のウィンドウのスレッド {thread} から、Meltype IME の要求が来ていない"
-                : !wanted ? "本体が受け持っていないか、設定「左 Alt で英数 / 右 Alt で日本語」が OFF"
+            var skipped = !_captures.TryGetValue(thread, out var capture) ? $"フォーカスのあるスレッド {thread} から、Meltype IME の要求が来ていない"
+                : capture?.AltKeys != true ? "本体が受け持っていないか、設定「左 Alt で英数 / 右 Alt で日本語」が OFF"
                 : !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには、止めた解放を送り直せない"
                 : window is null ? $"スレッド {thread} に Meltype IME のメッセージ用のウィンドウが無い"
                 : null;
@@ -653,7 +663,6 @@ internal sealed class TipServer : IDisposable
             Native.PostMessageW(target, AltKeyMessage, e.Vk, (int)flags);
             return false;
         }
-        _held.Remove(e.PhysicalId);
         if (!alt || e.Vk != _alt) return false;
         _alt = 0;
         Native.PostMessageW(_altWindow, AltKeyMessage, e.Vk, (int)(AltFlags.Released | (_altInterrupted ? AltFlags.Interrupted : 0)));
@@ -661,6 +670,38 @@ internal sealed class TipServer : IDisposable
         // それ以外は何もしないキー (0xE8) のあとに送り直す。
         // 入力モードの切り替えより先に解放がアプリに届いても、DLL への知らせはアプリの入力より先に処理される (送ったメッセージは入力より先)
         return !_altInterrupted && _injector.Inject(Keyboard.KeyboardFront.MaskedAltRelease(e));
+    }
+
+    /// <summary>
+    /// CapsLock (true ならアプリに渡さない)。切り替えキーに登録した組み合わせなら、押下を止めて DLL に知らせる。
+    /// DLL は本体が使わなければ送り直し、送り直した CapsLock でロックが切り替わる。
+    /// 押したままの繰り返しでは OS はロックを切り替えず、本体も切り替えキーの繰り返しを使わないので、知らせずに押下と同じく止めるか通す。
+    /// </summary>
+    private bool OnCapsLock(KeyEvent e, Input.AppInfo foreground, bool repeat)
+    {
+        if (e.IsUp)
+        {
+            var eaten = _capsLockEaten;
+            _capsLockEaten = false;
+            return eaten;
+        }
+        if (repeat) return _capsLockEaten;
+        if (_alt != 0) _altInterrupted = true;
+        var modifiers = (IsDown(VirtualKeys.Shift) ? ShortcutModifiers.Shift : 0) | (IsDown(VirtualKeys.Control) ? ShortcutModifiers.Control : 0) |
+            (IsDown(VirtualKeys.Menu) ? ShortcutModifiers.Alt : 0) | (IsDown(VirtualKeys.LWin) || IsDown(VirtualKeys.RWin) ? ShortcutModifiers.Win : 0);
+        var thread = FocusThread(foreground.Window);
+        _captures.TryGetValue(thread, out var capture);
+        // 登録していない CapsLock・本体が受け持たない入力欄は、ログを書かずに通す (ふつうの CapsLock)
+        if (capture?.Shortcuts.Any(s => s.Vk == ToggleShortcut.CapsLock && s.Modifiers == (int)modifiers) != true) return _capsLockEaten = false;
+        var window = MessageWindow(thread);
+        // 管理者として動くアプリのウィンドウには、ふつうの権限から知らせを送れない (UIPI)
+        var skipped = !ForegroundTracker.CanSendInputTo(foreground) ? "管理者として動くアプリには知らせを送れない"
+            : window is not { } target ? $"スレッド {thread} に Meltype IME のメッセージ用のウィンドウが無い"
+            : !Native.PostMessageW(target, CapsLockMessage, (int)modifiers, 0) ? "知らせを送れない"
+            : null;
+        if (skipped != _capsLockSkipped && skipped is not null) Log.Info($"CapsLock を本体に送らずにアプリに通します ({foreground.ProcessName}): {skipped}");
+        _capsLockSkipped = skipped;
+        return _capsLockEaten = skipped is null;
     }
 
     /// <summary>Meltype IME のときの低レベルフックのマウスのボタン。</summary>
@@ -680,6 +721,20 @@ internal sealed class TipServer : IDisposable
     {
         var thread = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out _);
         if (MessageWindow(thread) is { } window) Native.PostMessageW(window, SettingsChangedMessage, 0, 0);
+    }
+
+    /// <summary>
+    /// キーを受け取る入力スレッド (フォーカスのあるウィンドウのスレッド)。ストアアプリ (前面は ApplicationFrameHost のウィンドウ)・別のスレッドが作った子ウィンドウに
+    /// フォーカスがあるアプリ・スレッドの入力を結び付けている (AttachThreadInput) アプリでは、前面のウィンドウのスレッドと違う。フォーカスを読めなければ前面のウィンドウのスレッド。
+    /// </summary>
+    private static uint FocusThread(IntPtr foreground) =>
+        FocusedWindow() is var focus && focus != IntPtr.Zero ? Native.GetWindowThreadProcessId(focus, out _) : Native.GetWindowThreadProcessId(foreground, out _);
+
+    /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウ。分からなければ IntPtr.Zero。</summary>
+    private static IntPtr FocusedWindow()
+    {
+        var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
+        return Native.GetGUIThreadInfo(0, ref info) ? info.hwndFocus : IntPtr.Zero;
     }
 
     /// <summary>DLL がそのスレッドに作ったメッセージ用のウィンドウ (TextService::CreateMessageWindow)。</summary>
@@ -822,10 +877,10 @@ internal sealed class TipServer : IDisposable
         /// <summary>前面のスレッドでキーボードのフォーカスがあるウィンドウのプロセス。分からなければ 0。</summary>
         private static uint FocusedProcess()
         {
-            var info = new Native.GUITHREADINFO { cbSize = Marshal.SizeOf<Native.GUITHREADINFO>() };
             // 前面のトップレベルウィンドウを所有していても、そのプロセスに入力フォーカスがあるとは限らない。
-            if (!Native.GetGUIThreadInfo(0, ref info) || info.hwndFocus == IntPtr.Zero) return 0;
-            return Native.GetWindowThreadProcessId(info.hwndFocus, out var process) != 0 ? process : 0;
+            var focus = FocusedWindow();
+            if (focus == IntPtr.Zero) return 0;
+            return Native.GetWindowThreadProcessId(focus, out var process) != 0 ? process : 0;
         }
 
         // 別ビルドの impl とは通信しない (TipBuild.Matches) ので、つながっている impl はこの Meltype.exe と同じビルド
