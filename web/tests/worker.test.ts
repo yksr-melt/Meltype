@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 
+import type { Env as WorkerEnv } from "../src/env.ts";
 import { ASSETS, FakeD1, FakeKV, FakeR2 } from "./fake.ts";
 
 let rewritten: string[] = [];
@@ -20,12 +21,12 @@ Object.assign(globalThis, {
   },
 });
 
-const { default: worker } = await import("../src/worker.js");
-const { _resetAccessCache } = await import("../src/access.js");
-const { cleanup } = await import("../src/cleanup.js");
-const { _resetGithubCache } = await import("../src/github.js");
-const { looksLike } = await import("../src/reports.js");
-const { readJson } = await import("../src/http.js");
+const { default: worker } = await import("../src/worker.ts");
+const { _resetAccessCache } = await import("../src/access.ts");
+const { cleanup } = await import("../src/cleanup.ts");
+const { _resetGithubCache } = await import("../src/github.ts");
+const { looksLike } = await import("../src/reports.ts");
+const { readJson } = await import("../src/http.ts");
 const { FORMS, LIMITS, formById, privateLabels, toMarkdown, validateFiles } =
   await import("../public/assets/js/report-schema.js");
 
@@ -151,23 +152,8 @@ globalThis.fetch = async (
   throw new Error(`テストで想定していない fetch: ${url} ${init.method}`);
 };
 
-// テストが消す binding (TYPING_DB・FILES など) は省略できる
-type Env = {
-  DB: FakeD1;
-  TYPING_DB?: FakeD1;
-  FILES?: FakeR2;
-  CACHE: FakeKV;
-  ASSETS: typeof ASSETS;
-  ACCESS_TEAM_DOMAIN: string;
-  ACCESS_AUD: string;
-  TURNSTILE_SECRET?: string;
-  TURNSTILE_HOSTNAMES: string;
-  IP_HASH_SALT?: string;
-  DASHBOARD_DEV_BYPASS?: string;
-  GITHUB_REPO?: string;
-  GITHUB_APP_ID?: string;
-  GITHUB_APP_PRIVATE_KEY?: string;
-};
+// CACHE は書き込んだ内容を確かめるので fake の型にする
+type Env = WorkerEnv & { CACHE: FakeKV };
 
 // DOM の RequestInit の型に duplex が無い。Node.js は ReadableStream の本文を送るときに duplex: "half" を要求する
 const HALF_DUPLEX = { duplex: "half" };
@@ -560,7 +546,9 @@ describe("本文の上限 (readJson)", () => {
       headers: { "content-type": "application/json" },
       body: pad(MAX),
     });
-    assert.equal((await readJson(ok, MAX)).body.a.length, MAX - 8);
+    assert.deepEqual((await readJson(ok, MAX)).body, {
+      a: "x".repeat(MAX - 8),
+    });
     const over = new Request("https://meltype.moe/", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -585,7 +573,9 @@ describe("本文の上限 (readJson)", () => {
       body,
       ...HALF_DUPLEX,
     });
-    assert.equal((await readJson(request, 4096)).body.a, "しゃおみ".repeat(50));
+    assert.deepEqual((await readJson(request, 4096)).body, {
+      a: "しゃおみ".repeat(50),
+    });
     const tooSmall = new Request("https://meltype.moe/", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -703,6 +693,7 @@ describe("掃除の Cron (#4)", () => {
 });
 
 describe("Issue にする内容", () => {
+  const bug = formById("bug") ?? assert.fail("bug のフォームが無い");
   const fields = {
     os: "Windows 11",
     version: "1.2.1",
@@ -713,7 +704,7 @@ describe("Issue にする内容", () => {
   };
 
   it("連絡先・ログ・実行環境は載せない", () => {
-    const markdown = toMarkdown(formById("bug"), fields);
+    const markdown = toMarkdown(bug, fields);
     assert.match(markdown, /kyouha と打って Space/);
     for (const text of [
       "secret log",
@@ -729,25 +720,21 @@ describe("Issue にする内容", () => {
 
   it("フォームから外した欄も、保存済みの報告なら載せる", () => {
     assert.match(
-      toMarkdown(formById("bug"), { ...fields, expected: "変換されてほしい" }),
+      toMarkdown(bug, { ...fields, expected: "変換されてほしい" }),
       /### どうなってほしかったか\n\n変換されてほしい/,
     );
   });
 
   it("外した欄の名前を返す (書かれていない欄は返さない)", () => {
-    assert.deepEqual(privateLabels(formById("bug"), fields), [
+    assert.deepEqual(privateLabels(bug, fields), [
       "実行環境",
       "ログ",
       "連絡先",
     ]);
-    assert.deepEqual(
-      privateLabels(formById("bug"), {
-        ...fields,
-        log: "",
-        environment: undefined,
-      }),
-      ["連絡先"],
-    );
+    const { environment: _environment, ...withoutEnvironment } = fields;
+    assert.deepEqual(privateLabels(bug, { ...withoutEnvironment, log: "" }), [
+      "連絡先",
+    ]);
   });
 });
 

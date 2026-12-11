@@ -89,7 +89,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 - 添付はダッシュボードからしか開けず、`Content-Disposition: attachment`・`nosniff`・`sandbox` のCSPを付けて返します。
 - 送信には Cloudflare Turnstile の確認が要ります。
 - 添付は報告の受付のあとに1ファイルずつR2に送ります (WorkerのメモリとCPU時間に収めるため)。受付から1時間だけ使える番号で送り、全部届くと状態が「届いた」になります
-- 1 時間ごとのCron Trigger (`src/cleanup.js`) で、受付時間が過ぎても届かなかった添付・30 日 (`FILE_RETENTION_DAYS`) より前の添付・180日 (`REPORT_RETENTION_DAYS`) より前の報告・1日より前のレートリミットの記録を消します。
+- 1 時間ごとのCron Trigger (`src/cleanup.ts`) で、受付時間が過ぎても届かなかった添付・30 日 (`FILE_RETENTION_DAYS`) より前の添付・180日 (`REPORT_RETENTION_DAYS`) より前の報告・1日より前のレートリミットの記録を消します。
 - 隠した入力欄と、ページを開いてから3秒より早い送信は受け付けません。
 
 ## 報告の振り分け

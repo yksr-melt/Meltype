@@ -17,12 +17,27 @@ import {
   SENTENCES,
   sentenceById,
 } from "../public/assets/js/typing-sentences.js";
-import { error, json, now, randomToken, readJson, sha256Hex } from "./http.js";
-import { claimRate, hashIp, verifyTurnstile } from "./reports.js";
+import type { D1Database, D1Result } from "@cloudflare/workers-types/index.ts";
+import type { Env } from "./env.ts";
+import {
+  error,
+  isObject,
+  json,
+  now,
+  randomToken,
+  readJson,
+  sha256Hex,
+} from "./http.ts";
+import {
+  type RateRule,
+  claimRate,
+  hashIp,
+  verifyTurnstile,
+} from "./reports.ts";
 
 // 参加 (同意) を始められる回数。参加に期限は無く、人が始め直すのはブラウザーを変えたときくらいなので、数回で足りる。
 // 自動で何度も始め直して書き込み続けるのを止めるための上限
-const TYPING_RATE = {
+const TYPING_RATE: RateRule = {
   kind: "typing",
   window: 10 * 60,
   windowLimit: 3,
@@ -50,8 +65,8 @@ export const PROFILE_CHOICES = {
 };
 
 // タイピングのデータベースが無いときは受け付けない (wrangler.jsonc の TYPING_DB)
-function noDatabase(env) {
-  if (env.TYPING_DB) return null;
+function typingDb(env: Env): D1Database | Response {
+  if (env.TYPING_DB) return env.TYPING_DB;
   console.error(
     "TYPING_DB が設定されていないため、タイピング調査を受け付けていません",
   );
@@ -61,36 +76,46 @@ function noDatabase(env) {
   );
 }
 
-function validProfile(input) {
-  const profile = {};
+function validProfile(input: unknown): Record<string, string> {
+  const profile: Record<string, string> = {};
   for (const [name, choices] of Object.entries(PROFILE_CHOICES)) {
-    const value = input && input[name];
-    profile[name] = choices.includes(value)
-      ? value
-      : choices.includes("unknown")
-        ? "unknown"
-        : "other";
+    const value = isObject(input) ? input[name] : undefined;
+    profile[name] =
+      typeof value === "string" && choices.includes(value)
+        ? value
+        : choices.includes("unknown")
+          ? "unknown"
+          : "other";
   }
   return profile;
 }
 
-async function sessionFor(request, env) {
+type Session = { id: string; consent_version: number };
+
+async function sessionFor(
+  request: Request,
+  db: D1Database,
+): Promise<Session | null> {
   const auth = request.headers.get("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token || token.length > 128) return null;
-  return env.TYPING_DB.prepare(
-    "SELECT id, consent_version FROM typing_sessions WHERE token_hash = ?",
-  )
+  return db
+    .prepare(
+      "SELECT id, consent_version FROM typing_sessions WHERE token_hash = ?",
+    )
     .bind(await sha256Hex(token))
-    .first();
+    .first<Session>();
 }
 
-export async function createSession(request, env) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
+export async function createSession(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
   const { body, error: invalid } = await readJson(request, 8 * 1024);
   if (invalid) return invalid;
-  if (!body || body.consent !== true)
+  if (!isObject(body) || body.consent !== true)
     return error(400, "参加への同意を確かめられませんでした");
   if (!env.IP_HASH_SALT) {
     console.error(
@@ -116,9 +141,10 @@ export async function createSession(request, env) {
 
   const id = randomToken().slice(0, 16);
   const token = randomToken();
-  await env.TYPING_DB.prepare(
-    "INSERT INTO typing_sessions (id, token_hash, profile, consent_version, created_at) VALUES (?, ?, ?, ?, ?)",
-  )
+  await db
+    .prepare(
+      "INSERT INTO typing_sessions (id, token_hash, profile, consent_version, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
     .bind(
       id,
       await sha256Hex(token),
@@ -134,36 +160,43 @@ const missingSession = () =>
   error(401, "参加が見つかりません。もう一度同意してから送ってください");
 
 // 参加者が自分の送った記録を、参加ごと消す。前の版の同意文で始めた参加も消せるように、同意文の版は確かめない
-export async function deleteSession(request, env) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
-  const session = await sessionFor(request, env);
+export async function deleteSession(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
+  const session = await sessionFor(request, db);
   if (session) {
-    const [trials, sessions] = await env.TYPING_DB.batch([
-      env.TYPING_DB.prepare(
-        "DELETE FROM typing_trials WHERE session_id = ?",
-      ).bind(session.id),
-      env.TYPING_DB.prepare("DELETE FROM typing_sessions WHERE id = ?").bind(
-        session.id,
-      ),
-    ]);
+    // batch は文と同じ数の結果を返す
+    const [trials, sessions] = (await db.batch([
+      db
+        .prepare("DELETE FROM typing_trials WHERE session_id = ?")
+        .bind(session.id),
+      db.prepare("DELETE FROM typing_sessions WHERE id = ?").bind(session.id),
+    ])) as [D1Result, D1Result];
     if (sessions.meta.changes) return json({ deleted: trials.meta.changes });
   }
   return error(404, "送った記録が見つかりません。もう消してあるかもしれません");
 }
 
-const isInt = (value, min, max) =>
-  Number.isSafeInteger(value) && value >= min && value <= max;
+const isInt = (value: unknown, min: number, max: number): value is number =>
+  typeof value === "number" &&
+  Number.isSafeInteger(value) &&
+  value >= min &&
+  value <= max;
 
 // 打鍵は [code, key, 押した時刻 ms, 離した時刻 ms か null] の並び。時刻は文を打ち始めてからの経過。
 // Backspace の押しっぱなしは、繰り返しのたびに 1 つ (離した時刻は null) 入る
-export function validKeys(keys, max) {
+export type Key = [code: string, key: string, down: number, up: number | null];
+
+export function validKeys(keys: unknown, max: number): Key[] | null {
   if (!Array.isArray(keys) || keys.length < 1 || keys.length > max) return null;
-  const out = [];
+  const out: Key[] = [];
   let last = 0;
   for (const entry of keys) {
     if (!Array.isArray(entry) || entry.length !== 4) return null;
-    const [code, key, down, up] = entry;
+    const [code, key, down, up]: unknown[] = entry;
     if (typeof code !== "string" || !/^[A-Za-z0-9]{0,32}$/.test(code))
       return null;
     if (typeof key !== "string" || key.length > 16) return null;
@@ -175,10 +208,10 @@ export function validKeys(keys, max) {
   return out;
 }
 
-export async function addTrial(request, env) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
-  const session = await sessionFor(request, env);
+export async function addTrial(request: Request, env: Env): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
+  const session = await sessionFor(request, db);
   if (!session) return missingSession();
   if (session.consent_version !== CONSENT_VERSION)
     return error(
@@ -187,8 +220,8 @@ export async function addTrial(request, env) {
     );
   const { body, error: invalid } = await readJson(request, MAX_BODY);
   if (invalid) return invalid;
-  const sentence = sentenceById(body && body.sentence);
-  if (!sentence || sentence.retired)
+  const sentence = isObject(body) ? sentenceById(body.sentence) : null;
+  if (!isObject(body) || !sentence)
     return error(400, "お手本の文が見つかりません");
   const keys = validKeys(
     body.keys,
@@ -213,11 +246,12 @@ export async function addTrial(request, env) {
 
   const at = now();
   // 送信中に参加が消された場合は書き込まない。参加の確認と書き込みを同じ SQL 文で行う
-  const inserted = await env.TYPING_DB.prepare(
-    "INSERT INTO typing_trials (session_id, sentence_id, keys, duration_ms, version, created_at) " +
-      "SELECT id, ?2, ?3, ?4, ?7, ?5 FROM typing_sessions WHERE id = ?1 " +
-      "AND (SELECT COUNT(*) FROM typing_trials WHERE session_id = ?1 AND created_at > ?5 - 86400) < ?6 RETURNING id",
-  )
+  const inserted = await db
+    .prepare(
+      "INSERT INTO typing_trials (session_id, sentence_id, keys, duration_ms, version, created_at) " +
+        "SELECT id, ?2, ?3, ?4, ?7, ?5 FROM typing_sessions WHERE id = ?1 " +
+        "AND (SELECT COUNT(*) FROM typing_trials WHERE session_id = ?1 AND created_at > ?5 - 86400) < ?6 RETURNING id",
+    )
     .bind(
       session.id,
       sentence.id,
@@ -227,9 +261,9 @@ export async function addTrial(request, env) {
       DAY_TRIALS,
       TYPING_VERSION,
     )
-    .first();
+    .first<{ id: number }>();
   if (inserted) return json({ id: inserted.id }, { status: 201 });
-  if (!(await sessionFor(request, env))) return missingSession();
+  if (!(await sessionFor(request, db))) return missingSession();
   return error(
     429,
     `送れるのは 1 日に ${DAY_TRIALS} 文までです。ありがとうございました！また明日お願いします`,
@@ -237,12 +271,14 @@ export async function addTrial(request, env) {
 }
 
 // どれだけ集まったかを、お手本の文ごとに打たれた数で見る (ダッシュボード)
-export async function sentenceCounts(env) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
-  const { results } = await env.TYPING_DB.prepare(
-    "SELECT sentence_id, COUNT(*) AS count FROM typing_trials GROUP BY sentence_id",
-  ).all();
+export async function sentenceCounts(env: Env): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
+  const { results } = await db
+    .prepare(
+      "SELECT sentence_id, COUNT(*) AS count FROM typing_trials GROUP BY sentence_id",
+    )
+    .all<{ sentence_id: string; count: number }>();
   const counts = new Map(results.map((row) => [row.sentence_id, row.count]));
   return json({
     kinds: KINDS,
@@ -254,12 +290,20 @@ export async function sentenceCounts(env) {
 }
 
 // 一致率が FLAG_ACCURACY 未満の文 (新しいものから FLAG_SCAN 件のうち)。sessionId を渡すと、その参加の文だけを見る
-async function flaggedTrials(env, sessionId = null) {
-  const { results } = await env.TYPING_DB.prepare(
-    "SELECT id, session_id, sentence_id, keys, version, created_at FROM typing_trials WHERE ?1 IS NULL OR session_id = ?1 ORDER BY id DESC LIMIT ?2",
-  )
+async function flaggedTrials(db: D1Database, sessionId: string | null = null) {
+  const { results } = await db
+    .prepare(
+      "SELECT id, session_id, sentence_id, keys, version, created_at FROM typing_trials WHERE ?1 IS NULL OR session_id = ?1 ORDER BY id DESC LIMIT ?2",
+    )
     .bind(sessionId, FLAG_SCAN)
-    .all();
+    .all<{
+      id: number;
+      session_id: string;
+      sentence_id: string;
+      keys: string;
+      version: number;
+      created_at: number;
+    }>();
   return results.flatMap((row) => {
     const sentence = sentenceById(row.sentence_id);
     if (!sentence) return [];
@@ -271,11 +315,14 @@ async function flaggedTrials(env, sessionId = null) {
 }
 
 // お手本とかけ離れた文を送った参加を、多い順に出す。消すかはダッシュボードで人が決める
-export async function flaggedSessions(env) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
-  const bySession = new Map();
-  for (const trial of await flaggedTrials(env)) {
+export async function flaggedSessions(env: Env): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
+  const bySession = new Map<
+    string,
+    { id: string; flagged: number; samples: string[]; last: number }
+  >();
+  for (const trial of await flaggedTrials(db)) {
     const entry = bySession.get(trial.session_id) || {
       id: trial.session_id,
       flagged: 0,
@@ -294,39 +341,54 @@ export async function flaggedSessions(env) {
 }
 
 // お手本とかけ離れた文 (一致率が FLAG_ACCURACY 未満) を、その参加から消す
-export async function deleteFlagged(env, sessionId) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
-  const ids = (await flaggedTrials(env, sessionId)).map((trial) => trial.id);
+export async function deleteFlagged(
+  env: Env,
+  sessionId: string,
+): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
+  const ids = (await flaggedTrials(db, sessionId)).map((trial) => trial.id);
   // D1 は 1 つの文に渡せる値が 100 個までなので、分けて消す
-  const chunks = [];
+  const chunks: number[][] = [];
   for (let i = 0; i < ids.length; i += 100) chunks.push(ids.slice(i, i + 100));
   if (chunks.length)
-    await env.TYPING_DB.batch(
+    await db.batch(
       chunks.map((chunk) =>
-        env.TYPING_DB.prepare(
-          `DELETE FROM typing_trials WHERE id IN (${chunk.map(() => "?").join(",")})`,
-        ).bind(...chunk),
+        db
+          .prepare(
+            `DELETE FROM typing_trials WHERE id IN (${chunk.map(() => "?").join(",")})`,
+          )
+          .bind(...chunk),
       ),
     );
   return json({ deleted: ids.length });
 }
 
 // 研究用に書き出す。after より大きい id から limit 件ずつ返すので、next が null になるまで続けて読む
-export async function exportTrials(env, url) {
-  const missing = noDatabase(env);
-  if (missing) return missing;
+export async function exportTrials(env: Env, url: URL): Promise<Response> {
+  const db = typingDb(env);
+  if (db instanceof Response) return db;
   const after = Math.max(0, Number(url.searchParams.get("after")) || 0);
   const limit = Math.min(
     1000,
     Math.max(1, Number(url.searchParams.get("limit")) || 500),
   );
-  const { results } = await env.TYPING_DB.prepare(
-    "SELECT t.id, t.session_id, s.profile, t.sentence_id, t.keys, t.duration_ms, t.version, t.created_at " +
-      "FROM typing_trials t JOIN typing_sessions s ON s.id = t.session_id WHERE t.id > ? ORDER BY t.id LIMIT ?",
-  )
+  const { results } = await db
+    .prepare(
+      "SELECT t.id, t.session_id, s.profile, t.sentence_id, t.keys, t.duration_ms, t.version, t.created_at " +
+        "FROM typing_trials t JOIN typing_sessions s ON s.id = t.session_id WHERE t.id > ? ORDER BY t.id LIMIT ?",
+    )
     .bind(after, limit + 1)
-    .all();
+    .all<{
+      id: number;
+      session_id: string;
+      profile: string;
+      sentence_id: string;
+      keys: string;
+      duration_ms: number;
+      version: number;
+      created_at: number;
+    }>();
   const more = results.length > limit;
   // お手本の文と読みは、書き出すときに id から引いて付ける (使いやすいように)
   const trials = results.slice(0, limit).map((row) => {
@@ -345,5 +407,6 @@ export async function exportTrials(env, url) {
       created_at: row.created_at,
     };
   });
-  return json({ trials, next: more ? trials[trials.length - 1].id : null });
+  const last = trials[trials.length - 1];
+  return json({ trials, next: more && last ? last.id : null });
 }
