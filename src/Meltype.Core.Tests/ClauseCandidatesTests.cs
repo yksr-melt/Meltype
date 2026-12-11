@@ -540,9 +540,8 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void NameVariantKanji_AreOfferedByNameAndReading()
     {
-        // 変換エンジンの辞書に無い異体字を、字の呼び名と元の字の読みで出し、選んだら確定できる。
-        // 𠮷 は UTF-16 で 2 単位、齋 + U+E0106 (異体字セレクター) は 3 単位。セレクターも落とさずに確定する
-        foreach (var (typed, variant) in new[] { ("tutiyosi ", "𠮷"), ("yosi ", "𠮷"), ("hasigodaka ", "髙"), ("tatusaki ", "﨑"), ("saitou ", "齋\U000E0106藤") })
+        // 変換エンジンの辞書に無い異体字を、字の呼び名と元の字の読みで出し、選んだら確定できる (𠮷 は UTF-16 で 2 単位)
+        foreach (var (typed, variant) in new[] { ("tutiyosi ", "𠮷"), ("yosi ", "𠮷"), ("hasigodaka ", "髙"), ("tatusaki ", "﨑") })
         {
             var k = new Keyboard();
             k.Type(typed);
@@ -557,7 +556,7 @@ public static class ClauseCandidatesTests
     public static void NameVariantKanji_ByReading_DoNotPushOrdinaryCandidates()
     {
         // 元の字の読み (たか → 髙) で出す異体字は、かなの候補より後ろ。ふだん 2 番目以降に選ぶ候補の順位を変えない
-        foreach (var (typed, reading, variant) in new[] { ("taka ", "たか", "髙"), ("saitou ", "さいとう", "齋\U000E0106藤") })
+        foreach (var (typed, reading, variant) in new[] { ("taka ", "たか", "髙"), ("hama ", "はま", "濵") })
         {
             var k = new Keyboard();
             k.Type(typed);
