@@ -1,5 +1,5 @@
 # Pull Request のチェック「報告の再現」。
-#   本文の「## 期待する打鍵と変換」の「入力 → 期待」を、Pull Request のコードと、そこからビルドした Mozc のヘルパーで確かめる
+#   本文の「## 期待する打鍵と変換」の「入力 → 期待」を、Pull Request のコードと、そこからビルドした Mozc (mozc_server) で確かめる
 # 本文を読むので、本文の編集 (edited) でも流す。必須チェックにはしない
 # (edited の run は取り消し合い、最新の run がこのチェックを報告しないまま残ることがある)。
 # pull_request なので、フォークからの Pull Request でも書き込みの権限は持たない (結果は Summary とチェックの成否で返す)。
@@ -35,7 +35,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
@@ -49,6 +49,6 @@ jobs:
         uses: ./.github/actions/linux-mozc
       - if: steps.cases.outputs.count != '0'
         run: |
-          export MELTYPE_MOZC="$PWD/native/mozc/bin/linux/meltype_mozc_helper"
+          export MELTYPE_MOZC="$PWD/native/mozc/bin/linux/mozc_server"
           dotnet run --project src/Meltype.Core.DevTools -c Release -- --expect "$RUNNER_TEMP/cases.txt" "$RUNNER_TEMP/cases.json"
           node bots/github/pr-checks.ts expect "$RUNNER_TEMP/cases.json"

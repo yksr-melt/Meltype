@@ -104,10 +104,11 @@ internal class HardwareCompositionPopup(
         anchorRect: AnchorRect,
         safeRect: AnchorRect,
         updateContent: Boolean,
+        palette: Palette = Palette.of(context),
     ) {
         if (updateContent || popup?.isShowing != true) {
             updateMeaningTimer(view)
-            renderAndPlace(anchorView, view, anchorRect, safeRect)
+            renderAndPlace(anchorView, view, anchorRect, safeRect, palette)
         } else {
             placeWindow(anchorView, view, anchorRect, safeRect)
         }
@@ -146,12 +147,11 @@ internal class HardwareCompositionPopup(
         meaning = null
     }
 
-    private fun ensureViews() {
+    private fun ensureViews(palette: Palette) {
         if (cardRoot != null) return
-        val palette = Palette.of(context)
         val stroke = (1f * density).toInt().coerceAtLeast(1)
-        val outline = (palette.subText and 0x00FFFFFF) or 0x33000000
-        val dividerColor = (palette.subText and 0x00FFFFFF) or 0x24000000
+        val outline = palette.outline
+        val dividerColor = palette.divider
 
         val guide = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
@@ -242,12 +242,12 @@ internal class HardwareCompositionPopup(
         view: ImeView,
         anchorRect: AnchorRect,
         safeRect: AnchorRect,
+        palette: Palette,
     ) {
-        ensureViews()
-        val palette = Palette.of(context)
+        ensureViews(palette)
         val stroke = (1f * density).toInt().coerceAtLeast(1)
-        val outline = (palette.subText and 0x00FFFFFF) or 0x33000000
-        val dividerColor = (palette.subText and 0x00FFFFFF) or 0x24000000
+        val outline = palette.outline
+        val dividerColor = palette.divider
         cardRoot?.background = GradientDrawable().apply {
             setColor(palette.key)
             cornerRadius = 12f * density
@@ -503,7 +503,7 @@ internal class HardwareCompositionPopup(
             setPadding(hPad, vPad, (10f * density).toInt(), vPad)
             background = if (selected) {
                 GradientDrawable().apply {
-                    setColor((palette.pill and 0x00FFFFFF) or 0x1A000000)
+                    setColor(palette.selectionTint)
                     cornerRadius = 8f * density
                 }
             } else {

@@ -7,7 +7,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!-- OS の API を COM の関数表で直接呼ぶため (Composition/Utility/NowPlaying/WindowsMediaSession.cs) -->
+    <!-- OS の API を COM の関数表で直接呼ぶため (Conversion/Utility/NowPlaying/WindowsMediaSession.cs) -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Meltype.Core</AssemblyName>
     <RootNamespace>Meltype</RootNamespace>
@@ -21,5 +21,12 @@
     <InternalsVisibleTo Include="Meltype.Core.DevTools" />
     <InternalsVisibleTo Include="Meltype.Windows.DevTools" />
     <EmbeddedResource Include="..\..\dictionaries\*.txt" LogicalName="Meltype.dictionaries.%(Filename)%(Extension)" />
+    <!-- Mozc の命令と品詞の定義 (native/mozc/src は Mozc の src/ の写し。Conversion/Engines/MozcServer.cs) -->
+    <Protobuf Include="..\..\native\mozc\src\**\*.proto" ProtoRoot="..\..\native\mozc\src" GrpcServices="None" Access="Internal" />
+    <EmbeddedResource Include="..\..\native\mozc\src\data\rules\*.def" LogicalName="Meltype.mozc.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
   </ItemGroup>
 </Project>

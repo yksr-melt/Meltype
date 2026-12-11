@@ -4,7 +4,8 @@
 using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.WindowsIme;
 
@@ -156,21 +157,21 @@ public static class WindowsTests
     [StaFact]
     public static void Mozc_DoesNotRestartAfterDispose()
     {
-        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。ヘルパーを起動し直さない
-        var helper = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
-        if (!File.Exists(helper)) return; // Mozc の変換ヘルパーが無い環境
+        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。mozc_server を起動し直さない
+        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
+            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
+        if (!File.Exists(server)) return; // mozc_server が無い環境
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
-        static int Helpers() => System.Diagnostics.Process.GetProcessesByName("meltype_mozc_helper").Length;
-        var mozc = new MozcConverter(new MozcHelperProcess(helper, profile));
+        static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;
+        var mozc = new MozcConverter(new MozcServer(server, profile));
         try
         {
             if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
             mozc.Dispose();
-            var before = Helpers();
-            Assert.Equal(before, Helpers(), "Dispose のあとで覚えさせても、ヘルパーを起動しない");
+            var before = Servers();
+            Assert.Equal(before, Servers(), "Dispose のあとで覚えさせても、mozc_server を起動しない");
             Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is null, "Dispose のあとは変換しない");
-            Assert.Equal(before, Helpers(), "Dispose のあとで変換しても、ヘルパーを起動しない");
+            Assert.Equal(before, Servers(), "Dispose のあとで変換しても、mozc_server を起動しない");
         }
         finally
         {
@@ -626,6 +627,27 @@ public static class WindowsTests
                     if (p.R == r && p.G == g && p.B == b) return true;
                 }
             return false;
+        }
+    }
+
+    [StaFact]
+    public static void LongInput_ShowsCaretAndSelectedClause()
+    {
+        // 変換ボックスの幅の上限 (900px) を超えると、右側のキャレットと選択中の文節が見えなかった (#2249)
+        using var window = new CompositionWindow();
+        var clauses = Enumerable.Repeat("長い文節です", 20).ToArray();
+        var text = string.Concat(clauses);
+        AssertAccentInside(new CompositionView(text, [], -1, false, "", CaretBack: 1), "末尾の近くのキャレット");
+        AssertAccentInside(new CompositionView(text, [], -1, true, "", clauses, clauses.Length - 1), "最後の文節の下線");
+
+        void AssertAccentInside(CompositionView view, string name)
+        {
+            window.ShowView(view, new Point(-5000, -5000));
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 枠も同じ色なので、内側だけを調べる
+            var found = Enumerable.Range(3, image.Width - 6).Any(x => Enumerable.Range(3, image.Height - 6).Any(y => image.GetPixel(x, y) == Color.FromArgb(76, 160, 255)));
+            Assert.True(found, name);
         }
     }
 }

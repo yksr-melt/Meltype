@@ -5,7 +5,8 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -63,142 +64,12 @@ public static class FeedbackTests
     }
 
     [Fact]
-    public static void Issue303_ArtistNames_StayEnglish()
-    {
-        // Issue #303: 大文字の語 + 日本語 (K|はぃふぁ、She|えらん、Gran|で) に区切られていた名前と、記号を混ぜて書く名前
-        TypingHarness.AssertCommitted(
-            ("Wiz Khalifa", "Wiz Khalifa"), ("Ariana Grande", "Ariana Grande"), ("Ed Sheeran", "Ed Sheeran"),
-            ("Marshmello", "Marshmello"), ("beabadoobee", "beabadoobee"), ("The Chainsmokers", "The Chainsmokers"),
-            ("999dobby", "999dobby"),
-            ("B.o.B", "B.o.B"), ("U.S.A.", "U.S.A."), ("Chri$tian Gate$", "Chri$tian Gate$"), ("Ke$ha", "Ke$ha"),
-            // 大文字の語 + 助詞は今までどおり区切る
-            ("Anisiyouka", "Aにしようか"), ("Tokyonisumu", "Tokyoにすむ"));
-    }
-
-    [Fact]
-    public static void Issue369_Huihui_StaysEnglish()
-    {
-        // Issue #369: huihui (AI のモデルを出している huihui-ai) が ふいふい (→ 回回) になっていた。ふいふい は日本語の語ではない
-        TypingHarness.AssertCommitted(("huihui", "huihui"), ("huihuino", "huihuiの"), ("fuifui", "ふいふい"));
-    }
-
-    [Fact]
-    public static void Issue413_VibeCodingStaysEnglish()
-    {
-        // vibe も coding もローマ字として途中まで読める (ゔぃべ、こぢん + g)。2 語の合成語なので英語のまま。
-        TypingHarness.AssertCommitted(("vibecoding", "vibecoding"), ("vibecodingga", "vibecodingが"));
-    }
-
-    [Fact]
-    public static void Issue377_EnglishCompound_StaysEnglish()
-    {
-        // Issue #377: gameover が がめover になっていた (game は がめ と読める)。英単語 2 つの合成語で、後ろの語 (over) が
-        // ローマ字として最後まで読めないなら、前の語も英語。よく使う日本語の語 (sake・made) の後ろは今までどおり
-        TypingHarness.AssertCommitted(
-            ("gameover", "gameover"), ("gameoverninaru", "gameoverになる"),
-            ("sakeover", "さけover"), ("madeover", "までover"), ("shabushabu", "しゃぶしゃぶ"), ("commitshitai", "commitしたい"));
-    }
-
-    [Fact]
-    public static void Issue351_CapitalLetterThenJapaneseWord_IsSplit()
-    {
-        // Issue #351: やばいTシャツ屋さん (yabaiTshatuyasann) が やばいTshatuyasann になっていた。
-        // 大文字の子音 1 文字 + よく使う日本語の語 (しゃつ) で、合わせると頭から読めない (tsh) なら、大文字 1 文字 + 日本語
-        foreach (var (typed, expected) in new[]
-        {
-            ("yabaiTshatuyasann", "やばいTしゃつやさん"), ("yabaiTshatsuyasan", "やばいTしゃつやさん"), ("Tshatsuwokau", "Tしゃつをかう"),
-            // 名前・英単語は今までどおり
-            ("Tanaka", "Tanaka"), ("Grape", "Grape"), ("Spike", "Spike"), ("Krita", "Krita"), ("Snake", "Snake"),
-        })
-        {
-            // Spike は S + ぴけ とも読めるので、よく使う英単語の一覧にあるから英語
-            var k = new TypingHarness.Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, typed);
-        }
-    }
-
-    [Fact]
-    public static void Issue1744_CapitalizedJapaneseName_IsNotSplit()
-    {
-        // Issue #1744・#2168: 大文字で始めて打った日本人名が、頭で切られて日本語が続いていた (T赤橋・Yukiしろ・Takeもと・Toyoだ・Satoし)。
-        TypingHarness.AssertCommitted(
-            ("Takahashi", "Takahashi"), ("Yukishiro", "Yukishiro"), ("Takemoto", "Takemoto"), ("Toyoda", "Toyoda"), ("Satoshi", "Satoshi"),
-            // 長音を書かないヘボン式と、書いた綴り
-            ("Sato", "Sato"), ("Satou", "Satou"),
-            // 名前の後ろの付属語は日本語のまま。小文字で打った名前は日本語
-            ("Tanakaga", "Tanakaが"), ("Satoshiha", "Satoshiは"), ("takahashi", "たかはし"));
-    }
-
-    [Fact]
-    public static void Issue1907_BrandSpelledLikeJapaneseWord_IsEnglishInItsCasing()
-    {
-        // Issue #1907: brands.txt の Zenzai を大文字で打っても、知らない語として Zen|ざい に割っていた
-        TypingHarness.AssertCommitted(
-            ("Zenzai", "Zenzai"), ("Karukan", "Karukan"), ("Zenzaiwotukau", "Zenzaiをつかう"),
-            // 小文字で打った同じ綴りは日本語の語
-            ("zenzai", "ぜんざい"), ("karukan", "かるかん"));
-    }
-
-    [Fact]
-    public static void BrandSpelling_IsEnglishInLowercase()
-    {
-        // brands.txt の綴りを大文字・小文字まで同じときだけ英単語にしていたので、小文字の vrchatwo を vrc|は|two に割っていた
-        TypingHarness.AssertCommitted(("vrchatwo", "VRChatを"), ("VRChatwo", "VRChatを"), ("ime", "ime"), ("IMEde", "IMEで"));
-    }
-
-    [Fact]
     public static void Issue2651_ZenzModelNameStaysEnglish()
     {
         // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
         Assert.Equal("zenz", Showing("zenz"));
         Assert.Equal("ぜんぜん", Showing("zenzenn"));
         TypingHarness.AssertCommitted(("zenz", "zenz"), ("zenzwotukau", "zenzをつかう"));
-    }
-
-    [Fact]
-    public static void Issue376_SuruAfterEnglishAndParticle_IsJapanese()
-    {
-        // Issue #376: 英単語 + 助詞 + する の活用 (password|ni|site) を、英単語 + 助詞 + 英単語 (api|no|error) と見て site を英字にしていた
-        TypingHarness.AssertCommitted(
-            ("passwordnisite", "passwordにして"), ("passwordwosite", "passwordをして"), ("passwordnisitekudasai", "passwordにしてください"),
-            ("emailwositai", "emailをしたい"),
-            // 英単語 + 助詞 + 英単語 は今までどおり
-            ("apinoerror", "apiのerror"), ("websitewomiru", "websiteをみる"));
-    }
-
-    [Fact]
-    public static void Issue379_CSpelledEnglishWordThenParticle_StaysEnglish()
-    {
-        // Issue #379: face の後に日本語 (face + ni) が ふぁせに (ファ背に) になっていた。c で綴った英単語 + 助詞 は英単語 + 助詞。
-        // 日本語の途中の c 行の綴り (fucarete・shoucanshi) は今までどおり日本語
-        TypingHarness.AssertCommitted(
-            ("faceni", "faceに"), ("facewo", "faceを"), ("faceniutsu", "faceにうつ"), ("placega", "placeが"),
-            ("fucarete", "ふかれて"), ("shoucanshi", "しょうかんし"));
-    }
-
-    [Fact]
-    public static void Issue357_Delegate_StaysEnglish()
-    {
-        // Issue #357: handanwodelegatesuru が 判断をでlegateする (de|legate) になっていた。今の main では delegate のまま (戻らないように)
-        TypingHarness.AssertCommitted(("handanwodelegatesuru", "はんだんをdelegateする"), ("delegate", "delegate"), ("delegatewotsukau", "delegateをつかう"));
-    }
-
-    [Fact]
-    public static void Issue1873_PluralOfKnownWord_StaysEnglish()
-    {
-        // Issue #1873: english-words.txt は deploy を持たず ploys を持つので、deploys が de|ploys に割れていた
-        TypingHarness.AssertCommitted(
-            ("deploys", "deploys"), ("updates", "updates"),
-            // 逆向き: 英単語の後ろの す で始まる日本語はそのまま
-            ("deploysuru", "deployする"), ("reflectsareta", "reflectされた"));
-    }
-
-    [Fact]
-    public static void Issue378_Memoirs_StaysEnglish()
-    {
-        // Issue #378: memoirs が メモリ絵s になる報告。今の main では memoirs・memories とも英字のまま (戻らないように)
-        TypingHarness.AssertCommitted(("memoirs", "memoirs"), ("memories", "memories"), ("memoirsgaii", "memoirsがいい"));
     }
 
     [Fact]
@@ -209,19 +80,6 @@ public static class FeedbackTests
             Assert.Equal(c.ToString(), Showing(c.ToString()), $"Shift+{c}");
         }
         Assert.Equal("かW", Showing("kaW"));
-    }
-
-    [Fact]
-    public static void Issue594_Shatsu_KeepsJapaneseReadingWithEnglishPrefix()
-    {
-        // shat は英単語でも、しゃつ の tsu を t + su に分けない。
-        TypingHarness.AssertCommitted(
-            ("shatsu", "しゃつ"), ("shatu", "しゃつ"), ("syatsu", "しゃつ"), ("syatu", "しゃつ"),
-            ("shatsuwokau", "しゃつをかう"), ("Tshatsu", "Tしゃつ"),
-            ("I shat", "I shat"),
-            ("commitsuru", "commitする"), ("commitsite", "commitして"), ("reflectsareta", "reflectされた"),
-            ("shutsita", "shutした"), ("shitsumon", "しつもん"), ("teishutsushita", "ていしゅつした"),
-            ("sounitsuite", "そうについて"), ("AInitsuite", "AIについて"));
     }
 
     [Fact]
@@ -249,13 +107,6 @@ public static class FeedbackTests
         Assert.Equal("しゃつ", k.Showing, "打ち直してF6でひらがなにできる");
         k.Press(VirtualKeys.Return);
         Assert.Equal("しゃつ", k.Host.Document);
-    }
-
-    [Fact]
-    public static void Laughter_IsNotTakenAsWordFoundMidRomaji()
-    {
-        // kiyagat|taw の taw (ビー玉) で、笑いの w を英字にしていた (きやがっtaw)
-        TypingHarness.AssertCommitted(("kiyagattaw", "きやがったw"), ("kitaw!", "きたw！"), ("new", "new"), ("show", "show"));
     }
 
     [Fact]
@@ -321,35 +172,6 @@ public static class FeedbackTests
         Assert.Equal("google", k.Host.Document);
 
         Assert.Equal("Google", Showing("Google", manual: true), "Shift で打った大文字始まりは手動でも英語");
-    }
-
-    [Fact]
-    public static void EnglishSentences()
-    {
-        foreach (var sentence in new[] { "I want to go to the park", "make sure you have time", "the meeting is at nine", "my name is taro", "this is a pen" })
-        {
-            var k = new TypingHarness.Keyboard();
-            k.Type(sentence + "\n");
-            Assert.Equal(sentence, k.Host.Document, "英文");
-        }
-    }
-
-    [Fact]
-    public static void JapaneseSentences()
-    {
-        foreach (var (typed, expected) in new[]
-        {
-            ("kore ha pen desu", "これはぺんです"),
-            ("GitHub no repo", "GitHub のrepo"),
-            ("Google to Apple", "Google とApple"),
-            ("watashi ha sushi ga suki", "わたしはすしがすき"),
-            ("mala", "まぁ"),
-        })
-        {
-            var k = new TypingHarness.Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, "日本語の文");
-        }
     }
 }
 
@@ -600,23 +422,15 @@ public static class CodeProfileTests
     public static void AppRules_LaterRuleForTheSameApp_Wins()
     {
         // #233: 既定の一覧の Code.exe (コード) の後ろに、config.json で Enabled: false の Code.exe を足しても OFF にならなかった
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-test-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var config = Path.Combine(directory, "config.json");
-            var settings = new Settings();
-            settings.AppRules.Add(new AppRule { Process = "code.exe", Enabled = false });
-            settings.Save(config);
-            var loaded = Settings.Load(config);
-            Assert.True(!loaded.IsAppEnabled("Code.exe"), "後から足した OFF を使う");
-            Assert.Equal(1, loaded.AppRules.Count(r => string.Equals(r.Process, "Code.exe", StringComparison.OrdinalIgnoreCase)), "1 つにまとめる");
-            Assert.True(loaded.IsAppEnabled("pwsh.exe"), "ほかのアプリはそのまま");
-        }
-        finally
-        {
-            Directory.Delete(directory, recursive: true);
-        }
+        using var directory = new TempDirectory();
+        var config = directory.File("config.json");
+        var settings = new Settings();
+        settings.AppRules.Add(new AppRule { Process = "code.exe", Enabled = false });
+        settings.Save(config);
+        var loaded = Settings.Load(config);
+        Assert.True(!loaded.IsAppEnabled("Code.exe"), "後から足した OFF を使う");
+        Assert.Equal(1, loaded.AppRules.Count(r => string.Equals(r.Process, "Code.exe", StringComparison.OrdinalIgnoreCase)), "1 つにまとめる");
+        Assert.True(loaded.IsAppEnabled("pwsh.exe"), "ほかのアプリはそのまま");
     }
 
     [Fact]
@@ -634,21 +448,15 @@ public static class CodeProfileTests
         Assert.True(settings.ForApp("chrome.exe").AutoDetection, "ほかのアプリは全体の設定");
         Assert.Equal(AppProfile.Code, settings.ProfileFor("Code.exe"));
 
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-kinds-{Guid.NewGuid():N}.json");
-        try
-        {
-            settings.Save(path);
-            var loaded = Settings.Load(path);
-            Assert.Equal("チャット", loaded.KindFor("Discord.exe")?.Name, "保存して読み込んでも種類を保つ");
-            Assert.True(!loaded.Clone().ForApp("Discord.exe").AutoDetection, "複製しても保つ");
-            // 消した項目 (独自の種類の「最初は英数」) が残っている config.json も読める
-            File.WriteAllText(path, $"{{\"SettingsVersion\":{Settings.CurrentVersion},\"AppKinds\":[{{\"Name\":\"チャット\",\"StartInEnglish\":true}}]}}");
-            Assert.Equal("チャット", Settings.Load(path).AppKinds.Single().Name, "消した項目は無視する");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        var loaded = Settings.Load(path);
+        Assert.Equal("チャット", loaded.KindFor("Discord.exe")?.Name, "保存して読み込んでも種類を保つ");
+        Assert.True(!loaded.Clone().ForApp("Discord.exe").AutoDetection, "複製しても保つ");
+        // 消した項目 (独自の種類の「最初は英数」) が残っている config.json も読める
+        File.WriteAllText(path, $"{{\"SettingsVersion\":{Settings.CurrentVersion},\"AppKinds\":[{{\"Name\":\"チャット\",\"StartInEnglish\":true}}]}}");
+        Assert.Equal("チャット", Settings.Load(path).AppKinds.Single().Name, "消した項目は無視する");
     }
 }
 
@@ -687,27 +495,7 @@ public static class LanguageLearningTests
         Assert.Equal("taoのerror", next.Host.Document, "次からは文の中でも英字");
     }
 
-    [Fact]
-    public static void ReadingLattice_SplitsReportedExamples()
-    {
-        TypingHarness.AssertCommitted(
-            ("adbyuukounisuru", "adbゆうこうにする"), // #1131
-            ("dive into summer", "dive into summer"), // #1125
-            ("imagenzai", "いまげんざい"), ("imagewohiraku", "imageをひらく"), // #1175
-            ("pa-thisyon", "ぱーてぃしょん"), ("applenoiphonehakanaritakai", "appleのiPhoneはかなりたかい"),
-            ("erroraru", "errorある"),
-            // issue を いっ|すえ と読まない。っ で終わる語の後ろの す (いいっす) は日本語のまま
-            ("issuearu", "issueある"), ("issueyomu", "issueよむ"), ("issuetaberu", "issueたべる"),
-            ("issuyo", "いっすよ"), ("issune", "いっすね"), ("iissune", "いいっすね"), ("soussu", "そうっす"), ("ittekita", "いってきた"), ("issyoniiku", "いっしょにいく"),
-            // #1148 で英語になっていた日本語
-            ("intoro", "いんとろ"), ("tonegawa", "とねがわ"), ("metaboriltuku", "めたぼりっく"), ("pureriri-su", "ぷれりりーす"), ("mainkurafuto", "まいんくらふと"));
-    }
 
-    [Fact]
-    public static void Issue960_Kwo_IsSmallO()
-    {
-        TypingHarness.AssertCommitted(("kwo", "くぉ"), ("talkwo", "talkを"), ("backwo", "backを"), ("bookwotoru", "bookをとる"));
-    }
 
     [Fact]
     public static void Issue1015_LearnedEnglishWord_ConvertKeyOffersKanji()
@@ -756,14 +544,6 @@ public static class LanguageLearningTests
     }
 
 
-    [Fact]
-    public static void EnglishWordEndingInNg_BeforeParticle()
-    {
-        // kyouhameetinggaarimasu が きょうはめえちんっがあります になっていた (meeting の g が が とつながって っが)。
-        TypingHarness.AssertCommitted(
-            ("meetingga", "meetingが"), ("shoppinggasuki", "shoppingがすき"), ("sanngatsu", "さんがつ"),
-            ("kyouhameetinggaarimasu", "きょうはmeetingがあります"), ("kyouhameetingdesu", "きょうはmeetingです"));
-    }
 
 
     [Fact]
@@ -914,10 +694,10 @@ public static class LanguageLearningTests
     public static void Issue1488_OldVersionInHistoryDoesNotOverrideNormalConversion()
     {
         // 前の版で Meltype や Mozc の版を選んだ履歴が残っていても (conversions.json)、通常の「バージョン」にする
+        using var directory = new TempDirectory();
         foreach (var old in new[] { "Meltype-1.4.1-pre.2", "Mozc-3.34.6239.102+24.11.oss" })
         {
-            var path = Path.Combine(Path.GetTempPath(), $"meltype-version-{Guid.NewGuid():N}.json");
-            File.WriteAllText(path, $"{{\"ばーじょん\":{{\"Text\":\"{old}\",\"Used\":\"2026-11-01T00:00:00Z\"}}}}");
+            var path = directory.Write("conversions.json", $"{{\"ばーじょん\":{{\"Text\":\"{old}\",\"Used\":\"2026-11-01T00:00:00Z\"}}}}");
             var history = new ConversionHistory(path);
             File.Delete(path);
             foreach (var live in new[] { false, true })
@@ -977,18 +757,12 @@ public static class LanguageLearningTests
     public static void CompositionSize_LargerChoicesAreSaved()
     {
         // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-size-{Guid.NewGuid():N}.json");
-        try
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
         {
-            foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
-            {
-                new Settings { CompositionSize = size }.Save(path);
-                Assert.Equal(size, Settings.Load(path).CompositionSize);
-            }
-        }
-        finally
-        {
-            File.Delete(path);
+            new Settings { CompositionSize = size }.Save(path);
+            Assert.Equal(size, Settings.Load(path).CompositionSize);
         }
     }
 
@@ -997,16 +771,10 @@ public static class LanguageLearningTests
     {
         // 変換ボックスのフォントを変えたい (issue #165): 既定は空 (Yu Gothic UI)、選んだフォントは保存しても残る
         Assert.Equal("", new Settings().CompositionFont);
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-font-{Guid.NewGuid():N}.json");
-        try
-        {
-            new Settings { CompositionFont = "Meiryo UI" }.Save(path);
-            Assert.Equal("Meiryo UI", Settings.Load(path).CompositionFont);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        new Settings { CompositionFont = "Meiryo UI" }.Save(path);
+        Assert.Equal("Meiryo UI", Settings.Load(path).CompositionFont);
     }
 
     [Fact]
@@ -1017,27 +785,21 @@ public static class LanguageLearningTests
         Assert.Equal(CompositionTheme.Dark, defaults.CompositionTheme);
         Assert.Equal(CompositionOpacity.Opaque, defaults.CompositionOpacity);
         Assert.Equal(1.0, defaults.CompositionOpacityValue);
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-theme-{Guid.NewGuid():N}.json");
-        try
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        new Settings { CompositionTheme = CompositionTheme.System, CompositionOpacity = CompositionOpacity.Percent80, CompositionPlacement = CompositionPlacement.AboveCaret }.Save(path);
+        var json = File.ReadAllText(path);
+        Assert.True(json.Contains("\"CompositionTheme\": \"System\"") && json.Contains("\"CompositionOpacity\": \"Percent80\"") && json.Contains("\"AboveCaret\""), json);
+        var loaded = Settings.Load(path);
+        Assert.Equal(CompositionTheme.System, loaded.CompositionTheme);
+        Assert.Equal(CompositionOpacity.Percent80, loaded.CompositionOpacity);
+        Assert.Equal(0.8, loaded.CompositionOpacityValue);
+        Assert.Equal(CompositionPlacement.AboveCaret, loaded.CompositionPlacement);
+        foreach (var (theme, opacity) in new[] { (CompositionTheme.Light, CompositionOpacity.Percent90), (CompositionTheme.Dark, CompositionOpacity.Percent70) })
         {
-            new Settings { CompositionTheme = CompositionTheme.System, CompositionOpacity = CompositionOpacity.Percent80, CompositionPlacement = CompositionPlacement.AboveCaret }.Save(path);
-            var json = File.ReadAllText(path);
-            Assert.True(json.Contains("\"CompositionTheme\": \"System\"") && json.Contains("\"CompositionOpacity\": \"Percent80\"") && json.Contains("\"AboveCaret\""), json);
-            var loaded = Settings.Load(path);
-            Assert.Equal(CompositionTheme.System, loaded.CompositionTheme);
-            Assert.Equal(CompositionOpacity.Percent80, loaded.CompositionOpacity);
-            Assert.Equal(0.8, loaded.CompositionOpacityValue);
-            Assert.Equal(CompositionPlacement.AboveCaret, loaded.CompositionPlacement);
-            foreach (var (theme, opacity) in new[] { (CompositionTheme.Light, CompositionOpacity.Percent90), (CompositionTheme.Dark, CompositionOpacity.Percent70) })
-            {
-                new Settings { CompositionTheme = theme, CompositionOpacity = opacity }.Save(path);
-                Assert.Equal(theme, Settings.Load(path).CompositionTheme);
-                Assert.Equal(opacity, Settings.Load(path).CompositionOpacity);
-            }
-        }
-        finally
-        {
-            File.Delete(path);
+            new Settings { CompositionTheme = theme, CompositionOpacity = opacity }.Save(path);
+            Assert.Equal(theme, Settings.Load(path).CompositionTheme);
+            Assert.Equal(opacity, Settings.Load(path).CompositionOpacity);
         }
     }
 
@@ -1077,18 +839,6 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void AcronymThenRomaji_IsJapanese()
-    {
-        // 大文字の略語の後ろのローマ字 (AInituite → AIについて: issue #129)。
-        // AIde を英単語 aide、AInit を init と読んで、後ろまで英字にしていた
-        TypingHarness.AssertCommitted(
-            ("AInituite", "AIについて"), ("AInitsuite", "AIについて"), ("AIdekiru", "AIできる"), ("GPTnituite", "GPTについて"),
-            ("AIde", "AIで"), ("iOSdekiru", "iOSできる"),
-            // 略語に英単語が続くもの・英文の中の略語は英語のまま
-            ("HTTPserver", "HTTPserver"), ("GPT is great", "GPT is great"), ("use HTTPS for login", "use HTTPS for login"));
-    }
-
-    [Fact]
     public static void ShortHeadThenCapital_IsName()
     {
         // #266: McAfeeto が McA|feeto で切れて McAふぇえと になっていた。Mc・Le の後ろの大文字で終わる頭 (McA・LeB) は略語ではなく名前の途中
@@ -1108,19 +858,15 @@ public static class LanguageLearningTests
     public static void AllowInjectedInput_IsSharedAndOffByDefault()
     {
         // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残り、全プロファイル共通
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-injected-{Guid.NewGuid():N}.json");
-        try
-        {
-            File.WriteAllText(path, "{}");
-            Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
-            var settings = new Settings { AllowInjectedInput = true };
-            settings.Clone().Normalize().Save(path);
-            Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
-            var profile = settings.Normalize().AddProfile("仕事用")!;
-            profile.AllowInjectedInput = false;
-            Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
-        }
-        finally { File.Delete(path); }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{}");
+        Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
+        var settings = new Settings { AllowInjectedInput = true };
+        settings.Clone().Normalize().Save(path);
+        Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
+        var profile = settings.Normalize().AddProfile("仕事用")!;
+        profile.AllowInjectedInput = false;
+        Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
     }
 
     [Fact]
@@ -1128,66 +874,24 @@ public static class LanguageLearningTests
     {
         // Mac・Linux (NativeAOT) で config.json・languages.json・conversions.json が読めず、上書きで消えていた (issue #151)。
         // 読み書きをビルド時に作った型の情報 (ソース生成) に変えたので、今までの形式のファイルがそのまま読めることを確かめる
-        var dir = Path.Combine(Path.GetTempPath(), $"meltype-json-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var config = Path.Combine(dir, "config.json");
-            File.WriteAllText(config, "{\n  // コメント\n  \"FileLog\": true,\n  \"Mode\": \"Keyboard\",\n  \"Punctuation\": \"FullWidthCommaPeriod\",\n  \"AppRules\": [{ \"Process\": \"code.exe\", \"Profile\": \"Code\" }],\n}");
-            var settings = Settings.Load(config);
-            Assert.True(settings.FileLog, "FileLog");
-            Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, settings.Punctuation);
-            Assert.Equal(AppProfile.Code, settings.ProfileFor("code.exe"));
-            Assert.True(!File.Exists(config + ".broken"), "壊れたとみなさない");
-            settings.Save(config);
-            Assert.True(File.ReadAllText(config).Contains("\"Punctuation\": \"FullWidthCommaPeriod\""), "列挙型は名前で保存する");
+        using var directory = new TempDirectory();
+        var config = directory.Write("config.json", "{\n  // コメント\n  \"FileLog\": true,\n  \"Mode\": \"Keyboard\",\n  \"Punctuation\": \"FullWidthCommaPeriod\",\n  \"AppRules\": [{ \"Process\": \"code.exe\", \"Profile\": \"Code\" }],\n}");
+        var settings = Settings.Load(config);
+        Assert.True(settings.FileLog, "FileLog");
+        Assert.Equal(PunctuationStyle.FullWidthCommaPeriod, settings.Punctuation);
+        Assert.Equal(AppProfile.Code, settings.ProfileFor("code.exe"));
+        Assert.True(!File.Exists(config + ".broken"), "壊れたとみなさない");
+        settings.Save(config);
+        Assert.True(File.ReadAllText(config).Contains("\"Punctuation\": \"FullWidthCommaPeriod\""), "列挙型は名前で保存する");
 
-            var languages = Path.Combine(dir, "languages.json");
-            File.WriteAllText(languages, "{\"emoji\":{\"English\":true,\"Used\":\"2026-10-01T00:00:00Z\",\"Count\":3,\"Explicit\":true}}");
-            Assert.Equal(true, new LanguageMemory(languages).Get("emoji"));
+        var languages = directory.Write("languages.json", "{\"emoji\":{\"English\":true,\"Used\":\"2026-10-01T00:00:00Z\",\"Count\":3,\"Explicit\":true}}");
+        Assert.Equal(true, new LanguageMemory(languages).Get("emoji"));
 
-            var conversions = Path.Combine(dir, "conversions.json");
-            File.WriteAllText(conversions, "{\"ごかん\":{\"Text\":\"互換\",\"Used\":\"2026-10-01T00:00:00Z\"}}");
-            var history = new ConversionHistory(conversions);
-            Assert.Equal("互換", history.Get("ごかん"));
-            history.Remember("きごう", "記号");
-            Assert.Equal("互換", new ConversionHistory(conversions).Get("ごかん"), "保存しても前の学習が残る");
-        }
-        finally { Directory.Delete(dir, recursive: true); }
-    }
-
-    [Fact]
-    public static void UnitsAfterNumbers_StayLetters()
-    {
-        // 単位 (mm、min) が打ちにくく、日本語になることがあった (10mmで → 10っまで、5min → 5みん)。
-        TypingHarness.AssertCommitted(
-            ("10mmde", "10mmで"), ("kyouha10mmdesu", "きょうは10mmです"), ("5min", "5min"), ("3mol", "3mol"), ("2mmol", "2mmol"),
-            ("100mlnomizu", "100mlのみず"), ("3nin", "3にん"), ("1man", "1まん"), ("10mina", "10みな"), ("5ko", "5こ"),
-            // cc も 1 語の単位 (50cc原付 が 50っc原付 になっていた: issue #130)。ppm・ppb・ppt も同じく促音になっていた
-            ("50cc", "50cc"), ("50ccgenntuki", "50ccげんつき"), ("150ccdattara", "150ccだったら"), ("50ccwokatta", "50ccをかった"),
-            ("100ppm", "100ppm"), ("50ppbhikaku", "50ppbひかく"),
-            // 数字の後ろでない っ (ccha・tchi 系) は今までどおりかな
-            ("cchau", "っちゃう"), ("yacchatta", "やっちゃった"), ("50ccha", "50ccは"), ("50ccchan", "50ccちゃん"));
-    }
-
-
-    [Fact]
-    public static void IosBoundary_PreservesAdjectiveEnding()
-    {
-        TypingHarness.AssertCommitted(
-            ("atarasiiOS", "あたらしいOS"),
-            ("ureshiiOS", "うれしいOS"),
-            ("atarasiiiOS", "あたらしいiOS"),
-            ("iiiOS", "いいiOS"),
-            ("iiiPhone", "いいiPhone"),
-            ("ookiiiPad", "おおきいiPad"),
-            ("kawaiiiPhone", "かわいいiPhone"),
-            ("korehaiOS", "これはiOS"),
-            // 未然形 + し の読みの語 (むかし・かれし・おかし) の後ろの英単語
-            ("mukashiiPhone", "むかしiPhone"),
-            ("kareshiiOS", "かれしiOS"),
-            ("okashiApp", "おかしApp"),
-            ("iOSdekiru", "iOSできる"));
+        var conversions = directory.Write("conversions.json", "{\"ごかん\":{\"Text\":\"互換\",\"Used\":\"2026-10-01T00:00:00Z\"}}");
+        var history = new ConversionHistory(conversions);
+        Assert.Equal("互換", history.Get("ごかん"));
+        history.Remember("きごう", "記号");
+        Assert.Equal("互換", new ConversionHistory(conversions).Get("ごかん"), "保存しても前の学習が残る");
     }
 
     [Fact]
@@ -1324,35 +1028,28 @@ public static class LanguageLearningTests
     [Fact]
     public static void UserJapaneseTxt_IsJapaneseWord()
     {
-        var directory = Directory.CreateTempSubdirectory().FullName;
-        try
+        using var directory = new TempDirectory();
+        string Segments(CompositionDetector detector)
         {
-            string Segments(CompositionDetector detector)
-            {
-                var text = new Composition.CompositionTextState();
-                var env = TestSupport.Env(detector);
-                foreach (var c in "game") text = CompositionText.Append(text, c);
-                return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
-            }
-            Assert.Equal("EN:game", Segments(CompositionDetector.CreateDefault(directory)));
-            File.WriteAllText(Path.Combine(directory, "japanese.txt"), "game\n");
-            Assert.Equal("JA:game", Segments(CompositionDetector.CreateDefault(directory)), "ユーザーの japanese.txt の語は日本語の語");
-
-            // 読みの途中 (さくらざ・ぱぱっ) が同梱の辞書の語の頭でなくても、登録した語の最後まで探す
-            File.WriteAllText(Path.Combine(directory, "japanese.txt"), "sakurazaka\npapatto\n");
-            File.WriteAllText(Path.Combine(directory, "english.txt"), "sakurazaka\npapatto\n");
-            var registered = CompositionDetector.CreateDefault(directory);
-            foreach (var (typed, expected) in new[] { ("sakurazaka", "さくらざか"), ("papatto", "ぱぱっと") })
-            {
-                var text = new Composition.CompositionTextState();
-                var env = TestSupport.Env(registered);
-                foreach (var c in typed) text = CompositionText.Append(text, c);
-                Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);
-            }
+            var text = new Conversion.CompositionTextState();
+            var env = TestSupport.Env(detector);
+            foreach (var c in "game") text = CompositionText.Append(text, c);
+            return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
         }
-        finally
+        Assert.Equal("EN:game", Segments(CompositionDetector.CreateDefault(directory.Path)));
+        directory.Write("japanese.txt", "game\n");
+        Assert.Equal("JA:game", Segments(CompositionDetector.CreateDefault(directory.Path)), "ユーザーの japanese.txt の語は日本語の語");
+
+        // 読みの途中 (さくらざ・ぱぱっ) が同梱の辞書の語の頭でなくても、登録した語の最後まで探す
+        directory.Write("japanese.txt", "sakurazaka\npapatto\n");
+        directory.Write("english.txt", "sakurazaka\npapatto\n");
+        var registered = CompositionDetector.CreateDefault(directory.Path);
+        foreach (var (typed, expected) in new[] { ("sakurazaka", "さくらざか"), ("papatto", "ぱぱっと") })
         {
-            Directory.Delete(directory, recursive: true);
+            var text = new Conversion.CompositionTextState();
+            var env = TestSupport.Env(registered);
+            foreach (var c in typed) text = CompositionText.Append(text, c);
+            Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);
         }
     }
 
@@ -1462,135 +1159,6 @@ public static class RawCandidateTests
             var k = new TypingHarness.Keyboard();
             k.Type(typed);
             Assert.Equal(expected, k.Showing, typed);
-        }
-    }
-}
-
-public static class RomajiTypoTests
-{
-    [Fact]
-    public static void Issue2461_TypedLettersAreCommittedAsShown()
-    {
-        // ローマ字の打ち間違いは直さない (#2527)。見えている子音のまま確定する (anb は あんb: issue #2461)
-        TypingHarness.AssertCommitted(
-            ("anb", "あんb"), ("kanb", "かんb"), ("anm", "あんm"), ("anh", "あんh"),
-            ("a-nb", "あーんb"),
-            // かなの後ろの 1 つの w は笑いとして残す (余計な 1 文字として消して くさ になっていた)
-            ("kusaw", "くさw"),
-            ("onegaishimsu", "おねがいしmす"),
-            ("sumimasne", "すみmasね"),
-            ("tabde", "tabで"));
-    }
-
-    [Fact]
-    public static void EnglishAndAbbreviations_StayAsTyped()
-    {
-        TypingHarness.AssertCommitted(
-            ("oknotasuku", "okのたすく"),
-            ("googlede", "googleで"),
-            ("kyouhamtgdesu", "きょうはmtgです"),
-            ("sdakega", "sだけが"),
-            ("htmlnokaisetu", "htmlのかいせつ"));
-    }
-
-    [Fact]
-    public static void Issue243_BacktickBeforeEnglish_IsHalfWidth()
-    {
-        // Issue #243: 後ろが英語のバッククォート (Markdown のインラインコード) も ( " と同じく半角にする
-        TypingHarness.AssertCommitted(
-            ("kore`git status`dekakunin", "これ`git status`でかくにん"),
-            ("`npm install`wojikkou", "`npm install`をじっこう"),
-            ("`kakko`", "`かっこ`")); // 後ろが日本語でも半角 (#1301 から。以前は ｀)
-    }
-
-    [Fact]
-    public static void LeadingSymbolBeforeEnglish_IsHalfWidth()
-    {
-        // Issue #1543・#1544・#1736: 語の頭の \ - / の後ろが英語でも、記号を ￥ ー ・ にしていた (￥ん・ーーexpect・・repro)。
-        // 後ろが日本語 (ーーそれで・・きょう)・語の途中の - (こーひーshop)・\ + 数字 (￥1000) は今までどおり。
-        // \ の後ろの英字は、英単語か 2 文字目から読めないときだけまとめて英語 (\frac)。読めるなら \ + 1 文字の後ろは日本語 (\nです)
-        TypingHarness.AssertCommitted(
-            ("\\n", "\\n"), ("\\t", "\\t"), ("\\frac", "\\frac"), ("\\begin", "\\begin"), ("\\1000", "￥1000"),
-            ("kaigyouha\\ndesu", "かいぎょうは\\nです"), ("sorede\\tde", "それで\\tで"), ("nedanha\\1000desu", "ねだんは￥1000です"),
-            ("--expect", "--expect"), ("--help", "--help"), ("-v", "-v"), ("git --amend", "git --amend"),
-            ("--sorede", "ーーそれで"), ("-ta", "ーた"), ("ko-hi-shop", "こーひーshop"),
-            ("/repro", "/repro"), ("/kyou", "・きょう"));
-    }
-
-    [Fact]
-    public static void CamelCaseWord_AfterJapanese_SplitsOffJapanese()
-    {
-        TypingHarness.AssertCommitted(
-            ("kyouhaGitHubni", "きょうはGitHubに"),
-            ("kyouhaGitHubnipushshita", "きょうはGitHubにpushした"),
-            ("camelCaseName", "camelCaseName"),         // 識別子はそのまま英字
-            ("getElementById", "getElementById"),
-            ("dataSetName", "dataSetName"));
-    }
-
-    [Fact]
-    public static void VerbAuxiliary_AfterEnglishOrAtStart_IsNotAWord()
-    {
-        // Issue #1722・#1704・#1781・#1901: 英単語の後ろと入力の頭の う・れ を付属語として軽く読み、ローマ字の途中で英単語を切り出していた (get|う・hit|う・れ|pro)。
-        // 日本語の語の後ろの付属語と、付属語だけを打った入力 (masu) は今までどおり。
-        // getsu も 月 になってほしいが、まだ get す になる: get + する の打ちかけ (get|す = 2) が、語にならないかな 2 音 (げ|つ = 6) より軽い。
-        // げつ は readings.txt (JMdict のよく使う語) に無い
-        TypingHarness.AssertCommitted(
-            ("getu", "げつ"), ("hituatu", "ひつあつ"), ("shunpatu", "しゅんぱつ"), ("repro", "repro"), ("diffmireba", "diffみれば"),
-            ("masu", "ます"), ("tari", "たり"), ("ikou", "いこう"), ("yomou", "よもう"), ("utau", "うたう"), ("ureta", "うれた"), ("reigai", "れいがい"), ("teire", "ていれ"),
-            ("getup", "getup"), ("pushsita", "pushした"));
-    }
-
-    [Fact]
-    public static void RareReadings_AreWordsWithoutSplittingCommonWords()
-    {
-        // Issue #1784・#1761・#1764: よく使う語でない長い読み (かんれんづける・くるまどめ・ぼごわしゃ) が無く、英単語に負けていた (関連|duke)。
-        // よく使う語どうしの区切り (きょうは|image) は割らない。カタカナの読みの外来語 (vitamin) は英語のまま。
-        // katakana.txt と重なる読み (おねしゃす) は katakana.txt の重みのまま
-        TypingHarness.AssertCommitted(
-            ("kanrenduke", "かんれんづけ"), ("kurumadome", "くるまどめ"), ("bogowasha", "ぼごわしゃ"),
-            ("kyouhaimagewotsukuru", "きょうはimageをつくる"), ("kyouhaimagega", "きょうはimageが"), ("kyouhainitwo", "きょうはinitを"), ("konodotwo", "このdotを"),
-            ("vitamin", "vitamin"), ("paranoia", "paranoia"), ("veteran", "veteran"),
-            // katakana.txt にもある読みは、katakana.txt の重みのまま
-            ("oneshasu", "おねしゃす"));
-    }
-
-    [Fact]
-    public static void RareReadings_IncludeShortReadings()
-    {
-        // Issue #2015・#2016・#2024: よく使う語でない 3〜4 文字の読み (ごびゅう・ろんぱ・おんぱ・うちどめ) が無く、後ろを英単語にしていた (ろんpa・うちdome)。
-        // 日本語の後ろに打った英単語 (いとてきなbug・うちのdomain) は英語のまま。使わない語の読み (これしゃ = 此れ者) では割らない
-        foreach (var (typed, expected) in new[]
-        {
-            ("itotekinagobyuu", "いとてきなごびゅう"), ("ronpa", "ろんぱ"), ("onpa", "おんぱ"), ("uchidome", "うちどめ"), ("ronpasuru", "ろんぱする"),
-            ("itotekinabug", "いとてきなbug"), ("uchinodomain", "うちのdomain"), ("koreshasuru", "これshaする"),
-            ("konocubekudasai", "このcubeください"), ("zenbutimenisuru", "ぜんぶtimeにする"),
-            ("aduchimomoyamajidai", "あづちももやまじだい"), ("godaijikkoku", "ごだいじっこく"),
-            ("ushiguruma", "うしぐるま"), ("akkanbee", "あっかんべえ"), ("messhiboukou", "めっしぼうこう"),
-        })
-        {
-            var k = new TypingHarness.Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, typed);
-        }
-    }
-
-    [Fact]
-    public static void ForeignReadings_DoNotBreakEnglishBeforeVowels()
-    {
-        // Issue #2029: 知らない外来語の読みが高コストで、先頭の一部を英単語 tow にしていた。英単語の候補は消さない。
-        // 単位の境目で終わる語 (dot|wo) と、english.txt の語 (word|aru・word|ga) は英語のまま
-        foreach (var (typed, expected) in new[]
-        {
-            ("towirukinnsonn", "とうぃるきんそん"), ("fanntatowirukinnsonn", "ふぁんたとうぃるきんそん"), ("towiki", "とwiki"), ("towiriamu", "とうぃりあむ"),
-            ("dotwo", "dotを"), ("wordaru", "wordある"), ("wordga", "wordが"),
-            ("gridiiyo", "gridいいよ"), ("swapiretai", "swapいれたい"), ("ledaru", "ledある"),
-            ("gridwo", "gridを"), ("swapga", "swapが"), ("ledno", "ledの"),
-        })
-        {
-            var k = new TypingHarness.Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(expected, k.Host.Document, typed);
         }
     }
 }

@@ -104,18 +104,15 @@ public static class KeyCounterTests
     [Fact]
     public static void SaveAndLoad_RoundTrips()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-keycount-{Guid.NewGuid():N}.json");
-        try
-        {
-            var counter = new KeyCounter(path);
-            counter.Count(Down(VirtualKeys.Space), new DateTime(2026, 1, 2), true);
-            counter.Save();
-            var loaded = new KeyCounter(path);
-            Assert.Equal(1L, loaded.Total);
-            Assert.Equal(1L, loaded.OnDay(new DateTime(2026, 1, 2)));
-            Assert.Equal("Space", loaded.TopKeys()[0].Key);
-        }
-        finally { File.Delete(path); }
+        using var directory = new TempDirectory();
+        var path = directory.File("keycount.json");
+        var counter = new KeyCounter(path);
+        counter.Count(Down(VirtualKeys.Space), new DateTime(2026, 1, 2), true);
+        counter.Save();
+        var loaded = new KeyCounter(path);
+        Assert.Equal(1L, loaded.Total);
+        Assert.Equal(1L, loaded.OnDay(new DateTime(2026, 1, 2)));
+        Assert.Equal("Space", loaded.TopKeys()[0].Key);
     }
 
     [Fact]

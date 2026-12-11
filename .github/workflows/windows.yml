@@ -52,9 +52,17 @@ jobs:
       - name: Test Mozc-UT dictionary merge
         run: python native/mozc/tests/test_merge_ut_dictionary.py
 
-      # Meltype IME (入力欄に直接入力する TSF の DLL)。C++ なので dotnet build とは別にビルドする (x64・ARM64X・x86)。
+      # Meltype IME (入力欄に直接入力する TSF の DLL)。stub は C++、impl は Rust なので、dotnet build とは別にビルドする (x64・ARM64X・x86)。
+      # Rust の版は native/tip/impl/rust-toolchain.toml で固定している
+      - name: Rust
+        working-directory: native/tip/impl
+        run: rustup toolchain install
       - name: Build Meltype IME
         run: ./native/tip/build.ps1 -Configuration Release
+      # 実際の TSF と打鍵を使うテスト (tests/input_events/) は、前面に出せるデスクトップが要るので流さない (#[ignore])
+      - name: Test Meltype IME
+        working-directory: native/tip/impl
+        run: cargo test --locked
 
       - name: Test package scan failure handling
         shell: powershell
@@ -103,8 +111,8 @@ jobs:
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1
 
-  # Mozc の変換ヘルパー (native/mozc) をビルドする。初回は 30〜40 分かかるので、配布用の zip を作るとき
-  # (タグ・手動実行) と、ヘルパーのソースを変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
+  # Mozc (mozc_server) (native/mozc) をビルドする。初回は 30〜40 分かかるので、配布用の zip を作るとき
+  # (タグ・手動実行) と、native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
   mozc:
     if: github.event_name != 'pull_request'
     runs-on: windows-2022
@@ -150,13 +158,13 @@ jobs:
           path: |
             C:\bazel-cache
             C:\mozc\src\third_party_cache
-          key: mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/*.cc', 'native/mozc/BUILD.fragment') }}
+          key: mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
           restore-keys: |
             mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
-      - name: Build Mozc helper
+      - name: Build mozc_server
         if: steps.check.outputs.build == 'true'
         shell: powershell
-        run: .\native\mozc\Build-MozcHelper.ps1 -MozcSource C:\mozc -Python python -Bazelisk C:\tools\bazelisk.exe -DiskCache C:\bazel-cache
+        run: .\native\mozc\Build-Mozc.ps1 -MozcSource C:\mozc -Python python -Bazelisk C:\tools\bazelisk.exe -DiskCache C:\bazel-cache
       - if: steps.check.outputs.build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -186,8 +194,12 @@ jobs:
       - name: Fetch Zenzai
         shell: powershell
         run: .\native\zenzai\Get-Zenzai.ps1
+      # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
+      - name: Rust
+        working-directory: native/tip/impl
+        run: rustup toolchain install
       # 署名の秘密は、署名する step (Sign) にだけ渡す。ビルドしたもの (Meltype.exe --selftest と、
-      # それが起動する Mozc のヘルパー) は、秘密の無い step (Package / Portable) でだけ実行する。
+      # それが起動する mozc_server) は、秘密の無い step (Package / Portable) でだけ実行する。
       - name: Package
         shell: powershell
         # 通常版の app を作って自己診断する。インストーラーは次の Sign で作る。

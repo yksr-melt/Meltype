@@ -5,7 +5,8 @@ using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.Learning;
 
@@ -98,7 +99,8 @@ public static class BracketCandidateTests
             {
                 foreach (var raw in new[] { "[", "]", "[]", "(", ")", "()", "{", "}", "{}", "<", "<>" })
                 {
-                    var k = new TypingHarness.Keyboard(tabConversion: tab) { SquareBrackets = square };
+                    var k = new TypingHarness.Keyboard(tabConversion: tab);
+                    if (square) k.Symbols["[]"] = "［］";
                     k.Type(raw);
                     k.Press(tab ? VirtualKeys.Tab : VirtualKeys.Space);
                     var view = k.Host.View;
@@ -119,7 +121,7 @@ public static class BracketCandidateTests
         // Raw の z 記号入力ではなく、表示上の片括弧・ペアから専用候補を作る。
         foreach (var (raw, expected) in new[] { ("z[", "『"), ("z]", "』"), ("z[z]", "『』") })
         {
-            var k = new TypingHarness.Keyboard { SquareBrackets = true };
+            var k = new TypingHarness.Keyboard { Symbols = { ["[]"] = "［］" } };
             k.Type(raw);
             k.Press(VirtualKeys.Space);
             var view = k.Host.View!;
@@ -133,7 +135,7 @@ public static class BracketCandidateTests
     [Fact]
     public static void Brackets_FullWidthSettingAndKanaInputAreRespected()
     {
-        var full = new TypingHarness.Keyboard { FullWidthParentheses = true };
+        var full = new TypingHarness.Keyboard { Symbols = { ["()"] = "（）" } };
         full.Type("() ");
         Assert.Equal("（） ()", string.Join(" ", full.Host.View!.Candidates));
         var kana = new TypingHarness.Keyboard { Kana = true };
@@ -168,7 +170,7 @@ public static class BracketCandidateTests
     [Fact]
     public static void Brackets_CannotResizeAndCancellationRestoresInput()
     {
-        var k = new TypingHarness.Keyboard { SquareBrackets = true };
+        var k = new TypingHarness.Keyboard { Symbols = { ["[]"] = "［］" } };
         k.Type("[] ");
         k.Key(VirtualKeys.LShift);
         k.Press(VirtualKeys.Left);
@@ -192,8 +194,8 @@ public static class BracketCandidateTests
             // `>` の単独 Space は Markdown の引用の確定 `> ` (#1301) のため対象外。
             foreach (var raw in new[] { "[", "]", "[]", "(", ")", "()", "{", "}", "{}", "<", "<>" })
             {
-                var k = new TypingHarness.Keyboard
-                { ContinueAfterConversion = true, SquareBrackets = full, FullWidthParentheses = full };
+                var k = new TypingHarness.Keyboard { ContinueAfterConversion = true };
+                if (full) (k.Symbols["[]"], k.Symbols["()"]) = ("［］", "（）");
                 k.Type(raw + " ");
                 var candidates = k.Host.View!.Candidates.ToArray();
                 var notes = k.Host.View.Notes!.ToArray();
@@ -335,11 +337,11 @@ public static class BracketCandidateTests
     }
 
     [Fact]
-    public static void Brackets_CursorIntoBracketsKeepsTheExistingPairs()
+    public static void Brackets_CursorIntoBracketsCoversEveryPairCandidate()
     {
-        foreach (var raw in new[] { "[]", "()", "{}", "<>" })
+        foreach (var raw in new[] { "[]", "()", "{}", "<>", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
+            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
             for (var i = 0; i < expected.Count; i++)
             {
                 var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
@@ -347,13 +349,15 @@ public static class BracketCandidateTests
                 k.SelectCandidate(i);
                 k.Press(VirtualKeys.Return);
                 Assert.Equal(expected[i], k.Host.Document);
-                // 従来のカッコの組だけが対象。<>・＜＞・｢｣ は含めない。
-                Assert.Equal(expected[i] is not ("<>" or "＜＞" or "｢｣"), k.Host.Events.Contains("down:25"), expected[i]);
+                Assert.True(k.Host.Events.Contains("down:25"), expected[i]);
             }
         }
-        var unconverted = new TypingHarness.Keyboard { CursorIntoBrackets = true };
-        unconverted.Type("<>\n");
-        Assert.True(!unconverted.Host.Events.Contains("down:25"), "変換せずに確定した <> でもカーソルを戻さない");
+        foreach (var raw in new[] { "<>", "\"\"", "''" })
+        {
+            var unconverted = new TypingHarness.Keyboard { CursorIntoBrackets = true };
+            unconverted.Type(raw + "\n");
+            Assert.True(unconverted.Host.Events.Contains("down:25"), raw);
+        }
         var single = new TypingHarness.Keyboard { CursorIntoBrackets = true };
         single.Type("[ \n");
         Assert.True(!single.Host.Events.Contains("down:25"), "片括弧ではカーソルを戻さない");
@@ -429,7 +433,7 @@ public static class BracketCandidateTests
             Assert.Equal("」", k.Host.View!.Text, $"Tab={tab}");
             k.Press(VirtualKeys.Return);
         }
-        var square = new TypingHarness.Keyboard { SquareBrackets = true };
+        var square = new TypingHarness.Keyboard { Symbols = { ["[]"] = "［］" } };
         square.Type("[ ");
         square.SelectCandidate(4);
         Assert.Equal("【", square.Host.View!.Text);
@@ -440,7 +444,7 @@ public static class BracketCandidateTests
         square.Type("] ");
         Assert.Equal("］", square.Host.View!.Text);
         square.Press(VirtualKeys.Return);
-        var round = new TypingHarness.Keyboard { FullWidthParentheses = false };
+        var round = new TypingHarness.Keyboard();
         round.Type("( ");
         round.SelectCandidate(1);
         round.Press(VirtualKeys.Return);

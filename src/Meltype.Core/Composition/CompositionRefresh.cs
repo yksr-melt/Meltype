@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
+
 namespace Meltype.Composition;
 
 /// <summary>後から届いた変換結果の反映。ユーザーが選んだ候補・文節の区切りを維持する。</summary>
@@ -8,7 +10,7 @@ internal static class CompositionRefresh
 {
     internal static bool Refresh(CompositionState state, CompositionEnv env)
     {
-        state.LiveCache.Clear();
+        env.Conversion.Accept();
         if (state.Scene is not CompositionScene.WithInput { Input: var input } scene || scene is CompositionScene.Converting open && !RefreshOpenConversion(state, open, env)) return false;
         // 文節が分かると最後の文節の予測が出せる。予測を選んでいる間は、選んでいる候補を置き換えない
         if (input.Predictions is not { Index: >= 0 }) CompositionLifecycle.UpdateInput(state, input, input with { Predictions = null });
@@ -27,8 +29,8 @@ internal static class CompositionRefresh
     {
         var open = scene.Conversion;
         if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
-        var incoming = ConversionStart.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese);
-        var merged = Merge(open, incoming, ConversionStart.InitialClause(env, open.Clauses));
+        var incoming = ConversionStart.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese, state.Direct);
+        var merged = Merge(open, incoming, Sentences.InitialClause(env, open.Clauses));
         if (ReferenceEquals(merged, open)) return false;
         CompositionLifecycle.Convert(state, scene.Input, merged);
         return true;

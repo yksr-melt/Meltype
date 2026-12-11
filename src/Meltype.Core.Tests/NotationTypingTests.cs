@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -33,16 +34,44 @@ public static class NotationTypingTests
         }
     }
     [Fact]
+    public static void Symbols_ChosenFormIsUsedInJapanese()
+    {
+        // 設定「記号の形」で選んだ形は、日本語の中でその形にする。選んでいない記号は Meltype が決める
+        foreach (var (typed, row, form, expected) in new[]
+        {
+            ("nihongo*", "*", "*", "にほんご*"), ("nihongo*", null, null, "にほんご＊"),
+            ("3*4", "*", "*", "3*4"),
+            ("kyou!", "!", "!", "きょう!"), ("kyou!", null, null, "きょう！"),
+            ("nihongo&eigo", "&", "&", "にほんご&えいご"),
+            ("nihongo{a}", "{}", "{}", "にほんご{あ}"), ("nihongo{a}", null, null, "にほんご｛あ｝"),
+            // 対になる記号は、選んだ形なら英語を囲んでも半角にしない
+            ("nihongo{test}", "{}", "｛｝", "にほんご｛test｝"),
+            // Markdown の記号 (*太字*・`code`・見出しの #) は、全角を選んでいても半角
+            ("nihongo*bold*", "*", "＊", "にほんご*bold*"), ("nihongo*", "*", "＊", "にほんご＊"),
+            ("kore`code`desu", "`", "｀", "これ`code`です"), ("nihongo`", "`", "｀", "にほんご｀"),
+            ("## midasi", "#", "＃", "## みだし"), ("nihongo#", "#", "＃", "にほんご＃"),
+            // 英語の中の記号は打ったまま
+            ("Hello!", "!", "！", "Hello!"),
+        })
+        {
+            var k = new Keyboard();
+            if (row is not null) k.Symbols[row] = form!;
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, $"{typed} ({row} → {form})");
+        }
+    }
+    [Fact]
     public static void Slash_AsMiddleDot_WhenEnabled()
     {
-        // #122: 設定が ON なら、かなの後ろの / は ・。英字・数字の後ろ・打ち始めは / のまま。OFF なら今までどおり /
+        // #122: 設定「記号の形」で / に ・ を選んだら、かなの後ろの / は ・。英字・数字の後ろ・打ち始めは / のまま。自動なら今までどおり /
         foreach (var (typed, on, expected) in new[]
         {
             ("iron/masuku", true, "いろん・ますく"), ("iron/masuku", false, "いろん/ますく"),
             ("3/4", true, "3/4"), ("/help", true, "/help"), ("and/or", true, "and/or"),
         })
         {
-            var k = new Keyboard { SigilWords = false, Slash = on ? Meltype.Config.SlashStyle.MiddleDot : Meltype.Config.SlashStyle.Slash }; // 先頭の /help は #193 でそのまま入力になるので切って比べる
+            var k = new Keyboard { SigilWords = false }; // 先頭の /help は #193 でそのまま入力になるので切って比べる
+            if (on) k.Symbols["/"] = "・";
             k.Type(typed + "\n");
             Assert.Equal(expected, k.Host.Document, $"{typed} ({(on ? "ON" : "OFF")})");
         }
@@ -170,7 +199,6 @@ public static class NotationTypingTests
         foreach (var (typed, retyped) in new[] { (",,,\b", ",,"), ("...\b", ".."), ("x64,ka\b", "x64,"), ("google.a\b", "google."), ("google.1\b", "google.") })
         {
             var (erased, fresh) = (new Keyboard(), new Keyboard());
-            erased.Settings.JapanesePunctuationAfterEnglish = fresh.Settings.JapanesePunctuationAfterEnglish = true;
             erased.Type(typed);
             fresh.Type(retyped);
             Assert.Equal(fresh.Showing, erased.Showing, typed + ": 表示");
@@ -429,31 +457,28 @@ public static class NotationTypingTests
         Assert.True(converter.Received.All(r => !r.Contains('，')), "変換エンジンには 、 で渡す: " + string.Join(" / ", converter.Received));
     }
     [Fact]
-    public static void Punctuation_AfterEnglish_FollowsSetting()
+    public static void Punctuation_AfterEnglish()
     {
-        // #416: 英字のすぐ後ろの , . も句読点にする設定。OFF なら今までどおり半角
-        string Type(string keys, bool on, string? before = null, Meltype.Config.PunctuationStyle style = default)
+        // #416: 英字のすぐ後ろの , . も句読点にする
+        string Type(string keys, string? before = null, Meltype.Config.PunctuationStyle style = default)
         {
             var k = new Keyboard { Punctuation = style };
-            k.Settings.JapanesePunctuationAfterEnglish = on;
             k.Host.PrecedingText = before;
             k.Type(keys);
             return k.Host.Document;
         }
-        Assert.Equal("IME。", Type("IME.\n", on: true), "略語の後ろも句点");
-        Assert.Equal("Google.", Type("Google.\n", on: false), "OFF は半角のまま");
-        Assert.Equal("Google。", Type("Google.\n", on: true), "ON は句点");
-        Assert.Equal("Google、", Type("Google,\n", on: true), "ON は読点");
-        Assert.Equal("Google．", Type("Google.\n", on: true, style: Meltype.Config.PunctuationStyle.FullWidthCommaPeriod), "設定「句読点」の形");
-        Assert.Equal("world.", Type("world.\n", on: true, before: "Hello "), "キャレットの前が英語 (Hello ) なら英文の続き");
-        Assert.Equal("tetr.io", Type("tetr.io\n", on: true), "英単語の中の . は半角");
+        Assert.Equal("IME。", Type("IME.\n"), "略語の後ろも句点");
+        Assert.Equal("Google。", Type("Google.\n"), "句点");
+        Assert.Equal("Google、", Type("Google,\n"), "読点");
+        Assert.Equal("Google．", Type("Google.\n", style: Meltype.Config.PunctuationStyle.FullWidthCommaPeriod), "設定「句読点」の形");
+        Assert.Equal("world.", Type("world.\n", before: "Hello "), "キャレットの前が英語 (Hello ) なら英文の続き");
+        Assert.Equal("tetr.io", Type("tetr.io\n"), "英単語の中の . は半角");
         // #1424: 英単語を確定したすぐ後
-        Assert.Equal("、", Type(",\n", on: true, before: "IME"), "確定した英単語のすぐ後");
-        Assert.Equal("IME、", Type("IME\n,\n", on: true), "入力欄の文字が読めないとき");
-        Assert.Equal("。", Type(".\n", on: true, before: "IME"), "確定した英単語のすぐ後の句点");
-        Assert.Equal(",", Type(",\n", on: false, before: "IME"), "OFF は半角のまま");
-        Assert.Equal(",", Type(",\n", on: true, before: "GitHub "), "空白の後は英文の続き");
-        Assert.Equal("google.com", Type("google.com\n", on: true, before: "IME"), "次が英数字の . は半角");
+        Assert.Equal("、", Type(",\n", before: "IME"), "確定した英単語のすぐ後");
+        Assert.Equal("IME、", Type("IME\n,\n"), "入力欄の文字が読めないとき");
+        Assert.Equal("。", Type(".\n", before: "IME"), "確定した英単語のすぐ後の句点");
+        Assert.Equal(",", Type(",\n", before: "GitHub "), "空白の後は英文の続き");
+        Assert.Equal("google.com", Type("google.com\n", before: "IME"), "次が英数字の . は半角");
     }
     [Fact]
     public static void Punctuation_IsSavedAsName()
@@ -461,17 +486,11 @@ public static class NotationTypingTests
         // 設定ファイルにはほかの選択肢と同じく名前で保存する
         var settings = new Meltype.Config.Settings { Punctuation = Meltype.Config.PunctuationStyle.FullWidthCommaKuten };
         Assert.True(settings.ToJson().Contains("\"Punctuation\": \"FullWidthCommaKuten\""), "名前で保存");
-        var path = Path.Combine(Path.GetTempPath(), $"meltype-punctuation-{Guid.NewGuid():N}.json");
-        try
-        {
-            settings.Save(path);
-            Assert.Equal(Meltype.Config.PunctuationStyle.FullWidthCommaKuten, Meltype.Config.Settings.Load(path).Punctuation);
-            Assert.Equal(Meltype.Config.PunctuationStyle.Japanese, new Meltype.Config.Settings().Punctuation, "既定は 、。");
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        using var directory = new TempDirectory();
+        var path = directory.File("config.json");
+        settings.Save(path);
+        Assert.Equal(Meltype.Config.PunctuationStyle.FullWidthCommaKuten, Meltype.Config.Settings.Load(path).Punctuation);
+        Assert.Equal(Meltype.Config.PunctuationStyle.Japanese, new Meltype.Config.Settings().Punctuation, "既定は 、。");
     }
     [Fact]
     public static void ProperNouns_AreEnglishEvenIfRomajiReadable()
@@ -515,7 +534,7 @@ public static class NotationTypingTests
             ["uikit"] = "UIKit",
             ["uikittoswiftui"] = "UIKitとSwiftUI",
             ["uikitsune"] = "ういきつね",
-            ["github."] = "GitHub.",
+            ["github."] = "GitHub。",
             ["github..."] = "GitHub...",
             ["...github"] = "...GitHub",
             ["iphone's"] = "iPhone's",
@@ -636,19 +655,11 @@ public static class NotationTypingTests
         Assert.Equal("iPhone", choice.Showing, "候補で正式表記を選び直したら戻る");
 
         // ユーザーの propernouns.txt は同梱の表記を上書きでき、追加した語も自動で直す
-        var userDir = Path.Combine(Path.GetTempPath(), $"meltype-proper-{Guid.NewGuid():N}");
-        Directory.CreateDirectory(userDir);
-        try
-        {
-            File.WriteAllText(Path.Combine(userDir, "propernouns.txt"), "github MyApp");
-            var nouns = ProperNouns.Load(userDir);
-            Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
-            Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
-        }
-        finally
-        {
-            Directory.Delete(userDir, recursive: true);
-        }
+        using var userDir = new TempDirectory();
+        userDir.Write("propernouns.txt", "github MyApp");
+        var nouns = ProperNouns.Load(userDir.Path);
+        Assert.Equal(null, nouns.AutoCanonical("github"), "ユーザーの propernouns.txt で小文字に上書きできる");
+        Assert.Equal("MyApp", nouns.AutoCanonical("myapp"), "ユーザーの propernouns.txt で追加した語も自動で直す");
     }
     [Fact]
     public static void Symbols_StartComposition()
@@ -703,23 +714,6 @@ public static class NotationTypingTests
         }
     }
     [Fact]
-    public static void MarkdownMarker_EnterCommitsWithoutSpace()
-    {
-        // #2224: * + だけの Enter は、検索のワイルドカード・演算子として空白なしの半角で確定する
-        foreach (var (typed, committed) in new Dictionary<string, string>
-        {
-            ["-"] = "ー",
-            [">"] = "＞",
-            ["*"] = "*",
-            ["+"] = "+",
-        })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
-        }
-    }
-    [Fact]
     public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
     {
         foreach (var (typed, committed) in new Dictionary<string, string>
@@ -767,28 +761,6 @@ public static class NotationTypingTests
         }
     }
     [Fact]
-    public static void MarkdownMarker_HalfWidthStars()
-    {
-        // #1301: 変換区間に * が 2 個以上あるときだけ、表示の ＊ を全部半角の * にする (強調 **bold**・*italic*)。
-        foreach (var (typed, committed) in new Dictionary<string, string>
-        {
-            ["**"] = "**",
-            ["****"] = "****",
-            ["**kyou**"] = "**きょう**",
-            ["*kyou*"] = "*きょう*",
-            ["*italic*"] = "*italic*",
-            ["*1*"] = "*1*",
-            ["**aiueo**to**kakikukeko**"] = "**あいうえお**と**かきくけこ**",
-            ["*chuui"] = "＊ちゅうい",
-            ["kyou*"] = "きょう＊",
-        })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
-        }
-    }
-    [Fact]
     public static void MarkdownMarker_StarsSurviveSpaceCommit()
     {
         // Space で確定しても、表示と同じ半角のまま (Display を通らない確定の経路)
@@ -805,8 +777,8 @@ public static class NotationTypingTests
         // Space で変換したときも、最初の候補は入力中の表示と同じ半角
         foreach (var (typed, expected) in new Dictionary<string, string>
         {
-            ["**kyou** "] = "**きょう**",
-            ["*kyou* "] = "*きょう*",
+            ["**kyou** "] = "**今日**",
+            ["*kyou* "] = "*今日*",
             ["--- "] = "---",
             // 条件に当たらないものは、最初の候補が今までどおり
             ["*chuui "] = "＊ちゅうい",
@@ -815,19 +787,20 @@ public static class NotationTypingTests
         {
             var k = new Keyboard();
             k.Type(typed);
-            Assert.Equal(expected, k.Host.View!.Candidates[0], $"「{typed}」の最初の候補");
+            Assert.Equal(expected, string.Concat(k.Host.View!.Clauses!), $"「{typed}」の文節の最初の候補");
         }
 
         // 全角の候補も残る
         var star = new Keyboard();
         star.Type("**kyou** ");
-        Assert.True(star.Host.View!.Candidates.Contains("＊＊きょう＊＊"), "全角の候補が残る: " + string.Join(",", star.Host.View.Candidates));
+        star.Press(VirtualKeys.Left);
+        Assert.True(star.Host.View!.Candidates.Contains("＊＊"), "全角の候補が残る: " + string.Join(",", star.Host.View.Candidates));
 
         // Space で変換して Enter で確定しても、確定結果が半角のまま
         foreach (var (typed, expected) in new[]
         {
-            ("**kyou** ", "**きょう**"),
-            ("*kyou* ", "*きょう*"),
+            ("**kyou** ", "**今日**"),
+            ("*kyou* ", "*今日*"),
             ("--- ", "---"),
         })
         {
@@ -858,23 +831,6 @@ public static class NotationTypingTests
         k.Type(" ");
         Assert.True(k.Host.View?.Converting == true, "Space で変換を始める");
         Assert.Equal("", k.Host.Document, "見出しとして確定しない");
-    }
-    [Fact]
-    public static void MarkdownMarker_HorizontalRule()
-    {
-        // #1301: 3 個以上の - だけの入力は、水平線・front matter の区切りとして打った半角のまま表示・確定する。
-        foreach (var (typed, committed) in new Dictionary<string, string>
-        {
-            ["---"] = "---",
-            ["--"] = "ーー",
-            ["----"] = "----",
-            ["aa---"] = "ああーーー",   // かなのあとの - は長音のまま
-        })
-        {
-            var k = new Keyboard();
-            k.Type(typed + "\n");
-            Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Enter");
-        }
     }
     [Fact]
     public static void Numbers_StayHalfWidth()
@@ -911,6 +867,39 @@ public static class NotationTypingTests
             ("に", "GitHub", null, " に"),                           // 前に確定した英単語に続ける
             ("GitHub", "今日は", "に", " GitHub "),                  // キャレットの前後が日本語
             ("I want to go", null, null, "I want to go"),          // 英文はそのまま
+            // #2930: 々 〆 〇 も漢字と同じく日本語の文字
+            ("日々GitHubを使う", null, null, "日々 GitHub を使う"),
+            ("色々APIを試す", null, null, "色々 API を試す"),
+            ("締〆API", null, null, "締〆 API"),
+            ("〇GitHub", null, null, "〇 GitHub"),
+            ("GitHub", "日々", null, " GitHub"),
+            // 々 〆 〇 と英単語の間が空白・記号なら入れない
+            ("日々 GitHubを使う", null, null, "日々 GitHub を使う"),
+            ("日々　GitHubを使う", null, null, "日々　GitHub を使う"),
+            ("日々\"GitHub\"を使う", null, null, "日々\"GitHub\"を使う"),
+            ("日々,APIを試す", null, null, "日々,API を試す"),
+            ("締〆、API", null, null, "締〆、API"),
+            ("〇 GitHub", null, null, "〇 GitHub"),
+            ("GitHub", "日々 ", null, "GitHub"),
+            ("GitHub", "日々　", null, "GitHub"),
+            ("GitHub", "日々\"", null, "GitHub"),
+            ("GitHub", "日々,", null, "GitHub"),
+            ("GitHub", null, " 日々", "GitHub"),
+            ("GitHub", null, "　日々", "GitHub"),
+            ("GitHub", null, "\"日々", "GitHub"),
+            ("GitHub", null, ",日々", "GitHub"),
+            ("日々", "GitHub ", null, "日々"),
+            ("日々", "GitHub\"", null, "日々"),
+            // 英単語の入っていない日本語の文: 文末には入れず、キャレットの前の英単語との間には入れる
+            ("今日はGitHubにpushしてからReviewを頼んで、CIが通ったのでmergeしておきました", null, null, "今日は GitHub に push してから Review を頼んで、CI が通ったので merge しておきました"),
+            ("今日はいい天気ですね", "GitHub", null, " 今日はいい天気ですね"),
+            ("今日はいい天気ですね", "I pushed to GitHub. ", null, "今日はいい天気ですね"), // 英文の文末の . の後ろには入れない
+            ("今日はいい天気ですね", "GitHub", "", " 今日はいい天気ですね"),
+            // "" の中にキャレットを置いて打つ: キャレットの前が記号なら入れない
+            ("今日は", "\"", null, "今日は"),
+            ("GitHub", "\"", null, "GitHub"),
+            ("GitHubを使う", "\"", null, "GitHub を使う"),
+            ("日々", "GitHub \"", null, "日々"),
         })
         {
             Assert.Equal(expected, EnglishSpacing.Apply(ComposedText.Of(SpanKind.Japanese, text), before, after, english: true, numbers: false).Text, text);
@@ -931,7 +920,7 @@ public static class NotationTypingTests
     [Fact]
     public static void SpaceAroundEnglish_WhenTypingInTheCompositionBox()
     {
-        // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定「英単語の前後に半角スペース」が効く
+        // #248: 英数を使わず、変換ボックスの中で英語と日本語を判定して打っても、設定 Settings.SpaceAroundEnglish が効く
         foreach (var (typed, expected) in new[]
         {
             ("kyouhaGooglenipushshita\n", "きょうは Google に push した"),
@@ -940,9 +929,27 @@ public static class NotationTypingTests
             ("kyouhashoppingniiku\n", "きょうは shopping にいく"),
             // 別々に確定しても、前に確定した英単語との間に入れる
             ("GitHub\nni\n", "GitHub に"),
+            // 日本語で終わる文の文末には入れず、前に確定した英単語との間には入れる
+            ("kyouhaGooglenipushshitekaraReviewwotanondenemasita\n", "きょうは Google に push してから Review をたのんでねました"),
+            ("GitHub\nkyouhaiitenkidesune\n", "GitHub きょうはいいてんきですね"),
+            ("GitHub kyouhaiitenkidesune\n", "GitHub きょうはいいてんきですね"),
+            ("GitHub\nkyouha\niitenkidesune\n", "GitHub きょうはいいてんきですね"),
         })
         {
             var k = new Keyboard { SpaceAroundEnglish = true };
+            k.Type(typed);
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        // "" の中にキャレットを置いて打つ: キャレットの前の " との間には入れない
+        foreach (var (typed, expected) in new[]
+        {
+            ("kyouha\n", "きょうは"),
+            ("GitHub\n", "GitHub"),
+            ("GitHubwotukau\n", "GitHub をつかう"),
+        })
+        {
+            var k = new Keyboard { SpaceAroundEnglish = true };
+            k.Host.PrecedingText = "\"";
             k.Type(typed);
             Assert.Equal(expected, k.Host.Document, typed);
         }

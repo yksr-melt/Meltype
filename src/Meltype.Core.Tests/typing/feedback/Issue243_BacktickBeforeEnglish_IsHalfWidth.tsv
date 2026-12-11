@@ -1,0 +1,5 @@
+# Issue #243: 後ろが英語のバッククォート (Markdown のインラインコード) も ( " と同じく半角にする
+kore`git status`dekakunin	これ`git status`でかくにん
+`npm install`wojikkou	`npm install`をじっこう
+# 後ろが日本語でも半角 (#1301 から。以前は ｀)
+`kakko`	`かっこ`

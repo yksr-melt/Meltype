@@ -22,8 +22,11 @@ internal sealed class AppSignal : NativeWindow, IDisposable
     /// <summary>画面を開く合図が届いた (UI スレッド)。</summary>
     public event Action<AppWindow>? OpenRequested;
 
-    public AppSignal()
+    private readonly LearningSaves _saves;
+
+    public AppSignal(LearningSaves saves)
     {
+        _saves = saves;
         CreateHandle(new CreateParams { Caption = WindowsAppProcesses.SignalCaption });
         // ふつうの権限からの合図を受け付けるのは、管理者として動いているときだけ。ふつうの権限で動いているときは、
         // 送り手 (インストーラーなど) からはそのまま届く。広げると、サンドボックス (整合性レベル Low) のプロセスからも終了させられてしまう。
@@ -38,7 +41,7 @@ internal sealed class AppSignal : NativeWindow, IDisposable
         {
             Diagnostics.Log.Info("終了の合図を受け取りました (インストール・アンインストール)。");
             // 合図の後すぐに強制終了されることがあるので、まだ書いていない学習データを先に書く
-            Config.LearningSaves.FlushAll();
+            _saves.FlushAll();
             Application.Exit();
             return;
         }

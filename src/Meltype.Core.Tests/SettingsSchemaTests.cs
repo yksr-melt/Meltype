@@ -19,7 +19,7 @@ public static class SettingsSchemaTests
         Assert.Equal(string.Join(",", keys), string.Join(",", properties.Select(p => p.Key)), "config.json のすべての項目 ($schema を含む) が schema にある");
         Assert.Equal(false, schema["additionalProperties"]?.GetValue<bool>(), "知らない項目 (書き間違い) を警告する");
         Assert.Equal("句読点", properties["Punctuation"]!["title"]?.GetValue<string>(), "設定画面の名前を title に出す");
-        Assert.True(properties["AutoDetection"]!["description"]?.GetValue<string>().Length > 0, "設定画面の説明を description に出す");
+        Assert.Equal("例: 1+2*3 → 7", properties["CalculatorCandidates"]!["description"]?.GetValue<string>(), "設定画面の説明を description に出す");
         Assert.Equal("Japanese", properties["Punctuation"]!["default"]?.GetValue<string>(), "既定値を default に出す");
         Assert.Equal("英語 / 日本語の判定", properties["AutoDetection"]!["x-category"]?.GetValue<string>(), "設定画面の分類を x-category に出す");
         string Platforms(string key) => string.Join(",", properties[key]!["x-platforms"]!.AsArray().Select(n => n!.GetValue<string>()));
@@ -30,7 +30,7 @@ public static class SettingsSchemaTests
         Assert.Equal("Romaji,Kana", string.Join(",", properties["InputStyle"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>())));
         Assert.Equal("、。", properties["Punctuation"]!["enumDescriptions"]![0]?.GetValue<string>(), "選択肢の説明を出す");
         Assert.True(properties["CompositionFont"]!["description"]!.GetValue<string>().StartsWith("Windows のみ。", StringComparison.Ordinal), "一部の OS でしか使わない項目は、使う OS を説明の先頭に書く");
-        Assert.True(!properties["Punctuation"]!["description"]!.GetValue<string>().Contains("のみ。"), "どの OS でも使う項目には書かない");
+        Assert.True(!properties["CalculatorCandidates"]!["description"]!.GetValue<string>().Contains("のみ。"), "どの OS でも使う項目には書かない");
     }
 
     [Fact]
@@ -76,30 +76,20 @@ public static class SettingsSchemaTests
     [Fact]
     public static void SettingsJson_KeepsSchemaReferenceAcrossSaveAndOutOfProfiles()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var path = Path.Combine(directory, "config.json");
-            File.WriteAllText(path, "{ \"$schema\": \"../my.schema.json\", \"SettingsVersion\": 5 }");
-            var loaded = Settings.Load(path);
-            loaded.Save(path);
-            Assert.True(File.ReadAllText(path).Contains("\"$schema\": \"../my.schema.json\""), "ユーザーが書いた $schema を保存で消さない");
-            Assert.True(!loaded.ProfileValues().ContainsKey("$schema"), "$schema はプロファイルの値に入れない");
-            Assert.True(new Settings().ToJson().Contains($"\"$schema\": \"./{SettingsSchema.FileName}\""), "新しく作る config.json は同じフォルダーの schema を指す");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"$schema\": \"../my.schema.json\", \"SettingsVersion\": 5 }");
+        var loaded = Settings.Load(path);
+        loaded.Save(path);
+        Assert.True(File.ReadAllText(path).Contains("\"$schema\": \"../my.schema.json\""), "ユーザーが書いた $schema を保存で消さない");
+        Assert.True(!loaded.ProfileValues().ContainsKey("$schema"), "$schema はプロファイルの値に入れない");
+        Assert.True(new Settings().ToJson().Contains($"\"$schema\": \"./{SettingsSchema.FileName}\""), "新しく作る config.json は同じフォルダーの schema を指す");
     }
 
     [Fact]
     public static void Runtime_WritesSchemaNextToConfig()
     {
-        var directory = Path.Combine(Path.GetTempPath(), "meltype-settings-schema-" + Guid.NewGuid().ToString("N"));
-        try
-        {
-            new MeltypeRuntime(directory).Dispose();
-            Assert.Equal(SettingsSchema.Create(), File.ReadAllText(Path.Combine(directory, SettingsSchema.FileName)), "config.json の隣に schema を書く");
-        }
-        finally { Directory.Delete(directory, recursive: true); }
+        using var directory = new TempDirectory();
+        new MeltypeRuntime(directory.Path).Dispose();
+        Assert.Equal(SettingsSchema.Create(), File.ReadAllText(directory.File(SettingsSchema.FileName)), "config.json の隣に schema を書く");
     }
 }

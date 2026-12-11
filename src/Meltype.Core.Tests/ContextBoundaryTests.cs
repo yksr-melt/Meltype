@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
@@ -52,22 +53,18 @@ public static class ContextBoundaryTests
     [Fact]
     public static void LanguageMemory_SpanLookupMatchesStringIncludingLegacyEntries()
     {
-        var path = Path.Combine(Path.GetTempPath(), "meltype-span-" + Guid.NewGuid() + ".json");
-        try
-        {
-            File.WriteAllText(path, "{\"sushi\":{\"English\":true,\"Count\":0},\"api\":{\"English\":false,\"Count\":0}}");
-            var memory = new LanguageMemory(path) { IsCommonJapanese = word => word == "sushi", IsReadableRomaji = _ => true };
-            Check("missing"); Check("sushi"); Check("api");
-            memory.Remember("sushi", true, explicitChoice: true); Check("sushi");
-            memory.Remember("go", true); Check("go");
-            memory.Remember("go", true); Check("go");
-            memory.Remember("no", true, explicitChoice: true); Check("no");
-            memory.Remember("taro", false, explicitChoice: true); Check("taro");
-            void Check(string word) => Assert.Equal(memory.Get(word), memory.Get(word.AsSpan()), word);
-            Assert.True(memory.Get("missing".AsSpan()) is null, "未登録語は null");
-            Assert.Equal(false, memory.Get("taro".AsSpan()));
-        }
-        finally { File.Delete(path); File.Delete(path + ".tmp"); }
+        using var directory = new TempDirectory();
+        var path = directory.Write("languages.json", "{\"sushi\":{\"English\":true,\"Count\":0},\"api\":{\"English\":false,\"Count\":0}}");
+        var memory = new LanguageMemory(path) { IsCommonJapanese = word => word == "sushi", IsReadableRomaji = _ => true };
+        Check("missing"); Check("sushi"); Check("api");
+        memory.Remember("sushi", true, explicitChoice: true); Check("sushi");
+        memory.Remember("go", true); Check("go");
+        memory.Remember("go", true); Check("go");
+        memory.Remember("no", true, explicitChoice: true); Check("no");
+        memory.Remember("taro", false, explicitChoice: true); Check("taro");
+        void Check(string word) => Assert.Equal(memory.Get(word), memory.Get(word.AsSpan()), word);
+        Assert.True(memory.Get("missing".AsSpan()) is null, "未登録語は null");
+        Assert.Equal(false, memory.Get("taro".AsSpan()));
     }
 
     [Fact]

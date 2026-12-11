@@ -76,6 +76,8 @@ brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
 brew install --cask yksr-melt/Meltype/meltype
 ```
 
+更新後に入力メニューから Meltype が消えたときは、[困ったとき](#困ったとき)の「設定にはあるのに入力メニューに出ない」の手順で、入力ソースに追加し直してください。
+
 <a name="使い方"></a>
 
 ## 使い方
@@ -84,7 +86,7 @@ brew install --cask yksr-melt/Meltype/meltype
 
 変換の候補と入力中の案内は、入力位置の近くに表示します。候補はキー操作やクリックで選べます。
 
-設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype を開く…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。
+設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype の設定…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。
 
 かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
 
@@ -111,7 +113,7 @@ brew install --cask yksr-melt/Meltype/meltype
 
 ### 空の括弧の中にカーソルを移動
 
-設定「カッコを打ったら中にカーソルを移動」を ON にすると、`「」`・`（）`・`()` などの空の括弧を確定したときに、カーソルを括弧の中に移せます。
+設定「カッコを打ったら中にカーソルを移動」を ON にすると、`「」`・`（）`・`()`・`“”`・`''` などの空の括弧・引用符を確定したときに、カーソルを括弧の中に移せます。
 システム設定の「プライバシーとセキュリティ」→「アクセシビリティ」で Meltype を許可してください。一覧に無い場合は「＋」からインストール先の Meltype.app を追加します。許可がない場合や、アプリから確定直後のカーソル位置を読み取れない場合は、括弧だけを確定します。
 
 <a name="ユーザー辞書"></a>
@@ -160,7 +162,7 @@ macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取�
   ```
   起動したら、入力メニューから Meltype を選んでください。
 
-不具合を報告するときは、どのアプリで・何と打って・どうなったか (できればスクリーンショットも) を教えてください。
+不具合は、「Meltype」の最初のページの「不具合の報告・提案」から報告できます (Meltype の版と実行環境が入ります)。どのアプリで・何と打って・どうなったか (できればスクリーンショットも) を教えてください。
 
 ### パスワード欄
 

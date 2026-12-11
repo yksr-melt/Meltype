@@ -7,7 +7,8 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -35,7 +36,7 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(TypingHarness.Detector, Services);
-            return new ImeHost(this, new SessionParts(TypingHarness.Detector, Converter, Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(TypingHarness.Detector, new ConversionService(Converter, Candidates), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
@@ -52,6 +53,7 @@ public static class ImeContractTests
 
         public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
+        public Func<string, long, IReadOnlyList<string>>? Candidates { get; init; }
 
         public SnippetStore Snippets { get; } = new(null);
 
@@ -998,10 +1000,10 @@ public static class ImeContractTests
             ShowTypingCandidates = showTypingCandidates,
             LateResults = true,
             Converter = converter,
+            Candidates = converter.Candidates,
             Services = new CompositionServices
             {
                 Predictor = new Predictor(null, () => [("にほんごをかくれんしゅう", "日本語を書く練習")], null),
-                MoreCandidates = converter.Candidates,
             },
         };
         front.Settings.LiveConversion = true;
@@ -1236,45 +1238,35 @@ public static class ImeContractTests
     {
         foreach (var mode in new[] { "通常", "設定OFF", "Private", "Privateから通常欄へ移動", "Password" })
         {
-            var directory = Directory.CreateTempSubdirectory();
-            var (deferred, delay) = (LearningSaves.Deferred, LearningSaves.Delay);
-            try
-            {
-                LearningSaves.Deferred = true;
-                LearningSaves.Delay = TimeSpan.FromMinutes(1);
-                CheckLearning(directory.FullName, mode);
-            }
-            finally
-            {
-                LearningSaves.FlushAll();
-                (LearningSaves.Deferred, LearningSaves.Delay) = (deferred, delay);
-                directory.Delete(recursive: true);
-            }
+            using var directory = new TempDirectory();
+            // 時計を進めないので、学習データは FlushAll のときだけ書く
+            CheckLearning(directory.Path, mode, new LearningSaves(TimeSpan.FromMinutes(1), new FakeTimeProvider()));
         }
     }
 
-    private static void CheckLearning(string directory, string mode)
+    private static void CheckLearning(string directory, string mode, LearningSaves saves)
     {
         var languagePath = Path.Combine(directory, "languages.json");
         var historyPath = Path.Combine(directory, "conversions.json");
         var phrasePath = Path.Combine(directory, "phrases.txt");
         var translationPath = Path.Combine(directory, "translations.json");
-        var languages = new LanguageMemory(languagePath);
-        var history = new ConversionHistory(historyPath);
-        var phrases = new PhraseHistory(phrasePath);
+        var languages = new LanguageMemory(languagePath, saves);
+        var history = new ConversionHistory(historyPath, saves);
+        var phrases = new PhraseHistory(phrasePath, saves);
         phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
-        LearningSaves.FlushAll();
+        saves.FlushAll();
         var originalPhrases = File.ReadAllText(phrasePath);
-        var translationHistory = new ChoiceCounts(translationPath, "英訳の学習データ");
+        var translationHistory = new ChoiceCounts(translationPath, "英訳の学習データ", saves);
         var converter = new LearningConverter();
         var front = new Front
         {
-            Converter = converter, Services = new CompositionServices
+            Converter = converter,
+            Candidates = (reading, _) => reading == "にほんご" ? ["日本語", "日本語文"] : [],
+            Services = new CompositionServices
             {
                 // 学習 OFF でも出る候補 (ユーザー辞書の語) を確定しても覚えないことを見る
                 Languages = languages, History = history, Predictor = new Predictor(phrases, () => [("にほんごでにゅうりょく", "日本語で入力")], history),
                 Translations = TranslationDictionary.Parse("川\tn\triver"), TranslationHistory = translationHistory,
-                MoreCandidates = (reading, _) => reading == "にほんご" ? ["日本語", "日本語文"] : [],
             }
         };
         front.Settings.PredictiveCandidates = true;
@@ -1322,7 +1314,7 @@ public static class ImeContractTests
         Commit("日本語で入力", "CandidateClicked", $",\"index\":{predictionIndex}");
 
         var learns = mode == "通常";
-        LearningSaves.FlushAll();
+        saves.FlushAll();
         Assert.Equal(learns, languages.Get("tao") == true, mode);
         Assert.Equal(learns ? "日本語文" : null, history.Get("にほんご"), mode);
         Assert.Equal(learns ? 1 : 0, translationHistory.Get("かわ").Count, mode);
@@ -1341,7 +1333,6 @@ public static class ImeContractTests
             front.Key(VirtualKeys.F10);
             front.Key('\n');
             Assert.Equal(true, languages.Get("tao"), front.Trace);
-            LearningSaves.FlushAll();
         }
     }
 
@@ -1468,35 +1459,25 @@ public static class ImeContractTests
     {
         foreach (var isPrivate in new[] { false, true })
         {
-            var directory = Directory.CreateTempSubdirectory();
-            try
+            using var directory = new TempDirectory();
+            var path = directory.File("phrases.txt");
+            var phrases = new PhraseHistory(path);
+            phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
+            var originalPhrases = File.ReadAllText(path);
+            var front = new Front
             {
-                var path = Path.Combine(directory.FullName, "phrases.txt");
-                var phrases = new PhraseHistory(path);
-                phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
-                LearningSaves.FlushAll();
-                var originalPhrases = File.ReadAllText(path);
-                var front = new Front
-                {
-                    Sends = null,
-                    Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) },
-                };
-                front.Settings.PredictiveCandidates = true;
-                var index = Candidates(front.Type("nihongo")[^1]).IndexOf("日本語で入力");
-                Assert.True(index >= 0, front.Trace);
+                Sends = null,
+                Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) },
+            };
+            front.Settings.PredictiveCandidates = true;
+            var index = Candidates(front.Type("nihongo")[^1]).IndexOf("日本語で入力");
+            Assert.True(index >= 0, front.Trace);
 
-                // 候補を出したあと、属性の変化をクリックの出来事で初めて知らせる。
-                if (isPrivate) front.Traits.Add("Private");
-                front.Event("CandidateClicked", extra: $",\"index\":{index}");
-                Assert.Equal("日本語で入力", front.Document, front.Trace);
-                LearningSaves.FlushAll();
-                Assert.Equal(isPrivate, originalPhrases == File.ReadAllText(path), front.Trace);
-            }
-            finally
-            {
-                LearningSaves.FlushAll();
-                directory.Delete(recursive: true);
-            }
+            // 候補を出したあと、属性の変化をクリックの出来事で初めて知らせる。
+            if (isPrivate) front.Traits.Add("Private");
+            front.Event("CandidateClicked", extra: $",\"index\":{index}");
+            Assert.Equal("日本語で入力", front.Document, front.Trace);
+            Assert.Equal(isPrivate, originalPhrases == File.ReadAllText(path), front.Trace);
         }
     }
 

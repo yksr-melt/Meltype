@@ -14,7 +14,7 @@ namespace Meltype.Ime;
 // 同じプロセスのフロントは ImeHost.Handle(ImeEvent) を呼び、別プロセスのフロント (TSF の DLL) は 1 メッセージ 1 JSON で送る。
 // フロントは state を毎回まるごと置き換え、result をそのまま適用する。表示・時間・番号の出し分けもフロントは決めない。
 // 判断がフロントに残っているのは、ImeTrait.Game・NonText の推測と、TSF の DLL のパスワード欄の判定 (打鍵を Meltype.exe に送らない) だけ。
-// JSON の項目名を変えたら、JSON を読む 6 つのフロント (native/tip/TextService.cpp・linux/fcitx5/meltype.cpp・linux/ibus-engine-meltype・
+// JSON の項目名を変えたら、JSON を読む 6 つのフロント (native/tip/impl/src/protocol/response.rs・linux/fcitx5/meltype.cpp・linux/ibus-engine-meltype・
 // mac/Sources/MeltypeIME/NativeCore.swift・android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt・tui/meltype-tty) を直す (FrontProtocolTests が突き合わせる)。
 
 /// <summary>
@@ -230,7 +230,7 @@ public enum ImeTrait
     OtherLanguage,
     /// <summary>
     /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
-    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeFields.IsGameChat)。
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,
@@ -373,7 +373,9 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 public sealed record ImeOutput(ImeState State, SessionResult Result)
 {
     /// <summary>{"version":…,"state":{…},"result":{…}}。result は <see cref="SessionResult.ToJson"/> と同じ形。</summary>
-    public string ToJson()
+    public string ToJson() => ToJson(null, null);
+
+    public string ToJson(int? candidateScalePercent, string? candidateFont)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -383,7 +385,7 @@ public sealed record ImeOutput(ImeState State, SessionResult Result)
             writer.WritePropertyName("state");
             JsonSerializer.Serialize(writer, State, ImeJsonContext.Default.ImeState);
             writer.WritePropertyName("result");
-            writer.WriteRawValue(Result.ToJson(), skipInputValidation: true);
+            writer.WriteRawValue(Result.ToJson(candidateScalePercent, candidateFont), skipInputValidation: true);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());
