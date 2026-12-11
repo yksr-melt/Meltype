@@ -568,26 +568,41 @@ public static class TypingKeysTests
     public static void CustomRomajiTable_PendingDisplayShowsTypedLetters()
     {
         // issue #979 レビュー: 打ちかけの表示が んg から ng に変わり、続けて打つと登録した読みになることを、
-        // Core の変換ボックス (CompositionText) で確かめる (Core の変更なので、どの OS でも同じ動き)。
+        // Core の変換ボックス (TypedText) で確かめる (Core の変更なので、どの OS でも同じ動き)。
         using var dir = new TempDirectory();
         dir.Write("romaji.txt", "ngh\tにゅう\n");
         var detector = CompositionDetector.CreateDefault(dir.Path);
         var text = new Conversion.CompositionTextState();
         var env = TestSupport.Env(detector);
-        text = CompositionText.Append(text, 'n');
-        Assert.Equal("n", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "n だけなら打ちかけのまま");
-        text = CompositionText.Append(text, 'g');
-        Assert.Equal("ng", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "表の綴りの打ちかけは んg ではなく ng と表示する");
-        text = CompositionText.Append(text, 'h');
-        Assert.Equal("にゅう", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "続けて打つと登録した読みになる");
+        text = text.Append('n');
+        Assert.Equal("n", TypedText.Of(text, env).Display(final: false), "n だけなら打ちかけのまま");
+        text = text.Append('g');
+        Assert.Equal("ng", TypedText.Of(text, env).Display(final: false), "表の綴りの打ちかけは んg ではなく ng と表示する");
+        text = text.Append('h');
+        Assert.Equal("にゅう", TypedText.Of(text, env).Display(final: false), "続けて打つと登録した読みになる");
         // 表を登録していない場合 (main 側の判定に従う)
         var plain = new Conversion.CompositionTextState();
         var plainEnv = TestSupport.Env(Detector);
-        foreach (var c in "ng") plain = CompositionText.Append(plain, c);
+        foreach (var c in "ng") plain = plain.Append(c);
         // main の判定では、語頭の ng は表の有無に関係なく英字の ng として表示される (main だけの状態でも同じ結果を確認済み)。
         // 表の登録で変わるのは、続けて h を打ったときに にゅう になるかどうか。
-        Assert.Equal("ng", CompositionText.Display(CompositionText.Read(plain, plainEnv), plainEnv, final: false), "表が無いときの ng は main と同じ表示");
-        plain = CompositionText.Append(plain, 'h');
-        Assert.True(CompositionText.Display(CompositionText.Read(plain, plainEnv), plainEnv, final: false) != "にゅう", "表が無ければ ngh は にゅう にならない");
+        Assert.Equal("ng", TypedText.Of(plain, plainEnv).Display(final: false), "表が無いときの ng は main と同じ表示");
+        plain = plain.Append('h');
+        Assert.True(TypedText.Of(plain, plainEnv).Display(final: false) != "にゅう", "表が無ければ ngh は にゅう にならない");
+    }
+
+    [Fact]
+    public static void CustomRomajiTable_FinalReadsPendingAsBuiltIn()
+    {
+        // 表の綴りの打ちかけ (ngh の ng) の後に記号を打ったら、続きを待たずに組み込みの読み (んg) にする (ConvertLenient の確定と同じ)
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "ngh\tにゅう\n");
+        var env = TestSupport.Env(CompositionDetector.CreateDefault(dir.Path));
+        var text = new Conversion.CompositionTextState();
+        foreach (var c in "kang") text = text.Append(c);
+        Assert.Equal("かng", TypedText.Of(text, env).AllKana(final: false));
+        Assert.Equal("かんg", TypedText.Of(text, env).AllKana(final: true));
+        text = text.Append('.');
+        Assert.Equal("かんg。", TypedText.Of(text, env).AllKana(final: false));
     }
 }

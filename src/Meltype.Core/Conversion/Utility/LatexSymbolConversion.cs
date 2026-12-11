@@ -116,7 +116,7 @@ internal sealed class LatexSymbolConversion : IUtilityConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (input.Text.KanaInput || input.Text.Mode != DisplayMode.Auto) return null;
-        var raw = CompositionText.Raw(input.Text);
+        var raw = input.Text.Raw;
         return Symbols.TryGetValue(raw, out var symbols)
             ? new([.. symbols, raw], UtilityPlacement.Replace)
             : null;

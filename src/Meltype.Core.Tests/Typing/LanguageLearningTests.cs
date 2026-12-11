@@ -586,8 +586,8 @@ public static class LanguageLearningTests
         {
             var text = new Conversion.CompositionTextState();
             var env = TestSupport.Env(detector);
-            foreach (var c in "game") text = CompositionText.Append(text, c);
-            return string.Join("|", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
+            foreach (var c in "game") text = text.Append(c);
+            return string.Join("|", TypedText.Of(text, env).Segments().Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw));
         }
         Assert.Equal("EN:game", Segments(CompositionDetector.CreateDefault(directory.Path)));
         directory.Write("japanese.txt", "game\n");
@@ -601,8 +601,8 @@ public static class LanguageLearningTests
         {
             var text = new Conversion.CompositionTextState();
             var env = TestSupport.Env(registered);
-            foreach (var c in typed) text = CompositionText.Append(text, c);
-            Assert.Equal(expected, CompositionText.Display(CompositionText.Read(text, env), env, true), typed);
+            foreach (var c in typed) text = text.Append(c);
+            Assert.Equal(expected, TypedText.Of(text, env).Display(true), typed);
         }
     }
 

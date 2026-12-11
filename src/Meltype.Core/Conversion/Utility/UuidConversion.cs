@@ -16,7 +16,7 @@ internal sealed class UuidConversion : IUtilityConversion, IFunctionConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (input.Reading is "ゆーゆーあいでぃー" ||
-            (!input.Text.KanaInput && CompositionText.Raw(input.Text).ToLowerInvariant() is "uuid" or "guid"))
+            (!input.Text.KanaInput && input.Text.Raw.ToLowerInvariant() is "uuid" or "guid"))
         {
             return new(GenerateAll(input.Context.Now, mode: ""), UtilityPlacement.Append) { Learnable = false };
         }

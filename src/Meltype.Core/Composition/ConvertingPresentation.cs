@@ -3,7 +3,6 @@
 
 using Meltype.Conversion;
 using Meltype.Dictionary;
-using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -27,11 +26,7 @@ internal static class ConvertingPresentation
         {
             if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            var half = TextChars.ToHalfWidth(c);
-            if (half != c && clause.Candidates.Contains(half)) return CandidateNote.FullWidth;
-            var full = TextChars.ToFullWidth(c);
-            if (full != c && clause.Candidates.Contains(full)) return CandidateNote.HalfWidth;
-            return CandidateNote.None;
+            return ClauseCandidates.WidthNote(clause.Candidates, c);
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }
