@@ -657,6 +657,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
+### 化学物質の一覧 (dictionaries/chemical-compounds.txt)
+
+日本語名・化学式・出典の URL を Meltype のために作成しました。出典は、物質の同定に [PubChem](https://pubchem.ncbi.nlm.nih.gov/) の CID のページ、PubChem に CID が無い物質は [Wikidata](https://www.wikidata.org/) の項目のページです。高分子・混合物など単一の物質でない名前は、その種類を表す Wikidata の項目を出典にしています。出典の照合には Wikidata の日本語・英語のラベルと[日本語版 Wikipedia](https://ja.wikipedia.org/) の記事名を使いました。
+
+- PubChem のデータは、米国国立衛生研究所 (NIH) の PubChem から取得しました。利用条件: https://pubchem.ncbi.nlm.nih.gov/docs/legal-notices
+- Wikidata のデータは CC0 1.0 です。https://www.wikidata.org/wiki/Wikidata:Licensing
+- 日本語版 Wikipedia の記事名は出典の照合にだけ使い、記事の本文は含みません。Wikipedia の文章は CC BY-SA 4.0 と GFDL で提供されています。https://ja.wikipedia.org/wiki/Wikipedia:著作権
+
 ### そのほかの辞書
 
 `dictionaries/` の辞書 (日本語・英語の単語、固有名詞、同音異義語の候補、文脈の手がかり) は Meltype のために作成したもので、

@@ -114,7 +114,7 @@ internal static class Sentences
         if (clauses.Count == 0) return null;
         if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
-        if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, segments[0].Kana)];
+        if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, utility.Reading ?? segments[0].Kana)];
         return new StartedSentence.Built(clauses);
     }
 
