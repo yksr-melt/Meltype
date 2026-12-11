@@ -131,8 +131,7 @@ internal sealed class WordJudge
     {
         if (manual || raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return false;
         var lower = raw.ToLowerInvariant();
-        var analysis = Romaji.Analyze(lower);
-        if (!analysis.IsValid || analysis.Partial.Length == 0 || analysis.Partial is "n" or "nn") return false;
+        if (Romaji.Analyze(lower, final: true) is not { IsValid: true, Partial.Length: > 0 }) return false;
         return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
     }
 
@@ -203,7 +202,7 @@ internal sealed class WordJudge
         return Romaji.AnalyzeFragment(rest) is not { IsValid: true, Partial: "" } || IsListedEnglishWord(learning, rest);
     }
 
-    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/names.txt) になるか (Takahashi・Sato)。</summary>
+    /// <summary>大文字 1 文字の後ろが小文字だけで、ローマ字で読むと日本人の姓・名の読み (dictionaries/tables/names.txt) になるか (Takahashi・Sato)。</summary>
     internal bool IsJapaneseName(string span) =>
         span.Skip(1).All(char.IsAsciiLetterLower) && Romaji.ConvertLenient(span.ToLowerInvariant(), final: true) is var reading &&
         reading.All(KanaChars.IsHiragana) && CommonReadings.Names.Contains(CommonReadings.WithoutLongVowels(reading));

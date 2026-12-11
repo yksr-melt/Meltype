@@ -82,6 +82,11 @@ public static class ProjectInfo
         $"{SourceUrl}/issues/new?template={Uri.EscapeDataString(template)}&os={Uri.EscapeDataString(os)}" +
         $"&version={Uri.EscapeDataString(version)}&environment={Uri.EscapeDataString(environment)}";
 
+    /// <summary>Mac 版・Linux 版の不具合報告 (1-bug.yml) を開く URL。os は "Mac" か "Linux"。</summary>
+    public static string BugReportUrl(Settings settings, string os) =>
+        GitHubReportUrl("1-bug.yml", os, CoreVersion,
+            Environment(settings, $"{WithCommit(CoreVersion)} ({os})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})"));
+
     /// <summary>
     /// 自分で直した誤判定を、「変換・判定の間違い」のひな形 (2-misdetection.yml) に入れた状態で開く URL (issue #284)。
     /// 欄の id (typed・actual・expected・key・zenzai・context) は、ひな形と合わせる。

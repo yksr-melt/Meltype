@@ -52,7 +52,7 @@ internal sealed class CompositionService : IDisposable
             if (!_invoker.IsDisposed && _invoker.IsHandleCreated)
                 _invoker.BeginInvoke(() => _smoothCaret.SetEnabled(_settings().UsesSmoothCaret));
         };
-        // Mozc (同梱の mozc\meltype_mozc_helper.exe) と Zenzai (zenzai\)
+        // Mozc (同梱の mozc\mozc_server.exe) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();
     }

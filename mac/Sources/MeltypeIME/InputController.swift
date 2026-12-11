@@ -239,10 +239,9 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         menu.addItem(.separator())
         let importItem = menu.addItem(withTitle: "macOSのユーザー辞書を取り込む…", action: #selector(importUserDictionary(_:)), keyEquivalent: "")
         importItem.target = self
-        let settingsItem = menu.addItem(withTitle: "Meltype を開く…", action: #selector(openSettings(_:)), keyEquivalent: "")
+        let settingsItem = menu.addItem(withTitle: "Meltype の設定…", action: #selector(openSettings(_:)), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(withTitle: "Meltype のデータフォルダを開く (設定・ユーザー辞書)", action: #selector(openDataFolder(_:)), keyEquivalent: "")
-        menu.addItem(withTitle: "不具合の報告・提案…", action: #selector(openReport(_:)), keyEquivalent: "")
         return menu
     }
 
@@ -304,11 +303,6 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
             alert.informativeText = error.localizedDescription + "\n\n" + MacUserDictionary.exportGuide
         }
         alert.runModal()
-    }
-
-    @objc private func openReport(_ sender: Any?) {
-        guard let url = NativeCore.shared.reportUrl else { return }
-        NSWorkspace.shared.open(url)
     }
 
     /// 設定アプリ (Meltype Settings.app)。install.sh は ~/Applications に、Homebrew は /Applications に入れるので、場所ではなく bundle ID で探す。

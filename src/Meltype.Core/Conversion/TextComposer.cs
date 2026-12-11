@@ -120,7 +120,7 @@ internal static class TextComposer
     /// <summary>変換していないときの変換ボックスの表示 (確定するときの文字にもする)。<see cref="Clauses"/> の並びを見せる。</summary>
     /// <param name="final">確定・変換のときは true (語末の n を ん にする)。</param>
     /// <param name="answer"><see cref="Clauses"/> の answer。</param>
-    public static ComposedText Compose(this TypedText text, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer = null) =>
+    public static ComposedText Compose(this TypedText text, bool final, Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer = null) =>
         text.Shown(text.Clauses(final, answer));
 
     /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
@@ -203,8 +203,8 @@ internal static class TextComposer
     /// 変換していないときの文節の並び。F6〜F10 などで表示の形を選んだ入力は、その形にした 1 文節。
     /// 自動の表示では、英語の区間は英字のまま、日本語の区間はかな (answer があれば answer の文節)。数字だけ・水平線・保護区間だけの入力は、打ったままの 1 文節。
     /// </summary>
-    /// <param name="answer">日本語の区間 (かな, 前の区間が英語か, 並びのその区間より前の文字) の文節を返す関数 (ライブ変換)。null ならかなのまま。</param>
-    public static IReadOnlyList<TypingClause> Clauses(this TypedText text, bool final, Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer)
+    /// <param name="answer">日本語の区間 (かな, 並びのその区間より前の文字) の文節を返す関数 (ライブ変換)。null ならかなのまま。</param>
+    public static IReadOnlyList<TypingClause> Clauses(this TypedText text, bool final, Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer)
     {
         if (Formed(text, final) is { } formed) return [new TypingClause.Formed(text.AllKana(final), formed)];
         if (text.IsNumeric) return Literal(text, final, Numeric(text));
@@ -219,7 +219,7 @@ internal static class TextComposer
     /// 入力途中の子音は、最後の区間に入っている分だけをその区間の最後の文節が持つ (#2417)。Space の変換の読み (<see cref="ConversionSegments"/>) もここから作る。
     /// </summary>
     private static List<IReadOnlyList<TypingClause>> SegmentClauses(TypedText text, IReadOnlyList<CompositionSegment> segments, bool final,
-        Func<string, bool, string, IReadOnlyList<TypingClause.Japanese>>? answer)
+        Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer)
     {
         var result = new List<IReadOnlyList<TypingClause>>(segments.Count);
         // 並びのその区間より前の文字 (answer に渡す)
@@ -254,7 +254,7 @@ internal static class TextComposer
                     kana = kana[..^laughter];
                 }
             }
-            IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, i > 0 && segments[i - 1].IsEnglish, before.ToString()) : [new TypingClause.Kana(kana)];
+            IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, before.ToString()) : [new TypingClause.Kana(kana)];
             // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
             if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
             result.Add(answered);

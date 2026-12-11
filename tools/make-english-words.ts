@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// SCOWL (Spell Checker Oriented Word Lists、Kevin Atkinson) から、よく使う英単語の一覧 dictionaries/english-words.txt を作る。
+// SCOWL (Spell Checker Oriented Word Lists、Kevin Atkinson) から、よく使う英単語の一覧 dictionaries/tables/english-words.txt を作る。
 // 全 OS で、英単語 (meeting) を知るのに使う。
-//   node tools/make-english-words.ts <SCOWL の final フォルダー> > dictionaries/english-words.txt
+//   node tools/make-english-words.ts <SCOWL の final フォルダー> > dictionaries/tables/english-words.txt
 // SCOWL は http://wordlist.aspell.net/ (scowl-2020.12.07.zip)。大きさ 35 まで (よく使う語) の english / american は全部使う。
 // 大きさ 80 まで (あまり使わない語: interrobang) は、日本語を打つつもりで打つことがまず無い語だけを足す。
 import fs from 'node:fs';
