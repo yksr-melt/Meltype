@@ -4,7 +4,7 @@
 namespace Meltype.UI;
 
 /// <summary>
-/// Meltype の画面 (打鍵数・リリースノート) の色・ロゴ・ボタン。色はパステルのピンクと水色。ピンクは設定アプリ (src/Meltype.Settings/MeltypeTheme.cs) と同じ値、Sky・SkyDeep は Web サイト (web/public/assets/css/site.css の --sky・--sky-deep) と同じ値。
+/// Meltype の画面 (打鍵数・リリースノート) の色・ロゴ・ボタン。色の役割と、ほかの画面との違いは docs/dev/VISUAL_DESIGN.md。
 /// WinForms は OS のダークモードに合わせないので、ライトの色だけを持つ。
 /// </summary>
 internal static class MeltypeLook
