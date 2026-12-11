@@ -113,8 +113,9 @@ dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単�
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
-# 辞書を変更したとき
+# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/ は WordDictionaryTests が検査する)
 node tools/check-dictionaries.ts
+dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
 `--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc の `mozc_server` で漢字変換する。`mozc_server` は `node tools/fetch-mozc.ts` で取得する（`native/mozc/MOZC_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、`mozc.patch` や `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
@@ -179,8 +180,6 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
-
-打って Enter で確定した結果だけを確かめる例は、`src/Meltype.Core.Tests/typing/` の TSV に書く (形式は `TypingCaseTests.cs`)。テストは変換エンジンを使わずに打つので、期待は判定だけで確定した結果 (英字とかな) を書く。
 
 報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
