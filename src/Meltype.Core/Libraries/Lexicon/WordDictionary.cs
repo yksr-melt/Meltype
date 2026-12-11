@@ -176,8 +176,7 @@ internal static class WordDictionary
                     break;
                 case "SPELLING":
                     if (spelling is not null) throw new FormatException("SPELLING が 2 つある");
-                    // 打った英字は小文字にして引く
-                    if (value.IsEmpty || value.ContainsAnyExceptInRange(' ', '~') || value.ContainsAnyInRange('A', 'Z')) throw new FormatException($"SPELLING「{value}」が大文字を含まない ASCII でない");
+                    if (!IsSpelling(value)) throw new FormatException($"SPELLING「{value}」が大文字を含まない ASCII でない");
                     spelling = valueRange;
                     break;
                 case "VARIANT":
@@ -186,13 +185,7 @@ internal static class WordDictionary
                     variant = true;
                     break;
                 case "READING":
-                    if (value.IsEmpty) throw new FormatException("READING に読みが無い");
-                    var reading = ParseReading(line, valueRange);
-                    foreach (var other in readings)
-                    {
-                        if (line[other.Text].SequenceEqual(line[reading.Text])) throw new FormatException($"READING「{line[reading.Text]}」が重複している");
-                    }
-                    readings.Add(reading);
+                    AddReading(line, valueRange, readings);
                     break;
                 default:
                     throw new FormatException($"「{key}」が知らないキー");
@@ -201,6 +194,22 @@ internal static class WordDictionary
         if (wordClass is not { } resolved) throw new FormatException("CLASS が無い");
         if (readings.Count == 0) throw new FormatException("READING が無い");
         return new(surface!.Value, resolved, spelling, variant);
+    }
+
+    /// <summary>打った英字は小文字にして引くので、綴りは大文字を含まない ASCII。</summary>
+    private static bool IsSpelling(ReadOnlySpan<char> value) =>
+        !value.IsEmpty && !value.ContainsAnyExceptInRange(' ', '~') && !value.ContainsAnyInRange('A', 'Z');
+
+    /// <summary>READING の欄 (行の中の valueRange) を readings に足す。</summary>
+    private static void AddReading(ReadOnlySpan<char> line, Range valueRange, List<ReadingRange> readings)
+    {
+        if (line[valueRange].IsEmpty) throw new FormatException("READING に読みが無い");
+        var reading = ParseReading(line, valueRange);
+        foreach (var other in readings)
+        {
+            if (line[other.Text].SequenceEqual(line[reading.Text])) throw new FormatException($"READING「{line[reading.Text]}」が重複している");
+        }
+        readings.Add(reading);
     }
 
     /// <summary>「読み [フラグ …]」(行の中の valueRange)。</summary>
