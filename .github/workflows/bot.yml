@@ -7,7 +7,7 @@
 #     管理者: /release <版> /pre-release <版> (コメントの 1 行目だけ。タグとリリースの下書きを作り、配布物のビルドを始める)
 # Issue・コメントの文は誰でも書けるので、run: の中に ${{ }} で埋め込まず、環境変数で値として渡す。
 # Pull Request のコードは、書き込みの権限を持たない job (run・pr) でだけ動かす。結果のコメントは別の job (report) が書く。
-# 漢字変換には、main からビルドした mozc_server (job mozc) を使う。
+# 漢字変換には、main からビルドした mozc_server (job mozc) を使う。最新のリリースで打つときは、そのリリースの zip の Mozc を使う。
 # run・pr は main のキャッシュのスコープで動くので、そこで動いた Pull Request のコードは Actions のキャッシュ (main・タグのビルドが戻す) に書き込める。
 name: bot
 
@@ -159,26 +159,38 @@ jobs:
           $helper = (Resolve-Path 'native/mozc/bin/linux/mozc_server').Path
           chmod +x $helper
           "MELTYPE_MOZC=$helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      # /repro は Zenzai (最新のリリースの zip の zenzai/ の llama-server とモデル) も使った結果を返す
-      - name: Zenzai from latest release
-        if: needs.parse.outputs.action == 'repro'
+      # 最新のリリース (pre-release を除く) の zip。リリースの版は、その zip の mozc/ の Mozc で打つ (main の mozc_server とは版によってやり取りできない)。
+      # /repro は Zenzai (zip の zenzai/ の llama-server とモデル) も使った結果を返す
+      - name: Latest release
+        id: release
+        if: contains(fromJSON('["repro","ca"]'), needs.parse.outputs.action)
         env:
           GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ needs.parse.outputs.action }}
         run: |
           # フォークにはリリースが無いことがあるので、upstream から取る。'Meltype-*-linux.zip' は端末版の zip にも当たるので、タグから名前を作る
           $tag = gh release view --repo yksr-melt/Meltype --json tagName --jq .tagName
           $zip = "Meltype-$($tag.TrimStart('v'))-linux.zip"
           gh release download $tag --repo yksr-melt/Meltype --pattern $zip --dir $env:RUNNER_TEMP
-          unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP
-          $zenzai = "$env:RUNNER_TEMP/Meltype-linux/zenzai"
-          "MELTYPE_ZENZAI_SERVER=$zenzai/llama-server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "MELTYPE_ZENZAI_MODEL=$((Get-Item "$zenzai/*.gguf").FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/mozc/*' 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP
+          # ワークアラウンド: 1.8.0 までの zip の Mozc は変換ヘルパー (meltype_mozc_helper)。mozc_server を同梱したリリースが出たら meltype_mozc_helper を消す
+          $mozc = @('mozc_server', 'meltype_mozc_helper' | ForEach-Object { "$env:RUNNER_TEMP/Meltype-linux/mozc/$_" } | Where-Object { Test-Path $_ })
+          if ($mozc.Count -eq 0) { throw "$zip の mozc/ に Mozc がありません" }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "mozc=$($mozc[0])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if ($env:ACTION -eq 'repro') {
+            $zenzai = "$env:RUNNER_TEMP/Meltype-linux/zenzai"
+            "MELTYPE_ZENZAI_SERVER=$zenzai/llama-server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            "MELTYPE_ZENZAI_MODEL=$((Get-Item "$zenzai/*.gguf").FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
       - name: Run
         env:
           ACTION: ${{ needs.parse.outputs.action }}
           KEYS: ${{ needs.parse.outputs.keys }}
           REPROS: ${{ needs.parse.outputs.repros }}
           VERSIONS: ${{ needs.parse.outputs.versions }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_MOZC: ${{ steps.release.outputs.mozc }}
           MELTYPE_UTF8: '1'
         run: |
           [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -198,21 +210,22 @@ jobs:
           # 表の並びは report (meltype-bot.ts) が VERSIONS の順に決める
           $versions = if ($env:VERSIONS) { @($env:VERSIONS | ConvertFrom-Json) } else {
             [pscustomobject]@{ name = 'main'; sha = (git rev-parse HEAD) }
-            $tag = git tag -l 'v*' --sort=-v:refname | Select-Object -First 1
-            if ($tag -and (git ls-tree --name-only $tag src/Meltype.Core.DevTools/Repro.cs src/Meltype.Core.Tests/Repro.cs)) { [pscustomobject]@{ name = $tag; sha = (git rev-parse "$tag^{commit}") } }
+            [pscustomobject]@{ name = $env:RELEASE_TAG; sha = (git rev-parse "$env:RELEASE_TAG^{commit}"); mozc = $env:RELEASE_MOZC }
           }
           $head = git rev-parse HEAD
+          $mainMozc = $env:MELTYPE_MOZC
           $done = @{}
           foreach ($v in @($versions | Sort-Object -Stable { $_.name -eq 'pr' })) {
             if ($done.ContainsKey($v.sha)) { continue }
             $done[$v.sha] = $true
+            $env:MELTYPE_MOZC = if ($v.mozc) { $v.mozc } else { $mainMozc }
             $root = '.'
             if ($v.sha -ne $head) {
               $root = "../$($v.name)"
               git fetch --quiet --no-tags origin $v.sha
               git worktree add --quiet --detach $root $v.sha
             }
-            # src/Meltype.Core.DevTools に分ける前の版 (リリースのタグなど) は、--repro が src/Meltype.Core.Tests にある
+            # src/Meltype.Core.DevTools に分ける前の commit (/repro <SHA> の、古い main から分かれた PR の merge base) は、--repro が src/Meltype.Core.Tests にある
             $devTools = if (Test-Path "$root/src/Meltype.Core.DevTools") { "$root/src/Meltype.Core.DevTools" } else { "$root/src/Meltype.Core.Tests" }
             $i = 0
             foreach ($r in ($env:REPROS | ConvertFrom-Json)) {
