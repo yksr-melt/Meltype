@@ -62,25 +62,22 @@ internal static class SettingsPage
     /// <summary>項目のカードを縦に並べる。設定以外のページ (<see cref="Pages"/>) の上にも置く。openGroup があれば <see cref="Groups"/> の項目を 1 枚にまとめる。</summary>
     public static StackPanel Cards(IEnumerable<SettingItem> items, SettingsStore store, Window owner, Action<string>? openGroup, bool profileNote = true)
     {
-        var cards = new StackPanel { Spacing = 8 };
+        var cards = new StackPanel { Spacing = 10 };
         // 値はトレイで選んだプロファイルにも入るので、プロファイルを使い分けている人には、どれを変えているかを出す
         if (profileNote && store.Current.Profiles.Count > 1)
             cards.Children.Add(new TextBlock { Text = $"プロファイル「{store.Current.ActiveProfile}」の値を変えています。", Classes = { "hint" }, Margin = new Thickness(0, 0, 0, 8) });
-        // 項目は 1 枚のカードにまとめ、細い線で区切る (1 項目 1 枚の箱が並ぶと、箱の縁ばかりが目に入る)
-        var rows = new StackPanel { Classes = { "rows" } };
         var list = items.ToList();
         foreach (var item in list)
         {
             if (openGroup is not null && GroupOf(item) is { } group)
             {
                 if (item.Property.Name == group.Properties.First(p => list.Any(i => i.Property.Name == p)))
-                    rows.Children.Add(GroupCard(group, openGroup));
+                    cards.Children.Add(GroupCard(group, openGroup));
                 continue;
             }
-            rows.Children.Add(Card(item, SettingEditors.Create(new EditorContext(item, store, owner))));
-            if (OperatingSystem.IsWindows()) rows.Children.AddRange(WindowsCards.After(item));
+            cards.Children.Add(Card(item, SettingEditors.Create(new EditorContext(item, store, owner))));
+            if (OperatingSystem.IsWindows()) cards.Children.AddRange(WindowsCards.After(item));
         }
-        if (rows.Children.Count > 0) cards.Children.Add(new Border { Classes = { "cardGroup" }, Child = rows });
         return cards;
     }
 

@@ -24,11 +24,9 @@ internal abstract class KeyCountCanvas : Control
     protected readonly Font Heading = new("Yu Gothic UI", 11F, FontStyle.Bold);
     protected readonly Font Figure = new("Segoe UI Semibold", 13F);
 
-    protected static readonly Color Ink = Color.FromArgb(0x1F, 0x2A, 0x44);
-    protected static readonly Color Muted = Color.FromArgb(0x6B, 0x76, 0x8F);
-    protected static readonly Color Empty = Color.FromArgb(0xEE, 0xF2, 0xF6);
-    /// <summary>左手 / 右手の右手の色 (ロゴのペリウィンクル)。</summary>
-    protected static readonly Color Peri = Color.FromArgb(0x73, 0x91, 0xEE);
+    protected static readonly Color Ink = MeltypeLook.Ink;
+    protected static readonly Color Muted = MeltypeLook.Muted;
+    protected static readonly Color Empty = Color.FromArgb(0xF1, 0xEE, 0xF4);
 
     protected KeyCountCanvas()
     {
@@ -86,19 +84,17 @@ internal abstract class KeyCountCanvas : Control
     }
 
     /// <summary>
-    /// 数の多さの色。0 は灰色、少ないほど淡い水色で、多くなるにつれてロゴの色の順 (水色 → ペリウィンクル → ピンク) に移る。
+    /// 数の多さの色。0 は灰色、少ないほど淡い水色で、多いキーはピンク (多いほど濃い)。
+    /// 水色とピンクを混ぜると間がくすんだ紫になるので、混ぜずに途中で水色からピンクに切り替える。
     /// 平方根で伸ばす (よく打つキーの数は少ないキーの何十倍もあるので、そのままでは少ないキーがみな同じ淡さになる)。
     /// </summary>
     protected static Color Shade(long value, long max)
     {
         if (value <= 0 || max <= 0) return Empty;
         var t = Math.Sqrt((double)value / max);
-        return t switch
-        {
-            < 0.45 => Mix(Color.FromArgb(0xDC, 0xF0, 0xFC), MeltypeLook.Sky, t / 0.45),
-            < 0.8 => Mix(MeltypeLook.Sky, MeltypeLook.Peri, (t - 0.45) / 0.35),
-            _ => Mix(MeltypeLook.Peri, MeltypeLook.Pink, (t - 0.8) / 0.2),
-        };
+        return t < 0.6
+            ? Mix(MeltypeLook.SkySoft, MeltypeLook.Sky, t / 0.6)
+            : Mix(Color.FromArgb(0xFF, 0xB8, 0xD2), Color.FromArgb(0xFF, 0x6F, 0xA3), (t - 0.6) / 0.4);
     }
 
     /// <summary>Shade の地に載せる文字の色 (濃い地なら白)。</summary>
@@ -208,7 +204,7 @@ internal sealed class KeyCountToday : KeyCountCanvas
             Tip(new RectangleF(bars.X + i * slot, bars.Y, slot, bars.Height), $"{day:M/d (ddd)}  {N(_days[i])} 打");
         }
         Write(g, "14 日間", Small, bars.X, bars.Bottom + U(4), Muted);
-        using var line = new Pen(Color.FromArgb(0xE6, 0xEA, 0xF0));
+        using var line = new Pen(MeltypeLook.Line);
         g.DrawLine(line, 0, height - 1, Width, height - 1);
         return height;
     }
@@ -374,9 +370,9 @@ internal sealed class KeyCountAnalysis : KeyCountCanvas
         {
             var labelWidth = U(72);
             Write(g, leftText, Bold, x, y, MeltypeLook.SkyDeep);
-            Write(g, rightText, Bold, x + width - Measure(g, rightText, Bold).Width, y, Peri);
+            Write(g, rightText, Bold, x + width - Measure(g, rightText, Bold).Width, y, MeltypeLook.PinkDeep);
             var bar = new RectangleF(x + labelWidth, y + U(6), width - labelWidth * 2, barHeight);
-            Fill(g, bar, barHeight / 2F, left + right == 0 ? Empty : Peri);
+            Fill(g, bar, barHeight / 2F, left + right == 0 ? Empty : MeltypeLook.Pink);
             if (left > 0) Fill(g, bar with { Width = (float)(bar.Width * left) }, barHeight / 2F, MeltypeLook.Sky);
             Tip(bar, "英字・数字・記号のキーを、タッチタイピングで打つ手で分けた割合");
             var facts = $"打ち直し (BackSpace・Delete) {a.CorrectionShare:P1}　　スペース {a.SpaceShare:P1}　　修飾キー {a.ModifierShare:P1}";
