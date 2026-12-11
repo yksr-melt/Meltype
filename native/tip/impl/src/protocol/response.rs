@@ -30,6 +30,11 @@ impl Response {
     }
 }
 
+/// `{"openSettings":true}` を受け付けたか。受け付けたら `{}` が返る (別ビルドなら `{"stale":true}`、読めない要求なら `{"active":false,…}`)
+pub fn parse_accepted(json: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(json).is_ok_and(|map| map.is_empty())
+}
+
 /// 背景の変換の結果の世代 (`{"wait":…}` の応答)
 pub fn parse_generation(json: &[u8]) -> Option<i64> {
     #[derive(Deserialize)]

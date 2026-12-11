@@ -71,7 +71,7 @@ ITfTextInputProcessorEx* CreateInner(const std::wstring& hash, HWND window) {
 
 constexpr wchar_t kWindowClass[] = L"Meltype.Tip.Stub";
 
-class StubService final : public ITfTextInputProcessorEx, public ITfDisplayAttributeProvider {
+class StubService final : public ITfTextInputProcessorEx, public ITfDisplayAttributeProvider, public ITfFnConfigure {
 public:
     StubService() {
         static const ATOM registered = [] {
@@ -96,6 +96,8 @@ public:
             *ppv = static_cast<ITfTextInputProcessorEx*>(this);
         } else if (IsEqualIID(riid, IID_ITfDisplayAttributeProvider)) {
             *ppv = static_cast<ITfDisplayAttributeProvider*>(this);
+        } else if (IsEqualIID(riid, IID_ITfFunction) || IsEqualIID(riid, IID_ITfFnConfigure)) {
+            *ppv = static_cast<ITfFnConfigure*>(this);
         }
         if (*ppv == nullptr) return E_NOINTERFACE;
         AddRef();
@@ -145,6 +147,20 @@ public:
         if (provider == nullptr) return E_FAIL;
         HRESULT hr = provider->GetDisplayAttributeInfo(guid, ppInfo);
         provider->Release();
+        return hr;
+    }
+
+    // ITfFnConfigure (Windows の設定の「キーボード オプション」などが、IME を起動せずに呼ぶ)
+    STDMETHODIMP GetDisplayName(BSTR* name) override {
+        if (name == nullptr) return E_INVALIDARG;
+        *name = SysAllocString(kDisplayName);
+        return *name ? S_OK : E_OUTOFMEMORY;
+    }
+    STDMETHODIMP Show(HWND parent, LANGID langid, REFGUID profile) override {
+        ITfFnConfigure* configure = nullptr;
+        if (inner_ == nullptr || FAILED(inner_->QueryInterface(IID_ITfFnConfigure, reinterpret_cast<void**>(&configure)))) return E_NOTIMPL;
+        HRESULT hr = configure->Show(parent, langid, profile);
+        configure->Release();
         return hr;
     }
 
