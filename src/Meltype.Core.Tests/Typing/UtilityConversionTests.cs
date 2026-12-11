@@ -219,6 +219,21 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void HarderVariant_ByPhrase()
+    {
+        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (candidates.txt)。
+        // 変換エンジンが 難しい方の|斎藤 と文節に分けても、読み全体が補助辞書の語なので 1 つの文節にまとめ、2 番目の候補に出す
+        var converter = new SplitConverter(new() { ["むずかしいほうのさいとう"] = [new("むずかしいほうの", "難しい方の"), new("さいとう", "斎藤")] });
+        var k = new Keyboard(converter: converter);
+        k.Type("muzukasiihounosaitou ");
+        var shown = k.Host.View!.Candidates.ToList();
+        Assert.True(shown.Count > 1 && shown[0] == "難しい方の斎藤" && shown[1] == "齋藤", string.Join(",", shown));
+        k = new Keyboard(converter: converter);
+        Choose(k, "muzukasiihounosaitou", "齊藤");
+        Assert.Equal("齊藤", k.Host.Document);
+    }
+
+    [Fact]
     public static void Issue345_EverydayWordsAreNotRadicalNames()
     {
         // 逆向き: 呼び名 1 つだけ・「と」でつないだもの・呼び名でない語は出さない

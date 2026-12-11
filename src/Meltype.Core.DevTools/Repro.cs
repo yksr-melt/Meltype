@@ -256,7 +256,8 @@ internal static class Checks
             {
                 case Input.Reading(var reading):
                     {
-                        var found = candidates.Lookup(reading).Concat(mozc?.Candidates(reading, long.MaxValue) ?? []).Distinct().ToList();
+                        // 分野の辞書の語 (domain-*.txt) も、変換の候補の一覧の後ろに出るので含める
+                        var found = candidates.Lookup(reading).Concat(mozc?.Candidates(reading, long.MaxValue) ?? []).Concat(candidates.LookupDomain(reading)).Distinct().ToList();
                         results.Add(new(typed, expected, "候補", string.Join(" ", found.Take(12)), found.Contains(expected)));
                         break;
                     }

@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Meltype.Windows\Meltype.Windows.csproj" />
     <ProjectReference Include="..\Meltype.Windows.DevTools\Meltype.Windows.DevTools.csproj" />
+    <ProjectReference Include="..\Meltype.Setup.Core\Meltype.Setup.Core.csproj" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <PackageReference Include="Xunit.StaFact" Version="4.0.24" />
     <Using Include="Xunit" />
