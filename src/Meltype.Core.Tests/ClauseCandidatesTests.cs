@@ -538,6 +538,21 @@ public static class ClauseCandidatesTests
         Assert.True(k.Host.View!.Candidates.Contains("氣"), string.Join(" ", k.Host.View!.Candidates));
     }
     [Fact]
+    public static void NameVariantKanji_AreOfferedByNameAndReading()
+    {
+        // 変換エンジンの辞書に無い異体字 (𠮷 は UTF-16 で 2 単位) を、字の呼び名と元の字の読みで出し、選んだら確定できる
+        foreach (var (typed, variant) in new[] { ("tutiyosi ", "𠮷"), ("yosi ", "𠮷"), ("hasigodaka ", "髙"), ("tatusaki ", "﨑") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var candidates = k.Host.View!.Candidates.ToList();
+            Assert.True(candidates.Contains(variant), typed + ": " + string.Join(" ", candidates));
+            for (var i = 0; i < candidates.Count && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != variant; i++) k.Press(VirtualKeys.Space);
+            k.Press(VirtualKeys.Return);
+            Assert.Equal(variant, k.Host.Document);
+        }
+    }
+    [Fact]
     public static void WiWe_OfferOldKana()
     {
         var k = new Keyboard();
