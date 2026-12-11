@@ -227,6 +227,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 配布用のパッケージを作成する・Windows にインストールして検証するときは [docs/dev/DEVELOPMENT.md](docs/dev/DEVELOPMENT.md) を読む。
 機能を追加するか判断するときは [CONTRIBUTING.md](CONTRIBUTING.md) の「運営の方針」、PR を出すときは「Pull Request を送る場合」を読む。
+画面・Web サイト・画像の色を変更するときは、先に [docs/dev/VISUAL_DESIGN.md](docs/dev/VISUAL_DESIGN.md) を読み、変更した色を同じ PR で更新する。
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
 コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
 テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。

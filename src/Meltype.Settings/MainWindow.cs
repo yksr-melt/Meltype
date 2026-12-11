@@ -20,7 +20,7 @@ internal sealed class MainWindow : Window
     /// <summary>
     /// 左の一覧の順とアイコン。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
     /// 分類と同じ名前のページは、ページの上に分類の設定を並べる (設定と、それが使うデータを 1 か所で見せる)。
-    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。
+    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。地の色は水色とピンクを交互にする (<see cref="Tile"/>)。
     /// </summary>
     private static readonly (string Title, FASymbol Icon)[] PageOrder =
     [
@@ -42,6 +42,21 @@ internal sealed class MainWindow : Window
         // プロファイルは使う人が少ないので、一覧の下に置く
         ("プロファイル", FASymbol.Contact),
     ];
+
+    /// <summary>ページのアイコンを、ページの色の角の丸い地に載せる (左の一覧と、ページの見出し)。一覧に無いページなら null。</summary>
+    internal static Border? Tile(string title, double size)
+    {
+        var index = Array.FindIndex(PageOrder, p => p.Title == title);
+        if (index < 0) return null;
+        var (_, icon) = PageOrder[index];
+        var tone = index % 2 == 0 ? "Sky" : "Pink";
+        var glyph = new FASymbolIcon { Symbol = icon, FontSize = size * 0.58, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var tile = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.3), VerticalAlignment = VerticalAlignment.Center, Child = glyph };
+        // 色はライト / ダークで変わるので、リソースの名前で引く
+        tile.Bind(Border.BackgroundProperty, tile.GetResourceObservable($"MeltTile{tone}"));
+        glyph.Bind(FASymbolIcon.ForegroundProperty, glyph.GetResourceObservable($"MeltTile{tone}Ink"));
+        return tile;
+    }
 
     private readonly SettingsStore _store = new();
     private readonly IReadOnlyList<(string Category, IReadOnlyList<SettingItem> Items)> _catalog = [.. SettingsCatalog.ForThisPlatform().OrderBy(g => PageIndex(g.Category))];
@@ -184,7 +199,7 @@ internal sealed class MainWindow : Window
             Spacing = 12,
             Children =
             {
-                new FASymbolIcon { Symbol = PageOrder[PageIndex(title)].Icon, FontSize = 18, VerticalAlignment = VerticalAlignment.Center },
+                Tile(title, 26)!,
                 new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
             },
         };
