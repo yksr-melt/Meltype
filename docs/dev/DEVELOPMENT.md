@@ -259,4 +259,11 @@ dotnet format whitespace --folder --verify-no-changes
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
 ```
 
+JavaScript・TypeScript を変更した場合は、ルートで `pnpm install` の後にフォーマットと型検査を実行します。
+
+```bash
+pnpm run format
+pnpm run typecheck
+```
+
 Core の JSON は NativeAOT でも動くソース生成のシリアライザーを使います。通常のテストだけでなく、C API と設定アプリの AOT 解析も [lint.yml](../../.github/workflows/lint.yml) が行います。
