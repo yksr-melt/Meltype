@@ -218,6 +218,9 @@ importers:
 
   web:
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 5.20261209.1
+        version: 5.20261209.1
       marked:
         specifier: 18.2.0
         version: 18.2.0
@@ -229,7 +232,7 @@ importers:
         version: 7.0.2
       wrangler:
         specifier: ^4.154.0
-        version: 4.169.0(@types/node@26.6.11)
+        version: 4.169.0(@cloudflare/workers-types@5.20261209.1)(@types/node@26.6.11)
 
 packages:
 
@@ -344,6 +347,9 @@ packages:
     engines: {node: '>=16'}
     cpu: [x64]
     os: [win32]
+
+  '@cloudflare/workers-types@5.20261209.1':
+    resolution: {integrity: sha512-lyB8jCoYY+hnnM3XbPmey85OtcSvzPdsakwi5ry5BYhoFUKAijYEncYPtzLYaRj1wYFrMzzozr6DzcGDsN0KAA==}
 
   '@cloudflare/workers-utils@0.58.0':
     resolution: {integrity: sha512-Mib8I2ijrBIm7mEykEYq369kOHtJvHIwhUh4n6w+RSuOL8LeXCHRXTKt8luE8irRM9d35kYlG+crDKjE7PQj6g==}
@@ -1587,6 +1593,8 @@ snapshots:
   '@cloudflare/workerd-windows-64@1.20261127.1':
     optional: true
 
+  '@cloudflare/workers-types@5.20261209.1': {}
+
   '@cloudflare/workers-utils@0.58.0':
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
@@ -2447,7 +2455,7 @@ snapshots:
       '@cloudflare/workerd-linux-arm64': 1.20261127.1
       '@cloudflare/workerd-windows-64': 1.20261127.1
 
-  wrangler@4.169.0(@types/node@26.6.11):
+  wrangler@4.169.0(@cloudflare/workers-types@5.20261209.1)(@types/node@26.6.11):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261127.1)
@@ -2463,6 +2471,7 @@ snapshots:
       unenv: 2.0.0-rc.24
       workerd: 1.20261127.1
     optionalDependencies:
+      '@cloudflare/workers-types': 5.20261209.1
       fsevents: 2.3.3
     transitivePeerDependencies:
       - '@types/node'
