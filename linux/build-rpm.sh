@@ -29,7 +29,7 @@ if [[ ! "$rpmversion" =~ ^[0-9][A-Za-z0-9.+~]*$ ]]; then
     exit 1
 fi
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server zenzai/llama-server; do
+for f in libMeltypeNative.so meltype-plugins ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server zenzai/llama-server; do
     [[ -e "$src/$f" ]] || { echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2; exit 1; }
 done
 command -v rpmbuild > /dev/null || { echo "rpmbuild がありません (Fedora なら sudo dnf install rpm-build)" >&2; exit 1; }
@@ -94,10 +94,10 @@ The fcitx5 addon of Meltype.
 
 %install
 mkdir -p %{buildroot}%{target} %{buildroot}%{_datadir}/ibus/component %{buildroot}%{_bindir} %{buildroot}%{_datadir}/applications
-cp -R %{meltype_src}/libMeltypeNative.so %{meltype_src}/ibus-engine-meltype %{meltype_src}/meltype-settings %{meltype_src}/libSkiaSharp.so %{meltype_src}/libHarfBuzzSharp.so %{meltype_src}/icon.png %{meltype_src}/mozc %{meltype_src}/zenzai %{meltype_src}/LICENSE %{meltype_src}/THIRD-PARTY-NOTICES.md %{buildroot}%{target}/
+cp -R %{meltype_src}/libMeltypeNative.so %{meltype_src}/meltype-plugins %{meltype_src}/ibus-engine-meltype %{meltype_src}/meltype-settings %{meltype_src}/libSkiaSharp.so %{meltype_src}/libHarfBuzzSharp.so %{meltype_src}/icon.png %{meltype_src}/mozc %{meltype_src}/zenzai %{meltype_src}/LICENSE %{meltype_src}/THIRD-PARTY-NOTICES.md %{buildroot}%{target}/
 chmod 644 %{buildroot}%{target}/libMeltypeNative.so %{buildroot}%{target}/libSkiaSharp.so %{buildroot}%{target}/libHarfBuzzSharp.so %{buildroot}%{target}/icon.png %{buildroot}%{target}/LICENSE %{buildroot}%{target}/THIRD-PARTY-NOTICES.md
 find %{buildroot}%{target}/zenzai -type f -exec chmod 644 {} +
-chmod 755 %{buildroot}%{target}/ibus-engine-meltype %{buildroot}%{target}/meltype-settings %{buildroot}%{target}/mozc/mozc_server %{buildroot}%{target}/zenzai/llama-server
+chmod 755 %{buildroot}%{target}/meltype-plugins %{buildroot}%{target}/ibus-engine-meltype %{buildroot}%{target}/meltype-settings %{buildroot}%{target}/mozc/mozc_server %{buildroot}%{target}/zenzai/llama-server
 sed "s|@DIR@|%{target}|g" %{meltype_src}/meltype.xml > %{buildroot}%{_datadir}/ibus/component/meltype.xml
 ln -s %{target}/meltype-settings %{buildroot}%{_bindir}/meltype-settings
 sed "s|@DIR@|%{target}|g" %{meltype_src}/ibus-setup-meltype.desktop > %{buildroot}%{_datadir}/applications/ibus-setup-meltype.desktop
@@ -119,6 +119,7 @@ pkill -f %{target}/ibus-engine-meltype > /dev/null 2>&1 || :
 %files
 %dir %{target}
 %{target}/libMeltypeNative.so
+%{target}/meltype-plugins
 %{target}/ibus-engine-meltype
 %{target}/meltype-settings
 %{target}/libSkiaSharp.so

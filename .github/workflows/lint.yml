@@ -45,6 +45,7 @@ jobs:
         run: |
           dotnet build src/Meltype.Core.CApi -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
           dotnet build src/Meltype.Settings -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
+          dotnet build src/Meltype.Plugins -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
 
   rust:
     runs-on: ubuntu-latest

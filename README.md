@@ -103,7 +103,7 @@ Windows のコード署名の方針は [Code signing policy](docs/CODE-SIGNING.m
 | 任意の連携 | 設定した GitHub のリポジトリ・番号の照会、ON にした Discord の打鍵数表示 (Windows・Mac・Linux) など |
 | 保存先 | Windows は `%LOCALAPPDATA%\Meltype`、ポータブル版・Mac・Linux・TTY・Android は [データと学習](docs/USAGE.md#データと学習) を参照 |
 
-打った文字は、利用者が自分で送信する不具合の報告と、設定した連携を除いて外部に送りません。ログと保存データ、各 OS のパスワード欄の対応、脆弱性の連絡先は [SECURITY.md](SECURITY.md) にあります。
+打った文字は、利用者が自分で送信する不具合の報告と、設定した連携、自分で入れたプラグインを除いて外部に送りません。ログと保存データ、各 OS のパスワード欄の対応、脆弱性の連絡先は [SECURITY.md](SECURITY.md) にあります。
 
 <br><br>
 

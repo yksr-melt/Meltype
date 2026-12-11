@@ -72,6 +72,9 @@ internal record ConversionSources
 
     internal Func<GitHubIssueTitles?> GitHubTitles { get; init; } = () => null;
 
+    /// <summary>ユーザーが入れたプラグイン (変換エンジンを用意する前とテストでは null)。</summary>
+    internal Func<PluginHost?> Plugins { get; init; } = () => null;
+
     /// <summary>ユーザーが英字 / かなに直した語の学習。</summary>
     public LanguageMemory? Languages { get; init; }
 }
