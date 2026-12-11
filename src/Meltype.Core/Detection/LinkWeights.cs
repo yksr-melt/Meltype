@@ -15,6 +15,9 @@ internal enum LinkFeature
     /// <summary>英単語どうしがスペースなしで続く。</summary>
     AdjacentEnglish,
 
+    /// <summary>英単語の頭を直前の日本語ローマ字に移すと、既知の日本語の語形になる (tuki|meta → tu|kimeta)。</summary>
+    JapaneseRomajiWordOverlap,
+
     /// <summary>英字 → 日本語 → 英字 と区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は、左が接頭辞のとき (Kilo|へ|arts) だけ数える。</summary>
     Sandwich,
 
@@ -47,6 +50,7 @@ internal sealed class LinkWeights
         [LinkFeature.Switch] = 1,
         [LinkFeature.SentenceSwitch] = 2,
         [LinkFeature.AdjacentEnglish] = 1,
+        [LinkFeature.JapaneseRomajiWordOverlap] = 2,
         [LinkFeature.Sandwich] = 1,
         [LinkFeature.NameSplit] = 3,
         [LinkFeature.SpelledSokuon] = 2,

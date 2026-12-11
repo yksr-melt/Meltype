@@ -236,6 +236,14 @@ internal sealed class WordJudge
             IsPediaEnglishWord(lower);
     }
 
+    /// <summary>ラティスで英語候補になる語のうち、同じ綴りを最後までローマ字としても読める語か。</summary>
+    internal bool IsAmbiguousLatticeEnglishWord(LanguageLearning learning, string lower)
+    {
+        if (!lower.All(char.IsAsciiLetterLower) || ProperNouns.Contains(lower) || !IsLatticeEnglishWord(learning, lower)) return false;
+        var analysis = Romaji.Analyze(lower);
+        return analysis.IsValid && analysis.Partial is "" or "n";
+    }
+
     /// <summary>同梱の英単語の辞書 (english.txt と固有名詞の小文字) の語か。</summary>
     internal bool IsDictionaryWord(string lower) => _english.Words.ContainsWord(lower);
 
