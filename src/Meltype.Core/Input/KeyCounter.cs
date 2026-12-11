@@ -410,8 +410,8 @@ public sealed partial class KeyCounter
         ["down"] = "↓",
     };
 
-    /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。</summary>
-    internal static string KeyName(int vk) => vk switch
+    /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。打鍵数の画面のキーボードの図も、この名前で数を引く。</summary>
+    public static string KeyName(int vk) => vk switch
     {
         >= 0x41 and <= 0x5A or >= 0x30 and <= 0x39 => ((char)vk).ToString(),
         >= 0x60 and <= 0x69 => $"Num{vk - 0x60}",

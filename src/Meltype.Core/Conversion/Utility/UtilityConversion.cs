@@ -107,6 +107,7 @@ internal static class UtilityConversions
         new CalculatorConversion(),
         new SlashDateConversion(),
         new GitHubIssueConversion(),
+        new LatexSymbolConversion(),
         new FunctionConversion(),
         new TypedDateConversion(),
         new KanjiNumberConversion(),

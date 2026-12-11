@@ -17,12 +17,13 @@
 | `src/Meltype.Settings/` | 設定アプリ (Windows・Mac・Linux 共通、Avalonia)。設定・ユーザー辞書・定型文・学習データ・バックアップ。各 OS のビルドが NativeAOT で同梱する |
 | `mac/` | Mac 版の IME (Swift、Input Method Kit) |
 | `linux/` | Linux 版 (IBus・fcitx5 のエンジン) |
-| `native/` | Meltype IME (Windows の TSF の DLL)・Mozc ヘルパー・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)。Mozc-UT の辞書は [MOZC-UT.md](MOZC-UT.md)) |
+| `native/` | Meltype IME (Windows の TSF の DLL)・Mozc (mozc_server)・Zenzai の取得とビルド ([native/mozc/README.md](../../native/mozc/README.md)。Mozc-UT の辞書は [MOZC-UT.md](MOZC-UT.md)) |
 | `src/Meltype.Core.Tests/` | 共通部分のテスト (判定・変換ボックス・学習・品質テスト。xUnit)。Mac・Linux でも動く |
 | `src/Meltype.Core.DevTools/` | 共通部分の調査・計測の CLI (`--repro`・`--perf`・`--accuracy` など) と、テストと共有する打鍵の土台 |
 | `src/Meltype.Windows.Tests/` | Windows 版のテスト (xUnit) |
 | `src/Meltype.Windows.DevTools/` | Windows 版の調査・パッケージ作成の CLI (`--tip-e2e`・`--runtime-closure` など) |
-| `dictionaries/` | 組み込みの辞書 |
+| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`。候補辞書・絵文字・分野の辞書など)。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs` |
+| `dictionaries/tables/` | 組み込みの表 (読みの一覧・英単語・かな配列など)。形式はファイルごとに違い、`tools/check-dictionaries.ts` が検査する |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |
 | `web/` | 公式サイトと報告フォーム (Cloudflare Workers) |
@@ -108,7 +109,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --mixed-context  # 英単語�
 dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  # 遅延 (p95 / p99)・候補の数・控え・メモリ
 ```
 
-打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の変換ヘルパーで漢字に変換します。ヘルパーは `node tools/fetch-mozc-helper.ts` で公開版の zip から取得します (`native/mozc/HELPER_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、そのヘルパーを使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。ヘルパーのソースや `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) して `MELTYPE_MOZC` に指定します。
+打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の `mozc_server` で漢字に変換します。`mozc_server` は `node tools/fetch-mozc.ts` で公開版の zip から取得します (`native/mozc/MOZC_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。`native/mozc/mozc.patch` や `MOZC_COMMIT` を変えたときにだけ、[手元でビルド](../../native/mozc/README.md) して `MELTYPE_MOZC` に指定します。
 
 `--repro`・`--jht` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します (Mozc だけの結果と並べて `zenzai` に出ます)。
 
@@ -157,7 +158,7 @@ node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp
 
 <a name="よく使う語の判定の変化"></a>
 **よく使う語の判定の変化 (影響範囲の確認)**: 品質テストの例は数百個なので、そこに無い語が変わっても気づけません。
-「精度の比較」は、よく使う語の読み (`dictionaries/readings.txt` をローマ字にしたもの)・英単語 (`dictionaries/english-words.txt`)・日本語の文の中に英単語を入れた入力 (`soredealcoholicwotsukau` など約 550 例) を 1 つずつ打って確定し、main と見え方が変わった語を「結果が変わった例」に出します。
+「精度の比較」は、よく使う語の読み (`dictionaries/tables/readings.txt` をローマ字にしたもの)・英単語 (`dictionaries/tables/english-words.txt`)・日本語の文の中に英単語を入れた入力 (`soredealcoholicwotsukau` など約 550 例) を 1 つずつ打って確定し、main と見え方が変わった語を「結果が変わった例」に出します。
 変わった語が間違いとは限らない (直したかった語は変わって当然) ので期待を持たず、意図しない語が変わっていないかを人が確かめるための参考にします。
 
 ## 配布用のパッケージを作る
@@ -170,7 +171,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
 新規インストール・アプリ内の自動更新・winget・`Install-Meltype.ps1` は、どれもこのインストーラーで入れます。
 あわせて作る `Meltype-<版>-windows.zip` は、1.6.0 以前の Meltype の自動更新用です (インストーラーと、それを実行するだけの `install.ps1` が入っています)。
 
-漢字変換も確かめるときは、先に Mozc の変換ヘルパーを `native\mozc\bin\` に作っておきます ([native/mozc/README.md](../../native/mozc/README.md))。無ければ、かなのまま確定するパッケージになります。
+漢字変換も確かめるときは、先に Mozc (mozc_server) を `native\mozc\bin\` に作っておきます ([native/mozc/README.md](../../native/mozc/README.md))。無ければ、かなのまま確定するパッケージになります。
 
 - .NET のランタイムを `app\dotnet` に同梱しているので、使う人の PC に .NET は要りません (`Meltype.exe` がそこを使う: `AppHostDotNetSearch=AppRelative`)
 - 同梱ランタイムを小さくするために、ランタイムから Meltype が使わない部品を削ります
@@ -231,7 +232,7 @@ flowchart TD
     engine --> zenzai["Zenzai"]
 ```
 
-デスクトップ・TTY は Mozc ヘルパーと llama-server を別プロセスで動かします。Android は同じプロセス内の Mozc に JNI コールバックで要求し、Zenzai は同梱しません。辞書・学習・エンジンの組み立ては [MeltypeRuntime](../../src/Meltype.Core/Ime/MeltypeRuntime.cs) が受け持ちます。
+デスクトップ・TTY は Mozc (mozc_server) と llama-server を別プロセスで動かします。Android は同じプロセス内の Mozc に JNI コールバックで要求し、Zenzai は同梱しません。辞書・学習・エンジンの組み立ては [MeltypeRuntime](../../src/Meltype.Core/Ime/MeltypeRuntime.cs) が受け持ちます。
 
 ### Meltype キーボード
 

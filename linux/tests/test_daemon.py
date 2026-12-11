@@ -7,7 +7,7 @@ Run inside an existing isolated Xvfb and D-Bus session:
     xvfb-run -a dbus-run-session -- python3 linux/tests/test_daemon.py PACKAGE
 
 Requires python3-gi, gir1.2-ibus-1.0 and ibus-daemon. The packaged engine,
-NativeAOT library and Mozc helper are real. Desktop application GUI and normal
+NativeAOT library and mozc_server are real. Desktop application GUI and normal
 desktop IME registration are outside this test. Settings and learning are temporary.
 """
 
@@ -606,7 +606,7 @@ def main():
         package = args.package.resolve(strict=True)
     except FileNotFoundError:
         parser.error("package directory does not exist")
-    for relative in ("ibus-engine-meltype", "libMeltypeNative.so", "mozc/meltype_mozc_helper"):
+    for relative in ("ibus-engine-meltype", "libMeltypeNative.so", "mozc/mozc_server"):
         if not (package / relative).is_file():
             parser.error("package is missing " + relative)
     PrivateDaemonTests.package = package

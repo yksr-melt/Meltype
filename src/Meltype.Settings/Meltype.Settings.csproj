@@ -34,4 +34,8 @@
     <TrimmerRootAssembly Include="Meltype.Core" />
     <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)DataGrid.Substitutions.xml" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 左の一覧の上のロゴ (mac/Resources/Settings/icon.png を 96px にしたもの) -->
+    <AvaloniaResource Include="Assets\icon.png" />
+  </ItemGroup>
 </Project>

@@ -7,7 +7,7 @@
 #     管理者: /release <版> /pre-release <版> (コメントの 1 行目だけ。タグとリリースの下書きを作り、配布物のビルドを始める)
 # Issue・コメントの文は誰でも書けるので、run: の中に ${{ }} で埋め込まず、環境変数で値として渡す。
 # Pull Request のコードは、書き込みの権限を持たない job (run・pr) でだけ動かす。結果のコメントは別の job (report) が書く。
-# 漢字変換には、main からビルドした meltype_mozc_helper (job mozc) を使う。
+# 漢字変換には、main からビルドした mozc_server (job mozc) を使う。
 # run・pr は main のキャッシュのスコープで動くので、そこで動いた Pull Request のコードは Actions のキャッシュ (main・タグのビルドが戻す) に書き込める。
 name: bot
 
@@ -127,7 +127,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bot-mozc
-          path: native/mozc/bin/linux/meltype_mozc_helper
+          path: native/mozc/bin/linux/mozc_server
           if-no-files-found: error
           retention-days: 1
 
@@ -153,10 +153,10 @@ jobs:
         with:
           name: bot-mozc
           path: native/mozc/bin/linux
-      - name: Mozc helper
+      - name: mozc_server
         if: needs.mozc.result == 'success'
         run: &mozc-helper |
-          $helper = (Resolve-Path 'native/mozc/bin/linux/meltype_mozc_helper').Path
+          $helper = (Resolve-Path 'native/mozc/bin/linux/mozc_server').Path
           chmod +x $helper
           "MELTYPE_MOZC=$helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       # /repro は Zenzai (最新のリリースの zip の zenzai/ の llama-server とモデル) も使った結果を返す
@@ -256,7 +256,7 @@ jobs:
         with:
           name: bot-mozc
           path: native/mozc/bin/linux
-      - name: Mozc helper
+      - name: mozc_server
         if: needs.mozc.result == 'success'
         run: *mozc-helper
       - name: Test
