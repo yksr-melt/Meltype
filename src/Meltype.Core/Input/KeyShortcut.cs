@@ -53,8 +53,4 @@ public readonly record struct KeyShortcut(int Vk, bool Ctrl, bool Alt, bool Shif
         shortcut = new KeyShortcut(vk.Value, ctrl, alt, shift, win);
         return true;
     }
-
-    /// <summary>押されたキーと修飾キーの状態がこの組み合わせか。</summary>
-    public bool Matches(int vk, bool ctrl, bool alt, bool shift, bool win) =>
-        vk == Vk && ctrl == Ctrl && alt == Alt && shift == Shift && win == Win;
 }

@@ -29,10 +29,10 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
     private volatile bool _disposed;
 
     /// <summary>使えなくなってから、もう一度作るまでの最初の時間。</summary>
-    public TimeSpan RetryAfter { get; init; } = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan RetryAfter = TimeSpan.FromMinutes(5);
 
     /// <summary>続けて使えないときに、待つ時間の上限。</summary>
-    public TimeSpan MaxRetryAfter { get; init; } = TimeSpan.FromHours(1);
+    private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromHours(1);
 
     /// <summary>今の Zenzai。場所が空 (OFF) なら止めて null。作れない・止めて待っている間・止めた後も null (変換は Mozc で続ける)。</summary>
     public ZenzaiConverter? Get(string serverPath, string modelPath, string device = "")

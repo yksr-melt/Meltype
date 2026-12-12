@@ -323,7 +323,7 @@ public static class BracketCandidateTests
         session.HandleKey(0xDB, '[', false, false, false, false);
         session.HandleKey(0xDD, ']', false, false, false, false);
         var result = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false);
-        using var json = JsonDocument.Parse(result.ToJson());
+        using var json = JsonDocument.Parse(result.ToJson(null, null));
         var view = json.RootElement.GetProperty("view");
         Assert.Equal(1, view.GetProperty("clauses").GetArrayLength());
         var list = view.GetProperty("candidates");

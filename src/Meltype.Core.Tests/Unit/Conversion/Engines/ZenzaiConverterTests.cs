@@ -690,7 +690,7 @@ public static class ZenzaiConverterTests
         using var holder = new ZenzaiHolder((s, m, _) => { created++; throw new FileNotFoundException("Could not load file or assembly 'System.Net.Http'"); }, time);
         Assert.True(holder.Get("server", "model") is null, "作れなければ null (Mozc で変換する)");
         Assert.True(holder.Get("server", "model") is null && created == 1, "すぐには作り直さない (打つたびに例外にしない)");
-        time.Advance(holder.RetryAfter);
+        time.Advance(ZenzaiHolder.RetryAfter);
         Assert.True(holder.Get("server", "model") is null && created == 2, "しばらくたったら、もう一度作る");
         // 待つ時間は 5 → 10 → 20 → 40 → 60 (上限。倍にすると 80) 分
         time.Advance(TimeSpan.FromMinutes(5));
@@ -820,7 +820,7 @@ public static class ZenzaiConverterTests
         Assert.True(holder.Get("server", "model") is null, "諦めた Zenzai は止めて、しばらくは使わない");
         server.Status = 200;
         server.Answer = _ => "橋";
-        time.Advance(holder.RetryAfter);
+        time.Advance(ZenzaiHolder.RetryAfter);
         var second = holder.Get("server", "model");
         Assert.True(second is not null && created.Count == 2, "しばらくたったら作り直す (llama-server が一時的に落ちただけなら、また使える)");
         Assert.Equal("橋", Joined(second!.ConvertClauses("はし", null)).Split('→')[^1], "作り直したものは使える");
@@ -828,7 +828,7 @@ public static class ZenzaiConverterTests
         server.Status = 500;
         for (var i = 0; i < 3; i++) second!.ConvertClauses("かわ" + new string('の', i), null);
         Assert.True(holder.Get("server", "model") is null, "また諦めたら止める");
-        time.Advance(holder.RetryAfter);
+        time.Advance(ZenzaiHolder.RetryAfter);
         Assert.True(holder.Get("server", "model") is not null && created.Count == 3, "使えていたあとの失敗は、最初の待ち時間で作り直す");
         using var missing = new ZenzaiHolder((s, m, _) => new ZenzaiConverter(s, m, "/no/such/zenzai-servers"), time);
         var notInstalled = missing.Get("/no/such/llama-server", "/no/such.gguf");
