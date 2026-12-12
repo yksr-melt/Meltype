@@ -15,8 +15,8 @@ internal static class SymbolForms
     /// </summary>
     public static bool Is(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c) && c is not ('-' or ',' or '.');
 
-    /// <summary>日本語の中で打った記号 c の文字。</summary>
-    public static char Japanese(char c, SymbolStyle style) => style.Fixed(c) ?? c switch
+    /// <summary>日本語の中で打った記号 c の文字。closing は引用符を閉じる位置か (設定「記号の形」で “” などを選んだときだけ形が変わる)。</summary>
+    public static char Japanese(char c, SymbolStyle style, bool closing) => style.Fixed(c, closing) ?? c switch
     {
         // [ ] は「」(Microsoft IME と同じ)
         '[' => '「',
