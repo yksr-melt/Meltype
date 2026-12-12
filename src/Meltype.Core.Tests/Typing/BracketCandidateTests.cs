@@ -80,7 +80,7 @@ public static class BracketCandidateTests
     public static void Brackets_EmptyQuotePairsOfferQuotePairs()
     {
         // 引用符は組 ("" '') だけを括弧と同じく組の候補にする (片方だけは開きと閉じが分からないので対象外)
-        foreach (var (raw, candidates) in new[] { ("\"\"", "”” “” 〝〟 ＂＂ \"\""), ("''", "’’ ‘’ ＇＇ ''") })
+        foreach (var (raw, candidates) in new[] { ("\"\"", "\"\" ＂＂ ”” “” 〝〟"), ("''", "'' ＇＇ ’’ ‘’") })
         {
             var k = new TypingHarness.Keyboard();
             k.Type(raw);
@@ -341,7 +341,7 @@ public static class BracketCandidateTests
     {
         foreach (var raw in new[] { "[]", "()", "{}", "<>", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
+            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
             for (var i = 0; i < expected.Count; i++)
             {
                 var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
