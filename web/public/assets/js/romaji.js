@@ -9,6 +9,7 @@ const VOWELS = ["a", "i", "u", "e", "o"];
 
 // 綴りは Meltype 本体 (src/Meltype.Core/Detection/RomajiDetector.cs の Table と CompositionTable) と同じにする。
 // 本体で打てる綴りがここで打てないと、Meltype の利用者がふだんどおり打っても間違いになるため。
+// biome-ignore format: 対応表は 1 行に複数の項目を並べる
 const BASE = {
   a: "あ", i: "い", yi: "い", u: "う", whu: "う", wu: "う", e: "え", o: "お",
   ka: "か", ki: "き", ku: "く", ke: "け", ko: "こ", kya: "きゃ", kyu: "きゅ", kyo: "きょ",
@@ -51,7 +52,11 @@ const BASE = {
 const TABLE = new Map(Object.entries(BASE));
 export const LONGEST = Math.max(...[...TABLE.keys()].map((key) => key.length));
 // ある文字列が、まだどれかの綴りの途中かどうか
-const PREFIXES = new Set([...TABLE.keys()].flatMap((key) => [...key].map((_, i) => key.slice(0, i + 1))));
+const PREFIXES = new Set(
+  [...TABLE.keys()].flatMap((key) =>
+    [...key].map((_, i) => key.slice(0, i + 1)),
+  ),
+);
 
 const isConsonant = (c) => /[a-z]/.test(c) && !VOWELS.includes(c);
 
@@ -77,12 +82,23 @@ export function toUnits(romaji) {
       continue;
     }
     // n の後に母音・y・n 以外が来たら「ん」
-    if (c === "n" && next !== undefined && !VOWELS.includes(next) && next !== "y" && next !== "n" && next !== "'") {
+    if (
+      c === "n" &&
+      next !== undefined &&
+      !VOWELS.includes(next) &&
+      next !== "y" &&
+      next !== "n" &&
+      next !== "'"
+    ) {
       push(1, "ん");
       continue;
     }
     let matched = false;
-    for (let length = Math.min(LONGEST, text.length - i); length > 0; length -= 1) {
+    for (
+      let length = Math.min(LONGEST, text.length - i);
+      length > 0;
+      length -= 1
+    ) {
       const value = TABLE.get(text.slice(i, i + length));
       if (value !== undefined) {
         push(length, value);
@@ -126,8 +142,13 @@ export function align(target, typed) {
   for (let j = 0; j < cols; j += 1) cost[j] = j;
   for (let i = 1; i < rows; i += 1) {
     for (let j = 1; j < cols; j += 1) {
-      const diagonal = cost[(i - 1) * cols + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
-      cost[i * cols + j] = Math.min(diagonal, cost[(i - 1) * cols + j] + 1, cost[i * cols + j - 1] + 1);
+      const diagonal =
+        cost[(i - 1) * cols + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1);
+      cost[i * cols + j] = Math.min(
+        diagonal,
+        cost[(i - 1) * cols + j] + 1,
+        cost[i * cols + j - 1] + 1,
+      );
     }
   }
   const ops = [];
@@ -135,8 +156,16 @@ export function align(target, typed) {
   let j = b.length;
   while (i > 0 || j > 0) {
     const here = cost[i * cols + j];
-    if (i > 0 && j > 0 && here === cost[(i - 1) * cols + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) {
-      ops.push({ op: a[i - 1] === b[j - 1] ? "same" : "sub", want: a[i - 1], got: b[j - 1] });
+    if (
+      i > 0 &&
+      j > 0 &&
+      here === cost[(i - 1) * cols + j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+    ) {
+      ops.push({
+        op: a[i - 1] === b[j - 1] ? "same" : "sub",
+        want: a[i - 1],
+        got: b[j - 1],
+      });
       i -= 1;
       j -= 1;
     } else if (i > 0 && here === cost[(i - 1) * cols + j] + 1) {
@@ -151,16 +180,54 @@ export function align(target, typed) {
 }
 
 // かなを、ヘボン式のローマ字の 1 つの打ち方にする。打ったキーがお手本からどれだけ離れているかを見るのに使う (typing-check.js)
-const HEPBURN = { し: "shi", ち: "chi", つ: "tsu", ふ: "fu", じ: "ji", ぢ: "di", づ: "du", を: "wo", ん: "nn", ー: "-", "、": ",", "。": ".", "！": "!", "？": "?", "〜": "~", "…": "...", "「": "[", "」": "]", "（": "(", "）": ")" };
+const HEPBURN = {
+  し: "shi",
+  ち: "chi",
+  つ: "tsu",
+  ふ: "fu",
+  じ: "ji",
+  ぢ: "di",
+  づ: "du",
+  を: "wo",
+  ん: "nn",
+  ー: "-",
+  "、": ",",
+  "。": ".",
+  "！": "!",
+  "？": "?",
+  "〜": "~",
+  "…": "...",
+  "「": "[",
+  "」": "]",
+  "（": "(",
+  "）": ")",
+};
 const TO_ROMAJI = new Map();
 for (const [key, value] of TABLE) {
   // 綴りの短いもの (x・l で始まらないもの) を優先する
   const current = TO_ROMAJI.get(value);
-  const better = !current || (key[0] !== "x" && key[0] !== "l" && (current[0] === "x" || current[0] === "l" || key.length < current.length));
+  const better =
+    !current ||
+    (key[0] !== "x" &&
+      key[0] !== "l" &&
+      (current[0] === "x" ||
+        current[0] === "l" ||
+        key.length < current.length));
   if (better && !/['n]$/.test(key)) TO_ROMAJI.set(value, key);
 }
 for (const [kana, key] of Object.entries(HEPBURN)) TO_ROMAJI.set(kana, key);
-for (const [kana, small] of [["しゃ", "sha"], ["しゅ", "shu"], ["しょ", "sho"], ["ちゃ", "cha"], ["ちゅ", "chu"], ["ちょ", "cho"], ["じゃ", "ja"], ["じゅ", "ju"], ["じょ", "jo"]]) TO_ROMAJI.set(kana, small);
+for (const [kana, small] of [
+  ["しゃ", "sha"],
+  ["しゅ", "shu"],
+  ["しょ", "sho"],
+  ["ちゃ", "cha"],
+  ["ちゅ", "chu"],
+  ["ちょ", "cho"],
+  ["じゃ", "ja"],
+  ["じゅ", "ju"],
+  ["じょ", "jo"],
+])
+  TO_ROMAJI.set(kana, small);
 
 // かなからローマ字を逆引きする (あした → asita)
 export function toRomaji(kana) {
@@ -169,7 +236,10 @@ export function toRomaji(kana) {
   for (let i = 0; i < chars.length; i += 1) {
     if (chars[i] === "っ") {
       // 次の音の子音を重ねる
-      const next = TO_ROMAJI.get(chars[i + 1] + (chars[i + 2] || "")) || TO_ROMAJI.get(chars[i + 1]) || "";
+      const next =
+        TO_ROMAJI.get(chars[i + 1] + (chars[i + 2] || "")) ||
+        TO_ROMAJI.get(chars[i + 1]) ||
+        "";
       out += /^[a-z]/.test(next) && !/^[aiueon]/.test(next) ? next[0] : "xtu";
       continue;
     }

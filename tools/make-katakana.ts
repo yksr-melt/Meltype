@@ -7,10 +7,11 @@
 // よく使う語の印の有無によらず、カタカナだけの読みを入れる。
 // 3 文字以下の語は入れない。英単語をローマ字で読むと、その一部に短いカタカナ語がたまたま現れて、英単語が日本語に割られる
 // (gameover の ガメ、thin の ティン、massive の シヴェ)。よく使う短いカタカナ語 (ペン) は readings.txt にある。
-import fs from 'node:fs';
+import fs from "node:fs";
 
-const xml = fs.readFileSync(process.argv[2]!, 'utf8');
-const toHiragana = (s: string): string => s.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const xml = fs.readFileSync(process.argv[2]!, "utf8");
+const toHiragana = (s: string): string =>
+  s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
 const words = new Set<string>();
 for (const [, reb] of xml.matchAll(/<reb>([ァ-ヶー]+)<\/reb>/g)) {
@@ -19,10 +20,10 @@ for (const [, reb] of xml.matchAll(/<reb>([ァ-ヶー]+)<\/reb>/g)) {
 }
 
 const out = [
-  '# Meltype カタカナで書く語の読みの一覧',
-  '# 日英の区切りで、よく使う語の読み (readings.txt) に無いカタカナ語を日本語の語として読むのに使う。',
-  '# JMdict (Electronic Dictionary Research and Development Group) のカタカナだけの読みから tools/make-katakana.ts で作成。',
-  '# JMdict は Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://www.edrdg.org/edrdg/licence.html',
+  "# Meltype カタカナで書く語の読みの一覧",
+  "# 日英の区切りで、よく使う語の読み (readings.txt) に無いカタカナ語を日本語の語として読むのに使う。",
+  "# JMdict (Electronic Dictionary Research and Development Group) のカタカナだけの読みから tools/make-katakana.ts で作成。",
+  "# JMdict は Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://www.edrdg.org/edrdg/licence.html",
   ...[...words].sort(),
 ];
-process.stdout.write(out.join('\n') + '\n');
+process.stdout.write(out.join("\n") + "\n");

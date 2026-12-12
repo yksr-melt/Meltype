@@ -2,47 +2,56 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // 公開版のリリースから、パッケージマネージャーに出すマニフェストを作る (winget・Homebrew)。
-//   node packaging/make-manifests.mjs <版> [Mac の zip] [Windows のインストーラー (setup.exe)]
-//   例: node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
-//   Homebrew だけ: node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip (release.yml がタグのときに作る)
+//   node packaging/make-manifests.ts <版> [Mac の zip] [Windows のインストーラー (setup.exe)]
+//   例: node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
+//   Homebrew だけ: node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip (release.yml がタグのときに作る)
 // ファイルは名前で見分ける (-mac.zip は Mac、-setup.exe は Windows のインストーラー)。
 // zip・setup.exe は GitHub のリリース (v<版>) に同じ名前で上げたもの。SHA-256 をここで計算する。
 // できたものは dist/manifests/ に置く。出し方は docs/dev/RELEASE.md。
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
 const [version, ...files] = process.argv.slice(2);
-const windowsSetup = files.find(file => file.endsWith('-setup.exe'));
-const macZip = files.find(file => file.endsWith('-mac.zip'));
+const windowsSetup = files.find((file) => file.endsWith("-setup.exe"));
+const macZip = files.find((file) => file.endsWith("-mac.zip"));
 if (!version || (!windowsSetup && !macZip)) {
-  console.error('使い方: node packaging/make-manifests.mjs <版> [Mac の zip] [Windows の setup.exe]');
+  console.error(
+    "使い方: node packaging/make-manifests.ts <版> [Mac の zip] [Windows の setup.exe]",
+  );
   process.exit(1);
 }
-const repo = 'https://github.com/yksr-melt/Meltype';
+const repo = "https://github.com/yksr-melt/Meltype";
 const release = `${repo}/releases/download/v${version}`;
-const sha256 = file => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const out = path.join('dist', 'manifests');
-const description = '半角/全角を押さずに、日本語と英語をそのまま打てる日本語入力 (英単語は英字のまま、ローマ字は日本語に)';
-const write = (file, text) => {
+const sha256 = (file: string) =>
+  crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+const out = path.join("dist", "manifests");
+const description =
+  "半角/全角を押さずに、日本語と英語をそのまま打てる日本語入力 (英単語は英字のまま、ローマ字は日本語に)";
+const write = (file: string, text: string) => {
   fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true });
   fs.writeFileSync(path.join(out, file), text);
-  console.log('作成しました:', path.join(out, file));
+  console.log("作成しました:", path.join(out, file));
 };
 
 if (windowsSetup) {
-// --- winget (microsoft/winget-pkgs に Pull Request で出す) ---
-const id = 'Yukishiro.Meltype';
-const wingetDir = `winget/manifests/y/Yukishiro/Meltype/${version}`;
-write(`${wingetDir}/${id}.yaml`, `PackageIdentifier: ${id}
+  // --- winget (microsoft/winget-pkgs に Pull Request で出す) ---
+  const id = "Yukishiro.Meltype";
+  const wingetDir = `winget/manifests/y/Yukishiro/Meltype/${version}`;
+  write(
+    `${wingetDir}/${id}.yaml`,
+    `PackageIdentifier: ${id}
 PackageVersion: ${version}
 DefaultLocale: ja-JP
 ManifestType: version
 ManifestVersion: 1.6.0
-`);
-// インストーラー (src/Meltype.Setup。このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)。
-// 独自のインストーラー (InstallerType: exe) なので、引数を書く。ProductCode は「設定 → アプリ」の項目の名前 (Installer.UninstallKey)
-write(`${wingetDir}/${id}.installer.yaml`, `PackageIdentifier: ${id}
+`,
+  );
+  // インストーラー (src/Meltype.Setup。このユーザーだけに入れる・管理者権限なし)。Meltype の自動更新と同じインストーラーを使う (issue #367)。
+  // 独自のインストーラー (InstallerType: exe) なので、引数を書く。ProductCode は「設定 → アプリ」の項目の名前 (Installer.UninstallKey)
+  write(
+    `${wingetDir}/${id}.installer.yaml`,
+    `PackageIdentifier: ${id}
 PackageVersion: ${version}
 InstallerType: exe
 Scope: user
@@ -62,8 +71,11 @@ Installers:
     InstallerSha256: ${sha256(windowsSetup).toUpperCase()}
 ManifestType: installer
 ManifestVersion: 1.6.0
-`);
-write(`${wingetDir}/${id}.locale.ja-JP.yaml`, `PackageIdentifier: ${id}
+`,
+  );
+  write(
+    `${wingetDir}/${id}.locale.ja-JP.yaml`,
+    `PackageIdentifier: ${id}
 PackageVersion: ${version}
 PackageLocale: ja-JP
 Publisher: Yukishiro
@@ -80,7 +92,8 @@ Tags:
   - 日本語入力
 ManifestType: defaultLocale
 ManifestVersion: 1.6.0
-`);
+`,
+  );
 }
 
 // --- Homebrew Cask (このリポジトリを URL 指定の tap として使う) ---
@@ -95,11 +108,13 @@ ManifestVersion: 1.6.0
 // 設定アプリ (Meltype Settings.app) は Launchpad に出すので、app で /Applications に入れる (--homebrew の install.sh は入れない)。
 if (macZip) {
   const macName = path.basename(macZip);
-  write('homebrew/Casks/meltype.rb', `cask "meltype" do
+  write(
+    "homebrew/Casks/meltype.rb",
+    `cask "meltype" do
   version "${version}"
   sha256 "${sha256(macZip)}"
 
-  url "${release}/${macName.replace(version, '#{version}')}"
+  url "${release}/${macName.replace(version, "#{version}")}"
   name "Meltype"
   desc "${description}"
   homepage "${repo}"
@@ -138,5 +153,6 @@ if (macZip) {
     設定と学習データも消すときは brew uninstall --zap --cask meltype です。
   EOS
 end
-`);
+`,
+  );
 }

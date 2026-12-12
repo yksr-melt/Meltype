@@ -8,7 +8,13 @@ export function icon(name, extra = "") {
 }
 
 export function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
 }
 
 export function formatNumber(value) {
@@ -18,7 +24,12 @@ export function formatNumber(value) {
 export function formatDate(value, withTime = false) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const options = { year: "numeric", month: "long", day: "numeric", timeZone: "Asia/Tokyo" };
+  const options = {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Tokyo",
+  };
   if (withTime) Object.assign(options, { hour: "2-digit", minute: "2-digit" });
   return date.toLocaleString("ja-JP", options);
 }
@@ -84,7 +95,8 @@ export function initCopyButtons(root = document) {
 // 浮き上がりはマウスで動かしているあいだだけにする。
 function trackPointer() {
   const root = document.documentElement;
-  const set = (event) => root.classList.toggle("is-mouse", event.pointerType === "mouse");
+  const set = (event) =>
+    root.classList.toggle("is-mouse", event.pointerType === "mouse");
   window.addEventListener("pointermove", set, { passive: true });
   window.addEventListener("pointerdown", set, { passive: true });
 }
@@ -98,7 +110,9 @@ export function initHeader() {
     if (!toggle || !nav) return;
     nav.classList.toggle("is-open", open);
     toggle.setAttribute("aria-expanded", String(open));
-    toggle.querySelector("use").setAttribute("href", `${ICONS}#i-${open ? "close" : "menu"}`);
+    toggle
+      .querySelector("use")
+      .setAttribute("href", `${ICONS}#i-${open ? "close" : "menu"}`);
   };
   if (header) {
     const bar = header.querySelector(".header-inner");
@@ -115,7 +129,8 @@ export function initHeader() {
       if (!scrolled && y > 80) scrolled = true;
       else if (scrolled && y < 24) scrolled = false;
       header.classList.toggle("is-scrolled", scrolled);
-      if (header.classList.contains("is-open") && Math.abs(y - openedAt) > 160) setIsland(false);
+      if (header.classList.contains("is-open") && Math.abs(y - openedAt) > 160)
+        setIsland(false);
     };
     update();
     window.addEventListener("scroll", update, { passive: true });
@@ -124,7 +139,10 @@ export function initHeader() {
     let peekTimer = 0;
     const setPeek = (on, delay) => {
       clearTimeout(peekTimer);
-      peekTimer = setTimeout(() => header.classList.toggle("is-peek", on), delay);
+      peekTimer = setTimeout(
+        () => header.classList.toggle("is-peek", on),
+        delay,
+      );
     };
     bar.addEventListener("pointerenter", (event) => {
       if (event.pointerType === "mouse") setPeek(true, scrolled ? 90 : 0);
@@ -133,7 +151,10 @@ export function initHeader() {
       if (event.pointerType === "mouse") setPeek(false, 320);
     });
     bar.addEventListener("pointerdown", (event) => {
-      tappedIsland = event.pointerType !== "mouse" && scrolled && !header.classList.contains("is-open");
+      tappedIsland =
+        event.pointerType !== "mouse" &&
+        scrolled &&
+        !header.classList.contains("is-open");
     });
     bar.addEventListener(
       "click",
@@ -147,11 +168,17 @@ export function initHeader() {
       true,
     );
     document.addEventListener("click", (event) => {
-      if (header.classList.contains("is-open") && !header.contains(event.target)) setIsland(false);
+      if (
+        header.classList.contains("is-open") &&
+        !header.contains(event.target)
+      )
+        setIsland(false);
     });
   }
   if (toggle && nav) {
-    toggle.addEventListener("click", () => setOpen(!nav.classList.contains("is-open")));
+    toggle.addEventListener("click", () =>
+      setOpen(!nav.classList.contains("is-open")),
+    );
     nav.addEventListener("click", (event) => {
       if (event.target.closest("a")) setOpen(false);
     });
@@ -165,7 +192,10 @@ export function initHeader() {
 }
 
 export function detectOs() {
-  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  const platform =
+    (navigator.userAgentData && navigator.userAgentData.platform) ||
+    navigator.platform ||
+    "";
   const agent = navigator.userAgent || "";
   if (/android|iphone|ipad|ipod/i.test(agent)) return "mobile";
   if (/win/i.test(platform) || /windows/i.test(agent)) return "windows";
@@ -174,7 +204,8 @@ export function detectOs() {
   return "unknown";
 }
 
-export const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const prefersReducedMotion = () =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export async function getJson(url, options) {
   const response = await fetch(url, options);
@@ -185,7 +216,9 @@ export async function getJson(url, options) {
     body = null;
   }
   if (!response.ok) {
-    const error = new Error((body && body.error) || `通信できませんでした (${response.status})`);
+    const error = new Error(
+      (body && body.error) || `通信できませんでした (${response.status})`,
+    );
     error.status = response.status;
     error.body = body;
     throw error;

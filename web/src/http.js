@@ -20,21 +20,34 @@ export function now() {
 }
 
 export async function sha256Hex(text) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 export function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
 }
 
 export async function readJson(request, maxBytes) {
-  if (!(request.headers.get("content-type") || "").toLowerCase().startsWith("application/json")) {
+  if (
+    !(request.headers.get("content-type") || "")
+      .toLowerCase()
+      .startsWith("application/json")
+  ) {
     return { error: error(415, "送信の形式が正しくありません") };
   }
   const declared = Number(request.headers.get("content-length") || 0);
-  if (declared > maxBytes) return { error: error(413, "ンァーッ！報告の文が長すぎます！") };
+  if (declared > maxBytes)
+    return { error: error(413, "ンァーッ！報告の文が長すぎます！") };
   // Content-Length が無い・嘘でも、上限を超えた時点で読むのをやめる (全部をメモリに入れてから調べない)
   const chunks = [];
   let total = 0;
