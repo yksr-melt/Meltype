@@ -37,7 +37,7 @@ internal static class ConversionStart
 
     /// <summary>今開いている変換を変えずに、新しい文節と候補を組み立てる。背景の結果は、採用を決めてから置き換える。direct は英数 (<see cref="CompositionState.Direct"/>) か。</summary>
     internal static Conversion? BuildConversion(CompositionInput input, CompositionEnv env, ConversionTrigger trigger, bool preferJapanese, bool direct) =>
-        Sentences.Start(input.Text, env, preferJapanese, direct) switch
+        Sentences.Start(input.Text, env, preferJapanese, direct, trigger == ConversionTrigger.Space ? input.SelectionAtStart : null) switch
         {
             null => null,
             StartedSentence.Fixed { Utility: var utility } => KeepChoice(input, new Conversion([utility], trigger, preferJapanese), utility),
