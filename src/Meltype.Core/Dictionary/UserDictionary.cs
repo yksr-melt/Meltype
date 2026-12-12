@@ -20,8 +20,8 @@ public sealed record UserWord(string Reading, string Word, string Pos = UserWord
 
 /// <summary>
 /// ユーザー辞書 (%LOCALAPPDATA%\Meltype\userdict.txt、1 行に「読み[Tab]単語」か「読み[Tab]単語[Tab]品詞」か「読み[Tab]単語[Tab]品詞[Tab]分類」。品詞が無ければ名詞)。
-/// 登録した語と同梱の語句 (phrases.txt) は変換エンジン (Mozc) のユーザー辞書に渡し (<see cref="EngineWords"/>)、ほかの語との取り合いと
-/// 文節の区切りを Mozc のコストで決める。
+/// 登録した語は変換エンジン (Mozc) のユーザー辞書に渡し (<see cref="EngineWords"/>)、ほかの語との取り合いと文節の区切りを Mozc のコストで決める。
+/// 同梱の Mozc・Zenzai の誤変換を直す語句 (dictionaries/words/mozc.txt・cheap-zenzai-clone.txt・zenzai.txt) も一緒に Mozc に渡す。この語句は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
 /// 設定アプリの「ユーザー辞書」から登録・削除する。
 /// importDirectory (Mac / Linux は データフォルダ/dictionaries) に置いた .plist (macOS の「ユーザ辞書」を書き出したもの) の語も使う (#40)。
 /// .plist の語は userdict.txt には書かず、置いたファイルをそのまま読む。
@@ -34,10 +34,10 @@ public sealed class UserDictionary
 
     private readonly string? _path;
     private readonly List<UserWord> _words = [];
-    // dictionaries/*.plist から読んだ語。userdict.txt の登録の後、同梱の語句の前。保存も表示もしない。
+    // dictionaries/*.plist から読んだ語。userdict.txt の登録の後。保存も表示もしない。
     private readonly List<UserWord> _imported = [];
-    // 同梱の語句 (dictionaries/words/phrases.txt)。ユーザーの登録より後回しで、保存も表示もしない。
-    private readonly List<UserWord> _builtIn = [];
+    // 同梱の Mozc・Zenzai の誤変換を直す語句。Mozc にだけ渡す。保存も表示もしない。
+    private readonly List<UserWord> _engineFixes = [];
     // すべての語 (Lookup)
     private Dictionary<string, List<string>> _byReading = new(StringComparer.Ordinal);
     private readonly string? _importDirectory;
@@ -53,8 +53,12 @@ public sealed class UserDictionary
         _importDirectory = importDirectory;
         if (builtIn)
         {
-            _builtIn.AddRange(WordDictionary.ReadEmbedded("phrases.txt")
-                .SelectMany(w => w.Readings.Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
+            // mozc.txt の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
+            // Mozc の辞書の形では活用した形を 1 つずつ書く必要があるので、活用する語だけをユーザー辞書に渡し、Mozc に活用させる
+            var words = WordDictionary.ReadEmbedded("mozc.txt").Where(w => Conjugates(w.Class))
+                .Concat(((string[])["cheap-zenzai-clone.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded));
+            // RARE・SHORTENED の読みは、最初の候補にしないので渡さない (候補辞書が候補の後ろに足す)
+            _engineFixes.AddRange(words.SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened).Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }
         Load(FileTime(), ReadWords(warn: true));
     }
@@ -184,6 +188,16 @@ public sealed class UserDictionary
     /// <summary>.plist から読んだ語の数 (userdict.txt の語とは別)。</summary>
     public int ImportedCount => _imported.Count;
 
+    /// <summary>活用する語か。活用しない語の CLASS は native/mozc/make-meltype-dictionary.py の POS_OF_CLASS と揃える (SYMBOL は Mozc に渡さない)。</summary>
+    internal static bool Conjugates(WordClass wordClass) => wordClass switch
+    {
+        WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection or WordClass.Symbol => false,
+        WordClass.VerbIchidan or WordClass.VerbGodanK or WordClass.VerbGodanG or WordClass.VerbGodanS or WordClass.VerbGodanT or WordClass.VerbGodanN
+            or WordClass.VerbGodanB or WordClass.VerbGodanM or WordClass.VerbGodanR or WordClass.VerbGodanW or WordClass.VerbIku or WordClass.VerbAru
+            or WordClass.VerbGozaru or WordClass.VerbTou or WordClass.VerbKuru or WordClass.VerbSuru or WordClass.AdjI => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(wordClass), wordClass, null),
+    };
+
     /// <summary>語の辞書の品詞を、Mozc のユーザー辞書の品詞名 (Mozc の src/data/rules/user_pos.def) にする。</summary>
     internal static string MozcPos(WordClass wordClass) => wordClass switch
     {
@@ -231,14 +245,14 @@ public sealed class UserDictionary
     public event Action? WordsChanged;
 
     /// <summary>
-    /// 変換エンジンに渡す語 (userdict.txt・.plist の語と同梱の語句。読みと語が同じなら先のもの) と、その <see cref="Version"/>。
+    /// 変換エンジンに渡す語 (userdict.txt・.plist の語と同梱の誤変換を直す語句。読みと語が同じなら先のもの) と、その <see cref="Version"/>。
     /// ユーザーが同じ読みを登録した同梱の語句は渡さない (いちがっき → 壱学期 を登録したら 一学期 と取り合わせない)。
     /// </summary>
     public (int Version, IReadOnlyList<UserWord> Words) EngineWords()
     {
         var user = _words.Concat(_imported).ToList();
         var readings = user.Select(w => w.Reading).ToHashSet(StringComparer.Ordinal);
-        return (Version, [.. user.Concat(_builtIn.Where(w => !readings.Contains(w.Reading))).DistinctBy(w => (w.Reading, w.Word))]);
+        return (Version, [.. user.Concat(_engineFixes.Where(w => !readings.Contains(w.Reading))).DistinctBy(w => (w.Reading, w.Word))]);
     }
 
     public int Count => _words.Count;
@@ -348,8 +362,8 @@ public sealed class UserDictionary
 
     private void Rebuild()
     {
-        // 後から登録したものを先にする。.plist の語はユーザーの登録の後、同梱の語句はさらに後。
-        _byReading = ByReading(Enumerable.Reverse(_words).Concat(_imported).Concat(_builtIn));
+        // 後から登録したものを先にする。.plist の語はユーザーの登録の後。
+        _byReading = ByReading(Enumerable.Reverse(_words).Concat(_imported));
     }
 
     private static Dictionary<string, List<string>> ByReading(IEnumerable<UserWord> words)

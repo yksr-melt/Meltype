@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Mozc の変換サーバー (mozc_server.exe) に mozc.patch を当ててビルドし、native\mozc\bin に置く。
+# Meltype の語の辞書の語を足した Mozc のデータ (mozc.data) もビルドして置く。Core は mozc_server を起動したら mozc.data を読ませる。
 # Build-Package.ps1 / Install-Meltype.ps1 は、bin に mozc_server.exe があれば Meltype に同梱する (無ければ漢字に変換できない)。
 # GitHub Actions (.github/workflows/windows.yml の mozc) でも同じスクリプトでビルドする。
 #
@@ -100,12 +101,12 @@ if ($LASTEXITCODE -ne 0 -or -not $patched) { throw 'mozc.patch を読めませ�
 if ($head) {
     # 前に当てたパッチを戻す (パッチの変更を反映し、checkout が止まらないように)
     Invoke-Native git (@('-C', $MozcSource, 'checkout', '-q', 'HEAD', '--') + $patched) 'パッチを当てたファイルを戻せませんでした。'
-    # 辞書の BUILD.bazel は利用者が書き換えていることがあるので、checkout せずに、足した dictionary_ut.txt の行だけを消す
+    # 辞書の BUILD.bazel は利用者が書き換えていることがあるので、checkout せずに、足した dictionary_ut.txt・dictionary_meltype.txt の行だけを消す
     # (build-mozc.sh は Mozc の版を変えないので、この処理が無い。版を合わせる処理を足すときは同じ手当てが要る)
     $dictionaryBuild = Join-Path $MozcSource 'src\data\dictionary_oss\BUILD.bazel'
     $buildText = [IO.File]::ReadAllText($dictionaryBuild)
-    if ($buildText -match '"dictionary_ut\.txt"') {
-        [IO.File]::WriteAllText($dictionaryBuild, ($buildText -replace '(?m)^ *"dictionary_ut\.txt",\r?\n', ''))
+    if ($buildText -match '"dictionary_(ut|meltype)\.txt"') {
+        [IO.File]::WriteAllText($dictionaryBuild, ($buildText -replace '(?m)^ *"dictionary_(ut|meltype)\.txt",\r?\n', ''))
     }
 }
 if ($head -ne $commit) {
@@ -134,16 +135,20 @@ if (Test-Path -LiteralPath $utPending) { Remove-Item -LiteralPath $utPending -Fo
 # dictionary_ut.txt はいつもビルドに含め、-UtDictionary が無いときは空にする。
 # BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを build-mozc.sh も行い、
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
+# Meltype の語の辞書の語 (make-meltype-dictionary.py が書く dictionary_meltype.txt) も同じように BUILD.bazel に足す。
+# mozc_server は dictionary_meltype.txt を空にしてビルドし、語は mozc.data にだけ入れる (語を変えても mozc_server は変わらない)。
 $dictionaryBuild = Join-Path $src 'data\dictionary_oss\BUILD.bazel'
-$buildText = [IO.File]::ReadAllText($dictionaryBuild)
-if ($buildText -notmatch '"dictionary_ut\.txt"') {
-    $buildText = $buildText -replace '(?m)^( *)"dictionary09\.txt",(\r?)$', "`$0`n`$1`"dictionary_ut.txt`",`$2"
-    if ($buildText -notmatch '"dictionary_ut\.txt"') {
-        throw "$dictionaryBuild に dictionary_ut.txt を足せませんでした (Mozc の BUILD.bazel の形が変わった可能性があります)。"
+foreach ($name in @('dictionary_ut.txt', 'dictionary_meltype.txt')) {
+    $buildText = [IO.File]::ReadAllText($dictionaryBuild)
+    if ($buildText -notmatch ('"' + [regex]::Escape($name) + '"')) {
+        $buildText = $buildText -replace '(?m)^( *)"dictionary09\.txt",(\r?)$', "`$0`n`$1`"$name`",`$2"
+        if ($buildText -notmatch ('"' + [regex]::Escape($name) + '"')) {
+            throw "$dictionaryBuild に $name を足せませんでした (Mozc の BUILD.bazel の形が変わった可能性があります)。"
+        }
+        [IO.File]::WriteAllText($dictionaryBuild, $buildText)
     }
-    [IO.File]::WriteAllText($dictionaryBuild, $buildText)
+    [IO.File]::WriteAllText((Join-Path $src "data\dictionary_oss\$name"), '')
 }
-[IO.File]::WriteAllText((Join-Path $src 'data\dictionary_oss\dictionary_ut.txt'), '')
 
 if ($UtDictionary) {
     Invoke-PythonUtf8 @($merge, '--mozc-src', $src, '--dictionary', $UtDictionary, '--report', $utPending) 'Mozc-UT の辞書を統合できませんでした。'
@@ -189,6 +194,15 @@ try {
     if (-not $built) { throw 'ビルドした mozc_server_win.exe が bazel-out にありません。' }
     Write-Host "ビルドしたもの: $($built.FullName)"
     $built = $built.FullName
+    # Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc・同じ Mozc-UT の辞書から作る
+    # (Mozc は版の違うデータを読まない。build-mozc.sh と同じ)。mozc_server の options から、ターゲットだけを替える
+    Invoke-PythonUtf8 @((Join-Path $here 'make-meltype-dictionary.py'), '--mozc-src', $src, '--words', (Join-Path $here '..\..\dictionaries\words')) 'Meltype の語の辞書を Mozc の辞書の形にできませんでした。'
+    $options[1] = '//data_manager/oss:mozc_dataset_for_oss'
+    Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'Mozc のデータのビルドに失敗しました。'
+    $data = Get-ChildItem -Path (Join-Path $src 'bazel-out\*\bin\data_manager\oss\mozc.data') -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $data) { throw 'ビルドした mozc.data が bazel-out にありません。' }
+    $data = $data.FullName
 }
 catch {
     # ビルドできなかったので、前の mozc_server とその印はそのまま残す。
@@ -203,8 +217,10 @@ Copy-Item -LiteralPath $built -Destination (Join-Path $bin 'mozc_server.exe') -F
 # ビルドが通ったので、このフォルダーの mozc_server に合わせて印を入れ替える。
 if (Test-Path -LiteralPath $utReport) { Remove-Item -LiteralPath $utReport -Force }
 if (Test-Path -LiteralPath $utPending) { Move-Item -LiteralPath $utPending -Destination $utReport -Force }
+Copy-Item -LiteralPath $data -Destination (Join-Path $bin 'mozc.data') -Force
 # Bazel の出力は読み取り専用なので、上書きやアンインストールで困らないように外す。
 (Get-Item -LiteralPath (Join-Path $bin 'mozc_server.exe')).IsReadOnly = $false
+(Get-Item -LiteralPath (Join-Path $bin 'mozc.data')).IsReadOnly = $false
 # Mozc と辞書 (IPAdic など)・ライブラリのライセンス
 Copy-Item -LiteralPath (Join-Path $src 'data\installer\credits_en.html') -Destination (Join-Path $bin 'MOZC-CREDITS.html') -Force
 Copy-Item -LiteralPath (Join-Path $MozcSource 'LICENSE') -Destination (Join-Path $bin 'MOZC-LICENSE.txt') -Force

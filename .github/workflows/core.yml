@@ -46,6 +46,9 @@ jobs:
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も辞書も要らない。
       - name: Test Mozc-UT dictionary merge
         run: python3 native/mozc/tests/test_merge_ut_dictionary.py
+      # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。本物の Mozc は要らない。
+      - name: Test Meltype dictionary for Mozc
+        run: python3 native/mozc/tests/test_make_meltype_dictionary.py
 
   # Pull Request で変わったファイルから、辞書の形式・精度の比較を流すか決める
   changes:
