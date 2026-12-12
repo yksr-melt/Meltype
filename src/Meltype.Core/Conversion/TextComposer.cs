@@ -127,7 +127,7 @@ internal static class TextComposer
     private static ComposedText? Formed(TypedText text, bool final) =>
         text.Mode == DisplayMode.Auto ? null
         // 打った記号の形を決めてから、かなの形にする (「 → ｢)
-        : text.Mode.IsKana() ? ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols).Text))
+        : text.Mode.IsKana() ? ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols, text.OpenQuotes).Text))
         : ComposedText.English(Form(text.Mode, ApplyCase(text.Raw, text.Case)));
 
     /// <summary>表示の形 mode がかなの形 (F6〜F8) か。</summary>
@@ -148,7 +148,7 @@ internal static class TextComposer
     /// 変換中の文節の読みを、打っている間の表示と同じ形の記号にしたもの (設定「打ったキーを表示」)。readings は文節ごとの、英語か・読み。
     /// </summary>
     public static string ShownReadings(this TypedText text, IEnumerable<(bool English, string Reading)> readings) =>
-        NotationRules.Show(ComposedText.Concat(readings.Select(r => r.English ? ComposedText.English(r.Reading) : ComposedText.Reading(r.Reading))), text.TypedForNotation, text.Symbols).Text;
+        NotationRules.Show(ComposedText.Concat(readings.Select(r => r.English ? ComposedText.English(r.Reading) : ComposedText.Reading(r.Reading))), text.TypedForNotation, text.Symbols, text.OpenQuotes).Text;
 
     /// <summary>数字だけの入力 (<see cref="TypedText.IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
     private static ComposedText Numeric(TypedText text) =>
@@ -176,7 +176,7 @@ internal static class TextComposer
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
-        text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.TypedForNotation, text.Symbols).Text;
+        text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.TypedForNotation, text.Symbols, text.OpenQuotes).Text;
 
     /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は書き換えてある。</summary>
     public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
@@ -270,7 +270,7 @@ internal static class TextComposer
     {
         [TypingClause.Literal literal] => literal.Text,
         [TypingClause.Formed formed] => formed.Text,
-        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.TypedForNotation, text.Symbols),
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.TypedForNotation, text.Symbols, text.OpenQuotes),
     };
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>

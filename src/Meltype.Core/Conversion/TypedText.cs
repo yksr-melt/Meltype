@@ -70,6 +70,7 @@ internal sealed class TypedText
     public bool EnglishMentions => State.Options.EnglishMentions;
     public bool SlashAtStart => State.Options.SlashAtStart;
     public SymbolStyle Symbols => State.Options.Symbols;
+    public OpenQuotes OpenQuotes => State.Options.OpenQuotes;
 
     /// <summary>読みの英字。</summary>
     public string Raw => raw ??= string.Concat(Units.Select(u => u.Raw)) + Pending;
