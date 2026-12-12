@@ -122,26 +122,27 @@ if ! "${BAZEL:-bazel}" "${options[@]}"; then
     exit 1
 fi
 
-cp -f bazel-bin/server/mozc_server "$out/"
+# Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc・同じ Mozc-UT の辞書から作る
+# (Mozc は版の違うデータを読まない)。mozc_server の options から、ターゲットだけを替える。
+# どちらもビルドできてから置くので、失敗したら前の mozc_server と mozc.data の組が残る
+"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$here/../../dictionaries/words"
+data_options=("${options[@]}")
+data_options[1]=//data_manager/oss:mozc_dataset_for_oss
+if ! "${BAZEL:-bazel}" "${data_options[@]}"; then
+    [[ -n "$report" ]] && rm -f "$report"
+    exit 1
+fi
+
+cp -f bazel-bin/server/mozc_server bazel-bin/data_manager/oss/mozc.data "$out/"
 # Bazel の出力は読み取り専用なので、上書きできるようにする。
 chmod u+w,a+x "$out/mozc_server"
+chmod u+w "$out/mozc.data"
 # mozc_server を置いたので、この mozc_server に合わせて印を入れ替える (最後に印を動かす)。
 rm -f "$out/MOZC-UT.json"
 [[ -n "$report" ]] && mv -f "$report" "$out/MOZC-UT.json"
 cp -f data/installer/credits_en.html "$out/MOZC-CREDITS.html"
 cp -f "$mozc/LICENSE" "$out/MOZC-LICENSE.txt"
-echo "作成しました: $out/mozc_server"
-
-# Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc・同じ Mozc-UT の辞書から作る
-# (Mozc は版の違うデータを読まない)。mozc_server の options から、ターゲットだけを替える。
-# ビルドに失敗したときに前の mozc.data (前の mozc_server のもの) が残らないよう、先に消す
-rm -f "$out/mozc.data"
-"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$here/../../dictionaries/words"
-options[1]=//data_manager/oss:mozc_dataset_for_oss
-"${BAZEL:-bazel}" "${options[@]}"
-cp -f bazel-bin/data_manager/oss/mozc.data "$out/"
-chmod u+w "$out/mozc.data"
-echo "作成しました: $out/mozc.data"
+echo "作成しました: $out/mozc_server・$out/mozc.data"
 if [[ -n "$ut_dictionary" ]]; then
     echo "この mozc_server には Mozc-UT の辞書が入っています ($out/MOZC-UT.json)。"
     echo "再配布するときは、辞書ごとのライセンスに従ってください (native/mozc/README.md)。"

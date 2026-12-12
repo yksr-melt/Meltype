@@ -188,7 +188,7 @@ public sealed class UserDictionary
     /// <summary>.plist から読んだ語の数 (userdict.txt の語とは別)。</summary>
     public int ImportedCount => _imported.Count;
 
-    /// <summary>活用する語か。活用しない語の CLASS は native/mozc/make-meltype-dictionary.py の POS_OF_CLASS と揃える (SYMBOL は Mozc に渡さない)。</summary>
+    /// <summary>活用する語か。活用しない語は SYMBOL を除いて Mozc のデータに渡す (native/mozc/make-meltype-dictionary.py の POS_OF_CLASS)。</summary>
     internal static bool Conjugates(WordClass wordClass) => wordClass switch
     {
         WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection or WordClass.Symbol => false,

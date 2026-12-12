@@ -59,6 +59,21 @@ public static class WordDictionaryTests
     }
 
     [Fact]
+    public static void MozcDataClasses_AreTheClassesThatDoNotConjugate()
+    {
+        // Mozc のデータに渡す CLASS (make-meltype-dictionary.py の POS_OF_CLASS) と、Mozc のユーザー辞書に渡さない CLASS (UserDictionary.Conjugates) は、記号を除いて同じ。
+        // 片方だけ直すと、その CLASS の mozc.txt の語はどちらにも渡らない
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
+        var script = File.ReadAllText(Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"));
+        var table = System.Text.RegularExpressions.Regex.Match(script, @"^POS_OF_CLASS = \{(.*?)^\}", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value;
+        var python = System.Text.RegularExpressions.Regex.Matches(table, @"""([A-Z_]+)"":")
+            .Select(m => WordDictionary.Parse("POS_OF_CLASS", $"語\tCLASS {m.Groups[1].Value}\tREADING ご").Single().Class).Order();
+        var csharp = Enum.GetValues<WordClass>().Where(c => c != WordClass.Symbol && !Dictionary.UserDictionary.Conjugates(c)).Order();
+        Assert.Equal(string.Join(",", csharp), string.Join(",", python));
+    }
+
+    [Fact]
     public static void Parse_ReadsWordAndReadingFacts()
     {
         var words = WordDictionary.Parse("test.txt", string.Join('\n',
