@@ -40,7 +40,12 @@ describe("お手本の txt", () => {
       "種類: x\nまじ！？|まじ！？\n 出さない:まあいいか…|まあいいか…\nまあいいか...|まあいいか...\nえ〜、ほんとに？|えー、ほんとに？\n",
     );
     assert.equal(parsed.sentences.length, 4);
-    for (const sentence of ["まあいいか…", "まあいいか。。。", "え~", "ほんとに?"])
+    for (const sentence of [
+      "まあいいか…",
+      "まあいいか。。。",
+      "え~",
+      "ほんとに?",
+    ])
       parseShouldFail(`種類: x\n${sentence}|${sentence}`);
   });
 
