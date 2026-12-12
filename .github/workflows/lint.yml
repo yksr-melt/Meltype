@@ -82,8 +82,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec biome format .
-      - run: pnpm run typecheck
+      - name: フォーマット
+        run: pnpm exec biome format .
+      - name: 型検査
+        run: pnpm run typecheck
       - run: node --test bots/github/*.test.ts
 
   license-header:
