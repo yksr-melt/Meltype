@@ -52,12 +52,12 @@
   - 文脈依存: `nijigadeta` → 虹が出た / (AI に) 自我出た
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
-  - 語の読みが別の語の読みに含まれる: `toukyoutokyouto` → 東京と京都 / 東京都京都
-  - 同じ表記で、読みの片方がもう片方の頭: 大分 → だいぶ / だいぶん (/ おおいた)
-  - 撥音の打ち方: `tanni` → 単位 / 単に
-  - 助詞と同じ読みの文節が助詞でない: `nimotuwonikainihakobu` → 荷物を2階に運ぶ (Mozc: 荷物をに階に運ぶ)、`ippannka` → 一般化 (Mozc: 一般か)
-  - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い (Mozc: マジでのド遺体) / `genteigachakiterujan` → 限定ガチャ来てるじゃん (Mozc: 限定が茶着てるじゃん)
-  - Zenzai が読みに無い語を生成する: `suiikirokujou` → (Zenzai) 水域測定値上。水位記録上 の 記録 を、読みに無い 測定値 にしている (#3007)
+  - `toukyoutokyouto` → 東京と京都 / 東京都京都
+  - 大分 → だいぶ / だいぶん / おおいた
+  - `tanni` → 単位 / 単に
+  - `nimotuwonikainihakobu` → 荷物を2階に運ぶ / `ippannka` → 一般化
+  - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
+  - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
 - `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
 
 ## Issue に取り組むとき
