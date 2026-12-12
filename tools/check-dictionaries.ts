@@ -224,12 +224,6 @@ const dictionaries: Record<string, Config> = {
       [...reading].length >= 3 ? null : `読み「${reading}」が 3 文字より短い`,
     ]),
   },
-  "readings-extra.txt": {
-    format: tabbed(1, 2, ([reading]) => [
-      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
-      [...reading].length >= 2 ? null : `読み「${reading}」が 2 文字より短い`,
-    ]),
-  },
   // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)
   "exchange-rates.txt": {
     format: tabbed(2, 2, ([code, rate]) => [
