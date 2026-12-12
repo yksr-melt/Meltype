@@ -1,10 +1,15 @@
-# 原神 プレイアブルキャラクター名（2026-12-11、Ver.7.2）
-# 表記・読みの照合: https://genshin.hoyoverse.com/ja/character/inazuma?char=0
+# Meltype 分野の辞書: 原神のプレイアブルキャラクター名 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 2026年12月11日時点の日本語版 (Ver.7.2) を対象に、表記と読みを個別に調べて読み順に収録。
+# 姓を省いて入力することがあるため、神里綾華の「綾華」など、名前だけの読みも収録。
+# HoYoWiki、公式サイト、HoYoLAB の投稿で照合。
+# https://wiki.hoyolab.com/pc/genshin/aggregate/character?lang=ja-jp
+# https://genshin.hoyoverse.com/ja/character/inazuma?char=0
+# https://genshin.hoyoverse.com/ja/news/detail/162159
+# https://www.hoyolab.com/article/17373277
+# 初期の照合で参照した資料。
 # https://redfreshet.com/genshin-character-list/
-# 星々の幻境の操作キャラクターの表記: https://genshin-impact.fandom.com/ja/wiki/%E5%B9%BB%E5%A2%83%E3%83%89%E3%83%BC%E3%83%AB
-# ローカル検証用。上記のページは名称や読みの照合先。収録データの再配布条件は確認中。
-# 形式: 語の辞書（表記<Tab>CLASS PROPER_NOUN<Tab>READING 読み …）。
-
+# https://genshin-impact.fandom.com/ja/wiki/%E5%B9%BB%E5%A2%83%E3%83%89%E3%83%BC%E3%83%AB
 アイノ	CLASS PROPER_NOUN	READING あいの
 綾華	CLASS PROPER_NOUN	READING あやか
 綾人	CLASS PROPER_NOUN	READING あやと
