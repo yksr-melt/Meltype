@@ -138,7 +138,9 @@ public static class NotationTypingTests
         AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
             ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
             // 日本語だけの中の記号は全角のまま
-            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"));
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"),
+            // 英字に挟まれた ' (it's) はアポストロフィなので組に数えず、外側の ' どうしを英語のそばの組として半角にする
+            ("kyouha'it's'desu", "きょうは'it's'です"));
     }
     [Fact]
     public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
