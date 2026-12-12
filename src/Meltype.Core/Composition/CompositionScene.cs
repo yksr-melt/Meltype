@@ -136,8 +136,11 @@ internal sealed record CompositionInput
 /// Private は学習しない入力か (入力を覚えないように求める入力欄で打った入力は、欄を離れて確定しても学習しない)。
 /// EscReverted は Esc で戻したか (戻した語は判定として覚えない。戻した読みは ← → で直せる)。
 /// LeftConversion は F6〜F10 (と同じ表示の形を選ぶキー) で抜けた変換と、そのときの打った文字 (確定の記録 <see cref="CompositionCommit.CommittedClauses"/> に使う。打った文字が変わっていたら使わない)。
+/// ShownBeforeForm は、自動の表示から F6〜F10 (と同じ表示の形を選ぶキー) で形を選んだときに見えていた文節と、そのときの打った文字 (F6〜F8 で確定したときのかなの学習に使う。打った文字が変わっていたら使わない)。
 /// </summary>
 internal sealed record LearningRecord(bool Private, bool EscReverted, (Conversion Conversion, string Raw)? LeftConversion)
 {
+    public (IReadOnlyList<(CommittedClause Clause, bool Japanese, bool Converted)> Clauses, string Raw)? ShownBeforeForm { get; init; }
+
     public static LearningRecord Of(bool @private) => new(@private, false, null);
 }

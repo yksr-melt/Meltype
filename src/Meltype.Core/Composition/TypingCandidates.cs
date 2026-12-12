@@ -21,14 +21,14 @@ internal static class TypingCandidates
     }
 
     /// <summary>
-    /// 入力中に出す、最後の日本語文節の候補の変換。表示したライブ変換の文節 (控えにある答え) をそのまま文節にするので、
-    /// タップで確定する文字は表示と同じになり、変換エンジンには何も頼まない。候補は、その文節と一緒に届いた変換エンジンの候補と辞書の語。
+    /// 入力中に出す、最後の日本語文節の候補の変換。表示と同じライブ変換の文節をそのまま文節にするので、タップで確定する文字は表示と同じになる。
+    /// 候補は、その文節と一緒に届いた変換エンジンの候補と辞書の語。
     /// 英語や記号だけの文節は飛ばす。最後の日本語文節の答えがまだ無い (入力途中の子音・変換待ち・1 拍) 間は、前の文節に戻らず null。
     /// </summary>
     internal static Conversion? BuildTypingConversion(CompositionInput input, CompositionEnv env)
     {
         // フロントに見せるのは確定するときの形 (SessionResult.ForFront)。入力途中の子音 (k) は確定の形でも残る
-        var shown = LiveConversion.AutoClauses(input.Text, env, final: true, shownOnly: true);
+        var shown = LiveConversion.AutoClauses(input.Text, env, final: true);
         if (shown.Any(c => c is TypingClause.Japanese { Pending.Length: > 0 })) return null;
         var clauses = new List<Clause>(shown.Count);
         foreach (var typing in shown)
