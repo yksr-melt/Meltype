@@ -53,6 +53,9 @@ jobs:
         run: python native/mozc/tests/test_merge_ut_dictionary.py
       - name: Test Meltype dictionary for Mozc
         run: python native/mozc/tests/test_make_meltype_dictionary.py
+        env:
+          # スクリプトが日本語を print する。Windows の既定の標準出力の文字コード (cp1252) では書けない
+          PYTHONIOENCODING: utf-8
 
       # Meltype IME (入力欄に直接入力する TSF の DLL)。stub は C++、impl は Rust なので、dotnet build とは別にビルドする (x64・ARM64X・x86)。
       # Rust の版は native/tip/impl/rust-toolchain.toml で固定している
