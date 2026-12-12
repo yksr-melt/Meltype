@@ -7,9 +7,10 @@
 本垢	CLASS NOUN	READING ほんあか
 # 揚げ足取るな が 揚げ足とルナ になっていた (issue #147)
 揚げ足取る	CLASS VERB_GODAN_R	READING あげあしとる
-# 関西弁の言い方 (や内科医・や内科 に区切られていた: issue #368)
+# 関西弁の言い方 (や内科医・や内科・柳井の に区切られていた: issue #368。今日はやないのだね は Mozc のデータの語にしても 教派やないのだね になる)
 やないかい	CLASS INTERJECTION	READING やないかい
 やないか	CLASS INTERJECTION	READING やないか
+やないの	CLASS INTERJECTION	READING やないの
 # どしたの (どうしたの のくだけた言い方) を 土下の にしない (issue #1014)
 どしたの	CLASS INTERJECTION	READING どしたの
 # したので を 下ので にしない (issue #1019)

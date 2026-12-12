@@ -9,8 +9,7 @@
 灰かぶり姫	CLASS NOUN	READING はいかぶりひめ
 甲斐性ない	CLASS ADJ_I	READING かいしょうない
 甲斐性なし	CLASS NOUN	READING かいしょうなし
-# 関西弁の言い方 (やないの は 柳井の に、しゃーなし は 西なし になっていた: issue #368)
-やないの	CLASS INTERJECTION	READING やないの
+# 関西弁の言い方 (しゃーなし は 西なし になっていた: issue #368)
 しゃーなし	CLASS NOUN	READING しゃーなし
 # funyaosu が「不ニャオス」になっていた (issue #928)
 ふにゃオス	CLASS NOUN	READING ふにゃおす
