@@ -62,9 +62,9 @@ internal sealed class JapaneseLexicon
                 // 同じ読みで活用の違う語 (くる = 繰る v5r・来る vk) は , でつないである
                 foreach (var range in kindsSpan.Split(','))
                 {
-                    var kind = kindsSpan[range].ToString();
+                    var kind = kindsSpan[range];
                     AddConjugations(word, kind, forms);
-                    irrealis.AddRange(IrrealisForms(word, kind));
+                    AddIrrealisForms(word, kind, irrealis);
                 }
             }
             List<string> included = [], excluded = [];
@@ -88,14 +88,28 @@ internal sealed class JapaneseLexicon
         Conjugation.Parse(CommonReadings.RareText(), form => form.Length >= 3 && !CommonReadings.Rare.Contains(form), []));
 
     // 未然形 (ない・ん が続く形)
-    private static string[] IrrealisForms(string word, string kind) => word.Length < 2 ? [] : kind switch
+    private static void AddIrrealisForms(string word, ReadOnlySpan<char> kind, List<string> irrealis)
     {
-        "v1" when word[^1] == 'る' => [word[..^1]],
-        "vk" when word.EndsWith("くる", StringComparison.Ordinal) => [word[..^2] + "こ"],
-        "vs" when word.EndsWith("する", StringComparison.Ordinal) => [word[..^2] + "さ", word[..^2] + "せ"],
-        _ when kind.StartsWith("v5", StringComparison.Ordinal) && Rows.TryGetValue(word[^1], out var row) => [word[..^1] + row[0]],
-        _ => [],
-    };
+        if (word.Length < 2) return;
+        switch (kind)
+        {
+            case "v1" when word[^1] == 'る':
+                irrealis.Add(word[..^1]);
+                break;
+            case "vk" when word.EndsWith("くる", StringComparison.Ordinal):
+                irrealis.Add(word[..^2] + "こ");
+                break;
+            case "vs" when word.EndsWith("する", StringComparison.Ordinal):
+                var stem = word[..^2];
+                irrealis.Add(stem + "さ");
+                irrealis.Add(stem + "せ");
+                break;
+            default:
+                if (kind.StartsWith("v5", StringComparison.Ordinal) && Rows.TryGetValue(word[^1], out var row))
+                    irrealis.Add(word[..^1] + row[0]);
+                break;
+        }
+    }
 
     /// <summary>
     /// 動詞・形容詞の活用した形の後ろにしか付かない付属語 (名詞や英単語の後ろには付かない)。1 文字の付属語 (う・た) と、
@@ -176,8 +190,14 @@ internal sealed class JapaneseLexicon
     private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Function =
         new HashSet<string>(FunctionWords, StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
+    private static readonly string[] V1Endings = ["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"];
+    private static readonly string[] AdjIEndings = ["く", "かっ", "けれ", "さ", "そう"];
+    private static readonly string[] AdjIiEndings = ["よく", "よかっ", "よけれ"];
+    private static readonly string[] VkForms = ["き", "きて", "きた", "きちゃ", "きちゃっ", "こ", "く", "くれ"];
+    private static readonly string[] VsForms = ["し", "さ", "せ", "すれ", "しろ"];
+
     /// <summary>活用する語の、付属語が続く形 (たべ、かき・かか・かい、はやく・はやかっ …)。</summary>
-    private static void AddConjugations(string word, string kind, List<string> forms)
+    private static void AddConjugations(string word, ReadOnlySpan<char> kind, List<string> forms)
     {
         if (word.Length < 2) return;
         var stem = word[..^1];
@@ -190,18 +210,26 @@ internal sealed class JapaneseLexicon
                 // 命令形 (みろ・たべろ) も、ろ が 1 文字の語にならないよう 1 語にする (みろ が英単語 miro に負ける)
                 // て形 + る (おちてる) も 1 語にする: おち|てる の 2 語だと、英単語の後ろ (main|おちてる) で まい|の… に負ける
                 // 仮定形 (みれ|ば) も 1 語にする: み|れ|ば が英単語 mire + ば に負ける (#2857)
-                foreach (var ending in (string[])["", "て", "た", "てる", "ちゃ", "ちゃっ", "ろ", "れ"]) forms.Add(stem + ending);
+                foreach (var ending in V1Endings) forms.Add(ending.Length == 0 ? stem : stem + ending);
                 break;
             case "i":
                 if (word[^1] != 'い') break;
-                foreach (var ending in (string[])["く", "かっ", "けれ", "さ", "そう"]) forms.Add(stem + ending);
-                if (word == "いい") foreach (var ending in (string[])["よく", "よかっ", "よけれ"]) forms.Add(ending);
+                foreach (var ending in AdjIEndings) forms.Add(stem + ending);
+                if (word == "いい") forms.AddRange(AdjIiEndings);
                 break;
             case "vk":
-                if (word.EndsWith("くる", StringComparison.Ordinal)) foreach (var form in (string[])["き", "きて", "きた", "きちゃ", "きちゃっ", "こ", "く", "くれ"]) forms.Add(word[..^2] + form);
+                if (word.EndsWith("くる", StringComparison.Ordinal))
+                {
+                    var prefix = word[..^2];
+                    foreach (var form in VkForms) forms.Add(prefix + form);
+                }
                 break;
             case "vs":
-                if (word.EndsWith("する", StringComparison.Ordinal)) foreach (var form in (string[])["し", "さ", "せ", "すれ", "しろ"]) forms.Add(word[..^2] + form);
+                if (word.EndsWith("する", StringComparison.Ordinal))
+                {
+                    var prefix = word[..^2];
+                    foreach (var form in VsForms) forms.Add(prefix + form);
+                }
                 break;
             default:
                 if (!kind.StartsWith("v5", StringComparison.Ordinal) || !Rows.TryGetValue(word[^1], out var row)) break;
@@ -217,15 +245,16 @@ internal sealed class JapaneseLexicon
                 };
                 if (onbin is not null)
                 {
-                    forms.Add(stem + onbin);
+                    var onbinStem = stem + onbin;
+                    forms.Add(onbinStem);
                     // 音便の て・た 形と て形 + る (まって・よんで・まってる) も 1 語にする: まっ|て に分けると、英単語 (matte) 1 語と同じ重みにしかならない
                     var voiced = kind is "v5g" or "v5b" or "v5m" or "v5n";
-                    forms.Add(stem + onbin + (voiced ? "で" : "て"));
-                    forms.Add(stem + onbin + (voiced ? "だ" : "た"));
-                    forms.Add(stem + onbin + (voiced ? "でる" : "てる"));
+                    forms.Add(onbinStem + (voiced ? "で" : "て"));
+                    forms.Add(onbinStem + (voiced ? "だ" : "た"));
+                    forms.Add(onbinStem + (voiced ? "でる" : "てる"));
                 }
                 // ござる・いらっしゃる・なさる は ます の前が い (ございます)
-                if (kind == "v5aru") forms.Add(stem + "い");
+                if (kind is "v5aru") forms.Add(stem + "い");
                 break;
         }
     }
