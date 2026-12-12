@@ -52,7 +52,6 @@
   - 文脈依存: `nijigadeta` → 虹が出た / (AI に) 自我出た
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
-  - `toukyoutokyouto` → 東京と京都 / 東京都京都
   - 大分 → だいぶ / だいぶん / おおいた
   - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
   - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
