@@ -941,8 +941,10 @@ Union-Find	CLASS NOUN	SPELLING union-find	READING ゆにおんふぁいんど
 アットマーク	CLASS NOUN	READING @
 ．	CLASS SYMBOL	READING .
 ，	CLASS SYMBOL	READING ,
+Eメール	CLASS NOUN	READING えーめーる
 Ｅメール	CLASS NOUN	READING えーめーる
 e-mail	CLASS NOUN	SPELLING e-mail	READING えーめーる
+Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ
 
 # --- Discord の変換レポートで不足していた語 ---
 音ゲー	CLASS NOUN	READING おんげー
@@ -1025,7 +1027,7 @@ Ray	CLASS PROPER_NOUN	SPELLING ray	READING れい
 # Issue #1135
 # Issue #1155 (ボカロP の Orangestar の別名)
 蜜柑星	CLASS NOUN	READING みかんせい
-# Issue #1286 (VTuber グループ。最初の候補は phrases.txt の ぶいすぽ)
+# Issue #1286 (VTuber グループ。最初の候補は mozc.txt の ぶいすぽ)
 ぶいすぽっ！	CLASS PROPER_NOUN	READING ぶいすぽ
 
 # Issue #1364

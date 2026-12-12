@@ -166,12 +166,11 @@ internal static class EngineClauses
         var context = new AnswerContext(EngineClauses.CueBefore(env) + EnglishInComposition(text, env), env.Context().FollowingText ?? "", env.Context().PrecedingText ?? "", TypedLetterOrDigit(text),
             ContextRule: (reading, surrounding, text) => env.Sources.ContextRules?.Choose(reading, surrounding, text, t => Standalone(env, t)),
             Learned: env.LearnedConversion,
-            UserWords: reading => env.Sources.UserDictionary?.Lookup(reading) ?? [],
             IsListedReading: reading => env.Sources.Candidates?.Contains(reading) == true,
             Convert: (reading, text) => Convert(env, reading, text, use));
         return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
-            EngineAnswer = a.Engine, Zenzai = a.Zenzai,
+            EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
             EngineCandidates = result is not null ? a.EngineCandidates ?? [] : null,
         })];
     }
