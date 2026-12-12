@@ -176,7 +176,8 @@ internal static class Sentences
 
     /// <summary>
     /// 読み全体を 1 つの文節にして、普通の変換の候補のかなの後ろ (絵文字・打ったままの英字より前) に、ユーティリティ変換の候補を足す
-    /// (Prepend なら普通の変換の候補の前に足して、最初の候補にする)。
+    /// (Prepend なら普通の変換の候補の前に足して、最初の候補にする。AfterFirst なら最初の候補と辞書の語の後ろ、かなの前に足す)。
+    /// Prepend・AfterFirst は、後で足す変換エンジンの候補 (<see cref="ClauseCandidates.WithEngineCandidates"/>) を Leading で前に割り込ませない。
     /// 変換エンジンが文節を分けたら (じこうの|あいさつ)、読み全体をその文節だけで変換し直す。
     /// </summary>
     private static Clause WithUtility(CompositionTextState text, ConversionEnv env, List<Clause> clauses, UtilityCandidates utility, string reading)
@@ -186,9 +187,14 @@ internal static class Sentences
         var rankingKeys = clause.UtilityRankingKeys;
         var leading = clause.Leading;
         var katakana = KanaChars.ToKatakana(reading);
-        var at = utility.Placement == UtilityPlacement.Prepend ? 0
-            : new[] { reading, katakana, KanaChars.ToHalfWidthKatakana(katakana) }.Max(built.IndexOf) + 1;
-        if (at == 0 && utility.Placement != UtilityPlacement.Prepend) at = built.Count;
+        var kana = new[] { reading, katakana, KanaChars.ToHalfWidthKatakana(katakana) };
+        var at = utility.Placement switch
+        {
+            UtilityPlacement.Prepend => 0,
+            // 最初の候補がかな (いう) でも、その後ろに足す
+            UtilityPlacement.AfterFirst => kana.Select(c => built.Count > 1 ? built.IndexOf(c, 1) : -1).Where(i => i >= 0).DefaultIfEmpty(built.Count).Min(),
+            _ => kana.Max(built.IndexOf) + 1 is var after && after > 0 ? after : built.Count,
+        };
         foreach (var candidate in utility.Candidates)
         {
             if (built.Contains(candidate)) continue;
@@ -204,7 +210,7 @@ internal static class Sentences
             built.Insert(1, ranked);
             leading = 2;
         }
-        if (utility.Placement == UtilityPlacement.Prepend) leading = at;
+        if (utility.Placement is UtilityPlacement.Prepend or UtilityPlacement.AfterFirst) leading = Math.Max(leading, at);
         return clause with { Built = built, UtilityRankingKeys = rankingKeys, Leading = leading, NotLearned = clause.NotLearned.Union(utility.NotLearned) };
     }
 

@@ -118,6 +118,12 @@ const dictionaries: Record<string, Config> = {
       /^[a-z]+$/.test(w) ? null : `「${w}」が小文字のローマ字でない`,
     ),
   },
+  "keigo-words.txt": {
+    format: tabbed(2, 9, ([reading]) => [
+      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
   "chemical-elements.txt": {
     format: tabbed(3, 3, ([reading, symbol, weight]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
