@@ -24,7 +24,7 @@ internal static class SnippetInput
         var keys = new List<int>();
         if (SnippetUsable(state, env, before) && SnippetTrigger.TypedBefore(env.App.SnippetMark, before) is { } typed && env.Environment.Snippets.Get(typed[1..]) is not null)
             keys.AddRange([VirtualKeys.Space, VirtualKeys.Tab]);
-        if (state.LastSnippet is not null) keys.Add(VirtualKeys.Escape);
+        if (state.Field.LastSnippet is not null) keys.Add(VirtualKeys.Escape);
         return keys;
     }
 
@@ -41,7 +41,7 @@ internal static class SnippetInput
         if (vk is VirtualKeys.Space or VirtualKeys.Tab && !key.Shift && SnippetTrigger.TypedBefore(settings.SnippetMark, before) is { } typed &&
             env.Environment.Snippets.Get(typed[1..]) is { } text)
         {
-            state.LastSnippet = (text, typed);
+            state.Field.LastSnippet = (text, typed);
             return new SessionResult(true, [new TextEdit(typed.Length, text, typed)], null);
         }
         return key.Ch is > 0 and < 0x10000 && SnippetTrigger.PassesThrough(settings.SnippetMark, before, (char)key.Ch) ? ImeSession.PassThrough(state, env) : null;

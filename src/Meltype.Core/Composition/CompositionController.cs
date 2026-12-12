@@ -166,7 +166,5 @@ internal static class CompositionController
 
     internal static void ResetContext(CompositionState state) => CompositionLifecycle.ResetContext(state);
 
-    internal static void CancelPending(CompositionState state) => CompositionLifecycle.CancelPending(state);
-
     internal static IReadOnlyList<int> ComposingControlKeys(CompositionState state, CompositionEnv env) => ControlShortcuts.ComposingControlKeys(state, env);
 }

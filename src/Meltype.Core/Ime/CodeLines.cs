@@ -31,41 +31,41 @@ internal static class CodeLines
     // 渡さないのはターミナル側の事情 (Windows Terminal の TSF は文書を持たないので空、iTerm2 は日本語を出したあと読めない)。
     // Meltype IME の要求の中で UI Automation で読み直す方法は、待ち合いになるので採らなかった (Windows Terminal の UI Automation は
     // XAML の automation peer で、アプリの UI スレッドで答える。そのスレッドは DLL の中で本体の応答を待って止まっている)。
-    // ターミナルが渡すようになったら、ImeSessionState.Line・LineBefore・TrackLine・TypesText はまとめて消す。状態を足したり、ほかの判断に使い回したりしない。
+    // ターミナルが渡すようになったら、FieldSession.Line・LineBefore・TrackLine・TypesText はまとめて消す。状態を足したり、ほかの判断に使い回したりしない。
 
     /// <summary>
     /// コードの行の判断と変換の文脈に使うキャレットの前。コードの入力欄でキャレットの前が届かない (ターミナルで空のときも) ときだけ、
-    /// <see cref="ImeSessionState.Line"/> を使う (ワークアラウンド)。定型文・確定し直しは本物の文字が要るので、入力欄の文字 (ImeField.Before) を使う。
+    /// <see cref="FieldSession.Line"/> を使う (ワークアラウンド)。定型文・確定し直しは本物の文字が要るので、入力欄の文字 (ImeField.Before) を使う。
     /// </summary>
     internal static string? LineBefore(ImeSessionState state, ImeField? field) =>
-        CodeInput(state) && field is { } f && (f.Before is null || f.Before.Length == 0 && CodeTerminal(state)) ? state.Line.ToString() : field?.Before;
+        CodeInput(state) && field is { } f && (f.Before is null || f.Before.Length == 0 && CodeTerminal(state)) ? state.Field.Line.ToString() : field?.Before;
 
     internal static void TrackLine(ImeSessionState state, ImeEvent e, SessionResult result)
     {
-        if (e is ImeEvent.WithCaret { Caret: var caret } && (caret.FocusEntered || caret.FocusLeft || caret.Moved && !TypesText(caret.PassedKey))) state.Line.Clear();
+        if (e is ImeEvent.WithCaret { Caret: var caret } && (caret.FocusEntered || caret.FocusLeft || caret.Moved && !TypesText(caret.PassedKey))) state.Field.Line.Clear();
         foreach (var edit in result.Commits)
         {
-            state.Line.Length = Math.Max(0, state.Line.Length - edit.DeleteBefore);
+            state.Field.Line.Length = Math.Max(0, state.Field.Line.Length - edit.DeleteBefore);
             AppendToLine(state, edit.Text);
         }
         if (e is not ImeEvent.KeyPressed { Key: var key } || result.Consumed) return;
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : ImeSession.VirtualKeyOf(key.Ch);
-        if (key.Ctrl || key.Alt || key.Command) state.Line.Clear();
+        if (key.Ctrl || key.Alt || key.Command) state.Field.Line.Clear();
         else if (key.Text is { Length: > 0 } text) AppendToLine(state, text);
         else if (key.Ch is >= 0x20 and < 0x10000 && !char.IsControl((char)key.Ch)) AppendToLine(state, ((char)key.Ch).ToString());
-        else if (vk == VirtualKeys.Back) state.Line.Length = Math.Max(0, state.Line.Length - 1);
-        else if (!VirtualKeys.IsModifier(vk) && !InputModes.IsLockKey(vk)) state.Line.Clear();
+        else if (vk == VirtualKeys.Back) state.Field.Line.Length = Math.Max(0, state.Field.Line.Length - 1);
+        else if (!VirtualKeys.IsModifier(vk) && !InputModes.IsLockKey(vk)) state.Field.Line.Clear();
     }
 
     internal static void AppendToLine(ImeSessionState state, string text)
     {
         if (text.LastIndexOf('\n') is var newline and >= 0)
         {
-            state.Line.Clear();
+            state.Field.Line.Clear();
             text = text[(newline + 1)..];
         }
-        state.Line.Append(text);
-        if (state.Line.Length > MaxLine) state.Line.Remove(0, state.Line.Length - MaxLine);
+        state.Field.Line.Append(text);
+        if (state.Field.Line.Length > MaxLine) state.Field.Line.Remove(0, state.Field.Line.Length - MaxLine);
     }
 
     internal const int MaxLine = 4000;
@@ -74,10 +74,10 @@ internal static class CodeLines
     internal static bool TypesText(int? vk) =>
         vk is null or VirtualKeys.Back or VirtualKeys.Space or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE2;
 
-    public static bool CodeInput(ImeSessionState state) => state.Code is not null;
+    public static bool CodeInput(ImeSessionState state) => state.Field.Code is not null;
 
     /// <summary>コードの入力欄がターミナルか。</summary>
-    public static bool CodeTerminal(ImeSessionState state) => state.Code?.Terminal == true;
+    public static bool CodeTerminal(ImeSessionState state) => state.Field.Code?.Terminal == true;
 
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
@@ -86,16 +86,16 @@ internal static class CodeLines
     /// </summary>
     internal static bool SetCodeLine(ImeSessionState state, bool japanese, string? before, Settings settings)
     {
-        if (state.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
+        if (state.Field.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Field.Composition)) return false;
         if (!japanese)
         {
             if (!code.JapaneseLine) return false;
-            state.Code = code with { JapaneseLine = false };
+            state.Field.Code = code with { JapaneseLine = false };
             Diagnostics.Log.Info("コードの行: 英数に戻す");
             return true;
         }
         if (code.JapaneseLine || CodeLineKind(state, before, settings) != LineKind.Code) return false;
-        state.Code = code with { JapaneseLine = true };
+        state.Field.Code = code with { JapaneseLine = true };
         Diagnostics.Log.Info("コードの行: 日本語で入力 (改行しても続ける。キャレットが別の場所に移るか、もう一度押すまで)");
         return true;
     }
@@ -106,7 +106,7 @@ internal static class CodeLines
     /// </summary>
     internal static bool CodeEnglishAt(ImeSessionState state, string? before, Settings settings)
     {
-        if (state.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
+        if (state.Field.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Field.Composition)) return false;
         return !code.JapaneseLine && CodeLineKind(state, before, settings) == LineKind.Code;
     }
 
@@ -118,7 +118,7 @@ internal static class CodeLines
     /// </summary>
     public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
     {
-        if (state.Code is not { JapaneseLine: true }) return;
+        if (state.Field.Code is not { JapaneseLine: true }) return;
         var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) or 0x2E || !CodeTerminal(state) && passedVk == 0;
         if (moved) ForgetCodeLine(state);
     }
@@ -126,8 +126,8 @@ internal static class CodeLines
     /// <summary>コードの行を日本語にしていたのをやめる (キャレットが別の場所に移った・フォーカスが外れた)。</summary>
     public static void ForgetCodeLine(ImeSessionState state)
     {
-        if (state.Code is not { JapaneseLine: true } code) return;
-        state.Code = code with { JapaneseLine = false };
+        if (state.Field.Code is not { JapaneseLine: true } code) return;
+        state.Field.Code = code with { JapaneseLine = false };
         Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
     }
 
@@ -153,7 +153,7 @@ internal static class CodeLines
     {
         if (lineKind == LineKind.Comment && !modifier && before is { } commentLine && ch is { } mark &&
             LineContext.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
-        return state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
+        return state.Field.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
             lineKind == LineKind.Comment && !CodeTerminal(state) && !modifier && settings.InputStyle == InputStyle.Romaji && ch is { } hashMark &&
             before is { } hashLine && LineContext.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
     }

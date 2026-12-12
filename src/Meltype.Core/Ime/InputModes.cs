@@ -27,8 +27,8 @@ internal static class InputModes
     /// <summary>入力欄に入った: まだ何も打っていないことにし、前にこの入力欄で切り替えたモードにする。switches が false (受け持たない・ゲーム) なら切り替えない。</summary>
     internal static void EnterField(ImeSessionState state, ImeEnv env, bool switches, string? before)
     {
-        state.FreshFocus = true;
-        if (switches && !ImeSession.IsComposing(state) && LearnedMode(env, state.Field) is { } learned && learned != ShowsJapanese(state, before, env.App))
+        state.Field.FreshFocus = true;
+        if (switches && !ImeSession.IsComposing(state) && LearnedMode(env, state.Field.Facts) is { } learned && learned != ShowsJapanese(state, before, env.App))
             Switch(state, env, learned, before, toggle: false);
     }
 
@@ -50,7 +50,7 @@ internal static class InputModes
         // 押しっぱなしで、入力モードを何度も切り替えない
         if (key.Repeat && (toggle || plain && vk is ToggleShortcut.Hankaku or VirtualKeys.OemAttn or VirtualKeys.Kana)) return ImeSession.Consumed;
         // 明示的なモード切り替えでは、英数開始の読みを延長するためだけに残した打鍵を未確定扱いしない。
-        if (toggle || plain && ModeKeys.Contains(vk)) CompositionDirectInput.ResumeNormalHold(state.Composition);
+        if (toggle || plain && ModeKeys.Contains(vk)) CompositionDirectInput.ResumeNormalHold(state.Field.Composition);
         // 変換中の切り替えキーは、変換ボックスのキーとして下で処理する
         if (toggle && ToggleKey(state, env, before) is { } toggled) return toggled;
         // ロックのキーは文字を入れないので、打ちかけに触らずにアプリに通す (切り替えキーに登録したものは、上で切り替えに使った)
@@ -90,9 +90,9 @@ internal static class InputModes
     internal static void RememberFieldMode(ImeSessionState state, ImeEvent e, SessionResult result, bool explicitChange, bool wasJapanese, bool japanese,
         FieldModes? fieldModes, string? fieldKey)
     {
-        if (!state.FreshFocus) return;
+        if (!state.Field.FreshFocus) return;
         if (explicitChange && japanese != wasJapanese && fieldKey is not null) fieldModes?.Remember(fieldKey, japanese);
-        if (ImeSession.IsComposing(state) || result.Commits.Count > 0 || e is ImeEvent.KeyPressed { Key.Ch: > 0 } or ImeEvent.KeyPressed { Key.Text: not null }) state.FreshFocus = false;
+        if (ImeSession.IsComposing(state) || result.Commits.Count > 0 || e is ImeEvent.KeyPressed { Key.Ch: > 0 } or ImeEvent.KeyPressed { Key.Text: not null }) state.Field.FreshFocus = false;
     }
 
     /// <summary>
@@ -105,13 +105,13 @@ internal static class InputModes
         var result = ImeSession.IsComposing(state) ? ImeSession.CommitPending(state, env) : ImeSession.Consumed;
         if (japanese)
         {
-            CompositionController.SetDirect(state.Composition, false);
+            CompositionController.SetDirect(state.Field.Composition, false);
             if (CodeLines.CodeEnglishAt(state, before, env.App)) CodeLines.SetCodeLine(state, true, before, env.App);
         }
         else
         {
             var codeLineReset = CodeLines.SetCodeLine(state, false, before, env.App);
-            if (!toggle || !codeLineReset) CompositionController.SetDirect(state.Composition, true);
+            if (!toggle || !codeLineReset) CompositionController.SetDirect(state.Field.Composition, true);
         }
         return new(result, ExplicitChange: true);
     }

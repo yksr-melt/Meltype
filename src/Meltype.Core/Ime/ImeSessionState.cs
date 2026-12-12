@@ -24,7 +24,15 @@ internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, S
 /// <summary>入力欄 1 つ分の状態 (データだけ)。処理は <see cref="ImeSession"/> の関数が受け取って書き換える。</summary>
 internal sealed class ImeSessionState
 {
-    public ImeField? Field;
+    public FieldSession Field = new();
+
+    public long UserDictionaryCheckedMs;
+}
+
+/// <summary>入力欄の中身から作った状態。パスワード欄に入ったら、入力モード (<see cref="CompositionState.Direct"/>) だけを引き継いで作り直す。</summary>
+internal sealed class FieldSession
+{
+    public ImeField? Facts;
 
     // 直前に入れた定型文 (すぐに Esc を押したら、打った ;名前 に戻す)
     public (string Text, string Typed)? LastSnippet;
@@ -55,9 +63,7 @@ internal sealed class ImeSessionState
     public readonly StringBuilder Line = new();
 
     // ---- 変換ボックスへの入力 (コードの行・/command・英数状態) ----
-    public readonly CompositionState Composition = new();
-
-    public long UserDictionaryCheckedMs;
+    public CompositionState Composition { get; init; } = new();
 
     /// <summary>
     /// コードの入力欄 (コードの入力欄でなければ null)。コードの入力欄ではコメント・文字列以外を直接入力する。コメント・文字列の中かは、

@@ -38,29 +38,29 @@ internal static class ImeSession
 
     public static void Close(ImeSessionState state, ImeEnv env, ImeField? field = null)
     {
-        field ??= state.Field;
+        field ??= state.Field.Facts;
         if (!IsComposing(state) || ImeFields.IsPassword(field)) return;
-        state.Field = field;
-        if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
+        state.Field.Facts = field;
+        if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Field.Composition);
         CommitPending(state, ForField(state, env));
     }
 
     public static ImeOutput Handle(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
-        var field = e.Field ?? state.Field;
-        if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
+        var field = e.Field ?? state.Field.Facts;
+        if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Field.Composition);
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
-        state.Field = field;
+        state.Field.Facts = field;
         env = ForField(state, env);
         var settings = env.App;
-        var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field);
-        var lastSnippet = state.LastSnippet;
-        if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.LastSnippet = null;
+        var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field.Facts);
+        var lastSnippet = state.Field.LastSnippet;
+        if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.Field.LastSnippet = null;
         AltKeys.NoteAltInterruption(state, e);
         ApplyFacts(state, e, settings);
         var game = ApplyGame(state, env.Settings);
         var before = CodeLines.LineBefore(state, e.Field);
-        var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field);
+        var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field.Facts);
         if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game, before);
         var wasJapanese = InputModes.ShowsJapanese(state, before, settings);
         var composing = IsComposing(state);
@@ -68,38 +68,28 @@ internal static class ImeSession
         var result = WithPaste(state, Verify(state, handled.Result, e.Field), settings);
         // ゲームでは、Enter で確定・Esc で取り消したら英数に戻す。ゲーム (Minecraft 26.2 までの GLFW など) はチャットを閉じたことを知らせてこないので、
         // 日本語のままだと閉じたあとの移動のキー (WASD) が変換中の文字になる。チャットを送る・閉じる前の Enter・Esc を区切りにする
-        if (game && composing && !IsComposing(state) && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape }) CompositionController.SetDirect(state.Composition, true);
+        if (game && composing && !IsComposing(state) && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape }) CompositionController.SetDirect(state.Field.Composition, true);
         CodeLines.TrackLine(state, e, result);
         InputModes.RememberFieldMode(state, e, result, handled.ExplicitChange, wasJapanese, InputModes.ShowsJapanese(state, before, settings), fieldModes, fieldKey);
         return new(StateAfter(state, env, e, active, game, handled.ExplicitChange && InputModes.ShowsJapanese(state, before, settings) != wasJapanese, before, result, rev), result);
     }
 
-    /// <summary>パスワード欄に入った・パスワード欄の出来事。受け持たずに、前の入力と入力欄の中身を捨てる。</summary>
+    /// <summary>パスワード欄に入った・パスワード欄の出来事。受け持たずに、入力モードだけを引き継いで入力欄の状態を作り直す。</summary>
     private static ImeOutput HandlePassword(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
-        if (!ImeFields.IsPassword(state.Field))
-        {
-            CancelPending(state);
-            state.LastSnippet = null;
-            state.ListedPredictions = false;
-            state.AltDown = 0;
-            state.AltNotAlone = null;
-            state.UnreadableCode = false;
-            state.Line.Clear();
-            // 秘密欄の周辺文字列や選択範囲をセッションに残さない。
-            state.Field = new ImeField { Traits = [ImeTrait.Password] };
-        }
-        if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Composition, !open);
+        if (!ImeFields.IsPassword(state.Field.Facts))
+            state.Field = new FieldSession { Facts = new ImeField { Traits = [ImeTrait.Password] }, Composition = new CompositionState { Direct = Direct(state) } };
+        if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Field.Composition, !open);
         return new(ImeStates.InitialState(false, !Direct(state), ForField(state, env).App, game: false, entered: false, rev), Pass);
     }
 
     /// <summary>ゲームか (<see cref="ImeFields.IsGame"/>)。ゲームに入ったら英数にし、チャット欄を開いたら日本語にする (閉じたら英数に戻すのは <see cref="Handle"/>)。</summary>
     private static bool ApplyGame(ImeSessionState state, Settings all)
     {
-        var game = ImeFields.IsGame(all, state.Field);
-        if (game && !state.Game) CompositionController.SetDirect(state.Composition, true);
-        else if (state.Game && ImeFields.IsGameChat(all, state.Field)) CompositionController.SetDirect(state.Composition, false);
-        state.Game = game;
+        var game = ImeFields.IsGame(all, state.Field.Facts);
+        if (game && !state.Field.Game) CompositionController.SetDirect(state.Field.Composition, true);
+        else if (state.Field.Game && ImeFields.IsGameChat(all, state.Field.Facts)) CompositionController.SetDirect(state.Field.Composition, false);
+        state.Field.Game = game;
         return game;
     }
 
@@ -118,9 +108,9 @@ internal static class ImeSession
             CommittedByApp = _ => CommittedOutside(state, env),
             // 番号は前の応答の一覧 (変換の候補か、予測変換の候補とその後ろに並べた入力中の文節の候補か) で読む
             CandidateClicked = clicked => clicked.CommitThroughClause && !active ? Unchanged(state, env)
-                : state.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
+                : state.Field.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
                 : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause),
-            CandidateHighlighted = highlighted => state.ListedPredictions ? Unchanged(state, env) : SelectCandidate(state, env, highlighted.Index),
+            CandidateHighlighted = highlighted => state.Field.ListedPredictions ? Unchanged(state, env) : SelectCandidate(state, env, highlighted.Index),
             ConversionFinished = _ => active && RefreshConversion(state, env) is { } refreshed ? refreshed : Unchanged(state, env),
             CaretMoved = _ => Unchanged(state, env),
             StateRequested = _ => Unchanged(state, env),
@@ -134,7 +124,7 @@ internal static class ImeSession
         var snippetKeys = SnippetInput.CapturedKeys(state, env, e, result);
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = InputModes.ShowsJapanese(state, before, settings);
-        state.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
+        state.Field.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
         var indicate = switched && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             ImeFields.AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
         return new ImeState
@@ -153,7 +143,7 @@ internal static class ImeSession
         // OS の IME の開閉が変わった (アプリ・Windows が変えた・ほかのフロントの操作): 本体のモードを合わせる
         if (e.ImeOpen is { } open && Direct(state) == open)
         {
-            CompositionController.SetDirect(state.Composition, !open);
+            CompositionController.SetDirect(state.Field.Composition, !open);
             ForgetDirectInput(state);
         }
         if (e is ImeEvent.WithCaret { Caret: var caret })
@@ -165,7 +155,7 @@ internal static class ImeSession
                 if (DirectEnglishWord(state) &&
                     caret is { FocusLeft: false, FocusEntered: false, Ctrl: false, PassedKey: > 0, PassedChar: var passedChar } &&
                     ImeStates.EnglishWordCharacters.Contains((char)passedChar))
-                    CompositionController.KeepEnglishWord(state.Composition);
+                    CompositionController.KeepEnglishWord(state.Field.Composition);
                 else
                     ForgetDirectInput(state);
             }
@@ -176,12 +166,12 @@ internal static class ImeSession
         if (e.Field is not { } field) return;
         // エディターとターミナルを行き来した (VS Code など、同じ入力欄の本体のまま)・コードの入力欄でなくなった: 日本語にしていたら英数に戻す
         if (CodeLines.CodeFocusOf(field, settings) is { } focus)
-            state.Code = focus == CodeFocus.None ? null : state.Code is { } code && code.Terminal == (focus == CodeFocus.Terminal) ? code : new CodeField(focus == CodeFocus.Terminal);
+            state.Field.Code = focus == CodeFocus.None ? null : state.Field.Code is { } code && code.Terminal == (focus == CodeFocus.Terminal) ? code : new CodeField(focus == CodeFocus.Terminal);
         // コードの入力欄でキャレットの前を読めないと、コードの行として英数にする。読めない入力欄を調べられるように、変わったときだけ書く
         var unreadable = CodeLines.CodeInput(state) && field.Before is null;
-        if (unreadable != state.UnreadableCode)
+        if (unreadable != state.Field.UnreadableCode)
         {
-            state.UnreadableCode = unreadable;
+            state.Field.UnreadableCode = unreadable;
             Diagnostics.Log.Decision(unreadable
                 ? $"コードの入力欄で、キャレットの前の文字が届かないので、コードの行として英数にします (アプリ: {field.App ?? "不明"})"
                 : "コードの入力欄で、キャレットの前の文字が届くようになりました");
@@ -297,15 +287,15 @@ internal static class ImeSession
     private static SessionResult WithPaste(ImeSessionState state, SessionResult result, Settings settings)
     {
         if (result.Commits.Count == 0) return result;
-        var paste = PastePolicy.ShouldPaste(settings, state.Field?.App, PastePolicy.IsQtWindowClass(state.Field?.WindowClass));
+        var paste = PastePolicy.ShouldPaste(settings, state.Field.Facts?.App, PastePolicy.IsQtWindowClass(state.Field.Facts?.WindowClass));
         return result with { Commits = result.Commits.Select(edit => edit with { Paste = paste || edit.Text.Contains('\n') }).ToList() };
     }
 
     /// <summary>OS が変換中の文字を表示のまま確定した: 本体も確定したことにする。文字はもう入っているので、確定し直しも入れない。</summary>
     private static SessionResult CommittedOutside(ImeSessionState state, ImeEnv env)
     {
-        Call(state, Env(state, env) with { CanDeleteBackward = false }, c => CompositionController.CommitPending(state.Composition, c));
-        CompositionController.ResetContext(state.Composition);
+        Call(state, Env(state, env) with { CanDeleteBackward = false }, c => CompositionController.CommitPending(state.Field.Composition, c));
+        CompositionController.ResetContext(state.Field.Composition);
         return Consumed;
     }
 
@@ -317,14 +307,14 @@ internal static class ImeSession
     internal static SessionResult Consumed => new(true, [], null);
     private const long UserDictionaryCheckMs = 1000;
 
-    /// <summary>入力欄 (state.Field) のアプリの設定を入れた env。</summary>
-    private static ImeEnv ForField(ImeSessionState state, ImeEnv env) => env with { App = env.Settings.ForApp(state.Field?.App) };
+    /// <summary>入力欄 (state.Field.Facts) のアプリの設定を入れた env。</summary>
+    private static ImeEnv ForField(ImeSessionState state, ImeEnv env) => env with { App = env.Settings.ForApp(state.Field.Facts?.App) };
 
     /// <summary>Core を呼び、出した表示を覚える (表示を作り直さない出来事は、この表示を返す)。</summary>
     private static T Call<T>(ImeSessionState state, CompositionEnv composition, Func<CompositionEnv, T> run)
     {
         var result = run(composition);
-        if (composition.Output.View is { } shown) state.ShownView = shown.View;
+        if (composition.Output.View is { } shown) state.Field.ShownView = shown.View;
         return result;
     }
 
@@ -333,14 +323,14 @@ internal static class ImeSession
     {
         var settings = env.App;
         var lateResults = env.Parts.LateResults();
-        var before = CodeLines.LineBefore(state, state.Field);
+        var before = CodeLines.LineBefore(state, state.Field.Facts);
         CompositionEnv composition = null!;
         composition = new(env.Parts.Detector, env.Parts.Conversion, settings.LearningEnabled ? env.Parts.Services : env.Parts.Services.WithoutLearning(), settings)
         {
             ReadingOf = env.Parts.ReadingOf,
-            PrivateField = ImeFields.ForbidsLearning(state.Field),
+            PrivateField = ImeFields.ForbidsLearning(state.Field.Facts),
             ClassifyDirect = env.Parts.ClassifyDirect is { } classify ? (letters, final) => classify(letters, final, settings) : null,
-            Selection = state.Field?.Selection,
+            Selection = state.Field.Facts?.Selection,
             CanDeleteBackward = CanDeleteSurrounding(state),
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,
@@ -348,34 +338,34 @@ internal static class ImeSession
             Corrected = env.Parts.Corrected,
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
-            After = state.Field?.After,
+            After = state.Field.Facts?.After,
             CodeString = CodeLines.CodeInput(state) && CodeLines.CodeLineKind(state, before, settings) == LineKind.String,
             LateResults = lateResults,
-            ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
+            ShowTypingCandidates = state.Field.Facts?.ShowTypingCandidates == true,
             Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,
             Time = env.Parts.Time,
-            Shown = state.ShownView,
-            Context = () => CompositionContext.ContextOf(state.Composition, composition),
+            Shown = state.Field.ShownView,
+            Context = () => CompositionContext.ContextOf(state.Field.Composition, composition),
         };
         return composition;
     }
 
     /// <summary>英数 (直接入力) か。true の間はキーをすべてアプリに渡す (Mac の「英数」キー、「かな」キーで戻す)。</summary>
-    public static bool Direct(ImeSessionState state) => CompositionController.IsDirect(state.Composition);
+    public static bool Direct(ImeSessionState state) => CompositionController.IsDirect(state.Field.Composition);
 
-    public static bool DirectEnglishWord(ImeSessionState state) => CompositionController.InEnglishWord(state.Composition);
+    public static bool DirectEnglishWord(ImeSessionState state) => CompositionController.InEnglishWord(state.Field.Composition);
 
     /// <summary>入力欄が確定済みの文字の削除に対応しているか (Linux の IBus では、対応していないアプリがある)。false なら確定し直さない。</summary>
-    public static bool CanDeleteSurrounding(ImeSessionState state) => state.Field?.CanRemove ?? true;
+    public static bool CanDeleteSurrounding(ImeSessionState state) => state.Field.Facts?.CanRemove ?? true;
 
     /// <summary>変換ボックスに何か入っているか。</summary>
-    public static bool IsComposing(ImeSessionState state) => CompositionController.IsComposing(state.Composition);
+    public static bool IsComposing(ImeSessionState state) => CompositionController.IsComposing(state.Field.Composition);
 
     /// <summary>変換して候補を選んでいるか。</summary>
-    public static bool IsConverting(ImeSessionState state) => CompositionController.IsConverting(state.Composition);
+    public static bool IsConverting(ImeSessionState state) => CompositionController.IsConverting(state.Field.Composition);
 
     /// <summary>入力中に Ctrl と一緒に押すと、変換ボックスで使うキー。</summary>
-    public static IReadOnlyList<int> ComposingControlKeys(ImeSessionState state, ImeEnv env) => CompositionController.ComposingControlKeys(state.Composition, Env(state, env));
+    public static IReadOnlyList<int> ComposingControlKeys(ImeSessionState state, ImeEnv env) => CompositionController.ComposingControlKeys(state.Field.Composition, Env(state, env));
 
     /// <summary>
     /// キーを 1 つ処理する。before / after は入力欄のキャレットの前後の文字列 (分かれば。英語とも日本語とも読める語の判定と変換の文脈に使う)。
@@ -387,7 +377,7 @@ internal static class ImeSession
         bool releaseFollows = false, ImeField? keyField = null, char? passedChar = null)
     {
         var settings = env.App;
-        var before = CodeLines.LineBefore(state, state.Field);
+        var before = CodeLines.LineBefore(state, state.Field.Facts);
         // Ctrl・Option・Command と一緒のキーは、変換ボックスが空ならアプリの操作 (コピーなど) なので触らない。
         var modifier = control || alt || command;
         if (CodeLines.ClosesString(state, ch, modifier, before, settings))
@@ -396,16 +386,16 @@ internal static class ImeSession
             return committed with { Consumed = false };
         }
         var now = env.NowMs;
-        if (DirectEnglishWord(state) && (EndsEnglishWord(ch) || before is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(state.Composition);
+        if (DirectEnglishWord(state) && (EndsEnglishWord(ch) || before is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(state.Field.Composition);
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
         var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
         if (Direct(state) && (!settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
             CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
         {
-            return Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, now));
+            return Call(state, Env(state, env), c => CompositionController.Pass(state.Field.Composition, c, now));
         }
         RefreshUserDictionary(state, env, now);
-        var result = Call(state, Env(state, env, keyField) with { SlashAtStart = slashAtStart }, c => CompositionController.Press(state.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));
+        var result = Call(state, Env(state, env, keyField) with { SlashAtStart = slashAtStart }, c => CompositionController.Press(state.Field.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
         // 前に確定した語を確定し直さない (消す位置がずれて関係ない文字を消さないように)
         if (!result.Consumed && !IsComposing(state)) ForgetLastCommit(state);
@@ -423,7 +413,7 @@ internal static class ImeSession
     private static bool SlashAtStart(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
     {
         var comment = lineKind == LineKind.Comment;
-        var passesSlash = state.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
+        var passesSlash = state.Field.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
         return !modifier && !IsComposing(state) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment, settings.EnglishMentions) && settings.SigilWordsDirect &&
             SigilWord.PassesAfter(before, '/', comment, settings.EnglishMentions);
     }
@@ -434,7 +424,7 @@ internal static class ImeSession
     /// </summary>
     private static bool PassesSigilWord(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, bool slashAtStart, Settings settings) =>
         !slashAtStart && !modifier && !IsComposing(state) && ch is { } c && settings.SigilWordsDirect && before is not null &&
-        SigilWord.PassesAfter(before, c, lineKind == LineKind.Comment, settings.EnglishMentions) && !CompositionContext.AfterCommittedPath(state.Composition, before);
+        SigilWord.PassesAfter(before, c, lineKind == LineKind.Comment, settings.EnglishMentions) && !CompositionContext.AfterCommittedPath(state.Field.Composition, before);
 
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private static void RefreshUserDictionary(ImeSessionState state, ImeEnv env, long now)
@@ -450,7 +440,7 @@ internal static class ImeSession
     /// 本体が受け持っている間に Consumed が false なら、保留していた押下と解放をアプリに渡す。
     /// </summary>
     public static SessionResult HandleKeyUp(ImeSessionState state, ImeEnv env, int vk, PhysicalKey? physical) =>
-        Call(state, Env(state, env), c => CompositionController.Release(state.Composition, c, vk, Position(vk, physical)));
+        Call(state, Env(state, env), c => CompositionController.Release(state.Field.Composition, c, vk, Position(vk, physical)));
 
     /// <summary>
     /// キーの位置 (<see cref="KeyPress.Position"/>)。物理キーが分からないフロント (端末・Android) と文字の無いキーは、仮想キーコードの位置のキーとみなす
@@ -467,7 +457,7 @@ internal static class ImeSession
         if (vk is not (VirtualKeys.Convert or VirtualKeys.NonConvert or VirtualKeys.Kana)) return null;
         // 無変換でのカタカナ切り替えは、役割を分ける設定が OFF でも働く (CompositionController 側で NonConvertCyclesKana を見る)
         var settings = env.App;
-        if (state.Composition.Scene is not CompositionScene.WithInput input || Direct(state)) return null;
+        if (state.Field.Composition.Scene is not CompositionScene.WithInput input || Direct(state)) return null;
         if (!(settings.SeparateKeyRoles || vk == VirtualKeys.NonConvert && CompositionLifecycle.NonConvertCyclesKana(input, settings))) return null;
         return ComposeKey(state, env, vk, vk, null, false, false, false, false);
     }
@@ -478,31 +468,24 @@ internal static class ImeSession
     /// </summary>
     public static void ForgetLastCommit(ImeSessionState state)
     {
-        CompositionController.ForgetLastCommit(state.Composition);
+        CompositionController.ForgetLastCommit(state.Field.Composition);
     }
 
-    public static void ForgetDirectInput(ImeSessionState state) => CompositionController.ForgetDirectInput(state.Composition);
+    public static void ForgetDirectInput(ImeSessionState state) => CompositionController.ForgetDirectInput(state.Field.Composition);
 
     /// <summary>フォーカスが外れたときなど。未確定の内容をそのまま確定する。</summary>
     public static SessionResult CommitPending(ImeSessionState state, ImeEnv env)
     {
-        var result = Call(state, Env(state, env), c => CompositionController.CommitPending(state.Composition, c));
-        CompositionController.ResetContext(state.Composition);
+        var result = Call(state, Env(state, env), c => CompositionController.CommitPending(state.Field.Composition, c));
+        CompositionController.ResetContext(state.Field.Composition);
         return result;
-    }
-
-    internal static void CancelPending(ImeSessionState state)
-    {
-        CompositionController.CancelPending(state.Composition);
-        state.ShownView = null;
-        state.Code = null;
     }
 
     /// <summary>
     /// 文字を伴わない・扱えないキーを、変換ボックスの状態を変えずにアプリへそのまま渡す (Consumed = false)。
     /// 不正な C ABI の引数で不正な文字列を作らないための経路。
     /// </summary>
-    public static SessionResult PassThrough(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, env.NowMs));
+    public static SessionResult PassThrough(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Pass(state.Field.Composition, c, env.NowMs));
 
     /// <summary>
     /// 未確定の内容を確定したうえで、元の OS イベントを 1 回だけアプリへ通す (Consumed = false)。
@@ -519,23 +502,23 @@ internal static class ImeSession
 
     private static SessionResult CommitForPassThrough(ImeSessionState state, ImeEnv env, bool preserveLatinRaw, bool preserveText)
     {
-        var result = Call(state, Env(state, env), c => CompositionController.CommitPending(state.Composition, c, consumed: false, preserveLatinRaw, preserveText));
-        CompositionController.ResetContext(state.Composition);
+        var result = Call(state, Env(state, env), c => CompositionController.CommitPending(state.Field.Composition, c, consumed: false, preserveLatinRaw, preserveText));
+        CompositionController.ResetContext(state.Field.Composition);
         return result;
     }
 
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま (変換中ならその表示)。</summary>
-    public static SessionResult Unchanged(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Current(state.Composition, c));
+    public static SessionResult Unchanged(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Current(state.Field.Composition, c));
 
     /// <summary>背景の変換の結果が届いたとき (変換エンジンの ResultReady を入力スレッドに移して呼ぶ)。表示が変わらないなら null (入力していない・候補を開いている)。</summary>
-    public static SessionResult? RefreshConversion(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.RefreshConversion(state.Composition, c));
+    public static SessionResult? RefreshConversion(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.RefreshConversion(state.Field.Composition, c));
 
     /// <summary>候補ウィンドウで候補をクリックしたとき。</summary>
     public static SessionResult SelectCandidate(ImeSessionState state, ImeEnv env, int index, bool commitThroughClause = false) =>
-        Call(state, Env(state, env), c => CompositionController.SelectCandidate(state.Composition, c, index, commitThroughClause));
+        Call(state, Env(state, env), c => CompositionController.SelectCandidate(state.Field.Composition, c, index, commitThroughClause));
 
     /// <summary>候補の一覧で予測変換の候補をクリックしたとき。その候補を確定する。後ろに並べた入力中の文節の候補なら、その文節までを確定する。</summary>
-    public static SessionResult SelectPrediction(ImeSessionState state, ImeEnv env, int index) => Call(state, Env(state, env), c => CompositionController.CommitPredictionAt(state.Composition, c, index));
+    public static SessionResult SelectPrediction(ImeSessionState state, ImeEnv env, int index) => Call(state, Env(state, env), c => CompositionController.CommitPredictionAt(state.Field.Composition, c, index));
 }
 
 /// <summary>出来事を処理した結果。ExplicitChange は入力モードを明示的に切り替えたか。</summary>

@@ -194,14 +194,6 @@ internal static class CompositionLifecycle
     /// <summary>入力を終える (確定した・取り消した)。</summary>
     internal static void Finish(CompositionState state) => state.Scene = CompositionScene.Idle.Instance;
 
-    /// <summary>パスワード欄に移ったとき、未確定入力と前の欄の文脈を確定せずに捨てる。</summary>
-    internal static void CancelPending(CompositionState state)
-    {
-        Finish(state);
-        ForgetLastCommit(state);
-        state.Keys = state.Keys.WithoutPending() with { Pressed = [] };
-    }
-
     /// <summary>フォーカスが変わったときなど。前の入力欄の文脈を持ち越さない。</summary>
     internal static void ResetContext(CompositionState state) => state.Last = state.Last with { Own = null, Correctable = [] };
 
