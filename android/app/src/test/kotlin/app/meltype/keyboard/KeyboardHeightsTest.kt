@@ -3,6 +3,7 @@
 package app.meltype.keyboard
 
 import app.meltype.keyboard.view.KeyboardHeights
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -39,11 +40,63 @@ class KeyboardHeightsTest {
         assertEquals(12, KeyboardHeights.forViewport(923f, 891f).keyRadiusDp)
     }
 
-    @Test fun portraitAndSquareWindowsKeepRoomForTheEditor() {
-        val outside = KeyboardHeights.forViewport(443f, 970f)
-        val inside = KeyboardHeights.forViewport(852f, 883f)
-        assertEquals(listOf(59, 56, 8), listOf(outside.rowDp, outside.barDp, outside.edgeDp))
-        assertEquals(listOf(58, 52, 8), listOf(inside.rowDp, inside.barDp, inside.edgeDp))
+    @Test fun portraitAndSquareWindowsUseTheFoldCoverHeightsOnEveryPhone() {
+        // 縦の寸法は機種によらず Fold 外画面 (0.1.40) の行 59dp・候補帯 56dp。短辺 600dp 以上の候補帯は 52dp。
+        for ((w, h) in listOf(443f to 970f, 411f to 923f, 360f to 780f, 360f to 880f, 384f to 832f, 369f to 905f)) {
+            val m = KeyboardHeights.forViewport(w, h)
+            assertEquals(listOf(59, 56, 8), listOf(m.rowDp, m.barDp, m.edgeDp), "$w×$h")
+        }
+        for ((w, h) in listOf(852f to 883f, 883f to 852f, 707f to 823f)) {
+            val m = KeyboardHeights.forViewport(w, h)
+            assertEquals(listOf(59, 52, 8), listOf(m.rowDp, m.barDp, m.edgeDp), "$w×$h")
+        }
+    }
+
+    private fun total(m: KeyboardHeights.Metrics) = m.barDp + 4 * m.rowDp + 2 * m.edgeDp
+
+    @Test fun lowPortraitWindowLeavesMoreThanHalfForTheEditor() {
+        // 縦・正方形の画面は、候補帯＋4 行＋上下余白が画面高の 45% を超えるときだけ候補帯と行を縮める。
+        // スマホは 56 + 4×59 + 16 = 308dp なので 685dp から、短辺 600dp 以上は 52 + 236 + 16 = 304dp なので 676dp から縮めない。
+        assertEquals(listOf(59, 56), KeyboardHeights.forViewport(411f, 685f).let { listOf(it.rowDp, it.barDp) })
+        assertTrue(KeyboardHeights.forViewport(411f, 684f).rowDp < 59)
+        assertEquals(listOf(59, 52), KeyboardHeights.forViewport(650f, 676f).let { listOf(it.rowDp, it.barDp) })
+        assertTrue(KeyboardHeights.forViewport(650f, 675f).rowDp < 59)
+        // 候補帯が 48dp に切り上がる高さでも、行で吸収して 45% 以内に収める。
+        for ((w, h) in listOf(411f to 575f, 411f to 576f, 411f to 577f, 411f to 586f, 411f to 600f,
+                650f to 600f, 650f to 604f, 650f to 611f, 650f to 622f)) {
+            val m = KeyboardHeights.forViewport(w, h)
+            assertTrue(total(m) <= h * 0.45f, "$w×$h: $m")
+            assertTrue(m.rowDp >= 48 && m.barDp >= 48, "$w×$h: $m")
+        }
+    }
+
+    @Test fun veryLowPortraitWindowStopsShrinkingAt48dp() {
+        // 300 × 300dp は横長ではない (縦横比 1.12 以下) ので、縦の規則で 48dp の下限に当たる。
+        val m = KeyboardHeights.forViewport(300f, 300f)
+        assertEquals(listOf(48, 48, 8, 12), listOf(m.rowDp, m.barDp, m.edgeDp, m.keyRadiusDp))
+    }
+
+    @Test fun portraitGapFollowsTheWidthLikeTheFoldCover() {
+        // round(8 × 幅 ÷ 443) を 6〜8dp に収める。443dp で 8dp。
+        val expected = mapOf(250f to 6, 359f to 6, 360f to 7, 411f to 7, 415f to 7, 416f to 8, 443f to 8, 852f to 8)
+        for ((w, gap) in expected) assertEquals(gap, KeyboardHeights.forViewport(w, 1000f).gapDp, "$w")
+        for (w in 360..415) {
+            assertTrue(abs(KeyboardHeights.forViewport(w.toFloat(), 1000f).gapDp - 8f * w / 443f) <= 0.5f, "$w")
+        }
+    }
+
+    @Test fun narrowGalaxyKeysAreNoLongerThinAndShort() {
+        // Galaxy S24 (360 × 780dp) は、隙間 8dp・行 51dp でキー面が 26.4 × 43dp だった。
+        val m = KeyboardHeights.forViewport(360f, 780f)
+        val faceWidth = (360f - 2 * m.sideDp) / 10 - m.gapDp
+        assertTrue(faceWidth >= 27f, "$faceWidth")
+        assertTrue(m.rowDp - m.gapDp >= 52, "$m")
+    }
+
+    @Test fun wideWindowsKeepTheLandscapeGap() {
+        for ((w, h) in listOf(970f to 443f, 923f to 411f, 800f to 360f, 780f to 360f)) {
+            assertEquals(8, KeyboardHeights.forViewport(w, h).gapDp)
+        }
     }
 
     @Test fun wideTabletKeepsLandscapeRowAndBandHeights() {

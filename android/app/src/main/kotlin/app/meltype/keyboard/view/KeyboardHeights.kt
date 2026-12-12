@@ -12,10 +12,17 @@ object KeyboardHeights {
         val sideDp: Int,
         val edgeDp: Int,
         val keyRadiusDp: Int,
+        val gapDp: Int,
     )
 
-    // キー面の間には 8dp 空ける。タップの判定には隙間も含めたセル全体を使う。
-    const val GAP_DP = 8
+    // 縦の寸法は指の大きさで決まるので、画面の高さに比例させず一定の dp にする。
+    // 基準は Pixel 10 Pro Fold の外画面 (443 × 970dp) の行 59dp・候補帯 56dp、短辺 600dp 以上の候補帯 52dp。
+    private const val ROW_DP = 59
+    private const val BAR_DP = 56
+    private const val TABLET_BAR_DP = 52
+    private const val EDGE_DP = 8
+    // 分割画面などで画面が低いときは、入力欄が残るように候補帯と 4 行を縮め、上下余白 (8dp のまま) を含めて画面高の 45% 以内にする。
+    private const val MAX_HEIGHT_RATIO = 0.45f
 
     fun forViewport(widthDp: Float, heightDp: Float): Metrics {
         val w = widthDp.takeIf { it.isFinite() && it > 0f } ?: 400f
@@ -29,11 +36,18 @@ object KeyboardHeights {
         if (wide) {
             val row = (h * 0.11f).roundToInt().coerceIn(48, 58)
             val bar = (h * 0.07f).roundToInt().coerceIn(48, if (tablet) 56 else 64)
-            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8)
+            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8, gapDp = 8)
         }
-        // 縦と展開した Fold では入力面の高さを約 1 割抑え、各行と候補は 48dp 以上を確保する。
-        val row = (h * 0.066f).roundToInt().coerceIn(48, 59)
-        val bar = (h * 0.06f).roundToInt().coerceIn(48, if (tablet) 52 else 56)
-        return Metrics(row, bar, side, edgeDp = 8, keyRadiusDp = 12)
+        // キー面の間の隙間。タップの判定には隙間も含めたセル全体を使う。
+        // 横は 10 列で表示幅を使い切るので、Fold の外画面 (443dp で 8dp) と同じ比率で幅に比例させる。
+        // 幅 360dp で 8dp を空けると、キー面が 26dp まで細る。広い画面では 8dp より広げない。
+        val gap = (8f * w / 443f).roundToInt().coerceIn(6, 8)
+        val baseBar = if (tablet) TABLET_BAR_DP else BAR_DP
+        val budget = h * MAX_HEIGHT_RATIO - 2 * EDGE_DP
+        val scale = (budget / (baseBar + 4 * ROW_DP)).coerceAtMost(1f)
+        // 縮めるときも、候補と各行は 48dp 以上で押せるようにする。候補帯が 48dp に切り上がった分は行で吸収する。
+        val bar = (baseBar * scale).toInt().coerceAtLeast(48)
+        val row = minOf((ROW_DP * scale).toInt(), ((budget - bar) / 4f).toInt()).coerceAtLeast(48)
+        return Metrics(row, bar, side, edgeDp = EDGE_DP, keyRadiusDp = 12, gapDp = gap)
     }
 }

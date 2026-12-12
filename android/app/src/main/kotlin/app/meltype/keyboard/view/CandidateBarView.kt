@@ -26,6 +26,9 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
+    private var candidateMarginPx = (KeyboardHeights.forViewport(
+        resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
+    ).gapDp * density / 2).toInt()
 
     init {
         isHorizontalScrollBarEnabled = false
@@ -58,8 +61,8 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = (KeyboardHeights.GAP_DP * density / 2).toInt()
-                lp.marginEnd = (KeyboardHeights.GAP_DP * density / 2).toInt()
+                lp.marginStart = candidateMarginPx
+                lp.marginEnd = candidateMarginPx
                 row.addView(tv, lp)
             }
             // 並びが変わったら先頭から見せる（前の並びを横に送った位置のままだと、第一候補が隠れる）。
@@ -122,6 +125,18 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         val metrics = KeyboardHeights.forViewport(widthDp, resources.configuration.screenHeightDp.toFloat())
         val side = (metrics.sideDp * density).toInt()
         row.setPadding(side, 0, side, 0)
+        // 候補どうしの間隔は、キー面の隙間と同じ幅にする。
+        val margin = (metrics.gapDp * density / 2).toInt()
+        if (margin != candidateMarginPx) {
+            candidateMarginPx = margin
+            for (i in 0 until row.childCount) {
+                val lp = row.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+                lp.marginStart = margin
+                lp.marginEnd = margin
+                // 左右の余白は、相対の余白から解決し直したときに反映される。計測はこのあと行う。
+                lp.resolveLayoutDirection(row.layoutDirection)
+            }
+        }
         val barHeight = (metrics.barDp * density).toInt()
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(barHeight, MeasureSpec.EXACTLY))
     }

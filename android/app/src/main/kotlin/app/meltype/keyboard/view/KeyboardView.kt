@@ -82,7 +82,7 @@ class KeyboardView(context: Context) : View(context) {
         resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
     )
     private val rowHeightPx: Float get() = metrics.rowDp * density
-    private val gapPx = KeyboardHeights.GAP_DP * density
+    private val gapPx: Float get() = metrics.gapDp * density
     private val radius: Float get() = metrics.keyRadiusDp * density
     private val outerSidePx: Float get() = metrics.sideDp * density
     private val outerEdgePx: Float get() = metrics.edgeDp * density
