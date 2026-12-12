@@ -7,11 +7,32 @@ using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
 
-/// <summary>入力中の文字列の処理 (<see cref="CompositionText"/>) が使う、入力欄の状態でないもの (判定器・入力欄のアプリの設定)。</summary>
+/// <summary>打ったものを読む処理 (<see cref="TypedText"/>) が使う、入力欄の状態でないもの (判定器・入力欄のアプリの設定)。</summary>
 internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, ConversionHistory? History = null, LanguageMemory? Languages = null)
 {
-    /// <summary>打った英字を読み直す断片なら、読み直す元の入力 (<see cref="CompositionText.FragmentEnv"/>)。断片でなければ null。</summary>
+    /// <summary>打った英字を読み直す断片なら、読み直す元の入力 (<see cref="ForFragment"/>)。断片でなければ null。</summary>
     public FragmentOrigin? Fragment { get; init; }
+
+    /// <summary>
+    /// 英語 / 日本語の学習を引く文脈: 前が英語か (true)・日本語か (false)。設定 Settings.ContextualLearning が OFF なら null。
+    /// </summary>
+    public bool? LearningContext => LearnedLanguages.Context;
+
+    /// <summary>判定に使う英語 / 日本語の学習。打った英字を読み直す断片は、読み直す元の入力のものを使う。</summary>
+    public LanguageLearning LearnedLanguages =>
+        Fragment is { } origin ? origin.Languages : new(Languages, Settings.ContextualLearning ? Context().PrecedingEnglish : null);
+
+    /// <summary><see cref="LearnedLanguages"/> の学習だけ。文脈 (<see cref="Context"/>) を計算しない。</summary>
+    public LanguageMemory? LearnedMemory => Fragment is { } origin ? origin.Languages.Memory : Languages;
+
+    /// <summary>
+    /// 打った英字の一部を読み直すために作る断片に渡すもの。この env は読み直す元の入力のもの。
+    /// 断片は設定によらず既定の設定 (自動判定・z の記号・/ のまま) で読む。英語 / 日本語の学習は元の入力のもの。
+    /// </summary>
+    public TextEnv ForFragment() =>
+        new(Detector, FragmentSettings) { Fragment = new FragmentOrigin(LearnedLanguages), Context = () => TextContext.None };
+
+    private static readonly Config.Settings FragmentSettings = new();
 
     /// <summary>コードの入力欄の文字列リテラルの中か (require('jquery') などの識別子を自動で大文字にしない)。</summary>
     public bool CodeString { get; init; }

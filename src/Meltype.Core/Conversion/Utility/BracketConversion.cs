@@ -16,9 +16,9 @@ internal sealed class BracketConversion : IUtilityConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         var text = input.Text;
-        var units = CompositionText.Units(text);
+        var units = text.Units;
         if (input.Direct || text.Mode is DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric ||
-            CompositionText.Pending(text).Length > 0 || units.Count is not (1 or 2) || CompositionText.ProtectedSpans(text).Count > 0) return null;
+            text.Pending.Length > 0 || units.Count is not (1 or 2) || text.ProtectedSpans().Count > 0) return null;
         // 対になる記号は読みでは打った半角なので、日本語の中の形 ([ → 「) にする。2 つ目は閉じの形 ("" → “”)
         var bracket = string.Concat(units.Select((u, i) => !text.KanaInput && u.Raw is "{" or "}" or "<" or ">" ? u.Raw
             : u.Kana is [var c] ? NotationRules.Symbol(c, text.Symbols, closing: i == 1).ToString() : u.Kana));

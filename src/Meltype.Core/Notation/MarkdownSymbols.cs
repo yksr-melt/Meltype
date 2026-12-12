@@ -7,7 +7,7 @@ namespace Meltype.Notation;
 /// Markdown 記法などに使う記号を、設定「記号の形」で全角を選んでいても打った半角にする:
 /// * ` が 2 個以上 (強調 **bold**・*italic*、コード `code`・```) と、* + ` だけ (検索のワイルドカード・演算子: issue #2224、コードの開き)。
 /// - だけの入力は、長音を足すとき (サーバ の後の ー) と見分けられないので半角にしない。
-/// 見出しの # (## + Space) は CompositionText.IsMarkdownMarker が打った半角で確定する。
+/// 見出しの # (## + Space) は CompositionTextState.IsMarkdownMarker が打った半角で確定する。
 /// </summary>
 internal static class MarkdownSymbols
 {
