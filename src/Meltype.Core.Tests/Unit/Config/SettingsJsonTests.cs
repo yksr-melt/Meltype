@@ -350,6 +350,26 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_V16MovesQuoteFormsToPairs()
+    {
+        // v16 で「記号の形」の引用符の行を 1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。一番上とプロファイルの両方で移す
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {
+              "SettingsVersion": 15, "Symbols": { "\"": "”", "'": "'", "!": "！" },
+              "ActiveProfile": "標準",
+              "Profiles": [ { "Name": "標準" }, { "Name": "趣味", "Values": { "Symbols": { "\"": "\"" } } } ]
+            }
+            """);
+        var loaded = Settings.Load(path);
+        Assert.Equal("””", loaded.Symbols["\"\""]);
+        Assert.Equal("''", loaded.Symbols["''"]);
+        Assert.Equal("！", loaded.Symbols["!"]);
+        Assert.Equal(3, loaded.Symbols.Count);
+        Assert.Equal("\"\"", loaded.SwitchProfile("趣味").Symbols["\"\""], "プロファイルの中も移す");
+    }
+
+    [Fact]
     public static void AppState_MovesOutOfConfigJson()
     {
         // v8 より前は Meltype の状態も config.json に入っていた。state.json が無ければ config.json から読んで state.json に書き、config.json からは消す

@@ -136,7 +136,7 @@ internal static class TextComposer
     /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
     private static ComposedText KanaForm(TypedText text, bool final)
     {
-        var hiragana = NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols).Text;
+        var hiragana = NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols, text.OpenQuotes).Text;
         return ComposedText.Kana(text.Mode switch
         {
             DisplayMode.Hiragana => hiragana,
@@ -171,7 +171,7 @@ internal static class TextComposer
 
     /// <summary>変換の最初の候補を、入力中の表示と同じ半角にする (* が 2 個以上・---)。当てはまらなければそのまま返す。</summary>
     public static string AsDisplayedHalfWidth(this TypedText text, string candidate, string? clauseRaw) =>
-        text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.TypedForNotation, text.Symbols).Text;
+        text.IsHorizontalRule ? clauseRaw ?? candidate : NotationRules.Show(ComposedText.Of(SpanKind.Japanese, candidate), text.TypedForNotation, text.Symbols, text.OpenQuotes).Text;
 
     /// <summary>区間ごとの打った文字 (区間と同じ数・順)。英語の区間は書き換えてある。</summary>
     public static IReadOnlyList<TextSpan> TypedSpans(IReadOnlyList<CompositionSegment> segments, TextEnv env) =>
@@ -265,7 +265,7 @@ internal static class TextComposer
     {
         [TypingClause.Literal literal] => literal.Text,
         [TypingClause.Formed formed] => formed.Text,
-        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.TypedForNotation, text.Symbols),
+        _ => NotationRules.Show(ComposedText.Concat(clauses.Select(c => c.Shown)), text.TypedForNotation, text.Symbols, text.OpenQuotes),
     };
 
     /// <summary>英語判定を無視してすべてかなにしたもの (F6)。</summary>
