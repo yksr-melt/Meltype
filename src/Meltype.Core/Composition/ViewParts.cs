@@ -33,7 +33,7 @@ internal static class ViewParts
         TypedKeysStyle.Keys => CompositionText.Raw(CompositionText.Read(input.Text, env)),
         // 打った記号は、打っている間の表示と同じ形にする
         TypedKeysStyle.Kana when conversion is not null => NotationRules.Show(ComposedText.Concat(conversion.ChosenClauses.Select(c => c.IsEnglish ? ComposedText.English(ConversionStart.Reading(c)) : ComposedText.Reading(ConversionStart.Reading(c)))),
-            CompositionText.TypedForNotation(CompositionText.Read(input.Text, env)), input.Text.Options.Symbols).Text,
+            CompositionText.TypedForNotation(CompositionText.Read(input.Text, env)), input.Text.Options.Symbols, input.Text.Options.OpenQuotes).Text,
         TypedKeysStyle.Kana => CompositionText.Compose(CompositionText.Read(input.Text, env), env, final: true).Text,
         TypedKeysStyle.Off => null,
         var style => throw new InvalidOperationException($"不明な TypedKeysStyle: {style}"),

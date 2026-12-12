@@ -215,7 +215,7 @@ internal static class EngineClauses
         bool Decides(Clause c) => chosen?.Invoke(c) is null && c is Clause.Japanese && (IsPairedSymbol(c) || IsTypedSymbols(c, state.Symbols));
         if (!clauses.Any(Decides)) return [.. clauses];
         var parts = clauses.Select(c => !Decides(c) ? ClauseText.Candidate(c, chosen?.Invoke(c) ?? c.First) : ComposedText.Reading(c.Reading)).ToList();
-        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), state.Symbols).Text;
+        var shown = NotationRules.Show(ComposedText.Concat(parts), CompositionText.TypedForNotation(state), state.Symbols, state.OpenQuotes).Text;
         // 文節ごとに切り分けるので、表記の規則は文字の数を変えない
         if (shown.Length != parts.Sum(p => p.Length)) throw new InvalidOperationException($"記号の形を決めたら文字の数が変わった: {string.Concat(parts.Select(p => p.Text))} → {shown}");
         var result = new List<Clause>();
@@ -236,7 +236,7 @@ internal static class EngineClauses
     private static bool IsTypedSymbols(Clause clause, SymbolStyle symbols) =>
         clause.Reading.Length > 0 && clause.First.Length == clause.Reading.Length &&
         clause.Reading.Zip(clause.First).All(p => ComposedText.IsMark(p.First) ? p.Second == p.First || p.Second == (p.First == '、' ? ',' : '.')
-            : NotationRules.IsTypedSymbol(p.First) && (p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols)));
+            : NotationRules.IsTypedSymbol(p.First) && (p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)));
 
     /// <summary>
     /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.ShownConversion) なら、その問い合わせを通す。

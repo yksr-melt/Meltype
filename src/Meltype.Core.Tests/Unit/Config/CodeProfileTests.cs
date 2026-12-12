@@ -90,7 +90,7 @@ public static class CodeProfileTests
     }
 
     [Fact]
-    public static void AppRulesMigratedToV16_KeepTheLastRuleForTheSameApp()
+    public static void AppRulesMigratedToV17_KeepTheLastRuleForTheSameApp()
     {
         // 同じアプリのルールは後ろを使う。後ろが既定と同じでも、前の OFF を使わない
         using var directory = new TempDirectory();
