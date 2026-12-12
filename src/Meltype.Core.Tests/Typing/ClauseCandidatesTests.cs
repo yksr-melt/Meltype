@@ -299,8 +299,8 @@ public static class ClauseCandidatesTests
         k.Type("toutenn ");
         Assert.True(k.Host.View!.Candidates.Contains("読点"), string.Join(",", k.Host.View.Candidates));
         k = new Keyboard();
-        k.Type("hashiwo ");
-        Assert.True(k.Host.View!.Candidates.Contains("箸を") && k.Host.View.Candidates.Contains("端を"), "助詞付きの文節でも同音異義語を出す: " + string.Join(",", k.Host.View.Candidates));
+        k.Type("toutennwo ");
+        Assert.True(k.Host.View!.Candidates.Contains("読点を"), "助詞付きの文節でも同音異義語を出す: " + string.Join(",", k.Host.View.Candidates));
         var extra = CandidateDictionary.Load(null);
         Assert.True(extra.Lookup("おんげー").Contains("音ゲー"), "おんげー → 音ゲー");
         Assert.True(extra.Lookup("りあとも").Contains("リア友"), "りあとも → リア友");

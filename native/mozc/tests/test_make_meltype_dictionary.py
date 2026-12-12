@@ -82,6 +82,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE",
             "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
+            "価格\tCLASS NOUN\tREADING かがく MISSPELLED",
             "・\tCLASS SYMBOL\tREADING なかてん",
             "誤解生む\tCLASS VERB_GODAN_M\tREADING ごかいうむ",
             "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",
