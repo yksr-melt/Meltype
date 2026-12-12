@@ -39,6 +39,20 @@ class KeyboardHeightsTest {
         assertEquals(12, KeyboardHeights.forViewport(923f, 891f).keyRadiusDp)
     }
 
+    @Test fun portraitAndSquareWindowsKeepRoomForTheEditor() {
+        val outside = KeyboardHeights.forViewport(443f, 970f)
+        val inside = KeyboardHeights.forViewport(852f, 883f)
+        assertEquals(listOf(59, 56, 8), listOf(outside.rowDp, outside.barDp, outside.edgeDp))
+        assertEquals(listOf(58, 52, 8), listOf(inside.rowDp, inside.barDp, inside.edgeDp))
+    }
+
+    @Test fun wideTabletKeepsLandscapeRowAndBandHeights() {
+        val tablet = KeyboardHeights.forViewport(1200f, 800f)
+        assertEquals(58, tablet.rowDp)
+        assertEquals(56, tablet.barDp)
+        assertEquals(4, tablet.edgeDp)
+    }
+
     @Test fun missingWindowDimensionsUsePhoneDefaults() {
         assertEquals(KeyboardHeights.forViewport(400f, 800f),
             KeyboardHeights.forViewport(Float.NaN, 0f))

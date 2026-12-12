@@ -22,16 +22,18 @@ object KeyboardHeights {
         val h = heightDp.takeIf { it.isFinite() && it > 0f } ?: 800f
         // 展開した Fold は回してもほぼ正方形。縦横が 12% を超えて横長のときだけ行を詰める。
         val wide = w > h * 1.12f
-        val row = if (wide) (h * 0.11f).roundToInt().coerceIn(48, 58)
-                  else (h * 0.074f).roundToInt().coerceIn(54, 66)
-        // 横長のときは入力欄に高さを残す。候補はどの向きでも 48dp 以上の高さで押せる。
-        // 短辺がタブレット幅 (600dp) に達したら、横に候補を多く並べられる分、高さを抑える。
-        val maxBar = if (minOf(w, h) >= 600f) 56 else 64
-        val bar = (h * 0.07f).roundToInt().coerceIn(48, maxBar)
         // 左右は表示幅の約 2%。狭い外画面でキーを削りすぎず、大画面でも親指が端から届く幅にする。
         val side = (w * 0.02f).roundToInt().coerceIn(8, 20)
-        // 横長の低い行には Material 3 の small、それ以外には medium の角丸を使う。
-        return if (wide) Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8)
-               else Metrics(row, bar, side, edgeDp = 10, keyRadiusDp = 12)
+        val tablet = minOf(w, h) >= 600f
+        // 横長では入力欄の高さが限られるので、キー・候補とも従来の横向き寸法を使う。
+        if (wide) {
+            val row = (h * 0.11f).roundToInt().coerceIn(48, 58)
+            val bar = (h * 0.07f).roundToInt().coerceIn(48, if (tablet) 56 else 64)
+            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8)
+        }
+        // 縦と展開した Fold では入力面の高さを約 1 割抑え、各行と候補は 48dp 以上を確保する。
+        val row = (h * 0.066f).roundToInt().coerceIn(48, 59)
+        val bar = (h * 0.06f).roundToInt().coerceIn(48, if (tablet) 52 else 56)
+        return Metrics(row, bar, side, edgeDp = 8, keyRadiusDp = 12)
     }
 }
