@@ -65,7 +65,7 @@ internal static class CandidateChoice
     }
 
     /// <summary>chosen の文節に、変換エンジンの一覧を入れた並びを持たせた変換 (<see cref="Conversion.Expansions"/>)。</summary>
-    internal static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen, IReadOnlyList<string>? engineCandidates = null)
+    internal static Conversion Expand(CompositionEnv env, Conversion conversion, ChosenClause chosen)
     {
         // 1 つのまとまりの文節 (ユーティリティ変換の Replace・書き換えた文節) は候補を足さないので、変換エンジンの一覧も頼まない (候補の一覧は Built のまま)
         if (chosen.Clause.IsUnit) return conversion;
@@ -76,12 +76,12 @@ internal static class CandidateChoice
                 conversion = Expand(env, conversion, new ChosenClause(only, ClauseEdit.None, conversion.Expansions));
             chosen = chosen with { Expansions = conversion.Expansions };
         }
-        return conversion with { Expansions = conversion.Expansions.SetItem(chosen.Clause, [.. Expanded(env, chosen, engineCandidates)]) };
+        return conversion with { Expansions = conversion.Expansions.SetItem(chosen.Clause, [.. Expanded(env, chosen)]) };
     }
 
     /// <summary><see cref="Expand"/> の並び。足す一覧が無ければ今の並び (キーで選んだ一覧に無い形を含む) のまま。</summary>
-    private static IReadOnlyList<string> Expanded(CompositionEnv env, ChosenClause chosen, IReadOnlyList<string>? engineCandidates) =>
+    private static IReadOnlyList<string> Expanded(CompositionEnv env, ChosenClause chosen) =>
         // 文全体の文節は、文節が 1 つの案のその文節の一覧を足す
         chosen.Clause is Clause.Whole whole ? ConversionStart.WithSingleClauseCandidates(whole, chosen.Candidates, chosen.Expansions)
-        : ClauseCandidates.WithEngineCandidates(env, chosen.Clause, chosen.Candidates, engineCandidates);
+        : ClauseCandidates.WithEngineCandidates(env, chosen.Clause, chosen.Candidates);
 }

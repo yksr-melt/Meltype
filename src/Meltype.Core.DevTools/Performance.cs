@@ -35,7 +35,7 @@ internal static class Performance
 
     /// <summary>1 回打った結果。時間はミリ秒。</summary>
     private sealed record Run(List<double> Keys, double Conversion, double Total, double Converter, int ConverterCalls,
-        double Candidates, long Allocated, int CandidateCount, string Output);
+        long Allocated, int CandidateCount, string Output);
 
     public static void Measure(Henkan henkan, string output, string? casesFile, int samples)
     {
@@ -45,8 +45,7 @@ internal static class Performance
 
         var mozc = henkan.Engine;
         var converter = mozc is null ? null : new TimedConverter(mozc);
-        var more = mozc is null ? null : new TimedCandidates(reading => mozc.Candidates(reading, Deadline.Unbounded));
-        TypingHarness.Keyboard Keyboard() => new(live: true, converter: converter, moreCandidates: more is null ? null : more.Lookup,
+        TypingHarness.Keyboard Keyboard() => new(live: true, converter: converter,
             userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary);
 
         GC.Collect();
@@ -58,7 +57,6 @@ internal static class Performance
         Run Type(Case c)
         {
             converter?.Reset();
-            more?.Reset();
             var k = Keyboard();
             var keys = new List<double>(c.Typed.Length);
             var allocated = GC.GetAllocatedBytesForCurrentThread();
@@ -76,7 +74,7 @@ internal static class Performance
             allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
             var view = k.Host.View;
             var text = view is { Converting: true } ? string.Concat(view.Clauses ?? [view.Text]) : k.Host.Document.TrimEnd();
-            return new Run(keys, conversion, total, converter?.Milliseconds ?? 0, converter?.Calls ?? 0, more?.Milliseconds ?? 0,
+            return new Run(keys, conversion, total, converter?.Milliseconds ?? 0, converter?.Calls ?? 0,
                 allocated, view is { Converting: true } ? view.Candidates.Count : 0, text);
         }
 
@@ -202,10 +200,8 @@ internal static class Performance
         ("変換 warm p95 (ms)", "latency.conversionWarm.P95"),
         ("1 文 cold: 判定・組み立て (ms)", "stages.cold.OtherMs"),
         ("1 文 cold: 変換エンジン (ms)", "stages.cold.ConverterMs"),
-        ("1 文 cold: 候補の一覧 (ms)", "stages.cold.CandidatesMs"),
         ("1 文 cold: 変換エンジンの呼び出し", "stages.cold.ConverterCalls"),
         ("変換の控えの使い回し率", "cache.ConversionHitRate"),
-        ("候補の控えの使い回し率", "cache.CandidateHitRate"),
         ("Mozc 1 回の時間 (ms)", "cache.HelperMsPerCall"),
         ("候補の数 (平均)", "candidates.Mean"),
         ("常駐のヒープ (MB)", "memory.managedHeapEndBytes"),
@@ -238,33 +234,28 @@ internal static class Performance
         return new(sorted.Length, sorted.Average(), At(0.50), At(0.95), At(0.99), sorted[^1]);
     }
 
-    public sealed record StageTimes(double TotalMs, double ConverterMs, double CandidatesMs, double OtherMs, double ConverterCalls);
+    public sealed record StageTimes(double TotalMs, double ConverterMs, double OtherMs, double ConverterCalls);
 
-    /// <summary>1 文 (例文を打って Space で変換するまで) あたりの、段階ごとの時間の平均。「判定・組み立て」は全体から変換エンジンと候補の一覧を引いた残り。</summary>
+    /// <summary>1 文 (例文を打って Space で変換するまで) あたりの、段階ごとの時間の平均。「判定・組み立て」は全体から変換エンジンを引いた残り。</summary>
     private static StageTimes Stages(IEnumerable<Run> runs)
     {
         var list = runs.ToList();
-        if (list.Count == 0) return new(0, 0, 0, 0, 0);
+        if (list.Count == 0) return new(0, 0, 0, 0);
         var total = list.Average(r => r.Total);
         var converter = list.Average(r => r.Converter);
-        var candidates = list.Average(r => r.Candidates);
-        return new(total, converter, candidates, total - converter - candidates, list.Average(r => r.ConverterCalls));
+        return new(total, converter, total - converter, list.Average(r => r.ConverterCalls));
     }
 
-    public sealed record CacheRates(long ConversionRequests, long ConversionHits, double ConversionHitRate,
-        long CandidateRequests, long CandidateHits, double CandidateHitRate, long HelperCalls, double HelperMs, double HelperMsPerCall);
+    public sealed record CacheRates(long ConversionRequests, long ConversionHits, double ConversionHitRate, long HelperCalls, double HelperMs, double HelperMsPerCall);
 
     private static CacheRates? Cache(MozcStatistics? before, MozcStatistics? after)
     {
         if (before is not { } a || after is not { } b) return null;
         var requests = b.Requests - a.Requests;
         var hits = b.CacheHits - a.CacheHits;
-        var candidateRequests = b.CandidateRequests - a.CandidateRequests;
-        var candidateHits = b.CandidateCacheHits - a.CandidateCacheHits;
         var calls = b.HelperCalls - a.HelperCalls;
         var helper = (b.HelperTime - a.HelperTime).TotalMilliseconds;
-        return new(requests, hits, requests == 0 ? 0 : (double)hits / requests, candidateRequests, candidateHits,
-            candidateRequests == 0 ? 0 : (double)candidateHits / candidateRequests, calls, helper, calls == 0 ? 0 : helper / calls);
+        return new(requests, hits, requests == 0 ? 0 : (double)hits / requests, calls, helper, calls == 0 ? 0 : helper / calls);
     }
 
     // 前の版の perf-cases.tsv (打ったもの<Tab>期待) を渡すと、期待までキーとして打って別の条件で測るのでエラーにする
@@ -322,28 +313,6 @@ internal static class Performance
             {
                 _ticks += Stopwatch.GetTimestamp() - started;
                 Calls++;
-            }
-        }
-    }
-
-    /// <summary>候補の一覧 (ConversionService.Candidates) を引いた時間を数える。</summary>
-    private sealed class TimedCandidates(Func<string, IReadOnlyList<string>> inner)
-    {
-        private long _ticks;
-        public double Milliseconds => Stopwatch.GetElapsedTime(0, _ticks).TotalMilliseconds;
-
-        public void Reset() => _ticks = 0;
-
-        public IReadOnlyList<string> Lookup(string reading)
-        {
-            var started = Stopwatch.GetTimestamp();
-            try
-            {
-                return inner(reading);
-            }
-            finally
-            {
-                _ticks += Stopwatch.GetTimestamp() - started;
             }
         }
     }

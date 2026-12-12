@@ -21,8 +21,7 @@ public static class BackgroundConversionTests
         {
             release?.Wait(10000);
             return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")];
-        },
-        _ => []);
+        });
 
     private static TestSession Session(IKanjiConverter converter) => new(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: TestSession.ImpatientTime());
 
@@ -144,8 +143,7 @@ public static class BackgroundConversionTests
                 if (reading == "きょう") head.Wait(10000);
                 if (reading == "きょうは") whole.Wait(10000);
                 return [new ConversionClause(reading, reading switch { "きょう" => "強", "きょうは" => "今日は", _ => reading })];
-            },
-            _ => []);
+            });
         var session = Session(converter);
         Assert.Equal("きょう", SessionFacadeTests.Type(session, "kyou")[^1].View?.Text);
         head.Set();
@@ -168,7 +166,7 @@ public static class BackgroundConversionTests
         {
             open.Wait(10000);
             return [new ConversionClause(reading, Answer(reading))];
-        }, _ => []);
+        });
         var session = Session(converter);
         // 答えを待つフロントの表示 (答えが届いた後の正解)
         var waiting = new TestSession(() => new Settings { LiveConversion = true }, new Replacing(Answer));
@@ -210,8 +208,7 @@ public static class BackgroundConversionTests
             {
                 release.Wait(10000);
                 return reading == "たんいをとる" ? [new ConversionClause("たんいを", "単位を"), new ConversionClause("とる", "取る")] : [new ConversionClause(reading, reading)];
-            },
-            _ => []);
+            });
         var phrases = new PhraseHistory(null);
         phrases.Remember("とることができる", "取ることができる");
         var session = new TestSession(() => new Settings { LiveConversion = true, PredictiveCandidates = true }, converter,
@@ -252,8 +249,7 @@ public static class BackgroundConversionTests
                     "にほんごをかく" => [new ConversionClause("にほんごを", "日本語を"), new ConversionClause("かく", "書く")],
                     _ => [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")],
                 };
-            },
-            _ => ["候補1", "候補2"]);
+            });
         converter.ResultReady += ready.Set;
         var session = Session(converter);
         SessionFacadeTests.Type(session, typed + " ");
@@ -313,9 +309,9 @@ public static class BackgroundConversionTests
         }
     }
 
-    /// <summary>変換エンジンの候補の一覧 (文節を選んだときに取る) を、答えを待たずにすぐ返す入力欄。</summary>
+    /// <summary>変換エンジンの候補の一覧を、converter の答えを待たずにすぐ返す入力欄。</summary>
     private static TestSession SessionWithEngineList(IKanjiConverter converter) =>
-        new(() => new Settings { LiveConversion = true }, converter, lateResults: true, candidates: (_, _) => ["候補1", "候補2"], time: TestSession.ImpatientTime());
+        new(() => new Settings { LiveConversion = true }, new MoreCandidatesConverter(converter, _ => ["候補1", "候補2"]), lateResults: true, time: TestSession.ImpatientTime());
 
     [Fact]
     public static void Refresh_KeepsACandidateChosenFromTheEngineList()
@@ -327,8 +323,7 @@ public static class BackgroundConversionTests
             {
                 release.Wait(10000);
                 return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")];
-            },
-            _ => []);
+            });
         var session = SessionWithEngineList(converter);
         SessionFacadeTests.Type(session, "nihongo ");
         CompositionView? moved = null;
@@ -350,8 +345,7 @@ public static class BackgroundConversionTests
             {
                 release.Wait(10000);
                 return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading)];
-            },
-            _ => []);
+            });
         var session = SessionWithEngineList(converter);
         SessionFacadeTests.Type(session, "nihongo");
         session.HandleKey(VirtualKeys.Escape, null, false, false, false, false);
@@ -595,11 +589,11 @@ public static class BackgroundConversionTests
         using var hold = new ManualResetEventSlim();
         using var mozc = FakeMozc.Holding("おそい", hold);
         Assert.Equal("あ", Ask(mozc, "あ", Deadline.Unbounded)?[0].Text, "起動して答える");
-        Assert.True(mozc.Candidates("あ", Deadline.Unbounded).Count > 0, "候補も覚えた");
 
         Assert.True(Ask(mozc, "おそい", Deadline.Expired) is null, "遅い読みをワーカーに頼む");
-        Assert.Equal("あ", Ask(mozc, "あ", Deadline.Expired)?[0].Text, "Mozc の応答を待っている間も、届いている答えを読める");
-        Assert.True(mozc.Candidates("あ", Deadline.Expired).Count > 0, "候補も読める");
+        var answer = Ask(mozc, "あ", Deadline.Expired);
+        Assert.Equal("あ", answer?[0].Text, "Mozc の応答を待っている間も、届いている答えを読める");
+        Assert.True(answer?[0].Candidates?.Count > 0, "候補も読める");
         hold.Set();
     }
 

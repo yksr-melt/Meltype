@@ -14,7 +14,7 @@ internal enum ConversionUse
     /// <summary>英日の区切りの 2 番目以降の案。</summary>
     Alternative,
 
-    /// <summary>文の中での変換結果がある文節の候補に足す、その読みだけの変換 (前の文脈なし)。</summary>
+    /// <summary>その読みだけの変換 (前の文脈なし)。文節の候補に足す答えと、答えの一覧を持たない文節の候補の一覧に使う。</summary>
     Standalone,
 }
 
@@ -22,21 +22,14 @@ internal enum ConversionUse
 /// Composition と変換エンジンの間に置く変換サービス。Composition は用途と待つ時刻だけを渡し、Zenzai の使い方 (<see cref="ZenzaiUse"/>) はここで決める。
 /// 状態を持たない (答えのキャッシュは変換エンジンが持つ)。
 /// </summary>
-/// <param name="candidates">読みの候補の一覧 (Mozc。deadline まで待つ)。null なら変換エンジンの一覧を足さない。</param>
-internal sealed class ConversionService(IKanjiConverter converter, Func<string, Deadline, IReadOnlyList<string>>? candidates = null)
+internal sealed class ConversionService(IKanjiConverter converter)
 {
-    /// <summary>変換エンジンが候補の一覧を出せるか。</summary>
-    public bool HasCandidates => candidates is not null;
-
     /// <summary>
     /// 読みを文節に区切って変換する (待つのは deadline まで)。変換できなければ (変換エンジンが使えない・deadline までに答えが無い) null。
     /// 答えが後から届いたら、変換エンジンの ResultReady で知らせる。
     /// </summary>
     public IReadOnlyList<ConversionClause>? Convert(string kana, string? before, ConversionUse use, Deadline deadline) =>
         converter.Convert(Request(kana, before, Zenzai(use), deadline));
-
-    /// <summary>読みの候補の一覧 (deadline まで待つ)。時間がかかることがあるので、候補を切り替え始めたときだけ呼ぶ。<see cref="HasCandidates"/> が false なら空。</summary>
-    public IReadOnlyList<string> Candidates(string reading, Deadline deadline) => candidates?.Invoke(reading, deadline) ?? [];
 
     /// <summary>
     /// 答えを後から受け取れるフロントで、打っている間に見せる答えの問い合わせ。待たず、本命の文は Mozc と Zenzai の答えが揃うまで読み全体の答えを使わない

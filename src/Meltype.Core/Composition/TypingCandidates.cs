@@ -50,10 +50,10 @@ internal static class TypingCandidates
         // 打った記号の形は、表示と同じく並び全体で決める
         clauses = EngineClauses.WithSymbolWidths(input.Text, env, clauses);
         var selected = clauses.FindLastIndex(c => c is Clause.Japanese && c.Reading.Any(ch => ch != 'ー' && char.IsLetterOrDigit(ch)));
-        if (selected < 0 || clauses[selected] is not Clause.Japanese { EngineCandidates: { } engine } last) return null;
+        if (selected < 0 || clauses[selected] is not Clause.Japanese { EngineCandidates: not null } last) return null;
         clauses[selected] = last with { Built = ClauseCandidates.Distinct([.. last.Built, .. ClauseCandidates.CandidateList(env, last.Reading, last.First, standalone: last.EngineAnswer)]) };
         var conversion = new Conversion(clauses, ConversionTrigger.Other, preferJapanese: false, selected);
-        conversion = CandidateChoice.Expand(env, conversion, conversion.SelectedClause, engine);
+        conversion = CandidateChoice.Expand(env, conversion, conversion.SelectedClause);
         return conversion.SelectedClause.Candidates.Count > 1 ? conversion : null;
     }
 }

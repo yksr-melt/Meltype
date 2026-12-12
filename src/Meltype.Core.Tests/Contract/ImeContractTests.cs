@@ -36,7 +36,7 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(Detection.CompositionDetector.CreateDefault(), Services);
-            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter, Candidates), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
@@ -53,7 +53,6 @@ public static class ImeContractTests
 
         public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
-        public Func<string, Deadline, IReadOnlyList<string>>? Candidates { get; init; }
 
         public SnippetStore Snippets { get; } = new(null);
 
@@ -923,7 +922,7 @@ public static class ImeContractTests
             {
                 if (reading != "にほんご" || !release.Wait(5000)) return null;
                 return [new ConversionClause(reading, "日本語")];
-            }, _ => []);
+            });
             converter.ResultReady += ready.Set;
             var phrases = new PhraseHistory(null);
             var front = new Front { Converter = converter, LateResults = true, Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) } };
@@ -948,7 +947,6 @@ public static class ImeContractTests
     {
         private readonly TypingHarness.FakeConverter _inner = new();
         public List<string> Requested { get; } = [];
-        public List<string> Expanded { get; } = [];
         public string? Standalone { get; set; }
 
         /// <summary>Zenzai にも頼んだ変換 (ライブ変換・Space の変換) では、先頭の文節を Mozc だけの答え (にほん語を) と違う答え (日本語を) にする。</summary>
@@ -982,17 +980,6 @@ public static class ImeContractTests
                 _ => c,
             }).ToList();
         }
-
-        public IReadOnlyList<string> Candidates(string reading, Deadline deadline)
-        {
-            Expanded.Add(reading);
-            return reading switch
-            {
-                "にほんごを" => ["日本語を", "にほん語を"],
-                "かく" => ["書く", "描く"],
-                _ => [],
-            };
-        }
     }
 
     private static Front TypingCandidatesFront(bool showTypingCandidates = true, TypingCandidatesConverter? converter = null)
@@ -1003,7 +990,6 @@ public static class ImeContractTests
             ShowTypingCandidates = showTypingCandidates,
             LateResults = true,
             Converter = converter,
-            Candidates = converter.Candidates,
             Services = new CompositionServices
             {
                 Predictor = new Predictor(null, () => [("にほんごをかくれんしゅう", "日本語を書く練習")], null),
@@ -1068,9 +1054,10 @@ public static class ImeContractTests
         Assert.True(converter.Requested.Distinct().SequenceEqual(baselineConverter.Requested.Distinct()), string.Join(", ", converter.Requested));
 
         converter.Standalone = "掻く";
+        var requested = converter.Requested.Count;
         var refreshed = front.Event("ConversionFinished");
         Assert.True(shown.SequenceEqual(Candidates(refreshed)), front.Trace);
-        Assert.Equal(0, converter.Expanded.Count, front.Trace);
+        Assert.True(converter.Requested.Skip(requested).All(r => r == "にほんごをかく"), string.Join(", ", converter.Requested.Skip(requested)));
         front.Key(' ');
         Assert.True(Candidates(front.Key(VirtualKeys.Right)).Contains("掻く"), front.Trace);
     }
@@ -1195,7 +1182,7 @@ public static class ImeContractTests
         using var ready = new ManualResetEventSlim();
         ConversionClause[] answer = [new("かわいい", "かわいい") { Candidates = ["かわいい", "可愛い"] }];
         using var converter = new BackgroundCallbackConverter((reading, _) =>
-            reading == "かわいい" && release.Wait(5000) ? answer : null, _ => []);
+            reading == "かわいい" && release.Wait(5000) ? answer : null);
         converter.ResultReady += ready.Set;
         var front = new Front { Converter = converter, LateResults = true, ShowTypingCandidates = true };
         front.Settings.LiveConversion = true;
@@ -1233,7 +1220,7 @@ public static class ImeContractTests
         {
             if (reading != "にほんご" || !release.Wait(5000)) return null;
             return [new ConversionClause(reading, "日本語")];
-        }, _ => []);
+        });
         var front = new Front { Converter = converter };
         front.Settings.LiveConversion = true;
         front.Event("StateRequested");
@@ -1279,8 +1266,7 @@ public static class ImeContractTests
         var converter = new LearningConverter();
         var front = new Front
         {
-            Converter = converter,
-            Candidates = (reading, _) => reading == "にほんご" ? ["日本語", "日本語文"] : [],
+            Converter = new MoreCandidatesConverter(converter, reading => reading == "にほんご" ? ["日本語", "日本語文"] : []),
             Services = new CompositionServices
             {
                 // 学習 OFF でも出る候補 (ユーザー辞書の語) を確定しても覚えないことを見る

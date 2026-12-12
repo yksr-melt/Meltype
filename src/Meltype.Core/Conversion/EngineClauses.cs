@@ -172,7 +172,7 @@ internal static class EngineClauses
         return [.. AnswerFixes.Fix(parts, kana, before, context).Select(a => (Clause)new Clause.Japanese(a.Reading, [.. a.Candidates])
         {
             EngineAnswer = a.Engine, Zenzai = a.Zenzai, UserWord = a.UserWord,
-            EngineCandidates = result is not null ? a.EngineCandidates ?? [] : null,
+            EngineCandidates = result is not null ? a.EngineCandidates : null,
         })];
     }
 
