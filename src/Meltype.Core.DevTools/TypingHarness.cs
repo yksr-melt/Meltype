@@ -295,8 +295,6 @@ internal static class TypingHarness
         /// <summary>コードエディター (VS Code) で打っているか。</summary>
         public bool Code { get; set; }
 
-        public long Now => _time.GetTimestamp() / (_time.TimestampFrequency / 1000);
-
         public FakeConverter Converter { get; } = new();
 
         public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
