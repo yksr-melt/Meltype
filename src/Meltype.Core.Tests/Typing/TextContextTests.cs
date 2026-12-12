@@ -14,11 +14,11 @@ public static class TextContextTests
     private sealed class App
     {
         private readonly TestSession _session;
-        private long _now = 100_000;
+        private readonly FakeTimeProvider _time = new();
 
         public App(string text = "")
         {
-            _session = new TestSession(() => new Settings { LiveConversion = false, PredictiveCandidates = false }, timeMs: () => _now);
+            _session = new TestSession(() => new Settings { LiveConversion = false, PredictiveCandidates = false }, time: _time);
             Text = text;
         }
 
@@ -32,7 +32,7 @@ public static class TextContextTests
 
         private string? Before => Readable ? Shown ?? Text : null;
 
-        public void Wait(int ms) => _now += ms;
+        public void Wait(int ms) => _time.Advance(TimeSpan.FromMilliseconds(ms));
 
         public void MoveCaret() => _session.Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0 }), Before);
 
@@ -44,7 +44,7 @@ public static class TextContextTests
 
         public App Key(int vk, char ch, bool ctrl = false)
         {
-            _now += 30;
+            Wait(30);
             var result = _session.HandleKey(vk, ch >= ' ' ? ch : null, char.IsAsciiLetterUpper(ch), ctrl, false, false, Before);
             foreach (var edit in result.Commits) Text = Text[..^edit.DeleteBefore] + edit.Text;
             View = result.View?.Text;

@@ -132,14 +132,14 @@ public static class RuntimeTests
         // Mac は取り込んだ語を Swift で userdict.txt に書く。Meltype キーボードは入力欄が変わっても同じ本体を使うので、入力を始めたときに確かめる
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
-        var now = 0L;
+        var time = new FakeTimeProvider();
         var session = new TestSession(() => runtime.Settings.Current, services: new CompositionServices { UserDictionary = runtime.UserDictionary },
-            detector: runtime.Detector, timeMs: () => now);
+            detector: runtime.Detector, time: time);
         session.HandleKey(Input.VirtualKeys.Escape, null, false, false, false, false);
         runtime.UserDictionary.Add("あおい", "葵");
         var path = directory.Write("userdict.txt", "あおい\t葵\nゆきしろ\t雪代\n");
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
-        now = 1000;
+        time.Advance(TimeSpan.FromSeconds(1));
         session.HandleKey('A', 'a', false, false, false, false);
         Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)", "開いている入力欄で読み直す");
         Assert.Equal("葵", runtime.UserDictionary.Lookup("あおい") is [var registered, ..] ? registered : "(なし)", "自分で登録した語も残る");
