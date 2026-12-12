@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Buffers;
+using System.Numerics;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Detection;
@@ -148,7 +150,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, double englishBias, int count, List<Func<bool, string>>? reasons = null)
     {
         if (prepared.Raw.Length + pending.Length == 0) return [[new CompositionSegment(false, "", "")]];
-        var search = new SpanSearch(this, prepared, learning, units, pending, new SpanConditions(precedingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, englishMentions, englishBias),
+        using var search = new SpanSearch(this, prepared, learning, units, pending, new SpanConditions(precedingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, englishMentions, englishBias),
             count > 1 ? PathsPerState : 1);
         search.Run();
         return search.Alternatives(followingEnglish, count, reasons);
@@ -158,7 +160,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     private readonly record struct SpanConditions(bool? PrecedingEnglish, bool Manual, bool EnglishSentence, bool KanaInput, bool PunctuateAfterEnglish, bool EnglishMentions, double EnglishBias);
 
     /// <summary><see cref="FindSpanAlternatives"/> の 1 回分の Viterbi。打った文字の位置ごとの表と、(位置, 状態) ごとの軽い道を持つ。</summary>
-    private sealed class SpanSearch
+    private sealed class SpanSearch : IDisposable
     {
         private readonly ReadingLattice lattice;
         private readonly Prepared prepared;
@@ -178,8 +180,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private readonly int[] unitOf;
         // 知らない英字として英語にできる文字 (ローマ字として読めない英字・大文字・打ち終わって読めない入力途中の子音) の数の累積
         private readonly int[] unknown;
-        // [位置, 状態, 軽い順]
-        private readonly LatticeNode?[,,] best;
+        // (位置 * LatticeState.Count + 状態) * keep + 軽い順。ArrayPool から借りて LOH/毎打鍵の確保を避ける
+        private readonly LatticeNode?[] best;
+        private readonly int bestLength;
+        // 位置ごとに到達した状態 (0..63 と 64..127) のビットマスク
+        private readonly ulong[] activeLo;
+        private readonly ulong[] activeHi;
         private readonly Lexeme[] lexemes;
         private readonly List<(LatticeEdge, double)> japaneseEdgeBuffer = [];
         private readonly List<(LatticeEdge, double)> englishEdgeBuffer = [];
@@ -207,15 +213,34 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 for (var p = prepared.RawOffsets[k]; p < prepared.RawOffsets[k + 1]; p++) unitOf[p] = k;
             unknown = CountUnknown();
 
-            best = new LatticeNode?[length + 1, LatticeState.Count, keep];
+            bestLength = (length + 1) * LatticeState.Count * keep;
+            best = ArrayPool<LatticeNode?>.Shared.Rent(bestLength);
+            Array.Clear(best, 0, bestLength);
+            activeLo = new ulong[length + 1];
+            activeHi = new ulong[length + 1];
             var preceding = conditions.PrecedingEnglish;
             var start = new LatticeState(preceding switch { true => conditions.EnglishSentence ? Side.Sentence : Side.English, false => Side.Japanese, null => Side.None },
                 false, true, preceding == true, ContextSwitch: preceding == true);
-            best[0, start.Key, 0] = new LatticeNode(0, null, default);
+            best[BestBase(0, start.Key)] = new LatticeNode(0, null, default);
+            MarkActive(0, start.Key);
 
             lexemes = new Lexeme[length];
             for (var p = 0; p < length; p++)
                 if (IsBoundary(p)) lexemes[p] = Lex(p);
+        }
+
+        public void Dispose()
+        {
+            Array.Clear(best, 0, bestLength);
+            ArrayPool<LatticeNode?>.Shared.Return(best);
+        }
+
+        private int BestBase(int position, int key) => (position * LatticeState.Count + key) * keep;
+
+        private void MarkActive(int position, int key)
+        {
+            if (key < 64) activeLo[position] |= 1UL << key;
+            else activeHi[position] |= 1UL << (key - 64);
         }
 
         private bool IsBoundary(int position) => !conditions.KanaInput || unitAt[position] >= 0 || position == length;
@@ -238,11 +263,13 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private void Offer(int position, LatticeState state, double cost, LatticeNode from, LatticeEdge edge)
         {
             var key = state.Key;
+            var baseIndex = BestBase(position, key);
             var at = keep;
-            while (at > 0 && (best[position, key, at - 1] is not { } worse || cost < worse.Cost)) at--;
+            while (at > 0 && (best[baseIndex + at - 1] is not { } worse || cost < worse.Cost)) at--;
             if (at == keep) return;
-            for (var k = keep - 1; k > at; k--) best[position, key, k] = best[position, key, k - 1];
-            best[position, key, at] = new LatticeNode(cost, from, edge);
+            for (var k = keep - 1; k > at; k--) best[baseIndex + k] = best[baseIndex + k - 1];
+            best[baseIndex + at] = new LatticeNode(cost, from, edge);
+            MarkActive(position, key);
         }
 
         // [start, end) の中の、ltu・xtu・ltsu・xtsu で打った っ のうち、後ろに入力が続くものの数
@@ -311,9 +338,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         // 付属語の綴りと後ろの英単語を合わせると 1 つの英単語になる (de|bug = debug・de|ploy = deploy)。付属語からの切り替えを数えないと、
         // 名詞 + 付属語 + 英単語の切れ端 (あした|で|bug) が 名詞 + 切り替え + 英単語 (あした|debug) より軽くなる。
         // 合わせた綴りは english.txt の語だけを見る。english-words.txt の語 (devote) まで見ると、付属語 + 英単語 (GitHub|で|vote) が割れなくなる
-        private bool ParticleSplitsEnglish(LatticeEdge particle, LatticeEdge english) =>
-            particle is { English: false, Neutral: false, Particle: true } && particle.End == english.Start &&
-            lowerText[particle.Start..english.End] is var joined && joined.All(char.IsAsciiLetterLower) && lattice.Words.IsDictionaryWord(joined);
+        private bool ParticleSplitsEnglish(LatticeEdge particle, LatticeEdge english)
+        {
+            if (particle is not { English: false, Neutral: false, Particle: true } || particle.End != english.Start) return false;
+            var joined = lowerText.AsSpan(particle.Start, english.End - particle.Start);
+            for (var i = 0; i < joined.Length; i++)
+                if (!char.IsAsciiLetterLower(joined[i])) return false;
+            return lattice.Words.IsDictionaryWord(joined);
+        }
 
         // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
@@ -408,6 +440,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
         private void Step(int p)
         {
+            var lo = activeLo[p];
+            var hi = activeHi[p];
+            if ((lo | hi) == 0) return;
+
             japaneseEdgeBuffer.Clear();
             var japanese = lattice.JapaneseEdges(prepared, units, text, p, unitOf, unitsEnd, pending, conditions.KanaInput, japaneseEdgeBuffer);
             englishEdgeBuffer.Clear();
@@ -418,11 +454,24 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 ? new LatticeEdge(p, prepared.RawOffsets[unit + 1], false, units[unit].Kana, false, false, true)
                 : null;
 
-            for (var slot = 0; slot < LatticeState.Count * keep; slot++)
+            ExtendMask(p, unit, lo, 0, japanese, english, neutral);
+            ExtendMask(p, unit, hi, 64, japanese, english, neutral);
+        }
+
+        private void ExtendMask(int p, int unit, ulong mask, int keyOffset, List<(LatticeEdge, double)> japanese, List<(LatticeEdge, double)> english, LatticeEdge? neutral)
+        {
+            while (mask != 0)
             {
-                var key = slot / keep;
-                if (best[p, key, slot % keep] is not { } node) continue;
-                Extend(p, unit, node, LatticeState.FromKey(key), japanese, english, neutral);
+                var bit = BitOperations.TrailingZeroCount(mask);
+                mask &= mask - 1;
+                var key = keyOffset + bit;
+                var state = LatticeState.FromKey(key);
+                var baseIndex = BestBase(p, key);
+                for (var s = 0; s < keep; s++)
+                {
+                    if (best[baseIndex + s] is not { } node) break;
+                    Extend(p, unit, node, state, japanese, english, neutral);
+                }
             }
         }
 
@@ -499,18 +548,30 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         {
             var weights = lattice.Weights;
             var finals = new List<(double Cost, LatticeState State, LatticeNode Node)>();
-            for (var slot = 0; slot < LatticeState.Count * keep; slot++)
-            {
-                var key = slot / keep;
-                if (best[length, key, slot % keep] is not { } node) continue;
-                var state = LatticeState.FromKey(key);
-                var cost = node.Cost;
-                if (state.Sokuon) cost += weights[LinkFeature.DanglingSokuon];
-                if (followingEnglish == true && state.Side == Side.Japanese && !state.Particle) cost += weights[LinkFeature.Switch];
-                if (followingEnglish == false && state.IsEnglish && node.Edge.English) cost += weights[LinkFeature.Switch];
-                finals.Add((cost, state, node));
-            }
+            CollectFinals(activeLo[length], 0, followingEnglish, weights, finals);
+            CollectFinals(activeHi[length], 64, followingEnglish, weights, finals);
             return finals;
+        }
+
+        private void CollectFinals(ulong mask, int keyOffset, bool? followingEnglish, LinkWeights weights, List<(double Cost, LatticeState State, LatticeNode Node)> finals)
+        {
+            while (mask != 0)
+            {
+                var bit = BitOperations.TrailingZeroCount(mask);
+                mask &= mask - 1;
+                var key = keyOffset + bit;
+                var state = LatticeState.FromKey(key);
+                var baseIndex = BestBase(length, key);
+                for (var s = 0; s < keep; s++)
+                {
+                    if (best[baseIndex + s] is not { } node) break;
+                    var cost = node.Cost;
+                    if (state.Sokuon) cost += weights[LinkFeature.DanglingSokuon];
+                    if (followingEnglish == true && state.Side == Side.Japanese && !state.Particle) cost += weights[LinkFeature.Switch];
+                    if (followingEnglish == false && state.IsEnglish && node.Edge.English) cost += weights[LinkFeature.Switch];
+                    finals.Add((cost, state, node));
+                }
+            }
         }
 
         private void Trace(Action<string> trace, bool? followingEnglish, List<(double Cost, LatticeState State, LatticeNode Node)> finals, LatticeNode? chosen)
@@ -594,11 +655,11 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         while (runEnd < text.Length && char.IsAsciiLetter(text[runEnd])) runEnd++;
         for (var end = start + 1; end < runEnd && end - start <= MaxSpan; end++)
         {
-            var word = text[start..end];
+            var word = text.AsSpan(start, end - start);
             // 日本語由来の語 (ninja) は、日本語の読み (にんじゃ) のまま使うことがある
-            if (!word.All(char.IsAsciiLetterLower) || !WordJudge.IsTechnicalEnglishWord(word) || WordJudge.IsJapaneseOriginWord(word)) continue;
+            if (!IsAllAsciiLower(word) || !WordJudge.IsTechnicalEnglishWord(word) || WordJudge.IsJapaneseOriginWord(word)) continue;
             // 日本語の読みがある語だけ (github のように読めない語は、日本語の道がもともと重い)
-            if (words.Romaji.ConvertLenient(word, final: true) is not { Length: > 0 } reading || !reading.All(KanaChars.IsHiraganaOrLongMark) ||
+            if (words.Romaji.ConvertLenient(word.ToString(), final: true) is not { Length: > 0 } reading || !reading.All(KanaChars.IsHiraganaOrLongMark) ||
                 JapaneseLexicon.IsFunctionWord(reading)) continue;
             // すぐ後ろが する の活用か (して・します・した …)。し だけは日本語の語の終わり (恩師・分子・如し) と紛れるので除く
             if (words.Romaji.ConvertLenient(text[end..runEnd].ToLowerInvariant(), final: true) is var next && next.All(KanaChars.IsHiraganaOrLongMark) &&
@@ -836,48 +897,65 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     /// <summary>[start, end) の綴りで決まる候補 (<see cref="EnglishEdges"/>) を edges に足す。</summary>
     private void AddEnglishSpan(List<(LatticeEdge, double)> edges, Prepared prepared, LanguageLearning learning, string text, string lowerText, int start, int end, int[] unknown, bool kanaInput, bool afterEnglish)
     {
-        var span = text[start..end];
+        var span = text.AsSpan(start, end - start);
         if (span.Contains('\''))
         {
-            if (IsContraction(learning, span)) edges.Add((new LatticeEdge(start, end, true, "", false, false), KnownEnglishCost));
+            if (IsContraction(learning, text[start..end])) edges.Add((new LatticeEdge(start, end, true, "", false, false), KnownEnglishCost));
             return;
         }
-        var lower = lowerText[start..end];
-        if (words.IsWordCasing(span) && words.IsLatticeEnglishWord(learning, lower) &&
+        var lower = lowerText.AsSpan(start, end - start);
+        if (words.IsWordCasing(span, lower) && words.IsLatticeEnglishWord(learning, lower) &&
             (span.Length > 1 || Standalone(text, start, end, afterEnglish)) &&
             !words.IsLowercaseJapaneseProperNoun(learning, span))
             AddKnownWord(edges, learning, span, lower, start, end, kanaInput);
         else if (learning.Get(lower) == false)
             // かなに直して覚えた語 (google を ごおgぇ に) は、日本語の語として読む
-            edges.Add((new LatticeEdge(start, end, false, words.Romaji.ConvertLenient(lower, final: true), true, false), JapaneseWordCost));
-        else if (!kanaInput && end == text.Length && span.Length >= 4 && span.All(char.IsAsciiLetterLower) &&
+            edges.Add((new LatticeEdge(start, end, false, words.Romaji.ConvertLenient(lower.ToString(), final: true), true, false), JapaneseWordCost));
+        else if (!kanaInput && end == text.Length && span.Length >= 4 && IsAllAsciiLower(span) &&
                  unknown[Math.Max(start, Math.Min(end, prepared.Raw.Length))] > unknown[start] && words.IsEnglishPrefix(span))
             // 入力の最後の、英単語の頭 (insta|ll)。入力途中の子音より前に、ローマ字で読めない英字があるときだけ (mala は まぁ、mits は みつ の途中)
             edges.Add((new LatticeEdge(start, end, true, "", false, false), EnglishPrefixCost));
         else if (!kanaInput && unknown[end] > unknown[start])
-            edges.Add(UnknownWordEdge(start, end, span));
+            edges.Add(UnknownWordEdge(start, end, span, lower));
     }
 
-    private void AddKnownWord(List<(LatticeEdge, double)> edges, LanguageLearning learning, string span, string lower, int start, int end, bool kanaInput)
+    private void AddKnownWord(List<(LatticeEdge, double)> edges, LanguageLearning learning, ReadOnlySpan<char> span, ReadOnlySpan<char> lower, int start, int end, bool kanaInput)
     {
+        var allLower = IsAllAsciiLower(span);
         var cost = learning.Get(lower) == true ? LearnedEnglishCost
-            : (WordJudge.IsReadableEnglish(lower) ? ReadableEnglishCost : KnownEnglishCost) + (span.Length <= 2 && span.All(char.IsAsciiLetterLower) ? ShortEnglishCost : 0);
+            : (WordJudge.IsReadableEnglish(lower) ? ReadableEnglishCost : KnownEnglishCost) + (span.Length <= 2 && allLower ? ShortEnglishCost : 0);
         if (kanaInput && span.Length >= 4) cost += KanaInputEnglishBias;
         // 日本語由来の語 (suzuki・sushi) は、ローマ字で読んだかなも日本語の語として並べる
-        if (span.All(char.IsAsciiLetterLower) && WordJudge.IsJapaneseOriginWord(span) &&
-            words.Romaji.ConvertLenient(span, final: true) is var reading && reading.All(KanaChars.IsHiraganaOrLongMark))
+        if (allLower && WordJudge.IsJapaneseOriginWord(span) &&
+            words.Romaji.ConvertLenient(span.ToString(), final: true) is var reading && reading.All(KanaChars.IsHiraganaOrLongMark))
             edges.Add((new LatticeEdge(start, end, false, reading, true, false), JapaneseWordCost));
         edges.Add((new LatticeEdge(start, end, true, "", false, false), cost));
     }
 
-    private (LatticeEdge, double) UnknownWordEdge(int start, int end, string span)
+    private (LatticeEdge, double) UnknownWordEdge(int start, int end, ReadOnlySpan<char> span, ReadOnlySpan<char> lower)
     {
         var name = span.Length >= 3 && char.IsAsciiLetterUpper(span[0]) && char.IsAsciiLetterLower(span[1]);
         // 日本人名 (Takahashi) は長さによらず知っている英単語と同じ重みにする。小文字 1 文字ごとの重みでは、長い名前ほど頭で切って日本語を続けた道 (T|赤橋・Toyo|だ) が軽くなる (#1744)。
         // 名前の頭で切る道 (Ai|かわ) には、知らない語と同じく NameSplit の重みを足すので、Name の印は残す
-        var cost = name && words.IsJapaneseName(span) ? KnownEnglishCost
-            : span.Sum(ch => char.IsAsciiLetterUpper(ch) ? UnknownUpperCost : name ? NameLetterCost : UnknownLetterCost);
+        double cost;
+        if (name && words.IsJapaneseName(span, lower))
+        {
+            cost = KnownEnglishCost;
+        }
+        else
+        {
+            cost = 0;
+            for (var i = 0; i < span.Length; i++)
+                cost += char.IsAsciiLetterUpper(span[i]) ? UnknownUpperCost : name ? NameLetterCost : UnknownLetterCost;
+        }
         return (new LatticeEdge(start, end, true, "", false, false, Name: name), cost);
+    }
+
+    private static bool IsAllAsciiLower(ReadOnlySpan<char> span)
+    {
+        for (var i = 0; i < span.Length; i++)
+            if (!char.IsAsciiLetterLower(span[i])) return false;
+        return true;
     }
 
     /// <summary>

@@ -14,7 +14,8 @@ internal sealed class EnglishDetector
 
     public EnglishDetector(IEnumerable<string> words) => Words = new(words);
 
-    public bool IsPrefix(string letters) => letters.Length >= 2 && Words.HasPrefix(letters);
+    public bool IsPrefix(string letters) => IsPrefix(letters.AsSpan());
+    internal bool IsPrefix(ReadOnlySpan<char> letters) => letters.Length >= 2 && Words.HasPrefix(letters);
 
     public void Evaluate(string letters, List<Contribution> output)
     {
