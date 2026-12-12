@@ -1,10 +1,14 @@
-# 崩壊：スターレイル プレイアブルキャラクター名（2026-12-11、Ver.4.7）
-# 表記・読みの照合: https://hsr.hoyoverse.com/ja-jp/character
+# Meltype 分野の辞書: 崩壊：スターレイルのプレイアブルキャラクター名 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 2026年12月11日時点の日本語版 (Ver.4.7) を対象に、表記と読みを個別に調べて読み順に収録。
+# 開拓者と三月なのかは、運命が違う形態を区別できるよう、運命を括弧に入れた表記も収録。
+# HoYoWiki、公式サイト、HoYoLAB の投稿で照合。
+# https://wiki.hoyolab.com/pc/hsr/aggregate/character?lang=ja-jp
+# https://hsr.hoyoverse.com/ja-jp/character
+# https://www.hoyolab.com/article/45097148
+# 初期の照合で参照した資料。
 # https://game8.jp/houkaistarrail/524339
 # https://gamesink.net/hsr/articles/753
-# ローカル検証用。上記のページは名称や読みの照合先。収録データの再配布条件は確認中。
-# 形式: 語の辞書（表記<Tab>CLASS PROPER_NOUN<Tab>READING 読み …）。
-
 星神★アッハ	CLASS PROPER_NOUN	READING あいおーんあっは
 アグライア	CLASS PROPER_NOUN	READING あぐらいあ
 アスター	CLASS PROPER_NOUN	READING あすたー
