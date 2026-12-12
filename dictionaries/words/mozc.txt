@@ -1,16 +1,14 @@
-# Meltype 変換エンジン (Mozc) が誤変換する語。Mozc のユーザー辞書にだけ渡し、文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
-# 語でない句で、Zenzai なら辞書なしで正しく変換されるもの (したので) は mozc-only.txt に入れる。
+# Meltype 変換エンジン (Mozc) が知らない語。Mozc のユーザー辞書にだけ渡し、文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
+# Mozc が知っていて最初の候補に出ない語と、語でない句 (したので) は Zenzai・文脈のスコアリングの役割なので入れない (cheap-zenzai-clone.txt)。
+# 英字の語と記号は、かなで打っても最初の候補にしないので入れない (候補辞書から候補の後ろに出る)。
 # 形式は語の辞書。CLASS は Mozc の品詞にして渡す (UserDictionary.MozcPos)。動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
 # 語の数が増えると、ユーザーの語を含むすべての語のコストが上がるので、Mozc が間違える語句だけを入れる。
 # 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
 白馬の王子様	CLASS NOUN	READING はくばのおうじさま
 灰かぶり	CLASS NOUN	READING はいかぶり
 灰かぶり姫	CLASS NOUN	READING はいかぶりひめ
-所詮	CLASS NOUN	READING しょせん
-・	CLASS SYMBOL	READING なかてん
 甲斐性ない	CLASS ADJ_I	READING かいしょうない
 甲斐性なし	CLASS NOUN	READING かいしょうなし
-Eメール	CLASS NOUN	READING えーめーる
 # 関西弁の言い方 (やないの は 柳井の に、しゃーなし は 西なし になっていた: issue #368)
 やないの	CLASS INTERJECTION	READING やないの
 しゃーなし	CLASS NOUN	READING しゃーなし
@@ -22,14 +20,13 @@ Eメール	CLASS NOUN	READING えーめーる
 お腹空く	CLASS VERB_GODAN_K	READING おなかすく
 # チャットでよく使う語 (summary.json: ブル赤・サブ赤・鯖主 になっていた)
 ブルアカ	CLASS PROPER_NOUN	READING ぶるあか
-本垢	CLASS NOUN	READING ほんあか
 裏垢	CLASS NOUN	READING うらあか
 # 変換エンジンが ショタ|こん に区切る語 (#196)
 ショタコン	CLASS NOUN	READING しょたこん
 # ドパガキ (チャット語。ど|ぱがき などに区切られやすい)
 ドパガキ	CLASS NOUN	READING どぱがき
-# 揚げ足取るな が 揚げ足とルナ になっていた (issue #147)
-揚げ足取る	CLASS VERB_GODAN_R	READING あげあしとる
+# 違くない・違くて・違くなる を 地学 にしない (#2777)。違い を形容詞にして、Mozc が知らない 違く の活用を作らせる
+違い	CLASS ADJ_I	READING ちがい
 # りょかい (了解のくだけた書き方) を 呂会 にしない (issue #1041)
 りょかい	CLASS INTERJECTION	READING りょかい
 # にがっき (二学期) を に学期 にしない (issue #1037)。いちがっき も 一楽器 になる
@@ -44,7 +41,6 @@ Eメール	CLASS NOUN	READING えーめーる
 ぶいすぽ	CLASS PROPER_NOUN	READING ぶいすぽ
 # にじさんじ を に時三時 にしない。午後2時3時 のように助詞を挟まない時刻より優先する (#2781)
 にじさんじ	CLASS PROPER_NOUN	READING にじさんじ
-VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	READING ぶいちゃ
 # 誤解を生む (めちゃくちゃ誤解生んでた: issue #1204。変換エンジンは 五|回 と分ける)
 誤解生む	CLASS VERB_GODAN_M	READING ごかいうむ
 # Issue #2389 (まとめ) で Mozc が間違えていた語句
@@ -57,7 +53,6 @@ VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	REA
 おま環	CLASS NOUN	READING おまかん
 驚き屋	CLASS NOUN	READING おどろきや
 競プロ	CLASS NOUN	READING きょうぷろ
-Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ
 ふにゃ	CLASS NOUN	READING ふにゃ
 示性式	CLASS NOUN	READING しせいしき
 # Issue #2608・#2605 で Mozc が間違えていた語句

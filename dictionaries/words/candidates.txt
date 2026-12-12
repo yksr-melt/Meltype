@@ -892,8 +892,10 @@ Union-Find	CLASS NOUN	SPELLING union-find	READING ゆにおんふぁいんど
 アットマーク	CLASS NOUN	READING @
 ．	CLASS SYMBOL	READING .
 ，	CLASS SYMBOL	READING ,
+Eメール	CLASS NOUN	READING えーめーる
 Ｅメール	CLASS NOUN	READING えーめーる
 e-mail	CLASS NOUN	SPELLING e-mail	READING えーめーる
+Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ
 
 # --- Discord の変換レポートで不足していた語 ---
 音ゲー	CLASS NOUN	READING おんげー

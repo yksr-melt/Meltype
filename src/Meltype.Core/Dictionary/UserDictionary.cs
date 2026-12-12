@@ -21,7 +21,7 @@ public sealed record UserWord(string Reading, string Word, string Pos = UserWord
 /// <summary>
 /// ユーザー辞書 (%LOCALAPPDATA%\Meltype\userdict.txt、1 行に「読み[Tab]単語」か「読み[Tab]単語[Tab]品詞」か「読み[Tab]単語[Tab]品詞[Tab]分類」。品詞が無ければ名詞)。
 /// 登録した語は変換エンジン (Mozc) のユーザー辞書に渡し (<see cref="EngineWords"/>)、ほかの語との取り合いと文節の区切りを Mozc のコストで決める。
-/// 同梱の Mozc・Zenzai の誤変換を直す語句 (dictionaries/words/mozc.txt・mozc-only.txt・zenzai.txt) も一緒に Mozc に渡す。この語句は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
+/// 同梱の Mozc・Zenzai の誤変換を直す語句 (dictionaries/words/mozc.txt・cheap-zenzai-clone.txt・zenzai.txt) も一緒に Mozc に渡す。この語句は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
 /// 設定アプリの「ユーザー辞書」から登録・削除する。
 /// importDirectory (Mac / Linux は データフォルダ/dictionaries) に置いた .plist (macOS の「ユーザ辞書」を書き出したもの) の語も使う (#40)。
 /// .plist の語は userdict.txt には書かず、置いたファイルをそのまま読む。
@@ -53,7 +53,7 @@ public sealed class UserDictionary
         _importDirectory = importDirectory;
         if (builtIn)
         {
-            _engineFixes.AddRange(((string[])["mozc.txt", "mozc-only.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded)
+            _engineFixes.AddRange(((string[])["mozc.txt", "cheap-zenzai-clone.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded)
                 .SelectMany(w => w.Readings.Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }
         Load(FileTime(), ReadWords(warn: true));
