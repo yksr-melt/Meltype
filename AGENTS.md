@@ -54,8 +54,6 @@
   - `dottonetto` / `dottonet`
   - `toukyoutokyouto` → 東京と京都 / 東京都京都
   - 大分 → だいぶ / だいぶん / おおいた
-  - `tanni` → 単位 / 単に
-  - `nimotuwonikainihakobu` → 荷物を2階に運ぶ / `ippannka` → 一般化
   - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
   - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
 - `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
