@@ -57,7 +57,7 @@
   - 撥音の打ち方: `tanni` → 単位 / 単に
   - 助詞と同じ読みの文節が助詞でない: `nimotuwonikainihakobu` → 荷物を2階に運ぶ (Mozc: 荷物をに階に運ぶ)、`ippannka` → 一般化 (Mozc: 一般か)
   - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い (Mozc: マジでのド遺体) / `genteigachakiterujan` → 限定ガチャ来てるじゃん (Mozc: 限定が茶着てるじゃん)
-  - Zenzai が読みに無い語を生成する: `suiikirokujou` → 推移記録上 (Zenzai: 水域測定値上、Mozc: 水域六条) (#3007)
+  - Zenzai が読みに無い語を生成する: `suiikirokujou` → (Zenzai) 水域測定値上。水位記録上 の 記録 を、読みに無い 測定値 にしている (#3007)
 - `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
 
 ## Issue に取り組むとき
