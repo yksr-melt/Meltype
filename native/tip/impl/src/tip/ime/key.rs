@@ -37,6 +37,8 @@ struct Press {
     /// 押したままの自動の繰り返し
     repeat: bool,
     kind: PressKind,
+    /// 押していた修飾キー
+    held: Modifiers,
 }
 
 enum PressKind {
@@ -132,13 +134,14 @@ impl Ime {
             return false;
         }
         let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[slot], true);
-        self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut });
+        self.handle_key(context, Press { vk, param, ch: None, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
         keyboard::mask_system_modifier();
         true
     }
 
     fn decide(&self, context: Option<&ITfContext>, vk: u8, param: KeyParam, phase: Phase) -> Decision {
-        if self.secure || (modifier_or_caps(vk) && !self.captures(vk, param)) {
+        // CapsLock は、キーシンクに届いた時点で OS がロックを切り替えている。受け取るなら Meltype.exe のフックが止めて知らせる (handle_caps_lock)
+        if self.secure || vk == VK_CAPS_LOCK || (keys::is_modifier(vk) && !self.captures(vk, param)) {
             return Decision::PASS;
         }
         let facts = keyboard::facts(vk, param);
@@ -237,7 +240,7 @@ impl Ime {
                 true
             }
             Decision::Pass { ch } => {
-                if !modifier_or_caps(vk) {
+                if !keys::is_modifier(vk) && vk != VK_CAPS_LOCK {
                     self.remember_passed(context, vk, ch);
                 }
                 false
@@ -266,10 +269,10 @@ impl Ime {
         let repeat = std::mem::replace(&mut self.eaten.borrow_mut()[usize::from(shortcut)], true);
         if self.captures(vk, param) {
             let ch = (vk == VK_SPACE).then_some(u16::from(b' '));
-            self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut });
+            self.handle_key(context, Press { vk: shortcut, param, ch, repeat, kind: PressKind::Shortcut, held: keyboard::held() });
             keyboard::mask_system_modifier();
         } else {
-            self.handle_key(context, Press { vk, param, ch: keyboard::char_of(vk, param), repeat, kind: PressKind::Text });
+            self.handle_key(context, Press { vk, param, ch: keyboard::char_of(vk, param), repeat, kind: PressKind::Text, held: keyboard::held() });
         }
         true
     }
@@ -291,9 +294,8 @@ impl Ime {
 
     /// 受け取ったキーを Meltype.exe に送り、応答を入力欄に反映する
     fn handle_key(&self, context: Option<&ITfContext>, press: Press) {
-        let Press { vk, param, ch, repeat, kind } = press;
+        let Press { vk, param, ch, repeat, kind, held } = press;
         let shortcut = matches!(kind, PressKind::Shortcut);
-        let held = keyboard::held();
         let handled = context
             .and_then(|context| {
                 session::now(context, self.client, Access::Write, |cookie| {
@@ -408,6 +410,19 @@ impl Ime {
         tsf::selection(cookie, context).is_some_and(|s| self.write_commit(cookie, context, &s.range, text, 0, Trigger::Key).is_some())
     }
 
+    /// 切り替えキーに登録した CapsLock の押下を本体に送る。OS がロックを切り替える前に、Meltype.exe の低レベルフックが止めて知らせる (TipServer.OnCapsLock)。
+    /// 本体が使わなければアプリに送り直し、送り直した CapsLock でロックが切り替わる。押したままの繰り返しは、フックが止めて知らせない
+    pub(super) fn handle_caps_lock(&self, held: Modifiers) {
+        let context = tsf::focused(&self.thread);
+        if self.input_context().is_some_and(|input| !tsf::same_option(Some(&input), context.as_ref())) {
+            self.commit_on_focus_loss();
+        }
+        self.resume_or_commit(context.as_ref());
+        let scan = unsafe { MapVirtualKeyExW(u32::from(VK_CAPS_LOCK), MAPVK_VK_TO_VSC, Some(GetKeyboardLayout(0))) };
+        let param = KeyParam(LPARAM((scan as isize) << 16));
+        self.handle_key(context.as_ref(), Press { vk: VK_CAPS_LOCK, param, ch: None, repeat: false, kind: PressKind::Shortcut, held });
+    }
+
     /// 左右の Alt (VK_LMENU / VK_RMENU) の押下・解放を本体に送る (ImeCapture.AltKeys)。キーのシンクには Alt (WM_SYSKEYDOWN) が届かないので、
     /// Meltype.exe の低レベルフックが見て知らせる (TipServer.OnKey)。単独押しかは本体が決め、解放は Meltype.exe が送り直す
     pub(super) fn handle_alt_key(&self, alt: AltKey) {
@@ -494,8 +509,4 @@ impl Ime {
         self.eaten.borrow_mut()[usize::from(vk)] = false;
         self.reinjector.borrow_mut().send(vk)
     }
-}
-
-fn modifier_or_caps(vk: u8) -> bool {
-    keys::is_modifier(vk) || vk == 0x14
 }
