@@ -1,11 +1,15 @@
-# ゼンレスゾーンゼロ プレイアブルキャラクター名（2026-12-11、Ver.3.4）
-# 表記・読みの照合: https://zenless.hoyoverse.com/ja-jp/character
+# Meltype 分野の辞書: ゼンレスゾーンゼロのエージェント名 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 2026年12月11日時点の日本語版 (Ver.3.4) を対象に、表記と読みを個別に調べて読み順に収録。
+# 図鑑のフルネームに加え、ゲーム内や日本語の会話で使う短い呼び名も収録。
+# HoYoWiki、公式サイト、HoYoLAB の投稿で照合。
+# https://wiki.hoyolab.com/pc/zzz/aggregate/8?lang=ja-jp
+# https://zenless.hoyoverse.com/ja-jp/character
+# https://zenless.hoyoverse.com/ja-jp/news/167559
+# https://www.hoyolab.com/article/42012855
+# 初期の照合で参照した資料。
 # https://wikiwiki.jp/zenless/%E3%82%A8%E3%83%BC%E3%82%B8%E3%82%A7%E3%83%B3%E3%83%88%E4%B8%80%E8%A6%A7
 # https://oshikatsu-techo.com/games/zenless-zone-zero/characters
-# https://zenless.hoyoverse.com/ja-jp/news/167559
-# ローカル検証用。上記のページは名称や読みの照合先。収録データの再配布条件は確認中。
-# 形式: 語の辞書（表記<Tab>CLASS PROPER_NOUN<Tab>READING 読み …）。
-
 浅羽悠真	CLASS PROPER_NOUN	READING あさばはるまさ
 アストラ	CLASS PROPER_NOUN	READING あすとら
 アストラ・ヤオ	CLASS PROPER_NOUN	READING あすとらやお
@@ -18,16 +22,17 @@
 アンドー·イワノフ	CLASS PROPER_NOUN	READING あんどーいわのふ
 アンビー	CLASS PROPER_NOUN	READING あんびー
 アンビー・デマラ	CLASS PROPER_NOUN	READING あんびーでまら
-イヴリン	CLASS PROPER_NOUN	READING いうりん
 イドリー	CLASS PROPER_NOUN	READING いどりー
+イドリー・マーフィー	CLASS PROPER_NOUN	READING いどりーまーふぃー
+イヴリン	CLASS PROPER_NOUN	READING いゔりん
 イヴリン・シェヴァリエ	CLASS PROPER_NOUN	READING いゔりんしぇゔぁりえ
 儀玄	CLASS PROPER_NOUN	READING いーしぇん
-ヴェリナ	CLASS PROPER_NOUN	READING うぇりな
 浮波柚葉	CLASS PROPER_NOUN	READING うきなみゆずは
 エレン	CLASS PROPER_NOUN	READING えれん
 エレン・ジョー	CLASS PROPER_NOUN	READING えれんじょー
 オルペウス	CLASS PROPER_NOUN	READING おるぺうす
 オルペウス＆「鬼火」	CLASS PROPER_NOUN	READING おるぺうすあんどおにび
+オルペウス・マグヌッソン＆「鬼火」	CLASS PROPER_NOUN	READING おるぺうすまぐぬっそんあんどおにび
 カリン	CLASS PROPER_NOUN	READING かりん
 カリン・ウィクス	CLASS PROPER_NOUN	READING かりんうぃくす
 キング・シーザー	CLASS PROPER_NOUN	READING きんぐしーざー
@@ -52,9 +57,10 @@
 11号	CLASS PROPER_NOUN	READING じゅういちごう
 「11号」	CLASS PROPER_NOUN	READING じゅういちごう
 スターライト・ビリー	CLASS PROPER_NOUN	READING すたーらいとびりー
-セヴェリアン	CLASS PROPER_NOUN	READING せうぇりあん
+スターライト・ビリー・キッド	CLASS PROPER_NOUN	READING すたーらいとびりーきっど
 セス	CLASS PROPER_NOUN	READING せす
 セス・ローウェル	CLASS PROPER_NOUN	READING せすろーうぇる
+セヴェリアン	CLASS PROPER_NOUN	READING せゔぇりあん
 セヴェリアン・ローウェル	CLASS PROPER_NOUN	READING せゔぇりあんろーうぇる
 0号・アンビー	CLASS PROPER_NOUN	READING ぜろごうあんびー
 蒼角	CLASS PROPER_NOUN	READING そうかく
@@ -74,11 +80,14 @@
 ノルムー・ホローウェル	CLASS PROPER_NOUN	READING のるむーほろーうぇる
 盤岳	CLASS PROPER_NOUN	READING ばんがく
 バーニス	CLASS PROPER_NOUN	READING ばーにす
+バーニス・ホワイト	CLASS PROPER_NOUN	READING ばーにすほわいと
 パイパー	CLASS PROPER_NOUN	READING ぱいぱー
 パイパー・ウィール	CLASS PROPER_NOUN	READING ぱいぱーうぃーる
 潘引壺	CLASS PROPER_NOUN	READING ぱんいんふー
 ヒューゴ	CLASS PROPER_NOUN	READING ひゅーご
+ヒューゴ・ヴラド	CLASS PROPER_NOUN	READING ひゅーごゔらど
 ビビアン	CLASS PROPER_NOUN	READING びびあん
+ビビアン・バンシー	CLASS PROPER_NOUN	READING びびあんばんしー
 ビリー	CLASS PROPER_NOUN	READING びりー
 ビリー・キッド	CLASS PROPER_NOUN	READING びりーきっど
 ピュロイス	CLASS PROPER_NOUN	READING ぴゅろいす
@@ -96,10 +105,13 @@
 ライト	CLASS PROPER_NOUN	READING らいと
 リナ	CLASS PROPER_NOUN	READING りな
 リュシア	CLASS PROPER_NOUN	READING りゅしあ
+リュシア・エロウェン	CLASS PROPER_NOUN	READING りゅしあえろうぇん
+ルシアーナ・デ・モンテフィーノ	CLASS PROPER_NOUN	READING るしあーなでもんてふぃーの
 ルーシー	CLASS PROPER_NOUN	READING るーしー
 レミエール	CLASS PROPER_NOUN	READING れみえーる
 レミエール・ダン	CLASS PROPER_NOUN	READING れみえーるだん
 ロクシー	CLASS PROPER_NOUN	READING ろくしー
 ロクシー・イフリータ・プライス	CLASS PROPER_NOUN	READING ろくしーいふりーたぷらいす
 ロビン	CLASS PROPER_NOUN	READING ろびん
+ヴェリナ	CLASS PROPER_NOUN	READING ゔぇりな
 ヴェリナ・エガード	CLASS PROPER_NOUN	READING ゔぇりなえがーど
