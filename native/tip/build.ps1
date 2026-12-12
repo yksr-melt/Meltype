@@ -44,7 +44,9 @@ function Build-Impl([string]$target) {
     Push-Location $crate
     try {
         # Windows PowerShell 5.1 は、ネイティブのコマンドの標準エラーを例外にするので cmd に渡す
-        cmd /c "cargo clean --quiet -p meltype-tip --target $target $profileArgs 2>&1"
+        # 出力は画面に流す。流さないと関数の戻り値に混ざり、リンクの引数に空の "" が入る
+        # (rustup を入れた直後は、最初の cargo が rust-toolchain.toml の版をダウンロードする進捗を出す)
+        cmd /c "cargo clean --quiet -p meltype-tip --target $target $profileArgs 2>&1" | Write-Host
         if ($LASTEXITCODE -ne 0) { throw "$target の impl を消せません。" }
         $output = cmd /c "cargo rustc --locked --lib --target $target $profileArgs -- --print=native-static-libs 2>&1"
         $output | Write-Host
