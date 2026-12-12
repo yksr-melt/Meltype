@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Libraries.Chars;
 using Meltype.Notation;
 using Meltype.Rewriting;
 using static Meltype.Libraries.Chars.TextChars;
@@ -71,7 +72,7 @@ internal static class ClauseCandidates
             built.Insert(0, shown);
         }
         // 全角にした記号 (＃ （ ％) は、半角に戻した候補も出す (Space を続けて押すと半角の # ( %)。
-        if (built.Count > 0 && CompositionText.SymbolsToHalfWidth(built[0]) is var half && half != built[0] && !built.Contains(half))
+        if (built.Count > 0 && TextChars.SymbolsToHalfWidth(built[0]) is var half && half != built[0] && !built.Contains(half))
         {
             built.Add(half);
         }
@@ -79,7 +80,7 @@ internal static class ClauseCandidates
         {
             // 英語を含む区切り (midika → 身近 の候補に midiか)
             if (raw.All(char.IsAsciiLetter) && EnglishSplit(env, raw) is { } split && !built.Contains(split)) built.Add(split);
-            foreach (var candidate in new[] { raw, CompositionText.ToFullWidth(raw) })
+            foreach (var candidate in new[] { raw, TextChars.ToFullWidth(raw) })
             {
                 if (!built.Contains(candidate)) built.Add(candidate);
             }
@@ -99,7 +100,7 @@ internal static class ClauseCandidates
         if (!clause.Reading.Contains("うぃ") && !clause.Reading.Contains("うぇ")) return clause;
         static string Old(string text) => text.Replace("うぃ", "ゐ").Replace("うぇ", "ゑ").Replace("ウィ", "ヰ").Replace("ウェ", "ヱ");
         var added = new List<string>();
-        foreach (var candidate in clause.Built.Concat([clause.Reading, CompositionText.ToKatakana(clause.Reading)]))
+        foreach (var candidate in clause.Built.Concat([clause.Reading, KanaChars.ToKatakana(clause.Reading)]))
         {
             var old = Old(candidate);
             if (old != candidate && !clause.Built.Contains(old) && !added.Contains(old)) added.Add(old);
@@ -141,10 +142,10 @@ internal static class ClauseCandidates
     /// </summary>
     internal static List<string> CandidateList(ConversionEnv env, string reading, string? inContext, string? standalone)
     {
-        var katakana = CompositionText.ToKatakana(reading);
+        var katakana = KanaChars.ToKatakana(reading);
         // ユーザー辞書に登録した単語は、文の中での変換結果の次に出す (文節の区切りを変えて読みが一致したときなど)。
         return DistinctShown(env, reading, english: false, [inContext, .. env.Sources.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Sources.Candidates?.LookupWords(reading) ?? [],
-            reading, katakana, CompositionText.ToHalfWidthKatakana(katakana), .. env.Sources.Candidates?.LookupDomain(reading) ?? [], .. EmojiBlock(env, reading)]);
+            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana), .. env.Sources.Candidates?.LookupDomain(reading) ?? [], .. EmojiBlock(env, reading)]);
     }
 
     /// <summary>
@@ -178,7 +179,7 @@ internal static class ClauseCandidates
         var raw = word.Original[0].Text;
         var canonical = env.Detector.ProperNouns.Canonical(raw.ToLowerInvariant());
         var capitalized = raw.Length > 0 ? char.ToUpperInvariant(raw[0]) + raw[1..] : raw;
-        return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), CompositionText.ToFullWidth(raw)]);
+        return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
     }
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>

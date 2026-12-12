@@ -4,19 +4,21 @@
 # -Version を付けると、公開するリリースの名前 (dist\Meltype-<版>-setup.exe) にする (GitHub Actions がタグから付ける)。
 # -Portable を付けると、アプリ内にデータを保存するポータブル版 zip を作る。
 # -ReuseBuild を -Portable と一緒に付けると、直前に作った通常版の app を再利用する (CI 用)。
-# -Step Build は通常版の app を作って自己診断するところまで、-Step Sign はその app に署名してインストーラーを作るところだけを行う (CI 用)。
-# 署名の秘密 (MELTYPE_SIGN_PFX / MELTYPE_SIGN_PASSWORD) がある間に、ビルドしたもの (Meltype.exe・Mozc のヘルパー) を実行しないため。
+# -Step は通常版を段階に分けて作る (CI 用)。署名の秘密 (MELTYPE_SIGN_PFX / MELTYPE_SIGN_PASSWORD) がある間に、
+# ビルドしたもの (Meltype.exe・mozc_server・インストーラーのエンジン) を実行しないため。
+#   Build: app とインストーラーのエンジンを作って自己診断する → Sign: それらに署名する
+#   → Pack: エンジンで setup.exe を作る → SignSetup: setup.exe に署名し、互換の zip を作る
 # 通常版には、いつも Meltype IME の DLL を入れる (ビルドに失敗したら止める)。-ImeArchitectures は、どのアーキテクチャの DLL を入れるかだけを決める。
 # 配布用は 3 つとも。Install-Meltype.ps1 は、その PC に登録するものだけ (x64 の PC に ARM64 のビルドツールを求めない)
 param(
-    [string]$Version = '', [switch]$Portable, [switch]$ReuseBuild, [ValidateSet('All', 'Build', 'Sign')][string]$Step = 'All',
+    [string]$Version = '', [switch]$Portable, [switch]$ReuseBuild, [ValidateSet('All', 'Build', 'Sign', 'Pack', 'SignSetup')][string]$Step = 'All',
     [ValidateSet('x64', 'arm64', 'x86')][string[]]$ImeArchitectures = ('x64', 'arm64', 'x86')
 )
 
 $ErrorActionPreference = 'Stop'
 
 # 版を付けなければ、協力者に渡すテスト版を作る: dist\Meltype-test-<日付>-setup.exe
-# 通常版は、ビルド済みの app フォルダー (.NET ランタイム同梱) から Inno Setup でインストーラーを作る (packaging\Meltype.iss)。
+# 通常版は、ビルド済みの app フォルダー (.NET ランタイム同梱) を、インストーラーのエンジン (src\Meltype.Setup) に付けてインストーラーにする。
 # あわせて、1.6.0 以前の Meltype の自動更新用の zip (dist\Meltype-<版>-windows.zip) も作る (下の「互換の zip」)。
 #
 # .NET の同梱: この環境は NuGet が使えないので自己完結ビルド (--self-contained) の代わりに、
@@ -34,6 +36,31 @@ function Get-MeltypeImeDlls {
     $tip = Join-Path $app 'tip'
     if (Test-Path -LiteralPath $tip) { Get-ChildItem -LiteralPath $tip -Recurse -Include 'MeltypeTip.dll', 'MeltypeTipImpl.dll' -File | ForEach-Object { $_.FullName } }
 }
+# コード署名 (証明書があるときだけ): 環境変数 MELTYPE_SIGN_PFX (証明書の .pfx) と MELTYPE_SIGN_PASSWORD を設定すると署名する
+# (SmartScreen の警告とウイルス対策ソフトの誤検知を減らすため)。GitHub Actions では、秘密 SIGN_PFX_BASE64 / SIGN_PASSWORD を登録すると windows.yml が設定する。
+function Invoke-Sign([string[]]$Files) {
+    if (-not ($env:MELTYPE_SIGN_PFX -and (Test-Path -LiteralPath $env:MELTYPE_SIGN_PFX))) {
+        Write-Host '証明書が無いので署名しません (MELTYPE_SIGN_PFX)。'
+        return
+    }
+    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName | Select-Object -Last 1
+    if (-not $signtool) { throw 'signtool.exe が見つかりません (Windows SDK が必要です)。' }
+    & $signtool.FullName sign /f $env:MELTYPE_SIGN_PFX /p $env:MELTYPE_SIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $Files
+    if ($LASTEXITCODE -ne 0) { throw "署名に失敗しました (exit code $LASTEXITCODE)。" }
+    Write-Host "署名しました: $($Files.Count) 個のファイル"
+}
+
+if ($Portable -and $Step -ne 'All') { throw '-Step は通常版だけで使えます。' }
+$reuse = $Step -in 'Sign', 'Pack', 'SignSetup'
+if (-not $reuse) {
+    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+}
+# 段階に分けて作るときは、テスト版の名前の日時を -Step Build のときのものにそろえる (Pack と SignSetup が同じ setup.exe を指すように)
+$stampFile = Join-Path $stage 'stamp.txt'
+if ($reuse) { $stamp = Get-Content -LiteralPath $stampFile }
+elseif (-not $Portable) { Set-Content -LiteralPath $stampFile -Value $stamp }
 $setupVersion = if ($Version) { $Version } else { "test-$stamp" }
 $zip = if ($Version) {
     if ($Portable) { Join-Path $dist "Meltype-$Version-windows-portable.zip" }
@@ -42,18 +69,13 @@ $zip = if ($Version) {
 elseif ($Portable) { Join-Path $dist "Meltype-test-$stamp-windows-portable.zip" }
 else { Join-Path $dist "Meltype-test-$stamp-windows.zip" }
 
-if ($Portable -and $Step -ne 'All') { throw '-Step は通常版だけで使えます。' }
-if ($Step -ne 'Sign') {
-    if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
-    New-Item -ItemType Directory -Force -Path $stage | Out-Null
-}
-
 $mozcBin = Join-Path $root 'native\mozc\bin'
 $zenzaiBin = Join-Path $root 'native\zenzai\bin'
 $dotnetRoot = Split-Path -Parent (Get-Command dotnet).Source
 $runtime = Join-Path $app 'dotnet'
 $version = $null
-$signtool = $null
+# インストーラーのエンジン。setup.exe と、インストール先の uninstall.exe になる (ポータブル版には無い)
+$engine = Join-Path $stage 'MeltypeSetup.exe'
 
 # 同梱したランタイムで自己診断を走らせる。通常版・ポータブル版の両方の最終配置で使う。
 function Invoke-SelfTest([string]$label, [string]$executable) {
@@ -88,14 +110,14 @@ if ($Portable -and $ReuseBuild) {
     $version = $installedRuntime.Name
     # ポータブル版は Meltype キーボード固定。IME 登録・更新スクリプトは持たせない。
     Remove-Item -LiteralPath (Join-Path $app 'tip') -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $app 'meltype-ime.ps1'), (Join-Path $app 'update.ps1') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $app 'meltype-ime.ps1'), (Join-Path $app 'setup-ime.ps1'), (Join-Path $app 'update.ps1') -Force -ErrorAction SilentlyContinue
     Write-Host '通常版のビルド済みアプリを再利用し、ポータブル版を作ります。'
 }
 else {
-if ($Step -eq 'Sign') {
-    # -Step Build で作った app をそのまま使う。ここでは何も実行しない。
+if ($reuse) {
+    # -Step Build で作った app をそのまま使う
     if (-not (Test-Path -LiteralPath (Join-Path $app 'Meltype.exe'))) {
-        throw '署名する通常版のビルドがありません。先に Build-Package.ps1 -Step Build を実行してください。'
+        throw '通常版のビルドがありません。先に Build-Package.ps1 -Step Build を実行してください。'
     }
     $version = (Get-ChildItem (Join-Path $runtime 'shared\Microsoft.NETCore.App') -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1).Name
 }
@@ -109,24 +131,29 @@ if ($LASTEXITCODE -ne 0) { throw "ビルドに失敗しました (exit code $LAS
 dotnet publish (Join-Path $root 'src\Meltype.Settings\Meltype.Settings.csproj') -c Release -r win-x64 -o $app -p:DebugType=none '-warnaserror:NU1903,NU1904'
 if ($LASTEXITCODE -ne 0) { throw "設定アプリのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 
-# Mozc の変換ヘルパー (native\mozc\Build-MozcHelper.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
-if (Test-Path -LiteralPath (Join-Path $mozcBin 'meltype_mozc_helper.exe')) {
-    # ヘルパーが使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-MozcHelper.ps1 がビルドに使った Visual Studio から bin に置いている。
-    # 前の版の Build-MozcHelper.ps1 で作った bin には無い。版がずれないよう、ほかから補わずに止める
-    # (無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC でヘルパーが起動できない)
-    # どれを置いたかは、Build-MozcHelper.ps1 が VC-RUNTIME.txt に書いている (ヘルパーを dumpbin で調べて決めたもの)
+if (-not $Portable) {
+    dotnet publish (Join-Path $root 'src\Meltype.Setup\Meltype.Setup.csproj') -c Release -r win-x64 -o $stage -p:DebugType=none '-warnaserror:NU1903,NU1904'
+    if ($LASTEXITCODE -ne 0) { throw "インストーラーのエンジンのビルドに失敗しました (exit code $LASTEXITCODE)。" }
+}
+
+# Mozc (mozc_server) (native\mozc\Build-Mozc.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
+if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
+    # mozc_server が使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-Mozc.ps1 がビルドに使った Visual Studio から bin に置いている。
+    # 前の版の Build-Mozc.ps1 で作った bin には無い。版がずれないよう、ほかから補わずに止める
+    # (無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC で mozc_server が起動できない)
+    # どれを置いたかは、Build-Mozc.ps1 が VC-RUNTIME.txt に書いている (mozc_server を dumpbin で調べて決めたもの)
     $runtimeList = Join-Path $mozcBin 'VC-RUNTIME.txt'
     $runtimeDlls = if (Test-Path -LiteralPath $runtimeList) { @(Get-Content -LiteralPath $runtimeList | Where-Object { $_.Trim() }) } else { @() }
     $missing = $runtimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $mozcBin $_)) }
     if ($runtimeDlls.Count -eq 0 -or $missing) {
-        throw "Mozc の変換ヘルパーと一緒に置く Visual C++ のランタイムがありません ($(if ($missing) { $missing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\mozc\Build-MozcHelper.ps1 でヘルパーを作り直してください。"
+        throw "Mozc (mozc_server) と一緒に置く Visual C++ のランタイムがありません ($(if ($missing) { $missing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\mozc\Build-Mozc.ps1 で mozc_server を作り直してください。"
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $app 'mozc') | Out-Null
     Copy-Item -Path (Join-Path $mozcBin '*') -Destination (Join-Path $app 'mozc') -Force
-    Write-Host 'Mozc の変換ヘルパーを同梱しました。'
+    Write-Host 'Mozc (mozc_server) を同梱しました。'
 }
 else {
-    Write-Warning 'Mozc の変換ヘルパーがありません (native\mozc\Build-MozcHelper.ps1)。漢字に変換できません (かなのまま確定します)。'
+    Write-Warning 'Mozc (mozc_server) がありません (native\mozc\Build-Mozc.ps1)。漢字に変換できません (かなのまま確定します)。'
 }
 
 # Zenzai (llama.cpp の llama-server と zenz-v3.2-small。native\zenzai\Get-Zenzai.ps1 で取ってきたもの) を同梱する (issue #1120)。
@@ -251,29 +278,22 @@ if (-not $Portable) {
     # この Meltype IME を同梱した Meltype の版 (タグの無いビルドはコミット ID 付き)。Register-Tip.ps1 が登録先に置き、
     # 別の版の Meltype の Meltype.exe が「ばーじょん」の候補に出す。DLL には埋め込まない (DLL が同じなら登録し直さないため。MeltypeTip.rc)
     [IO.File]::WriteAllText((Join-Path $tip 'version.txt'), (Get-Item -LiteralPath (Join-Path $app 'Meltype.exe')).VersionInfo.ProductVersion)
-    Copy-Item -LiteralPath (Join-Path $root 'packaging\meltype-ime.ps1') -Destination $app
+    Copy-Item -LiteralPath (Join-Path $root 'packaging\meltype-ime.ps1'), (Join-Path $root 'packaging\setup-ime.ps1') -Destination $app
 }
 }
 if ($Step -eq 'Build') {
-    Write-Host "通常版の app を作りました: $app (署名と zip は -Step Sign で行います)"
+    Write-Host "通常版の app を作りました: $app (署名は -Step Sign で行います)"
     return
 }
 
-# コード署名 (証明書があるときだけ): 環境変数 MELTYPE_SIGN_PFX (証明書の .pfx) と MELTYPE_SIGN_PASSWORD を設定すると、
-# Meltype.exe・Meltype.dll・設定アプリ・Mozc のヘルパーに署名する (SmartScreen の警告とウイルス対策ソフトの誤検知を減らすため)。
-# GitHub Actions では、秘密 SIGN_PFX_BASE64 / SIGN_PASSWORD を登録すると windows.yml が設定する。
-if ($env:MELTYPE_SIGN_PFX -and (Test-Path -LiteralPath $env:MELTYPE_SIGN_PFX)) {
-    $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
-        Where-Object { $_.FullName -like '*\x64\*' } | Sort-Object FullName | Select-Object -Last 1
-    if (-not $signtool) { throw 'signtool.exe が見つかりません (Windows SDK が必要です)。' }
-    $targets = @(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'mozc\meltype_mozc_helper.exe') |
-        ForEach-Object { Join-Path $app $_ } | Where-Object { Test-Path -LiteralPath $_ }) + @(Get-MeltypeImeDlls)
-    & $signtool.FullName sign /f $env:MELTYPE_SIGN_PFX /p $env:MELTYPE_SIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $targets
-    if ($LASTEXITCODE -ne 0) { throw "署名に失敗しました (exit code $LASTEXITCODE)。" }
-    Write-Host "署名しました: $($targets.Count) 個のファイル"
+# Meltype.exe・Meltype.dll・設定アプリ・Mozc (mozc_server)・Meltype IME の DLL と、インストーラーのエンジン (uninstall.exe にもなる) に署名する
+if ($Step -in 'All', 'Sign') {
+    Invoke-Sign (@(@('Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll', 'MeltypeSettings.exe', 'mozc\mozc_server.exe') | ForEach-Object { Join-Path $app $_ }) +
+        @(Get-MeltypeImeDlls) + @($engine) | Where-Object { Test-Path -LiteralPath $_ })
 }
-else {
-    Write-Host '証明書が無いので署名しません (MELTYPE_SIGN_PFX)。'
+if ($Step -eq 'Sign') {
+    Write-Host "署名しました (インストーラーは -Step Pack で作ります)"
+    return
 }
 }
 
@@ -283,7 +303,7 @@ if ($Portable) {
     Copy-Item -Path (Join-Path $app '*') -Destination $stage -Recurse -Force
     Remove-Item -LiteralPath $app -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $root 'packaging\README-portable.txt') -Destination (Join-Path $stage 'README.txt')
-    if (Test-Path -LiteralPath (Join-Path $mozcBin 'meltype_mozc_helper.exe')) {
+    if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
         Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-LICENSE.txt') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-CREDITS.html') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $mozcBin 'VC-RUNTIME.txt') -Destination $stage
@@ -310,14 +330,20 @@ if ($Portable) {
     return
 }
 
-$iscc = & (Join-Path $root 'packaging\Find-InnoSetup.ps1')
-& $iscc /Q "/DAppVersion=$setupVersion" "/DSourceDir=$stage" "/DOutputDir=$dist" (Join-Path $root 'packaging\Meltype.iss')
-if ($LASTEXITCODE -ne 0) { throw "インストーラーを作れませんでした (exit code $LASTEXITCODE)。" }
 $setup = Join-Path $dist "Meltype-$setupVersion-setup.exe"
-if ($signtool) {
-    & $signtool.FullName sign /f $env:MELTYPE_SIGN_PFX /p $env:MELTYPE_SIGN_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $setup
-    if ($LASTEXITCODE -ne 0) { throw "インストーラーの署名に失敗しました (exit code $LASTEXITCODE)。" }
+if ($Step -ne 'SignSetup') {
+    # setup.exe = エンジン + app とライセンス (src\Meltype.Setup.Core\Payload.cs)。エンジンは画面の exe なので、終わるのを待つ
+    $errors = Join-Path $dist 'pack-errors.txt'
+    $pack = Start-Process -FilePath $engine -ArgumentList @('pack', "`"$setup`"", "`"$app`"", "`"$(Join-Path $stage 'LICENSE.txt')`"", "`"$(Join-Path $stage 'THIRD-PARTY-NOTICES.txt')`"") `
+        -Wait -PassThru -NoNewWindow -RedirectStandardError $errors
+    if ($pack.ExitCode -ne 0) { throw "インストーラーを作れませんでした (exit code $($pack.ExitCode)): $(Get-Content -Raw -LiteralPath $errors)" }
+    Remove-Item -LiteralPath $errors
+    if ($Step -eq 'Pack') {
+        Write-Host "インストーラーを作りました: $setup (署名と互換の zip は -Step SignSetup で行います)"
+        return
+    }
 }
+Invoke-Sign @($setup)
 
 # 互換の zip: 1.6.0 以前の Meltype の自動更新は、リリースの Meltype-<版>-windows.zip を展開して install.ps1 を実行する。
 # 更新を強制できない前の版のために、インストーラーと、それを実行するだけの install.ps1 を入れる。

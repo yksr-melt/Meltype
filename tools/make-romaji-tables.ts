@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Meltype Contributors
 //
 // benizara (紅皿、MIT License、Copyright (c) 2018 綾木健一郎) の AZIK の定義ファイル (AZIK.bnz) から、
-// 組み込みのローマ字の表 dictionaries/romaji-azik.txt を作る。
+// 組み込みのローマ字の表 dictionaries/tables/romaji-azik.txt を作る。
 //   git clone https://github.com/k-ayaki/benizara
-//   node tools/make-romaji-tables.ts benizara/AZIK.bnz > dictionaries/romaji-azik.txt
+//   node tools/make-romaji-tables.ts benizara/AZIK.bnz > dictionaries/tables/romaji-azik.txt
 //
 // .bnz の <k><*> の面は「k の次に押したキー」のかな。k + そのキーの英字を綴りにする。
 // 綴りは英小文字だけ (Core の romaji.txt と同じ決まり)。; (っ) や : (ー) を使う綴りは入れない。

@@ -214,8 +214,8 @@ internal static class CompositionCommit
 
     private static string KanaForm(DisplayMode mode, string hiragana) => mode switch
     {
-        DisplayMode.Katakana => CompositionText.ToKatakana(hiragana),
-        DisplayMode.HalfWidthKatakana => CompositionText.ToHalfWidthKatakana(CompositionText.ToKatakana(hiragana)),
+        DisplayMode.Katakana => KanaChars.ToKatakana(hiragana),
+        DisplayMode.HalfWidthKatakana => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(hiragana)),
         _ => hiragana,
     };
 

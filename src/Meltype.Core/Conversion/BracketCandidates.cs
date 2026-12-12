@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Dictionary;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Conversion;
 
@@ -66,6 +68,35 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         return new BracketCandidates(
             ordered.Select(e => side < 0 ? e.Pair : e.Pair[side].ToString()).ToList(),
             ordered.Select(e => e.Note).ToList());
+    }
+
+    // 候補ウィンドウに「括弧で囲んだ選択文字」を複数並べて表示するため、段落や長文の選択で候補一覧が極端に長くなったり
+    // 上書き打ち直しの意図と衝突したりしないよう、1 語〜短い 1 文を想定した上限を 256 文字とする。
+    private const int MaxSelectionLength = 256;
+
+    /// <summary>
+    /// 選択中の 1 行テキスト selected を、押した開き記号 opener に対応する括弧ペアで両端から囲んだ候補を生成する。
+    /// 対象外の記号・空・複数行・制御文字・<see cref="MaxSelectionLength"/> 文字超の選択には null を返す。
+    /// </summary>
+    internal static BracketCandidates? Wrap(char opener, string selected, SymbolStyle symbols)
+    {
+        if (selected.Length is 0 or > MaxSelectionLength || string.IsNullOrWhiteSpace(selected) || !TextChars.IsOneLine(selected))
+            return null;
+        if (opener == '`')
+            return new([$"`{selected}`"], [CandidateNote.None]);
+
+        var preferredPair = opener switch
+        {
+            '[' => $"{NotationRules.Symbol('[', symbols)}{NotationRules.Symbol(']', symbols)}",
+            '(' => $"{NotationRules.Symbol('(', symbols)}{NotationRules.Symbol(')', symbols)}",
+            '{' => $"{NotationRules.Symbol('{', symbols)}{NotationRules.Symbol('}', symbols)}",
+            '"' => $"{NotationRules.Symbol('"', symbols)}{NotationRules.Symbol('"', symbols)}",
+            '\'' => $"{NotationRules.Symbol('\'', symbols)}{NotationRules.Symbol('\'', symbols)}",
+            _ => null,
+        };
+        if (preferredPair is null || For(preferredPair) is not { } pairs) return null;
+
+        return new(pairs.Candidates.Select(pair => $"{pair[0]}{selected}{pair[1]}").ToList(), pairs.Notes.ToList());
     }
 
     // 同じ行の閉じられていない括弧を探す。

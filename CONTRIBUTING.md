@@ -63,7 +63,7 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 
 `dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue でお送りください。
 
-外部の辞書から作る分野の辞書 (`dictionaries/domain-*.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
+外部の辞書から作る分野の辞書 (`dictionaries/words/domain-*.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
 
 <br>
 
@@ -119,7 +119,7 @@ Pull Request を作ると、チェックが流れたあとに bot が全文と�
 本契約で定める過去・現在・将来の貢献への適用を含め、Meltype CLA v2.0 の全文に同意します。
 ```
 
-同意は、同意した本文の版と一緒に記録され (`cla-signatures` ブランチ)、次の Pull Request からは不要です。マージ前には現行版の「CLA v2.0」を確認します。旧版の「CLA」の成功は v2.0 への同意を示しません。
+同意は、同意した本文の版と一緒に記録され (`cla-signatures` ブランチ)、次の Pull Request からは不要です。マージ前には現行版の「CLA v2.0」を確認します。旧版の「CLA」の成功は v2.0 への同意を示しません。メンテナー (`MEMBER`・`COLLABORATOR`) にも同じく同意をお願いしています (同意が要らないのは作者本人の `OWNER` だけです)。
 前の版 (v1) に同意した方にも、改めて同意をお願いしています。新しい Pull Request を作る必要はなく、以前の自分の Pull Request (クローズ済みでもよい) に同じ 1 行をコメントすれば記録されます。
 
 同意のない Pull Request は取り込めません。会社・学校の業務として作ったものなど、ほかの人の許可が要る貢献は、先に Issue で相談してください。

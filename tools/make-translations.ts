@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// JMdict (EDRDG、CC BY-SA 4.0) から、よく使う語の英訳の表 dictionaries/translations.txt を作る。
-//   node tools/make-translations.ts JMdict_e.xml > dictionaries/translations.txt
+// JMdict (EDRDG、CC BY-SA 4.0) から、よく使う語の英訳の表 dictionaries/tables/translations.txt を作る。
+//   node tools/make-translations.ts JMdict_e.xml > dictionaries/tables/translations.txt
 // JMdict_e.gz は https://www.edrdg.org/jmdict/j_jmdict.html (http://ftp.edrdg.org/pub/Nihongo/JMdict_e.gz) から。
 import fs from 'node:fs';
 

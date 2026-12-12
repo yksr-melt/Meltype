@@ -82,4 +82,38 @@ internal static class TextChars
         }
         return new string(chars);
     }
+
+    /// <summary>半角の英数字・記号 (! 〜 ~) と空白を全角にする。</summary>
+    public static string ToFullWidth(string text)
+    {
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] is >= '!' and <= '~') chars[i] = (char)(chars[i] + 0xFEE0);
+            else if (chars[i] == ' ') chars[i] = '　';
+        }
+        return new string(chars);
+    }
+
+    /// <summary>全角の英数字・記号 (！〜～) と全角の空白を半角にする。</summary>
+    public static string ToHalfWidth(string text) =>
+        new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
+
+    /// <summary>全角の記号 (＃ （ ％ ’ ￥) を半角に戻す。かな・漢字・句読点 (、。「」ー) と全角の英数字はそのまま。</summary>
+    public static string SymbolsToHalfWidth(string text)
+    {
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = chars[i] switch
+            {
+                '’' => '\'',
+                '”' => '"',
+                '￥' => '¥',
+                >= '！' and <= '～' when !char.IsLetterOrDigit(chars[i]) => (char)(chars[i] - 0xFEE0),
+                _ => chars[i],
+            };
+        }
+        return new string(chars);
+    }
 }

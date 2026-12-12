@@ -558,7 +558,7 @@ async function report() {
     }
     const hasMozc = /Mozc/i.test(engine);
     const lines = [sections.join('\n\n'), ''];
-    if (!hasMozc) lines.push('ℹ️ Mozc の変換ヘルパーが使えなかったため、**漢字変換は検証していません** (日本語 / 英語の判定と入力結果のみ)。');
+    if (!hasMozc) lines.push('ℹ️ Mozc (mozc_server) が使えなかったため、**漢字変換は検証していません** (日本語 / 英語の判定と入力結果のみ)。');
     else if (verdicts.includes('reproduced')) lines.push('🔁 報告と同じ結果になりました。**再現しました。**');
     else if (verdicts.includes('match')) lines.push('✅ 最新のコードでは期待どおりでした。次の版で直っているかもしれません。');
     else if (expected || reported) lines.push('報告とは違う結果になりました。アプリ・前後の文・学習で変わることがあります (前の文は `/context`、学習は `/learn` で与えて試せます)。');
@@ -579,7 +579,7 @@ async function report() {
     }
     const engine = results.map(v => v.r?.engine).find(Boolean) ?? '';
     if (!results.some(v => /Mozc/i.test(v.r?.engine ?? ''))) {
-      await upsertComment(issue, marker, `ℹ️ Mozc の変換ヘルパーが使えなかったため、候補を出せませんでした。\n\n[実行結果](${runUrl})`);
+      await upsertComment(issue, marker, `ℹ️ Mozc (mozc_server) が使えなかったため、候補を出せませんでした。\n\n[実行結果](${runUrl})`);
       return;
     }
     const clauseCell = ({ r }: VersionResult) => {

@@ -7,8 +7,8 @@ namespace Meltype.Dictionary;
 
 /// <summary>
 /// 変換候補の補助辞書 (読み → 候補)。変換エンジンの候補に無い同音異義語 (はし → 橋/箸/端、とうてん → 当店/読点) を足す。
-/// 形式は 1 行に「読み 候補 候補 …」。# 以降はコメント。
-/// 組み込みの dictionaries/candidates.txt と %LOCALAPPDATA%\Meltype\dictionaries\candidates.txt を読む。
+/// 組み込みの語の辞書 (dictionaries/words/candidates.txt など) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
+/// (1 行に「読み 候補 候補 …」。# 以降はコメント) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、分野辞書・カタカナ表記は初回参照時に構築する。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "日本語入力の辞書を表す既存の公開名。コレクション型を表すものではない。")]
@@ -40,20 +40,22 @@ internal sealed class CandidateDictionary
     private static BuiltInData LoadBuiltIn()
     {
         // 英字で書く語 (loanwords.txt: リナックス → Linux) と社名・サービス名 (brands.txt: しゃおみ → Xiaomi) も同じ表にまとめる
-        var entries = PackedKeyTable.FromSpaceText(string.Join('\n',
-            DictionarySource.ReadEmbedded("candidates.txt"),
-            DictionarySource.ReadEmbedded("loanwords.txt"),
-            DictionarySource.ReadEmbedded("brands.txt")));
+        var entries = ByReading("candidates.txt", "loanwords.txt", "brands.txt");
         // 絵文字・顔文字 (手で書いた emoji.txt の後に、Unicode CLDR から作った emoji-cldr.txt が並ぶ)
-        var emoji = PackedKeyTable.FromTabText(string.Join('\n',
-            DictionarySource.ReadEmbedded("emoji.txt"),
-            DictionarySource.ReadEmbedded("emoji-cldr.txt")));
+        var emoji = ByReading("emoji.txt", "emoji-cldr.txt");
         // 分野の辞書 (domain-*.txt) と英単語のカタカナ表記 (katakana-spellings.txt) は初回参照時に構築する
-        var domain = new Lazy<PackedKeyTable>(() =>
-            PackedKeyTable.FromTabText(string.Join('\n', DictionarySource.EmbeddedNames("domain-").Select(DictionarySource.ReadEmbedded))));
+        var domain = new Lazy<PackedKeyTable>(() => ByReading([.. WordDictionary.EmbeddedNames.Where(n => n.StartsWith("domain-", StringComparison.Ordinal))]));
         var katakana = new Lazy<PackedKeyTable>(() =>
             PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.txt")));
         return new(entries, emoji, domain, katakana);
+    }
+
+    /// <summary>語の辞書の「読み → 表記」の表。同じ読みの表記は、辞書の順・行の順に並ぶ。</summary>
+    private static PackedKeyTable ByReading(params string[] names)
+    {
+        var table = new System.Text.StringBuilder();
+        foreach (var name in names) WordDictionary.AppendReadingTable(name, table);
+        return PackedKeyTable.FromTabText(table.ToString());
     }
 
     public void AddText(string text)

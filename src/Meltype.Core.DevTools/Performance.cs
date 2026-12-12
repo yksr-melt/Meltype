@@ -16,7 +16,7 @@ namespace Meltype.DevTools;
 /// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf 出力ファイル [例文のファイル] [回数]
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare 前.json 後.json
-/// アプリと同じく Mozc (<see cref="MozcHelperPath"/>) で変換する (--judge-only なら判定だけ)。
+/// アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する (--judge-only なら判定だけ)。
 /// アプリ本体には計測を組み込まない (ふだんの入力では何も測らず、何も残さない)。例文はファイルのものだけを使い、結果にもそれだけが入る。
 /// </summary>
 internal static class Performance
@@ -79,7 +79,7 @@ internal static class Performance
                 allocated, view is { Converting: true } ? view.Candidates.Count : 0, text);
         }
 
-        // 1 回目は JIT と変換ヘルパーの起動を済ませるためだけに打つ (数えない)
+        // 1 回目は JIT と mozc_server の起動を済ませるためだけに打つ (数えない)
         foreach (var c in cases)
         {
             mozc?.ClearCache();
@@ -205,11 +205,11 @@ internal static class Performance
         ("1 文 cold: 変換エンジンの呼び出し", "stages.cold.ConverterCalls"),
         ("変換の控えの使い回し率", "cache.ConversionHitRate"),
         ("候補の控えの使い回し率", "cache.CandidateHitRate"),
-        ("ヘルパー 1 回の時間 (ms)", "cache.HelperMsPerCall"),
+        ("Mozc 1 回の時間 (ms)", "cache.HelperMsPerCall"),
         ("候補の数 (平均)", "candidates.Mean"),
         ("常駐のヒープ (MB)", "memory.managedHeapEndBytes"),
         ("ワーキングセットの最大 (MB)", "memory.peakWorkingSetBytes"),
-        ("変換ヘルパーのメモリ (MB)", "memory.helperWorkingSetBytes"),
+        ("mozc_server のメモリ (MB)", "memory.helperWorkingSetBytes"),
         ("1 キーの一時メモリ p50 (KB)", "memory.allocatedBytesPerKey.P50"),
     ];
 

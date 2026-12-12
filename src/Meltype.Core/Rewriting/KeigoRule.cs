@@ -11,7 +11,7 @@ namespace Meltype.Rewriting;
 /// <summary>
 /// 敬語モード: 変換した後の日本語の文節の並びを、丁寧語・謙譲語・ビジネス敬語に書き換える規則。
 /// 隣り合う 2〜3 文節の定型句は 1 文節にまとめて書き換える ([うちの, 会社] → 弊社)。
-/// 語彙や変換表は dictionaries/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
+/// 語彙や変換表は dictionaries/tables/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
 /// </summary>
 internal static class KeigoRule
 {

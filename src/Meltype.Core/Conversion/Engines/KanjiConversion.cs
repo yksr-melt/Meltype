@@ -17,17 +17,6 @@ internal sealed record ConversionClause(string Reading, string Text, bool Zenzai
     public IReadOnlyList<string>? Candidates { get; init; }
 }
 
-/// <summary>
-/// 助詞だけの文節の読み。変換エンジンは助詞だけの文節を漢字にしてしまう (github + に + push → 二) ので、かなのまま使う。
-/// CompositionController (文節の候補) と HybridConverter (Zenzai の結果の当てはめ) で同じものを使う。
-/// </summary>
-internal static class JapaneseParticles
-{
-    private static readonly HashSet<string> Readings = ["は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "から", "まで", "より"];
-
-    internal static bool IsParticle(string reading) => Readings.Contains(reading);
-}
-
 /// <summary>変換エンジンへの依頼で、Zenzai の答えをどう使うか (<see cref="ConversionRequest.Zenzai"/>)。</summary>
 internal enum ZenzaiUse
 {
@@ -94,15 +83,6 @@ internal interface IKanjiConverter
 /// <summary>キャレットの前の確定済みの文字列から、変換エンジンが文脈に使う部分を取り出す。</summary>
 internal static class EngineContext
 {
-    /// <summary>Mozc の文脈: 同じ文の日本語の部分 (最大 10 文字)。前が日本語でなければ null。</summary>
-    public static string? Sentence(string? before)
-    {
-        if (string.IsNullOrEmpty(before) || TextChars.LanguageOf(before) != false) return null;
-        var start = before.AsSpan().LastIndexOfAny(SentenceEndSearch);
-        var text = before[(start + 1)..].Trim();
-        return text.Length == 0 ? null : text.Length > 10 ? text[^10..] : text;
-    }
-
     /// <summary>
     /// Zenzai の文脈: 改行を除いた、文をまたぐ文章 (最大 100 文字)。英語もそのまま渡す (GitHub + にわたるこうじ → に渡る工事)。無ければ null。
     /// ニューラルモデルは前の文までの長い文脈ほど強い (文脈の無い きょう → 強 が、「昨日」だけで 今日 になる)。
@@ -112,7 +92,5 @@ internal static class EngineContext
         var text = before?.Replace("\r", "").Replace("\n", "").Trim();
         return string.IsNullOrEmpty(text) ? null : text.Length > 100 ? text[^100..] : text;
     }
-
-    private static readonly System.Buffers.SearchValues<char> SentenceEndSearch = System.Buffers.SearchValues.Create("。．！？\n\r");
 }
 

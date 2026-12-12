@@ -9,7 +9,7 @@ project(fcitx5-meltype LANGUAGES CXX)
 find_package(Fcitx5Core 5.0 REQUIRED)
 find_package(Fcitx5Utils 5.0 REQUIRED)
 
-# 本体 (libMeltypeNative.so) と Mozc のヘルパーを入れた場所 (build-deb.sh・build-rpm.sh と同じ)
+# 本体 (libMeltypeNative.so) と Mozc (mozc_server) を入れた場所 (build-deb.sh・build-rpm.sh と同じ)
 set(MELTYPE_DIR "/opt/meltype" CACHE PATH "libMeltypeNative.so を入れた場所")
 
 add_library(meltype MODULE meltype.cpp)
@@ -22,7 +22,7 @@ target_compile_definitions(meltype PRIVATE MELTYPE_DIR="${MELTYPE_DIR}")
 target_link_libraries(meltype PRIVATE Fcitx5::Core Fcitx5::Utils ${CMAKE_DL_LIBS})
 
 # テスト (fcitx5 のテスト用のフロントエンドでキーを送り、確定した文字を確かめる)。
-# Native は Mozc ヘルパーを置かないテスト専用ディレクトリに libMeltypeNative.so として用意する。
+# Native は Mozc (mozc_server) を置かないテスト専用ディレクトリに libMeltypeNative.so として用意する。
 #   cmake -S linux/fcitx5 -B build -DBUILD_TESTING=ON -DMELTYPE_DIR=/absolute/path/to/current-native
 #   cmake --build build && cmake -E chdir build ctest --output-on-failure
 option(BUILD_TESTING "テストをビルドする" OFF)

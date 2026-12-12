@@ -119,7 +119,7 @@ test('長音になる R、シ/ス・ジ/ズ、子音の前の鼻音の違いで�
 });
 
 test('同梱する辞書にも、報告された語と正しい対の候補が入り、誤った組は入らない', () => {
-  const dictionary = new Map(fs.readFileSync(new URL('../dictionaries/katakana-spellings.txt', import.meta.url), 'utf8')
+  const dictionary = new Map(fs.readFileSync(new URL('../dictionaries/tables/katakana-spellings.txt', import.meta.url), 'utf8')
     .split('\n').filter(l => l && !l.startsWith('#')).map(l => {
       const [word, ...spellings] = l.split(' ');
       return [word!, spellings];

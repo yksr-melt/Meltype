@@ -5,7 +5,6 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Headers;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -624,78 +623,19 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         return long.Parse(fields[22 - 3], CultureInfo.InvariantCulture);
     }
 
-    private static IntPtr s_job;
-
-    /// <summary>Windows: Meltype が終わる (強制終了も含む) と、ジョブの中のプロセスも OS が終わらせる (KILL_ON_JOB_CLOSE)。</summary>
+    /// <summary>Windows: Meltype が終わる (強制終了も含む) と、llama-server も OS が終わらせる (<see cref="WindowsProcessJob"/>)。</summary>
     private static void BindToThisProcess(Process process)
     {
         if (!OperatingSystem.IsWindows()) return;
         try
         {
-            lock (typeof(ZenzaiConverter))
-            {
-                if (s_job == IntPtr.Zero)
-                {
-                    var job = CreateJobObject(IntPtr.Zero, null);
-                    if (job == IntPtr.Zero) return;
-                    var limits = new JobExtendedLimits { BasicLimitInformation = new JobBasicLimits { LimitFlags = 0x2000 /* JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE */ } };
-                    var size = Marshal.SizeOf<JobExtendedLimits>();
-                    var buffer = Marshal.AllocHGlobal(size);
-                    try
-                    {
-                        Marshal.StructureToPtr(limits, buffer, false);
-                        if (!SetInformationJobObject(job, 9 /* JobObjectExtendedLimitInformation */, buffer, (uint)size)) return;
-                    }
-                    finally { Marshal.FreeHGlobal(buffer); }
-                    s_job = job;
-                }
-                AssignProcessToJobObject(s_job, process.Handle);
-            }
+            WindowsProcessJob.Bind(process.Handle);
         }
-        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // もう終わっていた
+        }
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct JobBasicLimits
-    {
-        public long PerProcessUserTimeLimit;
-        public long PerJobUserTimeLimit;
-        public uint LimitFlags;
-        public UIntPtr MinimumWorkingSetSize;
-        public UIntPtr MaximumWorkingSetSize;
-        public uint ActiveProcessLimit;
-        public UIntPtr Affinity;
-        public uint PriorityClass;
-        public uint SchedulingClass;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct JobIoCounters
-    {
-        public ulong ReadOperationCount, WriteOperationCount, OtherOperationCount, ReadTransferCount, WriteTransferCount, OtherTransferCount;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct JobExtendedLimits
-    {
-        public JobBasicLimits BasicLimitInformation;
-        public JobIoCounters IoInfo;
-        public UIntPtr ProcessMemoryLimit;
-        public UIntPtr JobMemoryLimit;
-        public UIntPtr PeakProcessMemoryUsed;
-        public UIntPtr PeakJobMemoryUsed;
-    }
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern IntPtr CreateJobObject(IntPtr attributes, string? name);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetInformationJobObject(IntPtr job, int infoClass, IntPtr info, uint size);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
 
     private static void Kill(Process process)
     {

@@ -211,7 +211,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 - Meltype が llama-server を 127.0.0.1 で起動します。使えないときは、Mozc で変換します
 - Zenzai の答えを出しているときは、変換ボックスの下の説明の行の頭に「Zenzai」と出ます。候補の一覧では、Zenzai の答えの候補の右に「Zenzai」と出ます。Zenzai の状態はトレイのアイコンにマウスを乗せると出ます
 - CPU の負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください
-- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)。GPU 版 (Vulkan・CUDA) の llama-server なら、「Zenzai: 使う GPU」に `llama-server --list-devices` で出る名前 (例: `Vulkan0`) を書くと GPU で計算します
+- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)。GPU 版 (Vulkan・CUDA) の llama-server なら、「Zenzai: 使う GPU」に `llama-server --list-devices` で出る名前 (例: `Vulkan0`) を書くと GPU で計算します
 
 <a name="タスクトレイと設定"></a>
 
@@ -234,7 +234,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 Meltype を更新した後、前から開いていたアプリで日本語を入力できず、Meltype が再起動を求めているときは、そのアプリに古い Meltype IME の DLL が残っています。通常は自動で入れ替わりますが、入れ替えられない DLL の更新では再起動が必要です。PC を再起動してください (そのアプリを閉じて開き直しても直ります。Meltype が見つけたときは、通知と、打っている所の表示でも知らせます)。
 
-漢字に変換されず、ひらがなのまま確定するときは、Meltype が同梱の Mozc (`app\mozc\meltype_mozc_helper.exe`) を起動できていません。ログ (「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」) に「Mozc の変換ヘルパーを起動できません」か「Mozc を使えませんでした」と出ていれば、Meltype を入れ直してください。会社の PC でアプリの実行が制限されているときは、管理者に `meltype_mozc_helper.exe` の実行を許可してもらってください。
+漢字に変換されず、ひらがなのまま確定するときは、Meltype が同梱の Mozc (`app\mozc\mozc_server.exe`) を起動できていません。ログ (「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」) に「Mozc (mozc_server) を起動できません」か「Mozc を使えませんでした」と出ていれば、Meltype を入れ直してください。会社の PC でアプリの実行が制限されているときは、管理者に `mozc_server.exe` の実行を許可してもらってください。
 
 「Meltype」の最初のページの「不具合の報告・提案」から報告できます。次の 3 つを書いてもらえると助かります！
 
