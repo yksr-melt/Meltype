@@ -17,7 +17,8 @@ internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, S
 
     public UserDictionary? UserDictionary => Parts.Services.UserDictionary;
 
-    public Func<long> TimeMs => Parts.TimeMs;
+    /// <summary>今の時刻 (ミリ秒)。</summary>
+    public long NowMs => Parts.Time.GetTimestamp() / (Parts.Time.TimestampFrequency / 1000);
 }
 
 /// <summary>入力欄 1 つ分の状態 (データだけ)。処理は <see cref="ImeSession"/> の関数が受け取って書き換える。</summary>

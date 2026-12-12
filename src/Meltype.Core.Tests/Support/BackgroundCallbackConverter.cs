@@ -35,15 +35,15 @@ internal sealed class BackgroundCallbackConverter(
     public event Action? ResultReady;
 
     public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) =>
-        Ask(new Request(Kind.Clauses, request.Hiragana, request.Before), ConversionRequest.RemainingMs(request.Deadline))?.Clauses;
+        Ask(new Request(Kind.Clauses, request.Hiragana, request.Before), request.Deadline)?.Clauses;
 
     public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
     {
         lock (_gate) return _answers.TryGetValue(new Request(Kind.Clauses, request.Hiragana, request.Before), out var known) ? known.Clauses : null;
     }
 
-    public IReadOnlyList<string> Candidates(string reading, long deadline) =>
-        Ask(new Request(Kind.Candidates, reading, null), ConversionRequest.RemainingMs(deadline))?.Candidates ?? [];
+    public IReadOnlyList<string> Candidates(string reading, Deadline deadline) =>
+        Ask(new Request(Kind.Candidates, reading, null), deadline)?.Candidates ?? [];
 
     /// <summary>最初の変換の準備 (辞書の読み込み) をワーカーで済ませておく。</summary>
     public void WarmUp() => Worker().Submit(new Request(Kind.Clauses, "にほんご", null));
@@ -58,10 +58,10 @@ internal sealed class BackgroundCallbackConverter(
 
     private LatestRequestWorker<Request> Worker()
     {
-        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, start: start);
+        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, TimeSpan.Zero, TimeProvider.System, start);
     }
 
-    private Answer? Ask(Request request, int waitMs)
+    private Answer? Ask(Request request, Deadline deadline)
     {
         var worker = Worker();
         lock (_gate)
@@ -75,7 +75,7 @@ internal sealed class BackgroundCallbackConverter(
             }
         }
         worker.Submit(request);
-        if (!worker.Wait(request, waitMs)) return null;
+        if (!worker.Wait(request, deadline)) return null;
         lock (_gate) return _answers.TryGetValue(request, out var answered) ? answered : null;
     }
 

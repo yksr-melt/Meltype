@@ -7,8 +7,10 @@ namespace Meltype.Conversion;
 /// 背景の変換の結果が届いた回数 (世代)。Meltype IME の DLL は応答でしか結果を受け取れないので、世代が進むまで返らない要求で待つ。
 /// 待ち始める前に届いた結果を取りこぼさないように、DLL が知っている世代を渡す。
 /// </summary>
-public sealed class ConversionSignal
+/// <param name="time">待つ時間を測る時計。</param>
+public sealed class ConversionSignal(TimeProvider? time = null)
 {
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly object _gate = new();
     private long _generation;
     private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -36,7 +38,7 @@ public sealed class ConversionSignal
         }
         try
         {
-            await changed.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), cancel).ConfigureAwait(false);
+            await changed.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs), _time, cancel).ConfigureAwait(false);
         }
         catch (TimeoutException)
         {
