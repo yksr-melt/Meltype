@@ -48,14 +48,8 @@ internal sealed record ConversionRequest(string Hiragana, string? Before)
     /// </summary>
     public ZenzaiUse Zenzai { get; init; } = ZenzaiUse.Prefer;
 
-    /// <summary>
-    /// 答えを待ってよい時刻 (Environment.TickCount64)。過ぎても答えが無ければ null を返し、答えができたら <see cref="IKanjiConverter.ResultReady"/> で知らせる。
-    /// long.MaxValue なら答えるまで待つ (結果を後から受け取れないフロント: --repro・--self-test)。
-    /// </summary>
-    public long Deadline { get; init; } = long.MaxValue;
-
-    /// <summary>deadline (Environment.TickCount64) までの残りのミリ秒。過ぎていれば 0。</summary>
-    internal static int RemainingMs(long deadline) => (int)Math.Clamp(deadline - Environment.TickCount64, 0, int.MaxValue);
+    /// <summary>答えを待ってよい時刻。過ぎても答えが無ければ null を返し、答えができたら <see cref="IKanjiConverter.ResultReady"/> で知らせる。</summary>
+    public Deadline Deadline { get; init; } = Deadline.Unbounded;
 }
 
 /// <summary>

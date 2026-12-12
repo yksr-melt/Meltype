@@ -82,8 +82,8 @@ public static class LearningSaveTests
     public static void FlushAll_WaitsForTimerWrite()
     {
         using var directory = new TempDirectory();
-        // タイマーのスレッドが書いている途中に FlushAll を呼ぶので、本物の時計で動かす
-        var saves = new LearningSaves(TimeSpan.FromMilliseconds(20));
+        var time = new FakeTimeProvider();
+        var saves = new LearningSaves(TimeSpan.FromMilliseconds(20), time);
         try
         {
             var path = directory.File("conversions.json");
@@ -94,9 +94,11 @@ public static class LearningSaveTests
             for (var round = 0; round < 60; round++)
             {
                 history.Remember("さいご" + round, "最後");
-                Thread.Sleep(20);
+                // 偽の時計を進めたスレッドでタイマーが書く。その途中に FlushAll を呼ぶ
+                var writing = Task.Run(() => time.Advance(saves.Delay));
                 saves.FlushAll();
                 Assert.Equal("最後", new ConversionHistory(path).Get("さいご" + round), $"{round} 回目");
+                writing.Wait();
             }
         }
         finally

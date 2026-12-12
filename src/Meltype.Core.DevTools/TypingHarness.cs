@@ -196,7 +196,7 @@ internal static class TypingHarness
     }
     internal sealed class Keyboard : IImeEnvironment
     {
-        private long _now = 1000;
+        private readonly Microsoft.Extensions.Time.Testing.FakeTimeProvider _time = new();
         private bool _ctrlHeld;
         private readonly ImeHost _ime;
         private ImeState _state = new() { Capture = new ImeCapture() };
@@ -295,7 +295,7 @@ internal static class TypingHarness
         /// <summary>コードエディター (VS Code) で打っているか。</summary>
         public bool Code { get; set; }
 
-        public long Now => _now;
+        public long Now => _time.GetTimestamp() / (_time.TimestampFrequency / 1000);
 
         public FakeConverter Converter { get; } = new();
 
@@ -340,7 +340,7 @@ internal static class TypingHarness
                 ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(DirectEngine, letters, final, settings),
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
-                TimeMs = () => _now,
+                Time = _time,
                 Corrected = Corrections.Add,
             }, () => Settings);
             if (direct) Direct = true;
@@ -395,7 +395,7 @@ internal static class TypingHarness
         /// <summary>キーを押す・離す。本体が受け取った (アプリに通さなかった) なら true。</summary>
         public bool Key(int vk, bool up = false)
         {
-            _now += 30;
+            _time.Advance(TimeSpan.FromMilliseconds(30));
             // 打つ前に入力欄にフォーカスが入る
             if (_stale) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true }));
             var shift = _shiftHeld || Host.PhysicalShift;
@@ -451,7 +451,7 @@ internal static class TypingHarness
         public bool CapturesLetters => _state.Capture.PrintableAscii && !_state.Capture.PrintableAsciiExcept.Contains('a');
 
         /// <summary>次の打鍵まで時間を空ける (ミリ秒)。</summary>
-        public void Wait(int ms) => _now += ms;
+        public void Wait(int ms) => _time.Advance(TimeSpan.FromMilliseconds(ms));
 
         public void Press(int vk)
         {

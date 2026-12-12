@@ -65,7 +65,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly MozcConverter? _mozc;
 
     // 打鍵が続く間は最後の読みだけを推論する (CPU のみのときに推論が積み重ならないように)
-    private const int CpuSettleMs = 60, GpuSettleMs = 10;
+    private static readonly TimeSpan CpuSettle = TimeSpan.FromMilliseconds(60), GpuSettle = TimeSpan.FromMilliseconds(10);
 
     private readonly TimeProvider _time;
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
@@ -88,6 +88,11 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="device">使う GPU (llama-server の --device)。空なら CPU だけで計算する。</param>
     /// <param name="mozc">答えを確かめる Mozc (<see cref="DropUntypedReading"/>)。null なら確かめない。止めるのは持ち主。</param>
     public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs = DefaultTimeoutMs, string device = "", MozcConverter? mozc = null, TimeProvider? time = null)
+        : this(serverPath, modelPath, serverRecords, timeoutMs, device, mozc, time, device.Trim().Length == 0 ? CpuSettle : GpuSettle)
+    {
+    }
+
+    private ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs, string device, MozcConverter? mozc, TimeProvider? time, TimeSpan settle)
     {
         _serverRecords = serverRecords;
         _mozc = mozc;
@@ -96,7 +101,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
         _device = device.Trim();
-        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, _device.Length == 0 ? CpuSettleMs : GpuSettleMs);
+        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, settle, _time);
     }
 
     /// <summary>
@@ -116,8 +121,11 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         return arguments;
     }
 
-    /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", serverRecords: "", timeoutMs, time: time)
+    /// <summary>
+    /// すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。打鍵が続かない (1 件ずつ頼む) ので、要求をまとめずにすぐ頼む
+    /// (まとめると、テストが偽の時計を settle だけ進めるまで裏の変換が始まらない)。
+    /// </summary>
+    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", timeoutMs, "", null, time, TimeSpan.Zero)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -162,7 +170,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             if (!_ready || _endpoint is null) return null;
         }
         _worker.Submit(live);
-        if (!_worker.Wait(live, ConversionRequest.RemainingMs(request.Deadline))) return null;
+        if (!_worker.Wait(live, request.Deadline)) return null;
         lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? Answer(live, answered) : null;
     }
 
@@ -223,7 +231,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string context, string key)
     {
-        using var timeout = new CancellationTokenSource(_timeoutMs);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も使う (#1975)。
         // 壊れた答え (はーどうぇ → ハードウェアウェア…) かは、Mozc の候補と比べられる HybridConverter が決める
         var answer = Complete(Prompt(hiragana, context), timeout.Token);

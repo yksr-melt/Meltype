@@ -36,12 +36,12 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     public bool PrivateField { get; init; }
 
     /// <summary>Space・確定の応答を待つ時間。TSF の DLL の応答期限 (800ms) より短くする。</summary>
-    private const int InputBudgetMs = 400;
+    internal static readonly TimeSpan InputBudget = TimeSpan.FromMilliseconds(400);
 
-    internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Environment.TickCount64 + InputBudgetMs } : this;
+    internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Deadline.After(Time, InputBudget) } : this;
 
     /// <summary>ライブ変換では待たない。後から結果を受け取れないフロントは、今までどおり待つ。</summary>
-    internal CompositionEnv WithoutWaiting() => LateResults ? this with { Deadline = 0 } : this;
+    internal CompositionEnv WithoutWaiting() => LateResults ? this with { Deadline = Deadline.Expired } : this;
 
     /// <summary>
     /// 英数状態で打ち始めた文字がローマ字 (日本語) かを判定する。null なら英数状態では判定しない。
