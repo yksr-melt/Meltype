@@ -138,6 +138,41 @@ public static class AutoCorrectTests
         Assert.True(!k.Host.Events.Any(e => e.StartsWith("bs:", StringComparison.Ordinal)), "キャレットが動いたかもしれないので消さない");
     }
     [Fact]
+    public static void AutoCorrect_NotAfterPassedKey()
+    {
+        // 英数状態でアプリに通したキー (x) の文字は、前に確定した語の後ろに入る。キャレットの前を後から読むフロント (Windows) からは、
+        // 通したキーの文字がまだ入っていない古い文字が届くので、キャレットの前を見ても確定し直してはいけないことが分からない。
+        // TestSession はキャレットの前を確定した文字だけで渡す (通したキーの文字を入れない)
+        static List<SessionResult> Type(bool passKey)
+        {
+            var session = new TestSession(() => new Settings { DirectModeAutoDetect = false });
+            var document = "";
+            var results = new List<SessionResult>();
+            void Press(int vk, char ch)
+            {
+                var result = session.HandleKey(vk, ch, false, false, false, false, document);
+                foreach (var edit in result.Commits) document = document[..^edit.DeleteBefore] + edit.Text;
+                results.Add(result);
+            }
+            void TypeText(string text)
+            {
+                foreach (var c in text) Press(c == ' ' ? VirtualKeys.Space : char.ToUpperInvariant(c), c);
+            }
+            TypeText("i ");
+            Press(VirtualKeys.Return, '\r');
+            if (passKey)
+            {
+                session.Direct = true;
+                TypeText("x");
+                session.Direct = false;
+            }
+            TypeText("want ");
+            return results;
+        }
+        Assert.True(Type(passKey: false).Any(r => r.Commits.Any(e => e.DeleteBefore > 0)), "キーを通さなければ確定し直す");
+        Assert.True(!Type(passKey: true).Any(r => r.Commits.Any(e => e.DeleteBefore > 0)), "キーを通した後は、前に確定した語を消さない");
+    }
+    [Fact]
     public static void AutoCorrect_NotWhenCaretMovedOnMac()
     {
         // 報告 (#137): 確定した後に別の場所をクリックしてから英語の語を確定すると、前の語ではなく
