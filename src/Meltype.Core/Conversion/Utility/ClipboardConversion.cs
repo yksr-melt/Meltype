@@ -16,7 +16,7 @@ internal sealed class ClipboardConversion : IUtilityConversion, IFunctionConvers
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (!input.Context.Settings.ClipboardCandidates) return null;
-        var raw = !input.Text.KanaInput ? CompositionText.Raw(input.Text).ToLowerInvariant() : null;
+        var raw = !input.Text.KanaInput ? input.Text.Raw.ToLowerInvariant() : null;
         if (input.Reading is not ("くりっぷぼーど" or "ぺーすと" or "くりっぷ" or "はりつけ") && raw is not ("clip" or "paste"))
             return null;
         return TextChars.CandidateLine(input.Context.Clipboard()) is { } line
