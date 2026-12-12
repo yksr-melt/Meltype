@@ -85,18 +85,18 @@ public static class BackupTests
     [Fact]
     public static void Restore_KeepsThisPcValues()
     {
-        // 起動する llama-server・モデル・GPU と、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
+        // 起動する llama-server・モデルと、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
         using var directory = new TempDirectory();
         var target = directory.Path;
         var config = directory.File("config.json");
         new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
-        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
+        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\"," +
             "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
         Assert.Equal(1, Contents(Restored).Restore(target));
         var settings = Settings.Load(config);
         Assert.Equal(InputMode.Keyboard, settings.Mode, "ほかの設定は戻す");
         Assert.Equal("B:\\server.exe", settings.ZenzaiServerPath, "llama-server の場所は今のまま");
-        Assert.True(settings.ZenzaiModelPath == "" && settings.ZenzaiDevice == "", "モデル・GPU は今のまま");
+        Assert.Equal("", settings.ZenzaiModelPath, "モデルは今のまま");
         Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
 
         // v8 の移行 (MigrateToV9) は、この PC の場所でなくバックアップの場所で決める: 場所を書いて Zenzai を OFF にしていたなら、場所が空の PC に戻しても OFF のまま
