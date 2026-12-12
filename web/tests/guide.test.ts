@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { PAGES, render, rewriteUrl, slugger } from "../scripts/make-guide.mjs";
+import { PAGES, render, rewriteUrl, slugger } from "../scripts/make-guide.ts";
 
 describe("使い方ガイド", () => {
   it("ほかの文書へのリンクをガイドのページにする", () => {
@@ -40,10 +40,10 @@ describe("使い方ガイド", () => {
 
   it("ガイドの中のページ内リンク・ほかのページの見出しへのリンクは、すべて行き先がある", () => {
     const html = new Map(PAGES.map((p) => [p.slug ? `/guide/${p.slug}/` : "/guide/", render(readFileSync(new URL(`../../docs/${p.file}`, import.meta.url), "utf8"))]));
-    const targets = (page) => new Set([...html.get(page).matchAll(/\s(?:id|name)="([^"]*)"/g)].map((m) => m[1]));
+    const targets = (page: string) => new Set([...(html.get(page) ?? "").matchAll(/\s(?:id|name)="([^"]*)"/g)].map((m) => m[1]));
     for (const [page, body] of html) {
-      for (const [, href] of body.matchAll(/href="([^"]*#[^"]*)"/g)) {
-        const [path, hash] = href.split("#");
+      for (const [, href = ""] of body.matchAll(/href="([^"]*#[^"]*)"/g)) {
+        const [path = "", hash = ""] = href.split("#");
         const target = path === "" ? page : path;
         if (!html.has(target)) continue;
         assert.ok(targets(target).has(decodeURIComponent(hash)), `${page} → ${href}`);

@@ -3,8 +3,8 @@
 
 // リンクを貼ったときの画像 (public/og.png) を scripts/og.html から作る。
 // Windows 以外でも作れるように、PowerShell ではなくブラウザーで描いて撮る。
-//   node scripts/make-images.mjs            (Chrome / Edge / Chromium の場所は CHROMIUM_PATH で指定できる)
-// logo-small.png は今までどおり make-images.ps1 で、apple-touch-icon.png とアプリのアイコンは make-icons.mjs で作る。
+//   node scripts/make-images.ts            (Chrome / Edge / Chromium の場所は CHROMIUM_PATH で指定できる)
+// logo-small.png は今までどおり make-images.ps1 で、apple-touch-icon.png とアプリのアイコンは make-icons.ts で作る。
 
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,7 +20,7 @@ const candidates = [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/usr/bin/chromium",
   "/usr/bin/google-chrome",
-].filter(Boolean);
+].filter((path) => path !== undefined);
 const executablePath = candidates.find((path) => existsSync(path));
 
 const browser = await chromium.launch(executablePath ? { executablePath } : {});

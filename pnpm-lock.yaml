@@ -221,6 +221,9 @@ importers:
       playwright-core:
         specifier: 1.64.0
         version: 1.64.0
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
       wrangler:
         specifier: ^4.154.0
         version: 4.169.0(@types/node@26.6.11)
