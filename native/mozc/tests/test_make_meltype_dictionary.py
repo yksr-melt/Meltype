@@ -81,6 +81,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
             "Union-Find\tCLASS NOUN\tSPELLING union-find\tREADING ゆにおんふぁいんど",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE",
+            "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
             "・\tCLASS SYMBOL\tREADING なかてん",
             "誤解生む\tCLASS VERB_GODAN_M\tREADING ごかいうむ",
             "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",

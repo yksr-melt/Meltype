@@ -11,7 +11,7 @@ mozc.data を読ませる (MozcServer.cs)。辞書を変えても mozc_server �
 Mozc に渡す語は、語の性質で決める (#3048):
 - 活用しない日本語の語 (POS_OF_CLASS)。活用する語は Mozc の辞書に活用した形を 1 つずつ書く必要があるので、
   Mozc のユーザー辞書に渡す (UserDictionary.cs)
-- 英字の語・VARIANT・RARE の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
+- 英字の語・VARIANT・RARE と SHORTENED の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
 - 読みと表記の組が Mozc の辞書にある語は渡さない (Mozc が知っていて最初の候補に出ない語は、Zenzai・文脈のスコアリングの役割)
 
 どの語も同じコストにする。同じ読みの語とどちらが先に出るかは、Zenzai・文脈のスコアリングで決める
@@ -78,7 +78,7 @@ def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str]]:
                 if not field.startswith("READING "):
                     continue
                 reading, *flags = field[len("READING "):].split(" ")
-                if "RARE" in flags or not HIRAGANA.match(reading):
+                if "RARE" in flags or "SHORTENED" in flags or not HIRAGANA.match(reading):
                     continue
                 result.setdefault((reading, surface), word_class)
     return [(reading, surface, word_class) for (reading, surface), word_class in result.items()]

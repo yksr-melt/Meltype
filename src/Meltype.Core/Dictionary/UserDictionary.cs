@@ -57,7 +57,8 @@ public sealed class UserDictionary
             // Mozc の辞書の形では活用した形を 1 つずつ書く必要があるので、活用する語だけをユーザー辞書に渡し、Mozc に活用させる
             var words = WordDictionary.ReadEmbedded("mozc.txt").Where(w => Conjugates(w.Class))
                 .Concat(((string[])["cheap-zenzai-clone.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded));
-            _engineFixes.AddRange(words.SelectMany(w => w.Readings.Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
+            // RARE・SHORTENED の読みは、最初の候補にしないので渡さない (候補辞書が候補の後ろに足す)
+            _engineFixes.AddRange(words.SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened).Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }
         Load(FileTime(), ReadWords(warn: true));
     }
