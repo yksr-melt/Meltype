@@ -1,6 +1,5 @@
-## 語彙
+## 方針
 
-- XY 問題
 - 状態マシン
 - 代数的データ型
 - 疎結合
@@ -10,10 +9,15 @@
 - 根本原因分析
 - fail-fast
 - Parse, don't validate
-- stringly typed
 - Structure-insensitive (Test Desiderata)
-- change-detector test
 - YAGNI
+
+## アンチパターン
+
+- XY 問題
+- stringly typed
+- change-detector test
+- 車輪の再発明
 
 ## 構成
 
@@ -119,7 +123,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc の `mozc_server` で漢字変換する。`mozc_server` は `node tools/fetch-mozc.ts` で取得する（`native/mozc/MOZC_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、`mozc.patch` や `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc の `mozc_server` で漢字変換する。`mozc_server` は `node tools/fetch-mozc.ts` で取得する（`native/mozc/MOZC_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、`mozc.patch` や `MOZC_COMMIT` を変更したときだけ。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 
