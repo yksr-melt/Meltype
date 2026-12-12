@@ -77,6 +77,7 @@ const play = $("play");
 const result = $("result");
 const board = $("board");
 const sendForm = $("send", HTMLFormElement);
+const autoInput = $("auto", HTMLInputElement);
 
 // 覚えること: いま使える参加 (session)、同意文が変わる前の参加のトークン (past。送った記録を消せるように残す)、
 // 打った文の id (done)、続けて送るか (auto)、文の種類 (kind)。
@@ -495,7 +496,6 @@ function showResult() {
   }
 }
 
-const autoInput = $("auto", HTMLInputElement);
 autoInput.addEventListener("change", async () => {
   const round = state.round;
   const auto = autoInput.checked;
