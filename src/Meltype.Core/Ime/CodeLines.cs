@@ -11,7 +11,7 @@ namespace Meltype.Ime;
 internal static class CodeLines
 {
     /// <summary>
-    /// フォーカスのある所の種類。OS がターミナルと知らせてきたら、アプリ別設定の種類が「一般」でなければターミナル。アプリの種類が「コード」なら、ターミナル・エディターと要素の名前から決める。
+    /// フォーカスのある所の種類 (<see cref="FieldKind.Of"/> が読む)。OS がターミナルと知らせてきたら、アプリ別設定の種類が「一般」でなければターミナル。アプリの種類が「コード」なら、ターミナル・エディターと要素の名前から決める。
     /// README.md などの文章のファイルを開いているなら一般。打つと開く補完の一覧 (VS Code など) に移っただけなら null (今までのまま)。
     /// </summary>
     internal static CodeFocus? CodeFocusOf(ImeField field, Settings settings)
@@ -74,10 +74,10 @@ internal static class CodeLines
     internal static bool TypesText(int? vk) =>
         vk is null or VirtualKeys.Back or VirtualKeys.Space or >= 0x30 and <= 0x5A or >= 0x60 and <= 0x6F or >= 0xBA and <= 0xE2;
 
-    public static bool CodeInput(ImeSessionState state) => state.Field.Code is not null;
+    public static bool CodeInput(ImeSessionState state) => state.Field.Kind is FieldKind.Code;
 
     /// <summary>コードの入力欄がターミナルか。</summary>
-    public static bool CodeTerminal(ImeSessionState state) => state.Field.Code?.Terminal == true;
+    public static bool CodeTerminal(ImeSessionState state) => state.Field.Kind is FieldKind.Code { Terminal: true };
 
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
@@ -86,16 +86,16 @@ internal static class CodeLines
     /// </summary>
     internal static bool SetCodeLine(ImeSessionState state, bool japanese, string? before, Settings settings)
     {
-        if (state.Field.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Field.Composition)) return false;
+        if (state.Field.Kind is not FieldKind.Code { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Field.Composition)) return false;
         if (!japanese)
         {
             if (!code.JapaneseLine) return false;
-            state.Field.Code = code with { JapaneseLine = false };
+            state.Field.Kind = code with { JapaneseLine = false };
             Diagnostics.Log.Info("コードの行: 英数に戻す");
             return true;
         }
         if (code.JapaneseLine || CodeLineKind(state, before, settings) != LineKind.Code) return false;
-        state.Field.Code = code with { JapaneseLine = true };
+        state.Field.Kind = code with { JapaneseLine = true };
         Diagnostics.Log.Info("コードの行: 日本語で入力 (改行しても続ける。キャレットが別の場所に移るか、もう一度押すまで)");
         return true;
     }
@@ -106,7 +106,7 @@ internal static class CodeLines
     /// </summary>
     internal static bool CodeEnglishAt(ImeSessionState state, string? before, Settings settings)
     {
-        if (state.Field.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Field.Composition)) return false;
+        if (state.Field.Kind is not FieldKind.Code { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Field.Composition)) return false;
         return !code.JapaneseLine && CodeLineKind(state, before, settings) == LineKind.Code;
     }
 
@@ -118,7 +118,7 @@ internal static class CodeLines
     /// </summary>
     public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
     {
-        if (state.Field.Code is not { JapaneseLine: true }) return;
+        if (state.Field.Kind is not FieldKind.Code { JapaneseLine: true }) return;
         var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) or 0x2E || !CodeTerminal(state) && passedVk == 0;
         if (moved) ForgetCodeLine(state);
     }
@@ -126,8 +126,8 @@ internal static class CodeLines
     /// <summary>コードの行を日本語にしていたのをやめる (キャレットが別の場所に移った・フォーカスが外れた)。</summary>
     public static void ForgetCodeLine(ImeSessionState state)
     {
-        if (state.Field.Code is not { JapaneseLine: true } code) return;
-        state.Field.Code = code with { JapaneseLine = false };
+        if (state.Field.Kind is not FieldKind.Code { JapaneseLine: true } code) return;
+        state.Field.Kind = code with { JapaneseLine = false };
         Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
     }
 
@@ -153,7 +153,7 @@ internal static class CodeLines
     {
         if (lineKind == LineKind.Comment && !modifier && before is { } commentLine && ch is { } mark &&
             LineContext.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
-        return state.Field.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
+        return state.Field.Kind is not FieldKind.Code { JapaneseLine: true } && (lineKind == LineKind.Code ||
             lineKind == LineKind.Comment && !CodeTerminal(state) && !modifier && settings.InputStyle == InputStyle.Romaji && ch is { } hashMark &&
             before is { } hashLine && LineContext.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
     }

@@ -13,7 +13,7 @@ flowchart TD
     focus -->|None| normal["一般のアプリと同じ"]
     focus -->|Editor / Terminal| line{"行の種類<br>LineContext.ClassifyText"}
     line -->|Comment / String / Prompt| judge["日英を判定する"]
-    line -->|Code| manual{"手動で日本語にした<br>CodeField.JapaneseLine"}
+    line -->|Code| manual{"手動で日本語にした<br>FieldKind.Code.JapaneseLine"}
     manual -->|true| judge
     manual -->|false| pass["英数のままアプリに通す"]
 ```
@@ -22,7 +22,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | フォーカスの種類 | `CodeLines.CodeFocusOf`・`LineContext.ClassifyFocus` | アプリ別設定の種類、ウィンドウのタイトル、UI Automation の要素の名前・クラス、`ImeTrait.Terminal` | `CodeFocus` (`None`・`Editor`・`Terminal`) |
 | 行の種類 | `LineContext.ClassifyText` | キャレットより前の文字列、ターミナルか、コメントの設定 | `LineKind` (`Code`・`Comment`・`String`・`Prompt`) |
-| キーの扱い | `CodeLines.ClosesString`・`CodeLines.PassesKey` | 行の種類、`CodeField.JapaneseLine` | アプリに通すか、変換ボックスに入れるか |
+| キーの扱い | `CodeLines.ClosesString`・`CodeLines.PassesKey` | 行の種類、`FieldKind.Code.JapaneseLine` | アプリに通すか、変換ボックスに入れるか |
 
 入力モードの表示 (「あ」「A」) も、同じ判断 (`ShowsJapanese`・`CodeEnglishAt`) から出す。キーの扱いと表示を別々に決めないこと。
 
@@ -66,9 +66,9 @@ flowchart TD
 
 ## 状態
 
-コード入力の状態は `FieldSession` が持つ。ほかの判断はすべて、上の事実から毎回求める。
+コード入力の状態は `FieldSession` が持つ (入力欄の種類 `FieldKind.Code`)。ほかの判断はすべて、上の事実から毎回求める。
 
-`CodeField.JapaneseLine` は改行では OFF にしない (複数行のコメントを続けて書くため)。ターミナルは出力でもキャレットが動くので、キーを伴わない移動では OFF にしない。
+`FieldKind.Code.JapaneseLine` は改行では OFF にしない (複数行のコメントを続けて書くため)。ターミナルは出力でもキャレットが動くので、キーを伴わない移動では OFF にしない。
 
 ### キャレットの前が届かない入力欄
 

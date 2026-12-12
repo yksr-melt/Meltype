@@ -14,7 +14,7 @@ internal static class ImeStates
 
     /// <summary>入力の本体を作る前 (まだ打っていない入力欄) の状態。</summary>
     /// <param name="entered">入力欄に入ったことを知らせる (<see cref="AnnouncesFocus"/>。設定によっては入力モードを表示する)。</param>
-    /// <param name="game">ゲーム (<see cref="IsGame"/>)。英数で始める。</param>
+    /// <param name="game">チャット欄の開いていないゲーム (<see cref="FieldKind.OutsideChat"/>)。英数で始める。</param>
     public static ImeState InitialState(bool active, bool open, Settings settings, bool game, bool entered, long rev)
     {
         open &= !game;

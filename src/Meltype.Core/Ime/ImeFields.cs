@@ -5,7 +5,7 @@ using Meltype.Config;
 
 namespace Meltype.Ime;
 
-/// <summary>入力欄の性質 (パスワード欄・ターミナル・学習しない欄・ゲーム) と、入力を受け持つか。</summary>
+/// <summary>入力欄の性質 (パスワード欄・ターミナル・学習しない欄) と、入力を受け持つか。</summary>
 internal static class ImeFields
 {
     /// <summary>
@@ -30,33 +30,16 @@ internal static class ImeFields
     /// この入力欄で入力を受け持つか。設定「動作モード」がこのフロントの入力方式で、一時停止中・アプリ別設定で OFF・ゲーム (Meltype キーボード)・パスワード欄・
     /// 日本語以外の入力言語 (設定)・メールアドレスと数字の入力欄・フロントが文字を送れない所・入力欄でない所 (アプリ別設定で「入力欄とみなす」アプリとターミナルを除く) でない。
     /// </summary>
-    public static bool IsActive(IImeEnvironment environment, Settings settings, ImeField? field)
+    public static bool IsActive(IImeEnvironment environment, Settings settings, ImeField? field, FieldKind kind)
     {
         var traits = field?.Traits ?? [];
         var app = field?.App;
         return (environment.InputMethod is not { } method || settings.Mode == method) && settings.Enabled &&
             !IsPassword(field) && !traits.Contains(ImeTrait.Email) && !traits.Contains(ImeTrait.Numeric) && !traits.Contains(ImeTrait.Unreachable) &&
             !(settings.JapaneseKeyboardOnly && traits.Contains(ImeTrait.OtherLanguage)) &&
-            !(traits.Contains(ImeTrait.NonText) && !IsGameChat(settings, field) && !settings.TreatsAsTextInput(app) && !(app is not null && LineContext.TerminalProcesses.Contains(app))) &&
-            settings.IsAppEnabled(app) && !(environment.InputMethod == InputMode.Keyboard && IsGame(settings, field));
+            !(traits.Contains(ImeTrait.NonText) && kind is not FieldKind.Game { Chat: true } && !settings.TreatsAsTextInput(app) && !(app is not null && LineContext.TerminalProcesses.Contains(app))) &&
+            settings.IsAppEnabled(app) && !(environment.InputMethod == InputMode.Keyboard && kind.OutsideChat);
     }
-
-    /// <summary>
-    /// ゲームで、チャット欄が開いていないか。Meltype キーボードはゲームでは止める (チャット欄が開いている間 (IsGameChat) だけ受け持つ)。
-    /// Meltype IME・macOS・Linux のフロントは OS の IME そのものなので、止めるとチャットで日本語を打てなくなる (#1805)。
-    /// 受け持ったまま英数で始め、英数ではキーを横取りしない (自動判定もしない) ので、操作のキーはそのままゲームに届く。
-    /// </summary>
-    public static bool IsGame(Settings settings, ImeField? field) => IsGameApp(settings, field) && !IsGameChat(settings, field);
-
-    /// <summary>
-    /// ゲームで、チャット欄が開いている (ImeTrait.ImeContext)。Meltype IME・macOS・Linux のフロントは ImeContext を送らないので、false。
-    /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
-    /// </summary>
-    public static bool IsGameChat(Settings settings, ImeField? field) =>
-        IsGameApp(settings, field) && field?.Traits.Contains(ImeTrait.ImeContext) == true;
-
-    internal static bool IsGameApp(Settings settings, ImeField? field) =>
-        settings.IsGame(field?.App, field?.Traits.Contains(ImeTrait.Game) == true);
 
     /// <summary>
     /// 入力欄に入ったことを、入力モードの表示で知らせるか。OS のシェルの画面 (GNOME のアプリ一覧の検索欄など) は、

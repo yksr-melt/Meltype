@@ -52,26 +52,40 @@ internal static class ImeSession
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
         state.Field.Facts = field;
         env = ForField(state, env);
-        var settings = env.App;
-        var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field.Facts);
         var lastSnippet = state.Field.LastSnippet;
         if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.Field.LastSnippet = null;
         AltKeys.NoteAltInterruption(state, e);
-        ApplyFacts(state, e, settings);
-        var game = ApplyGame(state, env.Settings);
-        var before = CodeLines.LineBefore(state, e.Field);
+        var c = Context(state, env, e);
         var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field.Facts);
-        if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game, before);
-        var wasJapanese = InputModes.ShowsJapanese(state, before, settings);
         var composing = IsComposing(state);
-        var handled = Dispatch(state, env, e, active, wasJapanese, before, lastSnippet);
-        var result = WithPaste(state, Verify(state, handled.Result, e.Field), settings);
+        var handled = Dispatch(state, env, c, e, lastSnippet);
+        var result = WithPaste(state, Verify(state, handled.Result, e.Field), c.Settings);
         // ゲームでは、Enter で確定・Esc で取り消したら英数に戻す。ゲーム (Minecraft 26.2 までの GLFW など) はチャットを閉じたことを知らせてこないので、
         // 日本語のままだと閉じたあとの移動のキー (WASD) が変換中の文字になる。チャットを送る・閉じる前の Enter・Esc を区切りにする
-        if (game && composing && !IsComposing(state) && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape }) CompositionController.SetDirect(state.Field.Composition, true);
+        if (c.Kind.OutsideChat && composing && !IsComposing(state) && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape }) CompositionController.SetDirect(state.Field.Composition, true);
         CodeLines.TrackLine(state, e, result);
-        InputModes.RememberFieldMode(state, e, result, handled.ExplicitChange, wasJapanese, InputModes.ShowsJapanese(state, before, settings), fieldModes, fieldKey);
-        return new(StateAfter(state, env, e, active, game, handled.ExplicitChange && InputModes.ShowsJapanese(state, before, settings) != wasJapanese, before, result, rev), result);
+        var japanese = InputModes.ShowsJapanese(state, c.LineBefore, c.Settings);
+        InputModes.RememberFieldMode(state, e, result, handled.ExplicitChange, c.Japanese, japanese, fieldModes, fieldKey);
+        return new(StateAfter(state, env, c, e, handled.ExplicitChange && japanese != c.Japanese, result, rev), result);
+    }
+
+    /// <summary>
+    /// 出来事の始めの文脈を決める。入力欄の種類 → 入力モード (OS の IME の開閉 → ゲームの出入り → 入力欄に入ったら覚えたモード) → キャレットの前 → 表示するモード の順。
+    /// 入力モードを表示するモードより先に決めないと、同じ出来事が前のモードで処理される。
+    /// </summary>
+    private static EventContext Context(ImeSessionState state, ImeEnv env, ImeEvent e)
+    {
+        var previous = state.Field.Kind;
+        var kind = state.Field.Kind = FieldKind.Of(env.Settings, e.Field, previous);
+        var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field.Facts, kind);
+        ApplyFacts(state, e);
+        // ゲームに入ったら英数にし、チャット欄を開いたら日本語にする (閉じたら英数に戻すのは Handle)
+        if (kind.OutsideChat && !previous.OutsideChat) CompositionController.SetDirect(state.Field.Composition, true);
+        else if (previous.OutsideChat && kind is FieldKind.Game { Chat: true }) CompositionController.SetDirect(state.Field.Composition, false);
+        var before = CodeLines.LineBefore(state, e.Field);
+        if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !kind.OutsideChat, before);
+        // キャレットの移動 (ApplyFacts)・覚えたモード (EnterField) で JapaneseLine が変わるので、kind でなく今の種類を入れる
+        return new(e.Field, env.App, state.Field.Kind, before, InputModes.ShowsJapanese(state, before, env.App), active);
     }
 
     /// <summary>パスワード欄に入った・パスワード欄の出来事。受け持たずに、入力モードだけを引き継いで入力欄の状態を作り直す。</summary>
@@ -87,47 +101,38 @@ internal static class ImeSession
         return new(ImeStates.InitialState(false, !Direct(state), ForField(state, env).App, game: false, entered: false, rev), Pass);
     }
 
-    /// <summary>ゲームか (<see cref="ImeFields.IsGame"/>)。ゲームに入ったら英数にし、チャット欄を開いたら日本語にする (閉じたら英数に戻すのは <see cref="Handle"/>)。</summary>
-    private static bool ApplyGame(ImeSessionState state, Settings all)
-    {
-        var game = ImeFields.IsGame(all, state.Field.Facts);
-        if (game && !state.Field.Game) CompositionController.SetDirect(state.Field.Composition, true);
-        else if (state.Field.Game && ImeFields.IsGameChat(all, state.Field.Facts)) CompositionController.SetDirect(state.Field.Composition, false);
-        state.Field.Game = game;
-        return game;
-    }
-
     /// <summary>出来事の種類ごとの処理。view が null だと、フロントは変換中の表示を消すので、表示を変えない出来事は今の表示を返す。</summary>
-    private static Handled Dispatch(ImeSessionState state, ImeEnv env, ImeEvent e, bool active, bool wasJapanese, string? before, (string Text, string Typed)? lastSnippet) =>
+    private static Handled Dispatch(ImeSessionState state, ImeEnv env, EventContext c, ImeEvent e, (string Text, string Typed)? lastSnippet) =>
         e.Match(new ImeEvent.Cases<Handled>
         {
-            KeyPressed = pressed => active ? HandleKey(state, env, pressed.Key, e.Field, before, lastSnippet) : Leave(state, env),
-            KeyReleased = released => !active ? Unchanged(state, env)
-                : released.Key.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu ? AltKeys.AltReleased(state, env, released.Key, before)
+            KeyPressed = pressed => c.Active ? HandleKey(state, env, c, pressed.Key, lastSnippet) : Leave(state, env),
+            KeyReleased = released => !c.Active ? Unchanged(state, env)
+                : released.Key.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu ? AltKeys.AltReleased(state, env, released.Key, c.LineBefore)
                 : HandleKeyUp(state, env, ToggleShortcut.NormalizeKey(released.Key.Vk), released.Key.Physical),
-            ModeToggleRequested = _ => active ? InputModes.Switch(state, env, !wasJapanese, before, toggle: true) : Unchanged(state, env),
-            JapaneseModeSelected = _ => active ? InputModes.Switch(state, env, true, before, toggle: false) : Unchanged(state, env),
-            AlphanumericModeSelected = _ => active ? InputModes.Switch(state, env, false, before, toggle: false) : Unchanged(state, env),
+            ModeToggleRequested = _ => c.Active ? InputModes.Switch(state, env, !c.Japanese, c.LineBefore, toggle: true) : Unchanged(state, env),
+            JapaneseModeSelected = _ => c.Active ? InputModes.Switch(state, env, true, c.LineBefore, toggle: false) : Unchanged(state, env),
+            AlphanumericModeSelected = _ => c.Active ? InputModes.Switch(state, env, false, c.LineBefore, toggle: false) : Unchanged(state, env),
             CommitRequested = _ => CommitPending(state, env),
             CommittedByApp = _ => CommittedOutside(state, env),
             // 番号は前の応答の一覧 (変換の候補か、予測変換の候補とその後ろに並べた入力中の文節の候補か) で読む
-            CandidateClicked = clicked => clicked.CommitThroughClause && !active ? Unchanged(state, env)
+            CandidateClicked = clicked => clicked.CommitThroughClause && !c.Active ? Unchanged(state, env)
                 : state.Field.ListedPredictions ? SelectPrediction(state, env, clicked.Index)
                 : SelectCandidate(state, env, clicked.Index, clicked.CommitThroughClause),
             CandidateHighlighted = highlighted => state.Field.ListedPredictions ? Unchanged(state, env) : SelectCandidate(state, env, highlighted.Index),
-            ConversionFinished = _ => active && RefreshConversion(state, env) is { } refreshed ? refreshed : Unchanged(state, env),
+            ConversionFinished = _ => c.Active && RefreshConversion(state, env) is { } refreshed ? refreshed : Unchanged(state, env),
             CaretMoved = _ => Unchanged(state, env),
             StateRequested = _ => Unchanged(state, env),
             InstanceDestroyed = _ => Unchanged(state, env),
         });
 
     /// <summary>出来事を処理した後にフロントに返す状態。switched は、入力モードを明示的に切り替えて表示するモードが変わったか。</summary>
-    private static ImeState StateAfter(ImeSessionState state, ImeEnv env, ImeEvent e, bool active, bool game, bool switched, string? before, SessionResult result, long rev)
+    private static ImeState StateAfter(ImeSessionState state, ImeEnv env, EventContext c, ImeEvent e, bool switched, SessionResult result, long rev)
     {
-        var settings = env.App;
+        var settings = c.Settings;
+        var active = c.Active;
         var snippetKeys = SnippetInput.CapturedKeys(state, env, e, result);
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
-        var japanese = InputModes.ShowsJapanese(state, before, settings);
+        var japanese = InputModes.ShowsJapanese(state, c.LineBefore, settings);
         state.Field.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
         var indicate = switched && settings.EffectiveModeIndicator != ModeIndicatorTiming.Never ||
             ImeFields.AnnouncesFocus(e) && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus;
@@ -137,12 +142,12 @@ internal static class ImeSession
             ImeOpen = !Direct(state),
             LanguageMode = active && japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && indicate && result.View is null ? ImeStates.ModeIndicatorMs : 0,
-            Capture = ImeStates.Capture(active, Direct(state), japanese, DirectEnglishWord(state), settings, game, ComposingControlKeys(state, env), snippetKeys),
+            Capture = ImeStates.Capture(active, Direct(state), japanese, DirectEnglishWord(state), settings, c.Kind.OutsideChat, ComposingControlKeys(state, env), snippetKeys),
             Revision = rev,
         };
     }
 
-    private static void ApplyFacts(ImeSessionState state, ImeEvent e, Settings settings)
+    private static void ApplyFacts(ImeSessionState state, ImeEvent e)
     {
         // OS の IME の開閉が変わった (アプリ・Windows が変えた・ほかのフロントの操作): 本体のモードを合わせる
         if (e.ImeOpen is { } open && Direct(state) == open)
@@ -168,9 +173,6 @@ internal static class ImeSession
             if (caret.FocusLeft || caret.FocusEntered) CodeLines.ForgetCodeLine(state);
         }
         if (e.Field is not { } field) return;
-        // エディターとターミナルを行き来した (VS Code など、同じ入力欄の本体のまま)・コードの入力欄でなくなった: 日本語にしていたら英数に戻す
-        if (CodeLines.CodeFocusOf(field, settings) is { } focus)
-            state.Field.Code = focus == CodeFocus.None ? null : state.Field.Code is { } code && code.Terminal == (focus == CodeFocus.Terminal) ? code : new CodeField(focus == CodeFocus.Terminal);
         // コードの入力欄でキャレットの前を読めないと、コードの行として英数にする。読めない入力欄を調べられるように、変わったときだけ書く
         var unreadable = CodeLines.CodeInput(state) && field.Before is null;
         if (unreadable != state.Field.UnreadableCode)
@@ -193,9 +195,10 @@ internal static class ImeSession
         return key with { Ch = key.Shift ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c) };
     }
 
-    private static Handled HandleKey(ImeSessionState state, ImeEnv env, ImeKey key, ImeField? field, string? before, (string Text, string Typed)? lastSnippet)
+    private static Handled HandleKey(ImeSessionState state, ImeEnv env, EventContext c, ImeKey key, (string Text, string Typed)? lastSnippet)
     {
-        var settings = env.App;
+        var settings = c.Settings;
+        var field = c.Field;
         var originalCh = key.Ch;
         key = CapsLockApplied(key, settings);
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : VirtualKeyOf(key.Ch);
@@ -205,7 +208,7 @@ internal static class ImeSession
             AltKeys.AltPressed(state, key, vk);
             return PassThrough(state, env);
         }
-        if (InputModes.HandleKey(state, env, key, vk, field, before) is { } mode) return mode;
+        if (InputModes.HandleKey(state, env, c, key, vk) is { } mode) return mode;
         if (!IsComposing(state) && !key.Ctrl && !key.Alt && !key.Command && SnippetInput.Snippet(state, env, vk, key, field?.Before, lastSnippet) is { } snippet) return snippet;
         if (PassesCharacter(state, env, key) is { } passed) return passed;
         var result = ComposeKey(state, env, vk, KeyPosition(vk, key, settings), key.Ch > 0 ? (char)key.Ch : null, key.Shift, key.Ctrl, key.Alt, key.Command, key.ReleaseFollows, keyField: field,
@@ -417,7 +420,7 @@ internal static class ImeSession
     private static bool SlashAtStart(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
     {
         var comment = lineKind == LineKind.Comment;
-        var passesSlash = state.Field.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
+        var passesSlash = state.Field.Kind is not FieldKind.Code { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
         return !modifier && !IsComposing(state) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment, settings.EnglishMentions) && settings.SigilWordsDirect &&
             SigilWord.PassesAfter(before, '/', comment, settings.EnglishMentions);
     }

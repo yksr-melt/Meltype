@@ -28,7 +28,7 @@ internal static class InputModes
     internal static void EnterField(ImeSessionState state, ImeEnv env, bool switches, string? before)
     {
         state.Field.FreshFocus = true;
-        if (switches && !ImeSession.IsComposing(state) && LearnedMode(env, state.Field.Facts) is { } learned && learned != ShowsJapanese(state, before, env.App))
+        if (switches && !ImeSession.IsComposing(state) && LearnedMode(env, state.Field.Facts, state.Field.Kind) is { } learned && learned != ShowsJapanese(state, before, env.App))
             Switch(state, env, learned, before, toggle: false);
     }
 
@@ -36,9 +36,10 @@ internal static class InputModes
     /// 入力モードを切り替えるキー (ImeOn・ImeOff・設定「入力モード切り替えキー」・半角/全角・英数・かな・変換・無変換) とロックのキー。
     /// 処理したら結果、ほかのキーなら null。
     /// </summary>
-    internal static Handled? HandleKey(ImeSessionState state, ImeEnv env, ImeKey key, int vk, ImeField? field, string? before)
+    internal static Handled? HandleKey(ImeSessionState state, ImeEnv env, EventContext c, ImeKey key, int vk)
     {
-        var settings = env.App;
+        var settings = c.Settings;
+        var before = c.LineBefore;
         var modifiers = Modifiers(key);
         var plain = modifiers == ShortcutModifiers.None;
         if (plain && vk is VirtualKeys.ImeOn or VirtualKeys.ImeOff)
@@ -57,7 +58,7 @@ internal static class InputModes
         if (IsLockKey(vk)) return ImeSession.PassThrough(state, env);
         if (vk == ToggleShortcut.Hankaku && !key.Ctrl && !key.Alt && !ImeSession.IsComposing(state)) return ImeSession.Consumed;
         if (vk == VirtualKeys.OemAttn && plain) return Switch(state, env, false, before, toggle: false);
-        return vk is VirtualKeys.Kana or VirtualKeys.Convert or VirtualKeys.NonConvert && plain ? RoleKey(state, env, key, vk, field, before) : null;
+        return vk is VirtualKeys.Kana or VirtualKeys.Convert or VirtualKeys.NonConvert && plain ? RoleKey(state, env, c, key, vk) : null;
     }
 
     /// <summary>設定「入力モード切り替えキー」。入力中は変換ボックスの英字表示の切り替え。変換中は変換ボックスのキーとして使う (Shift+Space は「前の候補へ」)。</summary>
@@ -69,19 +70,20 @@ internal static class InputModes
     }
 
     /// <summary>かな・変換・無変換。変換ボックスで使わなければ (<see cref="ImeSession.HandleRoleKey"/>)、日本語 / 英数にする。</summary>
-    private static Handled? RoleKey(ImeSessionState state, ImeEnv env, ImeKey key, int vk, ImeField? field, string? before)
+    private static Handled? RoleKey(ImeSessionState state, ImeEnv env, EventContext c, ImeKey key, int vk)
     {
         if (ImeSession.HandleRoleKey(state, env, vk) is { } role) return role;
+        var before = c.LineBefore;
         // 入力中の無変換は、英数キーと同じく確定してから英数にする。入力中の変換・かなは変換ボックスのキー
         var switches = ImeSession.IsComposing(state) ? vk == VirtualKeys.NonConvert
-            : !(vk == VirtualKeys.Convert && ShowsJapanese(state, before, env.App) && field?.Selection is { Length: > 0 });
+            : !(vk == VirtualKeys.Convert && ShowsJapanese(state, before, env.App) && c.Field?.Selection is { Length: > 0 });
         if (!switches || IsThumbKey(state, vk, env.App)) return null;
         return key.Repeat ? ImeSession.Consumed : Switch(state, env, vk != VirtualKeys.NonConvert, before, toggle: false);
     }
 
     /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。</summary>
-    public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
-        !ImeFields.IsGame(env.Settings, field) && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
+    public static bool? LearnedMode(ImeEnv env, ImeField? field, FieldKind kind) =>
+        !kind.OutsideChat && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
 
     /// <summary>
     /// 入力欄に入ってまだ何も打たないうちに切り替えたら、その入力欄のモードとして覚える。打ち始めたら (文字のキー・確定) 覚えない

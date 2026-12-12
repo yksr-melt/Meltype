@@ -40,8 +40,7 @@ internal sealed class FieldSession
     // 直前に入れた定型文 (すぐに Esc を押したら、打った ;名前 に戻す)
     public (string Text, string Typed)? LastSnippet;
 
-    // 前の出来事の入力欄がゲームだった
-    public bool Game;
+    public FieldKind Kind = FieldKind.Text.Instance;
 
     // ---- 左右の Alt の単独押し (設定「左 Alt で英数 / 右 Alt で日本語」) ----
     // 押している左右の Alt と、単独押しにしない理由 (null なら、まだ単独押しの途中)
@@ -67,16 +66,12 @@ internal sealed class FieldSession
 
     // ---- 変換ボックスへの入力 (コードの行・/command・英数状態) ----
     public readonly CompositionState Composition;
-
-    /// <summary>
-    /// コードの入力欄 (コードの入力欄でなければ null)。コードの入力欄ではコメント・文字列以外を直接入力する。コメント・文字列の中かは、
-    /// フロントが渡すキャレットの前の文字 (before) だけで決め、打ったキーから行を追いかけない。
-    /// </summary>
-    public CodeField? Code;
 }
 
-/// <summary>
-/// コードの入力欄。Terminal はターミナルか。JapaneseLine は 半角/全角 で、コードの行でも日本語にしている (改行しても続ける。Meltype キーボードと同じ)。
-/// エディターとターミナルを行き来したら・コードの入力欄に入り直したら、JapaneseLine は false から始める。
-/// </summary>
-internal sealed record CodeField(bool Terminal, bool JapaneseLine = false);
+/// <summary>出来事の始めに決めた文脈。出来事を処理する間は変えない。フロントに返す状態は、出来事の後の状態から決める。</summary>
+/// <param name="Field">この出来事に付いてきた入力欄 (無ければ null)。キャレットの前 (定型文・確定し直しの照合)・選択は、これだけを使う。</param>
+/// <param name="Settings">アプリ別設定を反映したもの。</param>
+/// <param name="LineBefore">コードの行の判断に使うキャレットの前 (<see cref="CodeLines.LineBefore"/>)。</param>
+/// <param name="Japanese">表示するモードが日本語か。</param>
+/// <param name="Active">入力を受け持つか。</param>
+internal sealed record EventContext(ImeField? Field, Settings Settings, FieldKind Kind, string? LineBefore, bool Japanese, bool Active);
