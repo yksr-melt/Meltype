@@ -3,11 +3,11 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Mozc の変換サーバー (mozc_server) に mozc.patch を当てて、Linux・macOS 用にビルドする (Windows 版は Build-Mozc.ps1)。
+# Meltype の語の辞書の語を足した Mozc のデータ (mozc.data) もビルドする。Core は mozc_server を起動したら mozc.data を読ませる。
 #   native/mozc/build-mozc.sh [Mozc を置く場所 (既定: ~/mozc)] [Bazel のディスクキャッシュ]
-# 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、
+# 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、Python 3.10 以降 (PYTHON で場所を指定できる)、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
-# Mozc-UT の辞書を扱うときは Python 3.10 以降 (PYTHON で場所を指定できる)。
-# できたものは native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
+# できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
 #
 # Mozc-UT の辞書 (https://github.com/utuhiro78/merge-ut-dictionaries などで作る mozcdic-ut.txt) を
 # 変換の候補に足す場合は、環境変数 MELTYPE_UT_DICTIONARY にそのファイルを指定する。
@@ -47,26 +47,32 @@ mkdir -p "$out"
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
 # Build-Mozc.ps1 は Mozc の版を変える前に、足した dictionary_ut.txt の行を消している。このスクリプトは Mozc が無いときに
 # 取るだけで版を変えないので要らないが、版を合わせる処理を足すときは同じ手当てが要る。
+# Meltype の語の辞書の語 (make-meltype-dictionary.py が書く dictionary_meltype.txt) も同じように BUILD.bazel に足す。
+# mozc_server は dictionary_meltype.txt を空にしてビルドし、語は mozc.data にだけ入れる (語を変えても mozc_server は変わらない)。
 dictionary_build="$src/data/dictionary_oss/BUILD.bazel"
-if ! grep -q '"dictionary_ut.txt"' "$dictionary_build"; then
-    perl -pi -e 's/^( *)"dictionary09\.txt",$/$&\n$1"dictionary_ut.txt",/' "$dictionary_build"
-    if ! grep -q '"dictionary_ut.txt"' "$dictionary_build"; then
-        echo "エラー: $dictionary_build に dictionary_ut.txt を足せませんでした (Mozc の BUILD.bazel の形が変わった可能性があります)。" >&2
-        exit 1
+for name in dictionary_ut.txt dictionary_meltype.txt; do
+    if ! grep -q "\"$name\"" "$dictionary_build"; then
+        NAME="$name" perl -pi -e 's/^( *)"dictionary09\.txt",$/$&\n$1"$ENV{NAME}",/' "$dictionary_build"
+        if ! grep -q "\"$name\"" "$dictionary_build"; then
+            echo "エラー: $dictionary_build に $name を足せませんでした (Mozc の BUILD.bazel の形が変わった可能性があります)。" >&2
+            exit 1
+        fi
     fi
-fi
+done
 : > "$src/data/dictionary_oss/dictionary_ut.txt"
+: > "$src/data/dictionary_oss/dictionary_meltype.txt"
+
+python="${PYTHON:-python3}"
+if ! command -v "$python" >/dev/null 2>&1; then
+    echo "エラー: Python 3.10 以降が見つかりません ($python)。Meltype の語の辞書と Mozc-UT の辞書を Mozc の辞書の形にするのに使います。" >&2
+    exit 1
+fi
 
 # 統合した内容 (辞書と Mozc のハッシュ) は、ビルドが通ってから印 (MOZC-UT.json) にする。
 # 途中で失敗したときに印だけ消すと、前のビルドの mozc_server (Mozc-UT 入りのことがある) が
 # 標準の mozc_server に見えてしまうため、ビルドが終わるまでは書かない。
 report=""
 if [[ -n "$ut_dictionary" ]]; then
-    python="${PYTHON:-python3}"
-    if ! command -v "$python" >/dev/null 2>&1; then
-        echo "エラー: Python 3.10 以降が見つかりません ($python)。Mozc-UT の辞書の統合に使います。" >&2
-        exit 1
-    fi
     report="$(mktemp)"
     if ! "$python" "$here/merge-ut-dictionary.py" --mozc-src "$src" \
         --dictionary "$ut_dictionary" --report "$report"; then
@@ -125,6 +131,17 @@ rm -f "$out/MOZC-UT.json"
 cp -f data/installer/credits_en.html "$out/MOZC-CREDITS.html"
 cp -f "$mozc/LICENSE" "$out/MOZC-LICENSE.txt"
 echo "作成しました: $out/mozc_server"
+
+# Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc・同じ Mozc-UT の辞書から作る
+# (Mozc は版の違うデータを読まない)。mozc_server の options から、ターゲットだけを替える。
+# ビルドに失敗したときに前の mozc.data (前の mozc_server のもの) が残らないよう、先に消す
+rm -f "$out/mozc.data"
+"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$here/../../dictionaries/words"
+options[1]=//data_manager/oss:mozc_dataset_for_oss
+"${BAZEL:-bazel}" "${options[@]}"
+cp -f bazel-bin/data_manager/oss/mozc.data "$out/"
+chmod u+w "$out/mozc.data"
+echo "作成しました: $out/mozc.data"
 if [[ -n "$ut_dictionary" ]]; then
     echo "この mozc_server には Mozc-UT の辞書が入っています ($out/MOZC-UT.json)。"
     echo "再配布するときは、辞書ごとのライセンスに従ってください (native/mozc/README.md)。"

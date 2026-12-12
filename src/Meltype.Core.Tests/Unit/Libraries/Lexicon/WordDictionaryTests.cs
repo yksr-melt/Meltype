@@ -51,7 +51,11 @@ public static class WordDictionaryTests
     [Fact]
     public static void EveryWordClassHasMozcPos()
     {
-        foreach (var wordClass in Enum.GetValues<WordClass>()) Assert.NotEmpty(Dictionary.UserDictionary.MozcPos(wordClass));
+        foreach (var wordClass in Enum.GetValues<WordClass>())
+        {
+            Assert.NotEmpty(Dictionary.UserDictionary.MozcPos(wordClass));
+            _ = Dictionary.UserDictionary.Conjugates(wordClass);
+        }
     }
 
     [Fact]

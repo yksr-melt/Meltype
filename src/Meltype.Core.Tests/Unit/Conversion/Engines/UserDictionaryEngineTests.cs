@@ -21,6 +21,8 @@ public static class UserDictionaryEngineTests
         Assert.Equal(1, words.Count(w => w is { Reading: "ほんあか", Word: "本垢" }), "ユーザーの語と同じ語句は 1 つだけ渡す");
         Assert.Equal("ほんあか", string.Join(" ", dictionary.Words.Select(w => w.Reading)), "同梱の語句はユーザー辞書の一覧に出さない");
         Assert.True(words.Contains(new UserWord("めすがきくちょう", "メスガキ口調", "名詞")), "Zenzai の誤変換を直す語句も Mozc に渡す");
+        Assert.True(words.Contains(new UserWord("ごかいうむ", "誤解生む", "動詞マ行五段")), "mozc.txt の活用する語は、Mozc に活用させるためにユーザー辞書に渡す");
+        Assert.True(!words.Any(w => w.Word == "ブルアカ"), "mozc.txt の活用しない語は Mozc のデータ (mozc.data) に入っているので渡さない");
         Assert.Empty(dictionary.Lookup("あげあしとる"));
         Assert.Empty(new UserDictionary(null, builtIn: false).EngineWords().Words);
     }
@@ -30,9 +32,10 @@ public static class UserDictionaryEngineTests
     {
         // いちがっき → 壱学期 を登録すると、同梱の語句 いち|がっき → 一|学期 で上書きしていた
         var dictionary = new UserDictionary(null);
-        Assert.True(dictionary.EngineWords().Words.Any(w => w.Word == "一学期"), "同梱の語句も渡す");
+        Assert.True(dictionary.EngineWords().Words.Any(w => w.Word == "所詮"), "同梱の語句も渡す");
+        dictionary.Add("しょせん", "初戦");
+        Assert.True(dictionary.EngineWords().Words.Where(w => w.Reading == "しょせん").Select(w => w.Word).SequenceEqual(["初戦"]), "同じ読みの語句は渡さない");
         dictionary.Add("いちがっき", "壱学期");
-        Assert.True(dictionary.EngineWords().Words.Where(w => w.Reading == "いちがっき").Select(w => w.Word).SequenceEqual(["壱学期"]), "同じ読みの語句は渡さない");
         var k = new TypingHarness.Keyboard(converter: new Engine(new() { ["いちがっき"] = [new("いちがっき", "壱学期")] }), userDictionary: dictionary);
         k.Type("ichigakki ");
         Assert.Equal("壱学期", string.Concat(k.Host.View!.Clauses!));

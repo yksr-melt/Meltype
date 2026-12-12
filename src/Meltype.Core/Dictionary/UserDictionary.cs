@@ -53,8 +53,11 @@ public sealed class UserDictionary
         _importDirectory = importDirectory;
         if (builtIn)
         {
-            _engineFixes.AddRange(((string[])["mozc.txt", "cheap-zenzai-clone.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded)
-                .SelectMany(w => w.Readings.Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
+            // mozc.txt の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
+            // Mozc の辞書の形では活用した形を 1 つずつ書く必要があるので、活用する語だけをユーザー辞書に渡し、Mozc に活用させる
+            var words = WordDictionary.ReadEmbedded("mozc.txt").Where(w => Conjugates(w.Class))
+                .Concat(((string[])["cheap-zenzai-clone.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded));
+            _engineFixes.AddRange(words.SelectMany(w => w.Readings.Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }
         Load(FileTime(), ReadWords(warn: true));
     }
@@ -183,6 +186,16 @@ public sealed class UserDictionary
 
     /// <summary>.plist から読んだ語の数 (userdict.txt の語とは別)。</summary>
     public int ImportedCount => _imported.Count;
+
+    /// <summary>活用する語か。活用しない語の CLASS は native/mozc/make-meltype-dictionary.py の POS_OF_CLASS と揃える (SYMBOL は Mozc に渡さない)。</summary>
+    internal static bool Conjugates(WordClass wordClass) => wordClass switch
+    {
+        WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection or WordClass.Symbol => false,
+        WordClass.VerbIchidan or WordClass.VerbGodanK or WordClass.VerbGodanG or WordClass.VerbGodanS or WordClass.VerbGodanT or WordClass.VerbGodanN
+            or WordClass.VerbGodanB or WordClass.VerbGodanM or WordClass.VerbGodanR or WordClass.VerbGodanW or WordClass.VerbIku or WordClass.VerbAru
+            or WordClass.VerbGozaru or WordClass.VerbTou or WordClass.VerbKuru or WordClass.VerbSuru or WordClass.AdjI => true,
+        _ => throw new ArgumentOutOfRangeException(nameof(wordClass), wordClass, null),
+    };
 
     /// <summary>語の辞書の品詞を、Mozc のユーザー辞書の品詞名 (Mozc の src/data/rules/user_pos.def) にする。</summary>
     internal static string MozcPos(WordClass wordClass) => wordClass switch
