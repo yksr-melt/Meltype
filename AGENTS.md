@@ -48,6 +48,7 @@
   - 文脈依存: `nijigadeta` → 虹が出た / (AI に) 自我出た
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
+  - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い (Mozc: マジでのド遺体) / `genteigachakiterujan` → 限定ガチャ来てるじゃん (Mozc: 限定が茶着てるじゃん)
 - `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
 
 ## Issue に取り組むとき
