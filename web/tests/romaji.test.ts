@@ -20,7 +20,7 @@ describe("ローマ字→かな", () => {
       ["ko-hi-", "こーひー"],
       ["tsukue,", "つくえ、"],
       ["sumaatofon", "すまあとふぉん"],
-    ]) {
+    ] as const) {
       assert.equal(finalKana(typed), kana, typed);
     }
   });
@@ -33,7 +33,7 @@ describe("ローマ字→かな", () => {
       ["qo-to", "くぉーと"],
       ["whi-ru", "うぃーる"],
       ["kwa", "くぁ"],
-    ]) {
+    ] as const) {
       assert.equal(finalKana(typed), kana, typed);
     }
   });
@@ -57,7 +57,7 @@ describe("ローマ字→かな", () => {
 
 describe("お手本と打ったものの並べ方", () => {
   it("抜け・置き換え・余計な字を分ける", () => {
-    const kinds = (a, b) =>
+    const kinds = (a: string, b: string) =>
       align(a, b).map((op) => op.op + (op.want || op.got));
     assert.deepEqual(kinds("きょうは", "きうは"), [
       "sameき",
@@ -76,8 +76,9 @@ describe("お手本と打ったものの並べ方", () => {
 
 describe("お手本のローマ字と、関係ない入力", async () => {
   const { toRomaji } = await import("../public/assets/js/romaji.js");
-  const { accuracyOf, previewKana, replay, suspicious } =
-    await import("../public/assets/js/typing-check.js");
+  const { accuracyOf, previewKana, replay, suspicious } = await import(
+    "../public/assets/js/typing-check.js"
+  );
   const reading = "きょうはあさからあめがふっている。";
 
   it("「！？〜「」（）…」は ! ? ~ [ ] ( ) と . 3 回で打つ", () => {
@@ -100,8 +101,8 @@ describe("お手本のローマ字と、関係ない入力", async () => {
     );
   });
 
-  const keysOf = (text) =>
-    [...text].map((char) => [
+  const keysOf = (text: string) =>
+    [...text].map((char): [string, string, number, number] => [
       char === "<" ? "Backspace" : "Key",
       char === "<" ? "Backspace" : char,
       0,
@@ -136,7 +137,7 @@ describe("お手本のローマ字と、関係ない入力", async () => {
   });
 
   it("版 1 の記録は、Backspace で 1 文字消していたときの決まりで組み立てる", () => {
-    const keys = [
+    const keys: [string, string, number, number | null][] = [
       ["KeyK", "k", 0, 10],
       ["KeyY", "y", 20, 30],
       ["KeyP", "p", 40, 50],
@@ -156,7 +157,7 @@ describe("お手本のローマ字と、関係ない入力", async () => {
       ["konnote", "こんnote", "こんnote", "konnot"],
       ["apple", "appとapple", "apple", "appl"],
       ["googleka", "googleか", "googleか", "google"],
-    ]) {
+    ] as const) {
       assert.deepEqual(
         previewKana(typed, reading),
         { kana, pending: "" },

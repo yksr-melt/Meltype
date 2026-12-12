@@ -1,6 +1,43 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
+/** @typedef {"image" | "video" | "text" | "json"} FileGroup */
+/** @typedef {{ mime: string, group: FileGroup }} FileType */
+
+/**
+ * @typedef {object} FieldBase
+ * @property {string} id
+ * @property {string} label
+ * @property {string} [placeholder]
+ * @property {string} [hint]
+ * @property {number} [max] 文字数の上限。無ければ type ごとの LIMITS
+ */
+/**
+ * フォームに出す欄
+ * @typedef {FieldBase & ({ type: "text" | "textarea" | "code" } | { type: "select" | "checks", options: string[] })} Field
+ */
+/**
+ * フォームから外した欄。保存済みの報告の表示だけに使う
+ * @typedef {{ id: string, label: string, type: Field["type"] }} RetiredField
+ */
+/**
+ * @typedef {object} Form
+ * @property {string} id
+ * @property {string} label
+ * @property {string} summary
+ * @property {string} template .github/ISSUE_TEMPLATE のファイル名
+ * @property {string} githubLabel
+ * @property {string} prefix
+ * @property {string} note
+ * @property {Field[]} required
+ * @property {Field[]} optional
+ * @property {RetiredField[]} [retired]
+ */
+/** checks の欄は string[]、ほかは string */
+/** @typedef {string | string[]} FieldValue */
+/** @typedef {Record<string, FieldValue>} Fields */
+/** @typedef {{ name: string, size: number, mime: string, group: FileGroup }} CheckedFile */
+
 export const LIMITS = {
   maxFiles: 3,
   maxFileBytes: 10 * 1024 * 1024,
@@ -12,6 +49,7 @@ export const LIMITS = {
   fileName: 200,
 };
 
+/** @type {Record<string, FileType>} */
 export const FILE_TYPES = {
   png: { mime: "image/png", group: "image" },
   jpg: { mime: "image/jpeg", group: "image" },
@@ -25,16 +63,30 @@ export const FILE_TYPES = {
   json: { mime: "application/json; charset=utf-8", group: "json" },
 };
 
-export const FILE_ACCEPT = Object.keys(FILE_TYPES).map((ext) => "." + ext).join(",");
+export const FILE_ACCEPT = Object.keys(FILE_TYPES)
+  .map((ext) => "." + ext)
+  .join(",");
 
+/**
+ * @param {unknown} name
+ * @returns {FileType | null}
+ */
 export function fileTypeOf(name) {
-  const match = /\.([a-z0-9]+)$/i.exec(String(name || ""));
-  return match ? FILE_TYPES[match[1].toLowerCase()] || null : null;
+  const ext = /\.([a-z0-9]+)$/i.exec(String(name || ""))?.[1];
+  return ext ? FILE_TYPES[ext.toLowerCase()] || null : null;
 }
 
-const FRONTENDS = ["Windows (Meltype IME)", "Windows (Meltype キーボード)", "macOS", "Linux (fcitx5)", "Linux (IBus)", "分からない・まだ入れていない"];
+const FRONTENDS = [
+  "Windows (Meltype IME)",
+  "Windows (Meltype キーボード)",
+  "macOS",
+  "Linux (fcitx5)",
+  "Linux (IBus)",
+  "分からない・まだ入れていない",
+];
 const OS_SIMPLE = ["Windows", "Mac", "Linux"];
 
+/** @type {Field} */
 const CONTACT = {
   id: "contact",
   label: "連絡先",
@@ -44,6 +96,7 @@ const CONTACT = {
   max: LIMITS.contact,
 };
 
+/** @type {Field} */
 const ENVIRONMENT = {
   id: "environment",
   label: "実行環境",
@@ -53,6 +106,7 @@ const ENVIRONMENT = {
 
 export const PRIVATE_FIELDS = ["contact", "log", "environment"];
 
+/** @type {Form[]} */
 export const FORMS = [
   {
     id: "bug",
@@ -63,13 +117,36 @@ export const FORMS = [
     prefix: "不具合",
     note: "日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は「変換・判定の間違い」から送ってください。",
     required: [
-      { id: "actual", label: "何が起きたか", type: "textarea", placeholder: "Discord のメッセージ欄で kyouha と打って Space を押すと、打った文字が消えました。「今日は」に変換されてほしいです。", hint: "どのアプリで・何をしたら・どうなったか・どうなってほしかったかを書いてください。画面の様子は、スクリーンショットや録画にして下の「添付」に入れてもらえると助かります" },
-      { id: "frontend", label: "OS・フロントエンド", type: "select", options: FRONTENDS },
-      { id: "version", label: "Meltype の版", type: "text", placeholder: "1.4.0", hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください" },
+      {
+        id: "actual",
+        label: "何が起きたか",
+        type: "textarea",
+        placeholder:
+          "Discord のメッセージ欄で kyouha と打って Space を押すと、打った文字が消えました。「今日は」に変換されてほしいです。",
+        hint: "どのアプリで・何をしたら・どうなったか・どうなってほしかったかを書いてください。画面の様子は、スクリーンショットや録画にして下の「添付」に入れてもらえると助かります",
+      },
+      {
+        id: "frontend",
+        label: "OS・フロントエンド",
+        type: "select",
+        options: FRONTENDS,
+      },
+      {
+        id: "version",
+        label: "Meltype の版",
+        type: "text",
+        placeholder: "1.4.0",
+        hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
+      },
     ],
     optional: [
       ENVIRONMENT,
-      { id: "log", label: "ログ", type: "code", hint: "「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」→「コピー」。Windows の更新の不具合は %LOCALAPPDATA%\\Meltype\\update\\install.log の中身。見られて困る部分は消してから貼ってください" },
+      {
+        id: "log",
+        label: "ログ",
+        type: "code",
+        hint: "「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」→「コピー」。Windows の更新の不具合は %LOCALAPPDATA%\\Meltype\\update\\install.log の中身。見られて困る部分は消してから貼ってください",
+      },
       CONTACT,
     ],
     // フォームから外した欄。保存済みの報告 (180 日で消える) の表示だけに使う
@@ -86,22 +163,73 @@ export const FORMS = [
   {
     id: "misdetection",
     label: "変換・判定の間違い",
-    summary: "日本語のつもりが英字に・英語のつもりがかなに・変換の候補がおかしい",
+    summary:
+      "日本語のつもりが英字に・英語のつもりがかなに・変換の候補がおかしい",
     template: "2-misdetection.yml",
     githubLabel: "誤判定",
     prefix: "誤判定",
     note: "「打ったもの」と「期待した結果」があれば、そのままテストに入れて直せます。パスワードや個人的な文章は、似た例に書き換えてもらって大丈夫です。",
     required: [
-      { id: "typed", label: "打ったもの (キーをそのまま)", type: "text", placeholder: "nihongowohanasu" },
-      { id: "actual", label: "出たもの", type: "text", placeholder: "にほんgoを話す" },
-      { id: "expected", label: "期待した結果", type: "text", placeholder: "日本語を話す" },
-      { id: "zenzai", label: "Zenzai (zenz) を使っているか", type: "select", options: ["使っていない", "使っている", "分からない"], hint: "設定の「Zenzai を使う」です。ON だと変換の結果が変わります" },
-      { id: "version", label: "Meltype の版", type: "text", placeholder: "1.4.0", hint: "「ばーじょん」と打って変換すると、候補に出ます" },
+      {
+        id: "typed",
+        label: "打ったもの (キーをそのまま)",
+        type: "text",
+        placeholder: "nihongowohanasu",
+      },
+      {
+        id: "actual",
+        label: "出たもの",
+        type: "text",
+        placeholder: "にほんgoを話す",
+      },
+      {
+        id: "expected",
+        label: "期待した結果",
+        type: "text",
+        placeholder: "日本語を話す",
+      },
+      {
+        id: "zenzai",
+        label: "Zenzai (zenz) を使っているか",
+        type: "select",
+        options: ["使っていない", "使っている", "分からない"],
+        hint: "設定の「Zenzai を使う」です。ON だと変換の結果が変わります",
+      },
+      {
+        id: "version",
+        label: "Meltype の版",
+        type: "text",
+        placeholder: "1.4.0",
+        hint: "「ばーじょん」と打って変換すると、候補に出ます",
+      },
     ],
     optional: [
-      { id: "key", label: "最後に押したキー", type: "select", options: ["Space (変換)", "Enter (確定)", "打っている途中 (まだ確定していない)", "句読点・記号", "そのほか"] },
-      { id: "context", label: "前後の文", type: "textarea", placeholder: "前の行は「明日の会議の資料」", hint: "前の文によって判定が変わることがあります (英文の途中か、日本語の文の途中か)" },
-      { id: "app", label: "どのアプリで", type: "text", placeholder: "VS Code のエディター / Slack", hint: "コードエディター・チャット・検索欄などで判定の仕方が変わります" },
+      {
+        id: "key",
+        label: "最後に押したキー",
+        type: "select",
+        options: [
+          "Space (変換)",
+          "Enter (確定)",
+          "打っている途中 (まだ確定していない)",
+          "句読点・記号",
+          "そのほか",
+        ],
+      },
+      {
+        id: "context",
+        label: "前後の文",
+        type: "textarea",
+        placeholder: "前の行は「明日の会議の資料」",
+        hint: "前の文によって判定が変わることがあります (英文の途中か、日本語の文の途中か)",
+      },
+      {
+        id: "app",
+        label: "どのアプリで",
+        type: "text",
+        placeholder: "VS Code のエディター / Slack",
+        hint: "コードエディター・チャット・検索欄などで判定の仕方が変わります",
+      },
       { id: "os", label: "OS", type: "select", options: OS_SIMPLE },
       ENVIRONMENT,
       CONTACT,
@@ -118,11 +246,32 @@ export const FORMS = [
     prefix: "辞書",
     note: "自分で辞書 (dictionaries/) を直して Pull Request を送ってもらうこともできます。",
     required: [
-      { id: "kind", label: "種類", type: "select", options: ["カタカナで打ったときに英字の候補を出してほしい (しゃおみ → Xiaomi)", "ローマ字として読めても英字のままにしてほしい語 (固有名詞・英単語)", "変換の候補に出してほしい語 (同音異義語・新語)", "そのほか"] },
-      { id: "words", label: "語", type: "textarea", placeholder: "しゃおみ → Xiaomi\nふぁーうぇい → Huawei", hint: "1 行に 1 語。「読み → 出してほしい語」の形で書いてください" },
+      {
+        id: "kind",
+        label: "種類",
+        type: "select",
+        options: [
+          "カタカナで打ったときに英字の候補を出してほしい (しゃおみ → Xiaomi)",
+          "ローマ字として読めても英字のままにしてほしい語 (固有名詞・英単語)",
+          "変換の候補に出してほしい語 (同音異義語・新語)",
+          "そのほか",
+        ],
+      },
+      {
+        id: "words",
+        label: "語",
+        type: "textarea",
+        placeholder: "しゃおみ → Xiaomi\nふぁーうぇい → Huawei",
+        hint: "1 行に 1 語。「読み → 出してほしい語」の形で書いてください",
+      },
     ],
     optional: [
-      { id: "note", label: "補足", type: "textarea", hint: "どんなときに使う語か など" },
+      {
+        id: "note",
+        label: "補足",
+        type: "textarea",
+        hint: "どんなときに使う語か など",
+      },
       CONTACT,
     ],
   },
@@ -135,9 +284,26 @@ export const FORMS = [
     prefix: "提案",
     note: "今は不具合の修正と判定・変換の精度を優先しているため、すぐには入れられないことがあります。",
     required: [
-      { id: "problem", label: "困っていること", type: "textarea", placeholder: "Discord で絵文字を打つとき、毎回 : を打つのが面倒", hint: "どんな場面で、何が不便か" },
-      { id: "idea", label: "こうなってほしい", type: "textarea", hint: "具体例があれば書いてください" },
-      { id: "version", label: "Meltype の版", type: "text", placeholder: "1.4.0", hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください" },
+      {
+        id: "problem",
+        label: "困っていること",
+        type: "textarea",
+        placeholder: "Discord で絵文字を打つとき、毎回 : を打つのが面倒",
+        hint: "どんな場面で、何が不便か",
+      },
+      {
+        id: "idea",
+        label: "こうなってほしい",
+        type: "textarea",
+        hint: "具体例があれば書いてください",
+      },
+      {
+        id: "version",
+        label: "Meltype の版",
+        type: "text",
+        placeholder: "1.4.0",
+        hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
+      },
     ],
     optional: [CONTACT],
     // フォームから外した欄。保存済みの報告 (180 日で消える) の表示だけに使う
@@ -148,22 +314,46 @@ export const FORMS = [
   },
 ];
 
+/**
+ * @param {unknown} id
+ * @returns {Form | null}
+ */
 export function formById(id) {
   return FORMS.find((form) => form.id === id) || null;
 }
 
+/**
+ * @param {unknown} template
+ * @returns {Form | null}
+ */
 export function formByTemplate(template) {
   const name = String(template || "").toLowerCase();
   return FORMS.find((form) => form.template === name) || null;
 }
 
+/** @param {Field} field */
 export function maxLength(field) {
-  return field.max || LIMITS[field.type === "select" || field.type === "checks" ? "text" : field.type] || LIMITS.text;
+  return (
+    field.max ||
+    LIMITS[
+      field.type === "select" || field.type === "checks" ? "text" : field.type
+    ] ||
+    LIMITS.text
+  );
 }
 
+/**
+ * @param {Field} field
+ * @param {unknown} raw
+ * @returns {FieldValue}
+ */
 function cleanValue(field, raw) {
   if (field.type === "checks") {
-    const list = Array.isArray(raw) ? raw : raw == null || raw === "" ? [] : [raw];
+    const list = Array.isArray(raw)
+      ? raw
+      : raw == null || raw === ""
+        ? []
+        : [raw];
     return field.options.filter((option) => list.includes(option));
   }
   if (raw == null) return "";
@@ -171,26 +361,46 @@ function cleanValue(field, raw) {
   return field.type === "code" ? text.replace(/\s+$/, "") : text.trim();
 }
 
+/** @param {FieldValue} value */
 function isEmpty(value) {
   return Array.isArray(value) ? value.length === 0 : value === "";
 }
 
+/**
+ * @param {Form} form
+ * @param {unknown} input
+ * @returns {{ errors: Record<string, string>, fields: Fields }}
+ */
 export function validateFields(form, input) {
+  /** @type {Record<string, string>} */
   const errors = {};
+  /** @type {Fields} */
   const fields = {};
-  const source = input && typeof input === "object" ? input : {};
-  for (const [field, required] of [...form.required.map((f) => [f, true]), ...form.optional.map((f) => [f, false])]) {
-    const value = cleanValue(field, source[field.id]);
+  /** @type {Map<string, unknown>} */
+  const source = new Map(
+    input && typeof input === "object" ? Object.entries(input) : [],
+  );
+  for (const { field, required } of [
+    ...form.required.map((f) => ({ field: f, required: true })),
+    ...form.optional.map((f) => ({ field: f, required: false })),
+  ]) {
+    const value = cleanValue(field, source.get(field.id));
     if (isEmpty(value)) {
-      if (required) errors[field.id] = field.type === "select" ? "選んでください" : "書いてください";
+      if (required)
+        errors[field.id] =
+          field.type === "select" ? "選んでください" : "書いてください";
       continue;
     }
-    if (field.type === "select" && !field.options.includes(value)) {
+    if (
+      field.type === "select" &&
+      (typeof value !== "string" || !field.options.includes(value))
+    ) {
       errors[field.id] = "選択肢から選んでください";
       continue;
     }
     if (typeof value === "string" && value.length > maxLength(field)) {
-      errors[field.id] = `${maxLength(field).toLocaleString("ja-JP")} 文字までです`;
+      errors[field.id] =
+        `${maxLength(field).toLocaleString("ja-JP")} 文字までです`;
       continue;
     }
     fields[field.id] = value;
@@ -198,31 +408,60 @@ export function validateFields(form, input) {
   return { errors, fields };
 }
 
+/**
+ * @param {unknown} files
+ * @returns {{ error: string, files?: undefined } | { files: CheckedFile[], error?: undefined }}
+ */
 export function validateFiles(files) {
+  /** @type {readonly ({ name?: unknown, size?: unknown } | null | undefined)[]} */
   const list = Array.isArray(files) ? files : [];
-  if (list.length > LIMITS.maxFiles) return { error: `添付は ${LIMITS.maxFiles} ファイルまでです` };
+  if (list.length > LIMITS.maxFiles)
+    return { error: `添付は ${LIMITS.maxFiles} ファイルまでです` };
   let total = 0;
   const clean = [];
   for (const file of list) {
-    const name = String(file && file.name || "").replace(/[\u0000-\u001f\u007f\\/]/g, "_").slice(0, LIMITS.fileName);
+    const name = String((file && file.name) || "")
+      .replace(/[\u0000-\u001f\u007f\\/]/g, "_")
+      .slice(0, LIMITS.fileName);
     const size = Number(file && file.size);
     const type = fileTypeOf(name);
-    if (!name || !type) return { error: `${name || "名前のないファイル"} は添付できない種類です` };
-    if (!Number.isSafeInteger(size) || size <= 0) return { error: `${name} は空のファイルです` };
-    if (size > LIMITS.maxFileBytes) return { error: `${name} は大きすぎます (1 ファイル ${formatBytes(LIMITS.maxFileBytes)} まで)` };
+    if (!name || !type)
+      return {
+        error: `${name || "名前のないファイル"} は添付できない種類です`,
+      };
+    if (!Number.isSafeInteger(size) || size <= 0)
+      return { error: `${name} は空のファイルです` };
+    if (size > LIMITS.maxFileBytes)
+      return {
+        error: `${name} は大きすぎます (1 ファイル ${formatBytes(LIMITS.maxFileBytes)} まで)`,
+      };
     total += size;
     clean.push({ name, size, mime: type.mime, group: type.group });
   }
-  if (total > LIMITS.maxTotalBytes) return { error: `添付は合計 ${formatBytes(LIMITS.maxTotalBytes)} までです` };
+  if (total > LIMITS.maxTotalBytes)
+    return {
+      error: `添付は合計 ${formatBytes(LIMITS.maxTotalBytes)} までです`,
+    };
   return { files: clean };
 }
 
+/**
+ * @param {FieldValue | undefined} text
+ * @param {number} [length]
+ */
 function firstLine(text, length = 60) {
-  const line = String(text || "").split("\n").find((l) => l.trim()) || "";
+  const line =
+    String(text || "")
+      .split("\n")
+      .find((l) => l.trim()) || "";
   const trimmed = line.trim();
   return trimmed.length > length ? trimmed.slice(0, length - 1) + "…" : trimmed;
 }
 
+/**
+ * @param {Form} form
+ * @param {Fields} fields
+ */
 export function titleFor(form, fields) {
   switch (form.id) {
     case "bug":
@@ -230,7 +469,9 @@ export function titleFor(form, fields) {
     case "misdetection":
       return `[${form.prefix}] ${firstLine(fields.typed, 40)} → ${firstLine(fields.actual, 30)} (期待: ${firstLine(fields.expected, 30)})`;
     case "dictionary": {
-      const lines = String(fields.words || "").split("\n").filter((l) => l.trim());
+      const lines = String(fields.words || "")
+        .split("\n")
+        .filter((l) => l.trim());
       return `[${form.prefix}] ${firstLine(lines[0])}${lines.length > 1 ? ` ほか ${lines.length - 1} 語` : ""}`;
     }
     default:
@@ -238,15 +479,32 @@ export function titleFor(form, fields) {
   }
 }
 
+/**
+ * @param {Form} form
+ * @param {Fields} fields
+ */
 export function privateLabels(form, fields) {
   return [...form.required, ...form.optional]
-    .filter((field) => PRIVATE_FIELDS.includes(field.id) && fields[field.id] != null && !isEmpty(fields[field.id]))
+    .filter((field) => {
+      const value = fields[field.id];
+      return (
+        PRIVATE_FIELDS.includes(field.id) && value != null && !isEmpty(value)
+      );
+    })
     .map((field) => field.label);
 }
 
+/**
+ * @param {Form} form
+ * @param {Fields} fields
+ */
 export function toMarkdown(form, fields) {
   const parts = [];
-  for (const field of [...form.required, ...form.optional, ...(form.retired ?? [])]) {
+  for (const field of [
+    ...form.required,
+    ...form.optional,
+    ...(form.retired ?? []),
+  ]) {
     if (PRIVATE_FIELDS.includes(field.id)) continue;
     const value = fields[field.id];
     if (value == null || isEmpty(value)) continue;
@@ -261,19 +519,34 @@ export function toMarkdown(form, fields) {
 }
 
 // Issue の本文。ダッシュボードの下書きの表示と、Worker が作る Issue の本文の両方に使う
+/**
+ * @param {Form} form
+ * @param {{ id: number, created_at: number, fields: Fields, attachments: { name: string, size: number, uploaded_at: number | null }[] }} report created_at は UNIX 秒
+ */
 export function issueBody(form, report) {
   const lines = [toMarkdown(form, report.fields)];
   const files = report.attachments.filter((a) => a.uploaded_at);
-  if (files.length) lines.push(`### 添付\n\n${files.map((a) => `- ${a.name} (${formatBytes(a.size)})`).join("\n")}\n\n添付は報告ダッシュボードの #${report.id} にあります。`);
+  if (files.length)
+    lines.push(
+      `### 添付\n\n${files.map((a) => `- ${a.name} (${formatBytes(a.size)})`).join("\n")}\n\n添付は報告ダッシュボードの #${report.id} にあります。`,
+    );
   const hidden = privateLabels(form, report.fields);
-  if (hidden.length) lines.push(`${hidden.join("・")}は公開しないため載せていません。報告ダッシュボードの #${report.id} にあります。`);
-  const jst = new Date((report.created_at + 9 * 60 * 60) * 1000).toISOString().slice(0, 16).replace("T", " ");
+  if (hidden.length)
+    lines.push(
+      `${hidden.join("・")}は公開しないため載せていません。報告ダッシュボードの #${report.id} にあります。`,
+    );
+  const jst = new Date((report.created_at + 9 * 60 * 60) * 1000)
+    .toISOString()
+    .slice(0, 16)
+    .replace("T", " ");
   lines.push(`---\n報告フォームから (#${report.id}、${jst} JST)`);
   return lines.join("\n\n");
 }
 
+/** @param {number} bytes */
 export function formatBytes(bytes) {
-  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
+  if (bytes >= 1024 * 1024)
+    return `${(bytes / 1024 / 1024).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`;
   if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${bytes} B`;
 }

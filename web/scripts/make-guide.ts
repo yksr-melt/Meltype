@@ -2,12 +2,20 @@
 // Copyright (C) 2026 Meltype Contributors
 // docs/ の利用者向けの文書 (使い方・OS ごとの説明) から、公式サイトの使い方ガイド (public/guide/) を作る。
 // 文書は docs/ の Markdown だけを直す (public/guide/ は作るたびに消して作り直すので、コミットしない)。
-//   node scripts/make-guide.mjs
+//   node scripts/make-guide.ts
 // デプロイ (pnpm run deploy) の前にも実行する。
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked } from "marked";
+
+type Page = { file: string; slug: string; title: string };
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const docs = join(web, "..", "docs");
@@ -15,19 +23,19 @@ const out = join(web, "public", "guide");
 const repo = "https://github.com/yksr-melt/Meltype/blob/main/";
 
 // 文書とページの場所。題名はナビゲーションに出す名前
-export const PAGES = [
+export const PAGES: Page[] = [
   { file: "USAGE.md", slug: "", title: "使い方" },
   { file: "WINDOWS.md", slug: "windows", title: "Windows" },
   { file: "MACOS.md", slug: "macos", title: "Mac" },
   { file: "LINUX.md", slug: "linux", title: "Linux" },
 ];
 
-const pageUrl = (slug) => (slug ? `/guide/${slug}/` : "/guide/");
+const pageUrl = (slug: string) => (slug ? `/guide/${slug}/` : "/guide/");
 
 /** 文書の中のリンク・画像の行き先を、サイトの中の場所に直す。外のリンクと # だけのリンクはそのまま。 */
-export function rewriteUrl(url) {
+export function rewriteUrl(url: string): string {
   if (/^(?:[a-z]+:|#|\/)/i.test(url)) return url;
-  const [path, hash] = url.split("#", 2);
+  const [path = "", hash] = url.split("#", 2);
   const suffix = hash === undefined ? "" : `#${hash}`;
   const page = PAGES.find((p) => p.file === path);
   if (page) return pageUrl(page.slug) + suffix;
@@ -36,16 +44,26 @@ export function rewriteUrl(url) {
   return repo + posix.normalize(posix.join("docs", path)) + suffix;
 }
 
-const escapeHtml = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+};
+const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ESCAPES[c] ?? c);
 
 /**
  * GitHub と同じ見出しのアンカー (小文字にし、英数字・かな漢字・空白・- _ 以外を消し、空白を - にする。同じものは -1, -2 …)。
  * 文書の中のリンク (USAGE.md#英字を主に入力したいとき) は GitHub の見出しのアンカーを指すので、ガイドでも同じ id にする。
  */
-export function slugger() {
-  const seen = new Map();
+export function slugger(): (text: string) => string {
+  const seen = new Map<string, number>();
   return (text) => {
-    const base = text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "").replace(/ /g, "-");
+    const base = text
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
+      .replace(/ /g, "-");
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
     return count === 0 ? base : `${base}-${count}`;
@@ -53,11 +71,14 @@ export function slugger() {
 }
 
 /** Markdown を HTML にする。Markdown の中に直接書いた <img src> と <a href> も直す。見出しには GitHub と同じ id を付ける。 */
-export function render(markdown) {
+export function render(markdown: string): string {
   const marked = new Marked({ gfm: true });
   const slug = slugger();
   marked.use({
-    walkTokens(token) { if (token.type === "link" || token.type === "image") token.href = rewriteUrl(token.href); },
+    walkTokens(token) {
+      if (token.type === "link" || token.type === "image")
+        token.href = rewriteUrl(token.href);
+    },
     renderer: {
       heading({ tokens, depth }) {
         // 見出しの文字だけ (リンク・強調・コードの印を除いたもの) で id を作る
@@ -66,12 +87,19 @@ export function render(markdown) {
       },
     },
   });
-  return marked.parse(markdown).replace(/(<(?:img|a)\b[^>]*?\s(?:src|href)=")([^"]+)(")/g, (_, a, url, b) => a + rewriteUrl(url) + b);
+  return marked
+    .parse(markdown, { async: false })
+    .replace(
+      /(<(?:img|a)\b[^>]*?\s(?:src|href)=")([^"]+)(")/g,
+      (_, a: string, url: string, b: string) => a + rewriteUrl(url) + b,
+    );
 }
 
-function page({ title, slug }, body) {
-  const nav = PAGES.map((p) => `<a href="${pageUrl(p.slug)}"${p.slug === slug ? ' aria-current="page"' : ""}>${escapeHtml(p.title)}</a>`).join("\n      ");
-  const source = PAGES.find((p) => p.slug === slug).file;
+function page({ file: source, title, slug }: Page, body: string): string {
+  const nav = PAGES.map(
+    (p) =>
+      `<a href="${pageUrl(p.slug)}"${p.slug === slug ? ' aria-current="page"' : ""}>${escapeHtml(p.title)}</a>`,
+  ).join("\n      ");
   return `<!doctype html>
 <html lang="ja">
 <head>
@@ -132,14 +160,20 @@ ${body}
 `;
 }
 
-// node scripts/make-guide.mjs で実行したときだけ作る (テストから読み込んだときは作らない)。
+// node scripts/make-guide.ts で実行したときだけ作る (テストから読み込んだときは作らない)。
 // パスの書き方 (Windows のドライブ・空白・日本語) によらず、ファイルの場所で比べる
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   rmSync(out, { recursive: true, force: true });
   for (const p of PAGES) {
     const dir = p.slug ? join(out, p.slug) : out;
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "index.html"), page(p, render(readFileSync(join(docs, p.file), "utf8"))));
+    writeFileSync(
+      join(dir, "index.html"),
+      page(p, render(readFileSync(join(docs, p.file), "utf8"))),
+    );
   }
   cpSync(join(docs, "images"), join(out, "images"), { recursive: true });
   console.log(`使い方ガイドを作りました: ${PAGES.length} ページ`);

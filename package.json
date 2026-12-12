@@ -2,7 +2,12 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "format": "biome format --write .",
+    "typecheck": "node web/scripts/make-sentences.ts && tsc -p ."
+  },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2"
   }
