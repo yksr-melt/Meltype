@@ -1,9 +1,15 @@
-# 鳴潮 プレイアブルキャラクター名（2026-12-11、Ver.3.8）
-# 表記・読みの照合: https://wutheringwaves.kurogames.com/jp/main/news/detail/5713
+# Meltype 分野の辞書: 鳴潮の共鳴者名 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 2026年12月11日時点の日本語版 (Ver.3.8) を対象に、表記と読みを個別に調べて読み順に収録。
+# 漂泊者は属性で形態を区別できるよう、名前と属性を中黒でつないだ表記も収録。
+# 公式の共鳴者紹介とお知らせで照合。
+# https://wutheringwaves.kurogames.com/jp/main/
+# https://wutheringwaves.kurogames.com/jp/main/news/detail/5713
+# https://wutheringwaves.kurogames.com/jp/main/news/detail/5859
+# https://wutheringwaves.kurogames.com/jp/main/news/detail/2308
+# https://wutheringwaves.kurogames.com/jp/main/news/detail/5021
+# 初期の照合で参照した資料。
 # https://wikiwiki.jp/w-w/%E5%85%B1%E9%B3%B4%E8%80%85%E4%B8%80%E8%A6%A7
-# ローカル検証用。上記のページは名称や読みの照合先。収録データの再配布条件は確認中。
-# 形式: 語の辞書（表記<Tab>CLASS PROPER_NOUN<Tab>READING 読み …）。
-
 アンコ	CLASS PROPER_NOUN	READING あんこ
 アールト	CLASS PROPER_NOUN	READING あーると
 吟霖	CLASS PROPER_NOUN	READING いんりん
