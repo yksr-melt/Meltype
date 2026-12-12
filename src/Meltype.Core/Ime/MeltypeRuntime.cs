@@ -205,12 +205,12 @@ public sealed class MeltypeRuntime : IDisposable
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
         var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
-        var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, mozc, _time), _time);
+        var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, mozc, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
+            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""));
         ForgetZenzaiHallucinations(converter);
         ConnectUserDictionary(converter);

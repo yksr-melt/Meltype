@@ -107,16 +107,15 @@ public static class ProfileTests
     [Fact]
     public static void Profiles_KeepThisPcValues()
     {
-        // 起動する llama-server・モデル・GPU はこの PC で決める値。書き出さず、読み込んでも切り替えても今の値のまま
-        var a = new Settings { ZenzaiServerPath = "A:\\server.exe", ZenzaiModelPath = "A:\\model.gguf", ZenzaiDevice = "Vulkan0" }.Normalize();
+        // 起動する llama-server・モデルはこの PC で決める値。書き出さず、読み込んでも切り替えても今の値のまま
+        var a = new Settings { ZenzaiServerPath = "A:\\server.exe", ZenzaiModelPath = "A:\\model.gguf" }.Normalize();
         var file = a.ExportProfile();
-        Assert.True(!file.Contains("A:\\\\server.exe") && !file.Contains("A:\\\\model.gguf") && !file.Contains("Vulkan0"), "書き出さない");
+        Assert.True(!file.Contains("A:\\\\server.exe") && !file.Contains("A:\\\\model.gguf"), "書き出さない");
 
         var b = new Settings { ZenzaiServerPath = "B:\\server.exe" }.Normalize();
-        var imported = b.ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"x\",\"values\":{\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\",\"LogTypedText\":true,\"AllowInjectedInput\":true}}")!;
+        var imported = b.ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"x\",\"values\":{\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"LogTypedText\":true,\"AllowInjectedInput\":true}}")!;
         Assert.Equal("B:\\server.exe", imported.ZenzaiServerPath, "llama-server の場所は読み込まない");
         Assert.Equal("", imported.ZenzaiModelPath, "モデルの場所は読み込まない");
-        Assert.Equal("", imported.ZenzaiDevice, "GPU は読み込まない");
         Assert.True(!imported.LogTypedText && !imported.AllowInjectedInput, "記録・ほかのアプリが送ったキーの扱いは読み込まない");
 
         // 前の版が保存したプロファイルに入っている場所も、切り替えで読まない
