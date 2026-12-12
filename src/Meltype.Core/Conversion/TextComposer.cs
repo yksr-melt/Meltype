@@ -124,24 +124,23 @@ internal static class TextComposer
         text.Shown(text.Clauses(final, answer));
 
     /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
-    private static ComposedText? Formed(TypedText text, bool final) => text.Mode switch
-    {
-        DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric => ComposedText.English(Form(text.Mode, "", ApplyCase(text.Raw, text.Case))),
+    private static ComposedText? Formed(TypedText text, bool final) =>
+        text.Mode == DisplayMode.Auto ? null
         // 打った記号の形を決めてから、かなの形にする (「 → ｢)
-        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana =>
-            ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols).Text, "")),
-        DisplayMode.Auto => null,
-        var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
-    };
+        : text.Mode.IsKana() ? ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols).Text))
+        : ComposedText.English(Form(text.Mode, ApplyCase(text.Raw, text.Case)));
 
-    /// <summary>表示の形 mode (F6〜F10) にした文字。かなの形は読み reading (ひらがな) から、英数の形は打った英字 raw から作る。</summary>
-    public static string Form(DisplayMode mode, string reading, string raw) => mode switch
+    /// <summary>表示の形 mode がかなの形 (F6〜F8) か。</summary>
+    public static bool IsKana(this DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
+
+    /// <summary>表示の形 mode (F6〜F10) にした文字。text は、かなの形 (<see cref="IsKana"/>) なら読み (ひらがな)、英数の形なら打った英字。</summary>
+    public static string Form(DisplayMode mode, string text) => mode switch
     {
-        DisplayMode.Hiragana => reading,
-        DisplayMode.Katakana => KanaChars.ToKatakana(reading),
-        DisplayMode.HalfWidthKatakana => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(reading)),
-        DisplayMode.FullWidthAlphanumeric => TextChars.ToFullWidth(raw),
-        DisplayMode.HalfWidthAlphanumeric => raw,
+        DisplayMode.Hiragana => text,
+        DisplayMode.Katakana => KanaChars.ToKatakana(text),
+        DisplayMode.HalfWidthKatakana => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(text)),
+        DisplayMode.FullWidthAlphanumeric => TextChars.ToFullWidth(text),
+        DisplayMode.HalfWidthAlphanumeric => text,
         _ => throw new InvalidOperationException($"表示の形でない DisplayMode: {mode}"),
     };
 

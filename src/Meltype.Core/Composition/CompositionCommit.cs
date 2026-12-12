@@ -156,7 +156,7 @@ internal static class CompositionCommit
         else parts.Add($"F6〜F10 で選んだ表示 ({typed.Mode})");
         if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
             parts.Add("文節 " + string.Join(" | ", clauses.Select(c => (record ? $"{c.Reading}→{c.Text}" : $"({c.Reading.Length} 文字)") + (c.Changed ? " (選び直した)" : ""))));
-        else if (record && IsKanaMode(typed.Mode))
+        else if (record && typed.Mode.IsKana())
             parts.Add("形を当てる前の文節 " + string.Join(" | ", CommittedClauses(scene, env).Select(c => $"{c.Reading}→{c.Engine ?? "(英語)"}")));
         if (rule.Length > 0) parts.Add(rule);
         Diagnostics.Log.Decision($"確定: {Diagnostics.Log.Text(TypedText.Of(typed, env).Raw, record)}→{Diagnostics.Log.Text(text, record)}; {string.Join("; ", parts.Where(p => p.Length > 0))}");
@@ -172,9 +172,9 @@ internal static class CompositionCommit
         var input = scene.Input;
         var mode = input.Text.Mode;
         var left = ClausesBeforeForm(input, env, final: true, shownOnly: false).Select(c => c.Clause).ToList();
-        if (!IsKanaMode(mode)) return [.. left.Select(c => c with { Text = mode == DisplayMode.Auto ? c.Text : null })];
+        if (!mode.IsKana()) return [.. left.Select(c => c with { Text = mode == DisplayMode.Auto ? c.Text : null })];
         var matches = ReadingsMatch(input, env, left);
-        return [.. left.Select(c => c with { Text = matches ? TextComposer.Form(mode, c.Reading, "") : null })];
+        return [.. left.Select(c => c with { Text = matches ? TextComposer.Form(mode, c.Reading) : null })];
     }
 
     /// <summary>
@@ -206,11 +206,9 @@ internal static class CompositionCommit
         var shown = ClausesBeforeForm(input, env, final: false, shownOnly: true);
         if (shown.Where(c => c.Japanese).ToList() is not [(var clause, _, true)] || !clause.Reading.All(KanaChars.IsHiraganaOrLongMark) ||
             clause.Text?.Any(KanaChars.IsKanji) != true || !ReadingsMatch(input, env, shown.Select(c => c.Clause))) return;
-        var kana = TextComposer.Form(mode, clause.Reading, "");
+        var kana = TextComposer.Form(mode, clause.Reading);
         if (kana != clause.Text) env.Output.Learned.Add(new LearningEffect.Kana(clause.Reading, kana));
     }
-
-    private static bool IsKanaMode(DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
 
     // 自動の表示の文節: 確定するときと同じ並び (自動の表示で確定したときの文字。F6〜F8 なら当てる前の形)
     private static List<(CommittedClause Clause, bool Japanese, bool Converted)> AutoClauses(CompositionInput input, CompositionEnv env, bool final, bool shownOnly)

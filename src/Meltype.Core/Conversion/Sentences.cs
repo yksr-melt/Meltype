@@ -80,7 +80,7 @@ internal static class Sentences
     /// </summary>
     internal static StartedSentence? Start(CompositionTextState text, ConversionEnv env, bool preferJapanese, bool direct, string? selectionAtStart = null)
     {
-        var asKana = text.Mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
+        var asKana = text.Mode.IsKana();
         var typed = TypedText.Of(text, env);
         var segments = asKana ? typed.AllJapaneseSegments() : typed.ConversionSegments();
         var utility = Utilities(text, env, segments, direct, selectionAtStart);

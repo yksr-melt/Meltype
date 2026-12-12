@@ -188,9 +188,8 @@ internal static class ClauseCandidates
     /// </summary>
     public static string? Form(Clause clause, DisplayMode mode)
     {
-        var kana = mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
-        var source = kana ? clause.IsEnglish ? clause.Kana : clause.Reading : clause.IsEnglish ? clause.Reading : clause.Raw;
-        return source is null ? null : kana ? TextComposer.Form(mode, source, "") : TextComposer.Form(mode, "", source);
+        var source = mode.IsKana() ? clause.IsEnglish ? clause.Kana : clause.Reading : clause.IsEnglish ? clause.Reading : clause.Raw;
+        return source is null ? null : TextComposer.Form(mode, source);
     }
 
     /// <summary>候補 candidate の幅の注記: 同じ記号・英数字の半角と全角が両方 candidates にあるとき (# と ＃ は見分けにくい)。</summary>
