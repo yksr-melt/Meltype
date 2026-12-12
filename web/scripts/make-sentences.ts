@@ -108,7 +108,7 @@ export function parseFile(
         break;
       case "comment":
         break;
-      case "sentence":
+      case "sentence": {
         const found = ctx.seen.get(parsed.sentence.reading);
         if (found) {
           err.push(`${where}: 同じ読みの文が ${found} にあります`);
@@ -117,6 +117,7 @@ export function parseFile(
           sentences.push(parsed.sentence);
         }
         break;
+      }
       case "kind":
         if (kind) {
           err.push(`${where}: 種類が 2 回以上指定されています`);
@@ -138,12 +139,8 @@ export function parseFile(
   if (sentences.filter((s) => !s.retired).length === 0) {
     err.push(`${filename}: 出す文が 1 つもありません`);
   }
-  if (!kind) err.push("文の種類が指定されていません");
-  if (
-    err.length > 0 ||
-    !kind /* TS doesn't know that err.length >= 1 when !kind */
-  )
-    return errors(err);
+  // !kind のときは err に入れてあるが、TypeScript は err.length から kind を絞り込めない
+  if (err.length > 0 || !kind) return errors(err);
   return {
     type: "ok",
     kind: kind,
@@ -170,7 +167,7 @@ export function parseLine(
   if (parts.length !== 2) return error(`「表示する文|読み」の形にしてください`);
   const [text, reading] = parts.map((part) => part.trim());
   if (!text || !reading) return error(`文と読みの両方を書いてください`);
-  // only run non-necessary format checks for active lines, because these checks update but retired lines don't
+  // 書き方の検査は出す文だけにする。検査を後から厳しくしても、出さない文 (id を残すために消せない行) は直さずに済むように
   if (!retired) {
     if (!READING.test(reading))
       return error(
@@ -257,7 +254,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const out = relativePath("../public/assets/js/typing-sentences.js");
     writeFileSync(out, renderToJS(result));
     console.log(
-      `お手本 ${result.sentences.length} 文 (${result.kinds.map((k) => k.label).join("・")}) を書き出しました`,
+      `お手本 ${result.sentences.filter((s) => !s.retired).length} 文 (${result.kinds.map((k) => k.label).join("・")}) を書き出しました`,
     );
   } catch (err) {
     console.error(err);

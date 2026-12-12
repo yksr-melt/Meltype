@@ -40,16 +40,8 @@ describe("お手本の txt", () => {
       "種類: x\nまじ！？|まじ！？\n 出さない:まあいいか…|まあいいか…\nまあいいか...|まあいいか...\nえ〜、ほんとに？|えー、ほんとに？\n",
     );
     assert.equal(parsed.sentences.length, 4);
-    for (const sentence of [
-      "まじ", // so we can check the parsing itself is not throwing
-      "まあいいか…",
-      "まあいいか。。。",
-      "え~",
-      "ほんとに?",
-    ]) {
-      const parsed = parseResult(`種類: x\n${sentence}|${sentence}`);
-      assert.equal(parsed.type, sentence === "まじ" ? "ok" : "error");
-    }
+    for (const sentence of ["まあいいか…", "まあいいか。。。", "え~", "ほんとに?"])
+      parseShouldFail(`種類: x\n${sentence}|${sentence}`);
   });
 
   it("「出さない:」を付けた文も id を引けるように残す", () => {
