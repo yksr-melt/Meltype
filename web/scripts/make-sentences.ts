@@ -17,26 +17,16 @@ const READING = /^([ぁ-ゖー、。！？〜「」（）a-z0-9 -]|\.\.\.)+$/;
 // 長い文は打つのに疲れ、1 文の打鍵の上限 (src/typing.js) も大きくなる
 const MAX_KANA = 40;
 
-type Sha256Slice = string & { __brand_sha256_slice: never };
-type Name = string;
-type Content = string;
-export type Files = [Name, Content][];
-// 文の種類 (ふつう/ネットの文 など)
-export type KindLabel = string & { __brand_kind_label: never };
-export type KindId = string & { __brand_kind_id: never };
-type Kind = {
-  id: KindId;
-  label: KindLabel;
-};
+export type Files = [name: string, content: string][];
+type Kind = { id: string; label: string };
 type SentenceData = {
-  id: Sha256Slice;
+  id: string;
   text: string;
   reading: string;
   retired: boolean;
 };
-type WhereString = `${string}:${number}`;
-type Sentence = SentenceData & { kind: KindId };
-type JavaScriptString = string & { __brand_javascript_string: never };
+type Where = `${string}:${number}`;
+type Sentence = SentenceData & { kind: string };
 
 function error(text: string): { type: "error"; error: string } {
   return { type: "error", error: text };
@@ -45,11 +35,11 @@ function errors(texts: string[]): { type: "error"; errors: string[] } {
   return { type: "error", errors: texts };
 }
 
-export function sentenceId(text: string, reading: string): Sha256Slice {
+export function sentenceId(text: string, reading: string): string {
   return createHash("sha256")
     .update(`${text}\n${reading}`)
     .digest("hex")
-    .slice(0, 12) satisfies string as Sha256Slice;
+    .slice(0, 12);
 }
 
 // txt を読み、文の並びにする。間違いはファイル名と行番号を付けて集め、まとめて投げる
@@ -62,7 +52,7 @@ export function parse(
   const sentences: Sentence[] = [];
   const errors: string[] = [];
   const ctx = {
-    seen: new Map<string, WhereString>(),
+    seen: new Map<string, Where>(),
   };
   for (const [filename, content] of files) {
     const parsed = parseFile(ctx, filename, content);
@@ -84,7 +74,7 @@ export function parse(
 }
 
 export function parseFile(
-  ctx: { seen: Map<string, WhereString> },
+  ctx: { seen: Map<string, Where> },
   filename: string,
   content: string,
 ):
@@ -100,7 +90,7 @@ export function parseFile(
   const err: string[] = [];
   const sentences: SentenceData[] = [];
   for (const [idx, line] of content.split(/\r?\n/).entries()) {
-    const where: WhereString = `${filename}:${idx + 1}`;
+    const where: Where = `${filename}:${idx + 1}`;
     const parsed = parseLine(line.trim());
     switch (parsed.type) {
       case "error":
@@ -124,7 +114,7 @@ export function parseFile(
           break;
         }
         kind = {
-          id: kindFromFilename[1] satisfies string as KindId,
+          id: kindFromFilename[1],
           label: parsed.label,
         };
         break;
@@ -151,7 +141,7 @@ export function parseFile(
 export function parseLine(
   line: string,
 ):
-  | { type: "kind"; label: KindLabel }
+  | { type: "kind"; label: string }
   | { type: "error"; error: string }
   | { type: "comment" }
   | { type: "sentence"; sentence: SentenceData } {
@@ -159,7 +149,7 @@ export function parseLine(
   const label = /^種類:\s*(.+)$/.exec(line);
   if (label) {
     if (!label[1]) return error("種類の中身を書いてください");
-    return { type: "kind", label: label[1] satisfies string as KindLabel };
+    return { type: "kind", label: label[1] };
   }
   const retired = line.startsWith("出さない:");
   const parts = (retired ? line.slice("出さない:".length) : line).split("|");
@@ -204,13 +194,13 @@ export function readFiles(dir: string): Files {
     .map((name) => [name, readFileSync(dir + name, "utf8")]);
 }
 
-function renderToJS({
+export function renderToJS({
   kinds,
   sentences,
 }: {
   kinds: Kind[];
   sentences: Sentence[];
-}): JavaScriptString {
+}): string {
   return `/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
@@ -219,15 +209,9 @@ export const KINDS = ${JSON.stringify(kinds, null, 2)};
 
 export const SENTENCES = [
 ${sentences
-  .filter((s) => !s.retired)
   .map(
-    (s) =>
-      `  ${JSON.stringify({
-        kind: s.kind,
-        id: s.id,
-        text: s.text,
-        reading: s.reading,
-      })},`,
+    ({ kind, id, text, reading, retired }) =>
+      `  ${JSON.stringify({ kind, id, text, reading, ...(retired ? { retired } : {}) })},`,
   )
   .join("\n")}
 ];
@@ -237,7 +221,7 @@ const byId = new Map(SENTENCES.map((sentence) => [sentence.id, sentence]));
 export function sentenceById(id) {
   return byId.get(id) || null;
 }
-` satisfies string as JavaScriptString;
+`;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -254,7 +238,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const out = relativePath("../public/assets/js/typing-sentences.js");
     writeFileSync(out, renderToJS(result));
     console.log(
-      `お手本 ${result.sentences.filter((s) => !s.retired).length} 文 (${result.kinds.map((k) => k.label).join("・")}) を書き出しました`,
+      `お手本 ${result.sentences.length} 文 (${result.kinds.map((k) => k.label).join("・")}) を書き出しました`,
     );
   } catch (err) {
     console.error(err);

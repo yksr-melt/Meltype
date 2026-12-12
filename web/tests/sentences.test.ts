@@ -9,6 +9,7 @@ import {
   type Files,
   readFiles,
   relativePath,
+  renderToJS,
   sentenceId,
 } from "../scripts/make-sentences.ts";
 
@@ -44,7 +45,7 @@ describe("お手本の txt", () => {
       parseShouldFail(`種類: x\n${sentence}|${sentence}`);
   });
 
-  it("「出さない:」を付けた文も id を引けるように残す", () => {
+  it("「出さない:」を付けた文も id を引けるように残す", async () => {
     const parsed = parse([
       ["1-plain.txt", "種類: ふつう\n出さない:雨。|あめ。\n雪。|ゆき。\n"],
     ]);
@@ -56,6 +57,17 @@ describe("お手本の txt", () => {
         ["雪。", false],
       ],
     );
+    // 集めたデータの書き出しと検査 (src/typing.js) は、出さない文も id で引く
+    const generated = await import(
+      `data:text/javascript,${encodeURIComponent(renderToJS(parsed))}`
+    );
+    assert.deepEqual(generated.sentenceById(sentenceId("雨。", "あめ。")), {
+      kind: "plain",
+      id: sentenceId("雨。", "あめ。"),
+      text: "雨。",
+      reading: "あめ。",
+      retired: true,
+    });
     assert.match(
       parseShouldFail("種類: ふつう\n出さない:雨。|あめ。\n").errors.join("\n"),
       /出す文が 1 つもありません/,

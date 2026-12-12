@@ -15,7 +15,6 @@
   "devDependencies": {
     "marked": "18.2.0",
     "playwright-core": "1.64.0",
-    "typescript": "^7.0.2",
     "wrangler": "^4.154.0"
   }
 }
