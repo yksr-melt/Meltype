@@ -100,7 +100,7 @@ internal static class TypingKeys
         {
             CompositionCommit.Commit(state, scene, env, suffix: " ");
         }
-        else if (SpaceCommitsAutoEnglish(input.Text, env)) CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(input.Text, env).Raw + " "), english: true, TypedText.Of(input.Text, env).Raw, rule: "Space: かなにならない子音で終わる英単語");
+        else if (SpaceCommitsAutoEnglish(input.Text, env) && TypedText.Of(input.Text, env).Raw is var raw) CompositionCommit.CommitText(state, env, ComposedText.English(raw + " "), english: true, raw, rule: "Space: かなにならない子音で終わる英単語");
         else
         {
             ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
@@ -278,7 +278,7 @@ internal static class TypingKeys
     private static bool SpaceCommitsMarkdownMarker(CompositionInput input) => input.Text.Mode == DisplayMode.Auto && input.Text.IsMarkdownMarker;
 
     private static bool SpaceCommitsAlphanumeric(CompositionTextState text, CompositionEnv env) =>
-        TypedText.Of(text, env).IsAlphanumericAt(final: true) && !(text.Mode == DisplayMode.Auto && TypedText.Of(text, env).IsNumeric && TypedText.Of(text, env).Raw.All(char.IsAsciiDigit) && env.Context().PrecedingEnglish != true);
+        TypedText.Of(text, env) is var typed && typed.IsAlphanumericAt(final: true) && !(text.Mode == DisplayMode.Auto && typed.IsNumeric && typed.Raw.All(char.IsAsciiDigit) && env.Context().PrecedingEnglish != true);
 
     private static bool SpaceCommitsAutoEnglish(CompositionTextState text, CompositionEnv env) => text.Mode == DisplayMode.Auto && env.Detector.Words.IsEnglishAtWordEnd(TypedText.Of(text, env).Raw, !env.Settings.AutoDetection);
 

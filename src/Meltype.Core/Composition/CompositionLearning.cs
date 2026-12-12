@@ -119,7 +119,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             case DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric when !automatic.All(s => s.IsEnglish):
                 memory.Remember(raw, english: true, explicitChoice: true, context: context, recordText: recordText);
                 break;
-            case DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana when automatic.Any(s => s.IsEnglish):
+            case var mode when mode.IsKana() && automatic.Any(s => s.IsEnglish):
                 memory.Remember(raw, english: false, explicitChoice: true, context: context, recordText: recordText);
                 break;
             case DisplayMode.Auto when text.SuggestionAccepted && automatic.All(s => s.IsEnglish):

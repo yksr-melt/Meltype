@@ -124,26 +124,31 @@ internal static class TextComposer
         text.Shown(text.Clauses(final, answer));
 
     /// <summary>表示の形 (<see cref="DisplayMode"/>) を選んだ入力の文字。自動の表示なら null。</summary>
-    private static ComposedText? Formed(TypedText text, bool final) => text.Mode switch
+    private static ComposedText? Formed(TypedText text, bool final) =>
+        text.Mode == DisplayMode.Auto ? null
+        // 打った記号の形を決めてから、かなの形にする (「 → ｢)
+        : text.Mode.IsKana() ? ComposedText.Kana(Form(text.Mode, NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols, text.OpenQuotes).Text))
+        : ComposedText.English(Form(text.Mode, ApplyCase(text.Raw, text.Case)));
+
+    /// <summary>表示の形 mode がかなの形 (F6〜F8) か。</summary>
+    public static bool IsKana(this DisplayMode mode) => mode is DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana;
+
+    /// <summary>表示の形 mode (F6〜F10) にした文字。text は、かなの形 (<see cref="IsKana"/>) なら読み (ひらがな)、英数の形なら打った英字。</summary>
+    public static string Form(DisplayMode mode, string text) => mode switch
     {
-        DisplayMode.HalfWidthAlphanumeric => ComposedText.English(ApplyCase(text.Raw, text.Case)),
-        DisplayMode.FullWidthAlphanumeric => ComposedText.English(TextChars.ToFullWidth(ApplyCase(text.Raw, text.Case))),
-        DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana => KanaForm(text, final),
-        DisplayMode.Auto => null,
-        var mode => throw new InvalidOperationException($"不明な DisplayMode: {mode}"),
+        DisplayMode.Hiragana => text,
+        DisplayMode.Katakana => KanaChars.ToKatakana(text),
+        DisplayMode.HalfWidthKatakana => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(text)),
+        DisplayMode.FullWidthAlphanumeric => TextChars.ToFullWidth(text),
+        DisplayMode.HalfWidthAlphanumeric => text,
+        _ => throw new InvalidOperationException($"表示の形でない DisplayMode: {mode}"),
     };
 
-    /// <summary>F6〜F8 の表示。打った記号の形を決めてから、かなの形にする (「 → ｢)。</summary>
-    private static ComposedText KanaForm(TypedText text, bool final)
-    {
-        var hiragana = NotationRules.Show(ComposedText.Reading(text.AllKana(final)), "", text.Symbols, text.OpenQuotes).Text;
-        return ComposedText.Kana(text.Mode switch
-        {
-            DisplayMode.Hiragana => hiragana,
-            DisplayMode.Katakana => KanaChars.ToKatakana(hiragana),
-            _ => KanaChars.ToHalfWidthKatakana(KanaChars.ToKatakana(hiragana)),
-        });
-    }
+    /// <summary>
+    /// 変換中の文節の読みを、打っている間の表示と同じ形の記号にしたもの (設定「打ったキーを表示」)。readings は文節ごとの、英語か・読み。
+    /// </summary>
+    public static string ShownReadings(this TypedText text, IEnumerable<(bool English, string Reading)> readings) =>
+        NotationRules.Show(ComposedText.Concat(readings.Select(r => r.English ? ComposedText.English(r.Reading) : ComposedText.Reading(r.Reading))), text.TypedForNotation, text.Symbols, text.OpenQuotes).Text;
 
     /// <summary>数字だけの入力 (<see cref="TypedText.IsNumeric"/>) の表示。読点のほかは打った半角のまま (10:00、-)。英文の続きと、, から始まる入力 (1 を確定した後の ,000) は、すべて打ったまま。</summary>
     private static ComposedText Numeric(TypedText text) =>
