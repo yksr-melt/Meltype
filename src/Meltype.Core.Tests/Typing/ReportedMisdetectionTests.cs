@@ -44,6 +44,26 @@ public static class ReportedMisdetectionTests
     }
 
     [Fact]
+    public static void Dictionary_WordDictionaryReadings()
+    {
+        // 分野の辞書の読み (domain-names.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        Check(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
+            // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
+            ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
+            // 絵文字の読みは入れない (omen を おめん・pain を ぱいん にしない)
+            ("omen", "omen"), ("pain", "pain"));
+    }
+
+    [Fact]
+    public static void Dictionary_WordDictionarySpellings()
+    {
+        // 語の辞書の 5 文字以上の綴り (ebitda・unicef・isofix)
+        Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
+            // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
+            ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
+    }
+
+    [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
         // english.txt (assignee・sideload・linpeas・ver)・propernouns.txt (Mergify・Antigravity・Obsidian・KonomiTV)
