@@ -49,7 +49,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     {
         _engine = engine;
         _time = time ?? TimeProvider.System;
-        _worker = new LatestRequestWorker<(string, string)>(ProcessBackground);
+        _worker = new LatestRequestWorker<(string, string)>(ProcessBackground, TimeSpan.Zero, _time);
     }
 
     public event Action? ResultReady;
@@ -127,7 +127,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
             : null;
 
     /// <summary>読みの変換候補 (多い順)。直前の変換で同じ読みの文節があればその候補、無ければその読みだけで変換する (deadline まで待つ)。</summary>
-    public IReadOnlyList<string> Candidates(string reading, long deadline)
+    public IReadOnlyList<string> Candidates(string reading, Deadline deadline)
     {
         lock (_resultsGate)
         {
@@ -224,8 +224,8 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
         return answer;
     }
 
-    /// <summary>入力スレッドからの問い合わせ。キャッシュに無ければワーカーに頼み、deadline (Environment.TickCount64) まで待つ。</summary>
-    private List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? Query(string context, string reading, long deadline)
+    /// <summary>入力スレッドからの問い合わせ。キャッシュに無ければワーカーに頼み、deadline まで待つ。</summary>
+    private List<(string Reading, IReadOnlyList<string> Candidates, bool UserWord)>? Query(string context, string reading, Deadline deadline)
     {
         if (string.IsNullOrEmpty(reading) || !IsAvailable) return null;
         var request = (context, reading);
@@ -235,7 +235,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
             lock (_resultsGate) clears = _cacheClears;
             if (TryCached(request, out var result)) return result;
             _worker.Submit(request);
-            if (!_worker.Wait(request, ConversionRequest.RemainingMs(deadline))) return null;
+            if (!_worker.Wait(request, deadline)) return null;
             if (TryCached(request, out result)) return result;
             // 答えを控えてから読むまでに控えを捨てられた (ユーザー辞書を渡した) なら、頼み直す。失敗 (控えに入らない) は頼み直さない
             lock (_resultsGate)

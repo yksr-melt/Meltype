@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
     <PackageReference Include="xunit.v3.assert" Version="4.0.3" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
     <Using Include="Xunit" />
     <InternalsVisibleTo Include="Meltype.Core.Tests" />
     <InternalsVisibleTo Include="Meltype.Windows.DevTools" />

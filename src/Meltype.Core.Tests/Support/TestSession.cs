@@ -21,19 +21,22 @@ internal sealed class TestSession : IImeEnvironment
     private SessionResult? _last;
 
     /// <param name="classifyDirect">英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか)。null なら判定しない。</param>
-    /// <param name="timeMs">キーを処理した時刻 (ミリ秒)。null なら実際の時刻。</param>
     /// <param name="lateResults">変換エンジンの答えを待たず、後から RefreshConversion で受け取るか (<see cref="SessionParts.LateResults"/>)。</param>
+    /// <param name="time">キーを処理した時刻と、変換エンジンの答えを待つ時間を測る時計 (<see cref="SessionParts.Time"/>)。null なら進まない偽の時計。</param>
     public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
-        Func<string, bool, Detection.Verdict>? classifyDirect = null, Func<long>? timeMs = null, bool lateResults = false,
-        Func<string, long, IReadOnlyList<string>>? candidates = null)
+        Func<string, bool, Detection.Verdict>? classifyDirect = null, bool lateResults = false,
+        Func<string, Deadline, IReadOnlyList<string>>? candidates = null, TimeProvider? time = null)
         : this(new SessionParts(detector ?? TypingHarness.Detector, new ConversionService(converter ?? new TypingHarness.FakeConverter(), candidates), services ?? new CompositionServices())
         {
             ClassifyDirect = classifyDirect is null ? null : (letters, final, _) => classifyDirect(letters, final),
-            TimeMs = timeMs ?? (() => Environment.TickCount64),
             LateResults = () => lateResults,
+            Time = time ?? new Microsoft.Extensions.Time.Testing.FakeTimeProvider(),
         }, settings)
     {
     }
+
+    /// <summary>見るたびに、入力が変換エンジンの答えを待てる時間 (InputBudget) だけ進む時計。答えが届いていなければ、Space などは待てる時間を過ぎて返る。</summary>
+    public static Microsoft.Extensions.Time.Testing.FakeTimeProvider ImpatientTime() => new() { AutoAdvanceAmount = CompositionEnv.InputBudget };
 
     /// <param name="parts">入力欄の本体を作る部品 (<see cref="MeltypeRuntime.SessionParts"/> で作ったもの)。</param>
     public TestSession(SessionParts parts, Func<Settings> settings)
