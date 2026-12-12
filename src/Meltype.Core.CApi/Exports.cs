@@ -60,7 +60,7 @@ public static unsafe class Exports
         try
         {
             if (mozcRequest == null) return 0;
-            // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
+            // Zenzai の変換ヘルパーは同梱していないので、Zenzai は使えない (変換は Mozc だけ)
             Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozc(mozcRequest));
             return 1;
         }
@@ -108,8 +108,7 @@ public static unsafe class Exports
     }
 
     /// <summary>
-    /// 終了するときに 1 回呼ぶ。変換エンジンを止め (Zenzai の llama-server を含む)、打鍵数を保存する。
-    /// 呼ばずに終わると llama-server が残り、次に起動した Meltype が終わらせるまで動き続ける。
+    /// 終了するときに 1 回呼ぶ。変換エンジンを止め、打鍵数を保存する。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_shutdown")]
     public static void Shutdown()

@@ -327,13 +327,10 @@ public sealed class Settings
      Description("文脈を見て変換するニューラル変換モデルです。")]
     public bool UseZenzai { get; set; } = true;
 
-    [Category("変換"), DisplayName("Zenzai: llama-server の場所"),
-     Description("空なら同梱のもの。")]
-    public string ZenzaiServerPath { get; set; } = "";
-
     [Category("変換"), DisplayName("Zenzai: モデル (GGUF) の場所"),
      Description("空なら同梱のもの。")]
     public string ZenzaiModelPath { get; set; } = "";
+
 
     [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
      Description("例: りょうかい → 承知いたしました")]
@@ -631,13 +628,13 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// この PC で決める項目: 起動する llama-server・読み込むモデル (別の PC では場所が違う) と、
+    /// この PC で決める項目: 読み込むモデル (別の PC では場所が違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
     /// </summary>
     private static readonly string[] LocalKeys =
     [
-        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
+        nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
     ];
 
@@ -1147,10 +1144,10 @@ public sealed class Settings
     internal static void MigrateToV9(JsonObject values)
     {
         // v9: Zenzai を同梱して既定 ON にした (issue #1120)。前の既定 (OFF・場所が空) のままなら ON にする。
-        // 自分で llama-server やモデルの場所を書いた人は、OFF にしていればそのまま。書いていない項目は新しい既定 (ON) になる
+        // 自分で llama-server (今は無い ZenzaiServerPath) やモデルの場所を書いた人は、OFF にしていればそのまま。書いていない項目は新しい既定 (ON) になる
         static string Text(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         if (values[nameof(UseZenzai)] is JsonValue use && use.TryGetValue<bool>(out var on) && !on &&
-            string.IsNullOrWhiteSpace(Text(values, nameof(ZenzaiServerPath))) && string.IsNullOrWhiteSpace(Text(values, nameof(ZenzaiModelPath))))
+            string.IsNullOrWhiteSpace(Text(values, "ZenzaiServerPath")) && string.IsNullOrWhiteSpace(Text(values, nameof(ZenzaiModelPath))))
             values[nameof(UseZenzai)] = true;
     }
 

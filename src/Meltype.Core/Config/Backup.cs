@@ -101,7 +101,7 @@ public sealed record BackupContents(string Created, string App, IReadOnlyList<(s
     /// <summary>
     /// データフォルダーに戻す (同じ名前のファイルは上書き。今のファイルは .before-restore として残す)。戻したファイルの数を返す。
     /// 設定・ユーザー辞書・学習データ・定型文は、入力している Meltype が書き換えに気づいて読み直す。dictionaries/ と state.json は、Meltype を起動し直すまで読まない。
-    /// 設定のうち、この PC で決める項目 (llama-server・モデルの場所、ログ・記録など) は今の値のままにする。
+    /// 設定のうち、この PC で決める項目 (モデルの場所・GPU、ログ・記録など) は今の値のままにする。
     /// 設定を読めなければ、どのファイルも書かずに InvalidDataException。
     /// </summary>
     public int Restore(string dataDirectory)

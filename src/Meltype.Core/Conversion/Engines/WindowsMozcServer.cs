@@ -26,8 +26,6 @@ internal static class WindowsMozcServer
     private const uint TOKEN_QUERY = 0x0008;
     private const int SecurityImpersonation = 2;
     private const int TokenImpersonation = 2;
-    private const uint SEM_FAILCRITICALERRORS = 0x0001;
-    private const uint SEM_NOOPENFILEERRORBOX = 0x8000;
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct STARTUPINFO
@@ -71,35 +69,17 @@ internal static class WindowsMozcServer
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr handle);
 
-    [DllImport("kernel32.dll")]
-    private static extern uint SetErrorMode(uint mode);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetErrorMode();
-
     /// <summary>mozc_server を起動する。起動できなければ Win32Exception。</summary>
     public static Process Start(string serverPath, string profileDirectory)
     {
         var startup = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>() };
-        // 子プロセスを起動するあいだ、DLL が見つからないときのエラーの画面を出さない (子プロセスはこの設定を引き継ぐ)。
-        // 子プロセスが引き継ぐのはプロセス全体の設定だけなので、SetThreadErrorMode では効かない。起動したらすぐ戻す。
-        // 今の設定に足す (GetErrorMode で読む。SetErrorMode(0) で読むと、一瞬プロセス全体の設定が 0 になる)
-        var previousMode = GetErrorMode();
-        _ = SetErrorMode(previousMode | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
-        PROCESS_INFORMATION started;
-        try
+        PROCESS_INFORMATION started = default;
+        // コマンドラインは CreateProcessW が書き換えるので、書ける NUL 終端の配列で渡す
+        if (!WindowsChildProcess.WithoutErrorDialog(() => CreateProcessW(serverPath, $"\"{serverPath}\"\0".ToCharArray(), IntPtr.Zero, IntPtr.Zero, false,
+                CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, Environment(profileDirectory),
+                Path.GetDirectoryName(serverPath) ?? "", ref startup, out started)))
         {
-            // コマンドラインは CreateProcessW が書き換えるので、書ける NUL 終端の配列で渡す
-            if (!CreateProcessW(serverPath, $"\"{serverPath}\"\0".ToCharArray(), IntPtr.Zero, IntPtr.Zero, false,
-                    CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, Environment(profileDirectory),
-                    Path.GetDirectoryName(serverPath) ?? "", ref startup, out started))
-            {
-                throw new Win32Exception(Marshal.GetLastWin32Error());
-            }
-        }
-        finally
-        {
-            _ = SetErrorMode(previousMode);
+            throw new Win32Exception(Marshal.GetLastWin32Error());
         }
         var token = IntPtr.Zero;
         var impersonation = IntPtr.Zero;

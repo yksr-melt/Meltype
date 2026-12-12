@@ -160,7 +160,7 @@ jobs:
           chmod +x $helper
           "MELTYPE_MOZC=$helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       # 最新のリリース (pre-release を除く) の zip。リリースの版は、その zip の mozc/ の Mozc で打つ (main の mozc_server とは版によってやり取りできない)。
-      # /repro は Zenzai (zip の zenzai/ の llama-server とモデル) も使った結果を返す
+      # /repro は Zenzai (zip の zenzai/ の変換ヘルパーとモデル) も使った結果を返す
       - name: Latest release
         id: release
         if: contains(fromJSON('["repro","ca"]'), needs.parse.outputs.action)
@@ -178,9 +178,13 @@ jobs:
           if ($mozc.Count -eq 0) { throw "$zip の mozc/ に Mozc がありません" }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           "mozc=$($mozc[0])" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          if ($env:ACTION -eq 'repro') {
-            $zenzai = "$env:RUNNER_TEMP/Meltype-linux/zenzai"
-            "MELTYPE_ZENZAI_SERVER=$zenzai/llama-server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $zenzai = "$env:RUNNER_TEMP/Meltype-linux/zenzai"
+          # 変換ヘルパーを同梱する前の版 (llama-server を同梱していた版) のリリースでは、Zenzai を使わずに Mozc だけの結果を返す
+          if ($env:ACTION -eq 'repro' -and -not (Test-Path "$zenzai/meltype_zenzai_helper")) {
+            Write-Host "::warning::最新のリリース ($tag) に Zenzai の変換ヘルパーがありません。Mozc だけで再現します"
+          }
+          elseif ($env:ACTION -eq 'repro') {
+            "MELTYPE_ZENZAI_HELPER=$zenzai/meltype_zenzai_helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
             "MELTYPE_ZENZAI_MODEL=$((Get-Item "$zenzai/*.gguf").FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           }
       - name: Run

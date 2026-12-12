@@ -139,7 +139,7 @@ final class NativeCore {
         }
     }
 
-    /// 終了する前に呼ぶ。変換エンジンを止める (Zenzai の llama-server を含む変換エンジンを止める)。
+    /// 終了する前に呼ぶ。変換エンジンを止めて、打鍵数を保存する。
     func shutdown() {
         shutdownFunction?()
     }

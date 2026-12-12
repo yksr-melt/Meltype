@@ -22,36 +22,28 @@ public static class RuntimeTests
         Assert.True(runtime.Settings.Current.UseZenzai);
         var converter = runtime.CreateConverter(directory.Path, new FakeMozc(FakeMozc.Answer));
         Assert.True(converter.ConvertClauses("きょう", null) is [{ Text: "今日", Zenzai: false }]);
-        Assert.Equal("llama-server かモデルが見つかりません", runtime.ZenzaiStatus());
+        Assert.Equal("変換ヘルパーかモデルが見つかりません", runtime.ZenzaiStatus());
     }
 
     [Fact]
-    public static void Dispose_EndsTheZenzaiServer()
+    public static void Dispose_EndsTheZenzaiHelper()
     {
-        // Mac・Linux には Windows のジョブオブジェクトが無いので、終了するとき (meltype_shutdown) に解放して llama-server を終わらせる
         if (OperatingSystem.IsWindows() || !File.Exists("/bin/sh")) return;
         using var app = new TempDirectory();
-        var server = app.Write(Path.Combine("zenzai", "llama-server"), "#!/bin/sh\nexec sleep 120\n");
-        File.SetUnixFileMode(server, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var pid = app.File("helper.pid");
+        var helper = app.Write(Path.Combine("zenzai", ZenzaiBundle.HelperFileName),
+            $"#!/bin/sh\necho $$ > '{pid}'\necho READY\nwhile read -r line; do [ \"$line\" = Q ] && exit 0; echo; done\n");
+        File.SetUnixFileMode(helper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         app.Write(Path.Combine("zenzai", "model.gguf"), "");
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
-        // 変換すると Zenzai (偽の llama-server) を起動する
+        // 変換すると Zenzai (偽の変換ヘルパー) を起動する
         runtime.CreateConverter(app.Path).ConvertClauses("きょう", null);
-        var records = ZenzaiConverter.ServerRecords(directory.Path);
-        string? record = null;
-        for (var i = 0; i < 100 && record is null; i++)
-        {
-            record = Directory.Exists(records)
-                ? Directory.GetFiles(records, "*.pid").FirstOrDefault(f => File.ReadAllLines(f) is [_, "llama-server", ..])
-                : null;
-            if (record is null) Thread.Sleep(50);
-        }
-        Assert.True(record is not null, "llama-server を起動して記録した");
-        using var process = System.Diagnostics.Process.GetProcessById(int.Parse(File.ReadAllLines(record!)[0], System.Globalization.CultureInfo.InvariantCulture));
+        for (var i = 0; i < 100 && !(File.Exists(pid) && File.ReadAllText(pid).Trim().Length > 0); i++) Thread.Sleep(50);
+        Assert.True(File.Exists(pid), "変換ヘルパーを起動した");
+        using var process = System.Diagnostics.Process.GetProcessById(int.Parse(File.ReadAllText(pid).Trim(), System.Globalization.CultureInfo.InvariantCulture));
         runtime.Dispose();
-        Assert.True(process.WaitForExit(5000), "解放したら llama-server を終わらせる");
-        Assert.True(!File.Exists(record), "終わらせた llama-server の記録を消す");
+        Assert.True(process.WaitForExit(5000), "解放したら変換ヘルパーを終わらせる");
     }
 
     [Fact]

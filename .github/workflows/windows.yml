@@ -171,10 +171,14 @@ jobs:
         with:
           name: mozc-helper
           path: native/mozc/bin/
-      # Zenzai (llama-server と zenz のモデル) を取ってくる。版とハッシュは Get-Zenzai.ps1 で固定している (issue #1120)
+      # Zenzai (llama.cpp と zenz のモデル) を取ってきて、変換ヘルパーをビルドする。版とハッシュは zenzai.env で固定している (issue #1120)
       - name: Fetch Zenzai
         shell: powershell
         run: .\native\zenzai\Get-Zenzai.ps1
+      # ビルドした Zenzai の変換ヘルパーが、横に置いた DLL と Visual C++ のランタイムとモデルで起動して変換できるか
+      - name: Zenzai helper
+        shell: bash
+        run: native/zenzai/check-zenzai-helper.sh native/zenzai/bin
       # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
       - name: Rust
         working-directory: native/tip/impl

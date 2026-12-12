@@ -14,7 +14,7 @@ public static class ZenzaiDefaultTests
     public static void ZenzaiDefault_NewSettingsUseZenzai()
     {
         Assert.True(new Settings().UseZenzai, "新しい設定では Zenzai を使う");
-        Assert.Equal("", new Settings().ZenzaiServerPath, "場所は空 (同梱のものを使う)");
+        Assert.Equal("", new Settings().ZenzaiModelPath, "モデルの場所は空 (同梱のものを使う)");
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public static class ZenzaiDefaultTests
         using var directory = new TempDirectory();
         var root = directory.Path;
         Directory.CreateDirectory(Path.Combine(root, "zenzai"));
-        Assert.Equal(Path.Combine(root, "zenzai", ZenzaiBundle.ServerFileName), ZenzaiBundle.ServerPath("  ", root), "空白だけなら同梱の llama-server");
+        Assert.Equal(Path.Combine(root, "zenzai", ZenzaiBundle.HelperFileName), ZenzaiBundle.HelperPath(root), "同梱の変換ヘルパー");
         Assert.True(!File.Exists(ZenzaiBundle.ModelPath("", root)), "同梱のモデルが無ければ、無い場所 (見つからないと答える)");
         var model = directory.Write(Path.Combine("zenzai", "zenz-test.gguf"), "");
         Assert.Equal(model, ZenzaiBundle.ModelPath("", root), "名前によらず、同梱の .gguf を使う");

@@ -85,25 +85,24 @@ public static class BackupTests
     [Fact]
     public static void Restore_KeepsThisPcValues()
     {
-        // 起動する llama-server・モデルと、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
+        // モデルと、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
         using var directory = new TempDirectory();
         var target = directory.Path;
         var config = directory.File("config.json");
-        new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
-        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\"," +
+        new Settings { ZenzaiModelPath = "B:\\model.gguf", Mode = InputMode.Tsf }.Save(config);
+        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\"," +
             "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
         Assert.Equal(1, Contents(Restored).Restore(target));
         var settings = Settings.Load(config);
         Assert.Equal(InputMode.Keyboard, settings.Mode, "ほかの設定は戻す");
-        Assert.Equal("B:\\server.exe", settings.ZenzaiServerPath, "llama-server の場所は今のまま");
-        Assert.Equal("", settings.ZenzaiModelPath, "モデルは今のまま");
+        Assert.Equal("B:\\model.gguf", settings.ZenzaiModelPath, "モデルの場所は今のまま");
         Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
 
         // v8 の移行 (MigrateToV9) は、この PC の場所でなくバックアップの場所で決める: 場所を書いて Zenzai を OFF にしていたなら、場所が空の PC に戻しても OFF のまま
         new Settings().Save(config);
         Assert.Equal(1, Contents("{\"SettingsVersion\":8,\"UseZenzai\":false,\"ZenzaiServerPath\":\"A:\\\\server.exe\"}").Restore(target));
         settings = Settings.Load(config);
-        Assert.True(!settings.UseZenzai && settings.ZenzaiServerPath == "", "v8 の OFF は OFF のまま、場所は今のまま");
+        Assert.True(!settings.UseZenzai, "v8 の OFF は OFF のまま");
 
         // 同じ項目が 2 つある・JSON でない設定は、どのファイルも書かずに失敗にする (どちらの値が使われるかに頼らない)
         foreach (var broken in new[] { "{\"FileLog\":false,\"FileLog\":true}", "not json" })

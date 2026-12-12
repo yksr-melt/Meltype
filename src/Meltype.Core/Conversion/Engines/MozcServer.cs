@@ -287,7 +287,7 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
             if (_process is { HasExited: true } exited)
             {
                 if (Attach(endForeign: false)) return true;
-                if (OperatingSystem.IsWindows() && IsLoaderFailure(exited.ExitCode))
+                if (OperatingSystem.IsWindows() && WindowsChildProcess.IsLoaderFailure(exited.ExitCode))
                 {
                     _missingDependency = true;
                     Diagnostics.Log.Warn($"Mozc を起動できません (DLL を読み込めない: 0x{exited.ExitCode:X8}。同梱の Visual C++ のランタイムが無いか壊れている)。漢字に変換できません。");
@@ -302,9 +302,6 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         Stop();
         return false;
     }
-
-    // STATUS_DLL_NOT_FOUND / STATUS_ENTRYPOINT_NOT_FOUND / STATUS_INVALID_IMAGE_FORMAT (起動のときに DLL を読み込めなかった)
-    private static bool IsLoaderFailure(int exitCode) => exitCode is unchecked((int)0xC0000135) or unchecked((int)0xC0000139) or unchecked((int)0xC000007B);
 
     /// <summary>
     /// キーのファイルの mozc_server が答えればつなぐ。endForeign なら、同梱の mozc_server と違う実行ファイル (更新の前の版が残したもの) を終わらせる

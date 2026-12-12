@@ -49,7 +49,7 @@ func runIsolatedChecks(inputPath: String?) -> Int32 {
         }
         NativeCore.shared.initialize()
         status = runChecks(inputPath: inputPath)
-        // 検査で起動した llama-server を残さない
+        // 検査で起動した変換エンジンを止める
         NativeCore.shared.shutdown()
     } catch {
         fputs("検査用の一時ディレクトリを作成できませんでした: \(error.localizedDescription)\n", stderr)
@@ -236,7 +236,7 @@ guard let bundleIdentifier = Bundle.main.bundleIdentifier,
 NSRegisterServicesProvider(ModeServices.shared, ModeServices.portName)
 NativeCore.shared.startBackgroundConversion()
 NativeCore.shared.startKeyCount()
-// 終了するときに llama-server を止める (ログアウトなどの終了と、SIGTERM。強制終了で残ったものは、次に起動したときに止める)
+// 終了するときに変換エンジンを止めて、打鍵数を保存する (ログアウトなどの終了と、SIGTERM)
 NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
     NativeCore.shared.shutdown()
 }

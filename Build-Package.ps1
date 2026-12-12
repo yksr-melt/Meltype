@@ -156,20 +156,20 @@ else {
     Write-Warning 'Mozc (mozc_server) がありません (native\mozc\Build-Mozc.ps1)。漢字に変換できません (かなのまま確定します)。'
 }
 
-# Zenzai (llama.cpp の llama-server と zenz-v3.2-small。native\zenzai\Get-Zenzai.ps1 で取ってきたもの) を同梱する (issue #1120)。
+# Zenzai (変換ヘルパーと llama.cpp と zenz-v3.2-small。native\zenzai\Get-Zenzai.ps1 で作ったもの) を同梱する (issue #1120)。
 # 「Zenzai を使う」は既定 ON で、場所が空なら app\zenzai のものを使う。無ければ今までの変換エンジンだけで変換する。
-if (Test-Path -LiteralPath (Join-Path $zenzaiBin 'llama-server.exe')) {
-    # llama-server が使う Visual C++ のランタイム (VCRUNTIME140.dll など) は Get-Zenzai.ps1 が横に置き、VC-RUNTIME.txt に書いている。
-    # 無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC で llama-server が起動できない
+if (Test-Path -LiteralPath (Join-Path $zenzaiBin 'meltype_zenzai_helper.exe')) {
+    # ヘルパーと llama.cpp が使う Visual C++ のランタイム (VCRUNTIME140.dll など) は Get-Zenzai.ps1 が横に置き、VC-RUNTIME.txt に書いている。
+    # 無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC でヘルパーが起動できない
     $zenzaiRuntimeList = Join-Path $zenzaiBin 'VC-RUNTIME.txt'
     $zenzaiRuntimeDlls = if (Test-Path -LiteralPath $zenzaiRuntimeList) { @(Get-Content -LiteralPath $zenzaiRuntimeList | Where-Object { $_.Trim() }) } else { @() }
     $zenzaiMissing = $zenzaiRuntimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $zenzaiBin $_)) }
     if ($zenzaiRuntimeDlls.Count -eq 0 -or $zenzaiMissing) {
-        throw "llama-server と一緒に置く Visual C++ のランタイムがありません ($(if ($zenzaiMissing) { $zenzaiMissing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\zenzai\Get-Zenzai.ps1 を実行し直してください。"
+        throw "Zenzai の変換ヘルパーと一緒に置く Visual C++ のランタイムがありません ($(if ($zenzaiMissing) { $zenzaiMissing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\zenzai\Get-Zenzai.ps1 を実行し直してください。"
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $app 'zenzai') | Out-Null
     Copy-Item -Path (Join-Path $zenzaiBin '*') -Destination (Join-Path $app 'zenzai') -Force
-    Write-Host 'Zenzai (llama-server とモデル) を同梱しました。'
+    Write-Host 'Zenzai (変換ヘルパーとモデル) を同梱しました。'
 }
 elseif ($Version -or $env:GITHUB_REF -like 'refs/tags/v*') {
     # 版番号付き (リリース) のビルドでは、Zenzai の無い配布物を作らない (「Zenzai を使う」は既定 ON なので)
@@ -205,7 +205,7 @@ Copy-Item -LiteralPath (Join-Path $dotnetRoot 'ThirdPartyNotices.txt') -Destinat
 #      (XML・ネットワーク・暗号などは WinForms から参照されているが、Meltype の使い方では読み込まれない)。
 #      設定で ON にしたときだけ使う部品 (Zenzai・GitHub の題名の HTTP など) は、自己診断 (Core の部品は Meltype.Core の SelfCheck.Checks、画面などは SelfTest.Run) の中で一度使って読み込ませる。
 #      読み込まれないと、ここで削られ、ON にしたとたん動かなくなる (#973)。機能を足すときは、自己診断にも足す。
-#      (Zenzai は loopback の偽の llama-server に変換を頼む。GitHub の題名の HTTPS は型に触るだけで、TLS の接続そのものは自己診断では確かめていない)
+#      (GitHub の題名は loopback の偽のサーバーから HttpClient で受け取る。HTTPS は型に触るだけで、TLS の接続そのものは自己診断では確かめていない)
 #   どちらの後も自己診断を走らせ、削りすぎていないことを確かめる。
 # フレームワークの .deps.json は、一覧にあるファイルが無いと起動できないので、残したファイルだけの一覧に書き直す
 # (.deps.json 自体を消すと、そのフレームワークが無いものとして扱われる)。

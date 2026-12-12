@@ -154,8 +154,8 @@ jobs:
           test -f /usr/share/applications/ibus-setup-meltype.desktop
           # 設定アプリが X11 のライブラリ (dlopen で読むので ldd には出ない) を読んで起動し、落ちずに開いたままでいるか (timeout で止まると 124)
           status=0; timeout 15 xvfb-run -a /opt/meltype/meltype-settings || status=$?; test "$status" -eq 124
-          # Zenzai の llama-server が、同梱のライブラリと deb の依存で起動できるか
-          /opt/meltype/zenzai/llama-server --version
+          # Zenzai の変換ヘルパーが、同梱のライブラリと deb の依存で起動して、同梱のモデルで変換できるか
+          native/zenzai/check-zenzai-helper.sh /opt/meltype/zenzai
           ls /opt/meltype/zenzai/*.gguf
           grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
           test -f /usr/share/fcitx5/inputmethod/meltype.conf
@@ -233,7 +233,7 @@ jobs:
           test -x /opt/meltype/ibus-engine-meltype
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
           test -x /opt/meltype/mozc/mozc_server
-          /opt/meltype/zenzai/llama-server --version
+          native/zenzai/check-zenzai-helper.sh /opt/meltype/zenzai
           grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
           ibus read-cache --system | grep /opt/meltype/ibus-engine-meltype >/dev/null
           test -f /usr/share/fcitx5/inputmethod/meltype.conf
@@ -273,9 +273,9 @@ jobs:
       - name: Install .rpm
         # shadow-utils・util-linux は、結合テストを root 以外で動かすため (useradd・runuser)
         run: dnf install -y shadow-utils util-linux ./rpms/meltype-[0-9]*.rpm
-      # 同梱の llama-server が、サポートする中で一番古い glibc 2.34・libstdc++ (GCC 11) で起動できるか
-      - name: Zenzai llama-server
-        run: /opt/meltype/zenzai/llama-server --version
+      # 同梱の Zenzai の変換ヘルパーが、サポートする中で一番古い glibc 2.34・libstdc++ (GCC 11) で起動できるか
+      - name: Zenzai helper
+        run: native/zenzai/check-zenzai-helper.sh /opt/meltype/zenzai
       # 設定アプリ (と描画に使う Skia) の要るライブラリが、rpm の依存で入っているか (glibc 2.34 で動くかも)
       - name: Settings app libraries
         run: |
