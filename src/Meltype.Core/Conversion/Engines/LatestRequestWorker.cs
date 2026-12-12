@@ -8,9 +8,10 @@ namespace Meltype.Conversion.Engines;
 /// 結果は process が変換エンジンのキャッシュに入れる (入力スレッドは次の問い合わせでキャッシュから読む)。
 /// </summary>
 /// <param name="process">1 件を処理する。ワーカーのスレッドで呼ぶ。</param>
-/// <param name="settleMs">打鍵が続く間の要求をまとめるために、処理を始める前に待つ時間。Wait で待たれている要求は待たない。</param>
+/// <param name="settle">打鍵が続く間の要求をまとめるために、処理を始める前に待つ時間。Wait で待たれている要求は待たない。</param>
+/// <param name="time">settle を測る時計。</param>
 /// <param name="start">ワーカーの処理を動かす先。null なら thread pool。</param>
-internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, int settleMs = 0, Action<Action>? start = null) : IDisposable
+internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, TimeSpan settle, TimeProvider time, Action<Action>? start = null) : IDisposable
     where TRequest : struct, IEquatable<TRequest>
 {
     private readonly object _gate = new();
@@ -43,20 +44,21 @@ internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, in
         }
     }
 
-    /// <summary>request の処理が終わるまで最大 timeoutMs 待つ。終わった (または処理の予定が無い) なら true。</summary>
-    public bool Wait(TRequest request, int timeoutMs)
+    /// <summary>request の処理が終わるまで deadline まで待つ。終わった (または処理の予定が無い) なら true。</summary>
+    public bool Wait(TRequest request, Deadline deadline)
     {
         lock (_gate)
         {
             if (!IsQueued(request)) return true;
-            if (timeoutMs <= 0) return false;
+            if (deadline.Passed) return false;
             _urgent = true;
             Monitor.PulseAll(_gate);
-            var until = Environment.TickCount64 + timeoutMs;
+            var passed = false;
+            using var timer = deadline.OnPassed(() => Wake(() => passed = true));
             while (IsQueued(request))
             {
-                var left = until - Environment.TickCount64;
-                if (left <= 0 || !Monitor.Wait(_gate, (int)left)) return !IsQueued(request);
+                if (passed || deadline.Passed) return false;
+                Monitor.Wait(_gate);
             }
             return true;
         }
@@ -74,6 +76,25 @@ internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, in
 
     private bool IsQueued(TRequest request) => !_disposed && (Same(_active, request) || Same(_pending, request));
 
+    // 時計のタイマーから呼ぶ。_gate の中で印を付けて、待っているスレッドを起こす
+    private void Wake(Action mark)
+    {
+        lock (_gate)
+        {
+            mark();
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    // 処理を始める前に settle だけ待つ (Wait で待たれたら・止めたら待たない)
+    private void Settle()
+    {
+        if (settle <= TimeSpan.Zero || _urgent || _disposed) return;
+        var settled = false;
+        using var timer = time.CreateTimer(_ => Wake(() => settled = true), null, settle, Timeout.InfiniteTimeSpan);
+        while (!settled && !_urgent && !_disposed) Monitor.Wait(_gate);
+    }
+
     private static bool Same(TRequest? a, TRequest b) => a is { } value && value.Equals(b);
 
     private void Run()
@@ -83,7 +104,7 @@ internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, in
             TRequest request;
             lock (_gate)
             {
-                if (settleMs > 0 && !_urgent && !_disposed) Monitor.Wait(_gate, settleMs);
+                Settle();
                 _urgent = false;
                 if (_disposed || _pending is not { } pending)
                 {

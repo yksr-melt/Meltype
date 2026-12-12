@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Diagnostics;
 using System.Text;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
@@ -40,20 +39,20 @@ public static class MozcConverterTests
     [Fact]
     public static void Mozc_StartsInBackground_AndDoesNotWaitForIt()
     {
-        using var mozc = FakeMozc.Converter();
+        using var starting = new ManualResetEventSlim();
+        using var mozc = FakeMozc.Converter(starting);
 
         // 起動しているあいだ (READY を待っているあいだ) の変換は、待たずに null を返す (呼び出し側はかなのまま見せる)
         mozc.WarmUp();
-        var watch = Stopwatch.StartNew();
-        Assert.True(mozc.ConvertClauses("あ", null, deadline: 0) is null, "起動を待たない");
-        Assert.True(watch.ElapsedMilliseconds < 500, $"起動を待たない ({watch.ElapsedMilliseconds}ms)");
+        Assert.True(mozc.ConvertClauses("あ", null, Deadline.Expired) is null, "起動を待たない (Mozc は起動の途中で止まっている)");
+        starting.Set();
         Assert.True(WaitConverted(mozc, "い"), "起動したら変換する");
 
         // Mozc が落ちたら、起動し直しを待たずに null を返し、起動し直したらまた変換する
-        Assert.True(mozc.ConvertClauses("おちる", null, deadline: Environment.TickCount64 + 5000) is null, "落ちた");
-        watch.Restart();
-        Assert.True(mozc.ConvertClauses("う", null, deadline: 0) is null, "起動し直しを待たない");
-        Assert.True(watch.ElapsedMilliseconds < 500, $"起動し直しを待たない ({watch.ElapsedMilliseconds}ms)");
+        starting.Reset();
+        Assert.True(mozc.ConvertClauses("おちる", null) is null, "落ちた");
+        Assert.True(mozc.ConvertClauses("う", null, Deadline.Expired) is null, "起動し直しを待たない (Mozc は起動の途中で止まっている)");
+        starting.Set();
         Assert.True(WaitConverted(mozc, "え"), "起動し直したら変換する");
         Assert.True(mozc.IsAvailable, "起動し直せたので使える");
     }
@@ -118,14 +117,7 @@ public static class MozcConverterTests
         Assert.Equal("分泌", ZenzaiConverter.DropUntypedReading(mozc, "ぶんぴ", "分泌"), "逆変換の読みが長くても、Mozc の候補にある");
     }
 
-    private static bool WaitConverted(MozcConverter mozc, string reading)
-    {
-        var watch = Stopwatch.StartNew();
-        while (watch.ElapsedMilliseconds < 10000)
-        {
-            if (mozc.ConvertClauses(reading, null) is { Count: 1 } clauses && clauses[0].Text == reading) return true;
-            Thread.Sleep(50);
-        }
-        return false;
-    }
+    // 起動の途中は答えずに null を返すので、起動が終わって答えるまで聞き直す (時間の上限は、壊れて終わらないときに止めるため)
+    private static bool WaitConverted(MozcConverter mozc, string reading) =>
+        SpinWait.SpinUntil(() => mozc.ConvertClauses(reading, null) is [{ Text: var text }] && text == reading, 10000);
 }
