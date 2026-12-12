@@ -22,7 +22,7 @@ use crate::keys::{self, Focus, KeyFacts, Modifiers, ScanCode};
 
 use super::module::log;
 
-/// 送り直したキーに付ける印 (SendInput の dwExtraInfo)。'MLTP' (Meltype.exe のキーボードフックが送る印 'MELT' とは別にする)
+/// 送り直したキーに付ける印 (SendInput の dwExtraInfo)。'MLTP' (Meltype.exe のキーボードフックが送る印 'MELT' とは別にする。Meltype.exe のフックはこの印も通す: KeyboardMonitor.TipReinjectMarker)
 const REINJECT_MARKER: usize = 0x4D4C5450;
 
 pub fn down(vk: VIRTUAL_KEY) -> bool {
