@@ -103,11 +103,11 @@ internal sealed record CompositionTextState
 /// 入力を始めたときに設定・入力欄から決める、打ったものの読み方。入力の間は変えない。
 /// KanaInput はかな入力 (JIS) か。EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
 /// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
-/// Symbols は設定「記号の形」。
+/// Symbols は設定「記号の形」。OpenQuotes は入力を始めたときにキャレットの前で開いたままの引用符。
 /// </summary>
-internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols)
+internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, OpenQuotes OpenQuotes)
 {
-    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto);
+    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto, OpenQuotes.None);
 }
 
 /// <summary>
@@ -144,6 +144,7 @@ internal sealed class TextReading(CompositionTextState state)
     public bool EnglishMentions => State.Options.EnglishMentions;
     public bool SlashAtStart => State.Options.SlashAtStart;
     public SymbolStyle Symbols => State.Options.Symbols;
+    public OpenQuotes OpenQuotes => State.Options.OpenQuotes;
 
     public TextReading Clone(CompositionTextState state)
     {
