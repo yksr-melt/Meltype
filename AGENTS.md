@@ -53,6 +53,7 @@
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
   - 語の読みが別の語の読みに含まれる: `toukyoutokyouto` → 東京と京都 / 東京都京都
+  - 同じ表記で、読みの片方がもう片方の頭: 大分 → だいぶ / だいぶん (/ おおいた)
   - 撥音の打ち方: `tanni` → 単位 / 単に
   - 助詞と同じ読みの文節が助詞でない: `nimotuwonikainihakobu` → 荷物を2階に運ぶ (Mozc: 荷物をに階に運ぶ)、`ippannka` → 一般化 (Mozc: 一般か)
   - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い (Mozc: マジでのド遺体) / `genteigachakiterujan` → 限定ガチャ来てるじゃん (Mozc: 限定が茶着てるじゃん)
