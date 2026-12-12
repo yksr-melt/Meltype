@@ -1,5 +1,5 @@
 `build-mozc.sh` の Mozc のチェックアウト (1 つ目の引数。既定は `~/mozc`) は、ビルドのための作業場所で、Meltype のどのブランチにも属さない。
-スクリプトはビルドのたびに、`mozc.patch` が書き換えるファイルを戻してから `mozc.patch` を当て、辞書の `BUILD.bazel` と `dictionary_ut.txt` を書き換える。
+スクリプトはビルドのたびに、`mozc.patch` が書き換えるファイルを戻してから `mozc.patch` を当て、辞書の `BUILD.bazel` と `dictionary_ut.txt`・`dictionary_meltype.txt` を書き換える。
 そこにある未コミットの変更は、最後にスクリプトを実行した Meltype のチェックアウトの版で、作業中の変更ではない。
 パッチを変えるときは、チェックアウトのファイルを編集し、`git -C ~/mozc diff -- <パッチが書き換えるファイル>` で `mozc.patch` を作り直す。
 

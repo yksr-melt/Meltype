@@ -15,6 +15,8 @@ namespace Meltype.Conversion.Engines;
 ///     ユーザー辞書。語をすべて入れ替え、変換に使えるようにしてから "OK" (できなければ "NG") を返す。
 /// </code>
 /// 区切りに使う文字 (タブ・改行・US・RS) は、要求に入れる前に空白にする。
+/// Android の Mozc には、Meltype の語の辞書の語を足した Mozc のデータ (デスクトップの mozc.data。MozcServer.LoadData) をまだ渡していない。
+/// Android の Mozc の辞書には、mozc.txt の活用しない語 (ブルアカ・競プロ) が無い。
 /// </summary>
 public abstract class LineMozcEngine : IMozcEngine
 {
