@@ -125,14 +125,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      # タグ・手動実行ならビルドする。push なら、native/mozc かこのファイルが変わったときだけ (変わっていなければ数秒で終わる)。
+      # タグ・手動実行ならビルドする。push なら、native/mozc・語の辞書 (mozc.data に入る)・このファイルが変わったときだけ (変わっていなければ数秒で終わる)。
       - name: Check
         id: check
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc .github/workflows/windows.yml | grep . >/dev/null; then
+          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc dictionaries/words .github/workflows/windows.yml | grep . >/dev/null; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "native/mozc は変わっていないので、Mozc のビルドは飛ばします。"

@@ -127,7 +127,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bot-mozc
-          path: native/mozc/bin/linux/mozc_server
+          # mozc.data は Meltype の語を足した Mozc のデータ。Core は mozc_server の隣にあれば読ませる
+          path: |
+            native/mozc/bin/linux/mozc_server
+            native/mozc/bin/linux/mozc.data
           if-no-files-found: error
           retention-days: 1
 
