@@ -102,8 +102,7 @@ internal sealed class WordJudge
         if (raw.Length == 0 || !raw.All(char.IsAsciiLetter) || raw.Any(char.IsAsciiLetterUpper)) return false;
         var lower = raw.ToLowerInvariant();
         if (!_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower)) return false;
-        var analysis = Romaji.Analyze(lower);
-        return analysis.IsValid && analysis.Partial is "" or "n";
+        return Romaji.Analyze(lower, final: true) is { IsValid: true, Partial: "" };
     }
 
     /// <summary>
@@ -116,11 +115,11 @@ internal sealed class WordJudge
         if (char.IsAsciiLetterUpper(raw[0])) return true;
         var lower = raw.ToLowerInvariant();
         if (ProperNouns.Contains(lower)) return true;
-        var analysis = Romaji.Analyze(lower);
+        var analysis = Romaji.Analyze(lower, final: true);
         if (!analysis.IsValid) return _english.Words.ContainsWord(lower) || _english.IsPrefix(lower) || lower.Length >= 4;
         // 確定するときに呼ぶので、語は打ち終わっている (it が itai の打ちかけかは気にしない)。
         var word = _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
-        return word && analysis.Partial.Length > 0 && analysis.Partial != "n";
+        return word && analysis.Partial.Length > 0;
     }
 
     /// <summary>
