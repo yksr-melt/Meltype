@@ -68,7 +68,6 @@ internal static class CommonReadings
     /// <summary>英字で書く社名・サービス名の読み (dictionaries/words/brands.txt の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
 
-
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));
 
     /// <summary>よく使う語でない語の読み (dictionaries/tables/readings-rare.txt の 3 文字以上の ろんぱ・かんれんづける と、語の辞書の分野の辞書の語)。日英の区切りだけで使う。</summary>
