@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
@@ -11,32 +12,43 @@ namespace Meltype.Detection;
 /// </summary>
 internal sealed class ProperNouns
 {
-    private readonly Dictionary<string, string> _canonical = new(StringComparer.Ordinal);
-    private readonly WordList _words = new();
+    private readonly FrozenDictionary<string, string> _canonical;
+    private readonly WordList _words;
+
+    public ProperNouns() : this(new Dictionary<string, string>(StringComparer.Ordinal))
+    {
+    }
+
+    private ProperNouns(Dictionary<string, string> canonical)
+    {
+        _canonical = canonical.ToFrozenDictionary(StringComparer.Ordinal);
+        _words = new WordList(canonical.Keys);
+    }
 
     public static ProperNouns Load(string? userDirectory)
     {
-        var nouns = new ProperNouns();
+        // 小文字の綴り → 辞書に書いた形
+        var nouns = new Dictionary<string, string>(StringComparer.Ordinal);
         // propernouns.txt を後に読み、同じ語の大文字・小文字は propernouns.txt の形にする (Asus・Nvidia)
         foreach (var word in WordDictionary.ReadEmbedded("brands.txt"))
         {
             // 空白を含む綴り (louis vuitton) は、判定で 1 つの語として区切らないので入れない
-            if (word.Spelling is { } spelling && !spelling.Contains(' ')) nouns.Add(spelling, word.Surface);
+            if (word.Spelling is { } spelling && !spelling.Contains(' ')) nouns[spelling] = word.Surface;
         }
-        nouns.AddText(DictionarySource.ReadEmbedded("propernouns.txt"));
+        AddText(nouns, DictionarySource.ReadEmbedded("propernouns.txt"));
         // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)。
         // ワークアラウンド (#1869): ローマ字として最後まで読める語 (Oman・San・Mayotte) は入れない。
         // 固有名詞を語の頭でも英語と判定するので、日本語の語の頭とぶつかる (omanjuu → oman中)。
         // #1869 で判定を直したら、この絞り込みを外して国名の語をすべて入れる (#1615 の方針)。
         // それまで英語にしたい国名は、確かめて propernouns.txt に書く (Benin・Panama)
         var romaji = new RomajiDetector();
-        nouns.AddText(DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word) is not { IsValid: true, Partial: "" or "n" });
-        Config.DataFile.LoadUserText(userDirectory, "propernouns.txt", "ユーザーの固有名詞辞書", text => nouns.AddText(text));
-        return nouns;
+        AddText(nouns, DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word) is not { IsValid: true, Partial: "" or "n" });
+        Config.DataFile.LoadUserText(userDirectory, "propernouns.txt", "ユーザーの固有名詞辞書", text => AddText(nouns, text));
+        return new ProperNouns(nouns);
     }
 
     /// <param name="accept">小文字の語を入れるか。null ならすべて入れる。</param>
-    public void AddText(string text, Func<string, bool>? accept = null)
+    private static void AddText(Dictionary<string, string> nouns, string text, Func<string, bool>? accept = null)
     {
         foreach (var line in DictionarySource.LinesWithoutComments(text))
         {
@@ -46,15 +58,9 @@ internal sealed class ProperNouns
                 if (!word.All(c => c is > ' ' and < '\x7f')) continue;
                 var lower = word.ToLowerInvariant();
                 if (accept?.Invoke(lower) == false) continue;
-                Add(lower, word);
+                nouns[lower] = word;
             }
         }
-    }
-
-    private void Add(string lower, string canonical)
-    {
-        _canonical[lower] = canonical;
-        _words.Add(lower);
     }
 
     /// <summary>小文字の綴り (英語辞書に足す用)。</summary>

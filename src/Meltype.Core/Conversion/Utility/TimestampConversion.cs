@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Globalization;
 
 namespace Meltype.Conversion.Utility;
@@ -12,8 +14,8 @@ namespace Meltype.Conversion.Utility;
 internal sealed class TimestampConversion : IUtilityConversion, IFunctionConversion
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
-    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
-    private static readonly string[] CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
+    private static readonly ImmutableArray<string> ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
+    private static readonly ImmutableArray<string> CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
@@ -47,8 +49,8 @@ internal sealed class TimestampConversion : IUtilityConversion, IFunctionConvers
             case "tomorrow": result = new(now.Date.AddDays(1)); return true;
             case "yesterday": result = new(now.Date.AddDays(-1)); return true;
         }
-        if (DateTimeOffset.TryParseExact(input.ToUpperInvariant(), ZonedFormats, Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
-        if (DateTime.TryParseExact(input, CalendarFormats, Invariant, DateTimeStyles.None, out var date))
+        if (DateTimeOffset.TryParseExact(input.ToUpperInvariant(), ImmutableCollectionsMarshal.AsArray(ZonedFormats), Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
+        if (DateTime.TryParseExact(input, ImmutableCollectionsMarshal.AsArray(CalendarFormats), Invariant, DateTimeStyles.None, out var date))
         {
             result = new(date);
             return true;

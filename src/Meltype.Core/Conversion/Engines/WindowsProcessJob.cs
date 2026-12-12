@@ -12,35 +12,32 @@ namespace Meltype.Conversion.Engines;
 [SupportedOSPlatform("windows")]
 internal static class WindowsProcessJob
 {
-    private static readonly object s_gate = new();
-    private static IntPtr s_job;
+    // プロセスで 1 つのジョブ。作れなければ IntPtr.Zero
+    private static readonly Lazy<IntPtr> Job = new(CreateJob);
 
     /// <summary>プロセスをジョブに入れる。入れられなければ何もしない (プロセスは Meltype が終わっても残る)。</summary>
     public static void Bind(IntPtr process)
     {
         try
         {
-            lock (s_gate)
-            {
-                if (s_job == IntPtr.Zero)
-                {
-                    var job = CreateJobObject(IntPtr.Zero, null);
-                    if (job == IntPtr.Zero) return;
-                    var limits = new JobExtendedLimits { BasicLimitInformation = new JobBasicLimits { LimitFlags = 0x2000 /* JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE */ } };
-                    var size = Marshal.SizeOf<JobExtendedLimits>();
-                    var buffer = Marshal.AllocHGlobal(size);
-                    try
-                    {
-                        Marshal.StructureToPtr(limits, buffer, false);
-                        if (!SetInformationJobObject(job, 9 /* JobObjectExtendedLimitInformation */, buffer, (uint)size)) return;
-                    }
-                    finally { Marshal.FreeHGlobal(buffer); }
-                    s_job = job;
-                }
-                AssignProcessToJobObject(s_job, process);
-            }
+            if (Job.Value != IntPtr.Zero) AssignProcessToJobObject(Job.Value, process);
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException) { }
+    }
+
+    private static IntPtr CreateJob()
+    {
+        var job = CreateJobObject(IntPtr.Zero, null);
+        if (job == IntPtr.Zero) return IntPtr.Zero;
+        var limits = new JobExtendedLimits { BasicLimitInformation = new JobBasicLimits { LimitFlags = 0x2000 /* JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE */ } };
+        var size = Marshal.SizeOf<JobExtendedLimits>();
+        var buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(limits, buffer, false);
+            return SetInformationJobObject(job, 9 /* JobObjectExtendedLimitInformation */, buffer, (uint)size) ? job : IntPtr.Zero;
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
     }
 
     [StructLayout(LayoutKind.Sequential)]

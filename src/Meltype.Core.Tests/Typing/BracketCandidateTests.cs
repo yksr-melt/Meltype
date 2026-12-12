@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
@@ -15,7 +16,7 @@ namespace Meltype.Tests;
 public static class BracketCandidateTests
 {
     // 仕様の入力別一覧。片括弧も同じ側だけを同じ順序で出す。
-    private static readonly (string Input, string Order)[] Cases =
+    private static readonly ImmutableArray<(string Input, string Order)> Cases =
     [
         ("「」", "「」 ｢｣ 『』 ［］ [] 【】 〔〕"),
         ("『』", "『』 「」 ［］ [] 【】 〔〕 ｢｣"),

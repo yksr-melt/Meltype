@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+using System.Collections.Frozen;
 using System.Text;
 using System.Text.Json;
 using Meltype.Input;
@@ -18,7 +21,7 @@ internal static class Jht
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     internal const int MaxPatterns = 24;
 
-    private static readonly Dictionary<string, string[]> Romaji = Build();
+    private static readonly FrozenDictionary<string, ImmutableArray<string>> Romaji = Build().ToFrozenDictionary(e => e.Key, e => ImmutableCollectionsMarshal.AsImmutableArray(e.Value), StringComparer.Ordinal);
 
     private static Dictionary<string, string[]> Build()
     {
@@ -50,7 +53,7 @@ internal static class Jht
         return table;
     }
 
-    private sealed record Sound(string Kana, string[] Options);
+    private sealed record Sound(string Kana, ImmutableArray<string> Options);
 
     private static string ToHiragana(string text) => new(text.Select(c => c is >= 'ァ' and <= 'ヶ' ? (char)(c - 0x60) : c).ToArray());
 
@@ -139,9 +142,9 @@ internal static class Jht
     /// 出てほしい文を打ってみて、結果を 1 行の JSON で出す。zenzai があれば、同じ打ち方を Zenzai も使って打った結果を zenzai に出す
     /// (Mozc だけの結果と比べるため。--repro と同じ)。patterns は試す打ち方の数 (多くの文を続けて試すとき、1 にして時間を省く)。
     /// </summary>
-    public static void Run(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine, Func<TypingHarness.Keyboard>? zenzai = null, int patterns = MaxPatterns)
+    public static void Run(Henkan henkan, string expected, string? reading, int patterns = MaxPatterns)
     {
-        try { RunCore(expected, reading, readingOf, keyboard, engine, zenzai, patterns); }
+        try { RunCore(henkan, expected, reading, patterns); }
         catch (InvalidDataException ex)
         {
             Console.OutputEncoding = new UTF8Encoding(false);
@@ -149,22 +152,23 @@ internal static class Jht
         }
     }
 
-    public static void Batch(Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, Func<string> engine, Func<TypingHarness.Keyboard>? zenzai, int patterns)
+    public static void Batch(Henkan henkan, int patterns)
     {
         Console.InputEncoding = new UTF8Encoding(false);
         Console.OutputEncoding = new UTF8Encoding(false);
         while (Console.In.ReadLine() is { Length: > 0 } line)
         {
             var slash = line.IndexOf(" / ", StringComparison.Ordinal);
-            Henkan.Reset();
-            try { Run(slash >= 0 ? line[..slash] : line, slash >= 0 ? line[(slash + 3)..] : null, readingOf, keyboard, engine(), zenzai, patterns); }
+            henkan.Reset();
+            try { Run(henkan, slash >= 0 ? line[..slash] : line, slash >= 0 ? line[(slash + 3)..] : null, patterns); }
             catch (Exception ex) { Console.WriteLine(JsonSerializer.Serialize(new { error = $"試せませんでした ({ex.GetType().Name})" })); }
             Console.Out.Flush();
         }
     }
 
-    private static void RunCore(string expected, string? reading, Func<string, string?>? readingOf, Func<TypingHarness.Keyboard> keyboard, string engine, Func<TypingHarness.Keyboard>? zenzai, int patterns)
+    private static void RunCore(Henkan henkan, string expected, string? reading, int patterns)
     {
+        var (readingOf, keyboard, engine, zenzai) = (henkan.ReadingOf, (Func<TypingHarness.Keyboard>)henkan.Keyboard, henkan.EngineName, henkan.ZenzaiKeyboard());
         Console.OutputEncoding = new UTF8Encoding(false);
         expected = expected.Trim();
         var runs = Runs(expected);
@@ -208,7 +212,7 @@ internal static class Jht
             {
                 var z = Try(keys, expected, zenzai);
                 // Zenzai が答えなかった変換は Mozc の結果になるので、Zenzai の結果として出さない
-                withZenzai = Henkan.ZenzaiFailure is { } failure ? new { error = failure } : new { entered = z.Entered, first = z.First, liveOk = z.Entered == expected, firstOk = z.First == expected, notes = z.Notes };
+                withZenzai = henkan.ZenzaiFailure is { } failure ? new { error = failure } : new { entered = z.Entered, first = z.First, liveOk = z.Entered == expected, firstOk = z.First == expected, notes = z.Notes };
             }
             results.Add(new { keys, entered = mozc.Entered, first = mozc.First, liveOk = mozc.Entered == expected, firstOk = mozc.First == expected, splitOk = mozc.SplitOk, notes = mozc.Notes, rank = mozc.Rank, zenzai = withZenzai });
         }

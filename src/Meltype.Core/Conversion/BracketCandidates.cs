@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
@@ -20,10 +21,10 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
     // 幅違いの対応形がある記号だけに注記を付ける。None は「半角」の意味ではなく、注記を表示しない指定。
     private sealed record Entry(string Pair, Group Group, CandidateNote Note = CandidateNote.None, string? OtherWidth = null);
 
-    private static readonly char[] LineBreaks = ['\r', '\n'];
+    private static readonly ImmutableArray<char> LineBreaks = ['\r', '\n'];
 
     // 第一候補とその幅違いを取り出した後の基準順。左右・ペアを別々に管理せず、この定義を共用する。
-    private static readonly Entry[] Entries =
+    private static readonly ImmutableArray<Entry> Entries =
     [
         new("「」", Group.Square, CandidateNote.FullWidth, "｢｣"),
         new("『』", Group.Square),
@@ -103,7 +104,7 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
     private static Entry? UnclosedOpener(string? precedingText, Group group)
     {
         if (string.IsNullOrEmpty(precedingText)) return null;
-        var start = precedingText.LastIndexOfAny(LineBreaks) + 1;
+        var start = precedingText.AsSpan().LastIndexOfAny(LineBreaks.AsSpan()) + 1;
         var open = new List<Entry>();
         for (var i = start; i < precedingText.Length; i++)
         {

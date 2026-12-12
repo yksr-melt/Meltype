@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Globalization;
 
 namespace Meltype.Conversion.Utility;
@@ -41,6 +42,6 @@ internal static class ExchangeRates
             if (line.Split('\t') is [{ Length: 3 } code, var value] && decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var rate) && rate > 0)
                 rates[code] = rate;
         }
-        return date is { } d && rates.Count > 1 ? new Snapshot(d, rates) : null;
+        return date is { } d && rates.Count > 1 ? new Snapshot(d, rates.ToFrozenDictionary(rates.Comparer)) : null;
     }
 }

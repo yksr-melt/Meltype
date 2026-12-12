@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Buffers.Binary;
 using System.IO.Pipes;
 using System.Net.Sockets;
@@ -135,7 +136,7 @@ public sealed class DiscordPresence : IDisposable
         throw new IOException("Discord が起動していません。");
     }
 
-    private static readonly string[] RuntimeVariables = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"];
+    private static readonly ImmutableArray<string> RuntimeVariables = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"];
 
     /// <summary>Discord が待つパイプの名前。macOS・Linux では、Discord と同じく最初に設定されている環境変数のフォルダーにあるソケット (Flatpak・Snap 版も)。</summary>
     private static IEnumerable<string> PipeNames()

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
+
+using System.Collections.Frozen;
+
 namespace Meltype.Input;
 
 /// <summary>
@@ -9,13 +12,13 @@ namespace Meltype.Input;
 /// </summary>
 public readonly record struct KeyShortcut(int Vk, bool Ctrl, bool Alt, bool Shift, bool Win)
 {
-    private static readonly Dictionary<string, int> Names = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, int> Names = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
         ["Space"] = 0x20, ["Tab"] = 0x09, ["Enter"] = 0x0D, ["Esc"] = 0x1B, ["Backquote"] = 0xC0, ["Grave"] = 0xC0,
         ["Muhenkan"] = 0x1D, ["Henkan"] = 0x1C, ["Kanji"] = 0x19, ["CapsLock"] = 0x14,
         // JIS キーボードの 英数 キー (CapsLock の刻印のキー)。Shift なしは VK_OEM_ATTN、Shift+英数 は CapsLock (issue #955)
         ["Eisu"] = VirtualKeys.OemAttn,
-    };
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>「Ctrl+Space; Alt+Backquote」のような文字列を読む。読めない項目は飛ばす。</summary>
     public static List<KeyShortcut> ParseList(string? text)

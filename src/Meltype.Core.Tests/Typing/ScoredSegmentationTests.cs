@@ -10,18 +10,10 @@ namespace Meltype.Tests;
 /// <summary>区切りを重みで選ぶ (ReadingLattice.cs) のテスト。α版「区切りを点数で選ぶ」(#235) のときに足した例。</summary>
 public static class ScoredSegmentationTests
 {
-    private static readonly CompositionDetector Detector = CreateDetector();
-
-    private static CompositionDetector CreateDetector()
-    {
-        var detector = CompositionDetector.CreateDefault();
-        return detector;
-    }
-
     /// <summary>打って Enter で確定した文字列 (変換エンジンは使わないので、日本語はかなのまま)。</summary>
     private static string Type(string typed)
     {
-        var session = new TestSession(() => new Settings { LiveConversion = false }, detector: Detector);
+        var session = new TestSession(() => new Settings { LiveConversion = false }, detector: CompositionDetector.CreateDefault());
         var output = "";
         foreach (var character in typed + "\n")
         {

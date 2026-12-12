@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
@@ -41,11 +43,11 @@ internal sealed class WordJudge
     internal IReadOnlySet<string> UserJapanesePrefixes { get; }
 
     private static readonly Lazy<WordList> ReadableEnglish = new(() => new WordList(DictionarySource.Load("english-readable.txt", null)));
-    private static readonly Lazy<HashSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
-        new(() => new HashSet<string>(DictionarySource.ParseWords(DictionarySource.ReadEmbedded("english-prefixes.txt")), StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>());
+    private static readonly Lazy<FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
+        new(() => DictionarySource.ParseWords(DictionarySource.ReadEmbedded("english-prefixes.txt")).ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>());
 
     /// <summary>english.txt の見出し (# --- 技術用語 ---) から、次の空行までの語。</summary>
-    private static HashSet<string> EnglishSection(string marker)
+    private static FrozenSet<string> EnglishSection(string marker)
     {
         var words = new HashSet<string>(StringComparer.Ordinal);
         var inSection = false;
@@ -65,16 +67,16 @@ internal sealed class WordJudge
             }
             foreach (var word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) words.Add(word);
         }
-        return words;
+        return words.ToFrozenSet(words.Comparer);
     }
 
     /// <summary>english.txt の「日本語由来で英語としても使われる語」(sushi, anime, tofu …)。</summary>
-    private static readonly Lazy<HashSet<string>> JapaneseOriginWords = new(() => EnglishSection("日本語由来"));
+    private static readonly Lazy<FrozenSet<string>> JapaneseOriginWords = new(() => EnglishSection("日本語由来"));
 
     /// <summary>english.txt の「技術用語」(github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
-    private static readonly Lazy<HashSet<string>> TechnicalEnglishWords = new(() => EnglishSection("技術用語"));
+    private static readonly Lazy<FrozenSet<string>> TechnicalEnglishWords = new(() => EnglishSection("技術用語"));
 
-    private static readonly Lazy<HashSet<string>> MathFunctions = new(() => EnglishSection("数式の関数"));
+    private static readonly Lazy<FrozenSet<string>> MathFunctions = new(() => EnglishSection("数式の関数"));
 
     /// <summary>辞書にある関数名と開き括弧が続くときだけ関数名を英字として扱う (sin(30) と単独の「しん」を区別する)。</summary>
     internal static int MathFunctionNameEnd(LanguageLearning learning, string lowerText, int start)
@@ -172,19 +174,19 @@ internal sealed class WordJudge
     }
 
     /// <summary>する の活用 (した・して・しない・しよう・したい …) で始まる読み。</summary>
-    internal static readonly string[] SuruForms = ["する", "すれ", "した", "して", "しま", "しな", "しよ", "しと", "しちゃ", "しろ", "され", "させ", "せず"];
+    internal static readonly ImmutableArray<string> SuruForms = ["する", "すれ", "した", "して", "しま", "しな", "しよ", "しと", "しちゃ", "しろ", "され", "させ", "せず"];
 
     /// <summary>する の活用 (して・した・します …) だけでできたかなか。</summary>
     internal static bool IsSuruForm(string kana) => SuruForms.Any(kana.StartsWith) && kana.All(KanaChars.IsHiraganaOrLongMark);
 
     // - を付けて使う英語の接頭辞 (e-mail、re-do、co-op、x-ray)。接頭辞 + - + 3 文字以上の英単語なら英語。
     // 1 文字の母音 (o-bun = オーブン) は日本語の長音とまぎらわしいので e と x だけ。
-    private static readonly HashSet<string> HyphenPrefixes = ["e", "x", "re", "co", "ex", "non", "anti", "semi", "multi", "pre", "sub", "post", "mid", "self", "well"];
+    private static readonly FrozenSet<string> HyphenPrefixes = ["e", "x", "re", "co", "ex", "non", "anti", "semi", "multi", "pre", "sub", "post", "mid", "self", "well"];
 
     // 接頭辞の規則では拾えない、- の入ったよく使う英単語 (後ろが 2 文字以下など)
-    private static readonly HashSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
+    private static readonly FrozenSet<string> HyphenatedWords = ["bio-break", "co-op", "re-do", "x-ray", "t-shirt", "wi-fi", "hi-fi", "lo-fi", "sci-fi", "e-book", "e-sports", "k-pop", "j-pop", "j-rock", "j-core", "p-hub", "talk-admin", "r-18", "sub-6", "gpt-6.7", "a-z", "u-turn", "check-in", "log-in", "sign-in", "add-on", "plug-in", "built-in", "follow-up", "set-up", "pop-up", "drop-down", "blu-ray", "binge-watch", "ad-blocker"];
     // 日本語のローマ字の途中を英語の接頭辞と誤認しないよう、日本語に続けて拾うのは明示した英数字表記だけ。
-    internal static readonly HashSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
+    internal static readonly FrozenSet<string> NumericHyphenatedWords = ["r-18", "sub-6", "gpt-6.7"];
 
     /// <summary>- を付けて使う英語の接頭辞か (e、re、co …)。英数状態で、- の後を見てから英語か決めるのに使う。</summary>
     public static bool IsHyphenPrefix(string lower) => HyphenPrefixes.Contains(lower);

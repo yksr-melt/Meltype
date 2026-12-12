@@ -39,11 +39,10 @@ internal static partial class CompositionText
     /// <summary>
     /// 打った英字の一部を読み直すために作る断片に渡すもの。env は読み直す元の入力のもの。
     /// 断片は設定によらず既定の設定 (自動判定・z の記号・/ のまま) で読む。英語 / 日本語の学習は元の入力のもの。
+    /// 断片は毎回新しく作る打ったもの (OfLetters) なので、設定を毎回作っても読みの控え (値の参照ごと) は外れない。
     /// </summary>
     public static TextEnv FragmentEnv(TextEnv env) =>
-        new(env.Detector, FragmentSettings) { Fragment = new FragmentOrigin(LearnedLanguages(env)), Context = () => TextContext.None };
-
-    private static readonly Config.Settings FragmentSettings = new();
+        new(env.Detector, new Config.Settings()) { Fragment = new FragmentOrigin(LearnedLanguages(env)), Context = () => TextContext.None };
 
     public static IReadOnlyList<CompositionUnit> Units(TextReading state) => state.Units;
     public static string Pending(TextReading state) => state.Pending.ToString();
@@ -533,7 +532,7 @@ internal static partial class CompositionText
     /// ローマ字として読めない単位 (kg、cm、px) は今までどおり英字になる。
     /// 数字の後ろでよく打つ日本語 (人 nin、個 ko、回 kai、万 man、度 do、時 ji) と同じ綴りの単位は入れない。
     /// </summary>
-    private static readonly string[] UnitWords =
+    private static readonly ImmutableArray<string> UnitWords =
     [
         "mmol", "kcal", "mhz", "ghz", "khz", "kwh", "mah", "mol", "min", "sec", "rem", "dpi", "ppi", "fps", "bpm", "rpm", "mph", "kph", "ppm", "ppb", "ppt",
         "mm", "cm", "km", "nm", "um", "mg", "kg", "ml", "dl", "ms", "ns", "hz", "kb", "mb", "gb", "tb", "px", "pt", "em", "wh", "cc",

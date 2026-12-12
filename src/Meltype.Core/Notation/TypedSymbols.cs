@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
+
 namespace Meltype.Notation;
 
 /// <summary>
@@ -17,10 +20,10 @@ internal static class TypedSymbols
     public static bool Is(char c) => c is '[' or ']' or '(' or ')' or '{' or '}' or '\'' or '"';
 
     /// <summary>開きの記号と、その閉じの記号 ([ ] は日本語の入力では「」なので、英語の前後でも半角にしない)。</summary>
-    private static readonly Dictionary<char, char> Openers = new() { ['('] = ')', ['{'] = '}', ['"'] = '"', ['\''] = '\'' };
+    private static readonly FrozenDictionary<char, char> Openers = new Dictionary<char, char>() { ['('] = ')', ['{'] = '}', ['"'] = '"', ['\''] = '\'' }.ToFrozenDictionary();
 
     /// <summary>組にする記号 (幅をそろえないが、変換で選び直すときに対の相手を同じ形にする [ ] も含める)。</summary>
-    private static readonly Dictionary<char, char> AllOpeners = new(Openers) { ['['] = ']' };
+    private static readonly FrozenDictionary<char, char> AllOpeners = new Dictionary<char, char>(Openers) { ['['] = ']' }.ToFrozenDictionary();
 
     /// <summary>
     /// typed は打った文字 (かな入力では空。打った記号の幅は日本語の中のまま)。
@@ -164,11 +167,11 @@ internal static class TypedSymbols
         _ when Is(c) => c,
         >= '！' and <= '～' when Is((char)(c - 0xFEE0)) => (char)(c - 0xFEE0),
         '￥' => '\\',
-        _ => Array.FindIndex(JapanesePairs, p => p.Open == c || p.Close == c) is >= 0 and var at ? JapanesePairs[at].Typed : '\0',
+        _ => JapanesePairs.FirstOrDefault(p => p.Open == c || p.Close == c).Typed,
     };
 
     /// <summary>日本語の中の形の、開きと閉じの組と、その組の打った記号。</summary>
-    private static readonly (char Open, char Close, char Typed)[] JapanesePairs =
+    private static readonly ImmutableArray<(char Open, char Close, char Typed)> JapanesePairs =
     [
         ('「', '」', '['), ('｢', '｣', '['), ('［', '］', '['), ('（', '）', '('), ('｛', '｝', '{'), ('”', '”', '"'), ('“', '”', '"'), ('〝', '〟', '"'), ('’', '’', '\''), ('‘', '’', '\''),
     ];

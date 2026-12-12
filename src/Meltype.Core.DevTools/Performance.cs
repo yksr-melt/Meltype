@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -36,17 +37,17 @@ internal static class Performance
     private sealed record Run(List<double> Keys, double Conversion, double Total, double Converter, int ConverterCalls,
         double Candidates, long Allocated, int CandidateCount, string Output);
 
-    public static void Measure(string output, string? casesFile, int samples)
+    public static void Measure(Henkan henkan, string output, string? casesFile, int samples)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var cases = Load(casesFile ?? DefaultCases);
         if (cases.Count == 0) throw new InvalidOperationException("例文がありません");
 
-        var mozc = Henkan.Engine;
+        var mozc = henkan.Engine;
         var converter = mozc is null ? null : new TimedConverter(mozc);
         var more = mozc is null ? null : new TimedCandidates(reading => mozc.Candidates(reading, long.MaxValue));
         TypingHarness.Keyboard Keyboard() => new(live: true, converter: converter, moreCandidates: more is null ? null : more.Lookup,
-            userDictionary: new UserDictionary(null), translations: Henkan.TranslationDictionary);
+            userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary);
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -121,7 +122,7 @@ internal static class Performance
             {
                 commit = Git("rev-parse", "HEAD"),
                 branch = Git("rev-parse", "--abbrev-ref", "HEAD"),
-                engine = Henkan.EngineName,
+                engine = henkan.EngineName,
                 os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
                 arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
                 dotnet = Environment.Version.ToString(),
@@ -189,7 +190,7 @@ internal static class Performance
         }
     }
 
-    private static readonly (string Name, string Path)[] Rows =
+    private static readonly ImmutableArray<(string Name, string Path)> Rows =
     [
         ("1 キー cold p50 (ms)", "latency.keyCold.P50"),
         ("1 キー cold p95 (ms)", "latency.keyCold.P95"),

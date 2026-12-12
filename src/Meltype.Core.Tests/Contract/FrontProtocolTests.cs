@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Ime;
@@ -26,7 +27,7 @@ public static class FrontProtocolTests
     /// <param name="Others">ソースから取り出せてしまう、本体の応答でない名前。</param>
     private sealed record FrontSource(string Name, string Path, Func<string, string> Region, Reader Reads, string[] Unused, string[] Others);
 
-    private static readonly FrontSource[] Fronts =
+    private static ImmutableArray<FrontSource> Fronts =>
     [
         new("Meltype IME (DLL)", "native/tip/impl/src/protocol/response.rs", source => source, new([], Fields: "pub"),
             // 入力モードと、左右の Alt (フックで見る) は Meltype.exe (TipServer) が使う。要求と応答は 1 本のパイプで同期に 1 往復するので、古い状態 (revision) は届かない

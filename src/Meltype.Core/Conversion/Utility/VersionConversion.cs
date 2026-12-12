@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Config;
 
 namespace Meltype.Conversion.Utility;
@@ -45,12 +46,12 @@ internal sealed class VersionConversion : IUtilityConversion
     private static readonly Lazy<string?> LinuxFront = new(() => LinuxFrontOf(File.ReadAllText("/proc/self/cmdline").Split('\0')));
 
     // コマンドラインに出るプログラムの名前 → フロントの名前
-    private static readonly Dictionary<string, string> LinuxFronts = new()
+    private static readonly FrozenDictionary<string, string> LinuxFronts = new Dictionary<string, string>()
     {
         ["fcitx5"] = "fcitx5",
         ["ibus-engine-meltype"] = "IBus",
         ["meltype-tty"] = "端末",
-    };
+    }.ToFrozenDictionary();
 
     internal static string? LinuxFrontOf(IEnumerable<string> commandLine) =>
         commandLine.Select(argument => LinuxFronts.GetValueOrDefault(Path.GetFileName(argument))).FirstOrDefault(front => front is not null);

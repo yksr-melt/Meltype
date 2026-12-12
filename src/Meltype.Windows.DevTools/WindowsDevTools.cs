@@ -23,22 +23,23 @@ internal static class WindowsDevTools
         // henkan-test / japanese-henkan-test を Windows で
         if (args.FirstOrDefault() is "--henkan" or "--jht" or "--jht-batch")
         {
+            var henkan = new Henkan(judgeOnly: false);
             if (args[0] == "--jht-batch")
             {
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
-                Henkan.Shutdown();
+                Jht.Batch(henkan, args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
+                henkan.Shutdown();
                 return 0;
             }
             var text = string.Join(" ", args.Skip(1));
             if (args[0] == "--henkan")
             {
-                Henkan.Run(text);
-                Henkan.Shutdown();
+                henkan.Run(text);
+                henkan.Shutdown();
                 return 0;
             }
             var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName, Henkan.ZenzaiKeyboard());
-            Henkan.Shutdown();
+            Jht.Run(henkan, slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null);
+            henkan.Shutdown();
             return 0;
         }
         if (args.FirstOrDefault() == "--type")

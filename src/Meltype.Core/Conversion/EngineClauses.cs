@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Detection;
 using Meltype.Conversion.Engines;
 using Meltype.Notation;
@@ -192,7 +193,7 @@ internal static class EngineClauses
     /// 確定し直しで英語に戻さない、する活用のローマ字。
     /// sure は make sure で英文に直す必要があるので入れない (すれ と読めても除外)。
     /// </summary>
-    private static readonly HashSet<string> SuruRomajiKeepJapanese =
+    private static readonly FrozenSet<string> SuruRomajiKeepJapanese =
         ["site", "sita", "suru", "shite", "shita", "shimasu", "shinai", "shiyou", "shiro", "sezu"];
 
     internal static bool IsSuruRomajiKeepJapanese(ConversionEnv env, string raw)

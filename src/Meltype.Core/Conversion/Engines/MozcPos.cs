@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Mozc.UserDictionary;
 
 namespace Meltype.Conversion.Engines;
@@ -12,7 +13,11 @@ namespace Meltype.Conversion.Engines;
 /// </summary>
 internal static class MozcPos
 {
-    private static readonly Lazy<Dictionary<string, UserDictionary.Types.PosType?>> s_map = new(Load);
+    private static readonly Lazy<FrozenDictionary<string, UserDictionary.Types.PosType?>> s_map = new(() =>
+    {
+        var map = Load();
+        return map.ToFrozenDictionary(map.Comparer);
+    });
 
     /// <summary>品詞名の Mozc の品詞。Mozc で使わない品詞 (表で捨てる品詞) は null、知らない品詞名は名詞 (語を落とさない)。</summary>
     public static UserDictionary.Types.PosType? Of(string pos)

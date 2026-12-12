@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
+
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
@@ -9,7 +12,7 @@ namespace Meltype.Conversion.Utility;
 /// </summary>
 internal sealed class LatexSymbolConversion : IUtilityConversion
 {
-    private static readonly Dictionary<string, string[]> Symbols = new(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, ImmutableArray<string>> Symbols = new Dictionary<string, ImmutableArray<string>>(StringComparer.Ordinal)
     {
         // ギリシャ文字 (小文字)
         [@"\alpha"] = ["α"],
@@ -111,7 +114,7 @@ internal sealed class LatexSymbolConversion : IUtilityConversion
         [@"\Leftrightarrow"] = ["⇔"],
         [@"\iff"] = ["⇔"],
         [@"\mapsto"] = ["↦"],
-    };
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     public UtilityCandidates? Convert(UtilityInput input)
     {

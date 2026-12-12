@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Text.Json;
 using Meltype.Config;
 using Meltype.Libraries.Chars;
@@ -27,7 +28,7 @@ internal sealed class TranslationDictionary
     public static TranslationDictionary Parse(string text) => new(Libraries.Lexicon.PackedLines.FromText(text));
 
     // 語の後ろに付いていてよい、助詞・「だ」など (複雑|な、会議|に、食べる|の)。これ以外が続くなら (食べ|ます) 英訳は出さない。
-    private static readonly HashSet<string> Endings =
+    private static readonly FrozenSet<string> Endings =
         ["", "な", "に", "だ", "です", "の", "を", "が", "は", "も", "と", "で", "へ", "や", "から", "まで", "より", "って", "とか", "さ"];
     private static readonly int MaxEndingLength = Endings.Max(ending => ending.Length);
 

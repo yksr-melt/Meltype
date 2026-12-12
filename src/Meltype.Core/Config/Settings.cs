@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -639,7 +641,7 @@ public sealed class Settings
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
     /// </summary>
-    private static readonly string[] LocalKeys =
+    private static readonly ImmutableArray<string> LocalKeys =
     [
         nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
@@ -648,7 +650,7 @@ public sealed class Settings
     /// <summary>
     /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
     /// </summary>
-    private static readonly HashSet<string> SharedKeys =
+    private static readonly FrozenSet<string> SharedKeys =
     [
         SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
         nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
@@ -862,7 +864,7 @@ public sealed class Settings
     }
 
     /// <summary>v12 で既定で OFF にしたリモートデスクトップのクライアント (Windows はプロセス名、macOS は bundle ID)。</summary>
-    private static readonly string[] RemoteDesktopClients =
+    private static readonly ImmutableArray<string> RemoteDesktopClients =
     [
         // Jump Desktop: 8.6 系の本体は JumpClient.exe、8.3 系には JumpDesktop.exe もある
         "JumpClient.exe", "JumpDesktop.exe",
@@ -890,7 +892,7 @@ public sealed class Settings
     ];
 
     /// <summary>既定で「コード」として扱うアプリ (コードエディター・IDE・ターミナル)。</summary>
-    public static readonly string[] CodeApps =
+    public static readonly ImmutableArray<string> CodeApps =
     [
         "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe", "devenv.exe",
         "idea64.exe", "pycharm64.exe", "webstorm64.exe", "rider64.exe", "clion64.exe", "goland64.exe",

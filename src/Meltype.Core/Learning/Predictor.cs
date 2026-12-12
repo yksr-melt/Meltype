@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text;
 using Meltype.Config;
 using Meltype.Libraries.Lexicon;
@@ -245,8 +246,8 @@ internal sealed class Predictor
 
     // 同梱辞書は入力ホストによらないので、最初に使うときだけ索引を作り、プロセス内で共有する。
     private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english.txt", null)));
-    private static readonly Lazy<EnglishName[]> EnglishNames = new(LoadEnglishNames);
-    private static readonly Lazy<(string Reading, string Phrase, string Start)[]> Greetings = new(LoadGreetings);
+    private static readonly Lazy<ImmutableArray<EnglishName>> EnglishNames = new(() => [.. LoadEnglishNames()]);
+    private static readonly Lazy<ImmutableArray<(string Reading, string Phrase, string Start)>> Greetings = new(() => [.. LoadGreetings()]);
 
     /// <summary>英字の名前の読みと語。Brand は社名・サービス名の辞書 (brands.txt) のもの、Order は辞書に書いた順。</summary>
     private readonly record struct EnglishName(string Reading, string Word, bool Brand, int Order);
@@ -337,7 +338,7 @@ internal sealed class Predictor
     }
 
     /// <summary>読みが prefix 以上になる最初の位置 (読みは序数順に並べてある)。</summary>
-    private static int FirstReadingAtOrAfter(EnglishName[] names, string prefix)
+    private static int FirstReadingAtOrAfter(ImmutableArray<EnglishName> names, string prefix)
     {
         int low = 0, high = names.Length;
         while (low < high)

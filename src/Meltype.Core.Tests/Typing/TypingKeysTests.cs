@@ -582,7 +582,7 @@ public static class TypingKeysTests
         Assert.Equal("にゅう", CompositionText.Display(CompositionText.Read(text, env), env, final: false), "続けて打つと登録した読みになる");
         // 表を登録していない場合 (main 側の判定に従う)
         var plain = new Conversion.CompositionTextState();
-        var plainEnv = TestSupport.Env(Detector);
+        var plainEnv = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
         foreach (var c in "ng") plain = CompositionText.Append(plain, c);
         // main の判定では、語頭の ng は表の有無に関係なく英字の ng として表示される (main だけの状態でも同じ結果を確認済み)。
         // 表の登録で変わるのは、続けて h を打ったときに にゅう になるかどうか。

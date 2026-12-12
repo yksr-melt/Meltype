@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Meltype.Input;
@@ -34,9 +35,9 @@ public abstract record PhysicalKey
     {
         var index = this switch
         {
-            Evdev e => Array.IndexOf(EvdevCodes, e.Code),
-            Mac m => Array.IndexOf(MacCodes, m.KeyCode),
-            Windows { Extended: false } w => Array.IndexOf(WindowsCodes, w.Scan),
+            Evdev e => EvdevCodes.IndexOf(e.Code),
+            Mac m => MacCodes.IndexOf(m.KeyCode),
+            Windows { Extended: false } w => WindowsCodes.IndexOf(w.Scan),
             Windows => -1,
             _ => throw new InvalidOperationException(),
         };
@@ -47,7 +48,7 @@ public abstract record PhysicalKey
     internal bool IsGravePosition => this is Evdev { Code: 41 } or Mac { KeyCode: 0x32 } or Windows { Scan: 0x29, Extended: false };
 
     // JisKeys.Names の順。evdev と Windows のスキャンコードは、¥ と ろ のほかは同じ値
-    private static readonly int[] EvdevCodes =
+    private static readonly ImmutableArray<int> EvdevCodes =
     [
         2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 124,
         16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
@@ -55,7 +56,7 @@ public abstract record PhysicalKey
         44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 89,
     ];
 
-    private static readonly int[] WindowsCodes =
+    private static readonly ImmutableArray<int> WindowsCodes =
     [
         0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x7D,
         0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B,
@@ -64,7 +65,7 @@ public abstract record PhysicalKey
     ];
 
     // kVK_ANSI_* は US 配列の刻印の名前で、位置は JIS キーボードの同じ場所のキー (kVK_ANSI_LeftBracket が @)。¥ は kVK_JIS_Yen、ろ は kVK_JIS_Underscore
-    private static readonly int[] MacCodes =
+    private static readonly ImmutableArray<int> MacCodes =
     [
         0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19, 0x1D, 0x1B, 0x18, 0x5D,
         0x0C, 0x0D, 0x0E, 0x0F, 0x11, 0x10, 0x20, 0x22, 0x1F, 0x23, 0x21, 0x1E,
@@ -80,7 +81,7 @@ internal static class JisKeys
     public const string Names = "1234567890-^\\qwertyuiop@[asdfghjkl;:]zxcvbnm,./_";
 
     /// <summary><see cref="Names"/> の順の、Windows の仮想キーコード。</summary>
-    public static readonly int[] Vks =
+    public static readonly ImmutableArray<int> Vks =
     [
         0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x30, 0xBD, 0xDE, 0xDC,
         0x51, 0x57, 0x45, 0x52, 0x54, 0x59, 0x55, 0x49, 0x4F, 0x50, 0xC0, 0xDB,
