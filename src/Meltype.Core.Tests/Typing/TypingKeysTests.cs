@@ -590,4 +590,19 @@ public static class TypingKeysTests
         plain = plain.Append('h');
         Assert.True(TypedText.Of(plain, plainEnv).Display(final: false) != "にゅう", "表が無ければ ngh は にゅう にならない");
     }
+
+    [Fact]
+    public static void CustomRomajiTable_FinalReadsPendingAsBuiltIn()
+    {
+        // 表の綴りの打ちかけ (ngh の ng) の後に記号を打ったら、続きを待たずに組み込みの読み (んg) にする (ConvertLenient の確定と同じ)
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "ngh\tにゅう\n");
+        var env = TestSupport.Env(CompositionDetector.CreateDefault(dir.Path));
+        var text = new Conversion.CompositionTextState();
+        foreach (var c in "kang") text = text.Append(c);
+        Assert.Equal("かng", TypedText.Of(text, env).AllKana(final: false));
+        Assert.Equal("かんg", TypedText.Of(text, env).AllKana(final: true));
+        text = text.Append('.');
+        Assert.Equal("かんg。", TypedText.Of(text, env).AllKana(final: false));
+    }
 }

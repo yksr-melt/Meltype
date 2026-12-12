@@ -353,7 +353,7 @@ internal static class KeyReader
         while (state.Pending.Length > 0)
         {
             var original = state.Pending.ToString();
-            var analysis = romaji.AnalyzeFragment(original.ToLowerInvariant());
+            var analysis = romaji.AnalyzeFragment(original.ToLowerInvariant(), final);
             var position = 0;
             foreach (var token in analysis.Tokens)
             {
@@ -365,16 +365,9 @@ internal static class KeyReader
             {
                 var rest = original[position..];
                 state.Pending.Clear();
-                if (final && rest.Length > 0)
-                {
-                    // 確定時: 残った n / nn は ん、それ以外の子音は英字のまま。
-                    if (rest.ToLowerInvariant() is "n" or "nn") state.Units.Add(new CompositionUnit("ん", rest));
-                    else foreach (var c in rest) state.Units.Add(new CompositionUnit(c.ToString(), c.ToString()));
-                }
-                else
-                {
-                    state.Pending.Append(rest);
-                }
+                // 確定時: かなにならずに残った子音は英字のまま。
+                if (final) foreach (var c in rest) state.Units.Add(new CompositionUnit(c.ToString(), c.ToString()));
+                else state.Pending.Append(rest);
                 return;
             }
 

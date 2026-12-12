@@ -369,10 +369,10 @@ internal static class TextComposer
                 reading.Append(units[i].Kana);
             }
             offsets.Add(reading.Length);
-            // 語末の n (まだ ん になっていない) も ん として読む (しゅみれーしょn)。
-            if (end == count && text.Pending.ToLowerInvariant() is "n" or "nn")
+            // 語末の入力途中の子音も、確定したときの読みにする (しゅみれーしょn の n は ん)。
+            if (end == count && text.Env.Detector.Romaji.AnalyzeFragment(text.Pending.ToLowerInvariant(), final: true) is { IsValid: true, Partial: "", Kana: { Length: > 0 } tail })
             {
-                reading.Append('ん');
+                reading.Append(tail);
                 offsets.Add(reading.Length);
             }
             if (dictionary.Find(reading.ToString()) is { } found)
