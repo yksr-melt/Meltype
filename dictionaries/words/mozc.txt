@@ -1,8 +1,8 @@
-# Meltype 変換エンジン (Mozc) が知らない語。Mozc のユーザー辞書にだけ渡し、文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
+# Meltype 変換エンジン (Mozc) が知らない語。活用しない語は Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py)、活用する語は Mozc のユーザー辞書 (UserDictionary.cs) に渡す。文節の区切りとほかの語との取り合いは Mozc のコストで決まる。
 # Mozc が知っていて最初の候補に出ない語と、語でない句 (したので) は Zenzai・文脈のスコアリングの役割なので入れない (cheap-zenzai-clone.txt)。
 # 英字の語と記号は、かなで打っても最初の候補にしないので入れない (候補辞書から候補の後ろに出る)。
-# 形式は語の辞書。CLASS は Mozc の品詞にして渡す (UserDictionary.MozcPos)。動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
-# 語の数が増えると、ユーザーの語を含むすべての語のコストが上がるので、Mozc が間違える語句だけを入れる。
+# 形式は語の辞書。CLASS は Mozc の品詞にして渡す (make-meltype-dictionary.py の POS_OF_CLASS・UserDictionary.MozcPos)。動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)。
+# Mozc のユーザー辞書は、語の数が増えるとユーザーの語を含むすべての語のコストが上がる (#3047)。Mozc のデータの語も同じ読みの語と取り合うので、どちらも Mozc が間違える語句だけを入れる。
 # 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
 白馬の王子様	CLASS NOUN	READING はくばのおうじさま
 灰かぶり	CLASS NOUN	READING はいかぶり
