@@ -159,7 +159,7 @@ jobs:
           $helper = (Resolve-Path 'native/mozc/bin/linux/mozc_server').Path
           chmod +x $helper
           "MELTYPE_MOZC=$helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      # /repro は Zenzai (最新のリリースの zip の zenzai/ の llama-server とモデル) も使った結果を返す
+      # /repro は Zenzai (最新のリリースの zip の zenzai/ の変換ヘルパーとモデル) も使った結果を返す
       - name: Zenzai from latest release
         if: needs.parse.outputs.action == 'repro'
         env:
@@ -171,7 +171,12 @@ jobs:
           gh release download $tag --repo yksr-melt/Meltype --pattern $zip --dir $env:RUNNER_TEMP
           unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP
           $zenzai = "$env:RUNNER_TEMP/Meltype-linux/zenzai"
-          "MELTYPE_ZENZAI_SERVER=$zenzai/llama-server" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # 変換ヘルパーを同梱する前の版 (llama-server を同梱していた版) のリリースでは、Zenzai を使わずに Mozc だけの結果を返す
+          if (-not (Test-Path "$zenzai/meltype_zenzai_helper")) {
+            Write-Host "::warning::最新のリリース ($tag) に Zenzai の変換ヘルパーがありません。Mozc だけで再現します"
+            return
+          }
+          "MELTYPE_ZENZAI_HELPER=$zenzai/meltype_zenzai_helper" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "MELTYPE_ZENZAI_MODEL=$((Get-Item "$zenzai/*.gguf").FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Run
         env:

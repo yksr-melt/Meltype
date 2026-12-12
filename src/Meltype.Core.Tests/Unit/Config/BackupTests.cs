@@ -85,17 +85,17 @@ public static class BackupTests
     [Fact]
     public static void Restore_KeepsThisPcValues()
     {
-        // 起動する llama-server・モデル・GPU と、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
+        // モデル・GPU と、ログ・記録・ほかのアプリが送ったキーの扱いは、受け取ったバックアップで変えない
         using var directory = new TempDirectory();
         var target = directory.Path;
         var config = directory.File("config.json");
-        new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
-        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
+        new Settings { ZenzaiGpuDirectory = "B:\\llama", Mode = InputMode.Tsf }.Save(config);
+        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiGpuDirectory\":\"A:\\\\llama\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
             "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
         Assert.Equal(1, Contents(Restored).Restore(target));
         var settings = Settings.Load(config);
         Assert.Equal(InputMode.Keyboard, settings.Mode, "ほかの設定は戻す");
-        Assert.Equal("B:\\server.exe", settings.ZenzaiServerPath, "llama-server の場所は今のまま");
+        Assert.Equal("B:\\llama", settings.ZenzaiGpuDirectory, "GPU 版 llama.cpp のフォルダーは今のまま");
         Assert.True(settings.ZenzaiModelPath == "" && settings.ZenzaiDevice == "", "モデル・GPU は今のまま");
         Assert.True(!settings.FileLog && !settings.LogTypedText && !settings.AllowInjectedInput, "ログ・記録・ほかのアプリが送ったキーの扱いは今のまま");
 
@@ -103,7 +103,7 @@ public static class BackupTests
         new Settings().Save(config);
         Assert.Equal(1, Contents("{\"SettingsVersion\":8,\"UseZenzai\":false,\"ZenzaiServerPath\":\"A:\\\\server.exe\"}").Restore(target));
         settings = Settings.Load(config);
-        Assert.True(!settings.UseZenzai && settings.ZenzaiServerPath == "", "v8 の OFF は OFF のまま、場所は今のまま");
+        Assert.True(!settings.UseZenzai, "v8 の OFF は OFF のまま");
 
         // 同じ項目が 2 つある・JSON でない設定は、どのファイルも書かずに失敗にする (どちらの値が使われるかに頼らない)
         foreach (var broken in new[] { "{\"FileLog\":false,\"FileLog\":true}", "not json" })

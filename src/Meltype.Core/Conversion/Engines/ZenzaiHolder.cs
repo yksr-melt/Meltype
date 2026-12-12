@@ -4,18 +4,18 @@
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
-/// Zenzai (llama-server + zenz の GGUF) の持ち主。設定で ON のときだけ作り、指定の場所・GPU の設定が変わるたびに作り直す。
+/// Zenzai (変換ヘルパー + zenz の GGUF) の持ち主。設定で ON のときだけ作り、指定の場所・GPU の設定が変わるたびに作り直す。
 /// 使えなくなった (作れない・何度も失敗して ZenzaiConverter が諦めた) ときは止めて、
 /// しばらくたってから作り直す (打つたびに例外にしない。一時的な失敗で、ずっと止めたままにもしない。#973)。
 /// 続けて使えないときは、待つ時間を <see cref="RetryAfter"/> から倍にしていく (<see cref="MaxRetryAfter"/> まで)。
 /// 止める (Dispose) のはここだけで、使う側 (HybridConverter) は止めない。
 /// </summary>
-/// <param name="create">llama-server と GGUF の場所と使う GPU から作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
-internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter> create, TimeProvider? time = null)
+/// <param name="create">ヘルパーと GGUF の場所・使う GPU・GPU 版の llama.cpp のフォルダーから作る (Meltype では <see cref="CreateAndWarmUp"/>)。</param>
+internal sealed class ZenzaiHolder(Func<string, string, string, string, ZenzaiConverter> create, TimeProvider? time = null)
     : IDisposable
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
-    private readonly Func<string, string, string, ZenzaiConverter> _create = create;
+    private readonly Func<string, string, string, string, ZenzaiConverter> _create = create;
     private ZenzaiConverter? _zenzai;
     private string _key = "";
     // 止めた時刻 (_time.GetTimestamp) と、作り直すまで待つ時間 (待たないなら 0)
@@ -25,7 +25,7 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
     private int _failures;
     // 作れなかったときの例外の中身を、この場所でもう書いたか (2 回目からは要点だけ書く)
     private bool _loggedCreateError;
-    // 止めた (Meltype の終了)。止めた後に変換が来ても、llama-server を作り直さない (作ると止める人がいない)
+    // 止めた (Meltype の終了)。止めた後に変換が来ても、ヘルパーを作り直さない (作ると止める人がいない)
     private volatile bool _disposed;
 
     /// <summary>使えなくなってから、もう一度作るまでの最初の時間。</summary>
@@ -35,20 +35,21 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
     public TimeSpan MaxRetryAfter { get; init; } = TimeSpan.FromHours(1);
 
     /// <summary>今の Zenzai。場所が空 (OFF) なら止めて null。作れない・止めて待っている間・止めた後も null (変換は Mozc で続ける)。</summary>
-    public ZenzaiConverter? Get(string serverPath, string modelPath, string device = "")
+    public ZenzaiConverter? Get(string helperPath, string modelPath, string device = "", string gpuDirectory = "")
     {
         if (_disposed) return null;
-        var server = serverPath.Trim();
+        var helper = helperPath.Trim();
         var model = modelPath.Trim();
-        if (server.Length == 0 || model.Length == 0)
+        if (helper.Length == 0 || model.Length == 0)
         {
-            // OFF にした・場所を空にしたら、llama-server を止める (メモリと CPU を使い続けないように)
+            // OFF にした・場所を空にしたら、ヘルパーを止める (メモリと CPU を使い続けないように)
             Stop();
             _key = "";
             return null;
         }
         device = device.Trim();
-        var key = server + "|" + model + "|" + device;
+        gpuDirectory = gpuDirectory.Trim();
+        var key = helper + "|" + model + "|" + device + "|" + gpuDirectory;
         if (key != _key)
         {
             Stop();
@@ -57,14 +58,14 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
             _failures = 0;
             _loggedCreateError = false;
         }
-        // 何度も失敗して諦めた (llama-server が起動しない・答えない・空の答えが続く。例外にはならない) ときも、止めて待ってから作り直す。
+        // 何度も失敗して諦めた (ヘルパーが起動しない・答えない・空の答えが続く。例外にはならない) ときも、止めて待ってから作り直す。
         // 場所にファイルが無いときは諦めない (ZenzaiConverter が使えないと答えるだけ) ので、場所を直すまでそのまま
         if (_zenzai is { GaveUp: true }) StopAndWait("Zenzai が何度も変換できなかったので止めました");
         if (_zenzai is null && _time.GetElapsedTime(_stoppedAt) >= _wait)
         {
             try
             {
-                _zenzai = _create(server, model, device);
+                _zenzai = _create(helper, model, device, gpuDirectory);
             }
             catch (Exception ex)
             {
@@ -91,8 +92,8 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
     public string? Status => _key.Length == 0 ? null : _zenzai switch
     {
         null => "使えません (しばらくしてもう一度試します。ログに理由があります)",
-        { IsInstalled: false } => "llama-server かモデルが見つかりません",
-        { IsAvailable: false } => "使えません (llama-server が答えません。しばらくしてもう一度試します)",
+        { IsInstalled: false } => "変換ヘルパーかモデルが見つかりません",
+        { IsAvailable: false } => "使えません (変換ヘルパーが答えません。しばらくしてもう一度試します)",
         { IsReady: false } => "起動中",
         { IsResting: true } => "応答が遅いので、少し休んでいます",
         _ => "使えます",
@@ -121,12 +122,11 @@ internal sealed class ZenzaiHolder(Func<string, string, string, ZenzaiConverter>
         return _wait;
     }
 
-    /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
-    /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
-    /// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
-    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string device, string serverRecords, MozcConverter? mozc, TimeProvider? time)
+    /// <summary>ヘルパーを起動して、最初の変換を待たずにモデルを読ませておく。</summary>
+    /// <param name="mozc">作る ZenzaiConverter に渡す、下書きを作って答えを確かめる Mozc。</param>
+    internal static ZenzaiConverter CreateAndWarmUp(string helper, string model, string device, string gpuDirectory, MozcConverter? mozc, TimeProvider? time)
     {
-        var zenzai = new ZenzaiConverter(server, model, serverRecords, device: device, mozc: mozc, time: time);
+        var zenzai = new ZenzaiConverter(helper, model, device: device, gpuDirectory: gpuDirectory, mozc: mozc, time: time);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

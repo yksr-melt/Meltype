@@ -88,7 +88,7 @@ brew install --cask yksr-melt/Meltype/meltype
 
 設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype の設定…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。
 
-かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
+かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分のモデルは「Zenzai: モデル (GGUF) の場所」で指定できます (`config.json` では `UseZenzai`・`ZenzaiModelPath`)。
 
 <a name="入力モードのショートカット"></a>
 

@@ -206,12 +206,13 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 ## Zenzai (ニューラルかな漢字変換)
 
-[Zenzai](https://github.com/ensan-hcl/azooKey) (azooKey の zenz モデル) で、前の文脈を見てかな漢字変換します。**既定で ON** で、llama.cpp の `llama-server.exe` (CPU 版) とモデル [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Apache-2.0) を Meltype に同梱しています (`app\zenzai\`)。
+[Zenzai](https://github.com/ensan-hcl/azooKey) (azooKey の zenz モデル) で、前の文脈を見てかな漢字変換します。**既定で ON** で、llama.cpp (CPU 版) とモデル [zenz-v3.2-small](https://huggingface.co/Miwa-Keita/zenz-v3.2-small-gguf) (Apache-2.0) を Meltype に同梱しています (`app\zenzai\`)。
 
-- Meltype が llama-server を 127.0.0.1 で起動します。使えないときは、Mozc で変換します
+- 使えないときは、Mozc で変換します
 - Zenzai の答えを出しているときは、変換ボックスの下の説明の行の頭に「Zenzai」と出ます。候補の一覧では、Zenzai の答えの候補の右に「Zenzai」と出ます。Zenzai の状態はトレイのアイコンにマウスを乗せると出ます
 - CPU の負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください
-- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)。GPU 版 (Vulkan・CUDA) の llama-server なら、「Zenzai: 使う GPU」に `llama-server --list-devices` で出る名前 (例: `Vulkan0`) を書くと GPU で計算します
+- 自分で用意した zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)
+- GPU で計算するときは、同梱のものと同じ版の GPU 版 (Vulkan・CUDA) の llama.cpp の zip を展開したフォルダーを「Zenzai: GPU 版 llama.cpp のフォルダー」に、そのフォルダーの `llama-server --list-devices` で出る名前 (例: `Vulkan0`) を「Zenzai: 使う GPU」に書きます。同梱の版は `app\zenzai\ZENZAI-NOTICE.txt` にあります
 
 <a name="タスクトレイと設定"></a>
 
@@ -224,7 +225,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 - 一時停止 / 再開・終了・設定・ユーザー辞書・定型文・学習データ・バックアップ・プロファイル・更新・報告・アンインストールは、「Meltype」で扱います。「Meltype」を開いている間は、入力の処理をする Meltype も動いています。「Meltype」の最初のページの「Meltype を終了」で両方とも閉じ、もう一度使うときはスタートメニューの「Meltype」を開きます
 - 「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」の「判定テスト」欄に英字を打つと、日本語か英語かの判定結果と理由が出ます
 - **アイコンを押しても「Meltype」が開かないとき**: タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示です。「あ」「A」は、クリックすると日本語 ⇔ 英数を切り替え、右クリックすると「Meltype」を開きます (Meltype IME のとき)。「Meltype」が開く Meltype のアイコンは、タスクバーの右の「^」の中に入っていることがあります。それでも出ないときは、Meltype を終了してから `%LOCALAPPDATA%\Meltype` の `config.json` (設定) と `userdict.txt` (ユーザー辞書) を直接編集できます
-- **プロファイル**: 仕事用・趣味用など、設定の値をまとめて切り替えられます。「Meltype」の「プロファイル」で作り、切り替えます。「書き出す...」でファイルにして人に渡し、相手は「読み込む...」で足せます。Meltype の ON/OFF・ログ・更新・Zenzai の llama-server とモデルの場所・使う GPU は、プロファイルで変わらず、書き出したファイルにも入りません
+- **プロファイル**: 仕事用・趣味用など、設定の値をまとめて切り替えられます。「Meltype」の「プロファイル」で作り、切り替えます。「書き出す...」でファイルにして人に渡し、相手は「読み込む...」で足せます。Meltype の ON/OFF・ログ・更新・Zenzai のモデルの場所・使う GPU は、プロファイルで変わらず、書き出したファイルにも入りません
 - **プレリリース版の自動更新**: 設定の「更新」→「プレリリース版も含める」を ON にすると、正式版の前に公開するプレリリース版 (`1.3.1-pre.4` など) にも更新します。不具合が含まれることがあります
 - **リリースノート**: 更新したあとの最初の起動で、その版のリリースノートを一度だけ出します。インストール版では、あとから見るときは設定の「更新」→「リリースノート」から開けます (ポータブル版にはありません)。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます
 

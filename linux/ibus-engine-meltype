@@ -569,7 +569,7 @@ def main():
         bus.register_component(component)
     _lib.meltype_start_key_count()
     loop.run()
-    # Zenzai の llama-server を含む変換エンジンを止める (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)
+    # 変換エンジンを止めて、打鍵数を保存する
     _lib.meltype_shutdown()
 
 

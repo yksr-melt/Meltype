@@ -57,7 +57,7 @@ public static class SelfCheck
                 using var runtime = new MeltypeRuntime(directory);
                 var converter = runtime.CreateConverter(appDirectory);
                 if (!converter.MozcInstalled) return "(Mozc (mozc_server) が無い)";
-                // Zenzai (llama-server) は起動しない
+                // Zenzai は起動しない
                 // 同梱しているのに変換できないなら、配布物が壊れている (Mozc を起動できない・やり取りできない)
                 var clauses = converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly })
                     ?? throw new InvalidOperationException("Mozc が変換しませんでした (理由はログの Mozc の行)");
@@ -83,21 +83,21 @@ public static class SelfCheck
                 Delete(directory);
             }
         }),
-        // Zenzai (llama-server と HttpClient で話す) と GitHub の Issue の題名の候補 (HTTPS) が使う部品。どちらも既定は OFF で、ほかの機能では読み込まれない。
+        // GitHub の Issue の題名の候補 (HttpClient・HTTPS) が使う部品。既定は OFF で、ほかの機能では読み込まれない。
         // 配布用にランタイムを削るとき、ここで読み込まないと「読み込まれなかった大きなアセンブリ」として消え、
         // ON にしたとたん、打つたびに例外になって日本語を打てなくなった (#973)。
-        ("Zenzai (llama-server と HTTP)", () =>
+        ("GitHub の題名 (HTTP)", () =>
         {
-            // 本物と同じ ZenzaiConverter で、loopback の偽の llama-server に 1 回変換を頼む (POST・JSON の道を通す。外へはつながない)
+            // HttpClient で、loopback の偽のサーバーから 1 回受け取る (外へはつながない)
             using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-            var server = Task.Run(() => AnswerOnce(listener, """{"content":"今日は"}"""));
-            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), timeoutMs: 10000);
-            var text = zenzai.Convert(new ConversionRequest("きょうは", null)) is [var clause] ? clause.Text : null;
+            var server = Task.Run(() => AnswerOnce(listener, """{"title":"題名"}"""));
+            using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            var text = client.GetStringAsync(new Uri($"http://127.0.0.1:{port}/")).GetAwaiter().GetResult();
             // 偽のサーバーの側で例外になったときは、その例外を出す (Wait が投げる)
             server.Wait(TimeSpan.FromSeconds(10));
-            return text ?? throw new InvalidOperationException("偽の llama-server から答えを受け取れない");
+            return text;
         }),
         ("GitHub の題名 (HTTPS)", () =>
             // TLS (SslStream) と証明書の確かめ (X509Chain) の型に触って読み込むだけ。外へはつながないので、TLS の接続そのものは確かめていない

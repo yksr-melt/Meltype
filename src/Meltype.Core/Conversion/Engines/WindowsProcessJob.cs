@@ -7,7 +7,7 @@ using System.Runtime.Versioning;
 namespace Meltype.Conversion.Engines;
 
 /// <summary>
-/// Windows: 起動した変換エンジン (llama-server・mozc_server) を、Meltype が終わる (強制終了も含む) と OS が終わらせるジョブ (KILL_ON_JOB_CLOSE) に入れる。
+/// Windows: 起動した mozc_server を、Meltype が終わる (強制終了も含む) と OS が終わらせるジョブ (KILL_ON_JOB_CLOSE) に入れる。
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class WindowsProcessJob

@@ -327,17 +327,18 @@ public sealed class Settings
      Description("文脈を見て変換するニューラル変換モデルです。")]
     public bool UseZenzai { get; set; } = true;
 
-    [Category("変換"), DisplayName("Zenzai: llama-server の場所"),
-     Description("空なら同梱のもの。")]
-    public string ZenzaiServerPath { get; set; } = "";
 
     [Category("変換"), DisplayName("Zenzai: モデル (GGUF) の場所"),
      Description("空なら同梱のもの。")]
     public string ZenzaiModelPath { get; set; } = "";
 
     [Category("変換"), DisplayName("Zenzai: 使う GPU"), Platforms(Platform.Windows | Platform.Linux),
-     Description("例: Vulkan0。空なら CPU。")]
+     Description("例: Vulkan0。空なら CPU。「Zenzai: GPU 版 llama.cpp のフォルダー」も指定する。")]
     public string ZenzaiDevice { get; set; } = "";
+
+    [Category("変換"), DisplayName("Zenzai: GPU 版 llama.cpp のフォルダー"), Platforms(Platform.Windows | Platform.Linux),
+     Description("同梱の llama.cpp と同じ版の Vulkan・CUDA 版を展開したフォルダー。")]
+    public string ZenzaiGpuDirectory { get; set; } = "";
 
     [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
      Description("例: りょうかい → 承知いたしました")]
@@ -635,13 +636,13 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// この PC で決める項目: 読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
     /// </summary>
     private static readonly string[] LocalKeys =
     [
-        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(ZenzaiModelPath), nameof(ZenzaiDevice), nameof(ZenzaiGpuDirectory),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
     ];
 
@@ -842,7 +843,7 @@ public sealed class Settings
             if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 16;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -1072,6 +1073,7 @@ public sealed class Settings
         // v14: コード入力のコメントの記号を 1 つずつ ON / OFF にする設定を足した。既定は今までの動きと同じすべて ON なので、移す値は無い。
         // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) にまとめた。読み込む前の JSON で移す (MigrateToV15)。
         //      JapanesePunctuationAfterEnglish (英字の後ろの , . も句読点にする) を消して、いつも ON の動きにした。移す値は無い。
+        // v16: llama-server の場所 (ZenzaiServerPath) を消した。読み込む前の JSON で移す (MigrateToV16)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1142,6 +1144,17 @@ public sealed class Settings
         values[nameof(Symbols)] = symbols;
     }
 
+    /// <summary>
+    /// v16: Zenzai を llama-server でなく同梱の変換ヘルパーで動かすようにし、llama-server の場所 (ZenzaiServerPath) を消した。
+    /// GPU を使っていた (使う GPU を書いていた) なら、その llama-server のフォルダーを「GPU 版 llama.cpp のフォルダー」にする。
+    /// </summary>
+    internal static void MigrateToV16(JsonObject values)
+    {
+        if (values.Remove("ZenzaiServerPath", out var server) && server is JsonValue serverValue && serverValue.TryGetValue<string>(out var path) &&
+            path.Trim() is { Length: > 0 } serverPath && values[nameof(ZenzaiDevice)] is JsonValue device && device.TryGetValue<string>(out var name) && name.Trim().Length > 0)
+            values[nameof(ZenzaiGpuDirectory)] = Path.GetDirectoryName(serverPath) ?? "";
+    }
+
     private static bool IsKeyboardMode(JsonObject values) =>
         values[nameof(Mode)] is JsonValue mode && mode.TryGetValue<string>(out var name) && string.Equals(name, nameof(InputMode.Keyboard), StringComparison.OrdinalIgnoreCase);
 
@@ -1152,10 +1165,10 @@ public sealed class Settings
     internal static void MigrateToV9(JsonObject values)
     {
         // v9: Zenzai を同梱して既定 ON にした (issue #1120)。前の既定 (OFF・場所が空) のままなら ON にする。
-        // 自分で llama-server やモデルの場所を書いた人は、OFF にしていればそのまま。書いていない項目は新しい既定 (ON) になる
+        // 自分で llama-server (v16 で消した ZenzaiServerPath) やモデルの場所を書いた人は、OFF にしていればそのまま。書いていない項目は新しい既定 (ON) になる
         static string Text(JsonObject o, string key) => o[key] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
         if (values[nameof(UseZenzai)] is JsonValue use && use.TryGetValue<bool>(out var on) && !on &&
-            string.IsNullOrWhiteSpace(Text(values, nameof(ZenzaiServerPath))) && string.IsNullOrWhiteSpace(Text(values, nameof(ZenzaiModelPath))))
+            string.IsNullOrWhiteSpace(Text(values, "ZenzaiServerPath")) && string.IsNullOrWhiteSpace(Text(values, nameof(ZenzaiModelPath))))
             values[nameof(UseZenzai)] = true;
     }
 
@@ -1301,6 +1314,8 @@ public sealed class Settings
                 if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV15(profileValues, values);
             MigrateToV15(values);
         }
+        // この PC で決める項目なので、プロファイルには無い
+        if (version < 16) MigrateToV16(values);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();
