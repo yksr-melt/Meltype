@@ -1,13 +1,15 @@
 # Meltype 分野の辞書: 鳴潮の共鳴者名 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # 2026年12月11日時点の日本語版 (Ver.3.8) を対象に、表記と読みを個別に調べて読み順に収録。
-# 漂泊者は属性で形態を区別できるよう、名前と属性を中黒でつないだ表記も収録。
-# 公式の共鳴者紹介とお知らせで照合。
+# 通称をそのまま書く場合と、同じ読みで共鳴者名を入力する場合に対応。
+# 漂泊者は「回折漂泊者」のように属性を先に打っても「漂泊者・回折」を選べるようにする。
+# 共鳴者名は公式の共鳴者紹介とお知らせで照合。
 # https://wutheringwaves.kurogames.com/jp/main/
 # https://wutheringwaves.kurogames.com/jp/main/news/detail/5713
 # https://wutheringwaves.kurogames.com/jp/main/news/detail/5859
 # https://wutheringwaves.kurogames.com/jp/main/news/detail/2308
 # https://wutheringwaves.kurogames.com/jp/main/news/detail/5021
+# https://www.youtube.com/watch?v=7LSMM02A6Xo
 # 初期の照合で参照した資料。
 # https://wikiwiki.jp/w-w/%E5%85%B1%E9%B3%B4%E8%80%85%E4%B8%80%E8%A6%A7
 アンコ	CLASS PROPER_NOUN	READING あんこ
@@ -17,14 +19,18 @@
 淵武	CLASS PROPER_NOUN	READING えんぶ
 折枝	CLASS PROPER_NOUN	READING おりえ
 オーガスタ	CLASS PROPER_NOUN	READING おーがすた
+回折漂泊者	CLASS PROPER_NOUN	READING かいせつひょうはくしゃ
 カカロ	CLASS PROPER_NOUN	READING かかろ
 カルテジア	CLASS PROPER_NOUN	READING かるてじあ
 カルロッタ	CLASS PROPER_NOUN	READING かるろった
+カルロッタ・モンテリ	CLASS PROPER_NOUN	READING かるろったもんてり
 鑑心	CLASS PROPER_NOUN	READING かんしん
 カンタレラ	CLASS PROPER_NOUN	READING かんたれら
 ガルブレーナ	CLASS PROPER_NOUN	READING がるぶれーな
 忌炎	CLASS PROPER_NOUN	READING きえん
+気動漂泊者	CLASS PROPER_NOUN	READING きどうひょうはくしゃ
 仇遠	CLASS PROPER_NOUN	READING きゅうえん
+玄翎	CLASS PROPER_NOUN	READING げんれい
 今汐	CLASS PROPER_NOUN	READING こんし
 鎖暝	CLASS PROPER_NOUN	READING さめい
 散華	CLASS PROPER_NOUN	READING さんか
@@ -32,11 +38,14 @@
 熾霞	CLASS PROPER_NOUN	READING しか
 シグリカ	CLASS PROPER_NOUN	READING しぐりか
 シャコンヌ	CLASS PROPER_NOUN	READING しゃこんぬ
-ショアキーパー	CLASS PROPER_NOUN	READING しょあきーぱー
+ショアキ	CLASS PROPER_NOUN	READING しょあき
+ショアキーパー	CLASS PROPER_NOUN	READING しょあきーぱー	READING しょあき SHORTENED
+消滅漂泊者	CLASS PROPER_NOUN	READING しょうめつひょうはくしゃ
 心	CLASS PROPER_NOUN	READING しん
 景燃	CLASS PROPER_NOUN	READING じんらん
 穂穂	CLASS PROPER_NOUN	READING すいすい
 清宵	CLASS PROPER_NOUN	READING せいしょう
+相里	CLASS PROPER_NOUN	READING そうり
 相里要	CLASS PROPER_NOUN	READING そうりよう
 桃祈	CLASS PROPER_NOUN	READING たおき
 丹瑾	CLASS PROPER_NOUN	READING たんきん
@@ -44,24 +53,30 @@
 千咲	CLASS PROPER_NOUN	READING ちさ
 長離	CLASS PROPER_NOUN	READING ちょうり
 ツバキ	CLASS PROPER_NOUN	READING つばき
+電導漂泊者	CLASS PROPER_NOUN	READING でんどうひょうはくしゃ
 灯灯	CLASS PROPER_NOUN	READING とうとう
 緋雪	CLASS PROPER_NOUN	READING ひゆき
 漂泊者	CLASS PROPER_NOUN	READING ひょうはくしゃ
-漂泊者・回折	CLASS PROPER_NOUN	READING ひょうはくしゃかいせつ
-漂泊者・気動	CLASS PROPER_NOUN	READING ひょうはくしゃきどう
-漂泊者・消滅	CLASS PROPER_NOUN	READING ひょうはくしゃしょうめつ
-漂泊者・電導	CLASS PROPER_NOUN	READING ひょうはくしゃでんどう
+漂泊者・回折	CLASS PROPER_NOUN	READING ひょうはくしゃかいせつ	READING かいせつひょうはくしゃ
+漂泊者・気動	CLASS PROPER_NOUN	READING ひょうはくしゃきどう	READING きどうひょうはくしゃ
+漂泊者・消滅	CLASS PROPER_NOUN	READING ひょうはくしゃしょうめつ	READING しょうめつひょうはくしゃ
+漂泊者・電導	CLASS PROPER_NOUN	READING ひょうはくしゃでんどう	READING でんどうひょうはくしゃ
 白芷	CLASS PROPER_NOUN	READING びゃくし
 フィービー	CLASS PROPER_NOUN	READING ふぃーびー
 フローヴァ	CLASS PROPER_NOUN	READING ふろーゔぁ
 ブラント	CLASS PROPER_NOUN	READING ぶらんと
+ヘルセン	CLASS PROPER_NOUN	READING へるせん
+星5秧秧	CLASS PROPER_NOUN	READING ほしごやんやん
 卜霊	CLASS PROPER_NOUN	READING ぼくれい
 モルトフィー	CLASS PROPER_NOUN	READING もるとふぃー
+モンテリ	CLASS PROPER_NOUN	READING もんてり
 モーニエ	CLASS PROPER_NOUN	READING もーにえ
 秧秧	CLASS PROPER_NOUN	READING やんやん
-秧秧・玄翎	CLASS PROPER_NOUN	READING やんやんげんれい
+秧秧・玄翎	CLASS PROPER_NOUN	READING やんやんげんれい	READING ほしごやんやん
 釉瑚	CLASS PROPER_NOUN	READING ゆうご
 ユーノ	CLASS PROPER_NOUN	READING ゆーの
+要	CLASS PROPER_NOUN	READING よう
+リューク	CLASS PROPER_NOUN	READING りゅーく
 リューク・ヘルセン	CLASS PROPER_NOUN	READING りゅーくへるせん
 リリー	CLASS PROPER_NOUN	READING りりー
 リンネー	CLASS PROPER_NOUN	READING りんねー
