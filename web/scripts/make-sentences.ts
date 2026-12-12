@@ -208,7 +208,7 @@ export function renderToJS({
 /** @type {{ id: string, label: string }[]} */
 export const KINDS = ${JSON.stringify(kinds, null, 2)};
 
-/** @type {{ kind: string, id: string, text: string, reading: string }[]} */
+/** @type {{ kind: string, id: string, text: string, reading: string, retired?: boolean }[]} */
 export const SENTENCES = [
 ${sentences
   .map(

@@ -221,7 +221,7 @@ export async function addTrial(request: Request, env: Env): Promise<Response> {
   const { body, error: invalid } = await readJson(request, MAX_BODY);
   if (invalid) return invalid;
   const sentence = isObject(body) ? sentenceById(body.sentence) : null;
-  if (!isObject(body) || !sentence)
+  if (!isObject(body) || !sentence || sentence.retired)
     return error(400, "お手本の文が見つかりません");
   const keys = validKeys(
     body.keys,

@@ -1202,6 +1202,10 @@ describe("タイピング調査", async () => {
     const { token } = await (await start()).json();
     assert.equal((await trial(token, { version: 1 })).status, 400);
     assert.equal((await trial(token, { sentence: "nope" })).status, 400);
+    const retired =
+      SENTENCES.find((sentence) => sentence.retired) ??
+      assert.fail("出さないお手本が無い");
+    assert.equal((await trial(token, { sentence: retired.id })).status, 400);
     assert.equal(
       (await trial(token, { keys: [["KeyK", "k", 100, 50]] })).status,
       400,

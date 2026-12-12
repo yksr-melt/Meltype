@@ -179,7 +179,9 @@ function shuffle(items) {
 function nextRound() {
   const { done: played, kind } = load();
   const done = new Set(played);
-  const pool = SENTENCES.filter((s) => kind === ALL_KINDS || s.kind === kind);
+  const pool = SENTENCES.filter(
+    (s) => (kind === ALL_KINDS || s.kind === kind) && !s.retired,
+  );
   return [
     ...shuffle(pool.filter((s) => !done.has(s.id))),
     ...shuffle(pool.filter((s) => done.has(s.id))),
