@@ -136,7 +136,7 @@ internal static class CompositionCommit
         CompositionLifecycle.ResetContext(state);
         // NoteCommit は CompositionOutput.Commit の前に呼ぶ (後に呼ぶと env.Output.Commits に入った text が Before に含まれ 2 重に記録される)
         if (noteCommit) CompositionContext.NoteCommit(state, env, 0, text);
-        CompositionOutput.Commit(state, env, text);
+        CompositionOutput.Commit(env, text);
         CompositionLifecycle.Finish(state);
     }
 
@@ -271,7 +271,7 @@ internal static class CompositionCommit
     /// 今確定しようとしている語 (raw) で文脈がはっきりしたら、直前に確定した英語とも日本語とも読める語を確定し直す。
     /// 例: 「i」を Space で「胃」にした後に want と打つ → 「I want」、「sushi 」の後に「がすき」 → 「すしがすき」。
     /// </summary>
-    private static (int Count, ComposedText Text)? CorrectPreviousCommit(CompositionState state, CompositionEnv env, string raw, bool english)
+    private static (ComposedText Removed, ComposedText Text)? CorrectPreviousCommit(CompositionState state, CompositionEnv env, string raw, bool english)
     {
         var correctable = state.Last.Correctable;
         if (correctable.Count == 0 || !CompositionLifecycle.AutoCorrect(env) || !env.CanDeleteBackward) return null;
@@ -285,12 +285,13 @@ internal static class CompositionCommit
         if (correction is not var (targets, replacement)) return null;
         // ユーザーが英字 / かなに直して覚えた語 (F10 で英字にした api) は、覚えたとおりなら書き換えない (issue #124)。
         if (targets.Any(t => env.LearnedLanguages.Get(t.Raw.ToLowerInvariant()) == t.English)) return null;
-        var original = string.Concat(targets.Select(t => t.Text.Text));
+        var removed = ComposedText.Concat(targets.Select(t => t.Text));
+        var original = removed.Text;
         if (replacement.Text == original) return null;
         // 直前に確定した語が、今のキャレットの位置に無い (別の場所をクリックした等) ときは書き換えない。
         // 消すつもりの文字がそこに無いので、消すとキャレットの前の別の文字が消えてしまう。
         // 入力欄の文字をその場で読めるホストだけ確かめる (Windows は別のスレッドで後から読むので、古い値で誤って止めない)。
-        if (CompositionOutput.RawBefore(env) is { } caretBefore && !caretBefore.EndsWith(NotationRules.Write(ComposedText.Concat(targets.Select(t => t.Text)), env.Settings.Punctuation), StringComparison.Ordinal))
+        if (CompositionOutput.RawBefore(env) is { } caretBefore && !caretBefore.EndsWith(NotationRules.Write(removed, env.Settings.Punctuation), StringComparison.Ordinal))
         {
             Diagnostics.Log.Decision($"キャレットの位置が変わっているので確定し直しません: {Diagnostics.Log.Text(original, env.Settings.LogTypedText)}");
             CompositionLifecycle.ForgetCorrectable(state);
@@ -301,7 +302,7 @@ internal static class CompositionCommit
         // 消して入れ直すのは、続けて確定する文字と一緒に送る (CommitText)。別々に送ると、その間に入れ直した文字と
         // 続けて確定した文字の順番が入れ替わるアプリがある (Are yoよ人間う？: issue #258)
         CompositionLifecycle.ForgetCorrectable(state);
-        return (original.Length, replacement);
+        return (removed, replacement);
     }
 
     /// <summary>
@@ -358,15 +359,15 @@ internal static class CompositionCommit
             state.Last = state.Last with { Correctable = correctable.Count > MaxCorrectable ? correctable.RemoveAt(0) : correctable };
         }
         else CompositionLifecycle.ForgetCorrectable(state);
-        if (corrected is var (count, replacement))
+        if (corrected is var (removed, replacement))
         {
-            CompositionContext.NoteCommit(state, env, count, replacement + text);
-            CompositionOutput.ReplaceBackward(state, env, count, replacement, text);
+            CompositionContext.NoteCommit(state, env, removed.Text.Length, replacement + text);
+            CompositionOutput.ReplaceBackward(env, removed, replacement, text);
         }
         else
         {
             CompositionContext.NoteCommit(state, env, 0, text);
-            CompositionOutput.Commit(state, env, text);
+            CompositionOutput.Commit(env, text);
         }
         // 設定「カッコを打ったら中にカーソルを移動」: カッコの組だけを確定したら、中に入る (issue #72)。
         // 確定に付けて返す (キーをアプリに通して動かすと、確定に使ったキーまでアプリに通ってしまう: #991・#1353・#1404・#1581)。
