@@ -433,6 +433,30 @@ public static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
         Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
+        foreach (var (reading, word) in new[]
+        {
+            ("べっぱん", "別班"), ("いちい", "一意"), ("めけん", "目検"), ("もりど", "盛り土"), // #3087・#3026・#2971・#3069
+            ("げんのみんちょう", "源ノ明朝"), ("つくしみんちょう", "筑紫明朝"), ("かくご", "角ゴ"), // #2966
+        })
+            Assert.True(candidates.Lookup(reading).Contains(word), reading + " → " + word);
+    }
+    [Fact]
+    public static void Punctuation_WidthNotes()
+    {
+        // #1217: 、 と ､ が両方候補にあっても、ピリオド・カンマと違って全角・半角の注記が無く見分けられなかった
+        foreach (var (typed, full, half) in new[] { (", ", "、", "､"), (". ", "。", "｡") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var view = k.Host.View!;
+            var candidates = view.Candidates.ToList();
+            Assert.Equal(CandidateNote.FullWidth, view.Notes?[candidates.IndexOf(full)], typed + string.Join(",", candidates));
+            Assert.Equal(CandidateNote.HalfWidth, view.Notes?[candidates.IndexOf(half)], typed + string.Join(",", candidates));
+        }
+        // かなには半角カタカナの候補が必ずあるので、注記を付けない
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ア"));
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ｱ"));
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["＃", "#"], "#"));
     }
     [Fact]
     public static void Symbols_HalfWidthCandidate()

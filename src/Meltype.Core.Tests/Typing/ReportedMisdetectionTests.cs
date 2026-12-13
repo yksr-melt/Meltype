@@ -41,6 +41,10 @@ public static class ReportedMisdetectionTests
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
             ("bottomo", "botとも"), ("dottonet", "dotとnet"));
+        // readings-extra.txt (げっと・ぴちょん・みんちょう・まるべり)。get + と (#3022)・pit + よん (#2965)・IPAm + いんちょう・もとやま + rub + えり にしない
+        Check(("getto", "げっと"), ("gettosita", "げっとした"), ("pityon", "ぴちょん"), ("IPAminchou", "IPAみんちょう"), ("motoyamaruberi", "もとやまるべり"),
+            // 英単語は今までどおり
+            ("get", "get"), ("getting", "getting"), ("gettogether", "gettogether"), ("pity", "pity"), ("pitch", "pitch"), ("minimum", "minimum"), ("rubber", "rubber"));
     }
 
     [Fact]
