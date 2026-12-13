@@ -167,6 +167,9 @@ def skk(*paths):
                 word = candidate.split(';')[0]  # ; の後ろは注釈
                 if word.startswith('('):
                     continue  # (concat …) などの式
+                # 上流の SKK-JISYO.fullname には、字が落ちて ? になった候補がある (細川護?? → 細川護熙、内田百?? → 内田百閒)
+                if '?' in word:
+                    continue
                 add(entries, reading, word)
     names = ' '.join(Path(p).name for p in paths)
     header = [
