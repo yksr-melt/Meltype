@@ -6,7 +6,13 @@
 // 決まり: 送るのは打鍵だけ。画面に出す打った文字も、打鍵から組み立てる (typing-check.js の replay。Backspace は Meltype と同じく日本語なら 1 音消す)。
 import { detectOs, escapeHtml, getJson, icon, initHeader } from "./common.js";
 import { align, toRomaji } from "./romaji.js";
-import { TYPING_VERSION, compare, previewKana, replay, suspicious } from "./typing-check.js";
+import {
+  TYPING_VERSION,
+  compare,
+  previewKana,
+  replay,
+  suspicious,
+} from "./typing-check.js";
 import { CONSENT_VERSION } from "./typing-consent.js";
 import { KINDS, SENTENCES } from "./typing-sentences.js";
 
@@ -25,7 +31,13 @@ const sendForm = $("send");
 
 // 覚えること: いま使える参加 (session)、同意文が変わる前の参加のトークン (past。送った記録を消せるように残す)、
 // 打った文の id (done)、続けて送るか (auto)、文の種類 (kind)。
-const defaults = { session: null, past: [], done: [], auto: true, kind: ALL_KINDS };
+const defaults = {
+  session: null,
+  past: [],
+  done: [],
+  auto: true,
+  kind: ALL_KINDS,
+};
 // 保存を拒否された場合だけ、ページを開いているあいだはメモリーに置く。
 let temporary;
 
@@ -35,7 +47,7 @@ function load() {
   try {
     stored = localStorage.getItem(STORAGE_KEY);
   } catch {
-    return temporary = defaults;
+    return (temporary = defaults);
   }
   try {
     const saved = JSON.parse(stored);
@@ -61,19 +73,29 @@ function save(changes) {
 
 // 参加の作成・削除をまたいで、別のタブが古いトークンで保存内容を上書きしないようにする
 function withStorageLock(action) {
-  return navigator.locks ? navigator.locks.request(STORAGE_KEY, action) : action();
+  return navigator.locks
+    ? navigator.locks.request(STORAGE_KEY, action)
+    : action();
 }
 
 const state = { queue: [], index: 0, round: [], trial: null };
 
 function setStatus(kind, message) {
-  const name = kind === "danger" || kind === "warn" ? "alert" : kind === "ok" ? "check" : "info";
+  const name =
+    kind === "danger" || kind === "warn"
+      ? "alert"
+      : kind === "ok"
+        ? "check"
+        : "info";
   // callout に is-ok は無いので、うまくいったときも is-info で出す
-  $("result-status").innerHTML = message ? `<p class="callout is-${kind === "ok" ? "info" : kind}">${icon(name)}<span>${escapeHtml(message)}</span></p>` : "";
+  $("result-status").innerHTML = message
+    ? `<p class="callout is-${kind === "ok" ? "info" : kind}">${icon(name)}<span>${escapeHtml(message)}</span></p>`
+    : "";
 }
 
 function show(section) {
-  for (const element of [intro, play, result]) element.hidden = element !== section;
+  for (const element of [intro, play, result])
+    element.hidden = element !== section;
 }
 
 function shuffle(items) {
@@ -89,13 +111,21 @@ function shuffle(items) {
 function nextRound() {
   const { done: played, kind } = load();
   const done = new Set(played);
-  const pool = SENTENCES.filter((s) => (kind === ALL_KINDS || s.kind === kind) && !s.retired);
-  return [...shuffle(pool.filter((s) => !done.has(s.id))), ...shuffle(pool.filter((s) => done.has(s.id)))].slice(0, ROUND);
+  const pool = SENTENCES.filter(
+    (s) => (kind === ALL_KINDS || s.kind === kind) && !s.retired,
+  );
+  return [
+    ...shuffle(pool.filter((s) => !done.has(s.id))),
+    ...shuffle(pool.filter((s) => done.has(s.id))),
+  ].slice(0, ROUND);
 }
 
 // 同意した参加は、同意を取り直すまで使い続ける (同じ人の打ち方をまとめて見られるように)
 const sessionAlive = ({ session }) => session?.consent === CONSENT_VERSION;
-const tokens = ({ session, past }) => [...(session ? [session.token] : []), ...past];
+const tokens = ({ session, past }) => [
+  ...(session ? [session.token] : []),
+  ...past,
+];
 let changingSession = false;
 
 function updateSessionControls() {
@@ -121,10 +151,19 @@ const hasEnglish = (sentence) => /[a-z]/.test(sentence.reading);
 
 // ---- 1. はじめる ----
 
-const kindOptions = [{ id: ALL_KINDS, label: "シャッフル (全部の種類)" }, ...KINDS];
-$("kind").innerHTML = kindOptions.map((kind) => `<option value="${kind.id}">${escapeHtml(kind.label)}</option>`).join("");
+const kindOptions = [
+  { id: ALL_KINDS, label: "シャッフル (全部の種類)" },
+  ...KINDS,
+];
+$("kind").innerHTML = kindOptions
+  .map(
+    (kind) => `<option value="${kind.id}">${escapeHtml(kind.label)}</option>`,
+  )
+  .join("");
 const savedKind = load().kind;
-$("kind").value = kindOptions.some((kind) => kind.id === savedKind) ? savedKind : ALL_KINDS;
+$("kind").value = kindOptions.some((kind) => kind.id === savedKind)
+  ? savedKind
+  : ALL_KINDS;
 
 intro.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -185,8 +224,10 @@ function onKeyDown(event) {
     return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return;
-  const printable = event.key.length === 1 && event.key >= " " && event.key <= "~";
-  if (!printable && !["Backspace", "Enter", "Shift"].includes(event.key)) return;
+  const printable =
+    event.key.length === 1 && event.key >= " " && event.key <= "~";
+  if (!printable && !["Backspace", "Enter", "Shift"].includes(event.key))
+    return;
   event.preventDefault();
   if (event.key === "Enter") {
     if (!event.repeat) finishSentence();
@@ -229,7 +270,9 @@ function finishSentence() {
   if (trial.ime || !replay(trial.keys, sentence.reading)) return;
   const duration = Math.max(1, Math.round(performance.now() - trial.startedAt));
   state.round.push({ sentence, keys: trial.keys, duration });
-  withStorageLock(() => save({ done: [...new Set([...load().done, sentence.id])] }));
+  withStorageLock(() =>
+    save({ done: [...new Set([...load().done, sentence.id])] }),
+  );
   next();
 }
 
@@ -260,11 +303,17 @@ function showScores() {
     ms += entry.duration;
     backspaces += entry.keys.filter(([, key]) => key === "Backspace").length;
     // 抜けた・打ち間違えた字は、英語が混ざった文ならお手本のローマ字の字で数える (英語の部分をかなにすると読めないため)
-    const shown = hasEnglish(entry.sentence) ? align(toRomaji(entry.sentence.reading), typed.toLowerCase()) : ops;
-    for (const op of shown) if (op.op === "omit" || op.op === "sub") misses.set(op.want, (misses.get(op.want) || 0) + 1);
+    const shown = hasEnglish(entry.sentence)
+      ? align(toRomaji(entry.sentence.reading), typed.toLowerCase())
+      : ops;
+    for (const op of shown)
+      if (op.op === "omit" || op.op === "sub")
+        misses.set(op.want, (misses.get(op.want) || 0) + 1);
   }
   $("speed").textContent = ms ? String(Math.round((chars / ms) * 60000)) : "-";
-  $("accuracy").textContent = chars ? String(Math.max(0, Math.round((1 - wrong / chars) * 1000) / 10)) : "-";
+  $("accuracy").textContent = chars
+    ? String(Math.max(0, Math.round((1 - wrong / chars) * 1000) / 10))
+    : "-";
   $("backspaces").textContent = String(backspaces);
   const totalSeconds = Math.round(ms / 1000);
   $("time").textContent = ms
@@ -282,14 +331,16 @@ function showScores() {
 
 // Turnstile は同意の欄を出すときに読み込む。ページと一緒に読むと、読み終わる前に欄を出したとき確認の枠が出ないため。
 // 読み込めないとき (広告ブロッカーなど) は、送れない理由を出す
-const TURNSTILE_ERROR = "人かどうかの確認 (Turnstile) を読み込めませんでした。広告ブロッカーなどを止めてから、ページを読み込み直してください";
+const TURNSTILE_ERROR =
+  "人かどうかの確認 (Turnstile) を読み込めませんでした。広告ブロッカーなどを止めてから、ページを読み込み直してください";
 let turnstileLoading = null;
 let turnstileWidget = null;
 
 function loadTurnstile() {
   turnstileLoading ??= new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.src =
+      "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.onload = () => resolve(window.turnstile);
     script.onerror = () => {
@@ -310,7 +361,11 @@ async function showSendForm() {
   const element = $("turnstile");
   try {
     const turnstile = await loadTurnstile();
-    if (turnstileWidget === null) turnstileWidget = turnstile.render(element, { sitekey: element.dataset.sitekey, action: "typing" });
+    if (turnstileWidget === null)
+      turnstileWidget = turnstile.render(element, {
+        sitekey: element.dataset.sitekey,
+        action: "typing",
+      });
     else turnstile.reset(turnstileWidget);
   } catch (e) {
     setStatus("danger", e.message);
@@ -373,12 +428,24 @@ sendForm.addEventListener("submit", async (event) => {
             profile: {
               touch: field("touch"),
               layout: field("layout"),
-              os: ["windows", "mac", "linux"].includes(os) ? os : /CrOS/.test(navigator.userAgent) ? "chromeos" : "other",
+              os: ["windows", "mac", "linux"].includes(os)
+                ? os
+                : /CrOS/.test(navigator.userAgent)
+                  ? "chromeos"
+                  : "other",
             },
           }),
         });
         // 新しい参加に切り替えても、前の参加の記録を消せるようにする
-        save({ session: { id: created.id, token: created.token, consent: CONSENT_VERSION }, past: tokens(load()), auto: true });
+        save({
+          session: {
+            id: created.id,
+            token: created.token,
+            consent: CONSENT_VERSION,
+          },
+          past: tokens(load()),
+          auto: true,
+        });
         $("forget-status").textContent = "";
       }
     });
@@ -404,13 +471,31 @@ async function sendRound() {
   setStatus("info", "送っています");
   let sent = 0;
   // お手本と関係ない入力が続いた文は送らない (サーバーも同じ判定で受け付けない)
-  const sendable = round.filter((entry) => !suspicious(entry.sentence.reading, replay(entry.keys, entry.sentence.reading)));
+  const sendable = round.filter(
+    (entry) =>
+      !suspicious(
+        entry.sentence.reading,
+        replay(entry.keys, entry.sentence.reading),
+      ),
+  );
   const skipped = round.length - sendable.length;
   for (const entry of sendable) {
     if (load().session?.token !== token) return;
-    const body = JSON.stringify({ sentence: entry.sentence.id, keys: entry.keys, duration: entry.duration, version: TYPING_VERSION });
+    const body = JSON.stringify({
+      sentence: entry.sentence.id,
+      keys: entry.keys,
+      duration: entry.duration,
+      version: TYPING_VERSION,
+    });
     try {
-      await getJson("/api/typing/trials", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body });
+      await getJson("/api/typing/trials", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body,
+      });
       sent += 1;
     } catch (e) {
       round.sent = false;
@@ -419,18 +504,33 @@ async function sendRound() {
           const current = load();
           if (current.session?.token === token) {
             // 同意を取り直す参加は削除用に残す。すでに消えた参加は残さない
-            save({ session: null, past: e.status === 410 ? tokens(current) : current.past });
+            save({
+              session: null,
+              past: e.status === 410 ? tokens(current) : current.past,
+            });
           }
         });
         updateSessionControls();
         if (state.round === round && !sessionAlive(load())) showSendForm();
       }
-      if (state.round === round) setStatus(sent ? "warn" : "danger", sent ? `${sent} 文を送ったところで止まりました: ${e.message}` : e.message);
+      if (state.round === round)
+        setStatus(
+          sent ? "warn" : "danger",
+          sent
+            ? `${sent} 文を送ったところで止まりました: ${e.message}`
+            : e.message,
+        );
       return;
     }
   }
-  const note = skipped ? ` お手本と関係ない入力が続いた ${skipped} 文は送りませんでした。` : "";
-  if (state.round === round && load().session?.token === token) setStatus("ok", `${sent} 文の記録を送りました。ありがとうございます！${note}`);
+  const note = skipped
+    ? ` お手本と関係ない入力が続いた ${skipped} 文は送りませんでした。`
+    : "";
+  if (state.round === round && load().session?.token === token)
+    setStatus(
+      "ok",
+      `${sent} 文の記録を送りました。ありがとうございます！${note}`,
+    );
 }
 
 $("again").addEventListener("click", startRound);
@@ -442,7 +542,11 @@ $("choose").addEventListener("click", () => {
 // ---- 送った記録を消す (同意文で約束している) ----
 
 $("forget").addEventListener("click", async () => {
-  if (changingSession || !window.confirm("このブラウザーから送った記録を、すべて消しますか？")) return;
+  if (
+    changingSession ||
+    !window.confirm("このブラウザーから送った記録を、すべて消しますか？")
+  )
+    return;
   const status = $("forget-status");
   status.textContent = "消しています。";
   try {
@@ -450,13 +554,21 @@ $("forget").addEventListener("click", async () => {
       let deleted = 0;
       for (const token of tokens(load())) {
         try {
-          deleted += (await getJson("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).deleted;
+          deleted += (
+            await getJson("/api/typing/sessions", {
+              method: "DELETE",
+              headers: { authorization: `Bearer ${token}` },
+            })
+          ).deleted;
         } catch (e) {
           // 404 はもう消えている参加なので、消せたものとして進める
           if (e.status !== 404) throw e;
         }
         const { session, past } = load();
-        save({ session: session?.token === token ? null : session, past: past.filter((previous) => previous !== token) });
+        save({
+          session: session?.token === token ? null : session,
+          past: past.filter((previous) => previous !== token),
+        });
       }
       status.textContent = `送った記録 ${deleted} 文を消しました。`;
     });

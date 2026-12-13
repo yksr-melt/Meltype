@@ -76,8 +76,9 @@ describe("お手本と打ったものの並べ方", () => {
 
 describe("お手本のローマ字と、関係ない入力", async () => {
   const { toRomaji } = await import("../public/assets/js/romaji.js");
-  const { accuracyOf, previewKana, replay, suspicious } =
-    await import("../public/assets/js/typing-check.js");
+  const { accuracyOf, previewKana, replay, suspicious } = await import(
+    "../public/assets/js/typing-check.js"
+  );
   const reading = "きょうはあさからあめがふっている。";
 
   it("「！？〜「」（）…」は ! ? ~ [ ] ( ) と . 3 回で打つ", () => {

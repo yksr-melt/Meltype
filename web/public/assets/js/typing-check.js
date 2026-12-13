@@ -14,7 +14,8 @@ export const TYPING_VERSION = 2;
 
 // 表示と Backspace で同じ単位を使う。英単語はかなの境目 (残りが無いか n だけ) でだけ探し、1 文字を 1 単位にする。
 // ワークアラウンド: 打った字を Meltype のエンジンで組み立てるようにしたら消す。
-const wordsOf = (reading) => (reading.match(/[a-z]+/g) ?? []).sort((a, b) => b.length - a.length);
+const wordsOf = (reading) =>
+  (reading.match(/[a-z]+/g) ?? []).sort((a, b) => b.length - a.length);
 
 // typed を単位に分ける。後ろの字で変わらない単位を units に、残りを toUnits にした結果を rest に返す。steps には各位置 i で判断する前の { i, start, count } (count はそのときの units の長さ) を積む。
 // 決まり: typed の長さに対して線形にし、replay では前の typed と同じ頭 common 字の分を読み直さない (サーバーは送られた打鍵ごとに replay する)。
@@ -22,17 +23,22 @@ const wordsOf = (reading) => (reading.match(/[a-z]+/g) ?? []).sort((a, b) => b.l
 // toUnits は LONGEST 字先までしか見ないので、i より LONGEST 字以上前で始まる音は後ろの字で変わらない。その音は units に確定し、toUnits には残りだけを渡す。
 function scan(typed, words, units = [], steps = [], common = 0) {
   const longestWord = words[0]?.length ?? 0;
-  while (steps.length > 0 && steps[steps.length - 1].i + longestWord > common) steps.pop();
+  while (steps.length > 0 && steps[steps.length - 1].i + longestWord > common)
+    steps.pop();
   let { i, start, count } = steps.pop() ?? { i: 0, start: 0, count: 0 };
   units.length = count;
   while (i < typed.length) {
     steps.push({ i, start, count: units.length });
     const before = toUnits(typed.slice(start, i));
-    const word = (before.pending === "" || before.pending === "n") && words.find((w) => typed.slice(i, i + w.length).toLowerCase() === w);
+    const word =
+      (before.pending === "" || before.pending === "n") &&
+      words.find((w) => typed.slice(i, i + w.length).toLowerCase() === w);
     if (word) {
       units.push(...before.units);
-      if (before.pending) units.push({ raw: typed.slice(i - 1, i), kana: "ん" });
-      for (const char of typed.slice(i, i + word.length)) units.push({ raw: char, kana: char });
+      if (before.pending)
+        units.push({ raw: typed.slice(i - 1, i), kana: "ん" });
+      for (const char of typed.slice(i, i + word.length))
+        units.push({ raw: char, kana: char });
       i += word.length;
       start = i;
     } else {
@@ -48,7 +54,10 @@ function scan(typed, words, units = [], steps = [], common = 0) {
 
 export function previewKana(typed, reading) {
   const { units, rest } = scan(typed, wordsOf(reading));
-  return { kana: [...units, ...rest.units].map((unit) => unit.kana).join(""), pending: rest.pending };
+  return {
+    kana: [...units, ...rest.units].map((unit) => unit.kana).join(""),
+    pending: rest.pending,
+  };
 }
 
 // 打鍵 ([code, key, 押した時刻, 離した時刻]) を頭から打ち直し、Enter を押したときに残っていた文字にする
@@ -84,20 +93,28 @@ export function compare(reading, typed) {
 export function accuracyOf(reading, typed) {
   const ops = compare(reading, typed);
   const want = ops.filter((op) => op.want).length;
-  return want ? Math.max(0, 1 - ops.filter((op) => op.op !== "same").length / want) : 0;
+  return want
+    ? Math.max(0, 1 - ops.filter((op) => op.op !== "same").length / want)
+    : 0;
 }
 
 // QWERTY のキーの位置。段ごとに右へずれている分を足し、縦横 1 キー以内を「隣のキー」とする
 const QWERTY = ["1234567890-", "qwertyuiop", "asdfghjkl;", "zxcvbnm,./"];
 const OFFSET = [0, 0.5, 0.75, 1.25];
-const POSITION = new Map(QWERTY.flatMap((row, r) => [...row].map((char, c) => [char, [r, c + OFFSET[r]]])));
+const POSITION = new Map(
+  QWERTY.flatMap((row, r) =>
+    [...row].map((char, c) => [char, [r, c + OFFSET[r]]]),
+  ),
+);
 
 function near(a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
   const p = POSITION.get(a);
   const q = POSITION.get(b);
-  return Boolean(p && q && Math.abs(p[0] - q[0]) <= 1 && Math.abs(p[1] - q[1]) <= 1.1);
+  return Boolean(
+    p && q && Math.abs(p[0] - q[0]) <= 1 && Math.abs(p[1] - q[1]) <= 1.1,
+  );
 }
 
 // 押し間違いとは思えない字がこの数だけ続いたら、お手本と関係ない入力とみなす
@@ -117,9 +134,14 @@ export function suspicious(reading, typed) {
     if (op.op === "sub") odd = !near(op.got, op.want);
     if (op.op === "extra") {
       // 余計な字は、前後のお手本の字のどちらかの隣なら押し間違い
-      const before = ops.slice(0, i).reverse().find((o) => o.want);
+      const before = ops
+        .slice(0, i)
+        .reverse()
+        .find((o) => o.want);
       const after = ops.slice(i + 1).find((o) => o.want);
-      odd = !near(op.got, before && before.want) && !near(op.got, after && after.want);
+      odd =
+        !near(op.got, before && before.want) &&
+        !near(op.got, after && after.want);
     }
     run = odd ? run + 1 : 0;
     if (run >= SUSPICIOUS_RUN.keys) return true;
