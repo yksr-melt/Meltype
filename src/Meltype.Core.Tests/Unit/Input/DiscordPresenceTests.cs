@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using Meltype.Input;
@@ -56,6 +57,26 @@ public static class DiscordPresenceTests
     {
         DiscordPresence.VerifyResponse(0, "{\"evt\":\"READY\"}");
         DiscordPresence.VerifyResponse(1, "{\"cmd\":\"SET_ACTIVITY\",\"data\":{}}");
+    }
+
+    [Fact]
+    public static async Task Ping_IsAnsweredWithPong_AndTheReplyAfterItIsRead()
+    {
+        // PING を不明な opcode として扱い、つなぎ直していた
+        var token = TestContext.Current.CancellationToken;
+        var name = $"meltype-test-{Guid.NewGuid():N}";
+        await using var discord = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        await using var meltype = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await Task.WhenAll(discord.WaitForConnectionAsync(token), meltype.ConnectAsync(token));
+
+        var reply = DiscordPresence.ReadReplyAsync(meltype, token);
+        await discord.WriteAsync(DiscordPresence.Frame(3, "{\"n\":1}"), token);
+        var pong = new byte[DiscordPresence.Frame(4, "{\"n\":1}").Length];
+        await discord.ReadExactlyAsync(pong, token);
+        Assert.Equal(DiscordPresence.Frame(4, "{\"n\":1}"), pong);
+
+        await discord.WriteAsync(DiscordPresence.Frame(1, "{\"cmd\":\"SET_ACTIVITY\"}"), token);
+        Assert.Equal((1, "{\"cmd\":\"SET_ACTIVITY\"}"), await reply);
     }
 
     [Fact]
