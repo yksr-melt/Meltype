@@ -2,7 +2,7 @@
 
 Meltype のソースコード (このリポジトリ) には、次のものを除いて他者の著作物は含まれていません。
 
-- かな配列 (月配列 U9・花配列・NICOLA・中指NICOLA・TRON 配列) の表 (`dictionaries/tables/kana-layouts.txt`) と、ローマ字の表の AZIK (`dictionaries/tables/romaji-azik.txt`): [benizara](https://github.com/k-ayaki/benizara) の配列定義ファイルから取りました。MIT License (Copyright (c) 2018 綾木健一郎)
+- かな配列 (月配列 U9・花配列・NICOLA・中指NICOLA・TRON 配列) の表 (`dictionaries/tables/kana-layouts.txt` のうち月配列 2-263 式を除く部分) と、ローマ字の表の AZIK (`dictionaries/tables/romaji-azik.txt`): [benizara](https://github.com/k-ayaki/benizara) の配列定義ファイルから取りました。MIT License (Copyright (c) 2018 綾木健一郎)
 
 ## 配布用パッケージに同梱しているもの
 
