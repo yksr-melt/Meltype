@@ -11,8 +11,9 @@ namespace Meltype.Notation;
 /// </summary>
 internal static class NotationRules
 {
-    /// <summary>表示・確定する文字。typed は打った文字 (かな入力では空)。</summary>
-    public static ComposedText Show(ComposedText text, string typed, SymbolStyle symbols) => MarkdownSymbols.Apply(TypedSymbols.Apply(text, typed, symbols), typed);
+    /// <summary>表示・確定する文字。typed は打った文字 (かな入力では空)。openQuotes は入力の前で開いたままの引用符。</summary>
+    public static ComposedText Show(ComposedText text, string typed, SymbolStyle symbols, OpenQuotes openQuotes) =>
+        MarkdownSymbols.Apply(TypedSymbols.Apply(text, typed, symbols, openQuotes), typed);
 
     /// <summary>c が、対になる記号 ([ ] ( ) { } ' ") か。</summary>
     public static bool IsPairedSymbol(char c) => TypedSymbols.Is(c);
@@ -20,8 +21,8 @@ internal static class NotationRules
     /// <summary>c が、形を表示・確定するときに決める打った記号か。</summary>
     public static bool IsTypedSymbol(char c) => SymbolForms.Is(c);
 
-    /// <summary>日本語の中で打った記号 c の文字 (c が <see cref="SymbolForms.Is"/> でなければ c のまま)。</summary>
-    public static char Symbol(char c, SymbolStyle symbols) => SymbolForms.Is(c) ? SymbolForms.Japanese(c, symbols) : c;
+    /// <summary>日本語の中で打った記号 c の文字 (c が <see cref="SymbolForms.Is"/> でなければ c のまま)。closing は引用符を閉じる位置か。</summary>
+    public static char Symbol(char c, SymbolStyle symbols, bool closing) => SymbolForms.Is(c) ? SymbolForms.Japanese(c, symbols, closing) : c;
 
     /// <summary>確定する文字に、入力欄のキャレットの前後の文字とのつなぎを入れる。</summary>
     public static ComposedText Commit(ComposedText text, string? before, string? after, Settings settings) =>
