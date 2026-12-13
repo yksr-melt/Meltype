@@ -44,6 +44,9 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
         public string? Zenzai { get; init; }
 
+        /// <summary>変換エンジンの答えが、Mozc がユーザー辞書の語を含む候補にした文節か (<see cref="Engines.ConversionClause.UserWord"/>)。</summary>
+        public bool UserWord { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
     }
 
