@@ -26,7 +26,6 @@ internal sealed class TextReading(CompositionTextState state)
 
     public DisplayMode Mode => State.Mode;
     public bool KanaInput => State.Options.KanaInput;
-    public bool SlashAtStart => State.Options.SlashAtStart;
 
     public TextReading Clone(CompositionTextState state)
     {
@@ -150,12 +149,6 @@ internal static class KeyReader
         }
         // 記号・数字の前で、途中の n は ん に、読めない子音は英字のまま確定させる。
         Normalize(state, env, final: true);
-        // 文章の入力欄で打ち始めに打った / は ・ (Microsoft IME と同じ)。Space で / にできる。
-        if (c == '/' && state.Units.Count == 0 && state.SlashAtStart)
-        {
-            state.Units.Add(new CompositionUnit("・", "/"));
-            return;
-        }
         // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は長音、, . は TypedMarks が句読点にする。
         state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
     }

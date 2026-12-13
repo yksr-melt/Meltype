@@ -112,14 +112,15 @@ internal static class CodeLines
 
     /// <summary>
     /// キャレットが動いた (passedVk はアプリに通したキー。0 ならクリックなど、control は Ctrl を押していたか)。
-    /// 半角/全角 で日本語にしていたら、矢印・Tab・Ctrl の操作・クリックで英数に戻す (Meltype キーボードと同じ。改行では戻さない)。
+    /// 半角/全角 で日本語にしていたら、キャレットを別の場所に動かすキー (矢印・Home・End・PageUp・PageDown・Tab)・Ctrl の操作 (元に戻すなどで、キャレットがどこに動くか分からない)・クリックで英数に戻す。
+    /// 改行・BackSpace・Delete では戻さない。
     /// アプリに通した Esc (vim などの操作に移る) でも戻す。ターミナルは、出力でもキャレットが動くので、キーなしの移動では戻さない。
     /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
     /// </summary>
     public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
     {
         if (state.Code is not { JapaneseLine: true }) return;
-        var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) or 0x2E || !CodeTerminal(state) && passedVk == 0;
+        var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) || !CodeTerminal(state) && passedVk == 0;
         if (moved) ForgetCodeLine(state);
     }
 

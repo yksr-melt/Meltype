@@ -59,6 +59,8 @@ public static class ConversionTests
         foreach (var forceAlphanumeric in new[] { false, true })
         {
             var keyboard = new Keyboard();
+            // / をパスとして打つ (ON なら /command としてアプリに通る)
+            keyboard.Settings.SigilWordsDirect = false;
             keyboard.Type(path);
             if (forceAlphanumeric) keyboard.Press(VirtualKeys.F10);
             keyboard.Type("\nwo");

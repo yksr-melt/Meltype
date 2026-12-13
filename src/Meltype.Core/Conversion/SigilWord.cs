@@ -20,19 +20,18 @@ internal static class SigilWord
     /// <summary>
     /// キャレットの前の文字列 before の後に打った c を、変換せずにそのままアプリへ渡すか (状態を持たない版)。
     /// 先頭か空白の直後の記号と、記号から続く名前の文字。before が分からなければ渡さない。
-    /// slashComment はコードのコメント文脈。// から続く本文を補完名に含めない。
     /// </summary>
-    public static bool PassesAfter(string? before, char c, bool slashComment, bool englishMentions) =>
-        before is not null && (InNameAfter(before, slashComment, englishMentions) ? IsNameChar(c) : IsSigil(c, englishMentions) && LastWord(before).IsEmpty);
+    public static bool PassesAfter(string? before, char c, bool englishMentions) =>
+        before is not null && (InNameAfter(before, englishMentions) ? IsNameChar(c) : IsSigil(c, englishMentions) && LastWord(before).IsEmpty);
 
     /// <summary>before の後で、記号から始めた名前を打っている途中か。</summary>
-    public static bool InNameAfter(string? before, bool slashComment, bool englishMentions)
+    public static bool InNameAfter(string? before, bool englishMentions)
     {
         if (before is null) return false;
         var word = LastWord(before);
         if (word.IsEmpty || !IsSigil(word[0], englishMentions)) return false;
-        // #1623: コードの // はコメントの開始なので、空白なしで続く本文も日英判定へ渡す。
-        if (slashComment && word.StartsWith("//", StringComparison.Ordinal)) return false;
+        // #1623: // はコードのコメントの開始なので、空白なしで続く本文も日英判定へ渡す。
+        if (word.StartsWith("//", StringComparison.Ordinal)) return false;
         foreach (var c in word)
         {
             if (!IsNameChar(c)) return false;
@@ -40,12 +39,15 @@ internal static class SigilWord
         return true;
     }
 
-    // キャレットの前の、最後の空白より後ろ。Discord は、空の入力欄でもキャレットの前に見えない文字 (U+FEFF) を返すので除く
+    // キャレットの前の、最後の空白より後ろ。Discord は、空の入力欄でもキャレットの前に見えない文字 (U+FEFF) を返すので、
+    // 語の前後から除く (/ を通した後のキャレットの前は U+FEFF + /)
     private static ReadOnlySpan<char> LastWord(string before)
     {
-        var text = before.AsSpan().TrimEnd("﻿​");
+        var text = before.AsSpan().TrimEnd(Invisible);
         var start = text.Length;
         while (start > 0 && !char.IsWhiteSpace(text[start - 1])) start--;
-        return text[start..];
+        return text[start..].TrimStart(Invisible);
     }
+
+    private const string Invisible = "\uFEFF\u200B";
 }

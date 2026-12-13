@@ -68,7 +68,6 @@ internal sealed class TypedText
     public bool SuggestionAccepted => State.SuggestionAccepted;
     public bool KanaInput => State.Options.KanaInput;
     public bool EnglishMentions => State.Options.EnglishMentions;
-    public bool SlashAtStart => State.Options.SlashAtStart;
     public SymbolStyle Symbols => State.Options.Symbols;
     public OpenQuotes OpenQuotes => State.Options.OpenQuotes;
 
@@ -79,9 +78,6 @@ internal sealed class TypedText
 
     /// <summary>自動判定を使わないか (設定で自動判定を OFF にしていて、この入力で提案を受け入れていない)。</summary>
     public bool EffectiveManual => !SuggestionAccepted && !Env.Settings.AutoDetection;
-
-    /// <summary>打ち始めの / だけを ・ にして入れているか。</summary>
-    public bool IsSlashAtStart => Pending.Length == 0 && Units is [{ Kana: "・", Raw: "/" }];
 
     /// <summary>数字だけ (と . , : - /) の入力か。数字は半角のまま、読点で終わらなければ Space で確定して空白を入れる (英語と同じ扱い)。</summary>
     public bool IsNumeric =>

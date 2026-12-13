@@ -290,7 +290,7 @@ internal static class TypingHarness
         public bool SigilWords { get => Settings.SigilWordsDirect; set => Settings.SigilWordsDirect = value; }
 
         /// <summary>先頭か空白の直後の / $ @ で始まる名前を打っている途中か。</summary>
-        public bool InSigilWord => SigilWord.InNameAfter(Host.Before, false, Settings.EnglishMentions);
+        public bool InSigilWord => SigilWord.InNameAfter(Host.Before, Settings.EnglishMentions);
 
         /// <summary>コードエディター (VS Code) で打っているか。</summary>
         public bool Code { get; set; }

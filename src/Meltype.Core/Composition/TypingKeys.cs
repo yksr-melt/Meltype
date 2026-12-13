@@ -213,13 +213,9 @@ internal static class TypingKeys
         }
         if (KeyStrokes.CharOf(key) is { } ch && !char.IsControl(ch) && ch != ' ')
         {
-            // 打ち始めの ・ を Space で / にしてから打った名前 (/help) は、/ を確定して半角のままアプリへ渡す。
-            if (scene is not CompositionScene.Converting { Conversion.ChosenClauses: [{ Text: "/" }] } || !TypedText.Of(scene.Input.Text, env).IsSlashAtStart || !SigilWord.IsNameChar(ch))
-            {
-                var input = CommitBeforeTyping(state, scene, env);
-                CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.Append(ch) });
-                return;
-            }
+            var input = CommitBeforeTyping(state, scene, env);
+            CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.Append(ch) });
+            return;
         }
         CompositionCommit.Commit(state, scene, env);
         KeyStrokes.PassKey(state, env);

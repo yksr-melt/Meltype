@@ -93,7 +93,7 @@ internal static class TextReadings
 
     /// <summary>打ったものを読んだ単位が同じになる値か (入力の始めに決まる flag が同じ)。</summary>
     private static bool SameInput(CompositionTextState a, CompositionTextState b) =>
-        (a.Options.KanaInput, a.Options.SlashAtStart, a.Options.Symbols, a.SuggestionAccepted) == (b.Options.KanaInput, b.Options.SlashAtStart, b.Options.Symbols, b.SuggestionAccepted) &&
+        (a.Options.KanaInput, a.Options.Symbols, a.SuggestionAccepted) == (b.Options.KanaInput, b.Options.Symbols, b.SuggestionAccepted) &&
         a.Settled == b.Settled;
 
     /// <summary>打ったものの並びを値で比べる。同じ参照なら並びを見ない。</summary>
