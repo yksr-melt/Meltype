@@ -63,7 +63,10 @@ public static class DiscordPresenceTests
     public static async Task Ping_IsAnsweredWithPong_AndTheReplyAfterItIsRead()
     {
         // PING を不明な opcode として扱い、つなぎ直していた
-        var token = TestContext.Current.CancellationToken;
+        // PONG を返さない実装では discord 側の読み取りが待ち続けるので、時間を区切って失敗にする
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var token = timeout.Token;
         var name = $"meltype-test-{Guid.NewGuid():N}";
         await using var discord = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         await using var meltype = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous);
