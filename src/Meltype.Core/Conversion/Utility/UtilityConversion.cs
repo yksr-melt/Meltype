@@ -114,6 +114,7 @@ internal static class UtilityConversions
         new TodayConversion(),
         new RelativeDateConversion(),
         new EraConversion(),
+        new YearProgressConversion(),
         new NowConversion(),
         new TimestampConversion(),
         new ClockConversion(),
