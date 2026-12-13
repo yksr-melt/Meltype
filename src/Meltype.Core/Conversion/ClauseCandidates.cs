@@ -192,14 +192,22 @@ internal static class ClauseCandidates
         return source is null ? null : TextComposer.Form(mode, source);
     }
 
-    /// <summary>候補 candidate の幅の注記: 同じ記号・英数字の半角と全角が両方 candidates にあるとき (# と ＃ は見分けにくい)。</summary>
+    /// <summary>
+    /// 候補 candidate の幅の注記: 同じ記号・英数字・句読点の半角と全角が両方 candidates にあるとき (# と ＃、、 と ､ は見分けにくい)。
+    /// </summary>
     public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate)
     {
-        var half = TextChars.ToHalfWidth(candidate);
+        var half = HalfWidth(candidate);
         if (half != candidate && candidates.Contains(half)) return CandidateNote.FullWidth;
-        var full = TextChars.ToFullWidth(candidate);
-        return full != candidate && candidates.Contains(full) ? CandidateNote.HalfWidth : CandidateNote.None;
+        return candidates.Any(c => c != candidate && HalfWidth(c) == candidate) ? CandidateNote.HalfWidth : CandidateNote.None;
     }
+
+    /// <summary>
+    /// 幅だけを半角にした字 (＃ → #)。句読点・中黒 (。、・) だけの候補は半角カタカナの形 (｡､･) にする。
+    /// かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) は半角にしない (注記がすべての候補に付く)。
+    /// </summary>
+    private static string HalfWidth(string text) =>
+        text.All(c => c is '。' or '、' or '・') ? KanaChars.ToHalfWidthKatakana(text) : TextChars.ToHalfWidth(text);
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)
