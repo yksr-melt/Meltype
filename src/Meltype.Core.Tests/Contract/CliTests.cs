@@ -3,6 +3,9 @@
 
 namespace Meltype.Tests;
 
+// Version_PrintsMeltypePrefixAndExitsZero がプロセス全体の Console の出力先を替えるので、ほかのテストと並列に実行しない
+// (並列に動くテストが Console に書くと、その行を出力として読んでしまう)
+[Collection(nameof(CliTests))]
 public static class CliTests
 {
     [Fact]
@@ -86,3 +89,6 @@ public static class CliTests
         Assert.Equal("niti", Repro.Lesson.Parse(" niti → ").Keys, "前後の空白は打たない");
     }
 }
+
+[CollectionDefinition(nameof(CliTests), DisableParallelization = true)]
+public sealed class CliTestsWithoutParallelization;
