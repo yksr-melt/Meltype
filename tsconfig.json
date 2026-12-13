@@ -12,7 +12,9 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "allowJs": true
   },
-  "include": ["mac/Tests", "android/tools", "bots", "tools"]
+  // web/ のテストは make-sentences.ts が作る typing-sentences.js を import するので、package.json の typecheck で先に作る
+  "include": ["mac/Tests", "android/tools", "bots", "tools", "web"]
 }

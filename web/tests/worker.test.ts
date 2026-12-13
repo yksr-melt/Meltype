@@ -5,18 +5,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, it } from "node:test";
 
-import { ASSETS, FakeD1, FakeKV, FakeR2 } from "./fakes.mjs";
+import { ASSETS, FakeD1, FakeKV, FakeR2 } from "./fake.ts";
 
-let rewritten = [];
-globalThis.HTMLRewriter = class {
-  on(selector) {
-    rewritten.push(selector);
-    return this;
-  }
-  transform(response) {
-    return response;
-  }
-};
+let rewritten: string[] = [];
+Object.assign(globalThis, {
+  HTMLRewriter: class {
+    on(selector: string) {
+      rewritten.push(selector);
+      return this;
+    }
+    transform(response: Response) {
+      return response;
+    }
+  },
+});
 
 const { default: worker } = await import("../src/worker.js");
 const { _resetAccessCache } = await import("../src/access.js");
@@ -37,21 +39,21 @@ const keyPair = await crypto.subtle.generateKey(
 );
 const publicJwk = { ...(await crypto.subtle.exportKey("jwk", keyPair.publicKey)), kid: "k1", alg: "RS256" };
 
-const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
+const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 
-async function jwt(payload, kid = "k1") {
+async function jwt(payload: object, kid = "k1") {
   const head = b64url(new TextEncoder().encode(JSON.stringify({ alg: "RS256", kid, typ: "JWT" })));
   const body = b64url(new TextEncoder().encode(JSON.stringify(payload)));
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", keyPair.privateKey, new TextEncoder().encode(`${head}.${body}`));
   return `${head}.${body}.${b64url(new Uint8Array(signature))}`;
 }
 
-function goodClaims(extra = {}) {
+function goodClaims(extra: Record<string, unknown> = {}) {
   const at = Math.floor(Date.now() / 1000);
   return { aud: [AUD], iss: `https://${TEAM}`, exp: at + 600, iat: at, email: "owner@example.com", ...extra };
 }
 
-const GITHUB = {
+const GITHUB: Record<string, () => unknown> = {
   "https://api.github.com/repos/yksr-melt/Meltype": () => ({ html_url: "https://github.com/yksr-melt/Meltype", stargazers_count: github.stars, forks_count: 1, open_issues_count: 2 }),
   "https://api.github.com/repos/yksr-melt/Meltype/releases?per_page=100": () => [
     {
@@ -68,35 +70,64 @@ const GITHUB = {
   "https://api.github.com/repos/yksr-melt/Meltype/contributors?per_page=100": () => [{ login: "someone", type: "User", avatar_url: "", html_url: "", contributions: 1 }],
 };
 
-let turnstileAnswer;
-let turnstileRequests;
-let github;
-let githubApp;
-globalThis.fetch = async (input, init) => {
+let turnstileAnswer: Record<string, unknown>;
+let turnstileRequests: { type: string | null; body: unknown }[];
+let github: { calls: number; down: boolean; stars: number };
+let githubApp: ((url: string, init: RequestInit) => Promise<Response>) | null;
+globalThis.fetch = async (input: string | URL | Request, init: RequestInit = {}) => {
   const url = String(input instanceof Request ? input.url : input);
   if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json({ keys: [publicJwk] });
   if (url.startsWith("https://challenges.cloudflare.com/turnstile/")) {
-    turnstileRequests.push({ type: init.headers["content-type"], body: JSON.parse(init.body) });
+    turnstileRequests.push({ type: new Headers(init.headers).get("content-type"), body: JSON.parse(String(init.body)) });
     return Response.json(turnstileAnswer);
   }
-  if (GITHUB[url]) {
+  const githubResponse = GITHUB[url];
+  if (githubResponse) {
     github.calls++;
-    return github.down ? new Response("down", { status: 503 }) : Response.json(GITHUB[url]());
+    return github.down ? new Response("down", { status: 503 }) : Response.json(githubResponse());
   }
   if (url === "https://raw.githubusercontent.com/yksr-melt/Meltype/HEAD/README.md") return new Response("");
   if (url.startsWith("https://api.github.com/") && githubApp) return githubApp(url, init);
-  throw new Error(`テストで想定していない fetch: ${url} ${init && init.method}`);
+  throw new Error(`テストで想定していない fetch: ${url} ${init.method}`);
 };
 
-let env;
-let pending;
-const ctx = { waitUntil: (promise) => pending.push(promise) };
+// テストが消す binding (TYPING_DB・FILES など) は省略できる
+type Env = {
+  DB: FakeD1;
+  TYPING_DB?: FakeD1;
+  FILES?: FakeR2;
+  CACHE: FakeKV;
+  ASSETS: typeof ASSETS;
+  ACCESS_TEAM_DOMAIN: string;
+  ACCESS_AUD: string;
+  TURNSTILE_SECRET?: string;
+  TURNSTILE_HOSTNAMES: string;
+  IP_HASH_SALT?: string;
+  DASHBOARD_DEV_BYPASS?: string;
+  GITHUB_REPO?: string;
+  GITHUB_APP_ID?: string;
+  GITHUB_APP_PRIVATE_KEY?: string;
+};
 
-function call(path, init = {}) {
+// DOM の RequestInit の型に duplex が無い。Node.js は ReadableStream の本文を送るときに duplex: "half" を要求する
+const HALF_DUPLEX = { duplex: "half" };
+
+let env: Env;
+// env から消したあとも中身を確かめるので、省略できる binding の fake は別に持つ
+let typingDb: FakeD1;
+let files: FakeR2;
+let pending: Promise<unknown>[];
+const ctx = { waitUntil: (promise: Promise<unknown>) => pending.push(promise) };
+
+function cachedGithub() {
+  return env.CACHE.values.get("github") ?? assert.fail("KV に GitHub の情報が無い");
+}
+
+function call(path: string, init: RequestInit = {}): Promise<Response> {
   return worker.fetch(new Request(`https://meltype.moe${path}`, init), env, ctx);
 }
 
-function report(extra = {}, ip = "203.0.113.5") {
+function report(extra: Record<string, unknown> = {}, ip = "203.0.113.5") {
   return call("/api/reports", {
     method: "POST",
     headers: { "content-type": "application/json", "cf-connecting-ip": ip },
@@ -120,10 +151,12 @@ beforeEach(() => {
   github = { calls: 0, down: false, stars: 100 };
   githubApp = null;
   pending = [];
+  typingDb = new FakeD1("migrations-typing");
+  files = new FakeR2();
   env = {
     DB: new FakeD1(),
-    TYPING_DB: new FakeD1("migrations-typing"),
-    FILES: new FakeR2(),
+    TYPING_DB: typingDb,
+    FILES: files,
     CACHE: new FakeKV(),
     ASSETS,
     ACCESS_TEAM_DOMAIN: TEAM,
@@ -214,13 +247,13 @@ describe("Turnstile (#2)", () => {
 });
 
 describe("添付 (#2)", () => {
-  async function withFile(name, size) {
+  async function withFile(name: string, size: number) {
     const response = await report({ form: "idea", fields: { problem: "p", idea: "i", version: "1.4.0" }, files: [{ name, size }] });
     assert.equal(response.status, 201);
     return response.json();
   }
 
-  function put(created, bytes, index = 0) {
+  function put(created: { id: number; uploadToken: string }, bytes: Uint8Array<ArrayBuffer>, index = 0) {
     return call(`/api/reports/${created.id}/files/${index}`, {
       method: "PUT",
       headers: { authorization: `Bearer ${created.uploadToken}`, "content-length": String(bytes.length), "content-type": "application/octet-stream" },
@@ -240,10 +273,10 @@ describe("添付 (#2)", () => {
     const headers = { "cf-access-jwt-assertion": await jwt(goodClaims()) };
     const download = await call(`/api/dashboard/reports/${created.id}/files/0`, { headers });
     assert.equal(download.status, 200);
-    assert.match(download.headers.get("content-disposition"), /^attachment;/);
+    assert.match(download.headers.get("content-disposition") ?? "", /^attachment;/);
     assert.equal(download.headers.get("x-content-type-options"), "nosniff");
     const inline = await call(`/api/dashboard/reports/${created.id}/files/0?inline=1`, { headers });
-    assert.match(inline.headers.get("content-disposition"), /^inline;/);
+    assert.match(inline.headers.get("content-disposition") ?? "", /^inline;/);
   });
 
   it("テキストは ?inline=1 でもダウンロード", async () => {
@@ -252,7 +285,7 @@ describe("添付 (#2)", () => {
     assert.equal((await put(created, text)).status, 200);
     const headers = { "cf-access-jwt-assertion": await jwt(goodClaims()) };
     const response = await call(`/api/dashboard/reports/${created.id}/files/0?inline=1`, { headers });
-    assert.match(response.headers.get("content-disposition"), /^attachment;/);
+    assert.match(response.headers.get("content-disposition") ?? "", /^attachment;/);
   });
 
   it("1 ファイルの上限を超えると送信の前に断る", () => {
@@ -304,7 +337,7 @@ describe("R2 が無いとき", () => {
 describe("本文の上限 (readJson)", () => {
   const MAX = 1024;
   // Content-Length の無い本文を、chunk ずつ流す Request。読んだバイト数を数える
-  function streamed(chunkCount, chunkSize, headers = {}) {
+  function streamed(chunkCount: number, chunkSize: number, headers: Record<string, string> = {}) {
     const state = { pulled: 0, cancelled: false };
     const body = new ReadableStream({
       pull(controller) {
@@ -320,7 +353,7 @@ describe("本文の上限 (readJson)", () => {
       method: "POST",
       headers: { "content-type": "application/json", ...headers },
       body,
-      duplex: "half",
+      ...HALF_DUPLEX,
     });
     return { request, state };
   }
@@ -328,7 +361,7 @@ describe("本文の上限 (readJson)", () => {
   it("Content-Length が無くても、上限を超えたら読むのをやめて 413 にする", async () => {
     const { request, state } = streamed(4096, 1024);
     const { error } = await readJson(request, MAX);
-    assert.equal(error.status, 413);
+    assert.equal(error?.status, 413);
     assert.ok(state.pulled * 1024 < 64 * 1024, `上限の後も ${state.pulled} KiB 読んだ`);
     assert.equal(state.cancelled, true);
   });
@@ -336,15 +369,15 @@ describe("本文の上限 (readJson)", () => {
   it("Content-Length を小さく偽っても同じ", async () => {
     const { request } = streamed(4096, 1024, { "content-length": "10" });
     const { error } = await readJson(request, MAX);
-    assert.equal(error.status, 413);
+    assert.equal(error?.status, 413);
   });
 
   it("ちょうど上限なら読める。1 バイト超えたら 413", async () => {
-    const pad = (n) => `{"a":"${"x".repeat(n - 8)}"}`;
+    const pad = (n: number) => `{"a":"${"x".repeat(n - 8)}"}`;
     const ok = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" }, body: pad(MAX) });
     assert.equal((await readJson(ok, MAX)).body.a.length, MAX - 8);
     const over = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" }, body: pad(MAX + 1) });
-    assert.equal((await readJson(over, MAX)).error.status, 413);
+    assert.equal((await readJson(over, MAX)).error?.status, 413);
   });
 
   it("日本語を含む本文は、文字数ではなくバイト数で数え、チャンクの途中で切れても読める", async () => {
@@ -357,19 +390,19 @@ describe("本文の上限 (readJson)", () => {
         controller.close();
       },
     });
-    const request = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" }, body, duplex: "half" });
+    const request = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" }, body, ...HALF_DUPLEX });
     assert.equal((await readJson(request, 4096)).body.a, "しゃおみ".repeat(50));
     const tooSmall = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" }, body: text });
-    assert.equal((await readJson(tooSmall, bytes.length - 1)).error.status, 413);
+    assert.equal((await readJson(tooSmall, bytes.length - 1)).error?.status, 413);
   });
 
   it("本文が無い・JSON でないときは 400。JSON 以外の形式は 415", async () => {
     const empty = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" } });
-    assert.equal((await readJson(empty, MAX)).error.status, 400);
+    assert.equal((await readJson(empty, MAX)).error?.status, 400);
     const broken = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
-    assert.equal((await readJson(broken, MAX)).error.status, 400);
+    assert.equal((await readJson(broken, MAX)).error?.status, 400);
     const text = new Request("https://meltype.moe/", { method: "POST", headers: { "content-type": "text/plain" }, body: "{}" });
-    assert.equal((await readJson(text, MAX)).error.status, 415);
+    assert.equal((await readJson(text, MAX)).error?.status, 415);
   });
 
   it("公開の報告 API でも、大きな本文は Turnstile の前に 413 になる", async () => {
@@ -382,10 +415,10 @@ describe("本文の上限 (readJson)", () => {
 describe("レートリミット (#3)", () => {
   it("同時に 5 件送っても 10 分に 3 件しか通らない", async () => {
     const responses = await Promise.all(Array.from({ length: 5 }, () => report()));
-    const statuses = responses.map((r) => r.status).sort();
+    const statuses = responses.map((r: Response) => r.status).sort();
     assert.deepEqual(statuses, [201, 201, 201, 429, 429]);
-    const limited = responses.find((r) => r.status === 429);
-    assert.ok(Number(limited.headers.get("retry-after")) > 0);
+    const limited = responses.find((r: Response) => r.status === 429);
+    assert.ok(Number(limited?.headers.get("retry-after")) > 0);
     assert.equal((await report({}, "198.51.100.7")).status, 201);
   });
 });
@@ -394,15 +427,15 @@ describe("掃除の Cron (#4)", () => {
   it("受付時間が過ぎて届かなかった添付を消し、報告は本文だけ残す", async () => {
     const response = await report({ form: "idea", fields: { problem: "p", idea: "i", version: "1.4.0" }, files: [{ name: "a.png", size: 12 }] });
     const created = await response.json();
-    await env.FILES.put(`reports/${created.id}/0`, PNG);
+    await files.put(`reports/${created.id}/0`, PNG);
     const later = Math.floor(Date.now() / 1000) + 2 * 60 * 60;
     const result = await cleanup(env, later);
     assert.equal(result.staleFiles, 1);
     assert.equal(result.staleReports, 1);
-    const row = await env.DB.prepare("SELECT status, upload_token_hash FROM reports WHERE id = ?").bind(created.id).first();
+    const row = await env.DB.prepare("SELECT status, upload_token_hash FROM reports WHERE id = ?").bind(created.id).first<{ status: string; upload_token_hash: string | null }>() ?? assert.fail("報告が無い");
     assert.equal(row.status, "new");
     assert.equal(row.upload_token_hash, null);
-    assert.equal(env.FILES.objects.size, 0);
+    assert.equal(files.objects.size, 0);
   });
 
   it("古い添付・報告・レートリミットの記録を消す", async () => {
@@ -418,10 +451,10 @@ describe("掃除の Cron (#4)", () => {
     const afterFiles = await cleanup({ ...env, FILE_RETENTION_DAYS: "30", REPORT_RETENTION_DAYS: "180" }, at + 31 * day);
     assert.equal(afterFiles.expiredFiles, 1);
     assert.equal(afterFiles.rateEvents, 1);
-    assert.equal(env.FILES.objects.size, 0);
+    assert.equal(files.objects.size, 0);
     const afterReports = await cleanup({ ...env, FILE_RETENTION_DAYS: "30", REPORT_RETENTION_DAYS: "180" }, at + 181 * day);
     assert.equal(afterReports.expiredReports, 1);
-    assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM reports").first()).n, 0);
+    assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM reports").first<{ n: number }>())?.n, 0);
   });
 });
 
@@ -460,25 +493,25 @@ describe("報告の振り分け", async () => {
     ["sign", "verify"],
   );
   const pkcs8 = Buffer.from(await crypto.subtle.exportKey("pkcs8", appKeys.privateKey)).toString("base64");
-  const PEM = `-----BEGIN PRIVATE KEY-----\n${pkcs8.match(/.{1,64}/g).join("\n")}\n-----END PRIVATE KEY-----\n`;
-  let created;
+  const PEM = `-----BEGIN PRIVATE KEY-----\n${(pkcs8.match(/.{1,64}/g) ?? assert.fail("鍵が空")).join("\n")}\n-----END PRIVATE KEY-----\n`;
+  let created: { title: string; labels: string[]; body: string }[] = [];
 
   // GitHub App の API。App の JWT で installation を引き、installation token で Issue を作る
   function fakeGithubApp({ fail = false } = {}) {
     created = [];
     githubApp = async (url, init) => {
-      const auth = init.headers.authorization.replace(/^Bearer /, "");
+      const auth = (new Headers(init.headers).get("authorization") ?? "").replace(/^Bearer /, "");
       if (url.endsWith("/repos/yksr-melt/Meltype/installation") || url.endsWith("/app/installations/42/access_tokens")) {
         const [head, body, signature] = auth.split(".");
-        const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", appKeys.publicKey, Buffer.from(signature, "base64url"), new TextEncoder().encode(`${head}.${body}`));
+        const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", appKeys.publicKey, Buffer.from(signature ?? "", "base64url"), new TextEncoder().encode(`${head}.${body}`));
         assert.ok(ok, "App の JWT の署名");
-        assert.equal(JSON.parse(Buffer.from(body, "base64url")).iss, "123");
+        assert.equal(JSON.parse(Buffer.from(body ?? "", "base64url").toString()).iss, "123");
         return url.endsWith("/installation") ? Response.json({ id: 42 }) : Response.json({ token: "ghs_installation" }, { status: 201 });
       }
       if (url === "https://api.github.com/repos/yksr-melt/Meltype/issues" && init.method === "POST") {
         assert.equal(auth, "ghs_installation");
         if (fail) return new Response("boom", { status: 500 });
-        created.push(JSON.parse(init.body));
+        created.push(JSON.parse(String(init.body)));
         return Response.json({ number: 3000 + created.length }, { status: 201 });
       }
       throw new Error(`テストで想定していない GitHub API: ${url}`);
@@ -489,16 +522,16 @@ describe("報告の振り分け", async () => {
     Object.assign(env, { GITHUB_REPO: "yksr-melt/Meltype", GITHUB_APP_ID: "123", GITHUB_APP_PRIVATE_KEY: PEM });
   });
 
-  async function headers(extra = {}) {
+  async function headers(extra: Record<string, string> = {}) {
     return { "cf-access-jwt-assertion": await jwt(goodClaims()), origin: "https://meltype.moe", ...extra };
   }
 
-  async function box(name) {
+  async function box(name: string) {
     const { reports } = await (await call(`/api/dashboard/reports?box=${name}`, { headers: await headers() })).json();
-    return reports.map((r) => r.id);
+    return reports.map((r: { id: number }) => r.id);
   }
 
-  function makeIssue(id, title = "[辞書] しゃおみ → Xiaomi", extra = {}) {
+  function makeIssue(id: number, title = "[辞書] しゃおみ → Xiaomi", extra: Record<string, string> = {}) {
     return headers(extra).then((h) =>
       call(`/api/dashboard/reports/${id}/issue`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ title }) }),
     );
@@ -544,11 +577,12 @@ describe("報告の振り分け", async () => {
     assert.equal(response.status, 201);
     assert.deepEqual(await response.json(), { issue: 3001, issue_url: "https://github.com/yksr-melt/Meltype/issues/3001" });
     assert.equal(created.length, 1);
-    assert.equal(created[0].title, "直したタイトル");
-    assert.deepEqual(created[0].labels, ["辞書"]);
-    assert.match(created[0].body, /### 語\n\nしゃおみ → Xiaomi/);
-    assert.match(created[0].body, /連絡先は公開しないため載せていません/);
-    assert.ok(!created[0].body.includes("Discord: someone"));
+    const issue = created[0] ?? assert.fail("Issue を作っていない");
+    assert.equal(issue.title, "直したタイトル");
+    assert.deepEqual(issue.labels, ["辞書"]);
+    assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
+    assert.match(issue.body, /連絡先は公開しないため載せていません/);
+    assert.ok(!issue.body.includes("Discord: someone"));
     assert.deepEqual(await box("inbox"), []);
     assert.deepEqual(await box("archived"), []);
     assert.deepEqual(await box("issue"), [id]);
@@ -595,8 +629,8 @@ describe("GitHub の情報のキャッシュ (KV)", () => {
     assert.equal(response.headers.get("x-meltype-cache"), "miss");
     assert.equal((await response.json()).stars, 100);
     assert.equal(env.CACHE.puts.length, 1);
-    assert.equal(env.CACHE.puts[0].options.expirationTtl, 24 * 60 * 60);
-    assert.equal(typeof env.CACHE.puts[0].options.metadata.fetchedAt, "number");
+    assert.equal(env.CACHE.puts[0]?.options.expirationTtl, 24 * 60 * 60);
+    assert.equal(typeof env.CACHE.puts[0]?.options.metadata?.fetchedAt, "number");
   });
 
   it("1 時間以内なら GitHub を読まずに KV の値を返す (JWT は要らない)", async () => {
@@ -609,18 +643,18 @@ describe("GitHub の情報のキャッシュ (KV)", () => {
 
   it("古くなったら古い値を返しつつ裏で取り直す", async () => {
     await call("/api/github");
-    env.CACHE.values.get("github").metadata = { fetchedAt: Math.floor(Date.now() / 1000) - 2 * 60 * 60 };
+    cachedGithub().metadata = { fetchedAt: Math.floor(Date.now() / 1000) - 2 * 60 * 60 };
     github.stars = 200;
     const response = await call("/api/github");
     assert.equal(response.headers.get("x-meltype-cache"), "stale");
     assert.equal((await response.json()).stars, 100);
     await Promise.all(pending);
-    assert.equal(JSON.parse(env.CACHE.values.get("github").value).stars, 200);
+    assert.equal(JSON.parse(cachedGithub().value).stars, 200);
   });
 
   it("取り直しは 1 分に 1 回まで", async () => {
     await call("/api/github");
-    env.CACHE.values.get("github").metadata = { fetchedAt: 0 };
+    cachedGithub().metadata = { fetchedAt: 0 };
     github.down = true;
     const calls = github.calls;
     await call("/api/github");
@@ -631,7 +665,7 @@ describe("GitHub の情報のキャッシュ (KV)", () => {
 
   it("GitHub が落ちていても、KV に古い値があればそれを返す", async () => {
     await call("/api/github");
-    env.CACHE.values.get("github").metadata = { fetchedAt: 0 };
+    cachedGithub().metadata = { fetchedAt: 0 };
     github.down = true;
     const response = await call("/api/github");
     assert.equal(response.status, 200);
@@ -648,13 +682,13 @@ describe("GitHub の情報のキャッシュ (KV)", () => {
 
 describe("タイピング調査", async () => {
   const { SENTENCES } = await import("../public/assets/js/typing-sentences.js");
-  const FIRST = SENTENCES.find((sentence) => sentence.reading === "きょうはあさからあめがふっている。");
+  const FIRST = SENTENCES.find((sentence) => sentence.reading === "きょうはあさからあめがふっている。") ?? assert.fail("お手本に無い");
   // 打った文字から打鍵の並びを作る
-  const CODES = { " ": "Space", ".": "Period", ",": "Comma", "-": "Minus" };
-  const keysOf = (text) => [...text].map((char, i) => [CODES[char] || `Key${char.toUpperCase()}`, char, i * 100, i * 100 + 50]);
+  const CODES: Record<string, string> = { " ": "Space", ".": "Period", ",": "Comma", "-": "Minus" };
+  const keysOf = (text: string) => [...text].map((char, i) => [CODES[char] || `Key${char.toUpperCase()}`, char, i * 100, i * 100 + 50]);
   const KEYS = keysOf("kyo");
 
-  async function start(extra = {}, ip = "203.0.113.9") {
+  async function start(extra: Record<string, unknown> = {}, ip = "203.0.113.9") {
     turnstileAnswer = { success: true, action: "typing", hostname: "meltype.moe" };
     return call("/api/typing/sessions", {
       method: "POST",
@@ -663,9 +697,9 @@ describe("タイピング調査", async () => {
     });
   }
 
-  const trialBody = (extra) => JSON.stringify({ sentence: FIRST.id, keys: KEYS, duration: 400, version: 2, ...extra });
+  const trialBody = (extra: Record<string, unknown> = {}) => JSON.stringify({ sentence: FIRST.id, keys: KEYS, duration: 400, version: 2, ...extra });
 
-  function trial(token, extra = {}, init = {}) {
+  function trial(token: string, extra: Record<string, unknown> = {}, init: RequestInit = {}) {
     return call("/api/typing/trials", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
@@ -674,7 +708,7 @@ describe("タイピング調査", async () => {
     });
   }
 
-  const removeSession = (token) => call("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
+  const removeSession = (token: string) => call("/api/typing/sessions", { method: "DELETE", headers: { authorization: `Bearer ${token}` } });
   const auth = async () => ({ "cf-access-jwt-assertion": await jwt(goodClaims()) });
 
   it("同意が無い・報告用の Turnstile では始められない", async () => {
@@ -706,11 +740,11 @@ describe("タイピング調査", async () => {
     assert.equal(row.version, 2);
     assert.ok(!JSON.stringify(row).includes("203.0.113.9"));
     // 打った文字・一致率・打鍵の数など、打鍵とお手本から計算できる値は保存しない
-    const columns = (await env.TYPING_DB.prepare("SELECT name FROM pragma_table_info('typing_trials')").all()).results.map((c) => c.name);
+    const columns = (await typingDb.prepare("SELECT name FROM pragma_table_info('typing_trials')").all()).results.map((c) => c.name);
     assert.deepEqual(columns, ["id", "session_id", "sentence_id", "keys", "duration_ms", "created_at", "version"]);
     const counts = await (await call("/api/dashboard/typing/sentences", { headers: await auth() })).json();
-    assert.equal(counts.sentences.find((s) => s.id === FIRST.id).count, 1);
-    assert.equal(counts.sentences.filter((s) => s.count > 0).length, 1);
+    assert.equal(counts.sentences.find((s: { id: string }) => s.id === FIRST.id).count, 1);
+    assert.equal(counts.sentences.filter((s: { count: number }) => s.count > 0).length, 1);
   });
 
   it("知らない文・おかしな打鍵は受け付けない", async () => {
@@ -725,7 +759,7 @@ describe("タイピング調査", async () => {
 
   it("知らない答えは unknown にする", async () => {
     await start({ profile: { touch: "<script>", layout: 1 } });
-    const row = await env.TYPING_DB.prepare("SELECT profile FROM typing_sessions").first();
+    const row = (await typingDb.prepare("SELECT profile FROM typing_sessions").first<{ profile: string }>()) ?? assert.fail("参加が無い");
     assert.deepEqual(JSON.parse(row.profile), { touch: "unknown", layout: "unknown", os: "other" });
   });
 
@@ -758,10 +792,10 @@ describe("タイピング調査", async () => {
     assert.equal(sessions[0].flagged, 1);
     assert.deepEqual(sessions[0].samples, ["kyouhaa"]);
 
-    const remove = async (origin) => call(`/api/dashboard/typing/sessions/${sessions[0].id}/flagged`, { method: "DELETE", headers: { ...(await auth()), origin } });
+    const remove = async (origin: string) => call(`/api/dashboard/typing/sessions/${sessions[0].id}/flagged`, { method: "DELETE", headers: { ...(await auth()), origin } });
     assert.equal((await remove("https://evil.example")).status, 403);
     assert.deepEqual(await (await remove("https://meltype.moe")).json(), { deleted: 1 });
-    const left = await env.TYPING_DB.prepare("SELECT keys FROM typing_trials").all();
+    const left = await typingDb.prepare("SELECT keys FROM typing_trials").all();
     assert.equal(left.results.length, 1);
   });
 
@@ -769,27 +803,27 @@ describe("タイピング調査", async () => {
     const { id, token } = await (await start()).json();
     const other = await (await start()).json();
     // 削除方法の追加前に作った参加も、そのまま送れる
-    await env.TYPING_DB.prepare("UPDATE typing_sessions SET consent_version = 1 WHERE id = ?").bind(id).run();
+    await typingDb.prepare("UPDATE typing_sessions SET consent_version = 1 WHERE id = ?").bind(id).run();
     assert.equal((await trial(token)).status, 201);
     assert.equal((await trial(other.token)).status, 201);
-    await env.TYPING_DB.prepare("UPDATE typing_sessions SET consent_version = 0 WHERE id = ?").bind(id).run();
+    await typingDb.prepare("UPDATE typing_sessions SET consent_version = 0 WHERE id = ?").bind(id).run();
     assert.equal((await call("/api/typing/sessions", { method: "DELETE" })).status, 404);
     assert.equal((await removeSession("wrong")).status, 404);
     assert.deepEqual(await (await removeSession(token)).json(), { deleted: 1 });
     assert.equal((await removeSession(token)).status, 404);
     assert.equal((await trial(token)).status, 401);
-    const sessions = await env.TYPING_DB.prepare("SELECT id FROM typing_sessions").all();
+    const sessions = await typingDb.prepare("SELECT id FROM typing_sessions").all();
     assert.deepEqual(sessions.results.map((session) => session.id), [other.id]);
     const exported = await (await call("/api/dashboard/typing/trials", { headers: await auth() })).json();
-    assert.deepEqual(exported.trials.map((entry) => entry.session), [other.id]);
+    assert.deepEqual(exported.trials.map((entry: { session: string }) => entry.session), [other.id]);
   });
 
   it("送信中に参加が消されたら、その打鍵は受け付けない", { timeout: 3000 }, async () => {
     const { token } = await (await start()).json();
-    const readingBody = Promise.withResolvers();
+    const readingBody = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
     // Worker がトークンを確認してから本文を読み始めるまで待つ
     const body = new ReadableStream({ pull: readingBody.resolve }, { highWaterMark: 0 });
-    const sending = trial(token, {}, { body, duplex: "half" });
+    const sending = trial(token, {}, { body, ...HALF_DUPLEX });
     const controller = await readingBody.promise;
     try {
       assert.equal((await removeSession(token)).status, 200);
@@ -798,11 +832,11 @@ describe("タイピング調査", async () => {
       controller.close();
     }
     assert.equal((await sending).status, 401);
-    assert.equal((await env.TYPING_DB.prepare("SELECT COUNT(*) AS n FROM typing_trials").first()).n, 0);
+    assert.equal((await typingDb.prepare("SELECT COUNT(*) AS n FROM typing_trials").first<{ n: number }>())?.n, 0);
   });
 
   it("英語が混ざった文も、お手本どおりならかけ離れた送信に出ない", async () => {
-    const mixed = SENTENCES.find((sentence) => sentence.reading === "きょうはgoogleでしらべた。");
+    const mixed = SENTENCES.find((sentence) => sentence.reading === "きょうはgoogleでしらべた。") ?? assert.fail("お手本に無い");
     const { token } = await (await start()).json();
     assert.equal((await trial(token, { sentence: mixed.id, keys: keysOf("kyouhagoogledeshirabeta.") })).status, 201);
     const { sessions } = await (await call("/api/dashboard/typing/flagged", { headers: await auth() })).json();
@@ -816,15 +850,15 @@ describe("タイピング調査", async () => {
 
   it("参加に期限は無く、1 日に送れる数だけ決まっている。同意文が変わったら受け付けない", async () => {
     const { token } = await (await start()).json();
-    await env.TYPING_DB.prepare("UPDATE typing_sessions SET created_at = created_at - 30 * 86400").run();
+    await typingDb.prepare("UPDATE typing_sessions SET created_at = created_at - 30 * 86400").run();
     assert.equal((await trial(token)).status, 201);
-    const id = (await env.TYPING_DB.prepare("SELECT id FROM typing_sessions").first()).id;
+    const { id } = (await typingDb.prepare("SELECT id FROM typing_sessions").first<{ id: string }>()) ?? assert.fail("参加が無い");
     const yesterday = Math.floor(Date.now() / 1000) - 2 * 86400;
-    await env.TYPING_DB.batch(Array.from({ length: 999 }, () => env.TYPING_DB.prepare("INSERT INTO typing_trials (session_id, sentence_id, keys, duration_ms, created_at) VALUES (?, ?, '[]', 1, unixepoch())").bind(id, FIRST.id)));
+    await typingDb.batch(Array.from({ length: 999 }, () => typingDb.prepare("INSERT INTO typing_trials (session_id, sentence_id, keys, duration_ms, created_at) VALUES (?, ?, '[]', 1, unixepoch())").bind(id, FIRST.id)));
     assert.equal((await trial(token)).status, 429);
-    await env.TYPING_DB.prepare("UPDATE typing_trials SET created_at = ?").bind(yesterday).run();
+    await typingDb.prepare("UPDATE typing_trials SET created_at = ?").bind(yesterday).run();
     assert.equal((await trial(token)).status, 201);
-    await env.TYPING_DB.prepare("UPDATE typing_sessions SET consent_version = 0").run();
+    await typingDb.prepare("UPDATE typing_sessions SET consent_version = 0").run();
     assert.equal((await trial(token)).status, 410);
   });
 });
