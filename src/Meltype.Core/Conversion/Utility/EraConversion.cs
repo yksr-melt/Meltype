@@ -38,11 +38,17 @@ internal sealed partial class EraConversion : IUtilityConversion
             // 年末の元号を先に出す
             for (var i = Eras.Length - 1; i >= 0; i--)
                 if (Eras[i].Start <= year && (i + 1 == Eras.Length || year <= Eras[i + 1].Start))
-                    result.Add(Eras[i].Name + (year == Eras[i].Start ? "元" : FormattableString.Invariant($"{year - Eras[i].Start + 1}")) + "年");
+                    result.Add(EraYear(Eras[i], year));
         }
         var age = input.Context.Now.Year - year;
         if (age is >= 0 and <= 150)
             result.Add(age > 0 ? FormattableString.Invariant($"今年{age}歳（{age - 1}〜{age}歳）") : "今年0歳");
         return new(result, UtilityPlacement.Append);
     }
+
+    /// <summary>西暦 year の、年末の元号での年 (2019 → 令和元年、2026 → 令和8年)。</summary>
+    internal static string LatestEraYear(int year) => EraYear(Eras.Last(e => e.Start <= year), year);
+
+    private static string EraYear((string Reading, string Name, int Start) era, int year) =>
+        era.Name + (year == era.Start ? "元" : FormattableString.Invariant($"{year - era.Start + 1}")) + "年";
 }
