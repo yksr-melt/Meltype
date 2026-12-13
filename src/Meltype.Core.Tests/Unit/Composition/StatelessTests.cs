@@ -27,7 +27,7 @@ public static class StatelessTests
     [Fact]
     public static void States_AreDataOnly()
     {
-        foreach (var type in new[] { typeof(CompositionState), typeof(CompositionInput), typeof(CompositionTextState), typeof(ImeSessionState) })
+        foreach (var type in new[] { typeof(CompositionState), typeof(CompositionInput), typeof(CompositionTextState), typeof(ImeSessionState), typeof(FieldSession) })
         {
             var methods = type.GetMethods(Declared).Where(m => !m.IsSpecialName && m.GetCustomAttribute<CompilerGeneratedAttribute>() is null).Select(m => m.Name).ToList();
             Assert.True(methods.Count == 0, $"{type.Name} の関数 (処理は CompositionController・TextEdits・TextComposer・TextSegments・CompositionOutput・ImeSession に置く): {string.Join(", ", methods)}");

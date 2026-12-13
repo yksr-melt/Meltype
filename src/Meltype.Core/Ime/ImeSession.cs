@@ -78,7 +78,11 @@ internal static class ImeSession
     private static ImeOutput HandlePassword(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
         if (!ImeFields.IsPassword(state.Field.Facts))
-            state.Field = new FieldSession { Facts = new ImeField { Traits = [ImeTrait.Password] }, Composition = new CompositionState { Direct = Direct(state) } };
+        {
+            state.Field = new FieldSession(Direct(state));
+            // 秘密欄の周辺文字列や選択範囲を残さずに、次の出来事でもパスワード欄と分かるようにする
+            state.Field.Facts = new ImeField { Traits = [ImeTrait.Password] };
+        }
         if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Field.Composition, !open);
         return new(ImeStates.InitialState(false, !Direct(state), ForField(state, env).App, game: false, entered: false, rev), Pass);
     }
