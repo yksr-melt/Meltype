@@ -49,7 +49,8 @@ public static class ZenzaiConverterTests
                     _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
                     _listener.Start();
                     Endpoint = new Uri($"http://127.0.0.1:{port}/");
-                    Task.Run(Loop);
+                    // 受け付けは止まって待つので、スレッドプールを使わない (並列に動くテストの裏の処理が、空いたスレッドを待って時間切れになる)
+                    new Thread(Loop) { IsBackground = true }.Start();
                     return;
                 }
                 catch (HttpListenerException) { _listener.Close(); }
@@ -351,6 +352,8 @@ public static class ZenzaiConverterTests
             time.Advance(TimeSpan.FromMilliseconds(DefaultTimeoutMs));
             Assert.True(notified.Wait(5000), "時間切れで休んだら知らせる");
             Assert.Equal("記者が来た", session.RefreshConversion()?.View?.Text);
+            // 止めていた答えを返させる (待っている途中に release を Dispose しても、偽の llama-server は起きない)
+            release.Set();
         }
     }
 

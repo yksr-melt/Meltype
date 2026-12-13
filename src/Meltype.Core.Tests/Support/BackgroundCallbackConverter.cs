@@ -12,7 +12,7 @@ namespace Meltype.Tests;
 /// <param name="clauses">(読み, 文脈) → 文節。変換できなければ null。</param>
 /// <param name="candidates">読み → 候補の一覧。</param>
 /// <param name="convert">文節に区切れないときの、読み全体の変換。null なら区切れなければ答えない。</param>
-/// <param name="start">ワーカーを動かすスレッドを選ぶ (COM の STA など)。null なら thread pool。</param>
+/// <param name="start">ワーカーを動かすスレッドを選ぶ (COM の STA など)。null なら専用のスレッド。</param>
 internal sealed class BackgroundCallbackConverter(
     Func<string, string?, IReadOnlyList<ConversionClause>?> clauses,
     Func<string, IReadOnlyList<string>> candidates,
@@ -56,9 +56,13 @@ internal sealed class BackgroundCallbackConverter(
     private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string? context) =>
         clauses(hiragana, context) ?? (convert?.Invoke(hiragana) is { } text ? [new ConversionClause(hiragana, text)] : null);
 
+    // 答えはテストのゲートが開くまで止まって待つので、スレッドプールを使わない。
+    // 並列に動くテストがプールのスレッドを使い切ると、ワーカーが始まるまでにテストの待つ時間 (5 秒) が過ぎる
+    private static void OnOwnThread(Action run) => new Thread(() => run()) { IsBackground = true }.Start();
+
     private LatestRequestWorker<Request> Worker()
     {
-        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, TimeSpan.Zero, TimeProvider.System, start);
+        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, TimeSpan.Zero, TimeProvider.System, start ?? OnOwnThread);
     }
 
     private Answer? Ask(Request request, Deadline deadline)
