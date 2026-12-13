@@ -46,7 +46,7 @@ jobs:
         run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)
         run: python3 linux/tests/test_virtual_key.py
-      # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も辞書も要らない。
+      # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も Mozc-UT の辞書も要らない。
       - name: Test Mozc-UT dictionary merge
         run: python3 native/mozc/tests/test_merge_ut_dictionary.py
       # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。本物の Mozc は要らない。

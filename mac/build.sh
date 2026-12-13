@@ -81,7 +81,7 @@ cp Resources/icon.tiff "$APP/Contents/Resources/icon.tiff"
 cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
 # Mozc (mozc_server) (本体が Contents/Resources/mozc/mozc_server を起動し、隣の mozc.data を読ませる)
 mkdir -p "$APP/Contents/Resources/mozc"
-cp "$MOZC/mozc_server" "$MOZC/mozc.data" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$APP/Contents/Resources/mozc/"
+cp "$MOZC/mozc_server" "$MOZC/mozc.data" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$MOZC/MOZC-UT-NOTICE.txt" "$APP/Contents/Resources/mozc/"
 # Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
 # 取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
