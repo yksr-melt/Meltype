@@ -41,7 +41,8 @@ internal sealed class AltKeys : ISessionFeature
         var notAlone = !env.App.AltKeysSwitchKeyboard ? "設定が OFF"
             : alt.Down != vk ? "押したことを受け取っていない"
             : alt.NotAlone ?? (key.Interrupted ? "押している間にほかのキー・マウスのボタンを押した" : null);
-        Forget(state);
+        alt.Down = 0;
+        alt.NotAlone = null;
         var side = vk == VirtualKeys.RMenu ? "右" : "左";
         if (notAlone is not null)
         {
@@ -50,12 +51,6 @@ internal sealed class AltKeys : ISessionFeature
         }
         Diagnostics.Log.Decision($"{side} Alt の単独押しで{(vk == VirtualKeys.RMenu ? "日本語" : "英数")}にします");
         return InputModes.Switch(state, env, vk == VirtualKeys.RMenu, turn.Before, toggle: false);
-    }
-
-    public void Forget(ImeSessionState state)
-    {
-        state.Alt.Down = 0;
-        state.Alt.NotAlone = null;
     }
 }
 

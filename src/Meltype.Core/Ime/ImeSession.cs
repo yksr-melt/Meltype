@@ -40,7 +40,7 @@ internal static class ImeSession
     public static void Close(ImeSessionState state, ImeEnv env, ImeField? field = null)
     {
         field ??= state.Field;
-        if (!IsComposing(state) || ImeFields.IsPassword(field)) return;
+        if (!IsComposing(state)) return;
         state.Field = field;
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         CommitPending(state, ForField(state, env));
@@ -50,7 +50,6 @@ internal static class ImeSession
     {
         var field = e.Field ?? state.Field;
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
-        if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
         state.Field = field;
         env = ForField(state, env);
         var settings = env.App;
@@ -70,23 +69,6 @@ internal static class ImeSession
     }
 
     private static IReadOnlyList<ISessionFeature> Features => SessionFeatures.All;
-
-    /// <summary>パスワード欄に入った・パスワード欄の出来事。受け持たずに、前の入力と入力欄の中身を捨てる。</summary>
-    private static ImeOutput HandlePassword(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
-    {
-        if (!ImeFields.IsPassword(state.Field))
-        {
-            CancelPending(state);
-            foreach (var feature in Features) feature.Forget(state);
-            state.ListedPredictions = false;
-            state.UnreadableCode = false;
-            state.Line.Clear();
-            // 秘密欄の周辺文字列や選択範囲をセッションに残さない。
-            state.Field = new ImeField { Traits = [ImeTrait.Password] };
-        }
-        if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Composition, !open);
-        return new(ImeStates.InitialState(false, !Direct(state), ForField(state, env).App, game: false, entered: false, rev), Pass);
-    }
 
     /// <summary>出来事の種類ごとの処理。view が null だと、フロントは変換中の表示を消すので、表示を変えない出来事は今の表示を返す。</summary>
     private static Handled Dispatch(ImeSessionState state, ImeEnv env, SessionTurn turn, bool wasJapanese)

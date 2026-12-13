@@ -749,9 +749,9 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void EmailAndNumericFields_AreNotHandled()
+    public static void EmailNumericAndPasswordFields_AreNotHandled()
     {
-        foreach (var trait in new[] { "Email", "Numeric" })
+        foreach (var trait in new[] { "Email", "Numeric", "Password" })
         {
             var front = new Front { SendsImeOpen = false };
             front.Traits.Add(trait);
@@ -795,15 +795,15 @@ public static class ImeContractTests
         var front = new Front { App = app };
         front.Settings.AppRules.Add(new AppRule { Process = app, TextInput = true });
         front.Traits.Add("NonText");
-        Assert.True(front.Type("ka").All(Consumed), "アプリ別設定でテキスト欄として受け持つ\n" + front.Trace);
-        Assert.Equal("か", front.Composition["t1"], front.Trace);
+        Assert.True(front.Type("ka\n").All(Consumed), "アプリ別設定でテキスト欄として受け持つ\n" + front.Trace);
+        Assert.Equal("か", front.Document, front.Trace);
 
         front.Traits.Add("Password");
         foreach (var key in "aiueo\n")
         {
             AssertPasswordPass(front, front.Key(key));
         }
-        Assert.Equal("aiueo\n", front.Document, "パスワード欄では未確定文字を取り消して打鍵を通す\n" + front.Trace);
+        Assert.Equal("かaiueo\n", front.Document, "パスワード欄では打鍵を通す\n" + front.Trace);
     }
 
     [Fact]
@@ -834,114 +834,6 @@ public static class ImeContractTests
         var text = new Front { Sends = "Password: " };
         text.Type("sa");
         Assert.Equal("さ", text.Composition["t1"], "ターミナルでない入力欄では変換する\n" + text.Trace);
-    }
-
-    [Fact]
-    public static void Password_CancelsExistingInputOnTheFirstEvent()
-    {
-        foreach (var (type, extra) in new[]
-                 {
-                     ("KeyPressed", ",\"key\":{\"vk\":13}"), ("CaretMoved", Entered), ("CommitRequested", ""),
-                     ("CommittedByApp", Entered), ("CandidateClicked", ",\"index\":0"), ("ModeToggleRequested", ""), ("StateRequested", ""),
-                 })
-        {
-            var languages = new LanguageMemory(null);
-            var phrases = new PhraseHistory(null);
-            phrases.Remember("にほんごでにゅうりょく", "日本語で入力");
-            var front = new Front { Services = new CompositionServices { Languages = languages, Predictor = new Predictor(phrases, null, null) } };
-            front.Settings.PredictiveCandidates = true;
-            Assert.True(Candidates(front.Type("nihongo")[^1]).Contains("日本語で入力"), front.Trace);
-            front.Traits.Add("Password");
-            AssertPasswordPass(front, front.Event(type, extra: extra));
-            AssertPasswordPass(front, front.Event("CaretMoved", extra: Entered));
-            AssertPasswordPass(front, front.Event("CommitRequested", omitField: true));
-            AssertPasswordPass(front, front.Event("CandidateHighlighted", extra: ",\"index\":0", omitField: true));
-            AssertPasswordPass(front, front.Event("CandidateClicked", extra: ",\"index\":0", omitField: true));
-            AssertPasswordPass(front, front.Event("CommittedByApp", extra: ",\"caret\":{\"moved\":true,\"passedKey\":0}", omitField: true));
-            Assert.Equal("", front.Document, front.Trace);
-            Assert.Equal(0, languages.Count, front.Trace);
-            front.Traits.Clear();
-            Assert.True(Japanese(front.Event("StateRequested")), front.Trace);
-            Assert.Equal(JsonValueKind.Null, View(front.Event("ConversionFinished")).ValueKind, front.Trace);
-            Assert.Equal(0, Commits(front.Event("CommitRequested")).GetArrayLength(), front.Trace);
-            front.Type("ka\n");
-            Assert.Equal("か", front.Document, front.Trace);
-        }
-    }
-
-    [Fact]
-    public static void Password_DoesNotLearnWhenTheInstanceCloses()
-    {
-        foreach (var password in new[] { false, true })
-            foreach (var closing in new[] { "InstanceDestroyed", "CloseAll" })
-            {
-                var languages = new LanguageMemory(null);
-                var front = new Front { Services = new CompositionServices { Languages = languages } };
-                front.Type("nihongo");
-                front.Key(VirtualKeys.F10);
-                Assert.Equal("nihongo", front.Composition["t1"], front.Trace);
-                if (password) front.Traits.Add("Password");
-                if (closing == "InstanceDestroyed") AssertPasswordPass(front, front.Event(closing));
-                else
-                {
-                    if (password) AssertPasswordPass(front, front.Event("StateRequested"));
-                    front.CloseAll();
-                }
-                Assert.Equal(password ? 0 : 1, languages.Count, front.Trace);
-                Assert.Equal(0, front.Sessions, front.Trace);
-            }
-    }
-
-    [Fact]
-    public static void Password_EndsDirectInputDetectionWithoutDeletingPassedKeys()
-    {
-        var front = new Front
-        {
-            Open = false,
-            ClassifyDirect = (letters, _, _) => letters == "ka" ? Verdict.Japanese : Verdict.Undecided,
-        };
-        front.Settings.DirectModeAutoDetect = true;
-        front.Key('k');
-        Assert.Equal("k", front.Document, front.Trace);
-        front.Traits.Add("Password");
-        AssertPasswordPass(front, front.Event("StateRequested"));
-        front.Traits.Clear();
-        var resumed = front.Key('a');
-        Assert.True(!Consumed(resumed) && !Japanese(resumed), front.Trace);
-        Assert.Equal(0, Commits(resumed).GetArrayLength(), front.Trace);
-        Assert.Equal("ka", front.Document, front.Trace);
-    }
-
-    [Fact]
-    public static void Password_DropsTheViewBeforeDelayedConversionFinishes()
-    {
-        foreach (var restoreBeforeResult in new[] { false, true })
-        {
-            using var release = new ManualResetEventSlim();
-            using var ready = new ManualResetEventSlim();
-            using var converter = new BackgroundCallbackConverter((reading, _) =>
-            {
-                if (reading != "にほんご" || !release.Wait(5000)) return null;
-                return [new ConversionClause(reading, "日本語")];
-            }, _ => []);
-            converter.ResultReady += ready.Set;
-            var phrases = new PhraseHistory(null);
-            var front = new Front { Converter = converter, LateResults = true, Services = new CompositionServices { Predictor = new Predictor(phrases, null, null) } };
-            front.Settings.LiveConversion = true;
-            front.Settings.PredictiveCandidates = true;
-            Assert.Equal("にほんご", View(front.Type("nihongo")[^1]).GetProperty("text").GetString(), front.Trace);
-            front.Traits.Add("Password");
-            AssertPasswordPass(front, front.Event("CaretMoved", extra: Entered));
-            if (restoreBeforeResult) front.Traits.Clear();
-            front.Event("StateRequested");
-            release.Set();
-            Assert.True(ready.Wait(5000), "遅れていた変換結果が届く");
-            var result = front.Event("ConversionFinished", omitField: true);
-            Assert.Equal(restoreBeforeResult, Active(result), front.Trace);
-            Assert.Equal(JsonValueKind.Null, View(result).ValueKind, front.Trace);
-            Assert.Equal(0, Commits(result).GetArrayLength(), front.Trace);
-            Assert.Equal(0, phrases.Count, front.Trace);
-        }
     }
 
     private sealed class TypingCandidatesConverter : IKanjiConverter
@@ -1237,7 +1129,7 @@ public static class ImeContractTests
     [Fact]
     public static void PrivateAndLearningOff_ConvertButDoNotLearn()
     {
-        foreach (var mode in new[] { "通常", "設定OFF", "Private", "Privateから通常欄へ移動", "Password" })
+        foreach (var mode in new[] { "通常", "設定OFF", "Private", "Privateから通常欄へ移動" })
         {
             using var directory = new TempDirectory();
             // 時計を進めないので、学習データは FlushAll のときだけ書く
@@ -1277,15 +1169,13 @@ public static class ImeContractTests
         {
             front.Traits.Clear();
             if (mode == "Private" || mode == "Privateから通常欄へ移動" && !beforeCommit) front.Traits.Add("Private");
-            if (mode == "Password" && beforeCommit) front.Traits.Add("Password");
         }
 
         void Commit(string expected, string type = "CommitRequested", string extra = "")
         {
             SetField(beforeCommit: true);
             var output = front.Event(type, extra: extra);
-            if (mode == "Password") AssertPasswordPass(front, output);
-            else Assert.Equal(expected, Commits(output)[0].GetProperty("text").GetString(), front.Trace);
+            Assert.Equal(expected, Commits(output)[0].GetProperty("text").GetString(), front.Trace);
             SetField(beforeCommit: false);
             front.Document = "";
         }

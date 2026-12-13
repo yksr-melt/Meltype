@@ -58,8 +58,6 @@ internal sealed class SnippetInput : ISessionFeature
         return keys;
     }
 
-    public void Forget(ImeSessionState state) => state.Snippet.Last = null;
-
     private static bool SnippetUsable(ImeSessionState state, ImeEnv env, [NotNullWhen(true)] string? before, Settings settings) =>
         before is not null && ImeSession.CanDeleteSurrounding(state) && settings.SnippetMark is [_] && settings.InputStyle != InputStyle.Kana && env.Environment.Snippets.Count > 0;
 }

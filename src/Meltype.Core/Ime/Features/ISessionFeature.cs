@@ -13,7 +13,7 @@ namespace Meltype.Ime.Features;
 /// </summary>
 internal interface ISessionFeature
 {
-    /// <summary>受け持つ入力欄の出来事を処理する前。入力欄の事実を、自分の状態と入力モードに反映する。パスワード欄では呼ばない。</summary>
+    /// <summary>出来事を処理する前。入力欄の事実を、自分の状態と入力モードに反映する。</summary>
     void Begin(ImeSessionState state, ImeEnv env, SessionTurn turn) { }
 
     /// <summary>受け持つ入力欄で押したキー (入力モードを切り替えるキーを除く)。処理したら結果、ほかのキーなら null (次の機能・変換ボックスへ)。</summary>
@@ -30,9 +30,6 @@ internal interface ISessionFeature
 
     /// <summary>何も打っていないときもフロントから受け取るキー (修飾キーなし)。</summary>
     IEnumerable<int> CapturedKeys(ImeSessionState state, ImeEnv env, SessionTurn turn, SessionResult result) => [];
-
-    /// <summary>パスワード欄に入った。入力欄の中身に由来する状態を捨てる。</summary>
-    void Forget(ImeSessionState state) { }
 }
 
 /// <summary>出来事 1 つ分の、機能が読める事実。Before はコードの行の判断と変換の文脈に使うキャレットの前 (<see cref="CodeLines.LineBefore"/>)。</summary>
