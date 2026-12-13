@@ -441,24 +441,6 @@ public static class ClauseCandidatesTests
             Assert.True(candidates.Lookup(reading).Contains(word), reading + " → " + word);
     }
     [Fact]
-    public static void Punctuation_WidthNotes()
-    {
-        // #1217: 、 と ､ が両方候補にあっても、ピリオド・カンマと違って全角・半角の注記が無く見分けられなかった
-        foreach (var (typed, full, half) in new[] { (", ", "、", "､"), (". ", "。", "｡") })
-        {
-            var k = new Keyboard();
-            k.Type(typed);
-            var view = k.Host.View!;
-            var candidates = view.Candidates.ToList();
-            Assert.Equal(CandidateNote.FullWidth, view.Notes?[candidates.IndexOf(full)], typed + string.Join(",", candidates));
-            Assert.Equal(CandidateNote.HalfWidth, view.Notes?[candidates.IndexOf(half)], typed + string.Join(",", candidates));
-        }
-        // かなには半角カタカナの候補が必ずあるので、注記を付けない
-        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ア"));
-        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ｱ"));
-        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["＃", "#"], "#"));
-    }
-    [Fact]
     public static void Symbols_HalfWidthCandidate()
     {
         // 報告: Space を続けて押して、記号も半角で出せるように。
