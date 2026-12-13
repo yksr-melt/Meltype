@@ -180,14 +180,22 @@ internal sealed class PhraseHistory
         _saver.WriteNow();
     }
 
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句のキー。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ条件を使う。</summary>
+    private List<(string Reading, string Text)> RecentKeys(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc.Ticks).Select(e => e.Key).ToList();
+    }
+
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+
     /// <summary>sinceUtc より後に覚えた (確定した) 語句を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        List<(string Reading, string Text)> recent;
+        var recent = RecentKeys(sinceUtc);
+        if (recent.Count == 0) return 0;
         lock (_gate)
         {
-            recent = _entries.Where(e => e.Value.Used >= sinceUtc.Ticks).Select(e => e.Key).ToList();
-            if (recent.Count == 0) return 0;
             foreach (var key in recent) _entries.Remove(key);
             _version++;
         }
