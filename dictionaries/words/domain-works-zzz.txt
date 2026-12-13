@@ -24,7 +24,6 @@
 アレクサンドリナ・セバスチャン	CLASS PROPER_NOUN	READING あれくさんどりなせばすちゃん
 アンドー	CLASS PROPER_NOUN	READING あんどー
 アンドー・イワノフ	CLASS PROPER_NOUN	READING あんどーいわのふ
-アンドー·イワノフ	CLASS PROPER_NOUN	READING あんどーいわのふ
 アンビー	CLASS PROPER_NOUN	READING あんびー
 アンビー・デマラ	CLASS PROPER_NOUN	READING あんびーでまら
 イドリー	CLASS PROPER_NOUN	READING いどりー
