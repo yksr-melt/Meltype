@@ -42,7 +42,7 @@ internal sealed class ProperNouns
         // #1869 で判定を直したら、この絞り込みを外して国名の語をすべて入れる (#1615 の方針)。
         // それまで英語にしたい国名は、確かめて propernouns.txt に書く (Benin・Panama)
         var romaji = new RomajiDetector();
-        AddText(canonical, DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word) is not { IsValid: true, Partial: "" or "n" });
+        AddText(canonical, DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" });
         return new ProperNouns(canonical);
     }
 
@@ -76,15 +76,12 @@ internal sealed class ProperNouns
     /// <summary>小文字の綴り (英語辞書に足す用)。</summary>
     public IEnumerable<string> LowercaseWords => _canonical.Keys;
 
-    public bool Contains(string lower) => _canonical.ContainsKey(lower);
-    internal bool Contains(ReadOnlySpan<char> lower) => _canonical.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(lower);
+    public bool Contains(ReadOnlySpan<char> lower) => _canonical.GetAlternateLookup<ReadOnlySpan<char>>().ContainsKey(lower);
 
-    public bool HasPrefix(string lower) => _words.HasPrefix(lower);
-    internal bool HasPrefix(ReadOnlySpan<char> lower) => _words.HasPrefix(lower);
+    public bool HasPrefix(ReadOnlySpan<char> lower) => _words.HasPrefix(lower);
 
     /// <summary>正しい大文字小文字の形。固有名詞でなければ null。</summary>
-    public string? Canonical(string lower) => _canonical.TryGetValue(lower, out var word) ? word : null;
-    internal string? Canonical(ReadOnlySpan<char> lower) => _canonical.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(lower, out var word) ? word : null;
+    public string? Canonical(ReadOnlySpan<char> lower) => _canonical.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(lower, out var word) ? word : null;
 
     /// <summary>
     /// すべて小文字で打った語を自動で正しい大文字小文字に直す形 (iphone → iPhone、iphone's → iPhone's)。直さないなら null。

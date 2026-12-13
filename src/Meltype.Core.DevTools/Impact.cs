@@ -28,8 +28,8 @@ internal static class Impact
     {
         var text = new CompositionTextState();
         var env = TestSupport.Env(detector);
-        foreach (var c in word) text = CompositionText.Append(text, c);
-        return CompositionText.Display(CompositionText.Read(text, env), env, final: true);
+        foreach (var c in word) text = text.Append(c);
+        return TypedText.Of(text, env).Display(final: true);
     }
 
     private static IEnumerable<string> Readings() => Lines("readings.txt").Select(line => line.Split('\t')[0]);

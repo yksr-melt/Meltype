@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Buffers;
-using System.Numerics;
 using Meltype.Libraries.Chars;
 
 namespace Meltype.Detection;
@@ -183,9 +182,6 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         // (位置 * LatticeState.Count + 状態) * keep + 軽い順。ArrayPool から借りて LOH/毎打鍵の確保を避ける
         private readonly LatticeNode?[] best;
         private readonly int bestLength;
-        // 位置ごとに到達した状態 (0..63 と 64..127) のビットマスク
-        private readonly ulong[] activeLo;
-        private readonly ulong[] activeHi;
         private readonly Lexeme[] lexemes;
         private readonly List<(LatticeEdge, double)> japaneseEdgeBuffer = [];
         private readonly List<(LatticeEdge, double)> englishEdgeBuffer = [];
@@ -216,13 +212,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             bestLength = (length + 1) * LatticeState.Count * keep;
             best = ArrayPool<LatticeNode?>.Shared.Rent(bestLength);
             Array.Clear(best, 0, bestLength);
-            activeLo = new ulong[length + 1];
-            activeHi = new ulong[length + 1];
             var preceding = conditions.PrecedingEnglish;
             var start = new LatticeState(preceding switch { true => conditions.EnglishSentence ? Side.Sentence : Side.English, false => Side.Japanese, null => Side.None },
                 false, true, preceding == true, ContextSwitch: preceding == true);
             best[BestBase(0, start.Key)] = new LatticeNode(0, null, default);
-            MarkActive(0, start.Key);
 
             lexemes = new Lexeme[length];
             for (var p = 0; p < length; p++)
@@ -236,12 +229,6 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         }
 
         private int BestBase(int position, int key) => (position * LatticeState.Count + key) * keep;
-
-        private void MarkActive(int position, int key)
-        {
-            if (key < 64) activeLo[position] |= 1UL << key;
-            else activeHi[position] |= 1UL << (key - 64);
-        }
 
         private bool IsBoundary(int position) => !conditions.KanaInput || unitAt[position] >= 0 || position == length;
 
@@ -269,7 +256,6 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (at == keep) return;
             for (var k = keep - 1; k > at; k--) best[baseIndex + k] = best[baseIndex + k - 1];
             best[baseIndex + at] = new LatticeNode(cost, from, edge);
-            MarkActive(position, key);
         }
 
         // [start, end) の中の、ltu・xtu・ltsu・xtsu で打った っ のうち、後ろに入力が続くものの数
@@ -440,10 +426,6 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
         private void Step(int p)
         {
-            var lo = activeLo[p];
-            var hi = activeHi[p];
-            if ((lo | hi) == 0) return;
-
             japaneseEdgeBuffer.Clear();
             var japanese = lattice.JapaneseEdges(prepared, units, text, p, unitOf, unitsEnd, pending, conditions.KanaInput, japaneseEdgeBuffer);
             englishEdgeBuffer.Clear();
@@ -454,19 +436,11 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                 ? new LatticeEdge(p, prepared.RawOffsets[unit + 1], false, units[unit].Kana, false, false, true)
                 : null;
 
-            ExtendMask(p, unit, lo, 0, japanese, english, neutral);
-            ExtendMask(p, unit, hi, 64, japanese, english, neutral);
-        }
-
-        private void ExtendMask(int p, int unit, ulong mask, int keyOffset, List<(LatticeEdge, double)> japanese, List<(LatticeEdge, double)> english, LatticeEdge? neutral)
-        {
-            while (mask != 0)
+            for (var key = 0; key < LatticeState.Count; key++)
             {
-                var bit = BitOperations.TrailingZeroCount(mask);
-                mask &= mask - 1;
-                var key = keyOffset + bit;
-                var state = LatticeState.FromKey(key);
                 var baseIndex = BestBase(p, key);
+                if (best[baseIndex] is null) continue;
+                var state = LatticeState.FromKey(key);
                 for (var s = 0; s < keep; s++)
                 {
                     if (best[baseIndex + s] is not { } node) break;
@@ -548,20 +522,11 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         {
             var weights = lattice.Weights;
             var finals = new List<(double Cost, LatticeState State, LatticeNode Node)>();
-            CollectFinals(activeLo[length], 0, followingEnglish, weights, finals);
-            CollectFinals(activeHi[length], 64, followingEnglish, weights, finals);
-            return finals;
-        }
-
-        private void CollectFinals(ulong mask, int keyOffset, bool? followingEnglish, LinkWeights weights, List<(double Cost, LatticeState State, LatticeNode Node)> finals)
-        {
-            while (mask != 0)
+            for (var key = 0; key < LatticeState.Count; key++)
             {
-                var bit = BitOperations.TrailingZeroCount(mask);
-                mask &= mask - 1;
-                var key = keyOffset + bit;
-                var state = LatticeState.FromKey(key);
                 var baseIndex = BestBase(length, key);
+                if (best[baseIndex] is null) continue;
+                var state = LatticeState.FromKey(key);
                 for (var s = 0; s < keep; s++)
                 {
                     if (best[baseIndex + s] is not { } node) break;
@@ -572,6 +537,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
                     finals.Add((cost, state, node));
                 }
             }
+            return finals;
         }
 
         private void Trace(Action<string> trace, bool? followingEnglish, List<(double Cost, LatticeState State, LatticeNode Node)> finals, LatticeNode? chosen)
@@ -1136,7 +1102,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     // 打っている途中も、最後の子音までかなになるときだけ読めるとみなす (Meltype.bas を ばs と表示すると、確定で打ち間違いとして ば に直される)
     // . - でつないだ名前は区切りごとに調べる。ローマ字入力では . が 。なので、全体を 1 語として調べると、句点で区切った文 (kyouha.hare.desu) を読めない名前として英字にしていた (#1923)
-    private bool IsReadableName(string text) => text.Split('.', '-').All(label => words.Romaji.Analyze(label) is { IsValid: true, Partial: "" or "n" });
+    private bool IsReadableName(string text) => text.Split('.', '-').All(label => words.Romaji.Analyze(label, final: true) is { IsValid: true, Partial: "" });
 
     /// <summary>
     /// 短い語 (拡張子の長さ) の後ろが助詞で始まる日本語なら、その語の長さ。無ければ -1。
@@ -1214,7 +1180,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var end = p + 1;
         while (end < text.Length && char.IsAsciiLetter(text[end])) end++;
         var letters = text[(p + 1)..end].ToLowerInvariant();
-        var whole = words.IsLatticeEnglishWord(learning, letters) || words.Romaji.AnalyzeFragment(letters[1..]) is not { IsValid: true, Partial: "" or "n" };
+        var whole = words.IsLatticeEnglishWord(learning, letters) || words.Romaji.AnalyzeFragment(letters[1..], final: true) is not { IsValid: true, Partial: "" };
         return whole ? end : p + 2;
     }
 

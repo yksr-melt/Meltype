@@ -18,7 +18,7 @@ internal sealed class WordJudge
         var userJapanesePrefixes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var word in userJapaneseWords ?? [])
         {
-            if (romaji.AnalyzeWord(word) is not { IsValid: true, Partial: "" } reading) continue;
+            if (romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" } reading) continue;
             userJapanese.Add(reading.Kana);
             for (var i = 1; i <= reading.Kana.Length; i++) userJapanesePrefixes.Add(reading.Kana[..i]);
         }
@@ -88,12 +88,10 @@ internal sealed class WordJudge
     }
 
     /// <summary>日本語由来で英語としても使われる語か (sushi, ramen)。英文の中に出てきても、日本語のつもりのことがある。</summary>
-    public static bool IsJapaneseOriginWord(string lower) => JapaneseOriginWords.Value.Contains(lower);
-    internal static bool IsJapaneseOriginWord(ReadOnlySpan<char> lower) => JapaneseOriginWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
+    public static bool IsJapaneseOriginWord(ReadOnlySpan<char> lower) => JapaneseOriginWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
     /// <summary>日本語の文の中でも英字のまま書くことの多い技術用語か (github, push, share)。</summary>
-    public static bool IsTechnicalEnglishWord(string lower) => TechnicalEnglishWords.Value.Contains(lower);
-    internal static bool IsTechnicalEnglishWord(ReadOnlySpan<char> lower) => TechnicalEnglishWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
+    public static bool IsTechnicalEnglishWord(ReadOnlySpan<char> lower) => TechnicalEnglishWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
     /// <summary>
     /// 英語とも日本語とも読める語か (i, sushi, make, repo): 英単語で、ローマ字としても最後まで読める (母音か ん で終わる)。
@@ -104,8 +102,7 @@ internal sealed class WordJudge
         if (raw.Length == 0 || !raw.All(char.IsAsciiLetter) || raw.Any(char.IsAsciiLetterUpper)) return false;
         var lower = raw.ToLowerInvariant();
         if (!_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower)) return false;
-        var analysis = Romaji.Analyze(lower);
-        return analysis.IsValid && analysis.Partial is "" or "n";
+        return Romaji.Analyze(lower, final: true) is { IsValid: true, Partial: "" };
     }
 
     /// <summary>
@@ -118,11 +115,11 @@ internal sealed class WordJudge
         if (char.IsAsciiLetterUpper(raw[0])) return true;
         var lower = raw.ToLowerInvariant();
         if (ProperNouns.Contains(lower)) return true;
-        var analysis = Romaji.Analyze(lower);
+        var analysis = Romaji.Analyze(lower, final: true);
         if (!analysis.IsValid) return _english.Words.ContainsWord(lower) || _english.IsPrefix(lower) || lower.Length >= 4;
         // 確定するときに呼ぶので、語は打ち終わっている (it が itai の打ちかけかは気にしない)。
         var word = _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
-        return word && analysis.Partial.Length > 0 && analysis.Partial != "n";
+        return word && analysis.Partial.Length > 0;
     }
 
     /// <summary>
@@ -133,13 +130,12 @@ internal sealed class WordJudge
     {
         if (manual || raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return false;
         var lower = raw.ToLowerInvariant();
-        var analysis = Romaji.Analyze(lower);
-        if (!analysis.IsValid || analysis.Partial.Length == 0 || analysis.Partial is "n" or "nn") return false;
+        if (Romaji.Analyze(lower, final: true) is not { IsValid: true, Partial.Length: > 0 }) return false;
         return _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
     }
 
     /// <summary>同梱のよく使う英単語の一覧 (english-words.txt) にある語か。</summary>
-    internal static bool IsCommonEnglishWord(string lower) => BuiltInWordChecker.Shared.IsWord(lower);
+    internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
     public bool IsListedEnglishWord(LanguageLearning learning, string lower) =>
@@ -254,17 +250,15 @@ internal sealed class WordJudge
     {
         if (learning.Get(lower) is { } learned) return learned;
         if (lower.Length == 1) return lower[0] is 'a' or 'i' or 'u' or 'r';
-        return _english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || BuiltInWordChecker.Shared.IsWord(lower) || ReadableEnglish.Value.Contains(lower) ||
+        return _english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || IsCommonEnglishWord(lower) || ReadableEnglish.Value.Contains(lower) ||
             lower.Length >= 4 && lower[^1] == 's' && _english.Words.ContainsWord(lower[..^1]) ||
             IsPediaEnglishWord(lower);
     }
 
     /// <summary>同梱の英単語の辞書 (english.txt と固有名詞の小文字) の語か。</summary>
-    internal bool IsDictionaryWord(string lower) => _english.Words.ContainsWord(lower);
     internal bool IsDictionaryWord(ReadOnlySpan<char> lower) => _english.Words.ContainsWord(lower);
 
     /// <summary>同梱の英単語の辞書の語の頭か (打ちかけの英単語)。</summary>
-    internal bool IsEnglishPrefix(string span) => _english.IsPrefix(span);
     internal bool IsEnglishPrefix(ReadOnlySpan<char> span) => _english.IsPrefix(span);
 
     /// <summary>english-readable.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>

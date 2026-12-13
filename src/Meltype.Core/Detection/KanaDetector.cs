@@ -42,7 +42,7 @@ internal sealed class KanaDetector
         var words = new List<string>();
         foreach (var word in canonicalRomajiWords)
         {
-            var analysis = romaji.AnalyzeWord(word);
+            var analysis = romaji.Analyze(word, final: true);
             if (!analysis.IsValid || analysis.Partial.Length > 0) continue;
             words.Add(analysis.Kana);
         }

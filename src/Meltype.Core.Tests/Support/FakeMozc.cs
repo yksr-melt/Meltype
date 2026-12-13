@@ -11,8 +11,8 @@ namespace Meltype.Tests;
 /// 答えが null なら Mozc が落ちたとして扱う (次の <see cref="Start"/> で起動し直す)。受け取った要求は <see cref="Requests"/> に残す。
 /// </summary>
 /// <param name="readingOf">逆変換 (R) の答え。null なら 漢字 だけ読める。</param>
-/// <param name="startupMs">起動にかかる時間 (起動を待たずに変換するかのテスト用)。</param>
-internal sealed class FakeMozc(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, int startupMs = 0) : LineMozcEngine
+/// <param name="starting">起動するたびに、これが Set されるまで待つ (起動を待たずに変換するかのテスト用)。null なら待たない。</param>
+internal sealed class FakeMozc(Func<string, string, string?> convert, Func<string, string?>? readingOf = null, ManualResetEventSlim? starting = null) : LineMozcEngine
 {
     private bool _running;
 
@@ -21,13 +21,21 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
     public List<string> Requests { get; } = [];
     public override int Launches => _launches;
 
-    /// <summary>1 秒かけて起動し、<see cref="Answer"/> で答える Mozc。</summary>
-    public static MozcConverter Converter() => new(new FakeMozc(Answer, startupMs: 1000));
+    /// <summary><see cref="Answer"/> で答える Mozc。starting は <see cref="FakeMozc"/> の starting。</summary>
+    public static MozcConverter Converter(ManualResetEventSlim? starting = null) => new(new FakeMozc(Answer, starting: starting));
+
+    /// <summary>読み slowReading の答えだけ、hold が Set されるまで返さない Mozc (Mozc が答えている途中のテスト用)。</summary>
+    public static MozcConverter Holding(string slowReading, ManualResetEventSlim hold) =>
+        new(new FakeMozc((context, reading) =>
+        {
+            if (reading == slowReading) hold.Wait();
+            return Answer(context, reading);
+        }));
 
     public override bool Start()
     {
         if (_running) return true;
-        Thread.Sleep(startupMs);
+        starting?.Wait();
         _launches++;
         return _running = true;
     }
@@ -56,13 +64,8 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
         {
             case "おちる":
                 return null;
-            // 応答が遅い読み (Mozc の応答を待っている間も、キャッシュの答えを読めるかのテスト)
-            case "おそい":
-                Thread.Sleep(1000);
-                return reading + '\x1f' + reading;
-            // 応答が遅く、読みと違う表記を返す (答えが届くまでかなを見せるかのテスト: BackgroundConversionTests)
+            // 読みと違う表記を返す (答えが届くまでかなを見せるかのテスト: BackgroundConversionTests)
             case "おそくきた":
-                Thread.Sleep(1000);
                 return "おそく\x1f遅く" + '\x1e' + "きた\x1f来た";
             // 2 つの文節に分けて、文節ごとの候補も返す (Zenzai の結果を Mozc の文節に当てはめるテスト: ZenzaiConverterTests)
             case "きしゃがきた":
