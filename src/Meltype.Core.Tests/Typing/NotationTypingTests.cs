@@ -89,7 +89,7 @@ public static class NotationTypingTests
         empty.Type("\"\" ");
         Assert.Equal("“”", empty.Host.View!.Candidates[0]);
         // 選択した文字を囲む候補も、選んだ形の開きと閉じで囲む
-        foreach (var (form, expected) in new[] { ((string?)null, "”今日”"), ("“”", "“今日”"), ("〝〟", "〝今日〟") })
+        foreach (var (form, expected) in new[] { ((string?)null, "\"今日\""), ("“”", "“今日”"), ("〝〟", "〝今日〟") })
         {
             var wrap = new Keyboard();
             if (form is not null) wrap.Symbols["\"\""] = form;
@@ -138,21 +138,23 @@ public static class NotationTypingTests
         AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
             ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
             // 日本語だけの中の記号は全角のまま
-            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"),
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("[kyou]", "「きょう」"), ("don't", "don't"),
+            // 引用符は、日本語だけの中でも括弧の ( ) と同じく打った半角のまま
+            ("\"kyou\"", "\"きょう\""), ("'kyou'", "'きょう'"), ("kare\"kyou\"toitta", "かれ\"きょう\"といった"),
             // 英字に挟まれた ' (it's) はアポストロフィなので組に数えず、外側の ' どうしを英語のそばの組として半角にする
             ("kyouha'it's'desu", "きょうは'it's'です"));
     }
     [Fact]
     public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
     {
-        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする (＂今日" にしない)
         var k = new Keyboard();
         k.Type("\"kyou\" ");
         Assert.Equal("今日", k.Host.View!.Candidates[0]);
         k.Press(VirtualKeys.Left);
         k.Press(VirtualKeys.Down);
         k.Press(VirtualKeys.Return);
-        Assert.Equal("\"今日\"", k.Host.Document);
+        Assert.Equal("＂今日＂", k.Host.Document);
         // 中が空の組のすぐ後ろが英語なら、組ごと半角
         AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
         foreach (var (typed, resize, committed) in new[]
@@ -778,6 +780,28 @@ public static class NotationTypingTests
         server.Host.PrecedingText = "サーバ";
         server.Type("-\n");
         Assert.Equal("ー", server.Host.Output.Single());
+    }
+    [Fact]
+    public static void ExclamationBeforeEnglishAtWordStartIsHalfWidth()
+    {
+        // Claude Code・Jupyter の !git (シェルのコマンドの実行) は、全角の ！ だとコマンドにならない
+        foreach (var (typed, committed) in new Dictionary<string, string>
+        {
+            ["!git status\n"] = "!git status",
+            ["!ls\n"] = "!ls",
+            ["!!git\n"] = "!!git",
+            ["!pip install\n"] = "!pip install",
+            // 後ろが日本語・文末・語の途中は全角のまま
+            ["!chuui\n"] = "！ちゅうい",
+            ["sugoi!\n"] = "すごい！",
+            ["yatta! google\n"] = "やった！google",
+            ["nanto!google\n"] = "なんと！google",
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
+        }
     }
     [Fact]
     public static void MarkdownMarker_FullWidthCandidatesViaTabAndShiftSpace()

@@ -1,0 +1,20 @@
+# Meltype Zenzai・文脈のスコアリングの役割を、Mozc のユーザー辞書で安く代わりにする語句。
+# ワークアラウンド (Mozc の誤変換): Mozc が知っていて最初の候補に出ない語 (所詮 が 初戦 に負ける) と、Mozc が文節を間違える語でない句 (したので) を Mozc のユーザー辞書に渡す。
+# Zenzai を使わずに Mozc だけで変換するとき (Android・Zenzai を OFF にしたとき・Zenzai が時間切れで Mozc の答えを使うとき) にも効く。
+# Zenzai・文脈のスコアリングで正しく変換されるようになった語句は消す。形式は mozc.txt と同じ。
+所詮	CLASS NOUN	READING しょせん
+# これ本垢だね が コレ本垢だね になっていた (Mozc は 本垢 を知っている)
+本垢	CLASS NOUN	READING ほんあか
+# 揚げ足取るな が 揚げ足とルナ になっていた (issue #147)
+揚げ足取る	CLASS VERB_GODAN_R	READING あげあしとる
+# 関西弁の言い方 (や内科医・や内科 に区切られていた: issue #368)
+やないかい	CLASS INTERJECTION	READING やないかい
+やないか	CLASS INTERJECTION	READING やないか
+# どしたの (どうしたの のくだけた言い方) を 土下の にしない (issue #1014)
+どしたの	CLASS INTERJECTION	READING どしたの
+# したので を 下ので にしない (issue #1019)
+したので	CLASS NOUN	READING したので
+# きょうひさしぶり の きょうひ を 共 にしない (issue #872)
+今日久しぶり	CLASS NOUN	READING きょうひさしぶり
+# になった を 担った にしない (issue #917)
+になった	CLASS NOUN	READING になった

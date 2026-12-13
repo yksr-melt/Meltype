@@ -28,6 +28,9 @@ public static class ClauseCandidatesTests
         foreach (var (raw, expected) in new[] {
             ("3nitigo", "2026年11月13日(金)"), ("raishuunokinnyoubi", "2026年11月20日(金)"),
             ("kongetumatu", "2026年11月30日(月)"), ("30fungo", "2026-11-11 00:15"),
+            ("ototoi", "2026年11月8日(日)"), ("sakiototoi", "2026年11月7日(土)"), ("kinou", "2026年11月9日(月)"),
+            ("1nenngo", "2027年11月10日(水)"), ("3nennmae", "2023年11月10日(金)"),
+            ("1kagetugo", "2026年12月10日(木)"),
             ("2019nenn", "平成31年"), ("2019nenn", "令和元年"),
             ("reiwagannnenn", "2019年"), ("heisei7nenn", "1995年"), ("1995nenn", "今年31歳（30〜31歳）"),
             ("heisei31nenn", "2019年"), ("meijigannnenn", "1868年"), ("1989nenn", "昭和64年"), ("1989nenn", "平成元年"),
@@ -212,6 +215,13 @@ public static class ClauseCandidatesTests
         var iso = new Keyboard();
         iso.Type("unix(2026-11-27t12:23:35z) ");
         Assert.True(iso.Host.View!.Candidates.Contains("1795782215"), string.Join(", ", iso.Host.View.Candidates));
+        // ナノ秒 (9 桁) の時刻と、頭に 0 の付いた秒
+        foreach (var args in new[] { "2026-11-27T12:23:35.123456789Z", "2026-11-27T21:23:35.123456789+09:00", "2026-11-27T21:23:35,123456789+09:00", "01795782215" })
+        {
+            var k = new Keyboard();
+            k.Type($"unix({args}) ");
+            Assert.True(k.Host.View!.Candidates.Contains("1795782215"), args + ": " + string.Join(", ", k.Host.View.Candidates));
+        }
 
         var now = new DateTime(2026, 11, 27, 12, 23, 35, DateTimeKind.Utc);
         var current = new Keyboard(now: () => now);
@@ -433,6 +443,30 @@ public static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
         Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
+    }
+    [Fact]
+    public static void Punctuation_WidthNotes()
+    {
+        // #1217: 、 と ､ が両方候補にあっても、ピリオド・カンマと違って全角・半角の注記が無く見分けられなかった
+        foreach (var (typed, full, half) in new[] { (", ", "、", "､"), (". ", "。", "｡") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var view = k.Host.View!;
+            var candidates = view.Candidates.ToList();
+            Assert.Equal(CandidateNote.FullWidth, view.Notes?[candidates.IndexOf(full)], typed + string.Join(",", candidates));
+            Assert.Equal(CandidateNote.HalfWidth, view.Notes?[candidates.IndexOf(half)], typed + string.Join(",", candidates));
+        }
+        // かなには半角カタカナの候補が必ずあるので、注記を付けない
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ア"));
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ｱ"));
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["＃", "#"], "#"));
+        // 選択した文字を囲んだ括弧も、カギ括弧の全角・半角を見分ける
+        Assert.Equal(CandidateNote.FullWidth, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "「選択」"));
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "｢選択｣"));
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "『選択』"));
+        // 選択した文字の中の句読点・全角の英字は、括弧の幅と関係ない
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["（今日は、ＡＢ）", "(今日は、ＡＢ)"], "(今日は、ＡＢ)"));
     }
     [Fact]
     public static void Symbols_HalfWidthCandidate()

@@ -50,13 +50,13 @@ internal abstract class TestConverter : IKanjiConverter
         ConvertClauses(hiragana, before) ?? (Convert(hiragana, before) is { } text ? [new ConversionClause(hiragana, text)] : null);
 }
 
-/// <summary>テストから変換エンジンを呼ぶ。deadline (Environment.TickCount64) を渡さなければ、答えるまで待つ。</summary>
+/// <summary>テストから変換エンジンを呼ぶ。deadline を渡さなければ、答えるまで待つ。</summary>
 internal static class ConverterCalls
 {
-    public static IReadOnlyList<ConversionClause>? ConvertClauses(this IKanjiConverter converter, string hiragana, string? before, long deadline = long.MaxValue) =>
-        converter.Convert(new ConversionRequest(hiragana, before) { Deadline = deadline });
+    public static IReadOnlyList<ConversionClause>? ConvertClauses(this IKanjiConverter converter, string hiragana, string? before, Deadline? deadline = null) =>
+        converter.Convert(new ConversionRequest(hiragana, before) { Deadline = deadline ?? Deadline.Unbounded });
 
     /// <summary>文節をつなげた文字列。変換できなければ null。</summary>
-    public static string? ConvertText(this IKanjiConverter converter, string hiragana, string? before, long deadline = long.MaxValue) =>
+    public static string? ConvertText(this IKanjiConverter converter, string hiragana, string? before, Deadline? deadline = null) =>
         converter.ConvertClauses(hiragana, before, deadline) is { Count: > 0 } clauses ? string.Concat(clauses.Select(c => c.Text)) : null;
 }
