@@ -12,7 +12,8 @@ object KeyboardHeights {
         val sideDp: Int,
         val edgeDp: Int,
         val keyRadiusDp: Int,
-        val gapDp: Int,
+        /** キー面の隙間。dp の端数を残し、px に変換するときに 1 回だけ丸める。 */
+        val gapDp: Float,
     )
 
     // 縦の寸法は指の大きさで決まるので、画面の高さに比例させず一定の dp にする。
@@ -36,12 +37,12 @@ object KeyboardHeights {
         if (wide) {
             val row = (h * 0.11f).roundToInt().coerceIn(48, 58)
             val bar = (h * 0.07f).roundToInt().coerceIn(48, if (tablet) 56 else 64)
-            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8, gapDp = 8)
+            return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8, gapDp = 8f)
         }
-        // キー面の間の隙間。タップの判定には隙間も含めたセル全体を使う。
-        // 横は 10 列で表示幅を使い切るので、Fold の外画面 (443dp で 8dp) と同じ比率で幅に比例させる。
-        // 幅 360dp で 8dp を空けると、キー面が 26dp まで細る。広い画面では 8dp より広げない。
-        val gap = (8f * w / 443f).roundToInt().coerceIn(6, 8)
+        // キー面の間の隙間。タップの判定には隙間も含めたセル全体を使う。縦の隙間も同じ値にする。
+        // 横は 10 列で表示幅を使い切るので、10 列の 1 キー分の間隔 (キー面＋隙間) の 18% にする。
+        // 幅 360dp の Galaxy で 6.2dp。広い画面では 8dp より広げない。4dp は幅の値が異常なときの下限。
+        val gap = ((w - 2 * side) / 10f * 0.18f).coerceIn(4f, 8f)
         val baseBar = if (tablet) TABLET_BAR_DP else BAR_DP
         val budget = h * MAX_HEIGHT_RATIO - 2 * EDGE_DP
         val scale = (budget / (baseBar + 4 * ROW_DP)).coerceAtMost(1f)

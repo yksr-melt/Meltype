@@ -13,6 +13,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.meltype.keyboard.core.DisplayCandidate
+import kotlin.math.roundToInt
 
 /** 変換候補を横に並べる。高さは候補が空でも変わらない。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
@@ -28,7 +29,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var shownSelected: Int? = null
     private var candidateMarginPx = (KeyboardHeights.forViewport(
         resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
-    ).gapDp * density / 2).toInt()
+    ).gapDp * density).roundToInt() / 2
 
     init {
         isHorizontalScrollBarEnabled = false
@@ -126,7 +127,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         val side = (metrics.sideDp * density).toInt()
         row.setPadding(side, 0, side, 0)
         // 候補どうしの間隔は、キー面の隙間と同じ幅にする。
-        val margin = (metrics.gapDp * density / 2).toInt()
+        val margin = (metrics.gapDp * density).roundToInt() / 2
         if (margin != candidateMarginPx) {
             candidateMarginPx = margin
             for (i in 0 until row.childCount) {

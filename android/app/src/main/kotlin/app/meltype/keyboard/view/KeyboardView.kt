@@ -28,6 +28,7 @@ import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.nearestKeyAt
+import kotlin.math.roundToInt
 
 interface KeyListener {
     fun onKey(action: KeyAction, direction: Direction, timeMs: Long)
@@ -82,7 +83,7 @@ class KeyboardView(context: Context) : View(context) {
         resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
     )
     private val rowHeightPx: Float get() = metrics.rowDp * density
-    private val gapPx: Float get() = metrics.gapDp * density
+    private val gapPx: Float get() = (metrics.gapDp * density).roundToInt().toFloat()
     private val radius: Float get() = metrics.keyRadiusDp * density
     private val outerSidePx: Float get() = metrics.sideDp * density
     private val outerEdgePx: Float get() = metrics.edgeDp * density

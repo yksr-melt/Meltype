@@ -3,7 +3,6 @@
 package app.meltype.keyboard
 
 import app.meltype.keyboard.view.KeyboardHeights
-import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -76,26 +75,39 @@ class KeyboardHeightsTest {
         assertEquals(listOf(48, 48, 8, 12), listOf(m.rowDp, m.barDp, m.edgeDp, m.keyRadiusDp))
     }
 
-    @Test fun portraitGapFollowsTheWidthLikeTheFoldCover() {
-        // round(8 × 幅 ÷ 443) を 6〜8dp に収める。443dp で 8dp。
-        val expected = mapOf(250f to 6, 359f to 6, 360f to 7, 411f to 7, 415f to 7, 416f to 8, 443f to 8, 852f to 8)
-        for ((w, gap) in expected) assertEquals(gap, KeyboardHeights.forViewport(w, 1000f).gapDp, "$w")
-        for (w in 360..415) {
-            assertTrue(abs(KeyboardHeights.forViewport(w.toFloat(), 1000f).gapDp - 8f * w / 443f) <= 0.5f, "$w")
+    @Test fun portraitGapIs18PercentOfTheKeyPitch() {
+        // 隙間は 10 列の 1 キー分の間隔 (表示幅 − 左右余白) ÷ 10 の 18%。dp の端数は丸めない。
+        val expected = mapOf(
+            360f to 6.2f, // Galaxy S24・Z Flip6
+            369f to 6.4f, // Galaxy Z Fold6 の外画面
+            384f to 6.6f, // Galaxy S24 Ultra
+            411f to 7.1f, // Pixel 9・10a
+            427f to 7.4f, // Pixel 10 Pro
+            443f to 7.65f, // Pixel 10 Pro Fold の外画面
+            448f to 7.7f, // Pixel 9 Pro XL
+        )
+        for ((w, gap) in expected) {
+            val m = KeyboardHeights.forViewport(w, 1000f)
+            assertEquals(gap, m.gapDp, 0.05f, "$w")
+            assertEquals(0.18f, m.gapDp / ((w - 2 * m.sideDp) / 10f), 0.0001f, "$w")
+        }
+        // 正方形に近い内画面は 8dp で止める。
+        for ((w, h) in listOf(852f to 883f, 883f to 852f, 707f to 823f)) {
+            assertEquals(8f, KeyboardHeights.forViewport(w, h).gapDp, "$w×$h")
         }
     }
 
     @Test fun narrowGalaxyKeysAreNoLongerThinAndShort() {
-        // Galaxy S24 (360 × 780dp) は、隙間 8dp・行 51dp でキー面が 26.4 × 43dp だった。
+        // Galaxy S24 (360 × 780dp) は、隙間 8dp・行 51dp でキー面が 26.4 × 43dp だった (0.1.40)。
         val m = KeyboardHeights.forViewport(360f, 780f)
         val faceWidth = (360f - 2 * m.sideDp) / 10 - m.gapDp
-        assertTrue(faceWidth >= 27f, "$faceWidth")
-        assertTrue(m.rowDp - m.gapDp >= 52, "$m")
+        assertTrue(faceWidth >= 28f, "$faceWidth")
+        assertTrue(m.rowDp - m.gapDp >= 52.5f, "$m")
     }
 
     @Test fun wideWindowsKeepTheLandscapeGap() {
         for ((w, h) in listOf(970f to 443f, 923f to 411f, 800f to 360f, 780f to 360f)) {
-            assertEquals(8, KeyboardHeights.forViewport(w, h).gapDp)
+            assertEquals(8f, KeyboardHeights.forViewport(w, h).gapDp)
         }
     }
 
