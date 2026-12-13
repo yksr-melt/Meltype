@@ -44,7 +44,7 @@ internal sealed class KanaDetector
         var prefixes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var word in canonicalRomajiWords)
         {
-            var analysis = romaji.AnalyzeWord(word);
+            var analysis = romaji.Analyze(word, final: true);
             if (!analysis.IsValid || analysis.Partial.Length > 0) continue;
             var kana = analysis.Kana;
             if (!words.Add(kana)) continue;

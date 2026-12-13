@@ -94,7 +94,7 @@ internal static class CompositionController
                 : Current(state, env);
         if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env, state.Direct).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
-            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = CompositionText.MergeTail(typing.Text) }).Input;
+            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = typing.Text.MergeTail() }).Input;
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
             CompositionPresentation.UpdateView(state, env);
         }
@@ -109,7 +109,7 @@ internal static class CompositionController
     {
         if (index >= typing.SelectedClause.Candidates.Count) return Current(state, env);
         // Space と同じように読みを固定して変換に入る
-        CompositionLifecycle.Convert(state, input with { Text = CompositionText.Settle(input.Text) }, typing);
+        CompositionLifecycle.Convert(state, input with { Text = input.Text.Settle() }, typing);
         return SelectCandidate(state, env, index, commitThroughClause: true);
     }
 
@@ -126,15 +126,15 @@ internal static class CompositionController
     private static void CommitAll(CompositionState state, CompositionEnv env, bool preserveLatinRaw, bool preserveText)
     {
         env = env.WaitingForInput();
-        if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = CompositionText.MergeTail(editing.Text) });
+        if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = editing.Text.MergeTail() });
         if (state.Scene is CompositionScene.Judging) CompositionDirectInput.ReleaseAsEnglish(state);
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補・かな入力は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
         if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Options.KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
-            CompositionText.Raw(CompositionText.Read(text, env)).All(char.IsAsciiLetter))
+            TypedText.Of(text, env).Raw.All(char.IsAsciiLetter))
         {
             CompositionLifecycle.ForgetCorrectable(state);
-            CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(text, env))), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
+            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(text, env).Raw), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
         }
         else CompositionCommit.CommitIfAny(state, env, preserveText);
         CompositionPresentation.UpdateView(state, env);

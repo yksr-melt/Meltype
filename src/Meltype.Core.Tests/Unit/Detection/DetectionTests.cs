@@ -174,7 +174,7 @@ public static class DetectionTests
         var romaji = new RomajiDetector();
         Assert.Equal("こんにちわ", romaji.Analyze("konnichiwa").Kana);
         Assert.Equal("こんにちは", romaji.Analyze("konnnichiha").Kana);
-        Assert.Equal("しんぶん", romaji.AnalyzeWord("shinbun").Kana);
+        Assert.Equal("しんぶん", romaji.Analyze("shinbun", final: true).Kana);
         Assert.Equal("きって", romaji.Analyze("kitte").Kana);
         Assert.Equal("まっちゃ", romaji.Analyze("matcha").Kana);
         Assert.Equal("しゅ", romaji.Analyze("syu").Kana);
@@ -346,8 +346,8 @@ public static class DetectionTests
         var detector = Detection.CompositionDetector.CreateDefault(dir.Path);
         var text = new Conversion.CompositionTextState();
         var env = TestSupport.Env(detector);
-        foreach (var c in "kzji") text = Conversion.CompositionText.Append(text, c);
-        Assert.Equal("かんじ", Conversion.CompositionText.Display(Conversion.CompositionText.Read(text, env), env, final: true));
+        foreach (var c in "kzji") text = Conversion.TextEdits.Append(text, c);
+        Assert.Equal("かんじ", Conversion.TextComposer.Display(Conversion.TypedText.Of(text, env), final: true));
     }
 
     [Fact]
