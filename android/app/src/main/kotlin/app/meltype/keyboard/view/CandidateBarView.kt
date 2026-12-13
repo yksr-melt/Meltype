@@ -27,9 +27,10 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
-    private var candidateMarginPx = (KeyboardHeights.forViewport(
+    // 候補どうしの間隔 (px)。キー面の隙間と同じ幅にする。
+    private var candidateGapPx = (KeyboardHeights.forViewport(
         resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
-    ).gapDp * density).roundToInt() / 2
+    ).gapDp * density).roundToInt()
 
     init {
         isHorizontalScrollBarEnabled = false
@@ -62,8 +63,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = candidateMarginPx
-                lp.marginEnd = candidateMarginPx
+                setGapMargins(lp)
                 row.addView(tv, lp)
             }
             // 並びが変わったら先頭から見せる（前の並びを横に送った位置のままだと、第一候補が隠れる）。
@@ -121,19 +121,23 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         applyPalette(Palette.of(context))
     }
 
+    /** 隣り合う候補の余白の合計を隙間と同じにする。px が奇数でも 1px 狭くならないよう、余りは後ろに付ける。 */
+    private fun setGapMargins(lp: LinearLayout.LayoutParams) {
+        lp.marginStart = candidateGapPx / 2
+        lp.marginEnd = candidateGapPx - candidateGapPx / 2
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
         val metrics = KeyboardHeights.forViewport(widthDp, resources.configuration.screenHeightDp.toFloat())
         val side = (metrics.sideDp * density).toInt()
         row.setPadding(side, 0, side, 0)
-        // 候補どうしの間隔は、キー面の隙間と同じ幅にする。
-        val margin = (metrics.gapDp * density).roundToInt() / 2
-        if (margin != candidateMarginPx) {
-            candidateMarginPx = margin
+        val gap = (metrics.gapDp * density).roundToInt()
+        if (gap != candidateGapPx) {
+            candidateGapPx = gap
             for (i in 0 until row.childCount) {
                 val lp = row.getChildAt(i).layoutParams as LinearLayout.LayoutParams
-                lp.marginStart = margin
-                lp.marginEnd = margin
+                setGapMargins(lp)
                 // 左右の余白は、相対の余白から解決し直したときに反映される。計測はこのあと行う。
                 lp.resolveLayoutDirection(row.layoutDirection)
             }

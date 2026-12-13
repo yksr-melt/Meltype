@@ -97,6 +97,13 @@ class KeyboardHeightsTest {
         }
     }
 
+    @Test fun veryNarrowPortraitWindowKeepsA4dpGap() {
+        // 18% では 4dp を下回る幅 (小さなフリーフォームのウィンドウなど) でも、キー面どうしが接しないようにする。
+        for (w in listOf(100f, 200f, 220f)) {
+            assertEquals(4f, KeyboardHeights.forViewport(w, 1000f).gapDp, "$w")
+        }
+    }
+
     @Test fun narrowGalaxyKeysAreNoLongerThinAndShort() {
         // Galaxy S24 (360 × 780dp) は、隙間 8dp・行 51dp でキー面が 26.4 × 43dp だった (0.1.40)。
         val m = KeyboardHeights.forViewport(360f, 780f)
