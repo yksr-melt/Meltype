@@ -35,6 +35,36 @@ public static class KeigoTests
             Assert.True(candidates.IndexOf(keigo) < candidates.IndexOf(katakana), keys + ": " + string.Join(" ", candidates));
         }
     }
+    [Fact]
+    public static void Keigo_IsOfferedOnlyWhenTheWholeInputIsTheVerb()
+    {
+        // 敬語の候補はユーティリティ変換で、入力の全体が言い切りの形の読みのときだけ出す。
+        // 助詞の付いた読み (いうと) と、文の中の文節 (せんせいが|いう の いう) では出さない
+        var k = new Keyboard();
+        k.Type("iuto ");
+        Assert.True(!k.Host.View!.Candidates.Any(c => c.StartsWith("おっしゃる", StringComparison.Ordinal)), string.Join(" ", k.Host.View.Candidates));
+        k = new Keyboard(converter: new SentenceConverter());
+        k.Type("senseigaiu ");
+        k.Press(VirtualKeys.Right);
+        Assert.Equal("言う", k.Host.View!.Clauses![1]);
+        Assert.True(!k.Host.View.Candidates.Contains("おっしゃる"), string.Join(" ", k.Host.View.Candidates));
+    }
+
+    [Fact]
+    public static void Keigo_ComesRightAfterTheFirstCandidate()
+    {
+        // 敬語の候補は最初の候補の後ろ、変換エンジンのほかの候補の前に並ぶ (変換エンジンの候補の一覧は数十件ある)。最初の候補がかな (いう) でも同じ
+        var k = new Keyboard(moreCandidates: reading => reading == "いう" ? ["言う", "云う"] : []);
+        k.Type("iu ");
+        Assert.Equal("いう おっしゃる 申す 申し上げる 言う 云う", string.Join(" ", k.Host.View!.Candidates.Take(6)));
+    }
+
+    private sealed class SentenceConverter : TestConverter
+    {
+        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) =>
+            hiragana == "せんせいがいう" ? [new("せんせいが", "先生が"), new("いう", "言う")] : null;
+    }
+
     /// <summary>敬語モードの書き換えの規則を、変換エンジンが返した文節の並びに当てる。</summary>
     private static List<Clause> Keigo(IReadOnlyList<Clause> clauses, string? before = null) =>
         EngineClauses.RewriteConverted(clauses, new Meltype.Rewriting.ConvertedContext(before ?? "", Keigo: true));
