@@ -30,7 +30,7 @@ public static class ClauseCandidatesTests
             ("kongetumatu", "2026年11月30日(月)"), ("30fungo", "2026-11-11 00:15"),
             ("ototoi", "2026年11月8日(日)"), ("sakiototoi", "2026年11月7日(土)"), ("kinou", "2026年11月9日(月)"),
             ("1nenngo", "2027年11月10日(水)"), ("3nennmae", "2023年11月10日(金)"),
-            ("1kagetugo", "2026年12月10日(木)"), ("1kkagetugo", "2026年12月10日(木)"),
+            ("1kagetugo", "2026年12月10日(木)"),
             ("2019nenn", "平成31年"), ("2019nenn", "令和元年"),
             ("reiwagannnenn", "2019年"), ("heisei7nenn", "1995年"), ("1995nenn", "今年31歳（30〜31歳）"),
             ("heisei31nenn", "2019年"), ("meijigannnenn", "1868年"), ("1989nenn", "昭和64年"), ("1989nenn", "平成元年"),

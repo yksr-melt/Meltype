@@ -9,8 +9,7 @@ namespace Meltype.Conversion.Utility;
 /// <summary>予定の言い方 (3日後、来週の金曜日) から日付や時刻を出す。</summary>
 internal sealed partial class RelativeDateConversion : IUtilityConversion
 {
-    // っ は「1っかげつご」(いっかげつ・ろっかげつ の読みのまま打ったもの) のため
-    [GeneratedRegex("^(?<amount>[0-9０-９]{1,3})(?:(?<unit>にち|しゅうかん|ねん)|っ?(?<unit>かげつ))(?<direction>ご|まえ)$")]
+    [GeneratedRegex("^(?<amount>[0-9０-９]{1,3})(?<unit>にち|しゅうかん|かげつ|ねん)(?<direction>ご|まえ)$")]
     private static partial Regex CalendarOffset();
 
     [GeneratedRegex("^(?<week>せんしゅう|こんしゅう|らいしゅう|さらいしゅう)の(?<day>げつ|か|すい|もく|きん|ど|にち)ようび$")]
