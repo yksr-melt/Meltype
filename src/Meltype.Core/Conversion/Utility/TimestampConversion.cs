@@ -13,11 +13,12 @@ namespace Meltype.Conversion.Utility;
 internal sealed partial class TimestampConversion : IUtilityConversion, IFunctionConversion
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
-    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
+    // 小数点のカンマは ISO 8601 が認める表記で、GNU date の -Ins が出す
+    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ss,FFFFFFFK"];
     private static readonly string[] CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
 
-    // .NET の時刻は 100 ナノ秒 (小数点以下 7 桁) まで。Go・Docker・Kubernetes などが出すナノ秒 (9 桁) は、残りの桁を捨てて読む
-    [GeneratedRegex(@"(?<=\.\d{7})\d+")]
+    // .NET の時刻は 100 ナノ秒 (小数点以下 7 桁) まで。Go・Docker・Kubernetes・GNU date などが出すナノ秒 (9 桁) は、残りの桁を捨てて読む
+    [GeneratedRegex(@"(?<=[.,]\d{7})\d+")]
     private static partial Regex DigitsBelowTick();
 
     public UtilityCandidates? Convert(UtilityInput input)

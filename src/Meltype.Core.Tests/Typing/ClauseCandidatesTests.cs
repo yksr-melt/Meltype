@@ -213,7 +213,7 @@ public static class ClauseCandidatesTests
         iso.Type("unix(2026-11-27t12:23:35z) ");
         Assert.True(iso.Host.View!.Candidates.Contains("1795782215"), string.Join(", ", iso.Host.View.Candidates));
         // ナノ秒 (9 桁) の時刻と、頭に 0 の付いた秒
-        foreach (var args in new[] { "2026-11-27T12:23:35.123456789Z", "2026-11-27T21:23:35.123456789+09:00", "01795782215" })
+        foreach (var args in new[] { "2026-11-27T12:23:35.123456789Z", "2026-11-27T21:23:35.123456789+09:00", "2026-11-27T21:23:35,123456789+09:00", "01795782215" })
         {
             var k = new Keyboard();
             k.Type($"unix({args}) ");
