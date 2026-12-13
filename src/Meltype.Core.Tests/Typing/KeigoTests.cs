@@ -82,6 +82,31 @@ public static class KeigoTests
         }
     }
     [Fact]
+    public static void KeigoMode_StatedSubject_IsNotARequestAndNotRespectful()
+    {
+        // 「名詞 + が」がすぐ前にあれば、「〜て」は依頼ではなく状況の説明で、「した？」「する？」は相手の動作ではない
+        foreach (var (subject, predicate, expected) in new[]
+        {
+            (("えらーが", "エラーが"), ("でて", "出て"), "エラーが出て"),
+            (("さーばーが", "サーバーが"), ("ていしして", "停止して"), "サーバーが停止して"),
+            (("でんしゃが", "電車が"), ("とまって", "止まって"), "電車が止まって"),
+            (("びるどが", "ビルドが"), ("かんりょうした？", "完了した？"), "ビルドが完了しましたでしょうか？"),
+            (("てすとが", "テストが"), ("せいこうする？", "成功する？"), "テストが成功しますでしょうか？"),
+            // 依頼・相手への質問は今までどおり
+            (("でんわに", "電話に"), ("でて", "出て"), "電話に出てください"),
+            (("おてすうですが", "お手数ですが"), ("おくって", "送って"), "お手数をおかけいたしますがお送りください"),
+            (("すみませんが", "すみませんが"), ("とめて", "止めて"), "申し訳ございませんが止めてください"),
+            (("せっていを", "設定を"), ("へんこうした？", "変更した？"), "設定を変更されましたでしょうか？"),
+        })
+        {
+            var clauses = Keigo([new Clause.Japanese(subject.Item1, [subject.Item2]), new Clause.Japanese(predicate.Item1, [predicate.Item2])]);
+            Assert.Equal(expected, string.Concat(clauses.Select(c => c.First)));
+        }
+        // 主語をもう確定していても同じ
+        Assert.Equal("落ちて", Keigo([new Clause.Japanese("おちて", ["落ちて"])], before: "サーバーが")[0].First);
+        Assert.Equal("出て", Keigo([new Clause.Japanese("でて", ["出て"])], before: "エラーが")[0].First);
+    }
+    [Fact]
     public static void KeigoMode_RealtimeConversion()
     {
         foreach (var (typed, expected) in new[]
@@ -404,6 +429,12 @@ public static class KeigoTests
             ("あらためて", "改めて"),
             ("にかんして", "に関して"),
             ("として", "として"),
+            ("たんとうしゃあて", "担当者宛て"),
+            ("わりあて", "割り当て"),
+            ("くみたて", "組み立て"),
+            ("にかいだて", "二階建て"),
+            ("おもいで", "思い出"),
+            ("でんしゃおくれて", "電車遅れて"),
         })
         {
             var kept = Keigo([new Clause.Japanese(reading, [text])]);
@@ -411,6 +442,7 @@ public static class KeigoTests
         }
         Assert.Equal("結んでください", Keigo([new Clause.Japanese("むすんで", ["結んで"])])[0].First, "動詞の『結んで』には『ください』が付く");
         Assert.Equal("繋いでください", Keigo([new Clause.Japanese("つないで", ["繋いで"])])[0].First, "動詞の『繋いで』には『ください』が付く");
+        Assert.Equal("捨ててください", Keigo([new Clause.Japanese("すてて", ["捨てて"])])[0].First, "名詞の『〜捨て』と違い、動詞の『捨てて』には『ください』が付く");
 
         // 追加語彙の確認 (〜しとく / 〜してみる / 対応できない / 〜してもらえる？)
         Assert.Equal("確認しておきます", Keigo([new Clause.Japanese("かくにんしとく", ["確認しとく"])])[0].First);

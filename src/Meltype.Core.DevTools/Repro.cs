@@ -257,7 +257,7 @@ internal static class Checks
                 case Input.Reading(var reading):
                     {
                         // 分野の辞書の語 (domain-*.txt) も、変換の候補の一覧の後ろに出るので含める
-                        var found = candidates.Lookup(reading).Concat(mozc?.Candidates(reading, long.MaxValue) ?? []).Concat(candidates.LookupDomain(reading)).Distinct().ToList();
+                        var found = candidates.Lookup(reading).Concat(mozc?.Candidates(reading, Conversion.Engines.Deadline.Unbounded) ?? []).Concat(candidates.LookupDomain(reading)).Distinct().ToList();
                         results.Add(new(typed, expected, "候補", string.Join(" ", found.Take(12)), found.Contains(expected)));
                         break;
                     }
@@ -394,7 +394,7 @@ internal static class Henkan
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
         var converter = Mozc.Value is { } engine ? new Conversion.Engines.HybridConverter(engine, zenzai ? () => Zenzai.Value : null) : null;
         return new(live: true, history: history, converter: converter is null ? null : converter,
-            moreCandidates: converter is null ? null : reading => converter.Candidates(reading, long.MaxValue),
+            moreCandidates: converter is null ? null : reading => converter.Candidates(reading, Conversion.Engines.Deadline.Unbounded),
             userDictionary: new Meltype.Dictionary.UserDictionary(null), languages: languages, translations: Translations.Value)
         { Private = true };
     }

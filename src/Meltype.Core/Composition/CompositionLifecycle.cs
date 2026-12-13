@@ -124,13 +124,14 @@ internal static class CompositionLifecycle
     internal static CompositionInput Begin(CompositionState state, CompositionEnv env, bool privateInput = false, ReconversionSelection? reconversion = null)
     {
         var kana = KanaInput(env);
+        var symbols = SymbolStyle.Of(env.Settings.Symbols);
         var input = new CompositionInput
         {
             Text = new CompositionTextState
             {
                 // 設定「英字を主に入力」: 判定せず、打った英字のまま見せる (issue #839)
                 Mode = env.Settings.EnglishFirstInput && !kana ? DisplayMode.HalfWidthAlphanumeric : DisplayMode.Auto,
-                Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, SymbolStyle.Of(env.Settings.Symbols)),
+                Options = new InputOptions(kana, env.Settings.EnglishMentions, env.SlashAtStart, symbols, OpenQuotes.Before(env.Context().PrecedingText, symbols)),
             },
             Learning = LearningRecord.Of(env.PrivateField || privateInput),
             Reconversion = reconversion,
@@ -209,7 +210,7 @@ internal static class CompositionLifecycle
 
     /// <summary>今の未確定入力が、自動では変換してはいけない保護区間か (F9/F10 などの明示指定は除く)。</summary>
     internal static bool IsProtectedInput(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Typing { Input.Text: { Mode: DisplayMode.Auto } text } && CompositionText.HasProtectedTail(text);
+        scene is CompositionScene.Typing { Input.Text: { Mode: DisplayMode.Auto } text } && text.HasProtectedTail();
 
     /// <summary>無変換でかなの種類を切り替えるか。保護区間はカタカナに変えない (#1966)。</summary>
     internal static bool NonConvertCyclesKana(CompositionScene.WithInput scene, Config.Settings settings) =>

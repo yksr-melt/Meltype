@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Meltype.Conversion.Utility;
 
@@ -9,11 +10,16 @@ namespace Meltype.Conversion.Utility;
 /// ISO 8601 と UNIX 時刻を、入力された表記または現在時刻から候補にする。
 /// 関数記法 (iso(…)・unix(…)・epoch(…)) は <see cref="UtilityConversions.Functions"/> から、読み (たいむすたんぷ・えぽっく) は <see cref="UtilityConversions.All"/> から呼ぶ。
 /// </summary>
-internal sealed class TimestampConversion : IUtilityConversion, IFunctionConversion
+internal sealed partial class TimestampConversion : IUtilityConversion, IFunctionConversion
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
-    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK"];
+    // 小数点のカンマは ISO 8601 が認める表記で、GNU date の -Ins が出す
+    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ss,FFFFFFFK"];
     private static readonly string[] CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
+
+    // .NET の時刻は 100 ナノ秒 (小数点以下 7 桁) まで。Go・Docker・Kubernetes・GNU date などが出すナノ秒 (9 桁) は、残りの桁を捨てて読む
+    [GeneratedRegex(@"(?<=[.,]\d{7})\d+")]
+    private static partial Regex DigitsBelowTick();
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
@@ -47,7 +53,7 @@ internal sealed class TimestampConversion : IUtilityConversion, IFunctionConvers
             case "tomorrow": result = new(now.Date.AddDays(1)); return true;
             case "yesterday": result = new(now.Date.AddDays(-1)); return true;
         }
-        if (DateTimeOffset.TryParseExact(input.ToUpperInvariant(), ZonedFormats, Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
+        if (DateTimeOffset.TryParseExact(DigitsBelowTick().Replace(input.ToUpperInvariant(), ""), ZonedFormats, Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
         if (DateTime.TryParseExact(input, CalendarFormats, Invariant, DateTimeStyles.None, out var date))
         {
             result = new(date);
@@ -55,8 +61,8 @@ internal sealed class TimestampConversion : IUtilityConversion, IFunctionConvers
         }
         if (!long.TryParse(input, NumberStyles.AllowLeadingSign, Invariant, out var value)) return false;
         numeric = true;
-        // 8 桁・14 桁の実在する日付は先に扱う。その他は桁数を見て秒・ミリ秒・マイクロ秒・ナノ秒を区別する。
-        var digits = input.TrimStart('-', '+').Length;
+        // 8 桁・14 桁の実在する日付は先に扱う。その他は桁数を見て秒・ミリ秒・マイクロ秒・ナノ秒を区別する (頭の 0 は桁に数えない)。
+        var digits = input.TrimStart('-', '+', '0').Length;
         try
         {
             result = digits switch

@@ -311,8 +311,8 @@ public static class SessionFacadeTests
     public static void TsfDirectMode_ManualJapaneseToggleResumesNormalComposition()
     {
         var settings = new Settings { DirectModeAutoDetect = true };
-        long now = 0;
-        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Undecided, timeMs: () => now)
+        var time = new FakeTimeProvider();
+        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Undecided, time: time)
         {
             Direct = true,
         };
@@ -320,7 +320,7 @@ public static class SessionFacadeTests
         Assert.True(!Type(session, "k")[0].Consumed, "英数状態で判定中のキーは入力欄へ渡す");
 
         session.Direct = false;
-        now += 1000;
+        time.Advance(TimeSpan.FromSeconds(1));
         var japanese = Type(session, "ai");
 
         Assert.True(japanese.All(result => result.Consumed), "手動で日本語に戻した後は通常のローマ字入力として扱う");
@@ -354,14 +354,14 @@ public static class SessionFacadeTests
     public static void TsfDirectMode_StopsCheckingAfterIdleTimeout()
     {
         var settings = new Settings { DirectModeAutoDetect = true };
-        long now = 0;
-        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Undecided, timeMs: () => now)
+        var time = new FakeTimeProvider();
+        var session = new TestSession(() => settings, classifyDirect: (_, _) => Detection.Verdict.Undecided, time: time)
         {
             Direct = true,
         };
 
         var first = Type(session, "k")[0];
-        now += 750;
+        time.Advance(TimeSpan.FromMilliseconds(750));
         var second = Type(session, "a")[0];
 
         Assert.True(!first.Consumed && !second.Consumed, "無入力 0.7 秒後は英数のまま続ける");

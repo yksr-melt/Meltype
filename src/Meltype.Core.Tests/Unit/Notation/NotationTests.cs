@@ -25,7 +25,7 @@ public static class NotationTests
                      ("＊あ＊", "*a*", "*あ*"), ("＊＊太字＊＊", "**futoji**", "**太字**"), ("＊", "*", "*"), ("＋", "+", "+"), ("＊＊あ＋＊＊", "**a+**", "**あ＋**"), ("あ＊", "a*", "あ＊"), ("＊＊", "", "＊＊"), ("｀あ｀", "`a`", "`あ`"), ("｀", "`", "`"),
                  })
         {
-            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed, SymbolStyle.Auto).Text, text);
+            Assert.Equal(expected, NotationRules.Show(ComposedText.Kana(text), typed, SymbolStyle.Auto, OpenQuotes.None).Text, text);
         }
     }
 

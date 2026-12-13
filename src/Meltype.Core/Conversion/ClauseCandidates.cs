@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Dictionary;
 using Meltype.Libraries.Chars;
 using Meltype.Notation;
 using Meltype.Rewriting;
@@ -45,10 +46,9 @@ internal static class ClauseCandidates
     /// <summary>打った英字を英語寄りに区切り直して、英語と日本語が混ざる形 (midiか) になれば返す。</summary>
     private static string? EnglishSplit(ConversionEnv env, string raw)
     {
-        var typedEnv = CompositionText.FragmentEnv(env);
-        var typed = CompositionText.Typed(CompositionText.OfLetters(raw), typedEnv);
-        if (CompositionText.Pending(typed).Length > 0) return null;
-        var segments = env.Detector.SegmentLeaningEnglish(CompositionText.LearnedLanguages(env), TypedMarks.Read(typed, typedEnv));
+        var typed = TypedText.Fragment(raw, env);
+        if (typed.Pending.Length > 0) return null;
+        var segments = env.Detector.SegmentLeaningEnglish(env.LearnedLanguages, TypedMarks.Read(typed));
         if (!segments.Any(s => s.IsEnglish) || segments.All(s => s.IsEnglish)) return null;
         return string.Concat(segments.Select(s => s.IsEnglish ? s.Raw : s.Kana));
     }
@@ -66,7 +66,7 @@ internal static class ClauseCandidates
         }
         // 入力中の表示が半角の記号 (* が 2 個以上・---) のときは、最初の候補も同じ半角にする。
         if (text.Mode == DisplayMode.Auto && built.Count > 0 &&
-            CompositionText.AsDisplayedHalfWidth(CompositionText.Read(text, env), built[0], clause.Raw) is var shown && shown != built[0])
+            TypedText.Of(text, env).AsDisplayedHalfWidth(built[0], clause.Raw) is var shown && shown != built[0])
         {
             built.Remove(shown);
             built.Insert(0, shown);
@@ -182,14 +182,52 @@ internal static class ClauseCandidates
         return Distinct([.. word.Candidates, canonical, capitalized, raw.ToUpperInvariant(), TextChars.ToFullWidth(raw)]);
     }
 
+    /// <summary>
+    /// 文節を表示の形 mode (F6〜F10) にした文字。英語の文節は、打った英字 (Reading) を英数に、ローマ字として読んだかな (Kana) をかなにする。
+    /// 打った英字や読みが分からない文節 (かな入力、1 音の途中で区切れた文節) は null。
+    /// </summary>
+    public static string? Form(Clause clause, DisplayMode mode)
+    {
+        var source = mode.IsKana() ? clause.IsEnglish ? clause.Kana : clause.Reading : clause.IsEnglish ? clause.Reading : clause.Raw;
+        return source is null ? null : TextComposer.Form(mode, source);
+    }
+
+    /// <summary>
+    /// 候補 candidate の幅の注記: candidate と幅だけが違う候補があるとき (# と ＃、、 と ､、「選択」 と ｢選択｣ は見分けにくい)。
+    /// </summary>
+    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
+        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
+
+    /// <summary>
+    /// candidate と other が同じ位置の字の幅だけで違うとき、candidate の幅 (全角・半角)。
+    /// 全角の字と半角の字の両方で違う・幅でない違いがある・同じ字なら None。
+    /// </summary>
+    private static CandidateNote WidthAgainst(string candidate, string other)
+    {
+        if (candidate.Length != other.Length) return CandidateNote.None;
+        var (full, half) = (false, false);
+        for (var i = 0; i < candidate.Length; i++)
+        {
+            if (candidate[i] == other[i]) continue;
+            if (HalfWidth(candidate[i]) == other[i]) full = true;
+            else if (HalfWidth(other[i]) == candidate[i]) half = true;
+            else return CandidateNote.None;
+        }
+        return full == half ? CandidateNote.None : full ? CandidateNote.FullWidth : CandidateNote.HalfWidth;
+    }
+
+    /// <summary>
+    /// 幅だけを半角にした字 (＃ → #)。句読点・中黒・カギ括弧 (。、・「」) は半角カタカナの形 (｡､･｢｣) にする。
+    /// かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) は半角にしない (注記がすべての候補に付く)。
+    /// </summary>
+    private static char HalfWidth(char c) =>
+        "。、・「」".IndexOf(c) is >= 0 and var i ? "｡､･｢｣"[i] : TextChars.ToHalfWidth(c.ToString())[0];
+
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)
     {
         // 大文字だけで打った語 (TEN) は、最後の n を ん と読む (TEN → てん: issue #833)。小文字の英文の中の語 (pen) は日本語にしない
-        var finalN = raw.All(char.IsAsciiLetterUpper);
-        if (env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant()) is not { IsValid: true } analysis || analysis.Partial != "" && !(finalN && analysis.Partial == "n") ||
-            analysis.Kana.Length == 0 && analysis.Partial.Length == 0) return null;
-        return analysis.Kana + (analysis.Partial == "n" ? "ん" : "");
+        return env.Detector.Romaji.AnalyzeFragment(raw.ToLowerInvariant(), final: raw.All(char.IsAsciiLetterUpper)) is { IsValid: true, Partial: "", Kana: { Length: > 0 } kana } ? kana : null;
     }
 
     /// <summary>日本語の候補 (かな・漢字) か。英語の文節で選ばれたら、その語を日本語として覚える。</summary>
