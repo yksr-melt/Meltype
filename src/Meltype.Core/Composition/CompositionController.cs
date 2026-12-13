@@ -89,7 +89,7 @@ internal static class CompositionController
     {
         // 予測の候補 (表示したときの入力が持っている) の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
         if (state.Scene is CompositionScene.Typing { Input: var shown } && shown.Predictions?.Items.Count is var listed && index >= (listed ?? 0))
-            return TypingCandidates.TypingConversion(shown, env) is { } clauseCandidates
+            return shown.ShownTypingCandidates is { } clauseCandidates
                 ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
                 : Current(state, env);
         if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env, state.Direct).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
@@ -103,7 +103,7 @@ internal static class CompositionController
 
     /// <summary>
     /// 入力中に予測の候補の後ろに並べた、最後の日本語文節の候補の index 番目を選び、先頭からその文節までを確定する。
-    /// 表示したときの文節と候補のまま変換に入る (タップまでに別の変換の答えが控えに入っても、表示と違う文字にしない)。
+    /// 表示したときの文節と候補 (<see cref="CompositionInput.ShownTypingCandidates"/>) のまま変換に入る (タップまでに変換エンジンの答えが変わっても、表示と違う文字にしない)。
     /// </summary>
     private static SessionResult SelectTypingCandidate(CompositionState state, CompositionEnv env, CompositionInput input, Conversion typing, int index)
     {

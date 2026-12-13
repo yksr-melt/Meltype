@@ -954,6 +954,9 @@ public static class ImeContractTests
         /// <summary>Zenzai にも頼んだ変換 (ライブ変換・Space の変換) では、先頭の文節を Mozc だけの答え (にほん語を) と違う答え (日本語を) にする。</summary>
         public bool ZenzaiDiffers { get; set; }
 
+        /// <summary>かく の文節の答え。描く にすると、候補も 描く・書く の順になる。</summary>
+        public string Kaku { get; set; } = "書く";
+
         public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request)
         {
             Requested.Add(request.Hiragana);
@@ -975,7 +978,7 @@ public static class ImeContractTests
             return _inner.Convert(request)?.Select(c => c.Reading switch
             {
                 "にほんごを" => c with { Text = ZenzaiDiffers && request.Zenzai == ZenzaiUse.MozcOnly ? "にほん語を" : c.Text, Candidates = ["日本語を", "にほん語を"] },
-                "かく" => c with { Candidates = ["書く", "描く"] },
+                "かく" => c with { Text = Kaku, Candidates = Kaku == "描く" ? ["描く", "書く"] : ["書く", "描く"] },
                 _ => c,
             }).ToList();
         }
@@ -1098,6 +1101,20 @@ public static class ImeContractTests
         Assert.Equal("日本語を書く", View(typing).GetProperty("text").GetString(), front.Trace);
 
         Tap(front, Candidates(typing).IndexOf("描く"));
+        Assert.Equal("日本語を描く", front.Document, front.Trace);
+    }
+
+    [Fact]
+    public static void TypingCandidates_TapCommitsTheShownCandidateEvenWhenTheAnswerChangesBeforeTheTap()
+    {
+        var converter = new TypingCandidatesConverter();
+        var front = TypingCandidatesFront(converter: converter);
+        var typing = front.Type("nihongowokaku")[^1];
+        var index = Candidates(typing).IndexOf("描く");
+        Assert.True(index > 0, front.Trace);
+        // 表示のあと、答えが届いた知らせ (ConversionFinished) を処理する前に、変換エンジンの答えが変わってからタップする
+        converter.Kaku = "描く";
+        Tap(front, index);
         Assert.Equal("日本語を描く", front.Document, front.Trace);
     }
 

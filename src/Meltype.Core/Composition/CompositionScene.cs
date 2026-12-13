@@ -121,6 +121,12 @@ internal sealed record CompositionInput
     /// <summary>予測変換の候補。null なら、次に表示するときに今の打ちかけから作る。</summary>
     public PredictionList? Predictions { get; init; }
 
+    /// <summary>
+    /// 最後に表示した、予測の候補の後ろに並べた入力中の文節の候補 (<see cref="TypingCandidates.TypingConversion"/>。出していなければ null)。
+    /// タップした番号はこの候補で読む。表示のあとに変換エンジンの答えが変わっても、見せていない候補を確定しない。
+    /// </summary>
+    public Conversion? ShownTypingCandidates { get; init; }
+
     /// <summary>F6〜F10 (Ctrl+U/I/O/P・無変換・ひらがなキーも) でかな・英字にしたか。次に文字を打ったら確定する。</summary>
     public bool ModeByKey { get; init; }
 
