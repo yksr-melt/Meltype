@@ -21,6 +21,7 @@ import bz2
 import hashlib
 import re
 import sys
+import time
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +35,7 @@ ID_DEF_RELATIVE = Path("data/dictionary_oss/id.def")
 DICTIONARIES = Path(__file__).resolve().parent / "UT_DICTIONARIES"
 # 取ってくる場所。{name}・{commit} を UT_DICTIONARIES の行で置き換える。
 SOURCE = "https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-{name}/{commit}/mozcdic-ut-{name}.txt.bz2"
+FETCH_ATTEMPTS = 3
 # Mozc-UT の辞書の品詞 (merge-ut-dictionaries は、すべての語をこれで書き出す)。
 POS = "名詞,一般,*,*,*,*,*"
 # UT の辞書のコスト (8000〜9320) に足す値。小さいほど出やすい。0 では UT の語が Mozc の語に勝ち (ばんえつ → 伴悦、
@@ -100,11 +102,16 @@ def fetch(source: Source, cache: Path, template: str) -> bytes:
     if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == source.sha256:
         return path.read_bytes()
     url = template.format(name=source.name, commit=source.commit)
-    try:
-        with urllib.request.urlopen(url, timeout=120) as response:
-            data = response.read()
-    except OSError as error:
-        raise MergeError(f"Mozc-UT の辞書を取れませんでした: {url}\n  {error}") from error
+    # GitHub の一時的な失敗 (504 など) では取り直す
+    for attempt in range(FETCH_ATTEMPTS):
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response:
+                data = response.read()
+            break
+        except OSError as error:
+            if attempt == FETCH_ATTEMPTS - 1:
+                raise MergeError(f"Mozc-UT の辞書を取れませんでした: {url}\n  {error}") from error
+            time.sleep(5 * (attempt + 1))
     actual = hashlib.sha256(data).hexdigest()
     if actual != source.sha256:
         raise MergeError(f"Mozc-UT の辞書の SHA-256 が UT_DICTIONARIES と違います: {url}\n  {actual}")
