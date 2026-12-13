@@ -124,6 +124,7 @@ internal static class UtilityConversions
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),
+        new DiceConversion(),
         new VersionConversion(),
         new RelatedTermsConversion(),
         new KanjiPartsConversion(),

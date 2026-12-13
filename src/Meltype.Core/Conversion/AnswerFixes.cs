@@ -31,7 +31,7 @@ internal static class AnswerFixes
         var clauses = parts.Select(p =>
         {
             var text = TextChars.NormalizeHalfWidth(p.Text, p.Reading);
-            return new FixedAnswer(p.Reading, text, [text], p.Zenzai ? text : null) { EngineCandidates = p.Candidates };
+            return new FixedAnswer(p.Reading, text, [text], p.Zenzai ? text : null) { EngineCandidates = p.Candidates, UserWord = p.UserWord };
         }).ToList();
         for (var i = 0; i < clauses.Count; i++)
         {
@@ -39,8 +39,8 @@ internal static class AnswerFixes
             var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
             var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text) ?? context.Learned(clause.Reading);
             // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
-            // ユーザー辞書・同梱の語句の記号 (なかてん → ・) はそのまま
-            preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !context.UserWords(clause.Reading).Contains(clause.Text) ? clause.Reading : null;
+            // Mozc がユーザー辞書の語にした記号 (なかてん → ・) はそのまま
+            preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !clause.UserWord ? clause.Reading : null;
             // ワークアラウンド (Mozc の誤変換): 助詞だけの文節を、Mozc は漢字にする (いぬ|か → 犬化、ひる|か → 昼化、github|に → 二)。かなに戻す。
             // Zenzai を使わないとき (Android・Zenzai を OFF にしたとき・Zenzai が時間切れで Mozc の答えを使うとき) のためだけに残している。
             // Zenzai の答えの文節には当てない。当てると、Zenzai が文全体から選んだ正しい答えを壊す (一般|化 → 一般か、2|個 → に個)。
@@ -150,6 +150,9 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
     /// <summary>同じ読みのまま残った文節の、変換エンジンが返した候補。</summary>
     public IReadOnlyList<string>? EngineCandidates { get; init; }
 
+    /// <summary>Mozc がユーザー辞書の語を含む候補にした文節 (<see cref="ConversionClause.UserWord"/>)。</summary>
+    public bool UserWord { get; init; }
+
     public string Text => Candidates[0];
 }
 
@@ -159,10 +162,9 @@ internal sealed record FixedAnswer(string Reading, string Engine, IReadOnlyList<
 /// </summary>
 /// <param name="ContextRule">文脈の手がかり辞書 (読み, 前後の文字, 今の文字) → 選ぶ文字。無ければ null。</param>
 /// <param name="Learned">前に選び直した変換 (読み → 文字)。</param>
-/// <param name="UserWords">ユーザー辞書の、読みの語。</param>
 /// <param name="IsListedReading">補助辞書・絵文字の辞書に読み全体がある語か。</param>
 /// <param name="Convert">読み全体を、前の文字を文脈にして変換した文字。</param>
 internal sealed record AnswerContext(
     string Surrounding, string Following, string PrecedingText, bool TypedLetterOrDigit,
-    Func<string, string, string, string?> ContextRule, Func<string, string?> Learned, Func<string, IReadOnlyCollection<string>> UserWords,
+    Func<string, string, string, string?> ContextRule, Func<string, string?> Learned,
     Func<string, bool> IsListedReading, Func<string, string, string> Convert);
