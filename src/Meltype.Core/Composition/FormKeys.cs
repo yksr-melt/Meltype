@@ -38,7 +38,7 @@ internal static class FormKeys
         if (VirtualKeys.IsHankakuZenkaku(vk))
         {
             // 確定せずに日本語／英字へ切り替える
-            CompositionLifecycle.StopConverting(state, WithMode(scene, CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
+            CompositionLifecycle.StopConverting(state, WithMode(scene, TypedText.Of(input.Text, env).IsAlphanumeric() ? DisplayMode.Hiragana : DisplayMode.HalfWidthAlphanumeric));
             return true;
         }
         return false;
@@ -58,7 +58,7 @@ internal static class FormKeys
             DisplayMode.Hiragana => [DisplayMode.HalfWidthAlphanumeric],
             DisplayMode.HalfWidthAlphanumeric => [],
             // 英字のまま見えている入力 (hello) は、かな (へっぉ) に変えても「一段戻す」にならない。戻せる段は無い (そのまま全部消す)
-            DisplayMode.Auto when CompositionText.IsAlphanumeric(CompositionText.Read(input.Text, env), env) => [],
+            DisplayMode.Auto when TypedText.Of(input.Text, env).IsAlphanumeric() => [],
             _ => [DisplayMode.Hiragana, DisplayMode.HalfWidthAlphanumeric],
         };
         var left = LeaveConversion(scene);

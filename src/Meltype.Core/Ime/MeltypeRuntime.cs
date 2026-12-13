@@ -205,12 +205,12 @@ public sealed class MeltypeRuntime : IDisposable
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
         var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
-        var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, mozc, _time), _time);
+        var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, mozc, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
+            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""));
         ForgetZenzaiHallucinations(converter);
         ConnectUserDictionary(converter);
@@ -275,7 +275,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。converter は変換エンジン (テストでは偽物)。</summary>
     /// <param name="candidates">読みの変換候補の一覧 (<see cref="HybridConverter.Candidates"/>)。</param>
     /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="HybridConverter.Reading"/>)。</param>
-    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, long, IReadOnlyList<string>>? candidates, Func<string, string?> readingOf,
+    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, Deadline, IReadOnlyList<string>>? candidates, Func<string, string?> readingOf,
         Action<Correction>? corrected = null)
     {
         var services = _shared with
@@ -290,6 +290,7 @@ public sealed class MeltypeRuntime : IDisposable
             ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
             Corrected = corrected,
+            Time = _time,
         };
     }
 

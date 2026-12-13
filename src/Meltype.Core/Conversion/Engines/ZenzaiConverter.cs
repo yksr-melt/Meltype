@@ -44,7 +44,6 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private readonly string _serverPath;
     private readonly string _modelPath;
-    private readonly string _device;
     private readonly int _timeoutMs;
     private readonly Uri? _fixedEndpoint;
     private readonly object _gate = new();
@@ -64,8 +63,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     private readonly LatestRequestWorker<LiveRequest> _worker;
     private readonly MozcConverter? _mozc;
 
-    // 打鍵が続く間は最後の読みだけを推論する (CPU のみのときに推論が積み重ならないように)
-    private const int CpuSettleMs = 60, GpuSettleMs = 10;
+    // 打鍵が続く間は最後の読みだけを推論する (CPU で計算するので、推論が積み重ならないように)
+    private static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(60);
 
     private readonly TimeProvider _time;
     // 応答が遅かった (CPU の負荷が高いなど) ときは、しばらく使わず Mozc に任せる。
@@ -85,9 +84,13 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <param name="modelPath">zenz の GGUF ファイル。</param>
     /// <param name="serverRecords">起動した llama-server の記録を置くフォルダー (<see cref="ServerRecords"/>)。</param>
     /// <param name="timeoutMs">1 回の変換を待つ時間。</param>
-    /// <param name="device">使う GPU (llama-server の --device)。空なら CPU だけで計算する。</param>
     /// <param name="mozc">答えを確かめる Mozc (<see cref="DropUntypedReading"/>)。null なら確かめない。止めるのは持ち主。</param>
-    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs = DefaultTimeoutMs, string device = "", MozcConverter? mozc = null, TimeProvider? time = null)
+    public ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs = DefaultTimeoutMs, MozcConverter? mozc = null, TimeProvider? time = null)
+        : this(serverPath, modelPath, serverRecords, timeoutMs, mozc, time, Settle)
+    {
+    }
+
+    private ZenzaiConverter(string serverPath, string modelPath, string serverRecords, int timeoutMs, MozcConverter? mozc, TimeProvider? time, TimeSpan settle)
     {
         _serverRecords = serverRecords;
         _mozc = mozc;
@@ -95,29 +98,27 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         _serverPath = serverPath;
         _modelPath = modelPath;
         _timeoutMs = timeoutMs;
-        _device = device.Trim();
-        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, _device.Length == 0 ? CpuSettleMs : GpuSettleMs);
+        _worker = new LatestRequestWorker<LiveRequest>(ProcessBackground, settle, _time);
     }
 
     /// <summary>
-    /// llama-server に渡す引数 (issue #1307: 使う GPU)。
-    /// 使う GPU が空なら、今までどおり -ngl 0 で CPU だけで計算する (--device none を受け付けない古い llama-server でも動くように)。
-    /// 使う GPU を書いたら --device だけを渡し、GPU に載せる層の数は llama-server に任せる (-ngl の既定は auto で、空いている VRAM に合わせる)。
+    /// llama-server に渡す引数。-ngl 0 で CPU だけで計算する。
     /// ポートは 0 にして llama-server に選ばせ、選んだポートは出力から読む (<see cref="ListeningEndpoint"/>)。Meltype が空きを調べてから渡すと、llama-server が待ち受けるまでにほかのプロセスがそのポートを取れる。
     /// Meltype は /completion しか使わないので、スロットの情報 (/slots) と Web UI は出さない。
     /// </summary>
-    internal static List<string> ServerArguments(string modelPath, string device)
+    internal static List<string> ServerArguments(string modelPath)
     {
         var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "1024", "--parallel", "1",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
-            "--override-kv", "tokenizer.ggml.pre=str:gpt-2" };
-        if (device.Trim() is { Length: > 0 } name) arguments.AddRange(["--device", name]);
-        else arguments.AddRange(["-ngl", "0"]);
+            "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
         return arguments;
     }
 
-    /// <summary>すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。</summary>
-    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", serverRecords: "", timeoutMs, time: time)
+    /// <summary>
+    /// すでに動いている llama-server を使う (テストと自己診断の SelfCheck 用)。打鍵が続かない (1 件ずつ頼む) ので、要求をまとめずにすぐ頼む
+    /// (まとめると、テストが偽の時計を settle だけ進めるまで裏の変換が始まらない)。
+    /// </summary>
+    internal ZenzaiConverter(Uri endpoint, int timeoutMs = DefaultTimeoutMs, TimeProvider? time = null) : this("", "", "", timeoutMs, null, time, TimeSpan.Zero)
     {
         _fixedEndpoint = endpoint;
         _endpoint = endpoint;
@@ -162,7 +163,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             if (!_ready || _endpoint is null) return null;
         }
         _worker.Submit(live);
-        if (!_worker.Wait(live, ConversionRequest.RemainingMs(request.Deadline))) return null;
+        if (!_worker.Wait(live, request.Deadline)) return null;
         lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? Answer(live, answered) : null;
     }
 
@@ -223,7 +224,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string context, string key)
     {
-        using var timeout = new CancellationTokenSource(_timeoutMs);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も使う (#1975)。
         // 壊れた答え (はーどうぇ → ハードウェアウェア…) かは、Mozc の候補と比べられる HybridConverter が決める
         var answer = Complete(Prompt(hiragana, context), timeout.Token);
@@ -441,7 +442,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var argument in ServerArguments(_modelPath, _device))
+            foreach (var argument in ServerArguments(_modelPath))
                 info.ArgumentList.Add(argument);
             // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
             // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。

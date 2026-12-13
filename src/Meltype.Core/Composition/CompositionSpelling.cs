@@ -12,13 +12,13 @@ namespace Meltype.Composition;
 internal static class CompositionSpelling
 {
     internal static (int Start, int End, Misspelling Misspelling)? FindMisspelling(CompositionInput input, CompositionEnv env) =>
-        env.Services.Misspellings is { } dictionary ? CompositionText.FindMisspelling(CompositionText.Typed(CompositionText.Unsettled(input.Text), env), env, dictionary) : null;
+        env.Services.Misspellings is { } dictionary ? TypedText.TypedOf(input.Text.Unsettled(), env).FindMisspelling(dictionary) : null;
 
     /// <summary>書き間違い typo を直した入力。</summary>
     internal static CompositionInput FixMisspelling(CompositionInput input, CompositionEnv env, (int Start, int End, Misspelling Misspelling) typo)
     {
         Diagnostics.Log.Decision($"もしかして: {Diagnostics.Log.Text(typo.Misspelling.Wrong, env.Settings.LogTypedText)}→{Diagnostics.Log.Text(typo.Misspelling.Right, env.Settings.LogTypedText)}に直しました。");
-        return input with { Text = CompositionText.ReplaceReading(input.Text, env, typo.Start, typo.End, typo.Misspelling.Right) };
+        return input with { Text = input.Text.ReplaceReading(env, typo.Start, typo.End, typo.Misspelling.Right) };
     }
 
     /// <summary>「もしかして」の案内。変換ボックスの、打った文字のすぐ下に出す (書き間違いが無ければ null)。</summary>
@@ -28,7 +28,7 @@ internal static class CompositionSpelling
     {
         if (env.Corrected is null || CompositionLifecycle.IsPrivate(scene.Input, env)) return;
         var typed = scene.Input.Text;
-        var raw = CompositionText.Raw(CompositionText.Read(typed, env));
+        var raw = TypedText.Of(typed, env).Raw;
         if (!raw.Any(char.IsAsciiLetter)) return;
         string shown;
         if (scene is CompositionScene.Converting { Conversion.ChosenClauses: var clauses })
@@ -41,7 +41,7 @@ internal static class CompositionSpelling
         else
         {
             if (typed.Mode == DisplayMode.Auto) return;
-            shown = CompositionText.Display(CompositionText.Read(CompositionText.Automatic(typed), env), env, final: true);
+            shown = TypedText.Of(typed.Automatic(), env).Display(final: true);
         }
         if (shown == text) return;
         var before = env.Context().PrecedingText ?? "";
