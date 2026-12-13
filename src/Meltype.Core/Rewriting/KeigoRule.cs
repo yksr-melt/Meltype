@@ -304,7 +304,7 @@ internal static class KeigoRule
         // 次の文節と合わせてすでに敬語になっている場合は二重敬語を防ぐ
         if (!nextIsPunct && IsAlreadyFollowedByPolite(clauseReading, nextReading, nextText)) return;
 
-        var subjectRole = DetectSubjectRole(currentSentence);
+        var subjectRole = DetectSubjectRole(currentSentence, clauseText);
         var gratitudeFollows = i + 1 < result.Count && IsGratitudeFollowing(nextReading, nextText);
 
         if (ConvertClause(clauseReading, clauseText, isSentenceEnd, nextIsQuestion, gratitudeFollows, subjectRole, prevReading, hasNextContent) is { } converted && converted != clauseText)
@@ -385,8 +385,19 @@ internal static class KeigoRule
     private static bool HasSentenceBreak(string text) =>
         text.Length > 0 && text[^1] is '。' or '！' or '？' or '!' or '?';
 
-    // 主語の種類: 相手・目上が主語 / 自分側が主語 / 主語の手がかりなし
-    private enum SubjectRole { Unknown, Other, Self }
+    // 主語の種類: 相手・目上が主語 / 自分側が主語 / すぐ前の「名詞 + が」が主語 (サーバーが・電車が。相手でも自分側でもない) / 主語の手がかりなし
+    private enum SubjectRole { Unknown, Other, Self, Stated }
+
+    /// <summary>
+    /// 文節 clause の主語の種類。sentence は、今の文の clause の終わりまで。
+    /// 「ですが」「ませんが」の が は主語ではないので、が の前が名詞の文字のときだけ主語とみなす。
+    /// </summary>
+    private static SubjectRole DetectSubjectRole(StringBuilder sentence, string clause)
+    {
+        var role = DetectSubjectRole(sentence);
+        var end = sentence.Length - clause.Length;
+        return role == SubjectRole.Unknown && end >= 2 && sentence[end - 1] == 'が' && IsNominalStem(sentence[end - 2]) ? SubjectRole.Stated : role;
+    }
 
     private static SubjectRole DetectSubjectRole(StringBuilder sentence)
     {
@@ -506,7 +517,7 @@ internal static class KeigoRule
             rewritten = ApplyMidClausePolite(rewritten, subjectRole, prevReading);
         }
 
-        return isSentenceEnd && !hasTrailingComma ? PoliteSentenceEnd(rewritten, hasNextContent) : rewritten;
+        return isSentenceEnd && !hasTrailingComma ? PoliteSentenceEnd(rewritten, subjectRole, hasNextContent) : rewritten;
     }
 
     /// <summary>
@@ -525,7 +536,7 @@ internal static class KeigoRule
     }
 
     /// <summary>文末の文節の、語尾を丁寧語・謙譲語にした形。</summary>
-    private static string PoliteSentenceEnd(string rewritten, bool hasNextContent)
+    private static string PoliteSentenceEnd(string rewritten, SubjectRole subjectRole, bool hasNextContent)
     {
         if (rewritten.Length > 0 && !IsAlreadyKeigo(rewritten) &&
             (ReplaceSuffix(rewritten, TailTextSuffixBuckets, replacesOneCharWord: false) ?? TrySuruOrGodanSa(rewritten)) is { } replaced)
@@ -535,8 +546,9 @@ internal static class KeigoRule
         if (rewritten.Length >= 2 && rewritten.EndsWith('だ') && IsNominalStem(rewritten[^2])) return rewritten[..^1] + "です";
         // 文末の い形容詞 (難しい → 難しいです、難しかった → 難しかったです)
         if (TryPoliteAdjective(rewritten) is { } politeAdj) return politeAdj;
-        // 文末の「〜て」依頼形 (教えて → 教えてください、確認して → 確認してください)。後ろに実質の文節があるときや、名詞+助詞「で」・副詞/接続の「〜て」には付けない
-        if (!hasNextContent && IsRequestTeForm(rewritten)) return rewritten + "ください";
+        // 文末の「〜て」依頼形 (教えて → 教えてください、確認して → 確認してください)。後ろに実質の文節があるときや、名詞+助詞「で」・副詞/接続の「〜て」には付けない。
+        // 「エラーが出て」「サーバーが落ちて」のように主語を言っているときは、依頼ではなく状況の説明
+        if (!hasNextContent && subjectRole != SubjectRole.Stated && IsRequestTeForm(rewritten)) return rewritten + "ください";
         return rewritten;
     }
 
@@ -721,19 +733,21 @@ internal static class KeigoRule
             return prefixedQuestion + punct;
 
         var text = ApplyInTextReplacements(textCore);
-        var rewritten = ReplaceSuffix(text, QuestionSuffixBuckets) ?? PoliteQuestion(text);
+        var rewritten = ReplaceSuffix(text, QuestionSuffixBuckets) ?? PoliteQuestion(text, subjectRole);
         return rewritten != textCore ? rewritten + punct : null;
     }
 
     private static readonly ImmutableArray<string> PoliteQuestionEndings = ["でしょうか", "ますか", "ましたか", "ですか", "ませんか"];
 
     /// <summary>疑問文の語尾の表 (QuestionSuffixBuckets) に無い文末を、丁寧な疑問にした形。</summary>
-    private static string PoliteQuestion(string text)
+    private static string PoliteQuestion(string text, SubjectRole subjectRole)
     {
         if (PoliteQuestionEndings.Any(ending => text.EndsWith(ending, StringComparison.Ordinal))) return text;
-        // サ変動詞 + した？ / する？ (完了した？ → 完了されましたでしょうか？)
-        if (text.EndsWith("した", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + "されましたでしょうか";
-        if (text.EndsWith("する", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + "されますでしょうか";
+        // サ変動詞 + した？ / する？ (完了した？ → 完了されましたでしょうか？)。
+        // 相手でない主語を言っているときは、尊敬語にしない (ビルドが完了した？ → ビルドが完了しましたでしょうか？)
+        var suru = subjectRole == SubjectRole.Stated ? "し" : "され";
+        if (text.EndsWith("した", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + suru + "ましたでしょうか";
+        if (text.EndsWith("する", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + suru + "ますでしょうか";
         if (text.Length >= 2 && text.EndsWith('だ') && IsNominalStem(text[^2])) return text[..^1] + "でしょうか";
         if (TryPoliteAdjective(text) is not null) return text + "でしょうか";
         return text;

@@ -51,7 +51,8 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     private long _sessionsToken;
     private readonly List<(IntPtr Session, long Playback, long Media)> _sessionTokens = [];
 
-    // event の受け手 (EventHandlers)。Windows が登録を消した後に呼ぶことがあるので解放しない
+    // event の受け手 (EventHandlers)。Windows が登録を消した後に呼ぶことがあるので解放しない。
+    // インスタンスごとに少しずつ残るが、MeltypeRuntime はプロセスに 1 つしか作らない
     private readonly IntPtr _managerHandler;
     private readonly IntPtr _sessionHandler;
 
