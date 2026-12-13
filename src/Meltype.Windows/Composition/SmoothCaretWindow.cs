@@ -120,6 +120,9 @@ internal sealed class SmoothCaretWindow : PopupForm
         {
             _animTimer.Stop();
             ClearLayered();
+            // 色はウィンドウごとに 1.5 秒覚えるが、同じウィンドウの中でも背景は入力欄ごとに違う (VS Code のターミナルとエディターなど)。
+            // 前の入力欄の色で塗らないように忘れ、測り終わるまでは背景を塗らない
+            _sampledForeground = IntPtr.Zero;
             if (caret is { } entered && IsValidScreenCaret(entered))
             {
                 RequestColorSample(entered);
