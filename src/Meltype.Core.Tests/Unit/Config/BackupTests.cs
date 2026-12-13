@@ -90,7 +90,8 @@ public static class BackupTests
         var target = directory.Path;
         var config = directory.File("config.json");
         new Settings { ZenzaiServerPath = "B:\\server.exe", Mode = InputMode.Tsf }.Save(config);
-        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\"," +
+        // ZenzaiDevice は前の版が書いた、今は無い設定
+        const string Restored = "{\"Mode\":\"Keyboard\",\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\"," +
             "\"FileLog\":true,\"LogTypedText\":true,\"AllowInjectedInput\":true}";
         Assert.Equal(1, Contents(Restored).Restore(target));
         var settings = Settings.Load(config);

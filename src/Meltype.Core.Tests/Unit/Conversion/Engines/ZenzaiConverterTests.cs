@@ -715,7 +715,7 @@ public static class ZenzaiConverterTests
         Assert.Equal("0", arguments[arguments.IndexOf("--port") + 1], "ポートは llama-server が選ぶ");
         Assert.True(arguments.Contains("--no-slots") && arguments.Contains("--no-webui"), "使わない機能は出さない: " + string.Join(" ", arguments));
         Assert.True(!arguments.Contains("--api-key"), "API キーは引数で渡さない");
-        Assert.Equal("0", arguments[arguments.IndexOf("-ngl") + 1], "CPU だけで計算する");
+        Assert.True(arguments[arguments.IndexOf("-ngl") + 1] == "0" && !arguments.Contains("--device"), "CPU だけで計算する: " + string.Join(" ", arguments));
     }
 
     [Fact]

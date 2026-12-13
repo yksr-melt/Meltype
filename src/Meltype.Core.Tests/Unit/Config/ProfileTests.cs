@@ -113,7 +113,8 @@ public static class ProfileTests
         Assert.True(!file.Contains("A:\\\\server.exe") && !file.Contains("A:\\\\model.gguf"), "書き出さない");
 
         var b = new Settings { ZenzaiServerPath = "B:\\server.exe" }.Normalize();
-        var imported = b.ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"x\",\"values\":{\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"LogTypedText\":true,\"AllowInjectedInput\":true}}")!;
+        // ZenzaiDevice は前の版が書いた、今は無い設定
+        var imported = b.ImportProfile("{\"format\":\"meltype-profile\",\"name\":\"x\",\"values\":{\"ZenzaiServerPath\":\"A:\\\\server.exe\",\"ZenzaiModelPath\":\"A:\\\\model.gguf\",\"ZenzaiDevice\":\"Vulkan0\",\"LogTypedText\":true,\"AllowInjectedInput\":true}}")!;
         Assert.Equal("B:\\server.exe", imported.ZenzaiServerPath, "llama-server の場所は読み込まない");
         Assert.Equal("", imported.ZenzaiModelPath, "モデルの場所は読み込まない");
         Assert.True(!imported.LogTypedText && !imported.AllowInjectedInput, "記録・ほかのアプリが送ったキーの扱いは読み込まない");
