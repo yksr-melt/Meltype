@@ -239,8 +239,8 @@ impl ITfTextEditSink_Impl for TextService_Impl {
     }
 }
 
-/// 設定画面。Windows の設定の「キーボード オプション」や、ほかのアプリの IME の一覧が、IME を起動せずにこのオブジェクトを作って呼ぶ。
-/// 言語バーの右クリックと同じく Meltype.exe に開かせる。Meltype.exe が応答しなければ失敗を返す (呼んだ側が代わりの画面を出せる)
+/// 設定画面。IME を一覧するアプリなどが、IME を起動せずにこのオブジェクトを CoCreateInstance で作って呼ぶ。
+/// 言語バーの右クリックと同じく Meltype.exe に開かせる。Meltype.exe が受け付けなければ失敗を返す (呼んだ側が代わりの画面を出せる)
 impl ITfFnConfigure_Impl for TextService_Impl {
     fn Show(&self, _: HWND, _: u16, _: *const GUID) -> Result<()> {
         guard::com(|| {

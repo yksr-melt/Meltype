@@ -150,7 +150,7 @@ public:
         return hr;
     }
 
-    // ITfFnConfigure (Windows の設定の「キーボード オプション」などが、IME を起動せずに呼ぶ)
+    // ITfFnConfigure (IME を一覧するアプリなどが、IME を起動せずに CoCreateInstance して呼ぶ)
     STDMETHODIMP GetDisplayName(BSTR* name) override {
         if (name == nullptr) return E_INVALIDARG;
         *name = SysAllocString(kDisplayName);
