@@ -118,6 +118,7 @@ internal static class UtilityConversions
         new TimestampConversion(),
         new ClockConversion(),
         new SeasonalGreetingConversion(),
+        new OmikujiConversion(),
         new TraditionalUnitConversion(),
         new ElementConversion(),
         new CurrencyConversion(),
