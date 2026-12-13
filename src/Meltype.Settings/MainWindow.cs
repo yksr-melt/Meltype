@@ -70,8 +70,16 @@ internal sealed class MainWindow : Window
         Title = "Meltype";
         Width = 1000;
         Height = 720;
+        // 拡大率が高いと 1000×720 が作業領域に入らない (#3105)。Width/Height はタイトルバーと枠を含まないので、その分を空ける (80 は Pages.cs の Popup と同じ)
+        if (Screens.Primary is { } screen)
+        {
+            var area = screen.WorkingArea.Size.ToSize(screen.Scaling);
+            Width = Math.Min(Width, area.Width - 80);
+            Height = Math.Min(Height, area.Height - 80);
+        }
         MinWidth = 640;
         MinHeight = 400;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
         Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
             new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
