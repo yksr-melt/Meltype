@@ -30,22 +30,10 @@ internal sealed class BracketConversion : IUtilityConversion
             units is [{ Raw: [var opener] }] && input.Context.SelectionAtStart is { Length: > 0 } selected &&
             BracketCandidates.Wrap(opener, selected, text.Symbols) is { } wrapped)
         {
-            List<string> candidates = [.. wrapped.Candidates];
-            List<Dictionary.CandidateNote> notes = [.. wrapped.Notes];
-            if (brackets is not null)
-            {
-                candidates.AddRange(brackets.Candidates);
-                notes.AddRange(brackets.Notes);
-            }
-            else
-            {
-                candidates.Add(bracket);
-                notes.Add(Dictionary.CandidateNote.None);
-            }
-            return new(candidates, UtilityPlacement.Replace) { Reading = bracket, Notes = notes };
+            return new([.. wrapped.Candidates, .. brackets?.Candidates ?? [bracket]], UtilityPlacement.Replace) { Reading = bracket };
         }
         return brackets is not null
-            ? new(brackets.Candidates, UtilityPlacement.Replace) { Reading = bracket, Notes = brackets.Notes }
+            ? new(brackets.Candidates, UtilityPlacement.Replace) { Reading = bracket }
             : null;
     }
 }
