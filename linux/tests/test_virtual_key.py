@@ -60,6 +60,11 @@ class VirtualKeyTests(unittest.TestCase):
         # 切り替えキーに登録できる CapsLock を本体に渡す
         self.assertEqual((0x14, 0), self.virtual_key(self.ibus.KEY_Caps_Lock))
 
+    def test_f13_to_f24(self):
+        # 切り替えキーに登録できる F13〜F24 を本体に渡す
+        self.assertEqual((0x7C, 0), self.virtual_key(self.ibus.KEY_F13))
+        self.assertEqual((0x87, 0), self.virtual_key(self.ibus.KEY_F24))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -17,7 +17,7 @@ public static class SettingsFileTests
             File.WriteAllText(path, $$"""{"SettingsVersion": 11, "AppRules": {{rules}}, "Enabled": false}""");
             var settings = Settings.Load(path);
             Assert.True(!settings.Enabled, "保存されていた一時停止を維持する");
-            Assert.True(settings.AppRules.Any(r => r.Process == "JumpClient.exe" && !r.Enabled), "旧版からの移行を実行する");
+            Assert.True(!settings.IsAppEnabled("JumpClient.exe"), "既定のアプリ別設定を使う");
             Assert.True(!File.Exists(path + ".broken"), "読み込める設定として扱う");
         }
     }

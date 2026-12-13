@@ -9,7 +9,7 @@ namespace Meltype.Conversion.Utility;
 /// <summary>予定の言い方 (3日後、来週の金曜日) から日付や時刻を出す。</summary>
 internal sealed partial class RelativeDateConversion : IUtilityConversion
 {
-    [GeneratedRegex("^(?<amount>[0-9０-９]{1,3})(?<unit>にち|しゅうかん|かげつ)(?<direction>ご|まえ)$")]
+    [GeneratedRegex("^(?<amount>[0-9０-９]{1,3})(?<unit>にち|しゅうかん|かげつ|ねん)(?<direction>ご|まえ)$")]
     private static partial Regex CalendarOffset();
 
     [GeneratedRegex("^(?<week>せんしゅう|こんしゅう|らいしゅう|さらいしゅう)の(?<day>げつ|か|すい|もく|きん|ど|にち)ようび$")]
@@ -62,10 +62,18 @@ internal sealed partial class RelativeDateConversion : IUtilityConversion
         if (CalendarOffset().Match(reading) is { Success: true } offset)
         {
             var amount = UtilityConversions.Number(offset.Groups["amount"].Value) * (offset.Groups["direction"].Value == "ご" ? 1 : -1);
-            return offset.Groups["unit"].Value switch { "かげつ" => today.AddMonths(amount), "しゅうかん" => today.AddDays(7 * amount), _ => today.AddDays(amount) };
+            return offset.Groups["unit"].Value switch
+            {
+                "ねん" => today.AddYears(amount),
+                "かげつ" => today.AddMonths(amount),
+                "しゅうかん" => today.AddDays(7 * amount),
+                _ => today.AddDays(amount),
+            };
         }
         return reading switch
         {
+            "さきおととい" => today.AddDays(-3),
+            "おととい" => today.AddDays(-2),
             "きのう" => today.AddDays(-1),
             "あした" or "あす" => today.AddDays(1),
             "あさって" => today.AddDays(2),

@@ -780,6 +780,28 @@ public static class NotationTypingTests
         Assert.Equal("ー", server.Host.Output.Single());
     }
     [Fact]
+    public static void ExclamationBeforeEnglishAtWordStartIsHalfWidth()
+    {
+        // Claude Code・Jupyter の !git (シェルのコマンドの実行) は、全角の ！ だとコマンドにならない
+        foreach (var (typed, committed) in new Dictionary<string, string>
+        {
+            ["!git status\n"] = "!git status",
+            ["!ls\n"] = "!ls",
+            ["!!git\n"] = "!!git",
+            ["!pip install\n"] = "!pip install",
+            // 後ろが日本語・文末・語の途中は全角のまま
+            ["!chuui\n"] = "！ちゅうい",
+            ["sugoi!\n"] = "すごい！",
+            ["yatta! google\n"] = "やった！google",
+            ["nanto!google\n"] = "なんと！google",
+        })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            Assert.Equal(committed, k.Host.Document, $"「{typed}」");
+        }
+    }
+    [Fact]
     public static void MarkdownMarker_FullWidthCandidatesViaTabAndShiftSpace()
     {
         // Space は半角の記号 + 空白で確定するので、全角の候補は Tab か Shift+Space で出す。
