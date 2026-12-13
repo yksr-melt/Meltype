@@ -9,7 +9,7 @@ internal enum RewriteClauseKind { Japanese, English, Protected }
 /// <summary>
 /// 書き換えの規則に渡す文節。入口が 2 つあり、渡す文節が違う。
 /// <see cref="RewriteRules.Typed"/> は変換する前の区間 (英日の区間分けの 1 区間) で、Text は打った文字 (日本語の区間も打った英字)、Reading は空。
-/// 区間の英語の表記は、後ろの日本語の区間をライブ変換するときに前の文字として変換エンジンに渡す (<c>CompositionText.SegmentClauses</c>) ので、
+/// 区間の英語の表記は、後ろの日本語の区間をライブ変換するときに前の文字として変換エンジンに渡す (<c>TextComposer.SegmentClauses</c>) ので、
 /// 変換した後の文節の並びには当てられない。固有名詞の規則が前後の語とのつながり (github.com) を見るのも、区間の打った英字。
 /// <see cref="RewriteRules.Converted"/> は変換エンジンが返した文節で、Text は変換した文字、Reading はかなの読み。
 /// </summary>
@@ -51,7 +51,7 @@ internal sealed record Rewritten(IReadOnlyList<RewriteClause> Original, IReadOnl
 /// 規則は書き換えの案を返し、元の文節を持つ・元の文字を候補に残すのはここだけで行う。書き換えた形は学習しない。
 /// 例外: 固有名詞の規則だけは、ユーザーが元の小文字を選んで確定したことを覚え、次から直さない (<see cref="ProperNounCase"/>)。
 /// <see cref="Typed"/> の規則が文節の数を変える (Count が 2 以上) ようになったら、区間と同じ数・順で使う Composition の呼び出し元
-/// (<c>CompositionText.Rewritten</c>・<c>TypedSpans</c>・<c>EngineClauses.BuildClauses</c>・<c>ClauseCandidates.EnglishCandidates</c>) を直す。
+/// (<c>TextComposer.Rewritten</c>・<c>TypedSpans</c>・<c>EngineClauses.BuildClauses</c>・<c>ClauseCandidates.EnglishCandidates</c>) を直す。
 /// </summary>
 internal static class RewriteRules
 {

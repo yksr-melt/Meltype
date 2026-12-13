@@ -115,6 +115,9 @@ internal sealed record CompositionInput
     /// <summary>再変換で置き換える、選択していた文字。</summary>
     public ReconversionSelection? Reconversion { get; init; }
 
+    /// <summary>入力を始めたときに入力欄で選択されていた文字（無ければ null）。入力開始後に選択範囲が消えるフロントでも、開き記号の Space 変換で囲み候補を出せるように保持する。</summary>
+    public string? SelectionAtStart { get; init; }
+
     /// <summary>予測変換の候補。null なら、次に表示するときに今の打ちかけから作る。</summary>
     public PredictionList? Predictions { get; init; }
 

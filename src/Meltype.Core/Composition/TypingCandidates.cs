@@ -16,7 +16,7 @@ internal static class TypingCandidates
     internal static Conversion? TypingConversion(CompositionInput input, CompositionEnv env)
     {
         if (!env.ShowTypingCandidates || !env.LateResults || !env.Settings.LiveConversion || input.Text.Mode != DisplayMode.Auto ||
-            input.Reconversion is not null || CompositionText.HasTail(input.Text) || CompositionPredictions.SelectedPrediction(input) is not null) return null;
+            input.Reconversion is not null || input.Text.HasTail || CompositionPredictions.SelectedPrediction(input) is not null) return null;
         return TypingCandidates.BuildTypingConversion(input, env);
     }
 

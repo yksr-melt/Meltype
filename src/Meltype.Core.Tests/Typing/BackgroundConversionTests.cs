@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Conversion;
@@ -16,41 +15,42 @@ namespace Meltype.Tests;
 /// <summary>変換エンジンを入力スレッドで待たず、結果が届いたら表示を作り直す仕組みのテスト。</summary>
 public static class BackgroundConversionTests
 {
-    /// <summary>delayMs たってから答える変換エンジン。release を渡すと、それが Set されるまで答えない。</summary>
-    private static BackgroundCallbackConverter Slow(int delayMs = 0, ManualResetEventSlim? release = null) => new(
+    /// <summary>ワーカーで答える変換エンジン。release を渡すと、それが Set されるまで答えない。</summary>
+    private static BackgroundCallbackConverter Slow(ManualResetEventSlim? release = null) => new(
         (reading, _) =>
         {
             release?.Wait(10000);
-            Thread.Sleep(delayMs);
             return [new ConversionClause(reading, reading == "にほんご" ? "日本語" : reading + "!")];
         },
         _ => []);
 
-    private static TestSession Session(IKanjiConverter converter) => new(() => new Settings { LiveConversion = true }, converter, lateResults: true);
+    private static TestSession Session(IKanjiConverter converter) => new(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: TestSession.ImpatientTime());
 
     [Fact]
     public static void Signal_DoesNotLoseANotificationBeforeWaiting()
     {
-        var signal = new ConversionSignal();
+        var signal = new ConversionSignal(new FakeTimeProvider());
         Assert.Equal(0L, signal.WaitAsync(-1, 5000, default).Result, "知らない世代なら、すぐ今の世代を返す");
         signal.Notify();
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(1L, signal.WaitAsync(0, 5000, default).Result, "待つ前に進んでいたら、すぐ返す");
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"待たない ({watch.ElapsedMilliseconds}ms)");
+        var waiting = signal.WaitAsync(0, 5000, default);
+        Assert.True(waiting.IsCompleted, "待つ前に進んでいたら、すぐ返す");
+        Assert.Equal(1L, waiting.Result);
     }
 
     [Fact]
     public static void Signal_WakesAWaiter_AndTimesOut()
     {
-        var signal = new ConversionSignal();
+        var time = new FakeTimeProvider();
+        var signal = new ConversionSignal(time);
         var waiting = signal.WaitAsync(0, 5000, default);
         Assert.True(!waiting.IsCompleted, "進むまで待つ");
         signal.Notify();
         Assert.Equal(1L, waiting.Result, "進んだら返す");
 
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(1L, signal.WaitAsync(1, 50, default).Result, "時間切れでも今の世代を返す");
-        Assert.True(watch.ElapsedMilliseconds < 2000, $"時間切れで返す ({watch.ElapsedMilliseconds}ms)");
+        var timingOut = signal.WaitAsync(1, 50, default);
+        Assert.True(!timingOut.IsCompleted, "時間切れまで待つ");
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        Assert.Equal(1L, timingOut.Result, "時間切れでも今の世代を返す");
     }
 
     [Fact]
@@ -64,33 +64,34 @@ public static class BackgroundConversionTests
             started.Set();
             first.Wait();
             lock (processed) processed.Add(n);
-        });
+        }, TimeSpan.Zero, new FakeTimeProvider());
         worker.Submit(1);
         Assert.True(started.Wait(5000), "1 は処理中");
         worker.Submit(2);
         worker.Submit(3);
         first.Set();
-        Assert.True(worker.Wait(3, 5000), "最後の要求が終わる");
+        Assert.True(worker.Wait(3, Deadline.Unbounded), "最後の要求が終わる");
         lock (processed) Assert.Equal("1,3", string.Join(",", processed));
     }
 
     [Fact]
     public static void Worker_WaitGivesUpAtTimeout_AndSkipsSettling()
     {
+        var time = new FakeTimeProvider();
         using var release = new ManualResetEventSlim();
-        using var worker = new LatestRequestWorker<int>(_ => release.Wait());
+        using var worker = new LatestRequestWorker<int>(_ => release.Wait(), TimeSpan.Zero, time);
         worker.Submit(1);
-        var watch = Stopwatch.StartNew();
-        Assert.True(!worker.Wait(1, 50), "終わらなければ false");
-        Assert.True(watch.ElapsedMilliseconds < 1000, $"待ちすぎない ({watch.ElapsedMilliseconds}ms)");
+        var deadline = Deadline.After(time, TimeSpan.FromMilliseconds(50));
+        var waiting = Task.Run(() => worker.Wait(1, deadline));
+        time.Advance(TimeSpan.FromMilliseconds(50));
+        Assert.True(!waiting.Result, "終わらないまま時刻を過ぎたら false");
         release.Set();
-        Assert.True(worker.Wait(1, 5000), "終われば true");
+        Assert.True(worker.Wait(1, Deadline.Unbounded), "終われば true");
 
-        using var settling = new LatestRequestWorker<int>(_ => { }, settleMs: 5000);
+        // 時計を進めないので、settle を待てば終わらない
+        using var settling = new LatestRequestWorker<int>(_ => { }, TimeSpan.FromSeconds(5), time);
         settling.Submit(1);
-        watch.Restart();
-        Assert.True(settling.Wait(1, 3000), "Wait で待たれている要求は settle を待たない");
-        Assert.True(watch.ElapsedMilliseconds < 3000, $"settle を待たない ({watch.ElapsedMilliseconds}ms)");
+        Assert.True(settling.Wait(1, Deadline.Unbounded), "Wait で待たれている要求は settle を待たない");
     }
 
     [Fact]
@@ -101,12 +102,11 @@ public static class BackgroundConversionTests
         {
             Interlocked.Increment(ref calls);
             if (n == 1) throw new InvalidOperationException("試し");
-        });
-        // 壊れたワーカーは何秒待っても終わらないので、時間切れは長くてよい。Windows の CI では、1 件目の処理 (例外をログに書く) に 5 秒以上かかったことがある
+        }, TimeSpan.Zero, new FakeTimeProvider());
         worker.Submit(1);
-        Assert.True(worker.Wait(1, 30000), "例外でも終わる");
+        Assert.True(worker.Wait(1, Deadline.Unbounded), "例外でも終わる");
         worker.Submit(2);
-        Assert.True(worker.Wait(2, 30000), "次の要求も処理する");
+        Assert.True(worker.Wait(2, Deadline.Unbounded), "次の要求も処理する");
         Assert.Equal(2, Volatile.Read(ref calls));
     }
 
@@ -215,7 +215,7 @@ public static class BackgroundConversionTests
         var phrases = new PhraseHistory(null);
         phrases.Remember("とることができる", "取ることができる");
         var session = new TestSession(() => new Settings { LiveConversion = true, PredictiveCandidates = true }, converter,
-            new CompositionServices { Predictor = new Predictor(phrases, null, null) }, lateResults: true);
+            new CompositionServices { Predictor = new Predictor(phrases, null, null) }, lateResults: true, time: TestSession.ImpatientTime());
         Assert.Equal(0, SessionFacadeTests.Type(session, "tanniwotoru")[^1].View?.Predictions?.Count ?? 0);
 
         release.Set();
@@ -315,7 +315,7 @@ public static class BackgroundConversionTests
 
     /// <summary>変換エンジンの候補の一覧 (文節を選んだときに取る) を、答えを待たずにすぐ返す入力欄。</summary>
     private static TestSession SessionWithEngineList(IKanjiConverter converter) =>
-        new(() => new Settings { LiveConversion = true }, converter, lateResults: true, candidates: (_, _) => ["候補1", "候補2"]);
+        new(() => new Settings { LiveConversion = true }, converter, lateResults: true, candidates: (_, _) => ["候補1", "候補2"], time: TestSession.ImpatientTime());
 
     [Fact]
     public static void Refresh_KeepsACandidateChosenFromTheEngineList()
@@ -387,13 +387,13 @@ public static class BackgroundConversionTests
     [Fact]
     public static void Refresh_DoesNotUndoAResizedClause()
     {
-        var (session, release, ready, converter) = OpenWithoutAnswer("tanniwotoru");
+        var (session, release, _, converter) = OpenWithoutAnswer("tanniwotoru");
         using (converter)
         {
             var resized = session.HandleKey(VirtualKeys.Left, null, true, false, false, false).View;
             release.Set();
-            Assert.True(ready.Wait(5000), "結果が届く");
-            Thread.Sleep(100);
+            // 読み全体の答えが届くまで待つ (打鍵ごとの依頼は最後の 1 件だけ処理するので、読み全体の依頼は区切りを動かした依頼に上書きされている)
+            Assert.True(converter.ConvertClauses("たんいをとる", null) is [_, _], "読み全体の結果が届く");
             Assert.True(session.RefreshConversion() is null, $"区切りを動かしたあとは置き換えない: {resized?.Text}");
         }
     }
@@ -549,13 +549,11 @@ public static class BackgroundConversionTests
     [Fact]
     public static void Space_WaitsWithinTheBudget()
     {
-        using var converter = Slow(delayMs: 50);
-        var session = Session(converter);
+        // 時計を進めないので、Space は答えが届くまで待つ (待てる時間を使い切らない)
+        using var converter = Slow();
+        var session = new TestSession(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: new FakeTimeProvider());
         SessionFacadeTests.Type(session, "nihongo");
-        var watch = Stopwatch.StartNew();
-        var opened = SessionFacadeTests.Type(session, " ")[^1].View;
-        Assert.True(watch.ElapsedMilliseconds < 800, $"Meltype IME の応答期限より短い ({watch.ElapsedMilliseconds}ms)");
-        Assert.Equal("日本語", opened?.Text);
+        Assert.Equal("日本語", SessionFacadeTests.Type(session, " ")[^1].View?.Text);
     }
 
     [Fact]
@@ -563,11 +561,9 @@ public static class BackgroundConversionTests
     {
         using var release = new ManualResetEventSlim();
         using var converter = Slow(release: release);
-        var session = Session(converter);
+        var session = new TestSession(() => new Settings { LiveConversion = true }, converter, lateResults: true, time: TestSession.ImpatientTime());
         SessionFacadeTests.Type(session, "nihongo");
-        var watch = Stopwatch.StartNew();
-        SessionFacadeTests.Type(session, " ");
-        Assert.True(watch.ElapsedMilliseconds < 800, $"答えが来なくても応答期限より先に返す ({watch.ElapsedMilliseconds}ms)");
+        Assert.Equal("にほんご", SessionFacadeTests.Type(session, " ")[^1].View?.Text, "答えが来なくても返る");
         release.Set();
     }
 
@@ -575,7 +571,7 @@ public static class BackgroundConversionTests
     public static void WithoutEnable_WaitsForTheAnswer()
     {
         // --repro・--self-test: 結果を受け取る経路が無いので、打鍵ごとに答えを待つ
-        using var converter = Slow(delayMs: 50);
+        using var converter = Slow();
         var session = new TestSession(() => new Settings { LiveConversion = true }, converter);
         Assert.Equal("日本語", SessionFacadeTests.Type(session, "nihongo")[^1].View?.Text);
     }
@@ -583,15 +579,12 @@ public static class BackgroundConversionTests
     [Fact]
     public static void MozcOnly_ShowsKanaUntilTheAnswer()
     {
-        using var mozc = FakeMozc.Converter();
-        using var ready = new ManualResetEventSlim();
-        mozc.ResultReady += ready.Set;
-        mozc.WarmUp();
-        Assert.True(ready.Wait(10000), "起動したら知らせる");
-
+        using var hold = new ManualResetEventSlim();
+        using var mozc = FakeMozc.Holding("おそくきた", hold);
         var hybrid = new HybridConverter(mozc);
         var session = Session(hybrid);
         Assert.Equal("おそくきた", SessionFacadeTests.Type(session, "osokukita")[^1].View?.Text);
+        hold.Set();
         Assert.True(SpinWait.SpinUntil(() => session.RefreshConversion()?.View?.Text == "遅く来た", 5000), "届いたら表示が更新される");
     }
 
@@ -599,21 +592,22 @@ public static class BackgroundConversionTests
     public static void Mozc_AnswersFromTheCacheWhileTheHelperIsBusy()
     {
         // Mozc の応答を待っている間に再描画しても、届いている答えが読めないとかなに戻って、表示が 漢字 → かな と揺れる
-        using var mozc = FakeMozc.Converter();
-        var deadline = Environment.TickCount64 + 10000;
-        Assert.Equal("あ", Ask(mozc, "あ", deadline)?[0].Text, "起動して答える");
-        Assert.True(mozc.Candidates("あ", deadline).Count > 0, "候補も覚えた");
+        using var hold = new ManualResetEventSlim();
+        using var mozc = FakeMozc.Holding("おそい", hold);
+        Assert.Equal("あ", Ask(mozc, "あ", Deadline.Unbounded)?[0].Text, "起動して答える");
+        Assert.True(mozc.Candidates("あ", Deadline.Unbounded).Count > 0, "候補も覚えた");
 
-        Assert.True(Ask(mozc, "おそい", 0) is null, "遅い読みをワーカーに頼む");
-        Thread.Sleep(200);
-        Assert.Equal("あ", Ask(mozc, "あ", 0)?[0].Text, "Mozc の応答を待っている間も、届いている答えを読める");
-        Assert.True(mozc.Candidates("あ", 0).Count > 0, "候補も読める");
+        Assert.True(Ask(mozc, "おそい", Deadline.Expired) is null, "遅い読みをワーカーに頼む");
+        Assert.Equal("あ", Ask(mozc, "あ", Deadline.Expired)?[0].Text, "Mozc の応答を待っている間も、届いている答えを読める");
+        Assert.True(mozc.Candidates("あ", Deadline.Expired).Count > 0, "候補も読める");
+        hold.Set();
     }
 
     [Fact]
     public static void Mozc_AnswersFromTheWorker_AndReportsReadiness()
     {
-        using var mozc = FakeMozc.Converter();
+        using var hold = new ManualResetEventSlim();
+        using var mozc = FakeMozc.Holding("あ", hold);
         var notified = 0;
         mozc.ResultReady += () => Interlocked.Increment(ref notified);
 
@@ -621,19 +615,16 @@ public static class BackgroundConversionTests
         mozc.WarmUp();
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref notified) >= 1, 10000), "起動したら知らせる");
 
-        var watch = Stopwatch.StartNew();
-        Assert.True(Ask(mozc, "あ", 0) is null, "控えが無ければ待たない");
-        Assert.True(watch.ElapsedMilliseconds < 500, $"応答を待たない ({watch.ElapsedMilliseconds}ms)");
+        Assert.True(Ask(mozc, "あ", Deadline.Expired) is null, "控えが無ければ待たない (Mozc は答えずに止まっている)");
+        hold.Set();
         Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref notified) >= 2, 5000), "結果が届いたら知らせる");
-        Assert.Equal("あ", Ask(mozc, "あ", 0)?[0].Text);
+        Assert.Equal("あ", Ask(mozc, "あ", Deadline.Expired)?[0].Text);
 
-        // 失敗は知らせない (再描画が同じ要求を繰り返さない)
+        // 失敗は知らせない (再描画が同じ要求を繰り返さない)。答えが出るまで待ってから数える
         var before = Volatile.Read(ref notified);
-        Assert.True(Ask(mozc, "おちる", 0) is null, "落ちる読み");
-        Thread.Sleep(500);
+        Assert.True(Ask(mozc, "おちる", Deadline.Unbounded) is null, "落ちる読み");
         Assert.Equal(before, Volatile.Read(ref notified));
     }
 
-    /// <summary>deadline (Environment.TickCount64) まで答えを待つ変換。0 なら待たない。</summary>
-    private static IReadOnlyList<ConversionClause>? Ask(MozcConverter mozc, string reading, long deadline) => mozc.Convert(new ConversionRequest(reading, null) { Deadline = deadline });
+    private static IReadOnlyList<ConversionClause>? Ask(MozcConverter mozc, string reading, Deadline deadline) => mozc.Convert(new ConversionRequest(reading, null) { Deadline = deadline });
 }

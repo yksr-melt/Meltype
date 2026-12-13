@@ -101,7 +101,11 @@ export function toUnits(romaji) {
 // 打ち間違えた文字 (どの綴りにもならない文字) は、かなにせずそのまま kana に入れる。
 export function toKana(romaji) {
   const { units, pending } = toUnits(romaji);
-  return { kana: units.map((unit) => unit.kana).join(""), pending };
+  const kana = units
+    .map((unit) => unit.kana)
+    .join("")
+    .replaceAll("。。。", "...");
+  return { kana, pending };
 }
 
 // 打ち終わった入力を読みとして見る。最後に残った n は「ん」にする (変換を確定するときと同じ)。
@@ -158,6 +162,7 @@ for (const [key, value] of TABLE) {
 for (const [kana, key] of Object.entries(HEPBURN)) TO_ROMAJI.set(kana, key);
 for (const [kana, small] of [["しゃ", "sha"], ["しゅ", "shu"], ["しょ", "sho"], ["ちゃ", "cha"], ["ちゅ", "chu"], ["ちょ", "cho"], ["じゃ", "ja"], ["じゅ", "ju"], ["じょ", "jo"]]) TO_ROMAJI.set(kana, small);
 
+// かなからローマ字を逆引きする (あした → asita)
 export function toRomaji(kana) {
   const chars = [...kana];
   let out = "";

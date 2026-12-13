@@ -20,8 +20,9 @@ describe("お手本の txt", () => {
     assert.notEqual(a.id, b.id);
   });
 
-  it("「！？〜…」を読みに書ける", () => {
-    assert.equal(parse([["9-x.txt", "種類: x\nまじ！？|まじ！？\nまあいいか…|まあいいか…\nえ〜、ほんとに？|えー、ほんとに？\n"]]).sentences.length, 3);
+  it("「！？〜...」を読みに書ける", () => {
+    assert.equal(parse([["9-x.txt", "種類: x\nまじ！？|まじ！？\n 出さない:まあいいか…|まあいいか…\nまあいいか...|まあいいか...\nえ〜、ほんとに？|えー、ほんとに？\n"]]).sentences.length, 4);
+    assert.throws(() => parse([["9-x.txt" ,"種類: x\nまあいいか…|まあいいか…\n"]], /読みは、/));
   });
 
   it("「出さない:」を付けた文も id を引けるように残す", () => {

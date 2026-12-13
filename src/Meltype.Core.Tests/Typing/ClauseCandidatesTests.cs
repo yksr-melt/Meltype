@@ -475,7 +475,7 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void TypedSymbols_StayAfterConversion()
     {
-        // #519 #1669: 変換エンジン・Mozc の学習が記号を別の文字にしても、かなと一緒に打った記号は打ったときの文字 (CompositionText.Symbol) のまま
+        // #519 #1669: 変換エンジン・Mozc の学習が記号を別の文字にしても、かなと一緒に打った記号は打ったときの文字 (KeyReader) のまま
         foreach (var split in new[] { true, false })
         {
             foreach (var (keys, expected) in new[]
@@ -536,6 +536,33 @@ public static class ClauseCandidatesTests
         var k = new Keyboard();
         k.Type("ki ");
         Assert.True(k.Host.View!.Candidates.Contains("氣"), string.Join(" ", k.Host.View!.Candidates));
+    }
+    [Fact]
+    public static void NameVariantKanji_AreOfferedByNameAndReading()
+    {
+        // 変換エンジンの辞書に無い異体字を、字の呼び名と元の字の読みで出し、選んだら確定できる (𠮷 は UTF-16 で 2 単位)
+        foreach (var (typed, variant) in new[] { ("tutiyosi ", "𠮷"), ("yosi ", "𠮷"), ("hasigodaka ", "髙"), ("tatusaki ", "﨑") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var candidates = k.Host.View!.Candidates.ToList();
+            Assert.True(candidates.Contains(variant), typed + ": " + string.Join(" ", candidates));
+            for (var i = 0; i < candidates.Count && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != variant; i++) k.Press(VirtualKeys.Space);
+            k.Press(VirtualKeys.Return);
+            Assert.Equal(variant, k.Host.Document);
+        }
+    }
+    [Fact]
+    public static void NameVariantKanji_ByReading_DoNotPushOrdinaryCandidates()
+    {
+        // 元の字の読み (たか → 髙) で出す異体字は、かなの候補より後ろ。ふだん 2 番目以降に選ぶ候補の順位を変えない
+        foreach (var (typed, reading, variant) in new[] { ("taka ", "たか", "髙"), ("hama ", "はま", "濵") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var candidates = k.Host.View!.Candidates.ToList();
+            Assert.True(candidates.IndexOf(variant) > candidates.IndexOf(reading), typed + ": " + string.Join(" ", candidates));
+        }
     }
     [Fact]
     public static void WiWe_OfferOldKana()
