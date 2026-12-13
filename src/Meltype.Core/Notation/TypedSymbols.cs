@@ -92,13 +92,13 @@ internal static class TypedSymbols
             if (style.IsFixed(typed[open])) continue;
             DecideWidth(chars, half, style, open, close);
         }
+        // 設定「記号の形」で形を決めた記号も、語の頭の英語の前なら半角にする (!git・*excel は全角だと記法にならない)
         HalfWidthWordPrefixes(chars, half);
     }
 
     /// <summary>
     /// 語の頭 (入力の始めか空白の後ろ) に打った * + ! は、続けて打った同じ記号ごと、すぐ後ろが英語なら半角にする
     /// (検索の *excel・+excel: issue #2224。シェルのコマンドを実行する Claude Code・Jupyter の !git)。
-    /// 設定「記号の形」で ＊ ＋ を選んでいても半角にする。文末 (すごい！) と後ろが日本語 (！ちゅうい) の ! は全角のまま。
     /// </summary>
     private static void HalfWidthWordPrefixes(List<(char C, SpanKind Kind)> chars, bool[] half)
     {
