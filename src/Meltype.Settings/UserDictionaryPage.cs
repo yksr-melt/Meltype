@@ -224,7 +224,9 @@ internal static class UserDictionaryPage
             {
                 if (e.Key != Key.Enter) return;
                 e.Handled = true;
-                Register();
+                // 編集中に登録すると、直す前の語が残って、直した語が別に増える
+                if (editing is not null) UpdateWord();
+                else Register();
             };
         }
         list.KeyDown += (_, e) =>
