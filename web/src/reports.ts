@@ -8,12 +8,30 @@ import {
   validateFields,
   validateFiles,
 } from "../public/assets/js/report-schema.js";
-import { error, json, now, randomToken, readJson, sha256Hex } from "./http.js";
-import { issueUrl } from "./triage.js";
+import type { D1Result } from "@cloudflare/workers-types/index.ts";
+import type { Env } from "./env.ts";
+import {
+  error,
+  isObject,
+  json,
+  now,
+  randomToken,
+  readJson,
+  sha256Hex,
+} from "./http.ts";
+import { issueUrl } from "./triage.ts";
 
 const DAY = 24 * 60 * 60;
 // 回数制限は種類 (rate_events.kind) ごとに数える
-export const REPORT_RATE = {
+export type RateRule = {
+  kind: string;
+  window: number;
+  windowLimit: number;
+  dayLimit: number;
+  unit: string;
+  verb: string;
+};
+export const REPORT_RATE: RateRule = {
   kind: "report",
   window: 10 * 60,
   windowLimit: 3,
@@ -26,7 +44,7 @@ const MIN_FILL_MS = 3000;
 const MAX_BODY = 200 * 1024;
 const JST = 9 * 60 * 60;
 
-function expandIpv6(ip) {
+function expandIpv6(ip: string): string[] {
   const [head, tail] = ip.split("::");
   const left = head ? head.split(":") : [];
   const right = tail !== undefined && tail ? tail.split(":") : [];
@@ -39,12 +57,12 @@ function expandIpv6(ip) {
   );
 }
 
-function rateKey(ip) {
+function rateKey(ip: string): string {
   if (!ip.includes(":")) return ip;
-  return expandIpv6(ip.split("%")[0]).slice(0, 4).join(":") + "::/64";
+  return expandIpv6(ip.replace(/%.*/s, "")).slice(0, 4).join(":") + "::/64";
 }
 
-export async function hashIp(request, env) {
+export async function hashIp(request: Request, env: Env): Promise<string> {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   return sha256Hex(`${env.IP_HASH_SALT}\n${rateKey(ip)}`);
 }
@@ -52,7 +70,19 @@ export async function hashIp(request, env) {
 const TURNSTILE_VERIFY =
   "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-export async function verifyTurnstile(request, env, token, action = "report") {
+// siteverify の応答のうち、読むものだけ
+type TurnstileResult = {
+  success?: boolean;
+  action?: string;
+  hostname?: string;
+};
+
+export async function verifyTurnstile(
+  request: Request,
+  env: Env,
+  token: unknown,
+  action = "report",
+): Promise<{ status: number; message: string } | null> {
   if (!env.TURNSTILE_SECRET) {
     console.error(
       "TURNSTILE_SECRET が設定されていないため、報告を受け付けていません",
@@ -70,10 +100,13 @@ export async function verifyTurnstile(request, env, token, action = "report") {
         "ロボットでないことの確認が済んでいません。チェックが終わってから送ってください",
     };
   }
-  const payload = { secret: env.TURNSTILE_SECRET, response: token };
+  const payload: { secret: string; response: string; remoteip?: string } = {
+    secret: env.TURNSTILE_SECRET,
+    response: token,
+  };
   const ip = request.headers.get("cf-connecting-ip");
   if (ip) payload.remoteip = ip;
-  let result;
+  let result: TurnstileResult;
   try {
     const response = await fetch(TURNSTILE_VERIFY, {
       method: "POST",
@@ -104,7 +137,10 @@ export async function verifyTurnstile(request, env, token, action = "report") {
     .split(",")
     .map((h) => h.trim())
     .filter(Boolean);
-  if (hosts.length && !hosts.includes(result.hostname))
+  if (
+    hosts.length &&
+    (result.hostname === undefined || !hosts.includes(result.hostname))
+  )
     return {
       status: 400,
       message: "ロボットでないことの確認ができませんでした",
@@ -112,29 +148,36 @@ export async function verifyTurnstile(request, env, token, action = "report") {
   return null;
 }
 
-function limitMessage(rule, times, at) {
+function limitMessage(
+  rule: RateRule,
+  times: number[],
+  at: number,
+): { retryAfter: number; message: string } {
   const recent = times.filter((time) => time > at - rule.window);
-  if (recent.length >= rule.windowLimit) {
+  // windowLimit 件以上あるときだけ値がある
+  const windowOldest = recent[recent.length - rule.windowLimit];
+  if (windowOldest !== undefined) {
     return {
-      retryAfter: Math.max(
-        1,
-        recent[recent.length - rule.windowLimit] + rule.window - at,
-      ),
+      retryAfter: Math.max(1, windowOldest + rule.window - at),
       message: `同じ場所から${rule.verb}のは ${rule.window / 60} 分に ${rule.windowLimit} ${rule.unit}までです。少し待ってからもう一度試してください`,
     };
   }
+  const dayOldest = times[times.length - rule.dayLimit];
   return {
     retryAfter: Math.max(
       1,
-      (times.length >= rule.dayLimit
-        ? times[times.length - rule.dayLimit] + DAY
-        : at + rule.window) - at,
+      (dayOldest !== undefined ? dayOldest + DAY : at + rule.window) - at,
     ),
     message: `同じ場所から${rule.verb}のは 1 日に ${rule.dayLimit} ${rule.unit}までです。時間をおいてからもう一度試してください`,
   };
 }
 
-export async function claimRate(env, ipHash, at, rule = REPORT_RATE) {
+export async function claimRate(
+  env: Env,
+  ipHash: string,
+  at: number,
+  rule = REPORT_RATE,
+): Promise<{ retryAfter: number; message: string } | null> {
   const claimed = await env.DB.prepare(
     "INSERT INTO rate_events (kind, ip_hash, created_at) SELECT ?7, ?1, ?2 " +
       "WHERE (SELECT COUNT(*) FROM rate_events WHERE kind = ?7 AND ip_hash = ?1 AND created_at > ?2 - ?3) < ?4 " +
@@ -155,7 +198,7 @@ export async function claimRate(env, ipHash, at, rule = REPORT_RATE) {
     "SELECT created_at FROM rate_events WHERE kind = ? AND ip_hash = ? AND created_at > ? ORDER BY created_at",
   )
     .bind(rule.kind, ipHash, at - DAY)
-    .all();
+    .all<{ created_at: number }>();
   return limitMessage(
     rule,
     results.map((row) => row.created_at),
@@ -163,11 +206,14 @@ export async function claimRate(env, ipHash, at, rule = REPORT_RATE) {
   );
 }
 
-export async function createReport(request, env) {
+export async function createReport(
+  request: Request,
+  env: Env,
+): Promise<Response> {
   const { body, error: invalid } = await readJson(request, MAX_BODY);
   if (invalid) return invalid;
-  const form = formById(body && body.form);
-  if (!form) return error(400, "報告の種類を選んでください");
+  const form = isObject(body) ? formById(body.form) : null;
+  if (!isObject(body) || !form) return error(400, "報告の種類を選んでください");
   if (body.website) return error(400, "送信できませんでした");
   if (!(Number(body.elapsed) >= MIN_FILL_MS))
     return error(
@@ -181,7 +227,8 @@ export async function createReport(request, env) {
       fields: errors,
     });
   const checked = validateFiles(body.files);
-  if (checked.error) return error(422, checked.error, { files: checked.error });
+  if (!checked.files)
+    return error(422, checked.error, { files: checked.error });
   if (checked.files.length && !env.FILES)
     return error(
       422,
@@ -221,7 +268,8 @@ export async function createReport(request, env) {
       token ? await sha256Hex(token) : null,
       token ? at + UPLOAD_WINDOW : null,
     )
-    .first();
+    .first<{ id: number }>();
+  if (!inserted) throw new Error("報告の INSERT が行を返しませんでした");
   const id = inserted.id;
 
   const statements = files.map((file, index) =>
@@ -246,13 +294,24 @@ export async function createReport(request, env) {
   );
 }
 
-function startsWith(bytes, signature, offset = 0) {
+type Attachment = {
+  name: string;
+  mime: string;
+  size: number;
+  uploaded_at: number | null;
+};
+
+function startsWith(
+  bytes: Uint8Array,
+  signature: number[],
+  offset = 0,
+): boolean {
   return signature.every((byte, i) => bytes[offset + i] === byte);
 }
 
-const ascii = (text) => [...text].map((c) => c.charCodeAt(0));
+const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
 
-export function looksLike(mime, bytes) {
+export function looksLike(mime: string, bytes: Uint8Array): boolean {
   switch (mime.split(";")[0]) {
     case "image/png":
       return startsWith(
@@ -287,7 +346,12 @@ export function looksLike(mime, bytes) {
   }
 }
 
-export async function uploadFile(request, env, id, index) {
+export async function uploadFile(
+  request: Request,
+  env: Env,
+  id: number,
+  index: number,
+): Promise<Response> {
   const auth = request.headers.get("authorization") || "";
   const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
   if (!token) return error(401, "添付の受付番号がありません");
@@ -296,7 +360,10 @@ export async function uploadFile(request, env, id, index) {
     "SELECT upload_token_hash, upload_expires_at FROM reports WHERE id = ?",
   )
     .bind(id)
-    .first();
+    .first<{
+      upload_token_hash: string | null;
+      upload_expires_at: number | null;
+    }>();
   if (
     !report ||
     !report.upload_token_hash ||
@@ -305,7 +372,8 @@ export async function uploadFile(request, env, id, index) {
     return error(403, "この報告には添付できません");
   }
   const at = now();
-  if (report.upload_expires_at < at)
+  // upload_token_hash と同時に書くので、ここでは null にならない
+  if (report.upload_expires_at === null || report.upload_expires_at < at)
     return error(410, "添付の受付時間 (1 時間) が過ぎました");
 
   if (!env.FILES) return error(503, "いまは添付を受け付けていません");
@@ -313,7 +381,7 @@ export async function uploadFile(request, env, id, index) {
     "SELECT name, mime, size, uploaded_at FROM attachments WHERE report_id = ? AND idx = ?",
   )
     .bind(id, index)
-    .first();
+    .first<Attachment>();
   if (!file) return error(404, "そのファイルは報告に含まれていません");
   if (file.uploaded_at) return error(409, "このファイルはもう届いています");
   if (
@@ -344,20 +412,21 @@ export async function uploadFile(request, env, id, index) {
   return json({ ok: true });
 }
 
-// 添付を送っている途中の報告は、全部届くか受付時間が過ぎる (cleanup.js) まで受信箱に出さない
-const BOXES = {
-  inbox: "r.archived_at IS NULL AND r.status = 'new'",
+// 添付を送っている途中の報告は、全部届くか受付時間が過ぎる (cleanup.ts) まで受信箱に出さない
+const INBOX = "r.archived_at IS NULL AND r.status = 'new'";
+const BOXES: Record<string, string> = {
+  inbox: INBOX,
   issue: "r.issue IS NOT NULL",
   archived: "r.archived_at IS NOT NULL AND r.issue IS NULL",
 };
 
-function likePattern(text) {
+function likePattern(text: string): string {
   return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
 }
 
-export async function listReports(env, url) {
-  const where = [];
-  const binds = [];
+export async function listReports(env: Env, url: URL): Promise<Response> {
+  const where: string[] = [];
+  const binds: (string | number)[] = [];
   const form = url.searchParams.get("form");
   if (form && formById(form)) {
     where.push("r.form = ?");
@@ -387,22 +456,33 @@ export async function listReports(env, url) {
     " GROUP BY r.id ORDER BY r.id DESC LIMIT ?";
   const { results } = await env.DB.prepare(sql)
     .bind(...binds, limit + 1)
-    .all();
+    .all<{
+      id: number;
+      form: string;
+      title: string;
+      created_at: number;
+      issue: number | null;
+      archived_at: number | null;
+      files: number;
+      uploaded: number;
+      groups: string;
+    }>();
   const more = results.length > limit;
   const reports = results.slice(0, limit).map((row) => ({
     ...row,
     issue_url: issueUrl(env, row.issue),
     groups: row.groups ? row.groups.split(",") : [],
   }));
-  return json({ reports, next: more ? reports[reports.length - 1].id : null });
+  const last = reports[reports.length - 1];
+  return json({ reports, next: more && last ? last.id : null });
 }
 
-export async function getReport(env, id) {
+export async function getReport(env: Env, id: number): Promise<Response> {
   const report = await env.DB.prepare(
     "SELECT id, form, title, fields, status, created_at, issue, archived_at FROM reports WHERE id = ?",
   )
     .bind(id)
-    .first();
+    .first<{ fields: string; issue: number | null }>();
   if (!report) return error(404, "その報告は見つかりません");
   const { results } = await env.DB.prepare(
     "SELECT idx, name, mime, grp, size, uploaded_at FROM attachments WHERE report_id = ? ORDER BY idx",
@@ -417,7 +497,13 @@ export async function getReport(env, id) {
   });
 }
 
-function parseRange(header, size) {
+function parseRange(
+  header: string | null,
+  size: number,
+):
+  | { invalid: true; start?: never; end?: never }
+  | { start: number; end: number; invalid?: never }
+  | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(header || "");
   if (!match || (match[1] === "" && match[2] === "")) return null;
   let start;
@@ -434,13 +520,19 @@ function parseRange(header, size) {
   return { start, end };
 }
 
-export async function getFile(env, request, id, index, url) {
+export async function getFile(
+  env: Env,
+  request: Request,
+  id: number,
+  index: number,
+  url: URL,
+): Promise<Response> {
   if (!env.FILES) return error(404, "そのファイルは見つかりません");
   const file = await env.DB.prepare(
     "SELECT name, mime, size, uploaded_at FROM attachments WHERE report_id = ? AND idx = ?",
   )
     .bind(id, index)
-    .first();
+    .first<Attachment>();
   if (!file || !file.uploaded_at)
     return error(404, "そのファイルは見つかりません");
   const range = parseRange(request.headers.get("range"), file.size);
@@ -457,6 +549,8 @@ export async function getFile(env, request, id, index, url) {
       : undefined,
   );
   if (!object) return error(404, "そのファイルは見つかりません");
+  // ワークアラウンド: workers-types の ReadableStream は DOM の型と read() の戻り値の型が違う (実体は同じ ReadableStream)
+  const body = object.body as unknown as ReadableStream<Uint8Array>;
   const inline =
     url.searchParams.get("inline") === "1" &&
     (file.mime.startsWith("image/") || file.mime.startsWith("video/"));
@@ -477,34 +571,39 @@ export async function getFile(env, request, id, index, url) {
       `bytes ${range.start}-${range.end}/${file.size}`,
     );
     headers.set("content-length", String(range.end - range.start + 1));
-    return new Response(object.body, { status: 206, headers });
+    return new Response(body, { status: 206, headers });
   }
   headers.set("content-length", String(file.size));
-  return new Response(object.body, { headers });
+  return new Response(body, { headers });
 }
 
-function dayLabel(day) {
+function dayLabel(day: number): string {
   return new Date(day * DAY * 1000).toISOString().slice(0, 10);
 }
 
-export async function stats(env) {
+export async function stats(env: Env): Promise<Response> {
   const at = now();
   const today = Math.floor((at + JST) / DAY);
-  const [byForm, daily, inbox] = await env.DB.batch([
+  // D1 の batch は文ごとの行の型を持てない
+  const [byForm, daily, inbox] = (await env.DB.batch([
     env.DB.prepare("SELECT form, COUNT(*) AS count FROM reports GROUP BY form"),
     env.DB.prepare(
       "SELECT CAST((created_at + ?) / ? AS INTEGER) AS day, COUNT(*) AS count FROM reports WHERE created_at >= ? GROUP BY day",
     ).bind(JST, DAY, (today - 29) * DAY - JST),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS count FROM reports r WHERE ${BOXES.inbox}`,
-    ),
-  ]);
+    env.DB.prepare(`SELECT COUNT(*) AS count FROM reports r WHERE ${INBOX}`),
+  ])) as [
+    D1Result<{ form: string; count: number }>,
+    D1Result<{ day: number; count: number }>,
+    D1Result<{ count: number }>,
+  ];
+  const [inboxRow] = inbox.results;
+  if (!inboxRow) throw new Error("COUNT(*) が行を返しませんでした");
   const counts = new Map(daily.results.map((row) => [row.day, row.count]));
-  const days = [];
+  const days: { day: string; count: number }[] = [];
   for (let day = today - 29; day <= today; day++)
     days.push({ day: dayLabel(day), count: counts.get(day) || 0 });
   return json({
-    inbox: inbox.results[0].count,
+    inbox: inboxRow.count,
     byForm: Object.fromEntries(
       byForm.results.map((row) => [row.form, row.count]),
     ),

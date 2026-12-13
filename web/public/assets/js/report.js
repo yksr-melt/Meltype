@@ -1,7 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-import { escapeHtml, getJson, icon, initHeader } from "./common.js";
+import {
+  HttpError,
+  errorMessage,
+  escapeHtml,
+  getJson,
+  icon,
+  initHeader,
+  requireElement,
+} from "./common.js";
 import {
   FILE_ACCEPT,
   FORMS,
@@ -13,14 +21,17 @@ import {
   maxLength,
   validateFields,
 } from "./report-schema.js";
+/** @import { Field, FieldValue, FileGroup, FileType, Form } from "./report-schema.js" */
 
 const DRAFT_KEY = "meltype-report-draft";
+/** @type {Record<string, string>} */
 const FORM_ICONS = {
   bug: "bug",
   misdetection: "wand",
   dictionary: "book",
   idea: "sparkle",
 };
+/** @type {Record<FileGroup, string>} */
 const GROUP_ICONS = {
   image: "image",
   video: "video",
@@ -28,24 +39,42 @@ const GROUP_ICONS = {
   json: "braces",
 };
 
-const root = document.querySelector("[data-report]");
-const formElement = root.querySelector("[data-form]");
-const picker = root.querySelector("[data-picker]");
-const body = root.querySelector("[data-form-body]");
-const note = root.querySelector("[data-form-note]");
-const requiredBox = root.querySelector("[data-required]");
-const optionalBox = root.querySelector("[data-optional]");
-const fileInput = root.querySelector("[data-file-input]");
-const dropzone = root.querySelector("[data-dropzone]");
-const fileList = root.querySelector("[data-file-list]");
-const filesTotal = root.querySelector("[data-files-total]");
-const filesError = root.querySelector("[data-files-error]");
-const submitButton = root.querySelector("[data-submit]");
-const status = root.querySelector("[data-status]");
-const done = root.querySelector("[data-done]");
-const trap = root.querySelector("[data-trap]");
+// スクリーンショットを貼り付けたときの File は名前に拡張子が無いので、MIME から付ける
+/** @type {Record<string, string>} */
+const IMAGE_EXTENSIONS = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+};
+
+const root = requireElement("[data-report]", HTMLElement);
+const formElement = requireElement("[data-form]", HTMLFormElement, root);
+const picker = requireElement("[data-picker]", HTMLElement, root);
+const body = requireElement("[data-form-body]", HTMLElement, root);
+const note = requireElement("[data-form-note]", HTMLElement, root);
+const requiredBox = requireElement("[data-required]", HTMLElement, root);
+const optionalBox = requireElement("[data-optional]", HTMLElement, root);
+const fileInput = requireElement("[data-file-input]", HTMLInputElement, root);
+const dropzone = requireElement("[data-dropzone]", HTMLElement, root);
+const fileList = requireElement("[data-file-list]", HTMLElement, root);
+const filesTotal = requireElement("[data-files-total]", HTMLElement, root);
+const filesError = requireElement("[data-files-error]", HTMLElement, root);
+const submitButton = requireElement("[data-submit]", HTMLButtonElement, root);
+const status = requireElement("[data-status]", HTMLElement, root);
+const done = requireElement("[data-done]", HTMLElement, root);
+const trap = requireElement("[data-trap]", HTMLInputElement, root);
 const startedAt = performance.now();
 
+/**
+ * @typedef {object} FileEntry
+ * @property {File} file
+ * @property {FileType} type
+ * @property {HTMLElement} [element] renderFiles が作る一覧の行
+ * @property {string} [url] サムネイルの object URL
+ */
+
+/** @type {{ form: Form | null, values: Record<string, FieldValue>, files: FileEntry[], sending: boolean }} */
 const state = { form: null, values: {}, files: [], sending: false };
 
 function loadDraft() {
@@ -83,6 +112,10 @@ function clearDraft() {
   }
 }
 
+/**
+ * @param {string[]} options
+ * @param {string} value
+ */
 function matchOption(options, value) {
   if (!value) return "";
   if (options.includes(value)) return value;
@@ -90,7 +123,7 @@ function matchOption(options, value) {
   return (
     options.find((option) => option.toLowerCase().startsWith(lower)) ||
     options.find((option) =>
-      lower.startsWith(option.toLowerCase().split(" ")[0]),
+      lower.startsWith(option.toLowerCase().split(" ")[0] ?? ""),
     ) ||
     ""
   );
@@ -113,17 +146,23 @@ function renderPicker() {
     FORMS.map((form) => {
       return `<label class="form-option card">
         <input type="radio" name="form" value="${form.id}">
-        ${icon(FORM_ICONS[form.id])}
+        ${icon(FORM_ICONS[form.id] ?? "")}
         <b>${escapeHtml(form.label)}</b>
         <small>${escapeHtml(form.summary)}</small>
       </label>`;
     }).join(""),
   );
   picker.addEventListener("change", (event) => {
-    if (event.target.name === "form") selectForm(event.target.value, true);
+    const target = event.target;
+    if (target instanceof HTMLInputElement && target.name === "form")
+      selectForm(target.value, true);
   });
 }
 
+/**
+ * @param {Field} field
+ * @param {boolean} required
+ */
 function fieldHtml(field, required) {
   const id = `f-${field.id}`;
   const wide =
@@ -165,33 +204,57 @@ function fieldHtml(field, required) {
   </div>`;
 }
 
+/** @param {string} fieldId */
+function checkboxesOf(fieldId, checkedOnly = false) {
+  return [
+    ...formElement.querySelectorAll(
+      `input[name="${fieldId}"]${checkedOnly ? ":checked" : ""}`,
+    ),
+  ].filter((box) => box instanceof HTMLInputElement);
+}
+
+/** @param {Field} field */
+function controlOf(field) {
+  const element = formElement.querySelector(`#f-${field.id}`);
+  return element instanceof HTMLInputElement ||
+    element instanceof HTMLSelectElement ||
+    element instanceof HTMLTextAreaElement
+    ? element
+    : null;
+}
+
+/** @param {Form} form */
 function fillValues(form) {
   for (const field of [...form.required, ...form.optional]) {
     const value = state.values[field.id];
     if (value == null) continue;
     if (field.type === "checks") {
       const list = Array.isArray(value) ? value : String(value).split(",");
-      formElement
-        .querySelectorAll(`input[name="${field.id}"]`)
-        .forEach((box) => (box.checked = list.includes(box.value)));
-    } else if (field.type === "select") {
-      formElement.querySelector(`#f-${field.id}`).value = matchOption(
-        field.options,
-        String(value),
+      checkboxesOf(field.id).forEach(
+        (box) => (box.checked = list.includes(box.value)),
       );
-    } else {
-      formElement.querySelector(`#f-${field.id}`).value = String(value);
+      continue;
     }
+    const control = controlOf(field);
+    if (!control) throw new Error(`#f-${field.id} がありません`);
+    control.value =
+      field.type === "select"
+        ? matchOption(field.options, String(value))
+        : String(value);
   }
   updateCounters();
 }
 
+/**
+ * @param {string} id
+ * @param {boolean} focus
+ */
 function selectForm(id, focus) {
   const form = formById(id);
   if (!form) return;
   state.form = form;
   const radio = picker.querySelector(`input[value="${id}"]`);
-  if (radio) radio.checked = true;
+  if (radio instanceof HTMLInputElement) radio.checked = true;
   note.innerHTML = `${icon("info")}<span>${escapeHtml(form.note)}</span>`;
   requiredBox.innerHTML = form.required
     .map((field) => fieldHtml(field, true))
@@ -205,32 +268,40 @@ function selectForm(id, focus) {
   if (focus) {
     const first = requiredBox.querySelector("input, select, textarea");
     body.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (first) setTimeout(() => first.focus({ preventScroll: true }), 350);
+    if (first instanceof HTMLElement)
+      setTimeout(() => first.focus({ preventScroll: true }), 350);
   }
 }
 
+/**
+ * @param {Field} field
+ * @returns {FieldValue}
+ */
 function readValue(field) {
   if (field.type === "checks")
-    return [
-      ...formElement.querySelectorAll(`input[name="${field.id}"]:checked`),
-    ].map((box) => box.value);
-  const element = formElement.querySelector(`#f-${field.id}`);
+    return checkboxesOf(field.id, true).map((box) => box.value);
+  const element = controlOf(field);
   return element ? element.value : "";
 }
 
-function collect() {
+/** @param {Form} form */
+function collect(form) {
+  /** @type {Record<string, FieldValue>} */
   const values = {};
-  for (const field of [...state.form.required, ...state.form.optional])
+  for (const field of [...form.required, ...form.optional])
     values[field.id] = readValue(field);
   return values;
 }
 
 function updateCounters() {
-  if (!state.form) return;
+  const form = state.form;
+  if (!form) return;
   formElement.querySelectorAll("[data-counter]").forEach((counter) => {
-    const field = [...state.form.required, ...state.form.optional].find(
+    if (!(counter instanceof HTMLElement)) return;
+    const field = [...form.required, ...form.optional].find(
       (f) => f.id === counter.dataset.counter,
     );
+    if (!field) throw new Error(`${counter.dataset.counter} の欄がありません`);
     const length = readValue(field).length;
     const max = maxLength(field);
     counter.textContent =
@@ -241,11 +312,13 @@ function updateCounters() {
   });
 }
 
+/** @param {Record<string, string>} errors */
 function showErrors(errors) {
   formElement.querySelectorAll("[data-field]").forEach((element) => {
-    const message = errors[element.dataset.field];
+    if (!(element instanceof HTMLElement)) return;
+    const message = errors[element.dataset.field ?? ""];
     element.classList.toggle("is-invalid", Boolean(message));
-    const target = element.querySelector(".field-error");
+    const target = requireElement(".field-error", HTMLElement, element);
     target.textContent = message || "";
     const control = element.querySelector(
       "input:not([type=checkbox]), select, textarea",
@@ -255,18 +328,30 @@ function showErrors(errors) {
   });
 }
 
+/** @param {string} fieldId */
 function validateOne(fieldId) {
   if (!state.form) return;
-  const { errors } = validateFields(state.form, collect());
+  const { errors } = validateFields(state.form, collect(state.form));
   const element = formElement.querySelector(`[data-field="${fieldId}"]`);
   if (!element || !element.classList.contains("is-invalid")) return;
   const message = errors[fieldId];
   element.classList.toggle("is-invalid", Boolean(message));
-  element.querySelector(".field-error").textContent = message || "";
+  requireElement(".field-error", HTMLElement, element).textContent =
+    message || "";
 }
 
+/** @param {Event} event */
 function onInput(event) {
-  const name = event.target.name;
+  const target = event.target;
+  if (
+    !(
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLSelectElement ||
+      target instanceof HTMLTextAreaElement
+    )
+  )
+    return;
+  const name = target.name;
   if (!name || !state.form || name === "form" || name === "website") return;
   const field = [...state.form.required, ...state.form.optional].find(
     (f) => f.id === name,
@@ -278,6 +363,10 @@ function onInput(event) {
   validateOne(name);
 }
 
+/**
+ * @param {string} kind
+ * @param {string} message
+ */
 function setStatus(kind, message) {
   status.innerHTML = message
     ? `<p class="callout is-${kind}">${icon(kind === "danger" ? "alert" : "info")}<span>${escapeHtml(message)}</span></p>`
@@ -285,7 +374,7 @@ function setStatus(kind, message) {
 }
 
 function fileRules() {
-  root.querySelector("[data-file-rules]").textContent =
+  requireElement("[data-file-rules]", HTMLElement, root).textContent =
     `画像 (PNG・JPEG・WebP・GIF)・動画 (MP4・WebM)・ログ (.log・.txt)・設定 (.json)。${LIMITS.maxFiles} ファイル・1 ファイル ${formatBytes(LIMITS.maxFileBytes)}・合計 ${formatBytes(LIMITS.maxTotalBytes)} まで`;
   fileInput.accept = FILE_ACCEPT;
 }
@@ -304,12 +393,13 @@ function renderFiles() {
     thumb.className = "file-thumb";
     if (entry.type.group === "image" || entry.type.group === "video") {
       entry.url ||= URL.createObjectURL(entry.file);
-      const media = document.createElement(
-        entry.type.group === "image" ? "img" : "video",
-      );
+      const media =
+        entry.type.group === "image"
+          ? document.createElement("img")
+          : document.createElement("video");
       media.src = entry.url;
-      if (media.tagName === "VIDEO") media.muted = true;
-      media.alt = "";
+      if (media instanceof HTMLVideoElement) media.muted = true;
+      else media.alt = "";
       thumb.append(media);
     } else {
       thumb.innerHTML = icon(GROUP_ICONS[entry.type.group]);
@@ -335,19 +425,16 @@ function renderFiles() {
     : "";
 }
 
+/** @param {File[]} list */
 function addFiles(list) {
   // 添付を受け付けていないとき (R2 が無い) は何もしない
   if (root.hasAttribute("data-no-attachments")) return;
+  /** @type {string[]} */
   const problems = [];
   for (const original of list) {
     let file = original;
     if (!fileTypeOf(file.name) && file.type.startsWith("image/")) {
-      const ext = {
-        "image/png": "png",
-        "image/jpeg": "jpg",
-        "image/webp": "webp",
-        "image/gif": "gif",
-      }[file.type];
+      const ext = IMAGE_EXTENSIONS[file.type];
       if (ext)
         file = new File(
           [file],
@@ -390,7 +477,7 @@ function addFiles(list) {
 function initFiles() {
   fileRules();
   fileInput.addEventListener("change", () => {
-    addFiles([...fileInput.files]);
+    addFiles([...(fileInput.files ?? [])]);
     fileInput.value = "";
   });
   ["dragenter", "dragover"].forEach((type) =>
@@ -417,12 +504,23 @@ function initFiles() {
   });
 }
 
+/**
+ * @param {number} id
+ * @param {string | null} token
+ * @param {number} index
+ * @param {FileEntry} entry
+ * @returns {Promise<void>}
+ */
 function uploadOne(id, token, index, entry) {
   return new Promise((resolve, reject) => {
-    const progress = entry.element.querySelector(".file-progress");
+    const element = entry.element;
+    if (!element) throw new Error(`${entry.file.name} の行がありません`);
+    const progress = requireElement(".file-progress", HTMLElement, element);
     const bar = progress.firstElementChild;
+    if (!(bar instanceof HTMLElement))
+      throw new Error(".file-progress の中のバーがありません");
     progress.hidden = false;
-    entry.element.classList.remove("is-error");
+    element.classList.remove("is-error");
     const request = new XMLHttpRequest();
     request.open("PUT", `/api/reports/${id}/files/${index}`);
     request.setRequestHeader("Authorization", `Bearer ${token}`);
@@ -434,7 +532,7 @@ function uploadOne(id, token, index, entry) {
     request.addEventListener("load", () => {
       if (request.status >= 200 && request.status < 300) {
         bar.style.width = "100%";
-        entry.element.classList.add("is-done");
+        element.classList.add("is-done");
         resolve();
       } else {
         let message = `送れませんでした (${request.status})`;
@@ -443,21 +541,23 @@ function uploadOne(id, token, index, entry) {
         } catch {
           message = `送れませんでした (${request.status})`;
         }
-        entry.element.classList.add("is-error");
+        element.classList.add("is-error");
         reject(new Error(message));
       }
     });
     request.addEventListener("error", () => {
-      entry.element.classList.add("is-error");
+      element.classList.add("is-error");
       reject(new Error("通信が切れました"));
     });
     request.send(entry.file);
   });
 }
 
+/** @param {CreatedReport} result */
 async function uploadAll(result) {
   const failed = [];
   for (const [index, entry] of state.files.entries()) {
+    /** @type {Error | null} */
     let lastError = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
@@ -465,7 +565,7 @@ async function uploadAll(result) {
         lastError = null;
         break;
       } catch (e) {
-        lastError = e;
+        lastError = e instanceof Error ? e : new Error(String(e));
       }
     }
     if (lastError) failed.push(`${entry.file.name}: ${lastError.message}`);
@@ -475,13 +575,17 @@ async function uploadAll(result) {
 
 function turnstileToken() {
   const input = formElement.querySelector('[name="cf-turnstile-response"]');
-  return input ? input.value : "";
+  return input instanceof HTMLInputElement ? input.value : "";
 }
 
 function resetTurnstile() {
-  if (window.turnstile) window.turnstile.reset();
+  // Turnstile のスクリプト (report/index.html) が読み込まれていれば window.turnstile がある
+  /** @type {Window & { turnstile?: { reset(): void } }} */
+  const win = window;
+  if (win.turnstile) win.turnstile.reset();
 }
 
+/** @param {number | undefined} seconds */
 function retryText(seconds) {
   if (!seconds) return "";
   const minutes = Math.ceil(seconds / 60);
@@ -490,11 +594,15 @@ function retryText(seconds) {
     : `(あと約 ${minutes} 分)`;
 }
 
+/** @typedef {{ id: number, uploadToken: string | null }} CreatedReport */
+
+/** @param {SubmitEvent} event */
 async function submit(event) {
   event.preventDefault();
-  if (state.sending || !state.form) return;
-  const values = collect();
-  const { errors } = validateFields(state.form, values);
+  const form = state.form;
+  if (state.sending || !form) return;
+  const values = collect(form);
+  const { errors } = validateFields(form, values);
   showErrors(errors);
   if (Object.keys(errors).length) {
     setStatus(
@@ -504,7 +612,7 @@ async function submit(event) {
     const first = formElement.querySelector(
       ".is-invalid input, .is-invalid select, .is-invalid textarea",
     );
-    if (first) first.focus();
+    if (first instanceof HTMLElement) first.focus();
     return;
   }
   state.sending = true;
@@ -516,11 +624,12 @@ async function submit(event) {
       : "送っています",
   );
   try {
+    /** @type {CreatedReport} */
     const result = await getJson("/api/reports", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        form: state.form.id,
+        form: form.id,
         fields: values,
         files: state.files.map((entry) => ({
           name: entry.file.name,
@@ -537,28 +646,37 @@ async function submit(event) {
     state.sending = false;
     submitButton.disabled = false;
     resetTurnstile();
-    if (e.body && e.body.fields) showErrors(e.body.fields);
-    if (e.body && e.body.files) {
-      filesError.textContent = e.body.files;
+    const errorBody = e instanceof HttpError ? e.body : null;
+    if (errorBody && errorBody.fields) showErrors(errorBody.fields);
+    if (errorBody && errorBody.files) {
+      filesError.textContent = errorBody.files;
       filesError.style.display = "block";
     }
     const retry =
-      e.status === 429 && e.body ? ` ${retryText(e.body.retryAfter)}` : "";
-    setStatus("danger", `${e.message}${retry}`);
+      e instanceof HttpError && e.status === 429 && errorBody
+        ? ` ${retryText(errorBody.retryAfter)}`
+        : "";
+    setStatus("danger", `${errorMessage(e)}${retry}`);
   }
 }
 
+/**
+ * @param {CreatedReport} result
+ * @param {string[]} failed
+ */
 function finish(result, failed) {
   state.sending = false;
   clearDraft();
   formElement.hidden = true;
   done.hidden = false;
-  done.querySelector("[data-receipt]").textContent = `#${result.id}`;
-  done.querySelector("[data-done-files]").textContent = failed.length
-    ? `添付のうち ${failed.length} 件が届きませんでした (${failed.join("、")})。受付番号を書いて Discord か GitHub で送ってもらえると助かります。`
-    : state.files.length
-      ? `添付 ${state.files.length} 件も届きました。`
-      : "";
+  requireElement("[data-receipt]", HTMLElement, done).textContent =
+    `#${result.id}`;
+  requireElement("[data-done-files]", HTMLElement, done).textContent =
+    failed.length
+      ? `添付のうち ${failed.length} 件が届きませんでした (${failed.join("、")})。受付番号を書いて Discord か GitHub で送ってもらえると助かります。`
+      : state.files.length
+        ? `添付 ${state.files.length} 件も届きました。`
+        : "";
   done.focus();
   done.scrollIntoView({ behavior: "smooth", block: "center" });
 }
@@ -566,9 +684,11 @@ function finish(result, failed) {
 function reset() {
   state.files.forEach((entry) => entry.url && URL.revokeObjectURL(entry.url));
   state.files = [];
+  /** @type {Record<string, FieldValue>} */
   const keep = {};
   for (const key of ["os", "frontend", "version", "environment", "contact"]) {
-    if (state.values[key]) keep[key] = state.values[key];
+    const value = state.values[key];
+    if (value) keep[key] = value;
   }
   state.values = keep;
   renderFiles();
@@ -591,4 +711,7 @@ if (initial) selectForm(initial, false);
 formElement.addEventListener("input", onInput);
 formElement.addEventListener("change", onInput);
 formElement.addEventListener("submit", submit);
-done.querySelector("[data-again]").addEventListener("click", reset);
+requireElement("[data-again]", HTMLElement, done).addEventListener(
+  "click",
+  reset,
+);

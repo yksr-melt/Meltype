@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-import { error, now } from "./http.js";
+import type { ExecutionContext } from "@cloudflare/workers-types/index.ts";
+import type { Env } from "./env.ts";
+import { error, now } from "./http.ts";
 
 const FRESH = 60 * 60;
 const KEEP = 24 * 60 * 60;
@@ -17,8 +19,39 @@ const AI_ACCOUNTS = new Set([
   "devin-ai-integration",
 ]);
 
-async function api(path, env) {
-  const headers = {
+// GitHub の REST API の応答のうち、読むものだけ
+type Repo = {
+  html_url: string;
+  stargazers_count: number;
+  forks_count: number;
+  open_issues_count: number;
+};
+type Release = {
+  draft: boolean;
+  prerelease: boolean;
+  tag_name: string;
+  name: string | null;
+  published_at: string | null;
+  html_url: string;
+  body: string | null;
+  assets: {
+    name: string;
+    size: number;
+    download_count: number;
+    browser_download_url: string;
+    digest?: string | null;
+  }[];
+};
+type Contributor = {
+  type: string;
+  login: string;
+  avatar_url: string;
+  html_url: string;
+  contributions: number;
+};
+
+async function api<T>(path: string, env: Env): Promise<T> {
+  const headers: Record<string, string> = {
     "user-agent": "meltype-web",
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
@@ -29,7 +62,7 @@ async function api(path, env) {
   return response.json();
 }
 
-async function readme(repo) {
+async function readme(repo: string): Promise<string> {
   const response = await fetch(
     `https://raw.githubusercontent.com/${repo}/HEAD/README.md`,
     { headers: { "user-agent": "meltype-web" } },
@@ -37,26 +70,27 @@ async function readme(repo) {
   return response.ok ? response.text() : "";
 }
 
-export function parseSponsors(markdown) {
+export function parseSponsors(markdown: string): string[] {
   const start = markdown.indexOf("<!-- sponsors:start -->");
   const end = markdown.indexOf("<!-- sponsors:end -->");
   if (start < 0 || end < start) return [];
   const block = markdown.slice(start, end);
-  const logins = [];
+  const logins: string[] = [];
   for (const match of block.matchAll(
     /href="https:\/\/github\.com\/([A-Za-z0-9-]+)"/g,
   )) {
-    if (!logins.includes(match[1])) logins.push(match[1]);
+    const login = match[1];
+    if (login !== undefined && !logins.includes(login)) logins.push(login);
   }
   return logins;
 }
 
-async function fetchSummary(env) {
+async function fetchSummary(env: Env) {
   const repo = env.GITHUB_REPO || "yksr-melt/Meltype";
   const [info, releases, contributors, text] = await Promise.all([
-    api(`/repos/${repo}`, env),
-    api(`/repos/${repo}/releases?per_page=100`, env),
-    api(`/repos/${repo}/contributors?per_page=100`, env),
+    api<Repo>(`/repos/${repo}`, env),
+    api<Release[]>(`/repos/${repo}/releases?per_page=100`, env),
+    api<Contributor[]>(`/repos/${repo}/contributors?per_page=100`, env),
     readme(repo).catch(() => ""),
   ]);
   const published = releases.filter((release) => !release.draft);
@@ -114,7 +148,7 @@ async function fetchSummary(env) {
 
 let refreshStartedAt = 0;
 
-async function refresh(env) {
+async function refresh(env: Env): Promise<string> {
   const value = JSON.stringify(await fetchSummary(env));
   await env.CACHE.put(CACHE_KEY, value, {
     expirationTtl: KEEP,
@@ -123,7 +157,7 @@ async function refresh(env) {
   return value;
 }
 
-function respond(value, state) {
+function respond(value: string, state: "hit" | "stale" | "miss"): Response {
   return new Response(value, {
     headers: {
       "content-type": "application/json; charset=utf-8",
@@ -133,8 +167,13 @@ function respond(value, state) {
   });
 }
 
-export async function githubSummary(env, ctx) {
-  const cached = await env.CACHE.getWithMetadata(CACHE_KEY);
+export async function githubSummary(
+  env: Env,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+): Promise<Response> {
+  const cached = await env.CACHE.getWithMetadata<{ fetchedAt?: unknown }>(
+    CACHE_KEY,
+  );
   if (cached.value) {
     const fetchedAt = Number(cached.metadata && cached.metadata.fetchedAt) || 0;
     if (now() - fetchedAt >= FRESH) {
@@ -158,6 +197,6 @@ export async function githubSummary(env, ctx) {
   }
 }
 
-export function _resetGithubCache() {
+export function _resetGithubCache(): void {
   refreshStartedAt = 0;
 }

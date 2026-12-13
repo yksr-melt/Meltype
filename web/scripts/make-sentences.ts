@@ -14,7 +14,7 @@ import { finalKana, toRomaji } from "../public/assets/js/romaji.js";
 
 // 読みはひらがなと「ー、。！？〜「」（）」と「...」。日本語と英語が混ざった文は、英語の部分を英小文字・数字・「-」・空白で書く
 const READING = /^([ぁ-ゖー、。！？〜「」（）a-z0-9 -]|\.\.\.)+$/;
-// 長い文は打つのに疲れ、1 文の打鍵の上限 (src/typing.js) も大きくなる
+// 長い文は打つのに疲れ、1 文の打鍵の上限 (src/typing.ts) も大きくなる
 const MAX_KANA = 40;
 
 export type Files = [name: string, content: string][];
@@ -205,8 +205,10 @@ export function renderToJS({
 /* Copyright (C) 2026 Meltype Contributors */
 
 // scripts/make-sentences.ts が sentences/*.txt から作る。手で直さない。
+/** @type {{ id: string, label: string }[]} */
 export const KINDS = ${JSON.stringify(kinds, null, 2)};
 
+/** @type {{ kind: string, id: string, text: string, reading: string, retired?: boolean }[]} */
 export const SENTENCES = [
 ${sentences
   .map(
@@ -218,8 +220,9 @@ ${sentences
 
 const byId = new Map(SENTENCES.map((sentence) => [sentence.id, sentence]));
 
+/** @param {unknown} id */
 export function sentenceById(id) {
-  return byId.get(id) || null;
+  return (typeof id === "string" && byId.get(id)) || null;
 }
 `;
 }

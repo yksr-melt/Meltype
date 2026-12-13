@@ -1,8 +1,11 @@
 {
-  // 開発用のスクリプトとテスト。Node.js が型を取り除いて .ts のまま実行するので、出力しない
+  // 開発用のスクリプトとテストと web/ の本番コード。出力しない (Node.js と wrangler が .ts のまま実行する)
+  // web/public/assets/js はブラウザーにそのまま配信するので .js のまま JSDoc で型を書き、checkJs で検査する
+  // Worker (web/src) の Cloudflare の型は @cloudflare/workers-types/index.ts から型だけ import する (グローバルに入れると DOM・Node.js の型と衝突する)
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "strict": true,
     "noUncheckedIndexedAccess": true,
@@ -13,7 +16,8 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "allowJs": true
+    "allowJs": true,
+    "checkJs": true
   },
   // web/ のテストは make-sentences.ts が作る typing-sentences.js を import するので、package.json の typecheck で先に作る
   "include": ["mac/Tests", "android/tools", "bots", "tools", "web"]

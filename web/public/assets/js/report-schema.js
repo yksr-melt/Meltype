@@ -1,6 +1,43 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
+/** @typedef {"image" | "video" | "text" | "json"} FileGroup */
+/** @typedef {{ mime: string, group: FileGroup }} FileType */
+
+/**
+ * @typedef {object} FieldBase
+ * @property {string} id
+ * @property {string} label
+ * @property {string} [placeholder]
+ * @property {string} [hint]
+ * @property {number} [max] 文字数の上限。無ければ type ごとの LIMITS
+ */
+/**
+ * フォームに出す欄
+ * @typedef {FieldBase & ({ type: "text" | "textarea" | "code" } | { type: "select" | "checks", options: string[] })} Field
+ */
+/**
+ * フォームから外した欄。保存済みの報告の表示だけに使う
+ * @typedef {{ id: string, label: string, type: Field["type"] }} RetiredField
+ */
+/**
+ * @typedef {object} Form
+ * @property {string} id
+ * @property {string} label
+ * @property {string} summary
+ * @property {string} template .github/ISSUE_TEMPLATE のファイル名
+ * @property {string} githubLabel
+ * @property {string} prefix
+ * @property {string} note
+ * @property {Field[]} required
+ * @property {Field[]} optional
+ * @property {RetiredField[]} [retired]
+ */
+/** checks の欄は string[]、ほかは string */
+/** @typedef {string | string[]} FieldValue */
+/** @typedef {Record<string, FieldValue>} Fields */
+/** @typedef {{ name: string, size: number, mime: string, group: FileGroup }} CheckedFile */
+
 export const LIMITS = {
   maxFiles: 3,
   maxFileBytes: 10 * 1024 * 1024,
@@ -12,6 +49,7 @@ export const LIMITS = {
   fileName: 200,
 };
 
+/** @type {Record<string, FileType>} */
 export const FILE_TYPES = {
   png: { mime: "image/png", group: "image" },
   jpg: { mime: "image/jpeg", group: "image" },
@@ -29,9 +67,13 @@ export const FILE_ACCEPT = Object.keys(FILE_TYPES)
   .map((ext) => "." + ext)
   .join(",");
 
+/**
+ * @param {unknown} name
+ * @returns {FileType | null}
+ */
 export function fileTypeOf(name) {
-  const match = /\.([a-z0-9]+)$/i.exec(String(name || ""));
-  return match ? FILE_TYPES[match[1].toLowerCase()] || null : null;
+  const ext = /\.([a-z0-9]+)$/i.exec(String(name || ""))?.[1];
+  return ext ? FILE_TYPES[ext.toLowerCase()] || null : null;
 }
 
 const FRONTENDS = [
@@ -44,6 +86,7 @@ const FRONTENDS = [
 ];
 const OS_SIMPLE = ["Windows", "Mac", "Linux"];
 
+/** @type {Field} */
 const CONTACT = {
   id: "contact",
   label: "連絡先",
@@ -53,6 +96,7 @@ const CONTACT = {
   max: LIMITS.contact,
 };
 
+/** @type {Field} */
 const ENVIRONMENT = {
   id: "environment",
   label: "実行環境",
@@ -62,6 +106,7 @@ const ENVIRONMENT = {
 
 export const PRIVATE_FIELDS = ["contact", "log", "environment"];
 
+/** @type {Form[]} */
 export const FORMS = [
   {
     id: "bug",
@@ -269,15 +314,24 @@ export const FORMS = [
   },
 ];
 
+/**
+ * @param {unknown} id
+ * @returns {Form | null}
+ */
 export function formById(id) {
   return FORMS.find((form) => form.id === id) || null;
 }
 
+/**
+ * @param {unknown} template
+ * @returns {Form | null}
+ */
 export function formByTemplate(template) {
   const name = String(template || "").toLowerCase();
   return FORMS.find((form) => form.template === name) || null;
 }
 
+/** @param {Field} field */
 export function maxLength(field) {
   return (
     field.max ||
@@ -288,6 +342,11 @@ export function maxLength(field) {
   );
 }
 
+/**
+ * @param {Field} field
+ * @param {unknown} raw
+ * @returns {FieldValue}
+ */
 function cleanValue(field, raw) {
   if (field.type === "checks") {
     const list = Array.isArray(raw)
@@ -302,26 +361,40 @@ function cleanValue(field, raw) {
   return field.type === "code" ? text.replace(/\s+$/, "") : text.trim();
 }
 
+/** @param {FieldValue} value */
 function isEmpty(value) {
   return Array.isArray(value) ? value.length === 0 : value === "";
 }
 
+/**
+ * @param {Form} form
+ * @param {unknown} input
+ * @returns {{ errors: Record<string, string>, fields: Fields }}
+ */
 export function validateFields(form, input) {
+  /** @type {Record<string, string>} */
   const errors = {};
+  /** @type {Fields} */
   const fields = {};
-  const source = input && typeof input === "object" ? input : {};
-  for (const [field, required] of [
-    ...form.required.map((f) => [f, true]),
-    ...form.optional.map((f) => [f, false]),
+  /** @type {Map<string, unknown>} */
+  const source = new Map(
+    input && typeof input === "object" ? Object.entries(input) : [],
+  );
+  for (const { field, required } of [
+    ...form.required.map((f) => ({ field: f, required: true })),
+    ...form.optional.map((f) => ({ field: f, required: false })),
   ]) {
-    const value = cleanValue(field, source[field.id]);
+    const value = cleanValue(field, source.get(field.id));
     if (isEmpty(value)) {
       if (required)
         errors[field.id] =
           field.type === "select" ? "選んでください" : "書いてください";
       continue;
     }
-    if (field.type === "select" && !field.options.includes(value)) {
+    if (
+      field.type === "select" &&
+      (typeof value !== "string" || !field.options.includes(value))
+    ) {
       errors[field.id] = "選択肢から選んでください";
       continue;
     }
@@ -335,7 +408,12 @@ export function validateFields(form, input) {
   return { errors, fields };
 }
 
+/**
+ * @param {unknown} files
+ * @returns {{ error: string, files?: undefined } | { files: CheckedFile[], error?: undefined }}
+ */
 export function validateFiles(files) {
+  /** @type {readonly ({ name?: unknown, size?: unknown } | null | undefined)[]} */
   const list = Array.isArray(files) ? files : [];
   if (list.length > LIMITS.maxFiles)
     return { error: `添付は ${LIMITS.maxFiles} ファイルまでです` };
@@ -367,6 +445,10 @@ export function validateFiles(files) {
   return { files: clean };
 }
 
+/**
+ * @param {FieldValue | undefined} text
+ * @param {number} [length]
+ */
 function firstLine(text, length = 60) {
   const line =
     String(text || "")
@@ -376,6 +458,10 @@ function firstLine(text, length = 60) {
   return trimmed.length > length ? trimmed.slice(0, length - 1) + "…" : trimmed;
 }
 
+/**
+ * @param {Form} form
+ * @param {Fields} fields
+ */
 export function titleFor(form, fields) {
   switch (form.id) {
     case "bug":
@@ -393,17 +479,25 @@ export function titleFor(form, fields) {
   }
 }
 
+/**
+ * @param {Form} form
+ * @param {Fields} fields
+ */
 export function privateLabels(form, fields) {
   return [...form.required, ...form.optional]
-    .filter(
-      (field) =>
-        PRIVATE_FIELDS.includes(field.id) &&
-        fields[field.id] != null &&
-        !isEmpty(fields[field.id]),
-    )
+    .filter((field) => {
+      const value = fields[field.id];
+      return (
+        PRIVATE_FIELDS.includes(field.id) && value != null && !isEmpty(value)
+      );
+    })
     .map((field) => field.label);
 }
 
+/**
+ * @param {Form} form
+ * @param {Fields} fields
+ */
 export function toMarkdown(form, fields) {
   const parts = [];
   for (const field of [
@@ -425,6 +519,10 @@ export function toMarkdown(form, fields) {
 }
 
 // Issue の本文。ダッシュボードの下書きの表示と、Worker が作る Issue の本文の両方に使う
+/**
+ * @param {Form} form
+ * @param {{ id: number, created_at: number, fields: Fields, attachments: { name: string, size: number, uploaded_at: number | null }[] }} report created_at は UNIX 秒
+ */
 export function issueBody(form, report) {
   const lines = [toMarkdown(form, report.fields)];
   const files = report.attachments.filter((a) => a.uploaded_at);
@@ -445,6 +543,7 @@ export function issueBody(form, report) {
   return lines.join("\n\n");
 }
 
+/** @param {number} bytes */
 export function formatBytes(bytes) {
   if (bytes >= 1024 * 1024)
     return `${(bytes / 1024 / 1024).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} MB`;

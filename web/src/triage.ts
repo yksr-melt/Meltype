@@ -3,12 +3,13 @@
 
 // 報告の振り分け (Issue にする・アーカイブ・受信箱に戻す)。Issue は bot の GitHub App (meltype-helper) で作る
 import { formById, issueBody } from "../public/assets/js/report-schema.js";
-import { error, json, now, readJson } from "./http.js";
+import type { Env } from "./env.ts";
+import { error, isObject, json, now, readJson } from "./http.ts";
 
 const TITLE_MAX = 256;
 const GITHUB_API = "https://api.github.com";
 
-function base64Url(bytes) {
+function base64Url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
@@ -16,7 +17,7 @@ function base64Url(bytes) {
 }
 
 // WebCrypto は PKCS#8 しか読めない。GitHub が配る鍵 (BEGIN RSA PRIVATE KEY、PKCS#1) は README の手順で PKCS#8 に変換して入れる
-async function appJwt(env) {
+async function appJwt(env: Env): Promise<string> {
   const pem = String(env.GITHUB_APP_PRIVATE_KEY);
   if (!pem.includes("BEGIN PRIVATE KEY"))
     throw new Error(
@@ -34,7 +35,7 @@ async function appJwt(env) {
     ["sign"],
   );
   const at = now();
-  const encode = (value) =>
+  const encode = (value: unknown) =>
     base64Url(new TextEncoder().encode(JSON.stringify(value)));
   // iat を 60 秒戻すのは、GitHub との時計のずれで「未来の JWT」として断られないため (GitHub の推奨)
   const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iat: at - 60, exp: at + 540, iss: String(env.GITHUB_APP_ID) })}`;
@@ -46,7 +47,12 @@ async function appJwt(env) {
   return `${unsigned}.${base64Url(new Uint8Array(signature))}`;
 }
 
-async function github(method, path, token, body) {
+async function github<T>(
+  method: "GET" | "POST",
+  path: string,
+  token: string,
+  body?: unknown,
+): Promise<T> {
   const response = await fetch(`${GITHUB_API}${path}`, {
     method,
     headers: {
@@ -65,10 +71,14 @@ async function github(method, path, token, body) {
   return response.json();
 }
 
-async function installationToken(env, repo) {
+async function installationToken(env: Env, repo: string): Promise<string> {
   const jwt = await appJwt(env);
-  const installation = await github("GET", `/repos/${repo}/installation`, jwt);
-  const { token } = await github(
+  const installation = await github<{ id: number }>(
+    "GET",
+    `/repos/${repo}/installation`,
+    jwt,
+  );
+  const { token } = await github<{ token: string }>(
     "POST",
     `/app/installations/${installation.id}/access_tokens`,
     jwt,
@@ -80,14 +90,19 @@ async function installationToken(env, repo) {
   return token;
 }
 
-export function issueUrl(env, issue) {
+export function issueUrl(env: Env, issue: number | null): string | null {
   return issue ? `https://github.com/${env.GITHUB_REPO}/issues/${issue}` : null;
 }
 
-export async function createIssue(request, env, id) {
+export async function createIssue(
+  request: Request,
+  env: Env,
+  id: number,
+): Promise<Response> {
   const { body, error: invalid } = await readJson(request, 4096);
   if (invalid) return invalid;
-  const title = typeof body?.title === "string" ? body.title.trim() : "";
+  const title =
+    isObject(body) && typeof body.title === "string" ? body.title.trim() : "";
   if (!title || title.length > TITLE_MAX)
     return error(422, `タイトルは 1〜${TITLE_MAX} 字で書いてください`);
   if (!env.GITHUB_REPO || !env.GITHUB_APP_ID || !env.GITHUB_APP_PRIVATE_KEY) {
@@ -103,7 +118,13 @@ export async function createIssue(request, env, id) {
     "SELECT id, form, fields, created_at, issue FROM reports WHERE id = ?",
   )
     .bind(id)
-    .first();
+    .first<{
+      id: number;
+      form: string;
+      fields: string;
+      created_at: number;
+      issue: number | null;
+    }>();
   if (!report) return error(404, "その報告は見つかりません");
   if (report.issue)
     return error(409, `この報告はもう #${report.issue} にしてあります`);
@@ -111,21 +132,27 @@ export async function createIssue(request, env, id) {
     "SELECT name, size, uploaded_at FROM attachments WHERE report_id = ? ORDER BY idx",
   )
     .bind(id)
-    .all();
+    .all<{ name: string; size: number; uploaded_at: number | null }>();
   const form = formById(report.form);
 
-  let created;
+  let created: { number: number };
   try {
+    if (!form) throw new Error(`報告の種類 ${report.form} がありません`);
     const token = await installationToken(env, env.GITHUB_REPO);
-    created = await github("POST", `/repos/${env.GITHUB_REPO}/issues`, token, {
-      title,
-      body: issueBody(form, {
-        ...report,
-        fields: JSON.parse(report.fields),
-        attachments,
-      }),
-      labels: [form.githubLabel],
-    });
+    created = await github<{ number: number }>(
+      "POST",
+      `/repos/${env.GITHUB_REPO}/issues`,
+      token,
+      {
+        title,
+        body: issueBody(form, {
+          ...report,
+          fields: JSON.parse(report.fields),
+          attachments,
+        }),
+        labels: [form.githubLabel],
+      },
+    );
   } catch (e) {
     console.error("Issue を作れませんでした", e);
     return error(
@@ -144,20 +171,20 @@ export async function createIssue(request, env, id) {
   );
 }
 
-export async function archive(env, id) {
+export async function archive(env: Env, id: number): Promise<Response> {
   const updated = await env.DB.prepare(
     "UPDATE reports SET archived_at = COALESCE(archived_at, ?) WHERE id = ? RETURNING archived_at",
   )
     .bind(now(), id)
-    .first();
+    .first<{ archived_at: number }>();
   if (!updated) return error(404, "その報告は見つかりません");
   return json({ archived_at: updated.archived_at });
 }
 
-export async function unarchive(env, id) {
+export async function unarchive(env: Env, id: number): Promise<Response> {
   const report = await env.DB.prepare("SELECT issue FROM reports WHERE id = ?")
     .bind(id)
-    .first();
+    .first<{ issue: number | null }>();
   if (!report) return error(404, "その報告は見つかりません");
   if (report.issue)
     return error(

@@ -1,24 +1,27 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-import { now } from "./http.js";
+import type { Env } from "./env.ts";
+import { now } from "./http.ts";
 
 const DAY = 24 * 60 * 60;
 const BATCH = 200;
 
-function days(value, fallback) {
+type AttachmentKey = { report_id: number; idx: number };
+
+function days(value: string | undefined, fallback: number): number {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-async function deleteObjects(env, rows) {
+async function deleteObjects(env: Env, rows: AttachmentKey[]): Promise<void> {
   if (!env.FILES) return;
   const keys = rows.map((row) => `reports/${row.report_id}/${row.idx}`);
   for (let i = 0; i < keys.length; i += 1000)
     await env.FILES.delete(keys.slice(i, i + 1000));
 }
 
-export async function cleanup(env, at = now()) {
+export async function cleanup(env: Env, at = now()) {
   const result = {
     staleReports: 0,
     staleFiles: 0,
@@ -32,7 +35,7 @@ export async function cleanup(env, at = now()) {
       "WHERE r.status = 'uploading' AND r.upload_expires_at < ? AND a.uploaded_at IS NULL LIMIT ?",
   )
     .bind(at, BATCH)
-    .all();
+    .all<AttachmentKey>();
   if (stale.results.length) {
     await deleteObjects(env, stale.results);
     await env.DB.batch(
@@ -57,7 +60,7 @@ export async function cleanup(env, at = now()) {
     "SELECT a.report_id, a.idx FROM attachments a JOIN reports r ON r.id = a.report_id WHERE r.created_at < ? LIMIT ?",
   )
     .bind(fileBefore, BATCH)
-    .all();
+    .all<AttachmentKey>();
   if (expiredFiles.results.length) {
     await deleteObjects(env, expiredFiles.results);
     await env.DB.batch(
@@ -75,7 +78,7 @@ export async function cleanup(env, at = now()) {
     "SELECT a.report_id, a.idx FROM attachments a JOIN reports r ON r.id = a.report_id WHERE r.created_at < ? LIMIT ?",
   )
     .bind(reportBefore, BATCH)
-    .all();
+    .all<AttachmentKey>();
   if (oldFiles.results.length) {
     await deleteObjects(env, oldFiles.results);
     await env.DB.batch(

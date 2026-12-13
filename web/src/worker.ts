@@ -1,10 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-import { requireAccess } from "./access.js";
-import { cleanup } from "./cleanup.js";
-import { githubSummary } from "./github.js";
-import { error } from "./http.js";
+import type {
+  Element,
+  ExecutionContext,
+  HTMLRewriterElementContentHandlers,
+  ScheduledController,
+} from "@cloudflare/workers-types/index.ts";
+import { requireAccess } from "./access.ts";
+import { cleanup } from "./cleanup.ts";
+import type { Env } from "./env.ts";
+import { githubSummary } from "./github.ts";
+import { error } from "./http.ts";
 import {
   createReport,
   getFile,
@@ -12,8 +19,8 @@ import {
   listReports,
   stats,
   uploadFile,
-} from "./reports.js";
-import { archive, createIssue, unarchive } from "./triage.js";
+} from "./reports.ts";
+import { archive, createIssue, unarchive } from "./triage.ts";
 import {
   addTrial,
   createSession,
@@ -22,14 +29,51 @@ import {
   exportTrials,
   flaggedSessions,
   sentenceCounts,
-} from "./typing.js";
+} from "./typing.ts";
 
-const routes = [
+// Workers のランタイムのグローバル。workers-types の HTMLRewriter は workers-types の Response を受け取り、DOM の Response と型が合わないので、DOM の型で宣言する
+declare class HTMLRewriter {
+  on(
+    selector: string,
+    handlers: HTMLRewriterElementContentHandlers,
+  ): HTMLRewriter;
+  transform(response: Response): Response;
+}
+
+type Context = {
+  request: Request;
+  env: Env;
+  ctx: Pick<ExecutionContext, "waitUntil">;
+  url: URL;
+  match: RegExpExecArray;
+};
+
+// ルートの正規表現のグループ。正規表現とハンドラーの番号がずれていたら 500 にする
+function group(match: RegExpExecArray, index: number): string {
+  const value = match[index];
+  if (value === undefined)
+    throw new Error(
+      `${match.input} の正規表現に ${index} 番目のグループがありません`,
+    );
+  return value;
+}
+
+const routes: [
+  method: string,
+  pattern: RegExp,
+  handler: (c: Context) => Promise<Response>,
+][] = [
   ["POST", /^\/api\/reports$/, (c) => createReport(c.request, c.env)],
   [
     "PUT",
     /^\/api\/reports\/(\d+)\/files\/(\d+)$/,
-    (c) => uploadFile(c.request, c.env, Number(c.match[1]), Number(c.match[2])),
+    (c) =>
+      uploadFile(
+        c.request,
+        c.env,
+        Number(group(c.match, 1)),
+        Number(group(c.match, 2)),
+      ),
   ],
   ["POST", /^\/api\/typing\/sessions$/, (c) => createSession(c.request, c.env)],
   [
@@ -52,7 +96,7 @@ const routes = [
   [
     "DELETE",
     /^\/api\/dashboard\/typing\/sessions\/([A-Za-z0-9_-]+)\/flagged$/,
-    (c) => deleteFlagged(c.env, c.match[1]),
+    (c) => deleteFlagged(c.env, group(c.match, 1)),
   ],
   ["GET", /^\/api\/github$/, (c) => githubSummary(c.env, c.ctx)],
   ["GET", /^\/api\/dashboard\/stats$/, (c) => stats(c.env)],
@@ -60,62 +104,74 @@ const routes = [
   [
     "GET",
     /^\/api\/dashboard\/reports\/(\d+)$/,
-    (c) => getReport(c.env, Number(c.match[1])),
+    (c) => getReport(c.env, Number(group(c.match, 1))),
   ],
   [
     "GET",
     /^\/api\/dashboard\/reports\/(\d+)\/files\/(\d+)$/,
     (c) =>
-      getFile(c.env, c.request, Number(c.match[1]), Number(c.match[2]), c.url),
+      getFile(
+        c.env,
+        c.request,
+        Number(group(c.match, 1)),
+        Number(group(c.match, 2)),
+        c.url,
+      ),
   ],
   [
     "POST",
     /^\/api\/dashboard\/reports\/(\d+)\/issue$/,
-    (c) => createIssue(c.request, c.env, Number(c.match[1])),
+    (c) => createIssue(c.request, c.env, Number(group(c.match, 1))),
   ],
   [
     "PUT",
     /^\/api\/dashboard\/reports\/(\d+)\/archive$/,
-    (c) => archive(c.env, Number(c.match[1])),
+    (c) => archive(c.env, Number(group(c.match, 1))),
   ],
   [
     "DELETE",
     /^\/api\/dashboard\/reports\/(\d+)\/archive$/,
-    (c) => unarchive(c.env, Number(c.match[1])),
+    (c) => unarchive(c.env, Number(group(c.match, 1))),
   ],
 ];
 
-class SetAttribute {
-  constructor(attribute, value) {
+class SetAttribute implements HTMLRewriterElementContentHandlers {
+  readonly attribute: string;
+  readonly value: string;
+
+  constructor(attribute: string, value: string) {
     this.attribute = attribute;
     this.value = value;
   }
 
-  element(element) {
+  element(element: Element) {
     element.setAttribute(this.attribute, this.value);
   }
 }
 
-class Hide {
-  element(element) {
+class Hide implements HTMLRewriterElementContentHandlers {
+  element(element: Element) {
     element.setAttribute("hidden", "");
   }
 }
 
-class AbsoluteUrl {
-  constructor(attribute, origin) {
+class AbsoluteUrl implements HTMLRewriterElementContentHandlers {
+  readonly attribute: string;
+  readonly origin: string;
+
+  constructor(attribute: string, origin: string) {
     this.attribute = attribute;
     this.origin = origin;
   }
 
-  element(element) {
+  element(element: Element) {
     const value = element.getAttribute(this.attribute);
     if (value && value.startsWith("/"))
       element.setAttribute(this.attribute, new URL(value, this.origin).href);
   }
 }
 
-async function page(request, env, url) {
+async function page(request: Request, env: Env, url: URL): Promise<Response> {
   const response = await env.ASSETS.fetch(request);
   if (!(response.headers.get("content-type") || "").includes("text/html"))
     return response;
@@ -137,7 +193,7 @@ async function page(request, env, url) {
     .transform(response);
 }
 
-function isAdminPath(pathname) {
+function isAdminPath(pathname: string): boolean {
   return (
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/") ||
@@ -146,7 +202,11 @@ function isAdminPath(pathname) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: Pick<ExecutionContext, "waitUntil">,
+  ): Promise<Response> {
     const url = new URL(request.url);
     if (isAdminPath(url.pathname)) {
       const denied = await requireAccess(request, env);
@@ -159,21 +219,24 @@ export default {
         return error(403, "このページからは操作できません");
     }
     if (!url.pathname.startsWith("/api/")) return page(request, env, url);
-    const matching = routes.filter(([, pattern]) => pattern.test(url.pathname));
+    const matching = routes.flatMap(([method, pattern, handler]) => {
+      const match = pattern.exec(url.pathname);
+      return match ? [{ method, match, handler }] : [];
+    });
     if (!matching.length) return error(404, "見つかりません");
     const route = matching.find(
-      ([method]) =>
+      ({ method }) =>
         method === request.method ||
         (method === "GET" && request.method === "HEAD"),
     );
     if (!route) return error(405, "この方法では使えません");
     try {
-      return await route[2]({
+      return await route.handler({
         request,
         env,
         ctx,
         url,
-        match: route[1].exec(url.pathname),
+        match: route.match,
       });
     } catch (e) {
       console.error(e);
@@ -184,7 +247,11 @@ export default {
     }
   },
 
-  async scheduled(controller, env, ctx) {
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    ctx: Pick<ExecutionContext, "waitUntil">,
+  ): Promise<void> {
     ctx.waitUntil(
       cleanup(env)
         .then((result) => console.log("掃除しました", JSON.stringify(result)))
