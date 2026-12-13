@@ -44,11 +44,12 @@ internal static class Program
                 {
                     var text = new Conversion.CompositionTextState();
                     var env = TestSupport.Env(TypingHarness.Detector);
-                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Conversion.CompositionText.Append(text, c);
+                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Conversion.TextEdits.Append(text, c);
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                    Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(Conversion.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env)).Length > 0 ? $" +{Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env))}" : ""));
+                    var typed = Conversion.TypedText.Of(text, env);
+                    Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(typed).Select(u => $"{u.Raw}={u.Kana}")) + (typed.Pending.Length > 0 ? $" +{typed.Pending}" : ""));
                     TypingHarness.Detector.Lattice.LatticeTrace = Console.WriteLine;
-                    var segments = Conversion.CompositionText.Segments(Conversion.CompositionText.Read(text, env), env);
+                    var segments = Conversion.TextSegments.Segments(typed);
                     TypingHarness.Detector.Lattice.LatticeTrace = null;
                     Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
                 }

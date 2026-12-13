@@ -53,7 +53,7 @@ public static class ImeContractTests
 
         public IKanjiConverter Converter { get; init; } = new TypingHarness.FakeConverter();
         public CompositionServices Services { get; init; } = new();
-        public Func<string, long, IReadOnlyList<string>>? Candidates { get; init; }
+        public Func<string, Deadline, IReadOnlyList<string>>? Candidates { get; init; }
 
         public SnippetStore Snippets { get; } = new(null);
 
@@ -980,7 +980,7 @@ public static class ImeContractTests
             }).ToList();
         }
 
-        public IReadOnlyList<string> Candidates(string reading, long deadline)
+        public IReadOnlyList<string> Candidates(string reading, Deadline deadline)
         {
             Expanded.Add(reading);
             return reading switch
@@ -1220,9 +1220,10 @@ public static class ImeContractTests
         front.Settings.LiveConversion = true;
         front.Event("StateRequested");
         front.LateResults = true;
-        var started = Environment.TickCount64;
-        Assert.Equal("にほんご", View(front.Type("nihongo")[^1]).GetProperty("text").GetString(), front.Trace);
-        Assert.True(Environment.TickCount64 - started < 2000, "変換エンジンの答えを待たない");
+        // 変換エンジンは release まで答えない (時間の上限は、待ってしまったときに止めるため)
+        var typing = Task.Run(() => front.Type("nihongo"));
+        Assert.True(typing.Wait(5000), "変換エンジンの答えを待たない");
+        Assert.Equal("にほんご", View(typing.Result[^1]).GetProperty("text").GetString(), front.Trace);
         release.Set();
     }
 
