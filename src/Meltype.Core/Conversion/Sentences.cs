@@ -89,7 +89,6 @@ internal static class Sentences
             return new StartedSentence.Fixed(new Clause.Fixed(utility.Reading ?? typed.Raw, utility.Reading is null, [.. utility.Candidates])
             {
                 Raw = typed.Raw,
-                FixedNotes = utility.Notes,
                 FixedColors = utility.Colors,
                 NotLearned = [.. utility.NotLearned],
             });
