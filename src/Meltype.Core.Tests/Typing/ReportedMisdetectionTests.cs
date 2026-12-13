@@ -42,9 +42,13 @@ public static class ReportedMisdetectionTests
         Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
             ("bottomo", "botとも"), ("dottonet", "dotとnet"));
         // readings-extra.txt (げっと・ぴちょん・みんちょう・まるべり)。get + と (#3022)・pit + よん (#2965)・IPAm + いんちょう・もとやま + rub + えり にしない
-        Check(("getto", "げっと"), ("gettosita", "げっとした"), ("pityon", "ぴちょん"), ("IPAminchou", "IPAみんちょう"), ("motoyamaruberi", "もとやまるべり"),
+        // readings-extra.txt (りぐれ)。rig + うれ にしない (#2859)
+        Check(("getto", "げっと"), ("gettosita", "げっとした"), ("pityon", "ぴちょん"), ("IPAminchou", "IPAみんちょう"), ("motoyamaruberi", "もとやまるべり"), ("rigure", "りぐれ"),
             // 英単語は今までどおり
-            ("get", "get"), ("getting", "getting"), ("gettogether", "gettogether"), ("pity", "pity"), ("pitch", "pitch"), ("minimum", "minimum"), ("rubber", "rubber"));
+            ("get", "get"), ("getting", "getting"), ("gettogether", "gettogether"), ("pity", "pity"), ("pitch", "pitch"), ("minimum", "minimum"), ("rubber", "rubber"),
+            ("rig", "rig"), ("rigs", "rigs"), ("rigging", "rigging"));
+        // #2017: Fluorite が Flu + おりて になっていた (今は english.txt の語で英語)
+        Check(("Fluorite", "Fluorite"), ("fluorite", "fluorite"));
     }
 
     [Fact]
