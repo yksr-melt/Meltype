@@ -80,7 +80,7 @@ internal static class ClauseResize
     {
         var clauses = conversion.Clauses;
         var raws = clauses.Any(c => c.IsEnglish && c.Kana is null) ? null
-            : CompositionText.RawForKanas(CompositionText.Read(input.Text, env), env, [.. clauses.Select(c => c.IsEnglish ? c.Kana! : c.Reading)]);
+            : TypedText.Of(input.Text, env).RawForKanas([.. clauses.Select(c => c.IsEnglish ? c.Kana! : c.Reading)]);
         for (var i = 0; i < clauses.Count; i++)
         {
             var clause = raws is not null && !clauses[i].IsEnglish ? clauses[i] with { Raw = raws[i] } : clauses[i];
@@ -97,7 +97,7 @@ internal static class ClauseResize
         // 英語の文節の読みは、打った英字
         var raws = clauses.Take(index + count).Select(c => c.IsEnglish ? c.Reading : c.Raw).ToList();
         if (raws.Any(raw => raw is null)) return null;
-        return CompositionText.KanaForSegment(CompositionText.Read(input.Text, env), env,
+        return TypedText.Of(input.Text, env).KanaForSegment(
             [new(IsEnglish: false, "", string.Concat(raws.Take(index))), new(IsEnglish: false, "", string.Concat(raws.Skip(index)))], 1);
     }
 

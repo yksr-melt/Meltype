@@ -23,8 +23,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 {
     // ---- 日本語のノードの生起コスト ----
     // 1 文字の語 1.5・付属語 0.8 は JapaneseLexicon.WordCost
-    // 日本語の語 (readings.txt・readings-extra.txt と活用した形)・同梱の語句の読み (phrases.txt の どしたの)・
-    // ユーザーがかなに直して覚えた語・english.txt の日本語由来の語 (sushi) をローマ字で読んだかな
+    // 日本語の語 (readings.txt・readings-extra.txt と活用した形)・ユーザーがかなに直して覚えた語・english.txt の日本語由来の語 (sushi) をローマ字で読んだかな
     private const double JapaneseWordCost = 1;
     // katakana.txt の語 (ほすてぃんぐ) と brands.txt の読み (ぎっとはぶ)。katakana.txt は英単語をカタカナにした語 (アマゾン) が多いので、同じ綴りの英単語 (amazon) に譲る
     private const double KatakanaWordCost = 1.1;
@@ -643,7 +642,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     {
         var particle = IsNounParticle(kana);
         if (JapaneseLexicon.CommonWordCost(kana) is { } cost) return (new LatticeEdge(start, end, false, kana, true, particle), cost);
-        if (CommonReadings.Phrases.Contains(kana) || words.UserJapanese.Contains(kana)) return (new LatticeEdge(start, end, false, kana, true, false), JapaneseWordCost);
+        if (words.UserJapanese.Contains(kana)) return (new LatticeEdge(start, end, false, kana, true, false), JapaneseWordCost);
         if (CommonReadings.Katakana.Contains(kana) || CommonReadings.Brands.Contains(kana)) return (new LatticeEdge(start, end, false, kana, true, false), KatakanaWordCost);
         // readings-rare.txt の読みは katakana.txt とも重なる (おねしゃす) ので、ほかの一覧の軽い重みを先に使う
         if (JapaneseLexicon.IsRareWord(kana)) return (new LatticeEdge(start, end, false, kana, true, false), kana.Length < 5 ? ShortRareWordCost : RareWordCost);
@@ -792,7 +791,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     private bool IsWordPrefix(string kana) =>
         JapaneseLexicon.CommonHasPrefix(kana) || JapaneseLexicon.RareHasPrefix(kana) || CommonReadings.Katakana.HasPrefix(kana) || CommonReadings.Brands.HasPrefix(kana) ||
-        CommonReadings.Phrases.HasPrefix(kana) || words.UserJapanesePrefixes.Contains(kana);
+        words.UserJapanesePrefixes.Contains(kana);
 
     // 入力の最後まで: 後ろの入力途中の子音 (pending) と、する の活用を打っている途中 (commit|す・test|す|r。名詞に付く付属語)
     private void AddPending(JapaneseEdgeList list, string kana, int length, int unitsEnd, string pending)
@@ -1058,7 +1057,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
 
     // 打っている途中も、最後の子音までかなになるときだけ読めるとみなす (Meltype.bas を ばs と表示すると、確定で打ち間違いとして ば に直される)
     // . - でつないだ名前は区切りごとに調べる。ローマ字入力では . が 。なので、全体を 1 語として調べると、句点で区切った文 (kyouha.hare.desu) を読めない名前として英字にしていた (#1923)
-    private bool IsReadableName(string text) => text.Split('.', '-').All(label => words.Romaji.Analyze(label) is { IsValid: true, Partial: "" or "n" });
+    private bool IsReadableName(string text) => text.Split('.', '-').All(label => words.Romaji.Analyze(label, final: true) is { IsValid: true, Partial: "" });
 
     /// <summary>
     /// 短い語 (拡張子の長さ) の後ろが助詞で始まる日本語なら、その語の長さ。無ければ -1。
@@ -1136,7 +1135,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         var end = p + 1;
         while (end < text.Length && char.IsAsciiLetter(text[end])) end++;
         var letters = text[(p + 1)..end].ToLowerInvariant();
-        var whole = words.IsLatticeEnglishWord(learning, letters) || words.Romaji.AnalyzeFragment(letters[1..]) is not { IsValid: true, Partial: "" or "n" };
+        var whole = words.IsLatticeEnglishWord(learning, letters) || words.Romaji.AnalyzeFragment(letters[1..], final: true) is not { IsValid: true, Partial: "" };
         return whole ? end : p + 2;
     }
 
