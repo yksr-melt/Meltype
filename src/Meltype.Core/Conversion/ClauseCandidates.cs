@@ -193,21 +193,35 @@ internal static class ClauseCandidates
     }
 
     /// <summary>
-    /// 候補 candidate の幅の注記: 同じ記号・英数字・句読点の半角と全角が両方 candidates にあるとき (# と ＃、、 と ､ は見分けにくい)。
+    /// 候補 candidate の幅の注記: candidate と幅だけが違う候補があるとき (# と ＃、、 と ､、「選択」 と ｢選択｣ は見分けにくい)。
     /// </summary>
-    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate)
+    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
+        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
+
+    /// <summary>
+    /// candidate と other が同じ位置の字の幅だけで違うとき、candidate の幅 (全角・半角)。
+    /// 全角の字と半角の字の両方で違う・幅でない違いがある・同じ字なら None。
+    /// </summary>
+    private static CandidateNote WidthAgainst(string candidate, string other)
     {
-        var half = HalfWidth(candidate);
-        if (half != candidate && candidates.Contains(half)) return CandidateNote.FullWidth;
-        return candidates.Any(c => c != candidate && HalfWidth(c) == candidate) ? CandidateNote.HalfWidth : CandidateNote.None;
+        if (candidate.Length != other.Length) return CandidateNote.None;
+        var (full, half) = (false, false);
+        for (var i = 0; i < candidate.Length; i++)
+        {
+            if (candidate[i] == other[i]) continue;
+            if (HalfWidth(candidate[i]) == other[i]) full = true;
+            else if (HalfWidth(other[i]) == candidate[i]) half = true;
+            else return CandidateNote.None;
+        }
+        return full == half ? CandidateNote.None : full ? CandidateNote.FullWidth : CandidateNote.HalfWidth;
     }
 
     /// <summary>
-    /// 幅だけを半角にした字 (＃ → #)。句読点・中黒 (。、・) だけの候補は半角カタカナの形 (｡､･) にする。
+    /// 幅だけを半角にした字 (＃ → #)。句読点・中黒・カギ括弧 (。、・「」) は半角カタカナの形 (｡､･｢｣) にする。
     /// かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) は半角にしない (注記がすべての候補に付く)。
     /// </summary>
-    private static string HalfWidth(string text) =>
-        text.All(c => c is '。' or '、' or '・') ? KanaChars.ToHalfWidthKatakana(text) : TextChars.ToHalfWidth(text);
+    private static char HalfWidth(char c) =>
+        "。、・「」".IndexOf(c) is >= 0 and var i ? "｡､･｢｣"[i] : TextChars.ToHalfWidth(c.ToString())[0];
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)

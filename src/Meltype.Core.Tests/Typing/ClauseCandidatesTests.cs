@@ -451,6 +451,12 @@ public static class ClauseCandidatesTests
         Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ア"));
         Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ｱ"));
         Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["＃", "#"], "#"));
+        // 選択した文字を囲んだ括弧も、カギ括弧の全角・半角を見分ける
+        Assert.Equal(CandidateNote.FullWidth, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "「選択」"));
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "｢選択｣"));
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "『選択』"));
+        // 選択した文字の中の句読点・全角の英字は、括弧の幅と関係ない
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["（今日は、ＡＢ）", "(今日は、ＡＢ)"], "(今日は、ＡＢ)"));
     }
     [Fact]
     public static void Symbols_HalfWidthCandidate()

@@ -60,12 +60,10 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 
     /// <summary>
     /// ユーティリティ変換の Replace の文節。候補を足さず、変換エンジンの一覧も頼まない。Typed は読みが打った英字か (読みの決まらない変換: uuid())。
-    /// FixedNotes・FixedColors は候補と同じ順・件数の注記と色見本 (#rrggbbaa)。
+    /// FixedColors は候補と同じ順・件数の色見本 (#rrggbbaa)。
     /// </summary>
     public sealed record Fixed(string Reading, bool Typed, IReadOnlyList<string> Built) : Clause(Reading, Built)
     {
-        public IReadOnlyList<CandidateNote>? FixedNotes { get; init; }
-
         public IReadOnlyList<string?>? FixedColors { get; init; }
 
         internal override T Match<T>(Cases<T> cases) => cases.Fixed(this);
@@ -109,9 +107,6 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 
     /// <summary>英語の文節をローマ字として読んだかな。ほかの種類は null。</summary>
     public string? Kana => (this as English)?.RomajiKana;
-
-    /// <summary>ユーティリティ変換の文節の注記。null なら候補から決める (Composition の ConvertingPresentation.CandidateNotes)。</summary>
-    public IReadOnlyList<CandidateNote>? Notes => (this as Fixed)?.FixedNotes;
 
     /// <summary>ユーティリティ変換の文節の色見本。無ければ null。</summary>
     public IReadOnlyList<string?>? Colors => (this as Fixed)?.FixedColors;
