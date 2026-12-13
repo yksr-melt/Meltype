@@ -18,7 +18,7 @@ internal sealed class YearProgressConversion : IUtilityConversion
     {
         var days = DateTime.IsLeapYear(now.Year) ? 366 : 365;
         var elapsed = now.DayOfYear - 1;
-        // 切り上げると年末に 100.0% になるので、切り捨てる (12 月 31 日は 99.7%)
+        // 経過を実際より多く出さないように、小数第 1 位で切り捨てる
         var percent = Math.Floor(elapsed * 1000.0 / days) / 10;
         return [FormattableString.Invariant($"{now.Year}年"), EraConversion.LatestEraYear(now.Year),
             $"今年は{percent.ToString("0.0", CultureInfo.InvariantCulture)}%経過", FormattableString.Invariant($"今年は残り{days - elapsed}日")];
