@@ -92,18 +92,19 @@ internal static class TypedSymbols
             if (style.IsFixed(typed[open])) continue;
             DecideWidth(chars, half, style, open, close);
         }
+        // 設定「記号の形」で形を決めた記号も、語の頭の英語の前なら半角にする (!git・*excel は全角だと記法にならない)
         HalfWidthWordPrefixes(chars, half);
     }
 
     /// <summary>
-    /// 語の頭 (入力の始めか空白の後ろ) に打った * + は、続けて打った同じ記号ごと、すぐ後ろが英語なら半角にする (検索の *excel・+excel: issue #2224)。
-    /// 設定「記号の形」で ＊ ＋ を選んでいても半角にする。
+    /// 語の頭 (入力の始めか空白の後ろ) に打った * + ! は、続けて打った同じ記号ごと、すぐ後ろが英語なら半角にする
+    /// (検索の *excel・+excel: issue #2224。シェルのコマンドを実行する Claude Code・Jupyter の !git)。
     /// </summary>
     private static void HalfWidthWordPrefixes(List<(char C, SpanKind Kind)> chars, bool[] half)
     {
         for (var i = 0; i < chars.Count; i++)
         {
-            if (chars[i] is not { Kind: SpanKind.Symbol, C: '*' or '+' } || i > 0 && chars[i - 1].C != ' ') continue;
+            if (chars[i] is not { Kind: SpanKind.Symbol, C: '*' or '+' or '!' } || i > 0 && chars[i - 1].C != ' ') continue;
             var next = i + 1;
             while (next < chars.Count && chars[next] == chars[i]) next++;
             if (next < chars.Count && chars[next].Kind is SpanKind.English or SpanKind.Protected && char.IsAsciiLetter(chars[next].C))
