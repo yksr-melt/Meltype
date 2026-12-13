@@ -8,6 +8,8 @@
 # 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、Python 3.10 以降 (PYTHON で場所を指定できる)、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
 # できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
+# 環境変数 MELTYPE_WORDS に語の辞書のフォルダー、MELTYPE_MOZC_OUT に置く場所を指定できる
+# (「精度の比較」が main の語の辞書で main の側の mozc.data を作る。core.yml)。
 #
 # Mozc-UT の辞書 (https://github.com/utuhiro78/merge-ut-dictionaries などで作る mozcdic-ut.txt) を
 # 変換の候補に足す場合は、環境変数 MELTYPE_UT_DICTIONARY にそのファイルを指定する。
@@ -24,7 +26,8 @@ case "$(uname -s)" in
     Darwin) platform=mac; bazel_config=oss_macos ;;
     *) echo "対応していない OS です: $(uname -s)" >&2; exit 1 ;;
 esac
-out="$here/bin/$platform"
+out="${MELTYPE_MOZC_OUT:-$here/bin/$platform}"
+words="${MELTYPE_WORDS:-$here/../../dictionaries/words}"
 ut_dictionary="${MELTYPE_UT_DICTIONARY:-}"
 
 # src の有無ではなく .git で見る (GitHub Actions のキャッシュが src/third_party_cache だけを先に戻すため)。
@@ -125,7 +128,7 @@ fi
 # Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc・同じ Mozc-UT の辞書から作る
 # (Mozc は版の違うデータを読まない)。mozc_server の options から、ターゲットだけを替える。
 # どちらもビルドできてから置くので、失敗したら前の mozc_server と mozc.data の組が残る
-"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$here/../../dictionaries/words"
+"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$words"
 data_options=("${options[@]}")
 data_options[1]=//data_manager/oss:mozc_dataset_for_oss
 if ! "${BAZEL:-bazel}" "${data_options[@]}"; then

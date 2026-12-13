@@ -136,14 +136,16 @@ Pull Request とマージキューの必須チェック「精度の比較」は�
 - **よく使う語** ([下の説明](#よく使う語の判定の変化)): 期待は無く、判定だけで確定した見え方を比べます
 
 `--accuracy 出力 [相手の版の結果 …]` に相手の版の結果を渡すと、その報告の例とよく使う語もこの版で確かめます。チェックでは、main の側に Pull Request の結果を、Pull Request の側に main の結果を渡すので、まだ直していない報告を足しても、辞書から語を足した・消しても、同じ例どうしを比べます。
-手元では次のように比べます (`MELTYPE_MOZC` が要ります。`dictionaries/words/` を変えたときは、ブランチでビルドした `mozc_server` と `mozc.data` を指定します。main の側も同じものを使います)。
+手元では次のように比べます (`MELTYPE_MOZC` が要ります)。`dictionaries/words/` を変えたときは、`mozc.data` を側ごとに作ります。ブランチの側はブランチでビルドした `mozc_server` と `mozc.data`、main の側は同じ `mozc_server` と main の語の辞書で作った `mozc.data` を使います (チェックも同じように比べます)。
 
 ```bash
 tmp=$(mktemp -d)
 git worktree add ../meltype-base main
-dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/first.json"
-(cd ../meltype-base && dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/base.json" "$tmp/first.json")
-dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/current.json" "$tmp/base.json"
+native/mozc/build-mozc.sh                                     # ブランチの側 (native/mozc/bin/linux/)
+MELTYPE_WORDS=../meltype-base/dictionaries/words MELTYPE_MOZC_OUT="$tmp/base-mozc" native/mozc/build-mozc.sh   # main の側
+MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/first.json"
+(cd ../meltype-base && MELTYPE_MOZC="$tmp/base-mozc/mozc_server" dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/base.json" "$tmp/first.json")
+MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/current.json" "$tmp/base.json"
 node bots/github/pr-checks.ts compare "$tmp/base.json" "$tmp/current.json" "$tmp/changes.tsv"
 ```
 

@@ -4,6 +4,13 @@
 name: linux-mozc
 description: Build mozc_server for Linux
 
+inputs:
+  # 語の辞書のフォルダーと置く場所 (リポジトリからの相対パス)。空ならリポジトリの dictionaries/words と native/mozc/bin/linux/
+  words:
+    default: ''
+  out:
+    default: ''
+
 runs:
   using: composite
   steps:
@@ -44,6 +51,10 @@ runs:
       run: |
         mkdir -p "$HOME/mozc" "$HOME/bazel-cache"
         docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk -e PYTHON=/opt/python/cp312-cp312/bin/python3 \
+          ${WORDS:+-e MELTYPE_WORDS=/repo/$WORDS} ${OUT:+-e MELTYPE_MOZC_OUT=/repo/$OUT} \
           -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
           native/mozc/build-mozc.sh /mozc /cache
+      env:
+        WORDS: ${{ inputs.words }}
+        OUT: ${{ inputs.out }}
