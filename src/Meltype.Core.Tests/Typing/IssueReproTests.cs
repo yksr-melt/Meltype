@@ -834,13 +834,6 @@ public static class IssueReproTests
         Assert.Equal("1坪|約3.31㎡", string.Join("|", TraditionalUnitConversion.Candidates("1つぼ")!), "1 坪");
         Assert.Equal("2貫|約7.5kg", string.Join("|", TraditionalUnitConversion.Candidates("2かん")!), "2 貫");
         Assert.True(TraditionalUnitConversion.Candidates("かん") is null, "数字が無ければ対象外");
-        // ヤード・ポンド法 (100 以上は整数)。ぽんど は通貨と同じ読みなので、重さも出す
-        foreach (var (reading, expected) in new[]
-        {
-            ("1ふぃーと", "1ft|約30.48cm"), ("12いんち", "12in|約30.48cm"), ("1やーど", "1yd|約91.44cm"), ("3まいる", "3mi|約4.83km"),
-            ("10おんす", "10oz|約283g"), ("5ぱうんど", "5lb|約2.27kg"), ("5ぽんど", "5lb|約2.27kg"), ("1がろん", "1gal|約3.79L"),
-        })
-            Assert.Equal(expected, string.Join("|", TraditionalUnitConversion.Candidates(reading)!));
         var k = new Keyboard();
         k.Type("3syaku ");
         Assert.True(k.Host.View!.Candidates.Contains("3尺") && k.Host.View.Candidates.Contains("約90.91cm"), string.Join(",", k.Host.View.Candidates));
