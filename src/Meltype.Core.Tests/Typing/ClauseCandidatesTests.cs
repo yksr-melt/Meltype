@@ -438,6 +438,30 @@ public static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
     }
     [Fact]
+    public static void Punctuation_WidthNotes()
+    {
+        // #1217: 、 と ､ が両方候補にあっても、ピリオド・カンマと違って全角・半角の注記が無く見分けられなかった
+        foreach (var (typed, full, half) in new[] { (", ", "、", "､"), (". ", "。", "｡") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var view = k.Host.View!;
+            var candidates = view.Candidates.ToList();
+            Assert.Equal(CandidateNote.FullWidth, view.Notes?[candidates.IndexOf(full)], typed + string.Join(",", candidates));
+            Assert.Equal(CandidateNote.HalfWidth, view.Notes?[candidates.IndexOf(half)], typed + string.Join(",", candidates));
+        }
+        // かなには半角カタカナの候補が必ずあるので、注記を付けない
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ア"));
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["ア", "ｱ"], "ｱ"));
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["＃", "#"], "#"));
+        // 選択した文字を囲んだ括弧も、カギ括弧の全角・半角を見分ける
+        Assert.Equal(CandidateNote.FullWidth, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "「選択」"));
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "｢選択｣"));
+        Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(["「選択」", "｢選択｣", "『選択』"], "『選択』"));
+        // 選択した文字の中の句読点・全角の英字は、括弧の幅と関係ない
+        Assert.Equal(CandidateNote.HalfWidth, ClauseCandidates.WidthNote(["（今日は、ＡＢ）", "(今日は、ＡＢ)"], "(今日は、ＡＢ)"));
+    }
+    [Fact]
     public static void Symbols_HalfWidthCandidate()
     {
         // 報告: Space を続けて押して、記号も半角で出せるように。
