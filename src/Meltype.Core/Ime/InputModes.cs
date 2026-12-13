@@ -4,11 +4,10 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Input;
-using Meltype.Learning;
 
 namespace Meltype.Ime;
 
-/// <summary>日本語 / 英数の切り替え (モードを切り替えるキー・入力欄ごとのモードの記憶)。</summary>
+/// <summary>日本語 / 英数の切り替え (モードを切り替えるキー)。入力欄ごとのモードの記憶は Features.FieldModeMemory。</summary>
 internal static class InputModes
 {
     /// <summary>CapsLock・NumLock・ScrollLock。</summary>
@@ -18,19 +17,6 @@ internal static class InputModes
     internal static bool IsThumbKey(ImeSessionState state, int vk, Settings settings) =>
         settings.InputStyle == InputStyle.Kana && !ImeSession.Direct(state) && vk is VirtualKeys.Convert or VirtualKeys.NonConvert &&
         settings.KanaLayout is KanaLayout.Nicola or KanaLayout.NakayubiNicola or KanaLayout.Tron;
-
-    /// <summary>入力欄ごとのモードの記憶と、その入力欄の鍵。学習しない入力欄・学習が OFF なら記憶は null。</summary>
-    internal static (FieldModes? Modes, string? Key) FieldModeOf(ImeEnv env, ImeField? field) =>
-        (ImeFields.ForbidsLearning(field) || !env.Settings.ForApp(field?.App).LearningEnabled ? null : env.Parts.Services.FieldModes,
-         FieldModes.KeyOf(field?.App, field?.Element?.ClassName));
-
-    /// <summary>入力欄に入った: まだ何も打っていないことにし、前にこの入力欄で切り替えたモードにする。switches が false (受け持たない・ゲーム) なら切り替えない。</summary>
-    internal static void EnterField(ImeSessionState state, ImeEnv env, bool switches, string? before)
-    {
-        state.FreshFocus = true;
-        if (switches && !ImeSession.IsComposing(state) && LearnedMode(env, state.Field) is { } learned && learned != ShowsJapanese(state, before, env.App))
-            Switch(state, env, learned, before, toggle: false);
-    }
 
     /// <summary>
     /// 入力モードを切り替えるキー (ImeOn・ImeOff・設定「入力モード切り替えキー」・半角/全角・英数・かな・変換・無変換) とロックのキー。
@@ -77,22 +63,6 @@ internal static class InputModes
             : !(vk == VirtualKeys.Convert && ShowsJapanese(state, before, env.App) && field?.Selection is { Length: > 0 });
         if (!switches || IsThumbKey(state, vk, env.App)) return null;
         return key.Repeat ? ImeSession.Consumed : Switch(state, env, vk != VirtualKeys.NonConvert, before, toggle: false);
-    }
-
-    /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。</summary>
-    public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
-        !ImeFields.IsGame(env.Settings, field) && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
-
-    /// <summary>
-    /// 入力欄に入ってまだ何も打たないうちに切り替えたら、その入力欄のモードとして覚える。打ち始めたら (文字のキー・確定) 覚えない
-    /// (英単語を 1 つだけ英数で打つ、などの一時的な切り替え)。
-    /// </summary>
-    internal static void RememberFieldMode(ImeSessionState state, ImeEvent e, SessionResult result, bool explicitChange, bool wasJapanese, bool japanese,
-        FieldModes? fieldModes, string? fieldKey)
-    {
-        if (!state.FreshFocus) return;
-        if (explicitChange && japanese != wasJapanese && fieldKey is not null) fieldModes?.Remember(fieldKey, japanese);
-        if (ImeSession.IsComposing(state) || result.Commits.Count > 0 || e is ImeEvent.KeyPressed { Key.Ch: > 0 } or ImeEvent.KeyPressed { Key.Text: not null }) state.FreshFocus = false;
     }
 
     /// <summary>

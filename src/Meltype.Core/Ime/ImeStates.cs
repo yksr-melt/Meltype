@@ -33,7 +33,7 @@ internal static class ImeStates
         IEnumerable<int> composingControlKeys, IReadOnlyList<int> snippetKeys)
     {
         if (!active) return new ImeCapture();
-        // 修飾キー単独の割り当ては使えない (設定の読み込みで外す)。左右の Alt の単独押しは AltKeys
+        // 修飾キー単独の割り当ては使えない (設定の読み込みで外す)。左右の Alt の単独押しは Features.AltKeys
         var keys = settings.EffectiveToggleShortcuts.Where(shortcut => !ToggleShortcut.IsModifier(shortcut.Key))
             .Select(shortcut => new ImeShortcut(shortcut.Key, (int)shortcut.Modifiers))
             .Concat(InputModes.ModeKeys.Select(key => new ImeShortcut(key, 0)))

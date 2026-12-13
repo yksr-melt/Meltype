@@ -130,7 +130,7 @@ public sealed class ImeHost
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
             {
                 // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)
-                var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && InputModes.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
+                var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && Features.FieldModeMemory.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
                 return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(current, e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
             }
             session = ImeSession.Create(env);

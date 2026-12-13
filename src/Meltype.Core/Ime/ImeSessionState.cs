@@ -26,18 +26,6 @@ internal sealed class ImeSessionState
 {
     public ImeField? Field;
 
-    // 直前に入れた定型文 (すぐに Esc を押したら、打った ;名前 に戻す)
-    public (string Text, string Typed)? LastSnippet;
-
-    // 前の出来事の入力欄がゲームだった
-    public bool Game;
-
-    // ---- 左右の Alt の単独押し (設定「左 Alt で英数 / 右 Alt で日本語」) ----
-    // 押している左右の Alt と、単独押しにしない理由 (null なら、まだ単独押しの途中)
-    public int AltDown;
-
-    public string? AltNotAlone;
-
     // 最後に出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す (CompositionEnv.Shown)
     public CompositionView? ShownView;
 
@@ -45,10 +33,6 @@ internal sealed class ImeSessionState
     public bool ListedPredictions;
 
     public bool UnreadableCode;
-
-    // 入力欄に入ってから、まだ何も打っていない (この間に切り替えたモードを、入力欄のモードとして覚える)
-    // セッションはキーで作るので、作ったときはまだ何も打っていない
-    public bool FreshFocus = true;
 
     // ワークアラウンド: この入力欄の今の行のうち、本体が知っている文字 (通したキーの文字と確定した文字)。
     // キャレットが打つ以外で動いたら、空 (作ったときと同じ状態) に戻す
@@ -64,6 +48,18 @@ internal sealed class ImeSessionState
     /// フロントが渡すキャレットの前の文字 (before) だけで決め、打ったキーから行を追いかけない。
     /// </summary>
     public CodeField? Code;
+
+    // ---- 機能 (Features/) の状態。読み書きするのはその機能だけ ----
+    public readonly Features.AltKeyState Alt = new();
+
+    public readonly Features.SnippetState Snippet = new();
+
+    // 前の出来事の入力欄がゲームだった (Features.GameChat)
+    public bool Game;
+
+    // 入力欄に入ってから、まだ何も打っていない (Features.FieldModeMemory。この間に切り替えたモードを、入力欄のモードとして覚える)
+    // セッションはキーで作るので、作ったときはまだ何も打っていない
+    public bool FreshFocus = true;
 }
 
 /// <summary>
