@@ -5,8 +5,10 @@
 //   node tools/check-license-headers.ts
 //   ファイルの先頭の 2 行が、そのファイルのコメントで書いた次の 2 行か
 //     SPDX-License-Identifier: GPL-3.0-or-later
-//     Copyright (C) <年> Meltype Contributors
-//   (名前は誰が書いても Meltype Contributors にそろえる。誰が書いたかは Git の履歴に残る)
+//     Copyright (C) <年> MeltypeSKK Contributors
+//   (名前は誰が書いてもそろえる。誰が書いたかは Git の履歴に残る)
+//   このフォーク (Meltype SKK) で足したファイルは MeltypeSKK Contributors にする。
+//   上流 (yksr-melt/Meltype) から来たファイルは上流の著作権のまま Meltype Contributors で残し (上流のマージで食い違わないように)、どちらの名前も通す。
 // 違反があれば終了コード 1。
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -71,11 +73,11 @@ function check(comment: string, text: string) {
   const copyright = commentBody(lines[1] ?? "", comment);
   if (!copyright || !/^Copyright \(C\) \d{4} /.test(copyright))
     problems.push(
-      "2 行目 (shebang の後) が `Copyright (C) <年> Meltype Contributors` のコメントでありません",
+      "2 行目 (shebang の後) が `Copyright (C) <年> MeltypeSKK Contributors` のコメントでありません",
     );
-  else if (!copyright.endsWith(" Meltype Contributors"))
+  else if (!/ Meltype(SKK)? Contributors$/.test(copyright))
     problems.push(
-      `著作権の名前を Meltype Contributors にしてください (${copyright})`,
+      `著作権の名前を MeltypeSKK Contributors にしてください (${copyright})`,
     );
   return problems;
 }
@@ -101,7 +103,7 @@ if (failed) {
       "",
       "ソースファイルの先頭には、次の 2 行を入れてください (コメントの記号はファイルに合わせてください)。",
       "// SPDX-License-Identifier: GPL-3.0-or-later",
-      "// Copyright (C) 2026 Meltype Contributors",
+      "// Copyright (C) 2026 MeltypeSKK Contributors",
     ].join("\n"),
   );
   process.exitCode = 1;
