@@ -11,7 +11,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, GetKeyboardLayout, GetKeyboardState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
     KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, MapVirtualKeyW, SendInput, ToUnicode, VIRTUAL_KEY, VK_CAPITAL,
-    VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RWIN, VK_SHIFT,
+    VK_CONTROL, VK_KANA, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo, GetMessageExtraInfo,
@@ -75,18 +75,24 @@ pub fn grave_key() -> Option<u8> {
 pub fn char_of(vk: u8, param: KeyParam) -> Option<u16> {
     let mut state = [0u8; 256];
     unsafe { GetKeyboardState(&mut state) }.ok()?;
-    for key in [VK_CONTROL, VK_LCONTROL, VK_RCONTROL] {
-        state[usize::from(key.0)] = 0;
-    }
-    if !down(VK_MENU) {
-        for key in [VK_MENU, VK_LMENU, VK_RMENU] {
-            state[usize::from(key.0)] = 0;
-        }
-    }
+    sanitize_keyboard_state(&mut state, down(VK_MENU));
     let mut buffer = [0u16; 8];
     // 4 = キーボードの状態 (デッドキー) を変えない (Windows 10 1607 以降)
     let count = unsafe { ToUnicode(u32::from(vk), param.scan().code, Some(&state), &mut buffer, 4) };
     (count == 1).then_some(buffer[0])
+}
+
+/// ToUnicode に渡すキーボード状態から、不要な修飾・ロック状態を外す。
+/// Windows のかなロック (VK_KANA) が立っていると日本語配列の ToUnicode が半角カタカナ (a → ﾁ) を返すため外す (#3136)。
+fn sanitize_keyboard_state(state: &mut [u8; 256], alt_down: bool) {
+    for key in [VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_KANA] {
+        state[usize::from(key.0)] = 0;
+    }
+    if !alt_down {
+        for key in [VK_MENU, VK_LMENU, VK_RMENU] {
+            state[usize::from(key.0)] = 0;
+        }
+    }
 }
 
 fn class_is(window: HWND, name: &str) -> bool {
@@ -252,5 +258,44 @@ impl Reinjector {
             return false;
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_clears_vk_kana_and_ctrl_while_keeping_shift_and_caps() {
+        let mut state = [0u8; 256];
+        state[usize::from(VK_KANA.0)] = 0x01;
+        state[usize::from(VK_CONTROL.0)] = 0x80;
+        state[usize::from(VK_LCONTROL.0)] = 0x80;
+        state[usize::from(VK_RCONTROL.0)] = 0x80;
+        state[usize::from(VK_MENU.0)] = 0x80;
+        state[usize::from(VK_SHIFT.0)] = 0x80;
+        state[usize::from(VK_CAPITAL.0)] = 0x01;
+
+        sanitize_keyboard_state(&mut state, false);
+
+        assert_eq!(state[usize::from(VK_KANA.0)], 0);
+        assert_eq!(state[usize::from(VK_CONTROL.0)], 0);
+        assert_eq!(state[usize::from(VK_LCONTROL.0)], 0);
+        assert_eq!(state[usize::from(VK_RCONTROL.0)], 0);
+        assert_eq!(state[usize::from(VK_MENU.0)], 0);
+        assert_eq!(state[usize::from(VK_SHIFT.0)], 0x80);
+        assert_eq!(state[usize::from(VK_CAPITAL.0)], 0x01);
+    }
+
+    #[test]
+    fn sanitize_keeps_alt_when_alt_is_held() {
+        let mut state = [0u8; 256];
+        state[usize::from(VK_KANA.0)] = 0x81;
+        state[usize::from(VK_MENU.0)] = 0x80;
+
+        sanitize_keyboard_state(&mut state, true);
+
+        assert_eq!(state[usize::from(VK_KANA.0)], 0);
+        assert_eq!(state[usize::from(VK_MENU.0)], 0x80);
     }
 }
