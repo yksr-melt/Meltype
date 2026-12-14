@@ -2,10 +2,20 @@
 // Copyright (C) 2026 Meltype Contributors
 package app.meltype.keyboard.view
 
+import android.content.res.Resources
 import kotlin.math.roundToInt
 
 /** IME の表示幅とウィンドウの高さから、キーと候補バーに共通の寸法を dp で求める。 */
 object KeyboardHeights {
+    /**
+     * 寸法の計算に使うウィンドウの高さ (dp)。
+     * キー・候補帯・絵文字パネルの高さを一致させるため、全ビューでここから取る。
+     * `heightPixels` との max は取らず、システムバーを除いた `screenHeightDp` を使う
+     * （実際に使える高さに対して 45% の上限や分割画面での縮小を効かせるため）。
+     */
+    fun viewportHeightDp(resources: Resources): Float =
+        resources.configuration.screenHeightDp.toFloat()
+
     data class Metrics(
         val rowDp: Int,
         val barDp: Int,
@@ -32,13 +42,13 @@ object KeyboardHeights {
         val wide = w > h * 1.12f
         // 左右は表示幅の約 2%。狭い外画面でキーを削りすぎず、大画面でも親指が端から届く幅にする。
         val side = (w * 0.02f).roundToInt().coerceIn(8, 20)
-        val tablet = minOf(w, h) >= 600f
         // 横長では入力欄の高さが限られるので、キー・候補とも従来の横向き寸法を使う。
         if (wide) {
             val row = (h * 0.11f).roundToInt().coerceIn(48, 58)
-            val bar = (h * 0.07f).roundToInt().coerceIn(48, if (tablet) 56 else 64)
+            val bar = (h * 0.07f).roundToInt().coerceIn(48, 56)
             return Metrics(row, bar, side, edgeDp = 4, keyRadiusDp = 8, gapDp = 8f)
         }
+        val tablet = minOf(w, h) >= 600f
         // キー面の間の隙間。タップの判定には隙間も含めたセル全体を使う。縦の隙間も同じ値にする。
         // 横は 10 列で表示幅を使い切るので、10 列の 1 キー分の間隔 (キー面＋隙間) の 18% にする。
         // 幅 360dp の Galaxy で 6.2dp。広い画面では 8dp より広げない。4dp は幅の値が異常なときの下限。

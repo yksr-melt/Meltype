@@ -80,7 +80,7 @@ class KeyboardView(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
 
     private var metrics = KeyboardHeights.forViewport(
-        resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
+        resources.configuration.screenWidthDp.toFloat(), KeyboardHeights.viewportHeightDp(resources),
     )
     private val rowHeightPx: Float get() = metrics.rowDp * density
     private val gapPx: Float get() = (metrics.gapDp * density).roundToInt().toFloat()
@@ -92,7 +92,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun reflow(widthPx: Int) {
         val widthDp = if (widthPx > 0) widthPx / density
                       else resources.configuration.screenWidthDp.toFloat()
-        val heightDp = resources.configuration.screenHeightDp.toFloat()
+        val heightDp = KeyboardHeights.viewportHeightDp(resources)
         val nextMetrics = KeyboardHeights.forViewport(widthDp, heightDp)
         val nextLayout = FoldSplitLayout.forWindow(
             sourceLayout, widthDp, heightDp,

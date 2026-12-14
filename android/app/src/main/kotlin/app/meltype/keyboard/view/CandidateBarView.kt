@@ -29,7 +29,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     private var shownSelected: Int? = null
     // 候補どうしの間隔 (px)。キー面の隙間と同じ幅にする。
     private var candidateGapPx = (KeyboardHeights.forViewport(
-        resources.configuration.screenWidthDp.toFloat(), resources.configuration.screenHeightDp.toFloat(),
+        resources.configuration.screenWidthDp.toFloat(), KeyboardHeights.viewportHeightDp(resources),
     ).gapDp * density).roundToInt()
 
     init {
@@ -129,7 +129,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-        val metrics = KeyboardHeights.forViewport(widthDp, resources.configuration.screenHeightDp.toFloat())
+        val metrics = KeyboardHeights.forViewport(widthDp, KeyboardHeights.viewportHeightDp(resources))
         val side = (metrics.sideDp * density).toInt()
         row.setPadding(side, 0, side, 0)
         val gap = (metrics.gapDp * density).roundToInt()
