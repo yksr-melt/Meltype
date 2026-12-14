@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    SPDX-License-Identifier: GPL-3.0-or-later
+    Copyright (C) 2026 MeltypeSKK Contributors
+
+    SKK方式の変換機構 (SKK辞書・送り仮名変換・学習) を担うライブラリ。
+    Meltype.Core の変換制御層から参照する。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Meltype.Skk</AssemblyName>
+    <RootNamespace>Meltype.Skk</RootNamespace>
+    <Product>Meltype SKK</Product>
+    <Authors>MeltypeSKK Contributors</Authors>
+    <Copyright>Copyright (C) 2026 MeltypeSKK Contributors. GPL-3.0-or-later</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
+  </ItemGroup>
+</Project>
