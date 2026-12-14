@@ -68,15 +68,7 @@ internal sealed class MainWindow : Window
     public MainWindow(string[] args)
     {
         Title = "Meltype";
-        Width = 1000;
-        Height = 720;
-        // 拡大率が高いと 1000×720 が作業領域に入らない (#3105)。Width/Height はタイトルバーと枠を含まないので、その分を空ける (80 は Pages.cs の Popup と同じ)
-        if (Screens.Primary is { } screen)
-        {
-            var area = screen.WorkingArea.Size.ToSize(screen.Scaling);
-            Width = Math.Min(Width, area.Width - 80);
-            Height = Math.Min(Height, area.Height - 80);
-        }
+        // 大きさは指定せず Avalonia の既定に任せる。固定すると、拡大率が高い画面で作業領域に入らない (#3105)
         MinWidth = 640;
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
