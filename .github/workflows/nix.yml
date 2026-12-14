@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# Nix の flake (flake.nix・nix/) のパッケージをビルドする。ビルドの中で fcitx5 のアドオン (nix/fcitx5-meltype) と IBus のエンジン・設定アプリ (nix/meltype) のテストが走る。
+# aarch64 は手元で確かめないことが多いので、ここの ubuntu-24.04-arm で確かめる。
+name: nix
+
+on:
+  # Core・Settings の PackageReference を変えた PR で deps.json (NuGet の lock) の作り直し漏れが分かるように、PR も main と同じものを見る
+  pull_request:
+    paths:
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nix/**'
+      - 'linux/**'
+      - 'native/mozc/**'
+      - 'native/zenzai/zenzai.env'
+      - 'src/Meltype.Core/**'
+      - 'src/Meltype.Core.CApi/**'
+      - 'src/Meltype.Settings/**'
+      - 'src/Meltype.Setup.Core/**'
+      - 'src/Directory.Build.props'
+      - 'dictionaries/**'
+      - 'nuget.config'
+      - 'global.json'
+      - '.editorconfig'
+      - '.github/workflows/nix.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'flake.nix'
+      - 'flake.lock'
+      - 'nix/**'
+      - 'linux/**'
+      - 'native/mozc/**'
+      - 'native/zenzai/zenzai.env'
+      - 'src/Meltype.Core/**'
+      - 'src/Meltype.Core.CApi/**'
+      - 'src/Meltype.Settings/**'
+      - 'src/Meltype.Setup.Core/**'
+      - 'src/Directory.Build.props'
+      - 'dictionaries/**'
+      - 'nuget.config'
+      - 'global.json'
+      - '.editorconfig'
+      - '.github/workflows/nix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      # checks に入れたパッケージのビルド (テスト込み) と、flake の出力の評価
+      - name: nix flake check
+        run: nix flake check -L

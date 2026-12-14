@@ -36,6 +36,7 @@ const Comments = new Map(
     psm1: "#",
     sh: "#",
     py: "#",
+    nix: "#",
     lisp: ";",
     iss: ";",
   }),
