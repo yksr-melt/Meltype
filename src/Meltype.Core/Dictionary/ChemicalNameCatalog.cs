@@ -21,17 +21,13 @@ internal static class ChemicalNameCatalog
             if (fields.Length > 0 && fields[0] == "ひらがな") continue;
             if (fields.Length != 5) throw new InvalidDataException("chemical-compounds.txt は読み・日本語名・化学式・質量種別・出典の5列が必要です。");
             var compound = (fields[2].Replace('・', '·'), fields[3]);
-            Add(fields[0], compound);
-            if (TryHydrateReadingAlias(fields[0], out var hydrateReadingAlias)) Add(hydrateReadingAlias, compound);
-            if (TryUnqualifiedReadingAlias(fields[0], fields[1], out var readingAlias)) Add(readingAlias, compound);
-            foreach (var ionReadingAlias in IonReadingAliases(fields[0], fields[1])) Add(ionReadingAlias, compound);
+            foreach (var reading in ReadingVariants(Normalize(fields[0]), Normalize(fields[1]))) Add(reading, compound);
         }
 
         return names.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.SelectMany(compound => Format(compound.Formula, compound.Kind)).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
 
         void Add(string alias, (string Formula, string Kind) compound)
         {
-            alias = Normalize(alias);
             if (alias.Length == 0) return;
             if (!names.TryGetValue(alias, out var items)) names.Add(alias, items = []);
             if (!items.Contains(compound)) items.Add(compound);
@@ -47,81 +43,123 @@ internal static class ChemicalNameCatalog
         return [shown, $"{shown} ({kind}={mass.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)})"];
     }
 
-    private static bool TryHydrateReadingAlias(string reading, out string readingAlias)
+    /// <summary>
+    /// 1 行の読みから、価数と水和数の書き方が違う読みを作る。辞書の読みはどちらも数字で書くので
+    /// (りゅうさんてつ27すいわぶつ = 硫酸鉄(II)七水和物)、名前に書いた価数と水和数から数字の位置を探し、
+    /// 数字・読み・価数を省いた形に置き換える。どの書き方でも同じ候補を引けるようにするため。
+    /// </summary>
+    private static IEnumerable<string> ReadingVariants(string reading, string name)
     {
-        readingAlias = "";
-        const string ending = "すいわぶつ";
-        if (!reading.EndsWith(ending, StringComparison.Ordinal)) return false;
-        // 辞書には水和数の数字表記だけを置き、読みの違いはここで別名にする。十水和物は「じゅっすいわぶつ」と読む。
-        var numberStart = reading.Length - ending.Length;
-        while (numberStart > 0 && char.IsAsciiDigit(reading[numberStart - 1])) numberStart--;
-        if (numberStart == reading.Length - ending.Length) return false;
-        var number = reading[numberStart..^ending.Length];
-        var spokenNumber = number switch
+        var stem = reading;
+        var hydrate = HydrateOf(name);
+        if (hydrate is { } foundHydrate)
         {
-            "1" => "いち",
-            "2" => "に",
-            "3" => "さん",
-            "4" => "よん",
-            "5" => "ご",
-            "6" => "ろく",
-            "7" => "なな",
-            "8" => "はち",
-            "9" => "きゅう",
-            "10" => "じゅっ",
-            _ => "",
-        };
-        if (spokenNumber.Length == 0) return false;
-        readingAlias = reading[..numberStart] + spokenNumber + ending;
-        return true;
-    }
-
-    private static bool TryUnqualifiedReadingAlias(string reading, string name, out string readingAlias)
-    {
-        name = Normalize(name);
-        var open = name.LastIndexOf('(');
-        if (open >= 0 && name.EndsWith(')') && name[open..] is "(i)" or "(ii)" or "(iii)" or "(iv)" or "(v)" or "(vi)" or "(vii)" or "(viii)" or "(ix)" or "(x)")
-        {
-            readingAlias = reading.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
-            return true;
+            var ending = foundHydrate.Digits + "すいわぶつ";
+            if (!stem.EndsWith(ending, StringComparison.Ordinal))
+                throw new InvalidDataException($"chemical-compounds.txt: 「{reading}」の水和数を数字で書いていません。");
+            stem = stem[..^ending.Length];
         }
-        readingAlias = "";
-        return false;
+
+        var valence = ValenceOf(name);
+        var before = stem;
+        var after = "";
+        if (valence is { } foundValence)
+        {
+            var index = DigitTokenIndex(stem, foundValence.Digits);
+            if (index < 0)
+                throw new InvalidDataException($"chemical-compounds.txt: 「{reading}」に「{name}」の価数 {foundValence.Digits} を数字で書いていません。");
+            before = stem[..index];
+            after = stem[(index + foundValence.Digits.Length)..];
+        }
+
+        string[] valences = valence is { } valenceValue ? [valenceValue.Digits, valenceValue.Spoken, ""] : [""];
+        string[] hydrates = hydrate is { } hydrateValue ? [hydrateValue.Digits + "すいわぶつ", hydrateValue.Spoken + "すいわぶつ"] : [""];
+        return valences.SelectMany(valenceForm => hydrates.Select(hydrateForm => before + valenceForm + after + hydrateForm));
     }
 
-    private static IEnumerable<string> IonReadingAliases(string reading, string name)
+    /// <summary>名前の括弧に書いた価数 (I〜X) と、その読み。混合原子価は (II,III) のようにカンマで並べる。</summary>
+    private static (string Digits, string Spoken)? ValenceOf(string name)
     {
-        name = Normalize(name);
-        var romanStart = name.LastIndexOf('(');
-        var romanEnd = name.IndexOf(')', romanStart + 1);
-        if (romanStart < 0 || romanEnd < 0 || !name.EndsWith("いおん", StringComparison.Ordinal)) yield break;
-
-        var (valence, spokenValence) = name[(romanStart + 1)..romanEnd] switch
+        var open = name.LastIndexOf('(');
+        var close = open < 0 ? -1 : name.IndexOf(')', open + 1);
+        if (close < 0) return null;
+        var values = new List<int>();
+        foreach (var part in name[(open + 1)..close].Split(','))
         {
-            "i" => ("1", "いち"),
-            "ii" => ("2", "に"),
-            "iii" => ("3", "さん"),
-            "iv" => ("4", "よん"),
-            "v" => ("5", "ご"),
-            "vi" => ("6", "ろく"),
-            "vii" => ("7", "なな"),
-            "viii" => ("8", "はち"),
-            "ix" => ("9", "きゅう"),
-            "x" => ("10", "じゅう"),
-            _ => ("", ""),
-        };
-        if (valence.Length == 0) yield break;
+            if (RomanValue(part) is not { } value) return null;
+            values.Add(value);
+        }
+        return (string.Concat(values.Select(value => value.ToString(System.Globalization.CultureInfo.InvariantCulture))), string.Concat(values.Select(SpokenNumber)));
+    }
 
-        reading = Normalize(reading);
-        var ending = reading.EndsWith("さんいおん", StringComparison.Ordinal) ? "さんいおん" : "いおん";
-        if (!reading.EndsWith(ending, StringComparison.Ordinal)) yield break;
-        var numberStart = reading.Length - ending.Length;
-        while (numberStart > 0 && char.IsAsciiDigit(reading[numberStart - 1])) numberStart--;
-        if (numberStart == reading.Length - ending.Length || reading[numberStart..^ending.Length] != valence) yield break;
+    /// <summary>名前の末尾に書いた水和数 (一〜十) と、その読み。</summary>
+    private static (string Digits, string Spoken)? HydrateOf(string name)
+    {
+        const string ending = "水和物";
+        if (!name.EndsWith(ending, StringComparison.Ordinal) || name.Length <= ending.Length) return null;
+        if (KanjiValue(name[^(ending.Length + 1)]) is not { } value) return null;
+        // 十水和物は「じゅっすいわぶつ」と読む。
+        return (value.ToString(System.Globalization.CultureInfo.InvariantCulture), value == 10 ? "じゅっ" : SpokenNumber(value));
+    }
 
-        var stem = reading[..numberStart];
-        yield return stem + ending;
-        if (spokenValence.Length > 0) yield return stem + spokenValence + ending;
+    private static int? RomanValue(string roman) => roman switch
+    {
+        "i" => 1,
+        "ii" => 2,
+        "iii" => 3,
+        "iv" => 4,
+        "v" => 5,
+        "vi" => 6,
+        "vii" => 7,
+        "viii" => 8,
+        "ix" => 9,
+        "x" => 10,
+        _ => null,
+    };
+
+    private static int? KanjiValue(char number) => number switch
+    {
+        '一' => 1,
+        '二' => 2,
+        '三' => 3,
+        '四' => 4,
+        '五' => 5,
+        '六' => 6,
+        '七' => 7,
+        '八' => 8,
+        '九' => 9,
+        '十' => 10,
+        _ => null,
+    };
+
+    private static string SpokenNumber(int value) => value switch
+    {
+        1 => "いち",
+        2 => "に",
+        3 => "さん",
+        4 => "よん",
+        5 => "ご",
+        6 => "ろく",
+        7 => "なな",
+        8 => "はち",
+        9 => "きゅう",
+        10 => "じゅう",
+        _ => throw new ArgumentOutOfRangeException(nameof(value)),
+    };
+
+    /// <summary>text に数字のまとまりとして 1 回だけ現れる digits の位置。0 回か 2 回以上なら -1。</summary>
+    private static int DigitTokenIndex(string text, string digits)
+    {
+        var found = -1;
+        for (var index = 0; index <= text.Length - digits.Length; index++)
+        {
+            if (string.CompareOrdinal(text, index, digits, 0, digits.Length) != 0) continue;
+            if (index > 0 && char.IsAsciiDigit(text[index - 1])) continue;
+            if (index + digits.Length < text.Length && char.IsAsciiDigit(text[index + digits.Length])) continue;
+            if (found >= 0) return -1;
+            found = index;
+        }
+        return found;
     }
 
     private static string Normalize(string text) => string.Concat(text.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant()

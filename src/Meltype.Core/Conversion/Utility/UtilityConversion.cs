@@ -62,7 +62,6 @@ internal sealed record UtilityCandidates(IReadOnlyList<string> Candidates, Utili
 {
     private readonly IReadOnlyList<string>? _notLearned;
 
-    /// <summary>Replace の文節読み、または自動区切りをまたいで照合した候補の全体読み。</summary>
     public string? Reading { get; init; }
 
     /// <summary>候補と同じ順・件数の色見本 (#rrggbbaa)。無ければ null。</summary>
@@ -166,7 +165,7 @@ internal static class UtilityConversions
         var placement = replace?.Placement ?? (matches.Any(m => m.Placement == UtilityPlacement.Prepend) ? UtilityPlacement.Prepend : UtilityPlacement.Append);
         return WithoutDuplicates(new UtilityCandidates(matches.SelectMany(m => m.Candidates).ToList(), placement)
         {
-            Reading = replace is null ? matches.Select(m => m.Reading).FirstOrDefault(reading => reading is not null) : replace.Reading,
+            Reading = replace?.Reading,
             NotLearned = matches.SelectMany(m => m.NotLearned).ToList(),
             RankingKeys = matches.SelectMany(m => m.RankingKeys).GroupBy(pair => pair.Key, StringComparer.Ordinal)
                 .ToDictionary(g => g.Key, g => (IReadOnlyList<UtilityFormat>)g.SelectMany(pair => pair.Value).Distinct().ToList(), StringComparer.Ordinal),

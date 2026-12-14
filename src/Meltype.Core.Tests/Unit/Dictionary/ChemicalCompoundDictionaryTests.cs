@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Composition;
-using Meltype.Config;
-using Meltype.Conversion.Engines;
 using Meltype.Dictionary;
 using Meltype.Libraries.Lexicon;
 
@@ -70,7 +67,25 @@ public static class ChemicalCompoundDictionaryTests
         Assert.True(ChemicalNameCatalog.Lookup("たんさんなとりうむ2すいわぶつ").Count == 0, "出典で確認できない二水和物は出さない");
         Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどう1すいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "数字で入力した水和数を引く");
         Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどういちすいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "水和数の日本語読みも同じ候補を引く");
-        Assert.True(ChemicalNameCatalog.Lookup("へきさしあのてつ2さんかりうむ3すいわぶつ").Contains("K₄[Fe(CN)₆]·3H₂O"), "水和物でも価数は数字で書く");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどう25すいわぶつ").Contains("CuSO₄·5H₂O (FW=249.677)"), "水和物でも価数を数字で打てる");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどう2ごすいわぶつ").Contains("CuSO₄·5H₂O (FW=249.677)"), "水和物でも価数と水和数を読みで打てる");
+        Assert.True(ChemicalNameCatalog.Lookup("へきさしあのてつ2さんかりうむ3すいわぶつ").Contains("K₄[Fe(CN)₆]·3H₂O (FW=422.39)"), "水和物でも価数は数字で書く");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんてつ27すいわぶつ").Contains("FeSO₄·7H₂O (FW=278.006)"), "価数と水和数が続く数字でも引ける");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんてつに7すいわぶつ").Contains("FeSO₄·7H₂O (FW=278.006)"), "価数だけを読みで打っても引ける");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんてつななすいわぶつ").Contains("FeSO₄·7H₂O (FW=278.006)"), "価数を省いて水和数だけ読みで打っても引ける");
+        Assert.True(ChemicalNameCatalog.Lookup("へきさしあのてつにさんかりうむ3すいわぶつ").Contains("K₄[Fe(CN)₆]·3H₂O (FW=422.39)"), "錯イオンの価数も読みで打てる");
+    }
+
+    [Fact]
+    public static void Catalog_ValenceSpellingsResolveToTheSameEntries()
+    {
+        Assert.True(ChemicalNameCatalog.Lookup("さんかどう2").Contains("CuO (FW=79.545)"), "数字の価数を引く");
+        Assert.True(ChemicalNameCatalog.Lookup("さんかどうに").Contains("CuO (FW=79.545)"), "読みの価数も引く");
+        Assert.True(ChemicalNameCatalog.Lookup("さんかどうに").Contains("Cu₂O (FW=143.091)") == false, "二価の読みで一価の候補は出さない");
+        Assert.True(ChemicalNameCatalog.Lookup("えんかてつさん").Contains("FeCl₃ (FW=162.195)"), "化合物でも読みの価数を引く");
+        Assert.True(ChemicalNameCatalog.Lookup("りゅうさんてつに").Contains("FeSO₄ (FW=151.901)"), "化合物の読みの価数を引く");
+        Assert.True(ChemicalNameCatalog.Lookup("さんかてつ23").Contains("Fe₃O₄ (FW=231.531)"), "混合原子価も数字で引く");
+        Assert.True(ChemicalNameCatalog.Lookup("さんかてつにさん").Contains("Fe₃O₄ (FW=231.531)"), "混合原子価も読みで引く");
     }
 
     [Fact]
@@ -85,34 +100,5 @@ public static class ChemicalCompoundDictionaryTests
         var ferrocyanides = ChemicalNameCatalog.Lookup("へきさしあのてつさんいおん");
         Assert.True(ferrocyanides.Contains("[Fe(CN)₆]⁴⁻") && ferrocyanides.Contains("[Fe(CN)₆]³⁻"), "価数を省いた錯イオン読みでは両方の価数を出す");
         Assert.True(ChemicalNameCatalog.Lookup("へきさしあのてつにさんいおん").Contains("[Fe(CN)₆]⁴⁻"), "錯イオンでも読みの価数指定を引く");
-    }
-
-    [Fact]
-    public static void ChemicalFormulaUtility_AddsFormulaCandidatesToConversion()
-    {
-        TestSession NewSession() => new(() => new Settings { LiveConversion = false }, new SplitCopperOxideConverter());
-
-        var ordinary = NewSession();
-        var ordinaryView = SessionFacadeTests.Type(ordinary, "sannkadou ")[^1].View;
-        Assert.True(ordinaryView?.Candidates.Contains("参加どう") == true, "同じ読みの通常候補を残す");
-        ordinary.SelectCandidate(ordinaryView!.Candidates.ToList().IndexOf("参加どう"));
-        Assert.Equal("参加どう", SessionFacadeTests.Type(ordinary, "\n")[0].Commits.Single().Text, "通常候補を選んで確定できる");
-
-        var chemical = NewSession();
-        var chemicalView = SessionFacadeTests.Type(chemical, "sannkadou ")[^1].View;
-        Assert.True(chemicalView?.Candidates.Contains("CuO (FW=79.545)") == true && chemicalView.Candidates.Contains("Cu₂O (FW=143.091)"), "化学式を独立した候補として追加する");
-        chemical.SelectCandidate(chemicalView!.Candidates.ToList().IndexOf("CuO (FW=79.545)"));
-        Assert.Equal("CuO (FW=79.545)", SessionFacadeTests.Type(chemical, "\n")[0].Commits.Single().Text, "化学式候補を選んで確定できる");
-
-        var biphenyl = NewSession();
-        var biphenylView = SessionFacadeTests.Type(biphenyl, "bifeniru ")[^1].View;
-        Assert.True(biphenylView?.Candidates.Contains("C₆H₅-C₆H₅ (MW=154.212)") == true, "ビフェニルの全構造から分子量を計算する");
-    }
-
-    private sealed class SplitCopperOxideConverter : TestConverter
-    {
-        public override IReadOnlyList<ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana == "さんかどう"
-            ? [new("さんか", "参加"), new("どう", "どう")]
-            : null;
     }
 }

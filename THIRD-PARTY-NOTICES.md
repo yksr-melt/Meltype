@@ -658,7 +658,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### 化学物質の一覧 (dictionaries/chemical-compounds.txt)
+### 化学物質の一覧 (dictionaries/tables/chemical-compounds.txt)
 
 日本語名・化学式・出典の URL を Meltype のために作成しました。出典は、物質の同定に [PubChem](https://pubchem.ncbi.nlm.nih.gov/) の CID のページ、PubChem に CID が無い物質は [Wikidata](https://www.wikidata.org/) の項目のページです。高分子・混合物など単一の物質でない名前は、その種類を表す Wikidata の項目を出典にしています。出典の照合には Wikidata の日本語・英語のラベルと[日本語版 Wikipedia](https://ja.wikipedia.org/) の記事名を使いました。
 

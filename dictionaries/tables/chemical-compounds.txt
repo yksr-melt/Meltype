@@ -1,7 +1,7 @@
 # 読み<Tab>日本語名<Tab>化学式<Tab>質量の種類 (MW / FW / -)<Tab>出典 (PubChem の CID か Wikidata の QID のページ)
 # Copyright (C) 2026 Meltype Contributors
-# 出典は tools/verify-chemical-compounds.ts で Wikidata と PubChem を照合して書く。単一の物質でない行 (高分子・混合物・溶液・異性体の総称) は、物質の種類を表す Wikidata の項目を出典にする。出典を確認できない行は - 。
-# 価数は元素名の直後に数字で書く。水和物で水和数と続けて読めないときだけ、価数を「に」で書く (りゅうさんてつに1すいわぶつ = 硫酸鉄(II)一水和物)。
+# 出典は PubChem の CID か Wikidata の QID のページ。出典が存在するかは tools/verify-chemical-compounds.ts で確かめられる。単一の物質でない行 (高分子・混合物・溶液・異性体の総称) は、物質の種類を表す Wikidata の項目を出典にする。
+# 価数と水和数は数字で書く (りゅうさんてつ27すいわぶつ = 硫酸鉄(II)七水和物)。読みの「に」「なな」や価数を省いた形は ChemicalNameCatalog が作る。
 1おくちん	1-オクチン	CH≡C(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12370
 1おくてん	1-オクテン	CH2=CH(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8125
 1でしん	1-デシン	CH≡C(CH2)7CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12997
@@ -354,7 +354,7 @@
 さんかかるしうむ	酸化カルシウム	CaO	FW	https://pubchem.ncbi.nlm.nih.gov/compound/14778
 さんかぎん	酸化銀	Ag2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/9794626
 さんかじるこにうむ	酸化ジルコニウム	ZrO2	FW	https://pubchem.ncbi.nlm.nih.gov/compound/62395
-さんかてつにさん	酸化鉄(II,III)	Fe3O4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/16211978
+さんかてつ23	酸化鉄(II,III)	Fe3O4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/16211978
 さんかどう1	酸化銅(I)	Cu2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/10313194
 さんかどう2	酸化銅(II)	CuO	FW	https://pubchem.ncbi.nlm.nih.gov/compound/164827
 さんかなとりうむ	酸化ナトリウム	Na2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/73971
@@ -1027,15 +1027,15 @@
 りゅうさんすいそかりうむ	硫酸水素カリウム	KHSO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/18674734
 りゅうさんすいそなとりうむ	硫酸水素ナトリウム	NaHSO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/22466163
 りゅうさんてつ2	硫酸鉄(II)	FeSO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/24393
-りゅうさんてつに1すいわぶつ	硫酸鉄(II)一水和物	FeSO4・H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/62712
-りゅうさんてつに4すいわぶつ	硫酸鉄(II)四水和物	FeSO4・4H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/182426
-りゅうさんてつに7すいわぶつ	硫酸鉄(II)七水和物	FeSO4・7H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/62662
+りゅうさんてつ21すいわぶつ	硫酸鉄(II)一水和物	FeSO4・H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/62712
+りゅうさんてつ24すいわぶつ	硫酸鉄(II)四水和物	FeSO4・4H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/182426
+りゅうさんてつ27すいわぶつ	硫酸鉄(II)七水和物	FeSO4・7H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/62662
 りゅうさんてつ3	硫酸鉄(III)	Fe2(SO4)3	FW	https://pubchem.ncbi.nlm.nih.gov/compound/24826
-りゅうさんどう1すいわぶつ	硫酸銅一水和物	CuSO4・H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/61499
+りゅうさんどう21すいわぶつ	硫酸銅(II)一水和物	CuSO4・H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/61499
 りゅうさんどう2	硫酸銅(II)	CuSO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/24462
 りゅうさんどう2むすいぶつ	硫酸銅(II)無水物	CuSO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/24462
-りゅうさんどう3すいわぶつ	硫酸銅三水和物	CuSO4・3H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/22255885
-りゅうさんどう5すいわぶつ	硫酸銅五水和物	CuSO4・5H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/24463
+りゅうさんどう23すいわぶつ	硫酸銅(II)三水和物	CuSO4・3H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/22255885
+りゅうさんどう25すいわぶつ	硫酸銅(II)五水和物	CuSO4・5H2O	FW	https://pubchem.ncbi.nlm.nih.gov/compound/24463
 りゅうさんどでしるなとりうむ	硫酸ドデシルナトリウム	C12H25OSO3Na	FW	https://pubchem.ncbi.nlm.nih.gov/compound/3423265
 りゅうさんなとりうむ	硫酸ナトリウム	Na2SO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/139036570
 りゅうさんなまり2	硫酸鉛(II)	PbSO4	FW	https://pubchem.ncbi.nlm.nih.gov/compound/16686003
