@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    SPDX-License-Identifier: GPL-3.0-or-later
+    Copyright (C) 2026 MeltypeSKK Contributors
+
+    Meltype.Skk のテスト (Windows 以外でも動く)。
+    TestData/ の辞書は自作の小さなもの (GPL-3.0-or-later)。SKK-JISYO.L などの配布辞書は同梱しない。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Meltype.Skk\Meltype.Skk.csproj" />
+    <PackageReference Include="xunit.v3" Version="4.0.3" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="TestData\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

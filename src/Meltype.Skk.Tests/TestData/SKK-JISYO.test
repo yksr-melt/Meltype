@@ -1,0 +1,14 @@
+;; -*- mode: fundamental; coding: euc-jp -*-
+;; SPDX-License-Identifier: GPL-3.0-or-later
+;; Copyright (C) 2026 MeltypeSKK Contributors
+;; Meltype.Skk のテスト用の小さな SKK 辞書 (自作。SKK-JISYO.L からは写していない)。EUC-JP で保存する。
+;; okuri-ari entries.
+おおk /大/多/[く/多/]/[き/大/]/
+かk /書/描;絵を/掻/
+はしr /走/
+あt /会/合/
+;; okuri-nasi entries.
+かんじ /漢字/感じ/幹事/
+きしゃ /記者/汽車/貴社;御社/
+はし /橋/箸/端/
+かんじ /監事/漢字/
