@@ -415,13 +415,6 @@ internal static class ImeSession
         return result;
     }
 
-    internal static void CancelPending(ImeSessionState state)
-    {
-        CompositionController.CancelPending(state.Composition);
-        state.ShownView = null;
-        state.Code = null;
-    }
-
     /// <summary>
     /// 文字を伴わない・扱えないキーを、変換ボックスの状態を変えずにアプリへそのまま渡す (Consumed = false)。
     /// 不正な C ABI の引数で不正な文字列を作らないための経路。

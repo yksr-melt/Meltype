@@ -12,10 +12,12 @@ internal static class CodeLines
 {
     /// <summary>
     /// フォーカスのある所の種類。OS がターミナルと知らせてきたら、アプリ別設定の種類が「一般」でなければターミナル。アプリの種類が「コード」なら、ターミナル・エディターと要素の名前から決める。
-    /// README.md などの文章のファイルを開いているなら一般。打つと開く補完の一覧 (VS Code など) に移っただけなら null (今までのまま)。
+    /// README.md などの文章のファイルを開いているなら一般。ゲームなら一般。打つと開く補完の一覧 (VS Code など) に移っただけなら null (今までのまま)。
     /// </summary>
     internal static CodeFocus? CodeFocusOf(ImeField field, Settings settings)
     {
+        // ゲームと判定した入力欄は、ターミナルの性質が付いていてもゲームとしてだけ扱う (チャット欄で日本語を打てるように。docs/dev/TEXT_ENTRY.md)
+        if (ImeFields.IsGameApp(settings, field)) return CodeFocus.None;
         if (field.Traits.Contains(ImeTrait.Terminal))
             return settings.HasGeneralProfile(field.App)
                 ? CodeFocus.None

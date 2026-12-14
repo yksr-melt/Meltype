@@ -29,6 +29,7 @@
 
 `CodeFocus` (`None`・`Editor`・`Terminal`)。`None` なら一般のアプリと同じに扱う。
 
+- ゲームと判定した入力欄 ([TEXT_ENTRY.md](TEXT_ENTRY.md)) は `None`
 - アプリ別設定の種類が「コード」でなければ `None`。ターミナルの OS の知らせ (`ImeTrait.Terminal`。IBus・fcitx5・meltype-tty が送る) は、種類が「一般」でなければ `Terminal`
 - タイトルが文章のファイル (`.md`・`.txt` など) なら `None`
 - 要素の名前がチャット・AI の入力欄なら `None`。ターミナルのアプリか、要素の名前・クラスがターミナルなら `Terminal`
