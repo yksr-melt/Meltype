@@ -26,7 +26,7 @@ internal sealed class FunctionConversion : IUtilityConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (input.Text.KanaInput || input.Text.Mode != DisplayMode.Auto) return null;
-        var raw = CompositionText.Raw(input.Text);
+        var raw = input.Text.Raw;
         if (UtilityConversions.Parse(raw, input.Context.Settings) is not { } candidatesAt) return null;
         var candidates = candidatesAt(input.Context).ToList();
         if (!candidates.Any(c => c.Text == raw)) candidates.Add(new(raw));

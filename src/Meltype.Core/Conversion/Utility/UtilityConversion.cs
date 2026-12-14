@@ -26,7 +26,7 @@ internal interface IUtilityConversion
 /// 変換を始めたときの入力。Reading は入力の全体が日本語の区間 1 つのときの読み (それ以外は null)。
 /// 打った英字は Text.Raw (かな入力では物理キーの表記)。Direct は英数 (Composition の CompositionState.Direct) か。
 /// </summary>
-internal sealed record UtilityInput(TextReading Text, string? Reading, bool Direct, UtilityContext Context);
+internal sealed record UtilityInput(TypedText Text, string? Reading, bool Direct, UtilityContext Context);
 
 /// <summary>変換を始めたときの設定と、候補に使う外の値。</summary>
 internal sealed record UtilityContext(
@@ -56,7 +56,7 @@ internal enum UtilityPlacement
 
 /// <summary>
 /// ユーティリティ変換の候補。
-/// Reading は Replace の文節の読み (null なら打った英字の英語の文節)。Notes は Replace の候補と同じ順・件数の注記。
+/// Reading は Replace の文節の読み (null なら打った英字の英語の文節)。
 /// </summary>
 internal sealed record UtilityCandidates(IReadOnlyList<string> Candidates, UtilityPlacement Placement)
 {
@@ -64,8 +64,6 @@ internal sealed record UtilityCandidates(IReadOnlyList<string> Candidates, Utili
 
     /// <summary>Replace の文節読み、または自動区切りをまたいで照合した候補の全体読み。</summary>
     public string? Reading { get; init; }
-
-    public IReadOnlyList<CandidateNote>? Notes { get; init; }
 
     /// <summary>候補と同じ順・件数の色見本 (#rrggbbaa)。無ければ null。</summary>
     public IReadOnlyList<string?>? Colors { get; init; }
@@ -115,15 +113,18 @@ internal static class UtilityConversions
         new TodayConversion(),
         new RelativeDateConversion(),
         new EraConversion(),
+        new YearProgressConversion(),
         new NowConversion(),
         new TimestampConversion(),
         new ClockConversion(),
         new SeasonalGreetingConversion(),
+        new OmikujiConversion(),
         new TraditionalUnitConversion(),
         new ElementConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),
+        new DiceConversion(),
         new VersionConversion(),
         new ChemicalFormulaConversion(),
         new RelatedTermsConversion(),
@@ -173,7 +174,7 @@ internal static class UtilityConversions
     }
 
     /// <summary>
-    /// 同じ文字の候補を最初の 1 つにまとめる (注記・色見本は候補と同じ位置のものを残す)。変換は形の違う書き方を並べるので、
+    /// 同じ文字の候補を最初の 1 つにまとめる (色見本は候補と同じ位置のものを残す)。変換は形の違う書き方を並べるので、
     /// 数字の桁によって同じ文字になることがある (10/20 の {m}/{d} と {m:D2}/{d:D2})。同じ文字が並んでも見分けられないので、1 つにする。
     /// </summary>
     private static UtilityCandidates WithoutDuplicates(UtilityCandidates candidates)
@@ -184,7 +185,6 @@ internal static class UtilityConversions
         return candidates with
         {
             Candidates = Kept(candidates.Candidates, keep),
-            Notes = candidates.Notes is { } notes ? Kept(notes, keep) : null,
             Colors = candidates.Colors is { } colors ? Kept(colors, keep) : null,
         };
     }

@@ -100,8 +100,8 @@ internal sealed class PhraseHistory
         _saver.Request();
     }
 
-    /// <summary>読みが prefix で始まり、prefix より長い語句 (よく使う順 → 新しい順)。</summary>
-    public IEnumerable<string> StartingWith(string prefix)
+    /// <summary>読みが prefix で始まり、prefix より長い、minCount 回以上確定した語句 (よく使う順 → 新しい順)。</summary>
+    public IEnumerable<string> StartingWith(string prefix, int minCount = 1)
     {
         // 読みで並べた索引から、前方一致する範囲だけを見る (並びは、全部を順に見て安定に並べ替えたときと同じ)
         (int Version, (string Reading, string Text, int Count, long Used, int Order)[] Items) index;
@@ -126,7 +126,7 @@ internal sealed class PhraseHistory
         var matches = new List<(string Text, int Count, long Used, int Order)>();
         for (var i = low; i < index.Items.Length && index.Items[i].Reading.StartsWith(prefix, StringComparison.Ordinal); i++)
         {
-            if (index.Items[i].Reading.Length > prefix.Length) matches.Add((index.Items[i].Text, index.Items[i].Count, index.Items[i].Used, index.Items[i].Order));
+            if (index.Items[i].Reading.Length > prefix.Length && index.Items[i].Count >= minCount) matches.Add((index.Items[i].Text, index.Items[i].Count, index.Items[i].Used, index.Items[i].Order));
         }
         return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order).Select(m => m.Text);
     }
@@ -224,7 +224,7 @@ internal sealed class PhraseHistory
 
 /// <summary>
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
-///   日本語: 前に確定した語句 (PhraseHistory) → ユーザー辞書 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
+///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
 ///   英語: よく使う英単語 (english.txt) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
 ///   英字の名前 (設定が ON のとき、issue #890): 社名・サービス名 (brands.txt) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
@@ -291,9 +291,11 @@ internal sealed class Predictor
                 if (word.Length > 0 && !IsVersionText(word) && !result.Contains(word)) result.Add(word);
             }
         }
-        if (_phrases is not null) Add(_phrases.StartingWith(kana));
+        // 語句は候補を選び直さなくても覚えるので、1 回だけのものは誤変換に気付かずに確定したものかもしれない。登録した語の後ろに出す (#3106)
+        if (_phrases is not null) Add(_phrases.StartingWith(kana, minCount: 2));
         if (_userWords is not null)
             Add(_userWords().Where(w => w.Reading.Length > kana.Length && w.Reading.StartsWith(kana, StringComparison.Ordinal)).Select(w => w.Word));
+        if (_phrases is not null) Add(_phrases.StartingWith(kana));
         if (_history is not null)
             Add(_history.TextsStartingWith(kana));
         // 学習がなくても出す定型句 (おはよ → おはようございます)。出し始める読みまで打ったら出す (ほかの語の打ち始めでは出さない)。

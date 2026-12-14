@@ -8,7 +8,7 @@ flowchart TD
     builds --> passed{"全ビルドが成功したか"}
     passed -->|成功| publish["GitHub Release に配布物を公開"]
     passed -->|失敗| stop["公開を止める"]
-    publish --> managers["winget・Homebrew 更新 PR / apt・dnf 公開"]
+    publish -->|正式版| managers["winget・Homebrew 更新 PR / apt・dnf 公開"]
     android["Android: main で手動実行"] --> apk["APK のテスト・署名・検証"]
     apk --> preview["android-v タグのプレリリース"]
 ```
@@ -42,7 +42,7 @@ flowchart TD
 | Fedora fcitx5 | `meltype-fcitx5-<版>-1.x86_64.rpm` / `meltype-fcitx5-<版>-1.aarch64.rpm` | fcitx5 アドオンの別パッケージ |
 | TTY x86_64 / ARM64 | `Meltype-<版>-tty-linux.zip` / `Meltype-<版>-tty-linux-arm64.zip` | pty で使う端末版 |
 
-公開後に Homebrew Cask の更新 PR を作り、取り込むと `Casks/meltype.rb` が新しくなります。正式版では winget の更新 PR も作ります。apt・dnf のリポジトリは GitHub Pages へ公開します。署名鍵が未設定ならリポジトリの公開ジョブは失敗します。
+正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf のリポジトリを GitHub Pages へ公開します。署名鍵が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`brew upgrade` に入れないため)。
 
 Windows の [コード署名](../CODE-SIGNING.md) と [SignPath テスト署名の設定手順](../SIGNPATH-SETUP.md)。テスト署名は独立した手動ワークフローで、現在の配布手順は変更しません。
 
@@ -90,7 +90,7 @@ Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタ
 リリースの配布物から、winget・Homebrew のマニフェストを作れます。Linux の .deb と .rpm は linux.yml が作ります。
 
 ```
-node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
+node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
 ```
 
 `dist/manifests/` にできたものを出します。
@@ -98,12 +98,12 @@ node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-
 - **winget**: `winget/manifests/...` を [microsoft/winget-pkgs](https://github.com/microsoft/winget-pkgs) に Pull Request で出す (`winget validate` で確かめてから)。審査があり、署名の無い実行ファイルは止められることがあります
   - インストーラー (このユーザーだけに入れる・管理者権限なし) のマニフェストです。Meltype の自動更新と同じインストーラーなので、Meltype IME・起動時の起動が入ります。`winget upgrade` (サイレント実行) でも、Meltype IME の DLL が変わっていれば管理者権限の確認が出ます
   - **2 つ目の版からは自動**: 最初の版が取り込まれたら、`microsoft/winget-pkgs` をフォークし、`public_repo` の権限のトークンを秘密 `WINGET_TOKEN` に登録します。以後は正式版のリリースのたびに、release.yml が配布物を付けたあと `.github/workflows/winget.yml` が新しい版の Pull Request を出します (`WINGET_TOKEN` が無ければ失敗します)。使う人は `winget install Yukishiro.Meltype` / `winget upgrade Yukishiro.Meltype`
-- **Homebrew Cask**: タグのリリース時に `Casks/meltype.rb` の更新 PR が自動で作られます。PR を main に入れると、新しい版をこのリポジトリからインストールできます。このリポジトリを tap として登録します:
+- **Homebrew Cask**: 正式版のリリース時に `Casks/meltype.rb` の更新 PR が自動で作られます。PR を main に入れると、新しい版をこのリポジトリからインストールできます。このリポジトリを tap として登録します:
   ```bash
   brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
   brew install --cask yksr-melt/Meltype/meltype
   ```
-  次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node packaging/make-manifests.mjs 1.2.0 dist/Meltype-1.2.0-mac.zip` です
+  次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip` です
   - cask は Meltype.app を `~/Library/Input Methods` に入れ、`mac/install.sh` と同じく、隔離属性を外す・入力ソースに登録する・GUI のセッションで起動するところまでします。`brew upgrade` で更新、`brew uninstall --cask meltype` で外せます (`--zap` で設定と学習データも)
   - 署名と公証 (mac.yml の秘密) が無い版は、自分用の署名 (ad hoc) です。cask は隔離属性を外しますが、Homebrew の本家 (homebrew/cask) には出せません (自分の tap なら使えます)
 - **apt (.deb)**: linux.yml が amd64 / arm64 の `.deb` を作り、release.yml がリリースに付けます。署名鍵を登録すると、release.yml が署名付き apt リポジトリを GitHub Pages に自動公開します。

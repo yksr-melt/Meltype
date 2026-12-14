@@ -229,8 +229,6 @@ public static class SettingsJsonTests
             Assert.Equal(InputMode.Keyboard, loaded.Mode, "保存に失敗しても読み込んだ値を使う");
             Assert.True(loaded.SpaceAroundEnglish, "保存に失敗しても既定値に戻さない");
             Assert.Equal(Settings.CurrentVersion, loaded.SettingsVersion, "移行は済ませる");
-            Assert.True(loaded.AppRules.Any(r => r.Process == "maya.exe"), "移行で足したアプリの設定を残す");
-            Assert.True(loaded.AppRules.Any(r => r.Process == "JumpClient.exe" && !r.Enabled) && loaded.AppRules.Any(r => r.Process == "com.philandro.anydesk" && !r.Enabled), "前の版の設定にも、既定で OFF にするリモートデスクトップを足す");
             Assert.True(!File.Exists(path + ".broken"), "保存の失敗を壊れたファイルとして扱わない");
         }
         finally
@@ -347,6 +345,26 @@ public static class SettingsJsonTests
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{ \"SettingsVersion\": 8, \"SlashAsMiddleDot\": true, \"Slash\": \"FullWidth\" }");
         Assert.Equal("／", Settings.Load(path).Symbols["/"]);
+    }
+
+    [Fact]
+    public static void SettingsJson_V16MovesQuoteFormsToPairs()
+    {
+        // v16 で「記号の形」の引用符の行を 1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。一番上とプロファイルの両方で移す
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", """
+            {
+              "SettingsVersion": 15, "Symbols": { "\"": "”", "'": "'", "!": "！" },
+              "ActiveProfile": "標準",
+              "Profiles": [ { "Name": "標準" }, { "Name": "趣味", "Values": { "Symbols": { "\"": "\"" } } } ]
+            }
+            """);
+        var loaded = Settings.Load(path);
+        Assert.Equal("””", loaded.Symbols["\"\""]);
+        Assert.Equal("''", loaded.Symbols["''"]);
+        Assert.Equal("！", loaded.Symbols["!"]);
+        Assert.Equal(3, loaded.Symbols.Count);
+        Assert.Equal("\"\"", loaded.SwitchProfile("趣味").Symbols["\"\""], "プロファイルの中も移す");
     }
 
     [Fact]

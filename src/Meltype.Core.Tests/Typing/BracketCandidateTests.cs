@@ -62,9 +62,9 @@ public static class BracketCandidateTests
                 var typed = side < 0 ? input : input[side].ToString();
                 var actual = BracketCandidates.For(typed)!;
                 Assert.Equal(typed, actual.Candidates[0]);
-                Assert.Equal(note, actual.Notes[0], "並べ替え後の先頭候補の幅");
+                Assert.Equal(note, ClauseCandidates.WidthNote(actual.Candidates, actual.Candidates[0]), "並べ替え後の先頭候補の幅");
                 var unlabelled = side < 0 ? "『』" : "『』"[side].ToString();
-                Assert.Equal(CandidateNote.None, actual.Notes[actual.Candidates.IndexOf(unlabelled)], "幅違いがない候補は注記なし");
+                Assert.Equal(CandidateNote.None, ClauseCandidates.WidthNote(actual.Candidates, unlabelled), "幅違いがない候補は注記なし");
             }
         }
     }
@@ -80,7 +80,7 @@ public static class BracketCandidateTests
     public static void Brackets_EmptyQuotePairsOfferQuotePairs()
     {
         // 引用符は組 ("" '') だけを括弧と同じく組の候補にする (片方だけは開きと閉じが分からないので対象外)
-        foreach (var (raw, candidates) in new[] { ("\"\"", "”” “” 〝〟 ＂＂ \"\""), ("''", "’’ ‘’ ＇＇ ''") })
+        foreach (var (raw, candidates) in new[] { ("\"\"", "\"\" ＂＂ ”” “” 〝〟"), ("''", "'' ＇＇ ’’ ‘’") })
         {
             var k = new TypingHarness.Keyboard();
             k.Type(raw);
@@ -341,7 +341,7 @@ public static class BracketCandidateTests
     {
         foreach (var raw in new[] { "[]", "()", "{}", "<>", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
+            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
             for (var i = 0; i < expected.Count; i++)
             {
                 var k = new TypingHarness.Keyboard { CursorIntoBrackets = true };
@@ -388,7 +388,7 @@ public static class BracketCandidateTests
             var actual = BracketCandidates.For(typed, preceding);
             Assert.True(actual is not null, $"{preceding} + {typed}");
             Assert.Equal(expectedFirst, actual!.Candidates[0], $"{preceding} + {typed}");
-            Assert.Equal(expectedNote, actual.Notes[0], $"{preceding} + {typed}");
+            Assert.Equal(expectedNote, ClauseCandidates.WidthNote(actual.Candidates, actual.Candidates[0]), $"{preceding} + {typed}");
             Assert.Equal(string.Join(" ", BracketCandidates.For(expectedFirst)!.Candidates), string.Join(" ", actual.Candidates), $"{preceding} + {typed}");
         }
     }

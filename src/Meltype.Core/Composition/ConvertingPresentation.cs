@@ -3,7 +3,6 @@
 
 using Meltype.Conversion;
 using Meltype.Dictionary;
-using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Composition;
@@ -21,17 +20,11 @@ internal static class ConvertingPresentation
     /// </summary>
     private static List<CandidateNote>? CandidateNotes(ChosenClause clause)
     {
-        // ユーティリティ変換が決めた注記 (括弧の幅。ASCII の幅変換では「」と｢｣の対応を判定できない)
-        if (clause.Notes is { } fixedNotes) return [.. fixedNotes];
         var notes = clause.Candidates.Select(c =>
         {
             if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            var half = TextChars.ToHalfWidth(c);
-            if (half != c && clause.Candidates.Contains(half)) return CandidateNote.FullWidth;
-            var full = TextChars.ToFullWidth(c);
-            if (full != c && clause.Candidates.Contains(full)) return CandidateNote.HalfWidth;
-            return CandidateNote.None;
+            return ClauseCandidates.WidthNote(clause.Candidates, c);
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }
