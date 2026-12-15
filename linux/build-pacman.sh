@@ -34,6 +34,11 @@ command -v makepkg > /dev/null || { echo "makepkg がありません (Arch Linux
 
 # fcitx5 のアドオンはこのマシンでビルドするので、組み立てたものの CPU がこのマシンと同じでないと、パッケージの中身の CPU が混ざる。
 # libMeltypeNative.so (ELF) の e_machine (18 バイト目から 2 バイト) で見る
+# 中身の検査は stage.sh がするが、CPU を見るのはその前なので、ここで本体の有無だけ確かめて同じ案内を出す
+if [[ ! -f "$src/libMeltypeNative.so" ]]; then
+    echo "必要なファイルがありません: $src/libMeltypeNative.so (先に linux/build.sh を実行してください)" >&2
+    exit 1
+fi
 machine="$(od -An -tx1 -j18 -N2 "$src/libMeltypeNative.so" | tr -d ' \n')"
 case "$machine" in
     3e00) arch=x86_64 ;;

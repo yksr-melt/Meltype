@@ -68,6 +68,12 @@ if [[ -z "$fingerprint" ]]; then
   echo "Error: no private signing key was found in APT_SIGNING_KEY_B64." >&2
   exit 1
 fi
+# Users trust the key by the fingerprint written in docs/LINUX.md (pacman-key --lsign-key), so a different key must not be published.
+documented="$(sed -n 's/.*pacman-key --lsign-key \([0-9A-F]*\).*/\1/p' "$(dirname "$0")/../docs/LINUX.md")"
+if [[ "$documented" != "$fingerprint" ]]; then
+  echo "Error: the signing key $fingerprint differs from the fingerprint in docs/LINUX.md ($documented)." >&2
+  exit 1
+fi
 gpg --batch --armor --export "$fingerprint" > "$arch_root/meltype-archive-key.asc"
 
 sign() {
