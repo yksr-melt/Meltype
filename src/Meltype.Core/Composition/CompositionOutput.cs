@@ -13,8 +13,6 @@ namespace Meltype.Composition;
 /// </summary>
 internal static class CompositionOutput
 {
-    private const int MaxCommitted = 256;
-
     /// <summary>キャレットの前の文字。出来事の前の文字に、この出来事で確定した文字を入れたもの (フロントは確定を入れてから変換中の文字を置く)。</summary>
     public static string? Before(CompositionEnv env) =>
         RawBefore(env) is { } before ? NotationRules.Read(before, env.Settings.Punctuation) : null;
@@ -37,9 +35,9 @@ internal static class CompositionOutput
     {
         var output = env.Output;
         consumed &= !output.PassedCurrent;
-        if (output.PendingDelete > 0) CompositionOutput.Add(state, output, "");
-        // アプリに渡したキーの文字は、確定した文字の続きとしては分からない
-        if (!consumed && typed) state.Last = state.Last with { Committed = "" };
+        if (output.PendingDelete > 0) Add(output, "");
+        // アプリに渡したキーの文字がキャレットの前に入るので、前に確定した語は確定し直さない
+        if (!consumed && typed) CompositionLifecycle.ForgetCorrectable(state);
         // 操作ガイドを出さない設定では、入力に応じた案内 (手動判定の提案・予測など) だけ。どのフロントもこの表示を受け取る
         var view = (output.View is { } changed ? changed.View : env.Shown) is { } shown ? SessionResult.ForFront(shown, env.Settings.ShowsGuide, env.Settings.NumberKeysSelectCandidates) : null;
         var result = new SessionResult(consumed, output.Commits.ToList(), view);
@@ -54,7 +52,7 @@ internal static class CompositionOutput
 
     public static void PassCurrent(CompositionEnv env) => env.Output.PassedCurrent = true;
 
-    public static void Commit(CompositionState state, CompositionEnv env, ComposedText text) => CompositionOutput.Add(state, env.Output, NotationRules.Write(text, env.Settings.Punctuation));
+    public static void Commit(CompositionEnv env, ComposedText text) => Add(env.Output, NotationRules.Write(text, env.Settings.Punctuation));
 
     /// <summary>直前に確定した文字の末尾から、キャレットを count 文字だけ左へ戻す。</summary>
     public static void MoveCaretBackward(CompositionEnv env, int count)
@@ -64,13 +62,16 @@ internal static class CompositionOutput
     }
 
     /// <summary>
-    /// 確定し直し: キャレットの前の count 文字を replacement に置き換えて、続けて今確定した語 (current) を入れる。
+    /// 確定し直し: キャレットの前の removed を replacement に置き換えて、続けて今確定した語 (current) を入れる。
     /// 前の文字を消せなかったときに current だけを入れられるように、分けて渡す (Meltype IME など。<see cref="TextEdit"/>)。
     /// </summary>
-    public static void ReplaceBackward(CompositionState state, CompositionEnv env, int count, ComposedText replacement, ComposedText current)
+    public static void ReplaceBackward(CompositionEnv env, ComposedText removed, ComposedText replacement, ComposedText current)
     {
-        env.Output.PendingDelete += count;
-        CompositionOutput.Add(state, env.Output, NotationRules.Write(replacement + current, env.Settings.Punctuation), NotationRules.Write(current, env.Settings.Punctuation));
+        var expect = NotationRules.Write(removed, env.Settings.Punctuation);
+        // 消す文字は removed の後ろに、先に消すことにした文字 (DeleteHeld) が続く
+        env.Output.PendingExpect = expect + env.Output.PendingExpect;
+        env.Output.PendingDelete += expect.Length;
+        Add(env.Output, NotationRules.Write(replacement + current, env.Settings.Punctuation), NotationRules.Write(current, env.Settings.Punctuation));
     }
 
     /// <summary>
@@ -97,29 +98,12 @@ internal static class CompositionOutput
 
     public static void Hide(CompositionEnv env) => env.Output.View = new ShownView(null);
 
-    private static void Add(CompositionState state, EventOutput output, string text, string? current = null)
+    private static void Add(EventOutput output, string text, string? current = null)
     {
-        string? expect = null;
-        var committed = state.Last.Committed;
-        if (output.PendingDelete > 0)
-        {
-            if (output.PendingExpect is { } expected)
-            {
-                expect = expected;
-                output.PendingExpect = null;
-                committed = "";
-            }
-            else if (committed.Length >= output.PendingDelete)
-            {
-                expect = committed[^output.PendingDelete..];
-                committed = committed[..^output.PendingDelete];
-            }
-            else committed = "";
-        }
-        output.Commits.Add(new TextEdit(output.PendingDelete, text, expect, output.PendingDelete > 0 ? current : null));
+        var deleting = output.PendingDelete > 0;
+        output.Commits.Add(new TextEdit(output.PendingDelete, text, deleting ? output.PendingExpect : null, deleting ? current : null));
         output.PendingDelete = 0;
-        committed += text;
-        state.Last = state.Last with { Committed = committed.Length > MaxCommitted ? committed[^MaxCommitted..] : committed };
+        output.PendingExpect = null;
     }
 }
 

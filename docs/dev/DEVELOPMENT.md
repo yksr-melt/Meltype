@@ -250,13 +250,20 @@ Meltype IME は TSF の DLL が入力を受け、名前付きパイプで Meltyp
 
 ### 変更後の確認
 
-文書だけを変更した場合は、相対リンク・見出しへのリンク・図の構文を確認します。[公式サイトのガイド](../../web/scripts/make-guide.mjs) に使う `USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md` は、`web/` で `pnpm install` の後に `pnpm test` と `pnpm run guide` を実行します。ガイドの生成物はコミットしません。
+文書だけを変更した場合は、相対リンク・見出しへのリンク・図の構文を確認します。[公式サイトのガイド](../../web/scripts/make-guide.ts) に使う `USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md` は、`web/` で `pnpm install` の後に `pnpm test` と `pnpm run guide` を実行します。ガイドの生成物はコミットしません。
 
 C# を変更した場合のフォーマットと静的解析は次のとおりです。
 
 ```bash
 dotnet format whitespace --folder --verify-no-changes
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
+```
+
+JavaScript・TypeScript を変更した場合は、ルートで `pnpm install` の後にフォーマットと型検査を実行します。
+
+```bash
+pnpm run format
+pnpm run typecheck
 ```
 
 Core の JSON は NativeAOT でも動くソース生成のシリアライザーを使います。通常のテストだけでなく、C API と設定アプリの AOT 解析も [lint.yml](../../.github/workflows/lint.yml) が行います。

@@ -38,6 +38,31 @@ public static class PredictionTests
         Assert.Equal("今日今日", k.Host.Document);
     }
     [Fact]
+    public static void Prediction_PhraseCommittedOnceComesAfterRegisteredWords()
+    {
+        // #3106: 誤変換のまま 1 回確定した語句が、登録した語より前に出ていた
+        var once = new Keyboard(converter: new MisconvertingConverter(), predictor: new Predictor(new PhraseHistory(null), () => [("かいぎしりょう", "会議資料")], null));
+        once.Type("kaigisiryou \n");
+        Assert.Equal("会議死霊", once.Host.Document);
+        once.Type("kaigi");
+        Assert.Equal("会議資料,会議死霊", string.Join(",", once.Host.View!.Predictions ?? []));
+
+        // 1 回だけ確定した語句が候補の数 (5 件) だけあっても、登録した語は出る
+        (string Reading, string Text)[] committed = [("かいぎしつ", "会議室"), ("かいぎちゅう", "会議中"), ("かいぎのあと", "会議の後"), ("かいぎがながい", "会議が長い"), ("かいぎにでる", "会議に出る")];
+        var phrases = new PhraseHistory(null);
+        foreach (var (reading, text) in committed) phrases.Remember(reading, text);
+        var predictor = new Predictor(phrases, () => [("かいぎしりょう", "会議資料")], null);
+        Assert.Equal("会議資料,会議に出る,会議が長い,会議の後,会議中", string.Join(",", predictor.PredictJapanese("かいぎ")));
+
+        // 2 回確定した語句は、登録した語より前に出る
+        phrases.Remember("かいぎしつ", "会議室");
+        Assert.Equal("会議室,会議資料,会議に出る,会議が長い,会議の後", string.Join(",", predictor.PredictJapanese("かいぎ")));
+    }
+    private sealed class MisconvertingConverter : TestConverter
+    {
+        public override string? Convert(string hiragana, string? before) => hiragana == "かいぎしりょう" ? "会議死霊" : null;
+    }
+    [Fact]
     public static void Prediction_FromLastClause()
     {
         // 読み全体 (たんいをとる) の続きが無くても、最後の文節 (とる) の続きを出す。選ぶと前の文節は見えているとおりに残す
