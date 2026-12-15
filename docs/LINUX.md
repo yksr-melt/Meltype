@@ -114,8 +114,8 @@ sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x
 このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。Meltype はソースからビルドするので、初回のビルドには時間がかかります。
 
 ```nix
-# flake.nix の inputs (リリースの版に固定するときは github:yksr-melt/Meltype/v<version>)
-meltype.url = "github:yksr-melt/Meltype";
+# flake.nix の inputs (リリースの版に固定するときは github:meltype/Meltype/v<version>)
+meltype.url = "github:meltype/Meltype";
 ```
 
 ```nix

@@ -80,7 +80,7 @@ buildDotnetModule {
 
   meta = {
     description = "Meltype の設定アプリ";
-    homepage = "https://github.com/yksr-melt/Meltype";
+    homepage = "https://github.com/meltype/Meltype";
     license = lib.licenses.gpl3Plus;
     platforms = [
       "x86_64-linux"

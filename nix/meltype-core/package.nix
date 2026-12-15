@@ -67,7 +67,7 @@ buildDotnetModule {
 
   meta = {
     description = "Meltype の本体 (libMeltypeNative.so)";
-    homepage = "https://github.com/yksr-melt/Meltype";
+    homepage = "https://github.com/meltype/Meltype";
     license = lib.licenses.gpl3Plus;
     platforms = [
       "x86_64-linux"

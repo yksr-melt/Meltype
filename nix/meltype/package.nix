@@ -132,7 +132,7 @@ stdenv.mkDerivation {
 
   meta = {
     description = "半角/全角 を押さずに日本語と英語を打ち分ける日本語入力 (本体・設定アプリ・IBus のエンジン)";
-    homepage = "https://github.com/yksr-melt/Meltype";
+    homepage = "https://github.com/meltype/Meltype";
     license = with lib.licenses; [
       gpl3Plus
       bsd3 # Mozc

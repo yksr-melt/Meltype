@@ -41,7 +41,7 @@ stdenv.mkDerivation (finalAttrs: {
 
   meta = {
     description = "半角/全角 を押さずに日本語と英語を打ち分ける日本語入力 (fcitx5 のアドオン)";
-    homepage = "https://github.com/yksr-melt/Meltype";
+    homepage = "https://github.com/meltype/Meltype";
     license = lib.licenses.gpl3Plus;
     inherit (meltype.meta) platforms;
   };
