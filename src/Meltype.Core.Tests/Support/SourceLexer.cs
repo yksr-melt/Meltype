@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Text;
 
 namespace Meltype.Tests;
@@ -16,7 +17,7 @@ internal readonly record struct SourceToken(SourceTokenKind Kind, string Text);
 internal static class SourceLexer
 {
     // 文字列の前に付く印 (C++ の L"x"、Python の f"x" など)。中身の読み方は変わらないので捨てる。
-    private static readonly HashSet<string> StringPrefixes = ["L", "u", "U", "u8", "R", "f", "r", "b", "rb", "br", "fr", "rf"];
+    private static readonly FrozenSet<string> StringPrefixes = ["L", "u", "U", "u8", "R", "f", "r", "b", "rb", "br", "fr", "rf"];
 
     public static List<SourceToken> Tokenize(string source)
     {

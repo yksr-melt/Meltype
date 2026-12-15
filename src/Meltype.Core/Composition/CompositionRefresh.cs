@@ -10,7 +10,6 @@ internal static class CompositionRefresh
 {
     internal static bool Refresh(CompositionState state, CompositionEnv env)
     {
-        env.Conversion.Accept();
         if (state.Scene is not CompositionScene.WithInput { Input: var input } scene || scene is CompositionScene.Converting open && !RefreshOpenConversion(state, open, env)) return false;
         // 文節が分かると最後の文節の予測が出せる。予測を選んでいる間は、選んでいる候補を置き換えない
         if (input.Predictions is not { Index: >= 0 }) CompositionLifecycle.UpdateInput(state, input, input with { Predictions = null });
@@ -29,7 +28,7 @@ internal static class CompositionRefresh
     {
         var open = scene.Conversion;
         if (open.Edits.Resized || scene.Input.Reconversion is not null || open.ChosenClauses is [{ Clause: Clause.Whole, Changed: true }]) return false;
-        var incoming = ConversionStart.BuildConversion(scene.Input, env.WithoutWaiting(), open.StartedBy, open.PreferJapanese, state.Direct);
+        var incoming = ConversionStart.BuildConversion(scene.Input, env, open.StartedBy, open.PreferJapanese, state.Direct);
         var merged = Merge(open, incoming, Sentences.InitialClause(env, open.Clauses));
         if (ReferenceEquals(merged, open)) return false;
         CompositionLifecycle.Convert(state, scene.Input, merged);

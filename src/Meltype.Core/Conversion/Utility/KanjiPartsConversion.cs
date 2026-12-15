@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using Meltype.Detection;
 using Meltype.Libraries.Lexicon;
 
@@ -19,7 +21,11 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     // よく使う要素の説明 (さんずいにくさかんむり) は当てはまる字が多い。説明どおりの字から、候補の一覧で選べる数だけ出す
     private const int MaxCandidates = 30;
 
-    private static readonly Lazy<(Dictionary<string, string> Names, (string Kanji, HashSet<string> Parts)[] Kanji)> Data = new(Load);
+    private static readonly Lazy<(FrozenDictionary<string, string> Names, ImmutableArray<(string Kanji, FrozenSet<string> Parts)> Kanji)> Data = new(() =>
+    {
+        var (names, kanji) = Load();
+        return (names.ToFrozenDictionary(names.Comparer), [.. kanji.Select(k => (k.Item1, k.Item2.ToFrozenSet(k.Item2.Comparer)))]);
+    });
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
@@ -50,7 +56,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     }
 
     /// <summary>読みが、ふだんの語の読み (readings.txt) でない呼び名と「に」で始まるか。</summary>
-    private static bool StartsWithRadicalName(string reading, Dictionary<string, string> names)
+    private static bool StartsWithRadicalName(string reading, FrozenDictionary<string, string> names)
     {
         for (var length = 1; length < reading.Length; length++)
         {

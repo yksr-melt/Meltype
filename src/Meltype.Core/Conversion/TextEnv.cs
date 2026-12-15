@@ -30,9 +30,7 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     /// 断片は設定によらず既定の設定 (自動判定・z の記号・/ のまま) で読む。英語 / 日本語の学習は元の入力のもの。
     /// </summary>
     public TextEnv ForFragment() =>
-        new(Detector, FragmentSettings) { Fragment = new FragmentOrigin(LearnedLanguages), Context = () => TextContext.None };
-
-    private static readonly Config.Settings FragmentSettings = new();
+        new(Detector, new Config.Settings()) { Fragment = new FragmentOrigin(LearnedLanguages), Context = () => TextContext.None };
 
     /// <summary>コードの入力欄の文字列リテラルの中か (require('jquery') などの識別子を自動で大文字にしない)。</summary>
     public bool CodeString { get; init; }

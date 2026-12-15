@@ -69,7 +69,7 @@ public static class KanaQualityTests
             if (k.Host.Document != sentence) fails.Add($"{sentence} → {k.Host.Document}");
         }
         var mixed = new List<string>();
-        var english = ((string[])typeof(Quality).GetField("CommonEnglish", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!).Where(w => w.Length >= 4 && w.All(char.IsAsciiLetterLower)).Distinct().ToArray();
+        var english = Quality.CommonEnglish.Where(w => w.Length >= 4 && w.All(char.IsAsciiLetterLower)).Distinct().ToArray();
         var heads = new[] { "きょうは", "さっき", "これは", "あしたの", "わたしの" };
         var tails = new[] { "でけんさく", "がおちた", "をみた", "のはなし", "です" };
         var okMixed = 0; var totalMixed = 0;

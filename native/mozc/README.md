@@ -41,7 +41,7 @@ Google 日本語入力は名前 (`googlejapaneseinput.`・`com.google…`) が�
 .\native\mozc\Build-Mozc.ps1 -Python python -Bazelisk C:\tools\bazelisk.exe
 ```
 
-初回は Mozc の依存関係 (LLVM など約 1 GB) の取得とビルドで 30〜40 分ほどかかります。
+初回は Mozc の依存関係 (LLVM など約 1 GB) を取得します。
 GitHub Actions では `.github/workflows/windows.yml` の `mozc` ジョブが同じスクリプトでビルドし、`package` ジョブが同梱します。
 
 Linux・macOS では `native/mozc/build-mozc.sh` でビルドします (macOS は Xcode が要る。`mac.yml` の Mac 版のビルドも同じスクリプト)。GitHub Releases の依存ファイルは Bazel の公式ミラー (`mirror.bazel.build`) を先に試し、なければ元の URL から取得します。取得した内容は、依存関係の定義にあるハッシュで Bazel が検証します。

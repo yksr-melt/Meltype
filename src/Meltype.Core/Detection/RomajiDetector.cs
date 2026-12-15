@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using System.Text;
 using Meltype.Libraries.Lexicon;
 
@@ -30,7 +32,7 @@ internal sealed record RomajiAnalysis(
 internal sealed class RomajiDetector
 {
     // かな → 綴り (先頭が標準の綴り)。l / x / v 系は英語と区別できないので意図的に含めない。
-    private static readonly (string Kana, string[] Spellings)[] Table =
+    private static readonly ImmutableArray<(string Kana, ImmutableArray<string> Spellings)> Table =
     [
         ("あ", ["a"]), ("い", ["i", "yi"]), ("う", ["u", "whu", "wu"]), ("え", ["e"]), ("お", ["o"]),
         ("か", ["ka"]), ("き", ["ki"]), ("く", ["ku"]), ("け", ["ke"]), ("こ", ["ko"]),
@@ -79,7 +81,7 @@ internal sealed class RomajiDetector
     ];
 
     // 英語の綴りにほぼ現れない拗音 (sha/cha/ja は shut, chat, jam などで普通に出るので除外)。
-    private static readonly HashSet<string> StrongYouonKana =
+    private static readonly FrozenSet<string> StrongYouonKana =
     [
         "きゃ", "きゅ", "きょ", "にゃ", "にゅ", "にょ", "ひゃ", "ひゅ", "ひょ", "みゃ", "みゅ", "みょ",
         "りゃ", "りゅ", "りょ", "ぎゃ", "ぎゅ", "ぎょ", "びゃ", "びゅ", "びょ", "ぴゃ", "ぴゅ", "ぴょ",
@@ -90,7 +92,7 @@ internal sealed class RomajiDetector
 
     // 変換ボックスでだけ使う綴り (小書き文字・外来音)。英語かどうかの判定には使わない
     // (l / x / v を読めるようにすると hello や live までローマ字として成立してしまう)。
-    private static readonly (string Kana, string[] Spellings)[] CompositionTable =
+    private static readonly ImmutableArray<(string Kana, ImmutableArray<string> Spellings)> CompositionTable =
     [
         ("ぁ", ["xa", "la"]), ("ぃ", ["xi", "li", "xyi", "lyi"]), ("ぅ", ["xu", "lu"]), ("ぇ", ["xe", "le", "xye", "lye"]), ("ぉ", ["xo", "lo"]),
         ("ゃ", ["xya", "lya"]), ("ゅ", ["xyu", "lyu"]), ("ょ", ["xyo", "lyo"]), ("っ", ["xtu", "ltu", "xtsu", "ltsu"]), ("ゎ", ["xwa", "lwa"]),
@@ -112,9 +114,9 @@ internal sealed class RomajiDetector
     private static readonly SpellingTrie Spellings = new(Pairs(Table));
     // 同じ綴りは後の表が上書きする (CompositionTable を優先する)
     private static readonly SpellingTrie CompositionSpellings = new(Pairs([.. Table, .. CompositionTable]));
-    private static readonly Dictionary<string, string[]> KanaToSpellings = Table.ToDictionary(e => e.Kana, e => e.Spellings);
+    private static readonly FrozenDictionary<string, ImmutableArray<string>> KanaToSpellings = Table.ToFrozenDictionary(e => e.Kana, e => e.Spellings);
 
-    private static IEnumerable<KeyValuePair<string, string>> Pairs((string Kana, string[] Spellings)[] table) =>
+    private static IEnumerable<KeyValuePair<string, string>> Pairs(IEnumerable<(string Kana, ImmutableArray<string> Spellings)> table) =>
         table.SelectMany(e => e.Spellings.Select(spelling => KeyValuePair.Create(spelling, e.Kana)));
 
     // ユーザーのローマ字の表 (romaji.txt。AZIK などの拡張ローマ字: kz = かん、kq = かい)。組み込みの綴りより優先する。

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using Meltype.Config;
 
 namespace Meltype.Ime;
@@ -219,7 +221,7 @@ internal static class LineContext
         StartsWith(text, index, "/*") && (!terminal || IsTerminalComment(text, index, 2));
 
     // 本文に見出し・診断文を書く指令。#pragma region・#pragma endregion は MSVC の C/C++。
-    private static readonly string[] HashDirectiveMessages = ["region ", "endregion ", "error ", "warning ", "pragma region ", "pragma endregion "];
+    private static readonly ImmutableArray<string> HashDirectiveMessages = ["region ", "endregion ", "error ", "warning ", "pragma region ", "pragma endregion "];
 
     // 指令の見出し・診断文は日本語でも書く。今の行と複数行の走査で同じ判定を使い、本文の記号を次の行へ持ち越さない。
     private static bool IsHashDirectiveMessage(string text, int index, Settings settings, bool terminal, bool continuedBlock)
@@ -346,32 +348,30 @@ internal static class LineContext
             ContainsAny(line, PasswordWords);
     }
 
-    private static readonly string[] PasswordWords = ["password", "passphrase", "パスワード", "パスフレーズ"];
+    private static readonly ImmutableArray<string> PasswordWords = ["password", "passphrase", "パスワード", "パスフレーズ"];
 
-    private static readonly string[] ChatWords =
+    private static readonly ImmutableArray<string> ChatWords =
         ["chat", "チャット", "copilot", "claude", "codex", "gemini", "prompt", "プロンプト", "message", "メッセージ", "ask ", "質問", "composer", "agent", "エージェント", "cascade", "assistant", "アシスタント"];
 
-    private static readonly string[] EditorWords = ["editor", "エディター", "エディタ"];
+    private static readonly ImmutableArray<string> EditorWords = ["editor", "エディター", "エディタ"];
 
-    private static readonly string[] TerminalWords = ["terminal", "ターミナル", "端末", "console", "コンソール"];
+    private static readonly ImmutableArray<string> TerminalWords = ["terminal", "ターミナル", "端末", "console", "コンソール"];
 
     // VS Code の検索・コマンドパレット・ファイル名の入力など (英数で打つもの)
-    private static readonly string[] SearchWords = ["search", "検索", "command", "コマンド", "quick", "file name", "ファイル名", "filter", "フィルター", "go to", "移動", "find", "replace", "置換"];
+    private static readonly ImmutableArray<string> SearchWords = ["search", "検索", "command", "コマンド", "quick", "file name", "ファイル名", "filter", "フィルター", "go to", "移動", "find", "replace", "置換"];
 
     /// <summary>ターミナルのアプリ (アプリ全体がターミナル)。</summary>
-    public static readonly HashSet<string> TerminalProcesses = new(StringComparer.OrdinalIgnoreCase)
-    {
+    public static readonly FrozenSet<string> TerminalProcesses =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "WindowsTerminal.exe", "OpenConsole.exe", "conhost.exe", "cmd.exe", "powershell.exe", "pwsh.exe",
         "wezterm-gui.exe", "alacritty.exe", "mintty.exe", "rio.exe",
         "com.apple.Terminal", "com.googlecode.iterm2", "com.github.wez.wezterm", "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable",
         "gnome-terminal-server", "konsole", "kitty", "alacritty", "wezterm-gui", "foot", "ghostty", "xterm", "tilix", "terminator", "xfce4-terminal",
-    };
+    ];
 
     /// <summary>エディター以外の入力欄 (チャット・拡張機能の画面) も多い、Electron 製のエディター。</summary>
-    private static readonly HashSet<string> ElectronEditors = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe",
-    };
+    private static readonly FrozenSet<string> ElectronEditors = [with(StringComparer.OrdinalIgnoreCase), "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe"];
 
     /// <summary>
     /// 「コード」のアプリで、フォーカスのある入力欄がコードを書く場所か (UI Automation の名前・クラス名から)。
@@ -390,7 +390,7 @@ internal static class LineContext
         return CodeFocus.Editor;
     }
 
-    private static bool ContainsAny(string text, string[] words)
+    private static bool ContainsAny(string text, ImmutableArray<string> words)
     {
         foreach (var word in words)
         {

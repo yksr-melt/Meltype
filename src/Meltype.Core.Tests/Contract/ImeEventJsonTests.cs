@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Ime;
 
 namespace Meltype.Tests;
@@ -11,7 +12,7 @@ public static class ImeEventJsonTests
     private static readonly ImeCaret Clicked = new() { Moved = true, PassedKey = 0 };
 
     /// <summary>種類ごとの項目 (version・type のほか) と、読んだ結果。</summary>
-    private static readonly (string Fields, ImeEvent Event)[] Readable =
+    private static ImmutableArray<(string Fields, ImeEvent Event)> Readable =>
     [
         ("""{"key":{"vk":65,"ch":97}}""", new ImeEvent.KeyPressed(new ImeKey { Vk = 65, Ch = 97 })),
         ("""{"key":{"ch":97,"shift":true}}""", new ImeEvent.KeyPressed(new ImeKey { Ch = 97, Shift = true })),

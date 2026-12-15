@@ -7,4 +7,5 @@
 | `Contract/` | フロントと Core の境目 (`ImeHost` の JSON・キーを 1 つずつ渡す `ImeHost`・C API・CLI) |
 | `Unit/<Meltype.Core のフォルダー>/` | Core のクラスを直接呼ぶ。フォルダーはテストする型のある `src/Meltype.Core` のフォルダーと同じ |
 | `Quality/` | 品質テストの正解率・網羅・ファズ |
+| `Invariants/` | コード全体で成り立つ決まり (static からたどれる状態は書き換えられない) |
 | `Support/` | テスト用の偽物と部品 |

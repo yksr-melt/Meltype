@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
@@ -11,9 +12,9 @@ namespace Meltype.Conversion.Utility;
 internal sealed class OmikujiConversion : IUtilityConversion
 {
     // 運勢は、良いものほど多く入れて出やすくする (凶は 1/16)
-    private static readonly string[] Fortunes = ["大吉", "大吉", "中吉", "中吉", "中吉", "小吉", "小吉", "小吉", "吉", "吉", "吉", "末吉", "末吉", "半吉", "末小吉", "凶"];
+    private static readonly ImmutableArray<string> Fortunes = ["大吉", "大吉", "中吉", "中吉", "中吉", "小吉", "小吉", "小吉", "吉", "吉", "吉", "末吉", "末吉", "半吉", "末小吉", "凶"];
 
-    private static readonly string[] Messages =
+    private static readonly ImmutableArray<string> Messages =
     [
         "打ったとおりに変換される日。迷わず長い文を書こう",
         "英語と日本語の切り替えが冴える日。カタカナ語も怖くない",
@@ -33,7 +34,7 @@ internal sealed class OmikujiConversion : IUtilityConversion
         "敬語が冴える日。大事なメールは今日のうちに",
     ];
 
-    private static readonly string[] LuckyKeys = ["Space", "Enter", "Tab", "Esc", "F6", "F7", "F8", "F9", "F10", "Backspace", "変換", "無変換"];
+    private static readonly ImmutableArray<string> LuckyKeys = ["Space", "Enter", "Tab", "Esc", "F6", "F7", "F8", "F9", "F10", "Backspace", "変換", "無変換"];
 
     public UtilityCandidates? Convert(UtilityInput input) =>
         input.Reading == "おみくじ" ? new([Draw(input.Context.Now)], UtilityPlacement.Append) : null;

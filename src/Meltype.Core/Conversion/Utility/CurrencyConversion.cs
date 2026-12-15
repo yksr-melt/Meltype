@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -14,7 +15,7 @@ namespace Meltype.Conversion.Utility;
 internal sealed partial class CurrencyConversion : IUtilityConversion
 {
     /// <summary>通貨の読み → 通貨コード・書き方。長い読みを先に (かなだどる を どる より先に)。</summary>
-    internal static readonly (string Reading, string Code, string Unit)[] Currencies =
+    internal static readonly ImmutableArray<(string Reading, string Code, string Unit)> Currencies =
     [
         ("おーすとらりあどる", "AUD", "豪ドル"), ("しんがぽーるどる", "SGD", "シンガポールドル"), ("じんみんげん", "CNY", "人民元"),
         ("ほんこんどる", "HKD", "香港ドル"), ("すいすふらん", "CHF", "スイスフラン"), ("かなだどる", "CAD", "カナダドル"),
@@ -86,7 +87,7 @@ internal sealed partial class CurrencyConversion : IUtilityConversion
     }
 
     /// <summary>大きい額の単位。大きい順。</summary>
-    private static readonly (decimal Size, string Suffix)[] LargeUnits =
+    private static readonly ImmutableArray<(decimal Size, string Suffix)> LargeUnits =
         [(1_000_000_000_000m, "兆"), (100_000_000m, "億"), (10_000m, "万")];
 
     private const int SignificantDigits = 2;
