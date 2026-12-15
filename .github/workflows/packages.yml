@@ -3,9 +3,18 @@
 #
 # リリースの .deb・.rpm から署名付きの apt・dnf リポジトリを作り、Cloudflare R2 の bucket meltype-packages
 # (https://pkg.meltype.moe) の /apt・/rpm に公開する。
-# 使う人の apt・dnf の設定には https://pkg.meltype.moe/<種類> を書いてもらうので、この URL は変えない。
+#
+# 使う人が登録する URL。登録した人の手元に残るので変えない:
+#   https://pkg.meltype.moe/apt                          meltype.sources の URIs (Suites: stable・Components: main も変えない)
+#   https://pkg.meltype.moe/apt/meltype-archive-key.asc  登録の手順 (docs/LINUX.md) で取得する公開鍵
+#   https://pkg.meltype.moe/rpm/meltype.repo             登録の手順で取得する .repo
+#   https://pkg.meltype.moe/rpm                          meltype.repo の baseurl
+#   https://pkg.meltype.moe/rpm/meltype-archive-key.asc  meltype.repo の gpgkey
+# dnf は登録のときに meltype.repo を /etc/yum.repos.d/ に一度コピーするだけなので、meltype.repo の中身を変えても登録済みの人には届かない。
+# ほかのパス (apt の pool/・rpm の packages/) は索引からたどるので、変えてよい。
 # 置き場所 (R2) を移すときは、pkg.meltype.moe の向き先を新しい置き場所に変える (github.io で配っていたときは、org の移管で URL が変わり、登録した人全員に書き換えてもらうことになった)。
-# パッケージの種類を足すときは、同じドメインの /<種類> に置く。
+# パッケージの種類を足すときは、同じドメインの /<種類> に置き、上の一覧に足す。
+#
 # release.yml が正式版の publish のあとに呼ぶ。手動実行すると、指定したタグのリリースから作り直す (失敗した種類だけ再実行するときなど)。
 # リポジトリは最後に公開した版しか持たないので、手動実行で古いタグを指定すると、その版に戻る。
 # ジョブは種類ごとに分け、自分の prefix だけを書き換える。片方が失敗しても、もう片方は更新され、失敗した方は前の版のまま残る。

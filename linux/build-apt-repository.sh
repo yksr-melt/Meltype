@@ -15,8 +15,7 @@ fi
 debs=("$1" "$2")
 site_root="$3"
 declare -A architectures=()
-# Registered users' meltype.sources point at <site>/apt with Suites: stable and Components: main
-# (docs/LINUX.md), so keep these three. The pool layout is free to change: users reach it only through the index.
+# Registered users depend on some of these paths; .github/workflows/packages.yml lists them.
 apt_root="$site_root/apt"
 pool="$apt_root/pool/main/m/meltype"
 mkdir -p "$pool"
