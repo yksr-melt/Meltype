@@ -9,9 +9,9 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, GetKeyboardState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, MapVirtualKeyW, SendInput, ToUnicode, VIRTUAL_KEY, VK_CAPITAL,
-    VK_CONTROL, VK_KANA, VK_LCONTROL, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RWIN, VK_SHIFT,
+    GetKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, MapVirtualKeyW, SendInput, ToUnicode, VIRTUAL_KEY, VK_CAPITAL, VK_CONTROL, VK_LMENU,
+    VK_LSHIFT, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GUI_INMENUMODE, GUI_POPUPMENUMODE, GUI_SYSTEMMENUMODE, GUITHREADINFO, GetAncestor, GetClassNameW, GetGUIThreadInfo, GetMessageExtraInfo,
@@ -71,28 +71,26 @@ pub fn grave_key() -> Option<u8> {
     u8::try_from(unsafe { MapVirtualKeyExW(0x29, MAPVK_VSC_TO_VK_EX, Some(GetKeyboardLayout(0))) }).ok()
 }
 
-/// そのキーで入力される文字 (UTF-16 の 1 単位)。Ctrl を押していても、文字としては Ctrl なしの文字を見る
+/// そのキーで入力される文字 (UTF-16 の 1 単位)。
+/// スレッドのキーボード状態 (GetKeyboardState) は他モジュールが立てた VK_KANA などが混ざるため読まず (#3136)、
+/// 文字に入れる状態 (Shift・CapsLock・Alt) だけを空の配列に立てて ToUnicode へ渡す。
 pub fn char_of(vk: u8, param: KeyParam) -> Option<u16> {
     let mut state = [0u8; 256];
-    unsafe { GetKeyboardState(&mut state) }.ok()?;
-    sanitize_keyboard_state(&mut state, down(VK_MENU));
+    if down(VK_SHIFT) {
+        state[usize::from(VK_SHIFT.0)] = 0x80;
+        state[usize::from(VK_LSHIFT.0)] = 0x80;
+    }
+    if caps_lock() {
+        state[usize::from(VK_CAPITAL.0)] = 1;
+    }
+    if down(VK_MENU) {
+        state[usize::from(VK_MENU.0)] = 0x80;
+        state[usize::from(VK_LMENU.0)] = 0x80;
+    }
     let mut buffer = [0u16; 8];
     // 4 = キーボードの状態 (デッドキー) を変えない (Windows 10 1607 以降)
     let count = unsafe { ToUnicode(u32::from(vk), param.scan().code, Some(&state), &mut buffer, 4) };
     (count == 1).then_some(buffer[0])
-}
-
-/// ToUnicode に渡すキーボード状態から、不要な修飾・ロック状態を外す。
-/// Windows のかなロック (VK_KANA) が立っていると日本語配列の ToUnicode が半角カタカナ (a → ﾁ) を返すため外す (#3136)。
-fn sanitize_keyboard_state(state: &mut [u8; 256], alt_down: bool) {
-    for key in [VK_CONTROL, VK_LCONTROL, VK_RCONTROL, VK_KANA] {
-        state[usize::from(key.0)] = 0;
-    }
-    if !alt_down {
-        for key in [VK_MENU, VK_LMENU, VK_RMENU] {
-            state[usize::from(key.0)] = 0;
-        }
-    }
 }
 
 fn class_is(window: HWND, name: &str) -> bool {
@@ -263,39 +261,46 @@ impl Reinjector {
 
 #[cfg(test)]
 mod tests {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SetKeyboardState, VK_KANA, VK_LCONTROL, VK_RCONTROL};
+
     use super::*;
 
+    /// テスト専用スレッドのキーボード状態を差し替えて `char_of` を呼ぶ。
+    /// SetKeyboardState はスレッド単位なので、他の並列テストへ影響しない。
+    fn char_with_thread_state(vk: u8, thread_state: [u8; 256]) -> Option<u16> {
+        std::thread::spawn(move || {
+            unsafe { SetKeyboardState(&thread_state) }.expect("テストスレッドのキーボード状態を設定できる");
+            char_of(vk, KeyParam(LPARAM(0)))
+        })
+        .join()
+        .expect("テストスレッドがパニックしない")
+    }
+
     #[test]
-    fn sanitize_clears_vk_kana_and_ctrl_while_keeping_shift_and_caps() {
+    fn char_of_ignores_vk_kana_and_ctrl_in_thread_keyboard_state() {
         let mut state = [0u8; 256];
         state[usize::from(VK_KANA.0)] = 0x01;
         state[usize::from(VK_CONTROL.0)] = 0x80;
         state[usize::from(VK_LCONTROL.0)] = 0x80;
         state[usize::from(VK_RCONTROL.0)] = 0x80;
-        state[usize::from(VK_MENU.0)] = 0x80;
-        state[usize::from(VK_SHIFT.0)] = 0x80;
-        state[usize::from(VK_CAPITAL.0)] = 0x01;
 
-        sanitize_keyboard_state(&mut state, false);
-
-        assert_eq!(state[usize::from(VK_KANA.0)], 0);
-        assert_eq!(state[usize::from(VK_CONTROL.0)], 0);
-        assert_eq!(state[usize::from(VK_LCONTROL.0)], 0);
-        assert_eq!(state[usize::from(VK_RCONTROL.0)], 0);
-        assert_eq!(state[usize::from(VK_MENU.0)], 0);
-        assert_eq!(state[usize::from(VK_SHIFT.0)], 0x80);
-        assert_eq!(state[usize::from(VK_CAPITAL.0)], 0x01);
+        // VK_KANA や Ctrl がスレッド状態に立っていても半角カタカナ ('ﾁ') や制御文字にならず 'a' を返す (#3136)
+        assert_eq!(char_with_thread_state(b'A', state), Some(u16::from(b'a')));
     }
 
     #[test]
-    fn sanitize_keeps_alt_when_alt_is_held() {
-        let mut state = [0u8; 256];
-        state[usize::from(VK_KANA.0)] = 0x81;
-        state[usize::from(VK_MENU.0)] = 0x80;
+    fn char_of_applies_shift_and_caps_lock() {
+        let mut shift = [0u8; 256];
+        shift[usize::from(VK_SHIFT.0)] = 0x80;
+        assert_eq!(char_with_thread_state(b'A', shift), Some(u16::from(b'A')));
 
-        sanitize_keyboard_state(&mut state, true);
+        let mut caps = [0u8; 256];
+        caps[usize::from(VK_CAPITAL.0)] = 0x01;
+        assert_eq!(char_with_thread_state(b'A', caps), Some(u16::from(b'A')));
 
-        assert_eq!(state[usize::from(VK_KANA.0)], 0);
-        assert_eq!(state[usize::from(VK_MENU.0)], 0x80);
+        let mut both = [0u8; 256];
+        both[usize::from(VK_SHIFT.0)] = 0x80;
+        both[usize::from(VK_CAPITAL.0)] = 0x01;
+        assert_eq!(char_with_thread_state(b'A', both), Some(u16::from(b'a')));
     }
 }
