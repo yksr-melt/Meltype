@@ -34,8 +34,8 @@ $small[1].DrawImage($logo, 0, 0, 240, 120)
 Save-Png $small[0] (Join-Path $public "assets\img\logo-small.png")
 $small[1].Dispose(); $small[0].Dispose()
 
-# リンクを貼ったときの画像 (public/og.png) は、丸ゴシックの文字で描くために scripts/make-images.mjs で作る
+# リンクを貼ったときの画像 (public/og.png) は、丸ゴシックの文字で描くために scripts/make-images.ts で作る
 
-# apple-touch-icon.png とアプリのアイコンは、public/favicon.svg から scripts/make-icons.mjs で作る
+# apple-touch-icon.png とアプリのアイコンは、public/favicon.svg から scripts/make-icons.ts で作る
 
 $logo.Dispose()

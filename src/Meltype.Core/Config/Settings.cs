@@ -335,10 +335,6 @@ public sealed class Settings
      Description("空なら同梱のもの。")]
     public string ZenzaiModelPath { get; set; } = "";
 
-    [Category("変換"), DisplayName("Zenzai: 使う GPU"), Platforms(Platform.Windows | Platform.Linux),
-     Description("例: Vulkan0。空なら CPU。")]
-    public string ZenzaiDevice { get; set; } = "";
-
     [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
@@ -635,13 +631,13 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル (別の PC では場所が違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
     /// </summary>
     private static readonly ImmutableArray<string> LocalKeys =
     [
-        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
     ];
 
@@ -1034,7 +1030,6 @@ public sealed class Settings
             ToggleShortcuts = valid;
         }
         ShortcutExclusions = excluded;
-        ZenzaiDevice = ZenzaiDevice?.Trim() ?? "";
         // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替・両方を判定) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;
         if (!Enum.IsDefined(InputStyle)) InputStyle = InputStyle.Romaji;

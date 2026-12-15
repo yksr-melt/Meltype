@@ -112,7 +112,7 @@ public static class SessionFacadeTests
     {
         foreach (var raw in new[] { "[]", "()", "{}", "\"\"", "''" })
         {
-            var expected = BracketCandidates.For(raw switch { "[]" => "「」", "\"\"" => "””", "''" => "’’", _ => raw })!.Candidates;
+            var expected = BracketCandidates.For(raw == "[]" ? "「」" : raw)!.Candidates;
             for (var index = 0; index < expected.Count; index++)
             {
                 var session = new TestSession(() => new Settings { CursorIntoBrackets = true });

@@ -17,7 +17,7 @@ pnpm run dev
 
 ## 使い方ガイド
 
-`/guide/` の使い方ガイドは、`docs/` の利用者向けの文書 (`USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md`) から `scripts/make-guide.mjs` で作ります。中身を変えるときは `docs/` の Markdown を直してください (`public/guide/` は作るたびに作り直すので、コミットしません)。
+`/guide/` の使い方ガイドは、`docs/` の利用者向けの文書 (`USAGE.md`・`WINDOWS.md`・`MACOS.md`・`LINUX.md`) から `scripts/make-guide.ts` で作ります。中身を変えるときは `docs/` の Markdown を直してください (`public/guide/` は作るたびに作り直すので、コミットしません)。
 
 ```bash
 pnpm run guide
@@ -30,12 +30,12 @@ pnpm run guide
 リンクを貼ったときの画像 (`public/og.png`) は `scripts/og.html` をブラウザーで 1200x630 に描いて作ります。文字は Google Fonts の Zen Maru Gothic なので、ネットにつながった状態で実行してください。
 
 ```bash
-node scripts/make-images.mjs
+node scripts/make-images.ts
 ```
 
 Chrome / Edge / Chromium が見つからないときは `CHROMIUM_PATH` に場所を入れてください。`logo-small.png` は Windows の PowerShell で `scripts/make-images.ps1` を実行して作ります。
 
-アイコン (雪の結晶 + M) の元は `public/favicon.svg` です。変えたら `node scripts/make-icons.mjs` で `apple-touch-icon.png`・`native/tip/meltype.ico` (IME と Meltype.exe)・`linux/icon.png`・`mac/Resources/icon.tiff` (メニューバー用の白黒テンプレート) を作り直してください。
+アイコン (雪の結晶 + M) の元は `public/favicon.svg` です。変えたら `node scripts/make-icons.ts` で `apple-touch-icon.png`・`native/tip/meltype.ico` (IME と Meltype.exe)・`linux/icon.png`・`mac/Resources/icon.tiff` (メニューバー用の白黒テンプレート) を作り直してください。
 
 ## デプロイ
 
@@ -89,7 +89,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 - 添付はダッシュボードからしか開けず、`Content-Disposition: attachment`・`nosniff`・`sandbox` のCSPを付けて返します。
 - 送信には Cloudflare Turnstile の確認が要ります。
 - 添付は報告の受付のあとに1ファイルずつR2に送ります (WorkerのメモリとCPU時間に収めるため)。受付から1時間だけ使える番号で送り、全部届くと状態が「届いた」になります
-- 1 時間ごとのCron Trigger (`src/cleanup.js`) で、受付時間が過ぎても届かなかった添付・30 日 (`FILE_RETENTION_DAYS`) より前の添付・180日 (`REPORT_RETENTION_DAYS`) より前の報告・1日より前のレートリミットの記録を消します。
+- 1 時間ごとのCron Trigger (`src/cleanup.ts`) で、受付時間が過ぎても届かなかった添付・30 日 (`FILE_RETENTION_DAYS`) より前の添付・180日 (`REPORT_RETENTION_DAYS`) より前の報告・1日より前のレートリミットの記録を消します。
 - 隠した入力欄と、ページを開いてから3秒より早い送信は受け付けません。
 
 ## 報告の振り分け
