@@ -71,7 +71,7 @@ ITfTextInputProcessorEx* CreateInner(const std::wstring& hash, HWND window) {
 
 constexpr wchar_t kWindowClass[] = L"Meltype.Tip.Stub";
 
-class StubService final : public ITfTextInputProcessorEx, public ITfDisplayAttributeProvider, public ITfFnConfigure {
+class StubService final : public ITfTextInputProcessorEx, public ITfDisplayAttributeProvider {
 public:
     StubService() {
         static const ATOM registered = [] {
@@ -96,10 +96,13 @@ public:
             *ppv = static_cast<ITfTextInputProcessorEx*>(this);
         } else if (IsEqualIID(riid, IID_ITfDisplayAttributeProvider)) {
             *ppv = static_cast<ITfDisplayAttributeProvider*>(this);
-        } else if (IsEqualIID(riid, IID_ITfFunction) || IsEqualIID(riid, IID_ITfFnConfigure)) {
-            *ppv = static_cast<ITfFnConfigure*>(this);
+        } else {
+            // ほかのインターフェースは impl の TextService のものを返す (impl にインターフェースを足しても stub を変えずに済む。
+            // IMarshal など COM が使うものにも impl が答えるので、impl の TextService は agile にしない)。
+            // 返したインターフェースは、IUnknown を QI すると stub と別のオブジェクトになり、impl を差し替えた (Reload) 後も前の impl を指す。
+            // TSF が差し替えをまたいで持ち続けるインターフェースは、上の 2 つのように stub で包んで今の inner_ に委譲する
+            return inner_ ? inner_->QueryInterface(riid, ppv) : E_NOINTERFACE;
         }
-        if (*ppv == nullptr) return E_NOINTERFACE;
         AddRef();
         return S_OK;
     }
@@ -147,20 +150,6 @@ public:
         if (provider == nullptr) return E_FAIL;
         HRESULT hr = provider->GetDisplayAttributeInfo(guid, ppInfo);
         provider->Release();
-        return hr;
-    }
-
-    // ITfFnConfigure (IME を一覧するアプリなどが、IME を起動せずに CoCreateInstance して呼ぶ)
-    STDMETHODIMP GetDisplayName(BSTR* name) override {
-        if (name == nullptr) return E_INVALIDARG;
-        *name = SysAllocString(kDisplayName);
-        return *name ? S_OK : E_OUTOFMEMORY;
-    }
-    STDMETHODIMP Show(HWND parent, LANGID langid, REFGUID profile) override {
-        ITfFnConfigure* configure = nullptr;
-        if (inner_ == nullptr || FAILED(inner_->QueryInterface(IID_ITfFnConfigure, reinterpret_cast<void**>(&configure)))) return E_NOTIMPL;
-        HRESULT hr = configure->Show(parent, langid, profile);
-        configure->Release();
         return hr;
     }
 

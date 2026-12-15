@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Meltype Contributors
 
 //! TSF に渡すテキストサービスの COM オブジェクト。起動している間の Ime に渡すだけで、自分では状態を持たない。
-//! stub (MeltypeTip.dll) が ITfTextInputProcessorEx・ITfDisplayAttributeProvider・ITfFnConfigure を委譲し、シンクはこのオブジェクトを TSF に直接渡す。
+//! stub (MeltypeTip.dll) が ITfTextInputProcessorEx・ITfDisplayAttributeProvider を委譲し、それ以外のインターフェース (ITfFnConfigure など) は
+//! stub の QueryInterface がこのオブジェクトのものを返す。シンクはこのオブジェクトを TSF に直接渡す。
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,7 +26,11 @@ use super::ime::{Ime, Phase, Sinks};
 use super::keyboard::KeyParam;
 use super::pipe::Pipe;
 
+// Agile = false: 作ったスレッドでだけ動く (Affine) ので、IAgileObject・IMarshal (free-threaded marshaler) に答えない。
+// stub の QueryInterface は知らないインターフェースをこのオブジェクトに回すので、答えると COM が stub を別のアパートメントへ渡すときに
+// このオブジェクトのポインターをそのまま渡し、呼び出しが RPC_E_WRONG_THREAD になる
 #[implement(
+    Agile = false,
     ITfTextInputProcessorEx,
     ITfThreadMgrEventSink,
     ITfThreadFocusSink,

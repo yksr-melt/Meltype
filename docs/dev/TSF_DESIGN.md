@@ -67,8 +67,8 @@ TSF の IME は、入力するアプリ全部のプロセスに読み込まれ�
 DLL は、COM に登録する stub (`MeltypeTip.dll`) と、TSF の処理を持つ impl (`MeltypeTipImpl.dll`) に分割する。プロセスがロードした DLL はプロセスの終了まで残るので、
 stub が impl をロードし、Meltype の更新後は、アプリを再起動せずに impl を差し替える (#1670)。
 
-- stub は、TSF が IME のオブジェクトに QueryInterface する `ITfTextInputProcessorEx`・`ITfDisplayAttributeProvider` と、ほかのアプリが設定画面を開くときに QueryInterface する `ITfFnConfigure` を
-  impl の `TextService` に委譲するだけ (`ITfFnConfigure` の基底の `ITfFunction::GetDisplayName` は、stub が名前を返す)。
+- stub は、TSF が IME のオブジェクトに QueryInterface して impl の差し替えをまたいで持ち続ける `ITfTextInputProcessorEx`・`ITfDisplayAttributeProvider` を、今の impl の `TextService` に委譲するだけ。
+  それ以外のインターフェース (ほかのアプリが設定画面を開くときの `ITfFnConfigure` など) は、stub の QueryInterface が impl の `TextService` のものを返すので、impl に足すだけで stub は変えない。
   下の表のシンクは、impl の `TextService` が TSF に直接 Advise する
 - impl は `C:\Program Files\Meltype\tip\<x64|arm64|x86>\impl\<SHA-256>\MeltypeTipImpl.dll` に配置する。フォルダー名は署名前のバイナリの SHA-256。
   SHA-256 をファイル名にすると、Gecko (Firefox・Thunderbird など) がロードを拒否する (ファイル名の `.` より前が 16 桁以上の 16 進数の DLL を拒否する)。
