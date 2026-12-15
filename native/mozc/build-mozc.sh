@@ -27,7 +27,8 @@ case "$(uname -s)" in
     *) echo "対応していない OS です: $(uname -s)" >&2; exit 1 ;;
 esac
 out="${MELTYPE_MOZC_OUT:-$here/bin/$platform}"
-words="${MELTYPE_WORDS:-$here/../../dictionaries/words}"
+# 後で Mozc のソースに cd するので、相対パスを今のフォルダーから解決しておく (無いフォルダーならここで止まる)
+words="$(cd "${MELTYPE_WORDS:-$here/../../dictionaries/words}" && pwd)"
 ut_dictionary="${MELTYPE_UT_DICTIONARY:-}"
 
 # src の有無ではなく .git で見る (GitHub Actions のキャッシュが src/third_party_cache だけを先に戻すため)。
@@ -42,6 +43,7 @@ fi
 src="$mozc/src"
 
 mkdir -p "$out"
+out="$(cd "$out" && pwd)"
 
 # Mozc-UT の語は Mozc の辞書とは別の dictionary_ut.txt に置き、ビルドのたびに作り直す
 # (Mozc の辞書は書き換えないので、手元で書き換えた辞書も残る)。

@@ -142,7 +142,7 @@ Pull Request とマージキューの必須チェック「精度の比較」は�
 tmp=$(mktemp -d)
 git worktree add ../meltype-base main
 native/mozc/build-mozc.sh                                     # ブランチの側 (native/mozc/bin/linux/)
-MELTYPE_WORDS=../meltype-base/dictionaries/words MELTYPE_MOZC_OUT="$tmp/base-mozc" native/mozc/build-mozc.sh   # main の側
+MELTYPE_WORDS="$PWD/../meltype-base/dictionaries/words" MELTYPE_MOZC_OUT="$tmp/base-mozc" native/mozc/build-mozc.sh   # main の側
 MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/first.json"
 (cd ../meltype-base && MELTYPE_MOZC="$tmp/base-mozc/mozc_server" dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/base.json" "$tmp/first.json")
 MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/current.json" "$tmp/base.json"

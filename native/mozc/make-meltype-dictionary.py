@@ -64,7 +64,11 @@ def is_comment(line: str) -> bool:
 def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str]]:
     """Mozc に渡す (読み, 表記, CLASS)。読みと表記の組が同じなら 1 つだけ。"""
     result: dict[tuple[str, str], str] = {}
-    for path in sorted(words_dir.glob("*.txt")):
+    paths = sorted(words_dir.glob("*.txt"))
+    # 語の辞書のフォルダーを取り違えると、Meltype の語の無い mozc.data が黙ってできる
+    if not paths:
+        raise SystemExit(f"エラー: 語の辞書 (*.txt) がありません: {words_dir}")
+    for path in paths:
         if path.name.startswith("domain-") or path.name in USER_DICTIONARY_FILES:
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
