@@ -75,7 +75,7 @@ jobs:
     # PR では絶対に秘密へアクセスしない。手動実行も main だけ。
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.repository == 'yksr-melt/Meltype' &&
+      github.repository == 'meltype/Meltype' &&
       github.ref == 'refs/heads/main'
     needs: build
     runs-on: windows-latest

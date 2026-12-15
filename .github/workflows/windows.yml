@@ -8,6 +8,8 @@ name: windows
 on:
   # paths で絞ると、当たらない Pull Request で必須チェックの test が報告されずマージできなくなる
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -75,7 +77,7 @@ jobs:
   #   Meltype IME の登録 (管理者権限が要る) は通さない。登録を頼む setup-ime.ps1 だけをダミーで確かめる (packaging/Test-SetupIme.ps1)。
   #   update.ps1 のダウンロードは、ここでは確かめていない (API の URL が固定で、偽のサーバーに向けられない)。別途、CI での検証が要る。
   lifecycle:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -95,7 +97,7 @@ jobs:
   # Mozc (mozc_server) (native/mozc) をビルドする。初回は 30〜40 分かかるので、配布用の zip を作るとき
   # (タグ・手動実行) と、native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
   mozc:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: windows-2022
     timeout-minutes: 90
     outputs:

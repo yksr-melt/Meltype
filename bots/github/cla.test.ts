@@ -25,7 +25,12 @@ globalThis.fetch = async (url, init = {}) => {
   if (method !== 'GET') return json({});
   if (route === '/pulls') return json(state.pulls.slice((u.searchParams.get('page') - 1) * 100, u.searchParams.get('page') * 100));
   if (route.startsWith('/pulls/')) return json(state.pulls.find(p => p.number === Number(route.split('/')[2])));
-  if (route === '/contents/signatures.json') return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
+  if (route === '/contents/signatures.json') {
+    if (state.failSignatures) return { ok: false, status: 503, text: async () => 'Unavailable' };
+    return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
+  }
+  if (route.startsWith('/git/commits/')) return json(state.commits?.[route.split('/').at(-1)]);
+  if (route.startsWith('/commits/') && route.endsWith('/pulls')) return json(state.merged?.[route.split('/')[2]] ?? []);
   if (route.endsWith('/comments')) {
     const start = (Number(u.searchParams.get('page') ?? '1') - 1) * 100;
     return json((state.comments ?? []).slice(start, start + 100));
@@ -62,6 +67,22 @@ const signed = (id: number, version = 2) => ({
   },
 });
 const workflowRun = { workflow_run: { head_sha: "abc" } };
+const groupHead = "0".repeat(39) + "1";
+const firstMerge = "0".repeat(39) + "2";
+const groupBase = "0".repeat(39) + "3";
+const firstHead = "0".repeat(39) + "4";
+const lastHead = "0".repeat(39) + "5";
+const mergeGroup = {
+  merge_group: {
+    base_ref: "refs/heads/main",
+    base_sha: groupBase,
+    head_sha: groupHead,
+  },
+};
+const groupCommits = {
+  [groupHead]: { parents: [{ sha: firstMerge }, { sha: lastHead }] },
+  [firstMerge]: { parents: [{ sha: groupBase }, { sha: firstHead }] },
+};
 const Agreement =
   "本契約で定める過去・現在・将来の貢献への適用を含め、Meltype CLA v2.0 の全文に同意します。";
 const agree = (
@@ -93,7 +114,11 @@ function run(
     pulls: ReturnType<typeof pull>[];
     signed: object[];
     comments?: object[];
+    failSignatures?: boolean;
+    commits?: Record<string, { parents: { sha: string }[] }>;
+    merged?: Record<string, object[]>;
   },
+  exitCode = 0,
 ) {
   const log = path.join(dir, `${crypto.randomUUID()}.log`),
     eventFile = `${log}.json`;
@@ -117,7 +142,7 @@ function run(
     },
   );
   assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, exitCode, result.stderr);
   const writes = fs
     .readFileSync(log, "utf8")
     .trim()
@@ -146,11 +171,80 @@ test("同じ SHA の Pull Request に同意がまだの作者がいれば、一�
   }
 });
 
-test("同じ SHA の作者が全員同意済み・OWNER なら成功にする。ほかの SHA の作者は見ない", () => {
-  const pulls = [pull(7, 6), pull(8, 7, "abc", "OWNER"), pull(9, 5, "other")];
+test("同じ SHA の作者に同意済みの人と受領者しかいなければ成功する。ほかの SHA の作者は見ない", () => {
+  const pulls = [
+    pull(7, 6),
+    pull(8, 182478812, "abc", "MEMBER"),
+    pull(9, 5, "other"),
+  ];
   const writes = run(workflowRun, { pulls, signed: [signed(6)] });
   assert.deepEqual(statuses(writes), ["success"]);
   assert.deepEqual(comments(writes), []);
+});
+
+test("署名の取得に失敗したときは PR の状態をエラーにする", () => {
+  const writes = run(
+    workflowRun,
+    { pulls: [pull(7, 5)], signed: [], failSignatures: true },
+    1,
+  );
+  assert.deepEqual(statuses(writes), ["error"]);
+});
+
+test("マージグループの先行 PR の作者が未同意なら失敗する", () => {
+  const state = {
+    pulls: [pull(7, 5, firstHead), pull(8, 6, lastHead), pull(9, 7, "other")],
+    signed: [signed(6)],
+    commits: groupCommits,
+  };
+  assert.deepEqual(run(mergeGroup, state, 1), []);
+  assert.deepEqual(
+    run(mergeGroup, { ...state, signed: [signed(5), signed(6)] }),
+    [],
+  );
+});
+
+test("マージグループで署名・PR・親コミットを確認できなければ失敗する", () => {
+  const state = {
+    pulls: [pull(7, 5, firstHead), pull(8, 6, lastHead)],
+    signed: [signed(5), signed(6)],
+    commits: groupCommits,
+  };
+  for (const invalid of [
+    { failSignatures: true },
+    { pulls: state.pulls.slice(1) },
+    { commits: { [groupHead]: { parents: [{ sha: firstMerge }] } } },
+    {
+      signed: [{ ...signed(5), stoppedAt: "2026-12-14T00:00:00Z" }, signed(6)],
+    },
+    {
+      signed: [
+        { ...signed(5), text: { url: "u", sha256: "other" } },
+        signed(6),
+      ],
+    },
+  ])
+    assert.deepEqual(run(mergeGroup, { ...state, ...invalid }, 1), []);
+});
+
+test("既にマージされた先行 PR も、同じマージコミットの署名者と照合する", () => {
+  const state = {
+    pulls: [pull(8, 6, lastHead)],
+    signed: [signed(5), signed(6)],
+    commits: groupCommits,
+    merged: {
+      [firstMerge]: [
+        {
+          ...pull(7, 5, firstHead),
+          base: { ref: "main" },
+          merged_at: "2026-12-15T00:00:00Z",
+          merge_commit_sha: firstMerge,
+        },
+      ],
+    },
+  };
+  assert.deepEqual(run(mergeGroup, state), []);
+  assert.deepEqual(run(mergeGroup, { ...state, signed: [signed(6)] }, 1), []);
 });
 
 test("MEMBER・COLLABORATOR でも同意がまだなら失敗にし、お願いする", () => {

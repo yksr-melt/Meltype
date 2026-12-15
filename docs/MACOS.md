@@ -9,16 +9,16 @@
 <p align="center"><b>雪解けのように、半角/全角の壁を溶かす日本語入力。</b></p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/meltype/Meltype?color=5ec4f0" alt="release"></a>
   <img src="https://img.shields.io/badge/macOS-14.0%2B-ff8ab4?logo=apple&logoColor=white" alt="macOS 14.0 以降">
 </p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><b>ダウンロード</b></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><b>ダウンロード</b></a>
   &nbsp;·&nbsp;
   <a href="../README.md">トップの README</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yksr-melt/Meltype/issues/new/choose">不具合の報告・提案</a>
+  <a href="https://github.com/meltype/Meltype/issues/new/choose">不具合の報告・提案</a>
 </p>
 
 <p align="center">
@@ -48,7 +48,7 @@ ZIP・DMG・Homebrew のどれかで入れます。
 
 ### ZIP で入れる
 
-1. [Releases](https://github.com/yksr-melt/Meltype/releases/latest) から `Meltype-<version>-mac.zip` をダウンロードして、**zip 全体を**展開する
+1. [Releases](https://github.com/meltype/Meltype/releases/latest) から `Meltype-<version>-mac.zip` をダウンロードして、**zip 全体を**展開する
 2. 「Install Meltype.command」をダブルクリック
    - 「開発元が未確認のため開けません」と出たら、右クリック (control + クリック) →「開く」→「開く」
    - macOS 15 以降は、一度ダブルクリックしてから、システム設定 → プライバシーとセキュリティ → 下のほうの「このまま開く」を押す
@@ -59,7 +59,7 @@ ZIP・DMG・Homebrew のどれかで入れます。
 
 ### DMG で入れる
 
-1. [Releases](https://github.com/yksr-melt/Meltype/releases/latest) から `Meltype-<version>-mac.dmg` をダウンロードして開く
+1. [Releases](https://github.com/meltype/Meltype/releases/latest) から `Meltype-<version>-mac.dmg` をダウンロードして開く
 2. 中の「Install Meltype」をダブルクリック
    - 「“Install Meltype.app” は開いていません」と出たら「完了」を押し、システム設定 → プライバシーとセキュリティ → 下のほうの「このまま開く」を押して、パスワードなどで認証する
 3. 「インストール」を押す。途中で「"Meltype" が "Meltype" を有効にすることを許可しますか?」と出たら「許可」を押す
@@ -72,9 +72,11 @@ DMG からの更新も同じ手順です。更新では許可の確認は出ず�
 最初に tap を追加してからインストールします。以後は `brew upgrade --cask meltype` で更新できます。
 
 ```bash
-brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
-brew install --cask yksr-melt/Meltype/meltype
+brew tap meltype/meltype https://github.com/meltype/Meltype.git
+brew install --cask meltype/meltype/meltype
 ```
+
+すでに移管前の tap を登録した環境では、GitHub のリダイレクト経由で同じリポジトリから更新できます。
 
 更新後に入力メニューから Meltype が消えたときは、[困ったとき](#困ったとき)の「設定にはあるのに入力メニューに出ない」の手順で、入力ソースに追加し直してください。
 

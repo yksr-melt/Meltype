@@ -13,6 +13,8 @@ name: core
 on:
   # paths で絞ると、当たらない Pull Request で必須チェックが報告されずマージできなくなる
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
@@ -47,9 +49,9 @@ jobs:
       - name: Test Mozc-UT dictionary merge
         run: python3 native/mozc/tests/test_merge_ut_dictionary.py
 
-  # Pull Request で変わったファイルから、辞書の形式・精度の比較を流すか決める
+  # Pull Request またはマージグループの差分から、辞書の形式・精度の比較を流すか決める
   changes:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -62,10 +64,11 @@ jobs:
           persist-credentials: false
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.merge_group.head_sha || github.event.pull_request.head.sha }}
         run: |
-          files="$(git diff --name-only "$BASE...$HEAD")"
+          # merge_group の HEAD にはキュー内の先行 PR も含まれる
+          files="$(git diff --name-only "$BASE...$HEAD" --)"
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; fi
           # 比べ方 (このワークフローと pr-checks.ts・それが読む markdown.ts と依存の package.json) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
@@ -90,13 +93,16 @@ jobs:
   quality:
     name: 精度の比較
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    # 差分の取得に失敗した場合も、必須チェックを skipped にしない
+    if: ${{ !cancelled() && (needs.changes.result == 'failure' || needs.changes.outputs.core == 'true') }}
     runs-on: ubuntu-latest
     # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
     timeout-minutes: 90
     env:
       MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
     steps:
+      - if: needs.changes.result == 'failure'
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -113,7 +119,7 @@ jobs:
         run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
       - name: 精度 (main)
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
         run: |
           git worktree add "$RUNNER_TEMP/base" "$BASE"
           # main をビルドできなければ比べない (pr-checks.ts が「比べられません」と出す)。

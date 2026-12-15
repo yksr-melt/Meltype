@@ -73,7 +73,7 @@ fi
 cat > "$root/usr/share/doc/meltype/copyright" << 'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Meltype
-Source: https://github.com/yksr-melt/Meltype
+Source: https://github.com/meltype/Meltype
 
 Files: *
 Copyright: 2026 Yukishiro
@@ -94,14 +94,14 @@ installed_size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
     echo "Package: meltype"
     echo "Version: $debversion"
     echo "Architecture: $arch"
-    echo "Maintainer: Yukishiro <https://github.com/yksr-melt/Meltype>"
+    echo "Maintainer: Yukishiro <https://github.com/meltype/Meltype>"
     echo "Installed-Size: $installed_size"
     echo "Depends: libc6, libstdc++6, libgcc-s1, zlib1g, libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu72, python3 (>= 3.9), python3-gi, libfontconfig1, fontconfig, libx11-6, libice6, libsm6, libxcursor1, libxext6, libxfixes3, libxi6, libxrandr2"
     echo "Recommends: ibus, gir1.2-ibus-1.0"
     if $with_fcitx5; then echo "Suggests: fcitx5"; fi
     echo "Section: utils"
     echo "Priority: optional"
-    echo "Homepage: https://github.com/yksr-melt/Meltype"
+    echo "Homepage: https://github.com/meltype/Meltype"
     echo "Description: Japanese input method without the Hankaku/Zenkaku key"
     echo " Meltype is a Japanese input method (IBus engine and fcitx5 addon)."
     echo " English words typed while writing Japanese stay as English,"

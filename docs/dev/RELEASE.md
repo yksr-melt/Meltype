@@ -61,7 +61,7 @@ Actions の画面で release.yml をブランチに対して手で実行 (Run wo
 
 ### Android のプレビューを出す
 
-[Android preview release](https://github.com/yksr-melt/Meltype/actions/workflows/android-release.yml) を `main` で手動実行し、版を `0.1.0-preview.1` の形式で指定します。署名付きの `Meltype.apk` を `android-v<版>` の Pre-release に公開します。署名用の Secrets と更新時の注意点は [Android の署名・配布手順](../../android/docs/SIGNING-DISTRIBUTION.md) を参照してください。
+[Android preview release](https://github.com/meltype/Meltype/actions/workflows/android-release.yml) を `main` で手動実行し、版を `0.1.0-preview.1` の形式で指定します。署名付きの `Meltype.apk` を `android-v<版>` の Pre-release に公開します。署名用の Secrets と更新時の注意点は [Android の署名・配布手順](../../android/docs/SIGNING-DISTRIBUTION.md) を参照してください。
 
 ## 同梱の .NET の更新
 
@@ -82,8 +82,10 @@ Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタ
 ## GitHub の設定
 
 - Settings → Security → **Private vulnerability reporting** を ON にする ([SECURITY.md](../../SECURITY.md) の報告先)
-- Settings → Rules → Rulesets で main の ruleset を作り、必須のチェック (Require status checks to pass) に **test**・**core**・**精度の比較** を入れる (「CLA」は入れない。同意の確認はレビューする人がする)
-- (任意) bot の名前を変える: GitHub App を作り、変数 `BOT_APP_ID` と秘密 `BOT_APP_PRIVATE_KEY` を登録する
+- `main` の ruleset で、GitHub Actions の **test**・**core**・**精度の比較**・**CLA v2.0** を必須チェックにする。Merge Queue では方式を merge commit、ビルド並列数を 5、グループサイズを 1〜10、最小サイズを満たすまでの待機を 0 分にする。グループの全項目に必須チェックを要求し、タイムアウトを 60 分にする。
+- `main` にマージするときは GitHub の Merge Queue を使う。`Depends-On` を記載した PR は、依存先がすべてマージされてからキューに入れる。
+- Bot に GitHub App を使う場合は、`meltype/Meltype` を App のインストール対象に含め、変数 `BOT_APP_ID` と秘密 `BOT_APP_PRIVATE_KEY` を登録する。Cloudflare Workers の報告フォームでも Issue 化には同じ App のインストールが必要。
+- winget のフォークを移した場合は、`WINGET_FORK_OWNER` にフォークの所有者を設定する。既定は従来の `yksr-melt`。`WINGET_TOKEN` に、そのフォークから PR を作れる権限を付ける。
 
 ## パッケージマネージャー
 
@@ -100,8 +102,8 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
   - **2 つ目の版からは自動**: 最初の版が取り込まれたら、`microsoft/winget-pkgs` をフォークし、`public_repo` の権限のトークンを秘密 `WINGET_TOKEN` に登録します。以後は正式版のリリースのたびに、release.yml が配布物を付けたあと `.github/workflows/winget.yml` が新しい版の Pull Request を出します (`WINGET_TOKEN` が無ければ失敗します)。使う人は `winget install Yukishiro.Meltype` / `winget upgrade Yukishiro.Meltype`
 - **Homebrew Cask**: 正式版のリリース時に `Casks/meltype.rb` の更新 PR が自動で作られます。PR を main に入れると、新しい版をこのリポジトリからインストールできます。このリポジトリを tap として登録します:
   ```bash
-  brew tap yksr-melt/Meltype https://github.com/yksr-melt/Meltype.git
-  brew install --cask yksr-melt/Meltype/meltype
+  brew tap meltype/meltype https://github.com/meltype/Meltype.git
+  brew install --cask meltype/meltype/meltype
   ```
   次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip` です
   - cask は Meltype.app を `~/Library/Input Methods` に入れ、`mac/install.sh` と同じく、隔離属性を外す・入力ソースに登録する・GUI のセッションで起動するところまでします。`brew upgrade` で更新、`brew uninstall --cask meltype` で外せます (`--zap` で設定と学習データも)

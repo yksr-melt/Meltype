@@ -1,7 +1,7 @@
 # 貢献者ライセンス同意 (CLA) の bot。初めて Pull Request を出した人に、コメントで同意してもらう (bots/github/cla.ts)。
 #   core.yml が Pull Request で終わったとき … head に「CLA v2.0」の status を出し、同意がまだならお願いのコメントを書く
 #   Pull Request へのコメント              … 第2条第2項の同意文を記録し、「CLA v2.0」の status を成功にする
-# 「CLA v2.0」は必須チェックではない。マージの前の確認はレビューする人がする。
+#   マージグループ                         … 「CLA v2.0」ジョブで、グループの PR 作者の同意を再確認する
 # workflow_run・issue_comment は main のワークフローで動き、書き込みの権限を持つので、Pull Request のコードはチェックアウトしない
 # (main の bot のスクリプトだけを使う)。
 name: cla
@@ -12,6 +12,8 @@ on:
     types: [completed]
   issue_comment:
     types: [created]
+  merge_group:
+    types: [checks_requested]
 
 permissions: {}
 
@@ -21,6 +23,29 @@ defaults:
     shell: bash
 
 jobs:
+  merge-group:
+    name: CLA v2.0
+    if: github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # グループのコードを動かすので、署名・コメント・ステータスを書き込む権限は渡さない。
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: bots/github
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
+      - run: node bots/github/cla.ts
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
   bot:
     if: >-
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request') ||
