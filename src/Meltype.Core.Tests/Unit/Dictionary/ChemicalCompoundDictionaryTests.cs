@@ -42,8 +42,8 @@ public static class ChemicalCompoundDictionaryTests
         Assert.True(ChemicalNameCatalog.Lookup("1へきしん").Contains("CH≡C(CH₂)₃CH₃"), "1-ヘキシン");
         Assert.True(ChemicalNameCatalog.Lookup("しくろおくてん").Contains("C₈H₁₄"), "シクロオクテン");
         Assert.True(ChemicalNameCatalog.Lookup("しくろぺんてん").Contains("C₅H₈"), "シクロペンテン");
-        Assert.True(ChemicalNameCatalog.Lookup("1へきてん").Count == 0, "1-ヘキテンは実在しない名前");
-        Assert.True(ChemicalNameCatalog.Lookup("しくろおくたんせん").Count == 0, "シクロオクタンエンは実在しない名前");
+        Assert.True(ChemicalNameCatalog.Lookup("1へきてん").IsEmpty, "1-ヘキテンは実在しない名前");
+        Assert.True(ChemicalNameCatalog.Lookup("しくろおくたんせん").IsEmpty, "シクロオクタンエンは実在しない名前");
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public static class ChemicalCompoundDictionaryTests
         var spoken = ChemicalNameCatalog.Lookup("たんさんなとりうむななすいわぶつ");
         Assert.True(numeric.Contains("Na₂CO₃·7H₂O (FW=232.093)"), "数字で入力した水和数を引く");
         Assert.True(spoken.Contains("Na₂CO₃·7H₂O (FW=232.093)"), "水和数の日本語読みも同じ候補を引く");
-        Assert.True(ChemicalNameCatalog.Lookup("たんさんなとりうむ2すいわぶつ").Count == 0, "出典で確認できない二水和物は出さない");
+        Assert.True(ChemicalNameCatalog.Lookup("たんさんなとりうむ2すいわぶつ").IsEmpty, "出典で確認できない二水和物は出さない");
         Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどう1すいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "数字で入力した水和数を引く");
         Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどういちすいわぶつ").Contains("CuSO₄·H₂O (FW=177.617)"), "水和数の日本語読みも同じ候補を引く");
         Assert.True(ChemicalNameCatalog.Lookup("りゅうさんどう25すいわぶつ").Contains("CuSO₄·5H₂O (FW=249.677)"), "水和物でも価数を数字で打てる");

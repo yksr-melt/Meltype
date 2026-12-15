@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
@@ -8,23 +10,22 @@ namespace Meltype.Dictionary;
 /// <summary>物質名一覧を読み、登録済みの化学式と質量候補だけを返す。</summary>
 internal static class ChemicalNameCatalog
 {
-    private static readonly Lazy<Dictionary<string, IReadOnlyList<string>>> Entries = new(Load);
+    private static readonly Lazy<FrozenDictionary<string, ImmutableArray<string>>> Entries = new(Load);
 
-    public static IReadOnlyList<string> Lookup(string reading) => Entries.Value.GetValueOrDefault(Normalize(reading), []);
+    public static ImmutableArray<string> Lookup(string reading) => Entries.Value.GetValueOrDefault(Normalize(reading), []);
 
-    private static Dictionary<string, IReadOnlyList<string>> Load()
+    private static FrozenDictionary<string, ImmutableArray<string>> Load()
     {
         var names = new Dictionary<string, List<(string Formula, string Kind)>>(StringComparer.Ordinal);
         foreach (var line in DictionarySource.DataLines(DictionarySource.ReadEmbedded("chemical-compounds.txt")))
         {
             var fields = line.Split('\t');
-            if (fields.Length > 0 && fields[0] == "ひらがな") continue;
             if (fields.Length != 5) throw new InvalidDataException("chemical-compounds.txt は読み・日本語名・化学式・質量種別・出典の5列が必要です。");
             var compound = (fields[2].Replace('・', '·'), fields[3]);
             foreach (var reading in ReadingVariants(Normalize(fields[0]), Normalize(fields[1]))) Add(reading, compound);
         }
 
-        return names.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<string>)pair.Value.SelectMany(compound => Format(compound.Formula, compound.Kind)).Distinct(StringComparer.Ordinal).ToArray(), StringComparer.Ordinal);
+        return names.ToFrozenDictionary(pair => pair.Key, pair => pair.Value.SelectMany(compound => Format(compound.Formula, compound.Kind)).Distinct(StringComparer.Ordinal).ToImmutableArray(), StringComparer.Ordinal);
 
         void Add(string alias, (string Formula, string Kind) compound)
         {

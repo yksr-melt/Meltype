@@ -11,7 +11,7 @@ internal sealed class ChemicalFormulaConversion : IUtilityConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         var reading = input.Reading;
-        return reading is not null && ChemicalNameCatalog.Lookup(reading) is { Count: > 0 } candidates
+        return reading is not null && ChemicalNameCatalog.Lookup(reading) is { Length: > 0 } candidates
             ? new(candidates, UtilityPlacement.Append)
             : null;
     }
