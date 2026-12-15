@@ -111,7 +111,7 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
     - R2 の bucket `meltype-packages` を作り、Settings → Custom Domains に `pkg.meltype.moe` を付けます
     - R2 → Manage API tokens で、`meltype-packages` だけに Object Read & Write の権限を持つトークンを作ります
     - GitHub の Settings → Environments で environment `packages` を作り、Deployment branches and tags をブランチ `main` (手動実行) とタグ `v*` (release.yml から呼ぶとき) に絞ります
-    - environment `packages` の secret に、`R2_ENDPOINT` (`https://<アカウント ID>.r2.cloudflarestorage.com`)・`R2_ACCESS_KEY_ID`・`R2_SECRET_ACCESS_KEY` を登録します。repository secret にすると、どのブランチのワークフローからでも読めます
+    - environment `packages` の secret に、`R2_ENDPOINT` (`https://<アカウント ID>.r2.cloudflarestorage.com`)・`R2_PACKAGES_ACCESS_KEY_ID`・`R2_PACKAGES_SECRET_ACCESS_KEY` を登録します。repository secret にすると、どのブランチのワークフローからでも読めます
   - 署名鍵は Actions secret `APT_SIGNING_KEY_B64` (パスフレーズがあれば `APT_SIGNING_KEY_PASSPHRASE`) です。登録済みの人の keyring はこの鍵を信頼しているので、鍵を作り直すと全員が鍵を登録し直すことになります。初めて作るときは Linux / WSL で作り、できた Base64 の文字列を登録します。秘密鍵はコミットしません:
     ```bash
     gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "Meltype APT repository" rsa4096 sign 0

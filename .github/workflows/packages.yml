@@ -20,7 +20,7 @@
 # ジョブは種類ごとに分け、自分の prefix だけを書き換える。片方が失敗しても、もう片方は更新され、失敗した方は前の版のまま残る。
 # 署名鍵は apt と dnf で共通 (APT_SIGNING_KEY_B64)。鍵を変えると、登録済みの人の keyring で検証できなくなる。
 # 公開は、登録した人全員が root で入れるものを置き換えるので、ジョブは environment packages (main と v* のタグだけが使える) で動かす。
-# R2 の資格情報 (R2_ENDPOINT・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY) はその environment の secret に置く。
+# R2 の資格情報 (R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY) はその environment の secret に置く。
 # R2_ENDPOINT は https://<アカウント ID>.r2.cloudflarestorage.com。
 # 署名鍵は repository secret で、release.yml から渡す。environment に同じ名前の secret を置けば、そちらが使われる。
 name: packages
@@ -39,9 +39,9 @@ on:
       # environment packages の secret が使われるので、release.yml からは渡さない。宣言しないと actionlint が未定義の secret として扱う
       R2_ENDPOINT:
         required: false
-      R2_ACCESS_KEY_ID:
+      R2_PACKAGES_ACCESS_KEY_ID:
         required: false
-      R2_SECRET_ACCESS_KEY:
+      R2_PACKAGES_SECRET_ACCESS_KEY:
         required: false
   workflow_dispatch:
     inputs:
@@ -100,11 +100,11 @@ jobs:
       - name: Upload apt repository to R2
         env: &r2
           AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_PACKAGES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_PACKAGES_SECRET_ACCESS_KEY }}
         run: |
           if [ -z "$AWS_ENDPOINT_URL" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
-            echo "::error::environment packages に R2_ENDPOINT・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
+            echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
             exit 1
           fi
           aws s3 sync "$RUNNER_TEMP/pkg/apt" s3://meltype-packages/apt --exclude 'dists/*'
@@ -145,7 +145,7 @@ jobs:
         env: *r2
         run: |
           if [ -z "$AWS_ENDPOINT_URL" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
-            echo "::error::environment packages に R2_ENDPOINT・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
+            echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
             exit 1
           fi
           aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*'
