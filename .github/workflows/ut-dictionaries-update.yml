@@ -48,7 +48,9 @@ jobs:
             exit 0
           fi
 
-          title="Mozc-UT の辞書を最新の版に上げる ($(IFS='、'; echo "${changes[*]}"))"
+          # IFS は 1 文字目のバイトしか区切りに使わないので、、でつなぐのは printf で行う
+          joined=$(printf '%s、' "${changes[@]}")
+          title="Mozc-UT の辞書を最新の版に上げる (${joined%、})"
           # このワークフローが立てた Issue (閉じたものも) に同じ題名があれば立てない
           if gh api --paginate "repos/$REPO/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[].title' | grep -Fx "$title" >/dev/null; then
             echo "Issue は立て済みです"
