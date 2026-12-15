@@ -6,7 +6,9 @@
 name: nix
 
 on:
-  # Core・Settings の PackageReference を変えた PR で deps.json (NuGet の lock) の作り直し漏れが分かるように、PR も main と同じものを見る
+  # PR では Nix の式と、Nix のビルドだけが使うもの (linux/ の配置・テスト、Mozc・Zenzai の版) を変えたときだけ走る。
+  # Core・設定アプリ・辞書を変えた PR では走らせない: NuGet の PackageReference を変えたら nix/*/deps.json の作り直しが要り、
+  # それには Nix が要るので、Nix を使わない人と Dependabot の PR が直せないまま失敗する。main で失敗したら、Nix を使う人が deps.json を作り直す
   pull_request:
     paths:
       - 'flake.nix'
@@ -15,15 +17,6 @@ on:
       - 'linux/**'
       - 'native/mozc/**'
       - 'native/zenzai/zenzai.env'
-      - 'src/Meltype.Core/**'
-      - 'src/Meltype.Core.CApi/**'
-      - 'src/Meltype.Settings/**'
-      - 'src/Meltype.Setup.Core/**'
-      - 'src/Directory.Build.props'
-      - 'dictionaries/**'
-      - 'nuget.config'
-      - 'global.json'
-      - '.editorconfig'
       - '.github/workflows/nix.yml'
   push:
     branches: [main]

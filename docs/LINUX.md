@@ -111,7 +111,7 @@ sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x
 
 ### NixOS / home-manager
 
-このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。Meltype はソースからビルドするので、初回のビルドには時間がかかります。
+このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。Meltype はソースからビルドするので、初回のビルドには時間がかかります。overlay は利用者の nixpkgs でビルドするので、nixpkgs は nixos-unstable を使います (安定版の channel では、.NET や Mozc の式が古くてビルドできないことがあります)。
 
 ```nix
 # flake.nix の inputs (リリースの版に固定するときは github:meltype/Meltype/v<version>)
