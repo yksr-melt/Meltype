@@ -14,10 +14,10 @@ namespace Meltype.Detection;
 /// </summary>
 internal sealed class CompositionDetector
 {
-    private CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, KanaDetector kana, IEnumerable<string> userJapaneseWords, LinkWeights weights)
+    private CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, KanaDetector kana, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
     {
         Words = new WordJudge(romaji, english, proper, kana, userJapaneseWords);
-        Lattice = new ReadingLattice(Words, weights);
+        Lattice = new ReadingLattice(Words, weights) { LatticeTrace = latticeTrace };
     }
 
     /// <summary>語の判定。</summary>
@@ -29,15 +29,11 @@ internal sealed class CompositionDetector
     public static CompositionDetector CreateDefault(string? userDictionaryDirectory = null, Config.RomajiTable romajiTable = Config.RomajiTable.Standard) =>
         CreateDefault(userDictionaryDirectory, LinkWeights.Default, romajiTable);
 
-    /// <summary>辺をつなぐ重みを変えて作る (重みを探す道具 --tune-weights が使う)。</summary>
-    internal static CompositionDetector CreateDefault(string? userDictionaryDirectory, LinkWeights weights, Config.RomajiTable romajiTable = Config.RomajiTable.Standard)
+    /// <summary>辺をつなぐ重みを変えて作る (重みを探す道具 --tune-weights が使う)。latticeTrace は <see cref="ReadingLattice.LatticeTrace"/> (--segments)。</summary>
+    internal static CompositionDetector CreateDefault(string? userDictionaryDirectory, LinkWeights weights, Config.RomajiTable romajiTable = Config.RomajiTable.Standard, Action<string>? latticeTrace = null)
     {
-        var romaji = RomajiDetector.CreateDefault(userDictionaryDirectory, romajiTable);
-        var japaneseWords = DictionarySource.Load("japanese.txt", userDictionaryDirectory).ToList();
-        var proper = ProperNouns.Load(userDictionaryDirectory);
-        var english = new EnglishDetector(DictionarySource.Load("english.txt", userDictionaryDirectory).Concat(proper.LowercaseWords));
-        return new CompositionDetector(romaji, english, proper, new KanaDetector(japaneseWords, romaji),
-            DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory), weights);
+        var parts = DetectorParts.Load(userDictionaryDirectory, romajiTable);
+        return new CompositionDetector(parts.Romaji, parts.English, parts.Proper, parts.Kana, DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory), weights, latticeTrace);
     }
 
     public RomajiDetector Romaji => Words.Romaji;

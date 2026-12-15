@@ -1625,7 +1625,7 @@ public static class IssueReproTests
             ("githubya", "GitHubや"),
             ("edityo", "editよ"));
         var text = new Conversion.CompositionTextState();
-        var env = TestSupport.Env(Detector);
+        var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
         foreach (var c in "suityoku") text = text.Append(c);
         Assert.Equal("JA:suityoku", string.Join(" | ", TypedText.Of(text, env).Segments().Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
     }
@@ -1667,7 +1667,7 @@ public static class IssueReproTests
 
         // 保護区間を含む入力も、保護区間以外の区切りの重みを出す
         var text = new Conversion.CompositionTextState();
-        var env = TestSupport.Env(Detector);
+        var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
         foreach (var c in "@kuraido kyouha") text = text.Append(c);
         var mention = TypedText.Of(text, env).ExplainSegments();
         Assert.True(mention.Contains("保護区間") && mention.Contains("区切り "), "保護区間と、ほかの区間の区切り: " + mention);

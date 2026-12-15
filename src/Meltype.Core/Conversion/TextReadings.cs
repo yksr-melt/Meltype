@@ -7,7 +7,7 @@ using Meltype.Detection;
 namespace Meltype.Conversion;
 
 /// <summary>読んだ結果を決める env の値。どれかが変わったら読み直す。</summary>
-internal readonly record struct ReadingKey(CompositionDetector Detector, Config.Settings Settings, FragmentOrigin? Fragment, TextContext Context, LanguageMemory? Memory, int MemoryVersion);
+internal readonly record struct ReadingKey(CompositionDetector Detector, Config.Settings? Settings, FragmentOrigin? Fragment, TextContext Context, LanguageMemory? Memory, int MemoryVersion);
 
 /// <summary>
 /// 打ったものを読んだ結果のキャッシュ。1 キーごとに、表示・Space の扱いなどで何度も読む。笑いの w の判定などは英単語の辞書を引くので、
@@ -52,8 +52,9 @@ internal static class TextReadings
         return (keys.Typed, read, keys);
     }
 
+    // 断片 (TextEnv.ForFragment) は、作るたびに新しくする既定の設定で読むので、設定を鍵に入れない
     private static ReadingKey ReadingKeyOf(TextEnv env) =>
-        new(env.Detector, env.Settings, env.Fragment, env.Context(), env.LearnedMemory, env.LearnedMemory?.Version ?? -1);
+        new(env.Detector, env.Fragment is null ? env.Settings : null, env.Fragment, env.Context(), env.LearnedMemory, env.LearnedMemory?.Version ?? -1);
 
     /// <summary>
     /// 確定・変換に進んだ範囲 settled を読んだ単位。その範囲を、進んだときの表示の形で、入力途中の子音で終わる並びも直して読む。

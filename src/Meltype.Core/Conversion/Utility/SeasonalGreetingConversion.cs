@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
@@ -10,7 +12,7 @@ namespace Meltype.Conversion.Utility;
 internal sealed class SeasonalGreetingConversion : IUtilityConversion
 {
     /// <summary>月ごとの時候の挨拶 (「〜の候」の〜)。手紙・メールの書き出しに使う。</summary>
-    private static readonly string[][] Terms =
+    private static readonly ImmutableArray<ImmutableArray<string>> Terms =
     [
         ["新春", "初春", "厳寒", "大寒"],
         ["余寒", "立春", "春寒", "梅花"],

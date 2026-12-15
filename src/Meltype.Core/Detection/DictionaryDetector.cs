@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+
 namespace Meltype.Detection;
 
 /// <summary>
@@ -34,7 +36,7 @@ internal sealed class DictionaryDetector
         }
     }
 
-    private static readonly string[] Particles = ["no", "ga", "wo", "ni", "de", "to", "ha", "mo", "wa", "he", "ya"];
+    private static readonly ImmutableArray<string> Particles = ["no", "ga", "wo", "ni", "de", "to", "ha", "mo", "wa", "he", "ya"];
 
     /// <summary>助詞 (の が を に で と は も わ へ や) で始まっていれば、その助詞。</summary>
     public static string? StartsWithParticle(string letters) => Particles.FirstOrDefault(letters.StartsWith);

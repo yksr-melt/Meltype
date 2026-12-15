@@ -26,7 +26,7 @@ internal sealed class TestSession : IImeEnvironment
     public TestSession(Func<Settings> settings, IKanjiConverter? converter = null, CompositionServices? services = null, CompositionDetector? detector = null,
         Func<string, bool, Detection.Verdict>? classifyDirect = null, bool lateResults = false,
         Func<string, Deadline, IReadOnlyList<string>>? candidates = null, TimeProvider? time = null)
-        : this(new SessionParts(detector ?? TypingHarness.Detector, new ConversionService(converter ?? new TypingHarness.FakeConverter(), candidates), services ?? new CompositionServices())
+        : this(new SessionParts(detector ?? Detection.CompositionDetector.CreateDefault(), new ConversionService(converter ?? new TypingHarness.FakeConverter(), candidates), services ?? new CompositionServices())
         {
             ClassifyDirect = classifyDirect is null ? null : (letters, final, _) => classifyDirect(letters, final),
             LateResults = () => lateResults,
