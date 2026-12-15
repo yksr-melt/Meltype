@@ -162,7 +162,14 @@ public static unsafe class Exports
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_destroy")]
     public static void ImeDestroy(IntPtr handle)
     {
-        if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+        try
+        {
+            if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"入力の本体を解放できませんでした: {ex}");
+        }
     }
 
     /// <summary>Mac・Linux の環境。設定は config.json、コードの入力欄はフロントが知らせるターミナルの印で決める。</summary>
@@ -177,13 +184,35 @@ public static unsafe class Exports
         public string? OtherTipVersion => null;
     }
 
-    /// <summary>データの保存場所 (設定・学習・ユーザー辞書)。meltype_free で解放する。</summary>
+    /// <summary>データの保存場所 (設定・学習・ユーザー辞書)。meltype_free で解放する。失敗なら NULL。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_data_directory")]
-    public static byte* DataDirectory() => ToUtf8(Config.AppPaths.DataDirectory);
+    public static byte* DataDirectory()
+    {
+        try
+        {
+            return ToUtf8(Config.AppPaths.DataDirectory);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"データの保存場所を取得できませんでした: {ex}");
+            return null;
+        }
+    }
 
-    /// <summary>Meltype.Core の版 (csproj の Version)。meltype_free で解放する。</summary>
+    /// <summary>Meltype.Core の版 (csproj の Version)。meltype_free で解放する。失敗なら NULL。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_version")]
-    public static byte* Version() => ToUtf8(Config.ProjectInfo.CoreVersion);
+    public static byte* Version()
+    {
+        try
+        {
+            return ToUtf8(Config.ProjectInfo.CoreVersion);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"Meltype.Core の版を取得できませんでした: {ex}");
+            return null;
+        }
+    }
 
     /// <summary>
     /// Android の設定画面のユーザー辞書の登録で打った読みを、ひらがなにする (設定アプリと同じ <see cref="TypedReading"/>。kigoutou → きごうとう)。
