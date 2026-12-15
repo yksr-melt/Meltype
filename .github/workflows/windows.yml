@@ -94,7 +94,7 @@ jobs:
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1
 
-  # Mozc (mozc_server) (native/mozc) をビルドする。初回は 30〜40 分かかるので、配布用の zip を作るとき
+  # Mozc (mozc_server) (native/mozc) のビルドは時間がかかるので、ビルドするのは配布用の zip を作るとき
   # (タグ・手動実行) と、native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
   mozc:
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
