@@ -298,8 +298,8 @@ public static class UtilityConversionTests
         // #2422 や #dadada には予測候補も変換候補も色変換を出さず、色見本も付けない
         var issueHistory = new ConversionHistory(null);
         var issuePhrases = new PhraseHistory(null);
-        var titles = new GitHubIssueTitles((repo, number) => Task.FromResult<string?>(repo == "yksr-melt/Meltype" && number == 2422 ? "テストIssue" : null));
-        var issueKey = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory)) { GitHubRepository = "yksr-melt/Meltype", GitHubTitles = titles };
+        var titles = new GitHubIssueTitles((repo, number) => Task.FromResult<string?>(repo == "meltype/Meltype" && number == 2422 ? "テストIssue" : null));
+        var issueKey = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory)) { GitHubRepository = "meltype/Meltype", GitHubTitles = titles };
         issueKey.Type("#2422");
         Assert.True(issueKey.Host.View!.Predictions is null && issueKey.Host.View.Colors is null, "#2422 の予測候補に色変換を出さない");
         issueKey.Press(VirtualKeys.Convert);

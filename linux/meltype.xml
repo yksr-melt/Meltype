@@ -7,7 +7,7 @@
     <version>@VERSION@</version>
     <author>Yukishiro</author>
     <license>GPL-3.0-or-later</license>
-    <homepage>https://github.com/yksr-melt/Meltype</homepage>
+    <homepage>https://github.com/meltype/Meltype</homepage>
     <textdomain>meltype</textdomain>
     <engines>
         <engine>

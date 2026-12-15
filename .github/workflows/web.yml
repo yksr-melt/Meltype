@@ -57,7 +57,7 @@ jobs:
   # main に入った web/ の変更を meltype.moe に出す (#1450)。
   # Cloudflare のトークンは環境 web-production の secrets に置く (無ければ失敗にする。本番に出ていないことに気づけるように。fork では動かさない)
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'yksr-melt/Meltype'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'meltype/Meltype'
     needs: web
     runs-on: ubuntu-24.04
     timeout-minutes: 10

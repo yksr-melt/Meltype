@@ -86,7 +86,7 @@ export function parseSponsors(markdown: string): string[] {
 }
 
 async function fetchSummary(env: Env) {
-  const repo = env.GITHUB_REPO || "yksr-melt/Meltype";
+  const repo = env.GITHUB_REPO || "meltype/Meltype";
   const [info, releases, contributors, text] = await Promise.all([
     api<Repo>(`/repos/${repo}`, env),
     api<Release[]>(`/repos/${repo}/releases?per_page=100`, env),

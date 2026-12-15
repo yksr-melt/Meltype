@@ -25,7 +25,7 @@ Free code signing provided by [SignPath.io](https://signpath.io), certificate by
 ## 役割
 
 - 作者・レビュアー: リポジトリの書き込み権限を持つメンテナー。外部からの変更はメンテナーがレビューします。
-- 署名の承認責任者: リポジトリ所有者の [@yksr-melt](https://github.com/yksr-melt)。SignPath に登録する Approver も、この責任に合わせます。
+- 署名の承認責任者: 原作者の [@yksr-melt](https://github.com/yksr-melt)。SignPath に登録する Approver も、この責任に合わせます。
 - メンテナーと署名担当者は GitHub・SignPath の両方で多要素認証を使います。
 
 ## プライバシー

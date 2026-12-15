@@ -204,7 +204,7 @@ public static class SessionFacadeTests
     [Fact]
     public static void Issue2199_RomajiAfterLongUrlComposes()
     {
-        foreach (var url in new[] { "https://github.com/yksr-melt/Meltype/issues/2199", "https://github.com/Meltype" })
+        foreach (var url in new[] { "https://github.com/meltype/Meltype/issues/2199", "https://github.com/Meltype" })
         {
             var field = new Field(url);
             var results = Type(Create(), "kyouha\n", field);
