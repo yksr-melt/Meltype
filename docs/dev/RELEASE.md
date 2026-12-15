@@ -118,7 +118,7 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
     fingerprint="$(gpg --batch --with-colons --list-secret-keys "Meltype APT repository" | awk -F: '$1 == "fpr" { print $10; exit }')"
     gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys "$fingerprint" | base64 -w0 > meltype-apt-signing-key.b64
     ```
-  - 公開に失敗したときや、R2 に初めて置くときは、`gh workflow run packages.yml -f tag=v<版>` で、そのタグのリリースから作り直せます。apt と dnf は別のジョブなので、片方が失敗しても、もう片方は更新されます
+  - 公開に失敗したときは、`gh workflow run packages.yml -f tag=v<版>` で、そのタグのリリースから作り直せます。apt と dnf は別のジョブなので、片方が失敗しても、もう片方は更新されます
   - 使う人の登録手順は [LINUX.md](../LINUX.md#ubuntu--debian) にあります
 - **dnf (.rpm)**: linux.yml が x86_64 / aarch64 の `meltype` と `meltype-fcitx5` の `.rpm` を Fedora 44 で作り、AlmaLinux 9 で `meltype` を入れて確かめて、release.yml がリリースに付けます。packages.yml が、apt と同じ署名鍵で署名した dnf リポジトリを、同じ bucket の `/rpm` (https://pkg.meltype.moe/rpm) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#fedora) にあります
 
