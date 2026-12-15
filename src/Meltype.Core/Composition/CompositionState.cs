@@ -123,11 +123,10 @@ internal sealed record OwnCommit(string? Shown, string Text);
 /// 直前の確定 (出来事をまたいで残す)。
 /// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
 /// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
-/// Committed は続けて確定した文字の終わりの部分 (確定し直しで消す文字を、フロントで確かめられるように)。
 /// </summary>
-internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable, string Committed)
+internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable)
 {
-    public static readonly LastCommit None = new(null, [], "");
+    public static readonly LastCommit None = new(null, []);
 }
 
 /// <summary>
