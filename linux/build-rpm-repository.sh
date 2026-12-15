@@ -83,6 +83,9 @@ gpg --batch --yes --pinentry-mode loopback \
   --armor --detach-sign --output "$rpm_root/repodata/repomd.xml.asc" "$rpm_root/repodata/repomd.xml"
 
 # Users add the repository with: sudo dnf config-manager addrepo --from-repofile=<site>/rpm/meltype.repo
+# dnf copies this file to /etc/yum.repos.d/ once, at registration, so a later edit never reaches registered users:
+# keep baseurl and gpgkey pointing at <site>/rpm and <site>/rpm/meltype-archive-key.asc.
+# The packages/ layout is free to change: users reach it only through repodata.
 cat > "$rpm_root/meltype.repo" << 'EOF'
 [meltype]
 name=Meltype
