@@ -49,8 +49,7 @@ public static class ZenzaiConverterTests
                     _listener.Prefixes.Add($"http://127.0.0.1:{port}/");
                     _listener.Start();
                     Endpoint = new Uri($"http://127.0.0.1:{port}/");
-                    // 受け付けは止まって待つので、スレッドプールを使わない (並列に動くテストの裏の処理が、空いたスレッドを待って時間切れになる)
-                    new Thread(Loop) { IsBackground = true }.Start();
+                    Task.Run(Loop);
                     return;
                 }
                 catch (HttpListenerException) { _listener.Close(); }
