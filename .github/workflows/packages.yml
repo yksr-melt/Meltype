@@ -149,5 +149,7 @@ jobs:
             exit 1
           fi
           aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*'
-          aws s3 sync "$RUNNER_TEMP/pkg/rpm/repodata" s3://meltype-packages/rpm/repodata --exclude '*' --include 'repomd.xml*' --cache-control no-cache
-          aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --delete
+          for f in repomd.xml.asc repomd.xml; do
+            aws s3 cp "$RUNNER_TEMP/pkg/rpm/repodata/$f" "s3://meltype-packages/rpm/repodata/$f" --cache-control no-cache
+          done
+          aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*' --delete
