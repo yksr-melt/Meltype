@@ -9,16 +9,16 @@
 <p align="center"><b>雪解けのように、半角/全角の壁を溶かす日本語入力。</b></p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/meltype/Meltype?color=5ec4f0" alt="release"></a>
   <img src="https://img.shields.io/badge/Linux-IBus%20%2F%20fcitx5-7a96f0?logo=linux&logoColor=white" alt="IBus / fcitx5">
 </p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><b>ダウンロード</b></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><b>ダウンロード</b></a>
   &nbsp;·&nbsp;
   <a href="../README.md">トップの README</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yksr-melt/Meltype/issues/new/choose">不具合の報告・提案</a>
+  <a href="https://github.com/meltype/Meltype/issues/new/choose">不具合の報告・提案</a>
 </p>
 
 <p align="center">
@@ -57,11 +57,11 @@ apt リポジトリから入れると、以後 `sudo apt update && sudo apt upgr
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://yksr-melt.github.io/Meltype/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
+curl -fsSL https://pkg.meltype.moe/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
 sudo chmod 0644 /etc/apt/keyrings/meltype-archive-key.asc
 sudo tee /etc/apt/sources.list.d/meltype.sources >/dev/null <<'EOF'
 Types: deb
-URIs: https://yksr-melt.github.io/Meltype/apt
+URIs: https://pkg.meltype.moe/apt
 Suites: stable
 Components: main
 Architectures: amd64 arm64
@@ -71,7 +71,7 @@ sudo apt update
 sudo apt install meltype
 ```
 
-リポジトリを登録せずに入れるときは、[Releases](https://github.com/yksr-melt/Meltype/releases/latest) から CPU に合う `.deb` (x86_64 は `meltype_<version>_amd64.deb`、ARM64 は `meltype_<version>_arm64.deb`) をダウンロードして、次のコマンドでインストールします。
+リポジトリを登録せずに入れるときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う `.deb` (x86_64 は `meltype_<version>_amd64.deb`、ARM64 は `meltype_<version>_arm64.deb`) をダウンロードして、次のコマンドでインストールします。
 
 ```bash
 sudo apt install ./meltype_<version>_amd64.deb
@@ -86,7 +86,7 @@ IBus の部品は「おすすめ」なので、ふつうは一緒に入ります
 dnf リポジトリから入れると、以後 `sudo dnf upgrade` で更新できます。初回だけ、リポジトリを登録します (公開鍵は最初のインストールのときに確認を求められます)。
 
 ```bash
-sudo dnf config-manager addrepo --from-repofile=https://yksr-melt.github.io/Meltype/rpm/meltype.repo
+sudo dnf config-manager addrepo --from-repofile=https://pkg.meltype.moe/rpm/meltype.repo
 sudo dnf install meltype
 ```
 
@@ -94,24 +94,40 @@ AlmaLinux 9・Rocky Linux 9 などの RHEL 9 系では、リポジトリを次�
 
 ```bash
 sudo dnf install dnf-plugins-core
-sudo dnf config-manager --add-repo https://yksr-melt.github.io/Meltype/rpm/meltype.repo
+sudo dnf config-manager --add-repo https://pkg.meltype.moe/rpm/meltype.repo
 sudo dnf install meltype
 ```
 
 fcitx5 のアドオンは別のパッケージ `meltype-fcitx5` です。fcitx5 が入っていれば、dnf が `meltype` と一緒に入れます。
 
-リポジトリを登録せずに入れるときは、[Releases](https://github.com/yksr-melt/Meltype/releases/latest) から CPU に合う `.rpm` (x86_64 は `meltype-<version>-1.x86_64.rpm`、ARM64 は `meltype-<version>-1.aarch64.rpm`) をダウンロードして、次のコマンドでインストールします。fcitx5 で使うときは、`meltype-fcitx5-<version>-1.x86_64.rpm` も一緒に入れます。
+リポジトリを登録せずに入れるときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う `.rpm` (x86_64 は `meltype-<version>-1.x86_64.rpm`、ARM64 は `meltype-<version>-1.aarch64.rpm`) をダウンロードして、次のコマンドでインストールします。fcitx5 で使うときは、`meltype-fcitx5-<version>-1.x86_64.rpm` も一緒に入れます。
 
 ```bash
 sudo dnf install ./meltype-<version>-1.x86_64.rpm
 sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x86_64.rpm  # fcitx5 で使うとき
 ```
 
+<a name="以前の-url-で登録した人"></a>
+
+### 以前の URL で登録した人
+
+リポジトリの URL が `https://yksr-melt.github.io/Meltype/` から `https://pkg.meltype.moe/` に変わりました。以前の URL のままだと更新が届かないので、一度だけ次のコマンドで書き換えます。公開鍵は変わっていません。
+
+```bash
+# Ubuntu / Debian
+sudo sed -i 's#yksr-melt.github.io/Meltype#pkg.meltype.moe#' /etc/apt/sources.list.d/meltype.sources
+sudo apt update && sudo apt upgrade
+
+# Fedora・RHEL 9 系
+sudo sed -i 's#yksr-melt.github.io/Meltype#pkg.meltype.moe#' /etc/yum.repos.d/meltype.repo
+sudo dnf upgrade --refresh
+```
+
 <a name="ほかのディストリビューション"></a>
 
 ### ほかのディストリビューション
 
-ほかのディストリビューション向けのパッケージはまだありません。[Releases](https://github.com/yksr-melt/Meltype/releases/latest) の `Meltype-<version>-linux.zip` (ARM64 は `Meltype-<version>-linux-arm64.zip`) に、ビルド済みのファイルが入っています。
+ほかのディストリビューション向けのパッケージはまだありません。[Releases](https://github.com/meltype/Meltype/releases/latest) の `Meltype-<version>-linux.zip` (ARM64 は `Meltype-<version>-linux-arm64.zip`) に、ビルド済みのファイルが入っています。
 置く場所と、`@DIR@` を置いた場所に書き換えるファイルは、[linux/build-deb.sh](../linux/build-deb.sh) と同じです。zip の fcitx5 のアドオン (`fcitx5/meltype.so`) は Ubuntu 24.04 の fcitx5 向けです。
 ソースからビルドする方法は [linux/README.md](../linux/README.md) にあります。
 

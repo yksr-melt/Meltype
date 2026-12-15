@@ -80,33 +80,32 @@ function goodClaims(extra: Record<string, unknown> = {}) {
 }
 
 const GITHUB: Record<string, () => unknown> = {
-  "https://api.github.com/repos/yksr-melt/Meltype": () => ({
-    html_url: "https://github.com/yksr-melt/Meltype",
+  "https://api.github.com/repos/meltype/Meltype": () => ({
+    html_url: "https://github.com/meltype/Meltype",
     stargazers_count: github.stars,
     forks_count: 1,
     open_issues_count: 2,
   }),
-  "https://api.github.com/repos/yksr-melt/Meltype/releases?per_page=100":
-    () => [
-      {
-        tag_name: "v1.0.0",
-        name: "v1.0.0",
-        draft: false,
-        prerelease: false,
-        published_at: "2026-10-01T00:00:00Z",
-        html_url: "https://github.com/yksr-melt/Meltype/releases/tag/v1.0.0",
-        body: "",
-        assets: [
-          {
-            name: "a.zip",
-            size: 1,
-            download_count: 5,
-            browser_download_url: "https://example.com/a.zip",
-          },
-        ],
-      },
-    ],
-  "https://api.github.com/repos/yksr-melt/Meltype/contributors?per_page=100":
+  "https://api.github.com/repos/meltype/Meltype/releases?per_page=100": () => [
+    {
+      tag_name: "v1.0.0",
+      name: "v1.0.0",
+      draft: false,
+      prerelease: false,
+      published_at: "2026-10-01T00:00:00Z",
+      html_url: "https://github.com/meltype/Meltype/releases/tag/v1.0.0",
+      body: "",
+      assets: [
+        {
+          name: "a.zip",
+          size: 1,
+          download_count: 5,
+          browser_download_url: "https://example.com/a.zip",
+        },
+      ],
+    },
+  ],
+  "https://api.github.com/repos/meltype/Meltype/contributors?per_page=100":
     () => [
       {
         login: "someone",
@@ -144,7 +143,7 @@ globalThis.fetch = async (
       : Response.json(githubResponse());
   }
   if (
-    url === "https://raw.githubusercontent.com/yksr-melt/Meltype/HEAD/README.md"
+    url === "https://raw.githubusercontent.com/meltype/Meltype/HEAD/README.md"
   )
     return new Response("");
   if (url.startsWith("https://api.github.com/") && githubApp)
@@ -763,7 +762,7 @@ describe("報告の振り分け", async () => {
         new Headers(init.headers).get("authorization") ?? ""
       ).replace(/^Bearer /, "");
       if (
-        url.endsWith("/repos/yksr-melt/Meltype/installation") ||
+        url.endsWith("/repos/meltype/Meltype/installation") ||
         url.endsWith("/app/installations/42/access_tokens")
       ) {
         const [head, body, signature] = auth.split(".");
@@ -783,7 +782,7 @@ describe("報告の振り分け", async () => {
           : Response.json({ token: "ghs_installation" }, { status: 201 });
       }
       if (
-        url === "https://api.github.com/repos/yksr-melt/Meltype/issues" &&
+        url === "https://api.github.com/repos/meltype/Meltype/issues" &&
         init.method === "POST"
       ) {
         assert.equal(auth, "ghs_installation");
@@ -800,7 +799,7 @@ describe("報告の振り分け", async () => {
 
   beforeEach(() => {
     Object.assign(env, {
-      GITHUB_REPO: "yksr-melt/Meltype",
+      GITHUB_REPO: "meltype/Meltype",
       GITHUB_APP_ID: "123",
       GITHUB_APP_PRIVATE_KEY: PEM,
     });
@@ -926,7 +925,7 @@ describe("報告の振り分け", async () => {
     assert.equal(response.status, 201);
     assert.deepEqual(await response.json(), {
       issue: 3001,
-      issue_url: "https://github.com/yksr-melt/Meltype/issues/3001",
+      issue_url: "https://github.com/meltype/Meltype/issues/3001",
     });
     assert.equal(created.length, 1);
     const issue = created[0] ?? assert.fail("Issue を作っていない");

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Build a signed, single-version dnf repository for GitHub Pages.
+# Build a signed, single-version dnf repository for https://pkg.meltype.moe.
 # Signs the packages and repodata/repomd.xml with the same key as the apt repository.
 # Usage: APT_SIGNING_KEY_B64=... APT_SIGNING_KEY_PASSPHRASE=... \
 #        bash linux/build-rpm-repository.sh <site-root> <.rpm>...
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 ]]; then
-  echo "Usage: $0 <GitHub Pages site root> <.rpm>..." >&2
+  echo "Usage: $0 <output root> <.rpm>..." >&2
   exit 2
 fi
 
@@ -86,11 +86,11 @@ gpg --batch --yes --pinentry-mode loopback \
 cat > "$rpm_root/meltype.repo" << 'EOF'
 [meltype]
 name=Meltype
-baseurl=https://yksr-melt.github.io/Meltype/rpm
+baseurl=https://pkg.meltype.moe/rpm
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=https://yksr-melt.github.io/Meltype/rpm/meltype-archive-key.asc
+gpgkey=https://pkg.meltype.moe/rpm/meltype-archive-key.asc
 EOF
 
 echo "Signed dnf repository created at $rpm_root"

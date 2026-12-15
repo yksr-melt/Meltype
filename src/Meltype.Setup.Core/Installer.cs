@@ -185,8 +185,8 @@ public static class Installer
         key.SetValue("InstallLocation", AppDirectory);
         key.SetValue("UninstallString", uninstaller);
         key.SetValue("QuietUninstallString", uninstaller + " /VERYSILENT");
-        key.SetValue("URLInfoAbout", "https://github.com/yksr-melt/Meltype");
-        key.SetValue("HelpLink", "https://github.com/yksr-melt/Meltype/issues");
+        key.SetValue("URLInfoAbout", "https://github.com/meltype/Meltype");
+        key.SetValue("HelpLink", "https://github.com/meltype/Meltype/issues");
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);

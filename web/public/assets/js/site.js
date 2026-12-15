@@ -965,7 +965,7 @@ function initDownloadLabel(os) {
   if (os === "mac") meta().textContent = "macOS 14.0 以降・Apple シリコン";
   if (os === "linux") {
     main.href =
-      "https://github.com/yksr-melt/Meltype/blob/main/docs/LINUX.md#インストール";
+      "https://github.com/meltype/Meltype/blob/main/docs/LINUX.md#インストール";
     meta().textContent = "IBus / fcitx5";
   }
   if (os === "mobile")

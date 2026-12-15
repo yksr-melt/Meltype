@@ -1,0 +1,114 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# リリースの .deb・.rpm から署名付きの apt・dnf リポジトリを作り、Cloudflare R2 の bucket meltype-packages
+# (https://pkg.meltype.moe) の /apt・/rpm に公開する。
+# release.yml が正式版の publish のあとに呼ぶ。手動実行すると、指定したタグのリリースから作り直す (失敗した種類だけ再実行するときなど)。
+# リポジトリは最後に公開した版しか持たないので、手動実行で古いタグを指定すると、その版に戻る。
+# ジョブは種類ごとに分け、自分の prefix だけを書き換える。片方が失敗しても、もう片方は更新され、失敗した方は前の版のまま残る。
+# 署名鍵は apt と dnf で共通 (APT_SIGNING_KEY_B64)。鍵を変えると、登録済みの人の keyring で検証できなくなる。
+# 書き込みは R2 の S3 互換 API で行う。R2_ENDPOINT は https://<アカウント ID>.r2.cloudflarestorage.com。
+name: packages
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      APT_SIGNING_KEY_B64:
+        required: false
+      APT_SIGNING_KEY_PASSPHRASE:
+        required: false
+      R2_ENDPOINT:
+        required: false
+      R2_ACCESS_KEY_ID:
+        required: false
+      R2_SECRET_ACCESS_KEY:
+        required: false
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 公開するリリースのタグ (v1.8.0 など)
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TAG: ${{ inputs.tag }}
+  APT_SIGNING_KEY_B64: ${{ secrets.APT_SIGNING_KEY_B64 }}
+  APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
+  AWS_ENDPOINT_URL: ${{ secrets.R2_ENDPOINT }}
+  AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: auto
+  # ワークアラウンド: AWS CLI の既定のチェックサムの計算を、R2 が受け付けないことがある
+  AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+  AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  apt:
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: packages-apt
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check secrets
+        run: |
+          if [ -z "$APT_SIGNING_KEY_B64" ] || [ -z "$AWS_ENDPOINT_URL" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::秘密 APT_SIGNING_KEY_B64・R2_ENDPOINT・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
+            exit 1
+          fi
+      - name: Install repository tools
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y apt-utils gnupg
+      - name: Build signed apt repository
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype_*_amd64.deb' --pattern 'meltype_*_arm64.deb' --dir "$RUNNER_TEMP/release"
+          bash linux/build-apt-repository.sh "$RUNNER_TEMP"/release/meltype_*_amd64.deb "$RUNNER_TEMP"/release/meltype_*_arm64.deb "$RUNNER_TEMP/pkg"
+      # 先に新しい .deb を置き、次に索引 (dists/) を置き換えて古い .deb を消す。
+      # 逆の順だと、索引だけ新しい間に apt update した人が、まだ無い .deb を取りに行って失敗する。
+      - name: Upload apt repository to R2
+        run: |
+          aws s3 sync "$RUNNER_TEMP/pkg/apt" s3://meltype-packages/apt --exclude 'dists/*'
+          aws s3 sync "$RUNNER_TEMP/pkg/apt" s3://meltype-packages/apt --delete
+
+  rpm:
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: packages-rpm
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check secrets
+        run: |
+          if [ -z "$APT_SIGNING_KEY_B64" ] || [ -z "$AWS_ENDPOINT_URL" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::秘密 APT_SIGNING_KEY_B64・R2_ENDPOINT・R2_ACCESS_KEY_ID・R2_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
+            exit 1
+          fi
+      - name: Install repository tools
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y gnupg rpm createrepo-c
+      - name: Build signed dnf repository
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype-*.rpm' --dir "$RUNNER_TEMP/release"
+          bash linux/build-rpm-repository.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.rpm
+      # apt と同じ理由で、repomd.xml (索引の入口) を最後に置き換える
+      - name: Upload dnf repository to R2
+        run: |
+          aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*'
+          aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --delete

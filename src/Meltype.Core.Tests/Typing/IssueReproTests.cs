@@ -1068,11 +1068,11 @@ public static class IssueReproTests
     [Fact]
     public static void Issue291_HashNumberOffersGitHubTitle()
     {
-        var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "yksr-melt/Meltype" && number == 123 ? "変換ボックスが隠れる" : null));
-        var k = new Keyboard { GitHubRepository = "yksr-melt/Meltype", GitHubTitles = titles };
+        var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "meltype/Meltype" && number == 123 ? "変換ボックスが隠れる" : null));
+        var k = new Keyboard { GitHubRepository = "meltype/Meltype", GitHubTitles = titles };
         k.Type("#123 ");
         var candidates = k.Host.View!.Candidates;
-        Assert.True(candidates.Contains("#123 変換ボックスが隠れる") && candidates.Contains("yksr-melt/Meltype#123"), string.Join(",", candidates));
+        Assert.True(candidates.Contains("#123 変換ボックスが隠れる") && candidates.Contains("meltype/Meltype#123"), string.Join(",", candidates));
         Assert.True(GitHubIssueTitles.IsRepository("a-b/c_d.e") && !GitHubIssueTitles.IsRepository("a/b/c") && !GitHubIssueTitles.IsRepository("a b/c"), "リポジトリの形");
         Assert.True(new GitHubIssueTitles((_, _) => throw new InvalidOperationException()).Lookup("a/b", 1) is null, "失敗は null");
         // 調べられなかった番号 (404・レート制限) は、しばらくしたらもう一度調べる。ずっと覚えて二度と調べない、ということはしない
@@ -1148,14 +1148,14 @@ public static class IssueReproTests
     public static void Issue866_GitHubRepositorySettingIsNormalized()
     {
         // 設定のリポジトリは、空白・URL・.git が付いていても「所有者/名前」として問い合わせる
-        foreach (var setting in (string[])[" yksr-melt/Meltype ", "https://github.com/yksr-melt/Meltype", "github.com/yksr-melt/Meltype.git", "https://github.com/yksr-melt/Meltype/issues/1"])
+        foreach (var setting in (string[])[" meltype/Meltype ", "https://github.com/meltype/Meltype", "github.com/meltype/Meltype.git", "https://github.com/meltype/Meltype/issues/1"])
         {
-            Assert.Equal("yksr-melt/Meltype", GitHubIssueTitles.Normalize(setting), setting);
-            var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "yksr-melt/Meltype" && number == 866 ? "候補に出ない" : null));
+            Assert.Equal("meltype/Meltype", GitHubIssueTitles.Normalize(setting), setting);
+            var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "meltype/Meltype" && number == 866 ? "候補に出ない" : null));
             var k = new Keyboard { GitHubRepository = setting, GitHubTitles = titles };
             k.Type("#866 ");
             var candidates = k.Host.View?.Candidates ?? [];
-            Assert.True(candidates.Contains("#866 候補に出ない") && candidates.Contains("yksr-melt/Meltype#866"), setting + ": " + string.Join(",", candidates));
+            Assert.True(candidates.Contains("#866 候補に出ない") && candidates.Contains("meltype/Meltype#866"), setting + ": " + string.Join(",", candidates));
         }
     }
     [Fact]

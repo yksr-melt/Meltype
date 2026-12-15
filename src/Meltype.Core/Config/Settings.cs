@@ -350,7 +350,7 @@ public sealed class Settings
 
     // 候補を出すかは、リポジトリが書いてあるかで決める。ON/OFF とリポジトリを別にすると、片方だけでは何も起きない組ができる (issue #1934)
     [Category("便利変換"), DisplayName("#番号で GitHub の Issue・PR"),
-     Description("リポジトリを書きます (例: yksr-melt/Meltype)。番号を api.github.com に問い合わせます。")]
+     Description("リポジトリを書きます (例: meltype/Meltype)。番号を api.github.com に問い合わせます。")]
     public string GitHubRepository { get; set; } = "";
 
     [Category("便利変換"), DisplayName("子音の略入力"),

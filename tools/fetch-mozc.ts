@@ -52,7 +52,7 @@ if (existsSync(out)) {
   process.exit(0);
 }
 
-const url = `https://github.com/yksr-melt/Meltype/releases/download/${tag}/${platform.zip}`;
+const url = `https://github.com/meltype/Meltype/releases/download/${tag}/${platform.zip}`;
 async function range(
   start: number,
   end: number,

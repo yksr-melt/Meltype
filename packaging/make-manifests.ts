@@ -21,7 +21,7 @@ if (!version || (!windowsSetup && !macZip)) {
   );
   process.exit(1);
 }
-const repo = "https://github.com/yksr-melt/Meltype";
+const repo = "https://github.com/meltype/Meltype";
 const release = `${repo}/releases/download/v${version}`;
 const sha256 = (file: string) =>
   crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
