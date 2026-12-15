@@ -15,60 +15,32 @@ namespace Meltype.Rewriting;
 /// </summary>
 internal static class KeigoRule
 {
-    private static readonly Rules LoadedRules = LoadRules();
+    private static readonly string[] AlreadyKeigoEndings;
+    private static readonly string[] AlreadyPoliteEndings;
+    private static readonly Dictionary<string, string> ReadingWords;
+    private static readonly Dictionary<string, string> RespectfulReadingMap;
+    private static readonly Dictionary<char, (string Suffix, string Replacement)[]> RespectfulTextSuffixBuckets;
+    private static readonly string[] OtherSubjectTokens;
+    private static readonly string[] SelfSubjectTokens;
+    private static readonly SearchValues<string> SubjectSearchValues;
+    private static readonly Dictionary<string, string> QuestionReadingMap;
+    private static readonly Dictionary<char, (string Suffix, string Replacement)[]> QuestionSuffixBuckets;
+    private static readonly Dictionary<string, string> TailReadingMap;
+    private static readonly Dictionary<char, (string Suffix, string Replacement)[]> MidClauseSuffixBuckets;
+    private static readonly Dictionary<char, (string Suffix, string Replacement)[]> RespectfulMidClauseSuffixBuckets;
+    private static readonly (string Suffix, string RespectfulStem)[] TekureteVerbs;
+    private static readonly string[] GratitudeFollowingReadings;
+    private static readonly (string From, string To, bool RequireEndBoundary)[] InTextReplacements;
+    private static readonly SearchValues<string> InTextSearchValues;
+    private static readonly string[] Particles;
+    private static readonly Dictionary<char, (string ReadingPrefix, string KeigoPrefix, bool AllowsParticle)[]> ReadingPrefixBuckets;
+    private static readonly Dictionary<char, (string Suffix, string Replacement)[]> TailTextSuffixBuckets;
+    private static readonly (string Suffix, string SuruReplacement, string? GodanSaReplacement)[] SuruOrGodanSuffixes;
+    private static readonly string[] PoliteAdjectiveEndings;
+    private static readonly string[] NonRequestTeEndings;
 
-    private static string[] AlreadyKeigoEndings => LoadedRules.AlreadyKeigoEndings;
-    private static string[] AlreadyPoliteEndings => LoadedRules.AlreadyPoliteEndings;
-    private static Dictionary<string, string> ReadingWords => LoadedRules.ReadingWords;
-    private static Dictionary<string, string> RespectfulReadingMap => LoadedRules.RespectfulReadingMap;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> RespectfulTextSuffixBuckets => LoadedRules.RespectfulTextSuffixBuckets;
-    private static string[] OtherSubjectTokens => LoadedRules.OtherSubjectTokens;
-    private static string[] SelfSubjectTokens => LoadedRules.SelfSubjectTokens;
-    private static SearchValues<string> SubjectSearchValues => LoadedRules.SubjectSearchValues;
-    private static Dictionary<string, string> QuestionReadingMap => LoadedRules.QuestionReadingMap;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> QuestionSuffixBuckets => LoadedRules.QuestionSuffixBuckets;
-    private static Dictionary<string, string> TailReadingMap => LoadedRules.TailReadingMap;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> MidClauseSuffixBuckets => LoadedRules.MidClauseSuffixBuckets;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> RespectfulMidClauseSuffixBuckets => LoadedRules.RespectfulMidClauseSuffixBuckets;
-    private static (string Suffix, string RespectfulStem)[] TekureteVerbs => LoadedRules.TekureteVerbs;
-    private static string[] GratitudeFollowingReadings => LoadedRules.GratitudeFollowingReadings;
-    private static (string From, string To, bool RequireEndBoundary)[] InTextReplacements => LoadedRules.InTextReplacements;
-    private static SearchValues<string> InTextSearchValues => LoadedRules.InTextSearchValues;
-    private static string[] Particles => LoadedRules.Particles;
-    private static Dictionary<char, (string ReadingPrefix, string KeigoPrefix, bool AllowsParticle)[]> ReadingPrefixBuckets => LoadedRules.ReadingPrefixBuckets;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> TailTextSuffixBuckets => LoadedRules.TailTextSuffixBuckets;
-    private static (string Suffix, string SuruReplacement, string? GodanSaReplacement)[] SuruOrGodanSuffixes => LoadedRules.SuruOrGodanSuffixes;
-    private static string[] PoliteAdjectiveEndings => LoadedRules.PoliteAdjectiveEndings;
-    private static string[] NonRequestTeEndings => LoadedRules.NonRequestTeEndings;
-
-    private sealed class Rules
-    {
-        public required string[] AlreadyKeigoEndings { get; init; }
-        public required string[] AlreadyPoliteEndings { get; init; }
-        public required Dictionary<string, string> ReadingWords { get; init; }
-        public required Dictionary<string, string> RespectfulReadingMap { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> RespectfulTextSuffixBuckets { get; init; }
-        public required string[] OtherSubjectTokens { get; init; }
-        public required string[] SelfSubjectTokens { get; init; }
-        public required SearchValues<string> SubjectSearchValues { get; init; }
-        public required Dictionary<string, string> QuestionReadingMap { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> QuestionSuffixBuckets { get; init; }
-        public required Dictionary<string, string> TailReadingMap { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> MidClauseSuffixBuckets { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> RespectfulMidClauseSuffixBuckets { get; init; }
-        public required (string Suffix, string RespectfulStem)[] TekureteVerbs { get; init; }
-        public required string[] GratitudeFollowingReadings { get; init; }
-        public required (string From, string To, bool RequireEndBoundary)[] InTextReplacements { get; init; }
-        public required SearchValues<string> InTextSearchValues { get; init; }
-        public required string[] Particles { get; init; }
-        public required Dictionary<char, (string ReadingPrefix, string KeigoPrefix, bool AllowsParticle)[]> ReadingPrefixBuckets { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> TailTextSuffixBuckets { get; init; }
-        public required (string Suffix, string SuruReplacement, string? GodanSaReplacement)[] SuruOrGodanSuffixes { get; init; }
-        public required string[] PoliteAdjectiveEndings { get; init; }
-        public required string[] NonRequestTeEndings { get; init; }
-    }
-
-    private static Rules LoadRules()
+#pragma warning disable CA1810 // 表は keigo.txt を 1 回読んでまとめて作る
+    static KeigoRule()
     {
         var alreadyKeigo = new List<string>();
         var alreadyPolite = new List<string>();
@@ -140,33 +112,31 @@ internal static class KeigoRule
         string[] selfSubjects = BuildSubjectTokens([.. selfSubjectMarkers]);
         var inTextArray = inTextReplacements.ToArray();
 
-        return new Rules
-        {
-            AlreadyKeigoEndings = alreadyKeigoArr,
-            AlreadyPoliteEndings = [.. alreadyKeigoArr, .. alreadyPolite],
-            ReadingWords = readingWords,
-            RespectfulReadingMap = respectfulReadings,
-            RespectfulTextSuffixBuckets = BuildSuffixBuckets([.. respectfulSuffixes]),
-            OtherSubjectTokens = otherSubjects,
-            SelfSubjectTokens = selfSubjects,
-            SubjectSearchValues = SearchValues.Create([.. otherSubjects, .. selfSubjects], StringComparison.Ordinal),
-            QuestionReadingMap = questionReadings,
-            QuestionSuffixBuckets = BuildSuffixBuckets([.. questionSuffixes]),
-            TailReadingMap = tailReadings,
-            MidClauseSuffixBuckets = BuildSuffixBuckets([.. midClauseSuffixes]),
-            RespectfulMidClauseSuffixBuckets = BuildSuffixBuckets([.. respectfulMidClauseSuffixes]),
-            TekureteVerbs = [.. tekureteVerbs],
-            GratitudeFollowingReadings = [.. gratitudeFollowing],
-            InTextReplacements = inTextArray,
-            InTextSearchValues = SearchValues.Create([.. inTextArray.Select(x => x.From)], StringComparison.Ordinal),
-            Particles = [.. particles],
-            ReadingPrefixBuckets = readingPrefixes.GroupBy(x => x.ReadingPrefix[0]).ToDictionary(g => g.Key, g => g.ToArray()),
-            TailTextSuffixBuckets = BuildSuffixBuckets([.. tailTextSuffixes]),
-            SuruOrGodanSuffixes = [.. suruOrGodanSuffixes],
-            PoliteAdjectiveEndings = BuildAdjectiveEndings([.. politeAdjectives]),
-            NonRequestTeEndings = [.. nonRequestTe],
-        };
+        AlreadyKeigoEndings = alreadyKeigoArr;
+        AlreadyPoliteEndings = [.. alreadyKeigoArr, .. alreadyPolite];
+        ReadingWords = readingWords;
+        RespectfulReadingMap = respectfulReadings;
+        RespectfulTextSuffixBuckets = BuildSuffixBuckets([.. respectfulSuffixes]);
+        OtherSubjectTokens = otherSubjects;
+        SelfSubjectTokens = selfSubjects;
+        SubjectSearchValues = SearchValues.Create([.. otherSubjects, .. selfSubjects], StringComparison.Ordinal);
+        QuestionReadingMap = questionReadings;
+        QuestionSuffixBuckets = BuildSuffixBuckets([.. questionSuffixes]);
+        TailReadingMap = tailReadings;
+        MidClauseSuffixBuckets = BuildSuffixBuckets([.. midClauseSuffixes]);
+        RespectfulMidClauseSuffixBuckets = BuildSuffixBuckets([.. respectfulMidClauseSuffixes]);
+        TekureteVerbs = [.. tekureteVerbs];
+        GratitudeFollowingReadings = [.. gratitudeFollowing];
+        InTextReplacements = inTextArray;
+        InTextSearchValues = SearchValues.Create([.. inTextArray.Select(x => x.From)], StringComparison.Ordinal);
+        Particles = [.. particles];
+        ReadingPrefixBuckets = readingPrefixes.GroupBy(x => x.ReadingPrefix[0]).ToDictionary(g => g.Key, g => g.ToArray());
+        TailTextSuffixBuckets = BuildSuffixBuckets([.. tailTextSuffixes]);
+        SuruOrGodanSuffixes = [.. suruOrGodanSuffixes];
+        PoliteAdjectiveEndings = BuildAdjectiveEndings([.. politeAdjectives]);
+        NonRequestTeEndings = [.. nonRequestTe];
     }
+#pragma warning restore CA1810
 
     private static Dictionary<char, (string Suffix, string Replacement)[]> BuildSuffixBuckets(
         (string Suffix, string Replacement)[] suffixes) =>

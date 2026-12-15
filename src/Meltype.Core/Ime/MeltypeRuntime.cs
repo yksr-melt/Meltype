@@ -124,10 +124,6 @@ public sealed class MeltypeRuntime : IDisposable
 
     internal ConversionHistory History => Learning.History;
 
-    internal LanguageMemory Languages => Learning.LanguageMemory;
-
-    internal ChoiceCounts TranslationHistory => Learning.Translations;
-
     /// <summary>予測変換のために覚えた、確定した語句。</summary>
     internal PhraseHistory Phrases => Learning.Phrases;
 

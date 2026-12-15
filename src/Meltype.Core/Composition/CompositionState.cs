@@ -40,9 +40,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Deadline.After(Time, InputBudget) } : this;
 
-    /// <summary>ライブ変換では待たない。後から結果を受け取れないフロントは、今までどおり待つ。</summary>
-    internal CompositionEnv WithoutWaiting() => LateResults ? this with { Deadline = Deadline.Expired } : this;
-
     /// <summary>
     /// 英数状態で打ち始めた文字がローマ字 (日本語) かを判定する。null なら英数状態では判定しない。
     /// 引数は (打った英字, もう続きが無いか)。
@@ -72,9 +69,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
     /// </summary>
     public bool CanDeleteBackward { get; init; } = true;
-
-    /// <summary>出来事を処理する時刻 (ミリ秒)。</summary>
-    public long NowMs { get; init; }
 
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;

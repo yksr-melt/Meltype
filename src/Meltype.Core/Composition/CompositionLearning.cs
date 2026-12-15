@@ -30,9 +30,6 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     private static bool IsOperatorChoice(ChosenClause clause) =>
         MathOperator().IsMatch(clause.Reading) && clause.Text.IndexOfAny(['×', '÷', '+', '＋', '-', '－', '=', '＝']) >= 0;
 
-    /// <summary>変換履歴の語。</summary>
-    public string? LearnedConversion(string reading) => services.History?.Get(reading);
-
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。context は英語 / 日本語の学習の文脈。</summary>
     public void Learn(IReadOnlyList<ChosenClause> clauses, bool? context)
     {
