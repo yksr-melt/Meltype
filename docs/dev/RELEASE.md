@@ -42,7 +42,7 @@ flowchart TD
 | Fedora fcitx5 | `meltype-fcitx5-<版>-1.x86_64.rpm` / `meltype-fcitx5-<版>-1.aarch64.rpm` | fcitx5 アドオンの別パッケージ |
 | TTY x86_64 / ARM64 | `Meltype-<版>-tty-linux.zip` / `Meltype-<版>-tty-linux-arm64.zip` | pty で使う端末版 |
 
-正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf のリポジトリを GitHub Pages へ公開します。署名鍵が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`brew upgrade` に入れないため)。
+正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`brew upgrade` に入れないため)。
 
 Windows の [コード署名](../CODE-SIGNING.md) と [SignPath テスト署名の設定手順](../SIGNPATH-SETUP.md)。テスト署名は独立した手動ワークフローで、現在の配布手順は変更しません。
 

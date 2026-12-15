@@ -22,7 +22,7 @@
 # 公開は、登録した人全員が root で入れるものを置き換えるので、ジョブは environment packages (main と v* のタグだけが使える) で動かす。
 # R2 の資格情報 (R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY) はその environment の secret に置く。
 # R2_ENDPOINT は https://<アカウント ID>.r2.cloudflarestorage.com。
-# 署名鍵は repository secret で、release.yml から渡す。environment に同じ名前の secret を置けば、そちらが使われる。
+# 署名鍵は repository secret で、release.yml から渡す。
 name: packages
 
 on:
