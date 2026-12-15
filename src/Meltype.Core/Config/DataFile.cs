@@ -63,9 +63,10 @@ internal static class DataFile
     }
 
     /// <summary>
-    /// path があれば中身を load に渡す。中身が壊れていたら .broken に残してログに出す。
+    /// path があれば中身を load に渡す。中身が壊れていたら .broken に残してログに出し、false を返す。
     /// ファイルを読めなかった (ほかのプロセスが開いている・一時的に読めない) ときは、壊れてはいないので .broken に残さず、false を返す。
-    /// 呼び出し側は、前の中身のまま続け、読めなかったファイルを上書きしない (一時的に読めないだけで中身が消える: issue #2272)。
+    /// 呼び出し側は、false なら前の中身のまま続ける (一時的に読めないだけで中身が消える: issue #2272。
+    /// 壊れたファイルを空の中身として読むと、次の保存で学習データを空の中身で上書きする)。
     /// stamp を渡すと、読めなかったときに忘れさせる (次の <see cref="FileStamp.Changed"/> で読み直す)。
     /// what は「定型文を読めませんでした」のように、ログに出す名前。
     /// </summary>
@@ -92,6 +93,7 @@ internal static class DataFile
             try { File.Copy(path, path + ".broken", overwrite: true); }
             catch (Exception copyEx) when (IsFileError(copyEx)) { Diagnostics.Log.Warn($"{Path.GetFileName(path)} を .broken に残せませんでした: {copyEx.Message}"); }
             ReportUnreadable(what, ex);
+            return false;
         }
         return true;
     }
