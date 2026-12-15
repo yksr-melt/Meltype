@@ -119,11 +119,11 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
   - 使う人は、次の設定を一度行うと `sudo apt update && sudo apt upgrade` で更新できます:
     ```bash
     sudo install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://yksr-melt.github.io/Meltype/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
+    curl -fsSL https://meltype.github.io/Meltype/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
     sudo chmod 0644 /etc/apt/keyrings/meltype-archive-key.asc
     sudo tee /etc/apt/sources.list.d/meltype.sources >/dev/null <<'EOF'
     Types: deb
-    URIs: https://yksr-melt.github.io/Meltype/apt
+    URIs: https://meltype.github.io/Meltype/apt
     Suites: stable
     Components: main
     Architectures: amd64 arm64
@@ -133,5 +133,5 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
     sudo apt install meltype
     ```
 - **dnf (.rpm)**: linux.yml が x86_64 / aarch64 の `meltype` と `meltype-fcitx5` の `.rpm` を Fedora 44 で作り、AlmaLinux 9 で `meltype` を入れて確かめて、release.yml がリリースに付けます。apt と同じ署名鍵 (`APT_SIGNING_KEY_B64`) で署名した dnf リポジトリを、apt リポジトリと一緒に GitHub Pages の `/rpm` に公開します (Pages の設定は apt と共通です)。
-  - 使う人は `sudo dnf config-manager addrepo --from-repofile=https://yksr-melt.github.io/Meltype/rpm/meltype.repo` (RHEL 9 系は `sudo dnf config-manager --add-repo https://yksr-melt.github.io/Meltype/rpm/meltype.repo`) を一度行うと、`sudo dnf upgrade` で更新できます
+  - 使う人は `sudo dnf config-manager addrepo --from-repofile=https://meltype.github.io/Meltype/rpm/meltype.repo` (RHEL 9 系は `sudo dnf config-manager --add-repo https://meltype.github.io/Meltype/rpm/meltype.repo`) を一度行うと、`sudo dnf upgrade` で更新できます
 

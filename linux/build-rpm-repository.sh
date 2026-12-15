@@ -86,11 +86,11 @@ gpg --batch --yes --pinentry-mode loopback \
 cat > "$rpm_root/meltype.repo" << 'EOF'
 [meltype]
 name=Meltype
-baseurl=https://yksr-melt.github.io/Meltype/rpm
+baseurl=https://meltype.github.io/Meltype/rpm
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey=https://yksr-melt.github.io/Meltype/rpm/meltype-archive-key.asc
+gpgkey=https://meltype.github.io/Meltype/rpm/meltype-archive-key.asc
 EOF
 
 echo "Signed dnf repository created at $rpm_root"

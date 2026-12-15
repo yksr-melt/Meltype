@@ -57,11 +57,11 @@ apt リポジトリから入れると、以後 `sudo apt update && sudo apt upgr
 
 ```bash
 sudo install -d -m 0755 /etc/apt/keyrings
-curl -fsSL https://yksr-melt.github.io/Meltype/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
+curl -fsSL https://meltype.github.io/Meltype/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
 sudo chmod 0644 /etc/apt/keyrings/meltype-archive-key.asc
 sudo tee /etc/apt/sources.list.d/meltype.sources >/dev/null <<'EOF'
 Types: deb
-URIs: https://yksr-melt.github.io/Meltype/apt
+URIs: https://meltype.github.io/Meltype/apt
 Suites: stable
 Components: main
 Architectures: amd64 arm64
@@ -79,6 +79,16 @@ sudo apt install ./meltype_<version>_amd64.deb
 
 IBus の部品は「おすすめ」なので、ふつうは一緒に入ります。
 
+#### 旧 URL (yksr-melt.github.io) で登録した場合
+
+apt リポジトリの URL が変わりました。旧 URL のままだと `apt update` で「Release ファイルがなくなっています」というエラーになり、更新が届きません。次のコマンドで書き換えてください。インストール済みの Meltype を入れ直す必要はありません。
+
+```bash
+sudo sed -i 's#yksr-melt.github.io#meltype.github.io#g' /etc/apt/sources.list.d/meltype.sources
+sudo apt update
+sudo apt upgrade
+```
+
 <a name="fedora"></a>
 
 ### Fedora
@@ -86,7 +96,7 @@ IBus の部品は「おすすめ」なので、ふつうは一緒に入ります
 dnf リポジトリから入れると、以後 `sudo dnf upgrade` で更新できます。初回だけ、リポジトリを登録します (公開鍵は最初のインストールのときに確認を求められます)。
 
 ```bash
-sudo dnf config-manager addrepo --from-repofile=https://yksr-melt.github.io/Meltype/rpm/meltype.repo
+sudo dnf config-manager addrepo --from-repofile=https://meltype.github.io/Meltype/rpm/meltype.repo
 sudo dnf install meltype
 ```
 
@@ -94,7 +104,7 @@ AlmaLinux 9・Rocky Linux 9 などの RHEL 9 系では、リポジトリを次�
 
 ```bash
 sudo dnf install dnf-plugins-core
-sudo dnf config-manager --add-repo https://yksr-melt.github.io/Meltype/rpm/meltype.repo
+sudo dnf config-manager --add-repo https://meltype.github.io/Meltype/rpm/meltype.repo
 sudo dnf install meltype
 ```
 
@@ -105,6 +115,15 @@ fcitx5 のアドオンは別のパッケージ `meltype-fcitx5` です。fcitx5 
 ```bash
 sudo dnf install ./meltype-<version>-1.x86_64.rpm
 sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x86_64.rpm  # fcitx5 で使うとき
+```
+
+#### 旧 URL (yksr-melt.github.io) で登録した場合
+
+次のコマンドで、登録済みのリポジトリの URL を書き換えてください。
+
+```bash
+sudo sed -i 's#yksr-melt.github.io#meltype.github.io#g' /etc/yum.repos.d/meltype.repo
+sudo dnf upgrade --refresh
 ```
 
 <a name="ほかのディストリビューション"></a>
