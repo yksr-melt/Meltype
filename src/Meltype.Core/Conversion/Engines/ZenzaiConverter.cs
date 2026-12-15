@@ -236,7 +236,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         if (answer is not null) answer = DropUntypedReading(_mozc, hiragana, answer);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
         // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
-        var clauses = answer is null ? null : _mozc.BuildNow(hiragana, answer);
+        var built = answer is null ? null : _mozc.BuildNow(hiragana, answer);
+        var clauses = (built as ClauseBuild.Built)?.Clauses;
         lock (_gate)
         {
             if (slow) Interlocked.Exchange(ref _pausedAt, _time.GetTimestamp());
@@ -248,8 +249,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             else if (answer is null) _failures++;
             else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             if (_cache.Count >= MaxCache) _cache.Clear();
-            // 遅いときは覚えない (休む間は頼まないので、休み明けにまた頼む)。答えが無かったことは覚える (_cache)
-            if (!slow) _cache[key] = clauses;
+            // 遅いときと Mozc が答えなかったときは覚えない (休み明け・Mozc が戻った後にまた頼む)。答えが無かったことは覚える (_cache)
+            if (!slow && built is not ClauseBuild.Unanswered) _cache[key] = clauses;
         }
         return clauses;
     }

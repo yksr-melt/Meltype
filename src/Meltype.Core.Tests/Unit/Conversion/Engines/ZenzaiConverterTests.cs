@@ -180,6 +180,19 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void Answers_WhileMozcDoesNotAnswer_AreAskedAgainAfterMozcAnswers()
+    {
+        // Mozc が答えない間 (起動の途中・失敗が続いて休んでいる間) の読みを、答えが無かった読みとして覚えない
+        var answering = false;
+        using var server = new FakeServer { Answer = _ => "記者が来た</s>" };
+        using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null));
+        using var zenzai = Zenzai(server, mozc);
+        Assert.True(zenzai.ConvertClauses("きしゃがきた", null) is null, "Mozc が答えないので作れない");
+        answering = true;
+        Assert.Equal("記者が|来た", string.Join("|", zenzai.ConvertClauses("きしゃがきた", null)?.Select(c => c.Text) ?? []), "Mozc が戻ったら、同じ読みでも Zenzai の答えを使う");
+    }
+
+    [Fact]
     public static void Answers_WithAnotherSegmentation_AreBuiltFromConversionsOfPartsOfTheReading()
     {
         // Mozc の区切り (すいい|きろくじょう) で作れない答えは、作れない文節の読みを切った部分 (きろく) だけを変換させて作り、残り (じょう) も変換させて続ける
