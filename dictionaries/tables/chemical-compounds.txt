@@ -1,6 +1,6 @@
 # 読み<Tab>日本語名<Tab>化学式<Tab>質量の種類 (MW / FW / -)<Tab>出典 (PubChem の CID か Wikidata の QID のページ)
 # Copyright (C) 2026 Meltype Contributors
-# 出典は PubChem の CID か Wikidata の QID のページ。出典が存在するかは tools/verify-chemical-compounds.ts で確かめられる。単一の物質でない行 (高分子・混合物・溶液・異性体の総称) は、物質の種類を表す Wikidata の項目を出典にする。
+# 出典は PubChem の CID か Wikidata の QID のページ。単一の物質でない行 (高分子・混合物・溶液・異性体の総称) は、物質の種類を表す Wikidata の項目を出典にする。
 # 価数と水和数は数字で書く (りゅうさんてつ27すいわぶつ = 硫酸鉄(II)七水和物)。読みの「に」「なな」や価数を省いた形は ChemicalNameCatalog が作る。
 1おくちん	1-オクチン	CH≡C(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/12370
 1おくてん	1-オクテン	CH2=CH(CH2)5CH3	MW	https://pubchem.ncbi.nlm.nih.gov/compound/8125
