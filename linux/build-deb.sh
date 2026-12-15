@@ -33,6 +33,11 @@ command -v dpkg-deb > /dev/null || { echo "dpkg-deb がありません (Debian /
 
 # CPU と、fcitx5 のアドオンの置き場所 (Debian / Ubuntu の multiarch のフォルダー)。
 # libMeltypeNative.so (ELF) の e_machine (18 バイト目から 2 バイト) で見る
+# 中身の検査は stage.sh がするが、CPU を見るのはその前なので、ここで本体の有無だけ確かめて同じ案内を出す
+if [[ ! -f "$src/libMeltypeNative.so" ]]; then
+    echo "必要なファイルがありません: $src/libMeltypeNative.so (先に linux/build.sh を実行してください)" >&2
+    exit 1
+fi
 machine="$(od -An -tx1 -j18 -N2 "$src/libMeltypeNative.so" | tr -d ' \n')"
 case "$machine" in
     3e00) arch=amd64; multiarch=x86_64-linux-gnu ;;
