@@ -64,6 +64,12 @@ internal sealed class ChoiceCounts
         lock (_gate) _counts = counts;
     }
 
+    /// <summary>記録の数 (読みごとに選んだ語の組の数。設定アプリの削除前の確認の件数に使う)。</summary>
+    public int Count
+    {
+        get { lock (_gate) return _counts.Values.Sum(words => words.Count); }
+    }
+
     /// <summary>読みに対して選んだ回数 (多い順)。</summary>
     public IReadOnlyList<(string Word, int Count)> Get(string reading) =>
         _counts.TryGetValue(reading, out var words) ? words.OrderByDescending(w => w.Value).Select(w => (w.Key, w.Value)).ToList() : [];
