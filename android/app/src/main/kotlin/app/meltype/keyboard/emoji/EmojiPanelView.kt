@@ -15,6 +15,7 @@ import app.meltype.keyboard.PerfLog
 import app.meltype.keyboard.input.EnterKind
 import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
+import app.meltype.keyboard.view.KeyboardHeights
 import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.Palette
 
@@ -49,7 +50,7 @@ class EmojiPanelView(context: Context) : LinearLayout(context) {
             /** 高さは候補バーと同じ。画面の向きで変わるので、測るたびに今の向きから決める。 */
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-                val displayHeightDp = EmojiPanelHeights.viewportHeightDp(resources, density)
+                val displayHeightDp = KeyboardHeights.viewportHeightDp(resources)
                 val height = (EmojiPanelHeights.tabsDp(widthDp, displayHeightDp) * density).toInt()
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }

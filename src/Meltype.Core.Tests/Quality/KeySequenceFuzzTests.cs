@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Input;
 
 namespace Meltype.Tests;
@@ -12,7 +13,7 @@ namespace Meltype.Tests;
 /// </summary>
 public static class KeySequenceFuzzTests
 {
-    private static readonly int[] Keys =
+    private static readonly ImmutableArray<int> Keys =
     [
         .. Enumerable.Range('A', 26),
         VirtualKeys.Space, VirtualKeys.Space, VirtualKeys.Tab, VirtualKeys.Escape, VirtualKeys.Back, VirtualKeys.Return,

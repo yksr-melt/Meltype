@@ -5,6 +5,7 @@ package app.meltype.keyboard
 import app.meltype.keyboard.layout.FoldSplitLayout
 import app.meltype.keyboard.layout.KeyAction
 import app.meltype.keyboard.layout.Layouts
+import app.meltype.keyboard.view.KeyboardHeights
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -30,8 +31,9 @@ class AdaptiveLayoutTest {
         assertTrue(FoldSplitLayout.isDeadZone(6.5f, layout.columns))
         assertFalse(FoldSplitLayout.isDeadZone(8.5f, layout.columns))
         // The old 18-column grid made both thumbs' keys 22% narrower.
-        val compactKeyDp = (1050f - 24f) * 1.2f / layout.columns
-        val paddedKeyDp = (1050f - 24f) * 1.2f / FoldSplitLayout.COLUMNS
+        val keyAreaDp = 1050f - 2 * KeyboardHeights.forViewport(1050f, 470f).sideDp
+        val compactKeyDp = keyAreaDp * 1.2f / layout.columns
+        val paddedKeyDp = keyAreaDp * 1.2f / FoldSplitLayout.COLUMNS
         assertTrue(compactKeyDp > paddedKeyDp * 1.2f)
     }
 
@@ -47,6 +49,17 @@ class AdaptiveLayoutTest {
         assertEquals(listOf("4", "5", "6"), digits.filter { it.row == 1 }.map { it.label })
         assertEquals(listOf("1", "2", "3"), digits.filter { it.row == 2 }.map { it.label })
         assertEquals("0", digits.single { it.row == 3 }.label)
+    }
+
+    @Test fun centerNumpadFitsMinimumTargetsIncludingAdaptiveMargins() {
+        val width = 900f
+        val height = 600f
+        val metrics = KeyboardHeights.forViewport(width, height)
+        val layout = FoldSplitLayout.forWindow(Layouts.romaji, width, height, 600)
+        val seven = layout.keys.single { it.label == "7" }
+        val targetWidth = (width - 2 * metrics.sideDp) * seven.width / layout.columns
+        assertTrue(targetWidth >= 48f)
+        assertTrue(metrics.rowDp >= 48)
     }
 
     @Test fun splitModesKeepPunctuationSpacesAndDoNotOverlap() {

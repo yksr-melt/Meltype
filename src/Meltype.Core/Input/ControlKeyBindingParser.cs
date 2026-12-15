@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+
 namespace Meltype.Input;
 
 /// <summary>Control + 英字に割り当てた働き。</summary>
@@ -18,13 +20,13 @@ internal abstract record ControlKeyTarget
 /// <summary>Control キーの割り当てを、入力処理とショートカットの競合検証で同じ規則で読み取る。</summary>
 internal static class ControlKeyBindingParser
 {
-    private static readonly Dictionary<string, int> BindableKeys = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly FrozenDictionary<string, int> BindableKeys = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
     {
         ["F6"] = VirtualKeys.F6, ["F7"] = VirtualKeys.F7, ["F8"] = VirtualKeys.F8, ["F9"] = VirtualKeys.F9, ["F10"] = VirtualKeys.F10,
         ["Left"] = VirtualKeys.Left, ["Right"] = VirtualKeys.Right, ["Up"] = VirtualKeys.Up, ["Down"] = VirtualKeys.Down,
         ["Home"] = 0x24, ["End"] = 0x23, ["Delete"] = 0x2E, ["Back"] = VirtualKeys.Back, ["Enter"] = VirtualKeys.Return,
         ["Esc"] = VirtualKeys.Escape, ["Tab"] = VirtualKeys.Tab,
-    };
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     private static ControlKeyTarget? Target(string name) =>
         name.Equals("HalfWidth", StringComparison.OrdinalIgnoreCase) ? new ControlKeyTarget.HalfWidth()

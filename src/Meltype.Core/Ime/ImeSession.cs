@@ -107,9 +107,9 @@ internal static class ImeSession
     private static Handled Dispatch(ImeSessionState state, ImeEnv env, ImeEvent e, bool active, bool wasJapanese, string? before, (string Text, string Typed)? lastSnippet) =>
         e.Match(new ImeEvent.Cases<Handled>
         {
-            KeyPressed = pressed => active ? HandleKey(state, env, pressed.Key, e.Field, before, env.App, lastSnippet) : Leave(state, env),
+            KeyPressed = pressed => active ? HandleKey(state, env, pressed.Key, e.Field, before, lastSnippet) : Leave(state, env),
             KeyReleased = released => !active ? Unchanged(state, env)
-                : released.Key.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu ? AltKeys.AltReleased(state, env, released.Key, before, env.App)
+                : released.Key.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu ? AltKeys.AltReleased(state, env, released.Key, before)
                 : HandleKeyUp(state, env, ToggleShortcut.NormalizeKey(released.Key.Vk), released.Key.Physical),
             ModeToggleRequested = _ => active ? InputModes.Switch(state, env, !wasJapanese, before, toggle: true) : Unchanged(state, env),
             JapaneseModeSelected = _ => active ? InputModes.Switch(state, env, true, before, toggle: false) : Unchanged(state, env),
@@ -131,7 +131,7 @@ internal static class ImeSession
     private static ImeState StateAfter(ImeSessionState state, ImeEnv env, ImeEvent e, bool active, bool game, bool switched, string? before, SessionResult result, long rev)
     {
         var settings = env.App;
-        var snippetKeys = SnippetInput.CapturedKeys(state, env, e, result, settings);
+        var snippetKeys = SnippetInput.CapturedKeys(state, env, e, result);
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = InputModes.ShowsJapanese(state, before, settings);
         state.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
@@ -199,8 +199,9 @@ internal static class ImeSession
         return key with { Ch = key.Shift ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c) };
     }
 
-    private static Handled HandleKey(ImeSessionState state, ImeEnv env, ImeKey key, ImeField? field, string? before, Settings settings, (string Text, string Typed)? lastSnippet)
+    private static Handled HandleKey(ImeSessionState state, ImeEnv env, ImeKey key, ImeField? field, string? before, (string Text, string Typed)? lastSnippet)
     {
+        var settings = env.App;
         var originalCh = key.Ch;
         key = CapsLockApplied(key, settings);
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : VirtualKeyOf(key.Ch);
@@ -211,7 +212,7 @@ internal static class ImeSession
             return PassThrough(state, env);
         }
         if (InputModes.HandleKey(state, env, key, vk, field, before) is { } mode) return mode;
-        if (!IsComposing(state) && !key.Ctrl && !key.Alt && !key.Command && SnippetInput.Snippet(state, env, vk, key, field?.Before, settings, lastSnippet) is { } snippet) return snippet;
+        if (!IsComposing(state) && !key.Ctrl && !key.Alt && !key.Command && SnippetInput.Snippet(state, env, vk, key, field?.Before, lastSnippet) is { } snippet) return snippet;
         if (PassesCharacter(state, env, key) is { } passed) return passed;
         var result = ComposeKey(state, env, vk, KeyPosition(vk, key, settings), key.Ch > 0 ? (char)key.Ch : null, key.Shift, key.Ctrl, key.Alt, key.Command, key.ReleaseFollows, keyField: field,
             passedChar: originalCh > 0 ? (char)originalCh : null);
@@ -316,7 +317,6 @@ internal static class ImeSession
     internal static SessionResult Consumed => new(true, [], null);
     private const long UserDictionaryCheckMs = 1000;
 
-    /// <summary>入力欄のアプリの設定 (アプリ別設定を反映したもの)。</summary>
     /// <summary>入力欄 (state.Field) のアプリの設定を入れた env。</summary>
     private static ImeEnv ForField(ImeSessionState state, ImeEnv env) => env with { App = env.Settings.ForApp(state.Field?.App) };
 
@@ -340,7 +340,6 @@ internal static class ImeSession
             ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
             ClassifyDirect = env.Parts.ClassifyDirect is { } classify ? (letters, final) => classify(letters, final, settings) : null,
-            NowMs = env.NowMs,
             Selection = state.Field?.Selection,
             CanDeleteBackward = CanDeleteSurrounding(state),
             Clipboard = () => env.Environment.ClipboardText,

@@ -19,20 +19,20 @@ internal static class ZenzaiPerformance
     private const string DefaultCases = "src/Meltype.Core.DevTools/data/zenzai-perf-cases.txt";
     public const int DefaultSamples = 5;
 
-    public static void Measure(string? casesFile, int samples)
+    public static void Measure(Henkan henkan, string? casesFile, int samples)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var readings = File.ReadAllLines(casesFile ?? DefaultCases).Select(l => l.Trim()).Where(l => l.Length > 0 && !l.StartsWith('#')).ToList();
         if (readings.Count == 0) throw new InvalidOperationException("読みがありません");
-        if (Henkan.StartZenzai() is { } error) throw new InvalidOperationException(error);
-        var zenzai = Henkan.ZenzaiEngine!;
+        if (henkan.StartZenzai() is { } error) throw new InvalidOperationException(error);
+        var zenzai = henkan.ZenzaiEngine!;
 
         string Convert(string reading)
         {
             zenzai.ClearCache();
             return zenzai.Convert(new ConversionRequest(reading, null)) is { } clauses
                 ? string.Concat(clauses.Select(c => c.Text))
-                : throw new InvalidOperationException($"Zenzai が答えませんでした ({Henkan.ZenzaiFailure ?? "読みが長すぎるか、答えが無い"}): {reading}");
+                : throw new InvalidOperationException($"Zenzai が答えませんでした ({henkan.ZenzaiFailure ?? "読みが長すぎるか、答えが無い"}): {reading}");
         }
 
         // 1 周目は JIT と llama-server のモデルの読み込みを済ませるためだけに頼み、数えない

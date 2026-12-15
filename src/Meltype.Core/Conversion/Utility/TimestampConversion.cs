@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -14,8 +16,8 @@ internal sealed partial class TimestampConversion : IUtilityConversion, IFunctio
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
     // 小数点のカンマは ISO 8601 が認める表記で、GNU date の -Ins が出す
-    private static readonly string[] ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ss,FFFFFFFK"];
-    private static readonly string[] CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
+    private static readonly ImmutableArray<string> ZonedFormats = ["yyyy-MM-dd'T'HH:mmK", "yyyy-MM-dd'T'HH:mm:ssK", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK", "yyyy-MM-dd'T'HH:mm:ss,FFFFFFFK"];
+    private static readonly ImmutableArray<string> CalendarFormats = ["yyyy-MM-dd", "yyyyMMdd", "yyyyMMddHHmmss"];
 
     // .NET の時刻は 100 ナノ秒 (小数点以下 7 桁) まで。Go・Docker・Kubernetes・GNU date などが出すナノ秒 (9 桁) は、残りの桁を捨てて読む
     [GeneratedRegex(@"(?<=[.,]\d{7})\d+")]
@@ -53,8 +55,8 @@ internal sealed partial class TimestampConversion : IUtilityConversion, IFunctio
             case "tomorrow": result = new(now.Date.AddDays(1)); return true;
             case "yesterday": result = new(now.Date.AddDays(-1)); return true;
         }
-        if (DateTimeOffset.TryParseExact(DigitsBelowTick().Replace(input.ToUpperInvariant(), ""), ZonedFormats, Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
-        if (DateTime.TryParseExact(input, CalendarFormats, Invariant, DateTimeStyles.None, out var date))
+        if (DateTimeOffset.TryParseExact(DigitsBelowTick().Replace(input.ToUpperInvariant(), ""), ImmutableCollectionsMarshal.AsArray(ZonedFormats), Invariant, DateTimeStyles.AssumeLocal, out result)) return true;
+        if (DateTime.TryParseExact(input, ImmutableCollectionsMarshal.AsArray(CalendarFormats), Invariant, DateTimeStyles.None, out var date))
         {
             result = new(date);
             return true;

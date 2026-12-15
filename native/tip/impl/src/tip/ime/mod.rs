@@ -43,9 +43,9 @@ use windows::Win32::UI::TextServices::{
     TF_GRAVITY_BACKWARD, TF_GTP_INCL_TEXT, TF_PRESERVEDKEY, TF_TMAE_SECUREMODE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AllowSetForegroundWindow, CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, GUITHREADINFO, GWLP_USERDATA, GetCursorPos,
-    GetGUIThreadInfo, GetWindowLongPtrW, HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassW, SetTimer, SetWindowLongPtrW, WINDOW_EX_STYLE,
-    WINDOW_STYLE, WM_APP, WM_NCCREATE, WM_NCDESTROY, WM_TIMER, WNDCLASSW,
+    CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, GUITHREADINFO, GWLP_USERDATA, GetCursorPos, GetGUIThreadInfo, GetWindowLongPtrW,
+    HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassW, SetTimer, SetWindowLongPtrW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_NCCREATE,
+    WM_NCDESTROY, WM_TIMER, WNDCLASSW,
 };
 use windows::core::{GUID, HSTRING, Interface, w};
 use windows_core::ComObject;
@@ -295,12 +295,8 @@ impl Owner for Ime {
     }
 
     fn open_settings(&self) {
-        // 前面のアプリにいるこのプロセスから、Meltype.exe に「Meltype」を前に出す権利を渡す
-        let mut pipe = self.pipe.borrow_mut();
-        if let Some(pid) = pipe.server_process_id() {
-            let _ = unsafe { AllowSetForegroundWindow(pid) };
-        }
-        pipe.transact(&Request::OpenSettings.to_json(implementation_id()), Wait::Optional(KEY_TIMEOUT));
+        // 言語バーには、開けなかったときに代わりに出すものが無い
+        self.pipe.borrow_mut().open_settings(KEY_TIMEOUT);
     }
 }
 

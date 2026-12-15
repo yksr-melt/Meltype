@@ -6,7 +6,7 @@
 // 同意した人は、別のブランチ (cla-signatures) の signatures.json に、見せた本文の版・SHA-256・固定のリンクと一緒に記録し、次からは聞かない
 // (CLA 第2条第3項)。
 // 過去の貢献者は、自分の Pull Request (クローズ済みでもよい) に同意文をコメントすれば記録される。
-// Pull Request の head に版付きの CLA status を出す (同意するまで失敗)。必須チェックではなく、マージの前の確認はレビューする人がする。
+// Pull Request の head に版付きの CLA status を出す (同意するまで失敗)。main の必須チェック。
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
 // 終わったとき (workflow_run) に、その head を確かめる。Pull Request のコードは動かさない (このスクリプトは main のものを使う)。
 import crypto from "node:crypto";

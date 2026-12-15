@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
@@ -13,7 +14,7 @@ internal sealed class ProperNouns
 {
     private static readonly Lazy<ProperNouns> SharedBuiltIn = new(LoadBuiltIn);
 
-    private readonly Dictionary<string, string> _canonical;
+    private readonly FrozenDictionary<string, string> _canonical;
     private readonly PackedWordSet _words;
 
     public ProperNouns() : this(new Dictionary<string, string>(StringComparer.Ordinal))
@@ -22,7 +23,7 @@ internal sealed class ProperNouns
 
     private ProperNouns(Dictionary<string, string> canonical)
     {
-        _canonical = canonical;
+        _canonical = canonical.ToFrozenDictionary(StringComparer.Ordinal);
         _words = PackedWordSet.FromWords(canonical.Keys);
     }
 

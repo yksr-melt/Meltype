@@ -43,7 +43,7 @@ Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から�
 ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `mozc_server`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
 `mozc_server` に実行権限がなければ、`chmod +x native/mozc/bin/mac/mozc_server` を実行します。成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
 
-成果物は Apple シリコン用だけです。Intel Mac と、`native/mozc/mozc.patch` や `native/mozc/MOZC_COMMIT` を変えた場合は、[Bazelisk](https://github.com/bazelbuild/bazelisk) を用意して、次のように手元でビルドします。`BAZEL` で Bazelisk の場所を指定します (初回 30〜40 分)。
+成果物は Apple シリコン用だけです。Intel Mac と、`native/mozc/mozc.patch` や `native/mozc/MOZC_COMMIT` を変えた場合は、[Bazelisk](https://github.com/bazelbuild/bazelisk) を用意して、次のように手元でビルドします。`BAZEL` で Bazelisk の場所を指定します。
 
 ```bash
 BAZEL="$(command -v bazelisk)" native/mozc/build-mozc.sh
