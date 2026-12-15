@@ -111,7 +111,7 @@ sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x
 
 ### ほかのディストリビューション
 
-ほかのディストリビューション向けのパッケージはまだありません。パッケージを作るときは、[Releases](https://github.com/yksr-melt/Meltype/releases/latest) の `Meltype-<version>-linux.zip` (ARM64 は `Meltype-<version>-linux-arm64.zip`) を展開したフォルダーを、同じ版のソースの [linux/stage.sh](../linux/stage.sh) でパッケージの中身として並べます。使い方は `stage.sh` の先頭にあります。zip の fcitx5 のアドオン (`fcitx5/meltype.so`) は Ubuntu 24.04 の fcitx5 向けなので、そのディストリビューションの fcitx5 に対してビルドし直したものに差し替えます。
+ほかのディストリビューション向けのパッケージはまだありません。パッケージを作るときは、[Releases](https://github.com/meltype/Meltype/releases/latest) の `Meltype-<version>-linux.zip` (ARM64 は `Meltype-<version>-linux-arm64.zip`) を展開したフォルダーを、同じ版のソースの [linux/stage.sh](../linux/stage.sh) でパッケージの中身として並べます。使い方は `stage.sh` の先頭にあります。zip の fcitx5 のアドオン (`fcitx5/meltype.so`) は Ubuntu 24.04 の fcitx5 向けなので、そのディストリビューションの fcitx5 に対してビルドし直したものに差し替えます。
 ソースからビルドする方法は [linux/README.md](../linux/README.md) にあります。
 
 <a name="ibus-のとき"></a>
