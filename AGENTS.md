@@ -223,7 +223,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 - Issue・PR の本文・コメントと文書は日本語で書く。
 - PR に関係する箇所の文書が古ければ、利用者向けでも開発者向けでも更新する。利用者向けの文書（ルートの `README.md`・`SECURITY.md` と `docs/*.md`）は常時メンテ対象で、挙動を変更する PR では影響する箇所を探して同じ PR で更新する。
 - 利用者が知る必要がないことを利用者向けの文書に書かない。
-- 機能実装・枠組みの変更・状態や設定の追加は、先に Issue で相談する。
+- 機能実装・枠組みの変更・状態や設定の追加は、先に Issue で相談する。メンテナー (GitHub の `OWNER`・`MEMBER`・`COLLABORATOR`) の PR は除く。
 
 ## ほかの文書
 

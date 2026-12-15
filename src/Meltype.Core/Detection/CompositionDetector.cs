@@ -14,11 +14,10 @@ namespace Meltype.Detection;
 /// </summary>
 internal sealed class CompositionDetector
 {
-    public CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns? proper = null, KanaDetector? kana = null,
-        IEnumerable<string>? userJapaneseWords = null, LinkWeights? weights = null, Action<string>? latticeTrace = null)
+    private CompositionDetector(RomajiDetector romaji, EnglishDetector english, ProperNouns proper, KanaDetector kana, IEnumerable<string> userJapaneseWords, LinkWeights weights, Action<string>? latticeTrace)
     {
         Words = new WordJudge(romaji, english, proper, kana, userJapaneseWords);
-        Lattice = new ReadingLattice(Words, weights ?? LinkWeights.Default) { LatticeTrace = latticeTrace };
+        Lattice = new ReadingLattice(Words, weights) { LatticeTrace = latticeTrace };
     }
 
     /// <summary>語の判定。</summary>

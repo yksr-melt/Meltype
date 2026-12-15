@@ -27,8 +27,8 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// <summary>変換エンジンの答えを待つ時間を測る時計 (<see cref="Deadline"/> を作る)。</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
 
-    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Shown"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
-    public ConversionService.ShownView? ShownConversion { get; init; }
+    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
+    public ConversionService.LiveQuery? LiveQuery { get; init; }
 
     /// <summary>
     /// クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に 1 回読む)。

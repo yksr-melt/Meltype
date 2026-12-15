@@ -239,7 +239,7 @@ internal static class EngineClauses
             : NotationRules.IsTypedSymbol(p.First) && (p.Second == p.First || p.Second == NotationRules.Symbol(p.First, symbols, closing: false) || p.Second == NotationRules.Symbol(p.First, symbols, closing: true)));
 
     /// <summary>
-    /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.ShownConversion) なら、その問い合わせを通す。
+    /// 変換エンジンで文節に区切って変換する。use は頼む用途。打っている間に見せる答え (env.LiveQuery) なら、その問い合わせを通す。
     /// そうでなければ env.Deadline まで待つ。
     /// </summary>
     private static List<ConversionClause>? Engine(ConversionEnv env, string kana, string? before, ConversionUse use, char? following = null)
@@ -257,7 +257,7 @@ internal static class EngineClauses
             }];
         }
         var (reading, context) = EngineRequest(kana, before);
-        var result = env.ShownConversion is { } shown ? shown.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.Deadline);
+        var result = env.LiveQuery is { } live ? live.Convert(reading, context, use) : env.Conversion.Convert(reading, context, use, env.Deadline);
         if (result is null) return null;
         return (reading.Length == kana.Length ? result : WithoutHead(result, reading[..^kana.Length]) as IReadOnlyList<ConversionClause>)?.SelectMany(SplitAtMarks).ToList();
     }

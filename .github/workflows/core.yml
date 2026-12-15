@@ -4,7 +4,7 @@
 #   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
 #                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
 #                  main の側も Pull Request の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)
-#                  Core・辞書を変えない Pull Request では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
+#                  Core・辞書を変えない Pull Request とマージキュー (merge_group) では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
 # pull_request なので、フォークからの Pull Request でも書き込みの権限は持たない (結果は Summary とチェックの成否で返す)。
@@ -13,6 +13,8 @@ name: core
 on:
   # paths で絞ると、当たらない Pull Request で必須チェックが報告されずマージできなくなる
   pull_request:
+  # マージキューは、必須チェック (core・精度の比較) がキューのコミットで報告されるまで進まない
+  merge_group:
   push:
     branches: [main]
 
