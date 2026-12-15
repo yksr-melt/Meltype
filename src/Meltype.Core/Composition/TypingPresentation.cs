@@ -21,7 +21,7 @@ internal static class TypingPresentation
     internal static TypingHints Hints(CompositionInput input, CompositionEnv env) =>
         new(TypedText.Of(input.Text, env).Suggestion(), CompositionSpelling.MisspellingSuggestion(input, env));
 
-    /// <summary>打っている間の表示。input は予測の候補を入れた入力、hints はその入力の案内 (<see cref="Hints"/>)。</summary>
+    /// <summary>打っている間の表示。input は予測の候補と入力中の文節の候補を入れた入力、hints はその入力の案内 (<see cref="Hints"/>)。</summary>
     internal static ComposedView TypingView(CompositionInput input, TypingHints hints, CompositionEnv env)
     {
         var (suggestion, misspelling) = hints;
@@ -38,7 +38,7 @@ internal static class TypingPresentation
         var committed = selected ?? LiveConversion.CurrentComposed(input.Text, env, final: true);
         // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CommitPredictionAt で読み分ける
         List<ComposedText> listed = [.. predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)),
-            .. TypingCandidates.TypingConversion(input, env) is { SelectedClause: var clause } ? clause.Candidates.Select(c => ClauseText.Candidate(clause.Clause, c)) : []];
+            .. input.ShownTypingCandidates is { SelectedClause: var clause } ? clause.Candidates.Select(c => ClauseText.Candidate(clause.Clause, c)) : []];
         return new ComposedView(display, [], -1, false, hint,
             Suggestion: ViewParts.Suggestion(misspelling),
             Predictions: listed.Count > 0 ? listed : null, SelectedPrediction: predictionIndex, Typed: ViewParts.TypedKeys(input, null, env),
