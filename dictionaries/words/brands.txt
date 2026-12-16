@@ -242,6 +242,7 @@ Ableton	CLASS PROPER_NOUN	SPELLING ableton	READING えいぶるとん
 Bitwig	CLASS PROPER_NOUN	SPELLING bitwig	READING びっとうぃぐ
 FabFilter	CLASS PROPER_NOUN	SPELLING fabfilter	READING ふぁぶふぃるたー
 Arturia	CLASS PROPER_NOUN	SPELLING arturia	READING あーとぅりあ
+Steinway	CLASS PROPER_NOUN	SPELLING steinway	READING すたいんうぇい
 
 # Nix (nix が にx、nixos が にぉs になっていた)
 Nix	CLASS PROPER_NOUN	SPELLING nix	READING にっくす
@@ -268,3 +269,10 @@ osu!	CLASS PROPER_NOUN	SPELLING osu!	READING おす
 # Issue #2608
 VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	READING ぶいちゃ SHORTENED
 VRC	CLASS PROPER_NOUN	SPELLING vrc	READING ぶいちゃ
+
+# 辞書追加リクエストのメモの語 (fanza が ファン座、vencord が ヴェンcord になっていた)
+FANZA	CLASS PROPER_NOUN	SPELLING fanza	READING ふぁんざ
+Fantia	CLASS PROPER_NOUN	SPELLING fantia	READING ふぁんてぃあ
+Vencord	CLASS PROPER_NOUN	SPELLING vencord	READING べんこーど	READING ゔぇんこーど
+# 映画「超かぐや姫!」の主題歌 (ex-otogibanashi が ex-おとぎ話 になっていた)
+Ex-Otogibanashi	CLASS PROPER_NOUN	SPELLING ex-otogibanashi	READING えくすおとぎばなし

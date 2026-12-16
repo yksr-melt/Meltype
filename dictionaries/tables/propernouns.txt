@@ -111,5 +111,5 @@ HbA1c N2O H2S C10K C2PA A2DP M3U m4v G2A L4D B4B F2P P2W T2I I2I T2V I2V G2G f4f
 Nixpkgs Nixvim Cachix Hydra devenv nixfmt
 # 音楽制作 (DTM)。読みが英単語のカタカナ語 (コンタクト・ネクサス・スプライス) と同じソフトはここに書き、ほかのソフトは brands.txt
 DTMer Kontakt Nexus Splice
-# 辞書追加リクエストのメモの語
-Primo
+# 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX になっていた)
+Primo Luau MinGW KWin iniTeX a-Shell

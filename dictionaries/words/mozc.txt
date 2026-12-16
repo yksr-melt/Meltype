@@ -63,3 +63,7 @@
 縮める	CLASS VERB_ICHIDAN	READING ちじめる
 # みょんです が 見ょんです になっていた
 みょん	CLASS INTERJECTION	READING みょん
+# 辞書追加リクエストのメモの語 (ななひら が 七平、ふろむのう が フロムノウ、ぎむはい が 義務はい になっていた)
+ななひら	CLASS PROPER_NOUN	READING ななひら
+フロム脳	CLASS NOUN	READING ふろむのう
+義務敗	CLASS NOUN	READING ぎむはい

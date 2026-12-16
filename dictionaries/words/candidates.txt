@@ -1179,3 +1179,8 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 落とす	CLASS VERB_GODAN_S	READING おとす
 墜とす	CLASS VERB_GODAN_S	READING おとす
 堕とす	CLASS VERB_GODAN_S	READING おとす
+# 辞書追加リクエストのメモの語 (変換エンジンの候補に無い。最初の候補は変えない)
+珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
+年周	CLASS NOUN	READING ねんしゅう
+強襲艦	CLASS NOUN	READING きょうしゅうかん
+妖夢	CLASS PROPER_NOUN	READING ようむ
