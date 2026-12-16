@@ -1,0 +1,168 @@
+diff --git a/src/base/system_util.cc b/src/base/system_util.cc
+index 0981fa1..2a6b0dc 100644
+--- a/src/base/system_util.cc
++++ b/src/base/system_util.cc
+@@ -168,6 +168,11 @@ void UserProfileDirectoryImpl::SetDir(const std::string& dir) {
+ }
+ 
+ std::string UserProfileDirectoryImpl::GetUserProfileDirectory() const {
++  // Meltype: the profile (and the IPC key file in it) is Meltype's own, not
++  // that of a Mozc the user installed.
++  if (std::string dir = Environ::GetEnv("MELTYPE_MOZC_PROFILE"); !dir.empty()) {
++    return dir;
++  }
+   if constexpr (port::IsChromeos()) {
+     // TODO(toka): Must use passed in user profile dir which passed in. If mojo
+     // platform the user profile is determined on runtime.
+diff --git a/src/ipc/ipc.h b/src/ipc/ipc.h
+index 5ce8650..34ada2d 100644
+--- a/src/ipc/ipc.h
++++ b/src/ipc/ipc.h
+@@ -168,10 +168,10 @@ class IPCClient : public IPCClientInterface {
+   // Windows
+   wil::unique_hfile pipe_handle_;
+   wil::unique_event_nothrow pipe_event_;
+-#elif defined(__APPLE__)
+-  std::string name_;
+-  MachPortManagerInterface* mach_port_manager_;
+-#else   // _WIN32
++#else   // _WIN32 (Meltype: macOS uses unix_ipc.cc too)
++#ifdef __APPLE__
++  MachPortManagerInterface* mach_port_manager_ = nullptr;
++#endif  // __APPLE__
+   int socket_;
+ #endif  // _WIN32
+   bool connected_;
+@@ -277,9 +277,10 @@ class IPCServer {
+ #ifdef _WIN32
+   wil::unique_hfile pipe_handle_;
+   wil::unique_event_nothrow pipe_event_;
+-#elif defined(__APPLE__)
+-  MachPortManagerInterface* mach_port_manager_;
+-#else   // _WIN32
++#else   // _WIN32 (Meltype: macOS uses unix_ipc.cc too)
++#ifdef __APPLE__
++  MachPortManagerInterface* mach_port_manager_ = nullptr;
++#endif  // __APPLE__
+   int socket_;
+   std::string server_address_;
+ #endif  // _WIN32
+diff --git a/src/ipc/ipc_path_manager.cc b/src/ipc/ipc_path_manager.cc
+index 40db9a4..c723d38 100644
+--- a/src/ipc/ipc_path_manager.cc
++++ b/src/ipc/ipc_path_manager.cc
+@@ -122,8 +122,11 @@ bool IsValidKey(absl::string_view name) {
+ std::string CreateIPCKey() {
+   // key is 128 bit
+ #ifdef _WIN32
++  // Meltype: the profile is in the key, so the pipe name is not shared with a
++  // Mozc the user installed.
+   const std::string sid = SystemUtil::GetUserSidAsString();
+-  const std::string buf = internal::UnverifiedSHA1::MakeDigest(sid);
++  const std::string buf = internal::UnverifiedSHA1::MakeDigest(
++      absl::StrCat(sid, "\n", SystemUtil::GetUserProfileDirectory()));
+ #else   // _WIN32
+   // get 128 bit key: Note that collision will happen.
+   Random random;
+@@ -273,9 +276,7 @@ bool IPCPathManager::GetPathName(std::string *ipc_name) const {
+ 
+ #ifdef _WIN32
+   *ipc_name = mozc::kIPCPrefix;
+-#elif defined(__APPLE__)
+-  ipc_name->assign(MacUtil::GetLabelForSuffix(""));
+-#else   // not _WIN32 nor __APPLE__
++#else   // not _WIN32 (Meltype: macOS uses unix_ipc.cc too)
+   // GetUserIPCName("<name>") => "/tmp/.mozc.<key>.<name>"
+   constexpr char kIPCPrefix[] = "/tmp/.mozc.";
+   *ipc_name = kIPCPrefix;
+diff --git a/src/ipc/mach_ipc.cc b/src/ipc/mach_ipc.cc
+index 0513938..ce5f5b1 100644
+--- a/src/ipc/mach_ipc.cc
++++ b/src/ipc/mach_ipc.cc
+@@ -28,7 +28,9 @@
+ // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ // The IPC implementation using core Mach APIs.
+-#ifdef __APPLE__
++// Meltype: disabled. macOS uses unix_ipc.cc so that mozc_server runs without
++// launchd and its IPC name is not shared with a Mozc the user installed.
++#if 0
+ 
+ #include <launch.h>
+ #include <mach/mach.h>
+diff --git a/src/ipc/unix_ipc.cc b/src/ipc/unix_ipc.cc
+index 1fa9e25..98ee53c 100644
+--- a/src/ipc/unix_ipc.cc
++++ b/src/ipc/unix_ipc.cc
+@@ -28,7 +28,7 @@
+ // OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ // __linux__ only. Note that __ANDROID__/__wasm__ don't reach here.
+-#if defined(__linux__)
++#if defined(__linux__) || defined(__APPLE__)  // Meltype: macOS too
+ 
+ #include <fcntl.h>
+ #include <sys/select.h>
+@@ -59,6 +59,14 @@
+ #define UNIX_PATH_MAX 108
+ #endif  // UNIX_PATH_MAX
+ 
++#ifdef __APPLE__
++#include <sys/ucred.h>  // LOCAL_PEERPID
++
++#include <csignal>
++// Meltype: macOS has no MSG_NOSIGNAL. IPCServer ignores SIGPIPE instead.
++#define MSG_NOSIGNAL 0
++#endif  // __APPLE__
++
+ namespace mozc {
+ namespace {
+ 
+@@ -121,6 +129,23 @@ bool IsWriteTimeout(int socket, absl::Duration timeout) {
+ bool IsPeerValid(int socket, pid_t *pid) {
+   *pid = 0;
+ 
++#ifdef __APPLE__
++  // Meltype: macOS has no SO_PEERCRED.
++  uid_t uid;
++  gid_t gid;
++  if (::getpeereid(socket, &uid, &gid) < 0) {
++    LOG(ERROR) << "cannot get peer credential. Not a Unix socket?";
++    return false;
++  }
++  if (uid != ::geteuid()) {
++    LOG(WARNING) << "uid mismatch." << uid << "!=" << ::geteuid();
++    return false;
++  }
++  socklen_t pid_len = sizeof(*pid);
++  if (getsockopt(socket, SOL_LOCAL, LOCAL_PEERPID, pid, &pid_len) < 0) {
++    *pid = 0;
++  }
++#else   // __APPLE__
+   struct ucred peer_cred;
+   int peer_cred_len = sizeof(peer_cred);
+   if (getsockopt(socket, SOL_SOCKET, SO_PEERCRED, &peer_cred,
+@@ -135,6 +160,7 @@ bool IsPeerValid(int socket, pid_t *pid) {
+   }
+ 
+   *pid = peer_cred.pid;
++#endif  // __APPLE__
+ 
+   return true;
+ }
+@@ -342,6 +368,9 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
+       connected_(false),
+       socket_(kInvalidSocket),
+       timeout_(timeout) {
++#ifdef __APPLE__
++  ::signal(SIGPIPE, SIG_IGN);
++#endif  // __APPLE__
+   IPCPathManager *manager = IPCPathManager::GetIPCPathManager(name);
+   if (!manager->CreateNewPathName() && !manager->LoadPathName()) {
+     LOG(ERROR) << "Cannot prepare IPC path name";
+@@ -481,4 +510,4 @@ void IPCServer::Terminate() {
+ 
+ }  // namespace mozc
+ 
+-#endif  // __linux__
++#endif  // __linux__ || __APPLE__

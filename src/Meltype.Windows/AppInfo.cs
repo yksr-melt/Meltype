@@ -21,7 +21,7 @@ internal static class AppInfo
         Config.ProjectInfo.MisdetectionReportUrl(correction, "Windows", Version, environment);
 
     /// <summary>自動更新で最新のリリースを見に行く GitHub のリポジトリ (公開されている必要がある)。</summary>
-    public const string UpdateRepository = "yksr-melt/Meltype";
+    public const string UpdateRepository = "meltype/Meltype";
 
     public static string Version =>
         typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "?";

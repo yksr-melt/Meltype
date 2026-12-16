@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Detection;
 using Meltype.Input;
 using Meltype.Notation;
@@ -107,13 +108,13 @@ internal static class CompositionKeys
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
             CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
-            if (ConversionStart.IsRomajiText(selection.Text))
+            if (Sentences.IsRomajiText(selection.Text))
             {
                 ConversionStart.StartRomajiReconversion(state, env, selection);
                 return;
             }
             var begun = CompositionLifecycle.Begin(state, env, reconversion: selection);
-            var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendReading(begun.Text, selection.Reading) with { Mode = DisplayMode.Hiragana } }).Input;
+            var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.AppendReading(selection.Reading) with { Mode = DisplayMode.Hiragana } }).Input;
             ConversionStart.StartConversion(state, input, env, preferJapanese: true);
             return;
         }
@@ -138,7 +139,7 @@ internal static class CompositionKeys
         if (CompositionLifecycle.KanaInput(env) && !direct && KeyStrokes.KanaOf(key) is { } kana)
         {
             var begun = CompositionLifecycle.Begin(state, env);
-            CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendKana(begun.Text, kana.Raw, kana.Kana) });
+            CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.AppendKana(kana.Raw, kana.Kana) });
             return;
         }
         var c = KeyStrokes.CharOf(key);
@@ -148,7 +149,7 @@ internal static class CompositionKeys
             // 英数状態: ローマ字かどうか判定する (打鍵はすぐ送る)。大文字で始まる語は英語なのでそのまま通す。
             if (env.ClassifyDirect is null || key.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
-                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!)}は大文字 / Shift なので英語のまま");
+                Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
                 KeyStrokes.PassKey(state, env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
@@ -159,7 +160,7 @@ internal static class CompositionKeys
         if (letter || (c is { } symbol && StartsWithSymbol(symbol) && !direct))
         {
             var begun = CompositionLifecycle.Begin(state, env);
-            CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.Append(begun.Text, c!.Value) });
+            CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.Append(c!.Value) });
             return;
         }
         KeyStrokes.PassKey(state, env);
@@ -178,7 +179,7 @@ internal static class CompositionKeys
             if (key.Shift || SkyLayout.Romaji(key.Position) is not { } romaji) return false;
             var input = state.Scene is CompositionScene.WithInput scene ? TypingKeys.CommitBeforeTyping(state, scene, env) : CompositionLifecycle.Begin(state, env);
             var text = input.Text.Mode == DisplayMode.Auto ? input.Text with { Mode = DisplayMode.Hiragana } : input.Text;
-            CompositionLifecycle.UpdateInput(state, input, input with { Text = romaji.Aggregate(text, CompositionText.Append) });
+            CompositionLifecycle.UpdateInput(state, input, input with { Text = romaji.Aggregate(text, (s, c) => s.Append(c)) });
             return true;
         }
         var layout = CompositionLifecycle.KanaInput(env) && !direct ? env.Settings.KanaLayout : KanaLayout.Jis;
@@ -211,8 +212,8 @@ internal static class CompositionKeys
         var input = state.Scene is not CompositionScene.WithInput scene ? CompositionLifecycle.Begin(state, env)
             : stroke.RemoveLast == 0 ? TypingKeys.CommitBeforeTyping(state, scene, env) : scene.Input;
         var text = input.Text;
-        for (var i = 0; i < stroke.RemoveLast && !text.IsEmpty; i++) text = CompositionText.RemoveLast(text, env);
-        var next = CompositionLifecycle.UpdateInput(state, input, input with { Text = CompositionText.AppendLayoutKana(text, stroke.Kana, stroke.Keys, stroke.Repeat) }).Input;
+        for (var i = 0; i < stroke.RemoveLast && !text.IsEmpty; i++) text = text.RemoveLast(env);
+        var next = CompositionLifecycle.UpdateInput(state, input, input with { Text = text.AppendLayoutKana(stroke.Kana, stroke.Keys, stroke.Repeat) }).Input;
         CompositionLifecycle.FinishIfEmpty(state, next);
     }
 }

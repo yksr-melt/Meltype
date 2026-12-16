@@ -10,8 +10,7 @@
 
 param(
     [string]$Source = (Join-Path $PSScriptRoot 'bin'),
-    [switch]$Unregister,
-    [string]$Log
+    [switch]$Unregister
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,19 +27,14 @@ $regsvr32 = Join-Path $windows 'SysWOW64\regsvr32.exe'
 $nativeArch = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment', 'PROCESSOR_ARCHITECTURE', '')
 $arch64 = if ($nativeArch -eq 'ARM64') { 'arm64' } else { 'x64' }
 
-function Write-Log([string]$message) {
-    Write-Host $message
-    # 別の管理者のアカウントで動いていると、ログの場所 (元のユーザーの TEMP) に書けないことがある。書けなくても続ける
-    if ($Log) { try { Add-Content -LiteralPath $Log -Value $message -Encoding UTF8 -ErrorAction Stop } catch { } }
-}
-
 function Invoke-Regsvr([string]$exe, [string]$dll, [switch]$Remove) {
     if (-not (Test-Path -LiteralPath $dll)) { return }
     $arguments = @('/s')
     if ($Remove) { $arguments += '/u' }
     $arguments += "`"$dll`""
-    $process = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
-    Write-Log "$(if ($Remove) { '登録を外しました' } else { '登録しました' }): $dll (終了コード $($process.ExitCode))"
+    # DLL の依存関係の検索に、呼び出し元の作業フォルダーを使わせない。
+    $process = Start-Process -FilePath $exe -WorkingDirectory ([Environment]::SystemDirectory) -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+    Write-Host "$(if ($Remove) { '登録を外しました' } else { '登録しました' }): $dll (終了コード $($process.ExitCode))"
     if ($process.ExitCode -ne 0) { throw "regsvr32 が失敗しました ($($process.ExitCode)): $dll" }
 }
 
@@ -63,7 +57,7 @@ try {
             # 外せなくても (DLL が壊れているなど)、もう一方の DLL・レジストリ・ファイルは片付ける
             try { Invoke-Regsvr $exe $dll -Remove }
             catch {
-                Write-Log "失敗: $($_.Exception.Message)"
+                Write-Host "失敗: $($_.Exception.Message)"
                 $unregisterFailed = $true
             }
             continue
@@ -108,18 +102,18 @@ try {
                     Move-Item -LiteralPath $dll -Destination $failed -Force -ErrorAction Stop
                     Move-Item -LiteralPath $old -Destination $dll -Force -ErrorAction Stop
                     Invoke-Regsvr $exe $dll
-                    Write-Log '前の DLL に戻しました。'
+                    Write-Host '前の DLL に戻しました。'
                 }
-                catch { Write-Log "前の DLL に戻せませんでした: $($_.Exception.Message)" }
+                catch { Write-Host "前の DLL に戻せませんでした: $($_.Exception.Message)" }
             }
             elseif ($arch -eq 'arm64' -and (Test-Path -LiteralPath (Join-Path $target 'x64\MeltypeTip.dll'))) {
                 # ARM64 の Windows に、前は x64 の DLL を登録していた (ARM64 に対応する前に手で登録したもの)。
                 # x64 と arm64 は 64 ビットの同じ登録を使うので、x64 の DLL を登録し直して前の状態に戻す
                 try {
                     Invoke-Regsvr $exe (Join-Path $target 'x64\MeltypeTip.dll')
-                    Write-Log '前の x64 の DLL の登録に戻しました。'
+                    Write-Host '前の x64 の DLL の登録に戻しました。'
                 }
-                catch { Write-Log "前の x64 の DLL の登録に戻せませんでした: $($_.Exception.Message)" }
+                catch { Write-Host "前の x64 の DLL の登録に戻せませんでした: $($_.Exception.Message)" }
             }
             throw $registerError
         }
@@ -165,7 +159,7 @@ try {
             # フォルダーは空のときだけ消える (入れ直していれば残る)
             $folders = @(Get-ChildItem -LiteralPath $folder -Recurse -Directory -ErrorAction SilentlyContinue | Sort-Object { $_.FullName.Length } -Descending | ForEach-Object { $_.FullName }) + $folder
             foreach ($path in $folders) { [Meltype.Native]::MoveFileEx($path, $null, 4) | Out-Null }
-            Write-Log '使われていて消せないファイルは、次に Windows を起動したときに消します。'
+            Write-Host '使われていて消せないファイルは、次に Windows を起動したときに消します。'
         }
     }
     elseif ($PSCommandPath -ne (Join-Path $target 'Register-Tip.ps1')) {
@@ -173,11 +167,11 @@ try {
         Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $target 'Register-Tip.ps1') -Force
     }
     # regsvr32 で外せなかった登録も、上でレジストリから直接消したので、外せたことにする
-    if ($unregisterFailed) { Write-Log 'regsvr32 で外せなかった登録は、レジストリから消しました。' }
-    Write-Log 'OK'
+    if ($unregisterFailed) { Write-Host 'regsvr32 で外せなかった登録は、レジストリから消しました。' }
+    Write-Host 'OK'
     exit 0
 }
 catch {
-    Write-Log "失敗: $($_.Exception.Message)"
+    Write-Host "失敗: $($_.Exception.Message)"
     exit 1
 }

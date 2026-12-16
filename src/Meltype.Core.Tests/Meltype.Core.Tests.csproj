@@ -14,6 +14,7 @@
     <ProjectReference Include="..\Meltype.Core.DevTools\Meltype.Core.DevTools.csproj" />
     <PackageReference Include="xunit.v3" Version="4.0.3" />
     <Using Include="Xunit" />
+    <Using Include="Microsoft.Extensions.Time.Testing" />
     <Using Include="Meltype.DevTools" />
   </ItemGroup>
 </Project>

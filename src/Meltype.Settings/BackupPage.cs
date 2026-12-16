@@ -47,7 +47,7 @@ internal static class BackupPage
                 Pages.Show(message, $"戻せませんでした: {ex.Message}", error: true);
             }
         });
-        return Pages.Layout("バックアップ", "設定・学習データ・ユーザー辞書・定型文を 1 つのファイルに書き出します。別の PC の Meltype で「バックアップから戻す」を選ぶと戻せます。",
+        return Pages.Layout("バックアップ", "設定・学習データ・ユーザー辞書・定型文を 1 つのファイルに書き出します。",
             Pages.Row(create, restore),
             message);
     }

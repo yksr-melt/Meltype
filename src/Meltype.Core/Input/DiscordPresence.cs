@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net.Sockets;
 using System.Text;
@@ -38,7 +40,8 @@ public sealed class DiscordPresence : IDisposable
     private readonly Task _loop;
     private Stream? _stream;
     private string? _sent;
-    private (long Total, DateTimeOffset At)? _last;
+    // At は Stopwatch の時刻 (時計合わせで PC の時刻が動いても、打/分が狂わない)
+    private (long Total, long At)? _last;
 
     public DiscordPresence(Func<bool> enabled, Func<Stats> stats, string clientId = ClientId)
     {
@@ -85,8 +88,8 @@ public sealed class DiscordPresence : IDisposable
             return;
         }
         var stats = _stats();
-        var now = DateTimeOffset.Now;
-        long? kpm = _last is { } last && now > last.At ? KeysPerMinute(stats.Total - last.Total, now - last.At) : null;
+        var now = Stopwatch.GetTimestamp();
+        long? kpm = _last is { } last ? KeysPerMinute(stats.Total - last.Total, Stopwatch.GetElapsedTime(last.At, now)) : null;
         _last = (stats.Total, now);
         var activity = ActivityJson(stats, kpm, _startedAt);
         if (_stream is null)
@@ -135,7 +138,7 @@ public sealed class DiscordPresence : IDisposable
         throw new IOException("Discord が起動していません。");
     }
 
-    private static readonly string[] RuntimeVariables = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"];
+    private static readonly ImmutableArray<string> RuntimeVariables = ["XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP"];
 
     /// <summary>Discord が待つパイプの名前。macOS・Linux では、Discord と同じく最初に設定されている環境変数のフォルダーにあるソケット (Flatpak・Snap 版も)。</summary>
     private static IEnumerable<string> PipeNames()
@@ -174,13 +177,30 @@ public sealed class DiscordPresence : IDisposable
         timeout.CancelAfter(IoTimeout);
         await stream.WriteAsync(Frame(opcode, json), timeout.Token);
         await stream.FlushAsync(timeout.Token);
-        var header = new byte[8];
-        await stream.ReadExactlyAsync(header, timeout.Token);
-        var length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4));
-        if (length is < 0 or > 1 << 20) throw new IOException("Discord から読めない返事が来ました。");
-        var response = new byte[length];
-        await stream.ReadExactlyAsync(response, timeout.Token);
-        VerifyResponse(BinaryPrimitives.ReadInt32LittleEndian(header), Encoding.UTF8.GetString(response));
+        var (replyOpcode, reply) = await ReadReplyAsync(stream, timeout.Token);
+        VerifyResponse(replyOpcode, reply);
+    }
+
+    /// <summary>
+    /// 返事を 1 通読む。Discord は、つながっているかを確かめる PING (opcode 3) をいつでも送れるので、返事の前に届いていたら、
+    /// 同じ中身の PONG (opcode 4) を返して次の 1 通を読む。
+    /// </summary>
+    internal static async Task<(int Opcode, string Json)> ReadReplyAsync(Stream stream, CancellationToken token)
+    {
+        while (true)
+        {
+            var header = new byte[8];
+            await stream.ReadExactlyAsync(header, token);
+            var length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4));
+            if (length is < 0 or > 1 << 20) throw new IOException("Discord から読めない返事が来ました。");
+            var body = new byte[length];
+            await stream.ReadExactlyAsync(body, token);
+            var opcode = BinaryPrimitives.ReadInt32LittleEndian(header);
+            var json = Encoding.UTF8.GetString(body);
+            if (opcode != 3) return (opcode, json);
+            await stream.WriteAsync(Frame(4, json), token);
+            await stream.FlushAsync(token);
+        }
     }
 
     /// <summary>IPC 応答を検証する。Discord の ERROR イベントを成功扱いしない。</summary>

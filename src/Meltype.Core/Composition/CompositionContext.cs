@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+using Meltype.Conversion;
 using static Meltype.Libraries.Chars.TextChars;
 
 using Meltype.Notation;
@@ -57,10 +59,10 @@ internal static class CompositionContext
     /// 日本語の文の中の英単語 ("今日は GitHub ") は 1 語なので当たらない。
     /// </summary>
     /// <summary>1 語でも英文の始まりとみなす、行の始めのあいさつ・感動詞。</summary>
-    private static readonly HashSet<string> SentenceOpeners = ["hey", "hi", "hello", "oh", "wow", "yeah", "yes", "well", "so", "hmm", "ah", "ooh", "oops", "thanks", "sorry", "please", "dear", "yay", "whoa", "nope", "yep"];
+    private static readonly FrozenSet<string> SentenceOpeners = ["hey", "hi", "hello", "oh", "wow", "yeah", "yes", "well", "so", "hmm", "ah", "ooh", "oops", "thanks", "sorry", "please", "dear", "yay", "whoa", "nope", "yep"];
 
     /// <summary>日本語の後ろでも英文の始まりとみなす感動詞 (日本語のローマ字としては使わない綴りのもの)。</summary>
-    private static readonly HashSet<string> Interjections = ["oh", "wow", "yeah", "ooh", "oops", "whoa", "woah", "yay", "hmm", "hey"];
+    private static readonly FrozenSet<string> Interjections = ["oh", "wow", "yeah", "ooh", "oops", "whoa", "woah", "yay", "hmm", "hey"];
 
     internal static bool IsEnglishSentence(string? text)
     {

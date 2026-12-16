@@ -15,6 +15,7 @@ import app.meltype.keyboard.PerfLog
 import app.meltype.keyboard.input.EnterKind
 import app.meltype.keyboard.layout.LayoutId
 import app.meltype.keyboard.layout.Layouts
+import app.meltype.keyboard.view.KeyboardHeights
 import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.Palette
 
@@ -34,7 +35,7 @@ class EmojiPanelView(context: Context) : LinearLayout(context) {
     /** 操作キーの行（戻る、空白、削除、確定）。押されたキーは、キーボードのキーと同じ相手に知らせる。 */
     val keys = KeyboardView(context)
 
-    private val palette = Palette.of(context)
+    private var palette = Palette.of(context)
     private val density = resources.displayMetrics.density
     private val grid = EmojiGridView(context)
     private val tabs = EmojiCategory.entries.map { category ->
@@ -49,7 +50,7 @@ class EmojiPanelView(context: Context) : LinearLayout(context) {
             /** 高さは候補バーと同じ。画面の向きで変わるので、測るたびに今の向きから決める。 */
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-                val displayHeightDp = EmojiPanelHeights.viewportHeightDp(resources, density)
+                val displayHeightDp = KeyboardHeights.viewportHeightDp(resources)
                 val height = (EmojiPanelHeights.tabsDp(widthDp, displayHeightDp) * density).toInt()
                 super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
             }
@@ -89,6 +90,26 @@ class EmojiPanelView(context: Context) : LinearLayout(context) {
     fun cancelTouch() {
         grid.cancelTouch()
         keys.cancelTouch()
+    }
+
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            for (tab in tabs) tab.invalidate()
+        }
+        grid.applyPalette(next)
+        keys.applyPalette(next)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyPalette(Palette.of(newConfig))
+        requestLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 
     private fun select(category: EmojiCategory) {

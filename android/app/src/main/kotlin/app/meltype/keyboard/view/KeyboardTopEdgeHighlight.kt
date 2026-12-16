@@ -3,6 +3,7 @@
 package app.meltype.keyboard.view
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
@@ -18,14 +19,14 @@ import android.view.View
  */
 class KeyboardTopEdgeHighlight(context: Context) : View(context) {
     private val density = resources.displayMetrics.density
-    private val cornerRadius = 28f * density
+    private val cornerRadius = ImeGlassSurface.CORNER_DP * density
     private val stroke = (1f * density).coerceAtLeast(1f)
     private val inset = stroke / 2f
     private val path = Path()
     private val leftArc = RectF()
     private val rightArc = RectF()
     private val highlight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xBFFFFFFF.toInt()
+        color = Palette.of(context).topEdgeHighlight
         style = Paint.Style.STROKE
         strokeWidth = stroke
         strokeCap = Paint.Cap.ROUND
@@ -39,13 +40,30 @@ class KeyboardTopEdgeHighlight(context: Context) : View(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
+    internal fun applyPalette(palette: Palette) {
+        if (highlight.color != palette.topEdgeHighlight) {
+            highlight.color = palette.topEdgeHighlight
+            invalidate()
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyPalette(Palette.of(newConfig))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         path.reset()
         val radius = cornerRadius.coerceAtMost(w / 2f).coerceAtMost(h.toFloat() - inset)
         if (radius <= inset || w <= 0) return
         // The inset keeps the full stroke visible without clipping at the
-        // screen edge. Radius matches the keyboard's 28dp background corners.
+        // screen edge. Radius matches the keyboard background.
         val left = inset
         val top = inset
         val right = w.toFloat() - inset

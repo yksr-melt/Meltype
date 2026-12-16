@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
@@ -10,21 +13,22 @@ namespace Meltype.Libraries.Lexicon;
 internal sealed class PackedWordSet
 {
     private readonly string _chars;
-    private readonly int[] _starts; // 語 k は _chars[_starts[k].._starts[k + 1]]
+    private readonly ImmutableArray<int> _starts; // 語 k は _chars[_starts[k].._starts[k + 1]]
     private readonly HashIndex<int> _index; // 語の番号 + 1
 
     private PackedWordSet(string chars, int[] starts)
     {
-        (_chars, _starts) = (chars, starts);
-        _index = new(Count);
+        (_chars, _starts) = (chars, ImmutableCollectionsMarshal.AsImmutableArray(starts));
+        var index = new HashIndex<int>.Builder(Count);
         var max = 0;
         for (var k = 0; k < Count; k++)
         {
             var word = Word(k);
             if (word.Length > max) max = word.Length;
-            _index.Add(HashIndex.Of(word), k + 1);
+            index.Add(HashIndex.Of(word), k + 1);
         }
         MaxLength = max;
+        _index = index.Build();
     }
 
     internal ReadOnlySpan<char> Word(int k) => _chars.AsSpan(_starts[k], _starts[k + 1] - _starts[k]);

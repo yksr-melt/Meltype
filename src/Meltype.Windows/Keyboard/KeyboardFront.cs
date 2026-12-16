@@ -593,6 +593,8 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     /// Meltype キーボードを使っている間は、Windows の IME (Microsoft IME・Google 日本語入力など) を OFF に保つ。
     /// Win+Space などで IME を切り替えると、新しい IME が ON の状態で始まることがあり、そのままだと
     /// Meltype が通したキーを IME が変換してしまう。アプリ別設定で OFF にしたアプリ・ゲームでは、Windows の IME をそのまま使ってもらう。
+    /// ゲームのチャット欄の判定のため、入力コンテキストが結び付いたかも読む。
+    /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
     /// </summary>
     private void PollSystemIme()
     {
