@@ -59,3 +59,7 @@
 シルベスタ	CLASS PROPER_NOUN	READING しるべすた
 # ごじしゅうせい が 五次修正 (Zenzai では 5次修正) になっていた (#2594)
 誤字修正	CLASS NOUN	READING ごじしゅうせい
+# ちじめて が 知事めて になっていた (ちぢめる の書き間違い。readings-extra.txt にも ちじめる がある)
+縮める	CLASS VERB_ICHIDAN	READING ちじめる
+# みょんです が 見ょんです になっていた
+みょん	CLASS INTERJECTION	READING みょん

@@ -35,3 +35,14 @@
 ぐらにゅらー
 ちがく
 なんぼ
+# ちぢめる の書き間違い (ちじめて が 知事mete になっていた)。変換は words/mozc.txt
+ちじめる	v1
+# myon が my音 になっていた
+みょん
+# kebabumenyuu が kebabうメニュー になっていた。JMdict (katakana.txt) に ケバブ が無い
+けばぶ
+# 〜づけ の duke が英単語になる (namaeduke が 名前duke になっていた)
+なまえづけ
+いみづけ
+あじづけ
+てづけ
