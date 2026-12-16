@@ -17,7 +17,7 @@ internal static class CodeLines
     internal static CodeFocus? CodeFocusOf(ImeField field, Settings settings)
     {
         // ゲームと判定した入力欄は、ターミナルの性質が付いていてもゲームとしてだけ扱う (チャット欄で日本語を打てるように。docs/dev/TEXT_ENTRY.md)
-        if (ImeFields.IsGameApp(settings, field)) return CodeFocus.None;
+        if (ImeFields.IsGameApp(field)) return CodeFocus.None;
         if (field.Traits.Contains(ImeTrait.Terminal))
             return settings.HasGeneralProfile(field.App)
                 ? CodeFocus.None

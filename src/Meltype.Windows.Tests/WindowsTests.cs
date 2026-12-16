@@ -91,14 +91,16 @@ public static class WindowsTests
     }
 
     [StaFact]
-    public static void JavaGames_AreDetectedFromWindowClass()
+    public static void Games_AreDetectedFromWindowClass()
     {
-        Assert.True(ForegroundTracker.IsJava("javaw.exe") && ForegroundTracker.IsJava("java.exe"), "Java");
-        Assert.True(!ForegroundTracker.IsJava("javaws.exe"), "ほかのアプリ");
-        Assert.True(ForegroundTracker.IsJavaGameWindowClass("GLFW30"), "LWJGL 3 (Minecraft 1.13 から)");
-        Assert.True(ForegroundTracker.IsJavaGameWindowClass("LWJGL"), "LWJGL 2 (Minecraft 1.12.2 まで)");
-        Assert.True(!ForegroundTracker.IsJavaGameWindowClass("SunAwtFrame"), "ふつうの Java のアプリ (Swing)");
-        Assert.True(!ForegroundTracker.IsJavaGameWindowClass("GLFW3 Helper"), "GLFW の見えないウィンドウ");
+        Assert.True(ForegroundTracker.IsGameWindowClass("GLFW30"), "LWJGL 3 (Minecraft 1.13 から)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("LWJGL"), "LWJGL 2 (Minecraft 1.12.2 まで)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("SDL_app"), "SDL (Minecraft 26.3 から・Counter-Strike 2)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("UnityWndClass"), "Unity のプレイヤー");
+        Assert.True(ForegroundTracker.IsGameWindowClass("UnrealWindow"), "Unreal Engine");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("SunAwtFrame"), "ふつうの Java のアプリ (Swing)");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("GLFW3 Helper"), "GLFW の見えないウィンドウ");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("Chrome_WidgetWin_1"), "ふつうのアプリ");
     }
 
     [StaFact]
@@ -113,13 +115,6 @@ public static class WindowsTests
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files (x86)\Steam\steam.exe"), "Steam のクライアントは除く");
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe"), "ランチャーは除く");
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files\Microsoft VS Code\Code.exe"), "ふつうのアプリ");
-
-        var settings = new Settings();
-        Assert.True(settings.IsGame("r5apex.exe", looksLikeGame: true), "ゲームのフォルダーなら止める");
-        settings.StopInGames = false;
-        Assert.True(!settings.IsGame("r5apex.exe", looksLikeGame: true), "設定で OFF にしたら止めない");
-        settings.AppRules.Add(new AppRule { Process = "minecraft.exe", Enabled = true, Profile = AppProfile.Game });
-        Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
 
