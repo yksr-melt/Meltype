@@ -3,7 +3,7 @@
 //
 // Meltype の GitHub bot (.github/workflows/bot.yml から呼ぶ)。
 //   node meltype-bot.ts parse    … Issue の作成・編集 / コメントのコマンドを読み、次の job に何をするかを渡す
-//   node meltype-bot.ts report   … 再現・テストの結果をコメントする
+//   node meltype-bot.ts report   … 再現・テスト・パッケージの結果をコメントする
 import fs from "node:fs";
 import path from "node:path";
 import * as v from "valibot";
@@ -160,7 +160,7 @@ const Help = [
   `| \`/context <前の文>\` | 同じコメントの \`/repro\`・\`/ca\` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。${MaxContext} 文字まで | だれでも |`,
   "| `/jht <出てほしい文> [/ 読み]` | 考えられるローマ字打ちで変換テスト (読みはオプション) | だれでも |",
   "| `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |",
-  "| `/pack <SHA>` | 署名なしのテスト版ビルドを案内する | メンテナー |",
+  "| `/pack <SHA>` | Pull Request のコードでテスト版のインストーラー (setup.exe) を作る | メンテナー |",
   "| `/test-jht <SHA> <文> [/ 読み]` | PR のコードで `/jht` | メンテナー |",
   "| `/test-explain <SHA> <キー>` | PR のコードで `/explain` | メンテナー |",
   "| `/release <版>` | 版 (例: `1.2.3`) のタグとリリースの下書きを作り、Windows・Mac・Linux の配布物のビルドを始める。src/Directory.Build.props・Info.plist の版が <版> でないか、docs/release-notes/<版>.md が無ければ止める | メンテナー (admin / maintain) |",
@@ -510,15 +510,7 @@ async function parse() {
     );
     if (!head) return output({ action: "none" });
     await react("eyes");
-    if (command === "pack") {
-      await upsertComment(
-        issue,
-        `pack-${event.comment.id}`,
-        "署名なしのテスト版は、Pull Request に **テスト版ビルド** ラベルを付けると作成されます。head を確認してからラベルを付けてください。Actions の windows の Artifacts **meltype-preview** に出力されます。再実行はラベルを外して付け直してください。",
-      );
-      return output({ action: "none" });
-    }
-    if (command === "test") {
+    if (command === "test" || command === "pack") {
       return output({
         action: command,
         issue,
@@ -1162,6 +1154,17 @@ async function report() {
       ].join("\n"),
     );
     return;
+  }
+
+  if (action === "pack") {
+    const ok = process.env.BOT_JOB_RESULT === "success";
+    await upsertComment(
+      issue,
+      `pack-${process.env.BOT_COMMENT_ID}`,
+      ok
+        ? `📦 テスト版のインストーラー (setup.exe) を作りました (${process.env.BOT_SHA?.slice(0, 7)})。[実行結果](${runUrl}) の Artifacts の **meltype-package** からダウンロードできます (Windows 用)。`
+        : `❌ インストーラーを作れませんでした。[実行結果](${runUrl})`,
+    );
   }
 }
 

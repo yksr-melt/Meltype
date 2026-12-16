@@ -6,10 +6,9 @@
 #       /repro <SHA> は PR・PR の前 (main との merge base)・main の 3 つの commit で打って比べる
 #     管理者: /release <版> /pre-release <版> (コメントの 1 行目だけ。タグとリリースの下書きを作り、配布物のビルドを始める)
 # Issue・コメントの文は誰でも書けるので、run: の中に ${{ }} で埋め込まず、環境変数で値として渡す。
-# Pull Request のコードは、書き込みの権限を持たない job (run・pr) でだけ動かす。結果のコメントは別の job (report) が書く。
+# Pull Request のコードは、書き込みの権限を持たない job (run・pr・pack) でだけ動かす。結果のコメントは別の job (report) が書く。
 # 漢字変換には、main からビルドした mozc_server (job mozc) を使う。最新のリリースで打つときは、そのリリースの zip の Mozc を使う。
-# PR のコードを実行する bot から main のキャッシュを書き換えない。正式版のビルドで使うキャッシュの更新は信頼済みの実行に任せる。
-# /pack は PR のラベルから実行する署名なしビルドの案内だけを返す。
+# PR のコードを実行する bot から main のキャッシュを書き換えないよう、キャッシュの権限を読み取り専用に固定する。
 name: bot
 
 on:
@@ -310,8 +309,19 @@ jobs:
           path: results/
           retention-days: 7
 
+  # PR のコードでテスト版の配布物を作る (メンテナーのみ。parse で author_association と SHA を確認済み)。
+  # 配布物は windows.yml だけが作る (Mozc のビルドと Zenzai の同梱をリリースと同じ手順にする)。署名の秘密は渡さない
+  pack:
+    needs: parse
+    if: needs.parse.outputs.action == 'pack'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/windows.yml
+    with:
+      ref: ${{ needs.parse.outputs.sha }}
+
   report:
-    needs: [parse, run, pr]
+    needs: [parse, run, pr, pack]
     if: always() && needs.parse.result == 'success' && needs.parse.outputs.action != 'none' && needs.parse.outputs.action != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -354,5 +364,5 @@ jobs:
           BOT_EXPECTED: ${{ needs.parse.outputs.expected }}
           BOT_SHA: ${{ needs.parse.outputs.sha }}
           BOT_COMMENT_ID: ${{ needs.parse.outputs.comment }}
-          BOT_JOB_RESULT: ${{ (needs.run.result == 'success' || needs.pr.result == 'success') && 'success' || 'failure' }}
+          BOT_JOB_RESULT: ${{ (needs.run.result == 'success' || needs.pr.result == 'success' || needs.pack.result == 'success') && 'success' || 'failure' }}
           BOT_RESULTS: results
