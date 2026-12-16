@@ -54,24 +54,26 @@ internal sealed class ReleaseNotesDialog : Form
         BackColor = MeltypeLook.Footer;
         ForeColor = MeltypeLook.Ink;
         Icon = MeltypeLook.Logo(32);
-        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(560));
-        MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(300));
+        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(660));
+        MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(400));
 
-        // 上: 水色からピンクの帯に、ロゴと「更新しました」
-        var logo = new PictureBox { Image = MeltypeLook.Logo(LogicalToDeviceUnits(40)).ToBitmap(), SizeMode = PictureBoxSizeMode.AutoSize, BackColor = Color.Transparent, Margin = new Padding(LogicalToDeviceUnits(8), LogicalToDeviceUnits(4), LogicalToDeviceUnits(20), LogicalToDeviceUnits(4)) };
-        var title = new Label { Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}", AutoSize = true, Font = new Font("Yu Gothic UI", 13F, FontStyle.Bold), BackColor = Color.Transparent, Margin = new Padding(0, LogicalToDeviceUnits(2), 0, 0) };
+        // 上: 水色からピンクの帯の真ん中に、ロゴと「更新しました」
+        var logoSize = LogicalToDeviceUnits(64);
+        var logo = new PictureBox { Image = MeltypeLook.Logo(logoSize).ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(logoSize, logoSize), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0, LogicalToDeviceUnits(8), 0, LogicalToDeviceUnits(16)) };
+        var title = new Label { Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}", AutoSize = true, Font = new Font("Yu Gothic UI", 13F, FontStyle.Bold), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0) };
         var intro = new Label
         {
             Text = notes is null ? "この版のリリースノートは、GitHub のリリースのページで見られます。" : "新しい機能・直した不具合など、この版で変わったことです。",
             AutoSize = true,
             BackColor = Color.Transparent,
-            Margin = new Padding(1, 2, 0, 0),
+            Anchor = AnchorStyles.None,
+            Margin = new Padding(0, LogicalToDeviceUnits(2), 0, 0),
         };
-        var heading = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 2, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(16), LogicalToDeviceUnits(20), LogicalToDeviceUnits(14)) };
+        var heading = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 3, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(16), LogicalToDeviceUnits(20), LogicalToDeviceUnits(14)) };
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         heading.Controls.Add(logo, 0, 0);
-        heading.SetRowSpan(logo, 2);
-        heading.Controls.Add(title, 1, 0);
-        heading.Controls.Add(intro, 1, 1);
+        heading.Controls.Add(title, 0, 1);
+        heading.Controls.Add(intro, 0, 2);
         heading.Paint += (_, e) => PaintHeading(e.Graphics, heading.ClientRectangle, logo.Bounds);
         heading.Resize += (_, _) => heading.Invalidate();
 
@@ -142,9 +144,11 @@ internal sealed class ReleaseNotesDialog : Form
 
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var dot = new SolidBrush(Color.FromArgb(110, Color.White));
-        // 右端からの距離・上からの位置・直径
-        foreach (var (right, top, size) in new[] { (64, -18, 72), (112, 44, 26), (30, 58, 18), (150, 10, 14), (196, 52, 10) })
-            graphics.FillEllipse(dot, bounds.Right - LogicalToDeviceUnits(right), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
+        // 左端・右端からの距離 (水玉の外側の端まで)・上からの位置・直径
+        foreach (var (left, top, size) in new[] { (-20, 84, 76), (70, 30, 24), (28, 22, 14), (118, 74, 12) })
+            graphics.FillEllipse(dot, LogicalToDeviceUnits(left), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
+        foreach (var (right, top, size) in new[] { (-16, -20, 80), (84, 52, 26), (26, 88, 18), (136, 24, 12) })
+            graphics.FillEllipse(dot, bounds.Right - LogicalToDeviceUnits(right + size), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
         logo.Inflate(LogicalToDeviceUnits(8), LogicalToDeviceUnits(8));
         graphics.FillEllipse(Brushes.White, logo);
     }
