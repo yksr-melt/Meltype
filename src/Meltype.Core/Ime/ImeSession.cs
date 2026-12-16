@@ -353,7 +353,6 @@ internal static class ImeSession
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,
-            CodeString = CodeLines.CodeInput(state) && CodeLines.CodeLineKind(state, before, settings) == LineKind.String,
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
             Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,
