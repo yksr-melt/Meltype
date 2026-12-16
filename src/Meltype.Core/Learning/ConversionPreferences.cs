@@ -152,7 +152,7 @@ internal sealed class ConversionHistory
                 foreach (var (reading, entry) in loaded)
                     if (entry?.Text is not null && IsLearnableReading(reading) && !StaleWords.IsStale(reading, entry.Text)) entries[TypedSymbolReading(reading)] = entry;
         }, stamp);
-        return read ? entries : null;
+        return read == Config.DataFileRead.Loaded ? entries : null;
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が conversions.json を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>

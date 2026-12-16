@@ -50,7 +50,7 @@ internal sealed class PhraseHistory
                 entries[(parts[0], parts[1])] = (Math.Max(1, count), used);
             }
         }, stamp);
-        return read ? entries : null;
+        return read == Config.DataFileRead.Loaded ? entries : null;
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が phrases.txt を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>

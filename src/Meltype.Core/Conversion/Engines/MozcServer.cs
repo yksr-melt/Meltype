@@ -379,11 +379,13 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         return current;
     }
 
-    private static void End(uint processId, string reason)
+    private void End(uint processId, string reason)
     {
         try
         {
             using var process = Process.GetProcessById((int)processId);
+            // キーのファイルの PID は、mozc_server が終わったあとに別のプロセスへ再利用されていることがある
+            if (process.ProcessName != Path.GetFileNameWithoutExtension(serverPath)) return;
             Diagnostics.Log.Info($"動いている Mozc を終わらせます: {reason}");
             process.Kill();
             process.WaitForExit(StartTimeoutMs);

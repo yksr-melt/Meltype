@@ -100,7 +100,7 @@ internal static class LineContext
                 i += (close == "*/" ? 2 : close == "-->" ? 4 : 3) - 1;
                 continue;
             }
-            // 1 行のコメント: 行の終わりまで飛ばす
+            // 1 行のコメント: 行の終わりまで飛ばす。飛ばすのは設定で ON の記号の後ろだけ (// が OFF なら、// /* 説明 の次の行は /* … */ の中)
             if (StartsLineComment(text, i, settings, terminal, continuedBlock, atStart))
             {
                 while (i + 1 < text.Length && text[i + 1] is not ('\r' or '\n')) i++;
@@ -174,6 +174,7 @@ internal static class LineContext
                 i += url - 1;
                 continue;
             }
+            // 設定で OFF の記号はコードとして読み、後ろの ON の記号・文字列も調べる (-- が OFF でも、-- " の後ろは文字列)
             var (comment, next) = CommentAt(line, i, settings, terminal, continuedBlock, atStart);
             if (comment) return LineKind.Comment;
             i = next;

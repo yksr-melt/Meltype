@@ -276,3 +276,6 @@ Fantia	CLASS PROPER_NOUN	SPELLING fantia	READING ふぁんてぃあ
 Vencord	CLASS PROPER_NOUN	SPELLING vencord	READING べんこーど	READING ゔぇんこーど
 # 映画「超かぐや姫!」の主題歌 (ex-otogibanashi が ex-おとぎ話 になっていた)
 Ex-Otogibanashi	CLASS PROPER_NOUN	SPELLING ex-otogibanashi	READING えくすおとぎばなし
+
+# Issue #2827 (JR 西日本の予約サイト)
+e5489	CLASS PROPER_NOUN	SPELLING e5489	READING いーごよやく

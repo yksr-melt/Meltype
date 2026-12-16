@@ -1184,3 +1184,6 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 年周	CLASS NOUN	READING ねんしゅう
 強襲艦	CLASS NOUN	READING きょうしゅうかん
 妖夢	CLASS PROPER_NOUN	READING ようむ
+# Issue #2827 (鉄道)。読み全体を 1 つの文節にまとめるため、分野の辞書 (domain-railways-terms.txt) でなくここに書く
+緩解音	CLASS NOUN	READING かんかいおん
+國鐵廣島	CLASS PROPER_NOUN	READING こくてつひろしま

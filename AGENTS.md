@@ -11,6 +11,7 @@
 - Parse, don't validate
 - Structure-insensitive (Test Desiderata)
 - YAGNI
+- Stay in scope: プラットフォームに任せられるものは、Meltype で管理しない
 
 ## アンチパターン
 
@@ -46,7 +47,7 @@
 - Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
-- マージした PR のブランチは Mergify が削除し、GitHub はそのブランチに向いた PR の base を変更せずに閉じる (#1909)。PR は main に向けて作成する。ほかの PR に依存する変更は、main に向けた PR の本文に `Depends-On: #<番号>` の行を書く。Mergify は、依存先の PR がマージされるまでその PR をマージしない (チェック「Mergify Merge Protections」)。
+- ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
 - 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
   - 文脈依存: `nijigadeta` → 虹が出た / (AI に) 自我出た
@@ -183,9 +184,11 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
 - `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
-- `linux` の `app` の `.deb` の作成と `rpm` (`rpm-el9` を含む)
+- `linux` の `app` の `.deb` の作成・`rpm` (`rpm-el9` を含む)・`pacman`
 - `mac` の署名・公証
 - `android-preview` (Android のビルド。手動実行だけ)
+
+`nix` (Nix の flake のビルド) は、Core・設定アプリ・辞書を変えた PR では走らず、main への push で走る。NuGet の PackageReference を変えると main の `nix` が失敗するので、Nix があれば同じ PR で [nix/AGENTS.md](nix/AGENTS.md) の手順で `deps.json` を作り直す。Nix が無ければ作り直さずに出してよい (main で失敗したら、Nix を使う人が直す)。
 
 判定・変換を変更したら、次をテストに追加する。
 
@@ -215,7 +218,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 ## 設定
 
-設定は最小限にする。削除できる設定は削除する。
+設定は最小限にする。必要なくなった設定は、その時点で削除する。
 
 全員が ON にして困るケースがない機能は、設定にせず常に ON にする。
 
@@ -223,7 +226,6 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 ## 守ること
 
-- 作業範囲の外で更新したほうがいいものがあれば、PR の本文の末尾に `## マージ後の TODO` の節を作り、1 行に 1 つ書く。Issue にするかはメンテナーが決める。
 - PR は [テンプレート](.github/PULL_REQUEST_TEMPLATE.md) どおりに書く。
 - PR のタイトルの先頭に、変更した場所のタグを付ける（`Core/Composition:`・`native/tip:`・`packaging:`・`bot:` など）。
 - AI を使ったことを PR に書く。テンプレートの「AI を使った」にチェックを入れ、使った部分を書く。
@@ -240,3 +242,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
 コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
 テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。
+
+## AGENTS.md の書き方
+
+このリポジトリ固有のルールと、エージェントが知らない知識だけを書く。エージェントが知っている一般知識は書かない。

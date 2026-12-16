@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# リリースの .deb・.rpm から署名付きの apt・dnf リポジトリを作り、Cloudflare R2 の bucket meltype-packages
-# (https://pkg.meltype.moe) の /apt・/rpm に公開する。
+# リリースの .deb・.rpm・.pkg.tar.zst から署名付きの apt・dnf・pacman リポジトリを作り、Cloudflare R2 の bucket meltype-packages
+# (https://pkg.meltype.moe) の /apt・/rpm・/arch に公開する。
 #
 # 使う人が登録する URL。登録した人の手元に残るので変えない:
 #   https://pkg.meltype.moe/apt                          meltype.sources の URIs (Suites: stable・Components: main も変えない)
@@ -10,6 +10,8 @@
 #   https://pkg.meltype.moe/rpm/meltype.repo             登録の手順で取得する .repo
 #   https://pkg.meltype.moe/rpm                          meltype.repo の baseurl
 #   https://pkg.meltype.moe/rpm/meltype-archive-key.asc  meltype.repo の gpgkey
+#   https://pkg.meltype.moe/arch/$arch                   pacman.conf の Server
+#   https://pkg.meltype.moe/arch/meltype-archive-key.asc 登録の手順で pacman-key に取り込む公開鍵
 # dnf は登録のときに meltype.repo を /etc/yum.repos.d/ に一度コピーするだけなので、meltype.repo の中身を変えても登録済みの人には届かない。
 # ほかのパス (apt の pool/・rpm の packages/) は索引からたどるので、変えてよい。
 # 置き場所 (R2) を移すときは、pkg.meltype.moe の向き先を新しい置き場所に変える (github.io で配っていたときは、org の移管で URL が変わり、登録した人全員に書き換えてもらうことになった)。
@@ -18,7 +20,7 @@
 # release.yml が正式版の publish のあとに呼ぶ。手動実行すると、指定したタグのリリースから作り直す (失敗した種類だけ再実行するときなど)。
 # リポジトリは最後に公開した版しか持たないので、手動実行で古いタグを指定すると、その版に戻る。
 # ジョブは種類ごとに分け、自分の prefix だけを書き換える。片方が失敗しても、もう片方は更新され、失敗した方は前の版のまま残る。
-# 署名鍵は apt と dnf で共通 (APT_SIGNING_KEY_B64)。鍵を変えると、登録済みの人の keyring で検証できなくなる。
+# 署名鍵は apt・dnf・pacman で共通 (APT_SIGNING_KEY_B64)。鍵を変えると、登録済みの人の keyring で検証できなくなる。
 # 公開は、登録した人全員が root で入れるものを置き換えるので、ジョブは environment packages (main と v* のタグだけが使える) で動かす。
 # R2 の資格情報 (R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY) はその environment の secret に置く。
 # R2_ENDPOINT は https://<アカウント ID>.r2.cloudflarestorage.com。
@@ -153,3 +155,49 @@ jobs:
             aws s3 cp "$RUNNER_TEMP/pkg/rpm/repodata/$f" "s3://meltype-packages/rpm/repodata/$f" --cache-control no-cache
           done
           aws s3 sync "$RUNNER_TEMP/pkg/rpm" s3://meltype-packages/rpm --exclude 'repodata/repomd.xml*' --delete
+
+  # repo-add は Arch Linux の pacman に入っているので、Arch Linux のコンテナで作る。
+  # コンテナの中は root で動き、sudo が環境変数を消す区切りが無いので、secret は使う step の env にだけ渡す
+  pacman:
+    runs-on: ubuntu-24.04
+    container: docker.io/library/archlinux:latest
+    environment: packages
+    concurrency:
+      group: packages-pacman
+      cancel-in-progress: false
+    steps:
+      # apt と同じ理由で、プレリリースは出さない
+      - name: Check tag
+        run: |
+          if [[ "$TAG" != v* || "$TAG" == *-* ]]; then
+            echo "::error::正式版のタグ (v1.8.0 など) を指定してください: $TAG"
+            exit 1
+          fi
+      - name: Install repository tools
+        run: pacman -Syu --noconfirm --needed git gnupg github-cli aws-cli
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build signed pacman repository
+        env:
+          APT_SIGNING_KEY_B64: ${{ secrets.APT_SIGNING_KEY_B64 }}
+          APT_SIGNING_KEY_PASSPHRASE: ${{ secrets.APT_SIGNING_KEY_PASSPHRASE }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'meltype-*.pkg.tar.zst' --dir "$RUNNER_TEMP/release"
+          bash linux/build-pacman-repository.sh "$RUNNER_TEMP/pkg" "$RUNNER_TEMP"/release/meltype-*.pkg.tar.zst
+      # dnf と同じ理由で、索引 (meltype.db・meltype.files とその署名) を新しいパッケージの後に no-cache で置き換え、最後に古いものを消す
+      - name: Upload pacman repository to R2
+        env: *r2
+        run: |
+          if [ -z "$AWS_ENDPOINT_URL" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::error::environment packages に R2_ENDPOINT・R2_PACKAGES_ACCESS_KEY_ID・R2_PACKAGES_SECRET_ACCESS_KEY を登録してください (docs/dev/RELEASE.md の apt)"
+            exit 1
+          fi
+          aws s3 sync "$RUNNER_TEMP/pkg/arch" s3://meltype-packages/arch --exclude '*/meltype.db*' --exclude '*/meltype.files*'
+          for dir in "$RUNNER_TEMP"/pkg/arch/*/; do
+            a="$(basename "$dir")"
+            for f in meltype.db.sig meltype.db meltype.files.sig meltype.files; do
+              aws s3 cp "$dir$f" "s3://meltype-packages/arch/$a/$f" --cache-control no-cache
+            done
+          done
+          aws s3 sync "$RUNNER_TEMP/pkg/arch" s3://meltype-packages/arch --exclude '*/meltype.db*' --exclude '*/meltype.files*' --delete

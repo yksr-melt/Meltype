@@ -83,11 +83,11 @@ internal sealed class FieldModes
         _stamp.Synced();
         var modes = new Dictionary<string, bool>(StringComparer.Ordinal);
         // 読めなかったら前の中身のまま (Config.DataFile.Load)
-        if (!DataFile.Load(_path, "入力欄ごとの入力モードの学習データ", content =>
+        if (DataFile.Load(_path, "入力欄ごとの入力モードの学習データ", content =>
             {
                 if (JsonSerializer.Deserialize(content, LearningJsonContext.Default.FieldModes) is { } loaded)
                     foreach (var (key, value) in loaded) modes[key] = value;
-            }, _stamp)) return;
+            }, _stamp) != DataFileRead.Loaded) return;
         lock (_gate) _modes = modes;
     }
 
