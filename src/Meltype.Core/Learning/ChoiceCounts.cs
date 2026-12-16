@@ -43,7 +43,7 @@ internal sealed class ChoiceCounts
                 foreach (var (key, value) in loaded)
                     if (value is not null) counts[key] = value;
         }, stamp);
-        return read ? counts : null;
+        return read == Config.DataFileRead.Loaded ? counts : null;
     }
 
     /// <summary>ほかのプロセス (設定アプリ) がファイルを書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>

@@ -136,48 +136,31 @@ if (-not $Portable) {
     if ($LASTEXITCODE -ne 0) { throw "インストーラーのエンジンのビルドに失敗しました (exit code $LASTEXITCODE)。" }
 }
 
-# Mozc (mozc_server) (native\mozc\Build-Mozc.ps1 で作ったもの) を同梱する。無ければ漢字に変換できない (かなのまま)。
-if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
-    # mozc_server が使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-Mozc.ps1 がビルドに使った Visual Studio から bin に置いている。
-    # 前の版の Build-Mozc.ps1 で作った bin には無い。版がずれないよう、ほかから補わずに止める
-    # (無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC で mozc_server が起動できない)
-    # どれを置いたかは、Build-Mozc.ps1 が VC-RUNTIME.txt に書いている (mozc_server を dumpbin で調べて決めたもの)
-    $runtimeList = Join-Path $mozcBin 'VC-RUNTIME.txt'
-    $runtimeDlls = if (Test-Path -LiteralPath $runtimeList) { @(Get-Content -LiteralPath $runtimeList | Where-Object { $_.Trim() }) } else { @() }
-    $missing = $runtimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $mozcBin $_)) }
-    if ($runtimeDlls.Count -eq 0 -or $missing) {
-        throw "Mozc (mozc_server) と一緒に置く Visual C++ のランタイムがありません ($(if ($missing) { $missing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\mozc\Build-Mozc.ps1 で mozc_server を作り直してください。"
-    }
-    New-Item -ItemType Directory -Force -Path (Join-Path $app 'mozc') | Out-Null
-    Copy-Item -Path (Join-Path $mozcBin '*') -Destination (Join-Path $app 'mozc') -Force
-    Write-Host 'Mozc (mozc_server) を同梱しました。'
+# Mozc (mozc_server) (native\mozc\Build-Mozc.ps1 で作ったもの) を同梱する。Bazel のビルドに 1 時間近くかかるので、ここではビルドせずに呼ぶ側に任せる
+# (CI は windows.yml の job mozc)。無ければ漢字に変換できないパッケージになるので止める。
+if (-not (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe'))) {
+    throw 'Mozc (mozc_server) がありません。native\mozc\Build-Mozc.ps1 で native\mozc\bin\ に作ってください。'
 }
-else {
-    Write-Warning 'Mozc (mozc_server) がありません (native\mozc\Build-Mozc.ps1)。漢字に変換できません (かなのまま確定します)。'
+# mozc_server が使う Visual C++ のランタイム (MSVCP140.dll など) は、Build-Mozc.ps1 がビルドに使った Visual Studio から bin に置いている。
+# 前の版の Build-Mozc.ps1 で作った bin には無い。版がずれないよう、ほかから補わずに止める
+# (無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC で mozc_server が起動できない)
+# どれを置いたかは、Build-Mozc.ps1 が VC-RUNTIME.txt に書いている (mozc_server を dumpbin で調べて決めたもの)
+$runtimeList = Join-Path $mozcBin 'VC-RUNTIME.txt'
+$runtimeDlls = if (Test-Path -LiteralPath $runtimeList) { @(Get-Content -LiteralPath $runtimeList | Where-Object { $_.Trim() }) } else { @() }
+$missing = $runtimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $mozcBin $_)) }
+if ($runtimeDlls.Count -eq 0 -or $missing) {
+    throw "Mozc (mozc_server) と一緒に置く Visual C++ のランタイムがありません ($(if ($missing) { $missing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\mozc\Build-Mozc.ps1 で mozc_server を作り直してください。"
 }
+New-Item -ItemType Directory -Force -Path (Join-Path $app 'mozc') | Out-Null
+Copy-Item -Path (Join-Path $mozcBin '*') -Destination (Join-Path $app 'mozc') -Force
+Write-Host 'Mozc (mozc_server) を同梱しました。'
 
-# Zenzai (llama.cpp の llama-server と zenz-v3.2-small。native\zenzai\Get-Zenzai.ps1 で取ってきたもの) を同梱する (issue #1120)。
-# 「Zenzai を使う」は既定 ON で、場所が空なら app\zenzai のものを使う。無ければ今までの変換エンジンだけで変換する。
-if (Test-Path -LiteralPath (Join-Path $zenzaiBin 'llama-server.exe')) {
-    # llama-server が使う Visual C++ のランタイム (VCRUNTIME140.dll など) は Get-Zenzai.ps1 が横に置き、VC-RUNTIME.txt に書いている。
-    # 無いまま配ると、「Visual C++ 再頒布可能パッケージ」が入っていない PC で llama-server が起動できない
-    $zenzaiRuntimeList = Join-Path $zenzaiBin 'VC-RUNTIME.txt'
-    $zenzaiRuntimeDlls = if (Test-Path -LiteralPath $zenzaiRuntimeList) { @(Get-Content -LiteralPath $zenzaiRuntimeList | Where-Object { $_.Trim() }) } else { @() }
-    $zenzaiMissing = $zenzaiRuntimeDlls | Where-Object { -not (Test-Path -LiteralPath (Join-Path $zenzaiBin $_)) }
-    if ($zenzaiRuntimeDlls.Count -eq 0 -or $zenzaiMissing) {
-        throw "llama-server と一緒に置く Visual C++ のランタイムがありません ($(if ($zenzaiMissing) { $zenzaiMissing -join ', ' } else { 'VC-RUNTIME.txt' }))。native\zenzai\Get-Zenzai.ps1 を実行し直してください。"
-    }
-    New-Item -ItemType Directory -Force -Path (Join-Path $app 'zenzai') | Out-Null
-    Copy-Item -Path (Join-Path $zenzaiBin '*') -Destination (Join-Path $app 'zenzai') -Force
-    Write-Host 'Zenzai (llama-server とモデル) を同梱しました。'
-}
-elseif ($Version -or $env:GITHUB_REF -like 'refs/tags/v*') {
-    # 版番号付き (リリース) のビルドでは、Zenzai の無い配布物を作らない (「Zenzai を使う」は既定 ON なので)
-    throw 'Zenzai がありません (native\zenzai\Get-Zenzai.ps1)。リリースのビルドなので止めます。'
-}
-else {
-    Write-Warning 'Zenzai がありません (native\zenzai\Get-Zenzai.ps1)。Zenzai なしで変換します。'
-}
+# Zenzai (llama.cpp の llama-server と zenz-v3.2-small) を取ってきて同梱する。Get-Zenzai.ps1 は取ってきたものを native\zenzai\cache に残し、
+# ハッシュが合えば取り直さない。llama-server の Visual C++ のランタイムがそろっていなければ Get-Zenzai.ps1 が止める
+& (Join-Path $root 'native\zenzai\Get-Zenzai.ps1') -OutDir $zenzaiBin
+New-Item -ItemType Directory -Force -Path (Join-Path $app 'zenzai') | Out-Null
+Copy-Item -Path (Join-Path $zenzaiBin '*') -Destination (Join-Path $app 'zenzai') -Force
+Write-Host 'Zenzai (llama-server とモデル) を同梱しました。'
 
 # Meltype が使うランタイムの版 (runtimeconfig.json に書かれている) と同じものを、インストール済みの .NET から探してコピーする。
 $config = Get-Content -Raw (Join-Path $app 'Meltype.runtimeconfig.json') | ConvertFrom-Json
