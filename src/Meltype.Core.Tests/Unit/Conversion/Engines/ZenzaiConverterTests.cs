@@ -226,13 +226,14 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void LearnedHallucinations_AreForgottenWithMozcCandidates()
     {
-        // 前の版が学習した Zenzai の壊れた答えは消し、表記が読みと違う Mozc の候補・ユーザー辞書の語は残す (issue #1779)。
+        // 前の版が学習した Zenzai の壊れた答えは消し、表記が読みと違う Mozc の候補・ユーザー辞書の語・敬語の候補は残す (issue #1779)。
         // 偽の Mozc は、きずくのがはやい の文節ごとの候補に 気づくのが・早い があり、ほかの読みは読みのまま返す
         using var directory = new TempDirectory();
         string[][] conversions =
         [
             ["はーどうぇ", "ハードウェアウェア"], ["きょうはで", "今日はでで"],
             ["きずくのがはやい", "気づくのが早い"], ["おせわ", "お世話になっております"], ["はーどうぇあ", "ハードウェア"], ["ほし", "☆"],
+            ["いう", "おっしゃる"],
         ];
         directory.Write("conversions.json",
             "{" + string.Join(",", conversions.Select(e => $"\"{e[0]}\":{{\"Text\":\"{e[1]}\",\"Used\":\"2026-11-01T00:00:00Z\"}}")) + "}");
