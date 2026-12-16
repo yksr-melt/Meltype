@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # 分野ごとの辞書 dictionaries/words/domain-*.txt を、外部の辞書から作る (#1650)。
-# 出力は「読み<Tab>表記<Tab>CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
+# 出力は「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/domain-medical.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-it.txt
@@ -119,6 +119,42 @@ def known_to_mozc(entries):
     return entries
 
 
+def readings_from_mozc(texts):
+    """Mozc の逆変換結果から、入力ごとの読みを返す。"""
+    devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
+    mozc = subprocess.Popen(['dotnet', 'run', '-c', 'Release', '--project', str(devtools), '--', '--mozc-convert', '--reverse'],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
+
+    def feed():
+        for text in texts:
+            mozc.stdin.write(f'{text}\n')
+        mozc.stdin.close()
+    threading.Thread(target=feed, daemon=True).start()
+    result = {}
+    processed = set()
+    errors = []
+    for text, line in zip(texts, mozc.stdout):
+        processed.add(text)
+        try:
+            clauses = json.loads(line)
+            reading = ''.join(c[0] for c in clauses)
+        except (json.JSONDecodeError, IndexError, TypeError):
+            errors.append(f'{text} ({line.rstrip()})')
+            continue
+        if HIRAGANA.fullmatch(reading):
+            result[text] = reading
+        else:
+            errors.append(f'{text} ({reading})')
+    if mozc.wait() != 0:
+        raise RuntimeError('Mozc で変換できなかった')
+    for text in texts:
+        if text not in processed:
+            errors.append(f'{text} (応答なし)')
+    for error in errors:
+        print(f'Mozc で略称の読みを生成できません: {error}', file=sys.stderr)
+    return result
+
+
 def xlsx_rows(path):
     """.xlsx の最初のシートの行 (列の名前 → 値)。"""
     ns = {'m': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
@@ -224,6 +260,7 @@ def kana_in_order(title, reading):
 
 def laws(folder):
     entries = {}
+    abbrevs = {}
     for path in sorted(Path(folder).glob('laws-*.json')):
         for law in json.loads(path.read_text(encoding='utf-8'))['laws']:
             info = law['revision_info']
@@ -240,13 +277,19 @@ def laws(folder):
             # 題名のカタカナの大きい ツ (あん摩マツサージ) は促音。ふだん打つ読み (まっさーじ) でも引けるようにする
             for run in re.findall('[ァ-ヶー]*ツ[ァ-ヶー]*', title):
                 add(entries, reading.replace(to_hiragana(run), to_hiragana(run).replace('つ', 'っ'), 1), title)
+            for abbrev in (info.get('abbrev') or '').split(','):
+                abbrev = abbrev.strip()
+                if abbrev and not re.search(r'\s*抄', abbrev):
+                    abbrevs.setdefault(abbrev, []).append(title)
+    readings = readings_from_mozc(list(abbrevs)) if abbrevs else {}
+    shortened = [(reading, title) for abbrev, reading in readings.items() for title in abbrevs[abbrev]]
     header = [
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',
         '# ライセンス: 公共データ利用規約 (第1.0版) (https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。CC BY 4.0 と互換。',
         '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。',
     ]
-    return header, entries
+    return header, entries, shortened
 
 
 # Wikidata の仮名表記が表記と食い違う項目 (2026-12 に確かめた)。おおぞら = すーぱーおおぞら、西鉄北九州線 = きたきゅうしゅうせん (略称)、
@@ -310,20 +353,24 @@ def sudachi(kind, path):
 
 def main():
     kind, *args = sys.argv[1:]
-    header, entries = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi, 'wikidata': wikidata}[kind](*args)
+    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi, 'wikidata': wikidata}[kind](*args)
+    header, entries, *extra = generated
+    shortened = extra[0] if extra else []
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
     entries = known_to_mozc(entries)
     for line in header:
         print(line)
-    print('# Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。')
+    print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換で生成した。')
     print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} … | node tools/to-word-dictionary.ts')
-    print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ')
+    print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。')
     word_class = CLASSES[kind] if kind != 'sudachi' else CLASSES[f'sudachi {args[0]}']
     for reading in sorted(entries):
         for word in entries[reading]:
             print(f'{reading}\t{word}\t{word_class}')
+    for reading, word in shortened:
+        print(f'{reading}\t{word}\t{word_class}\tSHORTENED')
 
 
 # 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
