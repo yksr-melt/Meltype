@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Composition;
-using Meltype.Composition.Utility;
+using Meltype.Conversion.Utility;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Diagnostics;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 using Meltype.Input;
 using Meltype.Learning;
@@ -19,7 +21,6 @@ namespace Meltype.DevTools;
 /// <summary>変換ボックスを打鍵でテストする補助 (ImeHost を通すキーボード・変換エンジンの代わり・確定した文字の比べ方)。</summary>
 internal static class TypingHarness
 {
-    internal static readonly CompositionDetector Detector = CompositionDetector.CreateDefault();
     internal sealed class FakeConverter : TestConverter
     {
         public override string? Convert(string hiragana, string? before) => hiragana switch
@@ -50,9 +51,9 @@ internal static class TypingHarness
                 "にほんごをかく" => [new("にほんごを", "日本語を"), new("かく", "書く")],
                 // 英語として見せている語 (Make) も、読み (まけ) にして区切る
                 "きょうはまけ" => [new("きょうは", "今日は"), new("まけ", "負け")],
+                // 本物の Mozc は、名詞の後ろの疑問の か を 化 にする
                 "ひるか" => [new("ひる", "昼"), new("か", "化")],
-                // 本物の変換エンジンは、前に同じ語があると区切りを変える (「記号等」含め、 + きごうとう → 気強盗)。
-                "きごうとう" when before?.Contains("記号等") == true => [new("き", "気"), new("ごうとう", "強盗")],
+                "いぬか" => [new("いぬ", "犬"), new("か", "化")],
                 "きごうとう" => [new("きごう", "記号"), new("とう", "等")],
                 "あつい" => [new("あつい", "熱い")],
                 "かわ" => [new("かわ", "川")],
@@ -66,10 +67,13 @@ internal static class TypingHarness
                 "え、しらん" => [new("え", "得"), new("、", "、"), new("しらん", "知らん")],
                 "えかく" => [new("え", "絵"), new("かく", "描く")],
                 "がちでやばい" => [new("がちで", "勝ちで"), new("やばい", "ヤバい")],
-                // 英単語の後ろの付属語・する の活用: なら → 奈良、した → 下、したい → 死体
+                // 付属語・する の活用だけを変換すると、本物の Mozc も なら → 奈良、した → 下、したい → 死体 にする
                 "なら" => [new("なら", "奈良")],
                 "した" => [new("した", "下")],
                 "したい" => [new("したい", "死体")],
+                // 本物の Mozc は、読みの英単語の後ろの付属語を英単語と 1 つの文節にする (pythonなら・ｐｕｓｈした。英字は全角にする)
+                _ when System.Text.RegularExpressions.Regex.IsMatch(hiragana, "[A-Za-z]+(なら|したい|した)") => [.. System.Text.RegularExpressions.Regex.Matches(hiragana, "[A-Za-z]+(?:なら|したい|した)?|[^A-Za-z]+")
+                    .Select(m => new ConversionClause(m.Value, m.Value.Any(char.IsAsciiLetter) ? Libraries.Chars.TextChars.ToFullWidth(m.Value) : Convert(m.Value, before) ?? m.Value))],
                 // 1 拍の拗音: 本物の変換エンジンは きょ を 虚 にする
                 "きょ" => [new("きょ", "虚")],
                 _ => null,
@@ -160,7 +164,7 @@ internal static class TypingHarness
         }
 
         /// <summary>JIS 配列の数字・記号のキー (文字 → 仮想キー, Shift)。</summary>
-        public static readonly Dictionary<char, (int Vk, bool Shift)> JisKeys = new()
+        public static readonly FrozenDictionary<char, (int Vk, bool Shift)> JisKeys = new Dictionary<char, (int Vk, bool Shift)>()
         {
             ['0'] = (0x30, false), ['1'] = (0x31, false), ['2'] = (0x32, false), ['3'] = (0x33, false), ['4'] = (0x34, false),
             ['5'] = (0x35, false), ['6'] = (0x36, false), ['7'] = (0x37, false), ['8'] = (0x38, false), ['9'] = (0x39, false),
@@ -171,7 +175,7 @@ internal static class TypingHarness
             [';'] = (0xBB, false), ['+'] = (0xBB, true), [':'] = (0xBA, false), ['*'] = (0xBA, true), [']'] = (0xDD, false), ['}'] = (0xDD, true),
             [','] = (0xBC, false), ['<'] = (0xBC, true), ['.'] = (0xBE, false), ['>'] = (0xBE, true), ['/'] = (0xBF, false), ['?'] = (0xBF, true),
             ['_'] = (0xE2, true),
-        };
+        }.ToFrozenDictionary();
 
     }
     /// <summary>
@@ -192,7 +196,7 @@ internal static class TypingHarness
     }
     internal sealed class Keyboard : IImeEnvironment
     {
-        private long _now = 1000;
+        private readonly Microsoft.Extensions.Time.Testing.FakeTimeProvider _time = new();
         private bool _ctrlHeld;
         private readonly ImeHost _ime;
         private ImeState _state = new() { Capture = new ImeCapture() };
@@ -209,12 +213,8 @@ internal static class TypingHarness
         /// <summary>ユーザーが判定を直した記録 (設定アプリの「直した誤判定を報告」)。</summary>
         public CorrectionLog Corrections { get; } = new();
 
-        private static readonly Detection.ScoreEngine DirectEngine = TestSupport.CreateEngine();
-        private static readonly CandidateDictionary Candidates = CandidateDictionary.Load(null);
-        private static readonly ContextRules Rules = ContextRules.Load(null);
-        private static readonly MisspellingDictionary Misspellings = MisspellingDictionary.Load(null);
-        private static readonly Lazy<JapaneseLexicon> SharedLexicon = new(() => JapaneseLexicon.Load(Detector.Romaji));
-        private static JapaneseLexicon Lexicon => SharedLexicon.Value;
+        // 英数の状態で打ち始めた語の判定。作るのに時間がかかるので、英数の状態で打つまで作らない
+        private readonly Lazy<Detection.ScoreEngine> _directEngine = new(() => TestSupport.CreateEngine());
 
         /// <summary>自動判定を使わない (設定 AutoDetection が OFF)。</summary>
         public bool Manual { get => !Settings.AutoDetection; set => Settings.AutoDetection = !value; }
@@ -291,8 +291,6 @@ internal static class TypingHarness
         /// <summary>コードエディター (VS Code) で打っているか。</summary>
         public bool Code { get; set; }
 
-        public long Now => _now;
-
         public FakeConverter Converter { get; } = new();
 
         public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
@@ -301,7 +299,7 @@ internal static class TypingHarness
             Func<DateTime>? now = null, Meltype.Config.TypedKeysStyle typedKeys = Meltype.Config.TypedKeysStyle.Off, bool tabConversion = false, bool englishNamePredictions = false,
             CompositionDetector? detector = null, bool directAutoDetect = false)
         {
-            detector ??= Detector;
+            detector ??= CompositionDetector.CreateDefault();
             Settings = new Meltype.Config.Settings
             {
                 Mode = Meltype.Config.InputMode.Keyboard,
@@ -315,28 +313,28 @@ internal static class TypingHarness
             };
             var services = new CompositionServices
             {
-                Candidates = Candidates,
-                ContextRules = Rules,
+                Candidates = CandidateDictionary.Load(null),
+                ContextRules = ContextRules.Load(null),
                 History = history ?? new ConversionHistory(null),
-                MoreCandidates = moreCandidates is null ? null : (reading, _) => moreCandidates(reading),
                 UserDictionary = userDictionary,
-                Misspellings = Misspellings,
+                Misspellings = MisspellingDictionary.Load(null),
                 Languages = languages,
                 Translations = translations,
                 TranslationHistory = translationHistory,
                 UtilityFormats = utilityFormats,
-                Lexicon = Lexicon,
+                Lexicon = JapaneseLexicon.Load(detector.Romaji),
                 GitHubTitles = () => GitHubTitles,
                 Predictor = predictor,
                 Now = now ?? (() => DateTime.Now),
             };
             MeltypeRuntime.Connect(detector, services);
-            _ime = new ImeHost(this, new SessionParts(detector, converter ?? Converter, services)
+            _ime = new ImeHost(this, new SessionParts(detector,
+                new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
             {
-                ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(DirectEngine, letters, final, settings),
+                ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(_directEngine.Value, letters, final, settings),
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
-                TimeMs = () => _now,
+                Time = _time,
                 Corrected = Corrections.Add,
             }, () => Settings);
             if (direct) Direct = true;
@@ -351,7 +349,7 @@ internal static class TypingHarness
         public string? OtherTipVersion { get; set; }
 
         /// <summary>今の「ばーじょん」の候補。</summary>
-        public string VersionCandidate => Composition.Utility.VersionConversion.Candidate(Settings, OtherTipVersion);
+        public string VersionCandidate => Conversion.Utility.VersionConversion.Candidate(Settings, OtherTipVersion);
 
         /// <summary>出来事を送り、応答を入力欄に当てる。vk は、本体が使わなかったらアプリに入れるキー (0 ならなし)。</summary>
         private SessionResult Send(ImeEvent e, int vk = 0, bool shift = false)
@@ -391,7 +389,7 @@ internal static class TypingHarness
         /// <summary>キーを押す・離す。本体が受け取った (アプリに通さなかった) なら true。</summary>
         public bool Key(int vk, bool up = false)
         {
-            _now += 30;
+            _time.Advance(TimeSpan.FromMilliseconds(30));
             // 打つ前に入力欄にフォーカスが入る
             if (_stale) Send(new ImeEvent.CaretMoved(new ImeCaret { Moved = true, PassedKey = 0, FocusEntered = true }));
             var shift = _shiftHeld || Host.PhysicalShift;
@@ -447,7 +445,7 @@ internal static class TypingHarness
         public bool CapturesLetters => _state.Capture.PrintableAscii && !_state.Capture.PrintableAsciiExcept.Contains('a');
 
         /// <summary>次の打鍵まで時間を空ける (ミリ秒)。</summary>
-        public void Wait(int ms) => _now += ms;
+        public void Wait(int ms) => _time.Advance(TimeSpan.FromMilliseconds(ms));
 
         public void Press(int vk)
         {

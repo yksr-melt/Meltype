@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+
 namespace Meltype.Detection;
 
 /// <summary>
@@ -9,26 +11,33 @@ namespace Meltype.Detection;
 /// </summary>
 internal sealed class SpellingTrie
 {
-    private sealed class Node
+    private sealed record Node(FrozenDictionary<char, Node> Next, string? Kana);
+
+    // 作る途中の節。綴りを全部入れてから、書き換えられない Node にする
+    private sealed class Building
     {
-        public readonly Dictionary<char, Node> Next = [];
-        public string? Kana;
+        public Dictionary<char, Building> Next { get; } = [];
+        public string? Kana { get; set; }
+
+        public Node Freeze() => new(Next.ToFrozenDictionary(e => e.Key, e => e.Value.Freeze()), Kana);
     }
 
-    private readonly Node _root = new();
+    private readonly Node _root;
 
     public SpellingTrie(IEnumerable<KeyValuePair<string, string>> spellings)
     {
+        var root = new Building();
         foreach (var (spelling, kana) in spellings)
         {
-            var node = _root;
+            var node = root;
             foreach (var c in spelling)
             {
-                if (!node.Next.TryGetValue(c, out var next)) node.Next[c] = next = new Node();
+                if (!node.Next.TryGetValue(c, out var next)) node.Next[c] = next = new Building();
                 node = next;
             }
             node.Kana = kana;
         }
+        _root = root.Freeze();
     }
 
     /// <summary>text の start から始まる、いちばん長い綴りの長さとかな。無ければ長さ 0。</summary>

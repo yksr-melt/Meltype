@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+using System.Collections.Immutable;
 using System.Buffers;
 using System.Text;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Rewriting;
@@ -10,64 +13,36 @@ namespace Meltype.Rewriting;
 /// <summary>
 /// 敬語モード: 変換した後の日本語の文節の並びを、丁寧語・謙譲語・ビジネス敬語に書き換える規則。
 /// 隣り合う 2〜3 文節の定型句は 1 文節にまとめて書き換える ([うちの, 会社] → 弊社)。
-/// 語彙や変換表は dictionaries/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
+/// 語彙や変換表は dictionaries/tables/keigo.txt から読み込み、コードは読み込みと適用規則のみを持つ。
 /// </summary>
 internal static class KeigoRule
 {
-    private static readonly Rules LoadedRules = LoadRules();
+    private static readonly ImmutableArray<string> AlreadyKeigoEndings;
+    private static readonly ImmutableArray<string> AlreadyPoliteEndings;
+    private static readonly FrozenDictionary<string, string> ReadingWords;
+    private static readonly FrozenDictionary<string, string> RespectfulReadingMap;
+    private static readonly FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> RespectfulTextSuffixBuckets;
+    private static readonly ImmutableArray<string> OtherSubjectTokens;
+    private static readonly ImmutableArray<string> SelfSubjectTokens;
+    private static readonly SearchValues<string> SubjectSearchValues;
+    private static readonly FrozenDictionary<string, string> QuestionReadingMap;
+    private static readonly FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> QuestionSuffixBuckets;
+    private static readonly FrozenDictionary<string, string> TailReadingMap;
+    private static readonly FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> MidClauseSuffixBuckets;
+    private static readonly FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> RespectfulMidClauseSuffixBuckets;
+    private static readonly ImmutableArray<(string Suffix, string RespectfulStem)> TekureteVerbs;
+    private static readonly ImmutableArray<string> GratitudeFollowingReadings;
+    private static readonly ImmutableArray<(string From, string To, bool RequireEndBoundary)> InTextReplacements;
+    private static readonly SearchValues<string> InTextSearchValues;
+    private static readonly ImmutableArray<string> Particles;
+    private static readonly FrozenDictionary<char, ImmutableArray<(string ReadingPrefix, string KeigoPrefix, bool AllowsParticle)>> ReadingPrefixBuckets;
+    private static readonly FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> TailTextSuffixBuckets;
+    private static readonly ImmutableArray<(string Suffix, string SuruReplacement, string? GodanSaReplacement)> SuruOrGodanSuffixes;
+    private static readonly ImmutableArray<string> PoliteAdjectiveEndings;
+    private static readonly ImmutableArray<string> NonRequestTeEndings;
 
-    private static string[] AlreadyKeigoEndings => LoadedRules.AlreadyKeigoEndings;
-    private static string[] AlreadyPoliteEndings => LoadedRules.AlreadyPoliteEndings;
-    private static Dictionary<string, string> ReadingWords => LoadedRules.ReadingWords;
-    private static Dictionary<string, string> RespectfulReadingMap => LoadedRules.RespectfulReadingMap;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> RespectfulTextSuffixBuckets => LoadedRules.RespectfulTextSuffixBuckets;
-    private static string[] OtherSubjectTokens => LoadedRules.OtherSubjectTokens;
-    private static string[] SelfSubjectTokens => LoadedRules.SelfSubjectTokens;
-    private static SearchValues<string> SubjectSearchValues => LoadedRules.SubjectSearchValues;
-    private static Dictionary<string, string> QuestionReadingMap => LoadedRules.QuestionReadingMap;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> QuestionSuffixBuckets => LoadedRules.QuestionSuffixBuckets;
-    private static Dictionary<string, string> TailReadingMap => LoadedRules.TailReadingMap;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> MidClauseSuffixBuckets => LoadedRules.MidClauseSuffixBuckets;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> RespectfulMidClauseSuffixBuckets => LoadedRules.RespectfulMidClauseSuffixBuckets;
-    private static (string Suffix, string RespectfulStem)[] TekureteVerbs => LoadedRules.TekureteVerbs;
-    private static string[] GratitudeFollowingReadings => LoadedRules.GratitudeFollowingReadings;
-    private static (string From, string To, bool RequireEndBoundary)[] InTextReplacements => LoadedRules.InTextReplacements;
-    private static SearchValues<string> InTextSearchValues => LoadedRules.InTextSearchValues;
-    private static string[] Particles => LoadedRules.Particles;
-    private static Dictionary<char, (string ReadingPrefix, string KeigoPrefix, bool AllowsParticle)[]> ReadingPrefixBuckets => LoadedRules.ReadingPrefixBuckets;
-    private static Dictionary<char, (string Suffix, string Replacement)[]> TailTextSuffixBuckets => LoadedRules.TailTextSuffixBuckets;
-    private static (string Suffix, string SuruReplacement, string? GodanSaReplacement)[] SuruOrGodanSuffixes => LoadedRules.SuruOrGodanSuffixes;
-    private static string[] PoliteAdjectiveEndings => LoadedRules.PoliteAdjectiveEndings;
-    private static string[] NonRequestTeEndings => LoadedRules.NonRequestTeEndings;
-
-    private sealed class Rules
-    {
-        public required string[] AlreadyKeigoEndings { get; init; }
-        public required string[] AlreadyPoliteEndings { get; init; }
-        public required Dictionary<string, string> ReadingWords { get; init; }
-        public required Dictionary<string, string> RespectfulReadingMap { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> RespectfulTextSuffixBuckets { get; init; }
-        public required string[] OtherSubjectTokens { get; init; }
-        public required string[] SelfSubjectTokens { get; init; }
-        public required SearchValues<string> SubjectSearchValues { get; init; }
-        public required Dictionary<string, string> QuestionReadingMap { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> QuestionSuffixBuckets { get; init; }
-        public required Dictionary<string, string> TailReadingMap { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> MidClauseSuffixBuckets { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> RespectfulMidClauseSuffixBuckets { get; init; }
-        public required (string Suffix, string RespectfulStem)[] TekureteVerbs { get; init; }
-        public required string[] GratitudeFollowingReadings { get; init; }
-        public required (string From, string To, bool RequireEndBoundary)[] InTextReplacements { get; init; }
-        public required SearchValues<string> InTextSearchValues { get; init; }
-        public required string[] Particles { get; init; }
-        public required Dictionary<char, (string ReadingPrefix, string KeigoPrefix, bool AllowsParticle)[]> ReadingPrefixBuckets { get; init; }
-        public required Dictionary<char, (string Suffix, string Replacement)[]> TailTextSuffixBuckets { get; init; }
-        public required (string Suffix, string SuruReplacement, string? GodanSaReplacement)[] SuruOrGodanSuffixes { get; init; }
-        public required string[] PoliteAdjectiveEndings { get; init; }
-        public required string[] NonRequestTeEndings { get; init; }
-    }
-
-    private static Rules LoadRules()
+#pragma warning disable CA1810 // 表は keigo.txt を 1 回読んでまとめて作る
+    static KeigoRule()
     {
         var alreadyKeigo = new List<string>();
         var alreadyPolite = new List<string>();
@@ -139,37 +114,35 @@ internal static class KeigoRule
         string[] selfSubjects = BuildSubjectTokens([.. selfSubjectMarkers]);
         var inTextArray = inTextReplacements.ToArray();
 
-        return new Rules
-        {
-            AlreadyKeigoEndings = alreadyKeigoArr,
-            AlreadyPoliteEndings = [.. alreadyKeigoArr, .. alreadyPolite],
-            ReadingWords = readingWords,
-            RespectfulReadingMap = respectfulReadings,
-            RespectfulTextSuffixBuckets = BuildSuffixBuckets([.. respectfulSuffixes]),
-            OtherSubjectTokens = otherSubjects,
-            SelfSubjectTokens = selfSubjects,
-            SubjectSearchValues = SearchValues.Create([.. otherSubjects, .. selfSubjects], StringComparison.Ordinal),
-            QuestionReadingMap = questionReadings,
-            QuestionSuffixBuckets = BuildSuffixBuckets([.. questionSuffixes]),
-            TailReadingMap = tailReadings,
-            MidClauseSuffixBuckets = BuildSuffixBuckets([.. midClauseSuffixes]),
-            RespectfulMidClauseSuffixBuckets = BuildSuffixBuckets([.. respectfulMidClauseSuffixes]),
-            TekureteVerbs = [.. tekureteVerbs],
-            GratitudeFollowingReadings = [.. gratitudeFollowing],
-            InTextReplacements = inTextArray,
-            InTextSearchValues = SearchValues.Create([.. inTextArray.Select(x => x.From)], StringComparison.Ordinal),
-            Particles = [.. particles],
-            ReadingPrefixBuckets = readingPrefixes.GroupBy(x => x.ReadingPrefix[0]).ToDictionary(g => g.Key, g => g.ToArray()),
-            TailTextSuffixBuckets = BuildSuffixBuckets([.. tailTextSuffixes]),
-            SuruOrGodanSuffixes = [.. suruOrGodanSuffixes],
-            PoliteAdjectiveEndings = BuildAdjectiveEndings([.. politeAdjectives]),
-            NonRequestTeEndings = [.. nonRequestTe],
-        };
+        AlreadyKeigoEndings = [.. alreadyKeigoArr];
+        AlreadyPoliteEndings = [.. alreadyKeigoArr, .. alreadyPolite];
+        ReadingWords = readingWords.ToFrozenDictionary(readingWords.Comparer);
+        RespectfulReadingMap = respectfulReadings.ToFrozenDictionary(respectfulReadings.Comparer);
+        RespectfulTextSuffixBuckets = BuildSuffixBuckets([.. respectfulSuffixes]);
+        OtherSubjectTokens = [.. otherSubjects];
+        SelfSubjectTokens = [.. selfSubjects];
+        SubjectSearchValues = SearchValues.Create([.. otherSubjects, .. selfSubjects], StringComparison.Ordinal);
+        QuestionReadingMap = questionReadings.ToFrozenDictionary(questionReadings.Comparer);
+        QuestionSuffixBuckets = BuildSuffixBuckets([.. questionSuffixes]);
+        TailReadingMap = tailReadings.ToFrozenDictionary(tailReadings.Comparer);
+        MidClauseSuffixBuckets = BuildSuffixBuckets([.. midClauseSuffixes]);
+        RespectfulMidClauseSuffixBuckets = BuildSuffixBuckets([.. respectfulMidClauseSuffixes]);
+        TekureteVerbs = [.. tekureteVerbs];
+        GratitudeFollowingReadings = [.. gratitudeFollowing];
+        InTextReplacements = [.. inTextArray];
+        InTextSearchValues = SearchValues.Create([.. inTextArray.Select(x => x.From)], StringComparison.Ordinal);
+        Particles = [.. particles];
+        ReadingPrefixBuckets = readingPrefixes.GroupBy(x => x.ReadingPrefix[0]).ToFrozenDictionary(g => g.Key, g => g.ToImmutableArray());
+        TailTextSuffixBuckets = BuildSuffixBuckets([.. tailTextSuffixes]);
+        SuruOrGodanSuffixes = [.. suruOrGodanSuffixes];
+        PoliteAdjectiveEndings = [.. BuildAdjectiveEndings([.. politeAdjectives])];
+        NonRequestTeEndings = [.. nonRequestTe];
     }
+#pragma warning restore CA1810
 
-    private static Dictionary<char, (string Suffix, string Replacement)[]> BuildSuffixBuckets(
+    private static FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> BuildSuffixBuckets(
         (string Suffix, string Replacement)[] suffixes) =>
-        suffixes.GroupBy(x => x.Suffix[^1]).ToDictionary(g => g.Key, g => g.ToArray());
+        suffixes.GroupBy(x => x.Suffix[^1]).ToFrozenDictionary(g => g.Key, g => g.ToImmutableArray());
 
     private static string[] BuildSubjectTokens(string[] markers)
     {
@@ -301,7 +274,7 @@ internal static class KeigoRule
         // 次の文節と合わせてすでに敬語になっている場合は二重敬語を防ぐ
         if (!nextIsPunct && IsAlreadyFollowedByPolite(clauseReading, nextReading, nextText)) return;
 
-        var subjectRole = DetectSubjectRole(currentSentence);
+        var subjectRole = DetectSubjectRole(currentSentence, clauseText);
         var gratitudeFollows = i + 1 < result.Count && IsGratitudeFollowing(nextReading, nextText);
 
         if (ConvertClause(clauseReading, clauseText, isSentenceEnd, nextIsQuestion, gratitudeFollows, subjectRole, prevReading, hasNextContent) is { } converted && converted != clauseText)
@@ -382,8 +355,19 @@ internal static class KeigoRule
     private static bool HasSentenceBreak(string text) =>
         text.Length > 0 && text[^1] is '。' or '！' or '？' or '!' or '?';
 
-    // 主語の種類: 相手・目上が主語 / 自分側が主語 / 主語の手がかりなし
-    private enum SubjectRole { Unknown, Other, Self }
+    // 主語の種類: 相手・目上が主語 / 自分側が主語 / すぐ前の「名詞 + が」が主語 (サーバーが・電車が。相手でも自分側でもない) / 主語の手がかりなし
+    private enum SubjectRole { Unknown, Other, Self, Stated }
+
+    /// <summary>
+    /// 文節 clause の主語の種類。sentence は、今の文の clause の終わりまで。
+    /// 「ですが」「ませんが」の が は主語ではないので、が の前が名詞の文字のときだけ主語とみなす。
+    /// </summary>
+    private static SubjectRole DetectSubjectRole(StringBuilder sentence, string clause)
+    {
+        var role = DetectSubjectRole(sentence);
+        var end = sentence.Length - clause.Length;
+        return role == SubjectRole.Unknown && end >= 2 && sentence[end - 1] == 'が' && IsNominalStem(sentence[end - 2]) ? SubjectRole.Stated : role;
+    }
 
     private static SubjectRole DetectSubjectRole(StringBuilder sentence)
     {
@@ -408,7 +392,7 @@ internal static class KeigoRule
         return lastOther > lastSelf ? SubjectRole.Other : SubjectRole.Self;
     }
 
-    private static int LastTokenEnd(ReadOnlySpan<char> text, string[] tokens)
+    private static int LastTokenEnd(ReadOnlySpan<char> text, ImmutableArray<string> tokens)
     {
         var best = -1;
         foreach (var token in tokens)
@@ -426,7 +410,7 @@ internal static class KeigoRule
     /// <summary>
     /// 読みが Readings の文節の後ろに、読みが NextReadings・文字が NextTexts のどれかで始まる文節が続くと、すでに敬語になっている。
     /// </summary>
-    private static readonly (string[] Readings, string[] NextReadings, string[] NextTexts)[] PoliteFollowers =
+    private static readonly ImmutableArray<(ImmutableArray<string> Readings, ImmutableArray<string> NextReadings, ImmutableArray<string> NextTexts)> PoliteFollowers =
     [
         // ありがとう + ございます / よろしく + お願いします / お疲れ + 様です / 大丈夫 + ですか
         (["ありがとう", "ありがと"], ["ござい"], []),
@@ -503,14 +487,14 @@ internal static class KeigoRule
             rewritten = ApplyMidClausePolite(rewritten, subjectRole, prevReading);
         }
 
-        return isSentenceEnd && !hasTrailingComma ? PoliteSentenceEnd(rewritten, hasNextContent) : rewritten;
+        return isSentenceEnd && !hasTrailingComma ? PoliteSentenceEnd(rewritten, subjectRole, hasNextContent) : rewritten;
     }
 
     /// <summary>
     /// text の末尾が buckets の語尾に一致すれば、最初に一致した語尾を置き換えた形。無ければ null。
     /// replacesOneCharWord が false なら、1 文字の語尾が text 全体のとき (だ だけの文節) は置き換えない。
     /// </summary>
-    private static string? ReplaceSuffix(string text, Dictionary<char, (string Suffix, string Replacement)[]> buckets, bool replacesOneCharWord = true)
+    private static string? ReplaceSuffix(string text, FrozenDictionary<char, ImmutableArray<(string Suffix, string Replacement)>> buckets, bool replacesOneCharWord = true)
     {
         if (text.Length == 0 || !buckets.TryGetValue(text[^1], out var bucket)) return null;
         foreach (var (suffix, replacement) in bucket)
@@ -522,7 +506,7 @@ internal static class KeigoRule
     }
 
     /// <summary>文末の文節の、語尾を丁寧語・謙譲語にした形。</summary>
-    private static string PoliteSentenceEnd(string rewritten, bool hasNextContent)
+    private static string PoliteSentenceEnd(string rewritten, SubjectRole subjectRole, bool hasNextContent)
     {
         if (rewritten.Length > 0 && !IsAlreadyKeigo(rewritten) &&
             (ReplaceSuffix(rewritten, TailTextSuffixBuckets, replacesOneCharWord: false) ?? TrySuruOrGodanSa(rewritten)) is { } replaced)
@@ -532,8 +516,9 @@ internal static class KeigoRule
         if (rewritten.Length >= 2 && rewritten.EndsWith('だ') && IsNominalStem(rewritten[^2])) return rewritten[..^1] + "です";
         // 文末の い形容詞 (難しい → 難しいです、難しかった → 難しかったです)
         if (TryPoliteAdjective(rewritten) is { } politeAdj) return politeAdj;
-        // 文末の「〜て」依頼形 (教えて → 教えてください、確認して → 確認してください)。後ろに実質の文節があるときや、名詞+助詞「で」・副詞/接続の「〜て」には付けない
-        if (!hasNextContent && IsRequestTeForm(rewritten)) return rewritten + "ください";
+        // 文末の「〜て」依頼形 (教えて → 教えてください、確認して → 確認してください)。後ろに実質の文節があるときや、名詞+助詞「で」・副詞/接続の「〜て」には付けない。
+        // 「エラーが出て」「サーバーが落ちて」のように主語を言っているときは、依頼ではなく状況の説明
+        if (!hasNextContent && subjectRole != SubjectRole.Stated && IsRequestTeForm(rewritten)) return rewritten + "ください";
         return rewritten;
     }
 
@@ -695,12 +680,12 @@ internal static class KeigoRule
         if (stem.Length < 2) return false;
         var a = stem[^2];
         var b = stem[^1];
-        var bothKanji = IsKanji(a) && IsKanji(b);
+        var bothKanji = KanaChars.IsKanji(a) && KanaChars.IsKanji(b);
         var bothKatakana = IsKatakana(a) && IsKatakana(b);
         return bothKanji || bothKatakana;
     }
 
-    private static bool IsKanji(char c) => c is >= '一' and <= '鿿' or '々';
+    // KanaChars.IsKatakana と違い、長音符 (ー) を含める (サーバー・ユーザー のサ変動詞の語幹)
     private static bool IsKatakana(char c) => c is (>= 'ァ' and <= 'ヺ') or 'ー';
 
     private static string? ConvertQuestion(string readingCore, string textCore, string punct, SubjectRole subjectRole)
@@ -718,19 +703,21 @@ internal static class KeigoRule
             return prefixedQuestion + punct;
 
         var text = ApplyInTextReplacements(textCore);
-        var rewritten = ReplaceSuffix(text, QuestionSuffixBuckets) ?? PoliteQuestion(text);
+        var rewritten = ReplaceSuffix(text, QuestionSuffixBuckets) ?? PoliteQuestion(text, subjectRole);
         return rewritten != textCore ? rewritten + punct : null;
     }
 
-    private static readonly string[] PoliteQuestionEndings = ["でしょうか", "ますか", "ましたか", "ですか", "ませんか"];
+    private static readonly ImmutableArray<string> PoliteQuestionEndings = ["でしょうか", "ますか", "ましたか", "ですか", "ませんか"];
 
     /// <summary>疑問文の語尾の表 (QuestionSuffixBuckets) に無い文末を、丁寧な疑問にした形。</summary>
-    private static string PoliteQuestion(string text)
+    private static string PoliteQuestion(string text, SubjectRole subjectRole)
     {
         if (PoliteQuestionEndings.Any(ending => text.EndsWith(ending, StringComparison.Ordinal))) return text;
-        // サ変動詞 + した？ / する？ (完了した？ → 完了されましたでしょうか？)
-        if (text.EndsWith("した", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + "されましたでしょうか";
-        if (text.EndsWith("する", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + "されますでしょうか";
+        // サ変動詞 + した？ / する？ (完了した？ → 完了されましたでしょうか？)。
+        // 相手でない主語を言っているときは、尊敬語にしない (ビルドが完了した？ → ビルドが完了しましたでしょうか？)
+        var suru = subjectRole == SubjectRole.Stated ? "し" : "され";
+        if (text.EndsWith("した", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + suru + "ましたでしょうか";
+        if (text.EndsWith("する", StringComparison.Ordinal) && IsVerbalNounStem(text.AsSpan(0, text.Length - 2))) return text[..^2] + suru + "ますでしょうか";
         if (text.Length >= 2 && text.EndsWith('だ') && IsNominalStem(text[^2])) return text[..^1] + "でしょうか";
         if (TryPoliteAdjective(text) is not null) return text + "でしょうか";
         return text;
@@ -857,7 +844,7 @@ internal static class KeigoRule
 
     // 「〜だ → 〜です」を安全に適用できる直前文字 (漢字・カタカナ・英数字・一部の記号。ひらがなの「んだ」「まだ」は除外)
     private static bool IsNominalStem(char c) =>
-        c is (>= '一' and <= '鿿') or (>= 'ァ' and <= 'ヺ') or 'ー' or '%' or '％' or '）' or ')' or '」' || char.IsAsciiLetterOrDigit(c);
+        KanaChars.IsKanji(c) || IsKatakana(c) || c is '%' or '％' or '）' or ')' or '」' || char.IsAsciiLetterOrDigit(c);
 
     private static bool IsPunctuationChar(char c) =>
         c is '。' or '、' or '．' or '，' or '.' or ',' or '！' or '？' or '!' or '?' or '…' or '‥';

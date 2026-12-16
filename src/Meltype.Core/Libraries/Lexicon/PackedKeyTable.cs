@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
@@ -12,45 +15,47 @@ internal sealed class PackedKeyTable
     public static PackedKeyTable Empty { get; } = new("", [], [], [], tabSeparated: true);
 
     private readonly string _text;
-    private readonly int[] _starts;
-    private readonly int[] _lengths;
-    private readonly int[] _keyLengths;
-    private readonly int[] _next; // 同じ見出しの次の行番号 (-1 で終端)
+    private readonly ImmutableArray<int> _starts;
+    private readonly ImmutableArray<int> _lengths;
+    private readonly ImmutableArray<int> _keyLengths;
+    private readonly ImmutableArray<int> _next; // 同じ見出しの次の行番号 (-1 で終端)
     private readonly HashIndex<int> _index; // 見出しの最初の行番号 + 1
     private readonly bool _tabSeparated;
 
     private PackedKeyTable(string text, int[] starts, int[] lengths, int[] keyLengths, bool tabSeparated)
     {
         _text = text;
-        _starts = starts;
-        _lengths = lengths;
-        _keyLengths = keyLengths;
+        _starts = ImmutableCollectionsMarshal.AsImmutableArray(starts);
+        _lengths = ImmutableCollectionsMarshal.AsImmutableArray(lengths);
+        _keyLengths = ImmutableCollectionsMarshal.AsImmutableArray(keyLengths);
         _tabSeparated = tabSeparated;
-        _next = new int[starts.Length];
-        Array.Fill(_next, -1);
+        var next = new int[starts.Length];
+        Array.Fill(next, -1);
 
         // 見出しの最初の行をハッシュ表へ登録し、同じ見出しの続行は出現順で連結する
-        _index = new(starts.Length);
+        var index = new HashIndex<int>.Builder(starts.Length);
         var tails = new int[starts.Length];
         var uniqueKeys = 0;
         for (var i = 0; i < starts.Length; i++)
         {
             var key = Key(i);
             var hash = HashIndex.Of(key);
-            var head = FindHead(hash, key);
+            var head = FindHead(index.Candidates(hash), key);
             if (head < 0)
             {
-                _index.Add(hash, i + 1);
+                index.Add(hash, i + 1);
                 tails[i] = i;
                 uniqueKeys++;
             }
             else
             {
-                _next[tails[head]] = i;
+                next[tails[head]] = i;
                 tails[head] = i;
             }
         }
         Count = uniqueKeys;
+        _next = ImmutableCollectionsMarshal.AsImmutableArray(next);
+        _index = index.Build();
     }
 
     /// <summary>異なる見出しの数。</summary>
@@ -106,10 +111,12 @@ internal sealed class PackedKeyTable
 
     private ReadOnlySpan<char> Key(int row) => _text.AsSpan(_starts[row], _keyLengths[row]);
 
-    private int FindHead(int hash, ReadOnlySpan<char> key)
+    private int FindHead(int hash, ReadOnlySpan<char> key) => FindHead(_index.Candidates(hash), key);
+
+    private int FindHead(HashIndex<int>.Enumerator candidates, ReadOnlySpan<char> key)
     {
         if (_starts.Length == 0) return -1;
-        foreach (var k in _index.Candidates(hash))
+        foreach (var k in candidates)
         {
             if (Key(k - 1).SequenceEqual(key)) return k - 1;
         }

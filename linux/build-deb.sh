@@ -7,10 +7,7 @@
 #   linux/build-deb.sh [版] [組み立てたフォルダー] [出力先]
 #   例: linux/build-deb.sh 1.2.2-pre.2 linux/build/Meltype-linux linux/build
 #   使う人: sudo apt install ./meltype_1.2.2~pre.2_amd64.deb / sudo apt remove meltype
-# 置く場所:
-#   /opt/meltype (本体)、/usr/share/ibus/component/meltype.xml (IBus)、
-#   /usr/bin/meltype-settings と /usr/share/applications/ibus-setup-meltype.desktop (設定画面)、
-#   fcitx5 のアドオンがあれば <ライブラリのフォルダー>/fcitx5/meltype.so と /usr/share/fcitx5/{addon,inputmethod}/meltype.conf
+# 中身の配置は linux/stage.sh が行う。fcitx5 のアドオンは Debian / Ubuntu の multiarch のフォルダーに置く。
 # 必要なもの: dpkg-deb (1.19 以降。--root-owner-group を使うので fakeroot は要らない)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -32,13 +29,15 @@ if [[ ! "$debversion" =~ ^[0-9][A-Za-z0-9.+~]*$ ]]; then
     exit 1
 fi
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/meltype_mozc_helper zenzai/llama-server; do
-    [[ -e "$src/$f" ]] || { echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2; exit 1; }
-done
 command -v dpkg-deb > /dev/null || { echo "dpkg-deb がありません (Debian / Ubuntu で実行してください)" >&2; exit 1; }
 
 # CPU と、fcitx5 のアドオンの置き場所 (Debian / Ubuntu の multiarch のフォルダー)。
 # libMeltypeNative.so (ELF) の e_machine (18 バイト目から 2 バイト) で見る
+# 中身の検査は stage.sh がするが、CPU を見るのはその前なので、ここで本体の有無だけ確かめて同じ案内を出す
+if [[ ! -f "$src/libMeltypeNative.so" ]]; then
+    echo "必要なファイルがありません: $src/libMeltypeNative.so (先に linux/build.sh を実行してください)" >&2
+    exit 1
+fi
 machine="$(od -An -tx1 -j18 -N2 "$src/libMeltypeNative.so" | tr -d ' \n')"
 case "$machine" in
     3e00) arch=amd64; multiarch=x86_64-linux-gnu ;;
@@ -52,28 +51,13 @@ trap 'rm -rf "$stage"' EXIT
 root="$stage/root"
 
 echo "== 中身を並べる ($root)"
-mkdir -p "$root$target" "$root/usr/share/ibus/component" "$root/usr/share/doc/meltype" "$root/usr/bin" "$root/usr/share/applications" "$root/DEBIAN"
-cp -R "$src/libMeltypeNative.so" "$src/ibus-engine-meltype" "$src/meltype-settings" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/mozc" "$src/zenzai" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$root$target/"
-find "$root$target/zenzai" -type f -exec chmod 644 {} +
-chmod 644 "$root$target/libMeltypeNative.so" "$root$target/libSkiaSharp.so" "$root$target/libHarfBuzzSharp.so" "$root$target/icon.png" "$root$target/LICENSE" "$root$target/THIRD-PARTY-NOTICES.md"
-chmod 755 "$root$target/ibus-engine-meltype" "$root$target/meltype-settings" "$root$target/mozc/meltype_mozc_helper" "$root$target/zenzai/llama-server"
-sed "s|@DIR@|$target|g" "$src/meltype.xml" > "$root/usr/share/ibus/component/meltype.xml"
-ln -s "$target/meltype-settings" "$root/usr/bin/meltype-settings"
-sed "s|@DIR@|$target|g" "$src/ibus-setup-meltype.desktop" > "$root/usr/share/applications/ibus-setup-meltype.desktop"
-if [[ -f "$src/fcitx5/meltype.so" ]]; then
-    mkdir -p "$root$addondir" "$root/usr/share/fcitx5/addon" "$root/usr/share/fcitx5/inputmethod"
-    install -m 644 "$src/fcitx5/meltype.so" "$root$addondir/meltype.so"
-    install -m 644 "$src/fcitx5/meltype-addon.conf" "$root/usr/share/fcitx5/addon/meltype.conf"
-    sed "s|@DIR@|$target|g" "$src/fcitx5/meltype.conf" > "$root/usr/share/fcitx5/inputmethod/meltype.conf"
-    with_fcitx5=true
-else
-    echo "fcitx5 のアドオンが無いので、IBus だけのパッケージにします。"
-    with_fcitx5=false
-fi
+"$here/stage.sh" --meltype-dir "$target" --fcitx5-addondir "$addondir" "$src" "$root"
+if [[ -f "$src/fcitx5/meltype.so" ]]; then with_fcitx5=true; else with_fcitx5=false; fi
+mkdir -p "$root/usr/share/doc/meltype" "$root/DEBIAN"
 cat > "$root/usr/share/doc/meltype/copyright" << 'EOF'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Meltype
-Source: https://github.com/yksr-melt/Meltype
+Source: https://github.com/meltype/Meltype
 
 Files: *
 Copyright: 2026 Yukishiro
@@ -84,7 +68,7 @@ License: GPL-3.0-or-later
 EOF
 find "$root" -type d -exec chmod 755 {} +
 
-# 依存: 本体 (NativeAOT)・Mozc の変換ヘルパー・Zenzai の llama-server が使う C / C++ のライブラリと zlib、IBus のエンジン (Python)、
+# 依存: 本体 (NativeAOT)・Mozc (mozc_server)・Zenzai の llama-server が使う C / C++ のライブラリと zlib、IBus のエンジン (Python)、
 # 設定アプリ (Avalonia) が使う fontconfig (日本語のフォントを fc-match で探す) と、dlopen で読む X11 のライブラリ。
 # ICU は .NET が実行時に dlopen する (InvariantGlobalization=false)。無いと設定アプリは起動直後に abort する (#2415 の調査で確認)。
 # ICU のパッケージ名は版を含み、どの版でも満たす仮想パッケージが無いので、対応する Debian 12 (72)・Ubuntu 24.04 (74) 以降の版を並べる
@@ -94,14 +78,14 @@ installed_size="$(du -sk --exclude=DEBIAN "$root" | cut -f1)"
     echo "Package: meltype"
     echo "Version: $debversion"
     echo "Architecture: $arch"
-    echo "Maintainer: Yukishiro <https://github.com/yksr-melt/Meltype>"
+    echo "Maintainer: Yukishiro <https://github.com/meltype/Meltype>"
     echo "Installed-Size: $installed_size"
     echo "Depends: libc6, libstdc++6, libgcc-s1, zlib1g, libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu72, python3 (>= 3.9), python3-gi, libfontconfig1, fontconfig, libx11-6, libice6, libsm6, libxcursor1, libxext6, libxfixes3, libxi6, libxrandr2"
     echo "Recommends: ibus, gir1.2-ibus-1.0"
     if $with_fcitx5; then echo "Suggests: fcitx5"; fi
     echo "Section: utils"
     echo "Priority: optional"
-    echo "Homepage: https://github.com/yksr-melt/Meltype"
+    echo "Homepage: https://github.com/meltype/Meltype"
     echo "Description: Japanese input method without the Hankaku/Zenkaku key"
     echo " Meltype is a Japanese input method (IBus engine and fcitx5 addon)."
     echo " English words typed while writing Japanese stay as English,"

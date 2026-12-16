@@ -20,11 +20,12 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly Tip.TipServer _tipServer;
     // 更新前の Meltype IME が残っているアプリ (TipServer.ClientOutdated)
     private readonly HashSet<string> _outdatedApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
     private LogForm? _logForm;
     private ReportDialog? _reportDialog;
     private CorrectionReportDialog? _correctionDialog;
-    private KeyCountForm? _keyCountForm;
     private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
@@ -61,6 +62,14 @@ internal sealed class TrayApplicationContext : ApplicationContext
             // (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
             if (_outdatedApps.Count == 1)
                 ShowBalloonTip(10000, "Meltype IME", $"更新前から開いているアプリ (「{process}」など) は、PC を再起動するまで Meltype IME で入力できません。PC を再起動してください。");
+        };
+        // DLL の不具合。panic しても入力は続くので、ログだけだと気付かれない。通知はアプリごとに 1 回、ログは同じ内容ごとに 1 回
+        // (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
+        _tipServer.ClientPanicked += (process, message) =>
+        {
+            if (_panics.Add(message)) Diagnostics.Log.Error($"Meltype IME: {process} で内部エラーが起きました: {message}");
+            if (_panickedApps.Add(process))
+                ShowBalloonTip(10000, "Meltype IME の内部エラー", $"「{process}」で Meltype IME の内部エラーが起きました。ログ (「Meltype」の「打鍵数・ログ」) を添えて報告してください。");
         };
         _tipServer.SettingsRequested += SettingsApp.Show;
         _tipServer.Start();
@@ -280,7 +289,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     /// <summary>
-    /// プレリリース版も更新の対象にするか (設定の「プレリリース版も自動で更新する」)。
+    /// プレリリース版も更新の対象にするか (設定 Settings.UpdatePrerelease)。
     /// ダウンロード (Updater) と更新 (Staged・Apply) のどちらも、そのときのこの値で決める。
     /// </summary>
     private bool Prerelease => _engine.Settings.UpdatePrerelease;
@@ -376,7 +385,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 case AppWindow.Report: OpenReport(); break;
                 case AppWindow.Corrections: ShowCorrections(); break;
                 case AppWindow.Log: ShowLog(); break;
-                case AppWindow.KeyCount: ShowKeyCount(); break;
                 case AppWindow.ReleaseNotes: ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: false, _engine); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
@@ -448,17 +456,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 
-    private void ShowKeyCount()
-    {
-        if (_keyCountForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_keyCountForm);
-            return;
-        }
-        _keyCountForm = FormControls.RaiseWhenShown(new KeyCountForm(_engine));
-        _keyCountForm.Show();
-    }
-
     /// <summary>
     /// Ctrl+F7: 前面のアプリで選んでいる語を、設定アプリのユーザー辞書の登録欄に入れて開く (読みは変換エンジンで推測)。
     /// 選んでいる語は、Ctrl+C を送ってクリップボードから読む (クリップボードの元の中身は戻す)。
@@ -508,12 +505,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _engine.Keyboard = null;
         _keyboard.Dispose();
         _saves.FlushAll();
-        _composition.Dispose();
+        // フォームが使う変換サービスより先に、フォームを閉じる。
         _logForm?.Close();
         _reportDialog?.Close();
         _correctionDialog?.Close();
         _welcomeForm?.Close();
         _updateCheckForm?.Close();
+        _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
         _registerHotkey.Dispose();
@@ -545,7 +543,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
         ];
 
-        /// <summary>設定「一時停止 / 再開のホットキー」(Ctrl+Alt+F10 など) を先頭の候補にする。読めなければ組み込みの候補だけ。</summary>
+        /// <summary>設定 Settings.PauseHotkey (Ctrl+Alt+F10 など) を先頭の候補にする。読めなければ組み込みの候補だけ。</summary>
         public static (uint Modifiers, uint Key, string Name)[] WithCustom(string? setting, (uint Modifiers, uint Key, string Name)[] defaults)
         {
             var custom = Meltype.Input.KeyShortcut.ParseList(setting).Take(1)

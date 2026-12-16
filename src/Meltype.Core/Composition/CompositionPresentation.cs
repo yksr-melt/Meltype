@@ -25,18 +25,20 @@ internal static class CompositionPresentation
         else CompositionOutput.Show(env, view);
     }
 
-    /// <summary>予測の候補を今の打ちかけから作り直して場面に入れ、打っている間の表示を作る。</summary>
+    /// <summary>予測の候補と入力中の文節の候補を今の打ちかけから作り直して場面に入れ、打っている間の表示を作る。</summary>
     private static ComposedView TypingView(CompositionState state, CompositionScene.Typing scene, CompositionEnv env)
     {
         var hints = TypingPresentation.Hints(scene.Input, env);
         var predicted = CompositionPredictions.WithPredictions(scene.Input, env, state.Direct, blocked: hints.BlocksPredictions);
-        var input = ReferenceEquals(predicted, scene.Input) ? scene.Input : CompositionLifecycle.UpdateInput(state, scene.Input, predicted).Input;
+        var typing = TypingCandidates.TypingConversion(predicted, env);
+        var shown = typing is null && predicted.ShownTypingCandidates is null ? predicted : predicted with { ShownTypingCandidates = typing };
+        var input = ReferenceEquals(shown, scene.Input) ? scene.Input : CompositionLifecycle.UpdateInput(state, scene.Input, shown).Input;
         return TypingPresentation.TypingView(input, hints, env);
     }
 
     /// <summary>選んでいる文節の候補の一覧をすべて開いて場面に入れる (Space を 1 回押しただけでは一部しか出ず、選び間違えやすかった)。</summary>
     private static CompositionScene.Converting Expanded(CompositionState state, CompositionScene.Converting scene, CompositionEnv env) =>
-        ClauseCandidates.ExpandSelected(scene.Conversion, env) is var expanded && !ReferenceEquals(expanded, scene.Conversion)
+        CandidateChoice.ExpandSelected(scene.Conversion, env) is var expanded && !ReferenceEquals(expanded, scene.Conversion)
             ? CompositionLifecycle.Update(state, scene, expanded)
             : scene;
 }

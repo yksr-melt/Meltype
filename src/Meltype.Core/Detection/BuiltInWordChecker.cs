@@ -6,7 +6,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// 同梱のよく使う英単語の一覧 (dictionaries/english-words.txt、SCOWL から作成) で英単語かを調べる。
+/// 同梱のよく使う英単語の一覧 (dictionaries/tables/english-words.txt、SCOWL から作成) で英単語かを調べる。
 /// 全 OS で同じ判定にするため、OS のスペルチェッカーは使わない (#1508)。
 /// </summary>
 internal sealed class BuiltInWordChecker

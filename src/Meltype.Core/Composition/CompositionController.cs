@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Input;
 using Meltype.Notation;
 
@@ -76,7 +77,7 @@ internal static class CompositionController
         if (state.Scene is CompositionScene.Converting converting &&
             converting.Conversion.SelectedClause.Candidates is var candidates && index >= 0 && index < candidates.Count)
         {
-            var chosen = CompositionLifecycle.Update(state, converting, ClauseCandidates.Choose(converting.Input, converting.Conversion, env, candidates[index]));
+            var chosen = CompositionLifecycle.Update(state, converting, CandidateChoice.Choose(converting.Input, converting.Conversion, env, candidates[index]));
             if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
             CompositionPresentation.UpdateView(state, env);
         }
@@ -88,12 +89,12 @@ internal static class CompositionController
     {
         // 予測の候補 (表示したときの入力が持っている) の後ろは、入力中の文節の候補。表示していない予測の候補は確定しない
         if (state.Scene is CompositionScene.Typing { Input: var shown } && shown.Predictions?.Items.Count is var listed && index >= (listed ?? 0))
-            return TypingCandidates.TypingConversion(shown, env) is { } clauseCandidates
+            return shown.ShownTypingCandidates is { } clauseCandidates
                 ? SelectTypingCandidate(state, env, shown, clauseCandidates, index - (listed ?? 0))
                 : Current(state, env);
         if (state.Scene is CompositionScene.Typing { Input: var typing } && CompositionPredictions.WithCurrentPredictions(typing, env, state.Direct).Predictions?.Items is { } predictions && index >= 0 && index < predictions.Count)
         {
-            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = CompositionText.MergeTail(typing.Text) }).Input;
+            var input = CompositionLifecycle.UpdateInput(state, typing, typing with { Text = typing.Text.MergeTail() }).Input;
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
             CompositionPresentation.UpdateView(state, env);
         }
@@ -102,13 +103,13 @@ internal static class CompositionController
 
     /// <summary>
     /// 入力中に予測の候補の後ろに並べた、最後の日本語文節の候補の index 番目を選び、先頭からその文節までを確定する。
-    /// 表示したときの文節と候補のまま変換に入る (タップまでに別の変換の答えが控えに入っても、表示と違う文字にしない)。
+    /// 表示したときの文節と候補 (<see cref="CompositionInput.ShownTypingCandidates"/>) のまま変換に入る (タップまでに変換エンジンの答えが変わっても、表示と違う文字にしない)。
     /// </summary>
     private static SessionResult SelectTypingCandidate(CompositionState state, CompositionEnv env, CompositionInput input, Conversion typing, int index)
     {
         if (index >= typing.SelectedClause.Candidates.Count) return Current(state, env);
         // Space と同じように読みを固定して変換に入る
-        CompositionLifecycle.Convert(state, input with { Text = CompositionText.Settle(input.Text) }, typing);
+        CompositionLifecycle.Convert(state, input with { Text = input.Text.Settle() }, typing);
         return SelectCandidate(state, env, index, commitThroughClause: true);
     }
 
@@ -125,15 +126,15 @@ internal static class CompositionController
     private static void CommitAll(CompositionState state, CompositionEnv env, bool preserveLatinRaw, bool preserveText)
     {
         env = env.WaitingForInput();
-        if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = CompositionText.MergeTail(editing.Text) });
+        if (state.Scene is CompositionScene.WithInput { Input: var editing }) CompositionLifecycle.UpdateInput(state, editing, editing with { Text = editing.Text.MergeTail() });
         if (state.Scene is CompositionScene.Judging) CompositionDirectInput.ReleaseAsEnglish(state);
         // e + 結合アクセントを「え + アクセント」にしない。明示した表示モード・候補・かな入力は尊重する。
         // ASCII 英字だけの原文に Latin アクセントが続く場合に限り、変換や学習を経由せず確定する。
         if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Options.KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
-            CompositionText.Raw(CompositionText.Read(text, env)).All(char.IsAsciiLetter))
+            TypedText.Of(text, env).Raw.All(char.IsAsciiLetter))
         {
             CompositionLifecycle.ForgetCorrectable(state);
-            CompositionCommit.CommitText(state, env, ComposedText.English(CompositionText.Raw(CompositionText.Read(text, env))), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
+            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(text, env).Raw), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
         }
         else CompositionCommit.CommitIfAny(state, env, preserveText);
         CompositionPresentation.UpdateView(state, env);

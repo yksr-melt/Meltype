@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# 版を固定する: コンパイラーが変わると DLL の中身 (SHA-256) が変わり、インストールのたびに Meltype IME を登録し直す (UAC を出す)
+[toolchain]
+channel = "1.95.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-msvc", "i686-pc-windows-msvc", "aarch64-pc-windows-msvc", "arm64ec-pc-windows-msvc"]

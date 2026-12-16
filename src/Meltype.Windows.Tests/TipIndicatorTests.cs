@@ -32,6 +32,7 @@ public static class TipIndicatorTests
 
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":true}") is { OpenSettings: true }, "入力モードの表示の右クリックを読む");
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":1}") is null, "true でない値は読まない");
+        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"panic\":\"panicked at src/tip/ime/key.rs:1:1\"}") is { Panic: "panicked at src/tip/ime/key.rs:1:1" }, "DLL の panic を読む");
     }
 
     [StaFact]

@@ -4,6 +4,7 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Input;
+using Meltype.Libraries.CodeText;
 
 namespace Meltype.Ime;
 
@@ -12,10 +13,12 @@ internal static class CodeLines
 {
     /// <summary>
     /// フォーカスのある所の種類。OS がターミナルと知らせてきたら、アプリ別設定の種類が「一般」でなければターミナル。アプリの種類が「コード」なら、ターミナル・エディターと要素の名前から決める。
-    /// README.md などの文章のファイルを開いているなら一般。打つと開く補完の一覧 (VS Code など) に移っただけなら null (今までのまま)。
+    /// README.md などの文章のファイルを開いているなら一般。ゲームなら一般。打つと開く補完の一覧 (VS Code など) に移っただけなら null (今までのまま)。
     /// </summary>
     internal static CodeFocus? CodeFocusOf(ImeField field, Settings settings)
     {
+        // ゲームと判定した入力欄は、ターミナルの性質が付いていてもゲームとしてだけ扱う (チャット欄で日本語を打てるように。docs/dev/TEXT_ENTRY.md)
+        if (ImeFields.IsGameApp(field)) return CodeFocus.None;
         if (field.Traits.Contains(ImeTrait.Terminal))
             return settings.HasGeneralProfile(field.App)
                 ? CodeFocus.None
@@ -31,7 +34,7 @@ internal static class CodeLines
     // 渡さないのはターミナル側の事情 (Windows Terminal の TSF は文書を持たないので空、iTerm2 は日本語を出したあと読めない)。
     // Meltype IME の要求の中で UI Automation で読み直す方法は、待ち合いになるので採らなかった (Windows Terminal の UI Automation は
     // XAML の automation peer で、アプリの UI スレッドで答える。そのスレッドは DLL の中で本体の応答を待って止まっている)。
-    // ターミナルが渡すようになったら、ImeSessionState.Line・LineBefore・TrackLine・TypesText はまとめて消す。状態を足したり、ほかの判断に使い回したりしない。
+    // ターミナルが渡すようになったら、ImeSessionState.Line・LineBefore・TrackLine・TypesText はまとめて消す。Line を読むのは LineBefore だけにし、状態を足さない。
 
     /// <summary>
     /// コードの行の判断と変換の文脈に使うキャレットの前。コードの入力欄でキャレットの前が届かない (ターミナルで空のときも) ときだけ、
@@ -112,14 +115,15 @@ internal static class CodeLines
 
     /// <summary>
     /// キャレットが動いた (passedVk はアプリに通したキー。0 ならクリックなど、control は Ctrl を押していたか)。
-    /// 半角/全角 で日本語にしていたら、矢印・Tab・Ctrl の操作・クリックで英数に戻す (Meltype キーボードと同じ。改行では戻さない)。
+    /// 半角/全角 で日本語にしていたら、キャレットを別の場所に動かすキー (矢印・Home・End・PageUp・PageDown・Tab)・Ctrl の操作 (元に戻すなどで、キャレットがどこに動くか分からない)・クリックで英数に戻す。
+    /// 改行・BackSpace・Delete では戻さない。
     /// アプリに通した Esc (vim などの操作に移る) でも戻す。ターミナルは、出力でもキャレットが動くので、キーなしの移動では戻さない。
     /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
     /// </summary>
     public static void CaretMoved(ImeSessionState state, int passedVk, bool control)
     {
         if (state.Code is not { JapaneseLine: true }) return;
-        var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) or 0x2E || !CodeTerminal(state) && passedVk == 0;
+        var moved = control || passedVk is VirtualKeys.Tab or VirtualKeys.Escape or (>= 0x21 and <= 0x28) || !CodeTerminal(state) && passedVk == 0;
         if (moved) ForgetCodeLine(state);
     }
 
@@ -132,7 +136,7 @@ internal static class CodeLines
     }
 
     /// <summary>キャレットの位置の種類。キャレットの前が分からない入力欄 (周辺文字列を返さないターミナル) はコードの行とする (日本語にするには SetCodeLine)。</summary>
-    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => before is null ? LineKind.Code : LineContext.ClassifyText(before, settings, CodeTerminal(state));
+    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => before is null ? LineKind.Code : CodeText.Classify(before, settings, CodeTerminal(state));
 
     /// <summary>
     /// 文字列を閉じる引用符か。英数のままアプリに通す (打っている途中の日本語は確定する。空の文字列 "" を閉じるときも)。
@@ -152,9 +156,9 @@ internal static class CodeLines
     internal static bool PassesKey(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
     {
         if (lineKind == LineKind.Comment && !modifier && before is { } commentLine && ch is { } mark &&
-            LineContext.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
+            CodeText.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
         return state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
             lineKind == LineKind.Comment && !CodeTerminal(state) && !modifier && settings.InputStyle == InputStyle.Romaji && ch is { } hashMark &&
-            before is { } hashLine && LineContext.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
+            before is { } hashLine && CodeText.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
     }
 }

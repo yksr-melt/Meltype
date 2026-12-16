@@ -73,9 +73,10 @@ jobs:
 
   sign:
     # PR では絶対に秘密へアクセスしない。手動実行も main だけ。
+    # 1395172468 は meltype/Meltype の ID。リポジトリ名と違い、移管・改名で変わらない
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.repository == 'yksr-melt/Meltype' &&
+      github.repository_id == '1395172468' &&
       github.ref == 'refs/heads/main'
     needs: build
     runs-on: windows-latest

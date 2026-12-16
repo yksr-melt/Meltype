@@ -24,7 +24,7 @@ internal static class SnippetsPage
     {
         // 記号は同じページの設定で変えられるので、使うたびに今の値を読む
         string Mark() => store.Current.SnippetMark is { Length: > 0 } m ? m : ";";
-        string Guide() => $"行の先頭か空白の直後に {Mark()}名前 と打って Space / Tab を押すと、登録した文に置き換えます。直後に Esc で元に戻します。";
+        string Guide() => $"{Mark()}名前 と打って Space / Tab で置き換えます。";
         var name = new TextBox { PlaceholderText = "名前 (半角の英数字・記号。例: sig)", Width = 280, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
         var text = new TextBox { PlaceholderText = "文 (複数行でもよい)", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 100 };
         var message = Pages.Message();

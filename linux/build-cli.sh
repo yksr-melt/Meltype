@@ -31,8 +31,8 @@ Usage: linux/build-cli.sh [options]
 Options:
   --setup                 Install build dependencies with apt (Ubuntu, Debian, WSL) or dnf (Fedora).
   --test                  Run Meltype.Core.Tests.
-  --mozc                  Build the Linux Mozc helper.
-  --build                 Build the Mozc helper and Linux package.
+  --mozc                  Build the Linux mozc_server.
+  --build                 Build mozc_server and the Linux package.
   --package               Build linux/build/Meltype-linux.
   --install               Build a .deb (apt) or .rpm (dnf) from linux/build/Meltype-linux and install it.
   --all                   Run --test --mozc --package. This is the default.
@@ -136,15 +136,28 @@ if [[ $setup -eq 1 ]]; then
         export PATH="$HOME/.dotnet:$PATH"
     fi
     if ! command -v bazel >/dev/null 2>&1; then
+        # CI の .github/actions/linux-mozc と同じ Bazelisk の版・SHA-256 を使う。
         case "$(uname -m)" in
-            x86_64) bazelisk_arch=amd64 ;;
-            aarch64|arm64) bazelisk_arch=arm64 ;;
+            x86_64)
+                bazelisk_arch=amd64
+                bazelisk_sha256=5a408715e932c0250d28bd84555f12edbf70117de42f9181691c736eacc4a992
+                ;;
+            aarch64|arm64)
+                bazelisk_arch=arm64
+                bazelisk_sha256=e20e8b0f4f240091b7a55bf17b9398bd4f40ee70ae0208dff95dd4c445fb4010
+                ;;
             *) echo "Unsupported CPU for automatic Bazelisk install: $(uname -m)" >&2; exit 1 ;;
         esac
         mkdir -p "$HOME/.local/bin"
-        curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-${bazelisk_arch}" \
-            -o "$HOME/.local/bin/bazel"
-        chmod +x "$HOME/.local/bin/bazel"
+        (
+            bazelisk_tmp="$(mktemp -d "$HOME/.local/bin/.bazelisk.XXXXXX")"
+            trap 'rm -rf "$bazelisk_tmp"' EXIT
+            cd "$bazelisk_tmp"
+            curl -fsSL "https://github.com/bazelbuild/bazelisk/releases/download/v1.29.0/bazelisk-linux-${bazelisk_arch}" -o bazel
+            printf '%s  bazel\n' "$bazelisk_sha256" | sha256sum -c -
+            chmod +x bazel
+            mv -T bazel "$HOME/.local/bin/bazel"
+        )
         export PATH="$HOME/.local/bin:$PATH"
         echo 'Add this to your shell profile if bazel is still not found:'
         echo '  export PATH="$HOME/.local/bin:$PATH"'
@@ -162,9 +175,9 @@ if [[ $build_mozc -eq 1 ]]; then
     need clang
     need bazel
     if [[ -n "$bazel_cache" ]]; then
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source" "$bazel_cache"
+        bash "$root/native/mozc/build-mozc.sh" "$mozc_source" "$bazel_cache"
     else
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source"
+        bash "$root/native/mozc/build-mozc.sh" "$mozc_source"
     fi
 fi
 
