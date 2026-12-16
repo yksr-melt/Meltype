@@ -1075,6 +1075,18 @@
         "url": "https://github.com/meltype/Meltype/blob/fdf80f71ab6dc2de1d6ea9db3b9be868194c1a99/CLA.md",
         "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
       }
+    },
+    {
+      "login": "toto1010orange",
+      "id": 268336098,
+      "version": 2,
+      "pullRequest": 3213,
+      "comment": "https://github.com/meltype/Meltype/pull/3213#issuecomment-7789288351",
+      "createdAt": "2026-12-16T23:32:33Z",
+      "text": {
+        "url": "https://github.com/meltype/Meltype/blob/6875140c7914bbc969e8ffd1a3105b28cd47d345/CLA.md",
+        "sha256": "96e643edb2b392d3efff3af586169774e7168404f854e005673168cfc564e559"
+      }
     }
   ]
 }
