@@ -52,8 +52,6 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 ### 作品・配信者の名前 (dictionaries/words/domain-works2-*.txt)
 
-再生成にはリポジトリのルートで `python tools/works2/generate.py` を実行します。入力の `tools/works2/source.tsv` の各行には、該当する分野辞書と同じライセンスが適用されます。
-
 各ファイルの冒頭に示した Wikipedia 各記事の投稿者によるデータを選別し、表記と読みの整理、読み・通称の補記、重複の除去、読み順への並べ替えを行いました。各記事の履歴から投稿者を確認できます。元のデータとこれらの分野辞書のライセンスは [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) です。プログラム本体のライセンスは GPL-3.0-or-later です。
 
 例外として、`domain-works2-vrchat.txt` は BOOTH の対応商品でアバターの名称を照合して独自に作成した辞書です (GPL-3.0-or-later)。画像・商品説明・モデルは含みません。
