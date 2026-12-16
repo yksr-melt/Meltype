@@ -11,6 +11,17 @@ namespace Meltype.Tests;
 
 public static class MozcServerTests
 {
+    [Fact]
+    public static void Start_ReturnsFalseWhenWindowsServerExitsBeforeConnecting()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using var directory = new TempDirectory();
+        // 引数なしですぐ終了するプログラムで、IPC を開く前に終了する mozc_server を再現する。
+        using var mozc = new MozcServer(Path.Combine(Environment.SystemDirectory, "hostname.exe"), directory.Path);
+        Assert.False(mozc.Start());
+        Assert.True(mozc.IsInstalled);
+    }
+
     [Theory]
     [InlineData(2u)] // IPC の版が違う
     [InlineData(3u)] // 同梱のものと違う実行ファイル
