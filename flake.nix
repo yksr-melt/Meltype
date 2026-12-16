@@ -22,7 +22,11 @@
     in
     {
       # fcitx5 のアドオンは、それを読む fcitx5 と同じ pkgs でビルドしないと ABI がずれる。利用者は overlay を当てた pkgs から使う
-      overlays.default = import ./nix/overlay.nix;
+      overlays.default =
+        final: prev:
+        import ./nix/overlay.nix {
+          lockedPkgs = nixpkgs.legacyPackages.${final.stdenv.hostPlatform.system};
+        } final prev;
 
       packages = forAllSystems (
         pkgs:

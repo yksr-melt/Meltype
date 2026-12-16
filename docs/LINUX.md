@@ -143,7 +143,9 @@ IBus と fcitx5 は依存に入れていないので、使う方 (`ibus` か `fc
 
 ### NixOS / home-manager
 
-このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。Meltype はソースからビルドするので、初回のビルドには時間がかかります。overlay は利用者の nixpkgs でビルドするので、nixpkgs は nixos-unstable を使います (安定版の channel では、.NET や Mozc の式が古くてビルドできないことがあります)。
+このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。overlay は利用者の nixpkgs でビルドするので、nixpkgs は nixos-unstable を使います (安定版の channel では、.NET の式が古くてビルドできないことがあります)。
+
+Mozc と llama.cpp はビルドに 30 分ほどかかるので、ビルド済みのものを Cachix の `meltype` から取れるようにしておきます。
 
 ```nix
 # flake.nix の inputs (リリースの版に固定するときは github:meltype/Meltype/v<version>)
@@ -153,6 +155,11 @@ meltype.url = "github:meltype/Meltype";
 ```nix
 # NixOS の設定
 nixpkgs.overlays = [ inputs.meltype.overlays.default ];
+
+nix.settings = {
+  extra-substituters = [ "https://meltype.cachix.org" ];
+  extra-trusted-public-keys = [ "meltype.cachix.org-1:6ebYVEN5YbzCI65/He8QbjiSzZPI7tkwni3E3kky9ao=" ];
+};
 
 # fcitx5 のとき
 i18n.inputMethod = {
@@ -169,7 +176,14 @@ i18n.inputMethod = {
 };
 ```
 
-home-manager では、overlay を当てて、上の fcitx5 のときと同じ `i18n.inputMethod` を書きます。NixOS 以外では、home-manager が入れる nixpkgs の fcitx5 で動きます (ディストリビューションの fcitx5 は、Nix で入れたアドオンを読めません)。
+home-manager では、overlay を当てて、上の fcitx5 のときと同じ `i18n.inputMethod` を書きます。NixOS 以外で Cachix の `meltype` を使うには、`/etc/nix/nix.conf` に次を書いて nix-daemon を再起動します (home-manager の `nix.settings` に書いたものは、nix-daemon の `trusted-users` に入っていないと使われません)。
+
+```
+extra-substituters = https://meltype.cachix.org
+extra-trusted-public-keys = meltype.cachix.org-1:6ebYVEN5YbzCI65/He8QbjiSzZPI7tkwni3E3kky9ao=
+```
+
+NixOS 以外では、home-manager が入れる nixpkgs の fcitx5 で動きます (ディストリビューションの fcitx5 は、Nix で入れたアドオンを読めません)。
 
 <a name="以前の-url-で登録した人"></a>
 

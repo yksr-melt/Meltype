@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
+#
+# lockedPkgs は flake.lock の nixpkgs (overlay を当てていないもの)。
+# mozc-server・llama-server は Core が別のプロセスで起動するので、利用者の pkgs と ABI を揃えなくていい。
+# lockedPkgs でビルドすると、利用者の derivation が CI (.github/workflows/nix.yml) と同じになり、Cachix の meltype から取れる
+{ lockedPkgs }:
 final: prev:
 let
   inherit (final) lib;
@@ -26,8 +31,8 @@ in
 
     meltype-core = self.callPackage ./meltype-core/package.nix { };
     meltype-settings = self.callPackage ./meltype-settings/package.nix { };
-    mozc-server = self.callPackage ./mozc-server/package.nix { };
-    llama-server = self.callPackage ./llama-server/package.nix { };
+    mozc-server = lockedPkgs.callPackage ./mozc-server/package.nix { };
+    llama-server = lockedPkgs.callPackage ./llama-server/package.nix { inherit (self) zenzaiEnv; };
     zenz-model = self.callPackage ./zenz-model/package.nix { };
     meltype = self.callPackage ./meltype/package.nix { };
     fcitx5-meltype = self.callPackage ./fcitx5-meltype/package.nix { };
