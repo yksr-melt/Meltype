@@ -220,6 +220,7 @@ public static class ZenzaiConverterTests
         Assert.Equal("水域,推移|記録|上,錠", string.Join("|", zenzai.ConvertClauses("すいいきろくじょう", null)!.Select(c => string.Join(",", c.Candidates!))), "文節ごとに Mozc の候補を選び直せる");
         Assert.Equal("きろくじょ|きろくじ|きろく|じょう", string.Join("|", engine.Requests.Select(r => r.Split('\t')).Where(f => f[0] == "C" && f[2] != "すいいきろくじょう").Select(f => f[2])),
             "作れない文節 (きろくじょう) の読みを Mozc の幅に近い順に切って変換させ、作れた幅の残りを変換させる");
+        Assert.True(new HybridConverter(mozc).IsBuiltFromMozcCandidatesNow("すいいきろくじょう", "推移記録錠") == true, "前の版が学習した Zenzai の答えを消すかの判定でも、区切りを変えて作れる答えは消さない");
     }
 
     [Fact]

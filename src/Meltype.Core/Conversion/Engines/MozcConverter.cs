@@ -77,9 +77,14 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
         WithCandidates(Request("", hiragana));
 
-    /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。答えなかったら null。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
-    internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) =>
-        ConvertWithCandidatesNow(hiragana) is { } clauses ? Align(clauses, answer) is not null : null;
+    /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (<see cref="BuildNow"/>。区切りを変えて作れるものも含む)。答えなかったら null。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
+    internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) => BuildNow(hiragana, answer) switch
+    {
+        ClauseBuild.Built => true,
+        ClauseBuild.Unbuildable => false,
+        ClauseBuild.Unanswered => null,
+        _ => throw new UnreachableException(),
+    };
 
     /// <summary>
     /// text を、文節ごとに候補を 1 つずつ選んでつなげて作れるなら、文節の区切りはそのままで、選んだ候補を文字列にした文節の並び。
