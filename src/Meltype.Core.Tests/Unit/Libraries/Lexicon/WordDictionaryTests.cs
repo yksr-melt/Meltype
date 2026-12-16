@@ -40,6 +40,15 @@ public static class WordDictionaryTests
     }
 
     [Fact]
+    public static void DomainDictionaries_HaveNoLostCharacters()
+    {
+        // 分野の辞書の元の辞書には、字が落ちて ? になった語がある (SKK-JISYO.fullname の 細川護??。参照: https://github.com/skk-dev/dict/issues/65)。作るスクリプトが捨てる
+        var lost = WordDictionary.EmbeddedNames.Where(name => name.StartsWith("domain-", StringComparison.Ordinal))
+            .SelectMany(name => WordDictionary.ReadEmbedded(name).Where(w => w.Surface.Contains('?')).Select(w => $"{name}: {w.Surface}"));
+        Assert.Empty(lost);
+    }
+
+    [Fact]
     public static void EveryWordClassHasMozcPos()
     {
         foreach (var wordClass in Enum.GetValues<WordClass>()) Assert.NotEmpty(Dictionary.UserDictionary.MozcPos(wordClass));

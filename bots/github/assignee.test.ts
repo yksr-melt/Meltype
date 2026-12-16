@@ -96,8 +96,8 @@ test("本文の Fixes / Closes / Resolves から閉じる Issue を集め、テ�
 
 test("このリポジトリの Issue の URL・owner/name#123 も読み、ほかのリポジトリのものは読まない", () => {
   const body =
-    "Fixes https://github.com/yksr-melt/Meltype/issues/1208\ncloses yksr-melt/meltype#5\n" +
-    "Resolves https://github.com/meltype/Meltype/issues/6\nfixes meltype/Meltype#7\n" +
+    "Fixes https://github.com/meltype/Meltype/issues/1208\ncloses meltype/meltype#5\n" +
+    "Resolves https://github.com/yksr-melt/Meltype/issues/6\nfixes yksr-melt/meltype#7\n" +
     "Fixes https://github.com/other/repo/issues/9\nfixes other/repo#8";
   assert.deepEqual(linkedIssues(body, repository), [1208, 5, 6, 7]);
 });

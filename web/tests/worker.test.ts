@@ -86,26 +86,25 @@ const GITHUB: Record<string, () => unknown> = {
     forks_count: 1,
     open_issues_count: 2,
   }),
-  "https://api.github.com/repos/meltype/Meltype/releases?per_page=100":
-    () => [
-      {
-        tag_name: "v1.0.0",
-        name: "v1.0.0",
-        draft: false,
-        prerelease: false,
-        published_at: "2026-10-01T00:00:00Z",
-        html_url: "https://github.com/meltype/Meltype/releases/tag/v1.0.0",
-        body: "",
-        assets: [
-          {
-            name: "a.zip",
-            size: 1,
-            download_count: 5,
-            browser_download_url: "https://example.com/a.zip",
-          },
-        ],
-      },
-    ],
+  "https://api.github.com/repos/meltype/Meltype/releases?per_page=100": () => [
+    {
+      tag_name: "v1.0.0",
+      name: "v1.0.0",
+      draft: false,
+      prerelease: false,
+      published_at: "2026-10-01T00:00:00Z",
+      html_url: "https://github.com/meltype/Meltype/releases/tag/v1.0.0",
+      body: "",
+      assets: [
+        {
+          name: "a.zip",
+          size: 1,
+          download_count: 5,
+          browser_download_url: "https://example.com/a.zip",
+        },
+      ],
+    },
+  ],
   "https://api.github.com/repos/meltype/Meltype/contributors?per_page=100":
     () => [
       {

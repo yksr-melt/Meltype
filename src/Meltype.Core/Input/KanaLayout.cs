@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Collections.Immutable;
 using Meltype.Libraries.Lexicon;
 
@@ -35,7 +36,7 @@ public enum RomajiLayout
 internal static class SkyLayout
 {
     // 二重母音・撥音のキーは、そのまま読めるローマ字にする (ん は nn。un + a が う + な にならないように)
-    private static readonly Dictionary<int, string> Keys = new()
+    private static readonly FrozenDictionary<int, string> Keys = new Dictionary<int, string>()
     {
         [0x51] = ",", [0x57] = "w", [0x45] = "r", [0x52] = "m", [0x54] = "h",
         [0x59] = "uu", [0x55] = "ai", [0x49] = "ou", [0x4F] = ".", [0x50] = "ei",
@@ -43,7 +44,7 @@ internal static class SkyLayout
         [0x48] = "u", [0x4A] = "a", [0x4B] = "o", [0x4C] = "i", [0xBB] = "e",
         [0x5A] = "p", [0x58] = "d", [0x43] = "z", [0x56] = "g", [0x42] = "b",
         [0x4E] = "unn", [0x4D] = "ann", [0xBC] = "onn", [0xBE] = "inn", [0xBF] = "enn",
-    };
+    }.ToFrozenDictionary();
 
     /// <summary>そのキーのローマ字。SKY 配列のキーでなければ null。</summary>
     public static string? Romaji(int vk) => Keys.GetValueOrDefault(vk);
@@ -83,24 +84,20 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
 
     public const int LeftThumb = 0x1D, RightThumb = 0x1C;
 
-    private static readonly Lazy<Dictionary<KanaLayout, Table>> Tables = new(() => Table.Load(DictionarySource.ReadEmbedded("kana-layouts.txt")));
+    private static readonly Lazy<FrozenDictionary<KanaLayout, Table>> Tables = new(() => Table.Load(DictionarySource.ReadEmbedded("kana-layouts.txt")));
 
     /// <summary>1 つの配列の表。並びは「仮想キーを , でつないだもの」、同時は「押したままのキー (小さい順に +) → 文字キー」。</summary>
-    private sealed class Table
+    private sealed record Table(FrozenDictionary<string, string> Sequences, FrozenSet<string> Prefixes, FrozenDictionary<(string Shifts, int Key), string> Chords)
     {
-        public readonly Dictionary<string, string> Sequences = new(StringComparer.Ordinal);
-        public readonly HashSet<string> Prefixes = new(StringComparer.Ordinal);
-        public readonly Dictionary<(string Shifts, int Key), string> Chords = [];
-
-        public static Dictionary<KanaLayout, Table> Load(string text)
+        public static FrozenDictionary<KanaLayout, Table> Load(string text)
         {
-            var tables = new Dictionary<KanaLayout, Table>();
+            var tables = new Dictionary<KanaLayout, (Dictionary<string, string> Sequences, HashSet<string> Prefixes, Dictionary<(string Shifts, int Key), string> Chords)>();
             foreach (var line in text.Split('\n'))
             {
                 if (line.Length == 0 || line[0] == '#') continue;
                 var cells = line.TrimEnd('\r').Split('\t');
                 var layout = Enum.Parse<KanaLayout>(cells[0]);
-                if (!tables.TryGetValue(layout, out var table)) tables[layout] = table = new Table();
+                if (!tables.TryGetValue(layout, out var table)) tables[layout] = table = (new(StringComparer.Ordinal), new(StringComparer.Ordinal), []);
                 if (cells[1].Contains('+'))
                 {
                     var keys = cells[1].Split('+').Select(KeyOf).ToArray();
@@ -111,7 +108,8 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
                 table.Sequences[sequence] = cells[2];
                 for (var end = sequence.IndexOf(','); end > 0; end = sequence.IndexOf(',', end + 1)) table.Prefixes.Add(sequence[..end]);
             }
-            return tables;
+            return tables.ToFrozenDictionary(e => e.Key, e => new Table(
+                e.Value.Sequences.ToFrozenDictionary(StringComparer.Ordinal), e.Value.Prefixes.ToFrozenSet(StringComparer.Ordinal), e.Value.Chords.ToFrozenDictionary()));
         }
 
         private static int KeyOf(string name) => name switch
@@ -168,7 +166,7 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
     {
         LeftThumb => "［左親指］",
         RightThumb => "［右親指］",
-        _ => Array.IndexOf(JisKeys.Vks, vk) is >= 0 and var index ? char.ToLowerInvariant(JisKeys.Names[index]).ToString() : "",
+        _ => JisKeys.Vks.IndexOf(vk) is >= 0 and var index ? char.ToLowerInvariant(JisKeys.Names[index]).ToString() : "",
     };
 
     /// <summary>打ちかけ (前置シフト・同時打鍵の打ち直し) を忘れた状態。入力を確定・取り消したときに使う。押したままの親指キーは離すまで覚えておく。</summary>
@@ -179,7 +177,7 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
     {
         var table = KanaTable;
         // 表の段のキーと親指キーのほか (BackSpace・Enter・Esc・Space など) は、ふつうのキー
-        if (table is null || shift || Array.IndexOf(JisKeys.Vks, vk) < 0 && !IsThumb(vk)) return (this, KanaStroke.NotHandled);
+        if (table is null || shift || JisKeys.Vks.IndexOf(vk) < 0 && !IsThumb(vk)) return (this, KanaStroke.NotHandled);
         if (HeldKeys.Find(key => key.Vk == vk) is { } repeated)
         {
             // シフト自身のリピートは止める。文字の長押しは押したままの親指の面で繰り返す。

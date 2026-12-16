@@ -6,9 +6,9 @@
 // 同意した人は、別のブランチ (cla-signatures) の signatures.json に、見せた本文の版・SHA-256・固定のリンクと一緒に記録し、次からは聞かない
 // (CLA 第2条第3項)。
 // 過去の貢献者は、自分の Pull Request (クローズ済みでもよい) に同意文をコメントすれば記録される。
-// Pull Request の head と、Merge Queue のマージグループで版付きの必須チェックを出す。
+// Pull Request の head に版付きの CLA status を出す (同意するまで失敗)。main の必須チェック。
 // Pull Request のイベントでは動かさない (pull_request_target を使わない)。Pull Request で必ず流れる core.yml が
-// 終わったとき (workflow_run) に、その head を確かめる。書き込むイベントでは main のコードだけを動かす。
+// 終わったとき (workflow_run) に、その head を確かめる。Pull Request のコードは動かさない (このスクリプトは main のものを使う)。
 import crypto from "node:crypto";
 import fs from "node:fs";
 import * as v from "valibot";
@@ -47,25 +47,6 @@ type Signatures = v.InferOutput<typeof Signatures>;
 const WorkflowRunEvent = v.object({
   workflow_run: v.object({ head_sha: v.string() }),
 });
-const Sha = v.pipe(v.string(), v.regex(/^[0-9a-f]{40}$/));
-const MergeGroupEvent = v.object({
-  merge_group: v.object({
-    base_ref: v.pipe(v.string(), v.regex(/^refs\/heads\/.+$/)),
-    base_sha: Sha,
-    head_sha: Sha,
-  }),
-});
-const MergeCommit = v.object({
-  parents: v.strictTuple([v.object({ sha: Sha }), v.object({ sha: Sha })]),
-});
-const MergedPull = v.intersect([
-  Pull,
-  v.object({
-    base: v.object({ ref: v.string() }),
-    merged_at: v.nullable(v.string()),
-    merge_commit_sha: v.nullable(v.string()),
-  }),
-]);
 const CommentEvent = v.object({
   issue: v.object({
     number: v.number(),
@@ -82,7 +63,7 @@ const CommentEvent = v.object({
 
 // GITHUB_EVENT_PATH は Actions が必ず渡す
 const event = v.parse(
-  v.union([WorkflowRunEvent, MergeGroupEvent, CommentEvent]),
+  v.union([WorkflowRunEvent, CommentEvent]),
   JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH!, "utf8")),
 );
 
@@ -127,7 +108,8 @@ const claRecord = {
   url: `https://github.com/${repo}/blob/${claCommit}/CLA.md`,
   sha256: ClaSha256,
 };
-// CLA 第1条の受領者。Organization 移管後のリポジトリ上の役割とは独立している。
+// 同意が要らないのは CLA 第1条の受領者 (yksr-melt の数値ユーザー ID) だけ。リポジトリが Organization にあるので、
+// 受領者も author_association は OWNER にならない。メンテナーの貢献も著作権は本人に残るので、同意してもらう
 const RecipientId = 182478812;
 
 async function gh(
@@ -174,11 +156,7 @@ async function readSignatures(): Promise<{
 
 const hasSigned = (signatures: Signatures, userId: number) =>
   signatures.signed.some(
-    (s) =>
-      s.id === userId &&
-      s.version === ClaVersion &&
-      s.text?.sha256 === ClaSha256 &&
-      !s.stoppedAt,
+    (s) => s.id === userId && s.version === ClaVersion && !s.stoppedAt,
   );
 
 /** 古い版の成功が再同意の証拠に見えないよう、版付きの status を出す。 */
@@ -195,13 +173,12 @@ async function setStatus(
 }
 
 /** 開いているすべての Pull Request。 */
-async function openPulls(base?: string) {
+async function openPulls() {
   const pulls: Pull[] = [];
-  const filter = base === undefined ? "" : `&base=${encodeURIComponent(base)}`;
   for (let page = 1; ; page++) {
     const batch = await get(
       v.array(Pull),
-      `/pulls?state=open&per_page=100&page=${page}${filter}`,
+      `/pulls?state=open&per_page=100&page=${page}`,
     );
     pulls.push(...batch);
     if (batch.length < 100) return pulls;
@@ -216,7 +193,12 @@ const pullsAt = async (sha: string) =>
  *  signatures を渡さなければ、cla-signatures ブランチから読む。 */
 async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
   signatures ??= (await readSignatures()).signatures;
-  const unsigned = unsignedPulls(pulls, signatures);
+  const unsigned = pulls.filter(
+    ({ user }) =>
+      user.id !== RecipientId &&
+      user.type !== "Bot" &&
+      !hasSigned(signatures, user.id),
+  );
   const logins = [...new Set(unsigned.map((p) => p.user.login))];
   await setStatus(
     sha,
@@ -226,64 +208,6 @@ async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
       : `${ClaStatus} に同意済みです`,
   );
   return unsigned;
-}
-
-const unsignedPulls = (pulls: Pull[], signatures: Signatures) =>
-  pulls.filter(
-    ({ user }) =>
-      user.id !== RecipientId &&
-      user.type !== "Bot" &&
-      !hasSigned(signatures, user.id),
-  );
-
-/** MERGE 方式のマージコミットを第1親でたどり、第2親の SHA に対応する PR をすべて確かめる。 */
-async function onMergeGroup({
-  merge_group: group,
-}: v.InferOutput<typeof MergeGroupEvent>) {
-  if (group.head_sha !== claCommit || group.head_sha === group.base_sha)
-    throw new Error("マージグループの SHA が不正です");
-  const base = group.base_ref.slice("refs/heads/".length);
-  const [{ signatures }, open] = await Promise.all([
-    readSignatures(),
-    openPulls(base),
-  ]);
-  const pulls: Pull[] = [];
-  let sha = group.head_sha;
-  // GitHub のマージグループの上限。想定外の履歴や方式は成功扱いにしない。
-  for (let depth = 0; depth < 100 && sha !== group.base_sha; depth++) {
-    const {
-      parents: [previous, head],
-    } = await get(MergeCommit, `/git/commits/${sha}`);
-    let matches = open.filter((pull) => pull.head.sha === head.sha);
-    if (!matches.length) {
-      // 実行開始前に先行の PR が既にマージされた場合は、そのマージコミットで照合する。
-      const merged = await get(
-        v.array(MergedPull),
-        `/commits/${sha}/pulls?per_page=100`,
-      );
-      if (merged.length === 100)
-        throw new Error(`コミット ${sha} に関連する PR が多すぎます`);
-      matches = merged.filter(
-        (pull) =>
-          pull.base.ref === base &&
-          pull.head.sha === head.sha &&
-          pull.merged_at !== null &&
-          pull.merge_commit_sha === sha,
-      );
-    }
-    if (!matches.length)
-      throw new Error(`マージコミット ${sha} の PR を特定できません`);
-    pulls.push(...matches);
-    sha = previous.sha;
-  }
-  if (sha !== group.base_sha)
-    throw new Error("マージグループの起点に到達できませんでした");
-  const unsigned = unsignedPulls(pulls, signatures);
-  if (unsigned.length)
-    throw new Error(
-      `${ClaStatus} に同意していない PR: ${unsigned.map((p) => `#${p.number} (@${p.user.login})`).join(", ")}`,
-    );
-  console.log(`${ClaStatus}: ${pulls.map((p) => `#${p.number}`).join(", ")}`);
 }
 
 /** bot の CLA のコメント (同意のお願い)。 */
@@ -312,7 +236,7 @@ const greeting = (login: string) =>
   [
     `@${login} さん、Pull Request ありがとうございます！`,
     "",
-    `Meltype は GNU GPL v3 で公開していますが、GPL v3 の条件で使えない方には作者が個別に利用を認めることがあります。これを続けられるように、貢献者ライセンス契約 (CLA) v2.0 への同意をお願いしています ([詳しく](https://github.com/${repo}/blob/main/CONTRIBUTING.md))。前の版 (v1) に同意した方にも、改めてお願いしています。`,
+    "Meltype は GNU GPL v3 で公開していますが、GPL v3 の条件で使えない方には作者が個別に利用を認めることがあります。これを続けられるように、貢献者ライセンス契約 (CLA) v2.0 への同意をお願いしています ([詳しく](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md))。前の版 (v1) に同意した方にも、改めてお願いしています。",
     "",
     "- 貢献の著作権はあなたに残ります。作者への許諾は非独占的です。",
     "- 作者は、貢献を GPL 以外の条件でも (有償・ソースを公開しない製品を含む) 利用・配布・再許諾できます。",
@@ -348,6 +272,7 @@ async function onWorkflowRun({
     }
     unsigned = await checkHead(run.head_sha, pulls);
   } catch (error) {
+    // 必須チェックなので、status を出さずに終わると PR は理由が分からないまま待ち続ける
     await setStatus(
       run.head_sha,
       "error",
@@ -421,7 +346,6 @@ async function onComment({
 
 try {
   if ("workflow_run" in event) await onWorkflowRun(event);
-  else if ("merge_group" in event) await onMergeGroup(event);
   else await onComment(event);
 } catch (error) {
   console.error(error);

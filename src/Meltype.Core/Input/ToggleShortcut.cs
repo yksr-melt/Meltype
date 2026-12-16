@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
 
 namespace Meltype.Input;
@@ -93,7 +94,7 @@ public sealed record ToggleShortcut
     };
 
     /// <summary>設定画面で選べるキー (上の名前を付けたもの)。</summary>
-    public static IReadOnlyList<int> SelectableKeys { get; } =
+    public static ImmutableArray<int> SelectableKeys { get; } =
         [Hankaku, Grave, CapsLock, VirtualKeys.OemAttn, VirtualKeys.Kana, 0x1C, 0x1D, 0x20, .. Enumerable.Range(0x41, 26), .. Enumerable.Range(0x30, 10), .. Enumerable.Range(0x70, 24)];
 
     // デフォルトの切り替えキー

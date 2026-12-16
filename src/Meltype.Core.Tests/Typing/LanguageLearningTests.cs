@@ -19,7 +19,7 @@ public static class LanguageLearningTests
     public static void CommonJapanese_NeedsTwoTimesToBecomeEnglish()
     {
         // 一度 kyouha を英字で確定しただけで、ずっと kyouha朝から… になっていた。
-        var lexicon = JapaneseLexicon.Load(TypingHarness.Detector.Romaji);
+        var lexicon = JapaneseLexicon.Load(Detection.CompositionDetector.CreateDefault().Romaji);
         Assert.True(lexicon.IsCommonJapanese("kyouha") && lexicon.IsCommonJapanese("sushi"), "よく使う日本語の読み");
         Assert.True(!lexicon.IsCommonJapanese("api") && !lexicon.IsCommonJapanese("github") && !lexicon.IsCommonJapanese("tao"), "日本語の語にならない");
         var memory = new LanguageMemory(null) { IsCommonJapanese = lexicon.IsCommonJapanese };

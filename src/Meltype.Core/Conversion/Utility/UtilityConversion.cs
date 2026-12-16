@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Config;
 using Meltype.Dictionary;
 
@@ -98,7 +99,7 @@ internal readonly record struct UtilityFormat(string Id, string Format);
 internal static class UtilityConversions
 {
     /// <summary>ユーティリティ変換の一覧。いくつかが一致したら、この順に候補を並べる。</summary>
-    internal static readonly IUtilityConversion[] All =
+    internal static readonly ImmutableArray<IUtilityConversion> All =
     [
         new BracketConversion(),
         new RepeatedPeriodsConversion(),
@@ -130,7 +131,7 @@ internal static class UtilityConversions
     ];
 
     /// <summary>関数記法の変換の一覧。名前が重なったら先のものを使う。</summary>
-    internal static readonly IFunctionConversion[] Functions =
+    internal static readonly ImmutableArray<IFunctionConversion> Functions =
     [
         new ColorConversion(),
         new UuidConversion(),
@@ -189,7 +190,7 @@ internal static class UtilityConversions
 
     private static List<T> Kept<T>(IReadOnlyList<T> items, List<bool> keep) => [.. items.Where((_, i) => keep[i])];
 
-    internal static readonly string[] WeekDays = ["日", "月", "火", "水", "木", "金", "土"];
+    internal static readonly ImmutableArray<string> WeekDays = ["日", "月", "火", "水", "木", "金", "土"];
 
     /// <summary>全角の数字を半角にして数にする。</summary>
     internal static int Number(string digits) =>

@@ -72,11 +72,9 @@ DMG からの更新も同じ手順です。更新では許可の確認は出ず�
 最初に tap を追加してからインストールします。以後は `brew upgrade --cask meltype` で更新できます。
 
 ```bash
-brew tap meltype/meltype https://github.com/meltype/Meltype.git
-brew install --cask meltype/meltype/meltype
+brew tap meltype/Meltype https://github.com/meltype/Meltype.git
+brew install --cask meltype/Meltype/meltype
 ```
-
-すでに移管前の tap を登録した環境では、GitHub のリダイレクト経由で同じリポジトリから更新できます。
 
 更新後に入力メニューから Meltype が消えたときは、[困ったとき](#困ったとき)の「設定にはあるのに入力メニューに出ない」の手順で、入力ソースに追加し直してください。
 

@@ -11,7 +11,7 @@ import {
   text,
 } from "./support";
 
-// https://github.com/yksr-melt/Meltype/issues/255 — 確定後の入力継続という部分条件。
+// https://github.com/meltype/Meltype/issues/255 — 確定後の入力継続という部分条件。
 test("text: 確定後も次の入力を受け付ける", async ({ page, ime }) => {
   const input = page.locator("#text");
   await expect(input).toHaveAttribute("type", "text");
@@ -120,7 +120,7 @@ test("未確定のまま欄を移動しても、両欄の本文を保つ", async
   await expectCompositionEnds(page, "search", 1);
 });
 
-// https://github.com/yksr-melt/Meltype/issues/474 — 属性と通常欄への復帰。内部の学習制御は対象外。
+// https://github.com/meltype/Meltype/issues/474 — 属性と通常欄への復帰。内部の学習制御は対象外。
 test("password: ASCII入力を保ち、通常欄へ戻るとIME入力を続けられる", async ({
   page,
   ime,
@@ -156,7 +156,7 @@ test("password: ASCII入力を保ち、通常欄へ戻るとIME入力を続け�
   }
 });
 
-// https://github.com/yksr-melt/Meltype/issues/516 — 既存本文保持の部分条件。OS貼付そのものは検査しない。
+// https://github.com/meltype/Meltype/issues/516 — 既存本文保持の部分条件。OS貼付そのものは検査しない。
 test("textarea: 既存本文の途中へ入力して前後とキャレットを保つ", async ({
   page,
   ime,

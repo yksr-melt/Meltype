@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Text;
 using Meltype.Detection;
 using Meltype.Dictionary;
@@ -188,7 +189,7 @@ internal static class TextSegments
 
     /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド)。</summary>
     // 語の途中の - (こーひー|shop) は対象にしない
-    private static readonly HashSet<string> WordPrefixes = ["-", "/"];
+    private static readonly FrozenSet<string> WordPrefixes = ["-", "/"];
 
     /// <summary>
     /// 語の頭に付ける記号 (- /) は、打った時点ではまだ後ろが分からないので長音・中黒 (打ち始めの /) になる。続けて打った同じ記号ごと、

@@ -42,7 +42,7 @@ flowchart TD
 | Fedora fcitx5 | `meltype-fcitx5-<版>-1.x86_64.rpm` / `meltype-fcitx5-<版>-1.aarch64.rpm` | fcitx5 アドオンの別パッケージ |
 | TTY x86_64 / ARM64 | `Meltype-<版>-tty-linux.zip` / `Meltype-<版>-tty-linux-arm64.zip` | pty で使う端末版 |
 
-正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf のリポジトリを GitHub Pages へ公開します。署名鍵が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`brew upgrade` に入れないため)。
+正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`brew upgrade` に入れないため)。
 
 Windows の [コード署名](../CODE-SIGNING.md) と [SignPath テスト署名の設定手順](../SIGNPATH-SETUP.md)。テスト署名は独立した手動ワークフローで、現在の配布手順は変更しません。
 
@@ -102,38 +102,25 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
   - **2 つ目の版からは自動**: 最初の版が取り込まれたら、`microsoft/winget-pkgs` をフォークし、`public_repo` の権限のトークンを秘密 `WINGET_TOKEN` に登録します。以後は正式版のリリースのたびに、release.yml が配布物を付けたあと `.github/workflows/winget.yml` が新しい版の Pull Request を出します (`WINGET_TOKEN` が無ければ失敗します)。使う人は `winget install Yukishiro.Meltype` / `winget upgrade Yukishiro.Meltype`
 - **Homebrew Cask**: 正式版のリリース時に `Casks/meltype.rb` の更新 PR が自動で作られます。PR を main に入れると、新しい版をこのリポジトリからインストールできます。このリポジトリを tap として登録します:
   ```bash
-  brew tap meltype/meltype https://github.com/meltype/Meltype.git
-  brew install --cask meltype/meltype/meltype
+  brew tap meltype/Meltype https://github.com/meltype/Meltype.git
+  brew install --cask meltype/Meltype/meltype
   ```
   次回から `brew upgrade --cask meltype` で更新できます。Mac の zip から cask を作る場合は `node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip` です
   - cask は Meltype.app を `~/Library/Input Methods` に入れ、`mac/install.sh` と同じく、隔離属性を外す・入力ソースに登録する・GUI のセッションで起動するところまでします。`brew upgrade` で更新、`brew uninstall --cask meltype` で外せます (`--zap` で設定と学習データも)
   - 署名と公証 (mac.yml の秘密) が無い版は、自分用の署名 (ad hoc) です。cask は隔離属性を外しますが、Homebrew の本家 (homebrew/cask) には出せません (自分の tap なら使えます)
-- **apt (.deb)**: linux.yml が amd64 / arm64 の `.deb` を作り、release.yml がリリースに付けます。署名鍵を登録すると、release.yml が署名付き apt リポジトリを GitHub Pages に自動公開します。
-  - 初回だけ GitHub の Settings → Pages → Build and deployment → Source を「GitHub Actions」にします
-  - Settings → Environments → `github-pages` → Deployment branches and tags で、タグのルール `v*` を許可します (リリースタグからの公開に必要です)
-  - Linux / WSL で GPG 鍵を作り、できた Base64 の文字列を Actions secret `APT_SIGNING_KEY_B64` に登録します。秘密鍵はコミットしません:
+- **apt (.deb)**: linux.yml が amd64 / arm64 の `.deb` を作り、release.yml がリリースに付けます。release.yml が呼ぶ packages.yml が、署名付き apt リポジトリを Cloudflare R2 の bucket `meltype-packages` の `/apt` (https://pkg.meltype.moe/apt) に公開します。
+  - R2 の準備 (meltype.moe の Cloudflare アカウントで一度だけ):
+    - R2 の bucket `meltype-packages` を作り、Settings → Custom Domains に `pkg.meltype.moe` を付けます
+    - R2 → Manage API tokens で、`meltype-packages` だけに Object Read & Write の権限を持つトークンを作ります
+    - GitHub の Settings → Environments で environment `packages` を作り、Deployment branches and tags をブランチ `main` (手動実行) とタグ `v*` (release.yml から呼ぶとき) に絞ります
+    - environment `packages` の secret に、`R2_ENDPOINT` (`https://<アカウント ID>.r2.cloudflarestorage.com`)・`R2_PACKAGES_ACCESS_KEY_ID`・`R2_PACKAGES_SECRET_ACCESS_KEY` を登録します。repository secret にすると、どのブランチのワークフローからでも読めます
+  - 署名鍵は Actions secret `APT_SIGNING_KEY_B64` (パスフレーズがあれば `APT_SIGNING_KEY_PASSPHRASE`) です。登録済みの人の keyring はこの鍵を信頼しているので、鍵を作り直すと全員が鍵を登録し直すことになります。初めて作るときは Linux / WSL で作り、できた Base64 の文字列を登録します。秘密鍵はコミットしません:
     ```bash
     gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "Meltype APT repository" rsa4096 sign 0
     fingerprint="$(gpg --batch --with-colons --list-secret-keys "Meltype APT repository" | awk -F: '$1 == "fpr" { print $10; exit }')"
     gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys "$fingerprint" | base64 -w0 > meltype-apt-signing-key.b64
     ```
-    GitHub Settings → Secrets and variables → Actions で `APT_SIGNING_KEY_B64` を作り、ファイルの内容を登録します
-  - 使う人は、次の設定を一度行うと `sudo apt update && sudo apt upgrade` で更新できます:
-    ```bash
-    sudo install -d -m 0755 /etc/apt/keyrings
-    curl -fsSL https://yksr-melt.github.io/Meltype/apt/meltype-archive-key.asc | sudo tee /etc/apt/keyrings/meltype-archive-key.asc >/dev/null
-    sudo chmod 0644 /etc/apt/keyrings/meltype-archive-key.asc
-    sudo tee /etc/apt/sources.list.d/meltype.sources >/dev/null <<'EOF'
-    Types: deb
-    URIs: https://yksr-melt.github.io/Meltype/apt
-    Suites: stable
-    Components: main
-    Architectures: amd64 arm64
-    Signed-By: /etc/apt/keyrings/meltype-archive-key.asc
-    EOF
-    sudo apt update
-    sudo apt install meltype
-    ```
-- **dnf (.rpm)**: linux.yml が x86_64 / aarch64 の `meltype` と `meltype-fcitx5` の `.rpm` を Fedora 44 で作り、AlmaLinux 9 で `meltype` を入れて確かめて、release.yml がリリースに付けます。apt と同じ署名鍵 (`APT_SIGNING_KEY_B64`) で署名した dnf リポジトリを、apt リポジトリと一緒に GitHub Pages の `/rpm` に公開します (Pages の設定は apt と共通です)。
-  - 使う人は `sudo dnf config-manager addrepo --from-repofile=https://yksr-melt.github.io/Meltype/rpm/meltype.repo` (RHEL 9 系は `sudo dnf config-manager --add-repo https://yksr-melt.github.io/Meltype/rpm/meltype.repo`) を一度行うと、`sudo dnf upgrade` で更新できます
+  - 公開に失敗したときは、`gh workflow run packages.yml -f tag=v<版>` で、そのタグのリリースから作り直せます。apt と dnf は別のジョブなので、片方が失敗しても、もう片方は更新されます
+  - 使う人の登録手順は [LINUX.md](../LINUX.md#ubuntu--debian) にあります
+- **dnf (.rpm)**: linux.yml が x86_64 / aarch64 の `meltype` と `meltype-fcitx5` の `.rpm` を Fedora 44 で作り、AlmaLinux 9 で `meltype` を入れて確かめて、release.yml がリリースに付けます。packages.yml が、apt と同じ署名鍵で署名した dnf リポジトリを、同じ bucket の `/rpm` (https://pkg.meltype.moe/rpm) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#fedora) にあります
 
