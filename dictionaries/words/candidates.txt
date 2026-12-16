@@ -1179,3 +1179,6 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 落とす	CLASS VERB_GODAN_S	READING おとす
 墜とす	CLASS VERB_GODAN_S	READING おとす
 堕とす	CLASS VERB_GODAN_S	READING おとす
+# Issue #2827 (鉄道)。読み全体を 1 つの文節にまとめるため、分野の辞書 (domain-railways-terms.txt) でなくここに書く
+緩解音	CLASS NOUN	READING かんかいおん
+國鐵廣島	CLASS PROPER_NOUN	READING こくてつひろしま

@@ -47,3 +47,7 @@ llama.log
 
 # Node.js の依存 (型検査)
 node_modules/
+
+# nix build の出力
+result
+result-*

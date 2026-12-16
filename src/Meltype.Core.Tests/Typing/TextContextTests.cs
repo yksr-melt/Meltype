@@ -136,6 +136,16 @@ public static class TextContextTests
     }
 
     [Fact]
+    public static void Issue3165_AfterTextWhileComposing_IsTheTextBeforeComposing()
+    {
+        // Firefox (IBus) は、変換中の文字が縮むと、前の変換中の文字の末尾をキャレットの後ろの文字として渡す (UIのすbet → UIのすべて の t)
+        var session = new TestSession(() => new Settings { LiveConversion = false, PredictiveCandidates = false, SpaceAroundEnglish = true });
+        foreach (var c in "kyouha") session.HandleKey(0, c, false, false, false, false, "", session.IsComposing ? "t" : "");
+        var result = session.HandleKey(VirtualKeys.Return, null, false, false, false, false, "", "t");
+        Assert.Equal("きょうは", string.Concat(result.Commits.Select(edit => edit.Text)));
+    }
+
+    [Fact]
     public static void OwnCommit_IsForgotten_WhenAKeyGoesToTheApp()
     {
         // Enter で送信・全選択して削除。欄は確定の前と同じ空に戻る

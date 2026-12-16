@@ -1,9 +1,9 @@
 # リリース。タグ (v*) の push と、bot の /release・/pre-release (タグで workflow_dispatch する) で動く。
 # windows.yml・mac.yml・linux.yml・tui.yml を呼んで配布物を作り、タグならリリースに添付する。
-#   publish             … 配布物をタグのリリースに添付して公開する (bot が作った下書きがあれば、それに付ける)
+#   publish             … 配布物をタグのリリースに添付して公開する (bot が作った下書きがあれば、それに付ける)。main の Web サイトのデプロイ (web.yml) が終わるのを待つ
 #   homebrew            … Casks/meltype.rb の更新 PR を作る (main は PR 必須のため)
 #   winget              … winget-pkgs に新しい版の PR を出す (winget.yml)
-#   packages            … apt と dnf のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
+#   packages            … apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
 # homebrew・winget・packages は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
 # この 3 つはプレリリース (版に - が入るタグ) では動かさない: どれも使う人を選ばずに更新を届けるので、正式版を使っている人にプレリリースが入る。
 # apt のリポジトリは最後に公開した版しか持たないので、プレリリースを出すと正式版を入れ直すこともできなくなる。
@@ -53,10 +53,23 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, mac, linux, tui]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # web.yml の 2 つのジョブの上限 (10 分ずつ) と、配布物の添付の 10 分
+    timeout-minutes: 30
     permissions:
       contents: write
+      # gh run watch が、実行の状態 (actions) と注釈 (checks) を読む
+      actions: read
+      checks: read
     steps:
+      # Web サイトはリリースの本文を公開と同時に載せるので、本文の新しい書き方を読めるサイトが出てから公開する。
+      # web.yml は web/ などを変えた push でだけ動くので、タグのコミットでなく main の最新の実行を見る。デプロイに失敗していたら公開しない
+      - name: Wait for the website deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run="$(gh run list --workflow web.yml --branch main --event push --limit 1 --json databaseId --jq '.[0].databaseId')"
+          gh run watch "$run" --exit-status
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: meltype-*
@@ -71,6 +84,8 @@ jobs:
             dist/Meltype-*-setup.exe
             dist/meltype_*.deb
             dist/meltype-*.rpm
+            dist/meltype-*.pkg.tar.zst
+            dist/meltype-*.flatpak
           fail_on_unmatched_files: true
 
   winget:

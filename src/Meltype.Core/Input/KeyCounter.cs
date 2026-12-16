@@ -88,7 +88,7 @@ public sealed partial class KeyCounter
             (data.Enabled, data.DiscordPresence) = (null, null);
             read = (data, legacy);
         });
-        return readable ? read : null;
+        return readable != DataFileRead.Unreadable ? read : null;
     }
 
     private static Data Sum(Data file, Data pending)
@@ -484,7 +484,7 @@ public sealed partial class KeyCounter
         ["down"] = "↓",
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。打鍵数の画面のキーボードの図も、この名前で数を引く。</summary>
+    /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。設定アプリの打鍵数のキーボードの図も、この名前で数を引く。</summary>
     public static string KeyName(int vk) => vk switch
     {
         >= 0x41 and <= 0x5A or >= 0x30 and <= 0x39 => ((char)vk).ToString(),
