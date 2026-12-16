@@ -9,6 +9,7 @@
 // Pull Request のコードは取ってくるだけで、実行はしない (ビルドもスクリプトも動かさない)。
 import { execFileSync } from "node:child_process";
 import * as v from "valibot";
+import { cell, codeCell } from "./markdown.ts";
 
 const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const repo = process.env.GITHUB_REPOSITORY;
@@ -201,7 +202,7 @@ async function upsert(
 }
 
 function fileList(files: string[]) {
-  const lines = files.slice(0, MaxFiles).map((f) => `  - \`${f}\``);
+  const lines = files.slice(0, MaxFiles).map((f) => `  - ${codeCell(f)}`);
   if (files.length > MaxFiles)
     lines.push(`  - ほか ${files.length - MaxFiles} 件`);
   return lines;
@@ -249,7 +250,7 @@ async function reportForecast(pr: Pull, hits: Hit[] | null) {
   ];
   for (const { other, files } of hits) {
     lines.push(
-      `- #${other.number} ${other.title} (@${other.user.login})`,
+      `- #${other.number} ${cell(other.title)} (${cell(`@${other.user.login}`)})`,
       ...fileList(files),
     );
   }
