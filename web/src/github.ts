@@ -57,24 +57,7 @@ async function api<T>(path: string, env: Env): Promise<T> {
     "x-github-api-version": "2022-11-28",
   };
   if (env.GITHUB_TOKEN) headers.authorization = `Bearer ${env.GITHUB_TOKEN}`;
-  const url = `https://api.github.com${path}`;
-  let response = await fetch(url, { headers });
-  // 公開情報の取得専用のトークンは、リポジトリの移管や失効で使えなくなることがある。
-  // 回数制限でなければ、認証なしでも取得できる。
-  if (
-    env.GITHUB_TOKEN &&
-    (response.status === 401 ||
-      response.status === 404 ||
-      (response.status === 403 &&
-        response.headers.get("x-ratelimit-remaining") !== "0" &&
-        !response.headers.has("retry-after") &&
-        !(await response.text()).toLowerCase().includes("rate limit")))
-  ) {
-    console.warn(`GitHub ${path}: ${response.status} (認証なしで再取得)`);
-    if (!response.bodyUsed) await response.body?.cancel();
-    delete headers.authorization;
-    response = await fetch(url, { headers });
-  }
+  const response = await fetch(`https://api.github.com${path}`, { headers });
   if (!response.ok) throw new Error(`GitHub ${path}: ${response.status}`);
   return response.json();
 }
@@ -167,7 +150,6 @@ let refreshStartedAt = 0;
 
 async function refresh(env: Env): Promise<string> {
   const value = JSON.stringify(await fetchSummary(env));
-  // KV に書けなくても、今取得できた情報は表示する。
   try {
     await env.CACHE.put(CACHE_KEY, value, {
       expirationTtl: KEEP,

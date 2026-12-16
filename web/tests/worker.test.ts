@@ -119,15 +119,7 @@ const GITHUB: Record<string, () => unknown> = {
 
 let turnstileAnswer: Record<string, unknown>;
 let turnstileRequests: { type: string | null; body: unknown }[];
-let github: {
-  calls: number;
-  down: boolean;
-  stars: number;
-  tokenStatus?: number;
-  tokenRateLimited?: boolean;
-  tokenMessage?: string;
-  tokens: (string | null)[];
-};
+let github: { calls: number; down: boolean; stars: number };
 let githubApp: ((url: string, init: RequestInit) => Promise<Response>) | null;
 globalThis.fetch = async (
   input: string | URL | Request,
@@ -146,15 +138,6 @@ globalThis.fetch = async (
   const githubResponse = GITHUB[url];
   if (githubResponse) {
     github.calls++;
-    const token = new Headers(init.headers).get("authorization");
-    github.tokens.push(token);
-    if (token && github.tokenStatus)
-      return new Response(github.tokenMessage ?? "token rejected", {
-        status: github.tokenStatus,
-        headers: github.tokenRateLimited
-          ? { "x-ratelimit-remaining": "0" }
-          : {},
-      });
     return github.down
       ? new Response("down", { status: 503 })
       : Response.json(githubResponse());
@@ -224,7 +207,7 @@ beforeEach(() => {
     hostname: "meltype.moe",
   };
   turnstileRequests = [];
-  github = { calls: 0, down: false, stars: 100, tokens: [] };
+  github = { calls: 0, down: false, stars: 100 };
   githubApp = null;
   pending = [];
   typingDb = new FakeD1("migrations-typing");
@@ -1009,45 +992,6 @@ describe("報告の振り分け", async () => {
 });
 
 describe("GitHub の情報のキャッシュ (KV)", () => {
-  it("有効なトークンで GitHub を読めるなら匿名で取り直さない", async () => {
-    env.GITHUB_TOKEN = "token";
-    const response = await call("/api/github");
-    assert.equal(response.status, 200);
-    assert.deepEqual(github.tokens, Array(3).fill("Bearer token"));
-  });
-
-  for (const status of [401, 403, 404]) {
-    it(`トークンで GitHub を読めなくても (${status}) 公開情報を読める`, async () => {
-      env.GITHUB_TOKEN = "token";
-      github.tokenStatus = status;
-      const response = await call("/api/github");
-      assert.equal(response.status, 200);
-      const data = await response.json();
-      assert.equal(data.stars, 100);
-      assert.equal(data.totalDownloads, 5);
-      assert.equal(data.releases.length, 1);
-      assert.equal(data.contributors.length, 1);
-      assert.equal(github.tokens.filter((token) => token === null).length, 3);
-      assert.equal(env.CACHE.puts.length, 1);
-    });
-  }
-
-  it("GitHub の回数制限は認証なしで取り直さない", async () => {
-    env.GITHUB_TOKEN = "token";
-    github.tokenStatus = 403;
-    github.tokenRateLimited = true;
-    assert.equal((await call("/api/github")).status, 502);
-    assert.deepEqual(github.tokens, Array(3).fill("Bearer token"));
-  });
-
-  it("GitHub の二次回数制限は応答の本文だけに書いてあっても取り直さない", async () => {
-    env.GITHUB_TOKEN = "token";
-    github.tokenStatus = 403;
-    github.tokenMessage = "You have exceeded a secondary rate limit.";
-    assert.equal((await call("/api/github")).status, 502);
-    assert.deepEqual(github.tokens, Array(3).fill("Bearer token"));
-  });
-
   it("KV に書けなくても取得できた GitHub の情報を返す", async () => {
     env.CACHE.put = async () => {
       throw new Error("KV write failed");
