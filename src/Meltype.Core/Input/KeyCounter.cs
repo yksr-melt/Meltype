@@ -15,8 +15,9 @@ namespace Meltype.Input;
 /// <summary>
 /// 打鍵数のカウンター (typect / タイプ数カウンターのように、合計・日ごと・キーごとに数える)。
 /// キーを処理するスレッドから Count を呼び、ファイル (keycount.json) には Save でまとめて書く。
-/// 設定アプリも同じファイルを開いて見せ、取り込み・リセットをして書く。ほかのプロセスが書き換えたら、保存せずに読み直す
-/// (<see cref="Config.FileStamp"/>。まだ保存していない打鍵数 (最長 1 分) は捨てる)。
+/// keycount.json は、入力している Meltype (Mac・Linux はアプリごとにプロセスが分かれることがある) と設定アプリ (取り込み・リセット) が書く。
+/// どのプロセスも、ロックファイル (keycount.json.lock) を取ってから読み直し・変更・書き込みをし、保存ではまだ保存していない分だけを足す
+/// (ほかのプロセスが書いた分を上書きしない)。
 /// 打った文字は残さない (どのキーを何回押したかだけ)。数えるかどうかは設定 (<see cref="KeyCountMode"/>) で決め、ここでは見ない。
 /// </summary>
 public sealed partial class KeyCounter
@@ -41,48 +42,104 @@ public sealed partial class KeyCounter
         public bool? DiscordPresence { get; set; }
     }
 
+    // path が null (テスト) のときは、ファイルの代わりに _memory に書く
     private readonly string? _path;
+    private Data _memory = new();
     private readonly Lock _lock = new();
     private readonly HashSet<int> _held = [];
+    // 最後に読んだファイルの中身に、まだ保存していない分 (_pending) を足したもの。画面と Discord に出す
     private Data _data = new();
-    private bool _dirty;
-    // 読めなかった keycount.json は Changed のままになる (DataFile.Load が Forget する)。読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
-    private readonly FileStamp _stamp;
+    private Data _pending = new();
 
     public KeyCounter(string? path)
     {
         _path = path;
-        _stamp = new FileStamp(path);
-        Load();
+        Refresh();
     }
 
     /// <summary>データフォルダーの keycount.json。</summary>
     public static KeyCounter Open(string dataDirectory) => new(Path.Combine(dataDirectory, FileName));
 
-    /// <summary>ほかのプロセスが keycount.json を書き換えていたら読み直す。まだ保存していない打鍵数は捨てる。</summary>
+    /// <summary>keycount.json を読み直す (ほかのプロセスが保存した分を出す)。読めなければ前の数のまま。</summary>
     public void Refresh()
     {
-        if (!_stamp.Changed) return;
-        _stamp.Synced();
-        Load();
+        if (Read() is { } file) Show(file.Data);
     }
 
-    private void Load() =>
-        DataFile.Load(_path, "打鍵数", json =>
+    private void Show(Data file)
+    {
+        lock (_lock) _data = Sum(file, _pending);
+    }
+
+    /// <summary>ファイルの中身。無ければ空、壊れていれば空 (DataFile.Load が .broken に残す)、読めなければ null。Legacy は前の版の設定が書いてあったこと。</summary>
+    private (Data Data, bool Legacy)? Read()
+    {
+        if (_path is null) return (_memory, false);
+        var read = (Data: new Data(), Legacy: false);
+        var readable = DataFile.Load(_path, "打鍵数", json =>
         {
             var data = JsonSerializer.Deserialize(json, KeyCountJsonContext.Default.Data) ?? new Data();
             data.Days ??= [];
             data.Keys ??= [];
             data.ImportedHashes ??= [];
             if (data.Hours is not { Length: 24 }) data.Hours = new long[24];
-            lock (_lock)
-            {
-                // 設定は先に移してある (Settings.LoadOrThrow)
-                _dirty = LegacyMode(data) is not null;
-                (data.Enabled, data.DiscordPresence) = (null, null);
-                _data = data;
-            }
-        }, _stamp);
+            // 設定は先に移してある (Settings.LoadOrThrow)。書き直して消す
+            var legacy = LegacyMode(data) is not null;
+            (data.Enabled, data.DiscordPresence) = (null, null);
+            read = (data, legacy);
+        });
+        return readable ? read : null;
+    }
+
+    private static Data Sum(Data file, Data pending)
+    {
+        var sum = new Data { Total = file.Total, Days = new(file.Days), Hours = (long[])file.Hours.Clone(), Keys = new(file.Keys), ImportedHashes = [.. file.ImportedHashes] };
+        AddTo(sum, pending);
+        return sum;
+    }
+
+    private static void AddTo(Data target, Data counts)
+    {
+        target.Total += counts.Total;
+        foreach (var (d, v) in counts.Days) target.Days[d] = target.Days.GetValueOrDefault(d) + v;
+        foreach (var (k, v) in counts.Keys) target.Keys[k] = target.Keys.GetValueOrDefault(k) + v;
+        for (var h = 0; h < 24; h++) target.Hours[h] += counts.Hours[h];
+    }
+
+    /// <summary>
+    /// ほかのプロセスと重ならないように、ファイルを読み直して change に渡し、返した中身を書く (null なら書かない)。
+    /// ファイルを読めない・書けない・ロックを取れないときは IOException などを投げる (0 から数えた打鍵数で上書きしない)。
+    /// </summary>
+    private void Update(Func<Data, bool, Data?> change)
+    {
+        using var fileLock = LockFile();
+        var (file, legacy) = Read() ?? throw new IOException("keycount.json を読めませんでした");
+        var written = change(file, legacy);
+        if (written is null)
+        {
+            Show(file);
+            return;
+        }
+        if (_path is null) _memory = written;
+        else
+        {
+            var json = JsonSerializer.Serialize(written, KeyCountJsonContext.Default.Data);
+            DataFile.Write(_path, temp => File.WriteAllText(temp, json));
+        }
+        Show(written);
+    }
+
+    private FileStream? LockFile()
+    {
+        if (_path is null) return null;
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        // ほかのプロセスの読み書き (数ミリ秒) が終わるまで、1 秒まで待つ。.NET は Mac・Linux でも FileShare.None をロック (flock) にする
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return new FileStream(_path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException) when (attempt < 50) { Thread.Sleep(20); }
+        }
+    }
 
     public static string DayKey(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -141,12 +198,17 @@ public sealed partial class KeyCounter
 
     private void Add(string? key, DateTime now)
     {
-        _data.Total++;
+        Add(_data, key, now);
+        Add(_pending, key, now);
+    }
+
+    private static void Add(Data data, string? key, DateTime now)
+    {
+        data.Total++;
         var day = DayKey(now);
-        _data.Days[day] = _data.Days.GetValueOrDefault(day) + 1;
-        if (key is not null) _data.Keys[key] = _data.Keys.GetValueOrDefault(key) + 1;
-        _data.Hours[now.Hour]++;
-        _dirty = true;
+        data.Days[day] = data.Days.GetValueOrDefault(day) + 1;
+        if (key is not null) data.Keys[key] = data.Keys.GetValueOrDefault(key) + 1;
+        data.Hours[now.Hour]++;
     }
 
     public long Total { get { lock (_lock) return _data.Total; } }
@@ -202,39 +264,31 @@ public sealed partial class KeyCounter
         }
     }
 
-    /// <summary>数えた分をすべて 0 に戻して保存する。</summary>
-    public void Reset()
-    {
-        Refresh();
-        lock (_lock)
+    /// <summary>数えた分をすべて 0 に戻して保存する。保存できなければ IOException などを投げる (<see cref="DataFile.IsFileError"/>)。</summary>
+    public void Reset() =>
+        Update((_, _) =>
         {
-            _data = new Data();
-            _dirty = true;
-        }
-        Save();
-    }
+            lock (_lock) _pending = new Data();
+            return new Data();
+        });
 
-    /// <summary>変わっていればファイルに書く。ほかのプロセスが書き換えていたら、書かずに読み直す。</summary>
+    /// <summary>まだ保存していない打鍵数を、ファイルの中身に足して書く。読めない・書けないときは、次の保存でまた足す。</summary>
     public void Save()
     {
-        if (_path is null) return;
-        Refresh();
-        if (_stamp.Changed) return;
-        string json;
-        lock (_lock)
-        {
-            if (!_dirty) return;
-            json = JsonSerializer.Serialize(_data, KeyCountJsonContext.Default.Data);
-            _dirty = false;
-        }
+        Data pending;
+        lock (_lock) (pending, _pending) = (_pending, new Data());
         try
         {
-            DataFile.Write(_path, temp => File.WriteAllText(temp, json));
-            _stamp.Synced();
+            Update((file, legacy) =>
+            {
+                if (pending.Total == 0 && !legacy) return null;
+                AddTo(file, pending);
+                return file;
+            });
         }
-        catch (Exception ex) when (Config.DataFile.IsFileError(ex))
+        catch (Exception ex) when (DataFile.IsFileError(ex))
         {
-            lock (_lock) _dirty = true;
+            lock (_lock) AddTo(_pending, pending);
             Diagnostics.Log.Warn($"打鍵数を保存できませんでした: {ex.Message}");
         }
     }
@@ -325,27 +379,24 @@ public sealed partial class KeyCounter
         return true;
     }
 
-    /// <summary>取り込んだ分を足して保存する。source は二重に取り込まないためのハッシュの元。</summary>
+    /// <summary>
+    /// 取り込んだ分を足して保存する。source は二重に取り込まないためのハッシュの元。
+    /// 保存できなければ IOException などを投げる (<see cref="DataFile.IsFileError"/>)。
+    /// </summary>
     private ImportResult Add(byte[] source, long added, Dictionary<string, long> keys, Dictionary<string, long> days, long[]? hours)
     {
         var hash = Convert.ToHexString(SHA256.HashData(source));
-        Refresh();
-        lock (_lock)
+        if (added == 0) return new ImportResult(0, keys.Count, days.Count);
+        var duplicate = false;
+        Update((file, _) =>
         {
-            if (added > 0 && _data.ImportedHashes.Contains(hash)) return new ImportResult(0, 0, 0, Duplicate: true);
-            _data.Total += added;
-            foreach (var (k, v) in keys) _data.Keys[k] = _data.Keys.GetValueOrDefault(k) + v;
-            foreach (var (d, v) in days) _data.Days[d] = _data.Days.GetValueOrDefault(d) + v;
-            if (hours is not null)
-                for (var h = 0; h < 24; h++) _data.Hours[h] += hours[h];
-            if (added > 0)
-            {
-                _data.ImportedHashes.Add(hash);
-                _dirty = true;
-            }
-        }
-        Save();
-        return new ImportResult(added, keys.Count, days.Count);
+            duplicate = file.ImportedHashes.Contains(hash);
+            if (duplicate) return null;
+            AddTo(file, new Data { Total = added, Keys = keys, Days = days, Hours = hours ?? new long[24] });
+            file.ImportedHashes.Add(hash);
+            return file;
+        });
+        return duplicate ? new ImportResult(0, 0, 0, Duplicate: true) : new ImportResult(added, keys.Count, days.Count);
     }
 
     // 名前 (無くてもよい) と、行の最後の数。区切りは , タブ : = 空白

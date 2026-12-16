@@ -114,7 +114,7 @@ public static class ExternalEditTests
         }
         Assert.Equal(12345L, new KeyCounter(path).Total, "読めないあいだは保存しない");
         counter.Save();
-        Assert.Equal(12345L, counter.Total, "読めるようになったら読み直す");
+        Assert.Equal(12346L, new KeyCounter(path).Total, "読めるようになったら、読めなかったあいだに数えた分も足して保存する");
     }
 
     [Fact]
@@ -128,20 +128,45 @@ public static class ExternalEditTests
 
         var app = KeyCounter.Open(directory.Path);
         Assert.Equal(1L, app.Total, "設定アプリは入力している Meltype が保存した打鍵数を読む");
+        ime.Count(0, 'b', DateTime.Today);
         Assert.Equal(12L, app.Import("a=5\nb=7\n").Total);
-        Tick();
 
         ime.Count(0, 'c', DateTime.Today);
         ime.Save();
-        Assert.Equal(13L, KeyCounter.Open(directory.Path).Total, "設定アプリで取り込んだ分を、入力している Meltype の保存で消さない");
-        Assert.Equal(13L, ime.Total, "入力している Meltype も取り込んだ分を読み直す");
-        Tick();
+        Assert.Equal(15L, KeyCounter.Open(directory.Path).Total, "設定アプリで取り込んだ分を、入力している Meltype の保存で消さない");
+        Assert.Equal(15L, ime.Total, "入力している Meltype も取り込んだ分を読み直す");
 
+        ime.Count(0, 'd', DateTime.Today);
         app.Reset();
-        Tick();
         ime.Save();
         app.Refresh();
-        Assert.Equal(0L, app.Total, "設定アプリでリセットした打鍵数を書き戻さない");
+        Assert.Equal(1L, app.Total, "リセットした打鍵数を書き戻さず、まだ保存していなかった 1 打だけ足す");
+    }
+
+    [Fact]
+    public static void KeyCountsSavedByTwoProcesses_AreBothKept()
+    {
+        // Mac・Linux は、アプリごとに入力している Meltype のプロセスが分かれることがある
+        using var directory = new TempDirectory();
+        var first = KeyCounter.Open(directory.Path);
+        var second = KeyCounter.Open(directory.Path);
+        first.Count(0, 'a', DateTime.Today);
+        second.Count(0, 'b', DateTime.Today);
+        second.Count(0, 'c', DateTime.Today);
+        first.Save();
+        second.Save();
+        Assert.Equal(3L, KeyCounter.Open(directory.Path).Total);
+    }
+
+    [Fact]
+    public static void KeyCountResetThatCannotBeSaved_Throws()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("keycount.json", "{\"Total\":12345}");
+        var app = new KeyCounter(path);
+        using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            Assert.Throws<IOException>(app.Reset);
+        Assert.Equal(12345L, new KeyCounter(path).Total, "保存できなかったリセットは、ファイルを変えない");
     }
 
     [Fact]

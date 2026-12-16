@@ -17,7 +17,7 @@ namespace Meltype.SettingsApp;
 /// <summary>
 /// 打鍵数・ログ: 分類の設定の下に、打鍵数 (typect / タイプ数カウンターのように、今日・キーごと・時間帯・日ごと) を図で見せる。
 /// 数は、入力している Meltype が 1 分ごとに保存する keycount.json を読む (<see cref="KeyCounter"/>)。
-/// typect から引き継ぐ・リセットもここで keycount.json に書き、入力している Meltype は次の保存のときに読み直す。
+/// typect から引き継ぐ・リセットもここで keycount.json に書く。
 /// </summary>
 internal static class KeyCountPage
 {
@@ -38,10 +38,21 @@ internal static class KeyCountPage
             view.Children.AddRange(Charts(counter));
         }
 
+        // 取り込み・リセットは、keycount.json に書けたときだけ終わったと出す (書けなければ何も変えていない)
+        bool Failed(Exception ex)
+        {
+            if (ex is not (IOException or UnauthorizedAccessException)) return false;
+            Pages.Show(message, $"打鍵数を読み書きできませんでした: {ex.Message}", error: true);
+            return true;
+        }
+
         async Task Import(Func<Task<KeyCounter.ImportResult?>> read)
         {
             Pages.Show(message, "");
-            if (await read() is not { } result) return;
+            KeyCounter.ImportResult? imported;
+            try { imported = await read(); }
+            catch (Exception ex) when (Failed(ex)) { return; }
+            if (imported is not { } result) return;
             Reload();
             if (result.Duplicate) Pages.Show(message, "この内容は取り込み済みです。二重に足さないよう、何もしませんでした。");
             else if (result.Total > 0) Pages.Show(message, $"{N(result.Total)} 打を引き継ぎました (キー {result.Keys} 種類・{result.Days} 日分)。");
@@ -60,7 +71,8 @@ internal static class KeyCountPage
         var reset = SettingEditors.Button("リセット…", async () =>
         {
             if (!await Dialogs.Ask(owner, "打鍵数", "打鍵数をすべて 0 に戻しますか？", ok: "0 に戻す")) return;
-            counter.Reset();
+            try { counter.Reset(); }
+            catch (Exception ex) when (Failed(ex)) { return; }
             Pages.Show(message, "打鍵数を 0 に戻しました。");
             Reload();
         });
