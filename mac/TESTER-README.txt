@@ -23,6 +23,6 @@ Meltype はアプリではなく「入力ソース」(日本語入力) です。
   設定の一覧に Meltype がある場合は、一度「–」で外してから追加し直してください。
 
 ■ 使い方・困ったとき・アンインストール
-  ・Mac 版の説明: https://github.com/yksr-melt/Meltype/blob/main/docs/MACOS.md
-  ・キー操作と機能: https://github.com/yksr-melt/Meltype/blob/main/docs/USAGE.md
+  ・Mac 版の説明: https://github.com/meltype/Meltype/blob/main/docs/MACOS.md
+  ・キー操作と機能: https://github.com/meltype/Meltype/blob/main/docs/USAGE.md
   ・不具合の報告: 入力メニューの「不具合の報告・提案…」

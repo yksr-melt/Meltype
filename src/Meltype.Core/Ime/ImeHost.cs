@@ -17,7 +17,7 @@ public interface IImeEnvironment
     /// <summary>ユーザーが登録した定型文。</summary>
     SnippetStore Snippets { get; }
 
-    /// <summary>クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
+    /// <summary>クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
     string? ClipboardText { get; }
 
     /// <summary>
@@ -57,7 +57,8 @@ public sealed class ImeHost
 
     // 入力欄ごとの状態。処理は ImeSession の関数が受け取って書き換える
     private readonly Dictionary<string, ImeSessionState> _sessions = [];
-    private static long s_rev;
+    // 応答の状態の世代 (ImeState.Revision)。フロントは同じ ImeHost の応答どうしを比べる
+    private long _revision;
 
     public int SessionCount => _sessions.Count;
 
@@ -131,7 +132,7 @@ public sealed class ImeHost
             {
                 // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)
                 var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && InputModes.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
-                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(current, e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
+                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
             }
             session = ImeSession.Create(env);
             _sessions[id] = session;
@@ -139,10 +140,10 @@ public sealed class ImeHost
         return ImeSession.Handle(session, env, e, NextRev());
     }
 
-    private static long NextRev() => Interlocked.Increment(ref s_rev);
+    private long NextRev() => ++_revision;
 
     private static SessionResult Pass => new(false, [], null);
 
-    private static ImeOutput Inactive() =>
+    private ImeOutput Inactive() =>
         new(new ImeState { Capture = new ImeCapture(), Revision = NextRev() }, Pass);
 }

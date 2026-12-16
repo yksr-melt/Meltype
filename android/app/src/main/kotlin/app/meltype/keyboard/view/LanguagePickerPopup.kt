@@ -68,6 +68,7 @@ internal class LanguagePickerPopup(private val context: Context) {
         ) + if (allowEmoji) listOf(Item("絵文字", emoji = true)) else emptyList()
 
         val palette = Palette.of(context)
+        val stroke = (1f * density).toInt().coerceAtLeast(1)
         val rowViews = ArrayList<TextView>()
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -75,6 +76,7 @@ internal class LanguagePickerPopup(private val context: Context) {
             background = GradientDrawable().apply {
                 setColor(palette.key)
                 cornerRadius = 17f * density
+                setStroke(stroke, palette.outline)
             }
         }
         items.forEach { item ->

@@ -37,8 +37,7 @@ internal sealed class MeltypeEngine : IDisposable
 
     private readonly HashSet<int> _toggleKeyDown = [];
 
-    /// <summary>打鍵数のカウンター (設定アプリの「打鍵数」)。</summary>
-    public KeyCounter KeyCounter { get; }
+    private readonly KeyCounter _keyCounter;
 
     // ほかのソフトが送ったキーを通したことを、1 回だけログに書いたか (#250)
     private bool _injectedHintLogged;
@@ -60,7 +59,7 @@ internal sealed class MeltypeEngine : IDisposable
         Load(runtime.Settings.Current);
         SaveKeyboardIfTsfUnusable();
         _monitor = new KeyboardMonitor(OnKey, OnMouseButton, OnForegroundChanged, OnFocusChanged);
-        KeyCounter = runtime.StartKeyCount();
+        _keyCounter = runtime.StartKeyCount();
     }
 
     /// <summary>設定・辞書・学習データ (どの OS も同じもの)。</summary>
@@ -150,10 +149,10 @@ internal sealed class MeltypeEngine : IDisposable
             // キー配列を変えるソフト (ULE4JIS: US 配列にする) も、押したキーを別のキーとして送り直すので、ほかのソフトが送ったキーとして届く (issue #250)。
             // Windows のタッチキーボードの打鍵も同じ (issue #729)
             _injectedHintLogged = true;
-            Log.Info("ほかのソフトが送ったキーを、変換せずにそのままアプリに通しました。Windows のタッチキーボード・ULE4JIS などキー配列を変えるソフト・遠隔操作で打っているなら、設定「遠隔操作などの入力も処理する」を ON にしてください。");
+            Log.Info("ほかのソフトが送ったキーを、変換せずにそのままアプリに通しました。Windows のタッチキーボード・ULE4JIS などキー配列を変えるソフト・遠隔操作で打っているなら、設定「ほかのソフトが送ったキーも処理する」を ON にしてください。");
         }
         if (e.Injected) return false;
-        KeyCounter.Count(e, DateTime.Now, KeyCountAllowed(settings));
+        _keyCounter.Count(e, DateTime.Now, KeyCountAllowed(settings));
         if (e.IsUp && _toggleKeyDown.Remove(e.Vk)) return true;
         // Ctrl + 半角/全角: Meltype 全体の有効/無効 (どちらのモードでも)。変換ボックスの後始末が要るので切り替え自体は UI スレッドで行う。
         if (VirtualKeys.IsHankakuZenkaku(e.Vk) && e.IsDown && IsDown(VirtualKeys.Control))
@@ -218,6 +217,7 @@ internal sealed class MeltypeEngine : IDisposable
         else Keyboard?.Refresh();
         // Meltype IME のモードにしたら (設定アプリでも、Meltype IME の登録でも)、いま使う入力方式も Meltype IME にする (Win + Space で選び直さなくてよいように)
         if (SwitchesToTsf(previous.Mode, next.Mode)) Tip.TipServer.ActivateForSession();
+        if (next.Mode == InputMode.Tsf) Tip.TipServer.NotifySettingsChanged();
         Log.Info($"設定を反映しました (モード: {next.Mode}, 有効: {(next.Enabled ? "ON" : "OFF")}, 自動判定: {(next.AutoDetection ? "ON" : "OFF")}, 入力方式: {next.InputStyle})。");
     }
 
@@ -234,8 +234,8 @@ internal sealed class MeltypeEngine : IDisposable
         _disposed = true;
         _monitor.Dispose();
         _remote.Dispose();
-        Runtime.Dispose();
+        // ログのファイルは Runtime が閉じるので、先に書く
         Log.Info("Meltype を終了しました。");
-        Log.FlushFile();
+        Runtime.Dispose();
     }
 }

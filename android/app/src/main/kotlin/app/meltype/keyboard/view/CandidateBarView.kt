@@ -13,8 +13,9 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.meltype.keyboard.core.DisplayCandidate
+import kotlin.math.roundToInt
 
-/** 変換候補を横に並べる。高さは候補が空でも変わらない（縦画面 44dp、横画面 36dp）。 */
+/** 変換候補を横に並べる。高さは候補が空でも変わらない。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     var onPick: ((index: Int) -> Unit)? = null
 
@@ -23,19 +24,18 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
 
     private val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        // Also restores the 12dp leading/trailing inset visible on iOS.
-        setPadding((7*density).toInt(), 0, (7*density).toInt(), 0)
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
+    // 候補どうしの間隔 (px)。キー面の隙間と同じ幅にする。
+    private var candidateGapPx = (KeyboardHeights.forViewport(
+        resources.configuration.screenWidthDp.toFloat(), KeyboardHeights.viewportHeightDp(resources),
+    ).gapDp * density).roundToInt()
 
     init {
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         setBackgroundColor(Color.TRANSPARENT)
-        setPadding((10*density).toInt(), (10*density).toInt(),
-                   (10*density).toInt(), (8*density).toInt())
-        clipToPadding = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
@@ -63,8 +63,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = (3*density).toInt()
-                lp.marginEnd = (3*density).toInt()
+                setGapMargins(lp)
                 row.addView(tv, lp)
             }
             // 並びが変わったら先頭から見せる（前の並びを横に送った位置のままだと、第一候補が隠れる）。
@@ -72,6 +71,15 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
         }
         shown = candidates
         shownSelected = selected
+        applyCandidateStyles()
+        if (selected != null && selected in 0 until row.childCount) {
+            val target = row.getChildAt(selected)
+            post { scrollIntoView(target) }
+        }
+    }
+
+    private fun applyCandidateStyles() {
+        val selected = shownSelected
         for (i in 0 until row.childCount) {
             val tv = row.getChildAt(i) as TextView
             val on = i == selected
@@ -82,9 +90,13 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
             tv.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tv.setTextColor(if (on) palette.pill else palette.text)
         }
-        if (selected != null && selected in 0 until row.childCount) {
-            val target = row.getChildAt(selected)
-            post { scrollIntoView(target) }
+    }
+
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            applyCandidateStyles()
+            invalidate()
         }
     }
 
@@ -100,20 +112,37 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     /** 画面が回ったら、作り直されなくても、その向きの高さで測り直す。 */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        palette = Palette.of(context)
-        val currentSelection = shownSelected
-        shownSelected = null
-        show(shown, currentSelection)
+        applyPalette(Palette.of(newConfig))
         requestLayout()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
+    }
+
+    /** 隣り合う候補の余白の合計を隙間と同じにする。px が奇数でも 1px 狭くならないよう、余りは後ろに付ける。 */
+    private fun setGapMargins(lp: LinearLayout.LayoutParams) {
+        lp.marginStart = candidateGapPx / 2
+        lp.marginEnd = candidateGapPx - candidateGapPx / 2
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthDp = MeasureSpec.getSize(widthMeasureSpec) / density
-        val heightDp = maxOf(
-            resources.configuration.screenHeightDp.toFloat(),
-            resources.displayMetrics.heightPixels / density,
-        )
-        val barHeight = (KeyboardHeights.forViewport(widthDp, heightDp).barDp * density).toInt()
+        val metrics = KeyboardHeights.forViewport(widthDp, KeyboardHeights.viewportHeightDp(resources))
+        val side = (metrics.sideDp * density).toInt()
+        row.setPadding(side, 0, side, 0)
+        val gap = (metrics.gapDp * density).roundToInt()
+        if (gap != candidateGapPx) {
+            candidateGapPx = gap
+            for (i in 0 until row.childCount) {
+                val lp = row.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+                setGapMargins(lp)
+                // 左右の余白は、相対の余白から解決し直したときに反映される。計測はこのあと行う。
+                lp.resolveLayoutDirection(row.layoutDirection)
+            }
+        }
+        val barHeight = (metrics.barDp * density).toInt()
         super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(barHeight, MeasureSpec.EXACTLY))
     }
 }

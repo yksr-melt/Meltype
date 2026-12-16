@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.sln text eol=crlf
+# Mozc の src/ の写し (native/mozc/README.md)。PR の差分では折りたたむ
+native/mozc/src/** linguist-generated=true

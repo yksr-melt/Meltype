@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Input;
@@ -81,7 +82,7 @@ internal static class InputModes
 
     /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。</summary>
     public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
-        !ImeFields.IsGame(env.Settings, field) && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
+        !ImeFields.IsGame(field) && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
 
     /// <summary>
     /// 入力欄に入ってまだ何も打たないうちに切り替えたら、その入力欄のモードとして覚える。打ち始めたら (文字のキー・確定) 覚えない
@@ -123,6 +124,6 @@ internal static class InputModes
         (key.Alt ? ShortcutModifiers.Alt : 0) | (key.Command ? ShortcutModifiers.Win : 0);
 
     /// <summary>設定によらず受け取る、モードを切り替えるキー (半角/全角 の 3 つのキーコード・英数・かな・変換・無変換・ImeOn・ImeOff)。</summary>
-    internal static readonly int[] ModeKeys =
+    internal static readonly ImmutableArray<int> ModeKeys =
         [ToggleShortcut.Hankaku, VirtualKeys.OemAuto, VirtualKeys.OemEnlw, VirtualKeys.OemAttn, VirtualKeys.Kana, VirtualKeys.Convert, VirtualKeys.NonConvert, VirtualKeys.ImeOn, VirtualKeys.ImeOff];
 }

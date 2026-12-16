@@ -5,11 +5,11 @@
 Meltype の変換エンジン「Mozc」に、[Mozc-UT](https://github.com/utuhiro78/merge-ut-dictionaries) の辞書 (`mozcdic-ut.txt`) を足せます。
 人名・地名・ウィキペディアの語などが変換の候補に出るようになります。ソースからビルドするときの任意の機能です。
 
-**既定では統合しません。** 何も指定しなければ、これまでどおり Mozc だけのヘルパーを作ります。
+**既定では統合しません。** 何も指定しなければ、Mozc の辞書だけの `mozc_server` を作ります。
 Mozc-UT の辞書を指定したときだけ、Mozc の辞書に足してビルドします。
 
 - Windows・Linux・macOS で同じ環境変数を使います: `MELTYPE_UT_DICTIONARY=/path/to/mozcdic-ut.txt`
-- Meltype の変換エンジン本体 (C#) は変わりません。変換ヘルパー (`meltype_mozc_helper`) を作り直すだけです。
+- Meltype の変換エンジン本体 (C#) は変わりません。`mozc_server` を作り直すだけです。
 - 学習データの扱いは変わりません。
 
 ## 先に読んでください: ライセンスと再配布
@@ -71,10 +71,10 @@ ls -lh mozcdic-ut.txt
 Mozc-UT の辞書を扱うときは Python 3.10 以降を使います (`PYTHON` で場所を指定できます)。
 
 ```bash
-MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc-helper.sh
+MELTYPE_UT_DICTIONARY=~/mozcdic-ut.txt native/mozc/build-mozc.sh
 ```
 
-`native/mozc/bin/linux/meltype_mozc_helper` が、Mozc-UT の辞書入りになります。
+`native/mozc/bin/linux/mozc_server` が、Mozc-UT の辞書入りになります。
 
 ## Windows でビルドする
 
@@ -82,16 +82,16 @@ PowerShell で環境変数を置いてから、いつものスクリプトを実
 
 ```powershell
 $env:MELTYPE_UT_DICTIONARY = 'C:\path\to\mozcdic-ut.txt'
-.\native\mozc\Build-MozcHelper.ps1 -Python python -Bazelisk C:\tools\bazelisk.exe
+.\native\mozc\Build-Mozc.ps1 -Python python -Bazelisk C:\tools\bazelisk.exe
 ```
 
 `-UtDictionary` でも指定できます (`-UtDictionary 'C:\path\to\mozcdic-ut.txt'`)。環境変数と引数の両方を指定した場合は引数が優先です。
-`native\mozc\bin\` のヘルパーが、Mozc-UT の辞書入りになります。`Build-Package.ps1` / `Install-Meltype.ps1` はこれまでどおり `bin\` を同梱します。
+`native\mozc\bin\` の `mozc_server.exe` が、Mozc-UT の辞書入りになります。`Build-Package.ps1` / `Install-Meltype.ps1` はこれまでどおり `bin\` を同梱します。
 
 GitHub Actions で作る場合は、`.github/workflows/windows.yml` の `mozc` ジョブに環境変数を足します。
 
 ```yaml
-      - name: Build Mozc helper
+      - name: Build mozc_server
         env:
           MELTYPE_UT_DICTIONARY: C:\ut\mozcdic-ut.txt
         run: ...
@@ -100,13 +100,13 @@ GitHub Actions で作る場合は、`.github/workflows/windows.yml` の `mozc` �
 ## 有効になったか確かめる
 
 1. `native/mozc/bin/MOZC-UT.json` (Linux は `native/mozc/bin/linux/MOZC-UT.json`) がある。中身の `dictionary.entries_used` が 0 より大きい。
-2. その辞書にしか無い語を打って、候補に出る。Linux なら、ヘルパーに直接聞けます。
+2. その辞書にしか無い語を打って、候補に出る。Linux なら、DevTools で Mozc に直接聞けます。
 
 ```bash
-printf 'C\t\tいちじょうりゅうのすけ\nQ\n' | native/mozc/bin/linux/meltype_mozc_helper
+echo いちじょうりゅうのすけ | MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --mozc-convert
 ```
 
-`READY` の次の行に、候補が `<US>` (0x1F) 区切りで出ます。Mozc-UT の辞書を入れたビルドなら `一条龍之介` が候補にあります。標準の Mozc だけのビルドでは出ません。
+文節ごとの候補が JSON で出ます。Mozc-UT の辞書を入れたビルドなら `一条龍之介` が候補にあります。標準の Mozc だけのビルドでは出ません。
 Windows では Meltype から打って、同じ語が候補に出るかで確かめられます。
 
 ## 標準の Mozc に戻す
@@ -114,12 +114,12 @@ Windows では Meltype から打って、同じ語が候補に出るかで確か
 環境変数を指定せずに、もう一度ビルドします。
 
 ```bash
-native/mozc/build-mozc-helper.sh
+native/mozc/build-mozc.sh
 ```
 
 ```powershell
 Remove-Item Env:\MELTYPE_UT_DICTIONARY
-.\native\mozc\Build-MozcHelper.ps1 -Python python -Bazelisk C:\tools\bazelisk.exe
+.\native\mozc\Build-Mozc.ps1 -Python python -Bazelisk C:\tools\bazelisk.exe
 ```
 
 環境変数を指定しないビルドでは、Mozc-UT の語を入れるファイル (`dictionary_ut.txt`) を空にしてからビルドするので、前回の語は残りません (v1.3.1-pre.1 でビルドしたときは、次の「v1.3.1-pre.1 から更新したとき」)。
@@ -143,11 +143,11 @@ Mozc を別の場所に置いている場合は、`~/mozc` (Windows は `$env:US
 ## 性能とサイズ (実測)
 
 Linux x86_64 (6 コア、clang 21.1.8、Bazel 9.0.2、Mozc `a069a88d`) で、`personal_names`・`place_names`・`sudachidict` の 3 つ (1,142,950 行) を統合して測りました。
-数値はこの環境のもので、CPU やディスクで変わります。
+数値はこの環境のもので、CPU やディスクで変わります。`mozc_server` の前に使っていた Mozc の変換ヘルパー (`meltype_mozc_helper`。Mozc の変換エンジンを直接呼ぶ小さなプログラム) で測りました。
 
 | | 標準の Mozc | Mozc-UT 入り |
 | --- | --- | --- |
-| ヘルパーのサイズ | 24,625,632 バイト (23.5 MiB) | 41,351,072 バイト (39.4 MiB) (+68%) |
+| 実行ファイルのサイズ | 24,625,632 バイト (23.5 MiB) | 41,351,072 バイト (39.4 MiB) (+68%) |
 | 起動 (READY まで、9 回の中央値) | 9.96 ms | 11.5 ms |
 | 変換 1 回 (200 回の中央値) | 0.209 ms | 0.213 ms |
 | メモリ (RSS、起動直後) | 21.5 MB | 27.8 MB |
@@ -161,11 +161,11 @@ Linux x86_64 (6 コア、clang 21.1.8、Bazel 9.0.2、Mozc `a069a88d`) で、`pe
 
 ```mermaid
 flowchart TD
-    scripts["ヘルパーのビルドスクリプト"] --> supplied{"UT 辞書を指定したか"}
+    scripts["mozc_server のビルドスクリプト"] --> supplied{"UT 辞書を指定したか"}
     supplied -->|指定あり| merge["検証・品詞 ID の対応・重複除去"]
     supplied -->|指定なし| empty["dictionary_ut.txt を空にする"]
     merge --> records["dictionary_ut.txt と MOZC-UT.json"]
-    records --> bazel["Bazel: ヘルパーを再ビルド"]
+    records --> bazel["Bazel: mozc_server を再ビルド"]
     empty --> bazel
 ```
 
@@ -178,7 +178,7 @@ flowchart TD
 3. 品詞 ID を、**ビルドする Mozc の `id.def`** に合わせます。UT 辞書は作ったときの Mozc の ID で書かれているので、版が違えば ID の意味が変わります。`merge-ut-dictionaries` の出力はすべて 1 つの品詞 (既定は「名詞,一般」) なので、その ID が今の Mozc の「名詞,一般」と違えば置き換え、`MOZC-UT.json` に記録します (複数の品詞を使う自前の辞書は、使える ID をそのまま使います)。
 4. Mozc の辞書と重複する語 (読みと表記が同じ) と、辞書の中の重複を取り除きます。Mozc の辞書を手元で書き換えていれば、書き換えた中身と比べます。
 5. 決まった順に並べて `dictionary_ut.txt` に書きます (前回の中身は残しません)。Mozc は辞書の行の順番を気にしません。
-6. Bazel が Mozc の辞書を組み込み直し、ヘルパーが作られます。
+6. Bazel が Mozc の辞書を組み込み直し、`mozc_server` が作られます。
 
 Mozc-UT のツール (`merge-ut-dictionaries`) のコードは使っていません。統合の処理は Meltype のために書き下ろしたものです。
 
@@ -203,8 +203,8 @@ python3 native/mozc/merge-ut-dictionary.py --mozc-src ~/mozc/src \
 
 ## 既知の制約
 
-- **Mozc の変換エンジンだけ**が対象です (`meltype_mozc_helper`)。
-- UT 辞書はビルド時に Mozc の辞書へ足す方式です。辞書を切り替えるたびにヘルパーのビルド (辞書の組み込み直し) が要ります。ビルドのキャッシュが効くので、2 回目以降は数分です。
+- **Mozc の変換エンジンだけ**が対象です (`mozc_server`)。
+- UT 辞書はビルド時に Mozc の辞書へ足す方式です。辞書を切り替えるたびに `mozc_server` のビルド (辞書の組み込み直し) が要ります。ビルドのキャッシュが効くので、2 回目以降は数分です。
 - ビルドスクリプトは Mozc の `src/data/dictionary_oss/BUILD.bazel` に `dictionary_ut.txt` を足したままにします。`dictionary_ut.txt` を消すと、その Mozc のフォルダーで `bazel build` を直接実行したときに失敗します。ビルドはビルドスクリプトから実行してください。
 - UT 辞書の品質 (候補の順位・表記) は UT 側のものです。Meltype は並べ替えも選別もしません。
 - 辞書のライセンスは辞書ごとに違います。とくに **alt-cannadic (GPL-2.0 のみ) を含む辞書は使わないでください**。

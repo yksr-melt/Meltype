@@ -3,7 +3,7 @@
 
 # Zenzai を配布物に同梱するために、llama.cpp の llama-server (CPU 版) と zenz のモデルを取ってきて native\zenzai\bin に置く (issue #1120)。
 # 版とハッシュはここで固定する。ハッシュが合わなければ止める (取ってきたものを確かめずに配らない)。
-# Build-Package.ps1 は native\zenzai\bin があれば app\zenzai に同梱する。
+# Build-Package.ps1 がこれを実行し、native\zenzai\bin を app\zenzai に同梱する。
 param([string]$OutDir = (Join-Path $PSScriptRoot 'bin'))
 
 $ErrorActionPreference = 'Stop'
@@ -48,7 +48,7 @@ Get-ChildItem -LiteralPath $extract -Filter 'LICENSE*' -File | Copy-Item -Destin
 
 # llama.cpp の Windows 版は Visual C++ のランタイム (VCRUNTIME140.dll など) を使うが、zip には入っていない。
 # 「Visual C++ 再頒布可能パッケージ」が入っていない PC でも llama-server が起動できるよう、Visual Studio の Redist から横に置く
-# (Mozc の変換ヘルパーの app\mozc とはフォルダーが別なので、そちらのランタイムは使われない)。
+# (Mozc (mozc_server) の app\mozc とはフォルダーが別なので、そちらのランタイムは使われない)。
 # どれが要るかは llama-server と DLL を dumpbin で調べて決める (llama.cpp の版で変わるので決め打ちしない)。
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = if (Test-Path -LiteralPath $vswhere) { & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath }

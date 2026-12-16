@@ -20,7 +20,7 @@ public static class WindowsStartup
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "Meltype";
-    /// <summary>タスク スケジューラのタスクの名前 (アンインストールで消す: Meltype.iss と合わせる)。</summary>
+    /// <summary>タスク スケジューラのタスクの名前 (アンインストールで消す: Meltype.Setup.Core の Uninstaller と合わせる)。</summary>
     internal const string TaskName = "Meltype";
 
     private static string Shortcut => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Meltype.lnk");

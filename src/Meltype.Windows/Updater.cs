@@ -47,7 +47,7 @@ internal sealed class Updater : IDisposable
 
     /// <summary>
     /// ダウンロード済みで、今より新しい版とそのインストーラー (無ければ null)。
-    /// allowPrerelease は設定の「プレリリース版も自動で更新する」。OFF なら、ON の間にダウンロードしておいたプレリリース版は使わない。
+    /// allowPrerelease は設定 Settings.UpdatePrerelease。OFF なら、ON の間にダウンロードしておいたプレリリース版は使わない。
     /// </summary>
     public static (string Version, string Setup)? Staged(bool allowPrerelease)
     {

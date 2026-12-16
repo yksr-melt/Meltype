@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using static Meltype.Libraries.Chars.KanaChars;
+
 namespace Meltype.Notation;
 
 /// <summary>
@@ -97,9 +99,6 @@ internal static class EnglishSpacing
     private static string LastWord(string before) => new([.. before.Reverse().TakeWhile(IsWordChar).Reverse()]);
 
     private static string FirstWord(string after) => new([.. after.TakeWhile(IsWordChar)]);
-
-    /// <summary>空白を入れる相手の日本語の文字 (かな・漢字・互換漢字)。</summary>
-    internal static bool IsJapanese(char c) => c is (>= '\u3040' and <= '\u30FF') or (>= '\u3400' and <= '\u4DBF') or (>= '\u4E00' and <= '\u9FFF') or (>= '\uF900' and <= '\uFAFF');
 
     private static bool IsWordChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '+' or '#' or '.' or '\'' or '@';
 

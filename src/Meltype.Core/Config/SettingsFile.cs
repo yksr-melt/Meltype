@@ -4,22 +4,23 @@
 namespace Meltype.Config;
 
 /// <summary>
-/// config.json の設定。<see cref="Current"/> を読んだとき、前に確かめてから <see cref="CheckIntervalMs"/> 経っていれば
+/// config.json の設定。<see cref="Current"/> を読んだとき、前に確かめてから <see cref="CheckInterval"/> 経っていれば
 /// 更新時刻を見て、変わっていれば読み直す (設定アプリ・エディターは、入力とは別のプロセスで config.json を書く)。
 /// 変えるときは、どのプロセスも <see cref="Edit"/> で読み直してから変える。どのスレッドから読んでもよい。
 /// </summary>
 /// <param name="loaded">読んだ・読み直した・変えたときに、lock の中で呼ぶ (待つ処理をしない)。</param>
-public sealed class SettingsFile(string path, Action<Settings>? loaded = null, Func<long>? timeMs = null)
+public sealed class SettingsFile(string path, Action<Settings>? loaded = null, TimeProvider? time = null)
 {
     private readonly object _gate = new();
 
-    /// <summary>1 打鍵で何度も読むので、更新時刻を見るのはこの間隔 (ミリ秒) に 1 回まで。保存してから効くまで、この分だけ遅れる。</summary>
-    public const long CheckIntervalMs = 1000;
+    /// <summary>1 打鍵で何度も読むので、更新時刻を見るのはこの間隔に 1 回まで。保存してから効くまで、この分だけ遅れる。</summary>
+    public static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(1);
 
-    private readonly Func<long> _timeMs = timeMs ?? (() => Environment.TickCount64);
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
     private Settings? _settings;
     private DateTime _writeTime;
-    private long _checkedMs;
+    // 前に更新時刻を確かめた時刻 (_time.GetTimestamp)
+    private long _checkedAt;
     private bool _failed;
 
     public Settings Current
@@ -51,7 +52,7 @@ public sealed class SettingsFile(string path, Action<Settings>? loaded = null, F
                 Diagnostics.Log.Warn($"config.json を保存できませんでした: {ex.Message}");
             }
             _settings = next;
-            _checkedMs = _timeMs();
+            _checkedAt = _time.GetTimestamp();
             _failed = false;
             // 受け手が前の設定と比べるので、読み直しと同じく lock の中で知らせる
             loaded?.Invoke(next);
@@ -61,9 +62,8 @@ public sealed class SettingsFile(string path, Action<Settings>? loaded = null, F
 
     private Settings Read(bool force = false)
     {
-        var now = _timeMs();
-        if (_settings is not null && !force && now - _checkedMs < CheckIntervalMs) return _settings;
-        _checkedMs = now;
+        if (_settings is not null && !force && _time.GetElapsedTime(_checkedAt) < CheckInterval) return _settings;
+        _checkedAt = _time.GetTimestamp();
         // 読む前の時刻を覚える。読んでいる間に書かれても、次に読み直す (Load の移行で保存したときも 1 回読み直す)
         DateTime writeTime;
         try

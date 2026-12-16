@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Dictionary;
 using Meltype.Notation;
 
@@ -19,24 +20,14 @@ internal static class ConvertingPresentation
     /// </summary>
     private static List<CandidateNote>? CandidateNotes(ChosenClause clause)
     {
-        // ユーティリティ変換が決めた注記 (括弧の幅。ASCII の幅変換では「」と｢｣の対応を判定できない)
-        if (clause.Notes is { } fixedNotes) return [.. fixedNotes];
         var notes = clause.Candidates.Select(c =>
         {
             if (c == clause.ZenzaiText) return CandidateNote.Zenzai;
             if (clause.Translations.Contains(c)) return CandidateNote.Translation;
-            var half = ToHalfWidth(c);
-            if (half != c && clause.Candidates.Contains(half)) return CandidateNote.FullWidth;
-            var full = CompositionText.ToFullWidth(c);
-            if (full != c && clause.Candidates.Contains(full)) return CandidateNote.HalfWidth;
-            return CandidateNote.None;
+            return ClauseCandidates.WidthNote(clause.Candidates, c);
         }).ToList();
         return notes.Any(n => n != CandidateNote.None) ? notes : null;
     }
-
-    /// <summary>全角の英数字・記号 (！〜～) と全角の空白を半角にする。</summary>
-    private static string ToHalfWidth(string text) =>
-        new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
 
     internal static ComposedView ConvertingView(CompositionScene.Converting scene, CompositionEnv env)
     {
@@ -45,7 +36,7 @@ internal static class ConvertingPresentation
         // 出している文節に Zenzai の答えがあれば、説明の頭に「Zenzai」と出す (学習・選び直しで変わった文節は数えない。issue #1152)
         var zenzai = conversion.ChosenClauses.Any(c => c.ZenzaiText is { } z && c.Text == z);
         var contextHint = ViewParts.JoinHints(env.Settings.KeigoMode ? "リアルタイム敬語変換 ON" : null, zenzai ? "Zenzai" : null);
-        var clauses = conversion.ChosenClauses.Select(c => ClauseText.Composed([c])).ToList();
+        var clauses = conversion.ChosenClauses.Select(c => ChosenClause.Composed([c])).ToList();
         return new ComposedView(
             ComposedText.Concat(clauses),
             [.. selected.Candidates.Select(c => ClauseText.Candidate(selected.Clause, c))],

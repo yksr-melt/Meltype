@@ -21,7 +21,7 @@ Meltype はキーボードの入力を扱うソフトです。安心して使っ
 - **ログに打った文字を残しません (既定)。** 設定「ログに入力した文字を残す」を ON にしたときだけ残します。OFF のときは文字数だけです。
 - **Meltype 本体には管理者権限は要りません。** インストール先はユーザーのフォルダー (`%LOCALAPPDATA%\Programs\Meltype`) で、ふつうの権限で動きます。
 - **Meltype IME (入力欄に直接入力) を入れるときと、更新で Meltype IME の DLL が変わるときだけ、管理者権限を求めます。** Windows に IME として登録するためです。IME の DLL は、ユーザーが書き換えられない `C:\Program Files\Meltype\tip` に置きます。
-  ただし、登録する DLL はインストール先 (ユーザーのフォルダー) から写すので、同じユーザーの権限で動くプログラムが書き換えていれば、UAC で「はい」を選んだときに書き換えられた DLL が登録されます。
+  登録時はスクリプトと DLL をインストール先 (ユーザーのフォルダー) から読み、配布元を検証しません。同じユーザーの権限で動くプログラムが書き換えていれば、UAC で「はい」を選んだときに書き換えられたコードが管理者権限で動きます。PC 全体の登録を外す際は、Program Files に配置済みのスクリプトだけを使います。
   Meltype より高い権限で動いているアプリ (ふつうは管理者として動いているアプリ)・サインインや UAC の画面では、Meltype IME は何もしません。
   UAC の確認に見覚えが無いときは「いいえ」を選んでください (入れるときなら Meltype は変換ボックスで入力する方式で動き、更新のときなら前の版のまま動きます)。設計と制限の詳細は [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) にあります。
 - 設定・辞書・定型文・学習データ・打鍵数などは端末内に保存します。保存先は [データと学習](docs/USAGE.md#データと学習) にあります。ファイルへの診断ログは設定で ON にしたときに保存し、Windows の異常終了と自動更新の記録は別に残します。
@@ -33,7 +33,7 @@ Meltype はキーボードの入力を扱うソフトです。安心して使っ
 悪用できそうな問題 (打った文字が漏れる・ほかのアプリに勝手に入力される・権限が上がる など) を見つけたら、
 **公開の Issue ではなく、非公開で報告してください。**
 
-- GitHub: [Security → Report a vulnerability](https://github.com/yksr-melt/Meltype/security/advisories/new) (非公開で作者にだけ届きます)
+- GitHub: [Security → Report a vulnerability](https://github.com/meltype/Meltype/security/advisories/new) (非公開で作者にだけ届きます)
 - メール: ibutya0319@gmail.com (件名に「Meltype セキュリティ」と入れてください)
 
 次のことを書いてもらえると助かります: 起きること、再現の手順、Meltype の版と OS、考えられる影響。

@@ -3,51 +3,136 @@
 
 namespace Meltype.Libraries.Lexicon;
 
-/// <summary>組み込み辞書 (dictionaries/*.txt を埋め込んだもの) とユーザー辞書を読む。</summary>
+/// <summary>
+/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式) と
+/// ファイルごとに形式の違う表 (dictionaries/tables/*.txt) を、フォルダーごとに埋め込んである。
+/// </summary>
 internal static class DictionarySource
 {
+    /// <summary>語の辞書 (dictionaries/words/) の埋め込みリソースの名前の頭。</summary>
+    public const string Words = "Meltype.dictionaries.words.";
+
+    /// <summary>表 (dictionaries/tables/) の埋め込みリソースの名前の頭。</summary>
+    public const string Tables = "Meltype.dictionaries.tables.";
+
     // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。
     private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt")));
 
     internal static PackedWordSet EnglishWords => EnglishWordList.Value;
 
-    public static string ReadEmbedded(string name)
+    /// <summary>空白区切りの辞書で欄を分ける空白文字 (半角空白・タブ・\r・全角空白)。</summary>
+    public static bool IsSpaceSeparator(char c) => c is ' ' or '\t' or '\r' or '　';
+
+    /// <summary>組み込み辞書 name の本文。folder は <see cref="Tables"/> か <see cref="Words"/>。</summary>
+    public static string ReadEmbedded(string name, string folder = Tables)
     {
         var assembly = typeof(DictionarySource).Assembly;
-        using var stream = assembly.GetManifestResourceStream($"Meltype.dictionaries.{name}")
-            ?? throw new InvalidOperationException($"組み込み辞書 {name} が見つかりません。");
+        using var stream = assembly.GetManifestResourceStream(folder + name)
+            ?? throw new InvalidOperationException($"組み込み辞書 {folder}{name} が見つかりません。");
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();
     }
 
-    /// <summary>組み込み辞書のうち、名前が prefix で始まるもの (domain- の分野の辞書) の名前。名前の順。</summary>
-    public static IEnumerable<string> EmbeddedNames(string prefix)
-    {
-        const string resource = "Meltype.dictionaries.";
-        return typeof(DictionarySource).Assembly.GetManifestResourceNames()
-            .Where(n => n.StartsWith(resource + prefix, StringComparison.Ordinal))
-            .Select(n => n[resource.Length..])
+    /// <summary>folder (<see cref="Tables"/> か <see cref="Words"/>) の組み込み辞書の名前。名前の順。</summary>
+    public static IEnumerable<string> EmbeddedNames(string folder) =>
+        typeof(DictionarySource).Assembly.GetManifestResourceNames()
+            .Where(n => n.StartsWith(folder, StringComparison.Ordinal))
+            .Select(n => n[folder.Length..])
             .Order(StringComparer.Ordinal);
-    }
 
     /// <summary>辞書の本文を行に分ける。行末の \r を除き、空行と # で始まるコメント行は飛ばす。</summary>
     public static IEnumerable<string> DataLines(string text)
     {
-        foreach (var rawLine in text.Split('\n'))
+        for (var at = 0; TryReadDataLine(text, ref at, out var start, out var length);)
         {
-            var line = rawLine.TrimEnd('\r');
-            if (line.Length == 0 || line[0] == '#') continue;
-            yield return line;
+            yield return text.Substring(start, length);
         }
     }
+
+    /// <summary><see cref="DataLines"/> と同じ規則で、行ごとの文字列を作らずに走査する。</summary>
+    public static LineScanner ScanDataLines(string text) => new(text, inlineComments: false);
 
     /// <summary>辞書の本文を行に分け、# から行末までのコメントを除いた行を返す (行末の \r や空行はそのまま)。</summary>
     public static IEnumerable<string> LinesWithoutComments(string text)
     {
-        foreach (var line in text.Split('\n'))
+        for (var at = 0; TryReadUncommentedLine(text, ref at, out var start, out var length);)
         {
-            var hash = line.IndexOf('#');
-            yield return hash >= 0 ? line[..hash] : line;
+            yield return text.Substring(start, length);
+        }
+    }
+
+    /// <summary><see cref="LinesWithoutComments"/> と同じ規則で、行ごとの文字列を作らずに走査する。</summary>
+    public static LineScanner ScanLinesWithoutComments(string text) => new(text, inlineComments: true);
+
+    private static bool TryReadDataLine(string text, ref int at, out int start, out int length)
+    {
+        while (at < text.Length)
+        {
+            var end = text.IndexOf('\n', at);
+            if (end < 0) end = text.Length;
+            var lineStart = at;
+            at = end + 1;
+            var line = text.AsSpan(lineStart, end - lineStart).TrimEnd('\r');
+            if (line.TrimStart() is { IsEmpty: true } or ['#', ..]) continue;
+            start = lineStart;
+            length = line.Length;
+            return true;
+        }
+        (start, length) = (0, 0);
+        return false;
+    }
+
+    private static bool TryReadUncommentedLine(string text, ref int at, out int start, out int length)
+    {
+        if (at >= text.Length)
+        {
+            (start, length) = (0, 0);
+            return false;
+        }
+        var end = text.IndexOf('\n', at);
+        if (end < 0) end = text.Length;
+        var lineStart = at;
+        at = end + 1;
+        var line = text.AsSpan(lineStart, end - lineStart);
+        var hash = line.IndexOf('#');
+        if (hash >= 0) line = line[..hash];
+        start = lineStart;
+        length = line.Length;
+        return true;
+    }
+
+    /// <summary>本文の中の 1 行 (本文での開始位置と文字列)。</summary>
+    internal readonly ref struct LineSlice(int start, ReadOnlySpan<char> text)
+    {
+        public int Start { get; } = start;
+        public ReadOnlySpan<char> Text { get; } = text;
+        public void Deconstruct(out int start, out ReadOnlySpan<char> text)
+        {
+            start = Start;
+            text = Text;
+        }
+    }
+
+    /// <summary>行ごとの文字列を作らない辞書の行走査。</summary>
+    internal readonly ref struct LineScanner(string text, bool inlineComments)
+    {
+        public Enumerator GetEnumerator() => new(text, inlineComments);
+
+        internal ref struct Enumerator(string text, bool inlineComments)
+        {
+            private int _at;
+
+            public LineSlice Current { get; private set; }
+
+            public bool MoveNext()
+            {
+                var ok = inlineComments
+                    ? TryReadUncommentedLine(text, ref _at, out var start, out var length)
+                    : TryReadDataLine(text, ref _at, out start, out length);
+                if (!ok) return false;
+                Current = new(start, text.AsSpan(start, length));
+                return true;
+            }
         }
     }
 
