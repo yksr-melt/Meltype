@@ -717,6 +717,17 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void GameTerminal_IsOnlyAGame()
+    {
+        // ゲームと判定した入力欄は、ターミナルの性質が付いていても、コードの入力欄として英数のまま通さない
+        var front = new Front { InputMethod = InputMode.Tsf };
+        front.Traits.AddRange(["Game", "Terminal", "ImeContext"]);
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "チャット欄が開いていれば日本語\n" + front.Trace);
+        front.Type("ka");
+        Assert.Equal("か", front.Composition["t1"], front.Trace);
+    }
+
+    [Fact]
     public static void Game_StartsAlphanumericAndCanSwitchToJapanese()
     {
         // OS の IME そのもののフロントは、ゲームでも止めない。止めるとチャットで日本語を打てない (#1805)
