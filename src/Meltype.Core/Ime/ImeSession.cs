@@ -48,6 +48,10 @@ internal static class ImeSession
     public static ImeOutput Handle(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
         var field = e.Field ?? state.Field;
+        // 変換中はキャレットの後ろの文字が変わらないので、変換中の文字が無いときに読んだ後ろの文字を使い続ける。
+        // Firefox (IBus) は、変換中の後ろの文字を、反映の遅れた入力欄の文字から最新の変換中の文字の長さだけ除いて作るので、
+        // 変換中の文字が縮むと前の変換中の文字の末尾が残る (UIのすbet → UIのすべて で t が残り、英単語の前後のスペースが入った。#3165)
+        if (e.Field is { Composing: true } && state.Field is { } previous) field = e.Field with { After = previous.After };
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
         state.Field = field;
