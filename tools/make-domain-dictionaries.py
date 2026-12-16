@@ -91,7 +91,7 @@ def add(entries, reading, word):
         words.append(word)
 
 
-def known_to_mozc(entries):
+def known_to_mozc(entries, preserve=()):
     """Mozc が読みから出せる語を除く (1 つの文節の候補か、文節をつないだ最初の変換結果)。"""
     readings = sorted(entries)
     devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
@@ -109,7 +109,7 @@ def known_to_mozc(entries):
         known = {''.join(c[1] for c in clauses if len(c) > 1)}
         if len(clauses) == 1:
             known.update(clauses[0][1:])
-        words = [w for w in entries[reading] if w not in known]
+        words = [w for w in entries[reading] if w not in known or w in preserve]
         if words:
             entries[reading] = words
         else:
@@ -359,7 +359,9 @@ def main():
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
-    entries = known_to_mozc(entries)
+    # 略称を追加する法令名は、正式名称の読みも分野辞書に残す。
+    preserve = {word for _, word in shortened}
+    entries = known_to_mozc(entries, preserve)
     for line in header:
         print(line)
     print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換で生成した。')
