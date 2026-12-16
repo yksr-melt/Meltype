@@ -34,6 +34,7 @@ in
     mozc-server = lockedPkgs.callPackage ./mozc-server/package.nix { };
     llama-server = lockedPkgs.callPackage ./llama-server/package.nix { inherit (self) zenzaiEnv; };
     zenz-model = self.callPackage ./zenz-model/package.nix { };
+    meltype-devtools = self.callPackage ./meltype-devtools/package.nix { };
     meltype = self.callPackage ./meltype/package.nix { };
     fcitx5-meltype = self.callPackage ./fcitx5-meltype/package.nix { };
   });
