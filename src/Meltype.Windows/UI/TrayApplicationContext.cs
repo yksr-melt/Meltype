@@ -103,10 +103,10 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _state.Save();
             _invoker.BeginInvoke(ShowWelcome);
         }
-        // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ見せる (issue #1207)。
+        // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ設定アプリで見せる (issue #1207)。
         // 設定で自動表示を OFF にしていれば見せない
         if (TakeReleaseNotes(_state, AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
-            _invoker.BeginInvoke(() => ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: true, _engine));
+            _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes"));
         // Meltype IME が入る前の版から更新した人に、一度だけ Meltype IME を入れるかを聞く
         // (初めて起動した人には、インストーラーが聞いている)
         if (!AppPaths.IsPortable && !_state.TsfOffered)
@@ -385,7 +385,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 case AppWindow.Report: OpenReport(); break;
                 case AppWindow.Corrections: ShowCorrections(); break;
                 case AppWindow.Log: ShowLog(); break;
-                case AppWindow.ReleaseNotes: ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: false, _engine); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
             }
