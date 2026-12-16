@@ -171,7 +171,7 @@ powershell -ExecutionPolicy Bypass -File .\Build-Package.ps1
 新規インストール・アプリ内の自動更新・winget・`Install-Meltype.ps1` は、どれもこのインストーラーで入れます。
 あわせて作る `Meltype-<版>-windows.zip` は、1.6.0 以前の Meltype の自動更新用です (インストーラーと、それを実行するだけの `install.ps1` が入っています)。
 
-漢字変換も確かめるときは、先に Mozc (mozc_server) を `native\mozc\bin\` に作っておきます ([native/mozc/README.md](../../native/mozc/README.md))。無ければ、かなのまま確定するパッケージになります。
+先に Mozc (mozc_server) を `native\mozc\bin\` に作っておきます ([native/mozc/README.md](../../native/mozc/README.md))。無ければ `Build-Package.ps1` は止まります。Zenzai (llama-server とモデル) は `Build-Package.ps1` が `native\zenzai\Get-Zenzai.ps1` で取ってきます。
 
 - .NET のランタイムを `app\dotnet` に同梱しているので、使う人の PC に .NET は要りません (`Meltype.exe` がそこを使う: `AppHostDotNetSearch=AppRelative`)
 - 同梱ランタイムを小さくするために、ランタイムから Meltype が使わない部品を削ります

@@ -198,7 +198,7 @@ Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub
 | `/learn <打ったキー> [→ <確定した語>]` | 同じコメントの `/repro`・`/ca` の前に、別の入力欄で打って確定し、学習させる。確定した語を書くと、Space で変換して候補から選ぶ。5 行まで | だれでも |
 | `/context <前の文>` | 同じコメントの `/repro`・`/ca` を、入力欄の <前の文> の後ろで打つ (変換エンジンに文脈として渡る)。200 文字まで | だれでも |
 | `/test <SHA>` | Pull Request のコードでテストを流す | メンテナー |
-| `/pack <SHA>` | Pull Request のコードで Windows のテスト版の zip を作る | メンテナー |
+| `/pack <SHA>` | Pull Request のコードで Windows のテスト版のインストーラー (setup.exe) を作る | メンテナー |
 | `/self-assign` | 自分を Issue の Assignees に入れる (担当になる) | だれでも |
 | `/help` | コマンドの一覧 | だれでも |
 
