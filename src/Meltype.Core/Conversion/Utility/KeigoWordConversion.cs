@@ -18,4 +18,8 @@ internal sealed class KeigoWordConversion : IUtilityConversion
     public UtilityCandidates? Convert(UtilityInput input) =>
         input.Reading is { } reading && Words.Value.TryGetValue(reading, out var candidates)
             ? new(candidates, UtilityPlacement.AfterFirst) { Learnable = true } : null;
+
+    /// <summary>reading の変換で text を候補に足すか。敬語はかなが読みと合わず Mozc の候補でも作れないので、学習した敬語を Zenzai の壊れた答えと見分けるのに使う。</summary>
+    internal static bool Offers(string reading, string text) =>
+        Words.Value.TryGetValue(reading, out var candidates) && candidates.Contains(text);
 }
