@@ -39,7 +39,7 @@ internal abstract record TypedKey
     }
 
     /// <summary>
-    /// BackSpace で後ろを消しても残した音 (matcha + BackSpace の っ)。後ろのキーを見て決めた音は、残った打ったものだけを読み直すと変わる (mat は ま + t) ので、見えていた音のまま持つ。
+    /// 見えていた読みのまま残した音 (カーソルより後ろの単位・確定や変換に進んだ範囲の中を消すときの範囲の単位)。後ろのキーを見て決めた音 (笑いの w) は、続きを除いて読み直すと変わるので、見えていた音のまま持つ。
     /// </summary>
     public sealed record Kept(char Key, string Value) : TypedKey
     {
