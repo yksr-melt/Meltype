@@ -10,7 +10,7 @@
 | 層 | 決めること | 場所 | 仕様を確かめるテスト |
 | --- | --- | --- | --- |
 | キャレットの前 | 位置の判断に使う、キャレットより前の文字列 | `CodeLines.LineBefore`・`TrackLine` | `CodeInput_TerminalWithoutSurroundingText*` |
-| 位置の分類 | フォーカスの種類と、キャレットの位置の種類 | `CodeLines.CodeFocusOf`・`LineContext` | `CodeProfileTests`・`src/Meltype.Core.DevTools/Quality.cs` の `CodeLines` |
+| 位置の分類 | フォーカスの種類と、キャレットの位置の種類 | `CodeLines.CodeFocusOf`・`LineContext` (フォーカス)・`CodeText` (位置) | `CodeProfileTests`・`src/Meltype.Core.DevTools/Quality.cs` の `CodeLines` |
 | キーの扱い | 位置の種類から、キーを英数のまま通すか・判定するか | `CodeLines.PassesKey`・`ClosesString`・`CodeEnglishAt` | `SessionFacadeTests` の `CodeInput_*` |
 | コードの行の日本語 | コードの行を、利用者の操作で日本語にする状態 | `CodeField.JapaneseLine` | `SessionFacadeTests` の `CodeInput_*` |
 
@@ -45,7 +45,7 @@
 | 種類 | 条件 |
 | --- | --- |
 | `Prompt` | ターミナルの AI の入力行 (`> `・`› `。枠線の `│` は飛ばす)。コメントの設定に関係しない |
-| `String` | 閉じていない `"`・`'`・`` ` ``・`"""`・`'''`。`'` は英単語の中 (`don't`) では文字列の始まりにしない。コメントの設定に関係しない |
+| `String` | 閉じていない `"`・`'`・`` ` ``・`"""`・`'''`・```` ``` ```` (Markdown のコードブロック。Markdown の構文は解析せず、次の ```` ``` ```` で閉じる)。`'` は英単語の中 (`don't`) では文字列の始まりにしない。コメントの設定に関係しない |
 | `Comment` | 設定 (`CodeComment*`) で ON のコメントの記号の後ろ |
 | `Code` | それ以外 |
 
@@ -56,7 +56,7 @@
 - URL (`https://`・`s3://` など) の中の `//`・`/*` はコメントにしない
 - `#region `・`#error ` など見出し・診断文を書く指令の後ろはコメント。行頭の `#!`・`#[` はシバン・属性としてコード
 
-記号ごとの細かい決まりと理由は `LineContext.cs` のコメントに書き、期待する分類は `CodeProfileTests` と `Quality.cs` の `CodeLines` に例として書く。
+記号ごとの細かい決まりと理由は `CodeText.cs` のコメントに書き、期待する分類は `CodeProfileTests` と `Quality.cs` の `CodeLines` に例として書く。
 
 ## キーの扱い
 
@@ -89,7 +89,7 @@
 ## ほかの機能が使う位置の種類
 
 - /command (#193): `Code` (日本語にしていない)・`Prompt` の位置では、打ち始めの `/` を `・` にしない。`Comment` の位置では、`//` から始まる語を /command の名前にしない
-- 英単語の大文字の補正: `String` の位置では、固有名詞の大文字小文字を直さない (`require('jquery')` を `jQuery` にしない)
+- 英単語の大文字の補正: 入力欄の種類によらず、キャレットの前を `CodeText` で読んで `String` の位置なら、固有名詞の大文字小文字を直さない (`require('jquery')` を `jQuery` にしない)。`CodeText` の決まりを変えると、コードの入力欄でない所の補正も変わる
 
 ## 設定
 
