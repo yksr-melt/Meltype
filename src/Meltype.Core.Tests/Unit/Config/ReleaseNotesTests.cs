@@ -25,6 +25,8 @@ public static class ReleaseNotesTests
     public static void ReleaseNotes_AreSplitIntoDecoratedLines()
     {
         const string markdown = """
+            <p align="center"><img src="https://example.com/logo.png" alt="Meltype" width="480"></p>
+
             # Meltype v1.6.0
 
             説明の **強調** と `code` です。
@@ -41,6 +43,7 @@ public static class ReleaseNotesTests
         var lines = ReleaseNotesMarkdown.Parse(markdown);
 
         var title = Find(lines, "Meltype v1.6.0");
+        Assert.Equal(title, lines[0], "ロゴの HTML の行と、その後ろの空行は出さない");
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Heading, title.Kind);
         Assert.Equal(1, title.HeadingLevel);
 

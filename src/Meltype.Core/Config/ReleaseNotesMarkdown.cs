@@ -7,7 +7,7 @@ namespace Meltype.Config;
 
 /// <summary>
 /// 同梱したリリースノート (docs/release-notes/&lt;版&gt;.md) を、画面に出すための行に分ける。
-/// 見出しの #、強調の **、インラインコードの `、リンクの URL を外す (リンクは文字だけ残す)。
+/// 見出しの #、強調の **、インラインコードの `、リンクの URL を外す (リンクは文字だけ残す)。ロゴの HTML の行は捨てる。
 /// </summary>
 public static class ReleaseNotesMarkdown
 {
@@ -31,6 +31,8 @@ public static class ReleaseNotesMarkdown
         foreach (var raw in lines)
         {
             var line = raw.TrimEnd();
+            // 先頭のロゴ (<p align="center"><img …></p>)。GitHub のリリースのページのための HTML で、画面では出せない
+            if (line.StartsWith("<p ", StringComparison.Ordinal)) continue;
             if (Heading(line) is { } heading)
                 result.Add(new(LineKind.Heading, heading.Level, 0, Inline(heading.Text)));
             else if (Bullet(line) is { } bullet)

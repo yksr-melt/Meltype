@@ -699,6 +699,8 @@ function markdown(text) {
   };
   for (const raw of text.split("\n")) {
     const lineText = raw.replace(/\s+$/, "");
+    // 先頭のロゴ (<p align="center"><img …></p>)。GitHub のリリースのページのための HTML で、ここには出さない
+    if (lineText.startsWith("<p ")) continue;
     if (/^\s*\|.*\|$/.test(lineText)) {
       flush();
       closeList();
