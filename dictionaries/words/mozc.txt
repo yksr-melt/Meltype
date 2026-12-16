@@ -73,3 +73,6 @@
 通る	CLASS VERB_GODAN_R	READING とうる
 通す	CLASS VERB_GODAN_S	READING とうす
 通り	CLASS NOUN	READING とうり
+# げしゃぜんとむこう が 下車前と無効 (Zenzai では 下車前と向こう) になっていた (#3199)
+前途無効	CLASS NOUN	READING ぜんとむこう
+下車前途無効	CLASS NOUN	READING げしゃぜんとむこう
