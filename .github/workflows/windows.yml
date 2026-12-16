@@ -1,26 +1,22 @@
 # Windows 版のビルドとテスト、配布物 (package) のビルド。
 #   test                               … Pull Request・マージキュー (merge_group)・main で流す。main の必須チェック
 #   installer-script・lifecycle        … main・タグ・手動実行。Pull Request・マージキューでは流さない
-#   mozc・package                      … タグ・手動実行・ほかのワークフローからの呼び出し (release.yml のタグ、bot.yml の /pack)。
+#   mozc・package                      … タグ・手動実行・release.yml からの呼び出し。
 #                                        mozc は native/mozc を変えて main に push したときも
 #                                        配布物は Artifacts (meltype-package) に置くだけで、リリースへの添付は release.yml がする
-# bot.yml の /pack は、入力 ref に Pull Request の commit を渡し、署名の秘密を渡さずに呼ぶ (署名しないテスト版を作る)。
+#   preview … PR の「テスト版ビルド」ラベル追加時。pull_request の統合コミットで署名なしの配布物を作る。
 name: windows
 
 on:
   # paths で絞ると、当たらない Pull Request で必須チェックの test が報告されずマージできなくなる
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   # マージキューは、必須チェックの test がキューのコミットで報告されるまで進まない
   merge_group:
   push:
     branches: [main]
   workflow_dispatch:
   workflow_call:
-    inputs:
-      # ビルドする commit。空なら呼んだワークフローの commit
-      ref:
-        type: string
-        default: ''
     secrets:
       SIGN_PFX_BASE64:
         required: false
@@ -31,8 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  # bot.yml から呼ばれたときの github.ref は main なので、入力 ref で分ける (main の push の実行を取り消さないため)
-  group: windows-${{ inputs.ref || github.ref }}
+  group: windows-${{ github.ref }}
   cancel-in-progress: true
 
 # pwsh の外部コマンド (dotnet・git など) が失敗したら、その場で止める (#1842)。
@@ -49,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
+          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
@@ -93,7 +88,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -105,17 +99,17 @@ jobs:
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1
 
-  # Mozc (mozc_server) (native/mozc) のビルドは時間がかかるので、ビルドするのは配布物を作るとき (package と同じ条件) と、
+  # Mozc (mozc_server) (native/mozc) のビルドは時間がかかるので、ビルドするのは配布物を作るとき (package / preview) と、
   # native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
   mozc:
-    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'テスト版ビルド')
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           fetch-depth: 0
+          persist-credentials: false
       # package が使うときはビルドする。main への push なら、native/mozc かこのファイルが変わったときだけ (変わっていなければ数秒で終わる)。
       - name: Check
         id: check
@@ -145,15 +139,25 @@ jobs:
           Invoke-WebRequest -Uri "https://github.com/bazelbuild/bazelisk/releases/download/$version/bazelisk-windows-amd64.exe" -OutFile C:\tools\bazelisk.exe
           $actual = (Get-FileHash C:\tools\bazelisk.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "Bazelisk のハッシュが違います: $actual" }
-      - if: steps.check.outputs.build == 'true'
+      # PR のキャッシュは保存しない。旧キャッシュを引き継がないように名前も分ける。
+      - if: steps.check.outputs.build == 'true' && github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             C:\bazel-cache
             C:\mozc\src\third_party_cache
-          key: mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
+          key: mozc-trusted-v2-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
           restore-keys: |
-            mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
+            mozc-trusted-v2-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
+      - if: steps.check.outputs.build == 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            C:\bazel-cache
+            C:\mozc\src\third_party_cache
+          key: mozc-trusted-v2-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
+          restore-keys: |
+            mozc-trusted-v2-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
       - name: Build mozc_server
         if: steps.check.outputs.build == 'true'
         shell: powershell
@@ -166,17 +170,21 @@ jobs:
           retention-days: 7
 
   package:
-    # タグ (v0.1.0 など) なら版番号付き、それ以外 (手動実行・bot.yml の /pack) ならテスト版の配布物を作り、Artifacts (meltype-package) に置く。
-    # 条件は job mozc がビルドする条件と同じにする (Mozc の無い配布物は Build-Package.ps1 が止める)
-    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v'))
+    # タグ (v0.1.0 など) なら版番号付き、それ以外 (手動実行) ならテスト版の配布物を作り、Artifacts (meltype-package) に置く。
+    # 正式版側ではタグまたは手動実行だけ配布物を作る。PR の配布物は preview で作る。
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
     needs: [test, mozc]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.ref }}
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify release source
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
@@ -197,6 +205,7 @@ jobs:
       # コード署名の証明書 (秘密 SIGN_PFX_BASE64 = .pfx を Base64 にしたもの、SIGN_PASSWORD) があれば、Build-Package.ps1 が app・エンジンとインストーラーに署名する。
       # 秘密が無いときは署名せずにインストーラーを作る。.pfx は署名したらすぐ消す。
       - name: Sign
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
         env:
           SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
@@ -210,6 +219,7 @@ jobs:
           .\Build-Package.ps1 -Version $version -Step Pack
       # インストーラーに署名し、1.6.0 以前の自動更新用の zip を作る
       - name: Sign setup
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: powershell
         env:
           SIGN_PFX_BASE64: ${{ secrets.SIGN_PFX_BASE64 }}
@@ -217,6 +227,10 @@ jobs:
         run: |
           $version = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME.Substring(1) } else { '' }
           .\packaging\Invoke-WithSigningKey.ps1 { .\Build-Package.ps1 -Version $version -Step SignSetup }
+      - name: Unsigned compatibility zip
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: powershell
+        run: .\Build-Package.ps1 -Step SignSetup
       # ポータブル版の zip。署名した通常版の app を再利用し、自己診断を走らせる (署名の後の、秘密の無い step で作る)。
       - name: Portable
         shell: powershell
@@ -236,6 +250,51 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: meltype-package
+          path: |
+            dist/Meltype-*.zip
+            dist/Meltype-*-setup.exe
+          retention-days: 14
+
+  preview:
+    if: github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name == 'テスト版ビルド'
+    needs: [test, mozc]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mozc-helper
+          path: native/mozc/bin/
+      # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
+      - name: Rust
+        working-directory: native/tip/impl
+        run: rustup toolchain install
+      # 正式版の署名を行うジョブとは分け、PR の実行には署名の秘密を参照しない。
+      - name: Build unsigned package
+        shell: powershell
+        run: .\Build-Package.ps1
+      - name: Build unsigned portable package
+        shell: powershell
+        run: .\Build-Package.ps1 -Portable -ReuseBuild
+      # 検出・検査不能の配布物は、Artifacts にもリリースにも公開しない。
+      - name: Scan Windows package with Defender
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $packages = @(Get-ChildItem -LiteralPath dist -Filter 'Meltype-*.zip' -File)
+          if ($packages.Count -ne 2) { throw 'Expected regular and portable Meltype zip files but found ' + $packages.Count }
+          $setups = @(Get-ChildItem -LiteralPath dist -Filter 'Meltype-*-setup.exe' -File)
+          if ($setups.Count -ne 1) { throw 'Expected one Meltype-*-setup.exe file but found ' + $setups.Count }
+          .\packaging\Scan-WindowsPackage.ps1 -Path @('.\dist\Meltype', '.\dist\Meltype-portable', $packages[0].FullName, $packages[1].FullName, $setups[0].FullName)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meltype-preview
           path: |
             dist/Meltype-*.zip
             dist/Meltype-*-setup.exe
