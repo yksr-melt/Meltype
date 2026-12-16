@@ -1,0 +1,9 @@
+# Meltype 英語の接頭辞
+# 後ろの語とつなげて 1 語にする接頭辞 (Kilo|hearts・Omni|sphere)。英字のあいだで、この語の直後に付属語を切り出さない (Kilo|へ|arts にしない)。
+# 単独の語として後ろに付属語を付けることが多い語 (auto・super・audio・bio・retro: autoでsave) は入れない。
+# 3 文字以下 (pre・pro・sub・geo) は、単独の語か英単語の途中と区別できないので入れない。
+kilo milli centi deci mega giga tera nano pico
+omni multi poly mono micro macro
+hyper ultra infra inter intra trans
+tele electro neuro cyber astro aero hydro thermo
+pseudo quasi semi proto spectra

@@ -1,9 +1,9 @@
-# Linux 版 (linux/、IBus・fcitx5) をビルドしてテストし、ビルド済みのファイルの zip と .deb・.rpm を Artifacts に置く。
-#   app・rpm・rpm-el9 … Linux 版・Mozc のヘルパー・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
-#                       Linux 版のコードを変えた Pull Request では、app のビルドとテストだけを流す (.deb・.rpm は作らない)
+# Linux 版 (linux/、IBus・fcitx5) をビルドしてテストし、ビルド済みのファイルの zip と .deb・.rpm・pacman・Flatpak のパッケージを Artifacts に置く。
+#   app・rpm・rpm-el9・pacman・flatpak … Linux 版・Mozc (mozc_server)・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
+#                       Linux 版のコードを変えた Pull Request では、app のビルドとテストだけを流す (.deb・.rpm・pacman・Flatpak のパッケージは作らない)
 #   ime-ci   … IME の E2E の基盤 (linux/ime-tests) の契約のテスト
 #   ime-real … app が作った x64 の zip を、IBus と Chromium で実際に打って確かめる
-# リリースへの添付と apt・dnf のリポジトリの公開は release.yml。
+# リリースへの添付と apt・dnf・pacman・Flatpak のリポジトリの公開は release.yml。
 name: linux
 
 on:
@@ -148,7 +148,7 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 install -y ./linux/build/meltype_*.deb
           test -x /opt/meltype/ibus-engine-meltype
-          test -x /opt/meltype/mozc/meltype_mozc_helper
+          test -x /opt/meltype/mozc/mozc_server
           # 設定アプリ (と描画に使う Skia) の要るライブラリが、deb の依存で入っているか
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
           test -f /usr/share/applications/ibus-setup-meltype.desktop
@@ -171,7 +171,7 @@ jobs:
             linux/build/meltype_*.deb
           retention-days: 14
 
-  # dnf で入れられる .rpm (Fedora・RHEL 9 系)。本体と Mozc のヘルパーは app のジョブがビルドした zip のものを使い、
+  # dnf で入れられる .rpm (Fedora・RHEL 9 系)。本体と Mozc (mozc_server) は app のジョブがビルドした zip のものを使い、
   # fcitx5 のアドオン (meltype-fcitx5) だけ Fedora の fcitx5 に対してビルドし直す (Ubuntu 24.04 の fcitx5 とは版が違う)
   rpm:
     if: github.event_name != 'pull_request'
@@ -191,7 +191,7 @@ jobs:
     steps:
       - name: Packages
         run: |
-          dnf install -y git unzip rpm-build cmake gcc-c++ fcitx5 fcitx5-devel ibus python3 python3-gobject procps-ng
+          dnf install -y git unzip rpm-build cmake gcc-c++ fcitx5 fcitx5-devel ibus python3 python3-gobject procps-ng shadow-utils util-linux
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -212,9 +212,12 @@ jobs:
           cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON
           cmake --build linux/build/fcitx5-test
           HOME="$RUNNER_TEMP/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
-      # app のジョブがビルドした本体と Mozc のヘルパーが、Fedora のライブラリで動くか
+      # app のジョブがビルドした本体と Mozc (mozc_server) が、Fedora のライブラリで動くか
+      # mozc_server は root で起動すると断る (Mozc の base/run_level.cc)。コンテナは root で動くので、ほかのユーザーで動かす
       - name: IBus and real Mozc integration tests
-        run: timeout 120 python3 linux/tests/test_integration.py linux/build/Meltype-linux
+        run: |
+          useradd --create-home meltype-test
+          timeout 120 runuser -u meltype-test -- python3 linux/tests/test_integration.py linux/build/Meltype-linux
       - name: Package (.rpm)
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else
@@ -229,7 +232,7 @@ jobs:
           dnf install -y ./linux/build/meltype-*.rpm
           test -x /opt/meltype/ibus-engine-meltype
           for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
-          test -x /opt/meltype/mozc/meltype_mozc_helper
+          test -x /opt/meltype/mozc/mozc_server
           /opt/meltype/zenzai/llama-server --version
           grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
           ibus read-cache --system | grep /opt/meltype/ibus-engine-meltype >/dev/null
@@ -268,7 +271,8 @@ jobs:
           name: meltype-${{ matrix.asset }}-rpm
           path: rpms
       - name: Install .rpm
-        run: dnf install -y ./rpms/meltype-[0-9]*.rpm
+        # shadow-utils・util-linux は、結合テストを root 以外で動かすため (useradd・runuser)
+        run: dnf install -y shadow-utils util-linux ./rpms/meltype-[0-9]*.rpm
       # 同梱の llama-server が、サポートする中で一番古い glibc 2.34・libstdc++ (GCC 11) で起動できるか
       - name: Zenzai llama-server
         run: /opt/meltype/zenzai/llama-server --version
@@ -279,8 +283,169 @@ jobs:
       - name: Python tests
         run: |
           python3 linux/tests/test_virtual_key.py
+      # mozc_server は root で起動すると断る (Mozc の base/run_level.cc)。コンテナは root で動くので、ほかのユーザーで動かす
       - name: IBus and real Mozc integration tests
-        run: timeout 120 python3 linux/tests/test_integration.py /opt/meltype
+        run: |
+          useradd --create-home meltype-test
+          timeout 120 runuser -u meltype-test -- python3 linux/tests/test_integration.py /opt/meltype
+
+  # pacman で入れられるパッケージ (Arch Linux)。本体と Mozc (mozc_server) は app のジョブがビルドした zip のものを使い、
+  # fcitx5 のアドオンだけ PKGBUILD が Arch の fcitx5 に対してビルドし直す (Arch はローリングリリースで fcitx5 が更新される)。
+  # x86_64 だけ: Arch Linux の公式のコンテナは x86_64 だけで、aarch64 の Arch Linux ARM は別のプロジェクトで公式のコンテナが無い
+  pacman:
+    if: github.event_name != 'pull_request'
+    needs: app
+    runs-on: ubuntu-24.04
+    container: docker.io/library/archlinux:latest
+    timeout-minutes: 30
+    steps:
+      # sudo は makepkg --syncdeps が PKGBUILD の依存を入れるのに使う。cmake・fcitx5 はアドオンのテスト、ibus・python-gobject は結合テストに使う
+      - name: Packages
+        run: pacman -Syu --noconfirm --needed base-devel git unzip sudo cmake fcitx5 ibus python-gobject
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meltype-linux
+          path: linux/build/artifact
+      # makepkg は root で実行できないので、ほかのユーザーで実行する。このユーザーは結合テストにも使う (mozc_server は root で起動すると断る)
+      - name: Package (pacman)
+        run: |
+          (cd linux/build && unzip -q artifact/Meltype-*.zip)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else
+            version="$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p;T;q' linux/build/Meltype-linux/meltype.xml)~test.$(date +%Y%m%d%H%M)"; fi
+          useradd --create-home builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          install -d -o builder linux/build/pacman
+          runuser -u builder -- linux/build-pacman.sh "$version" linux/build/Meltype-linux linux/build/pacman
+          pacman -Qip linux/build/pacman/meltype-*.pkg.tar.zst
+          pacman -Qlp linux/build/pacman/meltype-*.pkg.tar.zst
+      # 実際に pacman で入れて、決まった場所に置かれるか・外せるかを確かめる
+      - name: Test package
+        run: |
+          pacman -U --noconfirm linux/build/pacman/meltype-*.pkg.tar.zst
+          test -x /opt/meltype/ibus-engine-meltype
+          test -x /opt/meltype/mozc/mozc_server
+          for f in /opt/meltype/meltype-settings /opt/meltype/libSkiaSharp.so /opt/meltype/libHarfBuzzSharp.so /usr/lib/fcitx5/meltype.so; do libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi; done
+          /opt/meltype/zenzai/llama-server --version
+          grep -q '<exec>/opt/meltype/ibus-engine-meltype --ibus</exec>' /usr/share/ibus/component/meltype.xml
+          test -f /usr/share/fcitx5/addon/meltype.conf
+          test -f /usr/share/fcitx5/inputmethod/meltype.conf
+      - name: Test fcitx5 addon
+        run: |
+          mkdir -p linux/build/fcitx5-native
+          cp /opt/meltype/libMeltypeNative.so linux/build/fcitx5-native/
+          cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON
+          cmake --build linux/build/fcitx5-test
+          HOME="$RUNNER_TEMP/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
+      # app のジョブがビルドした本体と Mozc (mozc_server) が、Arch のライブラリで動くか
+      - name: IBus and real Mozc integration tests
+        run: timeout 120 runuser -u builder -- python3 linux/tests/test_integration.py /opt/meltype
+      - name: Test removal
+        run: |
+          pacman -R --noconfirm meltype
+          test ! -e /opt/meltype/ibus-engine-meltype
+          test ! -e /usr/share/ibus/component/meltype.xml
+          test ! -e /usr/lib/fcitx5/meltype.so
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meltype-linux-pacman
+          path: linux/build/pacman/meltype-*.pkg.tar.zst
+          retention-days: 14
+
+  # Flathub の fcitx5 (org.fcitx.Fcitx5) の extension (SteamOS など、fcitx5 を Flatpak で使う環境向け)。
+  # 本体と Mozc (mozc_server) は app のジョブがビルドした zip のものを使い、fcitx5 のアドオンだけ、
+  # build-flatpak.sh がその時点の org.fcitx.Fcitx5//stable と SDK でビルドし直す。
+  # 確かめるコマンドは fcitx5 の Flatpak のサンドボックスの中 (flatpak run) で動かす。flatpak run はセッションバスが要るので dbus-run-session で動かす
+  flatpak:
+    if: github.event_name != 'pull_request'
+    needs: app
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            asset: linux
+          - runner: ubuntu-24.04-arm
+            asset: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Packages
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y flatpak flatpak-builder xvfb xauth
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meltype-${{ matrix.asset }}
+          path: linux/build/artifact
+      # build-flatpak.sh が org.fcitx.Fcitx5 と SDK を Flathub から --user に入れる。下のテストはそれを使う
+      - name: Package (Flatpak)
+        run: |
+          (cd linux/build && unzip -q artifact/Meltype-*.zip)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else
+            version="$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p;T;q' linux/build/Meltype-linux/meltype.xml)~test.$(date +%Y%m%d%H%M)"; fi
+          linux/build-flatpak.sh "$version" linux/build/Meltype-linux linux/build/flatpak
+          flatpak install --user --noninteractive linux/build/flatpak/meltype-*.flatpak
+          flatpak info --user org.fcitx.Fcitx5.Addon.Meltype
+      # 置かれたファイルと、本体・設定アプリ・Mozc・Zenzai が要るライブラリが fcitx5 の Flatpak の runtime にあるか。
+      # mozc_server は起動するとプロファイルに IPC のキーのファイルを書き、終わらせるまで動き続ける (timeout で止まると 124)
+      - name: Test package
+        run: |
+          dbus-run-session -- flatpak run --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
+          d=/app/addons/Meltype/lib/meltype
+          test -f /app/addons/Meltype/share/fcitx5/addon/meltype.conf
+          grep -qx "Icon=$d/icon.png" /app/addons/Meltype/share/fcitx5/inputmethod/meltype.conf
+          for f in $d/meltype-settings $d/libSkiaSharp.so $d/libHarfBuzzSharp.so $d/libMeltypeNative.so /app/addons/Meltype/lib/fcitx5/meltype.so; do
+            libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi
+          done
+          $d/zenzai/llama-server --version
+          ls $d/zenzai/*.gguf
+          profile="$(mktemp -d)"; status=0; MELTYPE_MOZC_PROFILE="$profile" timeout 5 $d/mozc/mozc_server || status=$?
+          test "$status" -eq 124
+          test -s "$profile/.session.ipc"
+          EOF
+      # fcitx5 の Flatpak が Meltype を入力メソッドの一覧に載せ、アドオンを読み込んで設定 (設定アプリのパス) を返すか
+      - name: Test fcitx5
+        run: |
+          dbus-run-session -- xvfb-run -a flatpak run --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
+          fcitx5 -d
+          controller=(gdbus call --session --dest org.fcitx.Fcitx5 --object-path /controller --method)
+          for _ in $(seq 20); do if ims="$("${controller[@]}" org.fcitx.Fcitx.Controller1.AvailableInputMethods 2> /dev/null)"; then break; fi; sleep 0.5; done
+          grep -q "'meltype', 'Meltype'" <<< "$ims"
+          config="$("${controller[@]}" org.fcitx.Fcitx.Controller1.GetConfig fcitx://config/inputmethod/meltype)"
+          grep -q "'/app/addons/Meltype/lib/meltype/meltype-settings'" <<< "$config"
+          EOF
+      # 設定アプリがサンドボックスの中で X11 のライブラリを読んで起動し、落ちずに開いたままでいるか (timeout で止まると 124)。
+      # 設定と学習データは、サンドボックスの XDG_DATA_HOME (~/.var/app/org.fcitx.Fcitx5/data) に置く
+      - name: Test settings app
+        run: |
+          status=0; dbus-run-session -- xvfb-run -a timeout 20 flatpak run --command=/app/addons/Meltype/bin/meltype-settings org.fcitx.Fcitx5 || status=$?
+          test "$status" -eq 124
+          test -d ~/.var/app/org.fcitx.Fcitx5/data/Meltype
+      # app のジョブと同じテストを、fcitx5 の Flatpak の SDK (flatpak run --devel) で、Flatpak の fcitx5 に対してビルドして動かす。
+      # fcitx5 の Flatpak はテスト用のアドオン (testfrontend など) も /app に入れている
+      - name: Test fcitx5 addon
+        run: |
+          mkdir -p linux/build/fcitx5-native
+          cp linux/build/Meltype-linux/libMeltypeNative.so linux/build/fcitx5-native/
+          dbus-run-session -- flatpak run --devel --filesystem="$PWD" --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
+          cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON -DFCITX5_KEYBOARD_CONF=/app/share/fcitx5/addon/keyboard.conf
+          cmake --build linux/build/fcitx5-test
+          HOME="$PWD/linux/build/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
+          EOF
+      - name: Test removal
+        run: |
+          flatpak uninstall --user --noninteractive org.fcitx.Fcitx5.Addon.Meltype
+          dbus-run-session -- flatpak run --command=test org.fcitx.Fcitx5 ! -e /app/addons/Meltype
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meltype-${{ matrix.asset }}-flatpak
+          path: linux/build/flatpak/meltype-*.flatpak
+          retention-days: 14
 
   # IME の E2E の基盤 (linux/ime-tests) 自身の契約のテスト。製品はビルドしない
   ime-ci:
@@ -296,7 +461,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: pnpm
@@ -332,7 +497,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: pnpm

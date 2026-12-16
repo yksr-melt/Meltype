@@ -17,7 +17,8 @@ internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, S
 
     public UserDictionary? UserDictionary => Parts.Services.UserDictionary;
 
-    public Func<long> TimeMs => Parts.TimeMs;
+    /// <summary>今の時刻 (ミリ秒)。</summary>
+    public long NowMs => Parts.Time.GetTimestamp() / (Parts.Time.TimestampFrequency / 1000);
 }
 
 /// <summary>入力欄 1 つ分の状態 (データだけ)。処理は <see cref="ImeSession"/> の関数が受け取って書き換える。</summary>
@@ -30,14 +31,15 @@ internal sealed class ImeSessionState
 
     // 前の出来事の入力欄がゲームだった
     public bool Game;
-    // 長押しを待っている最初のキーの応答の世代。0 なら待っていない
-    public long GameKeyHoldRevision;
 
     // ---- 左右の Alt の単独押し (設定「左 Alt で英数 / 右 Alt で日本語」) ----
     // 押している左右の Alt と、単独押しにしない理由 (null なら、まだ単独押しの途中)
     public int AltDown;
 
     public string? AltNotAlone;
+
+    // 最後に出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す (CompositionEnv.Shown)
+    public CompositionView? ShownView;
 
     // 前の応答の一覧が予測変換の候補だった (select の番号を読むため)
     public bool ListedPredictions;

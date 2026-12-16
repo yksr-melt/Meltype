@@ -71,10 +71,10 @@ if [[ $all -eq 1 ]]; then
     install=1
 fi
 
-# テストや SDK のセットアップを始める前に、ビルドに必要なヘルパーを確かめる (#1918)。
+# テストや SDK のセットアップを始める前に、ビルドに必要な mozc_server を確かめる (#1918)。
 if [[ $build_only -eq 1 || $install -eq 1 ]]; then
-    if [[ ! -x "$root/native/mozc/bin/mac/meltype_mozc_helper" ]]; then
-        echo 'Mozc の変換ヘルパーがありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
+    if [[ ! -x "$root/native/mozc/bin/mac/mozc_server" ]]; then
+        echo 'Mozc (mozc_server) がありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
         exit 1
     fi
 fi

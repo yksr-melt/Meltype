@@ -23,45 +23,16 @@ public static class ShortcutSettingsTests
         Assert.True(settings.EffectiveToggleShortcuts.All(b => ToggleShortcutValidator.Validate(b, settings, []) != ShortcutValidationError.None), "登録後に割り当てを変えても保存前検証で拒否する");
     }
 
-    /// <summary>トレイから競合を含むプロファイルへ切り替えたときは、通常の切替通知を省略して除外警告を優先すること。</summary>
+    /// <summary>1 回の読み込みで除いた複数のキーを 1 つの通知にまとめ、正規化し直した設定・通知 OFF では知らせないこと。</summary>
     [StaFact]
-    public static void Shortcut_ProfileSwitchPrioritizesExclusionWarning()
+    public static void Shortcut_ExclusionNotificationsComeFromTheLoadedSettings()
     {
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            var settings = new Settings { ShowNotifications = true }.Normalize();
-            Assert.True(TrayApplicationContext.ProfileSwitchMessage(settings) is not null, "通常の切替では Info 通知");
-            var values = settings.ProfileValues();
-            values[nameof(Settings.ToggleShortcuts)] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["Key"] = 0x70 });
-            settings.Profiles.Add(new SettingsProfile { Name = "古い設定", Values = values });
-            var next = settings.SwitchProfile("古い設定");
-            Assert.True(TrayApplicationContext.ProfileSwitchMessage(next) is null, "除外した切替では Info を要求しない");
-            var warning = TrayApplicationContext.TakeShortcutExclusionMessage(next.ShowNotifications);
-            Assert.True(warning is not null && warning.Contains("F1"), "Info の判定で除外警告を消費しない");
-            Assert.True(TrayApplicationContext.TakeShortcutExclusionMessage(true) is null, "Warning は一度だけ取り出す");
-            next.ShowNotifications = false;
-            Assert.True(TrayApplicationContext.ProfileSwitchMessage(next) is null, "通知 OFF では Info も省略");
-        }
-        finally { Meltype.Diagnostics.ShortcutExclusions.Drain(); }
-    }
-
-    /// <summary>トレイ生成前の除外をまとめて通知し、通知 OFF で消費した情報は ON に戻しても再通知しないこと。</summary>
-    [StaFact]
-    public static void Shortcut_ExclusionNotificationsConsumeStartupAndDisabledBatches()
-    {
-        Meltype.Diagnostics.ShortcutExclusions.Drain();
-        try
-        {
-            new Settings { ToggleShortcuts = [new() { Key = 0x70 }, new() { Key = 0x71 }] }.Normalize();
-            var message = TrayApplicationContext.TakeShortcutExclusionMessage(true);
-            Assert.True(message is not null && message.Contains("F1") && message.Contains("F2"), "トレイ生成前の複数の除外をまとめる");
-            Assert.True(TrayApplicationContext.TakeShortcutExclusionMessage(true) is null, "消費後は再通知しない");
-            new Settings { ToggleShortcuts = [new() { Key = -1 }] }.Normalize();
-            Assert.True(TrayApplicationContext.TakeShortcutExclusionMessage(false) is null, "通知 OFF では表示しない");
-            Assert.True(TrayApplicationContext.TakeShortcutExclusionMessage(true) is null, "通知を ON にしても過去分を表示しない");
-        }
-        finally { Meltype.Diagnostics.ShortcutExclusions.Drain(); }
+        var settings = new Settings { ToggleShortcuts = [new() { Key = 0x70 }, new() { Key = 0x71 }] }.Normalize();
+        var message = TrayApplicationContext.ShortcutExclusionNotice(settings);
+        Assert.True(message is not null && message.Contains("F1") && message.Contains("F2"), "複数の除外をまとめる");
+        Assert.True(TrayApplicationContext.ShortcutExclusionNotice(settings.Clone().Normalize()) is null, "除いた後の設定からは知らせない");
+        var off = new Settings { ShowNotifications = false, ToggleShortcuts = [new() { Key = -1 }] }.Normalize();
+        Assert.True(TrayApplicationContext.ShortcutExclusionNotice(off) is null, "通知 OFF では表示しない");
     }
 
     /// <summary>除外通知にキー名と不正な登録を表示し、表示しきれない件数とログ画面への案内を添えること。</summary>

@@ -9,7 +9,7 @@ project(fcitx5-meltype LANGUAGES CXX)
 find_package(Fcitx5Core 5.0 REQUIRED)
 find_package(Fcitx5Utils 5.0 REQUIRED)
 
-# 本体 (libMeltypeNative.so) と Mozc のヘルパーを入れた場所 (build-deb.sh・build-rpm.sh と同じ)
+# 本体 (libMeltypeNative.so) と Mozc (mozc_server) を入れた場所 (stage.sh の --meltype-dir と同じ)
 set(MELTYPE_DIR "/opt/meltype" CACHE PATH "libMeltypeNative.so を入れた場所")
 
 add_library(meltype MODULE meltype.cpp)
@@ -21,8 +21,18 @@ endif()
 target_compile_definitions(meltype PRIVATE MELTYPE_DIR="${MELTYPE_DIR}")
 target_link_libraries(meltype PRIVATE Fcitx5::Core Fcitx5::Utils ${CMAKE_DL_LIBS})
 
+# 入力メソッドの設定の @DIR@ を MELTYPE_DIR にする (stage.sh が置くときと同じ置き換え)
+file(READ meltype.conf MELTYPE_IM_CONF)
+string(REPLACE "@DIR@" "${MELTYPE_DIR}" MELTYPE_IM_CONF "${MELTYPE_IM_CONF}")
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/meltype.conf "${MELTYPE_IM_CONF}")
+
+# cmake --install は fcitx5 のアドオンの決まりの場所に置く (Nix のパッケージ nix/fcitx5-meltype が使う)。deb・rpm などは linux/stage.sh が置く
+install(TARGETS meltype DESTINATION ${FCITX_INSTALL_ADDONDIR})
+install(FILES meltype-addon.conf DESTINATION ${FCITX_INSTALL_PKGDATADIR}/addon RENAME meltype.conf)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/meltype.conf DESTINATION ${FCITX_INSTALL_PKGDATADIR}/inputmethod)
+
 # テスト (fcitx5 のテスト用のフロントエンドでキーを送り、確定した文字を確かめる)。
-# Native は Mozc ヘルパーを置かないテスト専用ディレクトリに libMeltypeNative.so として用意する。
+# Native は Mozc (mozc_server) を置かないテスト専用ディレクトリに libMeltypeNative.so として用意する。
 #   cmake -S linux/fcitx5 -B build -DBUILD_TESTING=ON -DMELTYPE_DIR=/absolute/path/to/current-native
 #   cmake --build build && cmake -E chdir build ctest --output-on-failure
 option(BUILD_TESTING "テストをビルドする" OFF)
@@ -34,10 +44,10 @@ if(BUILD_TESTING)
     configure_file(test/testfrontend.conf ${CMAKE_CURRENT_BINARY_DIR}/test/addon/testfrontend.conf COPYONLY)
     configure_file(test/testui.conf ${CMAKE_CURRENT_BINARY_DIR}/test/addon/testui.conf COPYONLY)
     configure_file(test/testim.conf ${CMAKE_CURRENT_BINARY_DIR}/test/addon/testim.conf COPYONLY)
-    file(READ meltype.conf MELTYPE_IM_CONF)
-    string(REPLACE "@DIR@" "${MELTYPE_DIR}" MELTYPE_IM_CONF "${MELTYPE_IM_CONF}")
-    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/test/inputmethod/meltype.conf "${MELTYPE_IM_CONF}")
-    file(COPY /usr/share/fcitx5/addon/keyboard.conf DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/test/addon)
+    configure_file(${CMAKE_CURRENT_BINARY_DIR}/meltype.conf ${CMAKE_CURRENT_BINARY_DIR}/test/inputmethod/meltype.conf COPYONLY)
+    # fcitx5 のキーボードのアドオンの設定。fcitx5 を /usr 以外に入れた環境 (Nix) では -DFCITX5_KEYBOARD_CONF で場所を渡す
+    set(FCITX5_KEYBOARD_CONF "/usr/share/fcitx5/addon/keyboard.conf" CACHE FILEPATH "fcitx5 の keyboard.conf")
+    file(COPY ${FCITX5_KEYBOARD_CONF} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/test/addon)
     get_target_property(FCITX5_CORE_LOCATION Fcitx5::Core LOCATION)
     get_filename_component(FCITX5_LIB_DIR ${FCITX5_CORE_LOCATION} DIRECTORY)
     add_executable(testpopup test/testpopup.cpp)

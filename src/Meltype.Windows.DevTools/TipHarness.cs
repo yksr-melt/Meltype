@@ -18,7 +18,7 @@ internal static class TipHarness
         Application.EnableVisualStyles();
         // サーバーのログ (パイプを作れなかったときなど) を見られるように
         var log = Path.Combine(Path.GetTempPath(), "meltype-tip-server.log");
-        Diagnostics.Log.SetFileOutput(log);
+        using var logFile = new Diagnostics.LogFile(log);
         Console.WriteLine($"ログ: {log}");
         var settings = new Config.Settings { Mode = Config.InputMode.Tsf };
         using var invoker = new Control();

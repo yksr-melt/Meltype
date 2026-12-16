@@ -14,7 +14,7 @@ namespace Meltype.Ime;
 // 同じプロセスのフロントは ImeHost.Handle(ImeEvent) を呼び、別プロセスのフロント (TSF の DLL) は 1 メッセージ 1 JSON で送る。
 // フロントは state を毎回まるごと置き換え、result をそのまま適用する。表示・時間・番号の出し分けもフロントは決めない。
 // 判断がフロントに残っているのは、ImeTrait.Game・NonText の推測と、TSF の DLL のパスワード欄の判定 (打鍵を Meltype.exe に送らない) だけ。
-// JSON の項目名を変えたら、JSON を読む 6 つのフロント (native/tip/TextService.cpp・linux/fcitx5/meltype.cpp・linux/ibus-engine-meltype・
+// JSON の項目名を変えたら、JSON を読む 6 つのフロント (native/tip/impl/src/protocol/response.rs・linux/fcitx5/meltype.cpp・linux/ibus-engine-meltype・
 // mac/Sources/MeltypeIME/NativeCore.swift・android/app/src/main/kotlin/app/meltype/keyboard/core/ImeJson.kt・tui/meltype-tty) を直す (FrontProtocolTests が突き合わせる)。
 
 /// <summary>
@@ -26,7 +26,6 @@ namespace Meltype.Ime;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(KeyPressed), nameof(KeyPressed))]
 [JsonDerivedType(typeof(KeyReleased), nameof(KeyReleased))]
-[JsonDerivedType(typeof(KeyHeld), nameof(KeyHeld))]
 [JsonDerivedType(typeof(ModeToggleRequested), nameof(ModeToggleRequested))]
 [JsonDerivedType(typeof(JapaneseModeSelected), nameof(JapaneseModeSelected))]
 [JsonDerivedType(typeof(AlphanumericModeSelected), nameof(AlphanumericModeSelected))]
@@ -61,7 +60,6 @@ public abstract record ImeEvent
     {
         public required Func<KeyPressed, T> KeyPressed { get; init; }
         public required Func<KeyReleased, T> KeyReleased { get; init; }
-        public required Func<KeyHeld, T> KeyHeld { get; init; }
         public required Func<ModeToggleRequested, T> ModeToggleRequested { get; init; }
         public required Func<JapaneseModeSelected, T> JapaneseModeSelected { get; init; }
         public required Func<AlphanumericModeSelected, T> AlphanumericModeSelected { get; init; }
@@ -97,12 +95,6 @@ public abstract record ImeEvent
     public sealed record KeyReleased(ImeKeyRelease Key) : ImeEvent
     {
         internal override T Match<T>(Cases<T> cases) => cases.KeyReleased(this);
-    }
-
-    /// <summary>指定された時間まで最初のキーが押されたまま。Meltype キーボードが .NET の呼び出しで知らせる。</summary>
-    public sealed record KeyHeld(long PressRevision) : ImeEvent
-    {
-        internal override T Match<T>(Cases<T> cases) => cases.KeyHeld(this);
     }
 
     /// <summary>キーを使わない日本語 ⇔ 英数の切り替え (タスクバーのボタンなど)。</summary>
@@ -225,7 +217,7 @@ public enum ImeTrait
     Numeric,
     /// <summary>入力を覚えないように求める (TSF の IS_PRIVATE・IBus の InputHints.PRIVATE・fcitx5 の CapabilityFlag::Sensitive・Android の IME_FLAG_NO_PERSONALIZED_LEARNING)。</summary>
     Private,
-    /// <summary>ゲームらしいウィンドウ。事実でなく、Windows のフロントがウィンドウの形などの手がかりから推測した結果。</summary>
+    /// <summary>ゲーム。事実でなく、Windows のフロントが実行ファイルの場所 (ゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測した結果。</summary>
     Game,
     /// <summary>
     /// フォーカスのある所が入力欄ではない。キーボードフックのフロントは UI Automation から推測し (事実でない)、
@@ -238,7 +230,7 @@ public enum ImeTrait
     OtherLanguage,
     /// <summary>
     /// 前面のウィンドウに IME の入力コンテキストが結び付いている (キーボードフックのフロントが、既定の IME ウィンドウに聞いた変換モードと開閉から知る)。
-    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeSession.IsGameChat)。
+    /// Unity などのゲームは、チャット欄にフォーカスがあるときだけ結び付けるので、ゲームでは「チャット欄が開いている」(ImeFields.IsGameChat)。
     /// UI Automation に出ないゲームの入力欄を知る、唯一の手がかり。ゲーム以外のアプリは、入力欄でなくても結び付けたままのことが多い。
     /// </summary>
     ImeContext,
@@ -380,11 +372,10 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// </summary>
 public sealed record ImeOutput(ImeState State, SessionResult Result)
 {
-    /// <summary>同じプロセスで動く Meltype キーボード向け。今回受け取ったキーがこの時間 (ms) 経っても離されなければ KeyHeld を送る。0 なら待たない。</summary>
-    public int GameKeyHoldMs { get; init; }
-
     /// <summary>{"version":…,"state":{…},"result":{…}}。result は <see cref="SessionResult.ToJson"/> と同じ形。</summary>
-    public string ToJson()
+    public string ToJson() => ToJson(null, null);
+
+    public string ToJson(int? candidateScalePercent, string? candidateFont)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
@@ -394,7 +385,7 @@ public sealed record ImeOutput(ImeState State, SessionResult Result)
             writer.WritePropertyName("state");
             JsonSerializer.Serialize(writer, State, ImeJsonContext.Default.ImeState);
             writer.WritePropertyName("result");
-            writer.WriteRawValue(Result.ToJson(), skipInputValidation: true);
+            writer.WriteRawValue(Result.ToJson(candidateScalePercent, candidateFont), skipInputValidation: true);
             writer.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

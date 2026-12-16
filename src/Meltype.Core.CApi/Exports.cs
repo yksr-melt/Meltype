@@ -6,7 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Meltype.Dictionary;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Ime;
 
 namespace Meltype.CApi;
@@ -22,8 +23,8 @@ namespace Meltype.CApi;
 public static unsafe class Exports
 {
     /// <summary>
-    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc のヘルパー (mozc/meltype_mozc_helper) と Zenzai (zenzai/) を置いたフォルダー。
-    /// Mozc のヘルパーがあれば 1、無ければ 0 (変換はかなのまま)。
+    /// 最初に 1 回呼ぶ。appDirectory は同梱の Mozc (mozc/mozc_server) と Zenzai (zenzai/) を置いたフォルダー。
+    /// Mozc があれば 1、無ければ 0 (変換はかなのまま)。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_init")]
     public static int Init(byte* appDirectory)
@@ -50,7 +51,7 @@ public static unsafe class Exports
     private static bool s_lateResults;
 
     /// <summary>
-    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、変換ヘルパーの要求 1 行 (native/mozc/meltype_mozc_helper.cc の先頭) を
+    /// Android 版の meltype_init。Mozc はアプリのプロセスで動くので、要求 1 行 (<see cref="LineMozcEngine"/>) を
     /// mozcRequest に渡し、答えの 1 行を受け取る。mozcRequest は変換のスレッドから呼ばれ、malloc した UTF-8 (失敗なら NULL) を返す。
     /// </summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_android_init")]
@@ -60,7 +61,7 @@ public static unsafe class Exports
         {
             if (mozcRequest == null) return 0;
             // llama-server は同梱していないので、Zenzai は使えない (変換は Mozc だけ)
-            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozcHelper(mozcRequest));
+            Runtime.StartConverter(AppContext.BaseDirectory, new CallbackMozc(mozcRequest));
             return 1;
         }
         catch (Exception ex)
@@ -161,7 +162,14 @@ public static unsafe class Exports
     [UnmanagedCallersOnly(EntryPoint = "meltype_ime_destroy")]
     public static void ImeDestroy(IntPtr handle)
     {
-        if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+        try
+        {
+            if (handle != IntPtr.Zero) GCHandle.FromIntPtr(handle).Free();
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"入力の本体を解放できませんでした: {ex}");
+        }
     }
 
     /// <summary>Mac・Linux の環境。設定は config.json、コードの入力欄はフロントが知らせるターミナルの印で決める。</summary>
@@ -176,30 +184,33 @@ public static unsafe class Exports
         public string? OtherTipVersion => null;
     }
 
-    /// <summary>データの保存場所 (設定・学習・ユーザー辞書)。meltype_free で解放する。</summary>
+    /// <summary>データの保存場所 (設定・学習・ユーザー辞書)。meltype_free で解放する。失敗なら NULL。</summary>
     [UnmanagedCallersOnly(EntryPoint = "meltype_data_directory")]
-    public static byte* DataDirectory() => ToUtf8(Config.AppPaths.DataDirectory);
-
-    /// <summary>Meltype.Core の版 (csproj の Version)。meltype_free で解放する。</summary>
-    [UnmanagedCallersOnly(EntryPoint = "meltype_version")]
-    public static byte* Version() => ToUtf8(Config.ProjectInfo.CoreVersion);
-
-    /// <summary>
-    /// 不具合報告を開く URL (OS・版・実行環境を入れたもの)。platform は "Mac" か "Linux"。meltype_free で解放する。
-    /// </summary>
-    [UnmanagedCallersOnly(EntryPoint = "meltype_report_url")]
-    public static byte* ReportUrl(byte* platform)
+    public static byte* DataDirectory()
     {
         try
         {
-            var name = FromUtf8(platform) ?? "Mac";
-            var settings = Runtime.Settings.Current;
-            return ToUtf8(Config.ProjectInfo.GitHubReportUrl("1-bug.yml", name, Config.ProjectInfo.CoreVersion, Config.ProjectInfo.Environment(settings, $"{Config.ProjectInfo.WithCommit(Config.ProjectInfo.CoreVersion)} ({name})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")));
+            return ToUtf8(Config.AppPaths.DataDirectory);
         }
         catch (Exception ex)
         {
-            Diagnostics.Log.Error($"報告の URL を作れませんでした: {ex}");
-            return ToUtf8($"{Config.ProjectInfo.SourceUrl}/issues/new/choose");
+            Diagnostics.Log.Error($"データの保存場所を取得できませんでした: {ex}");
+            return null;
+        }
+    }
+
+    /// <summary>Meltype.Core の版 (csproj の Version)。meltype_free で解放する。失敗なら NULL。</summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_version")]
+    public static byte* Version()
+    {
+        try
+        {
+            return ToUtf8(Config.ProjectInfo.CoreVersion);
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"Meltype.Core の版を取得できませんでした: {ex}");
+            return null;
         }
     }
 
@@ -252,19 +263,13 @@ public static unsafe class Exports
     [UnmanagedCallersOnly(EntryPoint = "meltype_free")]
     public static void Free(byte* text) => NativeMemory.Free(text);
 
-    /// <summary>Android: アプリのプロセスの Mozc。動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。</summary>
-    private sealed class CallbackMozcHelper(delegate* unmanaged<byte*, byte*> request) : IMozcHelper
+    /// <summary>
+    /// Android: アプリのプロセスの Mozc (android/app/src/main/kotlin/app/meltype/keyboard/core/CoreMozcCallbacks.kt)。
+    /// 動かすのも止めるのもアプリなので、Start・Reset・Dispose では何もしない。
+    /// </summary>
+    private sealed class CallbackMozc(delegate* unmanaged<byte*, byte*> request) : LineMozcEngine
     {
-        public bool IsInstalled => true;
-
-        // アプリの Mozc はユーザー辞書をファイルに保存している
-        public int Launches => 1;
-
-        public long WorkingSet => 0;
-
-        public bool Start() => true;
-
-        public string? Send(string line)
+        protected override string? Send(string line)
         {
             var input = ToUtf8(line);
             try
@@ -275,14 +280,6 @@ public static unsafe class Exports
             {
                 NativeMemory.Free(input);
             }
-        }
-
-        public void Reset()
-        {
-        }
-
-        public void Dispose()
-        {
         }
     }
 

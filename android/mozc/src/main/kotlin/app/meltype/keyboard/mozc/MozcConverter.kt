@@ -47,7 +47,7 @@ class MozcConverter internal constructor(
 
     /**
      * 半角の数字は 1 字ずつ読む (2026年 → にぜろにろくねん) ので、全角にして渡し (２０２６年 → ２０２６ねん)、読みの数字は半角に戻す
-     * (デスクトップの meltype_mozc_helper と同じ)。
+     * (デスクトップの Core の MozcServer と同じ)。
      */
     override fun reading(text: String): String? =
         withSession(text.map { if (it in '0'..'9') '０' + (it - '0') else it }.joinToString(""), null) { session ->

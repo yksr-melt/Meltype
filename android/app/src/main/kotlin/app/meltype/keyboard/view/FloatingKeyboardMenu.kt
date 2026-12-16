@@ -145,10 +145,21 @@ internal class FloatingModeButton(context: Context) : TextView(context) {
         setMeasuredDimension(size, size)
     }
 
+    internal fun applyPalette(next: Palette) {
+        if (palette != next) {
+            palette = next
+            updateAppearance()
+        }
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        palette = Palette.of(context)
-        updateAppearance()
+        applyPalette(Palette.of(newConfig))
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPalette(Palette.of(context))
     }
 
     private fun updateLabel() {
@@ -158,7 +169,7 @@ internal class FloatingModeButton(context: Context) : TextView(context) {
 
     private fun updateAppearance() {
         val stroke = (1f * density).toInt().coerceAtLeast(1)
-        val outline = if (menuOpen) palette.pill else (palette.subText and 0x00FFFFFF) or 0x38000000
+        val outline = if (menuOpen) palette.pill else palette.outline
         val normalBg = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(if (menuOpen) palette.pill else palette.key)
@@ -241,7 +252,7 @@ internal class FloatingMenuPopup(private val context: Context) {
         val items = floatingMenuItems(japanese, emojiEnabled)
         val palette = Palette.of(context)
         val stroke = (1f * density).toInt().coerceAtLeast(1)
-        val outlineColor = (palette.subText and 0x00FFFFFF) or 0x2E000000
+        val outlineColor = palette.outline
 
         val rowsColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -405,7 +416,7 @@ internal class FloatingMenuPopup(private val context: Context) {
                         setTextColor(palette.pill)
                         setPadding((8f * density).toInt(), (3f * density).toInt(), (8f * density).toInt(), (3f * density).toInt())
                         background = GradientDrawable().apply {
-                            setColor((palette.pill and 0x00FFFFFF) or 0x1A000000)
+                            setColor(palette.selectionTint)
                             cornerRadius = 8f * density
                         }
                     },

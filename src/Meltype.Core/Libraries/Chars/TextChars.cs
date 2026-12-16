@@ -26,7 +26,7 @@ internal static class TextChars
         text?.Trim() is { Length: > 0 and <= 256 } line && IsOneLine(line) ? line : null;
 
     /// <summary>文字列にかな・漢字が含まれるか。変換と学習で、選んだ候補が日本語かを同じ条件で見る。</summary>
-    public static bool IsJapaneseText(string text) => text.Any(c => c is >= '぀' and <= 'ヿ' or >= '㐀' and <= '䶿' or >= '一' and <= '鿿');
+    public static bool IsJapaneseText(string text) => text.Any(KanaChars.IsJapanese);
 
     /// <summary>確定済みの文字列の最後の行の、最後の言語の分かる文字が英字なら英語、かな・漢字・全角記号なら日本語。</summary>
     public static bool? LanguageOf(string? text)
@@ -79,6 +79,40 @@ internal static class TextChars
         {
             if (digits && chars[i] is >= '０' and <= '９') chars[i] = (char)(chars[i] - 0xFEE0);
             else if (letters && chars[i] is >= 'Ａ' and <= 'Ｚ' or >= 'ａ' and <= 'ｚ') chars[i] = (char)(chars[i] - 0xFEE0);
+        }
+        return new string(chars);
+    }
+
+    /// <summary>半角の英数字・記号 (! 〜 ~) と空白を全角にする。</summary>
+    public static string ToFullWidth(string text)
+    {
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            if (chars[i] is >= '!' and <= '~') chars[i] = (char)(chars[i] + 0xFEE0);
+            else if (chars[i] == ' ') chars[i] = '　';
+        }
+        return new string(chars);
+    }
+
+    /// <summary>全角の英数字・記号 (！〜～) と全角の空白を半角にする。</summary>
+    public static string ToHalfWidth(string text) =>
+        new(text.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
+
+    /// <summary>全角の記号 (＃ （ ％ ’ ￥) を半角に戻す。かな・漢字・句読点 (、。「」ー) と全角の英数字はそのまま。</summary>
+    public static string SymbolsToHalfWidth(string text)
+    {
+        var chars = text.ToCharArray();
+        for (var i = 0; i < chars.Length; i++)
+        {
+            chars[i] = chars[i] switch
+            {
+                '’' => '\'',
+                '”' => '"',
+                '￥' => '¥',
+                >= '！' and <= '～' when !char.IsLetterOrDigit(chars[i]) => (char)(chars[i] - 0xFEE0),
+                _ => chars[i],
+            };
         }
         return new string(chars);
     }

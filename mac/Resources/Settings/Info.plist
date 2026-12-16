@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- 設定アプリ (src/Meltype.Settings) の Meltype Settings.app。build.sh が版を入れる -->
+<!-- 設定アプリ (src/Meltype.Settings) の Meltype Settings.app。表示名は「Meltype」(Windows・Linux と同じ)。build.sh が版を入れる -->
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
@@ -13,9 +13,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Meltype Settings</string>
+	<string>Meltype</string>
 	<key>CFBundleDisplayName</key>
-	<string>Meltype Settings</string>
+	<string>Meltype</string>
 	<key>LSHasLocalizedDisplayName</key>
 	<true/>
 	<key>CFBundleIconFile</key>

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -106,14 +108,6 @@ public enum TypedKeysStyle
     [Description("漢字変換前 (きょうはgoogle)")] Kana,
 }
 
-/// <summary>かなのすぐ後ろで打った / に出す文字。</summary>
-public enum SlashStyle
-{
-    [Description("/ のまま")] Slash,
-    [Description("中黒「・」")] MiddleDot,
-    [Description("全角のスラッシュ「／」")] FullWidth,
-}
-
 /// <summary>日本語入力のときの Space (何も打っていないとき) と Shift + Space で入れるスペース。</summary>
 public enum SpaceWidth
 {
@@ -172,33 +166,31 @@ public enum InputMode
 }
 
 [TypeConverter(typeof(ExpandableObjectConverter))]
-public sealed class AppRule
+public sealed record AppRule
 {
-    [DisplayName("プロセス名"), Description("例: code.exe / chrome.exe / WindowsTerminal.exe")]
+    [DisplayName("プロセス名"), Description("例: code.exe")]
     public string Process { get; set; } = "";
 
-    [DisplayName("有効"), Description("OFF にすると、このアプリでは変換ボックスを出しません。Meltype IME でも英字がそのまま入ります。")]
+    [DisplayName("Meltype を使う")]
     public bool Enabled { get; set; } = true;
 
-    [DisplayName("種類"), Description("コード = コードエディターやターミナル。基本は英数で、コメントや \"…\" の中だけ日本語を判定します。")]
+    [DisplayName("種類"), Description("コード: コメントと \"…\" の中だけ日本語を判定します。")]
     public AppProfile Profile { get; set; } = AppProfile.General;
 
     /// <summary>ユーザーが作った種類 (<see cref="Settings.AppKinds"/>) の名前。指定があれば Profile より優先。</summary>
     public string? Kind { get; set; }
 
-    [DisplayName("確定した文字の入れ方"), Description("確定した文字を 1 文字ずつ送ると取り違えるアプリ (DaVinci Resolve で「あいうえお」→「あああああ」) は「貼り付け」にします。Qt アプリ (LINE・OBS など) は「自動」でも貼り付けになるので、Ctrl+V が貼り付けではないアプリは「1 文字ずつ送る」にします。")]
+    [DisplayName("確定した文字の入れ方"), Description("文字を取り違えるアプリは「貼り付け」にします。")]
     public CommitMethod Commit { get; set; } = CommitMethod.Auto;
 
-    [DisplayName("入力欄とみなす"), Description("画面を自分で描くため、文字を打つ所なのに入力欄と判定されず変換ボックスが出ないアプリ (Premiere Pro など) で ON にします。1 文字のショートカット (V・C など) も変換ボックスに入るようになるので、ショートカットを使うときは Ctrl + 半角/全角 で一時停止してください。種類が「ゲーム」なら、Meltype キーボードが英数で始まり、半角/全角 で日本語に切り替えられます。")]
+    [DisplayName("入力欄とみなす"), Description("入力欄で変換ボックスが出ないアプリで ON にします。")]
     public bool TextInput { get; set; }
-
-    public AppRule Clone() => (AppRule)MemberwiseClone();
 
     public override string ToString() => $"{Process}: {(Enabled ? "ON" : "OFF")}, {Kind ?? Profile.ToString()}, {Commit}{(TextInput ? ", 入力欄" : "")}";
 }
 
 /// <summary>
-/// ユーザーが作るアプリの種類 (例: 「チャット」「ゲーム」)。一般 / コード を元に、自動判定・ライブ変換を変えられる。
+/// ユーザーが作るアプリの種類 (例: 「チャット」)。一般 / コード を元に、自動判定・ライブ変換を変えられる。
 /// null の項目は全体の設定のまま。
 /// </summary>
 public sealed class AppKind
@@ -232,8 +224,6 @@ public enum AppProfile
     [Description("一般")] General,
     /// <summary>コードエディター・ターミナル。英数が基本で、コメントと文字列 ("…") の中だけ日本語を判定する。</summary>
     [Description("コード")] Code,
-    /// <summary>ゲーム。英数で始め、英数ではキーを横取りしない。Meltype キーボードでチャットを打つには「入力欄とみなす」を ON にする。</summary>
-    [Description("ゲーム")] Game,
 }
 
 /// <summary>
@@ -254,358 +244,299 @@ public sealed class Settings
     public string? Schema { get; set; } = "./" + SettingsSchema.FileName;
 
     // 設定画面は、分類の中の項目をここに書いた順に並べる。分類の並びは設定アプリ (src/Meltype.Settings) の MainWindow.PageOrder
-    [Category("全般"), DisplayName("Meltype を有効にする")]
+    [Category("Meltype"), DisplayName("有効にする")]
     public bool Enabled { get; set; } = true;
 
-    [Category("全般"), DisplayName("Meltype の一時停止 / 再開のホットキー"), Platforms(Platform.Windows),
-     Description("Meltype 全体の一時停止 / 再開に使うキーの組み合わせ (例: Ctrl+Alt+F10)。空のときは Ctrl+Alt+F12 (使えなければ Ctrl+Alt+F11 など)。変更は Meltype を起動し直すと効きます。変換・無変換キーが無い US 配列のキーボード向けです。")]
-    public string PauseHotkey { get; set; } = "";
-
-    [Category("全般"), DisplayName("動作モード"), Platforms(Platform.Windows),
-     Description("Tsf = Windows の IME として入力欄に直接入力 (Win + Space で Meltype を選ぶ) / Keyboard = Meltype の変換ボックスで入力 (英単語は自動で英字、Space で変換、Enter で確定)")]
+    [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows)]
     [JsonConverter(typeof(InputModeJsonConverter))]
     public InputMode Mode { get; set; } = InputMode.Tsf;
 
-    [Category("全般"), DisplayName("通知を出す"), Platforms(Platform.Windows),
-     Description("Meltype を有効・一時停止にしたときなどに、画面の右下に通知を出します (Windows の通知の音も鳴ります)。OFF にすると通知も音も出しません。")]
-    public bool ShowNotifications { get; set; } = true;
-
-    [Category("入力方式"), DisplayName("入力方式"), Description("ローマ字入力 / かな入力 (JIS、α版: 試験中)。Meltype キーボードでは、かな入力を選ぶと JIS かな配列で入力し (Shift+E = ぃ, Shift+Z = っ, Shift+ね = 、)、打ったキーの英字が英単語なら英字で見せます。")]
+    [Category("入力方式"), DisplayName("入力方式")]
     [JsonConverter(typeof(InputStyleJsonConverter))]
     public InputStyle InputStyle { get; set; } = InputStyle.Romaji;
 
     [Category("入力方式"), DisplayName("ローマ字の配列"), Platforms(Platform.Windows),
-     Description("入力方式が「ローマ字入力」のときのキーの配列。QWERTY (ふつう) か SKY 配列 (左手が子音 , W R M H / N T S K Y / P D Z G B、右手が母音 UU AI OU 。 EI / U A O I E / UN AN ON IN EN)。SKY 配列では、英字のキーを SKY 配列のローマ字にしてから読みます (拗音は子音 + Y + 母音、促音は子音を 2 回)。英語の自動判定は使わず、日本語として読みます。Meltype キーボードで使えます。")]
+     Description("Meltype キーボードのみ。")]
     public RomajiLayout RomajiLayout { get; set; } = RomajiLayout.Qwerty;
 
     [Category("入力方式"), DisplayName("ローマ字の表"),
-     Description("ローマ字の綴りの表。標準 (Microsoft IME と同じ綴り) か AZIK (拡張ローマ字: kz = かん、q = ん、kt = こと など)。AZIK では n + 子音・sh・ch・th が AZIK の読みになります (kanji は かぬんい、shi は すうい。ん は q か nn、し は si)。っ は標準と同じく子音を 2 回打ちます。どちらでも、ユーザー辞書のフォルダーの romaji.txt に書いた綴りが優先します。変えたら Meltype を起動し直すと効きます。")]
+     Description("変更は再起動後に反映します。")]
     public RomajiTable RomajiTable { get; set; } = RomajiTable.Standard;
 
     [Category("入力方式"), DisplayName("かな配列"), Platforms(Platform.Windows),
-     Description("入力方式が「かな入力」のときの配列。JIS かな (刻印どおり)・月配列 (U9。D・K のあとに次のキーで 2 段目、S・L のあとに次のキーで 3 段目)・花配列 (D・K を押してから次のキーで 2 段目)・NICOLA (親指シフト。無変換が左、変換が右の親指キー)・中指NICOLA (NICOLA に加え、K を押したまま左手のキーを押して先に離すと左シフト、D を押したまま右手のキーを押して先に離すと右シフト)・TRON 配列 (親指シフト)。親指シフトは、親指キーを押したまま文字キーを押すか、文字キーの直後 (0.1 秒以内) に親指キーを押します。親指キーだけを押して離すと、ふつうの変換・無変換です。JIS かなでは Shift で「ぃ」・「っ」などを打ちます。それ以外の配列では Shift を押したキーはふつうの英字・記号で、打ったキーの英字を英単語として見せません。Meltype キーボードで使えます。")]
+     Description("Meltype キーボードのみ。")]
     public KanaLayout KanaLayout { get; set; } = KanaLayout.Jis;
 
-    [Category("英語 / 日本語の判定"), DisplayName("英語 / 日本語を自動で判定する"),
-     Description("打った英字が英語か日本語 (ローマ字) かを自動で判定し、英語なら英字にします。OFF にすると、Shift で打った大文字で始まる語だけを英字にし、ほかの語は提案だけ出します (変換ボックスで Tab を押すと提案どおり英字に)。英数状態の検知と、確定後の直しもしません。Meltype キーボード・Meltype IME・かな入力のすべてに効きます。")]
+    [Category("英語 / 日本語の判定"), DisplayName("自動で判定する")]
     public bool AutoDetection { get; set; } = true;
 
     [Category("英語 / 日本語の判定"), DisplayName("英字を主に入力 (変換キー / ↓ で日本語に)"),
-     Description("自動判定をせず、打った英字をそのまま入力中にします (Space は空白、Enter は英字のまま確定)。日本語にしたい語は、変換キーか ↓ を押すと、ローマ字として読んで変換します。コマンドを多く打つ使い方向けで、Microsoft IME の「主に英語を入力する」と同じ動きです。")]
+     Description("Microsoft IME の「主に英語を入力する」と同じです。")]
     public bool EnglishFirstInput { get; set; }
 
-    [Category("英語 / 日本語の判定"), DisplayName("英数状態でもローマ字を検知"),
-     Description("ON にすると、英数状態で単語の打ち始めがローマ字 (日本語) なら自動で日本語入力に戻します。OFF では英数状態を維持します。Mac 版では使えません。")]
+    [Category("英語 / 日本語の判定"), DisplayName("英数状態でもローマ字を検知"), Platforms(Platform.Windows | Platform.Linux)]
     public bool DirectModeAutoDetect { get; set; }
 
-    [Category("英語 / 日本語の判定"), DisplayName("確定後も文脈に合わせて直す"),
-     Description("英語とも日本語とも読める語 (i, sushi など) を確定した後、次の語で英語か日本語かがはっきりしたら自動で確定し直します (i → 胃 と確定した後に want と打つと I want)。")]
+    [Category("英語 / 日本語の判定"), DisplayName("確定後も直す"),
+     Description("例: 胃 want → I want")]
     public bool AutoCorrectAfterCommit { get; set; } = true;
 
     [Category("英語 / 日本語の判定"), DisplayName("/ $ @ で始まる語はそのまま入力"),
-     Description("Keyboard モードで、入力欄・行の先頭か空白の直後に打った / $ @ と、続く名前 (空白まで) は変換せず、打つたびにそのままアプリに渡します (AI エージェントの /command・$skill・@ファイル名 の補完を選びやすく)。名前の後に空白を打つと、普通の自動判定に戻ります。文章の入力欄 (コードエディターのコード以外) の / は「・」として入り、Space で / にしてから名前を打つと、名前はそのまま渡します。")]
+     Description("例: /command・$skill・@ファイル名")]
     public bool SigilWordsDirect { get; set; } = true;
 
     // 英字の名前のメンション (@kuraido) を英字のまま入れるのが既定。日本語の名前でメンションするチャット (LINE WORKS・Discord) のために OFF にできるようにする
     [Category("英語 / 日本語の判定"), DisplayName("@ の後ろを英語にする"),
-     Description("ON では @ の後ろの名前は英字のまま入り、「/ $ @ で始まる語はそのまま入力」の @ も使います。OFF にすると、@ の後ろのローマ字も日本語に判定します (@tanakasan → @田中さん)。日本語の名前でメンションするときに使います。")]
+     Description("OFF: @tanakasan → @田中さん")]
     public bool EnglishMentions { get; set; } = true;
 
     // コード入力のコメントの記号は、設定画面でこの順に並ぶ。言語ごとに探せるよう、組で使う // と /* を並べ、使う人の少ない REM を最後にする
-    [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント"),
-     Description("アプリの種類「コード」で、// の後ろを日英判定します (C・Java・JavaScript・Go・Rust など)。")]
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント")]
     public bool CodeCommentSlash { get; set; } = true;
 
-    [Category("英語 / 日本語の判定"), DisplayName("コード入力の /* … */ コメント"),
-     Description("アプリの種類「コード」で、/* … */ の中と、行頭の * に続く本文を日英判定します (C・Java・JavaScript・CSS・SQL など)。")]
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力の /* … */ コメント")]
     public bool CodeCommentBlock { get; set; } = true;
 
-    [Category("英語 / 日本語の判定"), DisplayName("コード入力の # コメント"),
-     Description("アプリの種類「コード」で、# の後ろを日英判定します (Python・シェル・Ruby・YAML など)。#include・#region などの指令はコメントとみなしません。")]
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力の # コメント")]
     public bool CodeCommentHash { get; set; } = true;
 
-    [Category("英語 / 日本語の判定"), DisplayName("コード入力の -- コメント"),
-     Description("アプリの種類「コード」で、-- の後ろを日英判定します (SQL・Lua・Haskell など)。ターミナルでは git checkout -- や npm run build -- のような引数の区切りの後ろも日英判定するので、SQL・Lua などを書かなければ OFF にすると英数のまま打てます。")]
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力の -- コメント")]
     public bool CodeCommentDash { get; set; } = true;
 
-    [Category("英語 / 日本語の判定"), DisplayName("コード入力の <!-- … --> コメント"),
-     Description("アプリの種類「コード」で、<!-- … --> の中を日英判定します (HTML・XML・Markdown など)。")]
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力の <!-- … --> コメント")]
     public bool CodeCommentHtml { get; set; } = true;
 
-    [Category("英語 / 日本語の判定"), DisplayName("コード入力の REM コメント"),
-     Description("アプリの種類「コード」で、行頭の REM と空白の後ろを日英判定します (Windows のバッチファイル)。")]
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力の REM コメント")]
     public bool CodeCommentRem { get; set; } = true;
 
     [Category("変換"), DisplayName("ライブ変換"),
-     Description("Keyboard モードで、Space を押さなくても打ったそばから漢字に変換して表示します。")]
+     Description("Meltype キーボードのみ。")]
     public bool LiveConversion { get; set; } = true;
 
     [Category("変換"), DisplayName("予測変換の候補"),
-     Description("打っている途中に、続きの候補を変換ボックスの下に出します (前に確定した語句・ユーザー辞書・選び直した変換の学習・よく使うあいさつ・英単語の続き)。Tab / Shift+Tab で選んで Enter で確定します。確定した語句はデータフォルダー" + AppPaths.DataDirectoryMark + "の phrases.txt に暗号化せずに覚え (この PC の外には送りません)、「学習データをリセット」で消えます。")]
+     Description("確定した語句をデータフォルダー" + AppPaths.DataDirectoryMark + "の phrases.txt に保存します。")]
     public bool PredictiveCandidates { get; set; } = true;
 
     [Category("変換"), DisplayName("予測変換に英字の社名・サービス名"),
-     Description("「予測変換の候補」が ON のとき、読みを打ちかけたところで、英字で書く社名・サービス名・語の候補も出します (しゃお → Xiaomi、ぎっとは → GitHub)。読みを 3 文字以上打ったときだけ出します。英単語の続き (decis → decision) は「予測変換の候補」だけで出ます。")]
+     Description("例: ぎっとは → GitHub")]
     public bool EnglishNamePredictions { get; set; }
 
     [Category("変換"), DisplayName("Zenzai を使う"),
-     Description("ニューラルかな漢字変換モデル Zenzai (azooKey の zenz) で、前の文脈を見て変換します。同梱の llama.cpp の llama-server と zenz-v3.2-small を使います。使えないとき・応答が遅いときは、Mozc で変換します。変換結果は、Mozc の文節ごとの候補で作れるときは Mozc の文節に分け、作れないときは読み全体で 1 つの文節になります。既定は ON です。")]
+     Description("文脈を見て変換するニューラル変換モデルです。")]
     public bool UseZenzai { get; set; } = true;
 
     [Category("変換"), DisplayName("Zenzai: llama-server の場所"),
-     Description("llama.cpp の llama-server (Windows では llama-server.exe) の場所。空なら同梱のものを使います (既定)。「Zenzai を使う」が ON のときに使います。")]
+     Description("空なら同梱のもの。")]
     public string ZenzaiServerPath { get; set; } = "";
 
     [Category("変換"), DisplayName("Zenzai: モデル (GGUF) の場所"),
-     Description("zenz のモデルファイル (例: zenz-v3.2-small の ggml-model-Q5_K_M.gguf) の場所。空なら同梱の zenz-v3.2-small を使います (既定)。「Zenzai を使う」が ON のときに使います。")]
+     Description("空なら同梱のもの。")]
     public string ZenzaiModelPath { get; set; } = "";
 
-    [Category("変換"), DisplayName("Zenzai: 使う GPU"), Platforms(Platform.Windows | Platform.Linux),
-     Description("GPU 版 (Vulkan・CUDA) の llama-server で、計算に使う GPU の名前 (例: Vulkan0)。llama-server の --device に渡し、GPU に載せる量は llama-server が空いているメモリに合わせて決めます。空なら CPU だけで計算します (既定)。名前は llama-server --list-devices で確かめられます。変えると llama-server を起動し直します。")]
-    public string ZenzaiDevice { get; set; } = "";
-
-    [Category("変換"), DisplayName("リアルタイム敬語変換"),
-     Description("入力中の文や変換候補を、リアルタイムで丁寧語・謙譲語・ビジネス敬語に変換します (りょうかい → 承知いたしました、きょうはいく → 本日は伺います、かくにんした → 確認いたしました)。Space で元の表現にも戻せます。")]
+    [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
+     Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
 
-    [Category("便利変換"), DisplayName("計算式を変換すると結果を候補に出す"),
-     Description("数字と + - * / ( ) だけの式を打って Space で変換すると、計算した結果 (1+2*3 → 7) と「式=結果」を候補に出します。")]
+    [Category("便利変換"), DisplayName("計算式"),
+     Description("例: 1+2*3 → 7")]
     public bool CalculatorCandidates { get; set; }
 
-    [Category("便利変換"), DisplayName("クリップボードの文字を変換候補に出す"), Platforms(Platform.Windows),
-     Description("「くりっぷぼーど」「ぺーすと」を変換したとき、クリップボードにある 1 行の文字 (256 文字まで) を候補に出します。変換した瞬間に 1 回だけ読み、監視・保存・送信はしません。パスワード管理ソフトなど、履歴に残さない印のついた内容は読みません。既定は OFF です。")]
+    [Category("便利変換"), DisplayName("クリップボード"), Platforms(Platform.Windows),
+     Description("「くりっぷぼーど」「paste」などを変換したときに出します。")]
     public bool ClipboardCandidates { get; set; }
 
-    [Category("便利変換"), DisplayName("「なう」で再生中の曲を候補に出す"), Platforms(Platform.Windows),
-     Description("「なう」を変換したとき、今再生している曲 (曲名 / アーティスト) を候補に出します。Windows のメディアの操作 (音量のボタンを押したときに出る再生中の表示) に曲を知らせるアプリ (Spotify・ブラウザーなど) が対象です。ON の間は、曲・再生状態が変わったときに Windows から知らせを受けて今の曲を読みます (変換を待たせないため。変わらない間は読みません)。メモリに今の 1 曲を持つだけで、保存・送信はしません。選んでも学習しません。再生中の曲が無いときは、今までどおり時刻を出します。")]
+    [Category("便利変換"), DisplayName("「なう」で再生中の曲"), Platforms(Platform.Windows)]
     public bool NowPlayingCandidates { get; set; } = true;
 
     // 候補を出すかは、リポジトリが書いてあるかで決める。ON/OFF とリポジトリを別にすると、片方だけでは何も起きない組ができる (issue #1934)
-    [Category("便利変換"), DisplayName("#番号で Issue・PR のタイトルを出す GitHub のリポジトリ"),
-     Description("「所有者/名前」の形で書くと (例: yksr-melt/Meltype)、#123 のように打って Space で変換したとき、このリポジトリの Issue・Pull Request のタイトルを候補に出します (開発者向け)。打った番号を GitHub (api.github.com) に問い合わせるので、既定は空 (出さない) です。非公開のリポジトリは、環境変数 MELTYPE_GITHUB_TOKEN にトークンを入れると読めます。調べた結果はこのセッションの間だけ覚えます。")]
+    [Category("便利変換"), DisplayName("#番号で GitHub の Issue・PR"),
+     Description("リポジトリを書きます (例: meltype/Meltype)。番号を api.github.com に問い合わせます。")]
     public string GitHubRepository { get; set; } = "";
 
-    [Category("便利変換"), DisplayName("子音の略入力を候補に出す"),
-     Description("子音だけの略入力 (ast → 明日、ngt → ノート など) を、変換の候補に出します。候補は同梱の candidates.txt の英字の読みから出します。既定は OFF です。")]
+    [Category("便利変換"), DisplayName("子音の略入力"),
+     Description("例: ast → 明日")]
     public bool ConsonantAbbreviations { get; set; }
 
-    [Category("記号・スペース"), DisplayName("句読点"),
-     Description("日本語の中で , と . を打ったときに出す句読点です (Microsoft IME と同じ 4 通り)。論文などで「，．」「，。」「、．」を使うときに変えます。かな入力の 、 。 のキーにも効きます。数字の間の . , (1.5、1,000) や英単語の中の . (tetr.io) は半角のままです。")]
+    [Category("記号・スペース"), DisplayName("句読点")]
     public PunctuationStyle Punctuation { get; set; } = PunctuationStyle.Japanese;
 
-    [Category("記号・スペース"), DisplayName("英字の後ろの , . も句読点にする"),
-     Description("英字のすぐ後ろで打った , . も、日本語の句読点 (設定「句読点」の形) にします (IME, → IME、)。OFF だと、変換ボックスの中が英字だけなら半角の , . のままです (英文を打つとき)。ON でも、キャレットの前が空白で終わる英語 (Hello + world.) のときと、英単語の中の . (tetr.io) は半角のままです。")]
-    public bool JapanesePunctuationAfterEnglish { get; set; }
-
-    [Category("記号・スペース"), DisplayName("英単語の前後に半角スペース"),
-     Description("確定するときに、日本語と英単語の間に半角スペースを入れます (今日はGitHubにpushした → 今日は GitHub に push した)。数字だけの語 (3時) には入れません。")]
+    [Category("記号・スペース"), DisplayName("英単語の前後にスペース"),
+     Description("例: 今日は GitHub に")]
     public bool SpaceAroundEnglish { get; set; }
 
-    [Category("記号・スペース"), DisplayName("半角数字の前後に半角スペース"),
-     Description("確定するときに、日本語と半角数字の間に半角スペースを入れます (この処理を3回実行します → この処理を 3 回実行します)。技術文書などの表記に合わせるとき用です。全角数字 (３回) には入れません。")]
+    [Category("記号・スペース"), DisplayName("半角数字の前後にスペース"),
+     Description("例: 3 回")]
     public bool SpaceAroundNumbers { get; set; }
 
-    [Category("記号・スペース"), DisplayName("スペースの幅"),
-     Description("日本語入力のときの Space (何も打っていないとき) と Shift + Space で入れるスペースです。標準は Microsoft IME と同じです。英数状態では、どちらも半角スペースです。")]
+    [Category("記号・スペース"), DisplayName("スペースの幅")]
     public SpaceWidth SpaceWidth { get; set; } = SpaceWidth.Standard;
 
-    [Category("記号・スペース"), DisplayName("カッコを全角で入力"),
-     Description("日本語入力中の ( ) を全角の（ ）にします。英字の直後でも全角のままです (OFF のときは、打った幅の半角のままで、英語の中では半角です)。")]
-    public bool FullWidthParentheses { get; set; }
+    [Category("記号・スペース"), DisplayName("記号の形"),
+     Description("英語の中と Markdown の記号は常に半角です。")]
+    public Dictionary<string, string> Symbols { get; set; } = [];
 
-    [Category("記号・スペース"), DisplayName("[ ] を角括弧［ ］にする"),
-     Description("日本語入力中の [ ] を「」ではなく全角の角括弧［ ］にします (Google 日本語入力の「記号」の設定と同じ)。")]
-    public bool SquareBrackets { get; set; }
-
-    [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動"),
-     Description("カッコだけ（「」・（）・() など）を確定したときに、カーソルをカッコの中へ移動します。Windows の Meltype IME・Meltype キーボードで対応しています。macOS・Linux は未対応です。")]
+    [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動")]
     public bool CursorIntoBrackets { get; set; }
 
-    [Category("記号・スペース"), DisplayName("かなの後ろの /"),
-     Description("かなのすぐ後ろで打った / を、中黒「・」(いーろん/ますく → イーロン・マスク) か全角のスラッシュ「／」にします。英字・数字の後ろ (and/or、3/4、URL) は / のままです。文章の入力欄の打ち始めの / は、この設定に関係なく「・」になり、Space で / にできます。「/ のまま」のときも、z/ (設定「z + 記号・hjkl で記号・矢印を入れる」が ON のとき) または / を打って Space で「・」にできます。")]
-    public SlashStyle Slash { get; set; } = SlashStyle.Slash;
-
-    [Category("記号・スペース"), DisplayName("z + 記号・hjkl で記号・矢印を入れる"),
-     Description("日本語入力のとき、z の後ろに記号や h j k l を打つと記号・矢印にします (Microsoft IME・Google 日本語入力と同じ。z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』、zh zj zk zl → ← ↓ ↑ →)。OFF にすると、z はほかの英字と同じに扱います (1000Hz. や quiz. の z. を … にしません)。")]
+    [Category("記号・スペース"), DisplayName("z + 記号・hjkl"),
+     Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
 
-    [Category("キー操作"), DisplayName("入力モード切り替えキー"),
-     Description("日本語／英数の入力モードを切り替えるキーを複数登録できます。Windows や他のアプリで使うキー操作を登録すると、元の操作が使えなくなったり、入力モードの切り替えと同時に動いたりする場合があります。")]
+    [Category("キー操作"), DisplayName("一時停止 / 再開"), Platforms(Platform.Windows),
+     Description("空なら Ctrl+Alt+F12。変更は再起動後に反映します。")]
+    public string PauseHotkey { get; set; } = "";
+
+    [Category("キー操作"), DisplayName("入力モード切り替えキー")]
     public List<ToggleShortcut>? ToggleShortcuts { get; set; }
 
-    [Category("キー操作"), DisplayName("左 Alt で英数 / 右 Alt で日本語"), Platforms(Platform.Windows | Platform.Linux),
-     Description("左 Alt の単独押しで英数 (直接入力) に、右 Alt の単独押しで日本語入力にします (半角/全角 キーの無い US 配列向け)。")]
+    [Category("キー操作"), DisplayName("左 Alt で英数 / 右 Alt で日本語"), Platforms(Platform.Windows | Platform.Linux)]
     public bool AltKeysSwitchKeyboard { get; set; }
 
-    [Category("キー操作"), DisplayName("Tab で変換"),
-     Description("打っている途中に Tab を押すと、Space と同じく変換を始めます (Microsoft IME と同じ)。Tab で始めた変換の中では Tab で次の候補、Shift+Tab で前の候補、Enter で確定します。もしかして・手動の提案・予測変換の候補が出ているときは、今までどおりそちらに使います。英語で終わっているとき・Space で始めた変換の中では、今までどおり確定してから Tab をアプリに渡します。")]
+    [Category("キー操作"), DisplayName("Tab で変換")]
     public bool TabConversion { get; set; } = true;
 
-    [Category("キー操作"), DisplayName("変換中の数字キーで候補を選ぶ"),
-     Description("Space・Tab で変換している間に、数字キー (上の段・テンキー) の 1〜9 を押すと、候補の一覧の番号で選びます。かな入力では上の段はかなのキーなので、テンキーで選びます。OFF にすると、今の候補で確定してから数字を入力します (zu Space 1 → 図1、hyou Space 10 → 表10)。")]
+    [Category("キー操作"), DisplayName("変換中の数字キーで候補を選ぶ")]
     public bool NumberKeysSelectCandidates { get; set; } = true;
 
-    [Category("キー操作"), DisplayName("変換したあとに続けて打っても確定しない"),
-     Description("Space で変換したあとに続けて文字を打っても、変換した部分を確定せず、続けて打った文字と一緒に変換ボックスに残します (選んだ候補は、もう一度変換したときにも使います)。OFF なら Microsoft IME と同じく、変換した部分を確定してから続きを打ちます。")]
+    [Category("キー操作"), DisplayName("変換したあとに続けて打っても確定しない")]
     public bool ContinueAfterConversion { get; set; }
 
     [Category("キー操作"), DisplayName("入力中のキーの役割を分ける"),
-     Description("入力中 (変換ボックスに文字があるとき) の Space・変換・無変換・ひらがな/カタカナ キーの役割を分けます。Space: 英語・日本語の判定にかかわらず候補を開く (英字で見えている語も、確定して空白を入れずに候補を出す)。変換: 日本語を優先して変換。無変換: 英字にする。ひらがな/カタカナ: ひらがな ⇔ カタカナ。確定は Enter です。何も打っていないときの各キーは今までどおりです。")]
+     Description("Space: 候補を開く。変換: 日本語にする。無変換: 英字にする。")]
     public bool SeparateKeyRoles { get; set; }
 
-    [Category("キー操作"), DisplayName("無変換でカタカナを切り替える"), Platforms(Platform.Windows | Platform.Linux),
-     Description("入力中に無変換キーを押すたびに、ひらがな → 全角カタカナ → 半角カタカナ → ひらがな の順に切り替えます。「入力中のキーの役割を分ける」の無変換キーの動作より優先します。")]
+    [Category("キー操作"), DisplayName("無変換でカタカナを切り替える"), Platforms(Platform.Windows | Platform.Linux)]
     public bool NonConvertCyclesKana { get; set; }
 
-    [Category("キー操作"), DisplayName("CapsLock で大文字を入力"),
-     Description("日本語入力中も、CapsLock が ON なら英字を大文字で入力します。OFF のときは CapsLock を見ずに、Shift だけで大文字・小文字を決めます (CapsLock を ON にしたままでも日本語に変換できます)。")]
+    [Category("キー操作"), DisplayName("CapsLock で大文字を入力")]
     public bool CapsLockTypesCapitals { get; set; }
 
-    [Category("キー操作"), DisplayName("F9 / F10 の 1 回目は打ったまま"),
-     Description("入力中の表示が英字でも、F10 (Ctrl+O) の 1 回目は常に打ったまま (小文字) の英字にして、2 回目以降で すべて大文字 → 先頭だけ大文字 と切り替えます (Microsoft IME・Google 日本語入力と同じ)。OFF のときは、英字で見えている語の 1 回目の F10 で すべて大文字になります。")]
+    [Category("キー操作"), DisplayName("F9 / F10 の 1 回目は打ったまま")]
     public bool AlphanumericKeyStartsAsTyped { get; set; }
 
     [Category("キー操作"), DisplayName("Esc で一段ずつ戻す"),
-     Description("入力中の Esc を、打った内容を全部消すのではなく一段ずつ戻します (漢字 → ひらがな → 打ったローマ字 → 消す。見た目が変わらない段は飛ばします)。戻した語は、日本語 / 英語の判定として覚えません。")]
+     Description("漢字 → ひらがな → ローマ字 → 消す")]
     public bool EscStepsBack { get; set; }
 
-    [Category("キー操作"), DisplayName("変換中の Esc は選んだ文節だけをかなに戻す"),
-     Description("文節に分けて変換しているとき、Esc で変換全体をやめるのではなく、選んでいる文節だけをひらがなに戻します (ほかの文節はそのまま)。もうひらがなの文節か、文節が 1 つだけのときの Esc は、今までどおり変換をやめます。")]
+    [Category("キー操作"), DisplayName("変換中の Esc は選んだ文節だけをかなに戻す")]
     public bool EscRevertsSelectedClause { get; set; }
 
-    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる"),
-     Description("文節に分けて変換しているとき、F6〜F10 (ひらがな・カタカナ・半角カタカナ・全角英数・半角英数) を全体ではなく、選んでいる文節だけに効かせます (今日は|Google の「今日は」だけをカタカナにするなど)。打った英字が分からない文節 (かな入力など) では何もしません。")]
+    [Category("キー操作"), DisplayName("変換中の F6〜F10 は選んだ文節だけに効かせる")]
     public bool FunctionKeysAffectSelectedClause { get; set; }
 
     [Category("キー操作"), DisplayName("変換中の矢印キーを ATOK と同じにする"),
-     Description("変換中の ← → で文節の区切りを変え、Shift + ← → で文節を移ります。↓ で選んでいる文節までを確定し、残りは続けて変換できます。")]
+     Description("← → で区切りを変え、Shift + ← → で文節を移ります。")]
     public bool AtokConversionKeys { get; set; }
 
-    [Category("キー操作"), DisplayName("Shift + Enter で選んだ文節までを確定"),
-     Description("文節に分けて変換しているとき、Shift + Enter で、選んでいる文節までを確定し、残りの文節は未確定のまま (ひらがなに戻して) 続けて編集できるようにします。")]
+    [Category("キー操作"), DisplayName("Shift + Enter で選んだ文節までを確定")]
     public bool PartialCommit { get; set; }
 
     // ワークアラウンド: 変換を始めたときに選ぶ文節を、Mozc の区切りと変換の uncertainty から決められるようになったら (#2105) 消す。
-    [Category("キー操作"), DisplayName("変換を始めたら最後の文節を選ぶ"),
-     Description("Space・Shift + Space・Tab・変換・↑ ↓ で変換を始めたとき、最後の文節を選びます (OFF のときは先頭の文節)。変換前の ← は最後の文節、→ は先頭の文節を選びます。")]
+    [Category("キー操作"), DisplayName("変換を始めたら最後の文節を選ぶ")]
     public bool ConversionStartsAtLastClause { get; set; }
 
-    [Category("キー操作"), DisplayName("Control キーの割り当て"),
-     Description("入力中の Control + 英字の割り当てです。標準: Ctrl + U / I / O / P で F6 / F7 / F10 / F9、Ctrl + H で BackSpace。ATOK 風: 標準に加えて、変換中の Ctrl + K で選んでいる文節を縮め、Ctrl + L で伸ばします (Shift + ← → と同じ)。macOS 風: Control + J / K / L をひらがな / カタカナ / 全角英字 (F6 / F7 / F9) に、Control + H / D を前 / 後ろの 1 文字を消す、N / P を次 / 前の候補、B / F / A / E をカーソル移動、O / I を変換中の文節を伸ばす / 縮める、にします (macOS 標準の日本語入力と同じ)。")]
+    [Category("キー操作"), DisplayName("Control キーの割り当て")]
     public ControlKeyLayout ControlKeys { get; set; } = ControlKeyLayout.Standard;
 
     [Category("キー操作"), DisplayName("Control キーの個別の割り当て"),
-     Description("入力中の Control + 英字に、別のキーの働きを割り当てます。「T=F6;Y=F7;U=F8;I=F9;O=F10」のように、英字=キー名を ; で区切って書きます (F キーが無い HHKB やノートパソコン向け)。キー名: F6〜F10・HalfWidth (かなは半角カタカナ、それ以外は半角英数)・Left・Right・Up・Down・Home・End・Delete・Back・Enter・Esc・Tab。ここに書いた英字は、「Control キーの割り当て」より優先します。")]
+     Description("例: T=F6;Y=F7。キー名: F6〜F10・HalfWidth・Left・Right・Up・Down・Home・End・Delete・Back・Enter・Esc・Tab")]
     public string ControlKeyBindings { get; set; } = "";
 
-    [Category("表示"), DisplayName("入力モードをカーソルの近くに表示"),
-     Description("入力モードを切り替えたとき (と入力欄に入ったとき) に、カーソルの近くに「あ」(日本語) か「A」(英数) を一瞬表示します。Meltype キーボードの使用中は Windows の IME を OFF にしているので、タスクバーの IME の表示は常に「A」になります。今のモードはこの表示かトレイの Meltype のアイコンで確認してください。")]
+    [Category("表示"), DisplayName("通知"), Platforms(Platform.Windows)]
+    public bool ShowNotifications { get; set; } = true;
+
+    [Category("表示"), DisplayName("入力モードをカーソルの近くに表示")]
     public ModeIndicatorTiming ModeIndicator { get; set; } = ModeIndicatorTiming.Default;
 
     [Category("表示"), DisplayName("入力モードの表示の色: 日本語 (あ)"), Platforms(Platform.Windows),
-     Description("「あ」の背景色を #RRGGBB で書きます (例: #007ACC)。空なら青。壁紙・アプリのテーマで見えにくいときに変えます。")]
+     Description("#RRGGBB")]
     public string ModeIndicatorJapaneseColor { get; set; } = "";
 
     [Category("表示"), DisplayName("入力モードの表示の色: 英数 (A)"), Platforms(Platform.Windows),
-     Description("「A」の背景色を #RRGGBB で書きます (例: #D32F2F で赤)。空なら灰色。英数になっているのに気づかずに打ち始めてしまうときは、目立つ色にします。")]
+     Description("#RRGGBB")]
     public string ModeIndicatorDirectColor { get; set; } = "";
 
     [Category("表示"), DisplayName("入力モードの表示の色: 文字"), Platforms(Platform.Windows),
-     Description("「あ」「A」の文字の色を #RRGGBB で書きます (例: #000000)。空なら白。")]
+     Description("#RRGGBB")]
     public string ModeIndicatorTextColor { get; set; } = "";
 
-    [Category("表示"), DisplayName("変換ボックスの位置"), Platforms(Platform.Windows),
-     Description("入力位置に重ねる: 打っている文字が入力欄の中の入力位置にそのまま出ているように見えます。カーソルの下: 入力位置の下に別の枠で出します (今までの出し方)。カーソルの上: 入力位置の上に別の枠で出します (候補の一覧が入力欄や下の行を隠さない)。入力位置が分からないアプリでは、どれも入力欄の下に出します。")]
+    [Category("表示"), DisplayName("変換ボックスの位置"), Platforms(Platform.Windows)]
     public CompositionPlacement CompositionPlacement { get; set; } = CompositionPlacement.Overlay;
 
-    [Category("表示"), DisplayName("変換ボックスの文字の大きさ"), Platforms(Platform.Windows),
-     Description("自動: 入力欄の文字の高さに合わせます (小さな入力欄では小さく出ます)。入力欄の文字の高さが分からないアプリでは「中」になります。小さな文字が読みにくいときは「特大」「最大」も選べます。")]
+    [Category("表示"), DisplayName("変換ボックスの文字の大きさ"), Platforms(Platform.Windows)]
     public CompositionSize CompositionSize { get; set; } = CompositionSize.Auto;
 
-    [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows),
-     Description("変換ボックスの文字のフォントです。既定は Yu Gothic UI です。この PC に無いフォントを選んでいたときは既定のフォントで出します。絵文字はカラーで出せるときはそのフォントで描きます。")]
+    [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows)]
     public string CompositionFont { get; set; } = "";
 
     [Category("表示"), DisplayName("変換ボックスの色"), Platforms(Platform.Windows),
-     Description("ダーク: 黒っぽい背景に白い文字 (今までの見た目)。ライト: 白っぽい背景に黒い文字。Windows の設定に合わせる: Windows の「既定のアプリ モード」(設定の 個人用設定 > 色) に合わせます。カスタム: 「変換ボックスのカスタムの色」の背景と文字の色で出します (Meltype キーボードだけ。Meltype IME の候補の一覧は Windows の色のまま)。")]
+     Description("カスタムは Meltype キーボードのみ。")]
     public CompositionTheme CompositionTheme { get; set; } = CompositionTheme.Dark;
 
     [Category("表示"), DisplayName("変換ボックスのカスタムの色: 背景"), Platforms(Platform.Windows),
-     Description("「変換ボックスの色」が「カスタム」のときの背景色を #RRGGBB で書きます。背景と文字のどちらかが空なら、既定のダーク配色で表示します。")]
+     Description("#RRGGBB")]
     public string CompositionCustomBackColor { get; set; } = "#202228";
 
     [Category("表示"), DisplayName("変換ボックスのカスタムの色: 文字"), Platforms(Platform.Windows),
-     Description("「変換ボックスの色」が「カスタム」のときの文字の色を #RRGGBB で書きます。案内の文字・選んでいる候補の目印・下線もこの色で描きます。背景と文字のどちらかが空なら、既定のダーク配色で表示します。")]
+     Description("#RRGGBB")]
     public string CompositionCustomTextColor { get; set; } = "#FFFFFF";
 
-    [Category("表示"), DisplayName("変換ボックスの不透明度"), Platforms(Platform.Windows),
-     Description("変換ボックスを少し透かして、後ろの文字を見えるようにします。100% は透けません。")]
+    [Category("表示"), DisplayName("変換ボックスの不透明度"), Platforms(Platform.Windows)]
     public CompositionOpacity CompositionOpacity { get; set; } = CompositionOpacity.Opaque;
 
-    [Category("表示"), DisplayName("打ったキーを表示"), Platforms(Platform.Windows),
-     Description("打ったキーを小さく出します。Meltype キーボードでは変換ボックスの文字の下に、Meltype IME では候補の一覧の上に出します。「打ったキー」はローマ字のまま (kyouhagoogle) で、打ち間違いに気づきやすくなります。「漢字変換前」は英語と日本語に分けたあと・漢字にする前の形 (きょうはgoogle) で、ライブ変換の前に何と読んだかを確かめられます。")]
+    [Category("表示"), DisplayName("打ったキーを表示"), Platforms(Platform.Windows)]
     public TypedKeysStyle TypedKeys { get; set; } = TypedKeysStyle.Keys;
 
-    [Category("表示"), DisplayName("カーソルを滑らかに動かす (スムーズカーソル)"), Platforms(Platform.Windows),
-     Description("Meltype IME で入力や矢印移動をするとき、テキストカーソルが滑らかに追従するアニメーションを表示します。")]
+    [Category("表示"), DisplayName("スムーズカーソル"), Platforms(Platform.Windows),
+     Description("Meltype IME のみ。")]
     public bool SmoothCaret { get; set; }
 
     /// <summary>スムーズカーソルを有効にするか (Meltype が有効で、Meltype IME を使っているときだけ)。</summary>
     [JsonIgnore, Browsable(false)]
     public bool UsesSmoothCaret => Enabled && Mode == InputMode.Tsf && SmoothCaret;
 
-    [Category("動作する場面"), DisplayName("日本語キーボードのときだけ動作"), Platforms(Platform.Windows),
-     Description("Windows の入力言語が日本語のときだけ動作します。韓国語・英語などでは入力処理と IME の自動制御を停止し、日本語に戻すと再開します。物理キーボードの JIS / US 配列や IME の「あ」「A」の状態は問いません。全プロファイル共通です。")]
+    [Category("動作する場面"), DisplayName("入力言語が日本語のときだけ"), Platforms(Platform.Windows)]
     public bool JapaneseKeyboardOnly { get; set; }
 
-    [Category("動作する場面"), DisplayName("遠隔操作などの入力も処理する"), Platforms(Platform.Windows),
-     Description("Windows のタッチキーボード、AnyDesk・VNC などの遠隔操作ソフト、ULE4JIS などキー配列を変えるソフト (JIS キーボードを US 配列で使う) から届いたキーも、手で打ったキーと同じように処理します (OFF だと、ほかのソフトが送ったキーはそのままアプリに渡し、変換ボックスを開きません。キー配列を変えるソフトは Meltype より後に起動してください)。遠隔操作ソフトとキーボードのマクロ・自動入力のソフトは見分けられないので、ON にするとどちらも処理の対象になります。Meltype 自身が送ったキーは、ON でも処理しません。Chrome リモート デスクトップ・Parsec で操作されている間は、OFF でも処理します (Parsec は、接続していなくても Parsec が動いている間はずっと処理するので、AutoHotkey などが送ったキーも変換の対象になります)。全プロファイル共通です。")]
+    [Category("動作する場面"), DisplayName("ほかのソフトが送ったキーも処理する"), Platforms(Platform.Windows),
+     Description("例: タッチキーボード・AnyDesk・ULE4JIS・マクロ")]
     public bool AllowInjectedInput { get; set; }
 
+    [Category("動作する場面"), DisplayName("アプリ別設定"), Description("macOS は bundle ID、Linux はプログラム名で指定します。")]
+    public List<AppRule> AppRules { get; set; } = [];
 
-    [Category("動作する場面"), DisplayName("ゲームでは止める"), Platforms(Platform.Windows),
-     Description("Steam・Epic Games・Riot Games・EA・Ubisoft・Battle.net・Xbox のゲームのフォルダーにあるアプリ (ウィンドウ表示のゲームも) では、Meltype キーボードは、チャット欄が開くまで何もしません (キーを横取りせず、Windows の IME にも触らないので、移動などの操作はそのままゲームに届きます)。チャット欄を開いたときだけ IME を使うゲーム (Unity など) では、チャット欄が開くと日本語入力になり、閉じると英数に戻ります。開閉を検知できないゲームで Meltype キーボードを使うには、アプリ別設定で種類を「ゲーム」にして「入力欄とみなす」を ON にします。Meltype IME は英数で始め、英数ではキーを横取りしません (チャットでは 半角/全角 で日本語にできます)。ほかのゲームは、アプリ別設定で種類を「ゲーム」にしてください。")]
-    public bool StopInGames { get; set; } = true;
-
-    [Category("動作する場面"), DisplayName("アプリ別設定"), Description("アプリ (Windows はプロセス名、macOS は bundle ID、Linux はプログラム名) ごとに、ON/OFF・種類・確定した文字の入れ方・入力欄とみなすかを指定します。種類「コード」(コードエディター・ターミナル) では基本は英数のままで、コメント (// # -- など) と文字列 (\"…\" など) の中だけ日本語を判定します。コードの行で 半角/全角 を押すと、その行だけ日本語で入力できます。README.md などの文章ファイルを開いているときは一般として扱います。")]
-    public List<AppRule> AppRules { get; set; } = DefaultAppRules();
-
-    [Category("動作する場面"), DisplayName("独自の種類"), Description("アプリ別設定の「種類」に使える、自分で作る種類です。一般 / コード を元に、自動判定・ライブ変換を変えられます (「全体と同じ」なら上の設定のまま)。")]
+    [Category("動作する場面"), DisplayName("独自の種類"), Description("アプリ別設定の「種類」に使えます。")]
     public List<AppKind> AppKinds { get; set; } = [];
 
-    [Category("定型文"), DisplayName("定型文を出す記号"),
-     Description("Keyboard モードで、入力欄・行の先頭か空白の直後にこの記号と名前を打って Space / Tab を押すと、登録した定型文に置き換えます (;sig + Space → 署名)。名前が登録したものでなければ何もしません。置き換えた直後に Esc を押すと、打った ;名前 に戻します。空にすると使いません。定型文を 1 つも登録していなければ、記号は今までどおり入力します。")]
+    [Category("定型文"), DisplayName("記号"),
+     Description("空なら使いません。")]
     public string SnippetMark { get; set; } = ";";
 
-    [Category("学習"), DisplayName("ユーザー学習を使う"),
-     Description("OFF にすると、選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳を新しく覚えず、今まで覚えた分も使いません。今まで覚えた分は消えず、ON に戻すとまた使います。")]
+    [Category("学習"), DisplayName("学習する"),
+     Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;
 
-    [Category("学習"), DisplayName("英語 / 日本語の学習を前の文脈ごとに分ける"),
-     Description("英字 / かなに直した語 (new → ねw など) の学習を、直前が英語だったか日本語だったかごとに別々に覚えます。同じローマ字でも、英語の文の中と日本語の文の中で使い分けられます。ON にする前に覚えた学習は、どちらの文脈でも使います。")]
+    [Category("学習"), DisplayName("英語 / 日本語を前の文脈ごとに覚える")]
     public bool ContextualLearning { get; set; }
 
     // 打った時刻 (日・時間帯) を残すので、使う人が自分で選ぶまで数えない
     [Category("打鍵数・ログ"), DisplayName("打鍵数"),
-     Description("キーごと・日ごと・時間帯ごとの打鍵数を数えて、この PC の中に保存します (打った文字の並びは保存しません)。Windows 以外では、Meltype で入力しているときの打鍵だけを数えます (Shift などの修飾キーは数えません)。端末版と Android では数えません。パスワード欄では数えませんが、macOS ではアプリによってパスワード欄の打鍵も数えることがあります。「Discord に表示する」を選ぶと、今日と合計の打鍵数・1 分あたりの打鍵数・Meltype を起動してからの時間を、この PC の Discord のアプリに送ります。既定は「数えない」です。")]
+     Description("打った文字は保存しません。")]
     public KeyCountMode KeyCount { get; set; }
 
-    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log にログを書きます (OFF でも、トレイの「ログ / 判定理由」で見られるログは Meltype が動いている間だけメモリに残ります)。アプリ名・入力欄の名前が含まれます。確定した文字列などは「ログに入力した文字を残す」が ON のときだけ残ります。")]
+    [Category("打鍵数・ログ"), DisplayName("ファイルにログを書く"), Description("データフォルダー" + AppPaths.DataDirectoryMark + "の meltype.log に書きます。")]
     public bool FileLog { get; set; }
 
-    [Category("打鍵数・ログ"), DisplayName("ログに入力した文字を残す"), Description("確定した文字列・打った英字・読み・直した語をログに残します (不具合を調べるとき用)。OFF なら文字数だけを残します。パスワード欄では入力を扱わないので残りません。")]
+    [Category("打鍵数・ログ"), DisplayName("ログに入力した文字を残す"), Description("OFF なら文字数だけを残します。")]
     public bool LogTypedText { get; set; }
 
-    [Category("更新"), DisplayName("自動で更新する"), Platforms(Platform.Windows),
-     Description("新しい版が公開されたら自動でダウンロードし、次に Meltype を起動したとき (Windows にサインインしたとき) に更新します。トレイの「更新して再起動」で今すぐ更新もできます。設定・学習データはそのまま残ります。")]
+    [Category("更新"), DisplayName("自動更新"), Platforms(Platform.Windows)]
     public bool AutoUpdate { get; set; } = true;
 
-    [Category("更新"), DisplayName("プレリリース版も自動で更新する"), Platforms(Platform.Windows),
-     Description("ON にすると、正式版の前に公開するプレリリース版 (1.3.1-pre.4 など) も自動更新の対象にします。新しい機能や修正を早く試せますが、不具合や動作の不安定さが含まれることがあります。OFF (標準) では正式版だけを対象にします。")]
+    [Category("更新"), DisplayName("プレリリース版も含める"), Platforms(Platform.Windows)]
     public bool UpdatePrerelease { get; set; }
 
-    [Category("更新"), DisplayName("更新後にリリースノートを表示する"), Platforms(Platform.Windows),
-     Description("新しい版に更新したあとの最初の起動で、その版のリリースノートを表示します。OFF にすると自動では表示しません (インストール版では、トレイの「更新」→「リリースノート...」からいつでも見られます)。リリースノートの画面の「今後表示しない」でも変えられます。全プロファイル共通です。")]
+    [Category("更新"), DisplayName("更新後にリリースノートを表示する"), Platforms(Platform.Windows)]
     public bool ShowReleaseNotesAfterUpdate { get; set; } = true;
 
     // v5 以前の設定を読み込むためだけに残す。移行後は保存しない。
@@ -621,8 +552,7 @@ public sealed class Settings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     internal string? LegacyToggleKeyboardShortcuts { get; set; }
 
-    [Browsable(false), DisplayName("固定の操作ガイドを表示"),
-     Description("変換中の表示に Space 変換・F7 カタカナ などの固定ガイドを表示します。OFF でも英字・予測・訂正の提案は表示します。")]
+    [Browsable(false), DisplayName("固定の操作ガイドを表示")]
     public bool ShowGuide { get; set; } = true;
 
     // Android APK の NativeAOT は Bionic 向け Linux としてビルドするため、OperatingSystem.IsAndroid() だけでは判別できない。
@@ -679,7 +609,7 @@ public sealed class Settings
     [Browsable(false)]
     public int SettingsVersion { get; set; } = CurrentVersion;
 
-    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定画面の上と、トレイのメニューで切り替える。</summary>
+    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定アプリの「プロファイル」で切り替える。</summary>
     [Browsable(false)]
     public List<SettingsProfile> Profiles { get; set; } = [];
 
@@ -687,23 +617,27 @@ public sealed class Settings
     [Browsable(false)]
     public string ActiveProfile { get; set; } = DefaultProfileName;
 
+    /// <summary>直前の <see cref="Normalize"/> で、使えないので除いた入力モード切り替えキー (Windows のトレイが知らせる)。</summary>
+    [JsonIgnore, Browsable(false)]
+    public IReadOnlyList<Diagnostics.ShortcutExclusion> ShortcutExclusions { get; private set; } = [];
+
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル (別の PC では場所が違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
     /// </summary>
-    private static readonly string[] LocalKeys =
+    private static readonly ImmutableArray<string> LocalKeys =
     [
-        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
     ];
 
     /// <summary>
     /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
     /// </summary>
-    private static readonly HashSet<string> SharedKeys =
+    private static readonly FrozenSet<string> SharedKeys =
     [
         SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
         nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
@@ -816,12 +750,7 @@ public sealed class Settings
             if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject file ||
                 file["format"]?.GetValue<string>() != ProfileFileFormat || file["values"] is not JsonObject raw) return null;
             name = (file["name"]?.GetValue<string>() ?? "").Trim();
-            var fileVersion = file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1;
-            if (fileVersion < 8) MigrateToV8(raw);
-            if (fileVersion < 9) MigrateToV9(raw);
-            if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
-            if (fileVersion < 11) MigrateToV11(raw);
-            if (fileVersion < 13) MigrateToV13(raw);
+            MigrateExportedValues(raw, file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1);
             InitializeToggleShortcuts(raw, name.Length == 0 ? "読み込んだプロファイル" : name);
             // 既定の設定に、知っている項目だけを重ねてから読み直す (型の違う値はここで例外になる)
             var merged = JsonSerializer.SerializeToNode(new Settings().Normalize(), JsonType)!.AsObject();
@@ -845,6 +774,21 @@ public sealed class Settings
         current.Profiles.First(p => p.Name == current.ActiveProfile).Values = current.ProfileValues();
         current.Profiles.Add(new SettingsProfile { Name = unique, Values = values });
         return current.SwitchProfile(unique);
+    }
+
+    /// <summary>書き出したプロファイルの値 raw を、書き出した版 fileVersion から今の版の形に移す。</summary>
+    private void MigrateExportedValues(JsonObject raw, int fileVersion)
+    {
+        if (fileVersion < 8) MigrateToV8(raw);
+        if (fileVersion < 9) MigrateToV9(raw);
+        if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
+        if (fileVersion < 11) MigrateToV11(raw);
+        if (fileVersion < 13) MigrateToV13(raw);
+        if (fileVersion < 15) MigrateToV15(raw);
+        if (fileVersion < 16) MigrateToV16(raw);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
+        if (fileVersion < 18) MigrateToV18(raw);
+        if (fileVersion < 17) MigrateToV17(raw);
     }
 
     /// <summary>旧プロファイルの追加キーを移行する。未設定と明示的な空の一覧は区別する。</summary>
@@ -896,7 +840,7 @@ public sealed class Settings
             if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 14;
+    public const int CurrentVersion = 18;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -916,7 +860,7 @@ public sealed class Settings
     }
 
     /// <summary>v12 で既定で OFF にしたリモートデスクトップのクライアント (Windows はプロセス名、macOS は bundle ID)。</summary>
-    private static readonly string[] RemoteDesktopClients =
+    private static readonly ImmutableArray<string> RemoteDesktopClients =
     [
         // Jump Desktop: 8.6 系の本体は JumpClient.exe、8.3 系には JumpDesktop.exe もある
         "JumpClient.exe", "JumpDesktop.exe",
@@ -926,25 +870,8 @@ public sealed class Settings
         "com.teamviewer.TeamViewer", "com.philandro.anydesk", "tv.parsec.www",
     ];
 
-    public static List<AppRule> DefaultAppRules() =>
-    [
-        // キー入力が別のマシン/VM に届くアプリ。保留すると相手側の IME 状態と食い違う。
-        new() { Process = "mstsc.exe", Enabled = false },
-        new() { Process = "msrdc.exe", Enabled = false },
-        // ほかのリモートデスクトップのクライアントも、接続先の IME と二重に変換し、確定のたびに前の文字が消える (#1894)。
-        // プロセス名・bundle ID は公開されている一覧 (LOLRMM など) とベンダーの文書から。違っていてもルールが当たらないだけ。
-        .. RemoteDesktopClients.Select(process => new AppRule { Process = process, Enabled = false }),
-        new() { Process = "vmconnect.exe", Enabled = false },
-        new() { Process = "VirtualBoxVM.exe", Enabled = false },
-        new() { Process = "vmware-vmx.exe", Enabled = false },
-        new() { Process = "vmware.exe", Enabled = false },
-        // 確定した文字を 1 文字ずつ送ると取り違える (「あいうえお」→「あああああ」)
-        new() { Process = "Resolve.exe", Enabled = true, Commit = CommitMethod.Paste },
-        .. CodeApps.Select(process => new AppRule { Process = process, Enabled = true, Profile = AppProfile.Code }),
-    ];
-
     /// <summary>既定で「コード」として扱うアプリ (コードエディター・IDE・ターミナル)。</summary>
-    public static readonly string[] CodeApps =
+    public static readonly ImmutableArray<string> CodeApps =
     [
         "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe", "devenv.exe",
         "idea64.exe", "pycharm64.exe", "webstorm64.exe", "rider64.exe", "clion64.exe", "goland64.exe",
@@ -962,13 +889,43 @@ public sealed class Settings
         "gnome-terminal-server", "konsole", "kitty", "alacritty", "wezterm-gui", "foot", "ghostty", "xterm", "tilix", "terminator", "xfce4-terminal",
     ];
 
-    public bool IsAppEnabled(string? processName) => FindRule(processName)?.Enabled ?? true;
-
     /// <summary>
-    /// ゲームか。アプリ別設定の種類が「ゲーム」か、アプリ別設定が無く、ゲームのフォルダーにあるアプリ (looksLikeGame) で「ゲームでは止める」が ON。
+    /// 既定のアプリ別設定。config.json には保存せず、<see cref="AppRules"/> に同じアプリのルールが無ければこれを使う。
+    /// AppRule は書き換えられるので、書き換えられない値で持ち、使うときに AppRule にする (打鍵のたびに引くので、全部は作らない)。
+    /// 静的フィールドは書いた順に初期化するので、<see cref="RemoteDesktopClients"/>・<see cref="CodeApps"/> より後に置く。
     /// </summary>
-    public bool IsGame(string? processName, bool looksLikeGame) =>
-        ProfileFor(processName) == AppProfile.Game || (StopInGames && looksLikeGame && FindRule(processName) is null);
+    private static readonly ImmutableArray<DefaultRule> DefaultRules =
+    [
+        // キー入力が別のマシン/VM に届くアプリ。保留すると相手側の IME 状態と食い違う。
+        new("mstsc.exe", Enabled: false),
+        new("msrdc.exe", Enabled: false),
+        // ほかのリモートデスクトップのクライアントも、接続先の IME と二重に変換し、確定のたびに前の文字が消える (#1894)。
+        // プロセス名・bundle ID は公開されている一覧 (LOLRMM など) とベンダーの文書から。違っていてもルールが当たらないだけ。
+        .. RemoteDesktopClients.Select(process => new DefaultRule(process, Enabled: false)),
+        new("vmconnect.exe", Enabled: false),
+        new("VirtualBoxVM.exe", Enabled: false),
+        new("vmware-vmx.exe", Enabled: false),
+        new("vmware.exe", Enabled: false),
+        // 確定した文字を 1 文字ずつ送ると取り違える (「あいうえお」→「あああああ」)
+        new("Resolve.exe", Enabled: true, Commit: CommitMethod.Paste),
+        .. CodeApps.Select(process => new DefaultRule(process, Enabled: true, Profile: AppProfile.Code)),
+    ];
+
+    // 同じプロセス名が 2 つあれば、先に書いたもの (AppRules と同じく、前から探して最初に当たったもの)
+    private static readonly FrozenDictionary<string, DefaultRule> DefaultRulesByProcess =
+        DefaultRules.GroupBy(rule => rule.Process, StringComparer.OrdinalIgnoreCase).ToFrozenDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    private sealed record DefaultRule(string Process, bool Enabled, AppProfile Profile = AppProfile.General, CommitMethod Commit = CommitMethod.Auto)
+    {
+        public AppRule ToRule() => new() { Process = Process, Enabled = Enabled, Profile = Profile, Commit = Commit };
+    }
+
+    private static AppRule[] DefaultAppRules() => [.. DefaultRules.Select(rule => rule.ToRule())];
+
+    private static AppRule? DefaultRuleFor(string? processName) =>
+        processName is { Length: > 0 } && DefaultRulesByProcess.TryGetValue(processName, out var rule) ? rule.ToRule() : null;
+
+    public bool IsAppEnabled(string? processName) => FindRule(processName)?.Enabled ?? true;
 
     /// <summary>アプリの種類 (アプリ別設定に無ければ一般)。独自の種類なら、その元にした種類。</summary>
     public AppProfile ProfileFor(string? processName) =>
@@ -1007,23 +964,50 @@ public sealed class Settings
     // Clone (MemberwiseClone) が写さないように、フィールドではなく外の表に持つ
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Settings, Dictionary<(bool? AutoDetection, bool? LiveConversion), Settings>> AppCopies = [];
 
-    private AppRule? FindRule(string? processName)
+    private AppRule? FindRule(string? processName) => FindRule(AppRules, processName) ?? DefaultRuleFor(processName);
+
+    private static AppRule? FindRule(IEnumerable<AppRule> rules, string? processName) =>
+        string.IsNullOrEmpty(processName) ? null : rules.FirstOrDefault(rule => string.Equals(rule.Process, processName, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsDefault(AppRule rule) => DefaultRuleFor(rule.Process) is { } preset && rule with { Process = preset.Process } == preset;
+
+    /// <summary>既定のアプリ別設定にユーザーのルールを重ねた一覧 (設定画面の表)。既定のアプリの後ろに、既定に無いアプリを並べる。</summary>
+    public List<AppRule> AppRulesWithDefaults() =>
+    [
+        .. DefaultAppRules().Select(preset => (FindRule(AppRules, preset.Process) ?? preset) with { }),
+        .. AppRules.Where(rule => DefaultRuleFor(rule.Process) is null).Select(rule => rule with { }),
+    ];
+
+    /// <summary>
+    /// 設定画面で編集した表 (<see cref="AppRulesWithDefaults"/> の形) から、保存するルール (<see cref="AppRules"/>) を作る。
+    /// 既定と同じルールは保存しない。表から消した既定のアプリは、一般・有効のルールとして保存する (保存しないと既定のルールに戻る)。
+    /// </summary>
+    public static List<AppRule> AppRulesToSave(IReadOnlyList<AppRule> rules)
     {
-        if (string.IsNullOrEmpty(processName)) return null;
-        foreach (var rule in AppRules)
-        {
-            if (string.Equals(rule.Process, processName, StringComparison.OrdinalIgnoreCase)) return rule;
-        }
-        return null;
+        // 同じアプリの行が 2 つ以上あれば後ろを使うので、後ろが既定と同じでも前の行が残らないように、先に後ろだけにする
+        var last = LastRulePerApp(rules);
+        return
+        [
+            .. last.Where(rule => !IsDefault(rule)),
+            .. DefaultAppRules().Where(preset => FindRule(last, preset.Process) is null).Select(preset => new AppRule { Process = preset.Process }),
+        ];
     }
+
+    /// <summary>
+    /// 同じアプリ (大文字小文字は区別しない) のルールが 2 つ以上あれば、後ろ (あとから足した方) だけを残す。
+    /// config.json の Code.exe (コード) の後ろに Enabled: false の Code.exe を足しても、前の方が使われて OFF にならなかった (issue #233)
+    /// </summary>
+    private static List<AppRule> LastRulePerApp(IReadOnlyList<AppRule> rules) =>
+        rules.Where((rule, i) => !rules.Skip(i + 1).Any(later => string.Equals(later.Process, rule.Process, StringComparison.OrdinalIgnoreCase))).ToList();
 
     public Settings Clone()
     {
         var copy = (Settings)MemberwiseClone();
-        copy.AppRules = AppRules.Select(r => r.Clone()).ToList();
+        copy.AppRules = AppRules.Select(r => r with { }).ToList();
         copy.AppKinds = AppKinds.Select(k => k.Clone()).ToList();
         copy.Profiles = (Profiles ?? []).Select(p => p.Clone()).ToList();
         copy.ToggleShortcuts = ToggleShortcuts?.Select(b => b is null ? null! : b with { }).ToList();
+        copy.Symbols = new(Symbols);
         return copy;
     }
 
@@ -1031,6 +1015,7 @@ public sealed class Settings
     public Settings Normalize(bool reportShortcutExclusions = true)
     {
         MigrateLegacyToggleShortcuts(reportShortcutExclusions);
+        var excluded = new List<Diagnostics.ShortcutExclusion>();
         if (ToggleShortcuts is { } shortcuts)
         {
             var valid = new List<ToggleShortcut>();
@@ -1040,11 +1025,15 @@ public sealed class Settings
                 if (shortcut is not null && error == ShortcutValidationError.None)
                     valid.Add(shortcut with { Key = ToggleShortcut.NormalizeKey(shortcut.Key) });
                 else if (reportShortcutExclusions)
-                    Diagnostics.ShortcutExclusions.Report(shortcut, error, ActiveProfile);
+                {
+                    var exclusion = new Diagnostics.ShortcutExclusion(shortcut, error, ActiveProfile);
+                    Diagnostics.Log.Warn(exclusion.LogMessage);
+                    excluded.Add(exclusion);
+                }
             }
             ToggleShortcuts = valid;
         }
-        ZenzaiDevice = ZenzaiDevice?.Trim() ?? "";
+        ShortcutExclusions = excluded;
         // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替・両方を判定) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;
         if (!Enum.IsDefined(InputStyle)) InputStyle = InputStyle.Romaji;
@@ -1054,6 +1043,8 @@ public sealed class Settings
         if (!Enum.IsDefined(KeyCount)) KeyCount = KeyCountMode.Off;
         AppRules ??= [];
         AppKinds ??= [];
+        // 手で書いた config.json の、選べない記号の形は Meltype が決める形にする
+        Symbols = (Symbols ?? []).Where(p => SymbolRow.IsValid(p.Key, p.Value)).ToDictionary();
         AppRules.RemoveAll(r => r is null || string.IsNullOrWhiteSpace(r.Process));
         // プロファイル: 名前の無いもの・同じ名前のものは除き、使っているプロファイルは必ず一覧にある
         Profiles ??= [];
@@ -1063,9 +1054,7 @@ public sealed class Settings
         ActiveProfile = ActiveProfile.Trim();
         if (Profiles.All(p => p.Name != ActiveProfile)) Profiles.Insert(0, new SettingsProfile { Name = ActiveProfile });
         foreach (var rule in AppRules) rule.Process = rule.Process.Trim();
-        // 同じアプリの設定が 2 つ以上あれば、後ろ (あとから足した方) を使う。既定の一覧にある Code.exe (コード) の後ろに
-        // Enabled: false の Code.exe を足しても、前の方が使われて OFF にならなかった (issue #233)
-        AppRules = AppRules.Where((rule, i) => !AppRules.Skip(i + 1).Any(later => string.Equals(later.Process, rule.Process, StringComparison.OrdinalIgnoreCase))).ToList();
+        AppRules = LastRulePerApp(AppRules);
         return this;
     }
 
@@ -1081,18 +1070,9 @@ public sealed class Settings
         // 読み込み時に初期値になる。
         if (SettingsVersion < 4)
         {
-            // v4: アプリの種類 (コード) を追加。コードエディター・ターミナルを「コード」にする (ユーザーが OFF にしたものはそのまま)。
-            foreach (var process in CodeApps)
-            {
-                var rule = FindRule(process);
-                if (rule is null) AppRules.Add(new AppRule { Process = process, Enabled = true, Profile = AppProfile.Code });
-                else rule.Profile = AppProfile.Code;
-            }
-        }
-        if (SettingsVersion < 5)
-        {
-            // v5: 既定の「コード」のアプリに Maya (Script Editor) を追加。ユーザーが自分で入れていれば、そのまま。
-            if (FindRule("maya.exe") is null) AppRules.Add(new AppRule { Process = "maya.exe", Enabled = true, Profile = AppProfile.Code });
+            // v4: アプリの種類 (コード) を追加。ユーザーが書いたコードエディター・ターミナルのルールも「コード」にする (ユーザーが OFF にしたものは OFF のまま)。
+            foreach (var rule in AppRules)
+                if (CodeApps.Contains(rule.Process, StringComparer.OrdinalIgnoreCase)) rule.Profile = AppProfile.Code;
         }
         if (SettingsVersion < 6)
         {
@@ -1102,12 +1082,6 @@ public sealed class Settings
             foreach (var profile in Profiles ?? [])
                 if (profile is not null) InitializeToggleShortcuts(profile.Values ??= new JsonObject(), profile.Name);
         }
-        if (SettingsVersion < 12)
-        {
-            // v12: 既定で OFF にするリモートデスクトップに、Jump Desktop などのクライアントを追加。ユーザーが自分で入れていれば、そのまま。
-            foreach (var process in RemoteDesktopClients)
-                if (FindRule(process) is null) AppRules.Add(new AppRule { Process = process, Enabled = false });
-        }
         // v7: 追加キーの文字列を共通の一覧へ移し、旧項目を保存しない。
         MigrateLegacyToggleShortcuts(report: true);
         // v8: 型を変えた項目は、読み込む前の JSON で移す (MigrateToV8)。
@@ -1115,6 +1089,11 @@ public sealed class Settings
         // v11: GitHubIssueCandidates を消した。プロファイルの値にも効くよう、読み込む前の JSON で移す (MigrateToV11)。
         // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした。読み込む前の JSON で移す (MigrateToV13)。
         // v14: コード入力のコメントの記号を 1 つずつ ON / OFF にする設定を足した。既定は今までの動きと同じすべて ON なので、移す値は無い。
+        // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) にまとめた。読み込む前の JSON で移す (MigrateToV15)。
+        //      JapanesePunctuationAfterEnglish (英字の後ろの , . も句読点にする) を消して、いつも ON の動きにした。移す値は無い。
+        // v16: 「記号の形」の引用符の行 (" ') を、開きと閉じの組の行 ("" '') にした。読み込む前の JSON で移す (MigrateToV16)。
+        // v17: アプリ別設定に既定のルールを保存しないようにした。読み込む前の JSON で移す (MigrateToV17)。
+        // v18: 「ゲームでは止める」とアプリの種類「ゲーム」を消し、ゲームは Meltype が判定するようにした。読み込む前の JSON で移す (MigrateToV18)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1161,6 +1140,44 @@ public sealed class Settings
             values[nameof(TypedKeys)] = (on ? TypedKeysStyle.Keys : TypedKeysStyle.Off).ToString();
     }
 
+    /// <summary>
+    /// v15: 記号ごとの設定「カッコを全角で入力」(FullWidthParentheses)・「[ ] を角括弧［ ］にする」(SquareBrackets)・「かなの後ろの /」(Slash) を、
+    /// 「記号の形」(Symbols) の行にした。既定 (OFF・/ のまま) は行にしない。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// プロファイルは Symbols を丸ごと上書きするので、プロファイルに無い項目は global (移す前の config.json の一番上) の値で補う。
+    /// </summary>
+    internal static void MigrateToV15(JsonObject values, JsonObject? global = null)
+    {
+        string[] legacy = ["FullWidthParentheses", "SquareBrackets", "Slash"];
+        if (!legacy.Any(values.ContainsKey)) return;
+        JsonNode? Value(string key) => values.ContainsKey(key) ? values[key] : global?[key];
+        static bool On(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var on) && on;
+        var symbols = new JsonObject();
+        if (On(Value("FullWidthParentheses"))) symbols["()"] = "（）";
+        if (On(Value("SquareBrackets"))) symbols["[]"] = "［］";
+        if (Value("Slash") is JsonValue slash && slash.TryGetValue<string>(out var style))
+        {
+            if (string.Equals(style, "MiddleDot", StringComparison.OrdinalIgnoreCase)) symbols["/"] = "・";
+            else if (string.Equals(style, "FullWidth", StringComparison.OrdinalIgnoreCase)) symbols["/"] = "／";
+        }
+        foreach (var key in legacy) values.Remove(key);
+        values[nameof(Symbols)] = symbols;
+    }
+
+    /// <summary>
+    /// v16: 「記号の形」(Symbols) の引用符の行を、1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV16(JsonObject values)
+    {
+        if (values[nameof(Symbols)] is not JsonObject symbols) return;
+        foreach (var quote in (string[])["\"", "'"])
+        {
+            if (symbols.Remove(quote, out var form) && form is JsonValue value && value.TryGetValue<string>(out var text) && text.Length == 1)
+                symbols[quote + quote] = text + text;
+        }
+    }
+
     private static bool IsKeyboardMode(JsonObject values) =>
         values[nameof(Mode)] is JsonValue mode && mode.TryGetValue<string>(out var name) && string.Equals(name, nameof(InputMode.Keyboard), StringComparison.OrdinalIgnoreCase);
 
@@ -1186,15 +1203,23 @@ public sealed class Settings
     /// </summary>
     internal static void MigrateToV8(JsonObject values)
     {
+        MigrateChoicesToV8(values);
+        MigrateDetectionLevelToV8(values);
+        MigrateAppListsToV8(values);
+    }
+
+    private static void MigrateChoicesToV8(JsonObject values)
+    {
         bool Flag(string key, bool fallback) => values[key] is JsonValue value && value.TryGetValue<bool>(out var on) ? on : fallback;
-        void Replace(string key, string[] legacy, Func<Enum> choose)
+        void Replace(string key, string[] legacy, Func<object> choose)
         {
             if (!legacy.Any(values.ContainsKey)) return;
             values[key] = choose().ToString();
             foreach (var old in legacy) values.Remove(old);
         }
-        Replace(nameof(Slash), ["SlashAsMiddleDot", "FullWidthSlash"],
-            () => Flag("SlashAsMiddleDot", false) ? SlashStyle.MiddleDot : Flag("FullWidthSlash", false) ? SlashStyle.FullWidth : SlashStyle.Slash);
+        // v8 の Slash (選択肢) は v15 で Symbols に移す (MigrateToV15)
+        Replace("Slash", ["SlashAsMiddleDot", "FullWidthSlash"],
+            () => Flag("SlashAsMiddleDot", false) ? "MiddleDot" : Flag("FullWidthSlash", false) ? "FullWidth" : "Slash");
         Replace(nameof(SpaceWidth), ["FullWidthSpaceByDefault", "ShiftSpaceHalfWidth"],
             () => Flag("FullWidthSpaceByDefault", false) ? SpaceWidth.FullWidth : Flag("ShiftSpaceHalfWidth", false) ? SpaceWidth.HalfWidth : SpaceWidth.Standard);
         // 両方 ON だと、変換中の Ctrl + K / L だけ ATOK 風、ほかは macOS 風だった。macOS 風にする
@@ -1202,7 +1227,10 @@ public sealed class Settings
             () => Flag("MacControlKeys", false) ? ControlKeyLayout.Mac : Flag("CompatibleShortcuts", false) ? ControlKeyLayout.Atok : ControlKeyLayout.Standard);
         Replace(nameof(ModeIndicator), ["ShowModeIndicator", "ShowModeIndicatorOnFocus"],
             () => !Flag("ShowModeIndicator", true) ? ModeIndicatorTiming.Never : Flag("ShowModeIndicatorOnFocus", true) ? ModeIndicatorTiming.OnSwitchAndFocus : ModeIndicatorTiming.OnSwitch);
+    }
 
+    private static void MigrateDetectionLevelToV8(JsonObject values)
+    {
         // 自動判定の強さ (積極的・標準・慎重・手動) は、手動だけを AutoDetection の OFF にする (積極的・慎重は標準として読む: #1232)。数値で書いたものは 3 が手動
         static bool? Manual(JsonNode? level) => level is not JsonValue value ? null
             : value.TryGetValue<string>(out var name) ? string.Equals(name, "Manual", StringComparison.OrdinalIgnoreCase)
@@ -1212,11 +1240,44 @@ public sealed class Settings
         {
             if (kind.Remove("DetectionLevel", out var kindLevel) && Manual(kindLevel) is { } manual) kind[nameof(AppKind.AutoDetection)] = !manual;
         }
+    }
 
+    /// <summary>
+    /// v17: アプリ別設定に既定のルール (<see cref="DefaultRules"/>) を保存しないようにした。保存してある既定と同じルールを消す。
+    /// 前の版の config.json に既定のアプリのルールが無いのは、ユーザーが消したときと、その config.json を作った版の後に既定を足したとき (#2106) がある。
+    /// 見分けられないので、どちらも既定のルールを使う。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV17(JsonObject values)
+    {
+        if (values[nameof(AppRules)] is not JsonArray rules) return;
+        // 同じアプリのルールが 2 つ以上あれば後ろを使う (Normalize) ので、後ろが既定と同じでも前のルールが残らないように、先に後ろだけにする
+        var parsed = rules.Select(node => (Node: node, Rule: node is JsonObject ? node.Deserialize(SettingsJsonContext.Default.AppRule) is { } rule ? rule with { Process = rule.Process?.Trim() ?? "" } : null : null)).ToList();
+        var last = LastRulePerApp(parsed.Select(p => p.Rule).OfType<AppRule>().ToList());
+        foreach (var (node, rule) in parsed)
+        {
+            if (rule is not null && (!last.Contains(rule, ReferenceEqualityComparer.Instance) || IsDefault(rule))) rules.Remove(node);
+        }
+    }
+
+    /// <summary>
+    /// v18: 「ゲームでは止める」(StopInGames) とアプリの種類「ゲーム」を消した。ゲームは Meltype が判定する (ImeTrait.Game)。
+    /// 種類「ゲーム」のアプリ別設定とユーザーが作った種類は「一般」にする (知らない値のままだと読み込めない)。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV18(JsonObject values)
+    {
+        values.Remove("StopInGames");
+        foreach (var (list, key) in new[] { (nameof(AppRules), nameof(AppRule.Profile)), (nameof(AppKinds), nameof(AppKind.Base)) })
+            foreach (var item in (values[list] as JsonArray ?? []).OfType<JsonObject>())
+                if (item[key] is JsonValue value && value.TryGetValue<string>(out var name) && name == "Game") item[key] = nameof(AppProfile.General);
+    }
+
+    private static void MigrateAppListsToV8(JsonObject values)
+    {
         string[] lists = ["PasteApps", "NoPasteApps", "TextInputApps"];
         if (!lists.Any(values.ContainsKey)) return;
-        if (values[nameof(AppRules)] is not JsonArray rules)
-            values[nameof(AppRules)] = rules = JsonSerializer.SerializeToNode(DefaultAppRules(), SettingsJsonContext.Default.ListAppRule)!.AsArray();
+        if (values[nameof(AppRules)] is not JsonArray rules) values[nameof(AppRules)] = rules = [];
         void Move(string key, Action<JsonObject> apply)
         {
             var list = values[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
@@ -1227,7 +1288,8 @@ public sealed class Settings
                 var rule = rules.OfType<JsonObject>().LastOrDefault(r => string.Equals(r[nameof(AppRule.Process)]?.GetValue<string>()?.Trim(), app, StringComparison.OrdinalIgnoreCase));
                 if (rule is null)
                 {
-                    rule = JsonSerializer.SerializeToNode(new AppRule { Process = app }, SettingsJsonContext.Default.AppRule)!.AsObject();
+                    // 既定のアプリ別設定があるアプリ (コードエディターなど) は、既定のルールに足す
+                    rule = JsonSerializer.SerializeToNode(DefaultRuleFor(app) ?? new AppRule { Process = app }, SettingsJsonContext.Default.AppRule)!.AsObject();
                     rules.Add((JsonNode)rule);
                 }
                 apply(rule);
@@ -1290,37 +1352,26 @@ public sealed class Settings
         var json = File.ReadAllText(path);
         if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject values) throw new JsonException("config.json の一番上が { } ではありません");
         var version = values[nameof(SettingsVersion)] is JsonValue number && number.TryGetValue<int>(out var v) ? v : 1;
-        if (version < 8)
-        {
-            MigrateToV8(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV8(profileValues);
-        }
-        if (version < 9)
-        {
-            MigrateToV9(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV9(profileValues);
-        }
+        if (version < 8) MigrateWithProfiles(values, MigrateToV8);
+        if (version < 9) MigrateWithProfiles(values, MigrateToV9);
         if (version < 10)
         {
             var keyboard = IsKeyboardMode(values);
-            MigrateToV10(values, OperatingSystem.IsWindows(), keyboard);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV10(profileValues, OperatingSystem.IsWindows(), keyboard);
+            MigrateWithProfiles(values, v => MigrateToV10(v, OperatingSystem.IsWindows(), keyboard));
         }
-        if (version < 11)
+        if (version < 11) MigrateWithProfiles(values, MigrateToV11);
+        if (version < 13) MigrateWithProfiles(values, MigrateToV13);
+        if (version < 15)
         {
-            MigrateToV11(values);
+            // プロファイルを、一番上の前の項目を消す前に移す (一番上の値で補う。MigrateWithProfiles は一番上を先に移す)
             foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV11(profileValues);
+                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV15(profileValues, values);
+            MigrateToV15(values);
         }
-        if (version < 13)
-        {
-            MigrateToV13(values);
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV13(profileValues);
-        }
+        if (version < 16) MigrateWithProfiles(values, MigrateToV16);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
+        if (version < 18) MigrateWithProfiles(values, MigrateToV18);
+        if (version < 17) MigrateWithProfiles(values, MigrateToV17);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();
@@ -1333,6 +1384,14 @@ public sealed class Settings
         settings.Normalize();
         if (migrated || autoSwitch || legacyKeyCount is not null) settings.SaveMigrated(path);
         return settings;
+    }
+
+    /// <summary>config.json の一番上と、プロファイルの値 (同じ形) を migrate で移行する。</summary>
+    private static void MigrateWithProfiles(JsonObject values, Action<JsonObject> migrate)
+    {
+        migrate(values);
+        foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
+            if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) migrate(profileValues);
     }
 
     // 保存できなくても、読み込んだ設定は使う (既定値に戻すと、次の保存でユーザーの設定が消える)。
