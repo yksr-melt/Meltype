@@ -36,7 +36,7 @@ internal sealed class ComposedText
         Text = string.Concat(spans.Select(s => s.Text));
     }
 
-    public static readonly ComposedText Empty = new([]);
+    public static ComposedText Empty => new([]);
 
     public IReadOnlyList<TextSpan> Spans { get; }
 

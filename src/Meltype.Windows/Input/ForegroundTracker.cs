@@ -97,7 +97,7 @@ internal sealed class ForegroundTracker
                 {
                     var path = new string(buffer, 0, size);
                     name = Path.GetFileName(path);
-                    looksLikeGame = LooksLikeGame(path) || (IsJava(name) && IsJavaGameWindow(window));
+                    looksLikeGame = LooksLikeGame(path) || IsGameWindow(window);
                 }
                 elevated = QueryElevation(process);
             }
@@ -116,25 +116,27 @@ internal sealed class ForegroundTracker
         @"\Ubisoft Game Launcher\games\", @"\Battle.net\", @"\XboxGames\", @"\GOG Galaxy\Games\", @"\Origin Games\",
         // 専用のランチャーから入れるゲーム (PSO2 NGS: …\PHANTASYSTARONLINE2_JP\pso2_bin\pso2.exe)
         @"\pso2_bin\",
-        // Minecraft (Java 版) はフォルダーではなく、ウィンドウのクラスで見分ける (IsJavaGameWindow)
+        // ストアにないゲーム (Minecraft の Java 版など) は、フォルダーではなく、ウィンドウのクラスで見分ける (IsGameWindow)
     ];
 
     /// <summary>そのプロセスの実行ファイルがゲームのフォルダーにあるか。調べられなければ false。</summary>
     public static bool LooksLikeGame(uint processId) => ImagePath(processId) is { } path && LooksLikeGame(path);
 
-    /// <summary>そのプロセスが Java (java.exe / javaw.exe) か。調べられなければ false。</summary>
-    public static bool IsJava(uint processId) => ImagePath(processId) is { } path && IsJava(Path.GetFileName(path));
-
-    public static bool IsJava(string processName) =>
-        processName.Equals("javaw.exe", StringComparison.OrdinalIgnoreCase) || processName.Equals("java.exe", StringComparison.OrdinalIgnoreCase);
+    /// <summary>ゲームエンジンのウィンドウか (<see cref="IsGameWindowClass"/>)。</summary>
+    public static bool IsGameWindow(IntPtr window)
+    {
+        var className = new char[16];
+        var length = Native.GetClassName(window, className, className.Length);
+        return length > 0 && IsGameWindowClass(new string(className, 0, length));
+    }
 
     /// <summary>
-    /// Java で動くゲームのウィンドウか。Minecraft (Java 版) は、ランチャーや入れた Java の場所によらず、このウィンドウで見分ける。
-    /// LWJGL 3 (GLFW。Minecraft 1.13 から) のウィンドウのクラスは GLFW30、LWJGL 2 (Minecraft 1.12.2 まで) は LWJGL
+    /// ゲームエンジンが作るウィンドウのクラスか。ストアにないゲームも、ランチャーや入れた場所によらず、このクラスで見分ける。
+    /// GLFW30 は LWJGL 3 (GLFW。Minecraft の Java 版 1.13 から)、LWJGL は LWJGL 2 (Minecraft 1.12.2 まで)、SDL_app は SDL (Minecraft 26.3 から・Counter-Strike 2)、
+    /// UnityWndClass は Unity のプレイヤー、UnrealWindow は Unreal Engine。ゲーム以外のアプリが使っても、入力欄を開いたときに入力コンテキストを結び付けるなら、
+    /// チャット欄と同じく受け持つ (docs/dev/TEXT_ENTRY.md)。
     /// </summary>
-    public static bool IsJavaGameWindow(IntPtr window) => IsJavaGameWindowClass(ClassName(window));
-
-    public static bool IsJavaGameWindowClass(string className) => className is "GLFW30" or "LWJGL";
+    public static bool IsGameWindowClass(string className) => className is "GLFW30" or "LWJGL" or "SDL_app" or "UnityWndClass" or "UnrealWindow";
 
     /// <summary>
     /// shell32 の「ファイル名を指定して実行」のダイアログか。タイトルは表示言語で変わるので、打ち込む欄の ID で見分ける。
@@ -149,12 +151,12 @@ internal sealed class ForegroundTracker
         return new string(className, 0, Native.GetClassName(window, className, className.Length));
     }
 
-    /// <summary>前面のウィンドウが、そのプロセスの Java で動くゲームのウィンドウか。</summary>
-    public static bool IsForegroundJavaGame(uint processId)
+    /// <summary>前面のウィンドウが、そのプロセスのゲームエンジンのウィンドウか。</summary>
+    public static bool IsForegroundGameWindow(uint processId)
     {
         var window = Native.GetForegroundWindow();
         return window != IntPtr.Zero && Native.GetWindowThreadProcessId(window, out var foreground) != 0 &&
-               foreground == processId && IsJavaGameWindow(window);
+               foreground == processId && IsGameWindow(window);
     }
 
     private static string? ImagePath(uint processId)

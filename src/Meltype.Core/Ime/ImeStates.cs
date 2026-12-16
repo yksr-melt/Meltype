@@ -29,7 +29,7 @@ internal static class ImeStates
         };
     }
 
-    internal static ImeCapture Capture(bool active, bool direct, bool japanese, bool directEnglishWord, Settings settings, bool game,
+    internal static ImeCapture Capture(bool active, bool direct, bool japanese, bool directEnglishWord, Settings settings, bool suppressAutoDetection,
         IEnumerable<int> composingControlKeys, IReadOnlyList<int> snippetKeys)
     {
         if (!active) return new ImeCapture();
@@ -40,7 +40,8 @@ internal static class ImeStates
             .ToList();
         // 英数でもローマ字を見分ける (英語の語を打っている途中は、続きの英字をそのまま通す)
         // ゲームの英数では判定しない: 英字を受け取って送り直すと、移動のキーが一回目に反応しない・離しても押したままになる (#1447)
-        var detects = settings.DirectModeAutoDetect && settings.AutoDetection && !game;
+        // 実行ダイアログでも英数のコマンドはシェルに直接渡す。
+        var detects = settings.DirectModeAutoDetect && settings.AutoDetection && !suppressAutoDetection;
         // 使わない Shift+Space を受け取ると、TSF では送り直しも PreserveKey で受け取り、アプリに届かない (#1883)。
         // 英数でも、コードの行でも、全角スペースにしないので受け取らない
         if (japanese)

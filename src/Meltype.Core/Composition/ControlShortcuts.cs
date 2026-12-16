@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Conversion;
 using Meltype.Input;
 
 namespace Meltype.Composition;
@@ -92,7 +93,7 @@ internal static class ControlShortcuts
     private static int HalfWidthKey(CompositionScene.WithInput scene, CompositionEnv env)
     {
         var shown = scene is CompositionScene.Converting { Conversion.SelectedClause: var selected }
-            ? selected.Text : LiveConversion.CurrentDisplay(scene.Input, env, final: false);
+            ? selected.Text : LiveConversion.CurrentDisplay(scene.Input.Text, env, final: false);
         // 半角カタカナにある記号 (。「」、・) もかなとして見る。見ないと、句読点を含むかな (そうですね。) が半角英数 (soudesune.) になる
         return shown.Length > 0 && shown.All(c => Libraries.Chars.KanaChars.IsHiraganaOrLongMark(c) ||
             Libraries.Chars.KanaChars.IsKatakana(c) || c is '。' or '「' or '」' or '、' or '・' or >= '｡' and <= 'ﾟ') ? VirtualKeys.F8 : VirtualKeys.F10;

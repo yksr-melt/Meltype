@@ -1,0 +1,5 @@
+# 報告 (#301 / #457): おぺんこで・tむx に割れず、ツール名のまま英字にする
+# discode は固有名詞でないので discoで (#145 メンテナー判断)
+discode	discoで
+opencode	opencode
+tmux	tmux

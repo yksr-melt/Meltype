@@ -1,10 +1,11 @@
 # 判定・変換のコア (Meltype.Core) と辞書のチェック。Windows 版のビルドとテストは windows.yml。
 #   core         … いつも: Meltype.Core のテストを Linux で流す。main の必須チェック
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
-#   精度の比較   … 判定・変換の本体か辞書が変わったとき: main と Pull Request で精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
+#   精度の比較   … Pull Request・マージキューの統合結果とそのベースの精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
 #                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
-#                  main の側も Pull Request の Mozc の変換ヘルパーを使う (MOZC_COMMIT を変えた影響は比べない)
-#                  Core・辞書を変えない Pull Request では skipped になり、skipped は必須チェックを満たす (比べずにマージできる)
+#                  ベースの側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)。Mozc のデータ (mozc.data) は
+#                  語の辞書を入れるので、ベースの側はベースの語の辞書で作る (語の辞書を変えた影響は比べる)
+#                  関連する変更が無いときだけ計測を省略する。変更の調査に失敗した場合は必須チェックを失敗にする。
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
 # pull_request なので、フォークからの Pull Request でも書き込みの権限は持たない (結果は Summary とチェックの成否で返す)。
@@ -13,6 +14,8 @@ name: core
 on:
   # paths で絞ると、当たらない Pull Request で必須チェックが報告されずマージできなくなる
   pull_request:
+  # マージキューは、必須チェック (core・精度の比較) がキューのコミットで報告されるまで進まない
+  merge_group:
   push:
     branches: [main]
 
@@ -46,13 +49,17 @@ jobs:
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も辞書も要らない。
       - name: Test Mozc-UT dictionary merge
         run: python3 native/mozc/tests/test_merge_ut_dictionary.py
+      # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。本物の Mozc は要らない。
+      - name: Test Meltype dictionary for Mozc
+        run: python3 native/mozc/tests/test_make_meltype_dictionary.py
 
-  # Pull Request で変わったファイルから、辞書の形式・精度の比較を流すか決める
+  # 統合したコミットとそのベースの差分から、辞書の形式・精度の比較を流すか決める
   changes:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      base: ${{ steps.diff.outputs.base }}
       dictionaries: ${{ steps.diff.outputs.dictionaries }}
       core: ${{ steps.diff.outputs.core }}
     steps:
@@ -62,14 +69,22 @@ jobs:
           persist-credentials: false
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          files="$(git diff --name-only "$BASE...$HEAD")"
+          # PR の checkout はマージコミットなので、第1親が実際に統合したベース。
+          # キューでは GitHub が報告した base_sha から、キューの統合結果全体を検査する。
+          if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+            BASE="$QUEUE_BASE"
+          else
+            BASE="$(git rev-parse HEAD^1)"
+          fi
+          git merge-base --is-ancestor "$BASE" HEAD
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          files="$(git diff --name-only "$BASE" HEAD)"
           echo "$files"
-          if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
           # 比べ方 (このワークフローと pr-checks.ts・それが読む markdown.ts と依存の package.json) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
-          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/linux-mozc/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; else echo "core=false" >> "$GITHUB_OUTPUT"; fi
 
   dictionaries:
     name: 辞書の形式
@@ -81,7 +96,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: node tools/check-dictionaries.ts
@@ -89,43 +104,90 @@ jobs:
 
   quality:
     name: 精度の比較
-    needs: changes
-    if: needs.changes.outputs.core == 'true'
+    needs: [changes, dictionaries]
+    # Required check 自体は skip させない。依存ジョブの失敗・不明な出力を成功扱いにしない。
+    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     runs-on: ubuntu-latest
     # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
     timeout-minutes: 90
     env:
-      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/meltype_mozc_helper
+      MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
     steps:
+      - name: 変更の調査結果の確認
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          CORE_CHANGED: ${{ needs.changes.outputs.core }}
+          DICTIONARIES_CHANGED: ${{ needs.changes.outputs.dictionaries }}
+          DICTIONARIES_RESULT: ${{ needs.dictionaries.result }}
+        run: |
+          [[ "$CHANGES_RESULT" == success ]]
+          [[ "$CORE_CHANGED" == true || "$CORE_CHANGED" == false ]]
+          [[ "$DICTIONARIES_CHANGED" == true || "$DICTIONARIES_CHANGED" == false ]]
+          if [[ "$DICTIONARIES_CHANGED" == true ]]; then
+            [[ "$DICTIONARIES_RESULT" == success ]]
+          elif [[ "$DICTIONARIES_RESULT" != skipped ]]; then
+            exit 1
+          fi
+          if [[ "$CORE_CHANGED" == false ]]; then
+            echo '精度の比較に関係する変更はありません。' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.changes.outputs.core == 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: needs.changes.outputs.core == 'true'
         with:
           dotnet-version: 11.0.x
       - uses: ./.github/actions/linux-mozc
-      - name: 精度 (Pull Request)
+        if: needs.changes.outputs.core == 'true'
+      # tools/ の .ts を動かす (精度 (main) の取得と、比べる)
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.changes.outputs.core == 'true'
+        with:
+          node-version: 24
+      - name: 精度 (統合結果)
+        if: needs.changes.outputs.core == 'true'
         run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
-      - name: 精度 (main)
+      # ベースは、Mozc のコンテナから見えるようにリポジトリの中 (.base) に取り出す
+      - name: ベースを取り出す
+        if: needs.changes.outputs.core == 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ needs.changes.outputs.base }}
+        run: git worktree add .base "$BASE"
+      - uses: ./.github/actions/linux-mozc
+        if: needs.changes.outputs.core == 'true'
+        with:
+          words: .base/dictionaries/words
+          out: .base-mozc
+      - name: 精度 (ベース)
+        if: needs.changes.outputs.core == 'true'
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+          MELTYPE_MOZC: ${{ github.workspace }}/.base-mozc/mozc_server
         run: |
-          git worktree add "$RUNNER_TEMP/base" "$BASE"
           # main をビルドできなければ比べない (pr-checks.ts が「比べられません」と出す)。
           # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
-          if ! dotnet build "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release; then
+          if ! dotnet build ".base/src/Meltype.Core.DevTools" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
             exit 0
           fi
+          # ワークアラウンド: main が Mozc の変換ヘルパーを使う版 (native/mozc/mozc.patch が無い) なら、Pull Request の mozc_server とは
+          # やり取りできないので、main の取得スクリプトでリリースのヘルパーを取って使う。mozc_server に移す Pull Request が main に入ったら消す
+          if [ ! -f ".base/native/mozc/mozc.patch" ]; then
+            node ".base/tools/fetch-mozc-helper.ts"
+            unset MELTYPE_MOZC
+          fi
           # Pull Request の例も確かめる (Pull Request で足した例も比べる)
-          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
+          dotnet run --project ".base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
           # フラグの名前を変えたときなど、結果が無いまま比べずに成功にしない (#1842)
           if [ ! -f "$RUNNER_TEMP/base.json" ]; then
             echo "::error::main ($BASE) の --accuracy が結果を出しませんでした"
             exit 1
           fi
-      - name: 精度 (Pull Request、main の例も)
+      - name: 精度 (統合結果、ベースの例も)
+        if: needs.changes.outputs.core == 'true'
         run: |
           # main の例も Pull Request で確かめ直す (Pull Request で消した例も比べる)
           if [ -f "$RUNNER_TEMP/base.json" ]; then
@@ -134,15 +196,15 @@ jobs:
             cp "$RUNNER_TEMP/pr-first.json" "$RUNNER_TEMP/pr.json"
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-      - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
+        if: needs.changes.outputs.core == 'true'
+      - if: needs.changes.outputs.core == 'true'
+        run: pnpm install --frozen-lockfile --prod --filter ./bots/github
       - name: 比べる
+        if: needs.changes.outputs.core == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/accuracy"
           node bots/github/pr-checks.ts compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/accuracy/changes.tsv"
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && needs.changes.outputs.core == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: accuracy

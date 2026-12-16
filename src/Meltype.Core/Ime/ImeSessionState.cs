@@ -17,7 +17,8 @@ internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, S
 
     public UserDictionary? UserDictionary => Parts.Services.UserDictionary;
 
-    public Func<long> TimeMs => Parts.TimeMs;
+    /// <summary>今の時刻 (ミリ秒)。</summary>
+    public long NowMs => Parts.Time.GetTimestamp() / (Parts.Time.TimestampFrequency / 1000);
 }
 
 /// <summary>入力欄 1 つ分の状態 (データだけ)。処理は <see cref="ImeSession"/> の関数が受け取って書き換える。</summary>
@@ -30,6 +31,7 @@ internal sealed class ImeSessionState
 
     // 前の出来事の入力欄がゲームだった
     public bool Game;
+    public bool? DirectBeforeRunDialog;
 
     // ---- 左右の Alt の単独押し (設定「左 Alt で英数 / 右 Alt で日本語」) ----
     // 押している左右の Alt と、単独押しにしない理由 (null なら、まだ単独押しの途中)

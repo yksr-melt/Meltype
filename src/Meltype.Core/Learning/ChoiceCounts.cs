@@ -22,10 +22,10 @@ internal sealed class ChoiceCounts
     private readonly FileStamp _stamp;
 
     /// <param name="name">ログに出すデータの名前 (英訳の学習データ)。</param>
-    public ChoiceCounts(string? path, string name)
+    public ChoiceCounts(string? path, string name, LearningSaves? saves = null)
     {
         _name = name;
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _counts = new(StringComparer.Ordinal);
@@ -43,7 +43,7 @@ internal sealed class ChoiceCounts
                 foreach (var (key, value) in loaded)
                     if (value is not null) counts[key] = value;
         }, stamp);
-        return read ? counts : null;
+        return read == Config.DataFileRead.Loaded ? counts : null;
     }
 
     /// <summary>ほかのプロセス (設定アプリ) がファイルを書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>
@@ -62,6 +62,12 @@ internal sealed class ChoiceCounts
         // 読めなかったら前の中身のまま (Config.DataFile.Load)
         if (Load(_path, _name, _stamp) is not { } counts) return;
         lock (_gate) _counts = counts;
+    }
+
+    /// <summary>記録の数 (読みごとに選んだ語の組の数。設定アプリの削除前の確認の件数に使う)。</summary>
+    public int Count
+    {
+        get { lock (_gate) return _counts.Values.Sum(words => words.Count); }
     }
 
     /// <summary>読みに対して選んだ回数 (多い順)。</summary>

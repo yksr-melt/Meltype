@@ -16,7 +16,7 @@ internal static class UserDictionaryPage
 {
     public const string Title = "ユーザー辞書";
 
-    // 同梱の語 (phrases.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
+    // 同梱の語 (mozc.txt・cheap-zenzai-clone.txt・zenzai.txt) は読まない。この画面で扱うのは userdict.txt の語だけ
     private static UserDictionary Open() => new(AppPaths.UserDictionaryFile, builtIn: false);
 
     /// <param name="newWord">登録欄に入れておく語と読み (Windows の単語の登録のホットキーで、選んでいた語)。</param>
@@ -262,7 +262,7 @@ internal static class UserDictionaryPage
 
         Reload();
         RefreshButtons();
-        return Pages.Layout(Title, "登録した語は、読みを変換したときに候補の先頭に出ます。読みはローマ字でも打てます。分類を付けると、分類ごとに絞り込めます。",
+        return Pages.Layout(Title, "読みはローマ字でも打てます。",
             Pages.Card(
                 Pages.Row(reading, preview),
                 Pages.Row(word),

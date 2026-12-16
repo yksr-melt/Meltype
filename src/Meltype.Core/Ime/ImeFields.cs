@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Config;
 
 namespace Meltype.Ime;
@@ -26,14 +27,9 @@ internal static class ImeFields
 
     internal static bool ForbidsLearning(ImeField? field) => IsPassword(field) || field?.Traits.Contains(ImeTrait.Private) == true;
 
-    // 「ファイル名を指定して実行」では入力を受け持たず、打ったコマンドと Enter をそのまま Windows に渡す
-    // (受け持つと、打ったパスを確定する Enter と実行する Enter の 2 回が要る)。
-    private static bool IsShellRunDialog(ImeField? field) =>
-        field?.Traits.Contains(ImeTrait.RunDialog) == true && string.Equals(field.App, "explorer.exe", StringComparison.OrdinalIgnoreCase);
-
     /// <summary>
     /// この入力欄で入力を受け持つか。設定「動作モード」がこのフロントの入力方式で、一時停止中・アプリ別設定で OFF・ゲーム (Meltype キーボード)・パスワード欄・
-    /// 日本語以外の入力言語 (設定)・メールアドレスと数字の入力欄・「ファイル名を指定して実行」・フロントが文字を送れない所・入力欄でない所 (アプリ別設定で「入力欄とみなす」アプリとターミナルを除く) でない。
+    /// 日本語以外の入力言語 (設定)・メールアドレスと数字の入力欄・フロントが文字を送れない所・入力欄でない所 (アプリ別設定で「入力欄とみなす」アプリとターミナルを除く) でない。
     /// </summary>
     public static bool IsActive(IImeEnvironment environment, Settings settings, ImeField? field)
     {
@@ -41,25 +37,26 @@ internal static class ImeFields
         var app = field?.App;
         return (environment.InputMethod is not { } method || settings.Mode == method) && settings.Enabled &&
             !IsPassword(field) && !traits.Contains(ImeTrait.Email) && !traits.Contains(ImeTrait.Numeric) && !traits.Contains(ImeTrait.Unreachable) &&
-            !IsShellRunDialog(field) &&
             !(settings.JapaneseKeyboardOnly && traits.Contains(ImeTrait.OtherLanguage)) &&
-            !(traits.Contains(ImeTrait.NonText) && !IsGameChat(settings, field) && !settings.TreatsAsTextInput(app) && !(app is not null && LineContext.TerminalProcesses.Contains(app))) &&
-            settings.IsAppEnabled(app) && !(environment.InputMethod == InputMode.Keyboard && IsGame(settings, field));
+            !(traits.Contains(ImeTrait.NonText) && !IsGameChat(field) && !settings.TreatsAsTextInput(app) && !(app is not null && LineContext.TerminalProcesses.Contains(app))) &&
+            settings.IsAppEnabled(app) && !(environment.InputMethod == InputMode.Keyboard && IsGame(field));
     }
 
     /// <summary>
-    /// ゲームで、チャット欄が開いていないか。Meltype キーボードはゲームでは止める (チャット欄が開いている間 (IsGameChat) だけ受け持つ)。
+    /// ゲーム (フロントがゲームと推測した所。ImeTrait.Game) で、チャット欄が開いていないか。Meltype キーボードはゲームでは止める (チャット欄が開いている間 (IsGameChat) だけ受け持つ)。
     /// Meltype IME・macOS・Linux のフロントは OS の IME そのものなので、止めるとチャットで日本語を打てなくなる (#1805)。
     /// 受け持ったまま英数で始め、英数ではキーを横取りしない (自動判定もしない) ので、操作のキーはそのままゲームに届く。
     /// </summary>
-    public static bool IsGame(Settings settings, ImeField? field) => IsGameApp(settings, field) && !IsGameChat(settings, field);
+    public static bool IsGame(ImeField? field) => IsGameApp(field) && !IsGameChat(field);
 
-    /// <summary>ゲームで、チャット欄が開いている (ImeTrait.ImeContext)。Meltype IME・macOS・Linux のフロントは ImeContext を送らないので、false。</summary>
-    public static bool IsGameChat(Settings settings, ImeField? field) =>
-        IsGameApp(settings, field) && field?.Traits.Contains(ImeTrait.ImeContext) == true;
+    /// <summary>
+    /// ゲームで、チャット欄が開いている (ImeTrait.ImeContext)。Meltype IME・macOS・Linux のフロントは ImeContext を送らないので、false。
+    /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
+    /// </summary>
+    public static bool IsGameChat(ImeField? field) =>
+        IsGameApp(field) && field?.Traits.Contains(ImeTrait.ImeContext) == true;
 
-    internal static bool IsGameApp(Settings settings, ImeField? field) =>
-        settings.IsGame(field?.App, field?.Traits.Contains(ImeTrait.Game) == true);
+    internal static bool IsGameApp(ImeField? field) => field?.Traits.Contains(ImeTrait.Game) == true;
 
     /// <summary>
     /// 入力欄に入ったことを、入力モードの表示で知らせるか。OS のシェルの画面 (GNOME のアプリ一覧の検索欄など) は、
@@ -67,5 +64,5 @@ internal static class ImeFields
     /// </summary>
     public static bool AnnouncesFocus(ImeEvent e) => e is ImeEvent.WithCaret { Caret.FocusEntered: true } && !ShellApps.Contains(e.Field?.App ?? "");
 
-    internal static readonly HashSet<string> ShellApps = new(StringComparer.Ordinal) { "gnome-shell" };
+    internal static readonly FrozenSet<string> ShellApps = [with(StringComparer.Ordinal), "gnome-shell"];
 }

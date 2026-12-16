@@ -7,6 +7,8 @@
 #   pip install fonttools
 #   curl -L -o mplus.ttf https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/mplusrounded1c/MPLUSRounded1c-ExtraBold.ttf
 #   python3 docs/images/make-headings.py README.md CODE_OF_CONDUCT.md CONTRIBUTING.md THIRD-PARTY-NOTICES.md
+# リリースノート (docs/release-notes/*.md) は GitHub のリリースのページにも載せるので、画像を main の raw の URL (RAW) で書く。
+# リポジトリのいちばん上のフォルダーで実行すると、RAW の後ろの場所に画像を作る。
 # 文字は M PLUS Rounded 1c (SIL Open Font License 1.1) の字形を図形にして埋め込む (見る人の PC のフォントに左右されない)。
 import math, os, re, sys
 from fontTools.ttLib import TTFont
@@ -126,17 +128,38 @@ def sub(text, theme, out, size=30):
     open(out, "w", encoding="utf-8").write(svg)
 
 
-IMAGE = re.compile(r'<img src="([^"]*images/headings/[^"]+\.svg)" alt="([^"]+)"')
+# OS の名前のタグ (リリースノートの箇条書きの頭に置く)。白い文字が読める濃さにする
+TAG_COLORS = {"windows": "#1679b8", "windows-ime": "#1679b8", "mac": "#cf386f", "mac-linux": "#8a52b5", "linux": "#5674dc", "android": "#1b7f60", "tty": "#5d6984"}
+
+def tag(text, color, out, size=13):
+    """タグ: 角の丸い地に白い文字。本文の 1 行 (24px) の真ん中に来るよう、上下に 2px 空ける。"""
+    d, x_end = text_path(text, size, 9, 16.7)
+    width = int(x_end) + 10
+    open(out, "w", encoding="utf-8").write(f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="24" viewBox="0 0 {width} 24" role="img" aria-label="{text}">
+<title>{text}</title>
+<rect y="2" width="{width}" height="20" rx="10" fill="{color}"/>
+<path d="{d}" fill="#ffffff"/>
+</svg>
+''')
+
+
+IMAGE = re.compile(r'<img src="([^"]*images/(?:headings|tags)/[^"]+\.svg)" alt="([^"]+)"')
+
+RAW = "https://raw.githubusercontent.com/meltype/Meltype/main/"
 
 if __name__ == "__main__":
     for md in sys.argv[1:]:
         base = os.path.dirname(md)
         index = 0
         for path, text in IMAGE.findall(open(md, encoding="utf-8").read()):
-            out = os.path.normpath(os.path.join(base, path))
+            out = path.removeprefix(RAW) if path.startswith(RAW) else os.path.normpath(os.path.join(base, path))
             os.makedirs(os.path.dirname(out), exist_ok=True)
             name = os.path.basename(out)
-            if name.startswith("title"):
+            if os.path.basename(os.path.dirname(out)) == "tags":
+                # アプリの画面では alt を文字で出すので、後ろに : が付いている
+                text = text.rstrip(":")
+                tag(text, TAG_COLORS[name.removesuffix(".svg")], out)
+            elif name.startswith("title"):
                 title(text, out)
             elif re.match(r"s\d", name):
                 # 小見出し (### ・ ####) は、すぐ上の見出しと同じ色にしない

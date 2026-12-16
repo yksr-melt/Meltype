@@ -40,9 +40,9 @@ public sealed record DetectionResult(
     string Summary)
 {
     /// <summary>
-    /// ログ用の説明。入力した文字をログに出さない設定 (既定) なら、打った文字と、理由の中の打った文字 (「kyou」と一致 など) は出さない。
+    /// ログ用の説明。recordText (設定「ログに入力した文字を残す」) が false なら、打った文字と、理由の中の打った文字 (「kyou」と一致 など) は出さない。
     /// </summary>
-    public string Describe() =>
-        $"{Verdict} {Diagnostics.Log.Text(Text)} JP={JapaneseScore} EN={EnglishScore} {Summary}" +
-        (Contributions.Count > 0 ? " | " + string.Join(", ", Contributions.Select(c => Diagnostics.Log.RecordText ? c.ToString() : $"{c.Source}(JP{c.Japanese:+#;-#;0} EN{c.English:+#;-#;0})")) : "");
+    public string Describe(bool recordText) =>
+        $"{Verdict} {Diagnostics.Log.Text(Text, recordText)} JP={JapaneseScore} EN={EnglishScore} {Summary}" +
+        (Contributions.Count > 0 ? " | " + string.Join(", ", Contributions.Select(c => recordText ? c.ToString() : $"{c.Source}(JP{c.Japanese:+#;-#;0} EN{c.English:+#;-#;0})")) : "");
 }

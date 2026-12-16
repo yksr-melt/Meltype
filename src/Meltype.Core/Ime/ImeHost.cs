@@ -17,7 +17,7 @@ public interface IImeEnvironment
     /// <summary>ユーザーが登録した定型文。</summary>
     SnippetStore Snippets { get; }
 
-    /// <summary>クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
+    /// <summary>クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
     string? ClipboardText { get; }
 
     /// <summary>
@@ -57,7 +57,8 @@ public sealed class ImeHost
 
     // 入力欄ごとの状態。処理は ImeSession の関数が受け取って書き換える
     private readonly Dictionary<string, ImeSessionState> _sessions = [];
-    private static long s_rev;
+    // 応答の状態の世代 (ImeState.Revision)。フロントは同じ ImeHost の応答どうしを比べる
+    private long _revision;
 
     public int SessionCount => _sessions.Count;
 
@@ -126,12 +127,14 @@ public sealed class ImeHost
             var active = ImeFields.IsActive(_environment, current, e.Field);
             // フロントは変換中なのに入力の続きが無い (つなぎ直した): 新しく始めると変換中の文字を消したり置き換えたりするので受け持たない
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
-            if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
+            // 実行ダイアログは最初の打鍵より前に、戻る先の入力モードを保存する。
+            var enteringRunDialog = e.Field?.Traits.Contains(ImeTrait.RunDialog) == true && e is ImeEvent.StateRequested or ImeEvent.CaretMoved;
+            if (!active || !enteringRunDialog && e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
             {
                 // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)
                 var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && InputModes.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
-                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(current, e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
+                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
             }
             session = ImeSession.Create(env);
             _sessions[id] = session;
@@ -139,10 +142,10 @@ public sealed class ImeHost
         return ImeSession.Handle(session, env, e, NextRev());
     }
 
-    private static long NextRev() => Interlocked.Increment(ref s_rev);
+    private long NextRev() => ++_revision;
 
     private static SessionResult Pass => new(false, [], null);
 
-    private static ImeOutput Inactive() =>
+    private ImeOutput Inactive() =>
         new(new ImeState { Capture = new ImeCapture(), Revision = NextRev() }, Pass);
 }
