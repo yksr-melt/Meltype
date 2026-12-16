@@ -120,6 +120,7 @@ internal static class UtilityConversions
         new SeasonalGreetingConversion(),
         new OmikujiConversion(),
         new TraditionalUnitConversion(),
+        new PitchConversion(),
         new ElementConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
