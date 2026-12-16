@@ -184,7 +184,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
 - `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
-- `linux` の `app` の `.deb` の作成・`rpm` (`rpm-el9` を含む)・`pacman`
+- `linux` の `app` の `.deb` の作成・`rpm` (`rpm-el9` を含む)・`pacman`・`flatpak`
 - `mac` の署名・公証
 - `android-preview` (Android のビルド。手動実行だけ)
 
