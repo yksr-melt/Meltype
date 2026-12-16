@@ -522,24 +522,27 @@ export function toMarkdown(form, fields) {
 /**
  * @param {Form} form
  * @param {{ id: number, created_at: number, fields: Fields, attachments: { name: string, size: number, uploaded_at: number | null }[] }} report created_at は UNIX 秒
+ * @param {string} origin 報告ダッシュボードのオリジン
  */
-export function issueBody(form, report) {
+export function issueBody(form, report, origin) {
+  // 素の #番号 は GitHub が同じリポジトリの Issue へのリンクにするので、報告はダッシュボードへのリンクで書く
+  const link = `[報告ダッシュボードの #${report.id}](${origin}/dashboard/?id=${report.id})`;
   const lines = [toMarkdown(form, report.fields)];
   const files = report.attachments.filter((a) => a.uploaded_at);
   if (files.length)
     lines.push(
-      `### 添付\n\n${files.map((a) => `- ${a.name} (${formatBytes(a.size)})`).join("\n")}\n\n添付は報告ダッシュボードの #${report.id} にあります。`,
+      `### 添付\n\n${files.map((a) => `- ${a.name} (${formatBytes(a.size)})`).join("\n")}\n\n添付は${link}にあります。`,
     );
   const hidden = privateLabels(form, report.fields);
   if (hidden.length)
     lines.push(
-      `${hidden.join("・")}は公開しないため載せていません。報告ダッシュボードの #${report.id} にあります。`,
+      `${hidden.join("・")}は公開しないため載せていません。${link}にあります。`,
     );
   const jst = new Date((report.created_at + 9 * 60 * 60) * 1000)
     .toISOString()
     .slice(0, 16)
     .replace("T", " ");
-  lines.push(`---\n報告フォームから (#${report.id}、${jst} JST)`);
+  lines.push(`---\n報告フォームから (${link}、${jst} JST)`);
   return lines.join("\n\n");
 }
 

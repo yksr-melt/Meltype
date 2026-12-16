@@ -27,8 +27,15 @@ const { cleanup } = await import("../src/cleanup.ts");
 const { _resetGithubCache } = await import("../src/github.ts");
 const { looksLike } = await import("../src/reports.ts");
 const { readJson } = await import("../src/http.ts");
-const { FORMS, LIMITS, formById, privateLabels, toMarkdown, validateFiles } =
-  await import("../public/assets/js/report-schema.js");
+const {
+  FORMS,
+  LIMITS,
+  formById,
+  issueBody,
+  privateLabels,
+  toMarkdown,
+  validateFiles,
+} = await import("../public/assets/js/report-schema.js");
 
 const TEAM = "meltype-test.cloudflareaccess.com";
 const AUD = "test-aud";
@@ -734,6 +741,24 @@ describe("Issue にする内容", () => {
     assert.deepEqual(privateLabels(bug, { ...withoutEnvironment, log: "" }), [
       "連絡先",
     ]);
+  });
+
+  it("Issue の本文では、報告の番号を GitHub の Issue でなく報告ダッシュボードにリンクする", () => {
+    const body = issueBody(
+      bug,
+      {
+        id: 42,
+        created_at: 0,
+        fields,
+        attachments: [{ name: "a.png", size: 10, uploaded_at: 1 }],
+      },
+      "https://meltype.moe",
+    );
+    const link =
+      "[報告ダッシュボードの #42](https://meltype.moe/dashboard/?id=42)";
+    assert.ok(body.includes(link), body);
+    // リンクの外に素の #42 があると、GitHub が Issue #42 へのリンクにする
+    assert.ok(!body.replaceAll(link, "").includes("#42"), body);
   });
 });
 
