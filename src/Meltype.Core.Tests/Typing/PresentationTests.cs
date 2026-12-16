@@ -91,7 +91,7 @@ public static class PresentationTests
         // Core 内は Enum で保持し、Native 向け JSON だけで表示文字列にする。
         var view = new CompositionView("@", ["@", "＠", "river", "川"], 0, true, "",
             Notes: [CandidateNote.HalfWidth, CandidateNote.FullWidth, CandidateNote.Translation, CandidateNote.None]);
-        using var json = System.Text.Json.JsonDocument.Parse(new SessionResult(true, [], view).ToJson());
+        using var json = System.Text.Json.JsonDocument.Parse(new SessionResult(true, [], view).ToJson(null, null));
         var notes = json.RootElement.GetProperty("view").GetProperty("candidates").GetProperty("notes");
         Assert.Equal(4, notes.GetArrayLength());
         Assert.Equal("半角", notes[0].GetString());
@@ -99,7 +99,7 @@ public static class PresentationTests
         Assert.Equal("英訳", notes[2].GetString());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, notes[3].ValueKind);
 
-        using var unlabelled = System.Text.Json.JsonDocument.Parse(new SessionResult(true, [], view with { Notes = null }).ToJson());
+        using var unlabelled = System.Text.Json.JsonDocument.Parse(new SessionResult(true, [], view with { Notes = null }).ToJson(null, null));
         var emptyNotes = unlabelled.RootElement.GetProperty("view").GetProperty("candidates").GetProperty("notes");
         Assert.Equal(4, emptyNotes.GetArrayLength());
         Assert.True(emptyNotes.EnumerateArray().All(n => n.ValueKind == System.Text.Json.JsonValueKind.Null), "注記リストが無ければ各候補の注記は null");

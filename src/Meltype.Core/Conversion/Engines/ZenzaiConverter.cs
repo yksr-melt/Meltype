@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
@@ -108,7 +109,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// </summary>
     internal static List<string> ServerArguments(string modelPath)
     {
-        var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "1024", "--parallel", "1",
+        // -c (KV キャッシュのトークン数) は、文脈 (EngineContext.Passage の 100 文字。語彙に無い字は 1 文字 3 トークン) と読み (MaxReading の 80 文字)・
+        // 特殊トークン・生成 (n_predict の 96) が入る 512 にする。いちばん長い要求 (語彙に無い字 100 文字の文脈と 80 文字の読み) は、b11719 で
+        // プロンプト 389 トークンと生成 96 トークンの 485 トークンだった。KV キャッシュは 1 トークン 36 KB で、1024 より常駐メモリが約 18 MB 減る
+        var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "512", "--parallel", "1",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
             "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
         return arguments;
@@ -362,7 +366,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     }
 
     // 英字の答えをかなの読みに当ててよい語: よく使う英単語 (english.txt) と英語の固有名詞 (propernouns.txt)。english-words.txt は MatchLetters で引く
-    private static readonly Lazy<HashSet<string>> KnownEnglish = new(() => [.. DictionarySource.Load("english.txt", null), .. DictionarySource.Load("propernouns.txt", null)]);
+    private static readonly Lazy<FrozenSet<string>> KnownEnglish = new(() => [.. DictionarySource.Load("english.txt", null), .. DictionarySource.Load("propernouns.txt", null)]);
 
     /// <summary>
     /// 答えの記号が、読みの記号 (打った 、。「」？ など) とすべて同じか。<see cref="IsPlausible"/> は漢字・英数字を読みの何文字にも当てるので、

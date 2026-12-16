@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 
 # Meltype の更新を確認して、新しい版があればインストーラーをダウンロードしておく (Meltype が定期的に呼ぶ)。
-#   update.ps1 -Repository yksr-melt/Meltype -CurrentVersion 0.1.2 -Directory %LOCALAPPDATA%\Meltype\update [-Prerelease]
+#   update.ps1 -Repository meltype/Meltype -CurrentVersion 0.1.2 -Directory %LOCALAPPDATA%\Meltype\update [-Prerelease]
 # -Prerelease を付けると、プレリリース版 (v1.3.1-pre.4 など) も含めて一番新しい版を見る (付けなければ正式版の最新だけ)。
 # GitHub の最新のリリースにインストーラー (Meltype-<版>-setup.exe) があり、版 (タグ v0.1.3) が今の版より新しければ、
 # <Directory> にダウンロードし、<Directory>\ready.txt に「版 TAB インストーラーの場所」を書く。インストールは Meltype がインストーラーを /VERYSILENT で実行して行う。

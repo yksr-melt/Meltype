@@ -14,7 +14,7 @@ import {
 } from "./assignee.ts";
 
 const bot = { login: "github-actions[bot]", type: "Bot" };
-const repository = "yksr-melt/Meltype";
+const repository = "meltype/Meltype";
 const issue = (number: number, assignees: string[] = []): Issue => ({
   number,
   assignees: assignees.map((login) => ({ login })),
@@ -96,7 +96,7 @@ test("本文の Fixes / Closes / Resolves から閉じる Issue を集め、テ�
 
 test("このリポジトリの Issue の URL・owner/name#123 も読み、ほかのリポジトリのものは読まない", () => {
   const body =
-    "Fixes https://github.com/yksr-melt/Meltype/issues/1208\ncloses yksr-melt/meltype#5\n" +
+    "Fixes https://github.com/meltype/Meltype/issues/1208\ncloses meltype/meltype#5\n" +
     "Fixes https://github.com/other/repo/issues/9\nfixes other/repo#8";
   assert.deepEqual(linkedIssues(body, repository), [1208, 5]);
 });

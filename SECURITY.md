@@ -33,7 +33,7 @@ Meltype はキーボードの入力を扱うソフトです。安心して使っ
 悪用できそうな問題 (打った文字が漏れる・ほかのアプリに勝手に入力される・権限が上がる など) を見つけたら、
 **公開の Issue ではなく、非公開で報告してください。**
 
-- GitHub: [Security → Report a vulnerability](https://github.com/yksr-melt/Meltype/security/advisories/new) (非公開で作者にだけ届きます)
+- GitHub: [Security → Report a vulnerability](https://github.com/meltype/Meltype/security/advisories/new) (非公開で作者にだけ届きます)
 - メール: ibutya0319@gmail.com (件名に「Meltype セキュリティ」と入れてください)
 
 次のことを書いてもらえると助かります: 起きること、再現の手順、Meltype の版と OS、考えられる影響。

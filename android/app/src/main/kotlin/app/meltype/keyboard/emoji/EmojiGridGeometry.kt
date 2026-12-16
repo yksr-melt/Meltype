@@ -9,16 +9,12 @@ import app.meltype.keyboard.view.KeyboardHeights
  * （開いても閉じても、キーボードの高さが変わらない。spec 04）。
  */
 object EmojiPanelHeights {
-    fun viewportHeightDp(resources: android.content.res.Resources, density: Float): Float =
-        maxOf(resources.configuration.screenHeightDp.toFloat(),
-            resources.displayMetrics.heightPixels / density)
-
     fun tabsDp(widthDp: Float, heightDp: Float): Int =
         KeyboardHeights.forViewport(widthDp, heightDp).barDp
 
     fun keysDp(widthDp: Float, heightDp: Float): Int {
         val s = KeyboardHeights.forViewport(widthDp, heightDp)
-        return s.rowDp + s.topDp + s.bottomDp
+        return s.rowDp + 2 * s.edgeDp
     }
 
     fun gridDp(widthDp: Float, heightDp: Float): Int =
@@ -27,20 +23,19 @@ object EmojiPanelHeights {
     /** Pixel-perfect: bar + grid + one-row key view == bar + four-row keyboard view. */
     fun gridPx(widthDp: Float, heightDp: Float, density: Float): Int {
         val s = KeyboardHeights.forViewport(widthDp, heightDp)
-        val outer = (s.topDp + s.bottomDp) * density
+        val outer = (2 * s.edgeDp) * density
         return (4f * s.rowDp * density + outer).toInt() -
             (s.rowDp * density + outer).toInt()
     }
 }
 
 /** ますの高さ（dp）。 */
-const val EMOJI_CELL_HEIGHT_DP = 46f
+const val EMOJI_CELL_HEIGHT_DP = 48f
 
-private const val MIN_COLUMNS = 8
 private const val COLUMN_DP = 50f
 
-/** 1行のますの数。幅を 50dp で割った数で、8 より少なくしない。 */
-fun emojiColumns(widthDp: Float): Int = maxOf(MIN_COLUMNS, (widthDp / COLUMN_DP).toInt())
+/** 1行のますの数。幅を 50dp で割り、狭い画面では列を減らしてタップ領域を確保する。 */
+fun emojiColumns(widthDp: Float): Int = maxOf(1, (widthDp / COLUMN_DP).toInt())
 
 /**
  * 絵文字のます目。[width] × [height] の中に、[columns] 列で [count] 個を並べる（単位は px）。

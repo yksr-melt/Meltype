@@ -92,12 +92,12 @@ public static class SessionFacadeTests
                         var session = new TestSession(() => settings);
                         Type(session, raw);
                         var result = session.HandleKey(VirtualKeys.Return, null, false, control, false, false);
-                        var context = $"{raw}, 設定={enabled}, ライブ変換={live}, Ctrl={control}: {result.ToJson()}";
+                        var context = $"{raw}, 設定={enabled}, ライブ変換={live}, Ctrl={control}: {result.ToJson(null, null)}";
                         Assert.True(result.Consumed, "確定に使った Enter をアプリへ渡さない: " + context);
                         Assert.Equal(expected, string.Concat(result.Commits.Select(c => c.Text)), context);
                         Assert.True(result.View is null, context);
                         Assert.Equal(enabled ? 1 : 0, result.Commits.Single().CaretBack, context);
-                        using var json = JsonDocument.Parse(result.ToJson());
+                        using var json = JsonDocument.Parse(result.ToJson(null, null));
                         Assert.Equal(enabled ? 1 : 0, json.RootElement.GetProperty("commits")[0].GetProperty("moveCaretBack").GetInt32(), context);
                         Assert.True(!session.HandleKey(VirtualKeys.Return, null, false, control, false, false).Consumed,
                             "確定後にもう一度押した Enter はアプリで使える: " + context);
@@ -120,7 +120,7 @@ public static class SessionFacadeTests
                 session.SelectCandidate(index);
                 var result = Type(session, "\n").Single();
                 var edit = result.Commits.Single();
-                Assert.True(result.Consumed, result.ToJson());
+                Assert.True(result.Consumed, result.ToJson(null, null));
                 Assert.Equal(expected[index], edit.Text);
                 Assert.Equal(1, edit.CaretBack, edit.Text);
             }
@@ -135,7 +135,7 @@ public static class SessionFacadeTests
             var session = new TestSession(() => new Settings { CursorIntoBrackets = enabled });
             Type(session, "[] ");
             var result = Type(session, "k").Single();
-            Assert.True(result.Consumed, result.ToJson());
+            Assert.True(result.Consumed, result.ToJson(null, null));
             Assert.Equal("「」", result.Commits.Single().Text);
             Assert.Equal(enabled ? 1 : 0, result.Commits.Single().CaretBack);
             Assert.Equal("k", result.View!.Text);
@@ -150,8 +150,8 @@ public static class SessionFacadeTests
             var session = new TestSession(() => new Settings { CursorIntoBrackets = true });
             Type(session, raw);
             var result = Type(session, "\n").Single();
-            Assert.True(result.Consumed, result.ToJson());
-            Assert.True(result.Commits.All(c => c.CaretBack == 0), result.ToJson());
+            Assert.True(result.Consumed, result.ToJson(null, null));
+            Assert.True(result.Commits.All(c => c.CaretBack == 0), result.ToJson(null, null));
         }
     }
 
@@ -163,7 +163,7 @@ public static class SessionFacadeTests
             var session = new TestSession(() => new Settings { CursorIntoBrackets = true, Symbols = full ? new() { ["()"] = "（）" } : [] });
             Type(session, "()");
             var result = session.CommitPending();
-            Assert.True(result.Consumed, result.ToJson());
+            Assert.True(result.Consumed, result.ToJson(null, null));
             Assert.Equal(full ? "（）" : "()", result.Commits.Single().Text);
             Assert.Equal(1, result.Commits.Single().CaretBack);
             Assert.Equal(0, session.CommitPending().Commits.Count, "次の要求に移動を持ち越さない");
@@ -204,7 +204,7 @@ public static class SessionFacadeTests
     [Fact]
     public static void Issue2199_RomajiAfterLongUrlComposes()
     {
-        foreach (var url in new[] { "https://github.com/yksr-melt/Meltype/issues/2199", "https://github.com/Meltype" })
+        foreach (var url in new[] { "https://github.com/meltype/Meltype/issues/2199", "https://github.com/Meltype" })
         {
             var field = new Field(url);
             var results = Type(Create(), "kyouha\n", field);
@@ -479,11 +479,11 @@ public static class SessionFacadeTests
         var correction = commits[index];
         Assert.Equal(first, correction.Expect);
         Assert.Equal(first.Length, correction.DeleteBefore);
-        Assert.True(new SessionResult(true, [correction], null).ToJson().Contains($"\"removeBefore\":\"{first}\""), "JSON には消す文字を入れる");
+        Assert.True(new SessionResult(true, [correction], null).ToJson(null, null).Contains($"\"removeBefore\":\"{first}\""), "JSON には消す文字を入れる");
         // 前の文字を消せないときに今の語だけを入れられるように、今の語も分けて渡す (Text をそのまま入れると I が二重に入る)
         Assert.Equal("I want ", correction.Text);
         Assert.Equal("want ", correction.Current);
-        Assert.True(new SessionResult(true, [correction], null).ToJson().Contains("\"currentWord\":\"want \""), "JSON にも入れる");
+        Assert.True(new SessionResult(true, [correction], null).ToJson(null, null).Contains("\"currentWord\":\"want \""), "JSON にも入れる");
     }
 
     [Fact]
@@ -499,13 +499,13 @@ public static class SessionFacadeTests
         Assert.Equal("Tab 予測の候補を選ぶ", typing.View!.ContextHint, "予測の選択案内は固定の操作一覧と分けて返す");
         Assert.Equal("Tab 予測の候補を選ぶ" + Guide("　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字"), typing.View.Hint, "従来の予測の案内は変えない");
         Assert.True(typing.View.Suggestion is null, "予測の案内は書き間違いの修正ではない");
-        Assert.True(typing.ToJson().Contains("\"candidates\":{\"items\":[\"") && typing.ToJson().Contains("\"selected\":-1,"), typing.ToJson());
+        Assert.True(typing.ToJson(null, null).Contains("\"candidates\":{\"items\":[\"") && typing.ToJson(null, null).Contains("\"selected\":-1,"), typing.ToJson(null, null));
         var tab = session.HandleKey(VirtualKeys.Tab, null, false, false, false, false, "I made ");
         Assert.True(tab.Consumed, "Tab は予測の候補を選ぶのに使う");
         Assert.Equal(0, tab.View?.SelectedPrediction);
         Assert.Equal(typing.View.Predictions![0], tab.View?.Text);
         Assert.Equal("Tab 予測の候補を選ぶ", tab.View?.ContextHint, "候補を選んでいる間も選択案内を残す");
-        Assert.True(tab.ToJson().Contains("\"selected\":0,"), tab.ToJson());
+        Assert.True(tab.ToJson(null, null).Contains("\"selected\":0,"), tab.ToJson(null, null));
         var back = session.HandleKey(VirtualKeys.Tab, null, true, false, false, false, "I made ");
         Assert.Equal(-1, back.View?.SelectedPrediction, "Shift+Tab で前に戻る (最初の前は選ばない状態)");
         var kana = session.HandleKey(VirtualKeys.F6, null, false, false, false, false).View!;
@@ -535,7 +535,7 @@ public static class SessionFacadeTests
         var session = Create();
         var commit = Type(session, "kyouha\n")[^1].Commits.Single();
         Assert.True(commit.Expect is null && commit.Current is null, "消さない確定には付けない");
-        Assert.True(new SessionResult(true, [commit], null).ToJson().Contains("\"removeBefore\":null,\"currentWord\":null"), "JSON でも null");
+        Assert.True(new SessionResult(true, [commit], null).ToJson(null, null).Contains("\"removeBefore\":null,\"currentWord\":null"), "JSON でも null");
     }
 
     [Fact]
@@ -697,7 +697,7 @@ public static class SessionFacadeTests
     {
         var result = new SessionResult(true, [new TextEdit(2, "a\"b\\c\n", "\"\\")], new CompositionView("x", [], -1, true, "h", ["x"], 0));
         const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","removeBefore":"\"\\","currentWord":null,"moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","spellingSuggestion":null,"typedKeys":null,"candidates":null}}""";
-        Assert.Equal(expected, result.ToJson());
+        Assert.Equal(expected, result.ToJson(null, null));
     }
 
     [Fact]
@@ -712,7 +712,7 @@ public static class SessionFacadeTests
             var typing = Type(session, "decis", "I made ")[^1];
             Assert.Equal(guide ? "Tab 予測の候補を選ぶ　Space 変換　←→ 文節　Enter 確定　F7 カタカナ　F10 英字" : "Tab 予測の候補を選ぶ", typing.View!.Hint,
                 "ガイドを出さない設定では文脈の案内だけ");
-            using var json = JsonDocument.Parse(typing.ToJson());
+            using var json = JsonDocument.Parse(typing.ToJson(null, null));
             Assert.Equal(typing.View.Hint, json.RootElement.GetProperty("view").GetProperty("hint").GetString(), "JSON は表示のまま");
             Assert.True(typing.View.Predictions!.Contains("decision"), "表示設定によらず予測候補を残す");
             session.HandleKey(VirtualKeys.F6, null, false, false, false, false);
@@ -727,7 +727,7 @@ public static class SessionFacadeTests
         const string hint = "Tab → \"google\"\\候補\n\r\t\u0001";
         const string suggestion = "もしかして: ブレスレット　<Tab>で修正";
         var view = new CompositionView("x", [], -1, false, hint, Suggestion: suggestion);
-        using var json = JsonDocument.Parse(new SessionResult(true, [], view).ToJson());
+        using var json = JsonDocument.Parse(new SessionResult(true, [], view).ToJson(null, null));
         var result = json.RootElement.GetProperty("view");
         Assert.Equal(hint, result.GetProperty("hint").GetString(), "引用符・バックスラッシュ・制御文字をエスケープする");
         Assert.Equal(suggestion, result.GetProperty("spellingSuggestion").GetString(), "書き間違いの修正は独立して残す");
@@ -737,7 +737,7 @@ public static class SessionFacadeTests
     public static void Json_HasTypedKeys_WhenSettingIsOn()
     {
         var session = new TestSession(() => new Settings { TypedKeys = TypedKeysStyle.Keys });
-        var json = Type(session, "kyou")[^1].ToJson();
+        var json = Type(session, "kyou")[^1].ToJson(null, null);
         Assert.True(json.Contains("\"typedKeys\":\"kyou\""), json);
     }
 
@@ -1938,7 +1938,7 @@ public static class SessionFacadeTests
         using var directory = new TempDirectory();
         var time = new FakeTimeProvider();
         using var runtime = new MeltypeRuntime(directory.Path, time: time);
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
+        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
         var session = new TestSession(parts, () => runtime.Settings.Current);
         Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
         var config = directory.Write("config.json", $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"FullWidthCommaPeriod\" }}");
@@ -1963,7 +1963,7 @@ public static class SessionFacadeTests
             _ => [],
         };
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), (reading, _) => More(reading), _ => null);
+        var parts = runtime.SessionParts(new MoreCandidatesConverter(new TypingHarness.FakeConverter(), More), _ => null);
         var a = new TestSession(parts, () => runtime.Settings.Current);
         var b = new TestSession(parts, () => runtime.Settings.Current);
         void Choose(TestSession session, string typed, string word)

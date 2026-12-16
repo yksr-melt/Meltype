@@ -235,11 +235,19 @@ internal sealed class LanguageMemory
         _saver.WriteNow();
     }
 
+    /// <summary>sinceUtc 以後に覚えた (直した) 語のキー。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ条件を使う。</summary>
+    private List<string> RecentKeys(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
+    }
+
+    /// <summary>sinceUtc 以後に覚えた (直した) 語の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+
     /// <summary>sinceUtc より後に覚えた (直した) 語を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        List<string> recent;
-        lock (_gate) recent = _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
+        var recent = RecentKeys(sinceUtc);
         Remove(recent);
         return recent.Count;
     }

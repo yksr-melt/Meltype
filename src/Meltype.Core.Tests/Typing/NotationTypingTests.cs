@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Composition;
 using Meltype.Conversion.Utility;
 using Meltype.Config;
@@ -304,7 +305,7 @@ public static class NotationTypingTests
     /// <summary>読みの 、。 はそのまま、，． は半角の , . にして返す変換エンジン (半角の , . を確定して覚えた Mozc の代わり)。</summary>
     private sealed class PunctuationEchoConverter : TestConverter
     {
-        private static readonly (string Kana, string Text)[] Words = [("わたしは", "私は"), ("りんご", "林檎"), ("3こ", "3個")];
+        private static readonly ImmutableArray<(string Kana, string Text)> Words = [("わたしは", "私は"), ("りんご", "林檎"), ("3こ", "3個")];
 
         public List<string> Received { get; } = [];
 

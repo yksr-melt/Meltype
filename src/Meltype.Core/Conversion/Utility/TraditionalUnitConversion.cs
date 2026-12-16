@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -13,7 +14,7 @@ namespace Meltype.Conversion.Utility;
 internal sealed partial class TraditionalUnitConversion : IUtilityConversion
 {
     /// <summary>尺貫法・ヤード・ポンド法の単位 (読み → 単位の字、メートル法での大きさ、メートル法の単位)。</summary>
-    private static readonly (string Reading, string Unit, double Size, string Metric)[] Units =
+    private static readonly ImmutableArray<(string Reading, string Unit, double Size, string Metric)> Units =
     [
         ("しゃく", "尺", 100.0 / 3.3, "cm"), ("すん", "寸", 10.0 / 3.3, "cm"), ("けん", "間", 200.0 / 110.0, "m"),
         ("じょう", "丈", 100.0 / 33.0, "m"), ("つぼ", "坪", 400.0 / 121.0, "㎡"),

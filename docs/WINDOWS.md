@@ -9,19 +9,19 @@
 <p align="center"><b>雪解けのように、半角/全角の壁を溶かす日本語入力。</b></p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/meltype/Meltype?color=5ec4f0" alt="release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(64bit)-5ec4f0?logo=windows&logoColor=white" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/.NET-同梱-ff8ab4" alt=".NET は同梱">
 </p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><b>ダウンロード</b></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><b>ダウンロード</b></a>
   &nbsp;·&nbsp;
   <a href="USAGE.md">使い方</a>
   &nbsp;·&nbsp;
   <a href="../README.md">トップの README</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yksr-melt/Meltype/issues/new/choose">不具合の報告・提案</a>
+  <a href="https://github.com/meltype/Meltype/issues/new/choose">不具合の報告・提案</a>
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@ Windows 版のインストール・設定・困ったときの説明です。キ
 
 ## インストール
 
-1. [Releases](https://github.com/yksr-melt/Meltype/releases/latest) から `Meltype-<version>-setup.exe` をダウンロード
+1. [Releases](https://github.com/meltype/Meltype/releases/latest) から `Meltype-<version>-setup.exe` をダウンロード
 2. 開いて、案内どおりに進める
 3. タスクトレイ (「^」の中のこともあります) に Meltype のアイコンが出たら準備完了！ Windows の起動時にも自動で起動します
 
@@ -73,7 +73,7 @@ SmartScreen の警告とは別のものです。誤検知のこともありま�
 
 1. Windows セキュリティ →「ウイルスと脅威の防止」→「保護の更新」で定義を新しくする
 2. 公式のリリースからダウンロードし直して、もう一度検査する
-3. それでも検出されるときは、保護を切ったりフォルダーを除外したりせずに、「保護の履歴」で検出名を確かめて [Issues](https://github.com/yksr-melt/Meltype/issues) で教えてください (個人名・パス・ダウンロード URL の一時トークンは隠してください)
+3. それでも検出されるときは、保護を切ったりフォルダーを除外したりせずに、「保護の履歴」で検出名を確かめて [Issues](https://github.com/meltype/Meltype/issues) で教えてください (個人名・パス・ダウンロード URL の一時トークンは隠してください)
 
 ダウンロードしたファイルがリリースの配布物と一致するかは、リリースのページにある SHA-256 と比べて確かめられます。PowerShell なら `Get-FileHash .\Meltype-<version>-setup.exe` です。
 

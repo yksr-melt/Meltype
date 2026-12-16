@@ -35,6 +35,14 @@ fn tells_stale_from_unreadable() {
 }
 
 #[test]
+fn tells_accepted_from_refused() {
+    assert!(parse_accepted(b"{}"));
+    assert!(!parse_accepted(br#"{"stale":true}"#));
+    assert!(!parse_accepted(br#"{"active":false,"consumed":false,"commits":[],"view":null}"#));
+    assert!(!parse_accepted(b"not json"));
+}
+
+#[test]
 fn rejects_modifiers_outside_four_bits() {
     let json = OUTPUT.replace(r#"{"vk":25,"modifiers":0}"#, r#"{"vk":25,"modifiers":16}"#);
     assert!(Response::parse(json.as_bytes()).is_none());

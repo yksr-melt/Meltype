@@ -79,7 +79,7 @@
 またぎ歯厚	CLASS NOUN	READING またぎはあつ
 
 # よく使う同音異義語
-# https://github.com/yksr-melt/Meltype/issues/2833
+# https://github.com/meltype/Meltype/issues/2833
 いもす法	CLASS NOUN	READING いもすほう
 imos法	CLASS NOUN	READING いもすほう
 遅延伝搬反転可能乱択平衡二分木	CLASS NOUN	READING ちえんでんぱはんてんかのうらんたくへいこうにぶんぎ

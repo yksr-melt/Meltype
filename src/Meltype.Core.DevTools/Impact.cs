@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Conversion;
 using System.Text;
 using Meltype.Composition;
@@ -68,7 +69,7 @@ internal static class Impact
         return lines;
     }
 
-    private static readonly Dictionary<string, string> Kana = Build();
+    private static readonly FrozenDictionary<string, string> Kana = Build().ToFrozenDictionary(StringComparer.Ordinal);
 
     private static Dictionary<string, string> Build()
     {

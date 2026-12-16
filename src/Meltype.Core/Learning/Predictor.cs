@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text;
 using Meltype.Config;
 using Meltype.Libraries.Lexicon;
@@ -180,14 +181,22 @@ internal sealed class PhraseHistory
         _saver.WriteNow();
     }
 
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句のキー。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ条件を使う。</summary>
+    private List<(string Reading, string Text)> RecentKeys(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc.Ticks).Select(e => e.Key).ToList();
+    }
+
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+
     /// <summary>sinceUtc より後に覚えた (確定した) 語句を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        List<(string Reading, string Text)> recent;
+        var recent = RecentKeys(sinceUtc);
+        if (recent.Count == 0) return 0;
         lock (_gate)
         {
-            recent = _entries.Where(e => e.Value.Used >= sinceUtc.Ticks).Select(e => e.Key).ToList();
-            if (recent.Count == 0) return 0;
             foreach (var key in recent) _entries.Remove(key);
             _version++;
         }
@@ -245,8 +254,8 @@ internal sealed class Predictor
 
     // 同梱辞書は入力ホストによらないので、最初に使うときだけ索引を作り、プロセス内で共有する。
     private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english.txt", null)));
-    private static readonly Lazy<EnglishName[]> EnglishNames = new(LoadEnglishNames);
-    private static readonly Lazy<(string Reading, string Phrase, string Start)[]> Greetings = new(LoadGreetings);
+    private static readonly Lazy<ImmutableArray<EnglishName>> EnglishNames = new(() => [.. LoadEnglishNames()]);
+    private static readonly Lazy<ImmutableArray<(string Reading, string Phrase, string Start)>> Greetings = new(() => [.. LoadGreetings()]);
 
     /// <summary>英字の名前の読みと語。Brand は社名・サービス名の辞書 (brands.txt) のもの、Order は辞書に書いた順。</summary>
     private readonly record struct EnglishName(string Reading, string Word, bool Brand, int Order);
@@ -339,7 +348,7 @@ internal sealed class Predictor
     }
 
     /// <summary>読みが prefix 以上になる最初の位置 (読みは序数順に並べてある)。</summary>
-    private static int FirstReadingAtOrAfter(EnglishName[] names, string prefix)
+    private static int FirstReadingAtOrAfter(ImmutableArray<EnglishName> names, string prefix)
     {
         int low = 0, high = names.Length;
         while (low < high)

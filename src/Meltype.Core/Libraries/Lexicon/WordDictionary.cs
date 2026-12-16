@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
+
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>品詞と活用の種類。</summary>
@@ -46,7 +49,7 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 internal static class WordDictionary
 {
     /// <summary>この形式で書いた組み込みの辞書 (dictionaries/words/ のファイル)。名前の順。</summary>
-    public static IReadOnlyList<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
+    public static ImmutableArray<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
 
     /// <summary>
     /// 組み込みの辞書 name の語 (行の順)。読む側はそれぞれの索引を作るので、語の一覧は持ち続けず、呼ぶたびに読む
@@ -54,7 +57,7 @@ internal static class WordDictionary
     /// </summary>
     public static IReadOnlyList<Word> ReadEmbedded(string name) => Parse(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words));
 
-    private static readonly Dictionary<string, WordClass>.AlternateLookup<ReadOnlySpan<char>> ClassLookup = Classes().GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly FrozenDictionary<string, WordClass>.AlternateLookup<ReadOnlySpan<char>> ClassLookup = Classes().ToFrozenDictionary(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
     private static Dictionary<string, WordClass> Classes() => new(StringComparer.Ordinal)
     {
