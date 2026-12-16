@@ -67,3 +67,5 @@
 ななひら	CLASS PROPER_NOUN	READING ななひら
 フロム脳	CLASS NOUN	READING ふろむのう
 義務敗	CLASS NOUN	READING ぎむはい
+# りぐれした が 里グレした になっていた (リグレッションを略した リグレ)
+リグレ	CLASS NOUN	READING りぐれ
