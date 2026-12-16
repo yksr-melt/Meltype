@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Diagnostics;
+using System.Drawing.Drawing2D;
 
 namespace Meltype.UI;
 
@@ -50,32 +51,30 @@ internal sealed class ReleaseNotesDialog : Form
         Text = $"Meltype {version} のリリースノート";
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Yu Gothic UI", 9.5F);
-        BackColor = Color.White;
+        BackColor = MeltypeLook.Footer;
         ForeColor = MeltypeLook.Ink;
         Icon = MeltypeLook.Logo(32);
-        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(560));
-        MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(300));
+        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(700));
+        MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(400));
 
-        // 上: ロゴと「更新しました」。下に細い線を引いて本文と分ける
-        var logo = new PictureBox { Image = MeltypeLook.Logo(LogicalToDeviceUnits(40)).ToBitmap(), SizeMode = PictureBoxSizeMode.AutoSize, Margin = new Padding(0, 2, 12, 0) };
-        var title = new Label { Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}", AutoSize = true, Font = new Font("Yu Gothic UI", 13F, FontStyle.Bold), Margin = new Padding(0) };
+        // 上: 水色からピンクの帯の真ん中に、ロゴと「更新しました」
+        var logo = new PictureBox { Image = MeltypeLook.Wordmark(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(LogicalToDeviceUnits(260), LogicalToDeviceUnits(130)), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(8)) };
+        var title = new Label { Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}", AutoSize = true, Font = new Font("Yu Gothic UI", 13F, FontStyle.Bold), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0) };
         var intro = new Label
         {
             Text = notes is null ? "この版のリリースノートは、GitHub のリリースのページで見られます。" : "新しい機能・直した不具合など、この版で変わったことです。",
             AutoSize = true,
-            ForeColor = MeltypeLook.Muted,
-            Margin = new Padding(1, 2, 0, 0),
+            BackColor = Color.Transparent,
+            Anchor = AnchorStyles.None,
+            Margin = new Padding(0, LogicalToDeviceUnits(2), 0, 0),
         };
-        var heading = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, RowCount = 2, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(16), LogicalToDeviceUnits(20), LogicalToDeviceUnits(14)) };
+        var heading = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 3, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(16), LogicalToDeviceUnits(20), LogicalToDeviceUnits(14)) };
+        heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         heading.Controls.Add(logo, 0, 0);
-        heading.SetRowSpan(logo, 2);
-        heading.Controls.Add(title, 1, 0);
-        heading.Controls.Add(intro, 1, 1);
-        heading.Paint += (_, e) =>
-        {
-            using var line = new Pen(MeltypeLook.Line);
-            e.Graphics.DrawLine(line, 0, heading.Height - 1, heading.Width, heading.Height - 1);
-        };
+        heading.Controls.Add(title, 0, 1);
+        heading.Controls.Add(intro, 0, 2);
+        heading.Paint += (_, e) => PaintHeading(e.Graphics, heading.ClientRectangle);
+        heading.Resize += (_, _) => heading.Invalidate();
 
         var text = new RichTextBox
         {
@@ -87,8 +86,13 @@ internal sealed class ReleaseNotesDialog : Form
             BorderStyle = BorderStyle.None,
             DetectUrls = false,
         };
-        var textPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(LogicalToDeviceUnits(24), LogicalToDeviceUnits(12), LogicalToDeviceUnits(8), 0), Visible = notes is not null };
-        textPanel.Controls.Add(text);
+        // 本文は、淡いピンクの地に置いた角の丸い白いカードに載せる
+        var card = new Panel { Dock = DockStyle.Fill, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(16), LogicalToDeviceUnits(10), LogicalToDeviceUnits(16)) };
+        card.Controls.Add(text);
+        card.Paint += (_, e) => MeltypeLook.FillRounded(e.Graphics, card.ClientRectangle, LogicalToDeviceUnits(16), Color.White, MeltypeLook.Line);
+        card.Resize += (_, _) => card.Invalidate();
+        var textPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(LogicalToDeviceUnits(16), LogicalToDeviceUnits(14), LogicalToDeviceUnits(16), LogicalToDeviceUnits(4)), Visible = notes is not null };
+        textPanel.Controls.Add(card);
 
         // 次に更新したときから自動で出さない (設定の「更新後にリリースノートを表示する」と同じ)
         var dontShow = new CheckBox { Text = "今後表示しない", AutoSize = true, Checked = !showAfterUpdate, ForeColor = MeltypeLook.Muted, Margin = new Padding(0, LogicalToDeviceUnits(7), 0, 0) };
@@ -105,11 +109,6 @@ internal sealed class ReleaseNotesDialog : Form
         var footer = new Panel { Dock = DockStyle.Bottom, Height = LogicalToDeviceUnits(52), BackColor = MeltypeLook.Footer, Padding = new Padding(LogicalToDeviceUnits(20), LogicalToDeviceUnits(10), LogicalToDeviceUnits(14), LogicalToDeviceUnits(8)) };
         footer.Controls.Add(buttons);
         footer.Controls.Add(new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, Controls = { dontShow } });
-        footer.Paint += (_, e) =>
-        {
-            using var line = new Pen(MeltypeLook.Line);
-            e.Graphics.DrawLine(line, 0, 0, footer.Width, 0);
-        };
 
         Controls.Add(textPanel);
         Controls.Add(heading);
@@ -134,22 +133,52 @@ internal sealed class ReleaseNotesDialog : Form
         }
     }
 
-    /// <summary>見出しは大きく太く Meltype の水色に、強調は太字、インラインコードは等幅で淡い水色の地に出す。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
+    /// <summary>水色からピンクの帯に、白い水玉を描く。</summary>
+    private void PaintHeading(Graphics graphics, Rectangle bounds)
+    {
+        // 幅か高さが 0 だと LinearGradientBrush が例外を出す (窓を最小化したとき)
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        using (var sky = new LinearGradientBrush(bounds, MeltypeLook.SkySoft, MeltypeLook.PinkSoft, LinearGradientMode.Horizontal))
+            graphics.FillRectangle(sky, bounds);
+
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var dot = new SolidBrush(Color.FromArgb(110, Color.White));
+        // 左端・右端からの距離 (水玉の外側の端まで)・上からの位置・直径
+        foreach (var (left, top, size) in new[] { (-20, 84, 76), (70, 30, 24), (28, 22, 14), (118, 74, 12) })
+            graphics.FillEllipse(dot, LogicalToDeviceUnits(left), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
+        foreach (var (right, top, size) in new[] { (-16, -20, 80), (84, 52, 26), (26, 88, 18), (136, 24, 12) })
+            graphics.FillEllipse(dot, bounds.Right - LogicalToDeviceUnits(right + size), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
+    }
+
+    /// <summary>版の見出しは大きく太く Meltype の水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に出す。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
     private static void Render(RichTextBox text, string markdown)
     {
         var baseFont = text.Font;
         var first = true;
+        var section = 0;
         foreach (var line in Config.ReleaseNotesMarkdown.Parse(markdown))
         {
             if (!first) text.AppendText("\n");
             first = false;
             var heading = line.Kind == Config.ReleaseNotesMarkdown.LineKind.Heading;
+            // 節の見出し (##)。地の色が文字の端に詰まらないよう、前後に空白を入れる
+            var band = heading && line.HeadingLevel == 2;
+            var (ink, back) = !heading ? (text.ForeColor, text.BackColor)
+                : !band ? (MeltypeLook.SkyDeep, text.BackColor)
+                : section++ % 2 == 0 ? (MeltypeLook.PinkDeep, MeltypeLook.PinkSoft)
+                : (MeltypeLook.SkyDeep, MeltypeLook.SkySoft);
+            // 折り返した行を「・」の後ろの文字にそろえる
+            // 入れ子の箇条書きは「・」の前の空白の幅も足す
+            text.SelectionHangingIndent = line.Kind == Config.ReleaseNotesMarkdown.LineKind.Bullet
+                ? TextRenderer.MeasureText(new string(' ', line.Indent) + "・", baseFont, Size.Empty, TextFormatFlags.NoPadding).Width
+                : 0;
             var size = heading
                 ? line.HeadingLevel switch { 1 => 15F, 2 => 12F, 3 => 10.5F, _ => baseFont.Size }
                 : baseFont.Size;
             if (line.Kind == Config.ReleaseNotesMarkdown.LineKind.Bullet)
             {
                 text.SelectionFont = baseFont;
+                text.SelectionBackColor = text.BackColor;
                 text.AppendText(new string(' ', line.Indent));
                 text.SelectionColor = MeltypeLook.Pink;
                 text.AppendText("・");
@@ -159,9 +188,9 @@ internal sealed class ReleaseNotesDialog : Form
                 using var font = new Font(span.Code ? "Consolas" : baseFont.FontFamily.Name, size,
                     span.Bold || heading ? FontStyle.Bold : FontStyle.Regular);
                 text.SelectionFont = font;
-                text.SelectionColor = heading ? MeltypeLook.SkyDeep : text.ForeColor;
-                text.SelectionBackColor = span.Code ? MeltypeLook.SkySoft : text.BackColor;
-                text.AppendText(span.Text);
+                text.SelectionColor = span.Bold && !heading ? MeltypeLook.PinkDeep : ink;
+                text.SelectionBackColor = span.Code ? MeltypeLook.SkySoft : back;
+                text.AppendText(band ? $" {span.Text} " : span.Text);
             }
         }
         text.Select(0, 0);
