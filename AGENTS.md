@@ -11,7 +11,7 @@
 - Parse, don't validate
 - Structure-insensitive (Test Desiderata)
 - YAGNI
-- Stay in scope: プラットフォームが管理しているものは、Meltype で管理しない
+- Stay in scope: プラットフォームに任せられるものは、Meltype で管理しない
 
 ## アンチパターン
 
