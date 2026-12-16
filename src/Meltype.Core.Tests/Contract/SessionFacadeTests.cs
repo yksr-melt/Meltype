@@ -774,6 +774,8 @@ public static class SessionFacadeTests
         Type(session, "\n");
         session.CaretMoved('A', false);
         Assert.True(!session.CodeEnglishAt("foo(a"), "英字を打っただけなら日本語のまま");
+        session.CaretMoved(0x2E, false);
+        Assert.True(!session.CodeEnglishAt("foo(a"), "Delete はキャレットを動かさないので日本語のまま");
         session.CaretMoved(0x26, false);
         Assert.True(session.CodeEnglishAt(line), "矢印で別の場所に移ったら英数に戻す");
         Assert.True(Type(session, "hello", line).All(r => !r.Consumed), "英数に戻した");
