@@ -50,6 +50,12 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 ## 辞書
 
+### 作品・配信者の名前 (dictionaries/words/domain-works2-*.txt)
+
+各ファイルの冒頭に示した Wikipedia 各記事の投稿者によるデータを選別し、表記と読みの整理、読み・通称の補記、重複の除去、読み順への並べ替えを行いました。各記事の履歴から投稿者を確認できます。元のデータとこれらの分野辞書のライセンスは [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) です。プログラム本体のライセンスは GPL-3.0-or-later です。
+
+例外として、`domain-works2-vrchat.txt` は BOOTH の対応商品でアバターの名称を照合して独自に作成した辞書です (GPL-3.0-or-later)。画像・商品説明・モデルは含みません。
+
 ### 英訳の候補 (dictionaries/tables/translations.txt)
 
 [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (Japanese-Multilingual Dictionary) の英語版から、よく使う語 (ichi1・news1・spec1・spec2・gai1 の印が付いた語) の書き方・品詞・英訳の一部を `tools/make-translations.ts` で取り出して作りました。
