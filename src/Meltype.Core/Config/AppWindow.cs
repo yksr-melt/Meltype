@@ -5,7 +5,7 @@ namespace Meltype.Config;
 
 /// <summary>
 /// 設定アプリから、動いている Meltype.exe に出してもらう画面・操作 (Meltype.exe --open &lt;名前&gt;)。
-/// ログ・直した誤判定・打鍵数・更新の状態は Meltype.exe のメモリにあり、別のプロセスの設定アプリからは読めない。
+/// ログ・直した誤判定・更新の状態は Meltype.exe のメモリにあり、別のプロセスの設定アプリからは読めない。
 /// </summary>
 public enum AppWindow
 {
@@ -13,7 +13,6 @@ public enum AppWindow
     Report,
     Corrections,
     Log,
-    KeyCount,
     ReleaseNotes,
     CheckForUpdate,
 }

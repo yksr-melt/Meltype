@@ -175,7 +175,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     public KeyCounter StartKeyCount()
     {
-        var counter = new KeyCounter(Path.Combine(DataDirectory, KeyCounter.FileName));
+        var counter = KeyCounter.Open(DataDirectory);
         _keyCounter = counter;
         _keyCountSave = _time.CreateTimer(_ => counter.Save(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         _discordPresence = new DiscordPresence(

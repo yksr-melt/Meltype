@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 namespace Meltype.UI;
 
 /// <summary>
-/// Meltype の画面 (打鍵数・リリースノート) の色・ロゴ・ボタン。色の役割と、ほかの画面との違いは docs/dev/VISUAL_DESIGN.md。
+/// Meltype の画面 (リリースノート) の色・ロゴ・ボタン。色の役割と、ほかの画面との違いは docs/dev/VISUAL_DESIGN.md。
 /// WinForms は OS のダークモードに合わせないので、ライトの色だけを持つ。
 /// </summary>
 internal static class MeltypeLook
