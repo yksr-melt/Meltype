@@ -17,7 +17,7 @@ internal static class MeltypeLook
     public static readonly Color SkySoft = Color.FromArgb(0xDD, 0xF1, 0xFC);
     public static readonly Color Pink = Color.FromArgb(0xFF, 0x8A, 0xB4);
     public static readonly Color PinkSoft = Color.FromArgb(0xFF, 0xDC, 0xE9);
-    /// <summary>淡いピンクの地の上の文字に使う濃いピンク。</summary>
+    /// <summary>淡いピンクの地の上の文字と、リリースノートの強調に使う濃いピンク。</summary>
     public static readonly Color PinkDeep = Color.FromArgb(0xD2, 0x45, 0x7A);
     public static readonly Color Ink = Color.FromArgb(0x3A, 0x33, 0x48);
     public static readonly Color Muted = Color.FromArgb(0x8A, 0x7F, 0x95);
