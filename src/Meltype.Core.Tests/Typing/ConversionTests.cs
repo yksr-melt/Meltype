@@ -307,17 +307,17 @@ public static class ConversionTests
     {
         var history = new ConversionHistory(null);
         var k = new Keyboard(history: history);
-        k.Type("hashiwo ");
+        k.Type("toutennwo ");
         var candidates = k.Host.View!.Candidates;
-        var index = candidates.ToList().IndexOf("箸を");
+        var index = candidates.ToList().IndexOf("読点を");
         Assert.True(index > 0, string.Join(",", candidates));
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("箸を", k.Host.Output.Single());
+        Assert.Equal("読点を", k.Host.Output.Single());
 
         k = new Keyboard(history: history);
-        k.Type("hashiwo ");
-        Assert.Equal("箸を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
+        k.Type("toutennwo ");
+        Assert.Equal("読点を", k.Host.View!.Clauses![0], "前に選び直した変換が最初の候補になる");
     }
     [Fact]
     public static void LearningOff_RemembersNothing()
@@ -326,11 +326,11 @@ public static class ConversionTests
         var history = new ConversionHistory(null);
         var languages = new LanguageMemory(null);
         var k = new Keyboard(history: history, languages: languages) { Learning = false };
-        k.Type("hashiwo ");
-        var index = k.Host.View!.Candidates.ToList().IndexOf("箸を");
+        k.Type("toutennwo ");
+        var index = k.Host.View!.Candidates.ToList().IndexOf("読点を");
         for (var i = 0; i < index; i++) k.Type(" ");
         k.Type("\n");
-        Assert.Equal("箸を", k.Host.Output.Single());
+        Assert.Equal("読点を", k.Host.Output.Single());
         k.Type("api");
         k.Press(VirtualKeys.F10);
         k.Type("\n");

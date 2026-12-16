@@ -1914,24 +1914,24 @@ public static class SessionFacadeTests
         var history = new ConversionHistory(null);
         TestSession Session() => new(() => new Settings { LiveConversion = false },
             services: new CompositionServices { History = history, Candidates = CandidateDictionary.Load(null) });
-        void ChooseHashi(TestSession session)
+        void ChooseTouten(TestSession session)
         {
-            var view = Type(session, "hashiwo ")[^1].View!;
-            var index = view.Candidates.ToList().IndexOf("箸を");
+            var view = Type(session, "toutennwo ")[^1].View!;
+            var index = view.Candidates.ToList().IndexOf("読点を");
             Assert.True(index > 0, string.Join(",", view.Candidates));
             for (var i = 0; i < index; i++) Type(session, " ");
-            Assert.Equal("箸を", Type(session, "\n")[^1].Commits.Single().Text);
+            Assert.Equal("読点を", Type(session, "\n")[^1].Commits.Single().Text);
         }
 
         var session = Session();
         session.Private = true;
-        ChooseHashi(session);
-        Assert.True(history.Get("はしを") is null, "プライベートの入力欄では覚えない");
+        ChooseTouten(session);
+        Assert.True(history.Get("とうてんを") is null, "プライベートの入力欄では覚えない");
 
         // ふつうの入力欄に戻れば覚える
         session.Private = false;
-        ChooseHashi(session);
-        Assert.Equal("箸を", history.Get("はしを"));
+        ChooseTouten(session);
+        Assert.Equal("読点を", history.Get("とうてんを"));
     }
     [Fact]
     public static void Runtime_ReloadsChangedConfigInOpenSession()
