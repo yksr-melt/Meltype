@@ -698,9 +698,12 @@ function markdown(text) {
     table = null;
   };
   for (const raw of text.split("\n")) {
-    const lineText = raw.replace(/\s+$/, "");
-    // 先頭のロゴ (<p align="center"><img …></p>)。GitHub のリリースのページのための HTML で、ここには出さない
-    if (lineText.startsWith("<p ")) continue;
+    // 見出しの画像は alt の文字にする
+    const lineText = raw
+      .replace(/<img [^>]*alt="([^"]*)"[^>]*>/g, "$1")
+      .replace(/\s+$/, "");
+    // 先頭のロゴとカード (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、ここには出さない
+    if (raw.startsWith("<p ")) continue;
     if (/^\s*\|.*\|$/.test(lineText)) {
       flush();
       closeList();

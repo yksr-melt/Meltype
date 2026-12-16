@@ -2,15 +2,19 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Meltype.Config;
 
 /// <summary>
 /// 同梱したリリースノート (docs/release-notes/&lt;版&gt;.md) を、画面に出すための行に分ける。
-/// 見出しの #、強調の **、インラインコードの `、リンクの URL を外す (リンクは文字だけ残す)。ロゴの HTML の行は捨てる。
+/// 見出しの #、強調の **、インラインコードの `、リンクの URL を外す (リンクは文字だけ残す)。ロゴとカードの HTML の行は捨て、見出しの画像 (&lt;img alt="…"&gt;) は alt の文字にする。
 /// </summary>
-public static class ReleaseNotesMarkdown
+public static partial class ReleaseNotesMarkdown
 {
+    [GeneratedRegex("<img [^>]*alt=\"([^\"]*)\"[^>]*>")]
+    private static partial Regex ImageAlt();
+
     public enum LineKind
     {
         Text,
@@ -31,7 +35,7 @@ public static class ReleaseNotesMarkdown
         foreach (var raw in lines)
         {
             var line = raw.TrimEnd();
-            // 先頭のロゴ (<p align="center"><img …></p>)。GitHub のリリースのページのための HTML で、画面では出せない
+            // 先頭のロゴとカード (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、画面では出せない
             if (line.StartsWith("<p ", StringComparison.Ordinal)) continue;
             if (Heading(line) is { } heading)
                 result.Add(new(LineKind.Heading, heading.Level, 0, Inline(heading.Text)));
@@ -87,6 +91,7 @@ public static class ReleaseNotesMarkdown
                 spans.Add(span);
         }
 
+        text = ImageAlt().Replace(text, "$1");
         for (var i = 0; i < text.Length; i++)
         {
             if (text[i] == '*' && i + 1 < text.Length && text[i + 1] == '*')

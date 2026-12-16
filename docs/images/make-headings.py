@@ -7,6 +7,8 @@
 #   pip install fonttools
 #   curl -L -o mplus.ttf https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/mplusrounded1c/MPLUSRounded1c-ExtraBold.ttf
 #   python3 docs/images/make-headings.py README.md CODE_OF_CONDUCT.md CONTRIBUTING.md THIRD-PARTY-NOTICES.md
+# リリースノート (docs/release-notes/*.md) は GitHub のリリースのページにも載せるので、画像を main の raw の URL (RAW) で書く。
+# リポジトリのいちばん上のフォルダーで実行すると、RAW の後ろの場所に画像を作る。
 # 文字は M PLUS Rounded 1c (SIL Open Font License 1.1) の字形を図形にして埋め込む (見る人の PC のフォントに左右されない)。
 import math, os, re, sys
 from fontTools.ttLib import TTFont
@@ -128,12 +130,14 @@ def sub(text, theme, out, size=30):
 
 IMAGE = re.compile(r'<img src="([^"]*images/headings/[^"]+\.svg)" alt="([^"]+)"')
 
+RAW = "https://raw.githubusercontent.com/meltype/Meltype/main/"
+
 if __name__ == "__main__":
     for md in sys.argv[1:]:
         base = os.path.dirname(md)
         index = 0
         for path, text in IMAGE.findall(open(md, encoding="utf-8").read()):
-            out = os.path.normpath(os.path.join(base, path))
+            out = path.removeprefix(RAW) if path.startswith(RAW) else os.path.normpath(os.path.join(base, path))
             os.makedirs(os.path.dirname(out), exist_ok=True)
             name = os.path.basename(out)
             if name.startswith("title"):

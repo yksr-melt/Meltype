@@ -31,7 +31,7 @@ public static class ReleaseNotesTests
 
             説明の **強調** と `code` です。
 
-            ## 変わったこと
+            ## <img src="https://example.com/changed.svg" alt="変わったこと" width="480">
 
             - **項目** です (#1749)。
               - 入れ子です。
