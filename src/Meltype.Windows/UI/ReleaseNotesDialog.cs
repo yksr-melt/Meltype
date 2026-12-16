@@ -150,7 +150,7 @@ internal sealed class ReleaseNotesDialog : Form
             graphics.FillEllipse(dot, bounds.Right - LogicalToDeviceUnits(right + size), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
     }
 
-    /// <summary>版の見出しは大きく太く Meltype の水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は太字、インラインコードは等幅で淡い水色の地に出す。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
+    /// <summary>版の見出しは大きく太く Meltype の水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は濃いピンクの太字、インラインコードは等幅で淡い水色の地に出す。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
     private static void Render(RichTextBox text, string markdown)
     {
         var baseFont = text.Font;
@@ -186,7 +186,7 @@ internal sealed class ReleaseNotesDialog : Form
                 using var font = new Font(span.Code ? "Consolas" : baseFont.FontFamily.Name, size,
                     span.Bold || heading ? FontStyle.Bold : FontStyle.Regular);
                 text.SelectionFont = font;
-                text.SelectionColor = ink;
+                text.SelectionColor = span.Bold && !heading ? MeltypeLook.PinkDeep : ink;
                 text.SelectionBackColor = span.Code ? MeltypeLook.SkySoft : back;
                 text.AppendText(band ? $" {span.Text} " : span.Text);
             }
