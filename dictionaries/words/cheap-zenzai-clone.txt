@@ -18,3 +18,6 @@
 今日久しぶり	CLASS NOUN	READING きょうひさしぶり
 # になった を 担った にしない (issue #917)
 になった	CLASS NOUN	READING になった
+# してえ・やべ (くだけた言い方) が して絵・矢部 になっていた
+してえ	CLASS INTERJECTION	READING してえ
+やべ	CLASS INTERJECTION	READING やべ
