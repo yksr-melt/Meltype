@@ -56,6 +56,9 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
+    # 利用者も Cachix の meltype から取る (docs/LINUX.md) ので、置けるのは main の run だけにする。
+    # CACHIX_AUTH_TOKEN は environment の cachix の secret で、cachix は deployment branch を main に限っている
+    environment: ${{ github.ref == 'refs/heads/main' && 'cachix' || '' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +66,7 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       # ビルドの大半は mozc-server の Bazel のビルド。cache.nixos.org に無いパスを Cachix の meltype に置き、次の run から取る。
-      # secret を読めない run (fork・Dependabot の PR) は取るだけで置かない。
+      # main 以外の run は token が空で、取るだけで置かない。
       # Cachix の meltype と secret の CACHIX_AUTH_TOKEN は aster-void が管理している
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
