@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
@@ -31,7 +32,7 @@ internal static class ImeSession
     public static ImeSessionState Create(ImeEnv env)
     {
         env.UserDictionary?.Refresh();
-        var state = new ImeSessionState { UserDictionaryCheckedMs = env.TimeMs() };
+        var state = new ImeSessionState { UserDictionaryCheckedMs = env.NowMs };
         return state;
     }
 
@@ -43,53 +44,6 @@ internal static class ImeSession
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         CommitPending(state, ForField(state, env));
     }
-
-    /// <summary>
-    /// パスワード欄か。
-    /// ワークアラウンド: ターミナルの sudo・ssh は、パスワードを尋ねていることを OS に知らせない (エコーを止めるだけ) ので、
-    /// キャレットの前の行がパスワードのプロンプトならパスワード欄とする (#1201)。
-    /// </summary>
-    private static bool IsPassword(ImeField? field) =>
-        field is not null && (field.Traits.Contains(ImeTrait.Password) ||
-            field.Before is { } before && IsTerminal(field) && LineContext.IsPasswordPrompt(before));
-
-    /// <summary>
-    /// ターミナルか。ImeTrait.Terminal は IBus・fcitx5・meltype-tty しか送らないので、Windows・macOS のためにアプリ・要素の名前でも見る。
-    /// アプリ別設定の種類は見ない (種類を「一般」にしたターミナルでも、パスワードは日本語にしない)。
-    /// </summary>
-    private static bool IsTerminal(ImeField field) =>
-        field.Traits.Contains(ImeTrait.Terminal) || field.App is { } app && LineContext.ClassifyFocus(app, field.Element) == CodeFocus.Terminal;
-
-    private static bool ForbidsLearning(ImeField? field) => IsPassword(field) || field?.Traits.Contains(ImeTrait.Private) == true;
-
-    /// <summary>
-    /// この入力欄で入力を受け持つか。設定「動作モード」がこのフロントの入力方式で、一時停止中・アプリ別設定で OFF・ゲーム (Meltype キーボード)・パスワード欄・
-    /// 日本語以外の入力言語 (設定)・メールアドレスと数字の入力欄・フロントが文字を送れない所・入力欄でない所 (アプリ別設定で「入力欄とみなす」アプリとターミナルを除く) でない。
-    /// </summary>
-    public static bool IsActive(IImeEnvironment environment, Settings settings, ImeField? field)
-    {
-        var traits = field?.Traits ?? [];
-        var app = field?.App;
-        return (environment.InputMethod is not { } method || settings.Mode == method) && settings.Enabled &&
-            !IsPassword(field) && !traits.Contains(ImeTrait.Email) && !traits.Contains(ImeTrait.Numeric) && !traits.Contains(ImeTrait.Unreachable) &&
-            !(settings.JapaneseKeyboardOnly && traits.Contains(ImeTrait.OtherLanguage)) &&
-            !(traits.Contains(ImeTrait.NonText) && !IsGameChat(settings, field) && !settings.TreatsAsTextInput(app) && !(app is not null && LineContext.TerminalProcesses.Contains(app))) &&
-            settings.IsAppEnabled(app) && !(environment.InputMethod == InputMode.Keyboard && IsGame(settings, field));
-    }
-
-    /// <summary>
-    /// ゲームで、チャット欄が開いていないか。Meltype キーボードはゲームでは止める (チャット欄が開いている間 (IsGameChat) だけ受け持つ)。
-    /// Meltype IME・macOS・Linux のフロントは OS の IME そのものなので、止めるとチャットで日本語を打てなくなる (#1805)。
-    /// 受け持ったまま英数で始め、英数ではキーを横取りしない (自動判定もしない) ので、操作のキーはそのままゲームに届く。
-    /// </summary>
-    public static bool IsGame(Settings settings, ImeField? field) => IsGameApp(settings, field) && !IsGameChat(settings, field);
-
-    /// <summary>ゲームで、チャット欄が開いている (ImeTrait.ImeContext)。Meltype IME・macOS・Linux のフロントは ImeContext を送らないので、false。</summary>
-    public static bool IsGameChat(Settings settings, ImeField? field) =>
-        IsGameApp(settings, field) && field?.Traits.Contains(ImeTrait.ImeContext) == true;
-
-    private static bool IsGameApp(Settings settings, ImeField? field) =>
-        settings.IsGame(field?.App, field?.Traits.Contains(ImeTrait.Game) == true);
 
     public static ImeOutput Handle(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
@@ -153,9 +107,9 @@ internal static class ImeSession
     private static Handled Dispatch(ImeSessionState state, ImeEnv env, ImeEvent e, bool active, bool wasJapanese, string? before, (string Text, string Typed)? lastSnippet) =>
         e.Match(new ImeEvent.Cases<Handled>
         {
-            KeyPressed = pressed => active ? HandleKey(state, env, pressed.Key, e.Field, before, env.App, lastSnippet) : Leave(state, env),
+            KeyPressed = pressed => active ? HandleKey(state, env, pressed.Key, e.Field, before, lastSnippet) : Leave(state, env),
             KeyReleased = released => !active ? Unchanged(state, env)
-                : released.Key.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu ? AltKeys.AltReleased(state, env, released.Key, before, env.App)
+                : released.Key.Vk is VirtualKeys.LMenu or VirtualKeys.RMenu ? AltKeys.AltReleased(state, env, released.Key, before)
                 : HandleKeyUp(state, env, ToggleShortcut.NormalizeKey(released.Key.Vk), released.Key.Physical),
             ModeToggleRequested = _ => active ? InputModes.Switch(state, env, !wasJapanese, before, toggle: true) : Unchanged(state, env),
             JapaneseModeSelected = _ => active ? InputModes.Switch(state, env, true, before, toggle: false) : Unchanged(state, env),
@@ -177,7 +131,7 @@ internal static class ImeSession
     private static ImeState StateAfter(ImeSessionState state, ImeEnv env, ImeEvent e, bool active, bool game, bool switched, string? before, SessionResult result, long rev)
     {
         var settings = env.App;
-        var snippetKeys = SnippetInput.CapturedKeys(state, env, e, result, settings);
+        var snippetKeys = SnippetInput.CapturedKeys(state, env, e, result);
         // キーでアプリの文字が変わったあとの位置は、フロントが次の出来事 (caret) で知らせる
         var japanese = InputModes.ShowsJapanese(state, before, settings);
         state.ListedPredictions = result.View is { } shown && SessionResult.ListsPredictions(shown) == true;
@@ -245,8 +199,9 @@ internal static class ImeSession
         return key with { Ch = key.Shift ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c) };
     }
 
-    private static Handled HandleKey(ImeSessionState state, ImeEnv env, ImeKey key, ImeField? field, string? before, Settings settings, (string Text, string Typed)? lastSnippet)
+    private static Handled HandleKey(ImeSessionState state, ImeEnv env, ImeKey key, ImeField? field, string? before, (string Text, string Typed)? lastSnippet)
     {
+        var settings = env.App;
         var originalCh = key.Ch;
         key = CapsLockApplied(key, settings);
         var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : VirtualKeyOf(key.Ch);
@@ -257,7 +212,7 @@ internal static class ImeSession
             return PassThrough(state, env);
         }
         if (InputModes.HandleKey(state, env, key, vk, field, before) is { } mode) return mode;
-        if (!IsComposing(state) && !key.Ctrl && !key.Alt && !key.Command && SnippetInput.Snippet(state, env, vk, key, field?.Before, settings, lastSnippet) is { } snippet) return snippet;
+        if (!IsComposing(state) && !key.Ctrl && !key.Alt && !key.Command && SnippetInput.Snippet(state, env, vk, key, field?.Before, lastSnippet) is { } snippet) return snippet;
         if (PassesCharacter(state, env, key) is { } passed) return passed;
         var result = ComposeKey(state, env, vk, KeyPosition(vk, key, settings), key.Ch > 0 ? (char)key.Ch : null, key.Shift, key.Ctrl, key.Alt, key.Command, key.ReleaseFollows, keyField: field,
             passedChar: originalCh > 0 ? (char)originalCh : null);
@@ -362,7 +317,6 @@ internal static class ImeSession
     internal static SessionResult Consumed => new(true, [], null);
     private const long UserDictionaryCheckMs = 1000;
 
-    /// <summary>入力欄のアプリの設定 (アプリ別設定を反映したもの)。</summary>
     /// <summary>入力欄 (state.Field) のアプリの設定を入れた env。</summary>
     private static ImeEnv ForField(ImeSessionState state, ImeEnv env) => env with { App = env.Settings.ForApp(state.Field?.App) };
 
@@ -386,7 +340,6 @@ internal static class ImeSession
             ReadingOf = env.Parts.ReadingOf,
             PrivateField = ImeFields.ForbidsLearning(state.Field),
             ClassifyDirect = env.Parts.ClassifyDirect is { } classify ? (letters, final) => classify(letters, final, settings) : null,
-            NowMs = env.TimeMs(),
             Selection = state.Field?.Selection,
             CanDeleteBackward = CanDeleteSurrounding(state),
             Clipboard = () => env.Environment.ClipboardText,
@@ -399,7 +352,8 @@ internal static class ImeSession
             CodeString = CodeLines.CodeInput(state) && CodeLines.CodeLineKind(state, before, settings) == LineKind.String,
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
-            Deadline = lateResults ? 0 : long.MaxValue,
+            Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,
+            Time = env.Parts.Time,
             Shown = state.ShownView,
             Context = () => CompositionContext.ContextOf(state.Composition, composition),
         };
@@ -441,7 +395,7 @@ internal static class ImeSession
             var committed = IsComposing(state) ? CommitPending(state, env) : Pass;
             return committed with { Consumed = false };
         }
-        var now = env.TimeMs();
+        var now = env.NowMs;
         if (DirectEnglishWord(state) && (EndsEnglishWord(ch) || before is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(state.Composition);
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
         var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
@@ -548,7 +502,7 @@ internal static class ImeSession
     /// 文字を伴わない・扱えないキーを、変換ボックスの状態を変えずにアプリへそのまま渡す (Consumed = false)。
     /// 不正な C ABI の引数で不正な文字列を作らないための経路。
     /// </summary>
-    public static SessionResult PassThrough(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, env.TimeMs()));
+    public static SessionResult PassThrough(ImeSessionState state, ImeEnv env) => Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, env.NowMs));
 
     /// <summary>
     /// 未確定の内容を確定したうえで、元の OS イベントを 1 回だけアプリへ通す (Consumed = false)。

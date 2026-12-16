@@ -79,7 +79,7 @@
 またぎ歯厚	CLASS NOUN	READING またぎはあつ
 
 # よく使う同音異義語
-# https://github.com/yksr-melt/Meltype/issues/2833
+# https://github.com/meltype/Meltype/issues/2833
 いもす法	CLASS NOUN	READING いもすほう
 imos法	CLASS NOUN	READING いもすほう
 遅延伝搬反転可能乱択平衡二分木	CLASS NOUN	READING ちえんでんぱはんてんかのうらんたくへいこうにぶんぎ
@@ -941,8 +941,10 @@ Union-Find	CLASS NOUN	SPELLING union-find	READING ゆにおんふぁいんど
 アットマーク	CLASS NOUN	READING @
 ．	CLASS SYMBOL	READING .
 ，	CLASS SYMBOL	READING ,
+Eメール	CLASS NOUN	READING えーめーる
 Ｅメール	CLASS NOUN	READING えーめーる
 e-mail	CLASS NOUN	SPELLING e-mail	READING えーめーる
+Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ
 
 # --- Discord の変換レポートで不足していた語 ---
 音ゲー	CLASS NOUN	READING おんげー
@@ -1025,7 +1027,7 @@ Ray	CLASS PROPER_NOUN	SPELLING ray	READING れい
 # Issue #1135
 # Issue #1155 (ボカロP の Orangestar の別名)
 蜜柑星	CLASS NOUN	READING みかんせい
-# Issue #1286 (VTuber グループ。最初の候補は phrases.txt の ぶいすぽ)
+# Issue #1286 (VTuber グループ。最初の候補は mozc.txt の ぶいすぽ)
 ぶいすぽっ！	CLASS PROPER_NOUN	READING ぶいすぽ
 
 # Issue #1364

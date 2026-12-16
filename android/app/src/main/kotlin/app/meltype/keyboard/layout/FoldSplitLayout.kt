@@ -22,12 +22,8 @@ object FoldSplitLayout {
     fun mode(widthDp: Float, heightDp: Float, smallestWidthDp: Int): Mode {
         if (!widthDp.isFinite() || !heightDp.isFinite() ||
             widthDp < 730f || heightDp < 340f || smallestWidthDp < 500) return Mode.FULL
-        // Three numeric columns each occupy 1.2/18 of the width. Allow them
-        // only when those targets can be at least 48dp wide and the display
-        // has enough vertical space for a usable fourth row.
-        val numpadKeyDp = ((widthDp - 24f) / COLUMNS) * 1.2f
-        val spacious = widthDp >= 900f && heightDp >= 540f &&
-            widthDp / heightDp <= 1.85f && numpadKeyDp >= 48f
+        // 900dp なら左右に 20dp ずつ空けても、中央の数字 1 個 (全幅の 1.2/18) に 57dp 取れる。
+        val spacious = widthDp >= 900f && heightDp >= 540f && widthDp / heightDp <= 1.85f
         return if (spacious) Mode.SPLIT_WITH_NUMPAD else Mode.SPLIT
     }
 

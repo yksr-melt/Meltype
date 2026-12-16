@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+using Meltype.Libraries.Lexicon;
+
 namespace Meltype.Detection;
 
 /// <summary>
@@ -11,7 +14,7 @@ namespace Meltype.Detection;
 internal sealed class KanaDetector
 {
     // JIS かな配列 (Shift なし)。仮想キーコードは日本語 106/109 キーボードのもの。
-    private static readonly Dictionary<int, char> JisKana = new()
+    private static readonly FrozenDictionary<int, char> JisKana = new Dictionary<int, char>()
     {
         [0x31] = 'ぬ', [0x32] = 'ふ', [0x33] = 'あ', [0x34] = 'う', [0x35] = 'え', [0x36] = 'お',
         [0x37] = 'や', [0x38] = 'ゆ', [0x39] = 'よ', [0x30] = 'わ', [0xBD] = 'ほ', [0xDE] = 'へ', [0xDC] = 'ー',
@@ -21,31 +24,30 @@ internal sealed class KanaDetector
         [0x4A] = 'ま', [0x4B] = 'の', [0x4C] = 'り', [0xBB] = 'れ', [0xBA] = 'け', [0xDD] = 'む',
         [0x5A] = 'つ', [0x58] = 'さ', [0x43] = 'そ', [0x56] = 'ひ', [0x42] = 'こ', [0x4E] = 'み',
         [0x4D] = 'も', [0xBC] = 'ね', [0xBE] = 'る', [0xBF] = 'め', [0xE2] = 'ろ',
-    };
+    }.ToFrozenDictionary();
 
     // Shift を押したときに別の文字になるキー (小書き文字・を・句読点・かぎかっこ)。
-    private static readonly Dictionary<int, char> JisKanaShift = new()
+    private static readonly FrozenDictionary<int, char> JisKanaShift = new Dictionary<int, char>()
     {
         [0x33] = 'ぁ', [0x34] = 'ぅ', [0x35] = 'ぇ', [0x36] = 'ぉ', [0x37] = 'ゃ', [0x38] = 'ゅ', [0x39] = 'ょ', [0x30] = 'を',
         [0x45] = 'ぃ', [0x5A] = 'っ', [0xDB] = '「', [0xDD] = '」', [0xBC] = '、', [0xBE] = '。', [0xBF] = '・',
-    };
+    }.ToFrozenDictionary();
 
     private const string Dakuten = "かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼうゔ";
     private const string Handakuten = "はぱひぴふぷへぺほぽ";
 
-    private readonly HashSet<string> _words = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _prefixes = new(StringComparer.Ordinal);
+    private readonly PackedWordSet _words;
 
     public KanaDetector(IEnumerable<string> canonicalRomajiWords, RomajiDetector romaji)
     {
+        var words = new List<string>();
         foreach (var word in canonicalRomajiWords)
         {
-            var analysis = romaji.AnalyzeWord(word);
+            var analysis = romaji.Analyze(word, final: true);
             if (!analysis.IsValid || analysis.Partial.Length > 0) continue;
-            var kana = analysis.Kana;
-            if (!_words.Add(kana)) continue;
-            for (var i = 1; i <= kana.Length; i++) _prefixes.Add(kana[..i]);
+            words.Add(analysis.Kana);
         }
+        _words = PackedWordSet.FromWords(words);
     }
 
     public static bool IsKanaKey(int vk) => JisKana.ContainsKey(vk);
@@ -108,11 +110,11 @@ internal sealed class KanaDetector
         {
             output.Add(new Contribution("Kana", 5, 0, $"かな入力「{kana}」が辞書の語と一致"));
         }
-        else if (kana.Length >= 3 && _prefixes.Contains(kana))
+        else if (kana.Length >= 3 && _words.HasPrefix(kana))
         {
             output.Add(new Contribution("Kana", 4, 0, $"かな入力「{kana}」が辞書の語の先頭と一致"));
         }
-        else if (kana.Length == 2 && _prefixes.Contains(kana))
+        else if (kana.Length == 2 && _words.HasPrefix(kana))
         {
             output.Add(new Contribution("Kana", 2, 0, $"かな入力「{kana}」"));
         }

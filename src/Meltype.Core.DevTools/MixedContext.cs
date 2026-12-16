@@ -23,23 +23,23 @@ internal static class MixedContext
 
     private sealed record Result(string Category, bool Mozc, bool? Zenzai, bool Candidates);
 
-    public static void Measure(string? file)
+    public static void Measure(Henkan henkan, string? file)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
-        var zenzai = Henkan.ZenzaiKeyboard();
+        var zenzai = henkan.ZenzaiKeyboard();
         var results = new List<Result>();
         foreach (var line in File.ReadAllLines(file ?? DefaultCases).Where(l => l.Length > 0))
         {
             if (line.Split('\t') is not [var keys, var expected, var category, .. var others])
                 throw new FormatException($"「打つキー<Tab>期待<Tab>種類」の形ではありません: {line}");
             string[] correct = [expected, .. others];
-            Henkan.Reset();
-            var mozc = Jht.Try(keys, expected, Henkan.Keyboard);
+            henkan.Reset();
+            var mozc = Jht.Try(keys, expected, henkan.Keyboard);
             bool? withZenzai = null;
             if (zenzai is not null)
             {
                 var z = Jht.Try(keys, expected, zenzai);
-                if (Henkan.ZenzaiFailure is { } failure) throw new InvalidOperationException($"{failure}: {keys}");
+                if (henkan.ZenzaiFailure is { } failure) throw new InvalidOperationException($"{failure}: {keys}");
                 withZenzai = correct.Contains(z.Entered);
             }
             results.Add(new(category, correct.Contains(mozc.Entered), withZenzai, mozc.Rank <= CandidateLimit));

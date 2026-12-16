@@ -13,6 +13,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.OverScroller
+import app.meltype.keyboard.view.KeyboardHeights
 import app.meltype.keyboard.view.Palette
 
 /**
@@ -92,7 +93,7 @@ class EmojiGridView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val widthPx = MeasureSpec.getSize(widthMeasureSpec)
         val widthDp = widthPx / density
-        val displayHeightDp = EmojiPanelHeights.viewportHeightDp(resources, density)
+        val displayHeightDp = KeyboardHeights.viewportHeightDp(resources)
         setMeasuredDimension(widthPx, EmojiPanelHeights.gridPx(widthDp, displayHeightDp, density))
     }
 

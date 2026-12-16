@@ -94,6 +94,8 @@ SPECIAL_KEYS = {
     IBus.KEY_Eisu_toggle: 0xF0, IBus.KEY_Hiragana_Katakana: 0x15, IBus.KEY_Henkan: 0x1C, IBus.KEY_Muhenkan: 0x1D,
     # CapsLock (切り替えキーに登録したときだけ本体が使う。ほかはアプリに通す)
     IBus.KEY_Caps_Lock: 0x14,
+    # F13〜F24 (切り替えキーに登録したときだけ本体が使う。CapsLock のロックを切り替えずに CapsLock の位置で切り替えるには、CapsLock を割り当て直す)
+    **{getattr(IBus, f"KEY_F{n}"): 0x6F + n for n in range(13, 25)},
 }
 
 
@@ -564,7 +566,7 @@ def main():
         bus.request_name("org.freedesktop.IBus.Meltype", 0)
     else:
         # 手で起動したとき (試すとき): コンポーネントを登録する
-        component = IBus.Component.new("org.freedesktop.IBus.Meltype", "Meltype", "1.2.2-pre.2", "GPL-3.0-or-later", "Yukishiro", "https://github.com/yksr-melt/Meltype", "", "")
+        component = IBus.Component.new("org.freedesktop.IBus.Meltype", "Meltype", "1.2.2-pre.2", "GPL-3.0-or-later", "Yukishiro", "https://github.com/meltype/Meltype", "", "")
         component.add_engine(IBus.EngineDesc.new("meltype", "Meltype", "Meltype", "ja", "GPL-3.0-or-later", "Yukishiro", "", "default"))
         bus.register_component(component)
     _lib.meltype_start_key_count()

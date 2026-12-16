@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
@@ -131,7 +132,7 @@ internal sealed class CandidateDictionary
     /// 残りはかなのまま付ける (箸を / 端を)。
     /// </summary>
     // 語の後ろに付いていてよい助詞・「だ」など
-    private static readonly HashSet<string> Endings =
+    private static readonly FrozenSet<string> Endings =
         ["", "を", "が", "は", "に", "で", "と", "も", "へ", "の", "や", "な", "だ", "です", "から", "まで", "より", "って", "とか", "さ", "ね", "よ"];
 
     /// <summary>候補 (同音異義語などの後ろに絵文字・顔文字)。</summary>

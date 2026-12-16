@@ -27,10 +27,10 @@ internal static class AltKeys
         state.AltNotAlone = $"押している間に {e.GetType().Name} があった";
     }
 
-    internal static Handled AltReleased(ImeSessionState state, ImeEnv env, ImeKeyRelease key, string? before, Settings settings)
+    internal static Handled AltReleased(ImeSessionState state, ImeEnv env, ImeKeyRelease key, string? before)
     {
         var vk = key.Vk;
-        var notAlone = !settings.AltKeysSwitchKeyboard ? "設定が OFF"
+        var notAlone = !env.App.AltKeysSwitchKeyboard ? "設定が OFF"
             : state.AltDown != vk ? "押したことを受け取っていない"
             : state.AltNotAlone ?? (key.Interrupted ? "押している間にほかのキー・マウスのボタンを押した" : null);
         state.AltDown = 0;

@@ -99,7 +99,7 @@ public static class RuntimeTests
             settings.DirectModeAutoDetect = true;
             return settings;
         });
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
+        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
         var session = new TestSession(parts, () => runtime.Settings.Current);
         session.Direct = true;
         foreach (var c in "konnnichiha") session.HandleKey(char.ToUpperInvariant(c), c, false, false, false, false);
@@ -121,7 +121,7 @@ public static class RuntimeTests
             <?xml version="1.0" encoding="UTF-8"?>
             <plist version="1.0"><array><dict><key>phrase</key><string>雪代</string><key>shortcut</key><string>ゆきしろ</string></dict></array></plist>
             """);
-        new TestSession(runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null), () => runtime.Settings.Current)
+        new TestSession(runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null), () => runtime.Settings.Current)
             .HandleKey('A', 'a', false, false, false, false);
         Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)");
     }
@@ -132,14 +132,14 @@ public static class RuntimeTests
         // Mac は取り込んだ語を Swift で userdict.txt に書く。Meltype キーボードは入力欄が変わっても同じ本体を使うので、入力を始めたときに確かめる
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
-        var now = 0L;
+        var time = new FakeTimeProvider();
         var session = new TestSession(() => runtime.Settings.Current, services: new CompositionServices { UserDictionary = runtime.UserDictionary },
-            detector: runtime.Detector, timeMs: () => now);
+            detector: runtime.Detector, time: time);
         session.HandleKey(Input.VirtualKeys.Escape, null, false, false, false, false);
         runtime.UserDictionary.Add("あおい", "葵");
         var path = directory.Write("userdict.txt", "あおい\t葵\nゆきしろ\t雪代\n");
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
-        now = 1000;
+        time.Advance(TimeSpan.FromSeconds(1));
         session.HandleKey('A', 'a', false, false, false, false);
         Assert.Equal("雪代", runtime.UserDictionary.Lookup("ゆきしろ") is [var word, ..] ? word : "(なし)", "開いている入力欄で読み直す");
         Assert.Equal("葵", runtime.UserDictionary.Lookup("あおい") is [var registered, ..] ? registered : "(なし)", "自分で登録した語も残る");
