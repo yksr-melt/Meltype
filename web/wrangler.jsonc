@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "meltype-web",
-  "main": "src/worker.js",
+  "main": "src/worker.ts",
   "workers_dev": false,
   "preview_urls": false,
   "compatibility_date": "2026-10-13",
@@ -34,7 +34,7 @@
     }
   ],
   "vars": {
-    "GITHUB_REPO": "yksr-melt/Meltype",
+    "GITHUB_REPO": "meltype/Meltype",
     "GITHUB_APP_ID": "5281390",
     "SITE_ORIGIN": "https://meltype.moe",
     "ACCESS_TEAM_DOMAIN": "ibutya.cloudflareaccess.com",

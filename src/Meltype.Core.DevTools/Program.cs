@@ -17,11 +17,9 @@ internal static class Program
     public static int Main(string[] args)
     {
         // コマンドの前だけで読む (--repro の打ったキーなど、コマンドの引数に --judge-only が来ても読まない)
-        if (args.FirstOrDefault() == "--judge-only")
-        {
-            Henkan.JudgeOnly = true;
-            args = args[1..];
-        }
+        var judgeOnly = args.FirstOrDefault() == "--judge-only";
+        if (judgeOnly) args = args[1..];
+        var henkan = new Henkan(judgeOnly);
         switch (args.FirstOrDefault())
         {
             case "--version":
@@ -37,36 +35,37 @@ internal static class Program
             case "--repro":
                 // 打ったキーをそのまま打ってみて、結果を JSON で返す (GitHub の bot が報告を再現するのに使う)。
                 //   --repro nihongowohanasu [enter|space|none] [--learn "打ったキー → 確定した語"]… [--context "前の文"]
-                Repro.Type(args[1..]);
+                Repro.Type(henkan, args[1..]);
                 return 0;
             case "--segments":
                 // 調べる用: 打った文字の単位と、英語 / 日本語の区間分け (Enter の前) と、区間分けのラティスの道と重み
                 {
                     var text = new Conversion.CompositionTextState();
-                    var env = TestSupport.Env(TypingHarness.Detector);
-                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Conversion.CompositionText.Append(text, c);
+                    var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
+                    foreach (var c in args.ElementAtOrDefault(1) ?? "") text = Conversion.TextEdits.Append(text, c);
                     Console.OutputEncoding = new System.Text.UTF8Encoding(false);
-                    Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(Conversion.CompositionText.Read(text, env), env).Select(u => $"{u.Raw}={u.Kana}")) + (Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env)).Length > 0 ? $" +{Conversion.CompositionText.Pending(Conversion.CompositionText.Read(text, env))}" : ""));
-                    TypingHarness.Detector.Lattice.LatticeTrace = Console.WriteLine;
-                    var segments = Conversion.CompositionText.Segments(Conversion.CompositionText.Read(text, env), env);
-                    TypingHarness.Detector.Lattice.LatticeTrace = null;
+                    var typed = Conversion.TypedText.Of(text, env);
+                    Console.WriteLine("units: " + string.Join(" ", Conversion.TypedMarks.Read(typed).Select(u => $"{u.Raw}={u.Kana}")) + (typed.Pending.Length > 0 ? $" +{typed.Pending}" : ""));
+                    // 区間分けだけを、ラティスの道を書き出す判定器でやり直す
+                    var traced = TestSupport.Env(Detection.CompositionDetector.CreateDefault(null, Detection.LinkWeights.Default, latticeTrace: Console.WriteLine));
+                    var segments = Conversion.TextSegments.Segments(Conversion.TypedText.Of(text, traced));
                     Console.WriteLine("segments: " + string.Join(" | ", segments.Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
                 }
                 return 0;
             case "--accuracy":
                 // --accuracy 出力ファイル [相手の版の結果 …]: 精度の例ごとの結果 (Pull Request のチェック「精度の比較」で main と比べる。Checks.Accuracy)
-                Checks.Accuracy(args[1], args.Skip(2));
-                Henkan.Shutdown();
+                Checks.Accuracy(henkan, args[1], args.Skip(2));
+                henkan.Shutdown();
                 return 0;
             case "--perf":
                 // --perf 出力ファイル [例文のファイル] [回数]: 遅延・段階ごとの時間・候補の数・控えの使い回し・メモリ (src/Meltype.Core.DevTools/PERFORMANCE.md)
-                Performance.Measure(args[1], args.ElementAtOrDefault(2), args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : Performance.DefaultSamples);
-                Henkan.Shutdown();
+                Performance.Measure(henkan, args[1], args.ElementAtOrDefault(2), args.Length > 3 ? int.Parse(args[3], CultureInfo.InvariantCulture) : Performance.DefaultSamples);
+                henkan.Shutdown();
                 return 0;
             case "--zenzai-perf":
                 // --zenzai-perf [読みのファイル] [回数]: Zenzai が長い読みを 1 回で変換する時間 (ZenzaiPerformance)
-                ZenzaiPerformance.Measure(args.ElementAtOrDefault(1), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : ZenzaiPerformance.DefaultSamples);
-                Henkan.Shutdown();
+                ZenzaiPerformance.Measure(henkan, args.ElementAtOrDefault(1), args.Length > 2 ? int.Parse(args[2], CultureInfo.InvariantCulture) : ZenzaiPerformance.DefaultSamples);
+                henkan.Shutdown();
                 return 0;
             case "--perf-compare":
                 // --perf-compare 前.json 後.json: --perf の結果を 2 つ比べる
@@ -74,32 +73,32 @@ internal static class Program
                 return 0;
             case "--expect":
                 // --expect 入力ファイル 出力ファイル: 「入力<Tab>期待」の一覧を確かめる (Pull Request のチェック「報告の再現」用)
-                Checks.Expect(args[1], args[2]);
-                Henkan.Shutdown();
+                Checks.Expect(henkan, args[1], args[2]);
+                henkan.Shutdown();
                 return 0;
             case "--henkan":
-                Henkan.Run(string.Join(" ", args.Skip(1)));
-                Henkan.Shutdown();
+                henkan.Run(string.Join(" ", args.Skip(1)));
+                henkan.Shutdown();
                 return 0;
             case "--jht":
                 // --jht 出てほしい文 [/ 読み] (japanese-henkan-test。精度の調べもの用)
                 {
                     var text = string.Join(" ", args.Skip(1));
                     var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-                    Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName, Henkan.ZenzaiKeyboard());
-                    Henkan.Shutdown();
+                    Jht.Run(henkan, slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null);
+                    henkan.Shutdown();
                 }
                 return 0;
             case "--jht-batch":
                 // 標準入力から 1 行に 1 つ「出てほしい文 [/ 読み]」を受け取り、1 行ずつ結果を返す (多くの文を続けて試すとき。起動の待ちを省く)
                 //   --jht-batch [打ち方の数]: 打ち方を最初の数通りだけ試す (多くの文の正解率を測るとき、1 にして時間を省く)
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : Jht.MaxPatterns);
-                Henkan.Shutdown();
+                Jht.Batch(henkan, args.Length > 1 ? int.Parse(args[1], CultureInfo.InvariantCulture) : Jht.MaxPatterns);
+                henkan.Shutdown();
                 return 0;
             case "--mixed-context":
                 // --mixed-context [例のファイル]: 英単語が決め手になる変換の評価セットの、種類ごとの正解率 (MixedContext)
-                MixedContext.Measure(args.ElementAtOrDefault(1));
-                Henkan.Shutdown();
+                MixedContext.Measure(henkan, args.ElementAtOrDefault(1));
+                henkan.Shutdown();
                 return 0;
             case "--mozc-convert":
                 // 標準入力の読みを Mozc だけで変換する (tools/make-domain-dictionaries.py が使う)

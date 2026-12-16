@@ -31,7 +31,7 @@ public static class Installer
 
     public static string MeltypeExe => Path.Combine(AppDirectory, "Meltype.exe");
 
-    // 「設定 → アプリ」の項目。winget は名前 (ProductCode) でインストール済みの Meltype を見つける (make-manifests.mjs)
+    // 「設定 → アプリ」の項目。winget は名前 (ProductCode) でインストール済みの Meltype を見つける (make-manifests.ts)
     internal const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Meltype";
     // 1.8.0 までの Inno Setup のインストーラーが作った項目。新しいインストーラーで入れたら消す
     internal const string InnoUninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Meltype_is1";
@@ -185,8 +185,8 @@ public static class Installer
         key.SetValue("InstallLocation", AppDirectory);
         key.SetValue("UninstallString", uninstaller);
         key.SetValue("QuietUninstallString", uninstaller + " /VERYSILENT");
-        key.SetValue("URLInfoAbout", "https://github.com/yksr-melt/Meltype");
-        key.SetValue("HelpLink", "https://github.com/yksr-melt/Meltype/issues");
+        key.SetValue("URLInfoAbout", "https://github.com/meltype/Meltype");
+        key.SetValue("HelpLink", "https://github.com/meltype/Meltype/issues");
         key.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture));
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);

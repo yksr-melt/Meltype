@@ -58,11 +58,11 @@ internal sealed class GitHubIssueTitles
             // まだ調べている途中: 最初の 1 回だけ Timeout まで待つ。次からは待たずに null (終わっていれば、次の変換で出る)
             if (entry.Waited) return null;
             entry.Waited = true;
-            return entry.Task.Wait(Timeout) && !entry.Task.IsFaulted ? entry.Task.Result : null;
+            return entry.Task.WaitAsync(Timeout, _time).Result;
         }
         catch (AggregateException)
         {
-            // 調べている途中で失敗した (通信できない・レート制限)
+            // 調べている途中で失敗した (通信できない・レート制限) か、Timeout までに終わらなかった (TimeoutException)
             return null;
         }
     }

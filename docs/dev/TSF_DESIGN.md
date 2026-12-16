@@ -67,7 +67,8 @@ TSF の IME は、入力するアプリ全部のプロセスに読み込まれ�
 DLL は、COM に登録する stub (`MeltypeTip.dll`) と、TSF の処理を持つ impl (`MeltypeTipImpl.dll`) に分割する。プロセスがロードした DLL はプロセスの終了まで残るので、
 stub が impl をロードし、Meltype の更新後は、アプリを再起動せずに impl を差し替える (#1670)。
 
-- stub は、TSF が IME のオブジェクトに QueryInterface する `ITfTextInputProcessorEx`・`ITfDisplayAttributeProvider` を impl の `TextService` に委譲するだけ。
+- stub は、TSF が IME のオブジェクトに QueryInterface して impl の差し替えをまたいで持ち続ける `ITfTextInputProcessorEx`・`ITfDisplayAttributeProvider` を、今の impl の `TextService` に委譲するだけ。
+  それ以外のインターフェース (ほかのアプリが設定画面を開くときの `ITfFnConfigure` など) は、stub の QueryInterface が impl の `TextService` のものを返すので、impl に足すだけで stub は変えない。
   下の表のシンクは、impl の `TextService` が TSF に直接 Advise する
 - impl は `C:\Program Files\Meltype\tip\<x64|arm64|x86>\impl\<SHA-256>\MeltypeTipImpl.dll` に配置する。フォルダー名は署名前のバイナリの SHA-256。
   SHA-256 をファイル名にすると、Gecko (Firefox・Thunderbird など) がロードを拒否する (ファイル名の `.` より前が 16 桁以上の 16 進数の DLL を拒否する)。
@@ -210,7 +211,8 @@ sequenceDiagram
   応答は `ImeOutput` (`{"version":…,"state":{…},"result":{…}}`)。別ビルドの impl には `{"stale":true}` (上の「stub と impl」)、パースできない要求には `{"active":false,…}` を返し、DLL はどちらもキーを消費しない
 - キャレットの通知 (`CaretMoved`) には、直前にアプリへ通したキー (`caret.passedKey`) を含める。印字文字はキャレット直前の文字が更新された最初の通知にだけ文字コード (`caret.passedChar`) を添える。Esc・Enter などの制御キーは文字の更新がなくてもキー番号を伝える。Core は、英数入力中の語が続くかをその文字で判断する。
 - 状態 (`StateRequested`) は、起動したとき・前面に戻ったとき・アプリや Windows が IME を開閉したとき・受け持たない間に設定が変わったとき (`TipServer.NotifySettingsChanged` が前面の入力スレッドに知らせる) に受け取り直す (待つのは最大 100ms)。変換中だけ、背景の変換の結果を別のつながりの `{"wait":世代}` で待つ
-- `{"openSettings":true}` (タスクバーの「あ / A」の右クリック) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す
+- `{"openSettings":true}` (タスクバーの「あ / A」の右クリックと、ほかのアプリが IME を起動せずに設定を開くときの `ITfFnConfigure::Show`) には、「Meltype」を開くのを待たずに `{}` を返す。アプリのプロセスからは設定アプリを起動できない (ストアアプリ) ので、Meltype.exe が起動する。DLL は前面のアプリのプロセスから、パイプの相手の Meltype.exe にだけ `AllowSetForegroundWindow` で前に出す権利を渡す。
+  DLL は、応答が `{}` (空のオブジェクト) のときだけ受け付けたとみなし (`parse_accepted`)、`{"stale":true}`・`{"active":false,…}`・応答なしでは `Show` から失敗を返す (呼んだ側が代わりの画面を出せる)。この応答に項目を足すと、設定画面が開いても `Show` は失敗を返すので、変えるときは両方を直す
 - impl は、TSF・Windows から呼ばれる入口 (COM のメソッドとウィンドウプロシージャ。`impl/src/tip/guard.rs`) で panic を止め、その呼び出しだけを失敗にして動き続ける (入力先のアプリを落とさない)。panic の場所と内容は、tip-log の設定にかかわらず `tip.log` に書き、`{"panic":"…"}` で Meltype.exe に送る。Meltype.exe はログに書き、アプリごとに 1 回通知を出す
 - 1 キーごとに同期で 1 往復。待つのは最大 800ms。応答が無ければ、変換中の文字はそのまま確定し、打った文字はその場で入れる。
   書き込み・読み取りが時間内に終わらなかったら、閉じて、次の要求でつなぎ直す。5 秒以内にまた時間切れになったら、そのあと 3 秒はつながない (応答しない Meltype.exe を、どのアプリでも打鍵のたびに待たないように)。
@@ -242,8 +244,13 @@ DLL の中で、Direct2D + DirectWrite で描く (絵文字もカラーで出る
   候補をクリックしたときも、DLL は入力欄の種類を読み直し、`CandidateClicked` の `field` で `Private` の有無を知らせる。
   アプリが確定した打ちかけの文字を再開する場合も、`Private` なら、その欄で読める周辺文字列などと一緒に、再開を保留する前に Core に通知する。
 - 左右の Alt の単独押し: キーのシンクには Alt が届かないので、`TipServer.OnKey` が低レベルフックで見て、DLL の入力スレッドのメッセージ用のウィンドウに知らせる。
-  DLL は押下を `KeyPressed`、解放を `KeyReleased` で送り、単独押しかは Core が決める。前面のスレッドの最後の応答が `capture.altKeys` のときだけ知らせる。
+  DLL は押下を `KeyPressed`、解放を `KeyReleased` で送り、単独押しかは Core が決める。フォーカスのあるウィンドウのスレッドの最後の応答が `capture.altKeys` のときだけ知らせる。
   解放は、単独押しでないとフックで分かるとき以外は 0xE8 のあとに送り直す (Core の答えは待たない)
+- 切り替えキーに登録した CapsLock: キーのシンクに届いた時点で OS がロックを切り替えているので、`TipServer.OnCapsLock` が低レベルフックで止め (ロックは切り替わらない)、
+  DLL の入力スレッドのメッセージ用のウィンドウに知らせる。フォーカスのあるウィンドウのスレッドの最後の応答の `capture.shortcuts` に、押していた修飾キーとの組み合わせがあるときだけ止める。
+  フックは本体の答えを待てないので最後の応答で決める。フォーカスが入ったときの応答より先に押すと、その 1 回はロックが切り替わる
+  DLL は `KeyPressed` で送り、Core が使わなければ送り直す (送り直した CapsLock でロックが切り替わる)。押したままの繰り返しと解放は、押下を止めたなら止める。
+  DLL のキーのシンクと PreserveKey は CapsLock を受け取らない。管理者として動くアプリには知らせを送れない (UIPI) ので、止めずにふつうの CapsLock として通す
 - Meltype IME が登録されていて、このユーザーのキーボードの一覧にも入っていれば、一度だけ自動で Tsf にする。
   そのとき (と動作モードを Meltype IME に変えたとき) は、いま使う入力方式も Meltype IME にする (ITfInputProcessorProfileMgr::ActivateProfile の TF_IPPMF_FORSESSION)
 - Meltype.exe 自身の画面 (はじめに・設定など) でも使える。そこでは UI スレッドが DLL の中で応答を待って止まるので、

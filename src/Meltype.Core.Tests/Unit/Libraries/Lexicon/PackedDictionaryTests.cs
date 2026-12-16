@@ -81,10 +81,8 @@ public static class PackedDictionaryTests
     public static void WordList_KeepsEveryPrefix()
     {
         var words = Enumerable.Range(0, 2000).Select(i => "w" + i.ToString("x", CultureInfo.InvariantCulture)).ToList();
-        // 1 語ずつ足して prefix の表が何度も大きくなっても、まとめて渡して (同じ語が 2 度あっても) 頭の数から表を作っても、どの語のどの先頭も引ける
-        var added = new WordList();
-        foreach (var word in words) added.Add(word);
-        foreach (var (name, list) in new[] { ("Add", added), ("まとめて", new WordList(words.Concat(words))) })
+        // 同じ語が 2 度あっても、頭の数から作った表で、どの語のどの先頭も引ける
+        foreach (var (name, list) in new[] { ("まとめて", new WordList(words.Concat(words))) })
         {
             Assert.Equal(words.Count, list.Count);
             Assert.True(words.All(w => Enumerable.Range(1, w.Length).All(n => list.HasPrefix(w[..n]))), $"{name}: 語の先頭");

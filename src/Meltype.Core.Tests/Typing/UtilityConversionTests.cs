@@ -79,12 +79,11 @@ public static class UtilityConversionTests
     public static void ChoiceInAJoinedClause_IsUsedNextTime()
     {
         // 変換エンジンが分けた文節 (じこうの|あいさつ) を 1 つにまとめても、選び直した普通の候補は次の変換で先頭になる (#1716 のレビュー)
-        var converter = new SplitConverter(new() { ["じこうのあいさつ"] = [new("じこうの", "時候の"), new("あいさつ", "挨拶")] });
+        var converter = new SplitConverter(new() { ["じこうのあいさつ"] = [new("じこうの", "時候の"), new("あいさつ", "挨拶") { Candidates = ["挨拶", "あいさつ"] }] });
         var history = new ConversionHistory(null);
-        IReadOnlyList<string> More(string reading) => reading == "じこうのあいさつ" ? ["時候のあいさつ"] : [];
-        Choose(new Keyboard(converter: converter, history: history, moreCandidates: More, now: () => Tuesday), "jikounoaisatu", "時候のあいさつ");
+        Choose(new Keyboard(converter: converter, history: history, now: () => Tuesday), "jikounoaisatu", "時候のあいさつ");
         Assert.Equal("時候のあいさつ", history.Get("じこうのあいさつ"), "普通の候補は覚える");
-        var next = new Keyboard(converter: converter, history: history, moreCandidates: More, now: () => Tuesday);
+        var next = new Keyboard(converter: converter, history: history, now: () => Tuesday);
         next.Type("jikounoaisatu ");
         Assert.Equal("時候のあいさつ", next.Host.View!.Candidates[next.Host.View.SelectedIndex], string.Join(",", next.Host.View.Candidates));
         Assert.True(next.Host.View.Candidates.Contains("晩秋の候"), "ユーティリティの候補も出る");
@@ -298,8 +297,8 @@ public static class UtilityConversionTests
         // #2422 や #dadada には予測候補も変換候補も色変換を出さず、色見本も付けない
         var issueHistory = new ConversionHistory(null);
         var issuePhrases = new PhraseHistory(null);
-        var titles = new GitHubIssueTitles((repo, number) => Task.FromResult<string?>(repo == "yksr-melt/Meltype" && number == 2422 ? "テストIssue" : null));
-        var issueKey = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory)) { GitHubRepository = "yksr-melt/Meltype", GitHubTitles = titles };
+        var titles = new GitHubIssueTitles((repo, number) => Task.FromResult<string?>(repo == "meltype/Meltype" && number == 2422 ? "テストIssue" : null));
+        var issueKey = new Keyboard(history: issueHistory, predictor: new Predictor(issuePhrases, null, issueHistory)) { GitHubRepository = "meltype/Meltype", GitHubTitles = titles };
         issueKey.Type("#2422");
         Assert.True(issueKey.Host.View!.Predictions is null && issueKey.Host.View.Colors is null, "#2422 の予測候補に色変換を出さない");
         issueKey.Press(VirtualKeys.Convert);

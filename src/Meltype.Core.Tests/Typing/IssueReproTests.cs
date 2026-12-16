@@ -1055,24 +1055,24 @@ public static class IssueReproTests
     {
         var list = KeyShortcut.ParseList("Ctrl+Space; Alt+Backquote, Shift+F10, bad+key, Muhenkan");
         Assert.Equal(4, list.Count, "読める 4 つだけ");
-        Assert.True(list[0].Matches(0x20, true, false, false, false) && !list[0].Matches(0x20, false, false, false, false), "Ctrl+Space");
-        Assert.True(list[1].Matches(0xC0, false, true, false, false), "Alt+Backquote");
-        Assert.True(list[2].Matches(0x79, false, false, true, false), "Shift+F10");
-        Assert.True(list[3].Matches(0x1D, false, false, false, false), "Muhenkan");
+        Assert.Equal(new KeyShortcut(0x20, true, false, false, false), list[0], "Ctrl+Space");
+        Assert.Equal(new KeyShortcut(0xC0, false, true, false, false), list[1], "Alt+Backquote");
+        Assert.Equal(new KeyShortcut(0x79, false, false, true, false), list[2], "Shift+F10");
+        Assert.Equal(new KeyShortcut(0x1D, false, false, false, false), list[3], "Muhenkan");
         Assert.Equal(0, KeyShortcut.ParseList("").Count, "空");
         // #955: CapsLock・JIS の 英数 キーも書ける
-        Assert.True(KeyShortcut.TryParse("Shift+CapsLock", out var caps) && caps.Matches(0x14, false, false, true, false), "Shift+CapsLock");
-        Assert.True(KeyShortcut.TryParse("Eisu", out var eisu) && eisu.Matches(0xF0, false, false, false, false), "Eisu");
+        Assert.True(KeyShortcut.TryParse("Shift+CapsLock", out var caps) && caps == new KeyShortcut(0x14, false, false, true, false), "Shift+CapsLock");
+        Assert.True(KeyShortcut.TryParse("Eisu", out var eisu) && eisu == new KeyShortcut(0xF0, false, false, false, false), "Eisu");
         Assert.True(!KeyShortcut.TryParse("Ctrl+", out _) && !KeyShortcut.TryParse("A+B", out _), "キーが無い・2 つ");
     }
     [Fact]
     public static void Issue291_HashNumberOffersGitHubTitle()
     {
-        var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "yksr-melt/Meltype" && number == 123 ? "変換ボックスが隠れる" : null));
-        var k = new Keyboard { GitHubRepository = "yksr-melt/Meltype", GitHubTitles = titles };
+        var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "meltype/Meltype" && number == 123 ? "変換ボックスが隠れる" : null));
+        var k = new Keyboard { GitHubRepository = "meltype/Meltype", GitHubTitles = titles };
         k.Type("#123 ");
         var candidates = k.Host.View!.Candidates;
-        Assert.True(candidates.Contains("#123 変換ボックスが隠れる") && candidates.Contains("yksr-melt/Meltype#123"), string.Join(",", candidates));
+        Assert.True(candidates.Contains("#123 変換ボックスが隠れる") && candidates.Contains("meltype/Meltype#123"), string.Join(",", candidates));
         Assert.True(GitHubIssueTitles.IsRepository("a-b/c_d.e") && !GitHubIssueTitles.IsRepository("a/b/c") && !GitHubIssueTitles.IsRepository("a b/c"), "リポジトリの形");
         Assert.True(new GitHubIssueTitles((_, _) => throw new InvalidOperationException()).Lookup("a/b", 1) is null, "失敗は null");
         // 調べられなかった番号 (404・レート制限) は、しばらくしたらもう一度調べる。ずっと覚えて二度と調べない、ということはしない
@@ -1085,13 +1085,23 @@ public static class IssueReproTests
         retry.Lookup("a/b", 7); // 期限が切れたので覚えたものを捨てる
         Assert.Equal("直った", retry.Lookup("a/b", 7) ?? "(調べ直さなかった)", "しばらくしたら調べ直す");
         // 調べている途中は、最初の 1 回だけ待つ (打鍵のたびに UI スレッドを止めない)
-        var slow = new GitHubIssueTitles((_, _) => Task.Delay(400).ContinueWith(_ => (string?)"遅い")) { Timeout = TimeSpan.FromMilliseconds(30) };
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        slow.Lookup("a/b", 9);
-        var first = watch.ElapsedMilliseconds;
-        watch.Restart();
-        slow.Lookup("a/b", 9);
-        Assert.True(first >= 20 && watch.ElapsedMilliseconds < 20, $"最初の 1 回だけ待つ: 1 回目 {first}ms、2 回目 {watch.ElapsedMilliseconds}ms");
+        var slowTime = new FakeTimeProvider();
+        using var asked = new ManualResetEventSlim();
+        var answer = new TaskCompletionSource<string?>();
+        var never = new TaskCompletionSource<string?>();
+        var slow = new GitHubIssueTitles((_, number) =>
+        {
+            asked.Set();
+            return number == 9 ? answer.Task : never.Task;
+        }, slowTime);
+        var waiting = Task.Run(() => slow.Lookup("a/b", 9));
+        Assert.True(asked.Wait(5000), "調べ始める");
+        answer.SetResult("遅い");
+        Assert.Equal("遅い", waiting.Result ?? "(待たなかった)", "Timeout までに分かれば返す");
+        // (時間の上限は、壊れて終わらないときに止めるため)
+        var timingOut = Task.Run(() => slow.Lookup("a/b", 10));
+        Assert.True(SpinWait.SpinUntil(() => { slowTime.Advance(slow.Timeout); return timingOut.IsCompleted; }, 5000) && timingOut.Result is null, "Timeout が過ぎたら null");
+        Assert.True(Task.Run(() => slow.Lookup("a/b", 10)).Wait(5000), "2 回目からは待たない");
     }
     [Fact]
     public static void GitHubTitleWithControlCharactersIsNotOffered()
@@ -1138,14 +1148,14 @@ public static class IssueReproTests
     public static void Issue866_GitHubRepositorySettingIsNormalized()
     {
         // 設定のリポジトリは、空白・URL・.git が付いていても「所有者/名前」として問い合わせる
-        foreach (var setting in (string[])[" yksr-melt/Meltype ", "https://github.com/yksr-melt/Meltype", "github.com/yksr-melt/Meltype.git", "https://github.com/yksr-melt/Meltype/issues/1"])
+        foreach (var setting in (string[])[" meltype/Meltype ", "https://github.com/meltype/Meltype", "github.com/meltype/Meltype.git", "https://github.com/meltype/Meltype/issues/1"])
         {
-            Assert.Equal("yksr-melt/Meltype", GitHubIssueTitles.Normalize(setting), setting);
-            var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "yksr-melt/Meltype" && number == 866 ? "候補に出ない" : null));
+            Assert.Equal("meltype/Meltype", GitHubIssueTitles.Normalize(setting), setting);
+            var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "meltype/Meltype" && number == 866 ? "候補に出ない" : null));
             var k = new Keyboard { GitHubRepository = setting, GitHubTitles = titles };
             k.Type("#866 ");
             var candidates = k.Host.View?.Candidates ?? [];
-            Assert.True(candidates.Contains("#866 候補に出ない") && candidates.Contains("yksr-melt/Meltype#866"), setting + ": " + string.Join(",", candidates));
+            Assert.True(candidates.Contains("#866 候補に出ない") && candidates.Contains("meltype/Meltype#866"), setting + ": " + string.Join(",", candidates));
         }
     }
     [Fact]
@@ -1167,7 +1177,7 @@ public static class IssueReproTests
         // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む
         var list = KeyShortcut.ParseList("Ctrl+Alt+F10");
         Assert.Single(list);
-        Assert.True(list[0].Matches(0x79, true, true, false, false), "Ctrl+Alt+F10");
+        Assert.Equal(new KeyShortcut(0x79, true, true, false, false), list[0], "Ctrl+Alt+F10");
         Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
     }
     [Fact]
@@ -1615,9 +1625,9 @@ public static class IssueReproTests
             ("githubya", "GitHubや"),
             ("edityo", "editよ"));
         var text = new Conversion.CompositionTextState();
-        var env = TestSupport.Env(Detector);
-        foreach (var c in "suityoku") text = CompositionText.Append(text, c);
-        Assert.Equal("JA:suityoku", string.Join(" | ", CompositionText.Segments(CompositionText.Read(text, env), env).Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
+        var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
+        foreach (var c in "suityoku") text = text.Append(c);
+        Assert.Equal("JA:suityoku", string.Join(" | ", TypedText.Of(text, env).Segments().Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
     }
     [Fact]
     public static void Issue1945_DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
@@ -1657,9 +1667,9 @@ public static class IssueReproTests
 
         // 保護区間を含む入力も、保護区間以外の区切りの重みを出す
         var text = new Conversion.CompositionTextState();
-        var env = TestSupport.Env(Detector);
-        foreach (var c in "@kuraido kyouha") text = CompositionText.Append(text, c);
-        var mention = CompositionText.ExplainSegments(CompositionText.Read(text, env), env);
+        var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
+        foreach (var c in "@kuraido kyouha") text = text.Append(c);
+        var mention = TypedText.Of(text, env).ExplainSegments();
         Assert.True(mention.Contains("保護区間") && mention.Contains("区切り "), "保護区間と、ほかの区間の区切り: " + mention);
     }
 }

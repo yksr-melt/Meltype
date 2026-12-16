@@ -69,6 +69,23 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         History.Forget(reading);
     }
 
+    /// <summary>学習データの記録の総数 (<see cref="Reset"/> で消える件数。英訳・ユーティリティ変換の書式は読み×選んだ語の組で数える)。</summary>
+    public int Count
+    {
+        get
+        {
+            Refresh();
+            return History.Count + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count + FieldModes.Count;
+        }
+    }
+
+    /// <summary>sinceUtc 以後に覚えた学習データの数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc)
+    {
+        Refresh();
+        return History.CountSince(sinceUtc) + LanguageMemory.CountSince(sinceUtc) + Phrases.CountSince(sinceUtc);
+    }
+
     /// <summary>
     /// sinceUtc より後に覚えたものだけを消す (一時的な入力・間違えて覚えたものを、全体をリセットせずに消す: issue #277)。消した数を返す。
     /// 選び直した変換・英字 / かなに直した語・予測変換の語句が対象。英訳とユーティリティ変換の書式の記録は覚えた時刻を持たないので、<see cref="Reset"/> で消す。
@@ -79,10 +96,10 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         return History.ForgetSince(sinceUtc) + LanguageMemory.ForgetSince(sinceUtc) + Phrases.ForgetSince(sinceUtc);
     }
 
-    /// <summary>学習データをすべて消す。ユーザー辞書と設定は消さない。</summary>
-    public void Reset()
+    /// <summary>学習データをすべて消す。消した数を返す。ユーザー辞書と設定は消さない。</summary>
+    public int Reset()
     {
-        Refresh();
+        var count = Count;
         History.Clear();
         LanguageMemory.Clear();
         Phrases.Clear();
@@ -90,6 +107,7 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         UtilityFormats.Clear();
         FieldModes.Clear();
         Diagnostics.Log.Info("学習データをリセットしました。");
+        return count;
     }
 
     /// <summary>

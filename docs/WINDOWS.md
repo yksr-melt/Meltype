@@ -9,19 +9,19 @@
 <p align="center"><b>雪解けのように、半角/全角の壁を溶かす日本語入力。</b></p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/yksr-melt/Meltype?color=5ec4f0" alt="release"></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><img src="https://img.shields.io/github/v/release/meltype/Meltype?color=5ec4f0" alt="release"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%2F%2011%20(64bit)-5ec4f0?logo=windows&logoColor=white" alt="Windows 10 / 11">
   <img src="https://img.shields.io/badge/.NET-同梱-ff8ab4" alt=".NET は同梱">
 </p>
 
 <p align="center">
-  <a href="https://github.com/yksr-melt/Meltype/releases/latest"><b>ダウンロード</b></a>
+  <a href="https://github.com/meltype/Meltype/releases/latest"><b>ダウンロード</b></a>
   &nbsp;·&nbsp;
   <a href="USAGE.md">使い方</a>
   &nbsp;·&nbsp;
   <a href="../README.md">トップの README</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/yksr-melt/Meltype/issues/new/choose">不具合の報告・提案</a>
+  <a href="https://github.com/meltype/Meltype/issues/new/choose">不具合の報告・提案</a>
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@ Windows 版のインストール・設定・困ったときの説明です。キ
 
 ## インストール
 
-1. [Releases](https://github.com/yksr-melt/Meltype/releases/latest) から `Meltype-<version>-setup.exe` をダウンロード
+1. [Releases](https://github.com/meltype/Meltype/releases/latest) から `Meltype-<version>-setup.exe` をダウンロード
 2. 開いて、案内どおりに進める
 3. タスクトレイ (「^」の中のこともあります) に Meltype のアイコンが出たら準備完了！ Windows の起動時にも自動で起動します
 
@@ -73,7 +73,7 @@ SmartScreen の警告とは別のものです。誤検知のこともありま�
 
 1. Windows セキュリティ →「ウイルスと脅威の防止」→「保護の更新」で定義を新しくする
 2. 公式のリリースからダウンロードし直して、もう一度検査する
-3. それでも検出されるときは、保護を切ったりフォルダーを除外したりせずに、「保護の履歴」で検出名を確かめて [Issues](https://github.com/yksr-melt/Meltype/issues) で教えてください (個人名・パス・ダウンロード URL の一時トークンは隠してください)
+3. それでも検出されるときは、保護を切ったりフォルダーを除外したりせずに、「保護の履歴」で検出名を確かめて [Issues](https://github.com/meltype/Meltype/issues) で教えてください (個人名・パス・ダウンロード URL の一時トークンは隠してください)
 
 ダウンロードしたファイルがリリースの配布物と一致するかは、リリースのページにある SHA-256 と比べて確かめられます。PowerShell なら `Get-FileHash .\Meltype-<version>-setup.exe` です。
 
@@ -211,7 +211,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 - Meltype が llama-server を 127.0.0.1 で起動します。使えないときは、Mozc で変換します
 - Zenzai の答えを出しているときは、変換ボックスの下の説明の行の頭に「Zenzai」と出ます。候補の一覧では、Zenzai の答えの候補の右に「Zenzai」と出ます。Zenzai の状態はトレイのアイコンにマウスを乗せると出ます
 - CPU の負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください
-- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)。GPU 版 (Vulkan・CUDA) の llama-server なら、「Zenzai: 使う GPU」に `llama-server --list-devices` で出る名前 (例: `Vulkan0`) を書くと GPU で計算します
+- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)
 
 <a name="タスクトレイと設定"></a>
 
@@ -224,7 +224,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 - 一時停止 / 再開・終了・設定・ユーザー辞書・定型文・学習データ・バックアップ・プロファイル・更新・報告・アンインストールは、「Meltype」で扱います。「Meltype」を開いている間は、入力の処理をする Meltype も動いています。「Meltype」の最初のページの「Meltype を終了」で両方とも閉じ、もう一度使うときはスタートメニューの「Meltype」を開きます
 - 「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」の「判定テスト」欄に英字を打つと、日本語か英語かの判定結果と理由が出ます
 - **アイコンを押しても「Meltype」が開かないとき**: タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示です。「あ」「A」は、クリックすると日本語 ⇔ 英数を切り替え、右クリックすると「Meltype」を開きます (Meltype IME のとき)。「Meltype」が開く Meltype のアイコンは、タスクバーの右の「^」の中に入っていることがあります。それでも出ないときは、Meltype を終了してから `%LOCALAPPDATA%\Meltype` の `config.json` (設定) と `userdict.txt` (ユーザー辞書) を直接編集できます
-- **プロファイル**: 仕事用・趣味用など、設定の値をまとめて切り替えられます。「Meltype」の「プロファイル」で作り、切り替えます。「書き出す...」でファイルにして人に渡し、相手は「読み込む...」で足せます。Meltype の ON/OFF・ログ・更新・Zenzai の llama-server とモデルの場所・使う GPU は、プロファイルで変わらず、書き出したファイルにも入りません
+- **プロファイル**: 仕事用・趣味用など、設定の値をまとめて切り替えられます。「Meltype」の「プロファイル」で作り、切り替えます。「書き出す...」でファイルにして人に渡し、相手は「読み込む...」で足せます。Meltype の ON/OFF・ログ・更新・Zenzai の llama-server とモデルの場所は、プロファイルで変わらず、書き出したファイルにも入りません
 - **プレリリース版の自動更新**: 設定の「更新」→「プレリリース版も含める」を ON にすると、正式版の前に公開するプレリリース版 (`1.3.1-pre.4` など) にも更新します。不具合が含まれることがあります
 - **リリースノート**: 更新したあとの最初の起動で、その版のリリースノートを一度だけ出します。インストール版では、あとから見るときは設定の「更新」→「リリースノート」から開けます (ポータブル版にはありません)。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます
 

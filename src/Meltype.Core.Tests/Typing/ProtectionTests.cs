@@ -118,7 +118,7 @@ public static class ProtectionTests
             ContextRules = ContextRules.Load(null),
             History = new ConversionHistory(null),
             Misspellings = MisspellingDictionary.Load(null),
-            Lexicon = JapaneseLexicon.Load(TypingHarness.Detector.Romaji),
+            Lexicon = JapaneseLexicon.Load(Detection.CompositionDetector.CreateDefault().Romaji),
             Languages = languages,
         };
         // 行頭の @・/ (#193 の「そのままアプリへ渡す」) を切り、変換ボックスの中の保護区間の扱いを確かめる。
@@ -271,17 +271,17 @@ public static class ProtectionTests
         foreach (var token in new[] { "@kuraido", "https://example.com/nihongo", "taro@example.com", "./shumire-shon", @"C:\Users\taro" })
         {
             var text = new Conversion.CompositionTextState();
-            var env = TestSupport.Env(TypingHarness.Detector);
-            foreach (var c in "kyouha「" + token + "」ashita") text = CompositionText.Append(text, c);
+            var env = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
+            foreach (var c in "kyouha「" + token + "」ashita") text = text.Append(c);
             var calls = new List<string>();
-            var shown = CompositionText.Compose(CompositionText.Read(text, env), env, final: true, answer: (kana, _) =>
+            var shown = TypedText.Of(text, env).Compose(final: true, answer: (kana, _) =>
             {
                 calls.Add(kana);
                 return [new TypingClause.Converted(kana, null, kana.Replace("きょうは", "今日は").Replace("あした", "明日"))];
             }).Text;
             Assert.Equal("今日は「" + token + "」明日", shown, token);
             Assert.True(calls.All(kana => !kana.Contains(token)), "保護原文を漢字変換へ渡さない");
-            Assert.Equal(token, CompositionText.ConversionSegments(CompositionText.Read(text, env), env).Single(s => s.IsProtected).Raw);
+            Assert.Equal(token, TypedText.Of(text, env).ConversionSegments().Single(s => s.IsProtected).Raw);
             // 変換エンジンへの依頼にも、保護区間は入れない (ライブ変換も Space の変換も)
             var recorder = new ReadingRecorder();
             var recorded = env with { Conversion = new ConversionService(recorder), Settings = new Settings { LiveConversion = true } };

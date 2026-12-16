@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Config;
 
 namespace Meltype.Ime;
@@ -64,5 +65,5 @@ internal static class ImeFields
     /// </summary>
     public static bool AnnouncesFocus(ImeEvent e) => e is ImeEvent.WithCaret { Caret.FocusEntered: true } && !ShellApps.Contains(e.Field?.App ?? "");
 
-    internal static readonly HashSet<string> ShellApps = new(StringComparer.Ordinal) { "gnome-shell" };
+    internal static readonly FrozenSet<string> ShellApps = [with(StringComparer.Ordinal), "gnome-shell"];
 }
