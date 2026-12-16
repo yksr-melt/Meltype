@@ -3,28 +3,28 @@
 # Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
 # https://creativecommons.org/licenses/by-sa/4.0/
 # https://ja.wikipedia.org/wiki/ぶいすぽっ!_Virtual_eSports_Project
-藍沢エマ	CLASS PROPER_NOUN	あいざわえま
-空澄セナ	CLASS PROPER_NOUN	あすみせな
-甘結もか	CLASS PROPER_NOUN	あまゆいもか
-一ノ瀬うるは	CLASS PROPER_NOUN	いちのせうるは
-花芽すみれ	CLASS PROPER_NOUN	かがすみれ
-花芽なずな	CLASS PROPER_NOUN	かがなずな
-神成きゅぴ	CLASS PROPER_NOUN	かみなりきゅぴ
-如月れん	CLASS PROPER_NOUN	きさらぎれん
-銀城サイネ	CLASS PROPER_NOUN	ぎんじょうさいね
-胡桃のあ	CLASS PROPER_NOUN	くるみのあ
-小雀とと	CLASS PROPER_NOUN	こがらとと
-小森めと	CLASS PROPER_NOUN	こもりめと
-紫宮るな	CLASS PROPER_NOUN	しのみやるな
-白波らむね	CLASS PROPER_NOUN	しらなみらむね
-千燈ゆうひ	CLASS PROPER_NOUN	せんどうゆうひ
-橘ひなの	CLASS PROPER_NOUN	たちばなひなの
-龍巻ちせ	CLASS PROPER_NOUN	たつまきちせ
-蝶屋はなび	CLASS PROPER_NOUN	ちょうやはなび
-紡木こかげ	CLASS PROPER_NOUN	つむぎこかげ
-兎咲ミミ	CLASS PROPER_NOUN	とさきみみ
-猫汰つな	CLASS PROPER_NOUN	ねこたつな
-英リサ	CLASS PROPER_NOUN	はなぶさりさ
-八雲べに	CLASS PROPER_NOUN	やくもべに
-夜乃くろむ	CLASS PROPER_NOUN	やのくろむ
-夢野あかり	CLASS PROPER_NOUN	ゆめのあかり
+藍沢エマ	CLASS PROPER_NOUN	READING あいざわえま
+空澄セナ	CLASS PROPER_NOUN	READING あすみせな
+甘結もか	CLASS PROPER_NOUN	READING あまゆいもか
+一ノ瀬うるは	CLASS PROPER_NOUN	READING いちのせうるは
+花芽すみれ	CLASS PROPER_NOUN	READING かがすみれ
+花芽なずな	CLASS PROPER_NOUN	READING かがなずな
+神成きゅぴ	CLASS PROPER_NOUN	READING かみなりきゅぴ
+如月れん	CLASS PROPER_NOUN	READING きさらぎれん
+銀城サイネ	CLASS PROPER_NOUN	READING ぎんじょうさいね
+胡桃のあ	CLASS PROPER_NOUN	READING くるみのあ
+小雀とと	CLASS PROPER_NOUN	READING こがらとと
+小森めと	CLASS PROPER_NOUN	READING こもりめと
+紫宮るな	CLASS PROPER_NOUN	READING しのみやるな
+白波らむね	CLASS PROPER_NOUN	READING しらなみらむね
+千燈ゆうひ	CLASS PROPER_NOUN	READING せんどうゆうひ
+橘ひなの	CLASS PROPER_NOUN	READING たちばなひなの
+龍巻ちせ	CLASS PROPER_NOUN	READING たつまきちせ
+蝶屋はなび	CLASS PROPER_NOUN	READING ちょうやはなび
+紡木こかげ	CLASS PROPER_NOUN	READING つむぎこかげ
+兎咲ミミ	CLASS PROPER_NOUN	READING とさきみみ
+猫汰つな	CLASS PROPER_NOUN	READING ねこたつな
+英リサ	CLASS PROPER_NOUN	READING はなぶさりさ
+八雲べに	CLASS PROPER_NOUN	READING やくもべに
+夜乃くろむ	CLASS PROPER_NOUN	READING やのくろむ
+夢野あかり	CLASS PROPER_NOUN	READING ゆめのあかり

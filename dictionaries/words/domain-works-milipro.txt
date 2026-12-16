@@ -3,17 +3,17 @@
 # Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
 # https://creativecommons.org/licenses/by-sa/4.0/
 # https://ja.wikipedia.org/wiki/ミリプロ
-あくび・でもんすぺーど	CLASS PROPER_NOUN	あくびでもんすぺーど
-甘狼このみ	CLASS PROPER_NOUN	あまかみこのみ
-雨夜リズ	CLASS PROPER_NOUN	あまよりず
-音ノ瀬らこ	CLASS PROPER_NOUN	おとのせらこ
-鹿乃まほろ	CLASS PROPER_NOUN	かのまほろ
-小廻こま	CLASS PROPER_NOUN	こまわりこま
-旋風マヨイ	CLASS PROPER_NOUN	つむじまよい
-虹深°ぬふ	CLASS PROPER_NOUN	にじぷかぬふ
-眠雲ツクリ	CLASS PROPER_NOUN	ねむくもつくり
-音ノ乃のの	CLASS PROPER_NOUN	ののののの
-海琳あおい	CLASS PROPER_NOUN	みたまあおい
-ミリちゃん	CLASS PROPER_NOUN	みりちゃん
-夕霧レイ	CLASS PROPER_NOUN	ゆうぎりれい
-ゆらぎゆら	CLASS PROPER_NOUN	ゆらぎゆら
+あくび・でもんすぺーど	CLASS PROPER_NOUN	READING あくびでもんすぺーど
+甘狼このみ	CLASS PROPER_NOUN	READING あまかみこのみ
+雨夜リズ	CLASS PROPER_NOUN	READING あまよりず
+音ノ瀬らこ	CLASS PROPER_NOUN	READING おとのせらこ
+鹿乃まほろ	CLASS PROPER_NOUN	READING かのまほろ
+小廻こま	CLASS PROPER_NOUN	READING こまわりこま
+旋風マヨイ	CLASS PROPER_NOUN	READING つむじまよい
+虹深°ぬふ	CLASS PROPER_NOUN	READING にじぷかぬふ
+眠雲ツクリ	CLASS PROPER_NOUN	READING ねむくもつくり
+音ノ乃のの	CLASS PROPER_NOUN	READING ののののの
+海琳あおい	CLASS PROPER_NOUN	READING みたまあおい
+ミリちゃん	CLASS PROPER_NOUN	READING みりちゃん
+夕霧レイ	CLASS PROPER_NOUN	READING ゆうぎりれい
+ゆらぎゆら	CLASS PROPER_NOUN	READING ゆらぎゆら
