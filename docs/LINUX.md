@@ -45,7 +45,7 @@ GUI の無いコンソールでは、端末版 `meltype-tty` を使います。[
 
 ## インストール
 
-Ubuntu・Debian は apt で、Fedora と RHEL 9 系は dnf で入れます。IBus と fcitx5 の両方に入れます (RHEL 9 系は IBus だけ)。
+Ubuntu・Debian は apt で、Fedora と RHEL 9 系は dnf で、NixOS は flake で入れます。IBus と fcitx5 の両方に入れます (RHEL 9 系は IBus だけ)。
 
 以前の版の zip にあった `install.sh` / `uninstall.sh`（後の `*-legacy.sh`）は廃止しました。今後の zip にはインストール・アンインストール用スクリプトを同梱しません。以前のスクリプトで入れた人も、先に外す必要はありません。apt / dnf で入れると、旧スクリプトが配置したファイルはパッケージのものに置き換わり、apt / dnf で外すときにまとめて消えます。
 
@@ -106,6 +106,38 @@ fcitx5 のアドオンは別のパッケージ `meltype-fcitx5` です。fcitx5 
 sudo dnf install ./meltype-<version>-1.x86_64.rpm
 sudo dnf install ./meltype-<version>-1.x86_64.rpm ./meltype-fcitx5-<version>-1.x86_64.rpm  # fcitx5 で使うとき
 ```
+
+<a name="nixos--home-manager"></a>
+
+### NixOS / home-manager
+
+このリポジトリの flake の overlay を当てて、NixOS の `i18n.inputMethod` に足します。Meltype はソースからビルドするので、初回のビルドには時間がかかります。overlay は利用者の nixpkgs でビルドするので、nixpkgs は nixos-unstable を使います (安定版の channel では、.NET や Mozc の式が古くてビルドできないことがあります)。
+
+```nix
+# flake.nix の inputs (リリースの版に固定するときは github:meltype/Meltype/v<version>)
+meltype.url = "github:meltype/Meltype";
+```
+
+```nix
+# NixOS の設定
+nixpkgs.overlays = [ inputs.meltype.overlays.default ];
+
+# fcitx5 のとき
+i18n.inputMethod = {
+  enable = true;
+  type = "fcitx5";
+  fcitx5.addons = [ pkgs.fcitx5-meltype ];
+};
+
+# IBus のとき
+i18n.inputMethod = {
+  enable = true;
+  type = "ibus";
+  ibus.engines = [ pkgs.ibus-engines.meltype ];
+};
+```
+
+home-manager では、overlay を当てて、上の fcitx5 のときと同じ `i18n.inputMethod` を書きます。NixOS 以外では、home-manager が入れる nixpkgs の fcitx5 で動きます (ディストリビューションの fcitx5 は、Nix で入れたアドオンを読めません)。
 
 <a name="以前の-url-で登録した人"></a>
 
