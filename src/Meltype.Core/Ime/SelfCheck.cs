@@ -99,7 +99,9 @@ public static class SelfCheck
             listener.Start();
             var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
             var server = Task.Run(() => AnswerOnce(listener, """{"content":"今日は"}"""));
-            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), timeoutMs: 10000);
+            // 答えを確かめる Mozc は、きょうは を 今日は にするだけの偽物
+            using var mozc = new MozcConverter(new OneWordMozc());
+            using var zenzai = new ZenzaiConverter(new Uri($"http://127.0.0.1:{port}/"), mozc, timeoutMs: 10000);
             var text = zenzai.Convert(new ConversionRequest("きょうは", null)) is [var clause] ? clause.Text : null;
             // 偽のサーバーの側で例外になったときは、その例外を出す (Wait が投げる)
             server.Wait(TimeSpan.FromSeconds(10));
@@ -136,6 +138,12 @@ public static class SelfCheck
         var body = Encoding.UTF8.GetBytes(json);
         stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
         stream.Write(body);
+    }
+
+    /// <summary>きょうは を 今日は に変換するだけの Mozc (Zenzai の自己診断で、答えを確かめるのに使う)。</summary>
+    private sealed class OneWordMozc : LineMozcEngine
+    {
+        protected override string? Send(string line) => line.StartsWith('C') ? "きょうは\x1f今日は" : "";
     }
 
     private sealed class NoEnvironment : IImeEnvironment

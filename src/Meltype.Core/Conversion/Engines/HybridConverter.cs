@@ -68,12 +68,9 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
     public bool? IsBuiltFromMozcCandidatesNow(string hiragana, string answer) => mozc.IsBuiltFromCandidatesNow(hiragana, answer);
 
     /// <summary>
-    /// Zenzai が使えれば Zenzai の結果。Mozc の結果と同じ文字列なら、そちらの文節の区切りを使う
-    /// (Zenzai の結果は読み全体で 1 つの文節で、区切りを動かせないため)。
-    /// 違う文字列でも、Mozc の文節ごとの候補を 1 つずつ選んでつなげると作れるなら、Mozc の文節の区切りで返す (<see cref="MozcConverter.Align"/>)。
-    /// 1 つの文節のままだと、文節ごとに候補を選び直せず、前に選び直して覚えた変換 (文節の読みごと) も効かない。
-    /// Mozc の候補で作れない答えは、かなと記号が読みと合うときだけ使う (<see cref="ZenzaiConverter.IsPlausible"/>・<see cref="ZenzaiConverter.KeepsSymbols"/>)。
-    /// 壊れた答え (はーどうぇ → ハードウェアウェア) は使わず、表記が読みと違う語 (きずく → 気づく、あんはさうぇい → アン・ハサウェイ) は Mozc の候補にあれば使う。
+    /// Zenzai が使えれば Zenzai の結果。Zenzai の答えは、Mozc の文節ごとの候補でつなげて作れるものだけで、その文節に分けてある (<see cref="ZenzaiConverter"/>)。
+    /// Mozc の結果と同じ文字列なら、そちらの文節の区切りを使う。違う文字列でも、この変換の Mozc の文節ごとの候補で作れるなら、Mozc の文節の区切りで返す (<see cref="MozcConverter.Align"/>)。
+    /// どちらでもなければ、Zenzai が文節の幅を Mozc に変えさせて作った文節で返す。
     /// Mozc がユーザー辞書の語を含む候補にした文節 (しのが → 紫乃が、とった → 撮った) は、Zenzai の答えで置き換えない (Mozc のコストで選んだ登録語を優先する)。
     /// その文節を Mozc の答えのままにして Zenzai の答えを作れなければ、Mozc の結果を使う。
     /// request.Zenzai で、Zenzai の答えの使い方を選ぶ (<see cref="ZenzaiUse"/>)。
@@ -88,32 +85,32 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         return request.Zenzai switch
         {
             ZenzaiUse.MozcOnly => mozcOnly,
-            ZenzaiUse.Prefer => Zenzai(request, cached) is { Count: > 0 } z ? Choose(request.Hiragana, fromMozc, z) : mozcOnly,
+            ZenzaiUse.Prefer => Zenzai(request, cached) is { Count: > 0 } z ? Choose(fromMozc, z) : mozcOnly,
             // 先に Zenzai に頼む (起動していなければ、ここで起動する)
             ZenzaiUse.Require => Zenzai(request, cached) is { Count: > 0 } z
-                ? fromMozc is not null ? Choose(request.Hiragana, fromMozc, z) : null
+                ? fromMozc is not null ? Choose(fromMozc, z) : null
                 : Usable()?.CanAnswer(request) == true ? null : mozcOnly,
             var use => throw new InvalidOperationException($"不明な ZenzaiUse: {use}"),
         };
     }
 
     /// <summary><see cref="Convert"/> の、Zenzai の答え z と Mozc の結果 fromMozc から使う結果を選ぶところ。</summary>
-    internal static IReadOnlyList<ConversionClause>? Choose(string hiragana, IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? fromMozc,
-        IReadOnlyList<ConversionClause> z)
+    internal static IReadOnlyList<ConversionClause>? Choose(IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? fromMozc, IReadOnlyList<ConversionClause> z)
     {
         var other = fromMozc?.Select(s => s.Clause with { Candidates = s.Candidates }).ToList();
+        var text = string.Concat(z.Select(c => c.Text));
         // Zenzai の答えと同じなら、その文節も Zenzai の答えとして印を付ける
-        if (other is not null && string.Concat(other.Select(c => c.Text)) == z[0].Text) return other.Select(c => c with { Zenzai = true }).ToList();
+        if (other is not null && string.Concat(other.Select(c => c.Text)) == text) return other.Select(c => c with { Zenzai = true }).ToList();
         // 候補は、この変換で文節と一緒に受け取ったものを使う (Mozc には聞き直さない)。
         // 文節の読みは Mozc が返したまま (全角の（ を ( にするなど、読み全体と少し違うことがある。Mozc だけで変換するときと同じ)
         if (fromMozc is not null && fromMozc.Any(s => s.Clause.UserWord))
         {
             var kept = fromMozc.Select(s => s.Clause.UserWord ? (s.Clause, (IReadOnlyList<string>)[s.Clause.Text]) : s).ToList();
             // 登録語の文節は登録語だけで作れるか試すが、文節の候補は Mozc の一覧のまま返す
-            return MozcConverter.Align(kept, z[0].Text)?.Select((c, i) => c with { Zenzai = true, Candidates = fromMozc[i].Candidates }).ToList() ?? other;
+            return MozcConverter.Align(kept, text)?.Select((c, i) => c with { Zenzai = true, Candidates = fromMozc[i].Candidates }).ToList() ?? other;
         }
-        return (fromMozc is not null ? MozcConverter.Align(fromMozc, z[0].Text)?.Select(c => c with { Zenzai = true }).ToList() : null)
-            ?? (ZenzaiConverter.KeepsSymbols(hiragana, z[0].Text) && ZenzaiConverter.IsPlausible(hiragana, z[0].Text) ? z : other);
+        return (fromMozc is not null ? MozcConverter.Align(fromMozc, text)?.Select(c => c with { Zenzai = true }).ToList() : null)
+            ?? z.Select(c => c with { Zenzai = true }).ToList();
     }
 
     /// <summary>Mozc のユーザー辞書を words で入れ替える (<see cref="MozcConverter.SetUserDictionary"/>)。</summary>
