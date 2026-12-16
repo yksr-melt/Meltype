@@ -35,10 +35,11 @@ Linux 版のインストール・設定・困ったときの説明です。IBus 
 
 - Ubuntu 24.04・Debian・Fedora 44・AlmaLinux 9 などの RHEL 9 系 (x86_64 / ARM64)
 - Arch Linux (x86_64)
+- Flathub の fcitx5 (`org.fcitx.Fcitx5`) の Flatpak を使う環境 (SteamOS など。x86_64 / ARM64)
 - glibc 2.34 以降、ICU。IBus は Python 3.9 以降と PyGObject も使います (パッケージから入れると依存関係も入ります)
 - 入力の仕組みが IBus (GNOME、Ubuntu の標準) か fcitx5 (KDE など) のもの
 
-fcitx5 のアドオンは、`.deb` は Ubuntu 24.04 の fcitx5 5.1、`.rpm` は Fedora 44 の fcitx5 5.1、Arch Linux のパッケージはリリースした時点の Arch Linux の fcitx5 で作っています。版が大きく違う fcitx5 では動かないことがあります。
+fcitx5 のアドオンは、`.deb` は Ubuntu 24.04 の fcitx5 5.1、`.rpm` は Fedora 44 の fcitx5 5.1、Arch Linux のパッケージはリリースした時点の Arch Linux の fcitx5、Flatpak はリリースした時点の Flathub の fcitx5 で作っています。版が大きく違う fcitx5 では動かないことがあります。
 
 GUI の無いコンソールでは、端末版 `meltype-tty` を使います。[TTY.md](TTY.md) を見てください。
 
@@ -46,7 +47,7 @@ GUI の無いコンソールでは、端末版 `meltype-tty` を使います。[
 
 ## インストール
 
-Ubuntu・Debian は apt で、Fedora と RHEL 9 系は dnf で、Arch Linux は pacman で、NixOS は flake で入れます。IBus と fcitx5 の両方に入れます (RHEL 9 系は IBus だけ)。
+Ubuntu・Debian は apt で、Fedora と RHEL 9 系は dnf で、Arch Linux は pacman で、NixOS は flake で、fcitx5 を Flatpak で使う環境は Flatpak で入れます。IBus と fcitx5 の両方に入れます (RHEL 9 系は IBus だけ、Flatpak は fcitx5 だけ)。
 
 以前の版の zip にあった `install.sh` / `uninstall.sh`（後の `*-legacy.sh`）は廃止しました。今後の zip にはインストール・アンインストール用スクリプトを同梱しません。以前のスクリプトで入れた人も、先に外す必要はありません。apt / dnf で入れると、旧スクリプトが配置したファイルはパッケージのものに置き換わり、apt / dnf で外すときにまとめて消えます。
 
@@ -171,6 +172,30 @@ i18n.inputMethod = {
 
 home-manager では、overlay を当てて、上の fcitx5 のときと同じ `i18n.inputMethod` を書きます。NixOS 以外では、home-manager が入れる nixpkgs の fcitx5 で動きます (ディストリビューションの fcitx5 は、Nix で入れたアドオンを読めません)。
 
+<a name="fcitx5-の-flatpak-steamos-など"></a>
+
+### fcitx5 の Flatpak (SteamOS など)
+
+Flathub の fcitx5 (`org.fcitx.Fcitx5`) を使う環境では、fcitx5 の Flatpak の extension `org.fcitx.Fcitx5.Addon.Meltype` を入れます。Flatpak のリポジトリから入れると、以後 `flatpak update` で更新できます。初回だけ、リポジトリを登録します。
+
+```bash
+flatpak install flathub org.fcitx.Fcitx5  # fcitx5 の Flatpak をまだ入れていなければ
+flatpak remote-add --if-not-exists meltype https://pkg.meltype.moe/flatpak/meltype.flatpakrepo
+flatpak install meltype org.fcitx.Fcitx5.Addon.Meltype
+```
+
+リポジトリを登録せずに入れるときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う `.flatpak` (x86_64 は `meltype-<version>-x86_64.flatpak`、ARM64 は `meltype-<version>-aarch64.flatpak`) をダウンロードして、次のコマンドでインストールします。この入れ方では `flatpak update` で更新されません。
+
+```bash
+flatpak install ./meltype-<version>-x86_64.flatpak
+```
+
+Meltype は fcitx5 の Flatpak のサンドボックスの中で動きます。ほかの入れ方と次の点が違います。
+
+- アプリの一覧に「Meltype」は出ません。設定は、fcitx5 のトレイのメニューの「Meltype の設定…」か、fcitx5 の設定の Meltype の「設定」で開きます
+- 設定と学習データは `~/.var/app/org.fcitx.Fcitx5/data/Meltype` にあります。ほかの入れ方の Meltype (`~/.local/share/Meltype`) とは共有しません
+- `config.json` の `"ZenzaiServerPath"`・`"ZenzaiModelPath"` には、サンドボックスの中から見える場所 (`~/.var/app/org.fcitx.Fcitx5/` の下など) を書きます
+
 <a name="以前の-url-で登録した人"></a>
 
 ### 以前の URL で登録した人
@@ -222,7 +247,7 @@ sudo dnf upgrade --refresh
 
 設定「カッコを打ったら中にカーソルを移動」が ON のとき、`「」`・`（）`・`()`・`“”`・`''` などの空の括弧・引用符を <kbd>Enter</kbd> で確定すると、改行せず括弧の中へ移ります。
 
-ユーザー辞書・定型文・学習データも「Meltype」で扱います。設定と学習データは `~/.local/share/Meltype` にあります。
+ユーザー辞書・定型文・学習データも「Meltype」で扱います。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
 
 <a name="困ったとき"></a>
 
@@ -239,7 +264,7 @@ pkill -f ibus-engine-meltype || true
 /opt/meltype/ibus-engine-meltype
 ```
 
-「Meltype」が開かないときは、`~/.local/share/Meltype/crash.log` の内容を送ってください。
+「Meltype」が開かないときは、`~/.local/share/Meltype/crash.log` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype/crash.log`) の内容を送ってください。
 
 fcitx5 では、ログアウト・ログイン後も動かなければ、fcitx5 の設定に Meltype が追加されているか、IBus と fcitx5 を同時に使っていないかを確かめてください。
 
@@ -249,4 +274,4 @@ fcitx5 では、ログアウト・ログイン後も動かなければ、fcitx5 
 
 ## アンインストール
 
-Ubuntu / Debian は `sudo apt remove meltype`、Fedora・RHEL 9 系は `sudo dnf remove meltype meltype-fcitx5`、Arch Linux は `sudo pacman -R meltype` で外します。Fedora・RHEL 9 系で fcitx5 のアドオンを入れていなければ `meltype` だけを指定します。設定と学習データ `~/.local/share/Meltype` は残るので、要らなければ消してください。
+Ubuntu / Debian は `sudo apt remove meltype`、Fedora・RHEL 9 系は `sudo dnf remove meltype meltype-fcitx5`、Arch Linux は `sudo pacman -R meltype`、Flatpak は `flatpak uninstall org.fcitx.Fcitx5.Addon.Meltype` で外します。Fedora・RHEL 9 系で fcitx5 のアドオンを入れていなければ `meltype` だけを指定します。設定と学習データ `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) は残るので、要らなければ消してください。Flatpak のリポジトリの登録は `flatpak remote-delete meltype` で消します。

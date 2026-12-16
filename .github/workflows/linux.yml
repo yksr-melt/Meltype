@@ -1,9 +1,9 @@
-# Linux 版 (linux/、IBus・fcitx5) をビルドしてテストし、ビルド済みのファイルの zip と .deb・.rpm・pacman のパッケージを Artifacts に置く。
-#   app・rpm・rpm-el9・pacman … Linux 版・Mozc (mozc_server)・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
-#                       Linux 版のコードを変えた Pull Request では、app のビルドとテストだけを流す (.deb・.rpm・pacman のパッケージは作らない)
+# Linux 版 (linux/、IBus・fcitx5) をビルドしてテストし、ビルド済みのファイルの zip と .deb・.rpm・pacman・Flatpak のパッケージを Artifacts に置く。
+#   app・rpm・rpm-el9・pacman・flatpak … Linux 版・Mozc (mozc_server)・共通部分を変えた main、手動実行、release.yml (タグ) から呼ばれたとき
+#                       Linux 版のコードを変えた Pull Request では、app のビルドとテストだけを流す (.deb・.rpm・pacman・Flatpak のパッケージは作らない)
 #   ime-ci   … IME の E2E の基盤 (linux/ime-tests) の契約のテスト
 #   ime-real … app が作った x64 の zip を、IBus と Chromium で実際に打って確かめる
-# リリースへの添付と apt・dnf・pacman のリポジトリの公開は release.yml。
+# リリースへの添付と apt・dnf・pacman・Flatpak のリポジトリの公開は release.yml。
 name: linux
 
 on:
@@ -352,6 +352,102 @@ jobs:
         with:
           name: meltype-linux-pacman
           path: linux/build/pacman/meltype-*.pkg.tar.zst
+          retention-days: 14
+
+  # Flathub の fcitx5 (org.fcitx.Fcitx5) の extension (SteamOS など、fcitx5 を Flatpak で使う環境向け)。
+  # 本体と Mozc (mozc_server) は app のジョブがビルドした zip のものを使い、fcitx5 のアドオンだけ、
+  # build-flatpak.sh がその時点の org.fcitx.Fcitx5//stable と SDK でビルドし直す。
+  # 確かめるコマンドは fcitx5 の Flatpak のサンドボックスの中 (flatpak run) で動かす。flatpak run はセッションバスが要るので dbus-run-session で動かす
+  flatpak:
+    if: github.event_name != 'pull_request'
+    needs: app
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            asset: linux
+          - runner: ubuntu-24.04-arm
+            asset: linux-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Packages
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y flatpak flatpak-builder xvfb xauth
+          # ワークアラウンド: Ubuntu 24.04 は AppArmor で非特権のユーザー名前空間を制限していて、
+          # flatpak-builder と flatpak run の bwrap が名前空間を作れないことがある
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meltype-${{ matrix.asset }}
+          path: linux/build/artifact
+      # build-flatpak.sh が org.fcitx.Fcitx5 と SDK を Flathub から --user に入れる。下のテストはそれを使う
+      - name: Package (Flatpak)
+        run: |
+          (cd linux/build && unzip -q artifact/Meltype-*.zip)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; else
+            version="$(sed -n 's|.*<version>\(.*\)</version>.*|\1|p;T;q' linux/build/Meltype-linux/meltype.xml)~test.$(date +%Y%m%d%H%M)"; fi
+          linux/build-flatpak.sh "$version" linux/build/Meltype-linux linux/build/flatpak
+          flatpak install --user --noninteractive linux/build/flatpak/meltype-*.flatpak
+          flatpak info --user org.fcitx.Fcitx5.Addon.Meltype
+      # 置かれたファイルと、本体・設定アプリ・Mozc・Zenzai が要るライブラリが fcitx5 の Flatpak の runtime にあるか。
+      # mozc_server は起動するとプロファイルに IPC のキーのファイルを書き、終わらせるまで動き続ける (timeout で止まると 124)
+      - name: Test package
+        run: |
+          dbus-run-session -- flatpak run --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
+          d=/app/addons/Meltype/lib/meltype
+          test -f /app/addons/Meltype/share/fcitx5/addon/meltype.conf
+          grep -qx "Icon=$d/icon.png" /app/addons/Meltype/share/fcitx5/inputmethod/meltype.conf
+          for f in $d/meltype-settings $d/libSkiaSharp.so $d/libHarfBuzzSharp.so $d/libMeltypeNative.so /app/addons/Meltype/lib/fcitx5/meltype.so; do
+            libs="$(ldd "$f")"; if grep 'not found' <<< "$libs"; then echo "::error::$f が要るライブラリがありません"; exit 1; fi
+          done
+          $d/zenzai/llama-server --version
+          ls $d/zenzai/*.gguf
+          profile="$(mktemp -d)"; status=0; MELTYPE_MOZC_PROFILE="$profile" timeout 5 $d/mozc/mozc_server || status=$?
+          test "$status" -eq 124
+          test -s "$profile/.session.ipc"
+          EOF
+      # fcitx5 の Flatpak が Meltype を入力メソッドの一覧に載せ、アドオンを読み込んで設定 (設定アプリのパス) を返すか
+      - name: Test fcitx5
+        run: |
+          dbus-run-session -- xvfb-run -a flatpak run --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
+          fcitx5 -d
+          controller=(gdbus call --session --dest org.fcitx.Fcitx5 --object-path /controller --method)
+          for _ in $(seq 20); do if ims="$("${controller[@]}" org.fcitx.Fcitx.Controller1.AvailableInputMethods 2> /dev/null)"; then break; fi; sleep 0.5; done
+          grep -q "'meltype', 'Meltype'" <<< "$ims"
+          config="$("${controller[@]}" org.fcitx.Fcitx.Controller1.GetConfig fcitx://config/inputmethod/meltype)"
+          grep -q "'/app/addons/Meltype/lib/meltype/meltype-settings'" <<< "$config"
+          EOF
+      # 設定アプリがサンドボックスの中で X11 のライブラリを読んで起動し、落ちずに開いたままでいるか (timeout で止まると 124)。
+      # 設定と学習データは、サンドボックスの XDG_DATA_HOME (~/.var/app/org.fcitx.Fcitx5/data) に置く
+      - name: Test settings app
+        run: |
+          status=0; dbus-run-session -- xvfb-run -a timeout 20 flatpak run --command=/app/addons/Meltype/bin/meltype-settings org.fcitx.Fcitx5 || status=$?
+          test "$status" -eq 124
+          test -d ~/.var/app/org.fcitx.Fcitx5/data/Meltype
+      # app のジョブと同じテストを、fcitx5 の Flatpak の SDK (flatpak run --devel) で、Flatpak の fcitx5 に対してビルドして動かす。
+      # fcitx5 の Flatpak はテスト用のアドオン (testfrontend など) も /app に入れている
+      - name: Test fcitx5 addon
+        run: |
+          mkdir -p linux/build/fcitx5-native
+          cp linux/build/Meltype-linux/libMeltypeNative.so linux/build/fcitx5-native/
+          dbus-run-session -- flatpak run --devel --filesystem="$PWD" --command=bash org.fcitx.Fcitx5 -euo pipefail -s <<'EOF'
+          cmake -S linux/fcitx5 -B linux/build/fcitx5-test -DBUILD_TESTING=ON -DFCITX5_KEYBOARD_CONF=/app/share/fcitx5/addon/keyboard.conf
+          cmake --build linux/build/fcitx5-test
+          HOME="$PWD/linux/build/fcitx5-home" MELTYPE_DIR="$PWD/linux/build/fcitx5-native" ctest --test-dir linux/build/fcitx5-test --output-on-failure
+          EOF
+      - name: Test removal
+        run: |
+          flatpak uninstall --user --noninteractive org.fcitx.Fcitx5.Addon.Meltype
+          dbus-run-session -- flatpak run --command=test org.fcitx.Fcitx5 ! -e /app/addons/Meltype
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meltype-${{ matrix.asset }}-flatpak
+          path: linux/build/flatpak/meltype-*.flatpak
           retention-days: 14
 
   # IME の E2E の基盤 (linux/ime-tests) 自身の契約のテスト。製品はビルドしない
