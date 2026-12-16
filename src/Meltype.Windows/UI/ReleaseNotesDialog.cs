@@ -156,7 +156,6 @@ internal sealed class ReleaseNotesDialog : Form
         var baseFont = text.Font;
         var first = true;
         var section = 0;
-        var bulletWidth = TextRenderer.MeasureText("・", baseFont, Size.Empty, TextFormatFlags.NoPadding).Width;
         foreach (var line in Config.ReleaseNotesMarkdown.Parse(markdown))
         {
             if (!first) text.AppendText("\n");
@@ -169,7 +168,10 @@ internal sealed class ReleaseNotesDialog : Form
                 : section++ % 2 == 0 ? (MeltypeLook.PinkDeep, MeltypeLook.PinkSoft)
                 : (MeltypeLook.SkyDeep, MeltypeLook.SkySoft);
             // 折り返した行を「・」の後ろの文字にそろえる
-            text.SelectionHangingIndent = line.Kind == Config.ReleaseNotesMarkdown.LineKind.Bullet ? bulletWidth : 0;
+            // 入れ子の箇条書きは「・」の前の空白の幅も足す
+            text.SelectionHangingIndent = line.Kind == Config.ReleaseNotesMarkdown.LineKind.Bullet
+                ? TextRenderer.MeasureText(new string(' ', line.Indent) + "・", baseFont, Size.Empty, TextFormatFlags.NoPadding).Width
+                : 0;
             var size = heading
                 ? line.HeadingLevel switch { 1 => 15F, 2 => 12F, 3 => 10.5F, _ => baseFont.Size }
                 : baseFont.Size;
