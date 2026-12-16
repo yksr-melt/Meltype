@@ -34,13 +34,13 @@ Apple シリコンでは、main の `mac.yml` の成果物 `meltype-mac` から�
     gh run download "$run_id" --repo meltype/Meltype --name meltype-mac --dir "$mozc_tmp"
     unzip -q "$mozc_tmp"/Meltype-*.zip -d "$mozc_tmp"
     mkdir -p native/mozc/bin/mac
-    cp "$mozc_tmp"/Meltype-mac/Meltype.app/Contents/Resources/mozc/{mozc_server,mozc.data,MOZC-LICENSE.txt,MOZC-CREDITS.html} native/mozc/bin/mac/
+    cp "$mozc_tmp"/Meltype-mac/Meltype.app/Contents/Resources/mozc/{mozc_server,mozc.data,MOZC-LICENSE.txt,MOZC-CREDITS.html,MOZC-UT-NOTICE.txt} native/mozc/bin/mac/
     chmod +x native/mozc/bin/mac/mozc_server
 )
 ```
 
 ブラウザーで取得する場合も GitHub へのログインが必要です。[Actions の mac](https://github.com/meltype/Meltype/actions/workflows/mac.yml) で、main の成功した実行を開き、Artifacts の `meltype-mac` をダウンロードします。
-ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `mozc_server`・`mozc.data`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
+ダウンロードした zip を展開すると、さらに `Meltype-*.zip` が入っています。それも展開し、`Meltype-mac/Meltype.app/Contents/Resources/mozc/` の `mozc_server`・`mozc.data`・`MOZC-LICENSE.txt`・`MOZC-CREDITS.html`・`MOZC-UT-NOTICE.txt` を、リポジトリの `native/mozc/bin/mac/` に置いてください。
 `mozc_server` に実行権限がなければ、`chmod +x native/mozc/bin/mac/mozc_server` を実行します。成果物の保存期間は 14 日です。期限切れの場合は、成果物が残っている main の成功した実行を選んでください。
 
 成果物は Apple シリコン用だけです。Intel Mac と、`native/mozc/mozc.patch` や `native/mozc/MOZC_COMMIT` を変えた場合は、[Bazelisk](https://github.com/bazelbuild/bazelisk) を用意して、次のように手元でビルドします。`BAZEL` で Bazelisk の場所を指定します。

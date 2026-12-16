@@ -38,7 +38,7 @@ fi
 src="$1"
 destdir="$2"
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server mozc/mozc.data zenzai/llama-server; do
+for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server mozc/mozc.data mozc/MOZC-UT-NOTICE.txt zenzai/llama-server; do
     if [[ ! -e "$src/$f" ]]; then
         echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2
         exit 1

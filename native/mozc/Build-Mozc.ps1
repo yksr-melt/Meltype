@@ -2,7 +2,8 @@
 # Copyright (C) 2026 Meltype Contributors
 #
 # Mozc の変換サーバー (mozc_server.exe) に mozc.patch を当ててビルドし、native\mozc\bin に置く。
-# Meltype の語の辞書の語を足した Mozc のデータ (mozc.data) もビルドして置く。Core は mozc_server を起動したら mozc.data を読ませる。
+# Meltype の語の辞書の語と Mozc-UT の辞書 (UT_DICTIONARIES に固定したもの) を足した Mozc のデータ (mozc.data) もビルドして置く。
+# Core は mozc_server を起動したら mozc.data を読ませる。取ってきた Mozc-UT の辞書は、MozcSource の ut-dictionaries\ に置いて使い回す。
 # Build-Package.ps1 / Install-Meltype.ps1 は、bin に mozc_server.exe があれば Meltype に同梱する (無ければ漢字に変換できない)。
 # GitHub Actions (.github/workflows/windows.yml の mozc) でも同じスクリプトでビルドする。
 #
@@ -18,11 +19,7 @@ param(
     # Visual Studio の VC フォルダー。省略すると vswhere で探す (Mozc の自動検出は一部の構成で失敗するため)。
     [string]$VcPath = '',
     # Bazel の結果を保存しておく場所 (GitHub Actions でビルドを速くするため)。省略すると使わない。
-    [string]$DiskCache = '',
-    # Mozc-UT の辞書 (mozcdic-ut.txt) を足す場合に指定する。省略すると環境変数 MELTYPE_UT_DICTIONARY。
-    # 指定しなければ、Mozc の辞書だけの mozc_server を作る (前回の統合は自動で取り消す)。
-    # 辞書は Mozc の辞書に足すだけで、同梱も再配布もしない (ライセンスは README.md)。
-    [string]$UtDictionary = $env:MELTYPE_UT_DICTIONARY
+    [string]$DiskCache = ''
 )
 $ErrorActionPreference = 'Stop'
 
@@ -115,28 +112,13 @@ if ($head -ne $commit) {
     Invoke-Native git @('-C', $MozcSource, 'submodule', 'update', '-q', '--init', '--recursive', '--depth', '1') 'Mozc のサブモジュールを取得できませんでした。'
 }
 $src = Join-Path $MozcSource 'src'
-$merge = Join-Path $here 'merge-ut-dictionary.py'
-if ($UtDictionary) {
-    if (-not (Test-Path -LiteralPath $UtDictionary -PathType Leaf)) {
-        throw "Mozc-UT の辞書が見つかりません: $UtDictionary"
-    }
-    $UtDictionary = (Resolve-Path -LiteralPath $UtDictionary).Path
-}
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-$utReport = Join-Path $bin 'MOZC-UT.json'
-# 統合した内容 (辞書と Mozc のハッシュ) は、ビルドが通ってから印 (MOZC-UT.json) にする。
-# 途中で失敗したときに印だけ消すと、前のビルドの mozc_server (Mozc-UT 入りのことがある) が
-# 標準の mozc_server に見えてしまうため、ビルドが終わるまでは書かない。
-$utPending = Join-Path $bin 'MOZC-UT.json.tmp'
-if (Test-Path -LiteralPath $utPending) { Remove-Item -LiteralPath $utPending -Force }
 
-# Mozc-UT の語は Mozc の辞書とは別の dictionary_ut.txt に置き、ビルドのたびに作り直す
-# (Mozc の辞書は書き換えないので、手元で書き換えた辞書も残る)。
-# dictionary_ut.txt はいつもビルドに含め、-UtDictionary が無いときは空にする。
+# Mozc-UT の語 (merge-ut-dictionary.py が書く dictionary_ut.txt) と Meltype の語の辞書の語 (make-meltype-dictionary.py が書く
+# dictionary_meltype.txt) は、Mozc の辞書とは別のファイルに置き、ビルドのたびに作り直す (Mozc の辞書は書き換えない)。
+# mozc_server はどちらも空にしてビルドし、語は mozc.data にだけ入れる (語を変えても mozc_server は変わらない)。
 # BUILD.bazel は "dictionary09.txt", の行を目印に、その次の行に足す。同じ書き換えを build-mozc.sh も行い、
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
-# Meltype の語の辞書の語 (make-meltype-dictionary.py が書く dictionary_meltype.txt) も同じように BUILD.bazel に足す。
-# mozc_server は dictionary_meltype.txt を空にしてビルドし、語は mozc.data にだけ入れる (語を変えても mozc_server は変わらない)。
 $dictionaryBuild = Join-Path $src 'data\dictionary_oss\BUILD.bazel'
 foreach ($name in @('dictionary_ut.txt', 'dictionary_meltype.txt')) {
     $buildText = [IO.File]::ReadAllText($dictionaryBuild)
@@ -148,10 +130,6 @@ foreach ($name in @('dictionary_ut.txt', 'dictionary_meltype.txt')) {
         [IO.File]::WriteAllText($dictionaryBuild, $buildText)
     }
     [IO.File]::WriteAllText((Join-Path $src "data\dictionary_oss\$name"), '')
-}
-
-if ($UtDictionary) {
-    Invoke-PythonUtf8 @($merge, '--mozc-src', $src, '--dictionary', $UtDictionary, '--report', $utPending) 'Mozc-UT の辞書を統合できませんでした。'
 }
 
 # Core (src\Meltype.Core) が使う Mozc の命令と品詞の表の写し (native\mozc\src) が、この版の Mozc と同じか確かめる。
@@ -194,8 +172,9 @@ try {
     if (-not $built) { throw 'ビルドした mozc_server_win.exe が bazel-out にありません。' }
     Write-Host "ビルドしたもの: $($built.FullName)"
     $built = $built.FullName
-    # Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc・同じ Mozc-UT の辞書から作る
+    # Mozc-UT の辞書と Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc から作る
     # (Mozc は版の違うデータを読まない。build-mozc.sh と同じ)。mozc_server の options から、ターゲットだけを替える
+    Invoke-PythonUtf8 @((Join-Path $here 'merge-ut-dictionary.py'), '--mozc-src', $src, '--cache', (Join-Path $MozcSource 'ut-dictionaries')) 'Mozc-UT の辞書を Mozc の辞書の形にできませんでした。'
     Invoke-PythonUtf8 @((Join-Path $here 'make-meltype-dictionary.py'), '--mozc-src', $src, '--words', (Join-Path $here '..\..\dictionaries\words')) 'Meltype の語の辞書を Mozc の辞書の形にできませんでした。'
     $options[1] = '//data_manager/oss:mozc_dataset_for_oss'
     Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'Mozc のデータのビルドに失敗しました。'
@@ -204,26 +183,20 @@ try {
     if (-not $data) { throw 'ビルドした mozc.data が bazel-out にありません。' }
     $data = $data.FullName
 }
-catch {
-    # ビルドできなかったので、前の mozc_server とその印はそのまま残す。
-    if (Test-Path -LiteralPath $utPending) { Remove-Item -LiteralPath $utPending -Force }
-    throw
-}
 finally {
     Pop-Location
 }
 
+# mozc_server と mozc.data はどちらもビルドできてから置くので、失敗したら前の組が残る
 Copy-Item -LiteralPath $built -Destination (Join-Path $bin 'mozc_server.exe') -Force
-# ビルドが通ったので、このフォルダーの mozc_server に合わせて印を入れ替える。
-if (Test-Path -LiteralPath $utReport) { Remove-Item -LiteralPath $utReport -Force }
-if (Test-Path -LiteralPath $utPending) { Move-Item -LiteralPath $utPending -Destination $utReport -Force }
 Copy-Item -LiteralPath $data -Destination (Join-Path $bin 'mozc.data') -Force
 # Bazel の出力は読み取り専用なので、上書きやアンインストールで困らないように外す。
 (Get-Item -LiteralPath (Join-Path $bin 'mozc_server.exe')).IsReadOnly = $false
 (Get-Item -LiteralPath (Join-Path $bin 'mozc.data')).IsReadOnly = $false
-# Mozc と辞書 (IPAdic など)・ライブラリのライセンス
+# Mozc と辞書 (IPAdic など)・ライブラリ、Mozc-UT の辞書のライセンス
 Copy-Item -LiteralPath (Join-Path $src 'data\installer\credits_en.html') -Destination (Join-Path $bin 'MOZC-CREDITS.html') -Force
 Copy-Item -LiteralPath (Join-Path $MozcSource 'LICENSE') -Destination (Join-Path $bin 'MOZC-LICENSE.txt') -Force
+Copy-Item -LiteralPath (Join-Path $here 'MOZC-UT-NOTICE.txt') -Destination $bin -Force
 # mozc_server が読み込む DLL のうち、Visual C++ のランタイムにあるものを横に置く。置いた DLL がさらに読み込むものも辿る。
 # ランタイムにも Windows にも無い DLL を使っていたら、配っても動かないので止める
 $server = Join-Path $bin 'mozc_server.exe'
@@ -255,10 +228,3 @@ if ($placed.Count -eq 0) { throw 'mozc_server が Visual C++ のランタイム�
 Set-Content -LiteralPath (Join-Path $bin 'VC-RUNTIME.txt') -Value $placed -Encoding ASCII
 Write-Host "Visual C++ のランタイムを置きました ($($crt.FullName)): $($placed -join ', ')"
 Write-Host "作成しました: $bin"
-if ($UtDictionary) {
-    Write-Host "この mozc_server には Mozc-UT の辞書が入っています ($utReport)。"
-    Write-Host '再配布するときは、辞書ごとのライセンスに従ってください (native\mozc\README.md)。'
-}
-else {
-    Write-Host 'Mozc-UT の辞書は入っていません (MELTYPE_UT_DICTIONARY を指定すると入ります)。'
-}

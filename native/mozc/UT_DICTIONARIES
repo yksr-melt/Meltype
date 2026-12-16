@@ -1,0 +1,11 @@
+# Mozc のデータ (mozc.data) に入れる Mozc-UT の辞書 (https://github.com/utuhiro78)。1 行に「名前<Tab>commit<Tab>.txt.bz2 の SHA-256」。
+# merge-ut-dictionary.py が mozcdic-ut-<名前> のリポジトリの <commit> から mozcdic-ut-<名前>.txt.bz2 を取ってきて、SHA-256 を確かめてから統合する。
+# jawiki は CC BY-SA の版が書かれていない (3.0 なら GPL-3.0 と組み合わせられない) ので、alt-cannadic は GPL-2.0 のみなので入れない (#3092)。
+# 辞書を足す・版を上げるときは、MOZC-UT-NOTICE.txt のライセンスの表示も直す。新しい版が出たら ut-dictionaries-update.yml が Issue を立てる
+# (EDICT2 の EDRDG のライセンスは、最新の版からデータを定期的に更新する手順を求めている)。
+personal-names	c2e80bb45d14fb546dc46c8b414662c1eeb73bf5	fde7081b6ba021d6b3dffcd3f81f82a9cc6811fe62fa18738e9de02f21ee69cc
+place-names	e2383cdb232f5624db02be8f445f4f63f95ecc43	229e21c29c9ce5ccffd61183f97700f2625ffc65685d1fc6cdc3bb86b313728e
+sudachidict	13129ddebe1cb8eabb63feccbe157adec4e1de01	1b9555338cc36606a5f497a2f57a0f9b948fa02d8c13d18ee9cfb5c99fb9d86e
+neologd	d8307abf02b830b185c9320822cffa0d0787c54e	231b9b5e4ad16baa3f79680f4e4615f7060511a41da4aac2149789eace3f2411
+edict2	8fe8f7918baf513c3d7e243807dfcda2d5c30139	1e62cb480101cbcc5a84ba981b370909e9f43973c1b7c6063c04a12eccd72530
+skk-jisyo	7c02e535bd6d999a715a53b58c3366f2401bfb7f	4fa522826bb103b788b4d7efd65127657c8d11a4b989e5278ac120114f59c273

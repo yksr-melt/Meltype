@@ -96,13 +96,13 @@ def main(argv: list[str]) -> int:
 
     merge_ut = load_merge_ut()
     mozc_src = args.mozc_src.expanduser().resolve()
-    id_def = merge_ut.load_id_def(mozc_src)
+    by_pos = merge_ut.load_id_def(mozc_src)
     pos_ids = {}
     for word_class, pos in POS_OF_CLASS.items():
-        if pos not in id_def.by_pos:
+        if pos not in by_pos:
             print(f"エラー: Mozc の id.def に「{pos}」がありません (Mozc の品詞の名前が変わった可能性があります)。", file=sys.stderr)
             return 1
-        pos_ids[word_class] = id_def.by_pos[pos]
+        pos_ids[word_class] = by_pos[pos]
     existing = merge_ut.read_mozc_entries(mozc_src)
     words = words_for_mozc(args.words)
     kept = [w for w in words if (w[0], w[1]) not in existing]

@@ -57,8 +57,7 @@ jobs:
       - name: Build
         run: dotnet build Meltype.sln -c Release
 
-      # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も辞書も要らない。
-      # 環境変数 MELTYPE_UT_DICTIONARY を指定したときだけ使うものなので、ビルドには影響しない。
+      # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も Mozc-UT の辞書も要らない。
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
@@ -144,7 +143,8 @@ jobs:
           path: |
             C:\bazel-cache
             C:\mozc\src\third_party_cache
-          key: mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
+            C:\mozc\ut-dictionaries
+          key: mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
           restore-keys: |
             mozc-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
       - name: Build mozc_server
