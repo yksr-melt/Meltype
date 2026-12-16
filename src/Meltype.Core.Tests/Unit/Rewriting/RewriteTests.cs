@@ -60,6 +60,8 @@ public static class RewriteTests
                      ("`` a ` b ", [E("iphone")], "iphone"),               // ` 1 つでは閉じない
                      ("`` a `` ", [E("iphone")], "iPhone"),                // 同じ数で閉じる
                      ("```js\n", [E("iphone")], "iphone"),                 // 言語名のあるコードブロック
+                     ("marker = '\"\"\"'\nconfig = \"\"\"\nhost: ", [E("iphone")], "iphone"), // 普通の文字列の中の """ は数えない
+                     ("s = \"```\" ", [E("iphone")], "iPhone"),           // 普通の文字列の中の ``` は数えない
                  })
         {
             var context = Context with { Before = () => before };

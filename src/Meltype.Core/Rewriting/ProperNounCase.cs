@@ -30,50 +30,78 @@ internal static class ProperNounCase
     /// <summary>
     /// before (語より前の文字) の後ろが、引用符 (" ' `)・複数行の文字列 (""" ''')・Markdown のコードブロック (```) の中か。引用符の中はパッケージ・イメージなどの名前
     /// (require('jquery')・image = "mysql"・`jquery`) を小文字で書く所で、大文字に直すと動かなくなる。入力欄の種類によらず、打った文字だけで決める。
-    /// 複数行の文字列とコードブロックは、before 全体で開きと閉じの記号が奇数個ならその中。今の行の引用符を数えるときは、この 3 文字の記号を飛ばす。
-    /// 引用符は今の行で閉じていないもの。' は英字・数字の直後なら語の中 (don't) なので数えない。\ の次の文字は飛ばす (` の中は飛ばさない)。
+    /// before を先頭から読み、開きと閉じを順に追う。引用符・インラインコードは改行で終わり、複数行の文字列・コードブロックは同じ記号で閉じるまで続く。
+    /// ' は英字・数字の直後なら語の中 (don't) なので数えない。引用符の中では \ の次の文字を飛ばす (` の中は飛ばさない)。
     /// ` は続けて打った数で開き、同じ数の ` で閉じる (Markdown の `` ` `` は、中に ` を書けるインラインコード)。
+    /// コードの入力欄の文字列の判定 (Ime の LineContext.Classify・OpenBlock) と同じ決まりにする。片方を変えたら、もう片方も見る。
     /// </summary>
     internal static bool Quoted(string before)
     {
-        foreach (var block in (ReadOnlySpan<string>)["```", "\"\"\"", "'''"])
-            if (Count(before, block) % 2 == 1) return true;
-        var line = before[(before.LastIndexOfAny(['\r', '\n']) + 1)..];
-        char? quote = null;
-        var ticks = 0; // ` で開いたときの ` の数
-        for (var i = 0; i < line.Length; i++)
+        string? block = null; // 開いている複数行の文字列・コードブロックの記号
+        char? quote = null;   // 開いている引用符 (` はインラインコード)
+        var ticks = 0;        // ` で開いたときの ` の数
+        for (var i = 0; i < before.Length; i++)
         {
-            var c = line[i];
-            if (c == '`' && quote is null or '`')
+            var c = before[i];
+            if (block is { } open)
             {
-                var run = 1;
-                while (i + run < line.Length && line[i + run] == '`') run++;
-                i += run - 1;
-                if (quote is null && run < 3) (quote, ticks) = ('`', run);
-                else if (quote is not null && run == ticks) quote = null;
+                if (string.CompareOrdinal(before, i, open, 0, open.Length) == 0)
+                {
+                    block = null;
+                    i += open.Length - 1;
+                }
                 continue;
             }
-            if (quote is null && c is '"' or '\'' && i + 2 < line.Length && line[i + 1] == c && line[i + 2] == c)
+            if (c is '\r' or '\n')
             {
-                i += 2;
+                quote = null;
                 continue;
             }
-            if (quote is '`') continue;
-            if (quote is { } open)
+            if (quote is '`')
+            {
+                if (c == '`')
+                {
+                    var run = Run(before, i);
+                    if (run == ticks) quote = null;
+                    i += run - 1;
+                }
+                continue;
+            }
+            if (quote is { } q)
             {
                 if (c == '\\') i++;
-                else if (c == open) quote = null;
+                else if (c == q) quote = null;
                 continue;
             }
-            if (c == '"' || c == '\'' && !(i > 0 && char.IsLetterOrDigit(line[i - 1]))) quote = c;
+            if (BlockAt(before, i) is { } opened)
+            {
+                block = opened;
+                i += opened.Length - 1;
+                continue;
+            }
+            if (c == '`')
+            {
+                ticks = Run(before, i);
+                quote = '`';
+                i += ticks - 1;
+            }
+            else if (c == '"' || c == '\'' && !(i > 0 && char.IsLetterOrDigit(before[i - 1]))) quote = c;
         }
-        return quote is not null;
+        return block is not null || quote is not null;
     }
 
-    private static int Count(string text, string value)
+    private static string? BlockAt(string text, int index)
     {
-        var count = 0;
-        for (var at = text.IndexOf(value, StringComparison.Ordinal); at >= 0; at = text.IndexOf(value, at + value.Length, StringComparison.Ordinal)) count++;
-        return count;
+        foreach (var block in (ReadOnlySpan<string>)["```", "\"\"\"", "'''"])
+            if (string.CompareOrdinal(text, index, block, 0, block.Length) == 0) return block;
+        return null;
+    }
+
+    /// <summary>index から続く ` の数。</summary>
+    private static int Run(string text, int index)
+    {
+        var end = index;
+        while (end < text.Length && text[end] == '`') end++;
+        return end - index;
     }
 }

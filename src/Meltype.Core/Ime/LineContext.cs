@@ -58,6 +58,7 @@ internal static class LineContext
     /// 前の行から始まって、まだ閉じていない複数行の文字列・コメントがあれば、その種類 (無ければ null)。
     /// 1 行のコメント (# //) と 1 行の文字列 ("…" '…') の中の """ /* は数えない。
     /// continuedBlock は、今の行の開始時に前の行のブロックが続いていたか。今の行で閉じても、行頭の指令にはしない。
+    /// 引用符・複数行の文字列の読み方は、固有名詞の補正の Rewriting.ProperNounCase.Quoted と同じ決まりにする。片方を変えたら、もう片方も見る。
     /// </summary>
     private static LineKind? OpenBlock(string text, Settings settings, bool terminal, out bool continuedBlock)
     {
