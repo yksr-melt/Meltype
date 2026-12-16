@@ -36,7 +36,7 @@
 
 変換エンジンは Core が別プロセスで実行する。Mozc は `mozc_server` (Mozc に `native/mozc/mozc.patch` を当ててビルドしたもの。Core の `src/Meltype.Core/Conversion/Engines/MozcServer.cs` が Mozc の IPC で Mozc の命令を送る)、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、1 行の要求 (`src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs`) に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
+`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 
@@ -240,7 +240,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 機能を追加するか判断するときは [CONTRIBUTING.md](CONTRIBUTING.md) の「運営の方針」、PR を出すときは「Pull Request を送る場合」を読む。
 画面・Web サイト・画像の色を変更するときは、先に [docs/dev/VISUAL_DESIGN.md](docs/dev/VISUAL_DESIGN.md) を読み、変更した色を同じ PR で更新する。
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
-コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
+コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`src/Meltype.Core/Libraries/CodeText/`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
 テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。
 
 ## AGENTS.md の書き方

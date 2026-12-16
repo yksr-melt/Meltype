@@ -566,17 +566,31 @@ public static class NotationTypingTests
     public static void ProperNouns_StayLowercaseInQuotesInAnyField()
     {
         // コードの入力欄でなくても (チャット・Markdown)、引用符・コードの中の名前は直さない
-        foreach (var preceding in new[] { "docker pull \"", "`", "```\n" })
+        foreach (var (preceding, typed, expected) in new[]
+                 {
+                     ("docker pull \"", "mysql", "mysql"),
+                     ("require('", "mysql", "mysql"),
+                     ("`", "mysql", "mysql"),                                    // Markdown のインラインコード
+                     ("```\nconst a = 1;\n", "mysql", "mysql"),                  // Markdown のコードブロック
+                     ("これは ", "mysql", "MySQL"),                               // 文章の中は直す
+                     ("\"a\" ", "mysql", "MySQL"),                               // 閉じた引用符の後
+                     ("don't ", "mysql", "MySQL"),                               // 語の中の '
+                     ("\"\n", "mysql", "MySQL"),                                 // 前の行の引用符
+                     ("\"a\\\"", "mysql", "mysql"),                              // \" は閉じない
+                     ("config = \"\"\"\nhost: ", "mysql", "mysql"),              // 前の行から続く複数行の文字列 (Python)
+                     ("x = \"\"\"\nfoo\n\"\"\"\n", "mysql", "MySQL"),            // 閉じた複数行の文字列の次の行
+                     ("# \"\"\" in comment\nconfig = \"\"\"\nhost: ", "mysql", "mysql"), // コメントの中の """ は数えない
+                     ("marker = '\"\"\"'\nconfig = \"\"\"\nhost: ", "mysql", "mysql"), // 文字列の中の """ は数えない
+                     ("```js\n", "mysql", "mysql"),                              // 言語名のあるコードブロック
+                     ("```\ncode\n```\n", "mysql", "MySQL"),                     // 閉じたコードブロックの後
+                     ("s = \"```\"\n", "mysql", "MySQL"),                        // 文字列の中の ``` は数えない
+                 })
         {
             var k = new Keyboard();
             k.Host.PrecedingText = preceding;
-            k.Type("mysql");
-            Assert.Equal("mysql", k.Showing, preceding);
+            k.Type(typed);
+            Assert.Equal(expected, k.Showing, preceding);
         }
-        var prose = new Keyboard();
-        prose.Host.PrecedingText = "これは ";
-        prose.Type("mysql");
-        Assert.Equal("MySQL", prose.Showing, "文章の中は直す");
     }
 
     [Fact]

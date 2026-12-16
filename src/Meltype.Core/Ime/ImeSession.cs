@@ -10,6 +10,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Input;
+using Meltype.Libraries.CodeText;
 using Meltype.Learning;
 
 namespace Meltype.Ime;

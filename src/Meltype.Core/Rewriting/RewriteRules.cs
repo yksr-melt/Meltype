@@ -17,9 +17,9 @@ internal readonly record struct RewriteClause(RewriteClauseKind Kind, string Tex
 
 /// <summary>
 /// <see cref="RewriteRules.Typed"/> の規則に渡す文脈。ProperNoun は打った語を固有名詞の表記に直した形 (直さない語なら null。ユーザーが小文字で確定した語は null)。
-/// Before は文節の並びより前に確定した文字 (分からなければ null)。読むたびに求めるので、使う規則だけが呼ぶ。
+/// Quoted は、文節の並びの中で語より前に打った文字を受け取り、その後ろ (語の位置) が引用符・コードの中か。確定済みの文字を読むので、使う規則だけが呼ぶ。
 /// </summary>
-internal sealed record TypedContext(Func<string, string?> ProperNoun, Func<string?>? Before = null);
+internal sealed record TypedContext(Func<string, string?> ProperNoun, Func<string, bool>? Quoted = null);
 
 /// <summary><see cref="RewriteRules.Converted"/> の規則に渡す文脈。Before は文節の並びより前に確定した文字、Keigo は敬語に書き換えるか (設定「敬語モード」)。</summary>
 internal sealed record ConvertedContext(string Before, bool Keigo);

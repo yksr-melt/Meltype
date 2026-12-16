@@ -3,6 +3,7 @@
 
 using Meltype.Detection;
 using Meltype.Learning;
+using Meltype.Libraries.CodeText;
 using Meltype.Rewriting;
 
 namespace Meltype.Conversion;
@@ -46,8 +47,11 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
         return Detector.ProperNouns.AutoCanonical(raw);
     }
 
-    /// <summary>書き換えの規則に渡す文脈。</summary>
-    internal TypedContext Rewriting => new(ProperNoun, () => Context().PrecedingText);
+    /// <summary>
+    /// 書き換えの規則に渡す文脈。引用符・コードの中かは、入力欄の種類によらず、キャレットの前の確定済みの文字と打った文字だけで決める
+    /// (チャット・Markdown に書くコードも同じ)。決まりはコードの入力欄の文字列の判定と共通。
+    /// </summary>
+    internal TypedContext Rewriting => new(ProperNoun, typed => CodeText.Classify(Context().PrecedingText + typed, Settings) == LineKind.String);
 }
 
 /// <summary>
