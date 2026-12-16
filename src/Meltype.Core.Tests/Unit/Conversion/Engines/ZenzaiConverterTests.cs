@@ -188,8 +188,11 @@ public static class ZenzaiConverterTests
         var time = new FakeTimeProvider();
         using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
         using var zenzai = Zenzai(server, mozc);
+        var notified = 0;
+        zenzai.ResultReady += () => Interlocked.Increment(ref notified);
         for (var i = 0; i < 5; i++) Assert.True(zenzai.ConvertClauses("きしゃがきた", null) is null, "Mozc が答えないので作れない");
         lock (server.Prompts) Assert.Equal(1, server.Prompts.Count, "Mozc が答えない間に同じ読みを何度頼んでも、llama-server には 1 回だけ頼む");
+        Assert.Equal(0, Volatile.Read(ref notified), "表示が変わる答えが無いので知らせない (知らせると、再描画が同じ読みを頼み続ける)");
         answering = true;
         // 失敗が続いた Mozc が試し直すまで待つ
         time.Advance(MozcConverter.RetryAfter);

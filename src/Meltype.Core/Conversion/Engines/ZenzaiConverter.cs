@@ -220,10 +220,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         {
             // 答えが無くても知らせる。ライブ変換の表示 (ZenzaiUse.Require) は Zenzai の答えを待って Mozc の答えを見せていないので、
             // 時間切れで休む・続けて失敗して諦めると、Mozc の答えに替える。知らせないと、次の打鍵まで表示がかなのまま。
-            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みと Mozc が答えなかった読みは推論し直さない (_cache・_unbuilt) ので、同じ読みを推論し続けない。
-            // 壊れた答えも知らせる (使うかは HybridConverter が Mozc の候補と比べて決めるので、ここでは分からない。使わなければ表示は変わらない)
-            ConvertNow(request.Hiragana, request.Context, request.Key);
-            ResultReady?.Invoke();
+            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みは頼み直さない (_cache) ので、同じ読みを頼み続けない。
+            // Mozc が答えなかったときは知らせない。表示が変わる答えが無く、知らせると Mozc が休む間、再描画が同じ読みを頼み続ける
+            if (ConvertNow(request.Hiragana, request.Context, request.Key)) ResultReady?.Invoke();
         }
         catch
         {
@@ -234,7 +233,8 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         }
     }
 
-    private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string context, string key)
+    // Mozc が答えなかったので答えを文節に分けられなかった (Mozc が戻るまで結果が決まらない) なら false
+    private bool ConvertNow(string hiragana, string context, string key)
     {
         string? completed;
         lock (_gate) _unbuilt.Remove(key, out completed);
@@ -267,7 +267,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             if (built is ClauseBuild.Unanswered) _unbuilt[key] = completed!;
             else if (!slow) _cache[key] = clauses;
         }
-        return clauses;
+        return built is not ClauseBuild.Unanswered;
     }
 
     /// <summary>
