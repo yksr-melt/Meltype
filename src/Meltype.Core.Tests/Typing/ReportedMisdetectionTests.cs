@@ -31,16 +31,36 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_JapaneseWords()
     {
-        // readings-extra.txt (ぱっち・ひとめぼれ)。pat + ち・ひとめ + bore にしない
+        // 語の辞書の語 (candidates.txt の パッチ・一目惚れ)。pat + ち・ひとめ + bore にしない
         Check(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
-        // readings-extra.txt (とぐる・びるど・まーじ・ありゃ・ばんえつ・らぷらた・いぬがみけ)。と + guru・びる + doha・ar + や にしない
+        // 語の辞書の語 (candidates.txt の トグる・ビルド・マージ・ありゃ・磐越・ラプラタ・犬神家)。と + guru・びる + doha・ar + や にしない
         Check(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
-        // readings-extra.txt (ちがく)。chi + がく にしない。英単語の chi は今までどおり
+        // 語の辞書の語 (candidates.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
         Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
             ("bottomo", "botとも"), ("dottonet", "dotとnet"));
+    }
+
+    [Fact]
+    public static void Dictionary_WordDictionaryReadings()
+    {
+        // 分野の辞書の読み (domain-names.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
+        Check(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
+            // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
+            ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
+            // 絵文字の読みは入れない (omen を おめん・pain を ぱいん にしない)
+            ("omen", "omen"), ("pain", "pain"));
+    }
+
+    [Fact]
+    public static void Dictionary_WordDictionarySpellings()
+    {
+        // 語の辞書の 5 文字以上の綴り (ebitda・unicef・isofix)
+        Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
+            // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
+            ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
     }
 
     [Fact]

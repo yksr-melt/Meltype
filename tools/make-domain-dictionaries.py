@@ -42,11 +42,34 @@ HIRAGANA = re.compile(r'^[ぁ-ゖー]+$')
 # 漢字を含む表記。大きな辞書では、英字だけの書き方 (あいしゃ → AISHA) や数字で始まる語 (1000本。数の変換で出る) を入れない
 KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
-# よく使う語の読み (dictionaries/tables/readings.txt・readings-extra.txt)。この読みは変換エンジンの候補で足りていて、
-# 分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。分野の語は、よく使う語に無い読みだけにする
+# よく使う語の読み。この読みは変換エンジンの候補で足りていて、分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。
+# 分野の語は、よく使う語に無い読みだけにする。Core が日英の区切りでよく使う語として読むもの (WordDictionary.JudgingTexts の Common) と同じで、
+# dictionaries/tables/readings.txt と、分野の辞書・絵文字の辞書でない語の辞書の、英字の表記でない語の RARE でないひらがなの読み
 ROOT = Path(__file__).resolve().parent.parent
-COMMON = {line.split('\t')[0] for name in ('readings.txt', 'readings-extra.txt')
-          for line in (ROOT / 'dictionaries' / 'tables' / name).read_text(encoding='utf-8').splitlines() if line and not line.startswith('#')}
+
+
+def common_readings():
+    readings = set()
+    for line in (ROOT / 'dictionaries' / 'tables' / 'readings.txt').read_text(encoding='utf-8').splitlines():
+        if line and not line.startswith('#'):
+            readings.add(line.split('\t')[0])
+    for path in sorted((ROOT / 'dictionaries' / 'words').glob('*.txt')):
+        if path.name.startswith(('domain-', 'emoji')):
+            continue
+        for line in path.read_text(encoding='utf-8').splitlines():
+            if not line or line == '#' or line.startswith('# '):
+                continue
+            surface, *fields = line.split('\t')
+            if re.search(r'[A-Za-z]', surface):
+                continue
+            for field in fields:
+                reading, *flags = field.removeprefix('READING ').split(' ')
+                if field.startswith('READING ') and 'RARE' not in flags and HIRAGANA.match(reading):
+                    readings.add(reading)
+    return readings
+
+
+COMMON = common_readings()
 
 
 def to_hiragana(text):

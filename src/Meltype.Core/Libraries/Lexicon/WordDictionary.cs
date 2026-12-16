@@ -121,6 +121,69 @@ internal static class WordDictionary
         });
     }
 
+    private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
+    private static readonly System.Buffers.SearchValues<char> AsciiLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
+    private static readonly System.Buffers.SearchValues<char> Hiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖー");
+
+    /// <summary>
+    /// 日英の判定に使う、すべての組み込みの辞書の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。
+    /// Common と Rare は日本語の語の読みの「読み&lt;TAB&gt;活用の種類」の行 (readings.txt の形)、Spellings は英字の綴りの行 (english-words.txt の形)。どれも先頭に改行を付ける。
+    /// <list type="bullet">
+    /// <item>分野の辞書の語と RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
+    /// <item>絵文字の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
+    /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
+    /// </list>
+    /// </summary>
+    public static (string Common, string Rare, string Spellings) JudgingTexts => SharedJudgingTexts.Value;
+
+    private static readonly Lazy<(string Common, string Rare, string Spellings)> SharedJudgingTexts = new(() =>
+    {
+        var common = new System.Text.StringBuilder("\n");
+        var rare = new System.Text.StringBuilder("\n");
+        var spellings = new System.Text.StringBuilder("\n");
+        foreach (var name in EmbeddedNames)
+        {
+            if (name.StartsWith("emoji", StringComparison.Ordinal)) continue;
+            var domain = name.StartsWith("domain-", StringComparison.Ordinal);
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+            {
+                if (facts.Spelling is { } range && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
+                if (line[facts.Surface].ContainsAny(AsciiLetters)) return;
+                var kind = ConjugationKind(facts.Class);
+                foreach (var reading in readings)
+                {
+                    var text = line[reading.Text];
+                    if (!text.ContainsAnyExcept(Hiragana)) (domain || reading.Rare ? rare : common).Append(text).Append('\t').Append(kind).Append('\n');
+                }
+            });
+        }
+        return (common.ToString(), rare.ToString(), spellings.ToString());
+    });
+
+    /// <summary>readings.txt の活用の種類 (JMdict の品詞の記号)。活用しない語は空。</summary>
+    private static string ConjugationKind(WordClass wordClass) => wordClass switch
+    {
+        WordClass.VerbIchidan => "v1",
+        WordClass.VerbGodanK => "v5k",
+        WordClass.VerbGodanG => "v5g",
+        WordClass.VerbGodanS => "v5s",
+        WordClass.VerbGodanT => "v5t",
+        WordClass.VerbGodanN => "v5n",
+        WordClass.VerbGodanB => "v5b",
+        WordClass.VerbGodanM => "v5m",
+        WordClass.VerbGodanR => "v5r",
+        WordClass.VerbGodanW => "v5u",
+        WordClass.VerbIku => "v5k-s",
+        WordClass.VerbAru => "v5r-i",
+        WordClass.VerbGozaru => "v5aru",
+        WordClass.VerbTou => "v5u-s",
+        WordClass.VerbKuru => "vk",
+        WordClass.VerbSuru => "vs",
+        WordClass.AdjI => "i",
+        WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Interjection or WordClass.Number or WordClass.Symbol => "",
+        _ => throw new ArgumentOutOfRangeException(nameof(wordClass), wordClass, null),
+    };
+
     /// <summary>1 行の語の性質 (位置は行の中)。</summary>
     private readonly record struct LineFacts(Range Surface, WordClass Class, Range? Spelling, bool Variant);
 
