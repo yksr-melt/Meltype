@@ -1,6 +1,5 @@
-## 語彙
+## 方針
 
-- XY 問題
 - 状態マシン
 - 代数的データ型
 - 疎結合
@@ -10,10 +9,16 @@
 - 根本原因分析
 - fail-fast
 - Parse, don't validate
-- stringly typed
 - Structure-insensitive (Test Desiderata)
-- change-detector test
 - YAGNI
+- Stay in scope: プラットフォームに任せられるものは、Meltype で管理しない
+
+## アンチパターン
+
+- XY 問題
+- stringly typed
+- change-detector test
+- 車輪の再発明
 
 ## 構成
 
@@ -42,12 +47,15 @@
 - Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
-- マージした PR のブランチは Mergify が削除し、GitHub はそのブランチに向いた PR の base を変更せずに閉じる (#1909)。PR は main に向けて作成する。ほかの PR に依存する変更は、main に向けた PR の本文に `Depends-On: #<番号>` の行を書く。Mergify は、依存先の PR がマージされるまでその PR をマージしない (チェック「Mergify Merge Protections」)。
-- 曖昧なテキスト
+- ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
+- 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
   - 文脈依存: `nijigadeta` → 虹が出た / (AI に) 自我出た
   - `tone` / `soretone`
   - `dottonetto` / `dottonet`
+  - 大分 → だいぶ / だいぶん / おおいた
+  - Mozc が文節の区切りを誤り、Zenzai が正しい: `majidenodoitai` → マジで喉痛い / `genteigachakiterujan` → 限定ガチャ来てるじゃん
+  - Zenzai のハルシネーション: `suiikirokujou` → 水域測定値上 (#3007)
 - `tools/make-*` の出力は手で編集せず、スクリプトを実行して再生成する。辞書は先頭のコメントに生成元のスクリプトが書いてある。
 
 ## Issue に取り組むとき
@@ -113,11 +121,12 @@ dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単�
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
-# 辞書を変更したとき
+# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/ は WordDictionaryTests が検査する)
 node tools/check-dictionaries.ts
+dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは、Mozc の `mozc_server` で漢字変換する。`mozc_server` は `node tools/fetch-mozc.ts` で取得する（`native/mozc/MOZC_RELEASE` の版のリリースの zip から取り出す）。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使う。どちらも無ければエラーになる（判定だけで打つならコマンドの前に `--judge-only` を付ける）。`native/mozc/build-mozc.sh` で手元ビルドして `MELTYPE_MOZC` に指定するのは、`mozc.patch` や `MOZC_COMMIT` を変更したときだけ（初回 30〜40 分かかる）。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すれば、Zenzai も使って打った結果を `zenzai` に出力する (Windows のリリースの zip の `zenzai\` にある)。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは `mozc_server` を使う。`node tools/fetch-mozc.ts` で取得するか、環境変数 `MELTYPE_MOZC` で指定する。`mozc.patch`・`MOZC_COMMIT` を変えたときは、`native/mozc/build-mozc.sh` でビルドしたものを指定する。判定だけで打つならコマンドの前に `--judge-only` を付ける。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すると、Zenzai も使って打った結果を `zenzai` に出力する。どちらもリリースに同梱の `zenzai/` にある。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 
@@ -142,6 +151,10 @@ mise install
 ```bash
 # フォーマットを修正する（CI は --verify-no-changes で同じ検査をする）
 dotnet format whitespace --folder
+
+# JavaScript・TypeScript のフォーマット (CI は biome format で同じ検査をする) と型検査
+pnpm run format
+pnpm run typecheck
 
 # 静的解析（CI は警告が 1 件でもあれば失敗する。EnableWindowsTargeting で Linux / macOS でも Windows 版を検査できる）
 dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true -p:EnableWindowsTargeting=true
@@ -171,16 +184,16 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
 - `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
-- `linux` の `app` の `.deb` の作成と `rpm` (`rpm-el9` を含む)
+- `linux` の `app` の `.deb` の作成・`rpm` (`rpm-el9` を含む)・`pacman`
 - `mac` の署名・公証
 - `android-preview` (Android のビルド。手動実行だけ)
+
+`nix` (Nix の flake のビルド) は、Core・設定アプリ・辞書を変えた PR では走らず、main への push で走る。NuGet の PackageReference を変えると main の `nix` が失敗するので、Nix があれば同じ PR で [nix/AGENTS.md](nix/AGENTS.md) の手順で `deps.json` を作り直す。Nix が無ければ作り直さずに出してよい (main で失敗したら、Nix を使う人が直す)。
 
 判定・変換を変更したら、次をテストに追加する。
 
 - 報告された例
 - 偽陽性になりそうな似た入力（`midi` を英語にする修正 (#1122) に対して `midika` → `身近` (#1179) など）
-
-打って Enter で確定した結果だけを確かめる例は、`src/Meltype.Core.Tests/typing/` の TSV に書く (形式は `TypingCaseTests.cs`)。テストは変換エンジンを使わずに打つので、期待は判定だけで確定した結果 (英字とかな) を書く。
 
 報告された例は `src/Meltype.Core.DevTools/data/issue-cases.tsv` にも `打ったもの<Tab>期待する結果` の形で追加する。
 
@@ -205,7 +218,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 ## 設定
 
-設定は最小限にする。削除できる設定は削除する。
+設定は最小限にする。必要なくなった設定は、その時点で削除する。
 
 全員が ON にして困るケースがない機能は、設定にせず常に ON にする。
 
@@ -213,14 +226,13 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 
 ## 守ること
 
-- 作業範囲の外で更新したほうがいいものがあれば、PR の本文の末尾に `## マージ後の TODO` の節を作り、1 行に 1 つ書く。Issue にするかはメンテナーが決める。
 - PR は [テンプレート](.github/PULL_REQUEST_TEMPLATE.md) どおりに書く。
 - PR のタイトルの先頭に、変更した場所のタグを付ける（`Core/Composition:`・`native/tip:`・`packaging:`・`bot:` など）。
 - AI を使ったことを PR に書く。テンプレートの「AI を使った」にチェックを入れ、使った部分を書く。
 - Issue・PR の本文・コメントと文書は日本語で書く。
 - PR に関係する箇所の文書が古ければ、利用者向けでも開発者向けでも更新する。利用者向けの文書（ルートの `README.md`・`SECURITY.md` と `docs/*.md`）は常時メンテ対象で、挙動を変更する PR では影響する箇所を探して同じ PR で更新する。
 - 利用者が知る必要がないことを利用者向けの文書に書かない。
-- 機能実装・枠組みの変更・状態や設定の追加は、先に Issue で相談する。
+- 機能実装・枠組みの変更・状態や設定の追加は、先に Issue で相談する。メンテナー (GitHub の `OWNER`・`MEMBER`・`COLLABORATOR`) の PR は除く。
 
 ## ほかの文書
 
@@ -230,3 +242,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
 コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
 テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。
+
+## AGENTS.md の書き方
+
+このリポジトリ固有のルールと、エージェントが知らない知識だけを書く。エージェントが知っている一般知識は書かない。

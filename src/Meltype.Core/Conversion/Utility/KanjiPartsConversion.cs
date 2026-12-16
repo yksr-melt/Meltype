@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using Meltype.Detection;
 using Meltype.Libraries.Lexicon;
 
@@ -9,7 +11,7 @@ namespace Meltype.Conversion.Utility;
 /// <summary>
 /// 部首・構成要素の呼び名を「に」でつないだ読み (ごんべんにふるとり) に、それらをすべて含む漢字 (誰・讎 …) を出す (#345)。
 /// 読みが分からない字や、口で説明された字を打つのに使う。
-/// 呼び名は dictionaries/radicals.txt、漢字の構成要素と並び (よく使う字が先) は dictionaries/kanji-parts.txt (KRADFILE・KANJIDIC2)。
+/// 呼び名は dictionaries/tables/radicals.txt、漢字の構成要素と並び (よく使う字が先) は dictionaries/tables/kanji-parts.txt (KRADFILE・KANJIDIC2)。
 /// 左右・上下の配置は KRADFILE に無いので見ない (同じ要素を含む字は並べて出す)。KRADFILE の要素は集合なので、
 /// 同じ要素を重ねた字 (林・森) は説明と区別できない。
 /// 候補は説明どおりの字 (余分な要素の少ない字) から出す。ほかの要素も含む字 (護 = 言 + 隹 + 又 …) はその後ろ。
@@ -19,7 +21,11 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     // よく使う要素の説明 (さんずいにくさかんむり) は当てはまる字が多い。説明どおりの字から、候補の一覧で選べる数だけ出す
     private const int MaxCandidates = 30;
 
-    private static readonly Lazy<(Dictionary<string, string> Names, (string Kanji, HashSet<string> Parts)[] Kanji)> Data = new(Load);
+    private static readonly Lazy<(FrozenDictionary<string, string> Names, ImmutableArray<(string Kanji, FrozenSet<string> Parts)> Kanji)> Data = new(() =>
+    {
+        var (names, kanji) = Load();
+        return (names.ToFrozenDictionary(names.Comparer), [.. kanji.Select(k => (k.Item1, k.Item2.ToFrozenSet(k.Item2.Comparer)))]);
+    });
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
@@ -50,7 +56,7 @@ internal sealed class KanjiPartsConversion : IUtilityConversion
     }
 
     /// <summary>読みが、ふだんの語の読み (readings.txt) でない呼び名と「に」で始まるか。</summary>
-    private static bool StartsWithRadicalName(string reading, Dictionary<string, string> names)
+    private static bool StartsWithRadicalName(string reading, FrozenDictionary<string, string> names)
     {
         for (var length = 1; length < reading.Length; length++)
         {

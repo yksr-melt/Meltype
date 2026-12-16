@@ -30,6 +30,19 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Meltype.Core\Meltype.Core.csproj" />
+    <!-- インストールのウィザード (SetupWindow) が使う。入れる処理は setup.exe と同じもの -->
+    <ProjectReference Include="..\Meltype.Setup.Core\Meltype.Setup.Core.csproj" />
+    <AvaloniaResource Include="..\..\docs\images\logo.png" Link="Assets\logo.png" />
+  </ItemGroup>
+  <!--
+    インストールのウィザード (Windows だけ) の文字は、公式サイトと同じ丸ゴシック (Zen Maru Gothic、SIL Open Font License 1.1) にする。
+    Mac・Linux 版には要らないので入れない (7 MB ほど大きくなる)。OFL は、フォントと一緒にライセンスを配ることを求めるので横に置く
+  -->
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win'))">
+    <AvaloniaResource Include="Fonts\*.ttf" />
+    <None Update="Fonts\OFL.txt" Link="ZenMaruGothic-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- 設定の項目は Settings のプロパティと属性 (DisplayName など) を reflection で読む。NativeAOT で削られないようにする -->
     <TrimmerRootAssembly Include="Meltype.Core" />
     <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)DataGrid.Substitutions.xml" />

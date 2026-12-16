@@ -68,10 +68,10 @@ internal sealed class MainWindow : Window
     public MainWindow(string[] args)
     {
         Title = "Meltype";
-        Width = 1000;
-        Height = 720;
+        // 大きさは指定せず Avalonia の既定に任せる。固定すると、拡大率が高い画面で作業領域に入らない (#3105)
         MinWidth = 640;
         MinHeight = 400;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
         Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
             new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
@@ -22,7 +23,7 @@ internal static class Quality
     /// <summary>変換ボックスで打つ例。Typed は打つ文字 (' ' は Space、Enter は最後に自動で押す)。Expected は入力欄に入る文字列。</summary>
     private sealed record TypingCase(string Category, string Typed, string Expected, string? Before = null);
 
-    private static readonly TypingCase[] Typing =
+    private static readonly ImmutableArray<TypingCase> Typing =
     [
         // --- 日本語の文 (テスト用の変換エンジンはかなのまま返す) ---
         new("日本語", "kyouhaiitenkidesune", "きょうはいいてんきですね"),
@@ -321,7 +322,7 @@ internal static class Quality
     ];
 
     /// <summary>コードの行のキャレット位置 (コメント・文字列の中か)。</summary>
-    private static readonly (string Line, LineKind Expected)[] CodeLines =
+    private static readonly ImmutableArray<(string Line, LineKind Expected)> CodeLines =
     [
         ("int x = 0;", LineKind.Code),
         ("// コメント", LineKind.Comment),
@@ -403,7 +404,7 @@ internal static class Quality
     ];
 
     /// <summary>「コード」のアプリで、フォーカスのある入力欄の種類 (プロセス名, UI Automation の名前, クラス名)。</summary>
-    private static readonly (string Process, string Name, string ClassName, CodeFocus Expected)[] Focuses =
+    private static readonly ImmutableArray<(string Process, string Name, string ClassName, CodeFocus Expected)> Focuses =
     [
         ("Code.exe", "Editor content;Press Alt+F1 for Accessibility Options.", "", CodeFocus.Editor),
         ("Code.exe", "The editor is not accessible at this time.", "", CodeFocus.Editor),
@@ -423,7 +424,7 @@ internal static class Quality
         ("devenv.exe", "", "", CodeFocus.Editor),
     ];
 
-    private static readonly (string Title, bool Document)[] Titles =
+    private static readonly ImmutableArray<(string Title, bool Document)> Titles =
     [
         ("README.md - Meltype - Visual Studio Code", true),
         ("Program.cs - Meltype - Visual Studio Code", false),
@@ -433,7 +434,7 @@ internal static class Quality
     ];
 
     /// <summary>よく使う英単語 (英数状態の検知で日本語と誤判定しないか)。</summary>
-    private static readonly string[] CommonEnglish =
+    internal static readonly ImmutableArray<string> CommonEnglish =
     [
         "the", "this", "that", "with", "from", "have", "what", "when", "where", "which", "there", "their", "would", "could", "should",
         "about", "after", "before", "because", "people", "think", "know", "want", "need", "like", "just", "only", "also", "very", "really",
@@ -488,7 +489,7 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
             Add(category, new Case($"[{category}] {(arrow >= 0 ? detail[..arrow] : detail)}", ok, detail));
         }
 
-        foreach (var (category, c) in TypingResults(TypingHarness.Detector)) Add(category, c);
+        foreach (var (category, c) in TypingResults(Detection.CompositionDetector.CreateDefault())) Add(category, c);
 
         // かな入力 (JIS)
         foreach (var (keys, expected) in new[] { ("byiaf", "こんにちは"), ("google", "google"), ("t@u", "がな"), ("github", "GitHub") })

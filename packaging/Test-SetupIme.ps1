@@ -64,6 +64,30 @@ function Uninstall-MeltypeIme([switch]$Explain) {
     & $powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $fixture 'setup-ime.ps1') -Source $source
     if ($LASTEXITCODE -ne 1) { throw 'Missing registration helper was not reported' }
     Write-Host 'PASS: missing registration helper is reported'
+
+    & {
+        # 実際のユーザー設定も UAC も触らず、PC 全体の登録を外す経路だけを確かめる。
+        $sourceHelper = Join-Path $fixture 'meltype-ime.ps1'
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'meltype-ime.ps1') -Destination $sourceHelper
+        . $sourceHelper
+        function Remove-MeltypeImeFromLanguageList { }
+        function Remove-Item { }
+        function Test-MeltypeImeRegistered { return $true }
+        function Invoke-Elevated([string]$Source, [string]$Mode) {
+            if ($Source -or $Mode -ne 'Unregister') { throw 'Unexpected elevation arguments' }
+            return 'ok'
+        }
+        New-Item -ItemType Directory -Path $source | Out-Null
+        Set-Content -LiteralPath (Join-Path $source 'Register-Tip.ps1') -Value '# fixture'
+        $MeltypeProgramFiles = Join-Path $testRoot 'Program Files'
+        if (Uninstall-MeltypeIme) { throw 'Missing Program Files script should leave machine registration in place' }
+        $installedTip = Join-Path $MeltypeProgramFiles 'Meltype\tip'
+        New-Item -ItemType Directory -Path $installedTip -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $installedTip 'Register-Tip.ps1') -Value '# fixture'
+        if (-not (Uninstall-MeltypeIme)) { throw 'The installed script should allow machine unregistration' }
+        Write-Host 'PASS: machine unregistration requires the Program Files script'
+    }
+
     # The last child intentionally failed; do not propagate its exit code to CI.
     $global:LASTEXITCODE = 0
 }

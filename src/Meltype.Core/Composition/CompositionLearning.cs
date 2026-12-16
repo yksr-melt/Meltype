@@ -30,9 +30,6 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     private static bool IsOperatorChoice(ChosenClause clause) =>
         MathOperator().IsMatch(clause.Reading) && clause.Text.IndexOfAny(['×', '÷', '+', '＋', '-', '－', '=', '＝']) >= 0;
 
-    /// <summary>変換履歴の語。</summary>
-    public string? LearnedConversion(string reading) => services.History?.Get(reading);
-
     /// <summary>確定した文節を学習する (次に同じ読みを変換したとき最初の候補にする)。context は英語 / 日本語の学習の文脈。</summary>
     public void Learn(IReadOnlyList<ChosenClause> clauses, bool? context)
     {
@@ -107,9 +104,9 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// ユーザーが自分で英字 / かなに直して確定した語を覚える (api と打って F10 で英字にした → 次から api は英字)。
     /// 自動の判定と違う方を選んだときだけ。1 語の英字だけを対象にする。automatic は自動の判定の区間。
     /// </summary>
-    public void LearnLanguage(TextReading text, IReadOnlyList<CompositionSegment> automatic, bool? context)
+    public void LearnLanguage(TypedText text, IReadOnlyList<CompositionSegment> automatic, bool? context)
     {
-        var raw = CompositionText.Raw(text);
+        var raw = text.Raw;
         if (raw.Length < 2 || !raw.All(char.IsAsciiLetter)) return;
         if (text.Mode == DisplayMode.HalfWidthAlphanumeric && text.Case == LetterCase.AsTyped && properNouns?.AutoCanonical(raw) is not null)
             services.History?.Remember(raw, raw);
@@ -119,7 +116,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
             case DisplayMode.HalfWidthAlphanumeric or DisplayMode.FullWidthAlphanumeric when !automatic.All(s => s.IsEnglish):
                 memory.Remember(raw, english: true, explicitChoice: true, context: context, recordText: recordText);
                 break;
-            case DisplayMode.Hiragana or DisplayMode.Katakana or DisplayMode.HalfWidthKatakana when automatic.Any(s => s.IsEnglish):
+            case var mode when mode.IsKana() && automatic.Any(s => s.IsEnglish):
                 memory.Remember(raw, english: false, explicitChoice: true, context: context, recordText: recordText);
                 break;
             case DisplayMode.Auto when text.SuggestionAccepted && automatic.All(s => s.IsEnglish):
@@ -169,7 +166,7 @@ internal abstract record LearningEffect
     }
 
     /// <summary>変換せずに確定した入力の英語 / 日本語 (<see cref="CompositionLearning.LearnLanguage"/>)。</summary>
-    public sealed record Language(TextReading Text, IReadOnlyList<CompositionSegment> Automatic, bool? Context) : LearningEffect
+    public sealed record Language(TypedText Text, IReadOnlyList<CompositionSegment> Automatic, bool? Context) : LearningEffect
     {
         public override void Apply(CompositionLearning learning) => learning.LearnLanguage(Text, Automatic, Context);
     }

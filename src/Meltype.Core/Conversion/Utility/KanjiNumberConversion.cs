@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text;
 
@@ -15,9 +16,9 @@ internal sealed class KanjiNumberConversion : IUtilityConversion
 {
     private const string Digits = "〇一二三四五六七八九";
     private const string FormalDigits = "零壱弐参四五六七八九";
-    private static readonly string[] SmallUnits = ["", "十", "百", "千"];
-    private static readonly string[] FormalSmallUnits = ["", "拾", "百", "千"];
-    private static readonly string[] BigUnits = ["", "万", "億", "兆"];
+    private static readonly ImmutableArray<string> SmallUnits = ["", "十", "百", "千"];
+    private static readonly ImmutableArray<string> FormalSmallUnits = ["", "拾", "百", "千"];
+    private static readonly ImmutableArray<string> BigUnits = ["", "万", "億", "兆"];
 
     public UtilityCandidates? Convert(UtilityInput input) =>
         input.Reading is { } reading && Candidates(reading) is { Count: > 0 } candidates
@@ -43,7 +44,7 @@ internal sealed class KanjiNumberConversion : IUtilityConversion
         return result.Distinct().ToList();
     }
 
-    private static string ToKanji(ulong value, string digits, string[] units, bool omitOne)
+    private static string ToKanji(ulong value, string digits, ImmutableArray<string> units, bool omitOne)
     {
         var builder = new StringBuilder();
         var groups = new List<ulong>();

@@ -17,10 +17,12 @@ enum Message {
     SendCaret,
     /// 設定が変わった (TipServer.SettingsChangedMessage)
     SettingsChanged,
+    /// 切り替えキーに登録した CapsLock の押下 (TipServer.CapsLockMessage)。wParam は押していた修飾キー (Shift=1, Ctrl=2, Alt=4, Win=8)
+    CapsLock,
 }
 
 impl Message {
-    const ALL: [Message; 4] = [Message::ConversionDone, Message::AltKey, Message::SendCaret, Message::SettingsChanged];
+    const ALL: [Message; 5] = [Message::ConversionDone, Message::AltKey, Message::SendCaret, Message::SettingsChanged, Message::CapsLock];
 
     fn id(self) -> u32 {
         WM_APP
@@ -29,6 +31,7 @@ impl Message {
                 Message::AltKey => 2,
                 Message::SendCaret => 3,
                 Message::SettingsChanged => 4,
+                Message::CapsLock => 5,
             }
     }
 
@@ -128,6 +131,10 @@ impl Ime {
         match message {
             Message::ConversionDone => self.finish_conversion_wait(),
             Message::AltKey => self.handle_alt_key(AltKey::from_message(wparam, lparam)),
+            Message::CapsLock => match u8::try_from(wparam.0).map_err(|_| "修飾キーは 1 バイト").and_then(Modifiers::try_from) {
+                Ok(held) => self.handle_caps_lock(held),
+                Err(e) => log!("CapsLock の知らせを読めません: {e}"),
+            },
             // 受け持たない間はキーを Meltype.exe に送らないので、一時停止が解けたことをキーの応答では知れない (#2675)
             Message::SettingsChanged => {
                 if !self.secure && !self.active() {

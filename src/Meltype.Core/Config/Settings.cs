@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using System.ComponentModel;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -164,7 +166,7 @@ public enum InputMode
 }
 
 [TypeConverter(typeof(ExpandableObjectConverter))]
-public sealed class AppRule
+public sealed record AppRule
 {
     [DisplayName("プロセス名"), Description("例: code.exe")]
     public string Process { get; set; } = "";
@@ -183,8 +185,6 @@ public sealed class AppRule
 
     [DisplayName("入力欄とみなす"), Description("入力欄で変換ボックスが出ないアプリで ON にします。")]
     public bool TextInput { get; set; }
-
-    public AppRule Clone() => (AppRule)MemberwiseClone();
 
     public override string ToString() => $"{Process}: {(Enabled ? "ON" : "OFF")}, {Kind ?? Profile.ToString()}, {Commit}{(TextInput ? ", 入力欄" : "")}";
 }
@@ -335,10 +335,6 @@ public sealed class Settings
      Description("空なら同梱のもの。")]
     public string ZenzaiModelPath { get; set; } = "";
 
-    [Category("変換"), DisplayName("Zenzai: 使う GPU"), Platforms(Platform.Windows | Platform.Linux),
-     Description("例: Vulkan0。空なら CPU。")]
-    public string ZenzaiDevice { get; set; } = "";
-
     [Category("便利変換"), DisplayName("リアルタイム敬語変換"),
      Description("例: りょうかい → 承知いたしました")]
     public bool KeigoMode { get; set; }
@@ -356,7 +352,7 @@ public sealed class Settings
 
     // 候補を出すかは、リポジトリが書いてあるかで決める。ON/OFF とリポジトリを別にすると、片方だけでは何も起きない組ができる (issue #1934)
     [Category("便利変換"), DisplayName("#番号で GitHub の Issue・PR"),
-     Description("リポジトリを書きます (例: yksr-melt/Meltype)。番号を api.github.com に問い合わせます。")]
+     Description("リポジトリを書きます (例: meltype/Meltype)。番号を api.github.com に問い合わせます。")]
     public string GitHubRepository { get; set; } = "";
 
     [Category("便利変換"), DisplayName("子音の略入力"),
@@ -514,7 +510,7 @@ public sealed class Settings
     public bool StopInGames { get; set; } = true;
 
     [Category("動作する場面"), DisplayName("アプリ別設定"), Description("macOS は bundle ID、Linux はプログラム名で指定します。")]
-    public List<AppRule> AppRules { get; set; } = DefaultAppRules();
+    public List<AppRule> AppRules { get; set; } = [];
 
     [Category("動作する場面"), DisplayName("独自の種類"), Description("アプリ別設定の「種類」に使えます。")]
     public List<AppKind> AppKinds { get; set; } = [];
@@ -635,20 +631,20 @@ public sealed class Settings
     public const string DefaultProfileName = "標準";
 
     /// <summary>
-    /// この PC で決める項目: 起動する llama-server・読み込むモデル・使う GPU (別の PC では場所も GPU も違う) と、
+    /// この PC で決める項目: 起動する llama-server・読み込むモデル (別の PC では場所が違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
     /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
     /// </summary>
-    private static readonly string[] LocalKeys =
+    private static readonly ImmutableArray<string> LocalKeys =
     [
-        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath), nameof(ZenzaiDevice),
+        nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
     ];
 
     /// <summary>
     /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
     /// </summary>
-    private static readonly HashSet<string> SharedKeys =
+    private static readonly FrozenSet<string> SharedKeys =
     [
         SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
         nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
@@ -761,13 +757,7 @@ public sealed class Settings
             if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject file ||
                 file["format"]?.GetValue<string>() != ProfileFileFormat || file["values"] is not JsonObject raw) return null;
             name = (file["name"]?.GetValue<string>() ?? "").Trim();
-            var fileVersion = file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1;
-            if (fileVersion < 8) MigrateToV8(raw);
-            if (fileVersion < 9) MigrateToV9(raw);
-            if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
-            if (fileVersion < 11) MigrateToV11(raw);
-            if (fileVersion < 13) MigrateToV13(raw);
-            if (fileVersion < 15) MigrateToV15(raw);
+            MigrateExportedValues(raw, file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1);
             InitializeToggleShortcuts(raw, name.Length == 0 ? "読み込んだプロファイル" : name);
             // 既定の設定に、知っている項目だけを重ねてから読み直す (型の違う値はここで例外になる)
             var merged = JsonSerializer.SerializeToNode(new Settings().Normalize(), JsonType)!.AsObject();
@@ -791,6 +781,19 @@ public sealed class Settings
         current.Profiles.First(p => p.Name == current.ActiveProfile).Values = current.ProfileValues();
         current.Profiles.Add(new SettingsProfile { Name = unique, Values = values });
         return current.SwitchProfile(unique);
+    }
+
+    /// <summary>書き出したプロファイルの値 raw を、書き出した版 fileVersion から今の版の形に移す。</summary>
+    private void MigrateExportedValues(JsonObject raw, int fileVersion)
+    {
+        if (fileVersion < 8) MigrateToV8(raw);
+        if (fileVersion < 9) MigrateToV9(raw);
+        if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
+        if (fileVersion < 11) MigrateToV11(raw);
+        if (fileVersion < 13) MigrateToV13(raw);
+        if (fileVersion < 15) MigrateToV15(raw);
+        if (fileVersion < 16) MigrateToV16(raw);
+        if (fileVersion < 17) MigrateToV17(raw);
     }
 
     /// <summary>旧プロファイルの追加キーを移行する。未設定と明示的な空の一覧は区別する。</summary>
@@ -842,7 +845,7 @@ public sealed class Settings
             if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 15;
+    public const int CurrentVersion = 17;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -862,7 +865,7 @@ public sealed class Settings
     }
 
     /// <summary>v12 で既定で OFF にしたリモートデスクトップのクライアント (Windows はプロセス名、macOS は bundle ID)。</summary>
-    private static readonly string[] RemoteDesktopClients =
+    private static readonly ImmutableArray<string> RemoteDesktopClients =
     [
         // Jump Desktop: 8.6 系の本体は JumpClient.exe、8.3 系には JumpDesktop.exe もある
         "JumpClient.exe", "JumpDesktop.exe",
@@ -872,25 +875,8 @@ public sealed class Settings
         "com.teamviewer.TeamViewer", "com.philandro.anydesk", "tv.parsec.www",
     ];
 
-    public static List<AppRule> DefaultAppRules() =>
-    [
-        // キー入力が別のマシン/VM に届くアプリ。保留すると相手側の IME 状態と食い違う。
-        new() { Process = "mstsc.exe", Enabled = false },
-        new() { Process = "msrdc.exe", Enabled = false },
-        // ほかのリモートデスクトップのクライアントも、接続先の IME と二重に変換し、確定のたびに前の文字が消える (#1894)。
-        // プロセス名・bundle ID は公開されている一覧 (LOLRMM など) とベンダーの文書から。違っていてもルールが当たらないだけ。
-        .. RemoteDesktopClients.Select(process => new AppRule { Process = process, Enabled = false }),
-        new() { Process = "vmconnect.exe", Enabled = false },
-        new() { Process = "VirtualBoxVM.exe", Enabled = false },
-        new() { Process = "vmware-vmx.exe", Enabled = false },
-        new() { Process = "vmware.exe", Enabled = false },
-        // 確定した文字を 1 文字ずつ送ると取り違える (「あいうえお」→「あああああ」)
-        new() { Process = "Resolve.exe", Enabled = true, Commit = CommitMethod.Paste },
-        .. CodeApps.Select(process => new AppRule { Process = process, Enabled = true, Profile = AppProfile.Code }),
-    ];
-
     /// <summary>既定で「コード」として扱うアプリ (コードエディター・IDE・ターミナル)。</summary>
-    public static readonly string[] CodeApps =
+    public static readonly ImmutableArray<string> CodeApps =
     [
         "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe", "devenv.exe",
         "idea64.exe", "pycharm64.exe", "webstorm64.exe", "rider64.exe", "clion64.exe", "goland64.exe",
@@ -907,6 +893,42 @@ public sealed class Settings
         "code", "code-insiders", "codium", "cursor", "windsurf", "zed", "zeditor", "sublime_text",
         "gnome-terminal-server", "konsole", "kitty", "alacritty", "wezterm-gui", "foot", "ghostty", "xterm", "tilix", "terminator", "xfce4-terminal",
     ];
+
+    /// <summary>
+    /// 既定のアプリ別設定。config.json には保存せず、<see cref="AppRules"/> に同じアプリのルールが無ければこれを使う。
+    /// AppRule は書き換えられるので、書き換えられない値で持ち、使うときに AppRule にする (打鍵のたびに引くので、全部は作らない)。
+    /// 静的フィールドは書いた順に初期化するので、<see cref="RemoteDesktopClients"/>・<see cref="CodeApps"/> より後に置く。
+    /// </summary>
+    private static readonly ImmutableArray<DefaultRule> DefaultRules =
+    [
+        // キー入力が別のマシン/VM に届くアプリ。保留すると相手側の IME 状態と食い違う。
+        new("mstsc.exe", Enabled: false),
+        new("msrdc.exe", Enabled: false),
+        // ほかのリモートデスクトップのクライアントも、接続先の IME と二重に変換し、確定のたびに前の文字が消える (#1894)。
+        // プロセス名・bundle ID は公開されている一覧 (LOLRMM など) とベンダーの文書から。違っていてもルールが当たらないだけ。
+        .. RemoteDesktopClients.Select(process => new DefaultRule(process, Enabled: false)),
+        new("vmconnect.exe", Enabled: false),
+        new("VirtualBoxVM.exe", Enabled: false),
+        new("vmware-vmx.exe", Enabled: false),
+        new("vmware.exe", Enabled: false),
+        // 確定した文字を 1 文字ずつ送ると取り違える (「あいうえお」→「あああああ」)
+        new("Resolve.exe", Enabled: true, Commit: CommitMethod.Paste),
+        .. CodeApps.Select(process => new DefaultRule(process, Enabled: true, Profile: AppProfile.Code)),
+    ];
+
+    // 同じプロセス名が 2 つあれば、先に書いたもの (AppRules と同じく、前から探して最初に当たったもの)
+    private static readonly FrozenDictionary<string, DefaultRule> DefaultRulesByProcess =
+        DefaultRules.GroupBy(rule => rule.Process, StringComparer.OrdinalIgnoreCase).ToFrozenDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    private sealed record DefaultRule(string Process, bool Enabled, AppProfile Profile = AppProfile.General, CommitMethod Commit = CommitMethod.Auto)
+    {
+        public AppRule ToRule() => new() { Process = Process, Enabled = Enabled, Profile = Profile, Commit = Commit };
+    }
+
+    private static AppRule[] DefaultAppRules() => [.. DefaultRules.Select(rule => rule.ToRule())];
+
+    private static AppRule? DefaultRuleFor(string? processName) =>
+        processName is { Length: > 0 } && DefaultRulesByProcess.TryGetValue(processName, out var rule) ? rule.ToRule() : null;
 
     public bool IsAppEnabled(string? processName) => FindRule(processName)?.Enabled ?? true;
 
@@ -953,20 +975,46 @@ public sealed class Settings
     // Clone (MemberwiseClone) が写さないように、フィールドではなく外の表に持つ
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Settings, Dictionary<(bool? AutoDetection, bool? LiveConversion), Settings>> AppCopies = [];
 
-    private AppRule? FindRule(string? processName)
+    private AppRule? FindRule(string? processName) => FindRule(AppRules, processName) ?? DefaultRuleFor(processName);
+
+    private static AppRule? FindRule(IEnumerable<AppRule> rules, string? processName) =>
+        string.IsNullOrEmpty(processName) ? null : rules.FirstOrDefault(rule => string.Equals(rule.Process, processName, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsDefault(AppRule rule) => DefaultRuleFor(rule.Process) is { } preset && rule with { Process = preset.Process } == preset;
+
+    /// <summary>既定のアプリ別設定にユーザーのルールを重ねた一覧 (設定画面の表)。既定のアプリの後ろに、既定に無いアプリを並べる。</summary>
+    public List<AppRule> AppRulesWithDefaults() =>
+    [
+        .. DefaultAppRules().Select(preset => (FindRule(AppRules, preset.Process) ?? preset) with { }),
+        .. AppRules.Where(rule => DefaultRuleFor(rule.Process) is null).Select(rule => rule with { }),
+    ];
+
+    /// <summary>
+    /// 設定画面で編集した表 (<see cref="AppRulesWithDefaults"/> の形) から、保存するルール (<see cref="AppRules"/>) を作る。
+    /// 既定と同じルールは保存しない。表から消した既定のアプリは、一般・有効のルールとして保存する (保存しないと既定のルールに戻る)。
+    /// </summary>
+    public static List<AppRule> AppRulesToSave(IReadOnlyList<AppRule> rules)
     {
-        if (string.IsNullOrEmpty(processName)) return null;
-        foreach (var rule in AppRules)
-        {
-            if (string.Equals(rule.Process, processName, StringComparison.OrdinalIgnoreCase)) return rule;
-        }
-        return null;
+        // 同じアプリの行が 2 つ以上あれば後ろを使うので、後ろが既定と同じでも前の行が残らないように、先に後ろだけにする
+        var last = LastRulePerApp(rules);
+        return
+        [
+            .. last.Where(rule => !IsDefault(rule)),
+            .. DefaultAppRules().Where(preset => FindRule(last, preset.Process) is null).Select(preset => new AppRule { Process = preset.Process }),
+        ];
     }
+
+    /// <summary>
+    /// 同じアプリ (大文字小文字は区別しない) のルールが 2 つ以上あれば、後ろ (あとから足した方) だけを残す。
+    /// config.json の Code.exe (コード) の後ろに Enabled: false の Code.exe を足しても、前の方が使われて OFF にならなかった (issue #233)
+    /// </summary>
+    private static List<AppRule> LastRulePerApp(IReadOnlyList<AppRule> rules) =>
+        rules.Where((rule, i) => !rules.Skip(i + 1).Any(later => string.Equals(later.Process, rule.Process, StringComparison.OrdinalIgnoreCase))).ToList();
 
     public Settings Clone()
     {
         var copy = (Settings)MemberwiseClone();
-        copy.AppRules = AppRules.Select(r => r.Clone()).ToList();
+        copy.AppRules = AppRules.Select(r => r with { }).ToList();
         copy.AppKinds = AppKinds.Select(k => k.Clone()).ToList();
         copy.Profiles = (Profiles ?? []).Select(p => p.Clone()).ToList();
         copy.ToggleShortcuts = ToggleShortcuts?.Select(b => b is null ? null! : b with { }).ToList();
@@ -997,7 +1045,6 @@ public sealed class Settings
             ToggleShortcuts = valid;
         }
         ShortcutExclusions = excluded;
-        ZenzaiDevice = ZenzaiDevice?.Trim() ?? "";
         // 数値で書いた config.json の、今は無い番号 (消した IME 自動切替・両方を判定) は初期値にする
         if (!Enum.IsDefined(Mode)) Mode = InputMode.Tsf;
         if (!Enum.IsDefined(InputStyle)) InputStyle = InputStyle.Romaji;
@@ -1018,9 +1065,7 @@ public sealed class Settings
         ActiveProfile = ActiveProfile.Trim();
         if (Profiles.All(p => p.Name != ActiveProfile)) Profiles.Insert(0, new SettingsProfile { Name = ActiveProfile });
         foreach (var rule in AppRules) rule.Process = rule.Process.Trim();
-        // 同じアプリの設定が 2 つ以上あれば、後ろ (あとから足した方) を使う。既定の一覧にある Code.exe (コード) の後ろに
-        // Enabled: false の Code.exe を足しても、前の方が使われて OFF にならなかった (issue #233)
-        AppRules = AppRules.Where((rule, i) => !AppRules.Skip(i + 1).Any(later => string.Equals(later.Process, rule.Process, StringComparison.OrdinalIgnoreCase))).ToList();
+        AppRules = LastRulePerApp(AppRules);
         return this;
     }
 
@@ -1036,18 +1081,9 @@ public sealed class Settings
         // 読み込み時に初期値になる。
         if (SettingsVersion < 4)
         {
-            // v4: アプリの種類 (コード) を追加。コードエディター・ターミナルを「コード」にする (ユーザーが OFF にしたものはそのまま)。
-            foreach (var process in CodeApps)
-            {
-                var rule = FindRule(process);
-                if (rule is null) AppRules.Add(new AppRule { Process = process, Enabled = true, Profile = AppProfile.Code });
-                else rule.Profile = AppProfile.Code;
-            }
-        }
-        if (SettingsVersion < 5)
-        {
-            // v5: 既定の「コード」のアプリに Maya (Script Editor) を追加。ユーザーが自分で入れていれば、そのまま。
-            if (FindRule("maya.exe") is null) AppRules.Add(new AppRule { Process = "maya.exe", Enabled = true, Profile = AppProfile.Code });
+            // v4: アプリの種類 (コード) を追加。ユーザーが書いたコードエディター・ターミナルのルールも「コード」にする (ユーザーが OFF にしたものは OFF のまま)。
+            foreach (var rule in AppRules)
+                if (CodeApps.Contains(rule.Process, StringComparer.OrdinalIgnoreCase)) rule.Profile = AppProfile.Code;
         }
         if (SettingsVersion < 6)
         {
@@ -1056,12 +1092,6 @@ public sealed class Settings
             LegacyHankaku = null;
             foreach (var profile in Profiles ?? [])
                 if (profile is not null) InitializeToggleShortcuts(profile.Values ??= new JsonObject(), profile.Name);
-        }
-        if (SettingsVersion < 12)
-        {
-            // v12: 既定で OFF にするリモートデスクトップに、Jump Desktop などのクライアントを追加。ユーザーが自分で入れていれば、そのまま。
-            foreach (var process in RemoteDesktopClients)
-                if (FindRule(process) is null) AppRules.Add(new AppRule { Process = process, Enabled = false });
         }
         // v7: 追加キーの文字列を共通の一覧へ移し、旧項目を保存しない。
         MigrateLegacyToggleShortcuts(report: true);
@@ -1072,6 +1102,8 @@ public sealed class Settings
         // v14: コード入力のコメントの記号を 1 つずつ ON / OFF にする設定を足した。既定は今までの動きと同じすべて ON なので、移す値は無い。
         // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) にまとめた。読み込む前の JSON で移す (MigrateToV15)。
         //      JapanesePunctuationAfterEnglish (英字の後ろの , . も句読点にする) を消して、いつも ON の動きにした。移す値は無い。
+        // v16: 「記号の形」の引用符の行 (" ') を、開きと閉じの組の行 ("" '') にした。読み込む前の JSON で移す (MigrateToV16)。
+        // v17: アプリ別設定に既定のルールを保存しないようにした。読み込む前の JSON で移す (MigrateToV17)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1142,6 +1174,20 @@ public sealed class Settings
         values[nameof(Symbols)] = symbols;
     }
 
+    /// <summary>
+    /// v16: 「記号の形」(Symbols) の引用符の行を、1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV16(JsonObject values)
+    {
+        if (values[nameof(Symbols)] is not JsonObject symbols) return;
+        foreach (var quote in (string[])["\"", "'"])
+        {
+            if (symbols.Remove(quote, out var form) && form is JsonValue value && value.TryGetValue<string>(out var text) && text.Length == 1)
+                symbols[quote + quote] = text + text;
+        }
+    }
+
     private static bool IsKeyboardMode(JsonObject values) =>
         values[nameof(Mode)] is JsonValue mode && mode.TryGetValue<string>(out var name) && string.Equals(name, nameof(InputMode.Keyboard), StringComparison.OrdinalIgnoreCase);
 
@@ -1206,12 +1252,29 @@ public sealed class Settings
         }
     }
 
+    /// <summary>
+    /// v17: アプリ別設定に既定のルール (<see cref="DefaultRules"/>) を保存しないようにした。保存してある既定と同じルールを消す。
+    /// 前の版の config.json に既定のアプリのルールが無いのは、ユーザーが消したときと、その config.json を作った版の後に既定を足したとき (#2106) がある。
+    /// 見分けられないので、どちらも既定のルールを使う。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV17(JsonObject values)
+    {
+        if (values[nameof(AppRules)] is not JsonArray rules) return;
+        // 同じアプリのルールが 2 つ以上あれば後ろを使う (Normalize) ので、後ろが既定と同じでも前のルールが残らないように、先に後ろだけにする
+        var parsed = rules.Select(node => (Node: node, Rule: node is JsonObject ? node.Deserialize(SettingsJsonContext.Default.AppRule) is { } rule ? rule with { Process = rule.Process?.Trim() ?? "" } : null : null)).ToList();
+        var last = LastRulePerApp(parsed.Select(p => p.Rule).OfType<AppRule>().ToList());
+        foreach (var (node, rule) in parsed)
+        {
+            if (rule is not null && (!last.Contains(rule, ReferenceEqualityComparer.Instance) || IsDefault(rule))) rules.Remove(node);
+        }
+    }
+
     private static void MigrateAppListsToV8(JsonObject values)
     {
         string[] lists = ["PasteApps", "NoPasteApps", "TextInputApps"];
         if (!lists.Any(values.ContainsKey)) return;
-        if (values[nameof(AppRules)] is not JsonArray rules)
-            values[nameof(AppRules)] = rules = JsonSerializer.SerializeToNode(DefaultAppRules(), SettingsJsonContext.Default.ListAppRule)!.AsArray();
+        if (values[nameof(AppRules)] is not JsonArray rules) values[nameof(AppRules)] = rules = [];
         void Move(string key, Action<JsonObject> apply)
         {
             var list = values[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
@@ -1222,7 +1285,8 @@ public sealed class Settings
                 var rule = rules.OfType<JsonObject>().LastOrDefault(r => string.Equals(r[nameof(AppRule.Process)]?.GetValue<string>()?.Trim(), app, StringComparison.OrdinalIgnoreCase));
                 if (rule is null)
                 {
-                    rule = JsonSerializer.SerializeToNode(new AppRule { Process = app }, SettingsJsonContext.Default.AppRule)!.AsObject();
+                    // 既定のアプリ別設定があるアプリ (コードエディターなど) は、既定のルールに足す
+                    rule = JsonSerializer.SerializeToNode(DefaultRuleFor(app) ?? new AppRule { Process = app }, SettingsJsonContext.Default.AppRule)!.AsObject();
                     rules.Add((JsonNode)rule);
                 }
                 apply(rule);
@@ -1301,6 +1365,8 @@ public sealed class Settings
                 if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV15(profileValues, values);
             MigrateToV15(values);
         }
+        if (version < 16) MigrateWithProfiles(values, MigrateToV16);
+        if (version < 17) MigrateWithProfiles(values, MigrateToV17);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();

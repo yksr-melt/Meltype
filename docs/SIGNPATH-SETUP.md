@@ -26,7 +26,7 @@ flowchart TD
 4. Artifact configurations → Add でテストアプリ用の設定を作ります。名前は `Meltype test application`、新しく作る slug の例は `test-application` です。**これは提案する新規設定名で、既存の実値ではありません。**
 5. Customize / XML の編集画面に [test-application.xml](../packaging/signpath/test-application.xml) の内容を入れ、検証して保存します。`version` パラメーターを定義した ZIP の中に 3 個の PE がある設定です。各ファイルの製品名と製品の版を制限します。
 6. Signing policies → **test-signing** で、有効な **Test certificate 2026** とこの Artifact Configuration が使えることを確かめます。証明書は `CN=Test certificate for 'Meltype [OSS]'` です。本番の証明書や `release-signing` に置き換えません。
-7. Origin Verification のソースリポジトリを `https://github.com/yksr-melt/Meltype`、許可するブランチを `main` に制限します。Pipeline Policy で GitHub-hosted runner の必須化も確認します。
+7. Origin Verification のソースリポジトリを `https://github.com/meltype/Meltype`、許可するブランチを `main` に制限します。Pipeline Policy で GitHub-hosted runner の必須化も確認します。
 8. Certificates → Test certificate 2026 → 公開証明書のダウンロードから `.cer` を取得します。秘密鍵は不要です。次で **証明書の DER データの SHA-256** を取得します。画面の一般的な Thumbprint (SHA-1 / 40 桁) とは違います。
 
    ```powershell

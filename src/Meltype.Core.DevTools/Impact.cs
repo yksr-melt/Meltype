@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Conversion;
 using System.Text;
 using Meltype.Composition;
@@ -28,8 +29,8 @@ internal static class Impact
     {
         var text = new CompositionTextState();
         var env = TestSupport.Env(detector);
-        foreach (var c in word) text = CompositionText.Append(text, c);
-        return CompositionText.Display(CompositionText.Read(text, env), env, final: true);
+        foreach (var c in word) text = text.Append(c);
+        return TypedText.Of(text, env).Display(final: true);
     }
 
     private static IEnumerable<string> Readings() => Lines("readings.txt").Select(line => line.Split('\t')[0]);
@@ -56,7 +57,7 @@ internal static class Impact
 
     private static List<string> Lines(string name)
     {
-        using var stream = typeof(CompositionDetector).Assembly.GetManifestResourceStream("Meltype.dictionaries." + name)
+        using var stream = typeof(CompositionDetector).Assembly.GetManifestResourceStream("Meltype.dictionaries.tables." + name)
             ?? throw new InvalidOperationException($"辞書 {name} がありません");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var lines = new List<string>();
@@ -68,7 +69,7 @@ internal static class Impact
         return lines;
     }
 
-    private static readonly Dictionary<string, string> Kana = Build();
+    private static readonly FrozenDictionary<string, string> Kana = Build().ToFrozenDictionary(StringComparer.Ordinal);
 
     private static Dictionary<string, string> Build()
     {

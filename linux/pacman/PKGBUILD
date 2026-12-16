@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# shellcheck shell=bash disable=SC2034,SC2154
+#
+# Arch Linux の pacman のパッケージ meltype。linux/build-pacman.sh が makepkg で使う。
+# 単体の makepkg では作れない: 中身は build-pacman.sh が環境変数で渡す、組み立てたフォルダー (Meltype-<版>-linux.zip を展開したもの) から取る。
+#   MELTYPE_PKGVER … pacman の形の版
+#   MELTYPE_SRC    … 組み立てたフォルダー
+#   MELTYPE_LINUX  … このリポジトリの linux/ (stage.sh と fcitx5 のアドオンのソース)
+# 本体・Mozc・Zenzai は zip のビルド済みのものを使い、fcitx5 のアドオンだけ、makepkg を実行している Arch の fcitx5 に対してビルドし直す。
+# 配置は linux/stage.sh が行う (ここに書き直さない)。
+# SC2034・SC2154: makepkg が読む変数と、makepkg が渡す変数 (pkgdir)
+
+pkgname=meltype
+pkgver="${MELTYPE_PKGVER:?linux/build-pacman.sh から実行してください}"
+pkgrel=1
+pkgdesc='Japanese input method without the Hankaku/Zenkaku key'
+arch=('x86_64' 'aarch64')
+url='https://github.com/meltype/Meltype'
+license=('GPL-3.0-or-later')
+# 依存の理由は build-deb.sh と同じ: 本体 (NativeAOT)・Mozc (mozc_server)・Zenzai の llama-server が使う C / C++ のライブラリと zlib、
+# .NET が実行時に dlopen する ICU、IBus のエンジン (Python と PyGObject)、
+# 設定アプリ (Avalonia) が日本語のフォントを fc-match で探す fontconfig と、dlopen で読む X11 のライブラリ。
+# IBus と fcitx5 はどちらか片方だけで使う人がいるので optdepends にする (IBus の GObject Introspection のデータは ibus に入っている)
+depends=('glibc' 'gcc-libs' 'zlib' 'icu' 'python' 'python-gobject' 'fontconfig'
+         'libx11' 'libice' 'libsm' 'libxcursor' 'libxext' 'libxfixes' 'libxi' 'libxrandr')
+makedepends=('cmake' 'fcitx5')
+optdepends=('ibus: use Meltype with IBus'
+            'fcitx5: use Meltype with fcitx5')
+# 本体と Zenzai はビルド済み。strip しない理由は build-rpm.sh と同じ
+options=('!strip' '!debug')
+install=meltype.install
+
+# 入力のフォルダーを書き換えずにアドオンを差し替えるため、$srcdir に写して使う
+prepare() {
+  cp -R "${MELTYPE_SRC:?}" Meltype-linux
+}
+
+build() {
+  cmake -S "${MELTYPE_LINUX:?}/fcitx5" -B fcitx5 -DMELTYPE_DIR=/opt/meltype -DCMAKE_BUILD_TYPE=Release
+  cmake --build fcitx5
+  cp fcitx5/meltype.so Meltype-linux/fcitx5/meltype.so
+}
+
+package() {
+  "${MELTYPE_LINUX:?}/stage.sh" --meltype-dir /opt/meltype --fcitx5-addondir /usr/lib/fcitx5 Meltype-linux "$pkgdir"
+}

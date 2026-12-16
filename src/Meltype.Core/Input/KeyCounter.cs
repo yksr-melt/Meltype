@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -43,16 +44,16 @@ public sealed partial class KeyCounter
     private readonly HashSet<int> _held = [];
     private Data _data = new();
     private bool _dirty;
-    // keycount.json を読めたか (無い・壊れていたも含む)。読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
+    // keycount.json を読めたか (無い・中身が壊れていたも含む。壊れた中身は .broken に残る)。一時的に読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
     private bool _loaded;
 
     public KeyCounter(string? path)
     {
         _path = path;
-        _loaded = Load();
+        _loaded = Load() != DataFileRead.Unreadable;
     }
 
-    private bool Load() =>
+    private DataFileRead Load() =>
         DataFile.Load(_path, "打鍵数", json =>
         {
             var data = JsonSerializer.Deserialize(json, KeyCountJsonContext.Default.Data) ?? new Data();
@@ -156,8 +157,8 @@ public sealed partial class KeyCounter
         double LeftHandShare, double CorrectionShare, double SpaceShare, double ModifierShare);
 
     // 英字・数字をタッチタイピングで打つ手 (左手)
-    private static readonly HashSet<string> LeftHandKeys = [.. "QWERTASDFGZXCVB12345".Select(c => c.ToString())];
-    private static readonly HashSet<string> RightHandKeys = [.. "YUIOPHJKLNM67890".Select(c => c.ToString()), "-", "^", "\\", "@", "[", ";", ":", "]", ",", ".", "/"];
+    private static readonly FrozenSet<string> LeftHandKeys = [.. "QWERTASDFGZXCVB12345".Select(c => c.ToString())];
+    private static readonly FrozenSet<string> RightHandKeys = [.. "YUIOPHJKLNM67890".Select(c => c.ToString()), "-", "^", "\\", "@", "[", ";", ":", "]", ",", ".", "/"];
 
     /// <summary>打鍵の傾向 (1 日の平均・いちばん打った日・続けて打った日数・先週との比較・よく打つ時間帯・左右の手・打ち直しの割合)。</summary>
     public Analysis Analyze(DateTime today)
@@ -202,7 +203,7 @@ public sealed partial class KeyCounter
     {
         if (_path is null) return;
         // 起動したときに読めなかったら、読めるようになってから読み直す (読めなかったあいだの変更は捨てる)
-        if (!_loaded && !(_loaded = Load())) return;
+        if (!_loaded && !(_loaded = Load() != DataFileRead.Unreadable)) return;
         string json;
         lock (_lock)
         {
@@ -359,7 +360,7 @@ public sealed partial class KeyCounter
         return Aliases.TryGetValue(lower, out var alias) ? alias : name;
     }
 
-    private static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["space"] = "Space",
         ["スペース"] = "Space",
@@ -408,7 +409,7 @@ public sealed partial class KeyCounter
         ["right"] = "→",
         ["up"] = "↑",
         ["down"] = "↓",
-    };
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
     /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。打鍵数の画面のキーボードの図も、この名前で数を引く。</summary>
     public static string KeyName(int vk) => vk switch

@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# 分野ごとの辞書 dictionaries/domain-*.txt を、外部の辞書から作る (#1650)。
-# 形式は「読み<Tab>表記<Tab>表記 …」(読みはひらがな、1 つの読みは 1 行)。出典とライセンスはファイルの先頭のコメントに書く。
+# 分野ごとの辞書 dictionaries/words/domain-*.txt を、外部の辞書から作る (#1650)。
+# 出力は「読み<Tab>表記<Tab>CLASS」の行で、tools/to-word-dictionary.ts で語の辞書にする。出典とライセンスはファイルの先頭のコメントに書く。
 #
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ > dictionaries/domain-medical.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv > dictionaries/domain-it.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station > dictionaries/domain-stations.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun > dictionaries/domain-propernouns.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname > dictionaries/domain-names.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> > dictionaries/domain-laws.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv > dictionaries/domain-propernouns-sudachi.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv > dictionaries/domain-words-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py medical JMED_DICT_mini_v1.1.2/ | node tools/to-word-dictionary.ts > dictionaries/words/domain-medical.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py it IDiME_for_Meltype.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-it.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.station | node tools/to-word-dictionary.ts > dictionaries/words/domain-stations.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/domain-names.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/domain-laws.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-words-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-railways.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
@@ -21,6 +22,10 @@
 #   SKK 辞書: https://github.com/skk-dev/dict
 #   e-Gov 法令: https://laws.e-gov.go.jp/api/2/laws?limit=1000&offset=0 (offset を 1000 ずつ増やして全部)
 #   SudachiDict: http://sudachi.s3-website-ap-northeast-1.amazonaws.com/sudachidict-raw/ の core_lex.zip
+#   Wikidata: 次の SPARQL の結果を TSV で保存したもの (日本の鉄道路線・鉄道事業体・運転系統のうち、仮名表記 (P1814) のある項目)
+#     curl -G https://query.wikidata.org/sparql -H 'Accept: text/tab-separated-values' --data-urlencode query@railways.rq > railways.tsv
+#     railways.rq: SELECT DISTINCT ?item ?label ?kana WHERE { VALUES ?class { wd:Q728937 wd:Q249556 wd:Q15141321 }
+#                  ?item wdt:P31/wdt:P279* ?class; wdt:P17 wd:Q17; wdt:P1814 ?kana; rdfs:label ?label. FILTER(LANG(?label) = "ja") }
 # 標準ライブラリだけで動く (.xlsx は zip の中の XML を直接読む)。
 import csv
 import json
@@ -37,11 +42,11 @@ HIRAGANA = re.compile(r'^[ぁ-ゖー]+$')
 # 漢字を含む表記。大きな辞書では、英字だけの書き方 (あいしゃ → AISHA) や数字で始まる語 (1000本。数の変換で出る) を入れない
 KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
-# よく使う語の読み (dictionaries/readings.txt・readings-extra.txt)。この読みは変換エンジンの候補で足りていて、
+# よく使う語の読み (dictionaries/tables/readings.txt・readings-extra.txt)。この読みは変換エンジンの候補で足りていて、
 # 分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。分野の語は、よく使う語に無い読みだけにする
 ROOT = Path(__file__).resolve().parent.parent
 COMMON = {line.split('\t')[0] for name in ('readings.txt', 'readings-extra.txt')
-          for line in (ROOT / 'dictionaries' / name).read_text(encoding='utf-8').splitlines() if line and not line.startswith('#')}
+          for line in (ROOT / 'dictionaries' / 'tables' / name).read_text(encoding='utf-8').splitlines() if line and not line.startswith('#')}
 
 
 def to_hiragana(text):
@@ -130,7 +135,7 @@ def medical(folder):
         '# Meltype 分野の辞書: 医療 (病名・症状・医薬品・体の部位)',
         '# 元データ: JMED-DICT-mini ver 1.1.2 (奈良先端科学技術大学院大学 ソーシャル・コンピューティング研究室) https://sociocom.naist.jp/jmed-dict/',
         '# ライセンス: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)。',
-        '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、読みで 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
     return header, entries
 
@@ -145,7 +150,7 @@ def it(path):
         '# Meltype 分野の辞書: 情報 (高等学校の情報科の用語)',
         '# 元データ: IDiME (https://github.com/ssvp003/IDiME)。情報処理学会 情報入試委員会「情報科全教科書用語リスト 第2版」をもとにしたもの',
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
-        '# 加工: 読みがひらがなだけの行を、読みで 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
+        '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
     return header, entries
 
@@ -167,6 +172,10 @@ def skk(*paths):
                 word = candidate.split(';')[0]  # ; の後ろは注釈
                 if word.startswith('('):
                     continue  # (concat …) などの式
+                # ワークアラウンド: 上流の SKK-JISYO.fullname・SKK-JISYO.jinmei には、字が落ちて ? になった候補がある
+                # (細川護?? → 細川護熙、内田百?? → 内田百閒。参照: https://github.com/skk-dev/dict/issues/65)。上流で直ったら消す
+                if '?' in word:
+                    continue
                 add(entries, reading, word)
     names = ' '.join(Path(p).name for p in paths)
     header = [
@@ -217,6 +226,39 @@ def laws(folder):
     return header, entries
 
 
+# Wikidata の仮名表記が表記と食い違う項目 (2026-12 に確かめた)。おおぞら = すーぱーおおぞら、西鉄北九州線 = きたきゅうしゅうせん (略称)、
+# 京津線 = けいはんけいしんせん (事業者の名前が付いている)、阪急神戸高速線 = …こそくせん (こうそく の誤り)。Wikidata で直ったら消す
+WIKIDATA_WRONG_KANA = {'Q7642981', 'Q11629895', 'Q2679167', 'Q11656795'}
+
+
+def wikidata(path):
+    entries = {}
+    for line in Path(path).read_text(encoding='utf-8').splitlines()[1:]:
+        # 欄は ?item ?label ?kana。項目は <http://www.wikidata.org/entity/Q…>、ラベルは "表記"@ja、仮名表記は "読み" の形
+        item, label, kana = line.split('\t')[:3]
+        if item.rstrip('>').rsplit('/', 1)[-1] in WIKIDATA_WRONG_KANA:
+            continue
+        title = label.rsplit('@', 1)[0].strip('"')
+        reading = to_hiragana(kana.strip('"').replace(' ', '').replace('・', ''))
+        # 歴史的仮名遣いの読み (ふくをかしかうつうきよく) は打つ読みでない
+        if re.search('[ゐゑを]', reading):
+            continue
+        # 漢字 1 字あたり 1.5 字に満たない読みは、事業者の名前などを省いた略称の読み (広島電鉄皆実線 = ひろでんひじやません、伊予鉄道郡中線 = ぐんちゅうせん)。
+        # 漢字の少ない名前 (多摩都市モノレール) も落ちるので、それは domain-railways-terms.txt に手で書く。表記のかなが読みに順に現れないものも、読みが表記と食い違う
+        kanji = len(KANJI.findall(title))
+        if len(reading) < len(title) - kanji + 1.5 * kanji or not kana_in_order(title, reading):
+            continue
+        add(entries, reading, title)
+    header = [
+        '# Meltype 分野の辞書: 鉄道 (日本の鉄道路線・鉄道事業体・運転系統の名前)',
+        '# 元データ: Wikidata (https://www.wikidata.org/)。鉄道路線 (Q728937)・鉄道事業体 (Q249556)・鉄道の運転系統 (Q15141321) のうち、国 (P17) が日本で仮名表記 (P1814) のある項目',
+        '# ライセンス: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)。',
+        '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.txt) は除いた。',
+        '# 駅名は domain-stations.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt',
+    ]
+    return header, entries
+
+
 # SudachiDict の分類 (品詞の 2〜4 番目) → 分野
 SUDACHI = {
     # 人名 (固有名詞,人名) は入れない。まれな字の組み合わせ (粥多朗) が多く、名前として確かめられない
@@ -245,7 +287,7 @@ def sudachi(kind, path):
 
 def main():
     kind, *args = sys.argv[1:]
-    header, entries = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi}[kind](*args)
+    header, entries = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi, 'wikidata': wikidata}[kind](*args)
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
@@ -253,10 +295,17 @@ def main():
     for line in header:
         print(line)
     print('# Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。')
-    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} …')
-    print('# 形式: 読み<Tab>表記<Tab>表記 …  (変換の候補では、ひらがな・カタカナの後ろに並ぶ)')
+    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} … | node tools/to-word-dictionary.ts')
+    print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ')
+    word_class = CLASSES[kind] if kind != 'sudachi' else CLASSES[f'sudachi {args[0]}']
     for reading in sorted(entries):
-        print(reading + '\t' + '\t'.join(entries[reading]))
+        for word in entries[reading]:
+            print(f'{reading}\t{word}\t{word_class}')
+
+
+# 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
+CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN',
+           'sudachi propernouns': 'PROPER_NOUN', 'sudachi words': 'NOUN', 'wikidata': 'PROPER_NOUN'}
 
 
 main()
