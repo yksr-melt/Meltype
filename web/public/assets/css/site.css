@@ -1589,7 +1589,7 @@ em {
   color: var(--sky-deep);
 }
 
-.release-notes h4.is-section:nth-of-type(even) {
+.release-notes h4.is-pink {
   background: var(--pink-soft);
   color: var(--pink-deep);
 }

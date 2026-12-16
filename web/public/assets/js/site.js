@@ -710,6 +710,7 @@ function markdown(text) {
     }
     table = null;
   };
+  let sections = 0;
   for (const raw of text.split("\n")) {
     const lineText = raw.replace(/\s+$/, "");
     // 先頭のロゴと版の画像 (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、ここには出さない
@@ -736,7 +737,13 @@ function markdown(text) {
     } else if (heading) {
       flush();
       closeList();
-      const section = at(heading, 1).length <= 2 ? ' class="is-section"' : "";
+      // 節の見出しの地は水色とピンクを交互にする。小見出し (###) も同じ h4 なので、CSS の :nth-of-type では数えられない
+      const section =
+        at(heading, 1).length > 2
+          ? ""
+          : sections++ % 2
+            ? ' class="is-section is-pink"'
+            : ' class="is-section"';
       out.push(`<h4${section}>${inline(at(heading, 2))}</h4>`);
     } else if (item) {
       flush();
