@@ -217,7 +217,7 @@ public enum ImeTrait
     Numeric,
     /// <summary>入力を覚えないように求める (TSF の IS_PRIVATE・IBus の InputHints.PRIVATE・fcitx5 の CapabilityFlag::Sensitive・Android の IME_FLAG_NO_PERSONALIZED_LEARNING)。</summary>
     Private,
-    /// <summary>ゲームらしいウィンドウ。事実でなく、Windows のフロントがウィンドウの形などの手がかりから推測した結果。</summary>
+    /// <summary>ゲーム。事実でなく、Windows のフロントが実行ファイルの場所 (ゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測した結果。</summary>
     Game,
     /// <summary>
     /// フォーカスのある所が入力欄ではない。キーボードフックのフロントは UI Automation から推測し (事実でない)、

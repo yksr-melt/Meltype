@@ -9,7 +9,7 @@ flowchart TD
     passed -->|成功| web["main の Web サイトのデプロイを待つ"]
     web --> publish["GitHub Release に配布物を公開"]
     passed -->|失敗| stop["公開を止める"]
-    publish -->|正式版| managers["winget・Homebrew 更新 PR / apt・dnf・pacman 公開"]
+    publish -->|正式版| managers["winget・Homebrew 更新 PR / apt・dnf・pacman・Flatpak 公開"]
     android["Android: main で手動実行"] --> apk["APK のテスト・署名・検証"]
     apk --> preview["android-v タグのプレリリース"]
 ```
@@ -22,7 +22,7 @@ flowchart TD
    - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/tables/exchange-rates.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
    - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。先頭のロゴと版・見出し・OS のタグの画像は、前の版のノートと同じ形で書く (アプリと Web サイトでは、`<p …>` の行を捨て、画像を alt の文字やタグにする)。版の画像 (`title-<版>.svg`) と、増やした見出しの画像は、`docs/images/make-headings.py` にそのファイルを渡して作る。配布物に同梱し、更新したあとの初めての起動で Meltype (Windows) が見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ Windows 版のビルドが止まる
 2. コミットして main に入れ、タグを付けて push する (例: `git tag v1.7.2 && git push origin v1.7.2`。準備した版に置き換える)
-3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf・pacman にも出さない。公開の前に、main の Web サイトのデプロイ (web.yml の最新の実行) が終わるのを待つ。デプロイに失敗していたら公開しないので、直してから release.yml の失敗したジョブを再実行する
+3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf・pacman・Flatpak にも出さない。公開の前に、main の Web サイトのデプロイ (web.yml の最新の実行) が終わるのを待つ。デプロイに失敗していたら公開しないので、直してから release.yml の失敗したジョブを再実行する
 4. リリースのページの本文が `docs/release-notes/<版>.md` と同じか確かめる (bot を使うと、そのファイルを本文にした下書きまで自動で作ります。下の「bot でリリースする」)。リリースのページだけ書き直すと、アプリで見せる本文と食い違うので、直すときはファイルも直す
 5. 使っている人の Meltype (Windows) は、自動で新しい版に更新されます (`Meltype-<版>-setup.exe` をダウンロードし、次のサインインのときに実行する)
 
@@ -42,9 +42,10 @@ flowchart TD
 | Fedora・RHEL 9 系 | `meltype-<版>-1.x86_64.rpm` / `meltype-<版>-1.aarch64.rpm` | 本体。RHEL 9 系は IBus |
 | Fedora fcitx5 | `meltype-fcitx5-<版>-1.x86_64.rpm` / `meltype-fcitx5-<版>-1.aarch64.rpm` | fcitx5 アドオンの別パッケージ |
 | Arch Linux x86_64 | `meltype-<版>-1-x86_64.pkg.tar.zst` | IBus・fcitx5 用のパッケージ |
+| fcitx5 の Flatpak x86_64 / aarch64 | `meltype-<版>-x86_64.flatpak` / `meltype-<版>-aarch64.flatpak` | Flathub の fcitx5 (`org.fcitx.Fcitx5`) の extension の bundle |
 | TTY x86_64 / ARM64 | `Meltype-<版>-tty-linux.zip` / `Meltype-<版>-tty-linux-arm64.zip` | pty で使う端末版 |
 
-正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf・pacman のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`pacman -Syu`・`brew upgrade` に入れないため)。
+正式版では、公開後に Homebrew Cask の更新 PR (取り込むと `Casks/meltype.rb` が新しくなります) と winget の更新 PR を作り、apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe へ公開します。署名鍵か、environment `packages` の R2 の secret が未設定ならリポジトリの公開ジョブは失敗します。プレリリースは GitHub Releases にだけ出します (正式版を使っている人の `apt upgrade`・`dnf upgrade`・`pacman -Syu`・`flatpak update`・`brew upgrade` に入れないため)。
 
 Windows の [コード署名](../CODE-SIGNING.md) と [SignPath テスト署名の設定手順](../SIGNPATH-SETUP.md)。テスト署名は独立した手動ワークフローで、現在の配布手順は変更しません。
 
@@ -84,12 +85,14 @@ Windows は `Build-Package.ps1` が、入っている最新の 10.0 のランタ
 ## GitHub の設定
 
 - Settings → Security → **Private vulnerability reporting** を ON にする ([SECURITY.md](../../SECURITY.md) の報告先)
-- Settings → Rules → Rulesets で main の ruleset を作り、必須のチェック (Require status checks to pass) に **test**・**core**・**精度の比較** を入れる (「CLA」は入れない。同意の確認はレビューする人がする)
-- (任意) bot の名前を変える: GitHub App を作り、変数 `BOT_APP_ID` と秘密 `BOT_APP_PRIVATE_KEY` を登録する
+- `main` の ruleset で、GitHub Actions の **test**・**core**・**精度の比較**・**CLA v2.0** を必須チェックにする。Merge Queue では方式を merge commit、ビルド並列数を 5、グループサイズを 1〜10、最小サイズを満たすまでの待機を 0 分にする。グループの全項目に必須チェックを要求し、タイムアウトを 60 分にする。
+- `main` にマージするときは GitHub の Merge Queue を使う。`Depends-On` を記載した PR は、依存先がすべてマージされてからキューに入れる。
+- Bot に GitHub App を使う場合は、`meltype/Meltype` を App のインストール対象に含め、変数 `BOT_APP_ID` と秘密 `BOT_APP_PRIVATE_KEY` を登録する。Cloudflare Workers の報告フォームでも Issue 化には同じ App のインストールが必要。
+- winget のフォークを移した場合は、`WINGET_FORK_OWNER` にフォークの所有者を設定する。既定は従来の `yksr-melt`。`WINGET_TOKEN` に、そのフォークから PR を作れる権限を付ける。
 
 ## パッケージマネージャー
 
-リリースの配布物から、winget・Homebrew のマニフェストを作れます。Linux の .deb・.rpm・pacman のパッケージは linux.yml が作ります。
+リリースの配布物から、winget・Homebrew のマニフェストを作れます。Linux の .deb・.rpm・pacman・Flatpak のパッケージは linux.yml が作ります。
 
 ```
 node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1.2.0-setup.exe
@@ -120,8 +123,11 @@ node packaging/make-manifests.ts 1.2.0 dist/Meltype-1.2.0-mac.zip dist/Meltype-1
     fingerprint="$(gpg --batch --with-colons --list-secret-keys "Meltype APT repository" | awk -F: '$1 == "fpr" { print $10; exit }')"
     gpg --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys "$fingerprint" | base64 -w0 > meltype-apt-signing-key.b64
     ```
-  - 公開に失敗したときは、`gh workflow run packages.yml -f tag=v<版>` で、そのタグのリリースから作り直せます。apt・dnf・pacman は別のジョブなので、どれかが失敗しても、ほかは更新されます
+  - 公開に失敗したときは、`gh workflow run packages.yml -f tag=v<版>` で、そのタグのリリースから作り直せます。apt・dnf・pacman・Flatpak は別のジョブなので、どれかが失敗しても、ほかは更新されます
   - 使う人の登録手順は [LINUX.md](../LINUX.md#ubuntu--debian) にあります
 - **dnf (.rpm)**: linux.yml が x86_64 / aarch64 の `meltype` と `meltype-fcitx5` の `.rpm` を Fedora 44 で作り、AlmaLinux 9 で `meltype` を入れて確かめて、release.yml がリリースに付けます。packages.yml が、apt と同じ署名鍵で署名した dnf リポジトリを、同じ bucket の `/rpm` (https://pkg.meltype.moe/rpm) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#fedora) にあります
 - **pacman (.pkg.tar.zst)**: linux.yml が x86_64 のパッケージを Arch Linux のコンテナで作り (fcitx5 のアドオンはそのときの Arch の fcitx5 に対してビルドする)、入れて確かめて、release.yml がリリースに付けます。packages.yml が、apt と同じ署名鍵でパッケージとデータベースに署名した pacman リポジトリを、同じ bucket の `/arch` (https://pkg.meltype.moe/arch) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#arch-linux) にあります。署名鍵を替えたら、LINUX.md のフィンガープリントも直します (`build-pacman-repository.sh` が、違えば失敗します)。fcitx5 のアドオンはリリースした時点の Arch の fcitx5 に対してビルドするので、Arch の fcitx5 が ABI を変えたら、次のリリースまで fcitx5 では動きません。linux.yml の `pacman` ジョブはリリースの配布物の作成に入っているので、Arch の更新やミラーの失敗で落ちると、ほかの OS を含むリリースも止まります。aarch64 は、Arch Linux ARM の公式のコンテナが無いので作りません
-
+- **Flatpak (.flatpak)**: linux.yml が x86_64 / aarch64 の Flathub の fcitx5 (`org.fcitx.Fcitx5`) の extension `org.fcitx.Fcitx5.Addon.Meltype` を `linux/build-flatpak.sh` で作り (fcitx5 のアドオンはそのときの `org.fcitx.Fcitx5//stable` と SDK に対してビルドする)、fcitx5 の Flatpak と一緒に入れて確かめて、release.yml が bundle をリリースに付けます。packages.yml が、apt と同じ署名鍵で commit と summary に署名した OSTree のリポジトリと `meltype.flatpakrepo` を、同じ bucket の `/flatpak` (https://pkg.meltype.moe/flatpak) に公開します。使う人の登録手順は [LINUX.md](../LINUX.md#fcitx5-の-flatpak-steamos-など) にあります。`meltype.flatpakrepo` は公開鍵を含み、登録済みの人はその鍵で検証し続けます (`build-flatpak-repository.sh` は、署名鍵が LINUX.md のフィンガープリントと違えば失敗します)
+  - fcitx5 のアドオンはリリースした時点の `org.fcitx.Fcitx5//stable` に対してビルドするので、Flathub の fcitx5 が ABI を変える版に上がったら、次のリリースまで fcitx5 では動きません。`flatpak update` で fcitx5 だけ先に上がるのを防ぐ仕組みはありません
+  - fcitx5 の Flatpak が KDE の runtime の版 (`org.kde.Platform//6.11` など) を上げたら、`linux/flatpak/org.fcitx.Fcitx5.Addon.Meltype.yaml` の `sdk` を同じ版に上げます (`build-flatpak.sh` が、違えば失敗します)
+  - linux.yml の `flatpak` ジョブはリリースの配布物の作成に入っているので、Flathub の取得の失敗で落ちると、ほかの OS を含むリリースも止まります

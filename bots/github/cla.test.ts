@@ -25,7 +25,10 @@ globalThis.fetch = async (url, init = {}) => {
   if (method !== 'GET') return json({});
   if (route === '/pulls') return json(state.pulls.slice((u.searchParams.get('page') - 1) * 100, u.searchParams.get('page') * 100));
   if (route.startsWith('/pulls/')) return json(state.pulls.find(p => p.number === Number(route.split('/')[2])));
-  if (route === '/contents/signatures.json') return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
+  if (route === '/contents/signatures.json') {
+    if (state.failSignatures) return { ok: false, status: 503, text: async () => 'Unavailable' };
+    return json({ sha: 's', content: Buffer.from(JSON.stringify({ signed: state.signed })).toString('base64') });
+  }
   if (route.endsWith('/comments')) {
     const start = (Number(u.searchParams.get('page') ?? '1') - 1) * 100;
     return json((state.comments ?? []).slice(start, start + 100));
@@ -93,7 +96,9 @@ function run(
     pulls: ReturnType<typeof pull>[];
     signed: object[];
     comments?: object[];
+    failSignatures?: boolean;
   },
+  exitCode = 0,
 ) {
   const log = path.join(dir, `${crypto.randomUUID()}.log`),
     eventFile = `${log}.json`;
@@ -117,7 +122,7 @@ function run(
     },
   );
   assert.ifError(result.error);
-  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.status, exitCode, result.stderr);
   const writes = fs
     .readFileSync(log, "utf8")
     .trim()
@@ -146,11 +151,24 @@ test("同じ SHA の Pull Request に同意がまだの作者がいれば、一�
   }
 });
 
-test("同じ SHA の作者が全員同意済み・OWNER なら成功にする。ほかの SHA の作者は見ない", () => {
-  const pulls = [pull(7, 6), pull(8, 7, "abc", "OWNER"), pull(9, 5, "other")];
+test("同じ SHA の作者に同意済みの人と受領者しかいなければ成功にする。ほかの SHA の作者は見ない", () => {
+  const pulls = [
+    pull(7, 6),
+    pull(8, 182478812, "abc", "MEMBER"),
+    pull(9, 5, "other"),
+  ];
   const writes = run(workflowRun, { pulls, signed: [signed(6)] });
   assert.deepEqual(statuses(writes), ["success"]);
   assert.deepEqual(comments(writes), []);
+});
+
+test("同意の記録を読めなければ、status をエラーにして失敗する", () => {
+  const writes = run(
+    workflowRun,
+    { pulls: [pull(7, 5)], signed: [], failSignatures: true },
+    1,
+  );
+  assert.deepEqual(statuses(writes), ["error"]);
 });
 
 test("MEMBER・COLLABORATOR でも同意がまだなら失敗にし、お願いする", () => {

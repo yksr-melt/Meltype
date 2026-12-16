@@ -3,7 +3,7 @@
 #   publish             … 配布物をタグのリリースに添付して公開する (bot が作った下書きがあれば、それに付ける)。main の Web サイトのデプロイ (web.yml) が終わるのを待つ
 #   homebrew            … Casks/meltype.rb の更新 PR を作る (main は PR 必須のため)
 #   winget              … winget-pkgs に新しい版の PR を出す (winget.yml)
-#   packages            … apt・dnf・pacman のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
+#   packages            … apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
 # homebrew・winget・packages は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
 # この 3 つはプレリリース (版に - が入るタグ) では動かさない: どれも使う人を選ばずに更新を届けるので、正式版を使っている人にプレリリースが入る。
 # apt のリポジトリは最後に公開した版しか持たないので、プレリリースを出すと正式版を入れ直すこともできなくなる。
@@ -85,6 +85,7 @@ jobs:
             dist/meltype_*.deb
             dist/meltype-*.rpm
             dist/meltype-*.pkg.tar.zst
+            dist/meltype-*.flatpak
           fail_on_unmatched_files: true
 
   winget:

@@ -21,7 +21,6 @@ const token = process.env.GITHUB_TOKEN;
 const User = v.object({ id: v.number(), login: v.string(), type: v.string() });
 const Pull = v.object({
   number: v.number(),
-  author_association: v.string(),
   head: v.object({ sha: v.string() }),
   user: User,
 });
@@ -109,8 +108,9 @@ const claRecord = {
   url: `https://github.com/${repo}/blob/${claCommit}/CLA.md`,
   sha256: ClaSha256,
 };
-// 同意が要らないのは受領者 (OWNER) だけ。メンテナー (MEMBER・COLLABORATOR) の貢献も著作権は本人に残るので、同意してもらう
-const Exempt = ["OWNER"];
+// 同意が要らないのは CLA 第1条の受領者 (yksr-melt の数値ユーザー ID) だけ。リポジトリが Organization にあるので、
+// 受領者も author_association は OWNER にならない。メンテナーの貢献も著作権は本人に残るので、同意してもらう
+const RecipientId = 182478812;
 
 async function gh(
   method: string,
@@ -160,14 +160,15 @@ const hasSigned = (signatures: Signatures, userId: number) =>
   );
 
 /** 古い版の成功が再同意の証拠に見えないよう、版付きの status を出す。 */
-async function setStatus(sha: string, unsigned: string[]) {
+async function setStatus(
+  sha: string,
+  state: "success" | "failure" | "error",
+  description: string,
+) {
   await gh("POST", `/statuses/${sha}`, {
-    state: unsigned.length ? "failure" : "success",
+    state,
     context: ClaStatus,
-    description: (unsigned.length
-      ? `${unsigned.join("・")} さんの ${ClaStatus} への同意が必要です (bot のコメントの同意文をコメント)`
-      : `${ClaStatus} に同意済みです`
-    ).slice(0, 140),
+    description: description.slice(0, 140),
   });
 }
 
@@ -193,11 +194,19 @@ const pullsAt = async (sha: string) =>
 async function checkHead(sha: string, pulls: Pull[], signatures?: Signatures) {
   signatures ??= (await readSignatures()).signatures;
   const unsigned = pulls.filter(
-    (p) =>
-      !exempt(p.author_association, p.user.type) &&
-      !hasSigned(signatures, p.user.id),
+    ({ user }) =>
+      user.id !== RecipientId &&
+      user.type !== "Bot" &&
+      !hasSigned(signatures, user.id),
   );
-  await setStatus(sha, [...new Set(unsigned.map((p) => p.user.login))]);
+  const logins = [...new Set(unsigned.map((p) => p.user.login))];
+  await setStatus(
+    sha,
+    unsigned.length ? "failure" : "success",
+    unsigned.length
+      ? `${logins.join("・")} さんの ${ClaStatus} への同意が必要です (bot のコメントの同意文をコメント)`
+      : `${ClaStatus} に同意済みです`,
+  );
   return unsigned;
 }
 
@@ -221,9 +230,6 @@ async function claComment(issue: number) {
 async function postComment(issue: number, body: string) {
   await gh("POST", `/issues/${issue}/comments`, { body: `${Marker}\n${body}` });
 }
-
-const exempt = (association: string, type: string) =>
-  Exempt.includes(association) || type === "Bot";
 
 /** 同意のお願いのコメント。 */
 const greeting = (login: string) =>
@@ -255,14 +261,26 @@ const greeting = (login: string) =>
 async function onWorkflowRun({
   workflow_run: run,
 }: v.InferOutput<typeof WorkflowRunEvent>) {
-  const pulls = await pullsAt(run.head_sha);
-  if (!pulls.length) {
-    console.log(
-      `${run.head_sha} を head にする、開いている Pull Request がありません`,
+  let unsigned: Pull[];
+  try {
+    const pulls = await pullsAt(run.head_sha);
+    if (!pulls.length) {
+      console.log(
+        `${run.head_sha} を head にする、開いている Pull Request がありません`,
+      );
+      return;
+    }
+    unsigned = await checkHead(run.head_sha, pulls);
+  } catch (error) {
+    // 必須チェックなので、status を出さずに終わると PR は理由が分からないまま待ち続ける
+    await setStatus(
+      run.head_sha,
+      "error",
+      `${ClaStatus} の同意を確認できませんでした`,
     );
-    return;
+    throw error;
   }
-  for (const pr of await checkHead(run.head_sha, pulls)) {
+  for (const pr of unsigned) {
     // CI が流れるたびにお願いを重ねない
     if (!(await claComment(pr.number)))
       await postComment(pr.number, greeting(pr.user.login));
