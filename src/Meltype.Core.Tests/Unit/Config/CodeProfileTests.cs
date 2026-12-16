@@ -123,15 +123,20 @@ public static class CodeProfileTests
             "AppRules": [{ "Process": "mygame.exe", "Profile": "Game", "TextInput": true }],
             "AppKinds": [{ "Name": "ゲームの種類", "Base": "Game", "LiveConversion": false }]
             """;
-        var path = directory.Write("config.json", $$"""{ "SettingsVersion": 17, {{values}}, "Profiles": [{ "Name": "仕事", "Values": { {{values}} } }] }""");
-        var loaded = Settings.Load(path);
-        foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+        // 版 16 以下は、アプリ別設定を読む v17 の移行より前に直す
+        foreach (var version in new[] { 15, 17 })
         {
-            Assert.Equal(AppProfile.General, settings.ProfileFor("mygame.exe"));
-            Assert.True(settings.TreatsAsTextInput("mygame.exe"), "ほかのアプリ別設定は残す");
-            Assert.Equal(AppProfile.General, settings.AppKinds.Single().Base);
+            var path = directory.Write($"config-{version}.json", $$"""{ "SettingsVersion": {{version}}, {{values}}, "Profiles": [{ "Name": "仕事", "Values": { {{values}} } }] }""");
+            var loaded = Settings.Load(path);
+            foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+            {
+                Assert.Equal(AppProfile.General, settings.ProfileFor("mygame.exe"));
+                Assert.True(settings.TreatsAsTextInput("mygame.exe"), $"版 {version}: ほかのアプリ別設定は残す");
+                Assert.Equal(AppProfile.General, settings.AppKinds.Single().Base);
+            }
+            Assert.True(!File.ReadAllText(path).Contains("StopInGames", StringComparison.Ordinal), $"版 {version}: 移した config.json に消した設定を書かない");
+            Assert.True(!File.Exists(path + ".broken"), $"版 {version}: 読めないファイルとして退避しない");
         }
-        Assert.True(!File.ReadAllText(path).Contains("StopInGames", StringComparison.Ordinal), "移した config.json に消した設定を書かない");
     }
 
     [Fact]

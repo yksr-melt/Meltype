@@ -786,8 +786,9 @@ public sealed class Settings
         if (fileVersion < 13) MigrateToV13(raw);
         if (fileVersion < 15) MigrateToV15(raw);
         if (fileVersion < 16) MigrateToV16(raw);
-        if (fileVersion < 17) MigrateToV17(raw);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
         if (fileVersion < 18) MigrateToV18(raw);
+        if (fileVersion < 17) MigrateToV17(raw);
     }
 
     /// <summary>旧プロファイルの追加キーを移行する。未設定と明示的な空の一覧は区別する。</summary>
@@ -1368,8 +1369,9 @@ public sealed class Settings
             MigrateToV15(values);
         }
         if (version < 16) MigrateWithProfiles(values, MigrateToV16);
-        if (version < 17) MigrateWithProfiles(values, MigrateToV17);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
         if (version < 18) MigrateWithProfiles(values, MigrateToV18);
+        if (version < 17) MigrateWithProfiles(values, MigrateToV17);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();
