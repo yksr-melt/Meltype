@@ -313,7 +313,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (state.IsEnglish && betweenLetters) counts[(int)LinkFeature.AdjacentEnglish]++;
         }
 
-        // 英単語の先頭を直前の日本語ローマ字へ移すと、既知の日本語の語形になる区切りを避ける (tuki|meta より tu|kimeta)。
+        // 英単語の先頭を直前の日本語ローマ字へ移すと、既知の日本語の語形になる区切りを避ける (tuki|meta より tu|kimeta。#2865)。
         private bool HasJapaneseRomajiWordOverlap(LatticeNode from, LatticeEdge english)
         {
             if (from.Edge.English || from.Edge.Neutral || !lattice.Words.IsAmbiguousLatticeEnglishWord(learning, lowerText[english.Start..english.End])) return false;
@@ -321,7 +321,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             {
                 if (unitAt[split] < 0) continue;
                 var analysis = lattice.Words.Romaji.Analyze(lowerText[split..english.End]);
-                if (analysis.IsValid && analysis.Partial is "" or "n" && analysis.Kana.Length >= 2 && JapaneseLexicon.CommonWordCost(analysis.Kana) is not null)
+                if (analysis.IsValid && analysis.Partial is "" or "n" && JapaneseLexicon.CommonWordCost(analysis.Kana) is not null)
                     return true;
             }
             return false;

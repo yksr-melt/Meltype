@@ -52,7 +52,7 @@ internal sealed class LinkWeights
         [LinkFeature.Switch] = 1,
         [LinkFeature.SentenceSwitch] = 2,
         [LinkFeature.AdjacentEnglish] = 1,
-        [LinkFeature.JapaneseRomajiWordOverlap] = 2,
+        [LinkFeature.JapaneseRomajiWordOverlap] = 1,
         [LinkFeature.Sandwich] = 1,
         [LinkFeature.NameSplit] = 3,
         [LinkFeature.SpelledSokuon] = 2,
