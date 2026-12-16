@@ -53,6 +53,13 @@ public static class RewriteTests
                      ("```\ncode\n```\n", [E("iphone")], "iPhone"),       // 閉じたコードブロックの後
                      ("\"\n", [E("iphone")], "iPhone"),                    // 前の行の引用符
                      ("\"a\\\"", [E("iphone")], "iphone"),                // \" は閉じない
+                     ("config = \"\"\"\nhost: ", [E("iphone")], "iphone"), // 前の行から続く複数行の文字列 (Python)
+                     ("x = '''\n", [E("iphone")], "iphone"),
+                     ("x = \"\"\"\nfoo\n\"\"\" ", [E("iphone")], "iPhone"),  // 閉じた複数行の文字列の後
+                     ("``", [E("iphone")], "iphone"),                      // ` 2 つで開いたインラインコード
+                     ("`` a ` b ", [E("iphone")], "iphone"),               // ` 1 つでは閉じない
+                     ("`` a `` ", [E("iphone")], "iPhone"),                // 同じ数で閉じる
+                     ("```js\n", [E("iphone")], "iphone"),                 // 言語名のあるコードブロック
                  })
         {
             var context = Context with { Before = () => before };
