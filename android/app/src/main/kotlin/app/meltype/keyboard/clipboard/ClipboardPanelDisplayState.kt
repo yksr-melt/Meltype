@@ -32,25 +32,6 @@ internal enum class ClipboardPanelUpdate {
     REBUILD,
 }
 
-/**
- * サービスが生存している間、最後に取得した履歴一覧をメモリに保持する。
- * パネルを開いた瞬間の 0ms 表示と、裏での再検証 (Stale-While-Revalidate) に使う。
- */
-internal class ClipboardHistoryCache<Thumbnail> {
-    private var clips: List<HistoryClip>? = null
-    var latest: Pair<HistoryClip, Thumbnail?>? = null
-
-    fun snapshot(nowMs: Long, retentionMs: Long): List<HistoryClip>? =
-        clips?.filter { it.isRetained(nowMs, retentionMs) }
-
-    fun replace(items: List<HistoryClip>) { clips = items.toList() }
-
-    fun clear() {
-        clips = null
-        latest = null
-    }
-}
-
 /** パネルが描いているモード・一覧と次の入力を比べ、カード再構築が必要か判断する。 */
 internal class ClipboardPanelDisplayState {
     var rendered: Boolean = false
@@ -85,7 +66,7 @@ internal class ClipboardPanelDisplayState {
             return ClipboardPanelUpdate.REFRESH_TIME_ONLY
         }
         mode = ClipboardPanelMode.READY
-        clips = items.toList()
+        clips = items
         rendered = true
         return ClipboardPanelUpdate.REBUILD
     }

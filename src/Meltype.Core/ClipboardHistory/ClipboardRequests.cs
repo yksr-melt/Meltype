@@ -3,6 +3,7 @@
 
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Meltype.ClipboardHistory;
 
@@ -18,92 +19,151 @@ public sealed class ClipboardRequests
         try
         {
             var message = JsonSerializer.Deserialize(request, ClipboardJsonContext.Default.ClipboardRequest);
-            response = message is null ? InvalidRequest() : Dispatch(dataDirectory, message);
+            var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataDirectory));
+            response = message?.Apply(_stores.GetOrAdd(path, static path => new ClipboardHistoryStore(path))) ?? InvalidRequest();
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
             response = InvalidRequest();
         }
         return JsonSerializer.Serialize(response, ClipboardJsonContext.Default.ClipboardResponse);
     }
 
-    private ClipboardResponse Dispatch(string directory, ClipboardRequest r)
-    {
-        var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
-        var store = _stores.GetOrAdd(path, static path => new ClipboardHistoryStore(path));
-        return r.Op switch
-        {
-            "getState" => store.GetState(r.FieldNow, r.OsAllowed ?? true, r.SecurityDenied),
-            "setEnabled" when r.Enabled is { } enabled => store.SetEnabled(enabled, r.Time),
-            "setRetention" when r.Days is { } days => store.SetRetention(days, r.Time),
-            "registerInternalCopy" when !string.IsNullOrWhiteSpace(r.Token) => RegisterInternalCopy(store, r.Token, r.SourcePackage),
-            "enterEditor" => EnterEditor(store, r.SourcePackage),
-            "leaveEditor" => LeaveEditor(store),
-            "capture" when r.ObservedGeneration is not null => store.Capture(r),
-            "list" when r.Filter is null || Enum.IsDefined(r.Filter.Value) => store.List(r.Time, r.Filter ?? ClipboardFilter.All),
-            "get" when r.Id is { } id => store.Get(id, r.Time),
-            "edit" when r.Id is { } id && r.ObservedGeneration is { } generation && r.Text is { } text =>
-                store.Edit(id, generation, text, r.Time),
-            "cleanLink" when r.Id is { } id && r.ObservedGeneration is { } generation => store.CleanLink(id, generation, r.Time),
-            "delete" when r.Id is { } id && r.ObservedGeneration is { } generation => store.Delete(id, generation, r.Time),
-            "prune" => new(PrunedCount: store.Prune(r.Time)),
-            "consumePill" when r.Id is { } id && r.CreatedAtMs is { } createdAt => store.ConsumePill(id, createdAt),
-            _ => InvalidRequest(),
-        };
-    }
+    internal static ClipboardResponse InvalidRequest() => new(Error: "頼みを読めませんでした。");
+}
 
-    private static ClipboardResponse RegisterInternalCopy(ClipboardHistoryStore store, string token, string? sourcePackage)
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "op")]
+[JsonDerivedType(typeof(GetState), "getState")]
+[JsonDerivedType(typeof(SetEnabled), "setEnabled")]
+[JsonDerivedType(typeof(SetRetention), "setRetention")]
+[JsonDerivedType(typeof(RegisterInternalCopy), "registerInternalCopy")]
+[JsonDerivedType(typeof(EnterEditor), "enterEditor")]
+[JsonDerivedType(typeof(LeaveEditor), "leaveEditor")]
+[JsonDerivedType(typeof(Capture), "capture")]
+[JsonDerivedType(typeof(ListClips), "list")]
+[JsonDerivedType(typeof(GetClip), "get")]
+[JsonDerivedType(typeof(Edit), "edit")]
+[JsonDerivedType(typeof(CleanLink), "cleanLink")]
+[JsonDerivedType(typeof(Delete), "delete")]
+[JsonDerivedType(typeof(Prune), "prune")]
+[JsonDerivedType(typeof(ConsumePill), "consumePill")]
+internal abstract record ClipboardRequest
+{
+    public long? NowMs { get; init; }
+    [JsonIgnore]
+    public long Time => Math.Max(0, NowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    internal abstract ClipboardResponse Apply(ClipboardHistoryStore store);
+}
+
+internal sealed record GetState(ClipboardField? FieldNow = null, bool OsAllowed = true, bool SecurityDenied = false) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.GetState(FieldNow, OsAllowed, SecurityDenied);
+}
+
+internal sealed record SetEnabled(bool Enabled) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.SetEnabled(Enabled, Time);
+}
+
+internal sealed record SetRetention(int Days) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.SetRetention(Days, Time);
+}
+
+internal sealed record RegisterInternalCopy(string Token, string? SourcePackage = null) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store)
     {
-        store.Source.RegisterInternalCopy(token, sourcePackage);
+        if (string.IsNullOrWhiteSpace(Token)) return ClipboardRequests.InvalidRequest();
+        store.Source.RegisterInternalCopy(Token, SourcePackage);
         return new(Ok: true);
     }
+}
 
-    private static ClipboardResponse EnterEditor(ClipboardHistoryStore store, string? sourcePackage)
+internal sealed record EnterEditor(string? SourcePackage = null) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store)
     {
-        store.Source.EnterEditor(sourcePackage);
+        store.Source.EnterEditor(SourcePackage);
         return new(Ok: true);
     }
+}
 
-    private static ClipboardResponse LeaveEditor(ClipboardHistoryStore store)
+internal sealed record LeaveEditor : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store)
     {
         store.Source.LeaveEditor();
         return new(Ok: true);
     }
-
-    private static ClipboardResponse InvalidRequest() => new(Error: "頼みを読めませんでした。");
 }
 
-internal sealed record ClipboardRequest
+internal sealed record Capture : ClipboardRequest
 {
-    public string? Op { get; init; }
-    public long? NowMs { get; init; }
-    public bool? Enabled { get; init; }
-    public int? Days { get; init; }
-    public string? SourcePackage { get; init; }
-    public string? Token { get; init; }
-    public long? ObservedGeneration { get; init; }
-    public bool ObservedEnabled { get; init; }
+    public required long ObservedGeneration { get; init; }
+    public required bool ObservedEnabled { get; init; }
     public long? CopiedAtMs { get; init; }
     public bool IsSensitive { get; init; }
     public string? SelfPackage { get; init; }
     public ClipboardField? FieldAtCopy { get; init; }
     public ClipboardField? FieldNow { get; init; }
-    public bool? OsAllowed { get; init; }
+    public bool OsAllowed { get; init; } = true;
     public bool SecurityDenied { get; init; }
     public string? InternalToken { get; init; }
-    public ClipboardCaptureItem?[] Items { get; init; } = [];
-    public ClipboardFilter? Filter { get; init; }
-    public long? Id { get; init; }
-    public string? Text { get; init; }
-    public long? CreatedAtMs { get; init; }
+    public required ClipboardCaptureItem?[] Items { get; init; }
 
-    [System.Text.Json.Serialization.JsonIgnore]
-    public long Time => Math.Max(0, NowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.Capture(this);
+}
+
+internal sealed record ListClips(ClipboardFilter Filter = ClipboardFilter.All) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        Enum.IsDefined(Filter) ? store.List(Time, Filter) : ClipboardRequests.InvalidRequest();
+}
+
+internal sealed record GetClip(long Id) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.Get(Id, Time);
+}
+
+internal sealed record Edit(long Id, long ObservedGeneration, string Text) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.Edit(Id, ObservedGeneration, Text, Time);
+}
+
+internal sealed record CleanLink(long Id, long ObservedGeneration) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.CleanLink(Id, ObservedGeneration, Time);
+}
+
+internal sealed record Delete(long Id, long ObservedGeneration) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.Delete(Id, ObservedGeneration, Time);
+}
+
+internal sealed record Prune : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        new(PrunedCount: store.Prune(Time));
+}
+
+internal sealed record ConsumePill(long Id, long CreatedAtMs) : ClipboardRequest
+{
+    internal override ClipboardResponse Apply(ClipboardHistoryStore store) =>
+        store.ConsumePill(Id, CreatedAtMs);
 }
 
 internal sealed record ClipboardResponse(
-    ClipboardState? State = null, bool? HasAnyClips = null, bool? Changed = null,
+    ClipboardState? State = null, bool? Changed = null,
     int? PrunedCount = null, bool? Ok = null, bool? Saved = null,
     HistoryClip[]? Clips = null, HistoryClip? Clip = null,
-    string? NormalizedText = null, string? SourcePackage = null, string? ConsumedCopyToken = null,
+    string? NormalizedText = null, string? SourcePackage = null, long? PillExpiresAtMs = null,
     string? Error = null, ClipboardAccessState? Access = null, bool? CanObserveCopy = null);

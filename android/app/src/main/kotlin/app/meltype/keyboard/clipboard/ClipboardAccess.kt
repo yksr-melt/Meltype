@@ -143,15 +143,8 @@ internal class ClipboardAccess private constructor(private val app: Context) {
         }
     }
 
-    fun consumePill(clip: HistoryClip, token: String) {
-        state = state.copy(consumedCopyToken = token)
-        execute { core.consumePill(clip) }
-    }
-
     private fun publish(updated: ClipboardState) {
-        // 貼り付け直後に届いた別の応答で、消費済みピルの控えを巻き戻さない。
-        val cached = state.consumedCopyToken
-        state = if (cached == null) updated else updated.copy(consumedCopyToken = cached)
+        state = updated
         notifyListeners()
     }
 

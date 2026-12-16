@@ -18,6 +18,7 @@ internal enum Platform
     Windows = 1,
     Mac = 2,
     Linux = 4,
+    Android = 8,
 }
 
 /// <summary>
@@ -246,6 +247,15 @@ public sealed class Settings
     // 設定画面は、分類の中の項目をここに書いた順に並べる。分類の並びは設定アプリ (src/Meltype.Settings) の MainWindow.PageOrder
     [Category("Meltype"), DisplayName("有効にする")]
     public bool Enabled { get; set; } = true;
+
+    [Browsable(false), Platforms(Platform.Android), Description("Android でコピーしたものをクリップボード履歴に記録する。")]
+    public bool ClipboardHistoryEnabled { get; set; }
+
+    internal const int DefaultClipboardRetentionDays = 30;
+    internal static ImmutableArray<int> ClipboardRetentionOptions { get; } = [1, 7, 14, DefaultClipboardRetentionDays, 90, 180, 365];
+
+    [Browsable(false), Platforms(Platform.Android), Description("Android のクリップボード履歴を保存する日数。")]
+    public int ClipboardRetentionDays { get; set; } = DefaultClipboardRetentionDays;
 
     [Category("Meltype"), DisplayName("動作モード"), Platforms(Platform.Windows)]
     [JsonConverter(typeof(InputModeJsonConverter))]
@@ -632,6 +642,8 @@ public sealed class Settings
     [
         nameof(ZenzaiServerPath), nameof(ZenzaiModelPath),
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
+        // 履歴の許可と保存期間は、この端末で選んだものを使う。
+        nameof(ClipboardHistoryEnabled), nameof(ClipboardRetentionDays),
     ];
 
     /// <summary>
@@ -1014,6 +1026,7 @@ public sealed class Settings
     /// <summary>設定値を安全な範囲に収める。編集中の設定収集では reportShortcutExclusions を false にし、キー除外のログ・通知を抑制する。</summary>
     public Settings Normalize(bool reportShortcutExclusions = true)
     {
+        if (!ClipboardRetentionOptions.Contains(ClipboardRetentionDays)) ClipboardRetentionDays = DefaultClipboardRetentionDays;
         MigrateLegacyToggleShortcuts(reportShortcutExclusions);
         var excluded = new List<Diagnostics.ShortcutExclusion>();
         if (ToggleShortcuts is { } shortcuts)

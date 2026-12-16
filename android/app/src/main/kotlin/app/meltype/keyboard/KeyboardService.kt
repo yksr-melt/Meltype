@@ -52,7 +52,6 @@ import app.meltype.keyboard.clipboard.ClipboardFieldState
 import app.meltype.keyboard.clipboard.ClipboardMedia
 import app.meltype.keyboard.clipboard.ClipboardState
 import app.meltype.keyboard.clipboard.ClipboardFieldSession
-import app.meltype.keyboard.clipboard.ClipboardHistoryCache
 import app.meltype.keyboard.clipboard.ClipboardIconView
 import app.meltype.keyboard.clipboard.ClipboardPanelView
 import app.meltype.keyboard.clipboard.ClipboardPill
@@ -370,7 +369,10 @@ class KeyboardService : InputMethodService(), KeyListener {
     private var normalKeyboard: View? = null
     private var keyboardSurface: View? = null
     private var clipboardPanel: ClipboardPanelView? = null
-    private val clipboardCache = ClipboardHistoryCache<Bitmap>()
+    private data class PillPreview(val clip: HistoryClip, val thumbnail: Bitmap?, val expiresAtMs: Long)
+    private var pillPreview: PillPreview? = null
+    // 端末のスリープ中は Handler のタイマーが進まないため、再描画時も Core が指定した表示期限に従う。
+    private val currentPill get() = pillPreview?.takeIf { it.expiresAtMs > System.currentTimeMillis() }
     private val clipboardAccess by lazy { ClipboardAccess.get(this) }
     @Volatile private var clipboardOsDenied = false
     @Volatile private var clipboardSecurityDenied = false
@@ -393,7 +395,10 @@ class KeyboardService : InputMethodService(), KeyListener {
     private val clipboardFieldSession = ClipboardFieldSession()
     private val clipboardField get() = clipboardFieldSession.field
     private val clipboardPillGate = ClipboardPillGate()
-    private val clipboardPillExpiry = Runnable { refreshClipboardPill() }
+    private val clipboardPillExpiry = Runnable {
+        pillPreview = null
+        refreshClipboardPill()
+    }
     private var topEdgeHighlight: KeyboardTopEdgeHighlight? = null
     private var floatingContainer: LinearLayout? = null
     private var floatingModeButton: FloatingModeButton? = null
@@ -482,6 +487,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         if (activeForSmokeTest?.get() === this) activeForSmokeTest = null
         if (active?.get() === this) active = null
         clipboardDestroyed = true
+        mainHandler.removeCallbacks(clipboardPillExpiry)
         clipboardAccess.removeListener(clipboardAccessListener)
         clipboardAccess.stopWatchingOsPermission(clipboardOsListener)
         applyClipboardFieldTransition(clipboardFieldSession.onFinishInput())
@@ -661,7 +667,7 @@ class KeyboardService : InputMethodService(), KeyListener {
         val start = System.nanoTime()
         val bar = CandidateBarView(this).apply {
             onPick = ::onCandidatePicked
-            onClipboardPick = { clipboardCache.latest?.first?.let(::pasteClipboardItem) }
+            onClipboardPick = { currentPill?.clip?.let(::pasteClipboardItem) }
         }
         val keys = KeyboardView(this).also { it.listener = this }
         // 絵文字の画面は、開いているあいだ、候補バーとキーの代わりに同じ場所に出る（高さは同じ）。
@@ -1486,11 +1492,9 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun clipboardEmptyCheckCandidate(operation: ClipboardOperation): HistoryClip? {
-        val clip = clipboardCache.latest?.first ?: return null
+        val clip = currentPill?.clip ?: return null
         if (nativeCoreUnavailable || clipboardPillGate.visible() || coreInput.composing ||
-            !canUseClipboardItem(clip, operation) || !editorAcceptsClipboard(clip) ||
-            !clipboardPillGate.hasCandidate(clip.id, clip.createdAt, System.currentTimeMillis(),
-                operation.permission.pillMaxOfferAgeMs)) return null
+            !canUseClipboardItem(clip, operation) || !editorAcceptsClipboard(clip)) return null
         return clip
     }
 
@@ -1529,7 +1533,7 @@ class KeyboardService : InputMethodService(), KeyListener {
     }
 
     private fun clearClipboardView() {
-        clipboardCache.latest = null
+        pillPreview = null
         refreshClipboardPill()
         closeClipboardPanel()
     }
@@ -1546,18 +1550,12 @@ class KeyboardService : InputMethodService(), KeyListener {
     /** コピーしてから 5 分以内で、まだ打っていない (または消して空にした) 入力欄なら、候補バーにコピーしたものを出す。 */
     private fun refreshClipboardPill() {
         val bar = candidateBar ?: return
-        val latest = clipboardCache.latest
-        val clip = latest?.first
+        val preview = currentPill
+        val clip = preview?.clip
         val pill = if (clip == null || !canUseClipboardItem(clip) || selStart != selEnd || coreInput.composing ||
-            !editorAcceptsClipboard(clip) ||
-            !clipboardPillGate.canOffer(clip.id, clip.createdAt, System.currentTimeMillis(), clipboardAccess.current.pillMaxOfferAgeMs)) null
-        else ClipboardPill(clip.text.take(70), clip.kind == "image", latest.second)
+            !editorAcceptsClipboard(clip) || !clipboardPillGate.visible()) null
+        else ClipboardPill(clip.text.take(70), clip.kind == "image", preview.thumbnail)
         bar.showClipboard(pill)
-        mainHandler.removeCallbacks(clipboardPillExpiry)
-        if (pill != null && clip != null) {
-            val remaining = clip.createdAt + clipboardAccess.current.pillMaxOfferAgeMs - System.currentTimeMillis()
-            if (remaining > 0) mainHandler.postDelayed(clipboardPillExpiry, remaining)
-        }
     }
 
     private fun loadPillThumbnail(clip: HistoryClip?): Bitmap? =
@@ -1594,20 +1592,17 @@ class KeyboardService : InputMethodService(), KeyListener {
             System.currentTimeMillis(), clipboardAccess.current.retentionMs,
         )
 
-    private fun showClipboardHistory() {
+    private fun showClipboardHistory(items: List<HistoryClip>? = null) {
         val access = resolveClipboardAccessState(clipboardAccess.current.enabled, !clipboardOsDenied, clipboardSecurityDenied)
         clipboardPanel?.takeIf { it.visibility == View.VISIBLE }?.display(
-            if (access == ClipboardAccessState.ALLOWED) {
-                clipboardCache.snapshot(System.currentTimeMillis(), clipboardAccess.current.retentionMs)
-            } else null,
+            if (access == ClipboardAccessState.ALLOWED) items else null,
             permissionRequired = access == ClipboardAccessState.APP_DISABLED || access == ClipboardAccessState.OS_DENIED,
         )
     }
 
     private fun clipboardAccessChanged() {
         clipboardPillGate.cancelEmptyCheck()
-        clipboardPillGate.restoreConsumedCopyToken(clipboardAccess.current.consumedCopyToken)
-        clipboardCache.clear()
+        pillPreview = null
         refreshClipboardPill()
         if (clipboardPanel?.visibility != View.VISIBLE) clipboardPanel?.display(null)
         showClipboardHistory()
@@ -1707,21 +1702,26 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
     }
 
-    /** 欄を離れた場合は一覧だけキャッシュし、開始した欄にまだいる場合だけ候補バーとパネルを更新する。 */
+    /** Core が選んだ候補と履歴を、読み取りを始めた入力欄にだけ表示する。 */
     private fun clipboardChanged(field: ClipboardFieldState?, operation: ClipboardOperation, copiedAt: Long? = null) {
-        if (!clipboardAllowed(operation)) return
-        val items = clipboardCore.list()
-        val newest = items.firstOrNull()
-        val preview = if (field != null && clipboardViewField() === field) loadPillThumbnail(newest) else null
+        if (field == null || clipboardViewField() !== field || !clipboardAllowed(operation)) return
+        val result = clipboardCore.list()
+        val expires = result.pillExpiresAtMs
+        val preview = expires?.let {
+            val latest = result.items.first()
+            PillPreview(latest, loadPillThumbnail(latest), it)
+        }
         mainHandler.post {
-            if (!clipboardAllowed(operation)) return@post
-            clipboardCache.replace(items)
-            if (clipboardViewField() !== field || field == null) return@post
-            clipboardCache.latest = newest?.let { it to preview }
+            if (!clipboardAllowed(operation) || clipboardViewField() !== field || clipboardOpening != operation.opening) return@post
+            mainHandler.removeCallbacks(clipboardPillExpiry)
+            // サムネイルのデコード中にも Core が指定した表示期限に達することがある。
+            val remaining = expires?.minus(System.currentTimeMillis()) ?: 0L
+            pillPreview = if (remaining > 0) preview else null
+            if (pillPreview != null) mainHandler.postDelayed(clipboardPillExpiry, remaining)
             // 履歴の読み直しや同じ入力欄の再起動では復帰させず、実際のコピー通知だけで空欄を確認する。
             if (copiedAt != null) checkClipboardPillAfterEdit(copiedAt)
             refreshClipboardPill()
-            if (clipboardOpening == operation.opening) showClipboardHistory()
+            showClipboardHistory(result.items)
         }
     }
 
@@ -1736,7 +1736,6 @@ class KeyboardService : InputMethodService(), KeyListener {
         clipboardOpening++
         normalKeyboard?.visibility = View.INVISIBLE
         panel.visibility = View.VISIBLE
-        // メインスレッドで表示前に期限内のキャッシュを反映し、裏で最新の一覧を読み直す。
         showClipboardHistory()
         updateLatestClipboard()
     }
@@ -1780,8 +1779,12 @@ class KeyboardService : InputMethodService(), KeyListener {
 
     /** 貼り付けたコピーは、入力欄を空にしても開き直しても、もう候補バーに出さない。覚えるのは番号とコピーした時刻だけ。 */
     private fun rememberSuccessfulClipboardPaste(clip: HistoryClip) {
-        val token = clipboardPillGate.pasted(clip.id, clip.createdAt)
-        clipboardAccess.consumePill(clip, token)
+        clipboardPillGate.edited()
+        // 貼り付け前にキューに入った描画を破棄し、次に欄が開いたときは消費後の Core を読む。
+        clipboardOpening++
+        pillPreview = null
+        clipboardAccess.execute { clipboardCore.consumePill(clip) }
+        updateLatestClipboard()
         refreshClipboardPill()
     }
 

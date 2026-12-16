@@ -26,6 +26,11 @@ internal static class ClipboardPolicy
     public static long NormalizeCopiedAt(long? copiedAtMs, long nowMs) =>
         copiedAtMs is > 0 && copiedAtMs <= nowMs ? copiedAtMs.Value : nowMs;
 
+    public static long? PillExpiry(HistoryClip? latest, long nowMs, string? consumedCopyToken) =>
+        latest is { CreatedAtMs: > 0 } && latest.CreatedAtMs <= nowMs
+            && nowMs - latest.CreatedAtMs < ClipboardLimits.PillMaxOfferAgeMs && latest.CopyToken() != consumedCopyToken
+            ? latest.CreatedAtMs + ClipboardLimits.PillMaxOfferAgeMs : null;
+
     public static bool AllowsCopy(ClipboardState current, long observedGeneration, bool observedEnabled,
         long copiedAtMs) =>
         current.Enabled && copiedAtMs >= current.EnabledAtMs &&

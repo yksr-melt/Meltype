@@ -197,8 +197,9 @@ class ClipboardPanelView(
         }
     }
 
-    /** 閉じたときは一覧の枠を保ち、画像への参照と処理中の要求を手放す。 */
+    /** 閉じたパネルに履歴や画像を残さず、次に開くときに Core から表示する。 */
     fun close() {
+        display(null)
         releasePreviews()
         scroll.scrollTo(0, 0)
     }

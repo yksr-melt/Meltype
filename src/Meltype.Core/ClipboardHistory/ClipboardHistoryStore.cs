@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Text;
+using System.IO.Hashing;
 using System.Text.Json;
 using Meltype.Config;
 using Meltype.Diagnostics;
@@ -11,80 +11,75 @@ namespace Meltype.ClipboardHistory;
 internal sealed class ClipboardHistoryStore(string directory, Action? beforeHistoryReplace = null)
 {
     private const string HistoryFileName = "clipboard-history.json";
-    private const string SettingsFileName = "clipboard-settings.json";
     private const string MediaDirectoryName = "clipboard-media";
-    // Kotlin の UTF-8 変換と同じく、切り詰めで残った単独サロゲートを '?' にする。
-    private static readonly Encoding ClipboardUtf8 = Encoding.GetEncoding(
-        "UTF-8", new EncoderReplacementFallback("?"), DecoderFallback.ReplacementFallback);
-
-    // 履歴の操作は直列化する。許可の切り替えと排他にするディスク操作は履歴の rename だけ。
+    private readonly SettingsFile _config = new(Path.Combine(directory, "config.json"));
+    private readonly string _runtimePath = Path.Combine(directory, "clipboard-state.json");
     private readonly Lock _historyLock = new();
-    private readonly Lock _settingsFileLock = new();
+    // 世代の更新と履歴の最終的な置換は同じロックに通す。メディアの読み取り中でも解除できる。
     private readonly Lock _stateLock = new();
-    private ClipboardSettings? _settings;
-    private ClipboardSettings? _savedSettings;
+    private ClipboardRuntimeState? _runtime;
     private ClipboardHistoryData? _history;
 
     public ClipboardSourceTracker Source { get; } = new();
 
     public ClipboardResponse GetState(ClipboardField? field, bool osAllowed, bool securityDenied)
     {
-        EnsureSettings();
-        lock (_historyLock)
-        {
-            var hasAny = History().Entries.Length > 0;
-            var state = State();
-            return new(State: state, HasAnyClips: hasAny,
-                Access: ClipboardPolicy.ResolveAccessState(state.Enabled, osAllowed, securityDenied),
-                CanObserveCopy: ClipboardPolicy.CanObserveCopy(state.Enabled, field));
-        }
+        var state = State();
+        return new(State: state, Access: ClipboardPolicy.ResolveAccessState(state.Enabled, osAllowed, securityDenied),
+            CanObserveCopy: ClipboardPolicy.CanObserveCopy(state.Enabled, field));
     }
 
     public ClipboardResponse SetEnabled(bool enabled, long now)
     {
-        EnsureSettings();
-        bool changed;
         lock (_stateLock)
         {
-            var previous = _settings!;
-            changed = previous.Enabled != enabled;
-            if (changed)
-                _settings = previous with
-                {
-                    Enabled = enabled,
-                    Generation = previous.Generation + 1,
-                    EnabledAtMs = enabled ? now : 0,
-                };
+            var runtime = Runtime();
+            if (_config.Current.ClipboardHistoryEnabled == enabled) return new(State: State(), Changed: false);
+            var next = runtime with { Generation = runtime.Generation + 1, EnabledAtMs = enabled ? now : 0 };
+            // 途中で終了しても、許可を与えるのは新しい世代を保存した後、解除するのはその前。
+            if (enabled) SaveRuntime(next);
+            _config.Edit(config =>
+            {
+                var changed = config.Clone();
+                changed.ClipboardHistoryEnabled = enabled;
+                return changed;
+            });
+            if (!enabled) SaveRuntime(next);
+            return new(State: State(), Changed: true);
         }
-        SaveSettings();
-        return new(State: State(), Changed: changed);
     }
 
     public ClipboardResponse SetRetention(int days, long now)
     {
-        EnsureSettings();
-        if (!ClipboardLimits.RetentionOptions.Contains(days))
+        if (!Settings.ClipboardRetentionOptions.Contains(days))
             return new(State: State(), Error: "保存期間が選択肢にありません。");
 
-        lock (_stateLock) _settings = _settings! with { RetentionDays = days };
-        SaveSettings();
+        lock (_stateLock)
+        {
+            Runtime();
+            _config.Edit(config =>
+            {
+                var changed = config.Clone();
+                changed.ClipboardRetentionDays = days;
+                return changed;
+            });
+        }
         int pruned = Prune(now);
         return new(State: State(), PrunedCount: pruned);
     }
 
-    public ClipboardResponse Capture(ClipboardRequest request)
+    public ClipboardResponse Capture(Capture request)
     {
-        EnsureSettings();
         long now = request.Time;
         long copiedAt = ClipboardPolicy.NormalizeCopiedAt(request.CopiedAtMs, now);
-        bool CanWrite() => ClipboardPolicy.AllowsCopy(State(), request.ObservedGeneration ?? -1, request.ObservedEnabled, copiedAt);
+        bool CanWrite() => ClipboardPolicy.AllowsCopy(State(), request.ObservedGeneration, request.ObservedEnabled, copiedAt);
         lock (_historyLock)
         {
             // 履歴を読めなければ一時ファイルを保持する。既存の履歴が参照している可能性がある。
             var history = History();
             try
             {
-                if (request.IsSensitive || request.OsAllowed == false || request.SecurityDenied ||
+                if (request.IsSensitive || !request.OsAllowed || request.SecurityDenied ||
                     !ClipboardPolicy.ShouldCaptureCopy(request.FieldAtCopy, request.FieldNow) || !CanWrite())
                     return new(State: State(), Saved: false);
 
@@ -101,15 +96,14 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     if (item is null) continue;
                     var clip = MakeClip(item, self, source, copiedAt);
                     if (clip is null) continue;
-                    var fingerprint = Fingerprint(clip);
-                    if (fingerprint is null)
+                    var mediaHash = clip.IsMedia ? MediaHash(clip) : null;
+                    if (clip.IsMedia && mediaHash is null)
                     {
                         // 実体を読めなかった場合も OS からテキストが渡っていれば記録できる。
                         clip = MakeClip(item with { StoredName = null }, self, source, copiedAt);
                         if (clip is null) continue;
-                        fingerprint = Fingerprint(clip);
                     }
-                    Upsert(entries, clip, fingerprint!, ref nextId);
+                    Upsert(entries, clip, mediaHash, ref nextId);
                     saved = true;
                 }
                 if (!saved) return new(State: State(), Saved: false);
@@ -128,13 +122,11 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
     public ClipboardResponse List(long now, ClipboardFilter filter)
     {
-        EnsureSettings();
         lock (_historyLock) return VisibleResponse(now, filter);
     }
 
     public ClipboardResponse Get(long id, long now)
     {
-        EnsureSettings();
         lock (_historyLock)
         {
             var state = State();
@@ -151,7 +143,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
     private ClipboardResponse ChangeClip(long id, long generation, long now, string? text, bool cleanLink)
     {
-        EnsureSettings();
         lock (_historyLock)
         {
             var history = History();
@@ -163,21 +154,20 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
             if (string.IsNullOrWhiteSpace(value)) return new(State: State(), Ok: false);
 
             var replacement = TextClip(value, html: null, previous.CreatedAtMs, previous.SourcePackage) with { Id = id };
-            var fingerprint = Fingerprint(replacement)!;
             var entries = history.Entries.ToList();
-            int duplicate = entries.FindIndex(entry => entry.Clip.Id != id && entry.Fingerprint == fingerprint);
+            int duplicate = entries.FindIndex(entry => entry.Clip.Id != id && SameContent(entry, replacement, null));
             if (duplicate >= 0)
             {
                 if (!cleanLink) return new(State: State(), Ok: false, Error: "同じ内容がすでにあります。");
                 // 整理後のリンクが既にある場合は、元の行を残し整理済みの行を再コピーとして更新する。
                 var existing = entries[duplicate].Clip;
                 replacement = existing with { CreatedAtMs = now, SourcePackage = previous.SourcePackage ?? existing.SourcePackage };
-                entries[duplicate] = new(replacement, fingerprint);
+                entries[duplicate] = new(replacement);
                 RemoveExpired(entries, now, State().RetentionMs);
             }
             else
             {
-                entries[entries.FindIndex(entry => entry.Clip.Id == id)] = new(replacement, fingerprint);
+                entries[entries.FindIndex(entry => entry.Clip.Id == id)] = new(replacement);
             }
 
             if (!Commit(new(history.NextId, entries.ToArray()), () => ClipboardPolicy.AllowsAction(State(), generation, previous, now)))
@@ -195,7 +185,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
     public ClipboardResponse Delete(long id, long generation, long now)
     {
-        EnsureSettings();
         lock (_historyLock)
         {
             var history = History();
@@ -211,7 +200,6 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
     public int Prune(long now)
     {
-        EnsureSettings();
         lock (_historyLock)
         {
             var history = History();
@@ -225,71 +213,71 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
 
     public ClipboardResponse ConsumePill(long id, long createdAt)
     {
-        EnsureSettings();
         lock (_stateLock)
         {
-            // 許可を外した後に届いた貼り付け済み通知では設定を書き換えない。
-            if (!_settings!.Enabled) return new(State: _settings.Snapshot(), Ok: false);
-            _settings = _settings with
-            {
-                ConsumedCopyToken = HistoryClip.CopyToken(id, createdAt),
-            };
+            if (!State().Enabled) return new(Ok: false);
+            // 貼り付けは既に成功している。ディスクに書けないときもこのプロセスでは再表示しない。
+            _runtime = Runtime() with { ConsumedCopyToken = HistoryClip.CopyToken(id, createdAt) };
+            WriteRuntime(_runtime);
+            return new(Ok: true);
         }
-        SaveSettings();
-        var state = State();
-        return new(State: state, ConsumedCopyToken: state.ConsumedCopyToken);
     }
 
-    private ClipboardState State() => Settings().Snapshot();
-
-    private ClipboardSettings Settings()
-    {
-        lock (_stateLock) return _settings!;
-    }
-
-    private void EnsureSettings()
+    private ClipboardState State()
     {
         lock (_stateLock)
-            if (_settings is not null) return;
-
-        lock (_settingsFileLock)
         {
-            if (_savedSettings is not null) return;
-            ClipboardSettings settings = new();
-            if (DataFile.Load(Path.Combine(directory, SettingsFileName), "クリップボードの設定", content =>
-                {
-                    var loaded = JsonSerializer.Deserialize(content, ClipboardJsonContext.Default.ClipboardSettings)
-                        ?? throw new InvalidDataException("設定がありません。");
-                    settings = loaded with { RetentionDays = ValidRetention(loaded.RetentionDays) };
-                }) == DataFileRead.Unreadable)
-                throw new IOException("クリップボードの設定を読めませんでした。");
-            lock (_stateLock) _settings = _savedSettings = settings;
+            var runtime = Runtime();
+            var config = _config.Current;
+            return new(config.ClipboardHistoryEnabled, runtime.Generation, runtime.EnabledAtMs, config.ClipboardRetentionDays);
         }
     }
 
-    private void SaveSettings()
+    // _stateLock の中で呼ぶ。移行途中で終了しても、旧ファイルから同じ組を再度保存できる。
+    private ClipboardRuntimeState Runtime()
     {
-        lock (_settingsFileLock)
+        if (_runtime is not null) return _runtime;
+        var legacyPath = Path.Combine(directory, "clipboard-settings.json");
+        if (File.Exists(legacyPath))
         {
-            var settings = Settings();
-            if (ReferenceEquals(_savedSettings, settings)) return;
-
-            var path = Path.Combine(directory, SettingsFileName);
-            try
+            var legacy = new LegacyClipboardSettings();
+            if (DataFile.Load(legacyPath, "クリップボードの旧設定", json =>
+                legacy = JsonSerializer.Deserialize(json, ClipboardJsonContext.Default.LegacyClipboardSettings)
+                    ?? throw new InvalidDataException("設定がありません。")) == DataFileRead.Unreadable)
+                throw new IOException("クリップボードの旧設定を読めませんでした。");
+            var migrated = new ClipboardRuntimeState(legacy.Generation, legacy.EnabledAtMs, legacy.ConsumedCopyToken);
+            WriteRuntime(migrated);
+            _config.Edit(config =>
             {
-                DataFile.Write(path, temporary =>
-                {
-                    using var stream = File.Create(temporary);
-                    JsonSerializer.Serialize(stream, settings, ClipboardJsonContext.Default.ClipboardSettings);
-                });
-            }
-            finally
-            {
-                DeleteOwnedFile(path + ".tmp");
-            }
-            _savedSettings = settings;
+                var changed = config.Clone();
+                changed.ClipboardHistoryEnabled = legacy.Enabled;
+                changed.ClipboardRetentionDays = legacy.RetentionDays ?? Settings.DefaultClipboardRetentionDays;
+                return changed;
+            });
+            File.Delete(legacyPath);
+            return _runtime = migrated;
         }
+
+        var state = new ClipboardRuntimeState();
+        if (DataFile.Load(_runtimePath, "クリップボードの状態", json =>
+            state = JsonSerializer.Deserialize(json, ClipboardJsonContext.Default.ClipboardRuntimeState)
+                ?? throw new InvalidDataException("状態がありません。")) == DataFileRead.Unreadable)
+            throw new IOException("クリップボードの状態を読めませんでした。");
+        return _runtime = state;
     }
+
+    private void SaveRuntime(ClipboardRuntimeState state)
+    {
+        WriteRuntime(state);
+        _runtime = state;
+    }
+
+    private void WriteRuntime(ClipboardRuntimeState state) =>
+        DataFile.Write(_runtimePath, temporary =>
+        {
+            using var stream = File.Create(temporary);
+            JsonSerializer.Serialize(stream, state, ClipboardJsonContext.Default.ClipboardRuntimeState);
+        });
 
     private ClipboardHistoryData History()
     {
@@ -302,10 +290,14 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     loaded.Entries.Any(entry => entry?.Clip is not { } clip ||
                         !Enum.IsDefined(clip.Kind) || clip.Id < 1 || clip.Id >= loaded.NextId ||
                         (clip.IsMedia ? !IsOwnedName(clip.StoredName) : clip.StoredName is not null)) ||
-                    loaded.Entries.Select(entry => entry.Clip.Id).Distinct().Count() != loaded.Entries.Length ||
-                    loaded.Entries.Select(entry => entry.Fingerprint).Distinct(StringComparer.Ordinal).Count() != loaded.Entries.Length)
+                    loaded.Entries.Select(entry => entry.Clip.Id).Distinct().Count() != loaded.Entries.Length)
                     throw new InvalidDataException("クリップボード履歴の形式が正しくありません。");
-                history = loaded;
+                // 旧版の SHA-256 は比較できないため、以前のメディアだけ実体から読み直す。
+                history = loaded with
+                {
+                    Entries = loaded.Entries.Select(entry =>
+                    entry.Clip.IsMedia && entry.MediaHash is null ? entry with { MediaHash = MediaHash(entry.Clip) } : entry).ToArray()
+                };
             }) == DataFileRead.Unreadable)
             throw new IOException("クリップボード履歴を読めませんでした。");
         return _history = history;
@@ -346,11 +338,18 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
     private ClipboardResponse VisibleResponse(long now, ClipboardFilter filter = ClipboardFilter.All)
     {
         var state = State();
-        return new(State: state, Clips: state.Enabled
-            ? History().Entries.Select(entry => entry.Clip)
-                .Where(clip => clip.IsRetained(now, state.RetentionMs) && MatchesFilter(clip.Kind, filter))
-                .OrderByDescending(clip => clip.CreatedAtMs).ThenByDescending(clip => clip.Id).ToArray()
-            : []);
+        if (!state.Enabled) return new(State: state, Clips: []);
+        var clips = History().Entries.Select(entry => entry.Clip)
+            .Where(clip => clip.IsRetained(now, state.RetentionMs) && MatchesFilter(clip.Kind, filter))
+            .OrderByDescending(clip => clip.CreatedAtMs).ThenByDescending(clip => clip.Id).ToArray();
+        lock (_stateLock)
+        {
+            // 旧メディアの読み込みや並べ替えの間にも許可を解除できる。
+            var current = State();
+            if (current.Generation != state.Generation || !current.Enabled) return new(State: current, Clips: []);
+            var latest = clips.FirstOrDefault();
+            return new(State: state, Clips: clips, PillExpiresAtMs: ClipboardPolicy.PillExpiry(latest, now, Runtime().ConsumedCopyToken));
+        }
     }
 
     private HistoryClip? FindClip(long id) => Array.Find(History().Entries, entry => entry.Clip.Id == id)?.Clip;
@@ -396,42 +395,37 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         return char.IsHighSurrogate(shortened[^1]) ? shortened[..^1] + "?" : shortened;
     }
 
-    private string? Fingerprint(HistoryClip clip)
+    private string? MediaHash(HistoryClip clip)
     {
-        byte[] hash;
-        if (clip.IsMedia)
+        var path = OwnedFile(clip.StoredName);
+        if (path is null) return null;
+        try
         {
-            var path = OwnedFile(clip.StoredName);
-            if (path is null) return null;
-            try
-            {
-                var file = new FileInfo(path);
-                if (file.LinkTarget is not null || !file.Exists || file.Length is <= 0 or > ClipboardLimits.MaxMediaBytes)
-                    return null;
-                using var stream = file.OpenRead();
-                hash = ClipboardSha256.Hash(stream);
-            }
-            catch (Exception ex) when (DataFile.IsFileError(ex))
-            {
-                Log.Warn($"クリップボードのメディアを読めませんでした ({ex.GetType().Name})");
+            var file = new FileInfo(path);
+            if (file.LinkTarget is not null || !file.Exists || file.Length is <= 0 or > ClipboardLimits.MaxMediaBytes)
                 return null;
-            }
+            using var stream = file.OpenRead();
+            var hash = new XxHash128();
+            hash.Append(stream);
+            return Convert.ToHexStringLower(hash.GetCurrentHash());
         }
-        else
+        catch (Exception ex) when (DataFile.IsFileError(ex))
         {
-            var content = clip.Html is null ? clip.Text : clip.Text + "\0" + clip.Html;
-            using var stream = new MemoryStream(ClipboardUtf8.GetBytes(content), writable: false);
-            hash = ClipboardSha256.Hash(stream);
+            Log.Warn($"クリップボードのメディアを読めませんでした ({ex.GetType().Name})");
+            return null;
         }
-        return clip.Kind.ToString().ToLowerInvariant() + ":" + Convert.ToHexStringLower(hash);
     }
 
-    private static void Upsert(List<ClipboardEntry> entries, HistoryClip clip, string fingerprint, ref long nextId)
+    private static bool SameContent(ClipboardEntry entry, HistoryClip clip, string? mediaHash) =>
+        entry.Clip.Kind == clip.Kind && (clip.IsMedia ? entry.MediaHash == mediaHash
+            : entry.Clip.Text == clip.Text && entry.Clip.Html == clip.Html);
+
+    private static void Upsert(List<ClipboardEntry> entries, HistoryClip clip, string? mediaHash, ref long nextId)
     {
-        int at = entries.FindIndex(entry => entry.Fingerprint == fingerprint);
+        int at = entries.FindIndex(entry => SameContent(entry, clip, mediaHash));
         if (at < 0)
         {
-            entries.Add(new(clip with { Id = nextId++ }, fingerprint));
+            entries.Add(new(clip with { Id = nextId++ }, mediaHash));
             return;
         }
         // エディターや貼り付け先が前の ID を保持しているため、ID と実体ファイルは使い続ける。
@@ -440,14 +434,11 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         {
             CreatedAtMs = clip.CreatedAtMs,
             SourcePackage = clip.SourcePackage ?? existing.SourcePackage,
-        }, fingerprint);
+        }, mediaHash);
     }
 
     private static int RemoveExpired(List<ClipboardEntry> entries, long now, long retention) =>
         entries.RemoveAll(entry => !entry.Clip.IsRetained(now, retention));
-
-    private static int? ValidRetention(int? days) =>
-        days is { } value && ClipboardLimits.RetentionOptions.Contains(value) ? value : null;
 
     private static bool IsOwnedName(string? name) => name?.Length == 36 &&
         Guid.TryParseExact(name, "D", out var uuid) && name == uuid.ToString("D");

@@ -8,33 +8,7 @@ package app.meltype.keyboard.clipboard
  */
 internal class ClipboardPillGate {
     private var eligible = false
-    private var consumedCopyToken: String? = null
     @Volatile private var pendingEmptyCheck: Any? = null
-
-    /** Store only an opaque database ID and copy time, never clipboard content. */
-    fun restoreConsumedCopyToken(token: String?) {
-        consumedCopyToken = token
-    }
-
-    fun canOffer(copyId: Long, copiedAtMs: Long, nowMs: Long, maxOfferAgeMs: Long): Boolean =
-        eligible && hasCandidate(copyId, copiedAtMs, nowMs, maxOfferAgeMs)
-
-    fun hasCandidate(copyId: Long, copiedAtMs: Long, nowMs: Long, maxOfferAgeMs: Long): Boolean =
-        copiedAtMs > 0L && nowMs >= copiedAtMs &&
-            nowMs - copiedAtMs < maxOfferAgeMs &&
-            consumedCopyToken != copyToken(copyId, copiedAtMs)
-
-    /** Called only after the input connection confirms a successful paste. */
-    fun pasted(copyId: Long, copiedAtMs: Long): String {
-        val token = copyToken(copyId, copiedAtMs)
-        consumedCopyToken = token
-        edited()
-        return token
-    }
-
-    companion object {
-        private fun copyToken(id: Long, timestamp: Long): String = "$id:$timestamp"
-    }
 
     fun opened(restarting: Boolean) {
         cancelEmptyCheck()

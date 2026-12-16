@@ -3,6 +3,7 @@
 package app.meltype.keyboard.clipboard
 
 import android.content.Context
+import app.meltype.keyboard.core.CoreConfig
 import app.meltype.keyboard.core.NativeApi
 import app.meltype.keyboard.core.coreDataDirectory
 import org.json.JSONArray
@@ -18,10 +19,26 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         onNativeUnavailable,
     )
 
+    // 最初の呼び出しが定期ジョブや ContentProvider でも、旧設定の移行をほかの設定書き込みと直列化する。
+    private val initialized by lazy(CoreConfig.writeLock) {
+        call(clipboardJson("op" to "getState"))
+        Unit
+    }
+
     fun state() = call("getState").state()
-    fun setEnabled(enabled: Boolean, now: Long) = call("setEnabled", "enabled" to enabled, "nowMs" to now).state()
-    fun setRetention(days: Int) = call("setRetention", "days" to days).state()
-    fun list() = call("list").getJSONArray("clips").objects().map(HistoryClip::fromJson)
+    fun setEnabled(enabled: Boolean, now: Long) = synchronized(CoreConfig.writeLock) {
+        call("setEnabled", "enabled" to enabled, "nowMs" to now).state()
+    }
+
+    fun setRetention(days: Int) = synchronized(CoreConfig.writeLock) {
+        call("setRetention", "days" to days).state()
+    }
+
+    fun list(): ClipboardList {
+        val result = call("list")
+        return ClipboardList(result.getJSONArray("clips").objects().map(HistoryClip::fromJson),
+            if (result.isNull("pillExpiresAtMs")) null else result.getLong("pillExpiresAtMs"))
+    }
     fun get(id: Long) = call("get", "id" to id).optJSONObject("clip")?.let(HistoryClip::fromJson)
     fun prune() { call("prune") }
     fun delete(id: Long, generation: Long) = call("delete", "id" to id, "observedGeneration" to generation).getBoolean("ok")
@@ -53,8 +70,10 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         "isSensitive" to sensitive, "items" to items,
     ).getBoolean("saved")
 
-    private fun call(op: String, vararg args: Pair<String, Any?>, allowRejection: Boolean = false) =
-        call(clipboardJson("op" to op, *args), allowRejection)
+    private fun call(op: String, vararg args: Pair<String, Any?>, allowRejection: Boolean = false): JSONObject {
+        initialized
+        return call(clipboardJson("op" to op, *args), allowRejection)
+    }
 
     private fun call(request: JSONObject, allowRejection: Boolean = false): JSONObject {
         val result = native.invoke(request.toString().encodeToByteArray())
@@ -69,10 +88,9 @@ internal class CoreClipboardClient(context: Context, onNativeUnavailable: () -> 
         val options = state.getJSONArray("retentionOptions")
         return ClipboardState(
             enabled = state.getBoolean("enabled"),
-            generation = state.getLong("generation"), enabledAtMs = state.getLong("enabledAtMs"),
+            generation = state.getLong("generation"),
             retentionDays = state.getInt("retentionDays"),
             retentionMs = state.getLong("retentionMs"), retentionOptions = List(options.length(), options::getInt),
-            consumedCopyToken = state.stringOrNull("consumedCopyToken"), pillMaxOfferAgeMs = state.getLong("pillMaxOfferAgeMs"),
         )
     }
 }
@@ -98,13 +116,12 @@ internal class ClipboardNativeCall(
 internal data class ClipboardState(
     val enabled: Boolean? = null,
     val generation: Long = 0,
-    val enabledAtMs: Long = 0,
     val retentionDays: Int = 0,
     val retentionMs: Long = 0,
     val retentionOptions: List<Int> = emptyList(),
-    val consumedCopyToken: String? = null,
-    val pillMaxOfferAgeMs: Long = 0,
 )
+
+internal data class ClipboardList(val items: List<HistoryClip>, val pillExpiresAtMs: Long?)
 
 internal data class CleanedLink(val text: String, val sourcePackage: String?)
 
@@ -121,7 +138,7 @@ data class HistoryClip(
     val canCleanUrl: Boolean = false,
     val isMedia: Boolean = false,
 ) {
-    // キャッシュの描画と貼り付け時にも、Core が返した保存期間で期限を照合する。
+    // 表示後の貼り付け時にも、Core が返した保存期間で期限を照合する。
     fun isRetained(nowMs: Long, retentionMs: Long) = createdAt >= nowMs - retentionMs
 
     companion object {

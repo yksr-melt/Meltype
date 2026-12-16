@@ -42,12 +42,11 @@ internal class CoreConfig(private val directory: File) {
      * Sets the top-level [key] to [value] (a Boolean, number or String the Core expects there) and
      * keeps everything else. False if it was not written: config.json cannot be read, or writing failed.
      */
-    @Synchronized
-    fun set(key: String, value: Any): Boolean {
+    fun set(key: String, value: Any): Boolean = synchronized(writeLock) {
         val values = if (file.exists()) read() ?: return false else newConfig()
         if (values.opt(key) == value) return true
         values.put(key, value)
-        return write(values.toString(2) + "\n")
+        write(values.toString(2) + "\n")
     }
 
     private fun read(): JSONObject? = try {
@@ -102,6 +101,9 @@ internal class CoreConfig(private val directory: File) {
     }
 
     companion object {
+        // 履歴の許可・保存期間も同じ config.json を読み直して書く。設定画面同士の変更を互いに上書きさせない。
+        val writeLock = Any()
+
         /** The JSON Schema the Core writes next to config.json (SettingsSchema.FileName). */
         private const val SCHEMA = "config.schema.json"
 

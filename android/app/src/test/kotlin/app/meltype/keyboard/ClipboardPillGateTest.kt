@@ -8,8 +8,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ClipboardPillGateTest {
-    private val offerAgeMs = 300_000L
-
     @Test fun noChipAfterTypingOrConfirmingEvenIfEditorBrieflyLooksEmpty() {
         val gate = ClipboardPillGate()
         gate.opened(restarting = false)
@@ -36,44 +34,6 @@ class ClipboardPillGateTest {
         assertTrue(gate.visible())
         gate.edited() // paste the chip
         assertFalse(gate.visible())
-    }
-
-    @Test fun offerExpiresExactlyFiveMinutesAfterCopy() {
-        val gate = ClipboardPillGate()
-        gate.opened(restarting = false)
-        assertTrue(gate.canOffer(1L, 1_000L, 1_000L, offerAgeMs))
-        assertTrue(gate.canOffer(1L, 1_000L, 300_999L, offerAgeMs))
-        assertFalse(gate.canOffer(1L, 1_000L, 301_000L, offerAgeMs))
-        assertFalse(gate.canOffer(1L, 1_000L, 999L, offerAgeMs)) // Future timestamp
-    }
-
-    @Test fun successfulPasteHidesThatCopyEvenWhenEditorIsClearedOrReopened() {
-        val gate = ClipboardPillGate()
-        gate.opened(restarting = false)
-        assertTrue(gate.canOffer(14L, 2_000L, 3_000L, offerAgeMs))
-        val token = gate.pasted(14L, 2_000L)
-        assertFalse(gate.hasCandidate(14L, 2_000L, 4_000L, offerAgeMs))
-        assertFalse(gate.canOffer(14L, 2_000L, 4_000L, offerAgeMs))
-        gate.closed()
-        gate.opened(restarting = false)
-        assertFalse(gate.canOffer(14L, 2_000L, 5_000L, offerAgeMs))
-
-        // Persisted token survives service recreation, without persisting text.
-        val restored = ClipboardPillGate()
-        restored.restoreConsumedCopyToken(token)
-        restored.opened(restarting = false)
-        assertFalse(restored.canOffer(14L, 2_000L, 5_000L, offerAgeMs))
-        assertTrue(restored.canOffer(14L, 3_000L, 5_000L, offerAgeMs)) // Recopied same text
-        assertTrue(restored.canOffer(15L, 3_000L, 5_000L, offerAgeMs)) // Different copy
-    }
-
-    @Test fun newCopyCannotBypassTheExistingEditorEmptyRule() {
-        val gate = ClipboardPillGate()
-        gate.opened(restarting = false)
-        gate.edited()
-        assertFalse(gate.canOffer(16L, 5_000L, 5_001L, offerAgeMs))
-        gate.finishEmptyCheck(gate.beginEmptyCheck(), editorEmpty = true)
-        assertTrue(gate.canOffer(16L, 5_000L, 5_002L, offerAgeMs))
     }
 
     @Test fun restartDoesNotTreatAnAlreadyTypedEditorAsFresh() {

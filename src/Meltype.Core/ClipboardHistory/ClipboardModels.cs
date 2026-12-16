@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json.Serialization;
+using Meltype.Config;
 
 namespace Meltype.ClipboardHistory;
 
@@ -27,31 +28,23 @@ internal enum ClipboardAccessState
 
 internal static class ClipboardLimits
 {
-    public const int DefaultRetentionDays = 30;
     public const long DayMs = 24L * 60 * 60 * 1000;
     public const int MaxText = 200_000;
     public const int MaxMediaBytes = 16 * 1024 * 1024;
     public const int MaxItemsPerCapture = 8;
     public const long PillMaxOfferAgeMs = 5L * 60 * 1000;
-    public static ImmutableArray<int> RetentionOptions { get; } = [1, 7, 14, 30, 90, 180, 365];
 }
 
-internal sealed record ClipboardSettings(
-    bool Enabled = false, long Generation = 0, long EnabledAtMs = 0,
-    int? RetentionDays = null, string? ConsumedCopyToken = null)
-{
-    public ClipboardState Snapshot() => new(
-        Enabled, Generation, EnabledAtMs,
-        RetentionDays ?? ClipboardLimits.DefaultRetentionDays, ConsumedCopyToken);
-}
+// 初回に限り、旧版が設定と実行時状態を一緒に保存したファイルを読み込む。
+internal sealed record LegacyClipboardSettings(bool Enabled = false, int? RetentionDays = null,
+    long Generation = 0, long EnabledAtMs = 0, string? ConsumedCopyToken = null);
 
-internal sealed record ClipboardState(
-    bool Enabled, long Generation, long EnabledAtMs,
-    int RetentionDays, string? ConsumedCopyToken)
+internal sealed record ClipboardRuntimeState(long Generation = 0, long EnabledAtMs = 0, string? ConsumedCopyToken = null);
+
+internal sealed record ClipboardState(bool Enabled, long Generation, long EnabledAtMs, int RetentionDays)
 {
     public long RetentionMs => RetentionDays * ClipboardLimits.DayMs;
-    public ImmutableArray<int> RetentionOptions { get; } = ClipboardLimits.RetentionOptions;
-    public long PillMaxOfferAgeMs { get; } = ClipboardLimits.PillMaxOfferAgeMs;
+    public ImmutableArray<int> RetentionOptions { get; } = Settings.ClipboardRetentionOptions;
 }
 
 internal sealed record ClipboardField(bool IsNoField = false, bool IsPassword = false, bool IsPrivate = false,
@@ -79,7 +72,7 @@ internal sealed record ClipboardCaptureItem(
     string? FileName = null, string? StoredName = null, string? ProviderPackage = null);
 
 internal sealed record ClipboardEntry(
-    [property: JsonRequired] HistoryClip Clip, [property: JsonRequired] string Fingerprint);
+    [property: JsonRequired] HistoryClip Clip, string? MediaHash = null);
 
 internal sealed record ClipboardHistoryData(
     long NextId, [property: JsonRequired, JsonPropertyName("clips")] ClipboardEntry[] Entries);

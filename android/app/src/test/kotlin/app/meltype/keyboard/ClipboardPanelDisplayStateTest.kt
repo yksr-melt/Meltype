@@ -5,7 +5,6 @@ package app.meltype.keyboard
 import android.app.AppOpsManager
 import app.meltype.keyboard.clipboard.CLIPBOARD_LIST_TOP_MARGIN_DP
 import app.meltype.keyboard.clipboard.ClipboardAccessState
-import app.meltype.keyboard.clipboard.ClipboardHistoryCache
 import app.meltype.keyboard.clipboard.ClipboardPanelDisplayState
 import app.meltype.keyboard.clipboard.ClipboardPanelMode
 import app.meltype.keyboard.clipboard.ClipboardPanelUpdate
@@ -26,7 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class ClipboardHistoryCacheTest {
+class ClipboardPanelDisplayStateTest {
     private fun clip(id: Long, text: String, sourcePackage: String? = null) = HistoryClip(
         id = id,
         kind = "text",
@@ -39,21 +38,7 @@ class ClipboardHistoryCacheTest {
         sourcePackage = sourcePackage,
     )
 
-    private fun ClipboardHistoryCache<*>.testSnapshot() =
-        snapshot(nowMs = 1_700_000_000_010L, retentionMs = 1000)
-
-    @Test fun cacheStartsEmptyAndStoresDefensiveSnapshot() {
-        val cache = ClipboardHistoryCache<Unit>()
-        assertNull(cache.testSnapshot())
-
-        val source = mutableListOf(clip(1, "hello", "com.android.chrome"))
-        cache.replace(source)
-        source.add(clip(2, "mutated"))
-
-        assertEquals(listOf(clip(1, "hello", "com.android.chrome")), cache.testSnapshot())
-    }
-
-    @Test fun panelDisplayStateHandlesLoadingImmediateCacheAndSwrDiff() {
+    @Test fun panelDisplayHandlesLoadingAndUpdatedHistory() {
         val state = ClipboardPanelDisplayState()
 
         // 起動直後の未到達時だけ読み込み表示を出し、重複通知では再構築しない。
@@ -63,27 +48,16 @@ class ClipboardHistoryCacheTest {
         val initial = listOf(clip(1, "first", "com.example.browser"))
         assertEquals(ClipboardPanelUpdate.REBUILD, state.transition(initial))
 
-        // 閉じても破棄せず再オープン・SWR 同一結果時は相対時刻のみ更新する。
+        // Core から同じ一覧を受け取ったときは相対時刻のみ更新する。
         assertEquals(ClipboardPanelUpdate.REFRESH_TIME_ONLY, state.transition(initial.toList()))
 
-        // 外部編集やコピー元変更を SWR が検知したら再構築する。
+        // 外部編集やコピー元変更が届いたら再構築する。
         val edited = listOf(clip(1, "first (edited)", "com.example.browser"))
         assertEquals(ClipboardPanelUpdate.REBUILD, state.transition(edited))
 
         // 空結果を受け取って初めて空表示へ遷移する。
         assertEquals(ClipboardPanelUpdate.REBUILD, state.transition(emptyList()))
         assertEquals(ClipboardPanelUpdate.REFRESH_TIME_ONLY, state.transition(emptyList()))
-    }
-
-    @Test fun recreatedPanelRebuildsImmediatelyFromWarmCache() {
-        val cache = ClipboardHistoryCache<Unit>()
-        val items = listOf(clip(1, "cached"))
-        cache.replace(items)
-
-        // テーマ切替などで View を作り直した直後でも、キャッシュがあれば初回から REBUILD できる。
-        val freshPanel = ClipboardPanelDisplayState()
-        assertEquals(ClipboardPanelUpdate.REBUILD, freshPanel.transition(cache.testSnapshot()))
-        assertEquals(items, freshPanel.clips)
     }
 
     @Test fun imageSampleSizeBoundsDimensionsToPowerOfTwo() {

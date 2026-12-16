@@ -8,9 +8,12 @@ namespace Meltype.ClipboardHistory;
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true,
+    AllowOutOfOrderMetadataProperties = true,
+    RespectRequiredConstructorParameters = true,
     RespectNullableAnnotations = true)]
 [JsonSerializable(typeof(ClipboardRequest))]
 [JsonSerializable(typeof(ClipboardResponse))]
-[JsonSerializable(typeof(ClipboardSettings))]
+[JsonSerializable(typeof(LegacyClipboardSettings))]
+[JsonSerializable(typeof(ClipboardRuntimeState))]
 [JsonSerializable(typeof(ClipboardHistoryData))]
 internal sealed partial class ClipboardJsonContext : JsonSerializerContext;
