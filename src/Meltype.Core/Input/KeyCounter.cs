@@ -15,6 +15,8 @@ namespace Meltype.Input;
 /// <summary>
 /// 打鍵数のカウンター (typect / タイプ数カウンターのように、合計・日ごと・キーごとに数える)。
 /// キーを処理するスレッドから Count を呼び、ファイル (keycount.json) には Save でまとめて書く。
+/// 設定アプリも同じファイルを開いて見せ、取り込み・リセットをして書く。ほかのプロセスが書き換えたら、保存せずに読み直す
+/// (<see cref="Config.FileStamp"/>。まだ保存していない打鍵数 (最長 1 分) は捨てる)。
 /// 打った文字は残さない (どのキーを何回押したかだけ)。数えるかどうかは設定 (<see cref="KeyCountMode"/>) で決め、ここでは見ない。
 /// </summary>
 public sealed partial class KeyCounter
@@ -44,16 +46,28 @@ public sealed partial class KeyCounter
     private readonly HashSet<int> _held = [];
     private Data _data = new();
     private bool _dirty;
-    // keycount.json を読めたか (無い・壊れていたも含む)。読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
-    private bool _loaded;
+    // 読めなかった keycount.json は Changed のままになる (DataFile.Load が Forget する)。読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
+    private readonly FileStamp _stamp;
 
     public KeyCounter(string? path)
     {
         _path = path;
-        _loaded = Load();
+        _stamp = new FileStamp(path);
+        Load();
     }
 
-    private bool Load() =>
+    /// <summary>データフォルダーの keycount.json。</summary>
+    public static KeyCounter Open(string dataDirectory) => new(Path.Combine(dataDirectory, FileName));
+
+    /// <summary>ほかのプロセスが keycount.json を書き換えていたら読み直す。まだ保存していない打鍵数は捨てる。</summary>
+    public void Refresh()
+    {
+        if (!_stamp.Changed) return;
+        _stamp.Synced();
+        Load();
+    }
+
+    private void Load() =>
         DataFile.Load(_path, "打鍵数", json =>
         {
             var data = JsonSerializer.Deserialize(json, KeyCountJsonContext.Default.Data) ?? new Data();
@@ -68,7 +82,7 @@ public sealed partial class KeyCounter
                 (data.Enabled, data.DiscordPresence) = (null, null);
                 _data = data;
             }
-        });
+        }, _stamp);
 
     public static string DayKey(DateTime day) => day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -188,22 +202,24 @@ public sealed partial class KeyCounter
         }
     }
 
-    /// <summary>数えた分をすべて 0 に戻す。</summary>
+    /// <summary>数えた分をすべて 0 に戻して保存する。</summary>
     public void Reset()
     {
+        Refresh();
         lock (_lock)
         {
             _data = new Data();
             _dirty = true;
         }
+        Save();
     }
 
-    /// <summary>変わっていればファイルに書く。</summary>
+    /// <summary>変わっていればファイルに書く。ほかのプロセスが書き換えていたら、書かずに読み直す。</summary>
     public void Save()
     {
         if (_path is null) return;
-        // 起動したときに読めなかったら、読めるようになってから読み直す (読めなかったあいだの変更は捨てる)
-        if (!_loaded && !(_loaded = Load())) return;
+        Refresh();
+        if (_stamp.Changed) return;
         string json;
         lock (_lock)
         {
@@ -211,7 +227,11 @@ public sealed partial class KeyCounter
             json = JsonSerializer.Serialize(_data, KeyCountJsonContext.Default.Data);
             _dirty = false;
         }
-        try { DataFile.Write(_path, temp => File.WriteAllText(temp, json)); }
+        try
+        {
+            DataFile.Write(_path, temp => File.WriteAllText(temp, json));
+            _stamp.Synced();
+        }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex))
         {
             lock (_lock) _dirty = true;
@@ -305,10 +325,11 @@ public sealed partial class KeyCounter
         return true;
     }
 
-    /// <summary>取り込んだ分を足す。source は二重に取り込まないためのハッシュの元。</summary>
+    /// <summary>取り込んだ分を足して保存する。source は二重に取り込まないためのハッシュの元。</summary>
     private ImportResult Add(byte[] source, long added, Dictionary<string, long> keys, Dictionary<string, long> days, long[]? hours)
     {
         var hash = Convert.ToHexString(SHA256.HashData(source));
+        Refresh();
         lock (_lock)
         {
             if (added > 0 && _data.ImportedHashes.Contains(hash)) return new ImportResult(0, 0, 0, Duplicate: true);
@@ -323,6 +344,7 @@ public sealed partial class KeyCounter
                 _dirty = true;
             }
         }
+        Save();
         return new ImportResult(added, keys.Count, days.Count);
     }
 

@@ -26,7 +26,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private LogForm? _logForm;
     private ReportDialog? _reportDialog;
     private CorrectionReportDialog? _correctionDialog;
-    private KeyCountForm? _keyCountForm;
     private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
@@ -386,7 +385,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 case AppWindow.Report: OpenReport(); break;
                 case AppWindow.Corrections: ShowCorrections(); break;
                 case AppWindow.Log: ShowLog(); break;
-                case AppWindow.KeyCount: ShowKeyCount(); break;
                 case AppWindow.ReleaseNotes: ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: false, _engine); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
@@ -456,17 +454,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // NotifyIcon.Text は 127 文字まで
         var tip = $"Meltype — {status}{zenzai}";
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
-    }
-
-    private void ShowKeyCount()
-    {
-        if (_keyCountForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_keyCountForm);
-            return;
-        }
-        _keyCountForm = FormControls.RaiseWhenShown(new KeyCountForm(_engine));
-        _keyCountForm.Show();
     }
 
     /// <summary>

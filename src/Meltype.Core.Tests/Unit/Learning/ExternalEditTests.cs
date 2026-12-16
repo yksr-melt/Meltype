@@ -118,6 +118,33 @@ public static class ExternalEditTests
     }
 
     [Fact]
+    public static void KeyCountEditedByAnotherProcess_IsReloadedAndNotOverwritten()
+    {
+        using var directory = new TempDirectory();
+        var ime = KeyCounter.Open(directory.Path);
+        ime.Count(0, 'a', DateTime.Today);
+        ime.Save();
+        Tick();
+
+        var app = KeyCounter.Open(directory.Path);
+        Assert.Equal(1L, app.Total, "設定アプリは入力している Meltype が保存した打鍵数を読む");
+        Assert.Equal(12L, app.Import("a=5\nb=7\n").Total);
+        Tick();
+
+        ime.Count(0, 'c', DateTime.Today);
+        ime.Save();
+        Assert.Equal(13L, KeyCounter.Open(directory.Path).Total, "設定アプリで取り込んだ分を、入力している Meltype の保存で消さない");
+        Assert.Equal(13L, ime.Total, "入力している Meltype も取り込んだ分を読み直す");
+        Tick();
+
+        app.Reset();
+        Tick();
+        ime.Save();
+        app.Refresh();
+        Assert.Equal(0L, app.Total, "設定アプリでリセットした打鍵数を書き戻さない");
+    }
+
+    [Fact]
     public static void SnippetsEditedByAnotherProcess_AreReloadedAndKept()
     {
         using var directory = new TempDirectory();
