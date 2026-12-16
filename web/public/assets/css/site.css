@@ -1580,9 +1580,72 @@ em {
   margin: 14px 0 6px;
 }
 
+.release-notes h4.is-section {
+  width: fit-content;
+  margin: 22px 0 10px;
+  padding: 2px 14px;
+  border-radius: 999px;
+  background: var(--sky-soft);
+  color: var(--sky-deep);
+}
+
+.release-notes h4.is-pink {
+  background: var(--pink-soft);
+  color: var(--pink-deep);
+}
+
+.release-notes strong {
+  color: var(--pink-deep);
+}
+
 .release-notes ul {
   margin: 0 0 8px;
   padding-left: 1.3em;
+}
+
+.release-notes li {
+  margin: 5px 0;
+}
+
+.release-notes li::marker {
+  color: var(--pink);
+}
+
+.release-notes a.issue {
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 0.88em;
+}
+
+.os-tag {
+  display: inline-block;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--sky-soft);
+  color: var(--sky-deep);
+  font-size: 0.82em;
+  font-weight: 700;
+}
+
+.os-tag.is-mac,
+.os-tag.is-mac-linux {
+  background: var(--pink-soft);
+  color: var(--pink-deep);
+}
+
+.os-tag.is-linux {
+  background: var(--peri-soft);
+  color: var(--peri-deep);
+}
+
+.os-tag.is-android {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+
+.os-tag.is-tty {
+  background: var(--bg-tint);
+  color: var(--muted);
 }
 
 .release-notes p {
