@@ -1,6 +1,6 @@
 # Windows 版のビルドとテスト、配布物 (package) のビルド。
 #   test                               … Pull Request・マージキュー (merge_group)・main で流す。main の必須チェック
-#   installer-script・lifecycle        … main・タグ・手動実行。Pull Request・マージキューでは流さない
+#   test はセットアップの起動とダミー配布物によるインストール・更新・アンインストールも検査する。
 #   mozc・package                      … タグ・手動実行・ほかのワークフローからの呼び出し (release.yml のタグ、bot.yml の /pack)。
 #                                        mozc は native/mozc を変えて main に push したときも
 #                                        配布物は Artifacts (meltype-package) に置くだけで、リリースへの添付は release.yml がする
@@ -45,7 +45,8 @@ defaults:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # ビルド・単体テストに加え、使い捨てランナー上でインストーラーを検査する。
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,21 +84,8 @@ jobs:
       - name: Test
         run: dotnet test --solution Meltype.sln -c Release --no-build
 
-  # インストーラー (src/Meltype.Setup) を、ダミーの Meltype.exe でインストール → 更新 → アンインストールの順に通す (packaging/Test-InstallLifecycle.ps1)。
-  #   Meltype IME の登録 (管理者権限が要る) は通さない。登録を頼む setup-ime.ps1 だけをダミーで確かめる (packaging/Test-SetupIme.ps1)。
-  #   update.ps1 のダウンロードは、ここでは確かめていない (API の URL が固定で、偽のサーバーに向けられない)。別途、CI での検証が要る。
-  lifecycle:
-    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.0.x
+      # ダミーの配布物でセットアップを作り、インストール・更新・削除を検査する。
+      # 実際の IME 登録とネット経由の自動更新は対象外。必須チェック test の中で失敗を検出する。
       - name: Test setup IME registration launcher
         shell: powershell
         run: .\packaging\Test-SetupIme.ps1
