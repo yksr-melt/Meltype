@@ -36,7 +36,7 @@
 
 変換エンジンは Core が別プロセスで実行する。Mozc は `mozc_server` (Mozc に `native/mozc/mozc.patch` を当ててビルドしたもの。Core の `src/Meltype.Core/Conversion/Engines/MozcServer.cs` が Mozc の IPC で Mozc の命令を送る)、Zenzai は llama.cpp の `llama-server`。Android だけは Mozc をアプリのプロセスで実行し、1 行の要求 (`src/Meltype.Core/Conversion/Engines/LineMozcEngine.cs`) に JNI のコールバック (`core/CoreMozcCallbacks.kt`) で応答する。
 
-`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
+`src/Meltype.Core` の namespace は `Ime` → `Composition` → `Conversion` (と `Conversion.Utility`・`Conversion.Engines`) → `Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` → `Libraries.Chars`・`Libraries.Lexicon`・`Libraries.CodeText` の向きにだけ参照する。`Detection`・`Learning`・`Dictionary`・`Notation`・`Rewriting` どうしと、`Libraries` の中どうしは参照しない。どこからでも使えるのは `Config`・`Input`・`Diagnostics`。
 
 `CompositionController` はイベントの入口だけを担当し、キー・変換・確定・表示を別の class に分離する。
 
@@ -126,7 +126,7 @@ node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```
 
-`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは `mozc_server` を使う。`node tools/fetch-mozc.ts` で取得するか、環境変数 `MELTYPE_MOZC` で指定する。`mozc.patch`・`MOZC_COMMIT` を変えたときは、`native/mozc/build-mozc.sh` でビルドしたものを指定する。判定だけで打つならコマンドの前に `--judge-only` を付ける。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すると、Zenzai も使って打った結果を `zenzai` に出力する。どちらもリリースに同梱の `zenzai/` にある。
+`--repro`・`--perf`・`--accuracy` など打って変換するコマンドは `mozc_server` を使う。`node tools/fetch-mozc.ts` で取得するか、環境変数 `MELTYPE_MOZC` で指定する。`mozc.patch`・`MOZC_COMMIT` を変えたときと、`dictionaries/words/` の変更を手元の Mozc の変換で確かめるとき (`dictionaries/words/` の変更は公開版の `mozc_server` (`mozc.data`) には入っていない) は、`native/mozc/build-mozc.sh` でビルドしたものを指定する。判定だけで打つならコマンドの前に `--judge-only` を付ける。`--repro` は、`MELTYPE_ZENZAI_SERVER` (llama-server) と `MELTYPE_ZENZAI_MODEL` (zenz の .gguf) も指定すると、Zenzai も使って打った結果を `zenzai` に出力する。どちらもリリースに同梱の `zenzai/` にある。
 
 その他のフラグ（`--perf`・`--accuracy`・`--henkan` など）は `src/Meltype.Core.DevTools/Program.cs` のコメントを参照する。
 
@@ -179,11 +179,13 @@ cd native/tip/impl && cargo fmt && cargo clippy --all-targets --target x86_64-pc
 
 CI は、前提 (署名の鍵などのシークレット) が無くて手順を実行できないときも、手順をスキップせずに失敗にする。
 
-PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core を変更した PR で、精度の例 (`--accuracy`) を main と比較し、期待のある例が新しく外れたら失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
+PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテスト、チェック「報告の再現」、チェック「精度の比較」を実行する。「精度の比較」は Core 等を変更した PR とマージキューで、精度の例 (`--accuracy`) を統合結果のベースと比較し、期待のある例が新しく外れたら失敗にする。変更調査や必要な辞書検査の失敗も必須チェックを失敗にする。結果が変わった例は Summary に出力し、全件は Artifacts の `accuracy` の `changes.tsv` にある。
+
+Windows の必須チェック `test` はダミー配布物でのインストール・更新・アンインストールと登録用スクリプトも、PR・マージキューで確かめる。
 
 次のジョブは PR では実行されない。PR の変更がこれらに影響するなら、PR のブランチで `gh workflow run <ワークフロー> --ref <ブランチ>` を手動で実行して検証する。
 
-- `windows` の `installer-script`・`lifecycle`・`mozc`・`package`
+- `windows` の `mozc`・`package`
 - `linux` の `app` の `.deb` の作成・`rpm` (`rpm-el9` を含む)・`pacman`・`flatpak`
 - `mac` の署名・公証
 - `android-preview` (Android のビルド。手動実行だけ)
@@ -240,7 +242,7 @@ PR では、CI が `src/Meltype.Core.Tests`・`src/Meltype.Windows.Tests` のテ
 機能を追加するか判断するときは [CONTRIBUTING.md](CONTRIBUTING.md) の「運営の方針」、PR を出すときは「Pull Request を送る場合」を読む。
 画面・Web サイト・画像の色を変更するときは、先に [docs/dev/VISUAL_DESIGN.md](docs/dev/VISUAL_DESIGN.md) を読み、変更した色を同じ PR で更新する。
 `native/tip/`・`src/Meltype.Windows/Tip/` を変更するときは、先に [docs/dev/TSF_DESIGN.md](docs/dev/TSF_DESIGN.md) を読む。
-コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
+コード入力 (`src/Meltype.Core/Ime/LineContext.cs`・`src/Meltype.Core/Libraries/CodeText/`・`CodeLines` のコードの行の判定) を変更するときは、先に [docs/dev/CODE_INPUT.md](docs/dev/CODE_INPUT.md) を読み、変更した仕様を同じ PR で更新する。
 テキスト入力の開始・終了で入力モードを変える処理 (ゲームのチャット欄の判定・入力欄ごとのモード・アプリに通した Esc で英数に戻す処理) を変更するときは、先に [docs/dev/TEXT_ENTRY.md](docs/dev/TEXT_ENTRY.md) を読み、変更した仕様を同じ PR で更新する。
 
 ## AGENTS.md の書き方

@@ -322,9 +322,10 @@ internal sealed class Henkan
     {
         _mozc = new(() => judgeOnly ? null : WithBuiltInPhrases(new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), ProfileDirectory))));
         _zenzai = new(() =>
+            // Zenzai の答えは Mozc の候補で確かめるので、Mozc が無い (--judge-only) なら使わない
             Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
-            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model
-                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), ZenzaiTimeoutMs, mozc: _mozc.Value)
+            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model && _mozc.Value is { } mozc
+                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), mozc, ZenzaiTimeoutMs)
                 : null);
     }
 

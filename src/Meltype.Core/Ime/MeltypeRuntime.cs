@@ -175,7 +175,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     public KeyCounter StartKeyCount()
     {
-        var counter = new KeyCounter(Path.Combine(DataDirectory, KeyCounter.FileName));
+        var counter = KeyCounter.Open(DataDirectory);
         _keyCounter = counter;
         _keyCountSave = _time.CreateTimer(_ => counter.Save(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         _discordPresence = new DiscordPresence(
@@ -321,7 +321,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// <summary>
     /// 前の版が学習した Zenzai の壊れた答え (はーどうぇ → ハードウェアウェア、なまえは → 名前は魚のは: issue #1779) を、
     /// 選び直した変換と予測変換の語句から消す。#1776 から壊れた答えは使わないので、新しく学習することはない。
-    /// 消すのは、かなを含み、かなが読みと合わず (<see cref="ZenzaiConverter.IsPlausible"/>)、ユーザー辞書・補助辞書の候補でもなく、
+    /// 消すのは、かなを含み、かなが読みと合わず (<see cref="ZenzaiConverter.IsPlausible"/>)、ユーザー辞書・補助辞書・敬語 (<see cref="KeigoWordConversion"/>) の候補でもなく、
     /// Mozc の文節ごとの候補をつないでも作れない語 (<see cref="HybridConverter"/> が Zenzai の答えを使うかと同じ決め方)。
     /// 読みと比べるだけだと、Mozc の辞書の表記が読みと違う語 (あんはさうぇい → アン・ハサウェイ) を約 3.4 万件巻き添えにする (#1788)。
     /// Mozc が答えないときは消さない。消したかは覚えず、起動するたびに呼ぶ (読みと合わない語は少ないので、Mozc に聞くのは数件)。
@@ -334,7 +334,8 @@ public sealed class MeltypeRuntime : IDisposable
     {
         bool Suspect(string reading, string text) =>
             text.Any(c => KanaChars.IsHiragana(c) || KanaChars.IsKatakana(c)) && !ZenzaiConverter.IsPlausible(reading, text) &&
-            !UserDictionary.Lookup(reading).Contains(text) && _shared.Candidates?.Lookup(reading).Contains(text) != true;
+            !UserDictionary.Lookup(reading).Contains(text) && _shared.Candidates?.Lookup(reading).Contains(text) != true &&
+            !KeigoWordConversion.Offers(reading, text);
         var conversions = History.Entries().Where(e => Suspect(e.Reading, e.Text)).Select(e => (e.Reading, e.Text)).ToList();
         // 予測変換の語句は確定した文字のまま (設定の句読点) なので、読みと同じ 、。 にして比べる
         var phrases = Phrases.Entries().Where(e => Suspect(e.Reading, e.Text.Replace('，', '、').Replace('．', '。'))).ToList();

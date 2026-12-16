@@ -13,6 +13,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | Pink | 選んでいる項目・グラフ | `#FF8AB4` |
 | PinkDeep | 淡いピンクの地の上の文字・primary のボタンの文字・リリースノートの強調 (太字) | `#D2457A` |
 | Soft (SkySoft・PinkSoft) | 淡い地 | |
+| Empty | 図 (打鍵数) の 0 のマス・空の帯 | `#F1EEF4` (ダーク `#2E2A3A`) |
 
 ## 画面ごとに違う値
 

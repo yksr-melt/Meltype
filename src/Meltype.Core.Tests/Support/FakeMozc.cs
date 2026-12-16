@@ -88,6 +88,14 @@ internal sealed class FakeMozc(Func<string, string, string?> convert, Func<strin
                 return "たんい\x1f単位";
             case "きょう":
                 return "きょう\x1f今日";
+            // 文脈で選ぶ語 (Zenzai の答えを Mozc の候補で確かめるテスト: ZenzaiConverterTests)
+            case "はし":
+                return "はし\x1f箸\x1f橋\x1fはし";
+            // 1 文字ずつ打つ読み (Zenzai の下書きのテスト: ZenzaiConverterTests)
+            case "きしゃが":
+                return "きしゃが\x1f記者が\x1f汽車が";
+            case "きしゃがき":
+                return "きしゃが\x1f記者が\x1f汽車が" + '\x1e' + "き\x1f木\x1f気";
             // 文脈によって候補が変わっても、同じ区切りなら文脈付きの候補を表示する。
             case "かわいいね":
                 return context == "猫は"

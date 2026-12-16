@@ -15,8 +15,8 @@ internal static class DictionarySource
     /// <summary>表 (dictionaries/tables/) の埋め込みリソースの名前の頭。</summary>
     public const string Tables = "Meltype.dictionaries.tables.";
 
-    // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。
-    private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt")));
+    // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。english-words.txt に、語の辞書の英字の綴り (kubernetes) を足す
+    private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt") + WordDictionary.JudgingTexts.Spellings));
 
     internal static PackedWordSet EnglishWords => EnglishWordList.Value;
 

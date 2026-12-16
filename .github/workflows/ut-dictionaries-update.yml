@@ -1,0 +1,72 @@
+name: ut-dictionaries-update
+
+# Mozc のデータ (mozc.data) に入れている Mozc-UT の辞書 (native/mozc/UT_DICTIONARIES に版を固定したもの) に新しい版が出たら、
+# Issue を立てて版を上げるのを促す。EDICT2 (EDRDG) のライセンスは、ソフトウェアで使うときに最新の版からデータを
+# 定期的に更新する手順を求めている (https://www.edrdg.org/edrdg/licence.html)。
+# 辞書ごとに、固定した commit と default branch の最新の commit を比べ、違えば Issue を 1 つ立てる (同じ版の組の Issue は 2 回立てない)。
+on:
+  schedule:
+    - cron: '41 4 3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ut-dictionaries-update
+  cancel-in-progress: false
+
+# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare pinned Mozc-UT dictionaries with the latest commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          changes=()
+          while IFS=$'\t' read -r name commit _; do
+            repository="utuhiro78/mozcdic-ut-$name"
+            branch=$(gh api "repos/$repository" --jq .default_branch)
+            latest=$(gh api "repos/$repository/commits/$branch" --jq .sha)
+            if [[ "$latest" != "$commit" ]]; then changes+=("$name ${commit:0:12} → ${latest:0:12}"); fi
+          done < <(grep -v '^#' native/mozc/UT_DICTIONARIES)
+          if [[ ${#changes[@]} -eq 0 ]]; then
+            echo "どの Mozc-UT の辞書も最新の版です"
+            exit 0
+          fi
+
+          # IFS は 1 文字目のバイトしか区切りに使わないので、、でつなぐのは printf で行う
+          joined=$(printf '%s、' "${changes[@]}")
+          title="Mozc-UT の辞書を最新の版に上げる (${joined%、})"
+          # このワークフローが立てた Issue (閉じたものも) に同じ題名があれば立てない
+          if gh api --paginate "repos/$REPO/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[].title' | grep -Fx "$title" >/dev/null; then
+            echo "Issue は立て済みです"
+            exit 0
+          fi
+          {
+            echo "Mozc のデータ (\`mozc.data\`) に入れている Mozc-UT の辞書に、新しい版が出ています。"
+            echo
+            for change in "${changes[@]}"; do echo "- $change"; done
+            echo
+            echo "## やること"
+            echo
+            echo "1. \`native/mozc/UT_DICTIONARIES\` の commit と、その commit の \`mozcdic-ut-<名前>.txt.bz2\` の SHA-256 を替える"
+            echo "2. ライセンスや元のデータが変わっていれば、\`native/mozc/MOZC-UT-NOTICE.txt\` と \`THIRD-PARTY-NOTICES.md\` を直す"
+            echo "3. Pull Request のチェック「精度の比較」と「報告の再現」で、変換が崩れていないか確かめる"
+            echo
+            echo "EDICT2 (EDRDG) のライセンスは、ソフトウェアで使うときに最新の版からデータを定期的に更新することを求めています (https://www.edrdg.org/edrdg/licence.html)。"
+          } > "$RUNNER_TEMP/body.md"
+          gh issue create --repo "$REPO" --title "$title" --body-file "$RUNNER_TEMP/body.md"

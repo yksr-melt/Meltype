@@ -1,0 +1,162 @@
+# Meltype 分野の辞書: ホロライブ (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# 既存の domain-works-*.txt より後に読み込む。重複する読みと表記は他の辞書に残す。
+# Wikipedia 各記事の投稿者によるデータを選別し、読みの補記・表記の整理・並べ替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/ホロライブプロダクション
+# https://ja.wikipedia.org/wiki/ロボ子さん
+# https://ja.wikipedia.org/wiki/不知火フレア
+# https://ja.wikipedia.org/wiki/兎田ぺこら
+# https://ja.wikipedia.org/wiki/夏色まつり
+# https://ja.wikipedia.org/wiki/夜空メル
+# https://ja.wikipedia.org/wiki/大神ミオ
+# https://ja.wikipedia.org/wiki/大空スバル
+# https://ja.wikipedia.org/wiki/天音かなた
+# https://ja.wikipedia.org/wiki/姫森ルーナ
+# https://ja.wikipedia.org/wiki/宝鐘マリン
+# https://ja.wikipedia.org/wiki/尾丸ポルカ
+# https://ja.wikipedia.org/wiki/常闇トワ
+# https://ja.wikipedia.org/wiki/戌神ころね
+# https://ja.wikipedia.org/wiki/星街すいせい
+# https://ja.wikipedia.org/wiki/桃鈴ねね
+# https://ja.wikipedia.org/wiki/沙花叉クロヱ
+# https://ja.wikipedia.org/wiki/獅白ぼたん
+# https://ja.wikipedia.org/wiki/癒月ちょこ
+# https://ja.wikipedia.org/wiki/白上フブキ
+# https://ja.wikipedia.org/wiki/白銀ノエル
+# https://ja.wikipedia.org/wiki/百鬼あやめ
+# https://ja.wikipedia.org/wiki/紫咲シオン
+# https://ja.wikipedia.org/wiki/角巻わため
+# https://ja.wikipedia.org/wiki/赤井はあと
+# https://ja.wikipedia.org/wiki/雪花ラミィ
+# https://ja.wikipedia.org/wiki/風真いろは
+# https://ja.wikipedia.org/wiki/鷹嶺ルイ
+アイラニ・イオフィフティーン	CLASS PROPER_NOUN	READING あいらにいおふぃふてぃーん
+IRyS	CLASS PROPER_NOUN	READING あいりす
+赤井	CLASS PROPER_NOUN	READING あかい
+赤井はあと	CLASS PROPER_NOUN	READING あかいはあと
+アキ・ローゼンタール	CLASS PROPER_NOUN	READING あきろーぜんたーる
+AZKi	CLASS PROPER_NOUN	READING あずき
+熱千めら	CLASS PROPER_NOUN	READING あちちめら
+阿媂娅	CLASS PROPER_NOUN	READING あてぃあ
+天音	CLASS PROPER_NOUN	READING あまね
+天音かなた	CLASS PROPER_NOUN	READING あまねかなた
+アユンダ・リス	CLASS PROPER_NOUN	READING あゆんだりす
+アーニャ・メルフィッサ	CLASS PROPER_NOUN	READING あーにゃめるふぃっさ
+響咲リオナ	CLASS PROPER_NOUN	READING いさきりおな
+一条莉々華	CLASS PROPER_NOUN	READING いちじょうりりか
+戌神	CLASS PROPER_NOUN	READING いぬがみ
+戌神ころね	CLASS PROPER_NOUN	READING いぬがみころね
+兎田	CLASS PROPER_NOUN	READING うさだ
+兎田ぺこら	CLASS PROPER_NOUN	READING うさだぺこら
+潤羽るしあ	CLASS PROPER_NOUN	READING うるはるしあ
+エリザベス・ローズ・ブラッドフレイム	CLASS PROPER_NOUN	READING えりざべすろーずぶらっどふれいむ
+友人A	CLASS PROPER_NOUN	READING えーちゃん
+大神	CLASS PROPER_NOUN	READING おおかみ
+大神ミオ	CLASS PROPER_NOUN	READING おおかみみお
+大空	CLASS PROPER_NOUN	READING おおぞら
+大空スバル	CLASS PROPER_NOUN	READING おおぞらすばる
+音乃瀬奏	CLASS PROPER_NOUN	READING おとのせかなで
+尾丸	CLASS PROPER_NOUN	READING おまる
+尾丸ポルカ	CLASS PROPER_NOUN	READING おまるぽるか
+オーロ・クロニー	CLASS PROPER_NOUN	READING おーろくろにー
+カエラ・コヴァルスキア	CLASS PROPER_NOUN	READING かえらこゔぁるすきあ
+風真	CLASS PROPER_NOUN	READING かざま
+風真いろは	CLASS PROPER_NOUN	READING かざまいろは
+がうる・ぐら	CLASS PROPER_NOUN	READING がうるぐら
+綺々羅々ヴィヴィ	CLASS PROPER_NOUN	READING ききららゔぃゔぃ
+桐生ココ	CLASS PROPER_NOUN	READING きりゅうここ
+クレイジー・オリー	CLASS PROPER_NOUN	READING くれいじーおりー
+クロヱ	CLASS PROPER_NOUN	READING くろえ
+虎金妃笑虎	CLASS PROPER_NOUN	READING こがねいにこ
+古石ビジュー	CLASS PROPER_NOUN	READING こせきびじゅー
+こぼ・かなえる	CLASS PROPER_NOUN	READING こぼかなえる
+沙花叉	CLASS PROPER_NOUN	READING さかまた
+沙花叉クロヱ	CLASS PROPER_NOUN	READING さかまたくろえ
+さくらみこ	CLASS PROPER_NOUN	READING さくらみこ
+シオリ・ノヴェラ	CLASS PROPER_NOUN	READING しおりのゔぇら
+シオン	CLASS PROPER_NOUN	READING しおん
+獅白	CLASS PROPER_NOUN	READING ししろ
+獅白ぼたん	CLASS PROPER_NOUN	READING ししろぼたん
+希薇婭	CLASS PROPER_NOUN	READING しびあ
+白上	CLASS PROPER_NOUN	READING しらかみ
+白上フブキ	CLASS PROPER_NOUN	READING しらかみふぶき
+不知火	CLASS PROPER_NOUN	READING しらぬい
+不知火フレア	CLASS PROPER_NOUN	READING しらぬいふれあ
+白銀	CLASS PROPER_NOUN	READING しろがね
+白銀ノエル	CLASS PROPER_NOUN	READING しろがねのえる
+ジジ・ムリン	CLASS PROPER_NOUN	READING じじむりん
+儒烏風亭らでん	CLASS PROPER_NOUN	READING じゅうふうていらでん
+すいちゃん	CLASS PROPER_NOUN	READING すいちゃん
+鈴鳴つづり	CLASS PROPER_NOUN	READING すずなつづり
+黒桃影	CLASS PROPER_NOUN	READING すぺーどえこー
+セシリア・イマーグリーン	CLASS PROPER_NOUN	READING せしりあいまーぐりーん
+セレス・ファウナ	CLASS PROPER_NOUN	READING せれすふぁうな
+宙科そぴあ	CLASS PROPER_NOUN	READING そらしなそぴあ
+小鳥遊キアラ	CLASS PROPER_NOUN	READING たかなしきあら
+鷹嶺	CLASS PROPER_NOUN	READING たかね
+鷹嶺ルイ	CLASS PROPER_NOUN	READING たかねるい
+九十九佐命	CLASS PROPER_NOUN	READING つくもさな
+角巻	CLASS PROPER_NOUN	READING つのまき
+角巻わため	CLASS PROPER_NOUN	READING つのまきわため
+ときのそら	CLASS PROPER_NOUN	READING ときのそら
+常闇	CLASS PROPER_NOUN	READING とこやみ
+常闇トワ	CLASS PROPER_NOUN	READING とこやみとわ
+轟はじめ	CLASS PROPER_NOUN	READING とどろきはじめ
+トワ	CLASS PROPER_NOUN	READING とわ
+朵莉丝	CLASS PROPER_NOUN	READING どりす
+百鬼	CLASS PROPER_NOUN	READING なきり
+百鬼あやめ	CLASS PROPER_NOUN	READING なきりあやめ
+夏色	CLASS PROPER_NOUN	READING なついろ
+夏色まつり	CLASS PROPER_NOUN	READING なついろまつり
+七詩ムメイ	CLASS PROPER_NOUN	READING ななしむめい
+一伊那尓栖	CLASS PROPER_NOUN	READING にのまえいなにす
+猫又おかゆ	CLASS PROPER_NOUN	READING ねこまたおかゆ
+ネリッサ・レイヴンクロフト	CLASS PROPER_NOUN	READING ねりっされいゔんくろふと
+博衣	CLASS PROPER_NOUN	READING はくい
+博衣こより	CLASS PROPER_NOUN	READING はくいこより
+ハコス・ベールズ	CLASS PROPER_NOUN	READING はこすべーるず
+春先のどか	CLASS PROPER_NOUN	READING はるさきのどか
+パヴォリア・レイネ	CLASS PROPER_NOUN	READING ぱゔぉりあれいね
+火威青	CLASS PROPER_NOUN	READING ひおどしあお
+人見クリス	CLASS PROPER_NOUN	READING ひとみくりす
+姫森	CLASS PROPER_NOUN	READING ひめもり
+姫森ルーナ	CLASS PROPER_NOUN	READING ひめもりるーな
+百灯キョーコ	CLASS PROPER_NOUN	READING ひゃくとうきょーこ
+フレア	CLASS PROPER_NOUN	READING ふれあ
+フワワ・アビスガード	CLASS PROPER_NOUN	READING ふわわあびすがーど
+ベスティア・ゼータ	CLASS PROPER_NOUN	READING べすてぃあぜーた
+宝鐘	CLASS PROPER_NOUN	READING ほうしょう
+宝鐘マリン	CLASS PROPER_NOUN	READING ほうしょうまりん
+星街	CLASS PROPER_NOUN	READING ほしまち
+星街すいせい	CLASS PROPER_NOUN	READING ほしまちすいせい	READING すいちゃん SHORTENED
+ポルカ	CLASS PROPER_NOUN	READING ぽるか
+魔乃アロエ	CLASS PROPER_NOUN	READING まのあろえ
+マリン	CLASS PROPER_NOUN	READING まりん
+ミオ	CLASS PROPER_NOUN	READING みお
+水宮枢	CLASS PROPER_NOUN	READING みずみやすう
+湊	CLASS PROPER_NOUN	READING みなと
+湊あくあ	CLASS PROPER_NOUN	READING みなとあくあ
+紫咲	CLASS PROPER_NOUN	READING むらさき
+紫咲シオン	CLASS PROPER_NOUN	READING むらさきしおん
+ムーナ・ホシノヴァ	CLASS PROPER_NOUN	READING むーなほしのゔぁ
+モココ・アビスガード	CLASS PROPER_NOUN	READING もここあびすがーど
+桃鈴	CLASS PROPER_NOUN	READING ももすず
+桃鈴ねね	CLASS PROPER_NOUN	READING ももすずねね
+森カリオペ	CLASS PROPER_NOUN	READING もりかりおぺ
+雪花	CLASS PROPER_NOUN	READING ゆきはな
+雪花ラミィ	CLASS PROPER_NOUN	READING ゆきはならみぃ
+癒月	CLASS PROPER_NOUN	READING ゆづき
+癒月ちょこ	CLASS PROPER_NOUN	READING ゆづきちょこ
+夜霧	CLASS PROPER_NOUN	READING よぎり
+夜空	CLASS PROPER_NOUN	READING よぞら
+夜空メル	CLASS PROPER_NOUN	READING よぞらめる
+ラオーラ・パンテーラ	CLASS PROPER_NOUN	READING らおーらぱんてーら
+ラプラス・ダークネス	CLASS PROPER_NOUN	READING らぷらすだーくねす
+ラミィ	CLASS PROPER_NOUN	READING らみぃ
+輪堂千速	CLASS PROPER_NOUN	READING りんどうちはや
+ルイ	CLASS PROPER_NOUN	READING るい
+ルーナ	CLASS PROPER_NOUN	READING るーな
+罗莎琳	CLASS PROPER_NOUN	READING ろさりん
+ロボ子さん	CLASS PROPER_NOUN	READING ろぼこさん
+ワトソン・アメリア	CLASS PROPER_NOUN	READING わとそんあめりあ

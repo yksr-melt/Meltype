@@ -289,6 +289,7 @@ if ($Portable) {
     if (Test-Path -LiteralPath (Join-Path $mozcBin 'mozc_server.exe')) {
         Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-LICENSE.txt') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-CREDITS.html') -Destination $stage
+        Copy-Item -LiteralPath (Join-Path $mozcBin 'MOZC-UT-NOTICE.txt') -Destination $stage
         Copy-Item -LiteralPath (Join-Path $mozcBin 'VC-RUNTIME.txt') -Destination $stage
     }
     Copy-Item -LiteralPath (Join-Path $dotnetRoot 'LICENSE.txt') -Destination (Join-Path $stage 'DOTNET-LICENSE.txt')
