@@ -128,6 +128,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
 
     /// <summary>
     /// answer を、Mozc の文節ごとの候補を 1 つずつ選んでつなげて作れるなら、その文節の並び (候補つき。前の文脈なし)。
+    /// 作れなければ <see cref="ClauseBuild.Unbuildable"/>、途中の変換 (最初の変換か、幅を変えた部分の変換) に Mozc が答えなければ <see cref="ClauseBuild.Unanswered"/>。
     /// 文節の区切りは、作れる所までは Mozc の区切りのまま使う。answer の続きを候補に持たない文節に当たったら、その文節の読みを Mozc の幅の近くで切った部分だけを
     /// Mozc に変換させて、answer の続きを作れる幅を探す。幅が決まったら、残りの読みを Mozc に変換させて続ける (残りの区切りは Mozc が決める)。
     /// Mozc の区切りと答えの区切りが違う (ひるどきに を 昼時に と 昼|どきに) ときも、Mozc の候補にある語だけで作る。

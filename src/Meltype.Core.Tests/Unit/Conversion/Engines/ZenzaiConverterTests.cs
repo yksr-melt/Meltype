@@ -185,11 +185,16 @@ public static class ZenzaiConverterTests
         // Mozc が答えない間 (起動の途中・失敗が続いて休んでいる間) の読みを、答えが無かった読みとして覚えない
         var answering = false;
         using var server = new FakeServer { Answer = _ => "記者が来た</s>" };
-        using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null));
+        var time = new FakeTimeProvider();
+        using var mozc = new MozcConverter(new FakeMozc((context, reading) => answering ? FakeMozc.Answer(context, reading) : null), time);
         using var zenzai = Zenzai(server, mozc);
-        Assert.True(zenzai.ConvertClauses("きしゃがきた", null) is null, "Mozc が答えないので作れない");
+        for (var i = 0; i < 5; i++) Assert.True(zenzai.ConvertClauses("きしゃがきた", null) is null, "Mozc が答えないので作れない");
+        lock (server.Prompts) Assert.Equal(1, server.Prompts.Count, "Mozc が答えない間に同じ読みを何度頼んでも、llama-server には 1 回だけ頼む");
         answering = true;
+        // 失敗が続いた Mozc が試し直すまで待つ
+        time.Advance(MozcConverter.RetryAfter);
         Assert.Equal("記者が|来た", string.Join("|", zenzai.ConvertClauses("きしゃがきた", null)?.Select(c => c.Text) ?? []), "Mozc が戻ったら、同じ読みでも Zenzai の答えを使う");
+        lock (server.Prompts) Assert.Equal(1, server.Prompts.Count, "llama-server の答えは控えてあるので、推論し直さない");
     }
 
     [Fact]

@@ -54,6 +54,9 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     // 同じ失敗 (温度 0 なので、捨てる答え (Clean) は毎回同じ) が続いて諦めてしまう。一時的な失敗でも、その読みは Mozc の答えを使う
     // 答えは、Mozc の候補で作った文節の並び
     private readonly Dictionary<string, IReadOnlyList<ConversionClause>?> _cache = new(StringComparer.Ordinal);
+    // 読み (文脈つき) → Mozc が答えなかったので文節に分けられなかった llama-server の答え。次に頼まれたら推論せずに文節に分け直す
+    // (控えないと、Mozc が答えない間 (起動の途中・失敗が続いて休む 1 分間)、知らせるたびの再描画が同じ読みを推論させ続ける)
+    private readonly Dictionary<string, string> _unbuilt = new(StringComparer.Ordinal);
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private AuthenticationHeaderValue? _authorization;
     private Process? _process;
@@ -176,7 +179,11 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     /// <summary>答えの控えを捨てる (DevTools の --zenzai-perf が、同じ読みを毎回 llama-server に頼んで測る)。</summary>
     internal void ClearCache()
     {
-        lock (_gate) _cache.Clear();
+        lock (_gate)
+        {
+            _cache.Clear();
+            _unbuilt.Clear();
+        }
     }
 
     public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request)
@@ -213,7 +220,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
         {
             // 答えが無くても知らせる。ライブ変換の表示 (ZenzaiUse.Require) は Zenzai の答えを待って Mozc の答えを見せていないので、
             // 時間切れで休む・続けて失敗して諦めると、Mozc の答えに替える。知らせないと、次の打鍵まで表示がかなのまま。
-            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みは頼み直さない (_cache) ので、同じ読みを頼み続けない。
+            // 知らせて再描画しても、休む間は頼まず、答えが無かった読みと Mozc が答えなかった読みは推論し直さない (_cache・_unbuilt) ので、同じ読みを推論し続けない。
             // 壊れた答えも知らせる (使うかは HybridConverter が Mozc の候補と比べて決めるので、ここでは分からない。使わなければ表示は変わらない)
             ConvertNow(request.Hiragana, request.Context, request.Key);
             ResultReady?.Invoke();
@@ -229,11 +236,17 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
 
     private IReadOnlyList<ConversionClause>? ConvertNow(string hiragana, string context, string key)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
-        var answer = Complete(Prompt(hiragana, context), timeout.Token);
-        // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
-        var slow = timeout.IsCancellationRequested;
-        if (answer is not null) answer = DropUntypedReading(_mozc, hiragana, answer);
+        string? completed;
+        lock (_gate) _unbuilt.Remove(key, out completed);
+        var slow = false;
+        if (completed is null)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(_timeoutMs), _time);
+            completed = Complete(Prompt(hiragana, context), timeout.Token);
+            // 経過時間を測って比べない。Windows の Environment.TickCount64 は約 16 ms 刻みなので、時間切れでも _timeoutMs より短く測れて、失敗に数えてしまう
+            slow = timeout.IsCancellationRequested;
+        }
+        var answer = completed is null ? null : DropUntypedReading(_mozc, hiragana, completed);
         // 読みのままの答え (python + なら、になってしまう、先生に質問を + した) も、Mozc の候補 (かなのまま) で作れれば使う (#1975)。
         // Mozc の候補で作れない答えは使わない。llama-server は答えたので、失敗には数えない
         var built = answer is null ? null : _mozc.BuildNow(hiragana, answer);
@@ -249,8 +262,10 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             else if (answer is null) _failures++;
             else { _failures = 0; _timingOutSince = 0; _hasAnswered = true; }
             if (_cache.Count >= MaxCache) _cache.Clear();
-            // 遅いときと Mozc が答えなかったときは覚えない (休み明け・Mozc が戻った後にまた頼む)。答えが無かったことは覚える (_cache)
-            if (!slow && built is not ClauseBuild.Unanswered) _cache[key] = clauses;
+            if (_unbuilt.Count >= MaxCache) _unbuilt.Clear();
+            // 遅いときは覚えない (休み明けにまた頼む)。答えが無かったことは覚える (_cache)
+            if (built is ClauseBuild.Unanswered) _unbuilt[key] = completed!;
+            else if (!slow) _cache[key] = clauses;
         }
         return clauses;
     }
