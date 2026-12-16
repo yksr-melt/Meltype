@@ -1963,12 +1963,14 @@ public static class ImeContractTests
     [Fact]
     public static void CodeApps_KeepCommandNamesLowercase()
     {
-        // コードの行は英数のままアプリに通すので、固有名詞の自動の大文字小文字 (mysql → MySQL) も効かない
+        // 固有名詞の自動の大文字小文字 (mysql → MySQL、jquery → jQuery) は、コードの行 (英数のまま通す) や文字列リテラルの中 (引用符の中) では効かせない
         foreach (var (app, before, typed) in new[]
         {
             ("Code.exe", "import ", "numpy"),
             ("Code.exe", "db = ", "mysql"),
             ("WindowsTerminal.exe", "$ ", "mysql"),
+            ("Code.exe", "require('", "jquery"),
+            ("Code.exe", "image = \"", "mysql"),
         })
         {
             var front = new Front { App = app, Document = before };

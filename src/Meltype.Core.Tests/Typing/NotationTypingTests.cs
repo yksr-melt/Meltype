@@ -563,6 +563,23 @@ public static class NotationTypingTests
         Assert.Equal("Google", k.Host.View!.Clauses![0], "候補に正しい大文字小文字の形がある");
     }
     [Fact]
+    public static void ProperNouns_StayLowercaseInQuotesInAnyField()
+    {
+        // コードの入力欄でなくても (チャット・Markdown)、引用符・コードの中の名前は直さない
+        foreach (var preceding in new[] { "docker pull \"", "`", "```\n" })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = preceding;
+            k.Type("mysql");
+            Assert.Equal("mysql", k.Showing, preceding);
+        }
+        var prose = new Keyboard();
+        prose.Host.PrecedingText = "これは ";
+        prose.Type("mysql");
+        Assert.Equal("MySQL", prose.Showing, "文章の中は直す");
+    }
+
+    [Fact]
     public static void ProperNouns_AutoCapitalizeMixedInternalUpper()
     {
         var cases = new Dictionary<string, string>

@@ -47,7 +47,7 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     }
 
     /// <summary>書き換えの規則に渡す文脈。</summary>
-    internal TypedContext Rewriting => new(ProperNoun);
+    internal TypedContext Rewriting => new(ProperNoun, () => Context().PrecedingText);
 }
 
 /// <summary>

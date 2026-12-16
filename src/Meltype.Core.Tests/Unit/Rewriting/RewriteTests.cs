@@ -39,6 +39,28 @@ public static class RewriteTests
     }
 
     [Fact]
+    public static void ProperNouns_AreNotRecasedInQuotesOrCode()
+    {
+        foreach (var (before, clauses, expected) in new (string, RewriteClause[], string)[]
+                 {
+                     ("image = \"", [E("iphone")], "iphone"),
+                     ("require('", [E("iphone")], "iphone"),
+                     ("`", [E("iphone")], "iphone"),                       // Markdown のインラインコード
+                     ("```\nconst a = 1;\n", [E("iphone")], "iphone"),     // Markdown のコードブロック
+                     ("", [E("\""), E("iphone")], "\" iphone"),             // 同じ入力の中で打った引用符
+                     ("\"a\" ", [E("iphone")], "iPhone"),                  // 閉じた引用符の後
+                     ("don't ", [E("iphone")], "iPhone"),                  // 語の中の '
+                     ("```\ncode\n```\n", [E("iphone")], "iPhone"),       // 閉じたコードブロックの後
+                     ("\"\n", [E("iphone")], "iPhone"),                    // 前の行の引用符
+                     ("\"a\\\"", [E("iphone")], "iphone"),                // \" は閉じない
+                 })
+        {
+            var context = Context with { Before = () => before };
+            Assert.Equal(expected, string.Join(" ", RewriteRules.Typed(clauses, context).Select(r => r.Text)), before);
+        }
+    }
+
+    [Fact]
     public static void Rewritten_KeepsTheOriginalAsTheNextCandidate()
     {
         Assert.Equal("GitHub github", string.Join(" ", RewriteRules.Word("github", Context).Candidates));

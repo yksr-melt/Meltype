@@ -16,10 +16,10 @@ internal enum RewriteClauseKind { Japanese, English, Protected }
 internal readonly record struct RewriteClause(RewriteClauseKind Kind, string Text, string Reading = "");
 
 /// <summary>
-/// <see cref="RewriteRules.Typed"/> の規則に渡す文脈。ProperNoun は打った語を固有名詞の表記に直した形
-/// (直さない語なら null。ユーザーが小文字で確定した語・コードの文字列の中は null)。
+/// <see cref="RewriteRules.Typed"/> の規則に渡す文脈。ProperNoun は打った語を固有名詞の表記に直した形 (直さない語なら null。ユーザーが小文字で確定した語は null)。
+/// Before は文節の並びより前に確定した文字 (分からなければ null)。読むたびに求めるので、使う規則だけが呼ぶ。
 /// </summary>
-internal sealed record TypedContext(Func<string, string?> ProperNoun);
+internal sealed record TypedContext(Func<string, string?> ProperNoun, Func<string?>? Before = null);
 
 /// <summary><see cref="RewriteRules.Converted"/> の規則に渡す文脈。Before は文節の並びより前に確定した文字、Keigo は敬語に書き換えるか (設定「敬語モード」)。</summary>
 internal sealed record ConvertedContext(string Before, bool Keigo);
