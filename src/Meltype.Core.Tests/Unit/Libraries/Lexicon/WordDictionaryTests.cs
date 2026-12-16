@@ -59,18 +59,41 @@ public static class WordDictionaryTests
     }
 
     [Fact]
-    public static void MozcDataClasses_AreTheClassesThatDoNotConjugate()
+    public static void MozcTxtWords_ReachMozcThroughExactlyOnePath()
     {
-        // Mozc のデータに渡す CLASS (make-meltype-dictionary.py の POS_OF_CLASS) と、Mozc のユーザー辞書に渡さない CLASS (UserDictionary.Conjugates) は、記号を除いて同じ。
-        // 片方だけ直すと、その CLASS の mozc.txt の語はどちらにも渡らない
+        // mozc.txt の語は、make-meltype-dictionary.py が Mozc のデータに、UserDictionary が活用する語 (Conjugates) を Mozc のユーザー辞書に渡す。
+        // CLASS ごとに 1 語書いた mozc.txt をスクリプトに渡し、記号の CLASS はどちらにも渡らず、ほかの CLASS はどちらか一方だけに渡ることを確かめる。
+        // Python は、Windows の CI (setup-python) では python、Linux・macOS では python3
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
-        var script = File.ReadAllText(Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"));
-        var table = System.Text.RegularExpressions.Regex.Match(script, @"^POS_OF_CLASS = \{(.*?)^\}", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Multiline).Groups[1].Value;
-        var python = System.Text.RegularExpressions.Regex.Matches(table, @"""([A-Z_]+)"":")
-            .Select(m => WordDictionary.Parse("POS_OF_CLASS", $"語\tCLASS {m.Groups[1].Value}\tREADING ご").Single().Class).Order();
-        var csharp = Enum.GetValues<WordClass>().Where(c => c != WordClass.Symbol && !Dictionary.UserDictionary.Conjugates(c)).Order();
-        Assert.Equal(string.Join(",", csharp), string.Join(",", python));
+        using var words = new TempDirectory();
+        var names = WordDictionary.ClassNames.ToList();
+        words.Write("mozc.txt", string.Join('\n', names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご")));
+        var start = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
+        {
+            ArgumentList =
+            {
+                "-c",
+                "import importlib.util, pathlib, sys\n" +
+                "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
+                "print('\\n'.join(word_class for _, _, word_class in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
+                Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
+                words.Path,
+            },
+            RedirectStandardOutput = true,
+            UseShellExecute = false,
+        };
+        using var python = System.Diagnostics.Process.Start(start)!;
+        var toMozcData = python.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        python.WaitForExit();
+        Assert.Equal(0, python.ExitCode);
+        var wrong = names.Where(name =>
+        {
+            var wordClass = WordDictionary.Parse("mozc.txt", $"語\tCLASS {name}\tREADING ご").Single().Class;
+            var toUserDictionary = Dictionary.UserDictionary.Conjugates(wordClass);
+            return wordClass == WordClass.Symbol ? toMozcData.Contains(name) || toUserDictionary : toMozcData.Contains(name) == toUserDictionary;
+        });
+        Assert.Empty(wrong);
     }
 
     [Fact]

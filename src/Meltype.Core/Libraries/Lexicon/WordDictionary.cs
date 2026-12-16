@@ -59,6 +59,9 @@ internal static class WordDictionary
 
     private static readonly FrozenDictionary<string, WordClass>.AlternateLookup<ReadOnlySpan<char>> ClassLookup = Classes().ToFrozenDictionary(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
+    /// <summary>辞書に書く CLASS の名前すべて。</summary>
+    internal static IEnumerable<string> ClassNames => ClassLookup.Dictionary.Keys;
+
     private static Dictionary<string, WordClass> Classes() => new(StringComparer.Ordinal)
     {
         ["NOUN"] = WordClass.Noun,

@@ -355,7 +355,8 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
     /// </summary>
     private void LoadData(string key)
     {
-        var data = Path.Combine(Path.GetDirectoryName(serverPath) ?? "", "mozc.data");
+        // mozc_server は Meltype と別の作業ディレクトリで動くので、相対パス (MELTYPE_MOZC=native/mozc/bin/...) は Meltype の作業ディレクトリで解決して渡す
+        var data = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(serverPath) ?? "", "mozc.data"));
         if (!File.Exists(data))
         {
             Diagnostics.Log.Warn($"Mozc のデータ ({data}) がありません。Meltype の語の辞書の語は、Mozc の変換に出ません。");
