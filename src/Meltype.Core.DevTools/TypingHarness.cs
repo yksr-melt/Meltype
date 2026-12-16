@@ -329,7 +329,7 @@ internal static class TypingHarness
             };
             MeltypeRuntime.Connect(detector, services);
             _ime = new ImeHost(this, new SessionParts(detector,
-                new ConversionService(converter ?? Converter, moreCandidates is null ? null : (reading, _) => moreCandidates(reading)), services)
+                new ConversionService(moreCandidates is null ? converter ?? Converter : new MoreCandidatesConverter(converter ?? Converter, moreCandidates)), services)
             {
                 ClassifyDirect = (letters, final, settings) => MeltypeRuntime.ClassifyDirect(_directEngine.Value, letters, final, settings),
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
