@@ -3,12 +3,17 @@
 # 2026年12月11日時点の日本語版 (Ver.4.7) を対象に、表記と読みを個別に調べて読み順に収録。
 # 通称をそのまま書く場合と、同じ読みでキャラクター名を入力する場合に対応。
 # 開拓者は「調和開拓者」のように運命を先に打っても「開拓者（調和）」を選べるようにする。
+# 「ぎんろう999」のようにかなと数字が混在する読みは登録できないため、数字もかなで読む形を収録。
+# 「999」を一桁ずつ読んでも数として読んでも、「銀狼999」と「銀狼LV.999」の両方を選べるようにする。
 # キャラクター名は HoYoWiki、公式サイト、HoYoLAB の投稿で照合。
 # https://wiki.hoyolab.com/pc/hsr/aggregate/character?lang=ja-jp
 # https://hsr.hoyoverse.com/ja-jp/character
 # https://www.hoyolab.com/article/45097148
 # https://www.hoyolab.com/article/47315532
 # https://www.hoyolab.com/article/20404123
+# 「スワン」「ブラスワ」の用例。
+# https://gamerch.com/starrail/842143
+# https://gamerch.com/starrail/814988
 # 初期の照合で参照した資料。
 # https://game8.jp/houkaistarrail/524339
 # https://gamesink.net/hsr/articles/753
@@ -114,7 +119,8 @@ Dr.レイシオ	CLASS PROPER_NOUN	READING どくたーれいしお
 フォフォ	CLASS PROPER_NOUN	READING ふぉふぉ
 符玄	CLASS PROPER_NOUN	READING ふげん
 フック	CLASS PROPER_NOUN	READING ふっく
-ブラックスワン	CLASS PROPER_NOUN	READING ぶらっくすわん	READING すわん SHORTENED
+ブラスワ	CLASS PROPER_NOUN	READING ぶらすわ
+ブラックスワン	CLASS PROPER_NOUN	READING ぶらっくすわん	READING すわん SHORTENED	READING ぶらすわ SHORTENED
 ブローニャ	CLASS PROPER_NOUN	READING ぶろーにゃ
 ブートヒル	CLASS PROPER_NOUN	READING ぶーとひる
 ヘルタ	CLASS PROPER_NOUN	READING へるた
