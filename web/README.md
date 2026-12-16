@@ -56,7 +56,7 @@ openssl pkcs8 -topk8 -nocrypt -in meltype-helper.private-key.pem | pnpm exec wra
 - `IP_HASH_SALT` には長いランダムな文字列 (`openssl rand -base64 32` など) を入れてください。ない場合、報告は503で受け付けません。IPアドレスはこの値と合わせたハッシュにしてから、レートリミットのためにそれぞれ1日間保存します。
 - Turnstile: Cloudflareのダッシュボード → Turnstileでウィジェットを作り (ホスト名は `meltype.moe`)、サイトキーを `wrangler.jsonc` の `TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET` で入れます。`TURNSTILE_SECRET` がない場合、報告は503で受け付けません。
 - `GITHUB_APP_PRIVATE_KEY` には、bot の GitHub App (meltype-helper。Actions の `BOT_APP_PRIVATE_KEY` と同じ App) の秘密鍵を PKCS#8 に変換して入れます。GitHub が配る鍵は PKCS#1 (`BEGIN RSA PRIVATE KEY`) で、Workers の WebCrypto は PKCS#8 (`BEGIN PRIVATE KEY`) しか読めないためです。無いときは、ダッシュボードの「Issue にする」が 503 になります。
-- GitHub APIの回数制限が気になるときは、`pnpm exec wrangler secret put GITHUB_TOKEN` で読み取り専用のトークンを追加可能です。
+- GitHub APIの回数制限が気になるときは、`pnpm exec wrangler secret put GITHUB_TOKEN` で読み取り専用のトークンを追加可能です。有効期限や Organization 移管で認証が拒否される場合は、Cloudflare Workers のログを確認してトークンを更新してください。公開情報の取得は、回数制限以外の認証エラー時に認証なしで取り直します。
 
 `wrangler.jsonc` の `vars`:
 
@@ -104,7 +104,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 
 ## GitHub の情報のキャッシュ
 
-トップページの Stars・ダウンロード数・リリースなど (`/api/github`) は、Workers KVの `CACHE` に入れて1時間使い回します。1時間を過ぎたら古いものを返しつつ裏で取り直し、KVの値そのものは1日 (`expirationTtl`) で消えます。GitHubが落ちていても 1日は古い値で表示でき、読めないときは数字の代わりに "-" で表示します。
+トップページの Stars・ダウンロード数・リリースなど (`/api/github`) は、Workers KVの `CACHE` に入れて1時間使い回します。1時間を過ぎたら古いものを返しつつ裏で取り直し、KVの値そのものは1日 (`expirationTtl`) で消えます。GitHubが落ちていても 1日は古い値で表示でき、読めないときは数字の代わりに "-" で表示します。KV への書き込みに失敗しても、取得できた新しい値は返します。
 
 ## URL で項目を埋める
 
