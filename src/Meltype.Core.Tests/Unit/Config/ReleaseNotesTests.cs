@@ -35,6 +35,7 @@ public static class ReleaseNotesTests
 
             - **項目** です (#1749)。
               - 入れ子です。
+            - <img src="https://example.com/linux.svg" alt="Linux:" height="24"> **タグ** です。
             - [報告フォーム](https://example.com/report) から送れます。
 
             **Full Changelog**: https://example.com/compare
@@ -65,6 +66,8 @@ public static class ReleaseNotesTests
         var nested = Find(lines, "入れ子です。");
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, nested.Kind);
         Assert.Equal(2, nested.Indent, "入れ子の字下げは残す");
+
+        Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, Find(lines, "Linux: タグ です。").Kind);
 
         var link = Find(lines, "報告フォーム から送れます。");
         Assert.Equal(ReleaseNotesMarkdown.LineKind.Bullet, link.Kind);

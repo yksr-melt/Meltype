@@ -645,6 +645,19 @@ function inline(text) {
     return `\u0000${codes.length - 1}\u0000`;
   });
   html = html
+    // OS のタグの画像は色の付いた札に、見出しの画像は文字にする
+    .replace(
+      /&lt;img src=&quot;[^&]*\/tags\/([a-z-]+)\.svg&quot; alt=&quot;([^&]*?):?&quot;.*?&gt;/g,
+      '<span class="os-tag is-$1">$2</span>',
+    )
+    .replace(
+      /&lt;img src=&quot;[^&]*&quot; alt=&quot;([^&]*)&quot;.*?&gt;/g,
+      "$1",
+    )
+    .replace(
+      /(^|[\s(,])#(\d+)(?=[\s,)]|$)/g,
+      '$1<a class="issue" href="https://github.com/meltype/Meltype/issues/$2">#$2</a>',
+    )
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2">$1</a>')
     .replace(
       /(^|[\s(])(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:pull|issues)\/(\d+))/g,
@@ -698,12 +711,9 @@ function markdown(text) {
     table = null;
   };
   for (const raw of text.split("\n")) {
-    // 見出しの画像は alt の文字にする
-    const lineText = raw
-      .replace(/<img [^>]*alt="([^"]*)"[^>]*>/g, "$1")
-      .replace(/\s+$/, "");
-    // 先頭のロゴとカード (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、ここには出さない
-    if (raw.startsWith("<p ")) continue;
+    const lineText = raw.replace(/\s+$/, "");
+    // 先頭のロゴと版の画像 (<p align="center">…</p>)。GitHub のリリースのページのための HTML で、ここには出さない
+    if (lineText.startsWith("<p ")) continue;
     if (/^\s*\|.*\|$/.test(lineText)) {
       flush();
       closeList();
@@ -726,7 +736,8 @@ function markdown(text) {
     } else if (heading) {
       flush();
       closeList();
-      out.push(`<h4>${inline(at(heading, 2))}</h4>`);
+      const section = at(heading, 1).length <= 2 ? ' class="is-section"' : "";
+      out.push(`<h4${section}>${inline(at(heading, 2))}</h4>`);
     } else if (item) {
       flush();
       (list ||= []).push(`<li>${inline(at(item, 1))}</li>`);
