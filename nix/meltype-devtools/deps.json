@@ -1,0 +1,22 @@
+[
+  {
+    "pname": "Google.Protobuf",
+    "version": "3.36.2",
+    "hash": "sha256-EYJZDbF1+QV3B4V6HfSLIXIm0HMnFs01P6SqRoPTjcs="
+  },
+  {
+    "pname": "Grpc.Tools",
+    "version": "2.86.0",
+    "hash": "sha256-7ZOLjTidKZQvgnJlYqizyxULyazEsXOxymFANmS6WPE="
+  },
+  {
+    "pname": "Microsoft.Extensions.TimeProvider.Testing",
+    "version": "11.0.1",
+    "hash": "sha256-1ORS5ARLZNQiXjdcOgnbreyeB2NMrgWkKiLyayvEY2E="
+  },
+  {
+    "pname": "xunit.v3.assert",
+    "version": "4.0.3",
+    "hash": "sha256-Rsv+3W+JcMzNSeEXMPBFuPIBeHL883DEYyJOQfO6uqk="
+  }
+]
