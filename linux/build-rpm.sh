@@ -75,7 +75,7 @@ Version: %{meltype_version}
 Release: 1
 Summary: Japanese input method without the Hankaku/Zenkaku key
 License: GPL-3.0-or-later
-URL: https://github.com/yksr-melt/Meltype
+URL: https://github.com/meltype/Meltype
 Requires: libicu, python3 >= 3.9, python3-gobject, fontconfig, libX11, libICE, libSM, libXcursor, libXext, libXfixes, libXi, libXrandr
 Recommends: ibus
 

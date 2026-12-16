@@ -169,9 +169,9 @@ jobs:
           ACTION: ${{ needs.parse.outputs.action }}
         run: |
           # フォークにはリリースが無いことがあるので、upstream から取る。'Meltype-*-linux.zip' は端末版の zip にも当たるので、タグから名前を作る
-          $tag = gh release view --repo yksr-melt/Meltype --json tagName --jq .tagName
+          $tag = gh release view --repo meltype/Meltype --json tagName --jq .tagName
           $zip = "Meltype-$($tag.TrimStart('v'))-linux.zip"
-          gh release download $tag --repo yksr-melt/Meltype --pattern $zip --dir $env:RUNNER_TEMP
+          gh release download $tag --repo meltype/Meltype --pattern $zip --dir $env:RUNNER_TEMP
           unzip -q "$env:RUNNER_TEMP/$zip" 'Meltype-linux/mozc/*' 'Meltype-linux/zenzai/*' -d $env:RUNNER_TEMP
           # ワークアラウンド: 1.8.0 までの zip の Mozc は変換ヘルパー (meltype_mozc_helper)。mozc_server を同梱したリリースが出たら meltype_mozc_helper を消す
           $mozc = @('mozc_server', 'meltype_mozc_helper' | ForEach-Object { "$env:RUNNER_TEMP/Meltype-linux/mozc/$_" } | Where-Object { Test-Path $_ })

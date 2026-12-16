@@ -20,7 +20,7 @@ type Page = { file: string; slug: string; title: string };
 const web = join(dirname(fileURLToPath(import.meta.url)), "..");
 const docs = join(web, "..", "docs");
 const out = join(web, "public", "guide");
-const repo = "https://github.com/yksr-melt/Meltype/blob/main/";
+const repo = "https://github.com/meltype/Meltype/blob/main/";
 
 // 文書とページの場所。題名はナビゲーションに出す名前
 export const PAGES: Page[] = [
@@ -135,7 +135,7 @@ function page({ file: source, title, slug }: Page, body: string): string {
         <a class="is-current" href="/guide/">使い方ガイド</a>
         <a href="/typing/">タイピング</a>
         <a class="nav-report" href="/report/">問題を報告する</a>
-        <a class="btn btn-small" href="https://github.com/yksr-melt/Meltype/releases/latest">
+        <a class="btn btn-small" href="https://github.com/meltype/Meltype/releases/latest">
           <svg class="ic"><use href="/assets/img/icons.svg#i-download"/></svg>ダウンロード
         </a>
       </nav>

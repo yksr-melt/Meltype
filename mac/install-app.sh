@@ -60,7 +60,7 @@ if [[ "${1:-}" != --prepared ]]; then
     apple_silicon="$(/usr/sbin/sysctl -in hw.optional.arm64)"
     helper_kind="$(/usr/bin/file -b "$source_app/Contents/MacOS/MeltypeInstallSupport")"
     if [[ "$apple_silicon" != 1 && "$helper_kind" == "Mach-O 64-bit executable arm64"* ]]; then
-        echo "この Meltype は Apple シリコン用なので、Intel の Mac では動きません。Intel の Mac では、ソースからビルドしてください: https://github.com/yksr-melt/Meltype/blob/main/mac/README.md" >&2
+        echo "この Meltype は Apple シリコン用なので、Intel の Mac では動きません。Intel の Mac では、ソースからビルドしてください: https://github.com/meltype/Meltype/blob/main/mac/README.md" >&2
         exit 1
     fi
     validate_target

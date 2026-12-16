@@ -30,15 +30,15 @@ describe("使い方ガイド", () => {
   it("ガイドに無い文書・ソースは GitHub で開く", () => {
     assert.equal(
       rewriteUrl("../README.md#プライバシー"),
-      "https://github.com/yksr-melt/Meltype/blob/main/README.md#プライバシー",
+      "https://github.com/meltype/Meltype/blob/main/README.md#プライバシー",
     );
     assert.equal(
       rewriteUrl("../linux/build-deb.sh"),
-      "https://github.com/yksr-melt/Meltype/blob/main/linux/build-deb.sh",
+      "https://github.com/meltype/Meltype/blob/main/linux/build-deb.sh",
     );
     assert.equal(
       rewriteUrl("romaji-azik-sample.txt"),
-      "https://github.com/yksr-melt/Meltype/blob/main/docs/romaji-azik-sample.txt",
+      "https://github.com/meltype/Meltype/blob/main/docs/romaji-azik-sample.txt",
     );
   });
 

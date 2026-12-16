@@ -77,8 +77,8 @@ public static class ReleaseNotesTests
     [Fact]
     public static void ReleaseUrls_PointToTheTagAndTheList()
     {
-        Assert.Equal("https://github.com/yksr-melt/Meltype/releases/tag/v1.3.1-pre.3", ProjectInfo.ReleaseUrl("1.3.1-pre.3"));
-        Assert.Equal("https://github.com/yksr-melt/Meltype/releases", ProjectInfo.ReleasesUrl);
+        Assert.Equal("https://github.com/meltype/Meltype/releases/tag/v1.3.1-pre.3", ProjectInfo.ReleaseUrl("1.3.1-pre.3"));
+        Assert.Equal("https://github.com/meltype/Meltype/releases", ProjectInfo.ReleasesUrl);
         Assert.True(!new Settings().ToJson().Contains(nameof(AppState.ReleaseNotesShown)), "config.json (プロファイル) には入れない");
     }
 }
