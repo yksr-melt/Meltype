@@ -256,3 +256,30 @@ test("起動したファイルの実体のパスを調べられないときは�
   assert.equal(run.status, 1, run.stdout + run.stderr);
   assert.match(run.stderr, /起動したファイル .* の実体のパスを調べられない/);
 });
+
+test("chemical-compounds: カタカナだけの名前は読みと一致させる (食い違っていると打っても引けない)", () => {
+  const line = (reading: string, name: string): string =>
+    `${reading}\t${name}\tC6H12\tMW\thttps://pubchem.ncbi.nlm.nih.gov/compound/8078\n`;
+  assert.deepEqual(
+    checkDictionary(
+      "chemical-compounds.txt",
+      line("しくろへきせん", "シクロヘキセン"),
+    ),
+    { errors: [], warnings: [] },
+  );
+  assert.deepEqual(
+    messages(
+      checkDictionary("chemical-compounds.txt", line("1へきてん", "1-ヘキセン"))
+        .errors,
+    ),
+    ["1: 名前「1-ヘキセン」の読みは「1へきせん」"],
+  );
+  // 漢字を含む名前は、読みを機械的に作れないので検査しない。
+  assert.deepEqual(
+    checkDictionary(
+      "chemical-compounds.txt",
+      line("ふたるさんじめちる", "フタル酸ジメチル"),
+    ),
+    { errors: [], warnings: [] },
+  );
+});
