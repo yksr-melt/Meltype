@@ -52,7 +52,8 @@ out="$(cd "$out" && pwd)"
 # merge-ut-dictionary.py (ensure_registered) が足した行を確かめるので、Mozc の BUILD.bazel の形が変わったら 3 か所を直す。
 # Build-Mozc.ps1 は Mozc の版を変える前に、足した dictionary_ut.txt の行を消している。このスクリプトは Mozc が無いときに
 # 取るだけで版を変えないので要らないが、版を合わせる処理を足すときは同じ手当てが要る。
-# Meltype の語の辞書の語 (make-meltype-dictionary.py が書く dictionary_meltype.txt) も同じように BUILD.bazel に足す。
+# Meltype の語の辞書の語 (make-meltype-dictionary.py が書く dictionary_meltype.txt) も同じように BUILD.bazel に足す
+# (Android の mozc.data を作る android/tools/build-mozc.sh も同じ書き換えをする)。
 # mozc_server は dictionary_meltype.txt を空にしてビルドし、語は mozc.data にだけ入れる (語を変えても mozc_server は変わらない)。
 dictionary_build="$src/data/dictionary_oss/BUILD.bazel"
 for name in dictionary_ut.txt dictionary_meltype.txt; do

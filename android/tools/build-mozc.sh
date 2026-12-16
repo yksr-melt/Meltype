@@ -107,7 +107,7 @@ if ! git -C "$MOZC_DIR" cat-file -e "${MOZC_COMMIT}^{commit}" 2>/dev/null; then
 fi
 echo "== Mozc ${MOZC_COMMIT} を checkout"
 # 前回このスクリプトが書き換えた分を戻してから版を合わせる。
-git -C "$MOZC_DIR" checkout --quiet -- src/MODULE.bazel 2>/dev/null || true
+git -C "$MOZC_DIR" checkout --quiet -- src/MODULE.bazel src/data/dictionary_oss/BUILD.bazel 2>/dev/null || true
 git -C "$MOZC_DIR" checkout --quiet "$MOZC_COMMIT"
 
 # 3. NDK と、対象にする Android の版
@@ -123,6 +123,15 @@ echo "== Mozc の依存物を取得"
 python3 build_tools/update_deps.py
 
 # 5. 辞書
+# Meltype の語の辞書の語 (make-meltype-dictionary.py が書く dictionary_meltype.txt) を Mozc の辞書に足す。
+# BUILD.bazel への足し方は native/mozc/build-mozc.sh と同じ
+dictionary_build="data/dictionary_oss/BUILD.bazel"
+perl -pi -e 's/^( *)"dictionary09\.txt",$/$&\n$1"dictionary_meltype.txt",/' "$dictionary_build"
+if [ "$(grep -c '"dictionary_meltype.txt"' "$dictionary_build")" != 1 ]; then
+  echo "$dictionary_build に dictionary_meltype.txt を足せませんでした（Mozc の BUILD.bazel の形が変わった可能性があります）。" >&2
+  exit 1
+fi
+python3 "$ROOT/../native/mozc/make-meltype-dictionary.py" --mozc-src "$MOZC_DIR/src" --words "$ROOT/../dictionaries/words"
 echo "== 辞書をビルド"
 "$BAZELISK" build --config oss_linux --config release_build //data_manager/oss:mozc.data
 # Android 用のビルドで bazel-bin の指す先が変わるので、ここで場所を確定して写す。
