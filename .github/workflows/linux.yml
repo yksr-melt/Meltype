@@ -375,9 +375,6 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y flatpak flatpak-builder xvfb xauth
-          # ワークアラウンド: Ubuntu 24.04 は AppArmor で非特権のユーザー名前空間を制限していて、
-          # flatpak-builder と flatpak run の bwrap が名前空間を作れないことがある
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
