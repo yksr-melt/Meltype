@@ -69,15 +69,16 @@ internal static class DataFile
     }
 
     /// <summary>
-    /// path があれば中身を load に渡す。中身が壊れていたら .broken に残してログに出す。
-    /// ファイルを読めなかった (ほかのプロセスが開いている・一時的に読めない) ときは、壊れてはいないので .broken に残さず、false を返す。
-    /// 呼び出し側は、前の中身のまま続け、読めなかったファイルを上書きしない (一時的に読めないだけで中身が消える: issue #2272)。
+    /// path があれば中身を load に渡す。中身が壊れていたら .broken に残してログに出し、<see cref="DataFileRead.Broken"/> を返す。
+    /// ファイルを読めなかった (ほかのプロセスが開いている・一時的に読めない) ときは、壊れてはいないので .broken に残さず、<see cref="DataFileRead.Unreadable"/> を返す。
+    /// 学習データの呼び出し側は、Loaded でなければ前の中身のまま続ける (一時的に読めないだけで中身が消える: issue #2272。
+    /// 壊れたファイルを空の中身として読むと、次の保存で学習データを空の中身で上書きする)。
     /// stamp を渡すと、読めなかったときに忘れさせる (次の <see cref="FileStamp.Changed"/> で読み直す)。
     /// what は「定型文を読めませんでした」のように、ログに出す名前。
     /// </summary>
-    public static bool Load(string? path, string what, Action<string> load, FileStamp? stamp = null)
+    public static DataFileRead Load(string? path, string what, Action<string> load, FileStamp? stamp = null)
     {
-        if (path is null || !File.Exists(path)) return true;
+        if (path is null || !File.Exists(path)) return DataFileRead.Loaded;
         string content;
         try
         {
@@ -87,7 +88,7 @@ internal static class DataFile
         {
             Diagnostics.Log.Warn($"{what}を読めませんでした: {ex.Message}");
             stamp?.Forget();
-            return false;
+            return DataFileRead.Unreadable;
         }
         try
         {
@@ -98,7 +99,21 @@ internal static class DataFile
             try { File.Copy(path, path + ".broken", overwrite: true); }
             catch (Exception copyEx) when (IsFileError(copyEx)) { Diagnostics.Log.Warn($"{Path.GetFileName(path)} を .broken に残せませんでした: {copyEx.Message}"); }
             ReportUnreadable(what, ex);
+            return DataFileRead.Broken;
         }
-        return true;
+        return DataFileRead.Loaded;
     }
+}
+
+/// <summary><see cref="DataFile.Load"/> の結果。</summary>
+internal enum DataFileRead
+{
+    /// <summary>読めた (ファイルが無いときも)。</summary>
+    Loaded,
+
+    /// <summary>ファイルを読めなかった (ほかのプロセスが開いている・一時的に読めない)。待てば読めるようになる。</summary>
+    Unreadable,
+
+    /// <summary>中身が壊れている (.broken に残した)。読み直しても読めない。</summary>
+    Broken,
 }

@@ -65,7 +65,8 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
-          KOMAC_FORK_OWNER: ${{ github.repository_owner }}
+          # winget-pkgs の既存 fork は Meltype のリポジトリ移管とは別に管理する。
+          KOMAC_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER || 'yksr-melt' }}
         run: |
           # リリースにインストーラーが無ければ、komac update がダウンロードに失敗して止まる。
           $meltypeVersion = $env:TAG -replace '^v'

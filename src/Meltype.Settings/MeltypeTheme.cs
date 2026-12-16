@@ -34,6 +34,8 @@ internal static class MeltypeTheme
         ("MeltSkyDeep", "#2B8CC8", "#8FD3F7"),
         ("MeltPinkSoft", "#FFDCE9", "#4A2338"),
         ("MeltPinkDeep", "#D2457A", "#FFB3CF"),
+        // 図 (打鍵数) の 0 のマス・空の帯
+        ("MeltEmpty", "#F1EEF4", "#2E2A3A"),
         // ページのアイコンの地 (MeltTile…) と、その上のアイコン (MeltTile…Ink)
         ("MeltTileSky", "#DDF1FC", "#173A55"),
         ("MeltTileSkyInk", "#2B8CC8", "#8FD3F7"),

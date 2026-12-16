@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+#
+# Flathub の fcitx5 (org.fcitx.Fcitx5) の extension。linux/build-flatpak.sh が flatpak-builder で使う。
+# 単体の flatpak-builder では作れない: sources の Meltype-linux (組み立てたフォルダー) と linux (このリポジトリの linux/) は、
+# build-flatpak.sh がこのファイルの隣に作るシンボリックリンク。
+# 本体・Mozc・Zenzai・設定アプリは zip のビルド済みのものを使い、fcitx5 のアドオンだけ、fcitx5 の Flatpak に対してビルドし直す。
+# 配置は linux/stage.sh が行う (ここに書き直さない)。
+# fcitx5 の Flatpak は add-extensions の org.fcitx.Fcitx5.Addon (version stable) で /app/addons/<名前> に読み込み、
+# fcitx5.sh が /app/addons/*/lib/fcitx5 を FCITX_ADDON_DIRS に、/app/addons/*/share を XDG_DATA_DIRS に足す。
+# 書き方は Flathub の org.fcitx.Fcitx5.Addon.Mozc に合わせる。
+id: org.fcitx.Fcitx5.Addon.Meltype
+branch: stable
+runtime: org.fcitx.Fcitx5
+runtime-version: stable
+# org.fcitx.Fcitx5 の runtime (org.kde.Platform) と同じ版。build-flatpak.sh が、違えば失敗する
+sdk: org.kde.Sdk//6.11
+build-extension: true
+separate-locales: false
+build-options:
+  prefix: /app/addons/Meltype
+  # デバッグ情報を .Debug の extension に分けない (配布しない)。分けると、ビルド済みの本体と Zenzai も strip する
+  no-debuginfo: true
+modules:
+  - name: meltype
+    buildsystem: simple
+    build-commands:
+      - cmake -S fcitx5 -B build -DMELTYPE_DIR=${FLATPAK_DEST}/lib/meltype -DCMAKE_BUILD_TYPE=Release
+      - cmake --build build
+      - cp build/meltype.so Meltype-linux/fcitx5/meltype.so
+      - ./stage.sh --prefix ${FLATPAK_DEST} --meltype-dir ${FLATPAK_DEST}/lib/meltype --fcitx5-addondir ${FLATPAK_DEST}/lib/fcitx5
+        Meltype-linux /
+    sources:
+      - type: dir
+        path: Meltype-linux
+        dest: Meltype-linux
+      - type: dir
+        path: linux/fcitx5
+        dest: fcitx5
+      - type: file
+        path: linux/stage.sh

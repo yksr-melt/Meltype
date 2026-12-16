@@ -44,46 +44,43 @@ function Test-MeltypeImeServer {
     return $true
 }
 
-# 管理者として動かす処理。Source の Register-Tip.ps1 を動かす。
-# Source はユーザーが書き換えられるので、同じユーザーの権限で動くプログラムによる書き換えは防げない (SECURITY.md)。
-# 防ぐには配布物の署名を確かめる必要がある
+# 登録時に限り、ユーザーが書き換えられる Source の Register-Tip.ps1 を動かす (SECURITY.md)。
+# 登録を外すときは、昇格先で HKLM から Program Files を引き直す。
 $MeltypeImeElevatedCommand = {
-    param([string]$Source, [string]$Log, [string]$Mode)
+    param([string]$Source, [string]$Mode)
     $ErrorActionPreference = 'Stop'
-    $code = 1
     try {
-        $arguments = @{ Log = $Log }
-        if ($Mode -eq 'Unregister') { $arguments.Unregister = $true }
-        else { $arguments.Source = $Source }
-        & (Join-Path $Source 'Register-Tip.ps1') @arguments
-        $code = $LASTEXITCODE
+        if ($Mode -eq 'Unregister') {
+            $programFiles = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine, [Microsoft.Win32.RegistryView]::Registry64).OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion').GetValue('ProgramFilesDir')
+            & (Join-Path $programFiles 'Meltype\tip\Register-Tip.ps1') -Unregister
+        }
+        elseif ($Mode -eq 'Register') {
+            & (Join-Path $Source 'Register-Tip.ps1') -Source $Source
+        }
+        else { exit 1 }
+        exit $LASTEXITCODE
     }
     catch {
-        # 別の管理者のアカウントで動いていると、ログの場所 (元のユーザーの TEMP) に書けないことがある
-        try { Add-Content -LiteralPath $Log -Value "失敗: $($_.Exception.Message)" -Encoding UTF8 } catch { }
+        exit 1
     }
-    exit $code
 }
 
-# 管理者として Source の Register-Tip.ps1 を動かす。'ok' / 'failed' / 'cancelled' (UAC で「いいえ」) を返す
+# 昇格した処理からは終了コードだけを受け取る。元のユーザーが書き換えられる TEMP に管理者として書かない。
+# 'ok' / 'failed' / 'cancelled' (UAC で「いいえ」) を返す
 function Invoke-Elevated([string]$Source, [string]$Mode) {
-    $log = Join-Path $env:TEMP "meltype-ime-$([Guid]::NewGuid().ToString('N')).log"
     $quote = { param([string]$text) "'" + $text.Replace("'", "''") + "'" }
-    $command = "& { $MeltypeImeElevatedCommand } $(& $quote $Source) $(& $quote $log) $(& $quote $Mode)"
+    $command = "& { $MeltypeImeElevatedCommand } $(& $quote $Source) $(& $quote $Mode)"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $all = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $encoded)
-    # PATH から探さず、Windows のフォルダーの powershell.exe を使う
-    $powershell = Join-Path ([Environment]::GetFolderPath('Windows')) 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    # PATH やユーザーの作業フォルダーには依存しない
+    $system = [Environment]::SystemDirectory
+    $powershell = Join-Path $system 'WindowsPowerShell\v1.0\powershell.exe'
     try {
-        $process = Start-Process -FilePath $powershell -ArgumentList $all -Verb RunAs -WindowStyle Hidden -Wait -PassThru
+        $process = Start-Process -FilePath $powershell -WorkingDirectory $system -ArgumentList $all -Verb RunAs -WindowStyle Hidden -Wait -PassThru
     }
     catch {
         # UAC で「いいえ」を選んだ
         return 'cancelled'
-    }
-    if (Test-Path -LiteralPath $log) {
-        Get-Content -LiteralPath $log -Encoding UTF8 | ForEach-Object { Write-Host "  $_" }
-        Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
     }
     if ($process.ExitCode -eq 0) { return 'ok' }
     return 'failed'
@@ -215,12 +212,14 @@ function Uninstall-MeltypeIme([switch]$Explain) {
     Remove-Item -LiteralPath 'HKCU:\Software\Meltype' -Recurse -Force -ErrorAction SilentlyContinue
     if (-not (Test-MeltypeImeRegistered)) { return $true }
     $register = Join-Path $MeltypeProgramFiles 'Meltype\tip\Register-Tip.ps1'
-    # Program Files に無ければ、同じ場所 (インストール先) の tip のもの
-    if (-not (Test-Path -LiteralPath $register)) { $register = Join-Path $PSScriptRoot 'tip\Register-Tip.ps1' }
-    if (-not (Test-Path -LiteralPath $register)) { return $false }
+    # Program Files 側のスクリプトが無くても、ユーザーのインストール先から昇格しては実行しない。
+    if (-not (Test-Path -LiteralPath $register -PathType Leaf)) {
+        Write-Host 'Program Files に登録解除用のスクリプトがないため、PC 全体の登録を残します。'
+        return $false
+    }
     if ($Explain -and -not (Confirm-MeltypeElevation 'Meltype のアンインストールで、Meltype IME の登録を Windows から外します。「キャンセル」なら登録を残します (同じ PC のほかのユーザーは、そのまま Meltype IME を使えます)。')) {
         return $false
     }
     Write-Host 'Meltype IME の登録を外します。'
-    return (Invoke-Elevated (Split-Path $register) 'Unregister') -eq 'ok'
+    return (Invoke-Elevated '' 'Unregister') -eq 'ok'
 }

@@ -10,6 +10,7 @@ using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Dictionary;
 using Meltype.Input;
+using Meltype.Libraries.CodeText;
 using Meltype.Learning;
 
 namespace Meltype.Ime;
@@ -48,6 +49,10 @@ internal static class ImeSession
     public static ImeOutput Handle(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
     {
         var field = e.Field ?? state.Field;
+        // 変換中はキャレットの後ろの文字が変わらないので、変換中の文字が無いときに読んだ後ろの文字を使い続ける。
+        // Firefox (IBus) は、変換中の後ろの文字を、反映の遅れた入力欄の文字から最新の変換中の文字の長さだけ除いて作るので、
+        // 変換中の文字が縮むと前の変換中の文字の末尾が残る (UIのすbet → UIのすべて で t が残り、英単語の前後のスペースが入った。#3165)
+        if (e.Field is { Composing: true } && state.Field is { } previous) field = e.Field with { After = previous.After };
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
         state.Field = field;
@@ -58,7 +63,7 @@ internal static class ImeSession
         if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.LastSnippet = null;
         AltKeys.NoteAltInterruption(state, e);
         ApplyFacts(state, e, settings);
-        var game = ApplyGame(state, env.Settings);
+        var game = ApplyGame(state);
         var before = CodeLines.LineBefore(state, e.Field);
         var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field);
         if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game, before);
@@ -94,11 +99,11 @@ internal static class ImeSession
     }
 
     /// <summary>ゲームか (<see cref="ImeFields.IsGame"/>)。ゲームに入ったら英数にし、チャット欄を開いたら日本語にする (閉じたら英数に戻すのは <see cref="Handle"/>)。</summary>
-    private static bool ApplyGame(ImeSessionState state, Settings all)
+    private static bool ApplyGame(ImeSessionState state)
     {
-        var game = ImeFields.IsGame(all, state.Field);
+        var game = ImeFields.IsGame(state.Field);
         if (game && !state.Game) CompositionController.SetDirect(state.Composition, true);
-        else if (state.Game && ImeFields.IsGameChat(all, state.Field)) CompositionController.SetDirect(state.Composition, false);
+        else if (state.Game && ImeFields.IsGameChat(state.Field)) CompositionController.SetDirect(state.Composition, false);
         state.Game = game;
         return game;
     }
@@ -349,7 +354,6 @@ internal static class ImeSession
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,
-            CodeString = CodeLines.CodeInput(state) && CodeLines.CodeLineKind(state, before, settings) == LineKind.String,
             LateResults = lateResults,
             ShowTypingCandidates = state.Field?.ShowTypingCandidates == true,
             Deadline = lateResults ? Deadline.Expired : Deadline.Unbounded,

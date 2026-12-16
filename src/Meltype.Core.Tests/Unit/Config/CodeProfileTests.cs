@@ -3,30 +3,33 @@
 
 using Meltype.Config;
 using Meltype.Ime;
+using Meltype.Libraries.CodeText;
 
 namespace Meltype.Tests;
 
 public static class CodeProfileTests
 {
     [Fact]
-    public static void LineContext_MultiLineStringsAndComments()
+    public static void CodeText_MultiLineStringsAndComments()
     {
         var settings = new Settings();
         // Python の """ の中の行 (本文) で日本語が打てなかった
-        Assert.Equal(LineKind.String, LineContext.ClassifyText("def f():\n    \"\"\"\n    ", settings));
-        Assert.Equal(LineKind.String, LineContext.ClassifyText("x = '''\nほん", settings));
-        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/*\n  説明", settings));
-        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("<!--\n", settings));
+        Assert.Equal(LineKind.String, CodeText.Classify("def f():\n    \"\"\"\n    ", settings));
+        Assert.Equal(LineKind.String, CodeText.Classify("x = '''\nほん", settings));
+        Assert.Equal(LineKind.Comment, CodeText.Classify("/*\n  説明", settings));
+        Assert.Equal(LineKind.Comment, CodeText.Classify("<!--\n", settings));
+        Assert.Equal(LineKind.String, CodeText.Classify("```js\nconst a = ", settings)); // Markdown のコードブロック
+        Assert.Equal(LineKind.Code, CodeText.Classify("```\ncode\n```\nx = ", settings));
         // 閉じた後はコード
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("\"\"\"\ndoc\n\"\"\"\nx = ", settings));
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* a */\nint x = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("\"\"\"\ndoc\n\"\"\"\nx = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("/* a */\nint x = ", settings));
         // コメント・1 行の文字列の中の """ /* は数えない
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("# \"\"\" in comment\nx = ", settings));
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("s = \"/*\"\nx = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("# \"\"\" in comment\nx = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("s = \"/*\"\nx = ", settings));
     }
 
     [Fact]
-    public static void LineContext_HashBoundariesAcrossLines()
+    public static void CodeText_HashBoundariesAcrossLines()
     {
         var settings = new Settings();
         foreach (var terminal in new[] { false, true })
@@ -34,20 +37,20 @@ public static class CodeProfileTests
             {
                 // 指令の見出し・診断文にある記号は、次の行のコメント・文字列を開かない。
                 foreach (var before in new[] { "#region /*", "#error \"\"\"", "#warning '''", "/* 説明 */ #region /*" })
-                    Assert.Equal(LineKind.Code, LineContext.ClassifyText(before + newline + "int x = ", settings, terminal), before);
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("#define NAME /* 説明" + newline, settings, terminal));
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("#foo<!--" + newline, settings, terminal));
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("echo `cmd #region ` /* 説明" + newline + "next", settings, terminal));
-                Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* 前の行" + newline + " */ #region 見出し", settings, terminal));
+                    Assert.Equal(LineKind.Code, CodeText.Classify(before + newline + "int x = ", settings, terminal), before);
+                Assert.Equal(LineKind.Comment, CodeText.Classify("#define NAME /* 説明" + newline, settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("#foo<!--" + newline, settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("echo `cmd #region ` /* 説明" + newline + "next", settings, terminal));
+                Assert.Equal(LineKind.Code, CodeText.Classify("/* 前の行" + newline + " */ #region 見出し", settings, terminal));
                 // 前の行のコメントを閉じた後の #region は行頭の指令ではないので、後ろの /* がコメントを開く。
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/* 前の行" + newline + " */ #region /* 説明" + newline, settings, terminal));
-                Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* outer" + newline + "/* text */ #region ", settings, terminal));
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/* outer" + newline + "/* text */ #region /* open" + newline + "next", settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("/* 前の行" + newline + " */ #region /* 説明" + newline, settings, terminal));
+                Assert.Equal(LineKind.Code, CodeText.Classify("/* outer" + newline + "/* text */ #region ", settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("/* outer" + newline + "/* text */ #region /* open" + newline + "next", settings, terminal));
                 // 今の行の /* はコメントでも、実行済みのコマンドから次のプロンプトへは持ち越さない。
                 if (terminal)
                 {
-                    Assert.Equal(LineKind.Comment, LineContext.ClassifyText("echo $# /* 説明", settings, terminal));
-                    Assert.Equal(LineKind.Code, LineContext.ClassifyText("echo $# /* 説明" + newline + "$ ", settings, terminal));
+                    Assert.Equal(LineKind.Comment, CodeText.Classify("echo $# /* 説明", settings, terminal));
+                    Assert.Equal(LineKind.Code, CodeText.Classify("echo $# /* 説明" + newline + "$ ", settings, terminal));
                 }
             }
     }
@@ -111,6 +114,32 @@ public static class CodeProfileTests
         var saved = new Settings { AppRules = Settings.AppRulesToSave(table) }.Normalize();
         Assert.True(saved.IsAppEnabled("Code.exe"), "表でも後ろの行 (既定と同じ) を使う");
         Assert.True(saved.IsAppEnabled("line.exe"), "既定に無いアプリも後ろの行を使う");
+    }
+
+    [Fact]
+    public static void GameProfileMigratedToV18_BecomesGeneral()
+    {
+        // 「ゲームでは止める」とアプリの種類「ゲーム」は消した (ゲームは Meltype が判定する)。前の版の値は捨て、種類「ゲーム」は「一般」として読む
+        using var directory = new TempDirectory();
+        const string values = """
+            "StopInGames": false,
+            "AppRules": [{ "Process": "mygame.exe", "Profile": "Game", "TextInput": true }],
+            "AppKinds": [{ "Name": "ゲームの種類", "Base": "Game", "LiveConversion": false }]
+            """;
+        // 版 16 以下は、アプリ別設定を読む v17 の移行より前に直す
+        foreach (var version in new[] { 15, 17 })
+        {
+            var path = directory.Write($"config-{version}.json", $$"""{ "SettingsVersion": {{version}}, {{values}}, "Profiles": [{ "Name": "仕事", "Values": { {{values}} } }] }""");
+            var loaded = Settings.Load(path);
+            foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+            {
+                Assert.Equal(AppProfile.General, settings.ProfileFor("mygame.exe"));
+                Assert.True(settings.TreatsAsTextInput("mygame.exe"), $"版 {version}: ほかのアプリ別設定は残す");
+                Assert.Equal(AppProfile.General, settings.AppKinds.Single().Base);
+            }
+            Assert.True(!File.ReadAllText(path).Contains("StopInGames", StringComparison.Ordinal), $"版 {version}: 移した config.json に消した設定を書かない");
+            Assert.True(!File.Exists(path + ".broken"), $"版 {version}: 読めないファイルとして退避しない");
+        }
     }
 
     [Fact]

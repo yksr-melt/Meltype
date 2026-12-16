@@ -4,6 +4,7 @@
 #
 # linux/build.sh で組み立てたもの (または Meltype-<版>-linux.zip を展開したフォルダー) を、パッケージの中身として <出力先> の下に並べる。
 # Linux 版の配置はここにだけ書く。build-deb.sh・build-rpm.sh と、ディストリビューションのパッケージ (PKGBUILD など) はこれを呼ぶ。
+# 例外は Nix の fcitx5 のアドオン (nix/fcitx5-meltype) で、fcitx5 のアドオンの決まりの場所に linux/fcitx5/CMakeLists.txt の install() で置く。
 # パッケージ管理の外にファイルを置くインストーラーは廃止したので、利用者に直接実行させない。
 # <出力先> が / なのは、Nix のように --prefix がパッケージ自身の場所のときだけ。
 #   linux/stage.sh [--prefix <dir>] [--meltype-dir <dir>] [--fcitx5-addondir <dir>] <組み立てたフォルダー> <出力先>
@@ -37,7 +38,7 @@ fi
 src="$1"
 destdir="$2"
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server zenzai/llama-server; do
+for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/mozc_server mozc/mozc.data zenzai/llama-server; do
     if [[ ! -e "$src/$f" ]]; then
         echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2
         exit 1
@@ -55,7 +56,8 @@ root="$destdir$meltype_dir"
 install -d -m 755 "$root" "$destdir$prefix/share/ibus/component" "$destdir$prefix/share/applications" "$destdir$prefix/bin"
 install -m 644 "$src/libMeltypeNative.so" "$src/libSkiaSharp.so" "$src/libHarfBuzzSharp.so" "$src/icon.png" "$src/LICENSE" "$src/THIRD-PARTY-NOTICES.md" "$root/"
 install -m 755 "$src/ibus-engine-meltype" "$src/meltype-settings" "$root/"
-cp -R "$src/mozc" "$src/zenzai" "$root/"
+# -L: Nix は組み立てたフォルダーを読み取り専用のファイルへのシンボリックリンクで渡す。実体をコピーし、下の chmod をコピーにかける
+cp -RL "$src/mozc" "$src/zenzai" "$root/"
 find "$root/mozc" "$root/zenzai" -type d -exec chmod 755 {} +
 find "$root/zenzai" -type f -exec chmod 644 {} +
 chmod 755 "$root/mozc/mozc_server" "$root/zenzai/llama-server"

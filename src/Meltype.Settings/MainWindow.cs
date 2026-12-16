@@ -36,7 +36,7 @@ internal sealed class MainWindow : Window
         (UserDictionaryPage.Title, FASymbol.Library),
         (SnippetsPage.Title, FASymbol.Comment),
         (LearningPage.Title, FASymbol.Bookmark),
-        ("打鍵数・ログ", FASymbol.Clock),
+        (KeyCountPage.Title, FASymbol.Clock),
         ("更新", FASymbol.Sync),
         ("バックアップ", FASymbol.Save),
         // プロファイルは使う人が少ないので、一覧の下に置く

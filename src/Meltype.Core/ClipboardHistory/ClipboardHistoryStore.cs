@@ -256,12 +256,12 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
         {
             if (_savedSettings is not null) return;
             ClipboardSettings settings = new();
-            if (!DataFile.Load(Path.Combine(directory, SettingsFileName), "クリップボードの設定", content =>
+            if (DataFile.Load(Path.Combine(directory, SettingsFileName), "クリップボードの設定", content =>
                 {
                     var loaded = JsonSerializer.Deserialize(content, ClipboardJsonContext.Default.ClipboardSettings)
                         ?? throw new InvalidDataException("設定がありません。");
                     settings = loaded with { RetentionDays = ValidRetention(loaded.RetentionDays) };
-                }))
+                }) == DataFileRead.Unreadable)
                 throw new IOException("クリップボードの設定を読めませんでした。");
             lock (_stateLock) _settings = _savedSettings = settings;
         }
@@ -295,7 +295,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
     {
         if (_history is not null) return _history;
         var history = new ClipboardHistoryData(1, []);
-        if (!DataFile.Load(Path.Combine(directory, HistoryFileName), "クリップボード履歴", content =>
+        if (DataFile.Load(Path.Combine(directory, HistoryFileName), "クリップボード履歴", content =>
             {
                 var loaded = JsonSerializer.Deserialize(content, ClipboardJsonContext.Default.ClipboardHistoryData);
                 if (loaded is null || loaded.NextId < 1 ||
@@ -306,7 +306,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
                     loaded.Entries.Select(entry => entry.Fingerprint).Distinct(StringComparer.Ordinal).Count() != loaded.Entries.Length)
                     throw new InvalidDataException("クリップボード履歴の形式が正しくありません。");
                 history = loaded;
-            }))
+            }) == DataFileRead.Unreadable)
             throw new IOException("クリップボード履歴を読めませんでした。");
         return _history = history;
     }

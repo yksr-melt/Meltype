@@ -96,6 +96,30 @@ public static class ClauseResizeTests
         k.Press(VirtualKeys.Right);
         Assert.True(k.Host.View.Candidates.Contains("る★"), "前に選んでいた次の文節: " + string.Join(",", k.Host.View.Candidates));
     }
+
+    [Fact]
+    public static void Clauses_ShiftArrowResize_KeepsMozcCandidatesOfTheResizedClauses()
+    {
+        // 区切りを変えた文節の候補の一覧にも、Mozc の 2 番目からの候補を出す。
+        // Mozc は 読みだけで頼んだ をとる を を|とる の 2 文節に分けて答える
+        var fake = new FakeMozc((_, reading) => reading switch
+        {
+            "たんいをとる" => "たんいを\x1f単位を\x1f担意を" + '\x1e' + "とる\x1f取る\x1f撮る",
+            "たんい" => "たんい\x1f単位\x1f担意",
+            "をとる" => "を\x1fを" + '\x1e' + "とる\x1f取る\x1f撮る",
+            _ => reading + '\x1f' + reading,
+        });
+        using var mozc = new MozcConverter(fake);
+        var k = new Keyboard(converter: mozc);
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("単位を|取る", string.Join("|", k.Host.View!.Clauses!));
+        ShiftArrow(k, VirtualKeys.Left);
+        Assert.True(k.Host.View.Candidates.Contains("担意"), "縮めた たんい: " + string.Join(",", k.Host.View.Candidates));
+        k.Press(VirtualKeys.Right);
+        Assert.True(k.Host.View.Candidates.Contains("を撮る"), "伸びた をとる: " + string.Join(",", k.Host.View.Candidates));
+    }
+
     [Fact]
     public static void Clauses_ShiftArrowResize_KeepsTypedCandidatesOfTheNewClause()
     {

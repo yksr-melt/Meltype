@@ -43,8 +43,8 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare "$tm
 |---|---|
 | `latency.keyCold` / `keyWarm` | 1 キーを押してから変換ボックスの表示ができるまで (ライブ変換で Mozc に頼む時間を含む) |
 | `latency.conversionCold` / `conversionWarm` | Space を押してから変換の結果と候補が出るまで |
-| `stages.cold` / `warm` | 1 文 (例文を打って Space で変換するまで) あたりの時間の内訳。`ConverterMs` は変換エンジン (Mozc) を呼んだ時間、`CandidatesMs` は候補の一覧を引いた時間、`OtherMs` はそれ以外 (判定・ローマ字・文節の組み立て・辞書の候補)、`ConverterCalls` は変換エンジンを呼んだ回数 |
-| `cache` | Mozc の控えの使い回し。`ConversionHitRate` は同じ読みの変換を使い回した割合、`CandidateHitRate` は候補の一覧を使い回した割合、`HelperMsPerCall` は Mozc との 1 回のやり取り (変換は IPC の数往復) の時間 |
+| `stages.cold` / `warm` | 1 文 (例文を打って Space で変換するまで) あたりの時間の内訳。`ConverterMs` は変換エンジン (Mozc) を呼んだ時間 (候補の一覧のための変換を含む)、`OtherMs` はそれ以外 (判定・ローマ字・文節の組み立て・辞書の候補)、`ConverterCalls` は変換エンジンを呼んだ回数 |
+| `cache` | Mozc の控えの使い回し。`ConversionHitRate` は同じ読みの変換を使い回した割合、`HelperMsPerCall` は Mozc との 1 回のやり取り (変換は IPC の数往復) の時間 |
 | `candidates` | Space で変換したときの、選んでいる文節の候補の数 |
 | `memory` | `managedHeapStartBytes` / `EndBytes` は辞書を読んだ後・測り終えた後の .NET のヒープ (常駐のメモリ)、`peakWorkingSetBytes` はプロセスの最大のメモリ、`helperWorkingSetBytes` は mozc_server のメモリ、`allocatedBytesPerKey` は 1 キーあたりに一時的に確保したメモリ |
 | `results` | 例文ごとの結果 (結果の文字列・候補の数・1 キーの p95・変換の時間) |

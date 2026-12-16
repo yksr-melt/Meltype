@@ -282,27 +282,31 @@ impl Ime {
             return;
         }
         // 選んでいる文節の画面上の位置
-        let anchor = self
-            .composing()
-            .and_then(|c| unsafe { c.composition.GetRange() }.ok())
-            .and_then(|range| {
-                let clause = view.selected_clause.filter(|&s| view.converting && s < view.clauses.len());
-                let target = clause
-                    .and_then(|selected| {
-                        let offset = view.clauses[..selected].iter().map(Wide::len).sum();
-                        tsf::sub_range(cookie, &range, offset, view.clauses[selected].len())
-                    })
-                    .unwrap_or(range);
-                // 一覧は、選んでいる文節が入力欄の表示範囲からはみ出していても (細い 1 行の欄で長く打ったときなど)、その位置に出す
-                tsf::text_ext(cookie, context, &target, true)
-            })
-            // 位置が分からないアプリ: キャレット → マウスカーソルの近く
-            .or_else(tsf::system_caret)
-            .unwrap_or_else(|| {
-                let mut point = POINT::default();
-                let _ = unsafe { GetCursorPos(&mut point) };
-                Rect { left: point.x, top: point.y, right: point.x + 1, bottom: point.y + 16 }
-            });
+        let extent = self.composing().and_then(|c| unsafe { c.composition.GetRange() }.ok()).map(|range| {
+            let clause = view.selected_clause.filter(|&s| view.converting && s < view.clauses.len());
+            let target = clause
+                .and_then(|selected| {
+                    let offset = view.clauses[..selected].iter().map(Wide::len).sum();
+                    tsf::sub_range(cookie, &range, offset, view.clauses[selected].len())
+                })
+                .unwrap_or(range);
+            // 一覧は、選んでいる文節が入力欄の表示範囲からはみ出していても (細い 1 行の欄で長く打ったときなど)、その位置に出す
+            tsf::text_ext_details(cookie, context, &target).map_err(|error| error.code())
+        });
+        // 位置が分からないアプリ: キャレット → マウスカーソルの近く
+        let range_position = extent.as_ref().and_then(|extent| extent.as_ref().ok()?.position(true));
+        let caret = range_position.is_none().then(tsf::system_caret_details);
+        let (source, anchor) = if let Some(anchor) = range_position {
+            ("GetTextExt", anchor)
+        } else if let Some(position) = caret.as_ref().and_then(|result| result.as_ref().ok()?.position) {
+            ("キャレット", position)
+        } else {
+            let mut point = POINT::default();
+            let _ = unsafe { GetCursorPos(&mut point) };
+            ("マウスカーソル", Rect { left: point.x, top: point.y, right: point.x + 1, bottom: point.y + 16 })
+        };
+        let caret_window = caret.as_ref().map(|result| result.as_ref().map(|c| (c.window, c.client_rect)).map_err(|e| e.code()));
+        log!("候補の位置: {source} {anchor:?}。GetTextExt: {extent:?}。キャレットの窓と矩形: {caret_window:?}");
         self.candidates.show(data, anchor);
     }
 }

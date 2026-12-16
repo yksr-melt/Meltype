@@ -100,21 +100,17 @@ public static class ExternalEditTests
     }
 
     [Fact]
-    public static void KeyCountThatCannotBeReadAtStart_IsNotOverwritten()
+    public static void BrokenConversionHistory_KeepsTheLearningInUse()
     {
-        // 起動したときに読めなかった打鍵数を、0 から数えた数で上書きしない
+        // 動いているあいだにファイルが壊れても、学習を空にしない (空にすると、次の保存で空の中身を書く)
         using var directory = new TempDirectory();
-        var path = directory.Write("keycount.json", "{\"Total\":12345}");
-        KeyCounter counter;
-        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            counter = new KeyCounter(path);
-            counter.Count(0, 'a', DateTime.Today);
-            counter.Save();
-        }
-        Assert.Equal(12345L, new KeyCounter(path).Total, "読めないあいだは保存しない");
-        counter.Save();
-        Assert.Equal(12345L, counter.Total, "読めるようになったら読み直す");
+        var path = directory.Write("conversions.json", "{\"きょう\":{\"Text\":\"今日\"}}");
+        var history = new ConversionHistory(path);
+        Tick();
+        File.WriteAllText(path, "{\"きょう\":{\"Text\":\"今");
+        history.Refresh();
+        Assert.Equal("今日", history.Get("きょう"), "壊れたファイルを読んでも、前の学習のまま");
+        Assert.True(File.Exists(path + ".broken"), "壊れたファイルは .broken に残す");
     }
 
     [Fact]

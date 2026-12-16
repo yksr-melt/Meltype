@@ -774,6 +774,8 @@ public static class SessionFacadeTests
         Type(session, "\n");
         session.CaretMoved('A', false);
         Assert.True(!session.CodeEnglishAt("foo(a"), "英字を打っただけなら日本語のまま");
+        session.CaretMoved(0x2E, false);
+        Assert.True(!session.CodeEnglishAt("foo(a"), "Delete はキャレットを動かさないので日本語のまま");
         session.CaretMoved(0x26, false);
         Assert.True(session.CodeEnglishAt(line), "矢印で別の場所に移ったら英数に戻す");
         Assert.True(Type(session, "hello", line).All(r => !r.Consumed), "英数に戻した");
@@ -1912,24 +1914,24 @@ public static class SessionFacadeTests
         var history = new ConversionHistory(null);
         TestSession Session() => new(() => new Settings { LiveConversion = false },
             services: new CompositionServices { History = history, Candidates = CandidateDictionary.Load(null) });
-        void ChooseHashi(TestSession session)
+        void ChooseTouten(TestSession session)
         {
-            var view = Type(session, "hashiwo ")[^1].View!;
-            var index = view.Candidates.ToList().IndexOf("箸を");
+            var view = Type(session, "toutennwo ")[^1].View!;
+            var index = view.Candidates.ToList().IndexOf("読点を");
             Assert.True(index > 0, string.Join(",", view.Candidates));
             for (var i = 0; i < index; i++) Type(session, " ");
-            Assert.Equal("箸を", Type(session, "\n")[^1].Commits.Single().Text);
+            Assert.Equal("読点を", Type(session, "\n")[^1].Commits.Single().Text);
         }
 
         var session = Session();
         session.Private = true;
-        ChooseHashi(session);
-        Assert.True(history.Get("はしを") is null, "プライベートの入力欄では覚えない");
+        ChooseTouten(session);
+        Assert.True(history.Get("とうてんを") is null, "プライベートの入力欄では覚えない");
 
         // ふつうの入力欄に戻れば覚える
         session.Private = false;
-        ChooseHashi(session);
-        Assert.Equal("箸を", history.Get("はしを"));
+        ChooseTouten(session);
+        Assert.Equal("読点を", history.Get("とうてんを"));
     }
     [Fact]
     public static void Runtime_ReloadsChangedConfigInOpenSession()
@@ -1938,7 +1940,7 @@ public static class SessionFacadeTests
         using var directory = new TempDirectory();
         var time = new FakeTimeProvider();
         using var runtime = new MeltypeRuntime(directory.Path, time: time);
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), null, _ => null);
+        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
         var session = new TestSession(parts, () => runtime.Settings.Current);
         Assert.Equal("ね、", Type(session, "ne,\n")[^1].Commits.Single().Text, "既定の句読点");
         var config = directory.Write("config.json", $"{{ \"SettingsVersion\": {Settings.CurrentVersion}, \"Punctuation\": \"FullWidthCommaPeriod\" }}");
@@ -1963,7 +1965,7 @@ public static class SessionFacadeTests
             _ => [],
         };
         using var runtime = new MeltypeRuntime(directory.Path);
-        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), (reading, _) => More(reading), _ => null);
+        var parts = runtime.SessionParts(new MoreCandidatesConverter(new TypingHarness.FakeConverter(), More), _ => null);
         var a = new TestSession(parts, () => runtime.Settings.Current);
         var b = new TestSession(parts, () => runtime.Settings.Current);
         void Choose(TestSession session, string typed, string word)

@@ -153,12 +153,27 @@ pub fn window_of(context: &ITfContext) -> Option<HWND> {
 /// 範囲の画面上の位置。分からないときは None。
 /// clipped: 範囲が入力欄の表示範囲からはみ出していても (clipped)、アプリが返した四角形を使う
 pub fn text_ext(cookie: u32, context: &ITfContext, range: &ITfRange, clipped: bool) -> Option<Rect> {
-    let view = unsafe { context.GetActiveView() }.ok()?;
+    text_ext_details(cookie, context, range).ok()?.position(clipped)
+}
+
+#[derive(Debug)]
+pub struct TextExt {
+    rect: Rect,
+    clipped: bool,
+}
+
+impl TextExt {
+    pub fn position(&self, use_clipped: bool) -> Option<Rect> {
+        ((use_clipped || !self.clipped) && self.rect != Rect::default()).then_some(self.rect)
+    }
+}
+
+pub fn text_ext_details(cookie: u32, context: &ITfContext, range: &ITfRange) -> windows::core::Result<TextExt> {
+    let view = unsafe { context.GetActiveView()? };
     let mut rect = RECT::default();
     let mut was_clipped = false.into();
-    unsafe { view.GetTextExt(cookie, range, &mut rect, &mut was_clipped) }.ok()?;
-    let rect = to_rect(rect);
-    ((clipped || !was_clipped.as_bool()) && rect != Rect::default()).then_some(rect)
+    unsafe { view.GetTextExt(cookie, range, &mut rect, &mut was_clipped)? };
+    Ok(TextExt { rect: to_rect(rect), clipped: was_clipped.as_bool() })
 }
 
 pub fn to_rect(rect: RECT) -> Rect {
@@ -167,8 +182,22 @@ pub fn to_rect(rect: RECT) -> Rect {
 
 /// このスレッドの Win32 のキャレットの画面上の位置
 pub fn system_caret() -> Option<Rect> {
+    system_caret_details().ok()?.position
+}
+
+pub struct SystemCaret {
+    pub window: HWND,
+    pub client_rect: Rect,
+    pub position: Option<Rect>,
+}
+
+pub fn system_caret_details() -> windows::core::Result<SystemCaret> {
     let mut info = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
-    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info) }.ok()?;
+    unsafe { GetGUIThreadInfo(GetCurrentThreadId(), &mut info)? };
+    Ok(SystemCaret { window: info.hwndCaret, client_rect: to_rect(info.rcCaret), position: caret_screen_rect(&info) })
+}
+
+fn caret_screen_rect(info: &GUITHREADINFO) -> Option<Rect> {
     if info.hwndCaret.is_invalid() || info.rcCaret.bottom <= info.rcCaret.top {
         return None;
     }

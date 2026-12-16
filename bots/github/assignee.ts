@@ -53,9 +53,15 @@ export function linkedIssues(body: string | null, repository = ""): number[] {
     previous = text;
     text = text.replace(/<!--[\s\S]*?-->/g, "");
   } while (text !== previous);
-  const repo = repository.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const aliases =
+    repository.toLowerCase() === "meltype/meltype"
+      ? [repository, "yksr-melt/Meltype"] // 移管前の PR 本文にある Issue を引き続き読む
+      : [repository];
+  const repo = aliases
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
   const target = repo
-    ? `(?:https?://github\\.com/${repo}/issues/|${repo}#|#)`
+    ? `(?:https?://github\\.com/(?:${repo})/issues/|(?:${repo})#|#)`
     : "#";
   const pattern = new RegExp(
     `\\b(?:fix(?:e[sd])?|close[sd]?|resolve[sd]?)\\s*:?\\s+${target}(\\d+)\\b`,
