@@ -45,6 +45,33 @@ public static class MisspellingTests
     }
 
     [Fact]
+    public static void Misspelling_KanaRules_SkipOtherWordsContainingTheWrongPart()
+    {
+        // 書き間違いは読みの部分一致で探すので、ちじむ・ちじま・とうる のような短い誤りは別の語 (知事向け・父島・本当うるさい) の中でも見つかる。
+        // 辞書は活用した形や前後を含めた形で書く
+        foreach (var (typed, right) in new[]
+        {
+            ("chijimeru", "チヂメル"),
+            ("chijimatta", "チヂマッタ"),
+            ("sonotouri", "ソノトオリ"),
+            ("itsumodouri", "イツモドオリ"),
+            ("chijimuke", null),
+            ("chichijima", null),
+            ("ichijimensetsu", null),
+            ("touzakashikoshi", null),
+            ("hontouurusai", null),
+            ("kentousuru", null),
+        })
+        {
+            var k = new TypingHarness.Keyboard();
+            k.Type(typed);
+            var suggestion = k.Host.View!.Suggestion ?? "";
+            if (right is null) Assert.True(suggestion.Length == 0, $"{typed}: 誤りではない ({suggestion})");
+            else Assert.True(suggestion.Contains($"もしかして: {right}"), $"{typed}: {suggestion}");
+        }
+    }
+
+    [Fact]
     public static void Misspelling_TabWhileConverting_Reconverts()
     {
         var k = new TypingHarness.Keyboard();
