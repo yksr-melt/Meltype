@@ -1,0 +1,41 @@
+# Meltype 分野の辞書: KAMITSUBAKI STUDIO (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/KAMITSUBAKI_STUDIO
+神椿	CLASS PROPER_NOUN	かみつばき
+明透	CLASS PROPER_NOUN	あす
+梓川	CLASS PROPER_NOUN	あずさがわ
+ANMC	CLASS PROPER_NOUN	あのまち
+Awairo	CLASS PROPER_NOUN	あわいろ
+ヰ世界情緒	CLASS PROPER_NOUN	いせかいじょうちょ
+Empty old City	CLASS PROPER_NOUN	えんぷてぃーおーるどしてぃ
+Kazuhide Oka	CLASS PROPER_NOUN	おかかずひで
+廻花	CLASS PROPER_NOUN	かいか
+香椎モイミ	CLASS PROPER_NOUN	かしいもいみ
+花譜	CLASS PROPER_NOUN	かふ
+川サキ	CLASS PROPER_NOUN	かわさき
+幸祜	CLASS PROPER_NOUN	ここ
+CIEL	CLASS PROPER_NOUN	しえる
+詩道	CLASS PROPER_NOUN	しどう
+心世紀	CLASS PROPER_NOUN	しんせいき
+Sooda	CLASS PROPER_NOUN	そーだ
+月島総記	CLASS PROPER_NOUN	つきしまそうき
+罪十罰	CLASS PROPER_NOUN	つみとばつ
+te'resa	CLASS PROPER_NOUN	てれさ
+とあ	CLASS PROPER_NOUN	とあ
+跳亜	CLASS PROPER_NOUN	とびあ
+HiFi-P	CLASS PROPER_NOUN	はいふぁいぴー
+春猿火	CLASS PROPER_NOUN	はるさるひ
+VALIS	CLASS PROPER_NOUN	ばりす
+PIEDPIPER	CLASS PROPER_NOUN	ぱいどぱいぱー
+PALOW.	CLASS PROPER_NOUN	ぱろう
+higma	CLASS PROPER_NOUN	ひぐま
+他人事	CLASS PROPER_NOUN	ひとごと
+平田義久	CLASS PROPER_NOUN	ひらたよしひさ
+琶舞	CLASS PROPER_NOUN	べま
+水野あつ	CLASS PROPER_NOUN	みずのあつ
+MIMI	CLASS PROPER_NOUN	みみ
+雄之助	CLASS PROPER_NOUN	ゆうのすけ
+理芽	CLASS PROPER_NOUN	りめ
+廉	CLASS PROPER_NOUN	れん

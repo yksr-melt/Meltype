@@ -1,0 +1,28 @@
+# Meltype 分野の辞書: Neo-Porte (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/Neo-Porte
+Neo-Porte	CLASS PROPER_NOUN	ねおぽるて
+青桐エイト	CLASS PROPER_NOUN	あおぎりえいと
+麻倉シノ	CLASS PROPER_NOUN	あさくらしの
+甘音あむ	CLASS PROPER_NOUN	あまねあむ
+或世イヌ	CLASS PROPER_NOUN	あるせいぬ
+絲依とい	CLASS PROPER_NOUN	いといとい
+鬼ヶ谷テン	CLASS PROPER_NOUN	おにがやてん
+幽乃うつろ	CLASS PROPER_NOUN	かすかのうつろ
+久我レオ	CLASS PROPER_NOUN	くがれお
+心白てと	CLASS PROPER_NOUN	こはくてと
+昏昏アリア	CLASS PROPER_NOUN	こんこんありあ
+渋谷ハル	CLASS PROPER_NOUN	しぶやはる
+白雪レイド	CLASS PROPER_NOUN	しらゆきれいど
+白那しずく	CLASS PROPER_NOUN	しろなしずく
+瀬尾カザリ	CLASS PROPER_NOUN	せおかざり
+天帝フォルテ	CLASS PROPER_NOUN	てんていふぉるて
+柊ツルギ	CLASS PROPER_NOUN	ひいらぎつるぎ
+日裏クロ	CLASS PROPER_NOUN	ひうらくろ
+緋月ゆい	CLASS PROPER_NOUN	ひづきゆい
+光葉エニ	CLASS PROPER_NOUN	みつばえに
+水無瀬	CLASS PROPER_NOUN	みなせ
+八神ツクモ	CLASS PROPER_NOUN	やがみつくも
+夜絆ニウ	CLASS PROPER_NOUN	よづなにう
