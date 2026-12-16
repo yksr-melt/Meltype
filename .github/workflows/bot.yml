@@ -321,7 +321,8 @@ jobs:
 
   report:
     needs: [parse, run, pr, pack]
-    if: always() && needs.parse.result == 'success' && needs.parse.outputs.action != 'none' && needs.parse.outputs.action != ''
+    # キャンセルされた実行は報告しない。concurrency で後の実行にキャンセルされたときは、後の実行が報告する
+    if: ${{ !cancelled() && needs.parse.result == 'success' && needs.parse.outputs.action != 'none' && needs.parse.outputs.action != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
