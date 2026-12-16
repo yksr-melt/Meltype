@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Drawing.Drawing2D;
+
 namespace Meltype.UI;
 
 /// <summary>
@@ -31,7 +33,7 @@ internal static class MeltypeLook
     }
 
     /// <summary>
-    /// ボタンを平らにする (立体の既定のボタンは、白い画面の中で古く見える)。primary はその窓でいちばん押すもので、淡いピンクの地にする
+    /// ボタンを平らにし、両端を丸くする (立体の既定のボタンは、白い画面の中で古く見える)。primary はその窓でいちばん押すもので、淡いピンクの地にする
     /// (白い文字を載せるとパステルの地では読みにくいので、濃いピンクの文字)。
     /// </summary>
     public static Button Flat(Button button, bool primary = false)
@@ -46,6 +48,41 @@ internal static class MeltypeLook
         button.FlatAppearance.BorderColor = primary ? Pink : Line;
         button.FlatAppearance.MouseOverBackColor = primary ? Color.FromArgb(0xFF, 0xCB, 0xDE) : Footer;
         button.FlatAppearance.MouseDownBackColor = primary ? Color.FromArgb(0xFF, 0xB8, 0xD2) : PinkSoft;
+        button.Paint += (_, e) => PaintRound(button, e.Graphics);
         return button;
+    }
+
+    /// <summary>WinForms のボタンは角を丸められないので、既定の描画の上に同じ色で描き直す。フォーカスは枠を濃くして見せる。</summary>
+    private static void PaintRound(Button button, Graphics graphics)
+    {
+        var bounds = button.ClientRectangle;
+        var hover = button.Enabled && bounds.Contains(button.PointToClient(Cursor.Position));
+        var fill = !hover ? button.BackColor
+            : Control.MouseButtons == MouseButtons.Left ? button.FlatAppearance.MouseDownBackColor
+            : button.FlatAppearance.MouseOverBackColor;
+        graphics.Clear(button.Parent?.BackColor ?? Color.White);
+        FillRounded(graphics, bounds, bounds.Height / 2, fill, button.Focused ? PinkDeep : button.FlatAppearance.BorderColor);
+        TextRenderer.DrawText(graphics, button.Text, button.Font, bounds, button.Enabled ? button.ForeColor : Muted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine);
+    }
+
+    /// <summary>角の丸い四角を塗り、細い線で囲む。</summary>
+    public static void FillRounded(Graphics graphics, Rectangle bounds, int radius, Color fill, Color border)
+    {
+        // 線の太さのぶん内側に描く (右端と下端の線が切れないように)
+        var area = new Rectangle(bounds.X, bounds.Y, bounds.Width - 1, bounds.Height - 1);
+        var size = Math.Min(radius * 2, Math.Min(area.Width, area.Height));
+        if (size <= 0) return;
+        using var path = new GraphicsPath();
+        path.AddArc(area.X, area.Y, size, size, 180, 90);
+        path.AddArc(area.Right - size, area.Y, size, size, 270, 90);
+        path.AddArc(area.Right - size, area.Bottom - size, size, size, 0, 90);
+        path.AddArc(area.X, area.Bottom - size, size, size, 90, 90);
+        path.CloseFigure();
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var brush = new SolidBrush(fill);
+        graphics.FillPath(brush, path);
+        using var pen = new Pen(border);
+        graphics.DrawPath(pen, path);
     }
 }
