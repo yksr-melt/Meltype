@@ -32,6 +32,15 @@ internal static class MeltypeLook
         return new Icon(stream, size, size);
     }
 
+    /// <summary>「Meltype」の文字のロゴ (README と同じ画像)。</summary>
+    public static Image Wordmark()
+    {
+        // Bitmap は元のストリームを使い続けるので、写しを返す
+        using var stream = typeof(MeltypeLook).Assembly.GetManifestResourceStream("Meltype.logo.png")!;
+        using var image = new Bitmap(stream);
+        return new Bitmap(image);
+    }
+
     /// <summary>
     /// ボタンを平らにし、両端を丸くする (立体の既定のボタンは、白い画面の中で古く見える)。primary はその窓でいちばん押すもので、淡いピンクの地にする
     /// (白い文字を載せるとパステルの地では読みにくいので、濃いピンクの文字)。

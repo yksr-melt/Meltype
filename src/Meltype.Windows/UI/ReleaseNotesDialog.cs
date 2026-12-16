@@ -54,12 +54,11 @@ internal sealed class ReleaseNotesDialog : Form
         BackColor = MeltypeLook.Footer;
         ForeColor = MeltypeLook.Ink;
         Icon = MeltypeLook.Logo(32);
-        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(660));
+        Size = new Size(LogicalToDeviceUnits(640), LogicalToDeviceUnits(700));
         MinimumSize = new Size(LogicalToDeviceUnits(440), LogicalToDeviceUnits(400));
 
         // 上: 水色からピンクの帯の真ん中に、ロゴと「更新しました」
-        var logoSize = LogicalToDeviceUnits(64);
-        var logo = new PictureBox { Image = MeltypeLook.Logo(logoSize).ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(logoSize, logoSize), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0, LogicalToDeviceUnits(8), 0, LogicalToDeviceUnits(16)) };
+        var logo = new PictureBox { Image = MeltypeLook.Wordmark(), SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(LogicalToDeviceUnits(260), LogicalToDeviceUnits(130)), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0, 0, 0, LogicalToDeviceUnits(8)) };
         var title = new Label { Text = updated ? $"Meltype {version} に更新しました" : $"Meltype {version}", AutoSize = true, Font = new Font("Yu Gothic UI", 13F, FontStyle.Bold), BackColor = Color.Transparent, Anchor = AnchorStyles.None, Margin = new Padding(0) };
         var intro = new Label
         {
@@ -74,7 +73,7 @@ internal sealed class ReleaseNotesDialog : Form
         heading.Controls.Add(logo, 0, 0);
         heading.Controls.Add(title, 0, 1);
         heading.Controls.Add(intro, 0, 2);
-        heading.Paint += (_, e) => PaintHeading(e.Graphics, heading.ClientRectangle, logo.Bounds);
+        heading.Paint += (_, e) => PaintHeading(e.Graphics, heading.ClientRectangle);
         heading.Resize += (_, _) => heading.Invalidate();
 
         var text = new RichTextBox
@@ -134,8 +133,8 @@ internal sealed class ReleaseNotesDialog : Form
         }
     }
 
-    /// <summary>水色からピンクの帯に、白い水玉と、ロゴを載せる白い丸を描く。</summary>
-    private void PaintHeading(Graphics graphics, Rectangle bounds, Rectangle logo)
+    /// <summary>水色からピンクの帯に、白い水玉を描く。</summary>
+    private void PaintHeading(Graphics graphics, Rectangle bounds)
     {
         // 幅か高さが 0 だと LinearGradientBrush が例外を出す (窓を最小化したとき)
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
@@ -149,8 +148,6 @@ internal sealed class ReleaseNotesDialog : Form
             graphics.FillEllipse(dot, LogicalToDeviceUnits(left), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
         foreach (var (right, top, size) in new[] { (-16, -20, 80), (84, 52, 26), (26, 88, 18), (136, 24, 12) })
             graphics.FillEllipse(dot, bounds.Right - LogicalToDeviceUnits(right + size), LogicalToDeviceUnits(top), LogicalToDeviceUnits(size), LogicalToDeviceUnits(size));
-        logo.Inflate(LogicalToDeviceUnits(8), LogicalToDeviceUnits(8));
-        graphics.FillEllipse(Brushes.White, logo);
     }
 
     /// <summary>版の見出しは大きく太く Meltype の水色に、節の見出しは淡いピンクと水色の地を交互に敷き、強調は太字、インラインコードは等幅で淡い水色の地に出す。箇条書きの「・」はピンク。リンクは文字だけ出す。</summary>
