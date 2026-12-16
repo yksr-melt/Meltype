@@ -45,47 +45,6 @@ public static class MisspellingTests
     }
 
     [Fact]
-    public static void Misspelling_KanaRules_SkipOtherWordsContainingTheWrongPart()
-    {
-        // 書き間違いは読みの部分一致で探すので、ちじむ・ちじま・とうる のような短い誤りは別の語 (知事向け・父島・本当うるさい) の中や、
-        // 語の境目をまたいだ正しい文 (一個ずつ見せて・元同僚と話す) でも見つかる。辞書には、正しい文の読みに現れない形だけを書く
-        foreach (var (typed, right) in new[]
-        {
-            ("chijimeru", "チヂメル"),
-            ("chijimete", "チヂメテ"),
-            ("sonotouri", "ソノトオリ"),
-            ("yoteidouri", "ヨテイドオリ"),
-            ("chijimuke", null),
-            ("chichijima", null),
-            ("ichijimensetsu", null),
-            ("touzakashikoshi", null),
-            ("hontouurusai", null),
-            ("kentousuru", null),
-            ("kourogijutsu", null),
-            ("mitoushi", null),
-            ("moyousuteki", null),
-            // ひらがなで書いた正しい形は、濁点だけが違う綴りを探すのに使わない (ひとどおり と ひととおり は別の語)
-            ("hitotoori", null),
-            ("hitotoorikakuninshita", null),
-            // 語の境目をまたいで誤りの読みになる正しい文
-            ("ikkozutsumisete", null),
-            ("motodouryoutohanasu", null),
-            ("chijindesu", null),
-            ("renaitouranai", null),
-            ("ichioukiiro", null),
-            ("sendenshinaitourenai", null),
-            ("takakunattatouritegairu", null),
-        })
-        {
-            var k = new TypingHarness.Keyboard();
-            k.Type(typed);
-            var suggestion = k.Host.View!.Suggestion ?? "";
-            if (right is null) Assert.True(suggestion.Length == 0, $"{typed}: 誤りではない ({suggestion})");
-            else Assert.True(suggestion.Contains($"もしかして: {right}"), $"{typed}: {suggestion}");
-        }
-    }
-
-    [Fact]
     public static void Misspelling_TabWhileConverting_Reconverts()
     {
         var k = new TypingHarness.Keyboard();

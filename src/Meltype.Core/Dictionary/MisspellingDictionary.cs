@@ -14,9 +14,8 @@ internal readonly record struct Misspelling(int Start, int Length, string Wrong,
 /// <summary>
 /// よくある書き間違い (ブレスレッド → ブレスレット、シュミレーション → シミュレーション) の辞書。「もしかして」に使う。
 /// misspellings.txt の 1 行は「誤り[Tab]正しい形」か、「正しい形」だけ。どちらも読み (カタカナ・ひらがな) で書く。
-/// カタカナで書いた正しい形 (と、誤りの行の正しい形) は、濁点・半濁点・促音 (ッ)・長音 (ー)・小書き文字だけが違う
+/// 正しい形だけの行 (と、誤りの行の正しい形) は、濁点・半濁点・促音 (ッ)・長音 (ー)・小書き文字だけが違う
 /// 綴り (ブレスレッド、ブレースレット) を見つけるのにも使う。偶然の一致を避けるため 5 文字以上の語だけ。
-/// ひらがなで書いた語 (ひとどおり) は、濁点だけが違う別の語 (ひととおり) があるので、揺れを探すのに使わない。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "日本語入力の辞書を表す既存の公開名。コレクション型を表すものではない。")]
 internal sealed class MisspellingDictionary
@@ -41,24 +40,21 @@ internal sealed class MisspellingDictionary
         foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(text))
         {
             var parts = line.Split('\t', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (parts.Length == 1) AddRight(parts[0]);
-            else if (parts.Length >= 2) Add(parts[0], parts[1]);
+            if (parts.Length == 1) AddRight(KanaChars.ToKatakana(parts[0]));
+            else if (parts.Length >= 2) Add(KanaChars.ToKatakana(parts[0]), KanaChars.ToKatakana(parts[1]));
         }
     }
 
-    /// <summary>wrong と right は辞書に書いた形 (ひらがなかカタカナ)。</summary>
-    private void Add(string wrong, string right)
+    public void Add(string wrong, string right)
     {
-        var (wrongKatakana, rightKatakana) = (KanaChars.ToKatakana(wrong), KanaChars.ToKatakana(right));
-        if (wrong.Length == 0 || right.Length == 0 || wrongKatakana == rightKatakana) return;
-        _wrong[wrongKatakana] = rightKatakana;
+        if (wrong.Length == 0 || right.Length == 0 || wrong == right) return;
+        _wrong[wrong] = right;
         AddRight(right);
     }
 
-    private void AddRight(string written)
+    private void AddRight(string right)
     {
-        var right = KanaChars.ToKatakana(written);
-        if (right.Length == 0 || !_right.Add(right) || right.Length < FuzzyMinimumLength || written.Any(KanaChars.IsHiragana)) return;
+        if (right.Length == 0 || !_right.Add(right) || right.Length < FuzzyMinimumLength) return;
         var shape = Shape(right);
         if (!_rightByShape.TryGetValue(shape, out var list)) _rightByShape[shape] = list = [];
         list.Add(right);

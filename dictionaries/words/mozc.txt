@@ -69,3 +69,8 @@
 義務敗	CLASS NOUN	READING ぎむはい
 # りぐれした が 里グレした になっていた (リグレッションを略した リグレ)
 リグレ	CLASS NOUN	READING りぐれ
+# 通る・通す・通り を とうる・とうす・とうり と書き間違えて打っても出す (正しい読みは とおる・とおす・とおり)。Mozc が前後の語で選ぶので、と占い・検討する は変わらない。
+# どうり (いつもどおり の書き間違い) は 道理で が 通りで になるので入れない
+通る	CLASS VERB_GODAN_R	READING とうる
+通す	CLASS VERB_GODAN_S	READING とうす
+通り	CLASS NOUN	READING とうり
