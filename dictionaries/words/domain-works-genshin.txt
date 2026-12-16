@@ -3,6 +3,8 @@
 # 2026年12月11日時点の日本語版 (Ver.7.2) を対象に、表記と読みを個別に調べて読み順に収録。
 # 姓や名を単独で収録。「召使」や「ヌヴィ」などの呼び名からはキャラクター名も選べる。
 # 旅人は「風旅人」のように元素を先に打っても「旅人（風）」を選べるようにする。
+# アーロイは期間限定で配布されたキャラクター。配布終了後も入手済みのプレイヤーが編成できるため収録。
+# 幻境ドールは「星々の幻境」で作成し、テイワットの探索でもチームに編成できるため、共通の呼び名で収録。
 # キャラクター名は HoYoWiki、公式サイト、HoYoLAB の投稿で照合。
 # https://wiki.hoyolab.com/pc/genshin/aggregate/character?lang=ja-jp
 # https://genshin.hoyoverse.com/ja/character/inazuma?char=0
@@ -10,6 +12,8 @@
 # https://www.hoyolab.com/article/17373277
 # https://genshin.hoyoverse.com/ja/news/detail/165583
 # https://genshin.hoyoverse.com/ja/news/detail/123290
+# https://genshin.hoyoverse.com/ja/news/detail/104016
+# https://blog.ja.playstation.com/?p=271020
 # 初期の照合で参照した資料。
 # https://redfreshet.com/genshin-character-list/
 # https://genshin-impact.fandom.com/ja/wiki/%E5%B9%BB%E5%A2%83%E3%83%89%E3%83%BC%E3%83%AB
