@@ -510,7 +510,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _reportDialog?.Close();
         _correctionDialog?.Close();
         _welcomeForm?.Close();
-        _keyCountForm?.Close();
         _updateCheckForm?.Close();
         _composition.Dispose();
         _updater.Dispose();
