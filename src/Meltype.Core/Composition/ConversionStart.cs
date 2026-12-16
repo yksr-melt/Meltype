@@ -53,8 +53,6 @@ internal static class ConversionStart
     private static Conversion KeepChoices(CompositionInput input, CompositionEnv env, List<Clause> built, ConversionTrigger trigger, bool preferJapanese)
     {
         List<Clause> clauses = [.. built.Select(c => !c.IsUnit && input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
-        // 打ち始めの ・ は、Space で / にする。
-        if (TypedText.Of(input.Text, env).IsSlashAtStart && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
         var conversion = new Conversion(clauses, trigger, preferJapanese, Sentences.InitialClause(env, clauses));
         foreach (var clause in clauses.Where(c => c.IsUnit))
             conversion = KeepChoice(input, conversion, clause);
@@ -77,7 +75,7 @@ internal static class ConversionStart
     /// <summary>
     /// 文全体の文節 (<see cref="Clause.Whole"/>) を、選んでいる案の文節に分ける。文節ごとに候補を選び直す・区切りを動かす・確定する前に呼ぶ。
     /// 文節が 1 つの案の候補を選んでいれば、その文節でその候補を選ぶ。
-    /// 文全体の文節でなければ何もしない。どの案にも無い文 (打ち始めの ・ を Space で / にした文) を選んでいれば、分けずに学習しない文節にする。
+    /// 文全体の文節でなければ何もしない。どの案にも無い文を選んでいれば、分けずに学習しない文節にする。
     /// 分けたら、後から届いた変換エンジンの答えで文全体の文節に戻さない (<see cref="ConversionEdits.Resized"/>)。
     /// </summary>
     internal static Conversion SplitWholeSentence(Conversion conversion)

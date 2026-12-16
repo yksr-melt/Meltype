@@ -1830,43 +1830,23 @@ public static class SessionFacadeTests
     }
 
     [Fact]
-    public static void SlashAtStart_IsMiddleDotInText()
+    public static void SlashAtStart_PassesAsACommandInEveryField()
     {
-        // 文章の入力欄の先頭の / は ・。Space で / にして名前を打つと、/ を確定して名前はアプリへ。
-        var session = Create();
-        var field = new Field();
-        Assert.Equal("・", Type(session, "/", field)[0].View?.Text);
-        Assert.Equal("/", Type(session, " ", field)[0].View?.Text);
-        var help = Type(session, "help", field);
-        Assert.True(help[0].Commits.Single().Text == "/" && help.All(r => !r.Consumed && r.View is null), "/ を確定して help はアプリへ");
+        // 語の頭の / と続く名前は、どの入力欄・位置でもアプリへ (/command の補完を使えるように)。
         // Discord は空の入力欄でも、キャレットの前に U+FEFF を返す。
-        session = Create();
-        Assert.Equal("・", Type(session, "/", before: "\uFEFF")[0].View?.Text);
+        foreach (var (code, before) in new[] { (false, ""), (false, "\uFEFF"), (false, "メモ "), (true, ""), (true, "// メモ "), (true, "var text = \"メモ "), (true, "> ") })
+        {
+            var session = Create();
+            session.CodeInput = code;
+            Assert.True(Type(session, "/help", new Field(before)).All(r => !r.Consumed), $"code={code} before={before}: /help はアプリへ");
+        }
         // /help を送信した後 (Enter は Meltype IME を通らない) の空の欄では、日本語に戻る。
-        Type(session, " ");
-        Type(session, "help", new Field("/"));
-        Assert.Equal("きょう", Type(session, "kyou", before: "\uFEFF")[^1].View?.Text);
-        // コードの入力欄では、今までどおりアプリへ。
-        session = Create();
-        session.CodeInput = true;
-        Assert.True(Type(session, "/help", before: "").All(r => !r.Consumed), "コードの /help はアプリへ");
-        // コードの入力欄でも、コメント・文字列の中は ・。
-        session = Create();
-        session.CodeInput = true;
-        Assert.Equal("・", Type(session, "/", before: "// メモ ")[0].View?.Text);
-        session = Create();
-        session.CodeInput = true;
-        Assert.Equal("・", Type(session, "/", before: "var text = \"メモ ")[0].View?.Text);
-        // ターミナルの AI の入力行 (Claude Code の「> 」の後) は /command を打つ所なので、今までどおりアプリへ。
-        session = Create();
-        session.CodeInput = true;
-        Assert.True(Type(session, "/help", new Field("> ")).All(r => !r.Consumed), "AI の入力行の /help はアプリへ");
-        // 打ち始めの / が変換ボックスに入らなかったら (英数でアプリに通した)、後で日本語の後ろに打った / を ・ にしない。
-        session = Create();
-        session.Direct = true;
-        Assert.True(!Type(session, "/", before: "")[0].Consumed, "英数の / はアプリへ");
-        session.Direct = false;
-        Assert.Equal("/", Type(session, "/", before: "あ")[0].View?.Text);
+        var sent = Create();
+        Type(sent, "/help", new Field("\uFEFF"));
+        Assert.Equal("きょう", Type(sent, "kyou", before: "\uFEFF")[^1].View?.Text);
+        // 語の途中の / は記号として変換ボックスに入れる (かなの後ろは / のまま)。
+        var middle = Create();
+        Assert.Equal("/", Type(middle, "/", before: "あ")[0].View?.Text);
     }
 
     [Fact]

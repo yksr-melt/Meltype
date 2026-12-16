@@ -397,14 +397,13 @@ internal static class ImeSession
         var now = env.NowMs;
         if (DirectEnglishWord(state) && (EndsEnglishWord(ch) || before is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(state.Composition);
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
-        var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
         if (Direct(state) && (!settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
-            CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
+            CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, settings))
         {
             return Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, now));
         }
         RefreshUserDictionary(state, env, now);
-        var result = Call(state, Env(state, env, keyField) with { SlashAtStart = slashAtStart }, c => CompositionController.Press(state.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));
+        var result = Call(state, Env(state, env, keyField), c => CompositionController.Press(state.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
         // 前に確定した語を確定し直さない (消す位置がずれて関係ない文字を消さないように)
         if (!result.Consumed && !IsComposing(state)) ForgetLastCommit(state);
@@ -415,25 +414,12 @@ internal static class ImeSession
     private static bool EndsEnglishWord(char? c) => c is { } ch && !char.IsAsciiLetterOrDigit(ch) && ch is not ('@' or '_');
 
     /// <summary>
-    /// 打ち始めの / を中黒 (・) にするか。先頭か空白の直後の /command・$skill・@ファイル名 は、変換せずにそのままアプリへ渡す (#193) が、
-    /// 文章の入力欄の / は、変換ボックスに ・ として入れる。Space で / にすると、続く名前はそのまま渡す。
-    /// コードの中とターミナルの AI の入力行では /command を使うので、打ち始めの / を ・ にしない。
-    /// </summary>
-    private static bool SlashAtStart(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
-    {
-        var comment = lineKind == LineKind.Comment;
-        var passesSlash = state.Code is not { JapaneseLine: true } && lineKind is LineKind.Code or LineKind.Prompt;
-        return !modifier && !IsComposing(state) && ch is '/' && !passesSlash && !SigilWord.InNameAfter(before, comment, settings.EnglishMentions) && settings.SigilWordsDirect &&
-            SigilWord.PassesAfter(before, '/', comment, settings.EnglishMentions);
-    }
-
-    /// <summary>
     /// 先頭か空白の直後の /command・$skill・@ファイル名 の文字を、変換せずにそのままアプリへ渡すか (#193)。
     /// 自分で確定したパスの後ろは、アプリへ直接入力中の補完名の続きではない。
     /// </summary>
-    private static bool PassesSigilWord(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, bool slashAtStart, Settings settings) =>
-        !slashAtStart && !modifier && !IsComposing(state) && ch is { } c && settings.SigilWordsDirect && before is not null &&
-        SigilWord.PassesAfter(before, c, lineKind == LineKind.Comment, settings.EnglishMentions) && !CompositionContext.AfterCommittedPath(state.Composition, before);
+    private static bool PassesSigilWord(ImeSessionState state, char? ch, bool modifier, string? before, Settings settings) =>
+        !modifier && !IsComposing(state) && ch is { } c && settings.SigilWordsDirect && before is not null &&
+        SigilWord.PassesAfter(before, c, settings.EnglishMentions) && !CompositionContext.AfterCommittedPath(state.Composition, before);
 
     /// <summary>入力欄を作り直さないフロント (Meltype キーボード) でも、外で変えたユーザー辞書を使う。</summary>
     private static void RefreshUserDictionary(ImeSessionState state, ImeEnv env, long now)

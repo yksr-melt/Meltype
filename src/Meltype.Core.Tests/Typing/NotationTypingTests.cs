@@ -1020,31 +1020,30 @@ public static class NotationTypingTests
         }
     }
     [Fact]
-    public static void SlashAtStart_IsMiddleDotInText()
+    public static void SlashAtStart_IsACommandOrASymbol()
     {
-        // 文章の入力欄の打ち始めの / は ・ (Microsoft IME と同じ)。続けて打てば日本語のまま。
-        var k = new Keyboard();
-        k.Type("/");
-        Assert.Equal("・", k.Showing);
-        k.Type("kyou");
-        Assert.Equal("・きょう", k.Showing);
-        // Space で / にしてから名前を打つと、/ を確定して、名前は半角のままアプリへ渡す。名前の後の空白で日本語に戻る。
-        k = new Keyboard();
-        k.Type("/ ");
-        Assert.Equal("/", k.Showing);
-        k.Type("help");
-        Assert.Equal("/", string.Concat(k.Host.Output));
-        Assert.True(!k.Captured && k.InSigilWord, "/help の help はアプリへ");
-        Assert.Equal("/help", k.Host.Document, "help はアプリへ");
-        k.Type(" kyou");
-        Assert.Equal("きょう", k.Showing);
-        // 改行した後の行の先頭の / も ・ (1 回目の Enter は確定だけ)。
-        k = new Keyboard();
-        k.Type("kyouha\n\n/");
-        Assert.Equal("・", k.Showing);
-        // コードエディターのコードの中は今までどおり、そのままアプリへ渡す。
-        k = new Keyboard { Code = true };
-        k.Type("/help");
-        Assert.True(!k.Captured && k.InSigilWord, "コードの /help はアプリへ");
+        // 設定「/ $ @ で始まる語はそのまま入力」が ON なら、語の頭の / と続く名前はアプリへ。名前の後の空白で日本語に戻る。どの入力欄でも同じ。
+        foreach (var code in new[] { false, true })
+        {
+            var k = new Keyboard { Code = code };
+            k.Type("/help");
+            Assert.True(!k.Captured && k.InSigilWord, $"code={code}: /help はアプリへ");
+            Assert.Equal("/help", k.Host.Document, $"code={code}");
+        }
+        var text = new Keyboard();
+        text.Type("/help kyou");
+        Assert.Equal("きょう", text.Showing);
+        // OFF なら変換ボックスに入れ、/ から始まる語はパスとして英字のまま
+        foreach (var typed in new[] { "/kyou", "/repro" })
+        {
+            var k = new Keyboard();
+            k.Settings.SigilWordsDirect = false;
+            k.Type(typed + "\n");
+            Assert.Equal(typed, k.Host.Document, typed);
+        }
+        // 打ち始めの ・ は z/ で打つ
+        var dot = new Keyboard();
+        dot.Type("z/kyou\n");
+        Assert.Equal("・きょう", dot.Host.Document);
     }
 }

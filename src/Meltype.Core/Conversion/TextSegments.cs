@@ -224,15 +224,14 @@ internal static class TextSegments
 
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(this TypedText text) =>
-        ProtectedSpans(text.KanaInput, text.Raw, text.Units is [{ Kana: "・", Raw: "/" }, ..], text.EnglishMentions);
+        ProtectedSpans(text.KanaInput, text.Raw, text.EnglishMentions);
 
-    /// <summary>打った文字 raw の保護区間。slashAtStart なら、先頭の / は打ち始めの / を ・ にしたもの。</summary>
-    public static IReadOnlyList<ProtectedSpan> ProtectedSpans(bool kanaInput, string raw, bool slashAtStart, bool englishMentions)
+    /// <summary>打った文字 raw の保護区間。</summary>
+    public static IReadOnlyList<ProtectedSpan> ProtectedSpans(bool kanaInput, string raw, bool englishMentions)
     {
         // かな入力では "@" は濁点などのキーで、ローマ字の原文とは意味が違う。保護判定はローマ字入力だけにする。
         if (kanaInput) return [];
-        // 打ち始めの / を ・ にしたときは、続けて打った文字と合わせて / から始まるパス (/kyou) にしない。
-        var spans = slashAtStart ? ProtectedSpanScanner.Scan(raw[1..]).Select(s => s with { Start = s.Start + 1 }).ToList() : ProtectedSpanScanner.Scan(raw);
+        var spans = ProtectedSpanScanner.Scan(raw);
         return englishMentions ? spans : spans.Where(s => s.Kind != ProtectedKind.Mention).ToList();
     }
 
