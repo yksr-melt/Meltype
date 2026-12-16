@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Mozc の mozc_server と、Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。
+# Mozc の mozc_server と、Mozc-UT の辞書と Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。
 # nixpkgs の mozc を、native/mozc/MOZC_COMMIT の版に native/mozc/mozc.patch を当てたものにする。
-# mozc.data の作り方は native/mozc/build-mozc.sh と同じ (mozc_server は dictionary_meltype.txt を空にしてビルドし、語を入れてデータだけをビルドする)。
+# mozc.data の作り方は native/mozc/build-mozc.sh と同じ (mozc_server は dictionary_ut.txt・dictionary_meltype.txt を空にしてビルドし、語を入れてデータだけをビルドする)。
 # 固定出力のハッシュは native/mozc/MOZC_COMMIT.hash.nix。
 {
   lib,
   mozc,
   fetchFromGitHub,
+  fetchurl,
+  linkFarm,
   pkg-config,
   python3,
   writableTmpDirAsHomeHook,
@@ -26,15 +28,42 @@ let
   # nixpkgs の mozc は mozc_tool (Qt) もビルドする。Meltype が使うのは mozc_server だけ
   bazelArgs = mozc.passthru.bazelCommonArgs ++ [ "server:mozc_server" ];
   dataBazelArgs = mozc.passthru.bazelCommonArgs ++ [ "data_manager/oss:mozc_dataset_for_oss" ];
-  # make-meltype-dictionary.py が読むもの (merge-ut-dictionary.py は id.def と Mozc の辞書を読む関数)
+  # merge-ut-dictionary.py・make-meltype-dictionary.py が読むもの
   meltypeSrc = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [
       ../../native/mozc/make-meltype-dictionary.py
       ../../native/mozc/merge-ut-dictionary.py
+      ../../native/mozc/UT_DICTIONARIES
+      ../../native/mozc/MOZC-UT-NOTICE.txt
       ../../dictionaries/words
     ];
   };
+  # sandbox ではネットワークに出られないので、UT_DICTIONARIES に固定した辞書をここで取り、
+  # merge-ut-dictionary.py の --cache の名前 (mozcdic-ut-<名前>-<commit>.txt.bz2) で渡す
+  utDictionaries = linkFarm "mozc-ut-dictionaries" (
+    map
+      (
+        line:
+        let
+          fields = lib.splitString "\t" line;
+          name = builtins.elemAt fields 0;
+          commit = builtins.elemAt fields 1;
+        in
+        {
+          name = "mozcdic-ut-${name}-${commit}.txt.bz2";
+          path = fetchurl {
+            url = "https://raw.githubusercontent.com/utuhiro78/mozcdic-ut-${name}/${commit}/mozcdic-ut-${name}.txt.bz2";
+            sha256 = builtins.elemAt fields 2;
+          };
+        }
+      )
+      (
+        builtins.filter (line: line != "" && !lib.hasPrefix "#" line) (
+          lib.splitString "\n" (builtins.readFile ../../native/mozc/UT_DICTIONARIES)
+        )
+      )
+  );
   nativeBuildInputs = [
     mozc.passthru.bazel
     pkg-config
@@ -61,14 +90,17 @@ mozc.overrideAttrs (old: {
   postPatch = ''
     cd src
     ${mozc.passthru.setupBazelVendor vendorDeps}
-    sed -i -E 's/^( *)"dictionary09\.txt",$/&\n\1"dictionary_meltype.txt",/' data/dictionary_oss/BUILD.bazel
-    grep -q '"dictionary_meltype.txt"' data/dictionary_oss/BUILD.bazel
-    : > data/dictionary_oss/dictionary_meltype.txt
+    for name in dictionary_ut.txt dictionary_meltype.txt; do
+      sed -i -E "s/^( *)\"dictionary09\\.txt\",\$/&\\n\\1\"$name\",/" data/dictionary_oss/BUILD.bazel
+      grep -q "\"$name\"" data/dictionary_oss/BUILD.bazel
+      : > data/dictionary_oss/$name
+    done
   '';
 
   buildPhase = ''
     runHook preBuild
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs bazelArgs}
+    python3 ${meltypeSrc}/native/mozc/merge-ut-dictionary.py --mozc-src . --cache ${utDictionaries}
     python3 ${meltypeSrc}/native/mozc/make-meltype-dictionary.py --mozc-src . --words ${meltypeSrc}/dictionaries/words
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs dataBazelArgs}
     runHook postBuild
@@ -81,6 +113,7 @@ mozc.overrideAttrs (old: {
     install -Dm444 bazel-bin/data_manager/oss/mozc.data $out/mozc.data
     install -Dm444 data/installer/credits_en.html $out/MOZC-CREDITS.html
     install -Dm444 ../LICENSE $out/MOZC-LICENSE.txt
+    install -Dm444 ${meltypeSrc}/native/mozc/MOZC-UT-NOTICE.txt $out/MOZC-UT-NOTICE.txt
     runHook postInstall
   '';
 
