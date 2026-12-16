@@ -151,6 +151,9 @@ internal sealed class CandidateDictionary
     /// <summary>絵文字・顔文字の候補 (手で書いた emoji.txt の順 → CLDR の順)。</summary>
     public IReadOnlyList<string> LookupEmoji(string reading) => Lookup(_builtIn.Emoji, _emoji, reading);
 
+    /// <summary>文節をまたぐ候補には、助詞などを補わず読み全体が一致した語だけを使う。</summary>
+    internal IReadOnlyList<string> LookupExactDomain(string reading) => _builtIn.Domain.Value.Lookup(reading);
+
     private static List<string> Lookup(PackedKeyTable builtIn, Dictionary<string, List<string>>? extra, string reading)
     {
         for (var length = reading.Length; length >= 1; length--)

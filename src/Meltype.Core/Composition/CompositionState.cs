@@ -156,7 +156,15 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
     /// <summary>文節の並びに、ユーザーの操作を当てたもの。</summary>
     public IReadOnlyList<ChosenClause> ChosenClauses => [.. Clauses.Select(Chosen)];
 
-    public ChosenClause SelectedClause => Chosen(Selected);
+    /// <summary>変換開始時の文節にだけ足す、読み全体の候補。他の文節を選び直したらその選択を優先する。</summary>
+    public DomainCandidates? Domain { get; init; }
+
+    /// <summary>読み全体の候補から文節の候補に戻るときに復元する変換。</summary>
+    public Conversion? BeforeDomain { get; init; }
+
+    public ChosenClause SelectedClause => Domain is { } menu && menu.Anchor == Clauses[Selected] &&
+        !Edits.Resized && !Edits.Clauses.Any(p => p.Key != menu.Anchor && p.Value.Changed)
+        ? Chosen(Selected) with { Domain = menu } : Chosen(Selected);
 
     public Conversion WithSelected(int selected) => this with { Edits = Edits with { Selected = selected } };
 
@@ -207,11 +215,13 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
     public IReadOnlyList<string> Listed => Expansion ?? Clause.Built;
 
     /// <summary>候補の一覧: <see cref="Listed"/> の後ろに、キーで選んだ一覧に無い形。</summary>
+    public DomainCandidates? Domain { get; init; }
+
     public IReadOnlyList<string> Candidates
     {
         get
         {
-            var listed = Listed;
+            var listed = Domain?.Candidates ?? Listed;
             if (Edit.Added.Count == 0) return listed;
             var added = Edit.Added.Where(a => !listed.Contains(a)).ToList();
             return added.Count == 0 ? listed : [.. listed, .. added];

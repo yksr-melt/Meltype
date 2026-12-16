@@ -27,7 +27,7 @@ internal static class ClauseResize
         // 1 つのまとまりの文節 (ユーティリティ変換の Replace の空の括弧のペア・書き換えた文節) は、区切りを動かさない。書き換えた文節には、前の文節を伸ばしても食い込まない。
         // 動かさないときは区切りを動かしたことにしない (後から届いた答えを当て続ける)
         if (current.IsUnit || delta > 0 && next is Clause.Rewritten) return conversion;
-        conversion = conversion with { Edits = conversion.Edits with { Resized = true } };
+        conversion = conversion with { Edits = conversion.Edits with { Resized = true }, BeforeDomain = null };
         if (Unmovable(current, next, delta)) return conversion;
 
         var currentReading = current.IsEnglish ? current.Kana! : current.Reading;
