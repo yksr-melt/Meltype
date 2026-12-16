@@ -24,17 +24,49 @@ internal static class Pages
         new(LearningPage.Title, () => LearningPage.Build(owner, settings(LearningPage.Title))),
         new("バックアップ", () => BackupPage.Build(owner)),
         // 有効 / 一時停止と動作モードは、トレイ・ホットキーでも変わるので、config.json が書き換わったら作り直す
-        new(AboutPage.Title, () => AboutPage.Build(owner, settings(AboutPage.Title)), ShowsSettings: true),
+        new(AboutPage.Title, () => AboutPage.Build(owner, store, settings(AboutPage.Title)), ShowsSettings: true),
     ];
 
     /// <summary>ページの見出しと説明を上に置き、続けて parts を縦に並べる。</summary>
     public static StackPanel Layout(string title, string description, params Control[] parts)
     {
         var page = new StackPanel { Spacing = 12, Classes = { "page" } };
-        page.Children.Add(new TextBlock { Text = title, Classes = { "pageHeader" } });
+        page.Children.Add(Header(title));
         if (description.Length > 0) page.Children.Add(Hint(description));
         foreach (var part in parts) page.Children.Add(part);
         return page;
+    }
+
+    /// <summary>ページの見出し。左の一覧にあるページなら、左にそのページのアイコンを置く。</summary>
+    public static Control Header(string title)
+    {
+        var text = new TextBlock { Text = title, Classes = { "pageHeader" } };
+        if (MainWindow.Tile(title, 38) is not { } tile) return text;
+        text.Margin = default;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 0, 0, 10), Children = { tile, text } };
+    }
+
+    /// <summary>別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。</summary>
+    public static async Task Popup(Window owner, string title, double width, Control content)
+    {
+        var window = new Window
+        {
+            Title = title,
+            Width = width,
+            SizeToContent = SizeToContent.Height,
+            // 項目が多くても画面からはみ出さないように、高さに上限を付けて中をスクロールする
+            MaxHeight = Math.Max(400, (owner.Screens.ScreenFromWindow(owner)?.WorkingArea.Height ?? 900) / (owner.RenderScaling) - 80),
+            MinWidth = 420,
+            ShowInTaskbar = false,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var close = new Button { Content = "閉じる", IsCancel = true, IsDefault = true, Classes = { "accent" }, MinWidth = 96 };
+        close.Click += (_, _) => window.Close();
+        var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } };
+        DockPanel.SetDock(footer, Dock.Bottom);
+        window.Content = new DockPanel { Children = { footer, new ScrollViewer { Content = content } } };
+        await window.ShowDialog(owner);
     }
 
     public static Border Card(params Control[] children)
@@ -44,7 +76,7 @@ internal static class Pages
         return new Border { Classes = { "card" }, Child = stack };
     }
 
-    public static TextBlock Hint(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.7 };
+    public static TextBlock Hint(string text) => new() { Text = text, Classes = { "hint" } };
 
     public static TextBlock Heading(string text) => new() { Text = text, FontWeight = FontWeight.SemiBold };
 

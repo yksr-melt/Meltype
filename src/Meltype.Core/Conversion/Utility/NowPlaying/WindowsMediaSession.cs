@@ -51,14 +51,17 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     private long _sessionsToken;
     private readonly List<(IntPtr Session, long Playback, long Media)> _sessionTokens = [];
 
-    // event の受け手から呼ぶ (Meltype の中で 1 つだけ)
-    private static volatile WindowsMediaSession? s_instance;
+    // event の受け手 (EventHandlers)。Windows が登録を消した後に呼ぶことがあるので解放しない。
+    // インスタンスごとに少しずつ残るが、MeltypeRuntime はプロセスに 1 つしか作らない
+    private readonly IntPtr _managerHandler;
+    private readonly IntPtr _sessionHandler;
 
-    /// <param name="enabled">設定「なうで再生中の曲を候補に出す」。OFF の間は読まない・event も受け取らない。</param>
+    /// <param name="enabled">設定 Settings.NowPlayingCandidates。OFF の間は読まない・event も受け取らない。</param>
     public WindowsMediaSession(Func<bool> enabled)
     {
         _enabled = enabled;
-        s_instance = this;
+        _managerHandler = EventHandlers.Create(manager: true, this);
+        _sessionHandler = EventHandlers.Create(manager: false, this);
         _settingCheck = new System.Threading.Timer(_ => CheckSetting(), null, 0, SettingCheckMs);
     }
 
@@ -94,6 +97,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     // event から呼ぶ。セッションが増えた・減ったら、セッションごとの event を受け取り直す
     private void Changed(bool sessions)
     {
+        if (_unavailable) return;
         _ = Task.Run(() =>
         {
             if (sessions)
@@ -144,8 +148,8 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
             var manager = Manager();
             if (manager == IntPtr.Zero) return;
             long token;
-            if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(manager, 8))(manager, EventHandlers.Manager, &token) >= 0) _currentSessionToken = token; // add_CurrentSessionChanged
-            if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(manager, 10))(manager, EventHandlers.Manager, &token) >= 0) _sessionsToken = token; // add_SessionsChanged
+            if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(manager, 8))(manager, _managerHandler, &token) >= 0) _currentSessionToken = token; // add_CurrentSessionChanged
+            if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(manager, 10))(manager, _managerHandler, &token) >= 0) _sessionsToken = token; // add_SessionsChanged
             _subscribed = true;
             SubscribeSessions();
         }
@@ -174,8 +178,8 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
                 IntPtr session;
                 if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)VTable(sessions, 6))(sessions, i, &session) < 0 || session == IntPtr.Zero) continue;
                 long playback = 0, media = 0;
-                _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 27))(session, EventHandlers.Session, &playback); // add_PlaybackInfoChanged
-                _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 29))(session, EventHandlers.Session, &media); // add_MediaPropertiesChanged
+                _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 27))(session, _sessionHandler, &playback); // add_PlaybackInfoChanged
+                _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 29))(session, _sessionHandler, &media); // add_MediaPropertiesChanged
                 _sessionTokens.Add((session, playback, media)); // 登録を消すまで session を持つ
             }
         }
@@ -213,7 +217,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
 
     /// <summary>
     /// event の受け手 (TypedEventHandler) の COM オブジェクト。IUnknown (0..2) + Invoke (3)。
-    /// どのスレッドから呼ばれてもよいので IAgileObject も名乗る。Meltype が終わるまで使うので解放しない (AddRef・Release は数えない)。
+    /// どのスレッドから呼ばれてもよいので IAgileObject も名乗る。解放しない (AddRef・Release は数えない)。
     /// IID は TypedEventHandler の pinterface から求めたもの (Windows.Foundation の型の IID の決め方: RFC 4122 の v5)。
     /// </summary>
     private static class EventHandlers
@@ -227,22 +231,29 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         private static readonly Guid IidMediaPropertiesChanged = new("0f2ce2b7-afa7-5ed0-8cb6-8c40cf9b3a5f");
         private static readonly Guid IidPlaybackInfoChanged = new("2bdf1426-d41f-5896-897f-efc0b0fa7392");
 
-        /// <summary>セッションが増えた・減った・今のセッションが変わった。</summary>
-        public static readonly IntPtr Manager = Create(1);
-        /// <summary>再生状態・曲が変わった。</summary>
-        public static readonly IntPtr Session = Create(0);
+        private static readonly IntPtr Functions = CreateFunctions();
 
-        private static IntPtr Create(int kind)
+        private static IntPtr CreateFunctions()
         {
             var vtable = (IntPtr*)NativeMemory.Alloc((nuint)(4 * sizeof(IntPtr)));
             vtable[0] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)&QueryInterface;
             vtable[1] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint>)&AddRef;
             vtable[2] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, uint>)&Release;
             vtable[3] = (IntPtr)(delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, int>)&Invoke;
-            // { 関数表, 種類 }
-            var instance = (IntPtr*)NativeMemory.Alloc((nuint)(2 * sizeof(IntPtr)));
-            instance[0] = (IntPtr)vtable;
-            instance[1] = kind;
+            return (IntPtr)vtable;
+        }
+
+        /// <summary>
+        /// manager なら、セッションが増えた・減った・今のセッションが変わった。そうでなければ、再生状態・曲が変わった。
+        /// 受け取ったら owner に知らせる (owner は弱い参照で持つので、owner が捨てられたら知らせない)。
+        /// </summary>
+        public static IntPtr Create(bool manager, WindowsMediaSession owner)
+        {
+            // { 関数表, 種類 (1 が manager), owner の GCHandle }
+            var instance = (IntPtr*)NativeMemory.Alloc((nuint)(3 * sizeof(IntPtr)));
+            instance[0] = Functions;
+            instance[1] = manager ? 1 : 0;
+            instance[2] = GCHandle.ToIntPtr(GCHandle.Alloc(owner, GCHandleType.Weak));
             return (IntPtr)instance;
         }
 
@@ -272,7 +283,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         {
             try
             {
-                s_instance?.Changed(sessions: ((IntPtr*)self)[1] == 1);
+                if (GCHandle.FromIntPtr(((IntPtr*)self)[2]).Target is WindowsMediaSession owner) owner.Changed(sessions: ((IntPtr*)self)[1] == 1);
             }
             catch (Exception ex)
             {
@@ -465,7 +476,6 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     {
         _unavailable = true;
         _settingCheck.Dispose();
-        if (s_instance == this) s_instance = null;
         lock (_subscriptionLock)
         {
             try { if (_subscribed) Unsubscribe(); }

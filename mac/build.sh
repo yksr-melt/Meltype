@@ -6,7 +6,7 @@
 #   ./build.sh            ビルドしてインストール
 #   ./build.sh --no-install  ビルドだけ (build/Meltype.app と build/Meltype Settings.app)
 # 必要なもの: macOS 14.0 以降、Xcode (またはコマンドライン ツール: xcode-select --install)、.NET 11 SDK、
-# Mozc の変換ヘルパー (mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置く)
+# Mozc (mozc_server) (mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置く)
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -27,8 +27,8 @@ APP="$BUILD/Meltype.app"
 # 設定アプリ (src/Meltype.Settings)。入力メソッドの Meltype.app は Launchpad に出ない場所 (~/Library/Input Methods) に入るので、別の .app にする
 SETTINGS_APP="$BUILD/Meltype Settings.app"
 MOZC=../native/mozc/bin/mac
-if [[ ! -x "$MOZC/meltype_mozc_helper" ]]; then
-    echo 'Mozc の変換ヘルパーがありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
+if [[ ! -x "$MOZC/mozc_server" ]]; then
+    echo 'Mozc (mozc_server) がありません。mac/README.md の「ビルドする」に従って native/mozc/bin/mac/ に置いてください。' >&2
     exit 1
 fi
 rm -rf "$BUILD/native" "$BUILD/settings" "$APP" "$SETTINGS_APP"
@@ -79,9 +79,9 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/icon.tiff "$APP/Contents/Resources/icon.tiff"
 # システム設定の入力ソースの一覧に出す名前
 cp -R Resources/ja.lproj Resources/en.lproj "$APP/Contents/Resources/"
-# Mozc の変換ヘルパー (本体が Contents/Resources/mozc/meltype_mozc_helper を起動する)
+# Mozc (mozc_server) (本体が Contents/Resources/mozc/mozc_server を起動する)
 mkdir -p "$APP/Contents/Resources/mozc"
-cp "$MOZC/meltype_mozc_helper" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$APP/Contents/Resources/mozc/"
+cp "$MOZC/mozc_server" "$MOZC/MOZC-LICENSE.txt" "$MOZC/MOZC-CREDITS.html" "$APP/Contents/Resources/mozc/"
 # Zenzai: llama.cpp の llama-server (MIT) と zenz-v3.2-small (Apache-2.0) を Contents/Resources/zenzai/ に同梱する (Windows の zenzai\ と同じ)。
 # 版とハッシュは native/zenzai/zenzai.env (Windows と共通)。
 # 取れないとき: リリースのビルド (タグ v*) なら止める (Zenzai は既定 ON なので、無いまま配らない)。
@@ -149,7 +149,7 @@ cp -R Resources/Settings/ja.lproj "$SETTINGS_APP/Contents/Resources/"
 sips -s format icns Resources/Settings/icon.png --out "$SETTINGS_APP/Contents/Resources/icon.icns" > /dev/null
 
 # 同梱する実行ファイル・ライブラリの最低の macOS が、Meltype.app の LSMinimumSystemVersion より新しければ止める
-# (Bazel でビルドした Mozc のヘルパーは、指定しないとビルドした Mac の SDK の版になり、古い macOS で起動できなかった)
+# (Bazel でビルドした Mozc (mozc_server) は、指定しないとビルドした Mac の SDK の版になり、古い macOS で起動できなかった)
 MIN_OS="$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$APP/Contents/Info.plist")"
 version_number() { echo "$1" | awk -F. '{ printf "%d%03d%03d\n", $1, $2, $3 }'; }
 too_new=0
@@ -164,8 +164,8 @@ done < <(find "$APP/Contents" "$SETTINGS_APP/Contents" -type f -print0)
 if [[ $too_new -ne 0 ]]; then exit 1; fi
 # 署名: 環境変数 MELTYPE_MAC_IDENTITY (Developer ID Application の証明書の名前) があれば配布用に署名する
 # (Hardened Runtime・タイムスタンプ付き。公証 (notarization) は mac.yml で行う)。無ければ自分の Mac で使うための署名。
-# Contents/Resources の実行ファイル・ライブラリ (Mozc のヘルパー・llama-server) は --deep では署名されないので、1 つずつ署名する
-nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/meltype_mozc_helper" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
+# Contents/Resources の実行ファイル・ライブラリ (Mozc (mozc_server)・llama-server) は --deep では署名されないので、1 つずつ署名する
+nested=("$APP/Contents/Frameworks/"* "$APP/Contents/Resources/mozc/mozc_server" "$SETTINGS_APP/Contents/MacOS/"*.dylib)
 for item in "$ZENZAI"/llama-server "$ZENZAI"/*.dylib; do
     if [[ -e "$item" ]]; then nested+=("$item"); fi
 done

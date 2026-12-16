@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using Meltype.Conversion.Utility;
 using Meltype.Dictionary;
+using Meltype.Libraries.Chars;
 using Meltype.Notation;
 
 namespace Meltype.Conversion;
@@ -43,6 +44,9 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         /// <summary>変換エンジンが返したときの Zenzai の答え (Zenzai の答えでなければ null)。今の文字列がこれと同じなら説明に「Zenzai」と出し、候補の一覧ではこの候補に注記を付ける。</summary>
         public string? Zenzai { get; init; }
 
+        /// <summary>変換エンジンの答えが、Mozc がユーザー辞書の語を含む候補にした文節か (<see cref="Engines.ConversionClause.UserWord"/>)。</summary>
+        public bool UserWord { get; init; }
+
         internal override T Match<T>(Cases<T> cases) => cases.Japanese(this);
     }
 
@@ -56,12 +60,10 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
 
     /// <summary>
     /// ユーティリティ変換の Replace の文節。候補を足さず、変換エンジンの一覧も頼まない。Typed は読みが打った英字か (読みの決まらない変換: uuid())。
-    /// FixedNotes・FixedColors は候補と同じ順・件数の注記と色見本 (#rrggbbaa)。
+    /// FixedColors は候補と同じ順・件数の色見本 (#rrggbbaa)。
     /// </summary>
     public sealed record Fixed(string Reading, bool Typed, IReadOnlyList<string> Built) : Clause(Reading, Built)
     {
-        public IReadOnlyList<CandidateNote>? FixedNotes { get; init; }
-
         public IReadOnlyList<string?>? FixedColors { get; init; }
 
         internal override T Match<T>(Cases<T> cases) => cases.Fixed(this);
@@ -106,9 +108,6 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
     /// <summary>英語の文節をローマ字として読んだかな。ほかの種類は null。</summary>
     public string? Kana => (this as English)?.RomajiKana;
 
-    /// <summary>ユーティリティ変換の文節の注記。null なら候補から決める (Composition の ConvertingPresentation.CandidateNotes)。</summary>
-    public IReadOnlyList<CandidateNote>? Notes => (this as Fixed)?.FixedNotes;
-
     /// <summary>ユーティリティ変換の文節の色見本。無ければ null。</summary>
     public IReadOnlyList<string?>? Colors => (this as Fixed)?.FixedColors;
 
@@ -145,7 +144,7 @@ internal static class ClauseText
     /// <remarks>英語の文節のかな・漢字の入った候補 (ハロー・midiか) は日本語の区間にする (英単語の前後の空白は、日本語の区間の中の英字の並びの前後に入る)。</remarks>
     internal static ComposedText Candidate(Clause clause, string candidate) =>
         clause is Clause.Whole whole && whole.Alternatives.TryGetValue(candidate, out var clauses) ? ComposedText.Concat(clauses.Select(c => Candidate(c, c.First)))
-        : clause.IsEnglish && !NotationRules.HasJapanese(candidate) ? ComposedText.English(candidate)
+        : clause.IsEnglish && !TextChars.IsJapaneseText(candidate) ? ComposedText.English(candidate)
         : clause.IsEnglish ? ComposedText.Of(SpanKind.Japanese, candidate)
         : ComposedText.Converted(clause.Reading, candidate);
 }

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Globalization;
 
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
 /// 通貨の換算に使う為替レート (issue #342)。欧州中央銀行 (ECB) の参照レートを、
-/// リリースのときに tools/make-exchange-rates.ts で dictionaries/exchange-rates.txt に書いて同梱する。使うときにネットにはつながない。
+/// リリースのときに tools/make-exchange-rates.ts で dictionaries/tables/exchange-rates.txt に書いて同梱する。使うときにネットにはつながない。
 /// </summary>
 internal static class ExchangeRates
 {
@@ -41,6 +42,6 @@ internal static class ExchangeRates
             if (line.Split('\t') is [{ Length: 3 } code, var value] && decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var rate) && rate > 0)
                 rates[code] = rate;
         }
-        return date is { } d && rates.Count > 1 ? new Snapshot(d, rates) : null;
+        return date is { } d && rates.Count > 1 ? new Snapshot(d, rates.ToFrozenDictionary(rates.Comparer)) : null;
     }
 }

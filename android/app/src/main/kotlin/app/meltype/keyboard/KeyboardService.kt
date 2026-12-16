@@ -680,8 +680,8 @@ class KeyboardService : InputMethodService(), KeyListener {
         }
         val row = object : LinearLayout(this) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // ボタンの表示で候補の幅が変わっても、高さはキーと同じキーボード全幅を基準にする。
-                bar.layoutParams.height = keys.candidateBarHeightPx(MeasureSpec.getSize(widthMeasureSpec))
+                // ボタンの表示で候補の幅が変わっても、高さと余白はキーと同じキーボード全幅を基準にする。
+                bar.sizeForKeyboardWidth(MeasureSpec.getSize(widthMeasureSpec))
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }.apply {
@@ -721,7 +721,7 @@ class KeyboardService : InputMethodService(), KeyListener {
                 normal.measure(widthMeasureSpec, heightMeasureSpec)
                 setMeasuredDimension(normal.measuredWidthAndState, normal.measuredHeightAndState)
                 if (clipboard.visibility == View.VISIBLE) {
-                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx)
+                    clipboard.alignToKeyboard(row.measuredHeight, keys.keySideInsetPx, keys.keyRadiusPx)
                     clipboard.measure(
                         MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY),

@@ -276,14 +276,15 @@ public static class ClipboardHistoryTests
     {
         using var fixture = new ClipboardFixture();
         var directory = fixture.Path;
-        using var enabled = JsonDocument.Parse(ClipboardRequests.Handle(directory, """{"op":"setEnabled","enabled":true,"nowMs":1800000000000}"""));
+        var requests = new ClipboardRequests();
+        using var enabled = JsonDocument.Parse(requests.Handle(directory, """{"op":"setEnabled","enabled":true,"nowMs":1800000000000}"""));
         Assert.Equal(1L, enabled.RootElement.GetProperty("state").GetProperty("generation").GetInt64());
-        using var capture = JsonDocument.Parse(ClipboardRequests.Handle(directory + System.IO.Path.DirectorySeparatorChar, """
+        using var capture = JsonDocument.Parse(requests.Handle(directory + System.IO.Path.DirectorySeparatorChar, """
             {"op":"capture","observedGeneration":1,"observedEnabled":true,"nowMs":1800000000000,
              "items":[{"text":"記事","html":"<b>記事</b>"}]}
             """));
         Assert.Equal("rich", capture.RootElement.GetProperty("clips")[0].GetProperty("kind").GetString());
-        using var pill = JsonDocument.Parse(ClipboardRequests.Handle(directory, """{"op":"consumePill","id":1,"createdAtMs":1800000000000}"""));
+        using var pill = JsonDocument.Parse(requests.Handle(directory, """{"op":"consumePill","id":1,"createdAtMs":1800000000000}"""));
         Assert.Equal("1:1800000000000", pill.RootElement.GetProperty("consumedCopyToken").GetString());
         Assert.Equal("1:1800000000000", new ClipboardHistoryStore(directory).GetState(null, true, false).State!.ConsumedCopyToken);
     }

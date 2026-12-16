@@ -203,15 +203,12 @@ class MainActivity : Activity() {
     private fun navigate(next: Page) { page = next; render() }
     private fun background(color: Int) = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = dp(22).toFloat()
+        cornerRadius = dp(16).toFloat()
     }
     private fun pressableBackground(normalColor: Int, pressedColor: Int, oval: Boolean = false) =
         StateListDrawable().apply {
             val make: (Int) -> GradientDrawable = { fillColor ->
-                GradientDrawable().apply {
-                    setColor(fillColor)
-                    if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(22).toFloat()
-                }
+                background(fillColor).apply { if (oval) shape = GradientDrawable.OVAL }
             }
             addState(intArrayOf(android.R.attr.state_pressed), make(pressedColor))
             addState(IntArray(0), make(normalColor))
@@ -379,7 +376,7 @@ class MainActivity : Activity() {
                 isClickable = true
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             }
-            top.addView(back, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            top.addView(back, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                 marginEnd = dp(16)
             })
         }

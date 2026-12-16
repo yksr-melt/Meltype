@@ -14,7 +14,7 @@
 
 ## Protocol Buffers
 
-- 名前: Protocol Buffers（Java lite ランタイム `com.google.protobuf:protobuf-javalite`。`libmozc.so` の中にも C++ 版が入っている）
+- 名前: Protocol Buffers（Java lite ランタイム `com.google.protobuf:protobuf-javalite`。`libmozc.so` の中にも C++ 版が、`libMeltypeNative.so` の中にも C# 版 `Google.Protobuf` が入っている）
 - 入手元: https://github.com/protocolbuffers/protobuf
 - ライセンス: BSD 3-Clause
 - 著作権表示: Copyright 2008, Google Inc. All rights reserved.

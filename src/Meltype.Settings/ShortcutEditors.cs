@@ -125,7 +125,7 @@ internal static class ShortcutEditors
                 key,
                 new TextBlock
                 {
-                    Text = "日本語／英数の入力モードを切り替えます。\nAlt＋バッククォートと Alt＋半角／全角は別のキー操作として登録します。\nOS や他のアプリで使うキー操作を登録すると、元の操作が使えなくなったり、入力モードの切り替えと同時に動いたりする場合があります。",
+                    Text = "OS やほかのアプリのキー操作を登録すると、そのキー操作が使えなくなることがあります。",
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                     Opacity = 0.7,
                 },

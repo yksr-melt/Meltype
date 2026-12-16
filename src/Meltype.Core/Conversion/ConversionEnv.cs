@@ -21,14 +21,17 @@ internal record ConversionEnv(CompositionDetector Detector, ConversionService Co
     /// </summary>
     public bool LateResults { get; init; }
 
-    /// <summary>変換エンジンの答えを待ってよい時刻 (Environment.TickCount64。long.MaxValue なら答えるまで待つ)。</summary>
-    public long Deadline { get; init; } = long.MaxValue;
+    /// <summary>変換エンジンの答えを待ってよい時刻。</summary>
+    public Engines.Deadline Deadline { get; init; } = Engines.Deadline.Unbounded;
 
-    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Shown"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
-    public ConversionService.ShownView? ShownConversion { get; init; }
+    /// <summary>変換エンジンの答えを待つ時間を測る時計 (<see cref="Deadline"/> を作る)。</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
+
+    /// <summary>打っている間に見せる答えの問い合わせ (<see cref="ConversionService.Live"/>)。null なら <see cref="Deadline"/> まで待って変換する。</summary>
+    public ConversionService.LiveQuery? LiveQuery { get; init; }
 
     /// <summary>
-    /// クリップボードの文字 (設定「クリップボードの文字を変換候補に出す」のときだけ、変換した瞬間に 1 回読む)。
+    /// クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に 1 回読む)。
     /// 読めない・文字ではない・履歴に残さない印がある (パスワード管理ソフトなど) ときは null。
     /// </summary>
     public Func<string?> Clipboard { get; init; } = () => null;

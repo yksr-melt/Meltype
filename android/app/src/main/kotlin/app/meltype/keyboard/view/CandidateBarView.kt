@@ -13,8 +13,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.meltype.keyboard.clipboard.ClipboardPill
 import app.meltype.keyboard.core.DisplayCandidate
+import kotlin.math.roundToInt
 
-/** 変換候補を、履歴ボタンの手前まで横にスクロールできるように並べる。 */
+/** 履歴ボタンの手前で変換候補を横にスクロールする。候補が空でも高さを保つ。 */
 class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     var onPick: ((index: Int) -> Unit)? = null
     var onClipboardPick: (() -> Unit)? = null
@@ -24,23 +25,19 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
 
     private val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        // Also restores the 12dp leading/trailing inset visible on iOS.
-        setPadding((7*density).toInt(), 0, (7*density).toInt(), 0)
     }
     private var shown: List<DisplayCandidate> = emptyList()
     private var shownSelected: Int? = null
     private var clipboard: ClipboardPill? = null
     private var barContentWidthPx = 0
+    // 候補どうしの間隔 (px)。キー面の隙間と同じ幅にする。
+    private var candidateGapPx = 0
 
     init {
         isFillViewport = true
         isHorizontalScrollBarEnabled = false
         overScrollMode = OVER_SCROLL_NEVER
         setBackgroundColor(Color.TRANSPARENT)
-        setPadding((10*density).toInt(), (10*density).toInt(),
-                   (10*density).toInt(), (8*density).toInt())
-        // 横に送る途中は、候補が左右の余白を通ってバーの端まで見えるようにする。
-        clipToPadding = false
         addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
 
@@ -98,8 +95,7 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
                 }
                 val lp = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
-                lp.marginStart = (3*density).toInt()
-                lp.marginEnd = (3*density).toInt()
+                setGapMargins(lp)
                 row.addView(tv, lp)
             }
             if (candidates.isEmpty()) addClipboard()
@@ -168,5 +164,29 @@ class CandidateBarView(context: Context) : HorizontalScrollView(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         applyPalette(Palette.of(context))
+    }
+
+    /** 隣り合う候補の余白の合計を隙間と同じにする。px が奇数でも 1px 狭くならないよう、余りは後ろに付ける。 */
+    private fun setGapMargins(lp: LinearLayout.LayoutParams) {
+        lp.marginStart = candidateGapPx / 2
+        lp.marginEnd = candidateGapPx - candidateGapPx / 2
+    }
+
+    internal fun sizeForKeyboardWidth(keyboardWidthPx: Int) {
+        val widthDp = keyboardWidthPx / density
+        val metrics = KeyboardHeights.forViewport(widthDp, KeyboardHeights.viewportHeightDp(resources))
+        val side = (metrics.sideDp * density).toInt()
+        row.setPadding(side, 0, side, 0)
+        val gap = (metrics.gapDp * density).roundToInt()
+        if (gap != candidateGapPx) {
+            candidateGapPx = gap
+            for (i in shown.indices) {
+                val lp = row.getChildAt(i).layoutParams as LinearLayout.LayoutParams
+                setGapMargins(lp)
+                // 左右の余白は、相対の余白から解決し直したときに反映される。計測はこのあと行う。
+                lp.resolveLayoutDirection(row.layoutDirection)
+            }
+        }
+        layoutParams.height = (metrics.barDp * density).toInt()
     }
 }

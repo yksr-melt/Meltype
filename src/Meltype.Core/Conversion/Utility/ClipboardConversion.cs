@@ -6,7 +6,7 @@ using Meltype.Libraries.Chars;
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
-/// 設定「クリップボードの文字を変換候補に出す」:
+/// 設定 Settings.ClipboardCandidates:
 /// - `くりっぷぼーど` / `ぺーすと` / `くりっぷ` / `はりつけ` / `clip` / `paste`: 通常候補の後ろにクリップボードの文字 (1 行) を足す (Append)
 /// - `clip()` / `paste()`: クリップボードの文字だけを先頭に出す (関数記法)
 /// 変換した瞬間に 1 回だけ読み、すべての候補は学習しない (<see cref="UtilityCandidates.Learnable"/> = false)。
@@ -16,7 +16,7 @@ internal sealed class ClipboardConversion : IUtilityConversion, IFunctionConvers
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (!input.Context.Settings.ClipboardCandidates) return null;
-        var raw = !input.Text.KanaInput ? CompositionText.Raw(input.Text).ToLowerInvariant() : null;
+        var raw = !input.Text.KanaInput ? input.Text.Raw.ToLowerInvariant() : null;
         if (input.Reading is not ("くりっぷぼーど" or "ぺーすと" or "くりっぷ" or "はりつけ") && raw is not ("clip" or "paste"))
             return null;
         return TextChars.CandidateLine(input.Context.Clipboard()) is { } line

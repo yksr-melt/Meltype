@@ -18,9 +18,9 @@ class EmojiGridGeometryTest {
             val g = KeyboardHeights.forViewport(width, height)
             assertEquals(g.barDp, EmojiPanelHeights.tabsDp(width, height))
             assertEquals(3 * g.rowDp, EmojiPanelHeights.gridDp(width, height))
-            assertEquals(g.rowDp + g.topDp + g.bottomDp,
+            assertEquals(g.rowDp + 2 * g.edgeDp,
                 EmojiPanelHeights.keysDp(width, height))
-            assertEquals(g.barDp + 4 * g.rowDp + g.topDp + g.bottomDp,
+            assertEquals(g.barDp + 4 * g.rowDp + 2 * g.edgeDp,
                 EmojiPanelHeights.tabsDp(width, height) +
                     EmojiPanelHeights.gridDp(width, height) +
                     EmojiPanelHeights.keysDp(width, height))
@@ -32,18 +32,18 @@ class EmojiGridGeometryTest {
             for (density in listOf(1f, 1.5f, 2f, 2.625f, 2.75f, 3f, 3.5f, 4f)) {
                 val g = KeyboardHeights.forViewport(w, h)
                 val bar = (g.barDp * density).toInt()
-                val outer = (g.topDp + g.bottomDp) * density
+                val outer = (2 * g.edgeDp) * density
                 val keyboard = (4f * g.rowDp * density + outer).toInt()
                 val oneKeyRow = (g.rowDp * density + outer).toInt()
                 val emoji = bar + EmojiPanelHeights.gridPx(w, h, density) + oneKeyRow
                 assertEquals(bar + keyboard, emoji, "$w x $h, density $density")
             }
     }
-    @Test fun eight_columns_in_portrait_and_more_in_landscape() {
-        assertEquals(8, emojiColumns(320f)); assertEquals(8, emojiColumns(360f)); assertEquals(8, emojiColumns(411f))
+    @Test fun narrowWindowsFitFewerTouchableEmojiColumns() {
+        assertEquals(6, emojiColumns(320f)); assertEquals(7, emojiColumns(360f)); assertEquals(8, emojiColumns(411f))
         assertEquals(8, emojiColumns(449f)); assertEquals(9, emojiColumns(450f))
         assertEquals(16, emojiColumns(800f)); assertEquals(18, emojiColumns(914f))
-        assertEquals(8, emojiColumns(0f))
+        assertEquals(1, emojiColumns(0f))
     }
 
     // 幅 800、高さ 300、8 列、ますの高さ 100、絵文字 20 個 → 3 行（最後の行は 4 個）。

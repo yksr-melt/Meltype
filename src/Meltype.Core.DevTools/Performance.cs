@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -16,7 +17,7 @@ namespace Meltype.DevTools;
 /// 段階ごとの時間・候補の数・控えの使い回し・メモリを JSON に書く。機能を足す前と後で 2 回動かし、--perf-compare で比べる。
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf 出力ファイル [例文のファイル] [回数]
 ///   dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf-compare 前.json 後.json
-/// アプリと同じく Mozc (<see cref="MozcHelperPath"/>) で変換する (--judge-only なら判定だけ)。
+/// アプリと同じく Mozc (<see cref="MozcServerPath"/>) で変換する (--judge-only なら判定だけ)。
 /// アプリ本体には計測を組み込まない (ふだんの入力では何も測らず、何も残さない)。例文はファイルのものだけを使い、結果にもそれだけが入る。
 /// </summary>
 internal static class Performance
@@ -36,17 +37,17 @@ internal static class Performance
     private sealed record Run(List<double> Keys, double Conversion, double Total, double Converter, int ConverterCalls,
         double Candidates, long Allocated, int CandidateCount, string Output);
 
-    public static void Measure(string output, string? casesFile, int samples)
+    public static void Measure(Henkan henkan, string output, string? casesFile, int samples)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var cases = Load(casesFile ?? DefaultCases);
         if (cases.Count == 0) throw new InvalidOperationException("例文がありません");
 
-        var mozc = Henkan.Engine;
+        var mozc = henkan.Engine;
         var converter = mozc is null ? null : new TimedConverter(mozc);
-        var more = mozc is null ? null : new TimedCandidates(reading => mozc.Candidates(reading, long.MaxValue));
+        var more = mozc is null ? null : new TimedCandidates(reading => mozc.Candidates(reading, Deadline.Unbounded));
         TypingHarness.Keyboard Keyboard() => new(live: true, converter: converter, moreCandidates: more is null ? null : more.Lookup,
-            userDictionary: new UserDictionary(null), translations: Henkan.TranslationDictionary);
+            userDictionary: new UserDictionary(null), translations: henkan.TranslationDictionary);
 
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -79,7 +80,7 @@ internal static class Performance
                 allocated, view is { Converting: true } ? view.Candidates.Count : 0, text);
         }
 
-        // 1 回目は JIT と変換ヘルパーの起動を済ませるためだけに打つ (数えない)
+        // 1 回目は JIT と mozc_server の起動を済ませるためだけに打つ (数えない)
         foreach (var c in cases)
         {
             mozc?.ClearCache();
@@ -121,7 +122,7 @@ internal static class Performance
             {
                 commit = Git("rev-parse", "HEAD"),
                 branch = Git("rev-parse", "--abbrev-ref", "HEAD"),
-                engine = Henkan.EngineName,
+                engine = henkan.EngineName,
                 os = System.Runtime.InteropServices.RuntimeInformation.OSDescription,
                 arch = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString(),
                 dotnet = Environment.Version.ToString(),
@@ -189,7 +190,7 @@ internal static class Performance
         }
     }
 
-    private static readonly (string Name, string Path)[] Rows =
+    private static readonly ImmutableArray<(string Name, string Path)> Rows =
     [
         ("1 キー cold p50 (ms)", "latency.keyCold.P50"),
         ("1 キー cold p95 (ms)", "latency.keyCold.P95"),
@@ -205,11 +206,11 @@ internal static class Performance
         ("1 文 cold: 変換エンジンの呼び出し", "stages.cold.ConverterCalls"),
         ("変換の控えの使い回し率", "cache.ConversionHitRate"),
         ("候補の控えの使い回し率", "cache.CandidateHitRate"),
-        ("ヘルパー 1 回の時間 (ms)", "cache.HelperMsPerCall"),
+        ("Mozc 1 回の時間 (ms)", "cache.HelperMsPerCall"),
         ("候補の数 (平均)", "candidates.Mean"),
         ("常駐のヒープ (MB)", "memory.managedHeapEndBytes"),
         ("ワーキングセットの最大 (MB)", "memory.peakWorkingSetBytes"),
-        ("変換ヘルパーのメモリ (MB)", "memory.helperWorkingSetBytes"),
+        ("mozc_server のメモリ (MB)", "memory.helperWorkingSetBytes"),
         ("1 キーの一時メモリ p50 (KB)", "memory.allocatedBytesPerKey.P50"),
     ];
 

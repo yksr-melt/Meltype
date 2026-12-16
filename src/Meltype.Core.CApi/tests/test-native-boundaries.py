@@ -53,7 +53,7 @@ class NativeBoundaryTests(unittest.TestCase):
         cls.lib.meltype_typed_reading.restype = ctypes.c_void_p
         cls.lib.meltype_user_dictionary.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
         cls.lib.meltype_user_dictionary.restype = ctypes.c_void_p
-        # Mozc のヘルパーを置かないフォルダー (変換はかなのまま)
+        # Mozc (mozc_server) を置かないフォルダー (変換はかなのまま)
         assert cls.lib.meltype_init(cls.data.name.encode()) == 0
         # 終了するときの解放は、2 回呼ばれても 1 回だけ止める (一時フォルダーを消す前に)
         cls.addClassCleanup(cls.lib.meltype_shutdown)

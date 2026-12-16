@@ -115,8 +115,17 @@ internal sealed record CompositionInput
     /// <summary>再変換で置き換える、選択していた文字。</summary>
     public ReconversionSelection? Reconversion { get; init; }
 
+    /// <summary>入力を始めたときに入力欄で選択されていた文字（無ければ null）。入力開始後に選択範囲が消えるフロントでも、開き記号の Space 変換で囲み候補を出せるように保持する。</summary>
+    public string? SelectionAtStart { get; init; }
+
     /// <summary>予測変換の候補。null なら、次に表示するときに今の打ちかけから作る。</summary>
     public PredictionList? Predictions { get; init; }
+
+    /// <summary>
+    /// 最後に表示した、予測の候補の後ろに並べた入力中の文節の候補 (<see cref="TypingCandidates.TypingConversion"/>。出していなければ null)。
+    /// タップした番号はこの候補で読む。表示のあとに変換エンジンの答えが変わっても、見せていない候補を確定しない。
+    /// </summary>
+    public Conversion? ShownTypingCandidates { get; init; }
 
     /// <summary>F6〜F10 (Ctrl+U/I/O/P・無変換・ひらがなキーも) でかな・英字にしたか。次に文字を打ったら確定する。</summary>
     public bool ModeByKey { get; init; }
@@ -133,8 +142,11 @@ internal sealed record CompositionInput
 /// Private は学習しない入力か (入力を覚えないように求める入力欄で打った入力は、欄を離れて確定しても学習しない)。
 /// EscReverted は Esc で戻したか (戻した語は判定として覚えない。戻した読みは ← → で直せる)。
 /// LeftConversion は F6〜F10 (と同じ表示の形を選ぶキー) で抜けた変換と、そのときの打った文字 (確定の記録 <see cref="CompositionCommit.CommittedClauses"/> に使う。打った文字が変わっていたら使わない)。
+/// ShownBeforeForm は、自動の表示から F6〜F10 (と同じ表示の形を選ぶキー) で形を選んだときに見えていた文節と、そのときの打った文字 (F6〜F8 で確定したときのかなの学習に使う。打った文字が変わっていたら使わない)。
 /// </summary>
 internal sealed record LearningRecord(bool Private, bool EscReverted, (Conversion Conversion, string Raw)? LeftConversion)
 {
+    public (IReadOnlyList<(CommittedClause Clause, bool Japanese, bool Converted)> Clauses, string Raw)? ShownBeforeForm { get; init; }
+
     public static LearningRecord Of(bool @private) => new(@private, false, null);
 }

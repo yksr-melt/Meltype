@@ -31,8 +31,8 @@ Usage: linux/build-cli.sh [options]
 Options:
   --setup                 Install build dependencies with apt (Ubuntu, Debian, WSL) or dnf (Fedora).
   --test                  Run Meltype.Core.Tests.
-  --mozc                  Build the Linux Mozc helper.
-  --build                 Build the Mozc helper and Linux package.
+  --mozc                  Build the Linux mozc_server.
+  --build                 Build mozc_server and the Linux package.
   --package               Build linux/build/Meltype-linux.
   --install               Build a .deb (apt) or .rpm (dnf) from linux/build/Meltype-linux and install it.
   --all                   Run --test --mozc --package. This is the default.
@@ -162,9 +162,9 @@ if [[ $build_mozc -eq 1 ]]; then
     need clang
     need bazel
     if [[ -n "$bazel_cache" ]]; then
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source" "$bazel_cache"
+        bash "$root/native/mozc/build-mozc.sh" "$mozc_source" "$bazel_cache"
     else
-        bash "$root/native/mozc/build-mozc-helper.sh" "$mozc_source"
+        bash "$root/native/mozc/build-mozc.sh" "$mozc_source"
     fi
 fi
 

@@ -27,7 +27,7 @@ internal static class ConversionStart
             return;
         }
         var begun = CompositionLifecycle.Begin(state, env, reconversion: selection);
-        var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = CompositionText.AppendReading(begun.Text, converted) with { Mode = DisplayMode.Hiragana } }).Input;
+        var input = CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.AppendReading(converted) with { Mode = DisplayMode.Hiragana } }).Input;
         CompositionLifecycle.Convert(state, input, new Conversion([new Clause.Japanese(converted, [converted, selection.Text])], ConversionTrigger.Other, preferJapanese: false));
     }
 
@@ -37,7 +37,7 @@ internal static class ConversionStart
 
     /// <summary>今開いている変換を変えずに、新しい文節と候補を組み立てる。背景の結果は、採用を決めてから置き換える。direct は英数 (<see cref="CompositionState.Direct"/>) か。</summary>
     internal static Conversion? BuildConversion(CompositionInput input, CompositionEnv env, ConversionTrigger trigger, bool preferJapanese, bool direct) =>
-        Sentences.Start(input.Text, env, preferJapanese, direct) switch
+        Sentences.Start(input.Text, env, preferJapanese, direct, trigger == ConversionTrigger.Space ? input.SelectionAtStart : null) switch
         {
             null => null,
             StartedSentence.Fixed { Utility: var utility } => KeepChoice(input, new Conversion([utility], trigger, preferJapanese), utility),
@@ -54,7 +54,7 @@ internal static class ConversionStart
     {
         List<Clause> clauses = [.. built.Select(c => !c.IsUnit && input.KeptChoices.TryGetValue(c.Reading, out var kept) && c.Built.Contains(kept) ? ClauseCandidates.Prefer(c, kept) : c)];
         // 打ち始めの ・ は、Space で / にする。
-        if (CompositionText.IsSlashAtStart(CompositionText.Read(input.Text, env)) && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
+        if (TypedText.Of(input.Text, env).IsSlashAtStart && clauses is [var slash]) clauses = [ClauseCandidates.Prefer(slash, "/")];
         var conversion = new Conversion(clauses, trigger, preferJapanese, Sentences.InitialClause(env, clauses));
         foreach (var clause in clauses.Where(c => c.IsUnit))
             conversion = KeepChoice(input, conversion, clause);

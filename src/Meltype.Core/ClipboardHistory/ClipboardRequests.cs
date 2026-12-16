@@ -7,12 +7,12 @@ using System.Text.Json;
 namespace Meltype.ClipboardHistory;
 
 /// <summary>Android の設定画面・IME・定期ジョブが、同じデータフォルダーの履歴にアクセスする入口。</summary>
-public static class ClipboardRequests
+public sealed class ClipboardRequests
 {
-    private static readonly ConcurrentDictionary<string, ClipboardHistoryStore> Stores = new(
+    private readonly ConcurrentDictionary<string, ClipboardHistoryStore> _stores = new(
         OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-    public static string Handle(string dataDirectory, string request)
+    public string Handle(string dataDirectory, string request)
     {
         ClipboardResponse response;
         try
@@ -27,10 +27,10 @@ public static class ClipboardRequests
         return JsonSerializer.Serialize(response, ClipboardJsonContext.Default.ClipboardResponse);
     }
 
-    private static ClipboardResponse Dispatch(string directory, ClipboardRequest r)
+    private ClipboardResponse Dispatch(string directory, ClipboardRequest r)
     {
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
-        var store = Stores.GetOrAdd(path, static path => new ClipboardHistoryStore(path));
+        var store = _stores.GetOrAdd(path, static path => new ClipboardHistoryStore(path));
         return r.Op switch
         {
             "getState" => store.GetState(r.FieldNow, r.OsAllowed ?? true, r.SecurityDenied),

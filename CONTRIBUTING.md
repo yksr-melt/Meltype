@@ -45,7 +45,7 @@
 GitHub のアカウントが無い場合は、[公式サイトの報告フォーム](https://meltype.moe/report/)から送れます。
 自動の判定を自分で直したとき (F6〜F10・変換の候補で英字 / かなを選び直したとき) は、「Meltype」の最初のページの「直した誤判定を報告」から、打ったもの・出たもの・直した結果が入った状態で「変換・判定の間違い」の報告を始められます (Meltype キーボード。記録は Meltype を終了すると消え、押すまで送りません)。
 
-[Issue](https://github.com/yksr-melt/Meltype/issues/new/choose) のひな形 (不具合 / 変換・判定の間違い / 辞書 / 提案) から選んで書いてください。
+[Issue](https://github.com/meltype/Meltype/issues/new/choose) のひな形 (不具合 / 変換・判定の間違い / 辞書 / 提案) から選んで書いてください。
 どのひな形でも、大事なのは次の 3 つです。
 
 1. どのアプリで (メモ帳 / Chrome / Discord など)
@@ -63,7 +63,7 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 
 `dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue でお送りください。
 
-外部の辞書から作る分野の辞書 (`dictionaries/domain-*.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
+外部の辞書から作る分野の辞書 (`dictionaries/words/domain-*.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
 
 <br>
 
@@ -119,7 +119,7 @@ Pull Request を作ると、チェックが流れたあとに bot が全文と�
 本契約で定める過去・現在・将来の貢献への適用を含め、Meltype CLA v2.0 の全文に同意します。
 ```
 
-同意は、同意した本文の版と一緒に記録され (`cla-signatures` ブランチ)、次の Pull Request からは不要です。マージ前には現行版の「CLA v2.0」を確認します。旧版の「CLA」の成功は v2.0 への同意を示しません。
+同意は、同意した本文の版と一緒に記録され (`cla-signatures` ブランチ)、次の Pull Request からは不要です。マージ前には現行版の「CLA v2.0」を確認します。旧版の「CLA」の成功は v2.0 への同意を示しません。メンテナー (`MEMBER`・`COLLABORATOR`) にも同じく同意をお願いしています (同意が要らないのは作者本人の `OWNER` だけです)。
 前の版 (v1) に同意した方にも、改めて同意をお願いしています。新しい Pull Request を作る必要はなく、以前の自分の Pull Request (クローズ済みでもよい) に同じ 1 行をコメントすれば記録されます。
 
 同意のない Pull Request は取り込めません。会社・学校の業務として作ったものなど、ほかの人の許可が要る貢献は、先に Issue で相談してください。
@@ -250,10 +250,11 @@ Pull Request を作ると、変わったものに合わせて次のチェック�
 | 報告の再現 | いつも | 本文の「## 期待する打鍵と変換」の例 |
 | CLA | いつも | 貢献者ライセンス同意 (上の「コードの貢献と貢献者ライセンス同意」) |
 | lint / csharp | いつも | C# のフォーマットと静的解析 |
+| lint / typescript | いつも | JavaScript・TypeScript のフォーマットと型検査、GitHub の bot のテスト |
 | lint / license-header | いつも | ソースファイルの先頭の表記 (上の「ソースファイルの先頭の表記」) |
 | vulnerability / codeql | いつも | セキュリティの解析 |
 | vulnerability / dependencies | いつも | 依存の脆弱性 |
 
 結果は、チェックの「Details」→「Summary」に表で出ます。
 
-フォーマットは `dotnet format whitespace --folder` で直せます。
+フォーマットは、C# は `dotnet format whitespace --folder`、JavaScript・TypeScript はルートで `pnpm install` の後に `pnpm run format` で直せます。

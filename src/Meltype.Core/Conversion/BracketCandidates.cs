@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Meltype.Dictionary;
+using System.Collections.Immutable;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Conversion;
 
@@ -9,45 +11,44 @@ namespace Meltype.Conversion;
 /// 片括弧と空の括弧ペアの候補を、Meltype の定義だけから生成する。
 /// OS・外部変換エンジンの候補は混ぜず、入力した系統だけを、入力形とその幅違いから順に出す。
 /// 片括弧の閉じ括弧は、同じ行のキャレットより前に同じ系統の未閉じ開き括弧があれば、その閉じ括弧を第一候補にする。
-/// Notes は Windows の幅の表示用。Mac・Linux の候補表示には新しい注記処理を追加しない。
 /// </summary>
-internal sealed record BracketCandidates(List<string> Candidates, List<CandidateNote> Notes)
+internal sealed record BracketCandidates(List<string> Candidates)
 {
     private enum Group { Round, Square, Curly, Angle, Quote, SingleQuote }
 
-    // 幅違いの対応形がある記号だけに注記を付ける。None は「半角」の意味ではなく、注記を表示しない指定。
-    private sealed record Entry(string Pair, Group Group, CandidateNote Note = CandidateNote.None, string? OtherWidth = null);
+    // OtherWidth は幅違いの対応形。入力形の次に並べる。
+    private sealed record Entry(string Pair, Group Group, string? OtherWidth = null);
 
-    private static readonly char[] LineBreaks = ['\r', '\n'];
+    private static readonly ImmutableArray<char> LineBreaks = ['\r', '\n'];
 
     // 第一候補とその幅違いを取り出した後の基準順。左右・ペアを別々に管理せず、この定義を共用する。
-    private static readonly Entry[] Entries =
+    private static readonly ImmutableArray<Entry> Entries =
     [
-        new("「」", Group.Square, CandidateNote.FullWidth, "｢｣"),
+        new("「」", Group.Square, "｢｣"),
         new("『』", Group.Square),
-        new("（）", Group.Round, CandidateNote.FullWidth, "()"),
-        new("()", Group.Round, CandidateNote.HalfWidth, "（）"),
-        new("［］", Group.Square, CandidateNote.FullWidth, "[]"),
-        new("[]", Group.Square, CandidateNote.HalfWidth, "［］"),
-        new("｛｝", Group.Curly, CandidateNote.FullWidth, "{}"),
-        new("{}", Group.Curly, CandidateNote.HalfWidth, "｛｝"),
+        new("（）", Group.Round, "()"),
+        new("()", Group.Round, "（）"),
+        new("［］", Group.Square, "[]"),
+        new("[]", Group.Square, "［］"),
+        new("｛｝", Group.Curly, "{}"),
+        new("{}", Group.Curly, "｛｝"),
         new("【】", Group.Square),
         new("〈〉", Group.Angle),
         new("《》", Group.Angle),
         new("〔〕", Group.Square),
-        new("｢｣", Group.Square, CandidateNote.HalfWidth, "「」"),
-        new("＜＞", Group.Angle, CandidateNote.FullWidth, "<>"),
-        new("<>", Group.Angle, CandidateNote.HalfWidth, "＜＞"),
+        new("｢｣", Group.Square, "「」"),
+        new("＜＞", Group.Angle, "<>"),
+        new("<>", Group.Angle, "＜＞"),
         // 引用符は開きと閉じが同じ記号なので、片方だけの入力 (" ') は対象外 (組の候補だけを出す)
         new("””", Group.Quote),
         new("“”", Group.Quote),
         new("〝〟", Group.Quote),
-        new("＂＂", Group.Quote, CandidateNote.FullWidth, "\"\""),
-        new("\"\"", Group.Quote, CandidateNote.HalfWidth, "＂＂"),
+        new("＂＂", Group.Quote, "\"\""),
+        new("\"\"", Group.Quote, "＂＂"),
         new("’’", Group.SingleQuote),
         new("‘’", Group.SingleQuote),
-        new("＇＇", Group.SingleQuote, CandidateNote.FullWidth, "''"),
-        new("''", Group.SingleQuote, CandidateNote.HalfWidth, "＇＇"),
+        new("＇＇", Group.SingleQuote, "''"),
+        new("''", Group.SingleQuote, "＇＇"),
     ];
 
     /// <summary>空の括弧ペア (候補に出す組) か。設定「カッコを打ったら中にカーソルを移動」の対象。</summary>
@@ -63,16 +64,44 @@ internal sealed record BracketCandidates(List<string> Candidates, List<Candidate
         var preferred = side == 1 ? UnclosedOpener(precedingText, first.Group) ?? first : first;
         var ordered = Entries.Where(e => e.Group == first.Group)
             .OrderBy(e => e == preferred ? 0 : e.Pair == preferred.OtherWidth ? 1 : 2).ToList();
-        return new BracketCandidates(
-            ordered.Select(e => side < 0 ? e.Pair : e.Pair[side].ToString()).ToList(),
-            ordered.Select(e => e.Note).ToList());
+        return new BracketCandidates(ordered.Select(e => side < 0 ? e.Pair : e.Pair[side].ToString()).ToList());
+    }
+
+    // 候補ウィンドウに「括弧で囲んだ選択文字」を複数並べて表示するため、段落や長文の選択で候補一覧が極端に長くなったり
+    // 上書き打ち直しの意図と衝突したりしないよう、1 語〜短い 1 文を想定した上限を 256 文字とする。
+    private const int MaxSelectionLength = 256;
+
+    /// <summary>
+    /// 選択中の 1 行テキスト selected を、押した開き記号 opener に対応する括弧ペアで両端から囲んだ候補を生成する。
+    /// 対象外の記号・空・複数行・制御文字・<see cref="MaxSelectionLength"/> 文字超の選択には null を返す。
+    /// </summary>
+    internal static BracketCandidates? Wrap(char opener, string selected, SymbolStyle symbols)
+    {
+        if (selected.Length is 0 or > MaxSelectionLength || string.IsNullOrWhiteSpace(selected) || !TextChars.IsOneLine(selected))
+            return null;
+        if (opener == '`')
+            return new([$"`{selected}`"]);
+
+        char? closer = opener switch
+        {
+            '[' => ']',
+            '(' => ')',
+            '{' => '}',
+            '"' or '\'' => opener,
+            _ => null,
+        };
+        if (closer is not { } close) return null;
+        var preferredPair = $"{NotationRules.Symbol(opener, symbols, closing: false)}{NotationRules.Symbol(close, symbols, closing: true)}";
+        if (For(preferredPair) is not { } pairs) return null;
+
+        return new(pairs.Candidates.Select(pair => $"{pair[0]}{selected}{pair[1]}").ToList());
     }
 
     // 同じ行の閉じられていない括弧を探す。
     private static Entry? UnclosedOpener(string? precedingText, Group group)
     {
         if (string.IsNullOrEmpty(precedingText)) return null;
-        var start = precedingText.LastIndexOfAny(LineBreaks) + 1;
+        var start = precedingText.AsSpan().LastIndexOfAny(LineBreaks.AsSpan()) + 1;
         var open = new List<Entry>();
         for (var i = start; i < precedingText.Length; i++)
         {

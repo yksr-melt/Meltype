@@ -28,7 +28,7 @@ Android はプレビュー版です。Android の APK は、デスクトップ�
 | TTY 版のビルド | [tui/README.md](../tui/README.md) |
 | Android の実装・ビルド | [android/README.md](../android/README.md) |
 | Android の署名・公開 | [Android の署名と配布](../android/docs/SIGNING-DISTRIBUTION.md) |
-| Mozc ヘルパー・辞書の組み込み | [native/mozc/README.md](../native/mozc/README.md) |
+| Mozc (mozc_server)・辞書の組み込み | [native/mozc/README.md](../native/mozc/README.md) |
 | 任意の Mozc-UT 辞書 | [Mozc-UT](dev/MOZC-UT.md) / [英語版](dev/MOZC-UT.en.md) |
 | 性能計測 | [tools/performance/README.md](../tools/performance/README.md) |
 | ブラウザーでの実 IME テスト | [tools/ime-tests/README.md](../tools/ime-tests/README.md) |

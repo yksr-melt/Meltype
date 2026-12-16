@@ -20,7 +20,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import app.meltype.keyboard.view.KeyboardView
 import app.meltype.keyboard.view.Palette
 
 private const val FILTER_GAP_DP = 7
@@ -72,6 +71,7 @@ class ClipboardPanelView(
     var onRequestPermission: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
+    private var cardRadiusPx = 0f
     private var palette = Palette.of(context)
     private val singleLineHeight by lazy {
         val metrics = label("", 13.5f, palette.text).paint.fontMetricsInt
@@ -161,7 +161,14 @@ class ClipboardPanelView(
     }
 
     /** 計測済みの候補バーにフィルターと閉じるボタンを収め、一覧の左右をキー面に揃える。 */
-    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int) {
+    internal fun alignToKeyboard(toolbarHeight: Int, sideInset: Int, keyRadiusPx: Float) {
+        // 向きが変わったとき、表示中のカードと読み込み中の仮枠もキーと同じ角丸にする。
+        if (cardRadiusPx != keyRadiusPx) {
+            cardRadiusPx = keyRadiusPx
+            for (i in 0 until list.childCount) {
+                (list.getChildAt(i).background as? GradientDrawable)?.cornerRadius = cardRadiusPx
+            }
+        }
         val toolbarLayout = toolbar.layoutParams as LayoutParams
         if (toolbarLayout.height != toolbarHeight) {
             toolbarLayout.height = toolbarHeight
@@ -314,7 +321,10 @@ class ClipboardPanelView(
                 orientation = VERTICAL
                 setPadding(dp(11), dp(CARD_TOP_PADDING_DP), dp(11), dp(CARD_BOTTOM_PADDING_DP))
                 minimumHeight = clipboardCardHeightPx(item.kind, density, singleLineHeight)
-                background = shape(palette.key, KeyboardView.KEY_CORNER_RADIUS_DP)
+                background = GradientDrawable().apply {
+                    setColor(palette.key)
+                    cornerRadius = cardRadiusPx
+                }
                 isClickable = true
                 isLongClickable = true
                 contentDescription = kindLabel(item.kind) + "。" + item.text.take(60) +
@@ -487,7 +497,7 @@ class ClipboardPanelView(
         return GradientDrawable().apply {
             setColor(fill)
             setStroke(dp(1).coerceAtLeast(1), palette.outline)
-            cornerRadius = dpF(KeyboardView.KEY_CORNER_RADIUS_DP)
+            cornerRadius = cardRadiusPx
         }
     }
 

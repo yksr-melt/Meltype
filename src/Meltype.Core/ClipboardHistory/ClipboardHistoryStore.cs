@@ -294,7 +294,7 @@ internal sealed class ClipboardHistoryStore(string directory, Action? beforeHist
     private ClipboardHistoryData History()
     {
         if (_history is not null) return _history;
-        var history = ClipboardHistoryData.Empty;
+        var history = new ClipboardHistoryData(1, []);
         if (!DataFile.Load(Path.Combine(directory, HistoryFileName), "クリップボード履歴", content =>
             {
                 var loaded = JsonSerializer.Deserialize(content, ClipboardJsonContext.Default.ClipboardHistoryData);

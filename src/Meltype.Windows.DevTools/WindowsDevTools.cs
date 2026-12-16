@@ -23,22 +23,23 @@ internal static class WindowsDevTools
         // henkan-test / japanese-henkan-test を Windows で
         if (args.FirstOrDefault() is "--henkan" or "--jht" or "--jht-batch")
         {
+            var henkan = new Henkan(judgeOnly: false);
             if (args[0] == "--jht-batch")
             {
-                Jht.Batch(Henkan.ReadingOf, Henkan.Keyboard, () => Henkan.EngineName, Henkan.ZenzaiKeyboard(), args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
-                Henkan.Shutdown();
+                Jht.Batch(henkan, args.Length > 1 ? int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture) : Jht.MaxPatterns);
+                henkan.Shutdown();
                 return 0;
             }
             var text = string.Join(" ", args.Skip(1));
             if (args[0] == "--henkan")
             {
-                Henkan.Run(text);
-                Henkan.Shutdown();
+                henkan.Run(text);
+                henkan.Shutdown();
                 return 0;
             }
             var slash = text.IndexOf(" / ", StringComparison.Ordinal);
-            Jht.Run(slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null, Henkan.ReadingOf, Henkan.Keyboard, Henkan.EngineName, Henkan.ZenzaiKeyboard());
-            Henkan.Shutdown();
+            Jht.Run(henkan, slash >= 0 ? text[..slash] : text, slash >= 0 ? text[(slash + 3)..] : null);
+            henkan.Shutdown();
             return 0;
         }
         if (args.FirstOrDefault() == "--type")
@@ -46,7 +47,7 @@ internal static class WindowsDevTools
             // dotnet run --project src/Meltype.Windows.DevTools -- --type "ke-kiwotabeta "
             // 本物の変換エンジンをつないだ変換ボックスに 1 文字ずつ打ち、表示の変化を見る (ライブ変換 ON)。
             // Zenzai は使わない
-            using var mozc = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcHelperProcess(MozcHelperPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
+            using var mozc = new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), Path.Combine(Path.GetTempPath(), "meltype-mozc-profile")));
             var converter = new Conversion.Engines.HybridConverter(mozc);
             var translations = Dictionary.TranslationDictionary.Load();
             foreach (var text in args.Skip(1))
@@ -55,7 +56,7 @@ internal static class WindowsDevTools
                 var bar = text.IndexOf('|');
                 // MELTYPE_DIRECT=1 なら英数 (直接入力) の状態から打ち始める。
                 var direct = Environment.GetEnvironmentVariable("MELTYPE_DIRECT") == "1";
-                var keyboard = new TypingHarness.Keyboard(live: true, direct: direct, converter: converter, moreCandidates: reading => converter.Candidates(reading, long.MaxValue), userDictionary: new Dictionary.UserDictionary(null), translations: translations);
+                var keyboard = new TypingHarness.Keyboard(live: true, direct: direct, converter: converter, moreCandidates: reading => converter.Candidates(reading, Conversion.Engines.Deadline.Unbounded), userDictionary: new Dictionary.UserDictionary(null), translations: translations);
                 if (bar >= 0) keyboard.Host.PrecedingText = text[..bar];
                 foreach (var c in bar >= 0 ? text[(bar + 1)..] : text)
                 {

@@ -15,7 +15,7 @@ public sealed record LearnedLanguage(string Word, bool English, int Count, DateT
 
 /// <summary>
 /// 判定に使う英語 / 日本語の学習と、それを引く文脈 (<see cref="LanguageMemory.Get(string, bool?)"/>)。
-/// Memory が null なら使わない (設定「ユーザー学習を使う」が OFF)。
+/// Memory が null なら使わない (設定 Settings.LearningEnabled が OFF)。
 /// </summary>
 internal readonly record struct LanguageLearning(LanguageMemory? Memory, bool? Context)
 {
@@ -121,7 +121,7 @@ internal sealed class LanguageMemory
 
     /// <summary>
     /// 文脈ごとに分けるときの、語の後ろにつける印 (分けないときは空)。context は今の入力の前が英語か (true)・日本語か (false) で、
-    /// 学習を前の文脈ごとに分けない (設定「英語 / 日本語の学習を前の文脈ごとに分ける」が OFF: issue #491)・前が分からないなら null。
+    /// 学習を前の文脈ごとに分けない (設定 Settings.ContextualLearning が OFF: issue #491)・前が分からないなら null。
     /// </summary>
     private static string ContextSuffix(bool? context) => context is { } english ? (english ? "@e" : "@j") : "";
 
@@ -235,11 +235,19 @@ internal sealed class LanguageMemory
         _saver.WriteNow();
     }
 
+    /// <summary>sinceUtc 以後に覚えた (直した) 語のキー。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ条件を使う。</summary>
+    private List<string> RecentKeys(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
+    }
+
+    /// <summary>sinceUtc 以後に覚えた (直した) 語の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+
     /// <summary>sinceUtc より後に覚えた (直した) 語を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        List<string> recent;
-        lock (_gate) recent = _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
+        var recent = RecentKeys(sinceUtc);
         Remove(recent);
         return recent.Count;
     }

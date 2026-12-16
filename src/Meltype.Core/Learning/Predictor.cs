@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text;
 using Meltype.Config;
 using Meltype.Libraries.Lexicon;
@@ -100,8 +101,8 @@ internal sealed class PhraseHistory
         _saver.Request();
     }
 
-    /// <summary>読みが prefix で始まり、prefix より長い語句 (よく使う順 → 新しい順)。</summary>
-    public IEnumerable<string> StartingWith(string prefix)
+    /// <summary>読みが prefix で始まり、prefix より長い、minCount 回以上確定した語句 (よく使う順 → 新しい順)。</summary>
+    public IEnumerable<string> StartingWith(string prefix, int minCount = 1)
     {
         // 読みで並べた索引から、前方一致する範囲だけを見る (並びは、全部を順に見て安定に並べ替えたときと同じ)
         (int Version, (string Reading, string Text, int Count, long Used, int Order)[] Items) index;
@@ -126,7 +127,7 @@ internal sealed class PhraseHistory
         var matches = new List<(string Text, int Count, long Used, int Order)>();
         for (var i = low; i < index.Items.Length && index.Items[i].Reading.StartsWith(prefix, StringComparison.Ordinal); i++)
         {
-            if (index.Items[i].Reading.Length > prefix.Length) matches.Add((index.Items[i].Text, index.Items[i].Count, index.Items[i].Used, index.Items[i].Order));
+            if (index.Items[i].Reading.Length > prefix.Length && index.Items[i].Count >= minCount) matches.Add((index.Items[i].Text, index.Items[i].Count, index.Items[i].Used, index.Items[i].Order));
         }
         return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order).Select(m => m.Text);
     }
@@ -180,14 +181,22 @@ internal sealed class PhraseHistory
         _saver.WriteNow();
     }
 
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句のキー。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ条件を使う。</summary>
+    private List<(string Reading, string Text)> RecentKeys(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc.Ticks).Select(e => e.Key).ToList();
+    }
+
+    /// <summary>sinceUtc 以後に覚えた (確定した) 語句の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+
     /// <summary>sinceUtc より後に覚えた (確定した) 語句を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        List<(string Reading, string Text)> recent;
+        var recent = RecentKeys(sinceUtc);
+        if (recent.Count == 0) return 0;
         lock (_gate)
         {
-            recent = _entries.Where(e => e.Value.Used >= sinceUtc.Ticks).Select(e => e.Key).ToList();
-            if (recent.Count == 0) return 0;
             foreach (var key in recent) _entries.Remove(key);
             _version++;
         }
@@ -224,7 +233,7 @@ internal sealed class PhraseHistory
 
 /// <summary>
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
-///   日本語: 前に確定した語句 (PhraseHistory) → ユーザー辞書 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
+///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
 ///   英語: よく使う英単語 (english.txt) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
 ///   英字の名前 (設定が ON のとき、issue #890): 社名・サービス名 (brands.txt) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
@@ -245,8 +254,8 @@ internal sealed class Predictor
 
     // 同梱辞書は入力ホストによらないので、最初に使うときだけ索引を作り、プロセス内で共有する。
     private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english.txt", null)));
-    private static readonly Lazy<EnglishName[]> EnglishNames = new(LoadEnglishNames);
-    private static readonly Lazy<(string Reading, string Phrase, string Start)[]> Greetings = new(LoadGreetings);
+    private static readonly Lazy<ImmutableArray<EnglishName>> EnglishNames = new(() => [.. LoadEnglishNames()]);
+    private static readonly Lazy<ImmutableArray<(string Reading, string Phrase, string Start)>> Greetings = new(() => [.. LoadGreetings()]);
 
     /// <summary>英字の名前の読みと語。Brand は社名・サービス名の辞書 (brands.txt) のもの、Order は辞書に書いた順。</summary>
     private readonly record struct EnglishName(string Reading, string Word, bool Brand, int Order);
@@ -291,9 +300,11 @@ internal sealed class Predictor
                 if (word.Length > 0 && !IsVersionText(word) && !result.Contains(word)) result.Add(word);
             }
         }
-        if (_phrases is not null) Add(_phrases.StartingWith(kana));
+        // 語句は候補を選び直さなくても覚えるので、1 回だけのものは誤変換に気付かずに確定したものかもしれない。登録した語の後ろに出す (#3106)
+        if (_phrases is not null) Add(_phrases.StartingWith(kana, minCount: 2));
         if (_userWords is not null)
             Add(_userWords().Where(w => w.Reading.Length > kana.Length && w.Reading.StartsWith(kana, StringComparison.Ordinal)).Select(w => w.Word));
+        if (_phrases is not null) Add(_phrases.StartingWith(kana));
         if (_history is not null)
             Add(_history.TextsStartingWith(kana));
         // 学習がなくても出す定型句 (おはよ → おはようございます)。出し始める読みまで打ったら出す (ほかの語の打ち始めでは出さない)。
@@ -337,7 +348,7 @@ internal sealed class Predictor
     }
 
     /// <summary>読みが prefix 以上になる最初の位置 (読みは序数順に並べてある)。</summary>
-    private static int FirstReadingAtOrAfter(EnglishName[] names, string prefix)
+    private static int FirstReadingAtOrAfter(ImmutableArray<EnglishName> names, string prefix)
     {
         int low = 0, high = names.Length;
         while (low < high)
@@ -349,20 +360,16 @@ internal sealed class Predictor
         return low;
     }
 
-    /// <summary>brands.txt・loanwords.txt (読み 英字 英字 …) から、英字を含む語だけを読みの順に並べる。</summary>
+    /// <summary>brands.txt と loanwords.txt から、英字を含む語だけを読みの順に並べる。</summary>
     private static EnglishName[] LoadEnglishNames()
     {
         var names = new List<EnglishName>();
         void Add(string file, bool brand)
         {
-            foreach (var line in Libraries.Lexicon.DictionarySource.LinesWithoutComments(Libraries.Lexicon.DictionarySource.ReadEmbedded(file)))
+            foreach (var word in Libraries.Lexicon.WordDictionary.ReadEmbedded(file))
             {
-                var parts = line.Split([' ', '\t', '\r', '　'], StringSplitOptions.RemoveEmptyEntries);
-                if (parts.Length < 2) continue;
-                foreach (var word in parts.Skip(1))
-                {
-                    if (word.Any(char.IsAsciiLetter)) names.Add(new(parts[0], word, brand, names.Count));
-                }
+                if (!word.Surface.Any(char.IsAsciiLetter)) continue;
+                foreach (var reading in word.Readings) names.Add(new(reading.Text, word.Surface, brand, names.Count));
             }
         }
         Add("brands.txt", brand: true);

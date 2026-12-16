@@ -1,8 +1,8 @@
 # Meltype for Android — 日英自動判別対応の試作版
 
-Android用の仮想キーボード（IME）。日本語QWERTYでは **日英自動判別が実装済み**。既存のC# `Meltype.Core` を **NativeAOT + JNI** で共有し、Kotlinで判別ロジックを再実装していません。現在提供する配列は QWERTY です。12キーのかな／英字フリック入力は選択できず、体験設計とCore統合を [Issue #1885](https://github.com/yksr-melt/Meltype/issues/1885) で検討します。
+Android用の仮想キーボード（IME）。日本語QWERTYでは **日英自動判別が実装済み**。既存のC# `Meltype.Core` を **NativeAOT + JNI** で共有し、Kotlinで判別ロジックを再実装していません。現在提供する配列は QWERTY です。12キーのかな／英字フリック入力は選択できず、体験設計とCore統合を [Issue #1885](https://github.com/meltype/Meltype/issues/1885) で検討します。
 
-Android版は、[ninjin0802さんのAndroid試作PR #621](https://github.com/yksr-melt/Meltype/pull/621) を土台に、[統合PR #1149](https://github.com/yksr-melt/Meltype/pull/1149) で本家に取り込みました。元のAndroid実装への貢献・クレジットを維持しています。開発中のプレビュー版です。
+Android版は、[ninjin0802さんのAndroid試作PR #621](https://github.com/meltype/Meltype/pull/621) を土台に、[統合PR #1149](https://github.com/meltype/Meltype/pull/1149) で本家に取り込みました。元のAndroid実装への貢献・クレジットを維持しています。開発中のプレビュー版です。
 
 インストールとキーボードの操作は [利用者向けの Android ガイド](../docs/ANDROID.md)、全体の構成は [開発文書](../docs/dev/DEVELOPMENT.md#動作の仕組み) にあります。
 
@@ -24,7 +24,7 @@ Android版は、[ninjin0802さんのAndroid試作PR #621](https://github.com/yks
 | 対象 | 状態 |
 | --- | --- |
 | 日本語QWERTYでの日英自動判別 | **実装済み**。C# `Meltype.Core` を使用 |
-| かな／英字12キーフリック | **未提供**。選択UIを撤去し、[Issue #1885](https://github.com/yksr-melt/Meltype/issues/1885) で体験設計・Core統合を検討 |
+| かな／英字12キーフリック | **未提供**。選択UIを撤去し、[Issue #1885](https://github.com/meltype/Meltype/issues/1885) で体験設計・Core統合を検討 |
 | 読みから英単語を直接推薦する独立機能（`ぐーぐる` → `Google` 等） | 未対応。QWERTYの日英自動判別とは別機能 |
 | 音声入力、カスタムテーマ | 未対応 |
 | 全端末・全アプリでの互換性、TalkBack対応 | 未検証／保証なし |
@@ -72,7 +72,7 @@ MozcのJNI／辞書成果物やC# NativeAOTの生成物、配布署名鍵はソ�
 
 - 配布用Application ID: `app.meltype.keyboard`（ユーザー名・元実装者名は含めない）
 - APK名: `Meltype.apk`
-- 公開先: [GitHub Releases の Android プレビュー](https://github.com/yksr-melt/Meltype/releases)。[Android preview release](https://github.com/yksr-melt/Meltype/actions/workflows/android-release.yml) を `main` で手動実行して公開する。
+- 公開先: [GitHub Releases の Android プレビュー](https://github.com/meltype/Meltype/releases)。[Android preview release](https://github.com/meltype/Meltype/actions/workflows/android-release.yml) を `main` で手動実行して公開する。
 - 更新時の互換性: **同じApplication ID、同じ秘密署名鍵、増加するversionCode** を維持する。毎回変わるCIデバッグ鍵は配布には使わない。
 - 設定・操作方法: [署名と配布手順](docs/SIGNING-DISTRIBUTION.md)。署名鍵はGitHub Secretsに登録し、Git履歴へは置かない。
 - 一時検証用のデバッグAPKは `.debug` を付けた別パッケージIDで配布版と分離する。

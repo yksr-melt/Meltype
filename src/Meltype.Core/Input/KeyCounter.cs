@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -156,8 +157,8 @@ public sealed partial class KeyCounter
         double LeftHandShare, double CorrectionShare, double SpaceShare, double ModifierShare);
 
     // 英字・数字をタッチタイピングで打つ手 (左手)
-    private static readonly HashSet<string> LeftHandKeys = [.. "QWERTASDFGZXCVB12345".Select(c => c.ToString())];
-    private static readonly HashSet<string> RightHandKeys = [.. "YUIOPHJKLNM67890".Select(c => c.ToString()), "-", "^", "\\", "@", "[", ";", ":", "]", ",", ".", "/"];
+    private static readonly FrozenSet<string> LeftHandKeys = [.. "QWERTASDFGZXCVB12345".Select(c => c.ToString())];
+    private static readonly FrozenSet<string> RightHandKeys = [.. "YUIOPHJKLNM67890".Select(c => c.ToString()), "-", "^", "\\", "@", "[", ";", ":", "]", ",", ".", "/"];
 
     /// <summary>打鍵の傾向 (1 日の平均・いちばん打った日・続けて打った日数・先週との比較・よく打つ時間帯・左右の手・打ち直しの割合)。</summary>
     public Analysis Analyze(DateTime today)
@@ -359,7 +360,7 @@ public sealed partial class KeyCounter
         return Aliases.TryGetValue(lower, out var alias) ? alias : name;
     }
 
-    private static readonly Dictionary<string, string> Aliases = new(StringComparer.Ordinal)
+    private static readonly FrozenDictionary<string, string> Aliases = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["space"] = "Space",
         ["スペース"] = "Space",
@@ -408,10 +409,10 @@ public sealed partial class KeyCounter
         ["right"] = "→",
         ["up"] = "↑",
         ["down"] = "↓",
-    };
+    }.ToFrozenDictionary(StringComparer.Ordinal);
 
-    /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。</summary>
-    internal static string KeyName(int vk) => vk switch
+    /// <summary>仮想キーコードの名前。左右のある修飾キーは 1 つにまとめる。打鍵数の画面のキーボードの図も、この名前で数を引く。</summary>
+    public static string KeyName(int vk) => vk switch
     {
         >= 0x41 and <= 0x5A or >= 0x30 and <= 0x39 => ((char)vk).ToString(),
         >= 0x60 and <= 0x69 => $"Num{vk - 0x60}",

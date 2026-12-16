@@ -9,7 +9,7 @@
 
 ## インストール・更新
 
-1. [Releases](https://github.com/yksr-melt/Meltype/releases) で `android-v<版>` のプレリリースを開き、`Meltype.apk` をダウンロードします。デスクトップ版の「Latest」とは別です。
+1. [Releases](https://github.com/meltype/Meltype/releases) で `android-v<版>` のプレリリースを開き、`Meltype.apk` をダウンロードします。デスクトップ版の「Latest」とは別です。
 2. APK を開きます。Android が確認を出したら、取得元を確認し、そのブラウザーやファイルアプリからのインストールを許可します。
 3. Meltype アプリを開き、案内に沿って Android のキーボード設定で有効にし、入力方法として選びます。
 
@@ -62,6 +62,6 @@ Bluetooth や USB の物理キーボードを接続した状態でも、デス�
 
 Core の初期化などに失敗した場合は、入力方法の選択を開ける退避画面を表示します。キーボード自体が開かないときは Android の入力方法の切り替えで別の IME を選んでください。
 
-[不具合の報告](https://github.com/yksr-melt/Meltype/issues/new/choose) には、Meltype の版・Android の版・端末名・アプリ名と、打った内容・期待した結果・実際の結果を書いてください。見られて困る文字は含めないでください。
+[不具合の報告](https://github.com/meltype/Meltype/issues/new/choose) には、Meltype の版・Android の版・端末名・アプリ名と、打った内容・期待した結果・実際の結果を書いてください。見られて困る文字は含めないでください。
 
 開発と現在の対応範囲は [Android README](../android/README.md)、配布用 APK の作成は [署名と配布](../android/docs/SIGNING-DISTRIBUTION.md) にあります。

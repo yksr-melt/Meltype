@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json.Serialization;
 
@@ -32,7 +33,7 @@ internal static class ClipboardLimits
     public const int MaxMediaBytes = 16 * 1024 * 1024;
     public const int MaxItemsPerCapture = 8;
     public const long PillMaxOfferAgeMs = 5L * 60 * 1000;
-    public static IReadOnlyList<int> RetentionOptions { get; } = Array.AsReadOnly<int>([1, 7, 14, 30, 90, 180, 365]);
+    public static ImmutableArray<int> RetentionOptions { get; } = [1, 7, 14, 30, 90, 180, 365];
 }
 
 internal sealed record ClipboardSettings(
@@ -49,7 +50,7 @@ internal sealed record ClipboardState(
     int RetentionDays, string? ConsumedCopyToken)
 {
     public long RetentionMs => RetentionDays * ClipboardLimits.DayMs;
-    public IReadOnlyList<int> RetentionOptions { get; } = ClipboardLimits.RetentionOptions;
+    public ImmutableArray<int> RetentionOptions { get; } = ClipboardLimits.RetentionOptions;
     public long PillMaxOfferAgeMs { get; } = ClipboardLimits.PillMaxOfferAgeMs;
 }
 
@@ -81,7 +82,4 @@ internal sealed record ClipboardEntry(
     [property: JsonRequired] HistoryClip Clip, [property: JsonRequired] string Fingerprint);
 
 internal sealed record ClipboardHistoryData(
-    long NextId, [property: JsonRequired, JsonPropertyName("clips")] ClipboardEntry[] Entries)
-{
-    public static ClipboardHistoryData Empty { get; } = new(1, []);
-}
+    long NextId, [property: JsonRequired, JsonPropertyName("clips")] ClipboardEntry[] Entries);

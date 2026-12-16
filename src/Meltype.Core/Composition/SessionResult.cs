@@ -34,8 +34,6 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
     /// 項目を足したら、各フロントが読むか使わないかを FrontProtocolTests で決める。
     /// 確定し直す (Commits の DeleteBefore が 1 以上) なら、消す文字 (Expect。ImeSession がキャレットの前と照合済み) を removeBefore で渡す。
     /// </summary>
-    public string ToJson() => ToJson(null, null);
-
     internal string ToJson(int? candidateScalePercent, string? candidateFont)
     {
         var builder = new StringBuilder();
@@ -204,8 +202,8 @@ internal sealed record SessionParts(CompositionDetector Detector, ConversionServ
     /// <summary>今再生している曲 (OS の機能)。読めなければ null を返す。</summary>
     public Func<(string Title, string Artist)?> NowPlaying { get; init; } = () => null;
 
-    /// <summary>キーを処理した時刻 (ミリ秒。テストでは打った間隔を決める)。</summary>
-    public Func<long> TimeMs { get; init; } = () => Environment.TickCount64;
+    /// <summary>キーを処理した時刻 (テストでは打った間隔を決める) と、変換エンジンの答えを待つ時間 (CompositionEnv.Time) を測る時計。</summary>
+    public TimeProvider Time { get; init; } = TimeProvider.System;
 
     /// <summary>ユーザーが判定を直した (設定アプリの「直した誤判定を報告」)。</summary>
     public Action<Correction>? Corrected { get; init; }

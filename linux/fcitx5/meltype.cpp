@@ -25,7 +25,9 @@
 #include <fcitx-utils/key.h>
 #include <fcitx-utils/keysym.h>
 #include <fcitx-utils/log.h>
+#include <fcitx-utils/misc.h>
 #include <fcitx-utils/textformatflags.h>
+#include <fcitx/action.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
 #include <fcitx/addonmanager.h>
@@ -37,8 +39,10 @@
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx/instance.h>
+#include <fcitx/statusarea.h>
 #include <fcitx/text.h>
 #include <fcitx/userinterface.h>
+#include <fcitx/userinterfacemanager.h>
 
 #ifndef MELTYPE_DIR
 #define MELTYPE_DIR "/opt/meltype"
@@ -304,6 +308,8 @@ const char *boolean(bool value) { return value ? "true" : "false"; }
 // ---- キー: 文字の無いキー → 本体が使う Windows の仮想キーコード (ibus-engine-meltype と同じ)。文字を入力するキーは文字だけを渡す ----
 
 int specialKey(fcitx::KeySym sym) {
+    // F13〜F24 (切り替えキーに登録したときだけ本体が使う。CapsLock のロックを切り替えずに CapsLock の位置で切り替えるには、CapsLock を割り当て直す)
+    if (sym >= FcitxKey_F13 && sym <= FcitxKey_F24) return 0x7C + (sym - FcitxKey_F13);
     switch (sym) {
     case FcitxKey_Return: case FcitxKey_KP_Enter: return 0x0D;
     case FcitxKey_Tab: return 0x09;
@@ -443,6 +449,10 @@ public:
             native_.startKeyCount();
         }
         instance_->inputContextManager().registerProperty("meltypeState", &factory_);
+        settingsAction_.setShortText("Meltype の設定…");
+        settingsAction_.connect<fcitx::SimpleAction::Activated>(
+            [](fcitx::InputContext *) { fcitx::startProcess({meltypeDir() + "/meltype-settings"}); });
+        instance_->userInterfaceManager().registerAction("meltype-settings", &settingsAction_);
     }
 
     ~MeltypeEngine() override {
@@ -524,6 +534,8 @@ public:
     // 入力欄にフォーカスが入った・入力メソッドを Meltype にした
     void activate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
         Json output;
+        // トレイのメニューの項目。fcitx5 は activate を呼ぶ直前に毎回 StatusGroup::InputMethod を空にする
+        event.inputContext()->statusArea().addAction(fcitx::StatusGroup::InputMethod, &settingsAction_);
         auto *state = event.inputContext()->propertyFor(&factory_);
         state->entering = true;
         send(event.inputContext(), "CaretMoved", ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusEntered\":true}", output);
@@ -575,6 +587,7 @@ private:
     fcitx::EventDispatcher dispatcher_;
     fcitx::FactoryFor<MeltypeState> factory_;
     MeltypeConfig config_;
+    fcitx::SimpleAction settingsAction_;
 
     // 未確定の内容を確定する。キャレットはこの入力欄の外か、クリックした所に移る
     // フォーカスが外れたとき、入力欄に出した変換中の文字 (client preedit) は、クライアント (ClientUnfocusCommit) か fcitx5 が

@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion.Utility;
 
@@ -17,9 +18,9 @@ internal sealed partial class SlashDateConversion : IUtilityConversion
 
     public UtilityCandidates? Convert(UtilityInput input)
     {
-        var raw = CompositionText.Raw(input.Text);
+        var raw = input.Text.Raw;
         if (input.Text.KanaInput || input.Text.Mode != DisplayMode.Auto || SlashDate().Match(raw) is not { Success: true } date) return null;
         var dates = TypedDateConversion.Dates(int.Parse(date.Groups["m"].Value, CultureInfo.InvariantCulture), int.Parse(date.Groups["d"].Value, CultureInfo.InvariantCulture), input.Context.Now);
-        return dates is null ? null : new([raw, .. dates.Select(d => d.Text), CompositionText.ToFullWidth(raw)], UtilityPlacement.Replace);
+        return dates is null ? null : new([raw, .. dates.Select(d => d.Text), TextChars.ToFullWidth(raw)], UtilityPlacement.Replace);
     }
 }

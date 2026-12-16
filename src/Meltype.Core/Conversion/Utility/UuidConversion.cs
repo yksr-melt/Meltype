@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Meltype.Libraries.Chars;
+
 namespace Meltype.Conversion.Utility;
 
 /// <summary>
@@ -14,7 +16,7 @@ internal sealed class UuidConversion : IUtilityConversion, IFunctionConversion
     public UtilityCandidates? Convert(UtilityInput input)
     {
         if (input.Reading is "ゆーゆーあいでぃー" ||
-            (!input.Text.KanaInput && CompositionText.Raw(input.Text).ToLowerInvariant() is "uuid" or "guid"))
+            (!input.Text.KanaInput && input.Text.Raw.ToLowerInvariant() is "uuid" or "guid"))
         {
             return new(GenerateAll(input.Context.Now, mode: ""), UtilityPlacement.Append) { Learnable = false };
         }
@@ -24,7 +26,7 @@ internal sealed class UuidConversion : IUtilityConversion, IFunctionConversion
     public Func<UtilityContext, IReadOnlyList<FunctionCandidate>>? Parse(string name, string args, Config.Settings settings)
     {
         if (name is not ("uuid" or "guid")) return null;
-        var mode = ToHalfWidthAscii(args).Trim().ToLowerInvariant();
+        var mode = TextChars.ToHalfWidth(args).Trim().ToLowerInvariant();
         return mode is "" or "v4" or "v7" or "n" ? context => GenerateAll(context.Now, mode).Select(c => new FunctionCandidate(c)).ToList() : null;
     }
 
@@ -50,7 +52,4 @@ internal sealed class UuidConversion : IUtilityConversion, IFunctionConversion
         DateTimeKind.Local => new DateTimeOffset(now),
         _ => new DateTimeOffset(now, TimeZoneInfo.Local.GetUtcOffset(now)),
     };
-
-    private static string ToHalfWidthAscii(string s) =>
-        new(s.Select(c => c is >= '！' and <= '～' ? (char)(c - 0xFEE0) : c == '　' ? ' ' : c).ToArray());
 }
