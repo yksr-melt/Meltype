@@ -139,9 +139,7 @@ internal static class TextEdits
         var keys = state.Keys.RemoveRange(state.Keys.Count - count, count);
         if (keys.IsEmpty) return state with { Keys = keys, Settled = null, Mode = DisplayMode.Auto, Case = LetterCase.AsTyped, SuggestionAccepted = false };
         var shortened = state.Settled is { } range && range.Count > keys.Count ? range with { Count = keys.Count } : state.Settled;
-        // 範囲が入力途中の子音で終わっていれば (-nihon の Tab の n)、範囲の後ろの単位はその子音の打った要素から始まる (続けて打った , と読んだ ん)
-        var settledEnd = state.Settled is { } settledRange ? settledRange.Count - TextReadings.SettledReading(state, settledRange, env).Pending.Length : 0;
-        return KeepUnits(state with { Keys = keys, Settled = shortened }, env, typed.Units.Take(kept ?? 0).ToList(), typed.SettledUnits, settledEnd);
+        return state with { Keys = keys, Settled = shortened };
     }
 
     /// <summary>
@@ -159,34 +157,7 @@ internal static class TextEdits
         return state with { Keys = prefix.AddRange(state.Keys.Skip(settled.Count)), Settled = new Settlement(prefix.Count, settled.Mode, null) };
     }
 
-    /// <summary>
-    /// 消した後に残した単位 kept を、見えていたときの音のまま残す。読み直して変わる 1 文字のかなの単位 (後ろのキーを見て決めた っ・ん) を <see cref="TypedKey.Kept"/> にする。
-    /// 英字のままの単位 (abc の b) は、読み直して入力途中の子音になっても同じ文字に見えるので残さない。
-    /// </summary>
-    /// <param name="settledEnd">確定・変換に進んだ範囲の後ろの単位が始まる、打った要素の位置。</param>
-    private static CompositionTextState KeepUnits(CompositionTextState state, TextEnv env, List<CompositionUnit> kept, int settledUnits, int settledEnd)
-    {
-        for (var i = settledUnits; i < kept.Count;)
-        {
-            var units = TypedText.TypedOf(state, env).Units;
-            if (i < units.Count && units[i] == kept[i])
-            {
-                i++;
-                continue;
-            }
-            // 確定・変換に進んだ範囲の後ろの単位は、打った要素と位置が揃う
-            var offset = settledEnd + kept.Skip(settledUnits).Take(i - settledUnits).Sum(u => u.Raw.Length);
-            if (kept[i].Raw.Length != 1 || kept[i].Kana == kept[i].Raw || state.Keys[offset] is TypedKey.Kept)
-            {
-                i++;
-                continue;
-            }
-            state = state with { Keys = state.Keys.SetItem(offset, new TypedKey.Kept(kept[i].Raw[0], kept[i].Kana)) };
-        }
-        return state;
-    }
-
-    /// <summary>BackSpace で消す、打ったものの要素の数 (打った文字の数)。kept は、消した後に残す単位の数。null なら残った打ったものを読み直す (入力途中の子音・保護範囲の 1 文字を消す)。</summary>
+    /// <summary>BackSpace で消す、打ったものの要素の数 (打った文字の数)。kept は、消した後に残る単位の数 (確定・変換に進んだ範囲の中まで消すかの判定に使う)。null なら単位の途中を消す (入力途中の子音・保護範囲の 1 文字)。</summary>
     private static int RemovedKeys(TypedText text, out int? kept)
     {
         kept = null;
@@ -200,7 +171,6 @@ internal static class TextEdits
         if (text.Units.Count == 0) return 0;
         // 見えている最後の 1 音 (英字なら 1 文字) の分。単位 (nn|o・sha) とラティスの区切り (python|no・medals|ha) は揃うとは限らない。
         var length = text.KanaInput ? text.Units[^1].Raw.Length : TailLength(text);
-        // 消す音を含む単位より前の単位は残す (子音の後ろまで打った っ: matcha + BackSpace は まっ)
         var left = text.Units.Count;
         for (var removed = 0; left > 0 && removed < length; left--) removed += text.Units[left - 1].Raw.Length;
         kept = left;
