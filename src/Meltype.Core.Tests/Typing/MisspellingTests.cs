@@ -61,6 +61,12 @@ public static class MisspellingTests
             ("touzakashikoshi", null),
             ("hontouurusai", null),
             ("kentousuru", null),
+            ("kourogijutsu", null),
+            ("mitoushi", null),
+            ("moyousuteki", null),
+            // 濁点だけが違う別の語 (ひとどおり は正しい形として辞書にある)
+            ("hitotoori", null),
+            ("hitotoorikakuninshita", null),
         })
         {
             var k = new TypingHarness.Keyboard();
