@@ -1162,7 +1162,7 @@ async function report() {
       issue,
       `pack-${process.env.BOT_COMMENT_ID}`,
       ok
-        ? `📦 テスト版のインストーラー (setup.exe) を作りました (${process.env.BOT_SHA?.slice(0, 7)})。[実行結果](${runUrl}) の Artifacts の **meltype-pr-${issue}** からダウンロードできます (Windows 用)。`
+        ? `📦 テスト版のインストーラー (setup.exe) を作りました (${process.env.BOT_SHA?.slice(0, 7)})。[実行結果](${runUrl}) の Artifacts の **meltype-package** からダウンロードできます (Windows 用)。`
         : `❌ インストーラーを作れませんでした。[実行結果](${runUrl})`,
     );
   }

@@ -56,7 +56,7 @@ internal static class ImeFields
     public static bool IsGameChat(ImeField? field) =>
         IsGameApp(field) && field?.Traits.Contains(ImeTrait.ImeContext) == true;
 
-    private static bool IsGameApp(ImeField? field) => field?.Traits.Contains(ImeTrait.Game) == true;
+    internal static bool IsGameApp(ImeField? field) => field?.Traits.Contains(ImeTrait.Game) == true;
 
     /// <summary>
     /// 入力欄に入ったことを、入力モードの表示で知らせるか。OS のシェルの画面 (GNOME のアプリ一覧の検索欄など) は、

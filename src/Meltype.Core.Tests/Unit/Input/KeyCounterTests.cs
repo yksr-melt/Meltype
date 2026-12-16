@@ -56,6 +56,24 @@ public static class KeyCounterTests
     }
 
     [Fact]
+    public static void BrokenFile_CountsFromZeroAndSaves()
+    {
+        // 中身の壊れた keycount.json (書きかけで止まった) は、読み直しても直らないので、0 から数えて保存する (壊れた中身は .broken に残る)
+        using var directory = new TempDirectory();
+        var path = Path.Combine(directory.Path, "keycount.json");
+        File.WriteAllText(path, "{\"Total\":123");
+        var counter = new KeyCounter(path);
+        var day = new DateTime(2026, 10, 19);
+        counter.Count(Down(0x41), day, true);
+        counter.Count(Up(0x41), day, true);
+        counter.Count(Down(0x42), day, true);
+        counter.Save();
+        counter.Save();
+        Assert.Equal(2L, new KeyCounter(path).Total);
+        Assert.Equal("{\"Total\":123", File.ReadAllText(path + ".broken"));
+    }
+
+    [Fact]
     public static void Import_ReadsKeysDaysAndTotal()
     {
         var counter = new KeyCounter(null);

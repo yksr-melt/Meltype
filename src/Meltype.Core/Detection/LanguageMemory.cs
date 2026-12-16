@@ -92,7 +92,7 @@ internal sealed class LanguageMemory
                 foreach (var (word, entry) in loaded)
                     if (entry is not null) entries[word] = entry;
         }, stamp);
-        return read ? entries : null;
+        return read == Config.DataFileRead.Loaded ? entries : null;
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が languages.json を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>

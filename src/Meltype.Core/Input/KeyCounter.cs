@@ -44,16 +44,16 @@ public sealed partial class KeyCounter
     private readonly HashSet<int> _held = [];
     private Data _data = new();
     private bool _dirty;
-    // keycount.json を読めたか (無い・壊れていたも含む)。読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
+    // keycount.json を読めたか (無い・中身が壊れていたも含む。壊れた中身は .broken に残る)。一時的に読めないあいだは保存しない (0 から数えた打鍵数で上書きしない)
     private bool _loaded;
 
     public KeyCounter(string? path)
     {
         _path = path;
-        _loaded = Load();
+        _loaded = Load() != DataFileRead.Unreadable;
     }
 
-    private bool Load() =>
+    private DataFileRead Load() =>
         DataFile.Load(_path, "打鍵数", json =>
         {
             var data = JsonSerializer.Deserialize(json, KeyCountJsonContext.Default.Data) ?? new Data();
@@ -203,7 +203,7 @@ public sealed partial class KeyCounter
     {
         if (_path is null) return;
         // 起動したときに読めなかったら、読めるようになってから読み直す (読めなかったあいだの変更は捨てる)
-        if (!_loaded && !(_loaded = Load())) return;
+        if (!_loaded && !(_loaded = Load() != DataFileRead.Unreadable)) return;
         string json;
         lock (_lock)
         {
