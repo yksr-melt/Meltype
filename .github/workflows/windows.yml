@@ -1,17 +1,26 @@
 # Windows 版のビルドとテスト、配布物 (package) のビルド。
-#   test                               … Pull Request と main で流す。main の必須チェック
-#   installer-script・lifecycle        … main・タグ・手動実行。Pull Request では流さない
-#   mozc・package                      … タグ・手動実行 (release.yml から呼ばれたときを含む)。mozc は native/mozc を変えて main に push したときも
+#   test                               … Pull Request・マージキュー (merge_group)・main で流す。main の必須チェック
+#   test はセットアップの起動とダミー配布物によるインストール・更新・アンインストールも検査する。
+#   mozc・package                      … タグ・手動実行・ほかのワークフローからの呼び出し (release.yml のタグ、bot.yml の /pack)。
+#                                        mozc は native/mozc を変えて main に push したときも
 #                                        配布物は Artifacts (meltype-package) に置くだけで、リリースへの添付は release.yml がする
+# bot.yml の /pack は、入力 ref に Pull Request の commit を渡し、署名の秘密を渡さずに呼ぶ (署名しないテスト版を作る)。
 name: windows
 
 on:
   # paths で絞ると、当たらない Pull Request で必須チェックの test が報告されずマージできなくなる
   pull_request:
+  # マージキューは、必須チェックの test がキューのコミットで報告されるまで進まない
+  merge_group:
   push:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      # ビルドする commit。空なら呼んだワークフローの commit
+      ref:
+        type: string
+        default: ''
     secrets:
       SIGN_PFX_BASE64:
         required: false
@@ -22,7 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
+  # bot.yml から呼ばれたときの github.ref は main なので、入力 ref で分ける (main の push の実行を取り消さないため)
+  group: windows-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 # pwsh の外部コマンド (dotnet・git など) が失敗したら、その場で止める (#1842)。
@@ -35,9 +45,12 @@ defaults:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 30
+    # ビルド・単体テストに加え、使い捨てランナー上でインストーラーを検査する。
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
@@ -51,6 +64,11 @@ jobs:
           python-version: '3.12'
       - name: Test Mozc-UT dictionary merge
         run: python native/mozc/tests/test_merge_ut_dictionary.py
+      - name: Test Meltype dictionary for Mozc
+        run: python native/mozc/tests/test_make_meltype_dictionary.py
+        env:
+          # スクリプトが日本語を print する。Windows の既定の標準出力の文字コード (cp1252) では書けない
+          PYTHONIOENCODING: utf-8
 
       # Meltype IME (入力欄に直接入力する TSF の DLL)。stub は C++、impl は Rust なので、dotnet build とは別にビルドする (x64・ARM64X・x86)。
       # Rust の版は native/tip/impl/rust-toolchain.toml で固定している
@@ -71,20 +89,8 @@ jobs:
       - name: Test
         run: dotnet test --solution Meltype.sln -c Release --no-build
 
-  # インストーラー (src/Meltype.Setup) を、ダミーの Meltype.exe でインストール → 更新 → アンインストールの順に通す (packaging/Test-InstallLifecycle.ps1)。
-  #   Meltype IME の登録 (管理者権限が要る) は通さない。登録を頼む setup-ime.ps1 だけをダミーで確かめる (packaging/Test-SetupIme.ps1)。
-  #   update.ps1 のダウンロードは、ここでは確かめていない (API の URL が固定で、偽のサーバーに向けられない)。別途、CI での検証が要る。
-  lifecycle:
-    if: github.event_name != 'pull_request'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 11.0.x
+      # ダミーの配布物でセットアップを作り、インストール・更新・削除を検査する。
+      # 実際の IME 登録とネット経由の自動更新は対象外。必須チェック test の中で失敗を検出する。
       - name: Test setup IME registration launcher
         shell: powershell
         run: .\packaging\Test-SetupIme.ps1
@@ -92,26 +98,25 @@ jobs:
         shell: powershell
         run: .\packaging\Test-InstallLifecycle.ps1
 
-  # Mozc (mozc_server) (native/mozc) をビルドする。初回は 30〜40 分かかるので、配布用の zip を作るとき
-  # (タグ・手動実行) と、native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
+  # Mozc (mozc_server) (native/mozc) のビルドは時間がかかるので、ビルドするのは配布物を作るとき (package と同じ条件) と、
+  # native/mozc を変えて main に push したときだけ。Bazel の結果はキャッシュして次から速くする。
   mozc:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     runs-on: windows-2022
     timeout-minutes: 90
-    outputs:
-      built: ${{ steps.check.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
-      # タグ・手動実行ならビルドする。push なら、native/mozc かこのファイルが変わったときだけ (変わっていなければ数秒で終わる)。
+      # package が使うときはビルドする。main への push なら、native/mozc・語の辞書 (mozc.data に入る)・このファイルが変わったときだけ (変わっていなければ数秒で終わる)。
       - name: Check
         id: check
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* || "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc .github/workflows/windows.yml | grep . >/dev/null; then
+          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc dictionaries/words .github/workflows/windows.yml | grep . >/dev/null; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "native/mozc は変わっていないので、Mozc のビルドは飛ばします。"
@@ -154,27 +159,24 @@ jobs:
           retention-days: 7
 
   package:
-    # タグ (v0.1.0 など) なら版番号付き、手動実行ならテスト版の配布物を作り、Artifacts (meltype-package) に置く。
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # タグ (v0.1.0 など) なら版番号付き、それ以外 (手動実行・bot.yml の /pack) ならテスト版の配布物を作り、Artifacts (meltype-package) に置く。
+    # 条件は job mozc がビルドする条件と同じにする (Mozc の無い配布物は Build-Package.ps1 が止める)
+    if: github.event_name != 'pull_request' && github.event_name != 'merge_group' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v'))
     needs: [test, mozc]
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 11.0.x
-      - if: needs.mozc.outputs.built == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mozc-helper
           path: native/mozc/bin/
-      # Zenzai (llama-server と zenz のモデル) を取ってくる。版とハッシュは Get-Zenzai.ps1 で固定している (issue #1120)
-      - name: Fetch Zenzai
-        shell: powershell
-        run: .\native\zenzai\Get-Zenzai.ps1
       # Meltype IME の impl (Rust) の版は native/tip/impl/rust-toolchain.toml で固定している
       - name: Rust
         working-directory: native/tip/impl

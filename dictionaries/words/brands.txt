@@ -11,16 +11,16 @@ Microsoft	CLASS PROPER_NOUN	SPELLING microsoft	READING まいくろそふと
 Windows	CLASS PROPER_NOUN	SPELLING windows	READING うぃんどうず
 macOS	CLASS PROPER_NOUN	SPELLING macos	READING まっくおーえす
 iOS	CLASS PROPER_NOUN	SPELLING ios	READING あいおーえす
-# https://github.com/yksr-melt/Meltype/issues/2834
+# https://github.com/meltype/Meltype/issues/2834
 VIVANT	CLASS PROPER_NOUN	SPELLING vivant	READING ゔぃゔぁん
-# https://github.com/yksr-melt/Meltype/issues/2830
+# https://github.com/meltype/Meltype/issues/2830
 brainux	CLASS PROPER_NOUN	SPELLING brainux	READING ぶれいなっくす
-# https://github.com/yksr-melt/Meltype/issues/2829
+# https://github.com/meltype/Meltype/issues/2829
 baba	CLASS PROPER_NOUN	SPELLING baba	READING ばば
 keke	CLASS PROPER_NOUN	SPELLING keke	READING けけ
 fofo	CLASS PROPER_NOUN	SPELLING fofo	READING ふぉふぉ
 jiji	CLASS PROPER_NOUN	SPELLING jiji	READING じじ
-# https://github.com/yksr-melt/Meltype/issues/2833
+# https://github.com/meltype/Meltype/issues/2833
 chokudai	CLASS PROPER_NOUN	SPELLING chokudai	READING ちょくだい
 codon	CLASS PROPER_NOUN	SPELLING codon	READING こどん
 emojicode	CLASS PROPER_NOUN	SPELLING emojicode	READING えもじこーど
@@ -253,6 +253,29 @@ Trusted	CLASS NOUN	SPELLING trusted	READING とらすてっど
 Friends+	CLASS PROPER_NOUN	SPELLING friends+	READING ふれぷら	READING ふれんずぷらす
 osu!	CLASS PROPER_NOUN	SPELLING osu!	READING おす
 
+# 合成音声のソフトウェア・サービス (Issue #3037)。NEUTRINO は英単語 (neutrino) を大文字にしないよう candidates.txt に書く
+A.I.VOICE	CLASS PROPER_NOUN	SPELLING a.i.voice	READING えーあいぼいす
+AITalk	CLASS PROPER_NOUN	SPELLING aitalk	READING えーあいとーく
+VOICEROID	CLASS PROPER_NOUN	SPELLING voiceroid	READING ぼいすろいど
+VOICEPEAK	CLASS PROPER_NOUN	SPELLING voicepeak	READING ぼいすぴーく
+piapro	CLASS PROPER_NOUN	SPELLING piapro	READING ぴあぷろ
+Dreamtonics	CLASS PROPER_NOUN	SPELLING dreamtonics	READING どりーむとにくす
+Synthesizer V	CLASS PROPER_NOUN	SPELLING synthesizer v	READING しんせさいざーぶい
+GEMVOX	CLASS PROPER_NOUN	SPELLING gemvox	READING じぇむぼっくす
+VoiSona	CLASS PROPER_NOUN	SPELLING voisona	READING ぼいそな
+CeVIO	CLASS PROPER_NOUN	SPELLING cevio	READING ちぇびお
+CoeFont	CLASS PROPER_NOUN	SPELLING coefont	READING こえふぉんと
+VOICEVOX	CLASS PROPER_NOUN	SPELLING voicevox	READING ぼいすぼっくす
+COEIROINK	CLASS PROPER_NOUN	SPELLING coeiroink	READING こえいろいんく
+SHAREVOX	CLASS PROPER_NOUN	SPELLING sharevox	READING しぇあぼっくす
+AquesTalk	CLASS PROPER_NOUN	SPELLING aquestalk	READING あくえすとーく
+OpenUtau	CLASS PROPER_NOUN	SPELLING openutau	READING おーぷんうたう
+SofTalk	CLASS PROPER_NOUN	SPELLING softalk	READING そふとーく
+exVOICE	CLASS PROPER_NOUN	SPELLING exvoice	READING えくすぼいす
+
 # Issue #2608
 VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	READING ぶいちゃ SHORTENED
 VRC	CLASS PROPER_NOUN	SPELLING vrc	READING ぶいちゃ
+
+# Issue #2827 (JR 西日本の予約サイト)
+e5489	CLASS PROPER_NOUN	SPELLING e5489	READING いーごよやく

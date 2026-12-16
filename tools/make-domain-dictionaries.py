@@ -12,6 +12,7 @@
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/domain-laws.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns-sudachi.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-words-sudachi.txt
+#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-railways.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
 #
@@ -21,6 +22,10 @@
 #   SKK 辞書: https://github.com/skk-dev/dict
 #   e-Gov 法令: https://laws.e-gov.go.jp/api/2/laws?limit=1000&offset=0 (offset を 1000 ずつ増やして全部)
 #   SudachiDict: http://sudachi.s3-website-ap-northeast-1.amazonaws.com/sudachidict-raw/ の core_lex.zip
+#   Wikidata: 次の SPARQL の結果を TSV で保存したもの (日本の鉄道路線・鉄道事業体・運転系統のうち、仮名表記 (P1814) のある項目)
+#     curl -G https://query.wikidata.org/sparql -H 'Accept: text/tab-separated-values' --data-urlencode query@railways.rq > railways.tsv
+#     railways.rq: SELECT DISTINCT ?item ?label ?kana WHERE { VALUES ?class { wd:Q728937 wd:Q249556 wd:Q15141321 }
+#                  ?item wdt:P31/wdt:P279* ?class; wdt:P17 wd:Q17; wdt:P1814 ?kana; rdfs:label ?label. FILTER(LANG(?label) = "ja") }
 # 標準ライブラリだけで動く (.xlsx は zip の中の XML を直接読む)。
 import csv
 import json
@@ -167,6 +172,10 @@ def skk(*paths):
                 word = candidate.split(';')[0]  # ; の後ろは注釈
                 if word.startswith('('):
                     continue  # (concat …) などの式
+                # ワークアラウンド: 上流の SKK-JISYO.fullname・SKK-JISYO.jinmei には、字が落ちて ? になった候補がある
+                # (細川護?? → 細川護熙、内田百?? → 内田百閒。参照: https://github.com/skk-dev/dict/issues/65)。上流で直ったら消す
+                if '?' in word:
+                    continue
                 add(entries, reading, word)
     names = ' '.join(Path(p).name for p in paths)
     header = [
@@ -217,6 +226,39 @@ def laws(folder):
     return header, entries
 
 
+# Wikidata の仮名表記が表記と食い違う項目 (2026-12 に確かめた)。おおぞら = すーぱーおおぞら、西鉄北九州線 = きたきゅうしゅうせん (略称)、
+# 京津線 = けいはんけいしんせん (事業者の名前が付いている)、阪急神戸高速線 = …こそくせん (こうそく の誤り)。Wikidata で直ったら消す
+WIKIDATA_WRONG_KANA = {'Q7642981', 'Q11629895', 'Q2679167', 'Q11656795'}
+
+
+def wikidata(path):
+    entries = {}
+    for line in Path(path).read_text(encoding='utf-8').splitlines()[1:]:
+        # 欄は ?item ?label ?kana。項目は <http://www.wikidata.org/entity/Q…>、ラベルは "表記"@ja、仮名表記は "読み" の形
+        item, label, kana = line.split('\t')[:3]
+        if item.rstrip('>').rsplit('/', 1)[-1] in WIKIDATA_WRONG_KANA:
+            continue
+        title = label.rsplit('@', 1)[0].strip('"')
+        reading = to_hiragana(kana.strip('"').replace(' ', '').replace('・', ''))
+        # 歴史的仮名遣いの読み (ふくをかしかうつうきよく) は打つ読みでない
+        if re.search('[ゐゑを]', reading):
+            continue
+        # 漢字 1 字あたり 1.5 字に満たない読みは、事業者の名前などを省いた略称の読み (広島電鉄皆実線 = ひろでんひじやません、伊予鉄道郡中線 = ぐんちゅうせん)。
+        # 漢字の少ない名前 (多摩都市モノレール) も落ちるので、それは domain-railways-terms.txt に手で書く。表記のかなが読みに順に現れないものも、読みが表記と食い違う
+        kanji = len(KANJI.findall(title))
+        if len(reading) < len(title) - kanji + 1.5 * kanji or not kana_in_order(title, reading):
+            continue
+        add(entries, reading, title)
+    header = [
+        '# Meltype 分野の辞書: 鉄道 (日本の鉄道路線・鉄道事業体・運転系統の名前)',
+        '# 元データ: Wikidata (https://www.wikidata.org/)。鉄道路線 (Q728937)・鉄道事業体 (Q249556)・鉄道の運転系統 (Q15141321) のうち、国 (P17) が日本で仮名表記 (P1814) のある項目',
+        '# ライセンス: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)。',
+        '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.txt) は除いた。',
+        '# 駅名は domain-stations.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt',
+    ]
+    return header, entries
+
+
 # SudachiDict の分類 (品詞の 2〜4 番目) → 分野
 SUDACHI = {
     # 人名 (固有名詞,人名) は入れない。まれな字の組み合わせ (粥多朗) が多く、名前として確かめられない
@@ -245,7 +287,7 @@ def sudachi(kind, path):
 
 def main():
     kind, *args = sys.argv[1:]
-    header, entries = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi}[kind](*args)
+    header, entries = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi, 'wikidata': wikidata}[kind](*args)
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
@@ -263,7 +305,7 @@ def main():
 
 # 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
 CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN',
-           'sudachi propernouns': 'PROPER_NOUN', 'sudachi words': 'NOUN'}
+           'sudachi propernouns': 'PROPER_NOUN', 'sudachi words': 'NOUN', 'wikidata': 'PROPER_NOUN'}
 
 
 main()

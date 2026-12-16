@@ -192,14 +192,36 @@ internal static class ClauseCandidates
         return source is null ? null : TextComposer.Form(mode, source);
     }
 
-    /// <summary>候補 candidate の幅の注記: 同じ記号・英数字の半角と全角が両方 candidates にあるとき (# と ＃ は見分けにくい)。</summary>
-    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate)
+    /// <summary>
+    /// 候補 candidate の幅の注記: candidate と幅だけが違う候補があるとき (# と ＃、、 と ､、「選択」 と ｢選択｣ は見分けにくい)。
+    /// </summary>
+    public static CandidateNote WidthNote(IReadOnlyList<string> candidates, string candidate) =>
+        candidates.Select(other => WidthAgainst(candidate, other)).FirstOrDefault(note => note != CandidateNote.None);
+
+    /// <summary>
+    /// candidate と other が同じ位置の字の幅だけで違うとき、candidate の幅 (全角・半角)。
+    /// 全角の字と半角の字の両方で違う・幅でない違いがある・同じ字なら None。
+    /// </summary>
+    private static CandidateNote WidthAgainst(string candidate, string other)
     {
-        var half = TextChars.ToHalfWidth(candidate);
-        if (half != candidate && candidates.Contains(half)) return CandidateNote.FullWidth;
-        var full = TextChars.ToFullWidth(candidate);
-        return full != candidate && candidates.Contains(full) ? CandidateNote.HalfWidth : CandidateNote.None;
+        if (candidate.Length != other.Length) return CandidateNote.None;
+        var (full, half) = (false, false);
+        for (var i = 0; i < candidate.Length; i++)
+        {
+            if (candidate[i] == other[i]) continue;
+            if (HalfWidth(candidate[i]) == other[i]) full = true;
+            else if (HalfWidth(other[i]) == candidate[i]) half = true;
+            else return CandidateNote.None;
+        }
+        return full == half ? CandidateNote.None : full ? CandidateNote.FullWidth : CandidateNote.HalfWidth;
     }
+
+    /// <summary>
+    /// 幅だけを半角にした字 (＃ → #)。句読点・中黒・カギ括弧 (。、・「」) は半角カタカナの形 (｡､･｢｣) にする。
+    /// かなの候補には半角カタカナの候補が必ずあるので、かな (ア → ｱ) は半角にしない (注記がすべての候補に付く)。
+    /// </summary>
+    private static char HalfWidth(char c) =>
+        "。、・「」".IndexOf(c) is >= 0 and var i ? "｡､･｢｣"[i] : TextChars.ToHalfWidth(c.ToString())[0];
 
     /// <summary>英語と判定した語を、ローマ字として読んだかな (go → ご)。読み切れなければ null。</summary>
     internal static string? RomajiReading(ConversionEnv env, string raw)
@@ -232,23 +254,31 @@ internal static class ClauseCandidates
     }
 
     /// <summary>
-    /// 文節 clause の候補の一覧 candidates に、変換エンジンの候補の一覧 (はし → 橋 端 箸 …) を入れた並び。engineCandidates が null なら変換サービスに頼む。
+    /// 文節 clause の候補の一覧 candidates に、変換エンジンの候補の一覧 (はし → 橋 端 箸 …) を入れた並び。
+    /// 変換エンジンの一覧は、文節が変換エンジンの答えと一緒に持っている一覧 (<see cref="Clause.Japanese.EngineCandidates"/>)。
+    /// 持っていなければ (区切りを変えた文節・英語の文節) 読みだけで変換した答えから作る (<see cref="AnswerCandidates"/>)。
     /// 日本語の文節は、最初の候補とユーザー辞書・同梱の辞書の語の後ろに足す (DictionaryWordsEnd)。
     /// 英語の文節は、ローマ字として読んだかなで一覧を引き、かなの候補 (go → ご) の後ろに足す。
     /// 足す一覧が無ければ candidates のまま。
     /// </summary>
-    internal static IReadOnlyList<string> WithEngineCandidates(ConversionEnv env, Clause clause, IReadOnlyList<string> candidates, IReadOnlyList<string>? engineCandidates)
+    internal static IReadOnlyList<string> WithEngineCandidates(ConversionEnv env, Clause clause, IReadOnlyList<string> candidates)
     {
-        if (engineCandidates is null && !env.Conversion.HasCandidates) return candidates;
         var reading = clause.IsEnglish ? RomajiReading(env, clause.Reading) : clause.Reading;
         if (reading is null) return candidates;
         // 変換エンジンの候補は、日本語の文節では、最初の候補とユーザー辞書・同梱の辞書の語の後ろに入れる。
         // 最初の候補のすぐ後ろに入れると、変換エンジンが知っている読みでは、辞書の語が候補の一覧の後ろに押しやられる (saiki → PSYQUI が 58 件中 51 番目: issue #1681)
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
         if (anchor < 0) return candidates;
-        var engine = engineCandidates ?? env.Conversion.Candidates(reading, env.Deadline);
+        var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.Deadline));
         return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
     }
+
+    /// <summary>
+    /// 1 つの読みの変換の答え answer を 1 つの文節の候補にした一覧。変換エンジンが 2 つ以上の文節に分けて答えたら、前の文節は最初の候補のまま、
+    /// 最後の文節の候補を並べる (をとる → を + 取る・撮る)。
+    /// </summary>
+    internal static IReadOnlyList<string> AnswerCandidates(IReadOnlyList<Engines.ConversionClause>? answer) =>
+        answer is [.., { Candidates: { } last }] ? [.. last.Select(c => string.Concat(answer.SkipLast(1).Select(s => s.Text)) + c)] : [];
 
     private static int IndexOf(IReadOnlyList<string> candidates, string text)
     {

@@ -140,9 +140,10 @@ impl Shared {
                         x = area.right - width;
                     }
                     x = x.max(area.left);
-                    (x, y, width, height, layout.scale)
+                    (x, y, width, height, layout.scale, area)
                 };
-                let (x, y, width, height, current) = placement;
+                let (x, y, width, height, current, area) = placement;
+                log!("候補の窓: ({x},{y}) {width}x{height}、画面の作業領域 ({},{},{},{})", area.left, area.top, area.right, area.bottom);
                 let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW) };
                 let moved = unsafe { GetDpiForWindow(hwnd) } as f32 / 96.0;
                 if moved <= 0.0 || moved == current {

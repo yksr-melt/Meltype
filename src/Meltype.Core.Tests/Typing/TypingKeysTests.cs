@@ -183,7 +183,7 @@ public static class TypingKeysTests
             k.Type(next + "\b");
             Assert.Equal("かん", k.Showing, next);
             k.Type("a\n");
-            Assert.Equal("かんあ", k.Host.Document, next);
+            Assert.Equal("かな", k.Host.Document, next);
         }
     }
     [Fact]
@@ -221,8 +221,10 @@ public static class TypingKeysTests
             ("reibun\b", "れいぶ"),      // 打ちかけの n
             ("akya\b", "あ"),            // 2 文字で 1 音 (きゃ)
             ("akyak\b", "あきゃ"),       // 打ちかけの子音だけ消す
-            ("matcha\b", "まっ"),        // ちゃ を消す。子音の後ろまで打った っ は残す (kitte の っ と同じ)
+            ("matcha\b", "mat"),         // ちゃ を消す。残った mat は英単語
             ("ff\b", "f"),               // 後ろのキーで決めた っ は決め直す
+            ("tttta\b", "ttt"),          // た を消す。残った ttt は子音だけなので英字
+            ("attta\b", "あっt"),
             ("nk\b", "ん"),              // 後ろのキーで決めた ん も決め直す (打ちかけの n は確定される形で見せる)
             ("kyouhagoogle\b", "きょうはgoogl"), // 英語の区間は 1 文字
             ("/k\b", "・"),               // 打ち始めの / を ・ にした単位は残す (打ち直すと / になる)
@@ -256,7 +258,7 @@ public static class TypingKeysTests
         Assert.True(k.Showing is null, "きょ も 1 回で消える");
 
         k.Type("kitte\b");
-        Assert.Equal("きっ", k.Showing);
+        Assert.Equal("kit", k.Showing);
 
         k = new Keyboard();
         k.Type("ky\b");
@@ -582,7 +584,7 @@ public static class TypingKeysTests
         Assert.Equal("にゅう", TypedText.Of(text, env).Display(final: false), "続けて打つと登録した読みになる");
         // 表を登録していない場合 (main 側の判定に従う)
         var plain = new Conversion.CompositionTextState();
-        var plainEnv = TestSupport.Env(Detector);
+        var plainEnv = TestSupport.Env(Detection.CompositionDetector.CreateDefault());
         foreach (var c in "ng") plain = plain.Append(c);
         // main の判定では、語頭の ng は表の有無に関係なく英字の ng として表示される (main だけの状態でも同じ結果を確認済み)。
         // 表の登録で変わるのは、続けて h を打ったときに にゅう になるかどうか。

@@ -2,19 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Build a signed, single-version apt repository for GitHub Pages.
+# Build a signed, single-version apt repository for https://pkg.meltype.moe.
 # Usage: APT_SIGNING_KEY_B64=... APT_SIGNING_KEY_PASSPHRASE=... \
 #        bash linux/build-apt-repository.sh <amd64.deb> <arm64.deb> <site-root>
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
-  echo "Usage: $0 <amd64 .deb> <arm64 .deb> <GitHub Pages site root>" >&2
+  echo "Usage: $0 <amd64 .deb> <arm64 .deb> <output root>" >&2
   exit 2
 fi
 
 debs=("$1" "$2")
 site_root="$3"
 declare -A architectures=()
+# Registered users depend on some of these paths; .github/workflows/packages.yml lists them.
 apt_root="$site_root/apt"
 pool="$apt_root/pool/main/m/meltype"
 mkdir -p "$pool"

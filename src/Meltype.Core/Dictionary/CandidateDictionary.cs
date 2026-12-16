@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Dictionary;
 
 /// <summary>
-/// 変換候補の補助辞書 (読み → 候補)。変換エンジンの候補に無い同音異義語 (はし → 橋/箸/端、とうてん → 当店/読点) を足す。
+/// 変換候補の補助辞書 (読み → 候補)。変換エンジンの候補に無い語と、候補の 10 番目より後ろにしか無い同音異義語 (とうてん → 当店/読点) を足す。
 /// 組み込みの語の辞書 (dictionaries/words/candidates.txt など) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
 /// (1 行に「読み 候補 候補 …」。# 以降はコメント) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、分野辞書・カタカナ表記は初回参照時に構築する。
@@ -131,7 +132,7 @@ internal sealed class CandidateDictionary
     /// 残りはかなのまま付ける (箸を / 端を)。
     /// </summary>
     // 語の後ろに付いていてよい助詞・「だ」など
-    private static readonly HashSet<string> Endings =
+    private static readonly FrozenSet<string> Endings =
         ["", "を", "が", "は", "に", "で", "と", "も", "へ", "の", "や", "な", "だ", "です", "から", "まで", "より", "って", "とか", "さ", "ね", "よ"];
 
     /// <summary>候補 (同音異義語などの後ろに絵文字・顔文字)。</summary>

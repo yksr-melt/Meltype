@@ -124,10 +124,6 @@ public sealed class MeltypeRuntime : IDisposable
 
     internal ConversionHistory History => Learning.History;
 
-    internal LanguageMemory Languages => Learning.LanguageMemory;
-
-    internal ChoiceCounts TranslationHistory => Learning.Translations;
-
     /// <summary>予測変換のために覚えた、確定した語句。</summary>
     internal PhraseHistory Phrases => Learning.Phrases;
 
@@ -167,7 +163,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     /// <param name="countKeys">受け持った打鍵を数える (<see cref="StartKeyCount"/> を呼んだとき)。フックで数える Windows では付けない。</param>
     public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, Action<Correction>? corrected = null, bool countKeys = false) =>
-        new(environment, SessionParts(Converter, Converter.Candidates, Converter.Reading, corrected) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
+        new(environment, SessionParts(Converter, Converter.Reading, corrected) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
 
     private KeyCounter? _keyCounter;
     private ITimer? _keyCountSave;
@@ -179,7 +175,7 @@ public sealed class MeltypeRuntime : IDisposable
     /// </summary>
     public KeyCounter StartKeyCount()
     {
-        var counter = new KeyCounter(Path.Combine(DataDirectory, KeyCounter.FileName));
+        var counter = KeyCounter.Open(DataDirectory);
         _keyCounter = counter;
         _keyCountSave = _time.CreateTimer(_ => counter.Save(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
         _discordPresence = new DiscordPresence(
@@ -205,12 +201,12 @@ public sealed class MeltypeRuntime : IDisposable
         var records = ZenzaiConverter.ServerRecords(DataDirectory);
         ZenzaiConverter.EndStaleServers(records);
         var mozc = new MozcConverter(mozcEngine ?? MozcServer(MozcServerPath(appDirectory)), _time);
-        var zenzai = new ZenzaiHolder((server, model, device) => ZenzaiHolder.CreateAndWarmUp(server, model, device, records, mozc, _time), _time);
+        var zenzai = new ZenzaiHolder((server, model) => ZenzaiHolder.CreateAndWarmUp(server, model, records, mozc, _time), _time);
         _converters.Add(mozc);
         _converters.Add(zenzai);
         ZenzaiStatus = () => Settings.Current.UseZenzai ? zenzai.Status ?? "まだ起動していません (日本語を変換すると起動します)" : null;
         var converter = new HybridConverter(mozc, () => Settings.Current is { UseZenzai: true } settings
-            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory), settings.ZenzaiDevice)
+            ? zenzai.Get(ZenzaiBundle.ServerPath(settings.ZenzaiServerPath, appDirectory), ZenzaiBundle.ModelPath(settings.ZenzaiModelPath, appDirectory))
             : zenzai.Get("", ""));
         ForgetZenzaiHallucinations(converter);
         ConnectUserDictionary(converter);
@@ -273,17 +269,15 @@ public sealed class MeltypeRuntime : IDisposable
     public Func<string?> ZenzaiStatus { get; private set; } = () => null;
 
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。converter は変換エンジン (テストでは偽物)。</summary>
-    /// <param name="candidates">読みの変換候補の一覧 (<see cref="HybridConverter.Candidates"/>)。</param>
     /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="HybridConverter.Reading"/>)。</param>
-    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, Deadline, IReadOnlyList<string>>? candidates, Func<string, string?> readingOf,
-        Action<Correction>? corrected = null)
+    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, string?> readingOf, Action<Correction>? corrected = null)
     {
         var services = _shared with
         {
             UserDictionary = UserDictionary,
             Predictor = new Predictor(Phrases, () => UserDictionary.Words.Select(w => (w.Reading, w.Word)), History),
         };
-        return new SessionParts(Detector, new ConversionService(converter, candidates), services)
+        return new SessionParts(Detector, new ConversionService(converter), services)
         {
             // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,

@@ -40,9 +40,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     internal CompositionEnv WaitingForInput() => LateResults ? this with { Deadline = Deadline.After(Time, InputBudget) } : this;
 
-    /// <summary>ライブ変換では待たない。後から結果を受け取れないフロントは、今までどおり待つ。</summary>
-    internal CompositionEnv WithoutWaiting() => LateResults ? this with { Deadline = Deadline.Expired } : this;
-
     /// <summary>
     /// 英数状態で打ち始めた文字がローマ字 (日本語) かを判定する。null なら英数状態では判定しない。
     /// 引数は (打った英字, もう続きが無いか)。
@@ -72,9 +69,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
     /// </summary>
     public bool CanDeleteBackward { get; init; } = true;
-
-    /// <summary>出来事を処理する時刻 (ミリ秒)。</summary>
-    public long NowMs { get; init; }
 
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
@@ -123,11 +117,10 @@ internal sealed record OwnCommit(string? Shown, string Text);
 /// 直前の確定 (出来事をまたいで残す)。
 /// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
 /// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
-/// Committed は続けて確定した文字の終わりの部分 (確定し直しで消す文字を、フロントで確かめられるように)。
 /// </summary>
-internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable, string Committed)
+internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable)
 {
-    public static readonly LastCommit None = new(null, [], "");
+    public static readonly LastCommit None = new(null, []);
 }
 
 /// <summary>
@@ -257,8 +250,6 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
     public string? Engine => Clause.Engine;
 
     public string? ZenzaiText => Clause.ZenzaiText;
-
-    public IReadOnlyList<CandidateNote>? Notes => Clause.Notes;
 
     public IReadOnlyList<string?>? Colors => Clause.Colors;
 

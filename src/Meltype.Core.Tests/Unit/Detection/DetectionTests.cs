@@ -9,7 +9,7 @@ namespace Meltype.Tests;
 
 public static class DetectionTests
 {
-    private static readonly ScoreEngine Engine = CreateEngine();
+    private static ScoreEngine Engine => CreateEngine();
 
     private static void ExpectJapanese(params string[] words)
     {

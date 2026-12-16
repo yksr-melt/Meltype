@@ -50,6 +50,27 @@ internal abstract class TestConverter : IKanjiConverter
         ConvertClauses(hiragana, before) ?? (Convert(hiragana, before) is { } text ? [new ConversionClause(hiragana, text)] : null);
 }
 
+/// <summary>
+/// 変換エンジン inner の答えの文節に、文節の読みの候補の一覧 more を持たせる (more が空ならその文節は inner の候補のまま)。
+/// inner が答えない読みも、more に候補があれば、かなのままの 1 文節に候補を持たせて答える。
+/// </summary>
+internal sealed class MoreCandidatesConverter(IKanjiConverter inner, Func<string, IReadOnlyList<string>> more) : IKanjiConverter
+{
+    public IReadOnlyList<ConversionClause>? Convert(ConversionRequest request) => With(request, inner.Convert(request));
+
+    public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => With(request, inner.Cached(request));
+
+    public event Action? ResultReady
+    {
+        add => inner.ResultReady += value;
+        remove => inner.ResultReady -= value;
+    }
+
+    private List<ConversionClause>? With(ConversionRequest request, IReadOnlyList<ConversionClause>? answer) =>
+        answer?.Select(c => more(c.Reading) is { Count: > 0 } found ? c with { Candidates = found } : c).ToList()
+        ?? (more(request.Hiragana) is { Count: > 0 } only ? [new ConversionClause(request.Hiragana, request.Hiragana) { Candidates = only }] : null);
+}
+
 /// <summary>テストから変換エンジンを呼ぶ。deadline を渡さなければ、答えるまで待つ。</summary>
 internal static class ConverterCalls
 {

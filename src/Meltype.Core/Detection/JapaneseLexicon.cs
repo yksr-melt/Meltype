@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Collections.Frozen;
 using Meltype.Detection;
 using Meltype.Libraries.Lexicon;
 
@@ -102,7 +104,7 @@ internal sealed class JapaneseLexicon
     /// 英単語の後ろにかなで続けやすい ん・て形に付く語 (てる・ちゃう)。ほかの 2 文字以上の付属語 (ます・ません) は、英単語を切り出した残りにはまずならず、
     /// なっても日本語の根拠として十分なので入れない。
     /// </summary>
-    private static readonly HashSet<string> InflectionAuxiliaries = ["う", "た", "て", "ば", "れ", "ん", "てる", "てた", "ている", "てい", "ていた", "ちゃう", "ちゃった"];
+    private static readonly FrozenSet<string> InflectionAuxiliaries = ["う", "た", "て", "ば", "れ", "ん", "てる", "てた", "ている", "てい", "ていた", "ちゃう", "ちゃった"];
 
     /// <summary>kana が、活用した形の後ろにしか付かない付属語か。</summary>
     internal static bool IsInflectionAuxiliary(string kana) => InflectionAuxiliaries.Contains(kana);
@@ -160,7 +162,7 @@ internal sealed class JapaneseLexicon
     internal static bool IsFunctionWord(ReadOnlySpan<char> kana) => Function.Contains(kana);
 
     // 助詞・助動詞・よく付く語。1 文字でも語として数える。
-    private static readonly string[] FunctionWords =
+    private static readonly ImmutableArray<string> FunctionWords =
     [
         "は", "が", "を", "に", "で", "と", "も", "へ", "の", "や", "か", "ね", "よ", "な", "わ", "さ", "ぞ", "ぜ",
         "だ", "です", "でし", "でしょ", "ます", "まし", "ませ", "ましょ", "た", "て", "で", "だっ", "ない", "なかっ", "なく", "なけれ",
@@ -173,8 +175,8 @@ internal sealed class JapaneseLexicon
         "ないで", "なくて", "られた", "れた", "ください", "でしょうか", "ですか", "ますか", "ですね", "ますね", "ですよ", "ますよ",
     ];
 
-    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Function =
-        new HashSet<string>(FunctionWords, StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
+    private static readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> Function =
+        FunctionWords.ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
     /// <summary>活用する語の、付属語が続く形 (たべ、かき・かか・かい、はやく・はやかっ …)。</summary>
     private static void AddConjugations(string word, string kind, List<string> forms)
@@ -231,11 +233,11 @@ internal sealed class JapaneseLexicon
     }
 
     // 五段の語尾 → あ段・い段・え段・お段
-    private static readonly Dictionary<char, string> Rows = new()
+    private static readonly FrozenDictionary<char, string> Rows = new Dictionary<char, string>()
     {
         ['う'] = "わいえお", ['く'] = "かきけこ", ['ぐ'] = "がぎげご", ['す'] = "さしせそ", ['つ'] = "たちてと",
         ['ぬ'] = "なにねの", ['ぶ'] = "ばびべぼ", ['む'] = "まみめも", ['る'] = "らりれろ",
-    };
+    }.ToFrozenDictionary();
 
     /// <summary>
     /// 英字の並びが、ローマ字としてよく使う日本語になるか (kyouha = きょう|は、sushi = すし)。

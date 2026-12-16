@@ -39,6 +39,15 @@ public static class RewriteTests
     }
 
     [Fact]
+    public static void ProperNouns_AreNotRecasedWhereQuoted()
+    {
+        // Quoted には、同じ入力の中で語より前に打った文字を渡す
+        var context = Context with { Quoted = typed => typed.EndsWith('"') };
+        Assert.Equal("\" iphone", string.Join(" ", RewriteRules.Typed([E("\""), E("iphone")], context).Select(r => r.Text)));
+        Assert.Equal("iPhone", string.Join(" ", RewriteRules.Typed([E("iphone")], context).Select(r => r.Text)));
+    }
+
+    [Fact]
     public static void Rewritten_KeepsTheOriginalAsTheNextCandidate()
     {
         Assert.Equal("GitHub github", string.Join(" ", RewriteRules.Word("github", Context).Candidates));

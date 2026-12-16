@@ -820,8 +820,8 @@ internal sealed class TipServer : IDisposable
     {
         private readonly TipServer _server;
         private readonly uint _processId;
-        // つながったときにはまだウィンドウが無いことがあるので、Java のアプリ (Minecraft など) は要求のたびに前面のウィンドウを見る
-        private readonly bool _java;
+        // つながったときにはまだウィンドウが無いことがあるので、ほかのアプリのゲームエンジンのウィンドウは要求のたびに前面のウィンドウを見る
+        private readonly bool _external;
         private bool _looksLikeGame;
 
         public TipConnection(TipServer server, string? process, uint processId)
@@ -831,7 +831,7 @@ internal sealed class TipServer : IDisposable
             Process = process;
             // 自分の画面の接続では、PID はクリップボードの判定にだけ使う。
             var isExternal = processId != 0 && processId != (uint)Environment.ProcessId;
-            _java = isExternal && ForegroundTracker.IsJava(processId);
+            _external = isExternal;
             _looksLikeGame = isExternal && ForegroundTracker.LooksLikeGame(processId);
             Host = server._createHost(this);
         }
@@ -843,7 +843,7 @@ internal sealed class TipServer : IDisposable
         /// <summary>DLL が読めない事実を足す。</summary>
         public ImeField WithFacts(ImeField field)
         {
-            if (_java && !_looksLikeGame) _looksLikeGame = ForegroundTracker.IsForegroundJavaGame(_processId);
+            if (_external && !_looksLikeGame) _looksLikeGame = ForegroundTracker.IsForegroundGameWindow(_processId);
             var focus = _server._composition.Focus.Current;
             return field with
             {

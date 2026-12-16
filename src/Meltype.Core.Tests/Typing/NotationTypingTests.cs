@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using Meltype.Composition;
 using Meltype.Conversion.Utility;
 using Meltype.Config;
@@ -89,7 +90,7 @@ public static class NotationTypingTests
         empty.Type("\"\" ");
         Assert.Equal("“”", empty.Host.View!.Candidates[0]);
         // 選択した文字を囲む候補も、選んだ形の開きと閉じで囲む
-        foreach (var (form, expected) in new[] { ((string?)null, "”今日”"), ("“”", "“今日”"), ("〝〟", "〝今日〟") })
+        foreach (var (form, expected) in new[] { ((string?)null, "\"今日\""), ("“”", "“今日”"), ("〝〟", "〝今日〟") })
         {
             var wrap = new Keyboard();
             if (form is not null) wrap.Symbols["\"\""] = form;
@@ -138,21 +139,23 @@ public static class NotationTypingTests
         AssertCommitted(("printf(\"nihongo\")", "printf(\"にほんご\")"), ("printf('nihongo')", "printf('にほんご')"), ("printf(\"hello\")", "printf(\"hello\")"),
             ("{a{nihon}b}", "{a{にほん}b}"), ("{nihon{a}b}", "{にほん{a}b}"),
             // 日本語だけの中の記号は全角のまま
-            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("\"kyou\"", "”きょう”"), ("[kyou]", "「きょう」"), ("don't", "don't"),
+            ("{{nihon}a}", "｛｛にほん｝あ｝"), ("[kyou]", "「きょう」"), ("don't", "don't"),
+            // 引用符は、日本語だけの中でも括弧の ( ) と同じく打った半角のまま
+            ("\"kyou\"", "\"きょう\""), ("'kyou'", "'きょう'"), ("kare\"kyou\"toitta", "かれ\"きょう\"といった"),
             // 英字に挟まれた ' (it's) はアポストロフィなので組に数えず、外側の ' どうしを英語のそばの組として半角にする
             ("kyouha'it's'desu", "きょうは'it's'です"));
     }
     [Fact]
     public static void PairedSymbols_ConversionKeepsThePairInTheSameForm()
     {
-        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする ("今日” にしない)
+        // 変換は記号でなく中の語から選び、記号の形を選び直したら対の相手も同じ形にする (＂今日" にしない)
         var k = new Keyboard();
         k.Type("\"kyou\" ");
         Assert.Equal("今日", k.Host.View!.Candidates[0]);
         k.Press(VirtualKeys.Left);
         k.Press(VirtualKeys.Down);
         k.Press(VirtualKeys.Return);
-        Assert.Equal("\"今日\"", k.Host.Document);
+        Assert.Equal("＂今日＂", k.Host.Document);
         // 中が空の組のすぐ後ろが英語なら、組ごと半角
         AssertCommitted(("''Go", "''Go"), ("kyou(Go!)", "きょう(Go!)"));
         foreach (var (typed, resize, committed) in new[]
@@ -302,7 +305,7 @@ public static class NotationTypingTests
     /// <summary>読みの 、。 はそのまま、，． は半角の , . にして返す変換エンジン (半角の , . を確定して覚えた Mozc の代わり)。</summary>
     private sealed class PunctuationEchoConverter : TestConverter
     {
-        private static readonly (string Kana, string Text)[] Words = [("わたしは", "私は"), ("りんご", "林檎"), ("3こ", "3個")];
+        private static readonly ImmutableArray<(string Kana, string Text)> Words = [("わたしは", "私は"), ("りんご", "林檎"), ("3こ", "3個")];
 
         public List<string> Received { get; } = [];
 
@@ -559,6 +562,37 @@ public static class NotationTypingTests
         k.Type(" ");
         Assert.Equal("Google", k.Host.View!.Clauses![0], "候補に正しい大文字小文字の形がある");
     }
+    [Fact]
+    public static void ProperNouns_StayLowercaseInQuotesInAnyField()
+    {
+        // コードの入力欄でなくても (チャット・Markdown)、引用符・コードの中の名前は直さない
+        foreach (var (preceding, typed, expected) in new[]
+                 {
+                     ("docker pull \"", "mysql", "mysql"),
+                     ("require('", "mysql", "mysql"),
+                     ("`", "mysql", "mysql"),                                    // Markdown のインラインコード
+                     ("```\nconst a = 1;\n", "mysql", "mysql"),                  // Markdown のコードブロック
+                     ("これは ", "mysql", "MySQL"),                               // 文章の中は直す
+                     ("\"a\" ", "mysql", "MySQL"),                               // 閉じた引用符の後
+                     ("don't ", "mysql", "MySQL"),                               // 語の中の '
+                     ("\"\n", "mysql", "MySQL"),                                 // 前の行の引用符
+                     ("\"a\\\"", "mysql", "mysql"),                              // \" は閉じない
+                     ("config = \"\"\"\nhost: ", "mysql", "mysql"),              // 前の行から続く複数行の文字列 (Python)
+                     ("x = \"\"\"\nfoo\n\"\"\"\n", "mysql", "MySQL"),            // 閉じた複数行の文字列の次の行
+                     ("# \"\"\" in comment\nconfig = \"\"\"\nhost: ", "mysql", "mysql"), // コメントの中の """ は数えない
+                     ("marker = '\"\"\"'\nconfig = \"\"\"\nhost: ", "mysql", "mysql"), // 文字列の中の """ は数えない
+                     ("```js\n", "mysql", "mysql"),                              // 言語名のあるコードブロック
+                     ("```\ncode\n```\n", "mysql", "MySQL"),                     // 閉じたコードブロックの後
+                     ("s = \"```\"\n", "mysql", "MySQL"),                        // 文字列の中の ``` は数えない
+                 })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = preceding;
+            k.Type(typed);
+            Assert.Equal(expected, k.Showing, preceding);
+        }
+    }
+
     [Fact]
     public static void ProperNouns_AutoCapitalizeMixedInternalUpper()
     {

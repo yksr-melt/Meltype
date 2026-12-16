@@ -31,7 +31,7 @@ public static class CommittedClausesTests
         var (state, env) = Composing("tanniwotoru", liveConversion: false);
         Press(state, env, VirtualKeys.Space, ' ');
         Press(state, env, VirtualKeys.Left);
-        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, VirtualKeys.Left, null, Shift: true, false, false, false, _now += 100));
+        CompositionController.Press(state, env, new KeyPress(VirtualKeys.Left, VirtualKeys.Left, null, Shift: true, false, false, false, state.Keys.LastPress.TimeMs + 100));
         Assert.Equal("たんい|単位|単位 / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
         Press(state, env, VirtualKeys.F6);
         Assert.Equal("たんい|単位|たんい / をとる|をとる|をとる", Joined(CompositionCommit.CommittedClauses(Scene(state), env)));
@@ -153,6 +153,30 @@ public static class CommittedClausesTests
         }
     }
 
+    [Fact]
+    public static void WholeKanaWithLateAnswers_UsesWhatWasShownWhenTheFormWasChosen()
+    {
+        // 答えを後から受け取れるフロントでは、F6 を押した後にも答えが届いて組み立て直す。覚えるかは、F6 を押したときに見えていた文字で決める
+        foreach (var shownBeforeF6 in new[] { true, false })
+        {
+            var history = new ConversionHistory(null);
+            var converter = new LateItteConverter { Answered = shownBeforeF6 };
+            var (state, env) = Composing("itte", liveConversion: true, converter, new CompositionServices { History = history }, lateResults: true);
+            Press(state, env, VirtualKeys.F6);
+            converter.Answered = true;
+            CompositionController.RefreshConversion(state, env);
+            Press(state, env, VirtualKeys.Return, '\r');
+            Assert.Equal(shownBeforeF6 ? "いって" : null, history.Get("いって"), shownBeforeF6 ? "F6 の前に 言って が見えていた" : "F6 の後に 言って が届いた");
+        }
+    }
+
+    private sealed class LateItteConverter : TestConverter
+    {
+        public bool Answered { get; set; }
+
+        public override string? Convert(string hiragana, string? before) => Answered && hiragana == "いって" ? "言って" : null;
+    }
+
     private sealed class ItteConverter : TestConverter
     {
         public override IReadOnlyList<Conversion.Engines.ConversionClause>? ConvertClauses(string hiragana, string? before) => hiragana switch
@@ -166,22 +190,22 @@ public static class CommittedClausesTests
         };
     }
 
-    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Conversion.Engines.IKanjiConverter? converter = null, CompositionServices? services = null)
+    private static (CompositionState State, CompositionEnv Env) Composing(string typed, bool liveConversion, Conversion.Engines.IKanjiConverter? converter = null, CompositionServices? services = null,
+        bool lateResults = false)
     {
         var state = new CompositionState();
-        var env = new CompositionEnv(TypingHarness.Detector, new Conversion.ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices(),
+        var env = new CompositionEnv(Detection.CompositionDetector.CreateDefault(), new Conversion.ConversionService(converter ?? new TypingHarness.FakeConverter()), services ?? new CompositionServices(),
             new Settings { LiveConversion = liveConversion })
         {
             Context = () => TextContext.None,
+            LateResults = lateResults,
         };
         foreach (var c in typed) Press(state, env, char.ToUpperInvariant(c), c);
         return (state, env);
     }
 
-    private static long _now = 1000;
-
     private static void Press(CompositionState state, CompositionEnv env, int vk, char? ch = null) =>
-        CompositionController.Press(state, env, new KeyPress(vk, vk, ch, false, false, false, false, _now += 100));
+        CompositionController.Press(state, env, new KeyPress(vk, vk, ch, false, false, false, false, state.Keys.LastPress.TimeMs + 100));
 
     private static CompositionScene.WithInput Scene(CompositionState state) => (CompositionScene.WithInput)state.Scene;
 
