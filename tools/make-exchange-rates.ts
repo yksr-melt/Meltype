@@ -35,6 +35,7 @@ const out = join(
   dirname(fileURLToPath(import.meta.url)),
   "..",
   "dictionaries",
+  "tables",
   "exchange-rates.txt",
 );
 writeFileSync(out, lines.join("\n") + "\n");
