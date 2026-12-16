@@ -62,6 +62,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      # ビルドの大半は mozc-server の Bazel のビルド。cache.nixos.org に無いパスを Cachix の meltype に置き、次の run から取る。
+      # secret を読めない run (fork・Dependabot の PR) は取るだけで置かない。
+      # Cachix の meltype と secret の CACHIX_AUTH_TOKEN は aster-void が管理している
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: meltype
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       # checks に入れたパッケージのビルド (テスト込み) と、flake の出力の評価
       - name: nix flake check
         run: nix flake check -L

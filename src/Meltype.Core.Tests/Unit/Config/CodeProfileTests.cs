@@ -114,6 +114,32 @@ public static class CodeProfileTests
     }
 
     [Fact]
+    public static void GameProfileMigratedToV18_BecomesGeneral()
+    {
+        // 「ゲームでは止める」とアプリの種類「ゲーム」は消した (ゲームは Meltype が判定する)。前の版の値は捨て、種類「ゲーム」は「一般」として読む
+        using var directory = new TempDirectory();
+        const string values = """
+            "StopInGames": false,
+            "AppRules": [{ "Process": "mygame.exe", "Profile": "Game", "TextInput": true }],
+            "AppKinds": [{ "Name": "ゲームの種類", "Base": "Game", "LiveConversion": false }]
+            """;
+        // 版 16 以下は、アプリ別設定を読む v17 の移行より前に直す
+        foreach (var version in new[] { 15, 17 })
+        {
+            var path = directory.Write($"config-{version}.json", $$"""{ "SettingsVersion": {{version}}, {{values}}, "Profiles": [{ "Name": "仕事", "Values": { {{values}} } }] }""");
+            var loaded = Settings.Load(path);
+            foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
+            {
+                Assert.Equal(AppProfile.General, settings.ProfileFor("mygame.exe"));
+                Assert.True(settings.TreatsAsTextInput("mygame.exe"), $"版 {version}: ほかのアプリ別設定は残す");
+                Assert.Equal(AppProfile.General, settings.AppKinds.Single().Base);
+            }
+            Assert.True(!File.ReadAllText(path).Contains("StopInGames", StringComparison.Ordinal), $"版 {version}: 移した config.json に消した設定を書かない");
+            Assert.True(!File.Exists(path + ".broken"), $"版 {version}: 読めないファイルとして退避しない");
+        }
+    }
+
+    [Fact]
     public static void AppRulesEditedOnScreen_SaveOnlyChangesFromTheDefaults()
     {
         var settings = new Settings { AppRules = [new AppRule { Process = "line.exe", Enabled = false }, new AppRule { Process = "Code.exe", Enabled = false, Profile = AppProfile.Code }] };

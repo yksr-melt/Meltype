@@ -190,7 +190,7 @@ public sealed record AppRule
 }
 
 /// <summary>
-/// ユーザーが作るアプリの種類 (例: 「チャット」「ゲーム」)。一般 / コード を元に、自動判定・ライブ変換を変えられる。
+/// ユーザーが作るアプリの種類 (例: 「チャット」)。一般 / コード を元に、自動判定・ライブ変換を変えられる。
 /// null の項目は全体の設定のまま。
 /// </summary>
 public sealed class AppKind
@@ -224,8 +224,6 @@ public enum AppProfile
     [Description("一般")] General,
     /// <summary>コードエディター・ターミナル。英数が基本で、コメントと文字列 ("…") の中だけ日本語を判定する。</summary>
     [Description("コード")] Code,
-    /// <summary>ゲーム。Meltype キーボードは何もしない (キーを横取りせず、Windows の IME の ON/OFF にも触らない。ゲームのチャットは Windows の IME で打つ)。Meltype IME は英数で始め、英数ではキーを横取りしない (ImeFields.IsGame)。</summary>
-    [Description("ゲーム")] Game,
 }
 
 /// <summary>
@@ -503,11 +501,6 @@ public sealed class Settings
     [Category("動作する場面"), DisplayName("ほかのソフトが送ったキーも処理する"), Platforms(Platform.Windows),
      Description("例: タッチキーボード・AnyDesk・ULE4JIS・マクロ")]
     public bool AllowInjectedInput { get; set; }
-
-
-    [Category("動作する場面"), DisplayName("ゲームでは止める"), Platforms(Platform.Windows),
-     Description("Steam などにないゲームは、アプリ別設定で種類を「ゲーム」にします。")]
-    public bool StopInGames { get; set; } = true;
 
     [Category("動作する場面"), DisplayName("アプリ別設定"), Description("macOS は bundle ID、Linux はプログラム名で指定します。")]
     public List<AppRule> AppRules { get; set; } = [];
@@ -793,6 +786,8 @@ public sealed class Settings
         if (fileVersion < 13) MigrateToV13(raw);
         if (fileVersion < 15) MigrateToV15(raw);
         if (fileVersion < 16) MigrateToV16(raw);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
+        if (fileVersion < 18) MigrateToV18(raw);
         if (fileVersion < 17) MigrateToV17(raw);
     }
 
@@ -845,7 +840,7 @@ public sealed class Settings
             if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 17;
+    public const int CurrentVersion = 18;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -931,12 +926,6 @@ public sealed class Settings
         processName is { Length: > 0 } && DefaultRulesByProcess.TryGetValue(processName, out var rule) ? rule.ToRule() : null;
 
     public bool IsAppEnabled(string? processName) => FindRule(processName)?.Enabled ?? true;
-
-    /// <summary>
-    /// ゲームか (Meltype キーボードは止める。Meltype IME は英数で始める): アプリ別設定の種類が「ゲーム」か、アプリ別設定が無く、ゲームのフォルダーにあるアプリ (looksLikeGame) で「ゲームでは止める」が ON。
-    /// </summary>
-    public bool IsGame(string? processName, bool looksLikeGame) =>
-        ProfileFor(processName) == AppProfile.Game || (StopInGames && looksLikeGame && FindRule(processName) is null);
 
     /// <summary>アプリの種類 (アプリ別設定に無ければ一般)。独自の種類なら、その元にした種類。</summary>
     public AppProfile ProfileFor(string? processName) =>
@@ -1104,6 +1093,7 @@ public sealed class Settings
         //      JapanesePunctuationAfterEnglish (英字の後ろの , . も句読点にする) を消して、いつも ON の動きにした。移す値は無い。
         // v16: 「記号の形」の引用符の行 (" ') を、開きと閉じの組の行 ("" '') にした。読み込む前の JSON で移す (MigrateToV16)。
         // v17: アプリ別設定に既定のルールを保存しないようにした。読み込む前の JSON で移す (MigrateToV17)。
+        // v18: 「ゲームでは止める」とアプリの種類「ゲーム」を消し、ゲームは Meltype が判定するようにした。読み込む前の JSON で移す (MigrateToV18)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1270,6 +1260,19 @@ public sealed class Settings
         }
     }
 
+    /// <summary>
+    /// v18: 「ゲームでは止める」(StopInGames) とアプリの種類「ゲーム」を消した。ゲームは Meltype が判定する (ImeTrait.Game)。
+    /// 種類「ゲーム」のアプリ別設定とユーザーが作った種類は「一般」にする (知らない値のままだと読み込めない)。
+    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
+    /// </summary>
+    internal static void MigrateToV18(JsonObject values)
+    {
+        values.Remove("StopInGames");
+        foreach (var (list, key) in new[] { (nameof(AppRules), nameof(AppRule.Profile)), (nameof(AppKinds), nameof(AppKind.Base)) })
+            foreach (var item in (values[list] as JsonArray ?? []).OfType<JsonObject>())
+                if (item[key] is JsonValue value && value.TryGetValue<string>(out var name) && name == "Game") item[key] = nameof(AppProfile.General);
+    }
+
     private static void MigrateAppListsToV8(JsonObject values)
     {
         string[] lists = ["PasteApps", "NoPasteApps", "TextInputApps"];
@@ -1366,6 +1369,8 @@ public sealed class Settings
             MigrateToV15(values);
         }
         if (version < 16) MigrateWithProfiles(values, MigrateToV16);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
+        if (version < 18) MigrateWithProfiles(values, MigrateToV18);
         if (version < 17) MigrateWithProfiles(values, MigrateToV17);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
