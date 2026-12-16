@@ -247,6 +247,7 @@ Steinway	CLASS PROPER_NOUN	SPELLING steinway	READING すたいんうぇい
 # Nix (nix が にx、nixos が にぉs になっていた)
 Nix	CLASS PROPER_NOUN	SPELLING nix	READING にっくす
 NixOS	CLASS PROPER_NOUN	SPELLING nixos	READING にっくすおーえす
+Cachix	CLASS PROPER_NOUN	SPELLING cachix	READING きゃっしくす
 
 # Issue #1548 (IME の名前)
 Zenzai	CLASS PROPER_NOUN	SPELLING zenzai	READING ぜんざい
