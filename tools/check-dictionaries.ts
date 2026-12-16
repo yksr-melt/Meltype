@@ -170,7 +170,7 @@ const dictionaries: Record<string, Config> = {
   // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ
   "kana-layouts.txt": {
     format: tabbed(3, 3, ([layout, keys, kana]) => [
-      /^[A-Z][A-Za-z]+$/.test(layout)
+      /^[A-Z][A-Za-z0-9]+$/.test(layout)
         ? null
         : `配列「${layout}」が KanaLayout の名前でない`,
       /^([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])*$/.test(

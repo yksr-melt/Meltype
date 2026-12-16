@@ -41,6 +41,19 @@ public static class KanaLayoutTests
     }
 
     [Fact]
+    public static void KanaLayout_Tsuki2263_PrefixShift()
+    {
+        // 月配列 2-263 式: D・K のどちらの後も同じ 2 段目 (F = あ)。濁点・半濁点は後から打つ (S L = が、A / = ぱ)
+        var k = Layout(KanaLayout.Tsuki2263);
+        k.TypeKanaKeys("qdfkfsla/");
+        Assert.Equal("そああがぱ", k.Showing);
+        // シフトのキー自身にも 2 段目がある (D D = ら、K K = も)
+        var same = Layout(KanaLayout.Tsuki2263);
+        same.TypeKanaKeys("ddkk");
+        Assert.Equal("らも", same.Showing);
+    }
+
+    [Fact]
     public static void KanaLayout_Tsuki_PrefixAppliesOnlyToNextKey()
     {
         // 前置シフトは次の 1 打鍵だけ (D J J → お う)
