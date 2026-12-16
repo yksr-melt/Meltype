@@ -58,7 +58,7 @@ internal static class ImeSession
         if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.LastSnippet = null;
         AltKeys.NoteAltInterruption(state, e);
         ApplyFacts(state, e, settings);
-        var game = ApplyGame(state, env.Settings);
+        var game = ApplyGame(state);
         var before = CodeLines.LineBefore(state, e.Field);
         var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field);
         if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game, before);
@@ -94,11 +94,11 @@ internal static class ImeSession
     }
 
     /// <summary>ゲームか (<see cref="ImeFields.IsGame"/>)。ゲームに入ったら英数にし、チャット欄を開いたら日本語にする (閉じたら英数に戻すのは <see cref="Handle"/>)。</summary>
-    private static bool ApplyGame(ImeSessionState state, Settings all)
+    private static bool ApplyGame(ImeSessionState state)
     {
-        var game = ImeFields.IsGame(all, state.Field);
+        var game = ImeFields.IsGame(state.Field);
         if (game && !state.Game) CompositionController.SetDirect(state.Composition, true);
-        else if (state.Game && ImeFields.IsGameChat(all, state.Field)) CompositionController.SetDirect(state.Composition, false);
+        else if (state.Game && ImeFields.IsGameChat(state.Field)) CompositionController.SetDirect(state.Composition, false);
         state.Game = game;
         return game;
     }

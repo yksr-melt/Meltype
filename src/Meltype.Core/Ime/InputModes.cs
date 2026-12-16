@@ -82,7 +82,7 @@ internal static class InputModes
 
     /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。</summary>
     public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
-        !ImeFields.IsGame(env.Settings, field) && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
+        !ImeFields.IsGame(field) && FieldModeOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
 
     /// <summary>
     /// 入力欄に入ってまだ何も打たないうちに切り替えたら、その入力欄のモードとして覚える。打ち始めたら (文字のキー・確定) 覚えない

@@ -10,7 +10,7 @@
 | 場面 | OS・フロントエンド | 開始を知る事実 | 今の動き |
 | --- | --- | --- | --- |
 | ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが結び付いたこと (下の「Meltype キーボードのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
-| ゲーム | Windows・Meltype キーボード (GLFW など入力コンテキストを外さないゲーム) | なし | ゲームでは止める。チャットを打つにはアプリ別設定で「入力欄とみなす」 |
+| ゲーム | Windows・Meltype キーボード (GLFW など入力コンテキストを外さないゲーム) | なし | ゲームでは止める。チャット欄が開いたことが分からないので、Meltype キーボードではチャットを打てない (Meltype IME を使う) |
 | ゲーム | Windows・Meltype IME | なし | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
 | ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
@@ -52,11 +52,11 @@ Windows のタッチキーボードは、フォーカスのある要素が UIA �
 | winit (`set_ime_allowed`: Bevy・Neovide など) | W1 | `ime.rs`。ゲームが呼ぶかは別 |
 | SDL3 (`SDL_StopTextInput`) | W1 | `SDL_windowskeyboard.c`。呼ばないゲームは外さない |
 | Minecraft 26.4-pre-2 (SDL3・LWJGL 3.4.3) | W1 | 実測 (2026-12)。ゲーム中は開閉が閉・変換モード 0。T でチャット欄を開くと開・25 になり、TIP が `Activate` する。送信・Esc で閉じると 40〜80 ms で閉・0 に戻る。クラス名は `SDL_app` |
-| Counter-Strike 2 (Source 2・SDL3 3.5.0) | W1 | `tier0.dll` が `SDL_StartTextInput`・`SDL_StopTextInput` を、`imemanager.dll` が `ImmAssociateContextEx` を import する。実測 (2026-12-06、Microsoft IME): ゲーム中に Y でチャット欄を開くと変換モード 9、Esc で閉じると 15〜40 ms で 0。メニューの操作中も 0 と 0 以外を行き来する。Meltype キーボード 1.8.0-pre.2 では、チャット欄が開いている間だけ受け持ち、閉じている間は移動のキーをゲームに通した。設定「ゲームでは止める」が OFF だとゲームと判定されず、受け持たない。クラス名は `SDL_app` |
-| Minecraft 26.3 (SDL3・LWJGL 3.4.3) | なし | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9、開閉は常に開。クラス名は `SDL_app` で、ゲームとは判定されない |
+| Counter-Strike 2 (Source 2・SDL3 3.5.0) | W1 | `tier0.dll` が `SDL_StartTextInput`・`SDL_StopTextInput` を、`imemanager.dll` が `ImmAssociateContextEx` を import する。実測 (2026-12-06、Microsoft IME): ゲーム中に Y でチャット欄を開くと変換モード 9、Esc で閉じると 15〜40 ms で 0。メニューの操作中も 0 と 0 以外を行き来する。Meltype キーボード 1.8.0-pre.2 では、チャット欄が開いている間だけ受け持ち、閉じている間は移動のキーをゲームに通した。クラス名は `SDL_app` |
+| Minecraft 26.3 (SDL3・LWJGL 3.4.3) | なし | 実測。チャット欄の開閉に関係なく、変換モードは常に 25 か 9、開閉は常に開。クラス名は `SDL_app` (ゲームと推測する) |
 | Unreal (UE4) | W1・W2 | ソースのミラー (`WindowsTextInputMethodSystem.cpp`)。入力欄の `ActivateContext` で `ImmAssociateContext(hwnd, IMMContextId)`・`AssociateFocus(hwnd, 入力欄の document manager)`、`DeactivateContext` で変換中の文字を `CPS_COMPLETE` してから全ウィンドウを `AssociateFocus(hwnd, TSFDisabledDocumentManager)`・`ImmAssociateContext(hwnd, nullptr)` にする。EULA のコードなので Meltype に流用しない |
 | Unreal (UE5) | 未確認 | |
-| THE FINALS (UE5、Steam の build 26706524) | W1 | 実行ファイルは暗号化されていて、import を静的に読めない。実測 (2026-12-08、Microsoft IME): ゲーム中に Enter でチャット欄を開くと 10〜45 ms で変換モード 25、Esc か Enter (送信) で閉じると 30 ms 以内に 0。開閉はどれも閉、キャレットは無い。ゲームのウィンドウ (`Discovery-d.exe`) は UI Automation で入力欄でない。Meltype キーボード 1.8.0-pre.3 では、チャット欄が開いている間だけ受け持ち (「nihongo」→「日本語」)、閉じている間は移動のキーをゲームに通した。設定「ゲームでは止める」が OFF の間は、チャット欄を開いても受け持たなかった (#1934)。Meltype IME は、起動の画面 (`Discovery.exe`) には読み込まれるが、ゲームのプロセスには読み込まれず (Meltype.exe に要求が来ない)、使えない。クラス名は `DefensiveApe\cd79aa1c`、ウィンドウのタイトルは「THE FINALS」の文字の間にゼロ幅の文字を挟んだもの |
+| THE FINALS (UE5、Steam の build 26706524) | W1 | 実行ファイルは暗号化されていて、import を静的に読めない。実測 (2026-12-08、Microsoft IME): ゲーム中に Enter でチャット欄を開くと 10〜45 ms で変換モード 25、Esc か Enter (送信) で閉じると 30 ms 以内に 0。開閉はどれも閉、キャレットは無い。ゲームのウィンドウ (`Discovery-d.exe`) は UI Automation で入力欄でない。Meltype キーボード 1.8.0-pre.3 では、チャット欄が開いている間だけ受け持ち (「nihongo」→「日本語」)、閉じている間は移動のキーをゲームに通した。Meltype IME は、起動の画面 (`Discovery.exe`) には読み込まれるが、ゲームのプロセスには読み込まれず (Meltype.exe に要求が来ない)、使えない。クラス名は `DefensiveApe\cd79aa1c`、ウィンドウのタイトルは「THE FINALS」の文字の間にゼロ幅の文字を挟んだもの |
 | Blender 5.3.0 | W1 | `intern/ghost/intern/GHOST_ImeWin32.cc`: テキスト入力を始めると `ImmAssociateContextEx(hwnd, NULL, IACE_DEFAULT)`、終えると `ImmAssociateContextEx(hwnd, NULL, 0)`。ボタンのテキストの編集と、`cursor_ime` を持つ領域 (Text Editor など) が始める。実測 (2026-12-06): 起動後の 3D ビューで変換モード 0。名前の欄の編集を始めると 25、Esc で 40 ms 以内に 0。Text Editor はマウスを乗せただけでは 0 のままで、クリックすると 25 になり、3D ビューにマウスを移しても 25 のまま。クラス名は `GHOST_WindowClass`。Meltype で打った実測 (2026-12-08、1.8.0-pre.3): Meltype IME では、名前の欄 (アウトライナーのダブルクリック) と Text Editor で日本語を打てる。3D ビューのキーは TIP に来ない。どちらも、日本語にするには利用者が切り替える。Meltype キーボードでは、Meltype.exe がウィンドウ全体をキャレットのある入力欄とみなし (W9)、3D ビューの G も受け持つ。名前の欄と Text Editor では、変換ボックスで確定しても Blender に文字が入らない (#1289)。確定した文字は `KEYEVENTF_UNICODE` の `SendInput` (VK_PACKET) で送るが、GHOST はキーを `WM_INPUT` で読んで `WM_CHAR` を捨て、文字を `MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR)` が 0 でないキーだけ `ToUnicodeEx` で作る (`GHOST_SystemWin32.cc` の `processKeyEvent`) |
 | Warframe (2026.10.28.09.54、Evolution Engine) | W1 | 実測 (2026-12-06、Microsoft IME): ログイン画面で EMAIL の欄にフォーカスがあると変換モード 25、空いているところをクリックすると 0、EMAIL の欄をクリックすると 25 に戻る。PASSWORD の欄にフォーカスがあると 0。開閉はどれも閉。船の中 (オービター) では、T でチャット欄を開くと 15 ms 以内に 25、Esc で閉じると 50 ms 以内に 0。チャット欄は最初のチュートリアルを終えるまで開けない。Meltype キーボード 1.8.0-pre.2 では、チャット欄が開いている間だけ受け持ち、閉じている間は移動のキーをゲームに通した (Warframe は全画面なので、設定「全画面アプリでは無効」を OFF にして確認した)。表示言語が英語のときは、チャットの日本語のフォントが無い。ランチャーの右上の言語を「日本語」にすると表示される。クラス名は `WarframePublicEvolutionGfxD3D11` |
 | Chromium の TSF (Electron: Figma など) | W2・W7 | main (2026-12) の `ui/base/ime/win/tsf_bridge.cc`: フォーカスのある要素が `TEXT_INPUT_TYPE_NONE` になると、NONE 用の document manager を `AssociateFocus` する。Windows 11 以降 (`GUID_COMPARTMENT_EMPTYCONTEXT` を取れるとき) は、その context に `GUID_COMPARTMENT_KEYBOARD_DISABLED`・`GUID_COMPARTMENT_EMPTYCONTEXT` を 1 で設定する。それより前の Windows では NULL の text store にして compartment を設定しない。パスワードの欄の context にも同じ 2 つを設定する。`tsf_bridge.cc`・`input_method_win_tsf.cc` に `ImmAssociateContext` はない。実測 (2026-12-06、Figma 126.12.8、Microsoft IME): 変換モードと開閉は、サインイン画面・キャンバス・テキストツールでの編集の間を移っても変わらない (変換モード 25、開閉は閉)。UI Automation のフォーカスのある要素は、キャンバスでは `Group` (AutomationId `hidden-input-activedescendant`、TextPattern なし)、テキストの編集中は `Document` (class `focus-target`、TextPattern あり) で、Esc で編集を終えるとキャンバスの `Group` に戻る。クラス名は `Chrome_WidgetWin_1`。Edge で Meltype IME を使った実測 (2026-12-06): ページの入力欄でないところと `input type=password` でキーを押すと、TIP は「この入力欄では使わない」としてキーを通す。パスワードの欄の種類は「IS_PRIVATE + IME 無効」。`textarea` は通常の入力欄 |
@@ -239,14 +239,14 @@ Meltype キーボードが、ゲームでチャット欄が開いている間だ
 
 1. 100 ms ごとに前面のウィンドウの変換モードと開閉を読む。読めたとき、変換モードが 0 でなければ入力コンテキストが結び付いている
 2. 外れているのを一度見たウィンドウだけ、結び付いたことを Core に送る。読めなかったときは何も判断しない
-3. Core は、ゲーム (アプリ別設定の種類か、「ゲームでは止める」) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする。閉じたら止めて英数に戻す
+3. Core は、ゲーム (`ImeTrait.Game`) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする。閉じたら止めて英数に戻す
 
-設定「ゲームでは止める」を OFF にすると、アプリ別設定のないゲームはゲームと判定されず、チャット欄を開いても受け持たない (項目名から期待する動きと逆。#1934)。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
+ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
 
 結び付いたことを送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
 
 W1 を使わないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
-その場合は今までどおり止まる。そうしたゲームでチャットを打つには、アプリ別設定で種類を「ゲーム」にして「入力欄とみなす」を ON にする (#2403)。
+その場合は止まったままで、Meltype キーボードではチャットを打てない (Meltype IME を使う)。
 
 ## Helix
 
