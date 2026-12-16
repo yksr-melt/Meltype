@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Mozc の mozc_server。nixpkgs の mozc を、native/mozc/MOZC_COMMIT の版に native/mozc/mozc.patch を当てたものにする。
+# Mozc の mozc_server と、Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。
+# nixpkgs の mozc を、native/mozc/MOZC_COMMIT の版に native/mozc/mozc.patch を当てたものにする。
+# mozc.data の作り方は native/mozc/build-mozc.sh と同じ (mozc_server は dictionary_meltype.txt を空にしてビルドし、語を入れてデータだけをビルドする)。
 # 固定出力のハッシュは native/mozc/MOZC_COMMIT.hash.nix。
 {
   lib,
@@ -23,6 +25,16 @@ let
   };
   # nixpkgs の mozc は mozc_tool (Qt) もビルドする。Meltype が使うのは mozc_server だけ
   bazelArgs = mozc.passthru.bazelCommonArgs ++ [ "server:mozc_server" ];
+  dataBazelArgs = mozc.passthru.bazelCommonArgs ++ [ "data_manager/oss:mozc_dataset_for_oss" ];
+  # make-meltype-dictionary.py が読むもの (merge-ut-dictionary.py は id.def と Mozc の辞書を読む関数)
+  meltypeSrc = lib.fileset.toSource {
+    root = ../..;
+    fileset = lib.fileset.unions [
+      ../../native/mozc/make-meltype-dictionary.py
+      ../../native/mozc/merge-ut-dictionary.py
+      ../../dictionaries/words
+    ];
+  };
   nativeBuildInputs = [
     mozc.passthru.bazel
     pkg-config
@@ -32,7 +44,8 @@ let
   vendorDeps = mozc.passthru.mkVendorDeps {
     pname = "mozc-server";
     version = commit;
-    inherit src nativeBuildInputs bazelArgs;
+    inherit src nativeBuildInputs;
+    bazelArgs = bazelArgs ++ [ "data_manager/oss:mozc_dataset_for_oss" ];
     buildInputs = [ ];
     hash = hashes.vendor;
   };
@@ -44,14 +57,20 @@ mozc.overrideAttrs (old: {
   # パッチのパスは Mozc のリポジトリのルートから (src/...)
   patches = [ ../../native/mozc/mozc.patch ];
 
+  # BUILD.bazel への足し方は native/mozc/build-mozc.sh と同じ
   postPatch = ''
     cd src
     ${mozc.passthru.setupBazelVendor vendorDeps}
+    sed -i -E 's/^( *)"dictionary09\.txt",$/&\n\1"dictionary_meltype.txt",/' data/dictionary_oss/BUILD.bazel
+    grep -q '"dictionary_meltype.txt"' data/dictionary_oss/BUILD.bazel
+    : > data/dictionary_oss/dictionary_meltype.txt
   '';
 
   buildPhase = ''
     runHook preBuild
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs bazelArgs}
+    python3 ${meltypeSrc}/native/mozc/make-meltype-dictionary.py --mozc-src . --words ${meltypeSrc}/dictionaries/words
+    bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs dataBazelArgs}
     runHook postBuild
   '';
 
@@ -59,6 +78,7 @@ mozc.overrideAttrs (old: {
   installPhase = ''
     runHook preInstall
     install -Dm555 bazel-bin/server/mozc_server $out/mozc_server
+    install -Dm444 bazel-bin/data_manager/oss/mozc.data $out/mozc.data
     install -Dm444 data/installer/credits_en.html $out/MOZC-CREDITS.html
     install -Dm444 ../LICENSE $out/MOZC-LICENSE.txt
     runHook postInstall

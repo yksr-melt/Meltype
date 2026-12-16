@@ -62,7 +62,11 @@ public static class SelfCheck
                 var clauses = converter.Convert(new ConversionRequest("きょうはいいてんき", null) { Zenzai = ZenzaiUse.MozcOnly })
                     ?? throw new InvalidOperationException("Mozc が変換しませんでした (理由はログの Mozc の行)");
                 var reading = converter.Reading("漢字") ?? throw new InvalidOperationException("Mozc が逆変換しませんでした (理由はログの Mozc の行)");
-                return $"{string.Concat(clauses.Select(c => c.Text))} / 漢字 → {reading}";
+                // 同梱の Mozc のデータ (mozc.data。MozcServer.LoadData) を読めていなければ、mozc.txt の活用しない語 (Mozc のデータにだけある 競プロ) が出ない。
+                // mozc.txt から 競プロ を消すときは、Mozc のデータにだけある別の語に替える
+                var word = string.Concat((converter.Convert(new ConversionRequest("きょうぷろ", null) { Zenzai = ZenzaiUse.MozcOnly }) ?? []).Select(c => c.Text));
+                if (word != "競プロ") throw new InvalidOperationException($"Mozc が Mozc のデータ (mozc.data) を読んでいません (きょうぷろ → {word}。理由はログの Mozc の行)");
+                return $"{string.Concat(clauses.Select(c => c.Text))} / 漢字 → {reading} / きょうぷろ → {word}";
             }
             finally
             {

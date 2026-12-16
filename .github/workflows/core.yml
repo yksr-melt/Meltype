@@ -3,7 +3,8 @@
 #   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
 #   精度の比較   … Pull Request・マージキューの統合結果とそのベースの精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
 #                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
-#                  ベースの側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)
+#                  ベースの側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)。Mozc のデータ (mozc.data) は
+#                  語の辞書を入れるので、ベースの側はベースの語の辞書で作る (語の辞書を変えた影響は比べる)
 #                  関連する変更が無いときだけ計測を省略する。変更の調査に失敗した場合は必須チェックを失敗にする。
 # 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
 # (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
@@ -48,6 +49,9 @@ jobs:
       # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も辞書も要らない。
       - name: Test Mozc-UT dictionary merge
         run: python3 native/mozc/tests/test_merge_ut_dictionary.py
+      # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。本物の Mozc は要らない。
+      - name: Test Meltype dictionary for Mozc
+        run: python3 native/mozc/tests/test_make_meltype_dictionary.py
 
   # 統合したコミットとそのベースの差分から、辞書の形式・精度の比較を流すか決める
   changes:
@@ -146,26 +150,37 @@ jobs:
       - name: 精度 (統合結果)
         if: needs.changes.outputs.core == 'true'
         run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
+      # ベースは、Mozc のコンテナから見えるようにリポジトリの中 (.base) に取り出す
+      - name: ベースを取り出す
+        if: needs.changes.outputs.core == 'true'
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: git worktree add .base "$BASE"
+      - uses: ./.github/actions/linux-mozc
+        if: needs.changes.outputs.core == 'true'
+        with:
+          words: .base/dictionaries/words
+          out: .base-mozc
       - name: 精度 (ベース)
         if: needs.changes.outputs.core == 'true'
         env:
           BASE: ${{ needs.changes.outputs.base }}
+          MELTYPE_MOZC: ${{ github.workspace }}/.base-mozc/mozc_server
         run: |
-          git worktree add "$RUNNER_TEMP/base" "$BASE"
           # main をビルドできなければ比べない (pr-checks.ts が「比べられません」と出す)。
           # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
-          if ! dotnet build "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release; then
+          if ! dotnet build ".base/src/Meltype.Core.DevTools" -c Release; then
             echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
             exit 0
           fi
           # ワークアラウンド: main が Mozc の変換ヘルパーを使う版 (native/mozc/mozc.patch が無い) なら、Pull Request の mozc_server とは
           # やり取りできないので、main の取得スクリプトでリリースのヘルパーを取って使う。mozc_server に移す Pull Request が main に入ったら消す
-          if [ ! -f "$RUNNER_TEMP/base/native/mozc/mozc.patch" ]; then
-            node "$RUNNER_TEMP/base/tools/fetch-mozc-helper.ts"
+          if [ ! -f ".base/native/mozc/mozc.patch" ]; then
+            node ".base/tools/fetch-mozc-helper.ts"
             unset MELTYPE_MOZC
           fi
           # Pull Request の例も確かめる (Pull Request で足した例も比べる)
-          dotnet run --project "$RUNNER_TEMP/base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
+          dotnet run --project ".base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
           # フラグの名前を変えたときなど、結果が無いまま比べずに成功にしない (#1842)
           if [ ! -f "$RUNNER_TEMP/base.json" ]; then
             echo "::error::main ($BASE) の --accuracy が結果を出しませんでした"
