@@ -127,6 +127,7 @@ internal static class UtilityConversions
         new UuidConversion(),
         new DiceConversion(),
         new VersionConversion(),
+        new ChemicalFormulaConversion(),
         new RelatedTermsConversion(),
         new KanjiPartsConversion(),
     ];
