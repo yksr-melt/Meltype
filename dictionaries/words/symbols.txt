@@ -2,8 +2,11 @@
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない記号と、記号を英字の読み (. , / ...) で出す語。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
-# 記号・句読点
+# 記号・句読点 (読点・当店・句点 は Mozc が出せる語。記号より先に出すために書く)
+読点	CLASS NOUN	READING とうてん
+当店	CLASS NOUN	READING とうてん
 、	CLASS SYMBOL	READING とうてん	READING ,
+句点	CLASS NOUN	READING くてん
 。	CLASS SYMBOL	READING くてん	READING .
 ー	CLASS SYMBOL	READING ちょうおん
 →	CLASS SYMBOL	READING やじるし	READING ー＞
@@ -19,6 +22,7 @@
 、、、	CLASS SYMBOL	READING ...
 〜	CLASS SYMBOL	READING なみだっしゅ
 ：	CLASS SYMBOL	READING ころん	READING たい	READING ひ
+@	CLASS SYMBOL	READING あっとまーく
 ＠	CLASS SYMBOL	READING @	READING あっとまーく
 ﹫	CLASS SYMBOL	READING @	READING あっとまーく
 ⓐ	CLASS SYMBOL	READING @

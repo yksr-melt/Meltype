@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
-"""Meltype の語の辞書 (dictionaries/words/ と special/mozc.txt) から、Mozc の辞書に無い語を Mozc の辞書の形で書き出す。
+"""Meltype の語の辞書 (dictionaries/words/) から、Mozc の辞書に無い語を Mozc の辞書の形で書き出す。
 
 出力は Mozc の data/dictionary_oss/dictionary_meltype.txt で、実行するたびに丸ごと書き直す。
 ビルドスクリプト (build-mozc.sh / Build-Mozc.ps1) は、このファイルを空にして mozc_server をビルドしてから、
@@ -18,7 +18,7 @@ Mozc に渡す語は、語の性質で決める (#3048):
 Zenzai・文脈のスコアリングで決める。
 
 使い方:
-  python3 native/mozc/make-meltype-dictionary.py --mozc-src ~/mozc/src --words dictionaries/words special/mozc.txt
+  python3 native/mozc/make-meltype-dictionary.py --mozc-src ~/mozc/src --words dictionaries/words
 """
 
 import argparse
@@ -62,22 +62,14 @@ def is_comment(line: str) -> bool:
     return line in ("", "#") or line.startswith("# ")
 
 
-def dictionary_files(sources: list[Path]) -> list[Path]:
-    """語の辞書のファイル (sources のファイルと、sources のディレクトリの *.txt)。"""
-    paths = []
-    for source in sources:
-        found = sorted(source.glob("*.txt")) if source.is_dir() else [source] if source.is_file() else []
-        # パスを取り違えると、Meltype の語の無い mozc.data が黙ってできる
-        if not found:
-            raise SystemExit(f"エラー: 語の辞書 (*.txt) がありません: {source}")
-        paths += found
-    return paths
-
-
-def words_for_mozc(sources: list[Path]) -> list[tuple[str, str, str, int]]:
+def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
     """Mozc に渡す (読み, 表記, CLASS, コスト)。読みと表記の組が同じなら 1 つだけ。"""
     result: dict[tuple[str, str], tuple[str, int]] = {}
-    for path in dictionary_files(sources):
+    paths = sorted(words_dir.glob("*.txt"))
+    # 語の辞書のフォルダーを取り違えると、Meltype の語の無い mozc.data が黙ってできる
+    if not paths:
+        raise SystemExit(f"エラー: 語の辞書 (*.txt) がありません: {words_dir}")
+    for path in paths:
         for line in path.read_text(encoding="utf-8").splitlines():
             if is_comment(line):
                 continue
@@ -101,7 +93,7 @@ def words_for_mozc(sources: list[Path]) -> list[tuple[str, str, str, int]]:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="Meltype の語の辞書から、Mozc の辞書に無い語を書き出す。")
     parser.add_argument("--mozc-src", required=True, type=Path, help="Mozc の src ディレクトリ (例: ~/mozc/src)")
-    parser.add_argument("--words", required=True, type=Path, nargs="+", help="Meltype の語の辞書のディレクトリかファイル (dictionaries/words special/mozc.txt)")
+    parser.add_argument("--words", required=True, type=Path, help="Meltype の語の辞書のディレクトリ (dictionaries/words)")
     args = parser.parse_args(argv)
 
     merge_ut = load_merge_ut()

@@ -159,7 +159,7 @@ jobs:
       - uses: ./.github/actions/linux-mozc
         if: needs.changes.outputs.core == 'true'
         with:
-          source: .base
+          words: .base/dictionaries/words
           out: .base-mozc
       - name: 精度 (ベース)
         if: needs.changes.outputs.core == 'true'

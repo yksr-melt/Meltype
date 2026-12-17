@@ -37,7 +37,6 @@ let
       ../../native/mozc/UT_DICTIONARIES
       ../../native/mozc/MOZC-UT-NOTICE.txt
       ../../dictionaries/words
-      ../../special/mozc.txt
     ];
   };
   # sandbox ではネットワークに出られないので、UT_DICTIONARIES に固定した辞書をここで取り、
@@ -102,7 +101,7 @@ mozc.overrideAttrs (old: {
     runHook preBuild
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs bazelArgs}
     python3 ${meltypeSrc}/native/mozc/merge-ut-dictionary.py --mozc-src . --cache ${utDictionaries}
-    python3 ${meltypeSrc}/native/mozc/make-meltype-dictionary.py --mozc-src . --words ${meltypeSrc}/dictionaries/words ${meltypeSrc}/special/mozc.txt
+    python3 ${meltypeSrc}/native/mozc/make-meltype-dictionary.py --mozc-src . --words ${meltypeSrc}/dictionaries/words
     bazel build --action_env=HOME --lockfile_mode=error --vendor_dir=vendor_dir ${lib.escapeShellArgs dataBazelArgs}
     runHook postBuild
   '';

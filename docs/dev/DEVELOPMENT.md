@@ -111,7 +111,7 @@ dotnet run -c Release --project src/Meltype.Core.DevTools -- --perf perf.json  #
 ```
 
 打って変換するコマンド (`--repro`・`--henkan`・`--jht`・`--perf`・`--accuracy`・`--expect`) は、Mozc の `mozc_server` で漢字に変換します。`mozc_server` は `node tools/fetch-mozc.ts` で公開版の zip から取得します (`native/mozc/MOZC_RELEASE` の版)。環境変数 `MELTYPE_MOZC` を指定すれば、その `mozc_server` を使います。どちらも無ければエラーになります。漢字にせず判定だけで打つときは、コマンドの前に `--judge-only` を付けます (`-- --judge-only --repro kyouhagoogle enter`)。
-`mozc_server` は、隣の `mozc.data` (語の辞書 `dictionaries/words/`・`special/mozc.txt` の語を足した Mozc のデータ) を読みます。`mozc.data` が無ければ、語の辞書の語は Mozc の変換に出ません。公開版の `mozc.data` は、その版のときの語の辞書で作ったものです。`dictionaries/words/`・`special/mozc.txt` を変えたときと、`native/mozc/mozc.patch` や `MOZC_COMMIT` を変えたときは、[手元でビルド](../../native/mozc/README.md) した `mozc_server` (隣に `mozc.data` を置いたもの) を `MELTYPE_MOZC` に指定します。CI の「精度の比較」・「報告の再現」も、ブランチでビルドした `mozc_server` と `mozc.data` を使います。
+`mozc_server` は、隣の `mozc.data` (語の辞書 `dictionaries/words/` の語を足した Mozc のデータ) を読みます。`mozc.data` が無ければ、語の辞書の語は Mozc の変換に出ません。公開版の `mozc.data` は、その版のときの語の辞書で作ったものです。`dictionaries/words/` を変えたときと、`native/mozc/mozc.patch` や `MOZC_COMMIT` を変えたときは、[手元でビルド](../../native/mozc/README.md) した `mozc_server` (隣に `mozc.data` を置いたもの) を `MELTYPE_MOZC` に指定します。CI の「精度の比較」・「報告の再現」も、ブランチでビルドした `mozc_server` と `mozc.data` を使います。
 
 `--repro`・`--jht` で Zenzai も比べるには、`MELTYPE_ZENZAI_SERVER` に llama-server、`MELTYPE_ZENZAI_MODEL` に zenz の GGUF を指定します (Mozc だけの結果と並べて `zenzai` に出ます)。
 
@@ -137,13 +137,13 @@ Pull Request とマージキューの必須チェック「精度の比較」は�
 - **よく使う語** ([下の説明](#よく使う語の判定の変化)): 期待は無く、判定だけで確定した見え方を比べます
 
 `--accuracy 出力 [相手の版の結果 …]` に相手の版の結果を渡すと、その報告の例とよく使う語もこの版で確かめます。チェックでは、main の側に Pull Request の結果を、Pull Request の側に main の結果を渡すので、まだ直していない報告を足しても、辞書から語を足した・消しても、同じ例どうしを比べます。
-手元では次のように比べます (`MELTYPE_MOZC` が要ります)。`dictionaries/words/`・`special/mozc.txt` を変えたときは、`mozc.data` を側ごとに作ります。ブランチの側はブランチでビルドした `mozc_server` と `mozc.data`、main の側は同じ `mozc_server` と main の語の辞書で作った `mozc.data` を使います (チェックも同じように比べます)。
+手元では次のように比べます (`MELTYPE_MOZC` が要ります)。`dictionaries/words/` を変えたときは、`mozc.data` を側ごとに作ります。ブランチの側はブランチでビルドした `mozc_server` と `mozc.data`、main の側は同じ `mozc_server` と main の語の辞書で作った `mozc.data` を使います (チェックも同じように比べます)。
 
 ```bash
 tmp=$(mktemp -d)
 git worktree add ../meltype-base main
 native/mozc/build-mozc.sh                                     # ブランチの側 (native/mozc/bin/linux/)
-MELTYPE_SOURCE="$PWD/../meltype-base" MELTYPE_MOZC_OUT="$tmp/base-mozc" native/mozc/build-mozc.sh   # main の側
+MELTYPE_WORDS="$PWD/../meltype-base/dictionaries/words" MELTYPE_MOZC_OUT="$tmp/base-mozc" native/mozc/build-mozc.sh   # main の側
 MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/first.json"
 (cd ../meltype-base && MELTYPE_MOZC="$tmp/base-mozc/mozc_server" dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/base.json" "$tmp/first.json")
 MELTYPE_MOZC=native/mozc/bin/linux/mozc_server dotnet run -c Release --project src/Meltype.Core.DevTools -- --accuracy "$tmp/current.json" "$tmp/base.json"

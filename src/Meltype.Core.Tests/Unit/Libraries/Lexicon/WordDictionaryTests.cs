@@ -64,16 +64,16 @@ public static class WordDictionaryTests
     }
 
     [Fact]
-    public static void MozcTxtWords_ReachMozcThroughExactlyOnePath()
+    public static void DictionaryWords_ReachMozcThroughExactlyOnePath()
     {
-        // mozc.txt の語は、make-meltype-dictionary.py が Mozc のデータに、UserDictionary が活用する語 (Conjugates) を Mozc のユーザー辞書に渡す。
-        // CLASS ごとに 1 語書いた mozc.txt をスクリプトに渡し、記号の CLASS はどちらにも渡らず、ほかの CLASS はどちらか一方だけに渡ることを確かめる。
+        // 語の辞書の語は、make-meltype-dictionary.py が Mozc のデータに、UserDictionary が活用する語 (Conjugates) を Mozc のユーザー辞書に渡す。
+        // CLASS ごとに 1 語書いた辞書をスクリプトに渡し、記号の CLASS はどちらにも渡らず、ほかの CLASS はどちらか一方だけに渡ることを確かめる。
         var names = WordDictionary.ClassNames.ToList();
-        var toMozcData = WordsForMozc("mozc.txt", names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご"))
+        var toMozcData = WordsForMozc("general.txt", names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご"))
             .Select(line => line.Split('\t')[2]).ToHashSet(StringComparer.Ordinal);
         var wrong = names.Where(name =>
         {
-            var wordClass = WordDictionary.Parse("mozc.txt", $"語\tCLASS {name}\tREADING ご").Single().Class;
+            var wordClass = WordDictionary.Parse("general.txt", $"語\tCLASS {name}\tREADING ご").Single().Class;
             var toUserDictionary = Dictionary.UserDictionary.Conjugates(wordClass);
             return wordClass == WordClass.Symbol ? toMozcData.Contains(name) || toUserDictionary : toMozcData.Contains(name) == toUserDictionary;
         });
@@ -122,7 +122,7 @@ public static class WordDictionaryTests
                 "import importlib.util, pathlib, sys\n" +
                 "sys.stdout.reconfigure(encoding='utf-8')\n" +
                 "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
-                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc([pathlib.Path(sys.argv[2])])))",
+                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
                 Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
                 words.Path,
             },

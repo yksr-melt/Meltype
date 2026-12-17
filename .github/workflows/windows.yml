@@ -115,7 +115,7 @@ jobs:
         run: |
           if [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc dictionaries/words special/mozc.txt .github/workflows/windows.yml | grep . >/dev/null; then
+          elif [[ -z "$BEFORE" || "$BEFORE" =~ ^0+$ ]] || git diff --name-only "$BEFORE" "$GITHUB_SHA" -- native/mozc dictionaries/words .github/workflows/windows.yml | grep . >/dev/null; then
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
             echo "native/mozc は変わっていないので、Mozc のビルドは飛ばします。"

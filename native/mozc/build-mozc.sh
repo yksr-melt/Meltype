@@ -9,7 +9,7 @@
 # 必要なもの: git、Bazelisk (bazel、環境変数 BAZEL で場所を指定できる)、perl、Python 3.10 以降 (PYTHON で場所を指定できる)、
 # Linux は clang と Mozc の Linux のビルドに要るライブラリ (README.md)、macOS は Xcode。
 # できたもの (mozc_server・mozc.data) は native/mozc/bin/linux/ (macOS は bin/mac/) に置く。
-# 環境変数 MELTYPE_SOURCE に辞書を読む Meltype のチェックアウト、MELTYPE_MOZC_OUT に置く場所を指定できる
+# 環境変数 MELTYPE_WORDS に語の辞書のフォルダー、MELTYPE_MOZC_OUT に置く場所を指定できる
 # (「精度の比較」が main の語の辞書で main の側の mozc.data を作る。core.yml)。
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -23,11 +23,7 @@ case "$(uname -s)" in
 esac
 out="${MELTYPE_MOZC_OUT:-$here/bin/$platform}"
 # 後で Mozc のソースに cd するので、相対パスを今のフォルダーから解決しておく (無いフォルダーならここで止まる)
-source="$(cd "${MELTYPE_SOURCE:-$here/../..}" && pwd)"
-words=("$source/dictionaries/words")
-# ワークアラウンド: special/ の無い Meltype (special/ を作った PR の前の main) は、mozc.txt を dictionaries/words/ に置いている。
-# 精度の比較のベースが special/ のある main になったら消す
-if [[ -f "$source/special/mozc.txt" ]]; then words+=("$source/special/mozc.txt"); fi
+words="$(cd "${MELTYPE_WORDS:-$here/../../dictionaries/words}" && pwd)"
 
 # src の有無ではなく .git で見る (GitHub Actions のキャッシュが src/third_party_cache だけを先に戻すため)。
 if [[ ! -d "$mozc/.git" ]]; then
@@ -111,7 +107,7 @@ options+=("--downloader_config=$here/bazel-downloader.cfg")
 # (Mozc は版の違うデータを読まない)。mozc_server の options から、ターゲットだけを替える。
 # どちらもビルドできてから置くので、失敗したら前の mozc_server と mozc.data の組が残る
 "$python" "$here/merge-ut-dictionary.py" --mozc-src "$src" --cache "$mozc/ut-dictionaries"
-"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "${words[@]}"
+"$python" "$here/make-meltype-dictionary.py" --mozc-src "$src" --words "$words"
 data_options=("${options[@]}")
 data_options[1]=//data_manager/oss:mozc_dataset_for_oss
 "${BAZEL:-bazel}" "${data_options[@]}"

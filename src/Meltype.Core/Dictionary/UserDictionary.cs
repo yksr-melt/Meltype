@@ -21,7 +21,7 @@ public sealed record UserWord(string Reading, string Word, string Pos = UserWord
 /// <summary>
 /// ユーザー辞書 (%LOCALAPPDATA%\Meltype\userdict.txt、1 行に「読み[Tab]単語」か「読み[Tab]単語[Tab]品詞」か「読み[Tab]単語[Tab]品詞[Tab]分類」。品詞が無ければ名詞)。
 /// 登録した語は変換エンジン (Mozc) のユーザー辞書に渡し (<see cref="EngineWords"/>)、ほかの語との取り合いと文節の区切りを Mozc のコストで決める。
-/// 同梱の Mozc・Zenzai の誤変換を直す語句 (special/ の <see cref="WordDictionary.EngineFixNames"/>) も一緒に Mozc に渡す。この語句は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
+/// 同梱の語の辞書の活用する語と、Mozc・Zenzai の誤変換を直す語句 (special/ の <see cref="WordDictionary.EngineFixNames"/>) も一緒に Mozc に渡す。この語句は Mozc にだけ渡し、<see cref="Lookup"/> には出さない。
 /// 設定アプリの「ユーザー辞書」から登録・削除する。
 /// importDirectory (Mac / Linux は データフォルダ/dictionaries) に置いた .plist (macOS の「ユーザ辞書」を書き出したもの) の語も使う (#40)。
 /// .plist の語は userdict.txt には書かず、置いたファイルをそのまま読む。
@@ -53,10 +53,10 @@ public sealed class UserDictionary
         _importDirectory = importDirectory;
         if (builtIn)
         {
-            // mozc.txt の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
+            // 語の辞書の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
             // Mozc の辞書の形では活用した形を 1 つずつ書く必要があるので、活用する語だけをユーザー辞書に渡し、Mozc に活用させる
-            var words = WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special)
-                .Where(w => name != "mozc.txt" || Conjugates(w.Class)));
+            var words = WordDictionary.EmbeddedWordsOf(Conjugates)
+                .Concat(WordDictionary.EngineFixNames.SelectMany(name => WordDictionary.ReadEmbedded(name, DictionarySource.Special)));
             // RARE・SHORTENED・MISSPELLED の読みは、最初の候補にしないので渡さない (候補辞書が候補の後ろに足す)
             _engineFixes.AddRange(words.SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled).Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }

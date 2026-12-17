@@ -50,6 +50,8 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
+/// RARE でない読みの語は、読み全体の候補で Mozc の候補より前に、辞書の名前の順・行の順で出る (候補辞書)。
+/// Mozc が出せる語を先に出す読みは、その語も先に書く (おとす: 落とす・墜とす・堕とす)。
 /// </summary>
 internal static class WordDictionary
 {
@@ -57,10 +59,10 @@ internal static class WordDictionary
     public static ImmutableArray<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
 
     /// <summary>
-    /// Mozc・Zenzai が誤変換する語の辞書 (special/ のファイル)。変換では Mozc に渡し (UserDictionary・make-meltype-dictionary.py)、
+    /// Mozc・Zenzai が誤変換する語の辞書 (special/ のファイル)。変換では Mozc のユーザー辞書に渡し (UserDictionary)、
     /// 日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// </summary>
-    public static ImmutableArray<string> EngineFixNames { get; } = ["mozc.txt", "cheap-zenzai-clone.txt", "zenzai.txt"];
+    public static ImmutableArray<string> EngineFixNames { get; } = ["cheap-zenzai-clone.txt", "zenzai.txt"];
 
     /// <summary>
     /// 組み込みの辞書 name (folder は <see cref="DictionarySource.Words"/> か <see cref="DictionarySource.Special"/>) の語 (行の順)。
@@ -107,17 +109,39 @@ internal static class WordDictionary
         var keys = new HashSet<(string, WordClass)>();
         Scan(name, text, (line, facts, readings) =>
         {
-            var surface = line[facts.Surface].ToString();
-            if (!keys.Add((surface, facts.Class))) throw new FormatException($"表記「{surface}」で CLASS の同じ行が重複している");
-            var wordReadings = new WordReading[readings.Count];
-            for (var i = 0; i < readings.Count; i++)
-            {
-                var r = readings[i];
-                wordReadings[i] = new(line[r.Text].ToString(), r.Shortened, r.Misspelled, r.Rare);
-            }
-            words.Add(new(surface, facts.Class, facts.Spelling is { } spelling ? line[spelling].ToString() : null, facts.Variant, wordReadings));
+            var word = ToWord(line, facts, readings);
+            if (!keys.Add((word.Surface, word.Class))) throw new FormatException($"表記「{word.Surface}」で CLASS の同じ行が重複している");
+            words.Add(word);
         });
         return words;
+    }
+
+    /// <summary>
+    /// 語の辞書 (dictionaries/words/) の、CLASS が select に合う語 (辞書の名前の順・行の順)。
+    /// 語の辞書は 6 万語あるので、合わない語の文字列やオブジェクトは作らない。
+    /// </summary>
+    public static List<Word> EmbeddedWordsOf(Func<WordClass, bool> select)
+    {
+        var words = new List<Word>();
+        foreach (var name in EmbeddedNames)
+        {
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+            {
+                if (select(facts.Class)) words.Add(ToWord(line, facts, readings));
+            });
+        }
+        return words;
+    }
+
+    private static Word ToWord(ReadOnlySpan<char> line, LineFacts facts, List<ReadingRange> readings)
+    {
+        var wordReadings = new WordReading[readings.Count];
+        for (var i = 0; i < readings.Count; i++)
+        {
+            var r = readings[i];
+            wordReadings[i] = new(line[r.Text].ToString(), r.Shortened, r.Misspelled, r.Rare);
+        }
+        return new(line[facts.Surface].ToString(), facts.Class, facts.Spelling is { } spelling ? line[spelling].ToString() : null, facts.Variant, wordReadings);
     }
 
     /// <summary>
