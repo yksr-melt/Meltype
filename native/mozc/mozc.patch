@@ -91,7 +91,7 @@ index 0513938..ce5f5b1 100644
  #include <launch.h>
  #include <mach/mach.h>
 diff --git a/src/ipc/unix_ipc.cc b/src/ipc/unix_ipc.cc
-index 1fa9e25..98ee53c 100644
+index 1fa9e25..86d89b7 100644
 --- a/src/ipc/unix_ipc.cc
 +++ b/src/ipc/unix_ipc.cc
 @@ -28,7 +28,7 @@
@@ -150,7 +150,7 @@ index 1fa9e25..98ee53c 100644
  
    return true;
  }
-@@ -265,8 +291,11 @@ void IPCClient::Init(absl::string_view name,
+@@ -265,7 +291,10 @@ void IPCClient::Init(absl::string_view name,
      address.sun_family = AF_UNIX;
      absl::SNPrintF(address.sun_path, sizeof(address.sun_path), "%s",
                     server_address);
@@ -162,7 +162,6 @@ index 1fa9e25..98ee53c 100644
      pid_t pid = 0;
      if (::connect(socket_, reinterpret_cast<const sockaddr *>(&address),
                    sun_len) != 0 ||
-         !IsPeerValid(socket_, &pid)) {
 @@ -342,6 +371,9 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
        connected_(false),
        socket_(kInvalidSocket),
@@ -173,7 +172,7 @@ index 1fa9e25..98ee53c 100644
    IPCPathManager *manager = IPCPathManager::GetIPCPathManager(name);
    if (!manager->CreateNewPathName() && !manager->LoadPathName()) {
      LOG(ERROR) << "Cannot prepare IPC path name";
-@@ -381,8 +411,11 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
+@@ -381,7 +413,10 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
    int on = 1;
    ::setsockopt(socket_, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char *>(&on),
                 sizeof(on));
@@ -185,7 +184,6 @@ index 1fa9e25..98ee53c 100644
    if (is_file_socket) {
      // Linux does not use files for IPC.
      ::chmod(server_address_.c_str(), 0600);
-   }
 @@ -481,4 +516,4 @@ void IPCServer::Terminate() {
  
  }  // namespace mozc
