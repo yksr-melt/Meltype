@@ -3,6 +3,7 @@
 
 using System.Reflection;
 using Meltype.Detection;
+using Meltype.Input;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Tests;
@@ -30,7 +31,7 @@ public static class KanaQualityTests
     private static int? Find(char c, bool shift)
     {
         for (var vk = 0x20; vk <= 0xE2; vk++)
-            if (KanaDetector.KanaForKey(vk, shift) == c) return vk;
+            if (new KanaLayoutEngine(KanaLayout.Jis).Down(vk, shift, 0).Stroke.Kana == c.ToString()) return vk;
         return null;
     }
 
