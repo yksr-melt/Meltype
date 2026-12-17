@@ -12,6 +12,7 @@ import { cleanup } from "./cleanup.ts";
 import type { Env } from "./env.ts";
 import { githubSummary } from "./github.ts";
 import { error } from "./http.ts";
+import { collectPackageDownloads } from "./packages.ts";
 import {
   createReport,
   getFile,
@@ -256,6 +257,18 @@ export default {
       cleanup(env)
         .then((result) => console.log("掃除しました", JSON.stringify(result)))
         .catch((e) => console.error("掃除に失敗しました", e)),
+    );
+    ctx.waitUntil(
+      collectPackageDownloads(env)
+        .then((days) =>
+          console.log(
+            "パッケージの取得回数を集計しました",
+            JSON.stringify(days),
+          ),
+        )
+        .catch((e) =>
+          console.error("パッケージの取得回数を集計できませんでした", e),
+        ),
     );
   },
 };

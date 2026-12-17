@@ -25,6 +25,7 @@ const { default: worker } = await import("../src/worker.ts");
 const { _resetAccessCache } = await import("../src/access.ts");
 const { cleanup } = await import("../src/cleanup.ts");
 const { _resetGithubCache } = await import("../src/github.ts");
+const { collectPackageDownloads } = await import("../src/packages.ts");
 const { looksLike } = await import("../src/reports.ts");
 const { readJson } = await import("../src/http.ts");
 const { FORMS, LIMITS, formById, privateLabels, toMarkdown, validateFiles } =
@@ -121,6 +122,12 @@ let turnstileAnswer: Record<string, unknown>;
 let turnstileRequests: { type: string | null; body: unknown }[];
 let github: { calls: number; down: boolean; stars: number };
 let githubApp: ((url: string, init: RequestInit) => Promise<Response>) | null;
+// Cloudflare の Analytics (GraphQL) の応答。日 (YYYY-MM-DD) ごとに、パスと回数を返す
+let analytics: {
+  days: string[];
+  rows: Record<string, Record<string, number>>;
+  errors: { message: string }[] | null;
+};
 globalThis.fetch = async (
   input: string | URL | Request,
   init: RequestInit = {},
@@ -134,6 +141,20 @@ globalThis.fetch = async (
       body: JSON.parse(String(init.body)),
     });
     return Response.json(turnstileAnswer);
+  }
+  if (url === "https://api.cloudflare.com/client/v4/graphql") {
+    const { variables } = JSON.parse(String(init.body));
+    const day = String(variables.since).slice(0, 10);
+    analytics.days.push(day);
+    if (analytics.errors)
+      return Response.json({ data: null, errors: analytics.errors });
+    const rows = Object.entries(analytics.rows[day] ?? {}).map(
+      ([path, count]) => ({ count, dimensions: { clientRequestPath: path } }),
+    );
+    return Response.json({
+      data: { viewer: { zones: [{ httpRequestsAdaptiveGroups: rows }] } },
+      errors: null,
+    });
   }
   const githubResponse = GITHUB[url];
   if (githubResponse) {
@@ -209,6 +230,7 @@ beforeEach(() => {
   turnstileRequests = [];
   github = { calls: 0, down: false, stars: 100 };
   githubApp = null;
+  analytics = { days: [], rows: {}, errors: null };
   pending = [];
   typingDb = new FakeD1("migrations-typing");
   files = new FakeR2();
@@ -223,6 +245,8 @@ beforeEach(() => {
     TURNSTILE_SECRET: "secret",
     TURNSTILE_HOSTNAMES: "meltype.moe",
     IP_HASH_SALT: "salt",
+    PKG_ZONE_ID: "zone",
+    CLOUDFLARE_ANALYTICS_TOKEN: "token",
   };
 });
 
@@ -1060,6 +1084,67 @@ describe("GitHub の情報のキャッシュ (KV)", () => {
   it("KV が空で GitHub も読めなければ 502", async () => {
     github.down = true;
     assert.equal((await call("/api/github")).status, 502);
+  });
+});
+
+describe("pkg.meltype.moe から取られた回数", () => {
+  // 2026-12-17 02:00 (UTC)。前日の 16 日は 0 時から 2 時間たっていて、集計できる
+  const AT = Date.parse("2026-12-17T02:00:00Z") / 1000;
+
+  it("新しい日から 7 日ずつ集計し、集計した日は読み直さない", async () => {
+    assert.deepEqual(await collectPackageDownloads(env, AT), [
+      "2026-12-16",
+      "2026-12-15",
+      "2026-12-14",
+      "2026-12-13",
+      "2026-12-12",
+      "2026-12-11",
+      "2026-12-10",
+    ]);
+    analytics.days = [];
+    await collectPackageDownloads(env, AT);
+    assert.equal(analytics.days[0], "2026-12-09");
+    assert.equal(analytics.days.length, 7);
+  });
+
+  it("日が変わって 1 時間たつまでは、その前日を集計しない", async () => {
+    await collectPackageDownloads(
+      env,
+      Date.parse("2026-12-17T00:30:00Z") / 1000,
+    );
+    assert.equal(analytics.days[0], "2026-12-15");
+  });
+
+  it("ダウンロード数に足し、fcitx5 のアドオンは数えない", async () => {
+    analytics.rows["2026-12-16"] = {
+      "/apt/pool/main/m/meltype/amd64/meltype_1.8.0_amd64.deb": 3,
+      "/rpm/packages/meltype-1.8.0-1.x86_64.rpm": 2,
+      "/rpm/packages/meltype-fcitx5-1.8.0-1.x86_64.rpm": 2,
+    };
+    analytics.rows["2026-12-15"] = {
+      "/arch/x86_64/meltype-1.8.0-1-x86_64.pkg.tar.zst": 1,
+    };
+    await collectPackageDownloads(env, AT);
+    const response = await call("/api/github");
+    // GitHub のリリースの 5 回と、3 + 2 + 1 回
+    assert.equal((await response.json()).totalDownloads, 11);
+  });
+
+  it("Analytics がエラーを返したら、その日を集計済みにしない", async () => {
+    analytics.errors = [{ message: "authz" }];
+    await assert.rejects(collectPackageDownloads(env, AT), /authz/);
+    analytics.errors = null;
+    analytics.days = [];
+    await collectPackageDownloads(env, AT);
+    assert.equal(analytics.days[0], "2026-12-16");
+  });
+
+  it("トークンが無ければ失敗する", async () => {
+    delete env.CLOUDFLARE_ANALYTICS_TOKEN;
+    await assert.rejects(
+      collectPackageDownloads(env, AT),
+      /CLOUDFLARE_ANALYTICS_TOKEN/,
+    );
   });
 });
 
