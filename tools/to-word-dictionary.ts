@@ -127,9 +127,19 @@ export function toWordDictionary(text: string): string {
       continue;
     }
     const fields = line.split("\t");
-    if ((fields.length !== 3 && fields.length !== 4) || fields.some((f) => f === ""))
-      throw new Error(`「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」でない行: ${line}`);
-    const [reading, surface, wordClass, flag] = fields as [string, string, string, string?];
+    if (
+      (fields.length !== 3 && fields.length !== 4) ||
+      fields.some((f) => f === "")
+    )
+      throw new Error(
+        `「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」でない行: ${line}`,
+      );
+    const [reading, surface, wordClass, flag] = fields as [
+      string,
+      string,
+      string,
+      string?,
+    ];
     if (flag !== undefined && flag !== "SHORTENED")
       throw new Error(`読みの印が分かりません: ${line}`);
     const key = `${surface}\t${wordClass}`;
