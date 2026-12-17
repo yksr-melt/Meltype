@@ -12,23 +12,6 @@ internal static class ImeStates
     /// <summary>入力モードを表示する時間。</summary>
     internal const int ModeIndicatorMs = 1200;
 
-    /// <summary>入力の本体を作る前 (まだ打っていない入力欄) の状態。</summary>
-    /// <param name="entered">入力欄に入ったことを知らせる (<see cref="AnnouncesFocus"/>。設定によっては入力モードを表示する)。</param>
-    /// <param name="game">ゲーム (<see cref="IsGame"/>)。英数で始める。</param>
-    public static ImeState InitialState(bool active, bool open, Settings settings, bool game, bool entered, long rev)
-    {
-        open &= !game;
-        return new()
-        {
-            HandlesInput = active,
-            ImeOpen = open,
-            LanguageMode = active && open ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
-            ModeIndicatorMs = active && entered && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus ? ModeIndicatorMs : 0,
-            Capture = Capture(active, !open, open, false, settings, game, [], []),
-            Revision = rev,
-        };
-    }
-
     internal static ImeCapture Capture(bool active, bool direct, bool japanese, bool directEnglishWord, Settings settings, bool game,
         IEnumerable<int> composingControlKeys, IReadOnlyList<int> snippetKeys)
     {

@@ -55,7 +55,7 @@ public sealed class ImeHost
     /// <summary>1 つの ImeHost で持つ入力欄の数の上限 (TSF では 1 つのスレッドに 1 つなので、ふつうは 1 つ)。</summary>
     private const int MaxSessions = 16;
 
-    // 入力欄ごとの状態。処理は ImeSession の関数が受け取って書き換える
+    // 入力欄ごとの状態。処理は ImeSession が受け取って書き換える
     private readonly Dictionary<string, ImeSessionState> _sessions = [];
     // 応答の状態の世代 (ImeState.Revision)。フロントは同じ ImeHost の応答どうしを比べる
     private long _revision;
@@ -129,11 +129,7 @@ public sealed class ImeHost
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
             if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
-            {
-                // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)
-                var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && InputModes.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
-                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
-            }
+                return ImeSession.Probe(env, e, NextRev());
             session = ImeSession.Create(env);
             _sessions[id] = session;
         }

@@ -759,6 +759,18 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void CodeEditorFocus_ShowsTheCodeLineModeBeforeTheFirstKey()
+    {
+        // 入力欄の本体を作る前 (まだ打っていない) も、作った後と同じく、コードの行では英数を表示する
+        var front = new Front { App = "Code.exe" };
+        var entered = front.Event("CaretMoved", extra: Entered);
+        Assert.Equal(0, front.Sessions, front.Trace);
+        Assert.True(Active(entered) && !Japanese(entered), "コードの行は英数\n" + front.Trace);
+        front.Document = "// ";
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "コメントの中は日本語\n" + front.Trace);
+    }
+
+    [Fact]
     public static void EmailAndNumericFields_AreNotHandled()
     {
         foreach (var trait in new[] { "Email", "Numeric" })
