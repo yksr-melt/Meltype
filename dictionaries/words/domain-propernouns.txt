@@ -6,7 +6,7 @@
 # 加工: 送り仮名の無い語の候補から注釈と式を除き、読みがひらがなだけの語を取り出した。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。
 # Mozc の変換ヘルパー (MELTYPE_MOZC) に読みを変換させ、Mozc が出せる語は除いた。
 # 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk … | node tools/to-word-dictionary.ts
-# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)
 愛医大	CLASS PROPER_NOUN	READING あいいだい
 愛知医科大学	CLASS PROPER_NOUN	READING あいいだい
 愛院大	CLASS PROPER_NOUN	READING あいいんだい

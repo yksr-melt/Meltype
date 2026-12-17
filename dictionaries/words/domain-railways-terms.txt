@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない鉄道の用語・事業者の通称・列車名を手で書いた (#2827)。Mozc が候補に出せる語 (狭軌・快特・各停) は入れない。
 # 路線・事業者の名前は domain-railways.txt (Wikidata から生成)、駅名は domain-stations.txt。Wikidata の読みでは略称と見分けられず生成から落ちる名前 (多摩都市モノレール) はここに書く。
-# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)
 # 車両・運転
 併結	CLASS SURU_NOUN	READING へいけつ
 増解結	CLASS SURU_NOUN	READING ぞうかいけつ

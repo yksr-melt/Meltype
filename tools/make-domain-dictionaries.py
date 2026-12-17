@@ -289,7 +289,7 @@ def main():
         print(line)
     print('# Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。')
     print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
-    print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ')
+    print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)')
     word_class = CLASSES[kind]
     for reading in sorted(entries):
         for word in entries[reading]:
