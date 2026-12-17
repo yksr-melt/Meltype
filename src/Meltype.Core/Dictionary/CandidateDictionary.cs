@@ -43,7 +43,7 @@ internal sealed class CandidateDictionary
         // 分野の辞書 (domain-*.txt) からは、Mozc が出せない語 (英字の語・SHORTENED の読み・記号・活用する語など) だけを足す。
         // ほかの語は Mozc のデータに渡し、Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す (#1650)。
         // ほかの辞書からは、Mozc のデータに渡す語も足し、読み全体を 1 つの文節にまとめる (Contains)。Mozc は短い読みを分ける
-        // (ななひ → 七 + ひ・さんじょう → 三 + じょう) ので、Mozc のデータにあっても、読み全体の語 (七柊・惨状) を候補に出さない。
+        // (ななひ → 七 + ひ・さんじょう → 三 + じょう) ので、Mozc のデータにある語でも、読み全体の語 (七柊・惨状) は Mozc の候補に出ない。
         // 分野の辞書の読みは文節をまとめない: 読みが多く、ふだんの文 (えかく → 絵|描く) が駅名 (永覚) に合わさる
         var table = new System.Text.StringBuilder();
         var clauses = new HashSet<string>(StringComparer.Ordinal);
@@ -144,7 +144,7 @@ internal sealed class CandidateDictionary
     public IReadOnlyList<string> Lookup(string reading) =>
         LookupWords(reading).Concat(LookupEmoji(reading)).Distinct().ToList();
 
-    /// <summary>絵文字・顔文字以外の候補 (英字で書く語・略語・記号など)。</summary>
+    /// <summary>絵文字・顔文字以外の候補 (語の辞書の語とユーザーの candidates.txt の語)。</summary>
     public IReadOnlyList<string> LookupWords(string reading) => Lookup(_builtIn.Entries, _entries, reading);
 
     /// <summary>英単語 (小文字) のカタカナ表記 (export → エクスポート)。無ければ空。</summary>
