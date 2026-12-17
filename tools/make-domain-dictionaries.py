@@ -40,7 +40,7 @@ KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
 # よく使う語の読み。この読みは変換エンジンの候補で足りていて、分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。
 # 分野の語は、よく使う語に無い読みだけにする。Core が日英の区切りでよく使う語として読むもの (WordDictionary.JudgingTexts の Common) と同じで、
-# dictionaries/tables/readings.txt と、分野の辞書・絵文字の辞書でない語の辞書の、英字の表記でない語の RARE でないひらがなの読み
+# dictionaries/tables/readings.txt と、絵文字の辞書でない語の辞書の、英字の表記でない語の RARE でないひらがなの読み
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -50,7 +50,7 @@ def common_readings():
         if line and not line.startswith('#'):
             readings.add(line.split('\t')[0])
     for path in sorted((ROOT / 'dictionaries' / 'words').glob('*.txt')):
-        if path.name.startswith(('domain-', 'emoji')):
+        if path.name.startswith('emoji'):
             continue
         for line in path.read_text(encoding='utf-8').splitlines():
             if not line or line == '#' or line.startswith('# '):
@@ -291,9 +291,10 @@ def main():
     print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
     print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)')
     word_class = CLASSES[kind]
+    # 分野の語は、よく使う語でない語 (RARE) にする
     for reading in sorted(entries):
         for word in entries[reading]:
-            print(f'{reading}\t{word}\t{word_class}')
+            print(f'{reading} RARE\t{word}\t{word_class}')
 
 
 # 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)

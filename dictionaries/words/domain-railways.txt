@@ -6,101 +6,101 @@
 # Mozc (MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せる語は除いた。
 # 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata … | node tools/to-word-dictionary.ts
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)
-IRいしかわ鉄道	CLASS PROPER_NOUN	READING あいあーるいしかわてつどう
-IRいしかわ鉄道線	CLASS PROPER_NOUN	READING あいあーるいしかわてつどうせん
-IGRいわて銀河鉄道	CLASS PROPER_NOUN	READING あいじーあーるいわてぎんがてつどう
-愛知環状鉄道	CLASS PROPER_NOUN	READING あいちかんじょうてつどう
-あいの風とやま鉄道	CLASS PROPER_NOUN	READING あいのかぜとやまてつどう
-あいの風とやま鉄道線	CLASS PROPER_NOUN	READING あいのかぜとやまてつどうせん
-明知鉄道	CLASS PROPER_NOUN	READING あけちてつどう
-阿佐海岸鉄道	CLASS PROPER_NOUN	READING あさかいがんてつどう
-阿武隈急行	CLASS PROPER_NOUN	READING あぶくまきゅうこう
-甘木鉄道	CLASS PROPER_NOUN	READING あまぎてつどう
-伊賀鉄道	CLASS PROPER_NOUN	READING いがてつどう
-いすみ鉄道	CLASS PROPER_NOUN	READING いすみてつどう
-一畑電気鉄道	CLASS PROPER_NOUN	READING いちばたでんきてつどう
-一畑電車	CLASS PROPER_NOUN	READING いちばたでんしゃ
-上野東京ライン	CLASS PROPER_NOUN	READING うえのとうきょうらいん
-羽後交通雄勝線	CLASS PROPER_NOUN	READING うごこうつうおがちせん
-宇都宮芳賀ライトレール線	CLASS PROPER_NOUN	READING うつのみやはがらいとれーるせん
-えちごトキめき鉄道	CLASS PROPER_NOUN	READING えちごときめきてつどう
-江の島線	CLASS PROPER_NOUN	READING えのしません
-江ノ島電鉄	CLASS PROPER_NOUN	READING えのしまでんてつ
-江ノ島電鉄線	CLASS PROPER_NOUN	READING えのしまでんてつせん
-Fライナー	CLASS PROPER_NOUN	READING えふらいなー
-遠州鉄道鉄道線	CLASS PROPER_NOUN	READING えんしゅうてつどうせん
-大井川鐵道	CLASS PROPER_NOUN	READING おおいがわてつどう
-大阪市高速電気軌道	CLASS PROPER_NOUN	READING おおさかしこうそくでんききどう
-紀州鉄道	CLASS PROPER_NOUN	READING きしゅうてつどう
-衣浦臨海鉄道	CLASS PROPER_NOUN	READING きぬうらりんかいてつどう
-近鉄志摩線	CLASS PROPER_NOUN	READING きんてつしません
-久喜筑波鉄道	CLASS PROPER_NOUN	READING くきつくばてつどう
-熊本市電A系統	CLASS PROPER_NOUN	READING くまもとしでんえいけいとう
-熊本市電幹線	CLASS PROPER_NOUN	READING くまもとしでんかんせん
-熊本市電B系統	CLASS PROPER_NOUN	READING くまもとしでんびーけいとう
-くりはら田園鉄道	CLASS PROPER_NOUN	READING くりはらでんえんてつどう
-京成押上線	CLASS PROPER_NOUN	READING けいせいおしあげせん
-京成千原線	CLASS PROPER_NOUN	READING けいせいちはらせん
-京成東成田線	CLASS PROPER_NOUN	READING けいせいひがしなりたせん
-京成松戸線	CLASS PROPER_NOUN	READING けいせいまつどせん
-京葉臨海鉄道	CLASS PROPER_NOUN	READING けいよりんかいてつどう
-弘南鉄道	CLASS PROPER_NOUN	READING こうなんてつどう
-国際文化公園都市モノレール線	CLASS PROPER_NOUN	READING こくさいぶんかこうえんとしものれーるせん
-小湊鐵道	CLASS PROPER_NOUN	READING こみなとてつどう
-小湊鐵道線	CLASS PROPER_NOUN	READING こみなとてつどうせん
-しなの鉄道	CLASS PROPER_NOUN	READING しなのてつどう
-JR東海交通事業	CLASS PROPER_NOUN	READING じぇいあーるとうかいこうつうじぎょう
-上信電鉄	CLASS PROPER_NOUN	READING じょうしんでんてつ
-常磐緩行線	CLASS PROPER_NOUN	READING じょうばんかんこうせん
-西武豊島線	CLASS PROPER_NOUN	READING せいぶとしません
-仙石東北ライン	CLASS PROPER_NOUN	READING せんせきとうほくらいん
-相鉄・JR直通線	CLASS PROPER_NOUN	READING そうてつじぇいあーるちょくつうせん
-高尾鋼索線	CLASS PROPER_NOUN	READING たかおこうさくせん
-樽見鉄道	CLASS PROPER_NOUN	READING たるみてつどう
-丹後海陸交通	CLASS PROPER_NOUN	READING たんごかいりくこうつう
-大日本軌道	CLASS PROPER_NOUN	READING だいにっぽんきどう
-千葉都市モノレール1号線	CLASS PROPER_NOUN	READING ちばとしものれーるいちごうせん
-銚子電気鉄道	CLASS PROPER_NOUN	READING ちょうしでんきてつどう
-帝都高速度交通営団	CLASS PROPER_NOUN	READING ていとこうそくどこうつうえいだん
-東急玉川線	CLASS PROPER_NOUN	READING とうきゅうたまがわせん
-東部丘陵線	CLASS PROPER_NOUN	READING とうぶきゅうりょうせん
-東武東上線	CLASS PROPER_NOUN	READING とうぶとうじょうせん
-東葉高速線	CLASS PROPER_NOUN	READING とうようこうそくせん
-東葉高速鉄道	CLASS PROPER_NOUN	READING とうようこうそくてつどう
-道南いさりび鉄道	CLASS PROPER_NOUN	READING どうなんいさりびてつどう
-道南いさりび鉄道線	CLASS PROPER_NOUN	READING どうなんいさりびてつどうせん
-長崎電気軌道	CLASS PROPER_NOUN	READING ながさきでんききどう
-長崎電気軌道赤迫支線	CLASS PROPER_NOUN	READING ながさきでんききどうあかさこしせん
-長崎電気軌道大浦支線	CLASS PROPER_NOUN	READING ながさきでんききどうおおうらしせん
-長崎電気軌道桜町支線	CLASS PROPER_NOUN	READING ながさきでんききどうさくらまちしせん
-長崎電気軌道蛍茶屋支線	CLASS PROPER_NOUN	READING ながさきでんききどうほたるじゃやしせん
-長崎電気軌道本線	CLASS PROPER_NOUN	READING ながさきでんききどうほんせん
-南海高野線	CLASS PROPER_NOUN	READING なんかいこうやせん
-南海高師浜線	CLASS PROPER_NOUN	READING なんかいたかしのはません
-南海多奈川線	CLASS PROPER_NOUN	READING なんかいたながわせん
-南海和歌山港線	CLASS PROPER_NOUN	READING なんかいわかやまこうせん
-日本海ひすいライン	CLASS PROPER_NOUN	READING にほんかいひすいらいん
-ハピラインふくい線	CLASS PROPER_NOUN	READING はぴらいんふくいせん
-原田線	CLASS PROPER_NOUN	READING はるだせん
-阪堺電気軌道	CLASS PROPER_NOUN	READING はんかいでんききどう
-梅光園緑道	CLASS PROPER_NOUN	READING ばいこうえんりょくどう
-肥薩おれんじ鉄道	CLASS PROPER_NOUN	READING ひさつおれんじてつどう
-広島電鉄1号線	CLASS PROPER_NOUN	READING ひろしまでんてついちごうせん
-広島電鉄9号線	CLASS PROPER_NOUN	READING ひろしまでんてつきゅうごうせん
-広島電鉄5号線	CLASS PROPER_NOUN	READING ひろしまでんてつごごうせん
-広島電鉄3号線	CLASS PROPER_NOUN	READING ひろしまでんてつさんごうせん
-広島電鉄7号線	CLASS PROPER_NOUN	READING ひろしまでんてつななごうせん
-広島電鉄2号線	CLASS PROPER_NOUN	READING ひろしまでんてつにごうせん
-広島電鉄8号線	CLASS PROPER_NOUN	READING ひろしまでんてつはちごうせん
-広島電鉄6号線	CLASS PROPER_NOUN	READING ひろしまでんてつろくごうせん
-福井鉄道鯖浦線	CLASS PROPER_NOUN	READING ふくいてつどうせいほせん
-北条鉄道	CLASS PROPER_NOUN	READING ほうじょうてつどう
-北総鉄道	CLASS PROPER_NOUN	READING ほくそうてつどう
-ほくほく線	CLASS PROPER_NOUN	READING ほくほくせん
-水間鉄道	CLASS PROPER_NOUN	READING みずまてつどう
-妙高はねうまライン	CLASS PROPER_NOUN	READING みょうこうはねうまらいん
-真岡鐵道	CLASS PROPER_NOUN	READING もおかてつどう
-山万	CLASS PROPER_NOUN	READING やままん
-横須賀・総武快速線	CLASS PROPER_NOUN	READING よこすかそうぶかいそくせん
-留萌本線	CLASS PROPER_NOUN	READING るもいほんせん
-わたらせ渓谷鐵道	CLASS PROPER_NOUN	READING わたらせけいこくてつどう
+IRいしかわ鉄道	CLASS PROPER_NOUN	READING あいあーるいしかわてつどう RARE
+IRいしかわ鉄道線	CLASS PROPER_NOUN	READING あいあーるいしかわてつどうせん RARE
+IGRいわて銀河鉄道	CLASS PROPER_NOUN	READING あいじーあーるいわてぎんがてつどう RARE
+愛知環状鉄道	CLASS PROPER_NOUN	READING あいちかんじょうてつどう RARE
+あいの風とやま鉄道	CLASS PROPER_NOUN	READING あいのかぜとやまてつどう RARE
+あいの風とやま鉄道線	CLASS PROPER_NOUN	READING あいのかぜとやまてつどうせん RARE
+明知鉄道	CLASS PROPER_NOUN	READING あけちてつどう RARE
+阿佐海岸鉄道	CLASS PROPER_NOUN	READING あさかいがんてつどう RARE
+阿武隈急行	CLASS PROPER_NOUN	READING あぶくまきゅうこう RARE
+甘木鉄道	CLASS PROPER_NOUN	READING あまぎてつどう RARE
+伊賀鉄道	CLASS PROPER_NOUN	READING いがてつどう RARE
+いすみ鉄道	CLASS PROPER_NOUN	READING いすみてつどう RARE
+一畑電気鉄道	CLASS PROPER_NOUN	READING いちばたでんきてつどう RARE
+一畑電車	CLASS PROPER_NOUN	READING いちばたでんしゃ RARE
+上野東京ライン	CLASS PROPER_NOUN	READING うえのとうきょうらいん RARE
+羽後交通雄勝線	CLASS PROPER_NOUN	READING うごこうつうおがちせん RARE
+宇都宮芳賀ライトレール線	CLASS PROPER_NOUN	READING うつのみやはがらいとれーるせん RARE
+えちごトキめき鉄道	CLASS PROPER_NOUN	READING えちごときめきてつどう RARE
+江の島線	CLASS PROPER_NOUN	READING えのしません RARE
+江ノ島電鉄	CLASS PROPER_NOUN	READING えのしまでんてつ RARE
+江ノ島電鉄線	CLASS PROPER_NOUN	READING えのしまでんてつせん RARE
+Fライナー	CLASS PROPER_NOUN	READING えふらいなー RARE
+遠州鉄道鉄道線	CLASS PROPER_NOUN	READING えんしゅうてつどうせん RARE
+大井川鐵道	CLASS PROPER_NOUN	READING おおいがわてつどう RARE
+大阪市高速電気軌道	CLASS PROPER_NOUN	READING おおさかしこうそくでんききどう RARE
+紀州鉄道	CLASS PROPER_NOUN	READING きしゅうてつどう RARE
+衣浦臨海鉄道	CLASS PROPER_NOUN	READING きぬうらりんかいてつどう RARE
+近鉄志摩線	CLASS PROPER_NOUN	READING きんてつしません RARE
+久喜筑波鉄道	CLASS PROPER_NOUN	READING くきつくばてつどう RARE
+熊本市電A系統	CLASS PROPER_NOUN	READING くまもとしでんえいけいとう RARE
+熊本市電幹線	CLASS PROPER_NOUN	READING くまもとしでんかんせん RARE
+熊本市電B系統	CLASS PROPER_NOUN	READING くまもとしでんびーけいとう RARE
+くりはら田園鉄道	CLASS PROPER_NOUN	READING くりはらでんえんてつどう RARE
+京成押上線	CLASS PROPER_NOUN	READING けいせいおしあげせん RARE
+京成千原線	CLASS PROPER_NOUN	READING けいせいちはらせん RARE
+京成東成田線	CLASS PROPER_NOUN	READING けいせいひがしなりたせん RARE
+京成松戸線	CLASS PROPER_NOUN	READING けいせいまつどせん RARE
+京葉臨海鉄道	CLASS PROPER_NOUN	READING けいよりんかいてつどう RARE
+弘南鉄道	CLASS PROPER_NOUN	READING こうなんてつどう RARE
+国際文化公園都市モノレール線	CLASS PROPER_NOUN	READING こくさいぶんかこうえんとしものれーるせん RARE
+小湊鐵道	CLASS PROPER_NOUN	READING こみなとてつどう RARE
+小湊鐵道線	CLASS PROPER_NOUN	READING こみなとてつどうせん RARE
+しなの鉄道	CLASS PROPER_NOUN	READING しなのてつどう RARE
+JR東海交通事業	CLASS PROPER_NOUN	READING じぇいあーるとうかいこうつうじぎょう RARE
+上信電鉄	CLASS PROPER_NOUN	READING じょうしんでんてつ RARE
+常磐緩行線	CLASS PROPER_NOUN	READING じょうばんかんこうせん RARE
+西武豊島線	CLASS PROPER_NOUN	READING せいぶとしません RARE
+仙石東北ライン	CLASS PROPER_NOUN	READING せんせきとうほくらいん RARE
+相鉄・JR直通線	CLASS PROPER_NOUN	READING そうてつじぇいあーるちょくつうせん RARE
+高尾鋼索線	CLASS PROPER_NOUN	READING たかおこうさくせん RARE
+樽見鉄道	CLASS PROPER_NOUN	READING たるみてつどう RARE
+丹後海陸交通	CLASS PROPER_NOUN	READING たんごかいりくこうつう RARE
+大日本軌道	CLASS PROPER_NOUN	READING だいにっぽんきどう RARE
+千葉都市モノレール1号線	CLASS PROPER_NOUN	READING ちばとしものれーるいちごうせん RARE
+銚子電気鉄道	CLASS PROPER_NOUN	READING ちょうしでんきてつどう RARE
+帝都高速度交通営団	CLASS PROPER_NOUN	READING ていとこうそくどこうつうえいだん RARE
+東急玉川線	CLASS PROPER_NOUN	READING とうきゅうたまがわせん RARE
+東部丘陵線	CLASS PROPER_NOUN	READING とうぶきゅうりょうせん RARE
+東武東上線	CLASS PROPER_NOUN	READING とうぶとうじょうせん RARE
+東葉高速線	CLASS PROPER_NOUN	READING とうようこうそくせん RARE
+東葉高速鉄道	CLASS PROPER_NOUN	READING とうようこうそくてつどう RARE
+道南いさりび鉄道	CLASS PROPER_NOUN	READING どうなんいさりびてつどう RARE
+道南いさりび鉄道線	CLASS PROPER_NOUN	READING どうなんいさりびてつどうせん RARE
+長崎電気軌道	CLASS PROPER_NOUN	READING ながさきでんききどう RARE
+長崎電気軌道赤迫支線	CLASS PROPER_NOUN	READING ながさきでんききどうあかさこしせん RARE
+長崎電気軌道大浦支線	CLASS PROPER_NOUN	READING ながさきでんききどうおおうらしせん RARE
+長崎電気軌道桜町支線	CLASS PROPER_NOUN	READING ながさきでんききどうさくらまちしせん RARE
+長崎電気軌道蛍茶屋支線	CLASS PROPER_NOUN	READING ながさきでんききどうほたるじゃやしせん RARE
+長崎電気軌道本線	CLASS PROPER_NOUN	READING ながさきでんききどうほんせん RARE
+南海高野線	CLASS PROPER_NOUN	READING なんかいこうやせん RARE
+南海高師浜線	CLASS PROPER_NOUN	READING なんかいたかしのはません RARE
+南海多奈川線	CLASS PROPER_NOUN	READING なんかいたながわせん RARE
+南海和歌山港線	CLASS PROPER_NOUN	READING なんかいわかやまこうせん RARE
+日本海ひすいライン	CLASS PROPER_NOUN	READING にほんかいひすいらいん RARE
+ハピラインふくい線	CLASS PROPER_NOUN	READING はぴらいんふくいせん RARE
+原田線	CLASS PROPER_NOUN	READING はるだせん RARE
+阪堺電気軌道	CLASS PROPER_NOUN	READING はんかいでんききどう RARE
+梅光園緑道	CLASS PROPER_NOUN	READING ばいこうえんりょくどう RARE
+肥薩おれんじ鉄道	CLASS PROPER_NOUN	READING ひさつおれんじてつどう RARE
+広島電鉄1号線	CLASS PROPER_NOUN	READING ひろしまでんてついちごうせん RARE
+広島電鉄9号線	CLASS PROPER_NOUN	READING ひろしまでんてつきゅうごうせん RARE
+広島電鉄5号線	CLASS PROPER_NOUN	READING ひろしまでんてつごごうせん RARE
+広島電鉄3号線	CLASS PROPER_NOUN	READING ひろしまでんてつさんごうせん RARE
+広島電鉄7号線	CLASS PROPER_NOUN	READING ひろしまでんてつななごうせん RARE
+広島電鉄2号線	CLASS PROPER_NOUN	READING ひろしまでんてつにごうせん RARE
+広島電鉄8号線	CLASS PROPER_NOUN	READING ひろしまでんてつはちごうせん RARE
+広島電鉄6号線	CLASS PROPER_NOUN	READING ひろしまでんてつろくごうせん RARE
+福井鉄道鯖浦線	CLASS PROPER_NOUN	READING ふくいてつどうせいほせん RARE
+北条鉄道	CLASS PROPER_NOUN	READING ほうじょうてつどう RARE
+北総鉄道	CLASS PROPER_NOUN	READING ほくそうてつどう RARE
+ほくほく線	CLASS PROPER_NOUN	READING ほくほくせん RARE
+水間鉄道	CLASS PROPER_NOUN	READING みずまてつどう RARE
+妙高はねうまライン	CLASS PROPER_NOUN	READING みょうこうはねうまらいん RARE
+真岡鐵道	CLASS PROPER_NOUN	READING もおかてつどう RARE
+山万	CLASS PROPER_NOUN	READING やままん RARE
+横須賀・総武快速線	CLASS PROPER_NOUN	READING よこすかそうぶかいそくせん RARE
+留萌本線	CLASS PROPER_NOUN	READING るもいほんせん RARE
+わたらせ渓谷鐵道	CLASS PROPER_NOUN	READING わたらせけいこくてつどう RARE

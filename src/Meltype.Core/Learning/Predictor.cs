@@ -361,8 +361,8 @@ internal sealed class Predictor
     }
 
     /// <summary>
-    /// 英字の綴り (SPELLING) のある語のうち、固有名詞と、分野の辞書でない語 (loanwords.txt の英字で書く語・brands.txt の用語) を読みの順に並べる。
-    /// 分野の辞書の固有名詞でない語 (医療の略語 IABP など) は、使わない人には当たらない候補なので入れない。
+    /// 英字の綴り (SPELLING) のある語のうち、固有名詞と、RARE でない読みのある語 (loanwords.txt の英字で書く語・brands.txt の用語) を読みの順に並べる。
+    /// 固有名詞でなく読みがどれも RARE の語 (医療の略語 IABP など) は、使わない人には当たらない候補なので入れない。
     /// </summary>
     private static EnglishName[] LoadEnglishNames()
     {
@@ -370,7 +370,7 @@ internal sealed class Predictor
         foreach (var word in Libraries.Lexicon.WordDictionary.SpelledWords)
         {
             var brand = word.Class == Libraries.Lexicon.WordClass.ProperNoun;
-            if (!brand && word.Domain) continue;
+            if (!brand && word.Rare) continue;
             foreach (var reading in word.Readings) names.Add(new(reading, word.Surface, brand, names.Count));
         }
         return names.OrderBy(n => n.Reading, StringComparer.Ordinal).ThenBy(n => n.Order).ToArray();

@@ -46,8 +46,3 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 芽花椰菜	CLASS NOUN	READING ぶろっこりー
 ≒	CLASS SYMBOL	READING にありーいこーる	READING にありいこーる	READING にやりーいこーる MISSPELLED	READING にやりいこーる MISSPELLED
 ||	CLASS SYMBOL	READING ぜったいち
-# Issue #1106
-ブルーアーカイブ	CLASS PROPER_NOUN	READING ぶるあか
-# Issue #2827 (鉄道)。読み全体を 1 つの文節にまとめるため、分野の辞書 (domain-railways-terms.txt) でなくここに書く
-緩解音	CLASS NOUN	READING かんかいおん
-國鐵廣島	CLASS PROPER_NOUN	READING こくてつひろしま

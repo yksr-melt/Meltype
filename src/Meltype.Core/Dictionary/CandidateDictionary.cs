@@ -7,7 +7,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Dictionary;
 
 /// <summary>
-/// 変換候補の補助辞書 (読み → 候補)。語の辞書の語 (分野の辞書は変換エンジンが出せない英字の語・略語・記号だけ) と絵文字を足す。
+/// 変換候補の補助辞書 (読み → 候補)。語の辞書の語 (RARE の読みは変換エンジンが出せない英字の語・略語・記号だけ) と絵文字を足す。
 /// 組み込みの語の辞書 (dictionaries/words/) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
 /// (1 行に「読み 候補 候補 …」。# 以降はコメント) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、カタカナ表記は初回参照時に構築する。
@@ -40,29 +40,27 @@ internal sealed class CandidateDictionary
 
     private static BuiltInData LoadBuiltIn()
     {
-        // 分野の辞書 (domain-*.txt) からは、Mozc が出せない語 (英字の語・SHORTENED の読み・記号・活用する語など) だけを足す。
-        // ほかの語は Mozc のデータに渡し、Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す (#1650)。
-        // ほかの辞書からは、Mozc のデータに渡す語も足し、読み全体を 1 つの文節にまとめる (Contains)。Mozc は短い読みを分ける
+        // RARE でない読みは、Mozc のデータに渡す語も足し、読み全体を 1 つの文節にまとめる (Contains)。Mozc は短い読みを分ける
         // (ななひ → 七 + ひ・さんじょう → 三 + じょう) ので、Mozc のデータにある語でも、読み全体の語 (七柊・惨状) は Mozc の候補に出ない。
-        // 分野の辞書の読みは文節をまとめない: 読みが多く、ふだんの文 (えかく → 絵|描く) が駅名 (永覚) に合わさる
+        // RARE の読み (分野の辞書の語) は、Mozc が出せない語 (英字の語・SHORTENED の読み・記号・活用する語など) だけを足し、
+        // ほかは Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す (#1650)。文節もまとめない: 読みが多く、
+        // ふだんの文 (えかく → 絵|描く) が駅名 (永覚) に合わさる
         var table = new System.Text.StringBuilder();
-        var clauses = new HashSet<string>(StringComparer.Ordinal);
+        var wholeReadings = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in WordDictionary.EmbeddedNames)
         {
             if (name.StartsWith("emoji", StringComparison.Ordinal) || UserDictionary.EngineFixNames.Contains(name)) continue;
-            var domain = name.StartsWith("domain-", StringComparison.Ordinal);
-            WordDictionary.AppendReadingTable(name, table, mozcReadings: !domain);
-            if (!domain) WordDictionary.AddReadings(name, clauses);
+            WordDictionary.AppendReadingTable(name, table, wholeReadings);
         }
         var entries = PackedKeyTable.FromTabText(table.ToString());
         // 絵文字・顔文字 (手で書いた emoji.txt の後に、Unicode CLDR から作った emoji-cldr.txt が並ぶ)
         table.Clear();
-        foreach (var name in (string[])["emoji.txt", "emoji-cldr.txt"]) WordDictionary.AppendReadingTable(name, table, mozcReadings: true);
+        foreach (var name in (string[])["emoji.txt", "emoji-cldr.txt"]) WordDictionary.AppendReadingTable(name, table, wholeReadings);
         var emoji = PackedKeyTable.FromTabText(table.ToString());
         // 英単語のカタカナ表記 (katakana-spellings.txt) は初回参照時に構築する
         var katakana = new Lazy<PackedKeyTable>(() =>
             PackedKeyTable.FromSpaceText(DictionarySource.ReadEmbedded("katakana-spellings.txt")));
-        return new(entries, clauses.ToFrozenSet(StringComparer.Ordinal), emoji, katakana);
+        return new(entries, wholeReadings.ToFrozenSet(StringComparer.Ordinal), emoji, katakana);
     }
 
     public void AddText(string text)
@@ -109,7 +107,7 @@ internal sealed class CandidateDictionary
     /// 読みそのものが辞書 (絵文字を含む) にあるか (先頭一致ではなく)。読み全体を 1 つの文節にまとめるのに使う。
     /// </summary>
     public bool Contains(string reading) =>
-        _builtIn.Clauses.Contains(reading) || _builtIn.Emoji.ContainsKey(reading) || _entries.ContainsKey(reading) || _emoji.ContainsKey(reading);
+        _builtIn.WholeReadings.Contains(reading) || _entries.ContainsKey(reading) || _emoji.ContainsKey(reading);
 
     public void Add(string reading, IEnumerable<string> words)
     {
@@ -181,12 +179,12 @@ internal sealed class CandidateDictionary
         return [];
     }
 
-    private sealed class BuiltInData(PackedKeyTable entries, FrozenSet<string> clauses, PackedKeyTable emoji, Lazy<PackedKeyTable> katakana)
+    private sealed class BuiltInData(PackedKeyTable entries, FrozenSet<string> wholeReadings, PackedKeyTable emoji, Lazy<PackedKeyTable> katakana)
     {
         public static BuiltInData Empty { get; } = new(PackedKeyTable.Empty, FrozenSet<string>.Empty, PackedKeyTable.Empty, new(PackedKeyTable.Empty));
 
         public PackedKeyTable Entries { get; } = entries;
-        public FrozenSet<string> Clauses { get; } = clauses;
+        public FrozenSet<string> WholeReadings { get; } = wholeReadings;
         public PackedKeyTable Emoji { get; } = emoji;
         public Lazy<PackedKeyTable> Katakana { get; } = katakana;
         public int Count { get; } = entries.Count + emoji.CountKeysNotIn(entries);

@@ -11,10 +11,10 @@ mozc.data を読ませる (MozcServer.cs)。辞書を変えても mozc_server �
 Mozc に渡す語は、語の性質で決める (#3048):
 - 活用しない日本語の語 (POS_OF_CLASS)。活用する語は Mozc の辞書に活用した形を 1 つずつ書く必要があるので、
   Mozc のユーザー辞書に渡す (UserDictionary.cs)
-- 英字の語・VARIANT・RARE と SHORTENED と MISSPELLED の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
+- 英字の語・VARIANT と SHORTENED と MISSPELLED の読みは渡さない (かなで打っても最初の候補にしない。Meltype が候補に足す)
 - 読みと表記の組が Mozc の辞書にある語は渡さない (Mozc が知っていて最初の候補に出ない語は、Zenzai・文脈のスコアリングの役割)
 
-コストは、分野の辞書 (domain-*.txt) の語が DOMAIN_COST、ほかの語が COST。同じ読みの語とどちらが先に出るかは、
+コストは、RARE の読みが RARE_COST、ほかの読みが COST。同じ読みの語とどちらが先に出るかは、
 Zenzai・文脈のスコアリングで決める。Mozc のユーザー辞書に渡す辞書 (cheap-zenzai-clone.txt・zenzai.txt) は渡さない
 
 使い方:
@@ -31,10 +31,10 @@ OUTPUT_RELATIVE = Path("data/dictionary_oss/dictionary_meltype.txt")
 # 小さいほど出やすい。Mozc の辞書の名詞はおよそ 6000〜9000。Mozc は短い語をつないで変換する (いちがっき → 一楽器、
 # おどろきや → 驚き + や) ので、それに勝つ値にする。6000 では 一学期 が 一楽器 に負け、5000 で勝った (#3048)
 COST = 5000
-# 分野の辞書 (domain-*.txt) の語は、同じ読みの Mozc の語より後ろに出す (どれも Mozc が出せない語だけを集めた辞書)。
+# RARE の読み (分野の辞書の語) は、同じ読みの Mozc の語より後ろに出す。
 # 5000 では 神土駅 (ごうどえき。今の駅名は 神戸駅) が Mozc の 神戸駅 に、花留 (かる) が 穫る に勝った。
 # 7000 で、分野の辞書の語は読み全体の変換の 77% で最初の候補になり、9000 では最初の候補にも候補の一覧にも出ない語が 5% から 10% に増えた
-DOMAIN_COST = 7000
+RARE_COST = 7000
 # 活用しない語の CLASS と、Mozc の品詞 (id.def)。活用する語 (動詞・形容詞) は UserDictionary.cs が Mozc のユーザー辞書に渡す。
 # CLASS SYMBOL は Mozc に渡さない
 POS_OF_CLASS = {
@@ -85,9 +85,9 @@ def words_for_mozc(words_dir: Path) -> list[tuple[str, str, str, int]]:
                 if not field.startswith("READING "):
                     continue
                 reading, *flags = field[len("READING "):].split(" ")
-                if "RARE" in flags or "SHORTENED" in flags or "MISSPELLED" in flags or not HIRAGANA.match(reading):
+                if "SHORTENED" in flags or "MISSPELLED" in flags or not HIRAGANA.match(reading):
                     continue
-                cost = DOMAIN_COST if path.name.startswith("domain-") else COST
+                cost = RARE_COST if "RARE" in flags else COST
                 # 2 つの辞書にある語は、安いほうのコストにする
                 if (reading, surface) not in result or cost < result[(reading, surface)][1]:
                     result[(reading, surface)] = (word_class, cost)

@@ -40,11 +40,11 @@ public static class WordDictionaryTests
     }
 
     [Fact]
-    public static void DomainDictionaries_HaveNoLostCharacters()
+    public static void Dictionaries_HaveNoLostCharacters()
     {
         // 分野の辞書の元の辞書には、字が落ちて ? になった語がある (SKK-JISYO.fullname の 細川護??。参照: https://github.com/skk-dev/dict/issues/65)。作るスクリプトが捨てる
-        var lost = WordDictionary.EmbeddedNames.Where(name => name.StartsWith("domain-", StringComparison.Ordinal))
-            .SelectMany(name => WordDictionary.ReadEmbedded(name).Where(w => w.Surface.Contains('?')).Select(w => $"{name}: {w.Surface}"));
+        var lost = WordDictionary.EmbeddedNames
+            .SelectMany(name => WordDictionary.ReadEmbedded(name).Where(w => w.Class != WordClass.Symbol && w.Surface.Contains('?')).Select(w => $"{name}: {w.Surface}"));
         Assert.Empty(lost);
     }
 
@@ -78,7 +78,7 @@ public static class WordDictionaryTests
     [Fact]
     public static void ReachesMozcData_MatchesMakeMeltypeDictionary()
     {
-        // 候補辞書は Mozc のデータに入らない読みだけを足す (CandidateDictionary)。make-meltype-dictionary.py と条件がずれると、
+        // 候補辞書は、RARE の読みのうち Mozc のデータに入らない読みだけを足す (CandidateDictionary)。make-meltype-dictionary.py と条件がずれると、
         // Mozc にも候補辞書にも無い読みができるか、候補辞書が Mozc の候補の順を変える
         string[] lines =
         [
@@ -94,10 +94,10 @@ public static class WordDictionaryTests
             "ー＞\tCLASS NOUN\tREADING ー＞",
             "々\tCLASS NOUN\tREADING ゝ",
         ];
-        var csharp = WordDictionary.Parse("domain-test.txt", string.Join('\n', lines))
-            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled, r.Rare))
+        var csharp = WordDictionary.Parse("test.txt", string.Join('\n', lines))
+            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled))
                 .Select(r => $"{r.Text}\t{w.Surface}"));
-        var python = WordsForMozc("domain-test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
+        var python = WordsForMozc("test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
         Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));
     }
 

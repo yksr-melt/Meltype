@@ -37,8 +37,8 @@ internal enum WordClass
 /// <summary>語の 1 つの読み。</summary>
 internal sealed record WordReading(string Text, bool Shortened, bool Misspelled, bool Rare);
 
-/// <summary>英字の綴りのある語 (<see cref="WordDictionary.SpelledWords"/>)。Domain は分野の辞書 (domain-*.txt) の語か。</summary>
-internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings, bool Domain);
+/// <summary>英字の綴りのある語 (<see cref="WordDictionary.SpelledWords"/>)。Rare は読みがどれも RARE か。</summary>
+internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings, bool Rare);
 
 /// <summary>語の辞書の 1 行 (1 語)。</summary>
 internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool Variant, IReadOnlyList<WordReading> Readings);
@@ -46,6 +46,8 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 /// <summary>
 /// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
+/// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
+/// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
 /// 語は表記と CLASS の組で決まる (足: 名詞と人名)。辞書のファイルは出典ごとに分かれているので、同じ語が複数のファイルにあってよく、
 /// その読みは合わせて使う。1 つのファイルの中では、同じ語は 1 行にまとめる。
 /// </summary>
@@ -124,13 +126,17 @@ internal static class WordDictionary
         foreach (var name in EmbeddedNames)
         {
             if (name.StartsWith("emoji", StringComparison.Ordinal)) continue;
-            var domain = name.StartsWith("domain-", StringComparison.Ordinal);
             Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
             {
                 if (facts.Spelling is not { } spelling) return;
                 var texts = ImmutableArray.CreateBuilder<string>(readings.Count);
-                foreach (var reading in readings) texts.Add(line[reading.Text].ToString());
-                words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.MoveToImmutable(), domain));
+                var rare = true;
+                foreach (var reading in readings)
+                {
+                    texts.Add(line[reading.Text].ToString());
+                    rare &= reading.Rare;
+                }
+                words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.MoveToImmutable(), rare));
             });
         }
         return words.ToImmutable();
@@ -138,10 +144,11 @@ internal static class WordDictionary
 
     /// <summary>
     /// 組み込みの辞書 name の「読み → 表記」を、「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
-    /// mozcReadings が false なら、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) は足さない。
+    /// RARE の読みは、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) なら足さない (Mozc の候補の順で出す)。
+    /// RARE でない読みは wholeReadings にも足す (読み全体を 1 つの文節にまとめる読み)。
     /// 分野の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
     /// </summary>
-    public static void AppendReadingTable(string name, System.Text.StringBuilder table, bool mozcReadings)
+    public static void AppendReadingTable(string name, System.Text.StringBuilder table, HashSet<string> wholeReadings)
     {
         Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
         {
@@ -149,27 +156,21 @@ internal static class WordDictionary
             foreach (var reading in readings)
             {
                 var text = line[reading.Text];
-                if (!mozcReadings && ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled, reading.Rare)) continue;
+                if (!reading.Rare) wholeReadings.Add(text.ToString());
+                else if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled)) continue;
                 table.Append(text).Append('\t').Append(surface).Append('\n');
             }
         });
     }
 
-    /// <summary>組み込みの辞書 name のすべての読みを readings に足す。</summary>
-    public static void AddReadings(string name, HashSet<string> readings) =>
-        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, _, wordReadings) =>
-        {
-            foreach (var reading in wordReadings) readings.Add(line[reading.Text].ToString());
-        });
-
     /// <summary>
     /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
-    /// 入れるのは、活用しない日本語の語のふだんの読み。英字の語・VARIANT・RARE と SHORTENED と MISSPELLED の読み・記号は、
+    /// 入れるのは、活用しない日本語の語の読み。英字の語・VARIANT と SHORTENED と MISSPELLED の読み・記号は、
     /// かなで打っても最初の候補にしないので入れない。
     /// </summary>
-    internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled, bool rare) =>
+    internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled) =>
         wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
-        !variant && !surface.ContainsAny(AsciiLetters) && !shortened && !misspelled && !rare &&
+        !variant && !surface.ContainsAny(AsciiLetters) && !shortened && !misspelled &&
         !reading.IsEmpty && !reading.ContainsAnyExcept(MozcHiragana);
 
     private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
@@ -182,7 +183,7 @@ internal static class WordDictionary
     /// 日英の判定に使う、すべての組み込みの辞書の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。
     /// Common と Rare は日本語の語の読みの「読み&lt;TAB&gt;活用の種類」の行 (readings.txt の形)、Spellings は英字の綴りの行 (english-words.txt の形)。どれも先頭に改行を付ける。
     /// <list type="bullet">
-    /// <item>分野の辞書の語と RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
+    /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
     /// <item>絵文字の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
     /// </list>
@@ -197,7 +198,6 @@ internal static class WordDictionary
         foreach (var name in EmbeddedNames)
         {
             if (name.StartsWith("emoji", StringComparison.Ordinal)) continue;
-            var domain = name.StartsWith("domain-", StringComparison.Ordinal);
             Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
             {
                 if (facts.Spelling is { } range && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
@@ -206,7 +206,7 @@ internal static class WordDictionary
                 foreach (var reading in readings)
                 {
                     var text = line[reading.Text];
-                    if (!text.ContainsAnyExcept(Hiragana)) (domain || reading.Rare ? rare : common).Append(text).Append('\t').Append(kind).Append('\n');
+                    if (!text.ContainsAnyExcept(Hiragana)) (reading.Rare ? rare : common).Append(text).Append('\t').Append(kind).Append('\n');
                 }
             });
         }
