@@ -54,6 +54,15 @@ test("読みによって順が逆になる語は、最初に出た順に並べ�
   );
 });
 
+test("4 列目の SHORTENED は読みに印を付ける", () => {
+  assert.equal(
+    toWordDictionary(
+      "えきせきほう\t液石法\tPROPER_NOUN\tSHORTENED\nえきかせきゆがすほう\t液化石油ガスの保安の確保及び取引の適正化に関する法律\tPROPER_NOUN\n",
+    ),
+    "液石法\tCLASS PROPER_NOUN\tREADING えきせきほう SHORTENED\n液化石油ガスの保安の確保及び取引の適正化に関する法律\tCLASS PROPER_NOUN\tREADING えきかせきゆがすほう\n",
+  );
+});
+
 test("「読み<Tab>表記<Tab>CLASS」でない行はエラー", () => {
   assert.throws(
     () => toWordDictionary("あし\t足\n"),

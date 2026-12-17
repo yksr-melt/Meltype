@@ -122,11 +122,13 @@ def known_to_mozc(entries, preserve=()):
 def readings_from_mozc(texts):
     """Mozc の逆変換結果から、入力ごとの読みを返す。"""
     devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
+    # Mozc が全角英数字を読み残すことがあるため、英数字だけ半角にして渡す。結果は API の略称に対応付ける。
+    mozc_texts = [re.sub('[Ａ-Ｚａ-ｚ０-９]', lambda m: chr(ord(m[0]) - 0xFEE0), text) for text in texts]
     mozc = subprocess.Popen(['dotnet', 'run', '-c', 'Release', '--project', str(devtools), '--', '--mozc-convert', '--reverse'],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
 
     def feed():
-        for text in texts:
+        for text in mozc_texts:
             mozc.stdin.write(f'{text}\n')
         mozc.stdin.close()
     threading.Thread(target=feed, daemon=True).start()
@@ -153,6 +155,23 @@ def readings_from_mozc(texts):
     for error in errors:
         print(f'Mozc で略称の読みを生成できません: {error}', file=sys.stderr)
     return result
+
+
+def law_abbreviation_reading_exceptions():
+    """Mozc の逆変換で正しい読みを得られない法令略称の読み。"""
+    path = Path(__file__).resolve().parent / 'laws' / 'abbreviation-reading-exceptions.tsv'
+    exceptions = {}
+    for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+        if not line or line.startswith('#'):
+            continue
+        fields = line.split('\t')
+        if len(fields) != 2 or not fields[0] or not HIRAGANA.fullmatch(fields[1]):
+            raise ValueError(f'{path}:{number}: 略称とひらがなの読みの2列でない行: {line}')
+        abbrev, reading = fields
+        if abbrev in exceptions:
+            raise ValueError(f'{path}:{number}: 略称が重複している: {abbrev}')
+        exceptions[abbrev] = reading
+    return exceptions
 
 
 def xlsx_rows(path):
@@ -281,13 +300,21 @@ def laws(folder):
                 abbrev = abbrev.strip()
                 if abbrev and not re.search(r'\s*抄', abbrev):
                     abbrevs.setdefault(abbrev, []).append(title)
-    readings = readings_from_mozc(list(abbrevs)) if abbrevs else {}
+    exceptions = law_abbreviation_reading_exceptions()
+    mozc_abbrevs = [abbrev for abbrev in abbrevs if abbrev not in exceptions]
+    mozc_readings = readings_from_mozc(mozc_abbrevs) if mozc_abbrevs else {}
+    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。
+    readings = {
+        abbrev: exceptions.get(abbrev, mozc_readings.get(abbrev))
+        for abbrev in abbrevs
+        if abbrev in exceptions or abbrev in mozc_readings
+    }
     shortened = [(reading, title) for abbrev, reading in readings.items() for title in abbrevs[abbrev]]
     header = [
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',
         '# ライセンス: 公共データ利用規約 (第1.0版) (https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。CC BY 4.0 と互換。',
-        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。',
+        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、読みは Mozc と例外表を使った。',
     ]
     return header, entries, shortened
 
@@ -364,7 +391,7 @@ def main():
     entries = known_to_mozc(entries, preserve)
     for line in header:
         print(line)
-    print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換で生成した。')
+    print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換または例外表で生成した。')
     print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} … | node tools/to-word-dictionary.ts')
     print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。')
     word_class = CLASSES[kind] if kind != 'sudachi' else CLASSES[f'sudachi {args[0]}']

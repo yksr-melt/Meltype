@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Meltype Contributors
+# e-Gov 法令 API の略称<Tab>読み。Mozc の逆変換が漢字の読みを誤る略称。
+# API が略称を返した場合の読みだけを指定する。ここにある略称を単独で辞書には追加しない。
+液石法	えきせきほう
+小振法	しょうしんほう
