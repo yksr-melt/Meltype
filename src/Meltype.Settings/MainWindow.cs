@@ -23,7 +23,7 @@ internal sealed class MainWindow : Window
     /// <summary>
     /// 左の一覧の順とアイコン。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
     /// 分類と同じ名前のページは、ページの上に分類の設定を並べる (設定と、それが使うデータを 1 か所で見せる)。
-    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。色は付けず、選んでいるページだけをピンクのキーキャップにする (MeltypeTheme の navIcon)。
+    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。
     /// </summary>
     private static readonly (string Title, FASymbol Icon)[] PageOrder =
     [
@@ -46,17 +46,18 @@ internal sealed class MainWindow : Window
         ("プロファイル", FASymbol.Contact),
     ];
 
-    private static FASymbol? PageIcon(string title) => Array.FindIndex(PageOrder, p => p.Title == title) is >= 0 and var index ? PageOrder[index].Icon : null;
-
-    /// <summary>ページの見出しの左の、水色のキーキャップに載せたアイコン (左の一覧で選んでいるピンクのキーと対にする)。一覧に無いページなら null。</summary>
-    internal static Border? Tile(string title)
+    /// <summary>ページのアイコンを台に載せる (左の一覧と、large ならページの見出し)。左の一覧では、選んでいるページの台だけに色が付く。一覧に無いページなら null。</summary>
+    internal static Border? Tile(string title, bool large = false)
     {
-        if (PageIcon(title) is not { } icon) return null;
-        var glyph = new FASymbolIcon { Symbol = icon, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var tile = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(MeltypeTheme.CardRadius), BorderThickness = new Thickness(0, 0, 0, 2), VerticalAlignment = VerticalAlignment.Center, Child = glyph };
-        MeltypeTheme.Bind(tile, Border.BackgroundProperty, "MeltTile");
-        MeltypeTheme.Bind(tile, Border.BorderBrushProperty, "MeltTileEdge");
-        MeltypeTheme.Bind(glyph, FASymbolIcon.ForegroundProperty, "MeltTileInk");
+        var index = Array.FindIndex(PageOrder, p => p.Title == title);
+        if (index < 0) return null;
+        var tile = new Border
+        {
+            Classes = { "tile" },
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new FASymbolIcon { Symbol = PageOrder[index].Icon, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        };
+        tile.Classes.Set("large", large);
         return tile;
     }
 
@@ -81,7 +82,7 @@ internal sealed class MainWindow : Window
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, OpenGroup), ShowsSettings: true))
             .Concat(others)
             .OrderBy(p => PageIndex(p.Title))];
-        _navigation.ItemsSource = _pages.Select(p => NavigationItem(p.Title)).ToList();
+        _navigation.ItemsSource = _pages.Select((p, index) => NavigationItem(p.Title, index)).ToList();
         // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
         _view = args is ["--add-word", .. var word]
             ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
@@ -216,17 +217,24 @@ internal sealed class MainWindow : Window
         };
     }
 
-    private static StackPanel NavigationItem(string title)
+    /// <summary>
+    /// 左の一覧の 1 行。アイコンと、乗せたとき・選んだときの色を、行ごとに水色とピンクの交互にする。index は出しているページの中の順
+    /// (PageOrder の順で決めると、Windows だけの「更新」が無い OS で、その前後が同じ色になる)。
+    /// </summary>
+    private static ListBoxItem NavigationItem(string title, int index)
     {
-        var glyph = new FASymbolIcon { Symbol = PageIcon(title)!.Value, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var item = new StackPanel
+        var item = new ListBoxItem
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            Children =
+            Classes = { index % 2 == 0 ? "primary" : "secondary" },
+            Content = new StackPanel
             {
-                new Border { Classes = { "navIcon" }, VerticalAlignment = VerticalAlignment.Center, Child = glyph },
-                new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
+                Orientation = Orientation.Horizontal,
+                Spacing = 10,
+                Children =
+                {
+                    Tile(title)!,
+                    new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
+                },
             },
         };
         AutomationProperties.SetName(item, title);

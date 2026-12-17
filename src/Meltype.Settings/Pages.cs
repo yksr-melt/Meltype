@@ -46,7 +46,7 @@ internal static class Pages
     {
         var text = new TextBlock { Text = title, Classes = { "pageHeader" }, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetHeadingLevel(text, 1);
-        if (MainWindow.Tile(title) is not { } tile) return text;
+        if (MainWindow.Tile(title, large: true) is not { } tile) return text;
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Margin = new Thickness(0, 0, 0, 4), Children = { tile, text } };
     }
 
@@ -66,7 +66,7 @@ internal static class Pages
             }
             stack.Children.Add(row);
         }
-        return new Border { Classes = { "section" }, Child = stack };
+        return new Border { Classes = { "section" }, Child = new Border { Classes = { "sectionBody" }, Child = stack } };
     }
 
     /// <summary>
