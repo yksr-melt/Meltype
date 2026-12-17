@@ -292,24 +292,12 @@ public static class ClauseCandidatesTests
         }
     }
     [Fact]
-    public static void Candidates_IncludeHomophonesFromDictionary()
+    public static void Candidates_IncludeWordsMozcCannotOffer()
     {
-        // 報告: とうてん が 当店 しか出ない。
+        // 誤記の読み (MISSPELLED) は Mozc に渡さないので、補助辞書が助詞付きの文節にも足す
         var k = new Keyboard();
-        k.Type("toutenn ");
-        Assert.True(k.Host.View!.Candidates.Contains("読点"), string.Join(",", k.Host.View.Candidates));
-        k = new Keyboard();
-        k.Type("toutennwo ");
-        Assert.True(k.Host.View!.Candidates.Contains("読点を"), "助詞付きの文節でも同音異義語を出す: " + string.Join(",", k.Host.View.Candidates));
-        var extra = CandidateDictionary.Load(null);
-        Assert.True(extra.Lookup("おんげー").Contains("音ゲー"), "おんげー → 音ゲー");
-        Assert.True(extra.Lookup("りあとも").Contains("リア友"), "りあとも → リア友");
-        Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
-        Assert.True(extra.Lookup("かちで").Contains("ガチで"), "かちで → ガチで");
-        Assert.True(extra.Lookup("いんゆめ").Contains("淫夢"), "いんゆめ → 淫夢");
-        Assert.True(extra.Lookup("いん").Contains("淫"), "文節が分かれた いん + ゆめ でも 淫夢 にできる");
-        Assert.True(extra.Lookup("おとこのこ").Contains("男の娘"), "おとこのこ → 男の娘");
-        Assert.True(extra.Lookup("しょたこん").Contains("ショタコン"), "しょたこん → ショタコン");
+        k.Type("katide ");
+        Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
     }
     [Fact]
     public static void CandidateDictionary_MergedClausesKeepZenzaiAttribution()
@@ -343,20 +331,13 @@ public static class ClauseCandidatesTests
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
         Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
-        // JMdict に無い社名 (brands.txt)
+        // JMdict に無い社名 (domain-brands.txt)
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
         Assert.True(dictionary.Lookup("でぃすこーど").Contains("Discord"), "ディスコード → Discord");
     }
     [Fact]
-    public static void DictionaryAdditions_CandidatesAndBrandNames()
+    public static void DictionaryAdditions_BrandNames()
     {
-        // #1445・#1651: 変換の候補に出す語
-        var candidates = CandidateDictionary.Load(null);
-        Assert.True(candidates.Lookup("おねしょた").Contains("おねショタ"), "#1445 おねしょた");
-        Assert.True(candidates.Lookup("ちゅうに").Contains("厨二"), "#1651 ちゅうに");
-        Assert.True(candidates.Lookup("きめつ").Contains("鬼滅"), "#1651 きめつ");
-        Assert.True(candidates.Lookup("おしのこ").Contains("推しの子"), "#1651 おしのこ");
-
         // #1548・#1490・#1460: 読みで英字の名前を出す
         Assert.True(Predictor.PredictEnglishNames("ぜんざい").Contains("Zenzai"), "#1548 ぜんざい");
         Assert.True(Predictor.PredictEnglishNames("あずーきー").Contains("azooKey"), "#1548 あずーきー");
@@ -380,17 +361,9 @@ public static class ClauseCandidatesTests
             ("sanntenn", "さんてん", "…"),
             ("sanntennri-da-", "さんてんりーだー", "…"),
             ("sanntennri-da", "さんてんりーだ", "…"),
-            ("nitennri-da-", "にてんりーだー", "‥"),
-            ("nitennri-da", "にてんりーだ", "‥"),
             ("namidassyu", "なみだっしゅ", "〜"),
-            ("natyuraru", "なちゅらる", "♮"),
-            ("sessi", "せっし", "℃"),
-            ("mugenndai", "むげんだい", "∞"),
-            ("batu", "ばつ", "×"),
             ("koronn", "ころん", "："),
-            ("semikoronn", "せみころん", "；"),
             ("surassyu", "すらっしゅ", "／"),
-            ("bakkusurassyu", "ばっくすらっしゅ", "＼"),
         })
         {
             Assert.True(CandidateDictionary.Load(null).LookupWords(reading).Contains(symbol), reading + " → " + symbol);
@@ -433,16 +406,8 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void ReportedWords_AreCandidates()
     {
-        var candidates = CandidateDictionary.Load(null);
-        foreach (var reading in new[] { "すきじご", "すきじがたり", "すきじかたり", "すきじがた" })
-            Assert.True(candidates.Lookup(reading).Contains("隙自語"), reading);
-
-        // 報告 (#968): かんそうりつ の候補に 乾燥率
-        Assert.True(CandidateDictionary.Load(null).Lookup("かんそうりつ").Contains("乾燥率"), "かんそうりつ → 乾燥率");
-        Assert.True(CandidateDictionary.Load(null).Lookup("ぶるあか").Contains("ブルーアーカイブ"), "ぶるあか → ブルーアーカイブ (#1106)");
+        // ひらがなでない読みは Mozc に渡さないので、補助辞書が足す
         Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
-        Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
-        Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
     }
     [Fact]
     public static void Punctuation_WidthNotes()
@@ -564,39 +529,17 @@ public static class ClauseCandidatesTests
         Assert.True(history.Get("かける") is null, "記号を選んでも学習しない");
     }
     [Fact]
-    public static void Ki_OffersOldKanji()
+    public static void SurrogatePairCandidate_CanBeCommitted()
     {
-        // #371: き の候補に 気 の旧字体 氣 も出す
+        // UTF-16 で 2 単位の字 (𠮷) の候補を選んで確定できる
         var k = new Keyboard();
-        k.Type("ki ");
-        Assert.True(k.Host.View!.Candidates.Contains("氣"), string.Join(" ", k.Host.View!.Candidates));
-    }
-    [Fact]
-    public static void NameVariantKanji_AreOfferedByNameAndReading()
-    {
-        // 変換エンジンの辞書に無い異体字を、字の呼び名と元の字の読みで出し、選んだら確定できる (𠮷 は UTF-16 で 2 単位)
-        foreach (var (typed, variant) in new[] { ("tutiyosi ", "𠮷"), ("yosi ", "𠮷"), ("hasigodaka ", "髙"), ("tatusaki ", "﨑") })
-        {
-            var k = new Keyboard();
-            k.Type(typed);
-            var candidates = k.Host.View!.Candidates.ToList();
-            Assert.True(candidates.Contains(variant), typed + ": " + string.Join(" ", candidates));
-            for (var i = 0; i < candidates.Count && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != variant; i++) k.Press(VirtualKeys.Space);
-            k.Press(VirtualKeys.Return);
-            Assert.Equal(variant, k.Host.Document);
-        }
-    }
-    [Fact]
-    public static void NameVariantKanji_ByReading_DoNotPushOrdinaryCandidates()
-    {
-        // 元の字の読み (たか → 髙) で出す異体字は、かなの候補より後ろ。ふだん 2 番目以降に選ぶ候補の順位を変えない
-        foreach (var (typed, reading, variant) in new[] { ("taka ", "たか", "髙"), ("hama ", "はま", "濵") })
-        {
-            var k = new Keyboard();
-            k.Type(typed);
-            var candidates = k.Host.View!.Candidates.ToList();
-            Assert.True(candidates.IndexOf(variant) > candidates.IndexOf(reading), typed + ": " + string.Join(" ", candidates));
-        }
+        k.Candidates.Add("てすとよし", ["𠮷"]);
+        k.Type("tesutoyosi ");
+        var candidates = k.Host.View!.Candidates.ToList();
+        Assert.True(candidates.Contains("𠮷"), string.Join(" ", candidates));
+        for (var i = 0; i < candidates.Count && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "𠮷"; i++) k.Press(VirtualKeys.Space);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("𠮷", k.Host.Document);
     }
     [Fact]
     public static void WiWe_OfferOldKana()

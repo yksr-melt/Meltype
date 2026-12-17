@@ -63,30 +63,9 @@ public static class WordDictionaryTests
     {
         // mozc.txt の語は、make-meltype-dictionary.py が Mozc のデータに、UserDictionary が活用する語 (Conjugates) を Mozc のユーザー辞書に渡す。
         // CLASS ごとに 1 語書いた mozc.txt をスクリプトに渡し、記号の CLASS はどちらにも渡らず、ほかの CLASS はどちらか一方だけに渡ることを確かめる。
-        // Python は、Windows の CI (setup-python) では python、Linux・macOS では python3
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
-        using var words = new TempDirectory();
         var names = WordDictionary.ClassNames.ToList();
-        words.Write("mozc.txt", string.Join('\n', names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご")));
-        var start = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
-        {
-            ArgumentList =
-            {
-                "-c",
-                "import importlib.util, pathlib, sys\n" +
-                "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
-                "print('\\n'.join(word_class for _, _, word_class in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
-                Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
-                words.Path,
-            },
-            RedirectStandardOutput = true,
-            UseShellExecute = false,
-        };
-        using var python = System.Diagnostics.Process.Start(start)!;
-        var toMozcData = python.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
-        python.WaitForExit();
-        Assert.Equal(0, python.ExitCode);
+        var toMozcData = WordsForMozc("mozc.txt", names.Select((name, i) => $"語{i}\tCLASS {name}\tREADING ご"))
+            .Select(line => line.Split('\t')[2]).ToHashSet(StringComparer.Ordinal);
         var wrong = names.Where(name =>
         {
             var wordClass = WordDictionary.Parse("mozc.txt", $"語\tCLASS {name}\tREADING ご").Single().Class;
@@ -94,6 +73,63 @@ public static class WordDictionaryTests
             return wordClass == WordClass.Symbol ? toMozcData.Contains(name) || toUserDictionary : toMozcData.Contains(name) == toUserDictionary;
         });
         Assert.Empty(wrong);
+    }
+
+    [Fact]
+    public static void ReachesMozcData_MatchesMakeMeltypeDictionary()
+    {
+        // 候補辞書は Mozc のデータに入らない読みだけを足す (CandidateDictionary)。make-meltype-dictionary.py と条件がずれると、
+        // Mozc にも候補辞書にも無い読みができるか、候補辞書が Mozc の候補の順を変える
+        string[] lines =
+        [
+            "名詞\tCLASS NOUN\tREADING めいし",
+            "固有名詞\tCLASS PROPER_NOUN\tREADING こゆうめいし",
+            "Union-Find\tCLASS NOUN\tSPELLING union-find\tREADING ゆにおんふぁいんど",
+            "氣\tCLASS NOUN\tVARIANT\tREADING き",
+            "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE",
+            "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED\tREADING きょうぎぷろぐらみんぐ",
+            "価格\tCLASS NOUN\tREADING かがく MISSPELLED",
+            "…\tCLASS SYMBOL\tREADING ...\tREADING てんてんてん",
+            "墜とす\tCLASS VERB_GODAN_S\tREADING おとす",
+            "ー＞\tCLASS NOUN\tREADING ー＞",
+            "々\tCLASS NOUN\tREADING ゝ",
+        ];
+        var csharp = WordDictionary.Parse("domain-test.txt", string.Join('\n', lines))
+            .SelectMany(w => w.Readings.Where(r => WordDictionary.ReachesMozcData(w.Class, w.Surface, w.Variant, r.Text, r.Shortened, r.Misspelled, r.Rare))
+                .Select(r => $"{r.Text}\t{w.Surface}"));
+        var python = WordsForMozc("domain-test.txt", lines).Select(line => string.Join('\t', line.Split('\t')[..2]));
+        Assert.Equal(python.Order(StringComparer.Ordinal), csharp.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>make-meltype-dictionary.py の words_for_mozc に、語の辞書 name (lines) だけのフォルダーを渡した結果 (読み・表記・CLASS をタブで区切った行)。</summary>
+    private static List<string> WordsForMozc(string name, IEnumerable<string> lines)
+    {
+        // Python は、Windows の CI (setup-python) では python、Linux・macOS では python3
+        var dir = AppContext.BaseDirectory;
+        while (dir is not null && !File.Exists(Path.Combine(dir, "Meltype.sln"))) dir = Path.GetDirectoryName(dir);
+        using var words = new TempDirectory();
+        words.Write(name, string.Join('\n', lines));
+        var start = new System.Diagnostics.ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
+        {
+            ArgumentList =
+            {
+                "-c",
+                "import importlib.util, pathlib, sys\n" +
+                "sys.stdout.reconfigure(encoding='utf-8')\n" +
+                "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
+                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
+                Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
+                words.Path,
+            },
+            RedirectStandardOutput = true,
+            StandardOutputEncoding = System.Text.Encoding.UTF8,
+            UseShellExecute = false,
+        };
+        using var python = System.Diagnostics.Process.Start(start)!;
+        var output = python.StandardOutput.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        python.WaitForExit();
+        Assert.Equal(0, python.ExitCode);
+        return output;
     }
 
     [Fact]

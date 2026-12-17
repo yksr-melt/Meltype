@@ -56,7 +56,7 @@ internal static class ClauseCandidates
     private static Clause AddRawCandidates(CompositionTextState text, ConversionEnv env, Clause clause)
     {
         var built = clause.Built.ToList();
-        // 子音の略入力 (ast → 明日): 打った英字を読みとする候補 (candidates.txt の英字の読み) を足す (issue #62)
+        // 子音の略入力 (ast → 明日): 打った英字を読みとする候補 (ユーザーの candidates.txt の英字の読み) を足す (issue #62)
         if (env.Settings.ConsonantAbbreviations && clause.Raw is { Length: >= 2 } abbreviation && abbreviation.All(char.IsAsciiLetter) && env.Sources.Candidates is { } abbreviations)
         {
             foreach (var word in abbreviations.Lookup(abbreviation.ToLowerInvariant()))
@@ -122,10 +122,8 @@ internal static class ClauseCandidates
     }
 
     /// <summary>
-    /// 文節の候補: 文の中での変換結果 → その文節だけでの変換結果 → 補助辞書の同音異義語 → ひらがな → 全角カタカナ → 半角カタカナ
-    /// → 分野の辞書の語 → 絵文字・顔文字 (逆順)。
-    /// 分野の辞書の語 (病名・駅名など) は、使わない人には要らない候補なので、ふだんの候補 (変換エンジンの候補・ひらがな・カタカナ) を
-    /// 1 つも後ろに押さないよう、その後ろに並べる。こうすれば誰にとっても困らないので、分野ごとに外す設定は作らない (#1650)。
+    /// 文節の候補: 文の中での変換結果 → その文節だけでの変換結果 → 補助辞書の語 (変換エンジンが出せない英字の語・略語・記号)
+    /// → ひらがな → 全角カタカナ → 半角カタカナ → 絵文字・顔文字 (逆順)。
     /// 絵文字・顔文字は最後に逆順で並べるので、変換してすぐ ↑ を押すと、いちばんよく使う絵文字 (えがお → 😊) になる (issue #133)。
     /// </summary>
     /// <param name="before">文の中での変換結果 (inContext) が無いときに、その読みだけの変換に渡す文脈 (<see cref="EngineClauses.SegmentBefore"/>)。inContext があれば null。</param>
@@ -145,7 +143,7 @@ internal static class ClauseCandidates
         var katakana = KanaChars.ToKatakana(reading);
         // ユーザー辞書に登録した単語は、文の中での変換結果の次に出す (文節の区切りを変えて読みが一致したときなど)。
         return DistinctShown(env, reading, english: false, [inContext, .. env.Sources.UserDictionary?.Lookup(reading) ?? [], standalone, .. env.Sources.Candidates?.LookupWords(reading) ?? [],
-            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana), .. env.Sources.Candidates?.LookupDomain(reading) ?? [], .. EmojiBlock(env, reading)]);
+            reading, katakana, KanaChars.ToHalfWidthKatakana(katakana), .. EmojiBlock(env, reading)]);
     }
 
     /// <summary>
@@ -242,7 +240,7 @@ internal static class ClauseCandidates
     }
 
     /// <summary>
-    /// 候補の一覧で、ユーザー辞書・同梱の辞書 (candidates.txt・brands.txt) の語のうち、読み (かな) の候補より前にある最後のものの位置。
+    /// 候補の一覧で、ユーザー辞書・補助辞書 (<see cref="Dictionary.CandidateDictionary"/>) の語のうち、読み (かな) の候補より前にある最後のものの位置。
     /// 無ければ 0 (最初の候補)。読みより後ろに回した辞書の語 (記号の 、 など) は数えない。
     /// </summary>
     private static int DictionaryWordsEnd(ConversionEnv env, IReadOnlyList<string> candidates, string reading)

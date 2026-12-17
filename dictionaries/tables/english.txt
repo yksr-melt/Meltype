@@ -285,7 +285,7 @@ cos sin tan
 unlicense licence
 # Issue #2607
 efibootmgr
-# ばぐ (candidates.txt の バグ、Issue #1984) を足すと バグ絵って になる
+# ばぐ (mozc.txt の バグ、Issue #1984) を足すと バグ絵って になる
 baguette
 # これはngrok が これhangrok になっていた (#2781)
 ngrok

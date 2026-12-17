@@ -37,6 +37,9 @@ internal enum WordClass
 /// <summary>語の 1 つの読み。</summary>
 internal sealed record WordReading(string Text, bool Shortened, bool Misspelled, bool Rare);
 
+/// <summary>英字の綴りのある語 (<see cref="WordDictionary.SpelledWords"/>)。Domain は分野の辞書 (domain-*.txt) の語か。</summary>
+internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings, bool Domain);
+
 /// <summary>語の辞書の 1 行 (1 語)。</summary>
 internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool Variant, IReadOnlyList<WordReading> Readings);
 
@@ -110,20 +113,63 @@ internal static class WordDictionary
     }
 
     /// <summary>
-    /// 組み込みの辞書 name の「読み → 表記」を「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
+    /// 英字の綴り (SPELLING) のある語。絵文字の辞書は除き、辞書の名前の順・行の順。一度だけ作る。
+    /// 英字で打った語の大文字小文字 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
+    /// </summary>
+    public static ImmutableArray<SpelledWord> SpelledWords => SharedSpelledWords.Value;
+
+    private static readonly Lazy<ImmutableArray<SpelledWord>> SharedSpelledWords = new(() =>
+    {
+        var words = ImmutableArray.CreateBuilder<SpelledWord>();
+        foreach (var name in EmbeddedNames)
+        {
+            if (name.StartsWith("emoji", StringComparison.Ordinal)) continue;
+            var domain = name.StartsWith("domain-", StringComparison.Ordinal);
+            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+            {
+                if (facts.Spelling is not { } spelling) return;
+                var texts = ImmutableArray.CreateBuilder<string>(readings.Count);
+                foreach (var reading in readings) texts.Add(line[reading.Text].ToString());
+                words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.MoveToImmutable(), domain));
+            });
+        }
+        return words.ToImmutable();
+    });
+
+    /// <summary>
+    /// 組み込みの辞書 name の「読み → 表記」のうち、Mozc のデータに入らない読み (<see cref="ReachesMozcData"/>) を、
+    /// 「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
     /// 分野の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
     /// </summary>
     public static void AppendReadingTable(string name, System.Text.StringBuilder table)
     {
         Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
         {
-            foreach (var reading in readings) table.Append(line[reading.Text]).Append('\t').Append(line[facts.Surface]).Append('\n');
+            var surface = line[facts.Surface];
+            foreach (var reading in readings)
+            {
+                var text = line[reading.Text];
+                if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled, reading.Rare)) continue;
+                table.Append(text).Append('\t').Append(surface).Append('\n');
+            }
         });
     }
+
+    /// <summary>
+    /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。
+    /// 入れるのは、活用しない日本語の語のふだんの読み。英字の語・VARIANT・RARE と SHORTENED と MISSPELLED の読み・記号は、
+    /// かなで打っても最初の候補にしないので入れない。
+    /// </summary>
+    internal static bool ReachesMozcData(WordClass wordClass, ReadOnlySpan<char> surface, bool variant, ReadOnlySpan<char> reading, bool shortened, bool misspelled, bool rare) =>
+        wordClass is WordClass.Noun or WordClass.ProperNoun or WordClass.SuruNoun or WordClass.Number or WordClass.Interjection &&
+        !variant && !surface.ContainsAny(AsciiLetters) && !shortened && !misspelled && !rare &&
+        !reading.IsEmpty && !reading.ContainsAnyExcept(MozcHiragana);
 
     private static readonly System.Buffers.SearchValues<char> LowerLetters = System.Buffers.SearchValues.Create("abcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> AsciiLetters = System.Buffers.SearchValues.Create("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz");
     private static readonly System.Buffers.SearchValues<char> Hiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖー");
+    // make-meltype-dictionary.py の HIRAGANA ([ぁ-ゖゝゞー])
+    private static readonly System.Buffers.SearchValues<char> MozcHiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー");
 
     /// <summary>
     /// 日英の判定に使う、すべての組み込みの辞書の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。

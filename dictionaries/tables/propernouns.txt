@@ -1,7 +1,9 @@
 # Meltype 英語の固有名詞 (正しい大文字小文字で書く)
 # ローマ字としても読めてしまう固有名詞 (amazon → あまぞん、adobe → あどべ) を英語として扱うための辞書。
 # 変換中の候補には、ここに書いた大文字小文字の形 (GitHub, iPhone) も出る。本来は空白や記号が入る語 (cocacola, mcdonalds, newyork) は、空白・記号なしの 1 語に自動で直さないよう小文字で書く。
-# brands.txt の英字も同じく固有名詞になるので、brands.txt にある語は書かない。大文字・小文字を brands.txt と変えるときだけ書く (Asus・Nvidia)。
+# 語の辞書 (dictionaries/words/) の英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) も同じく固有名詞になるので書かない。
+# ただし、ローマ字として最後まで読める綴り (youtube・zenzai) は語の辞書から入れない (ProperNouns.cs) ので、英語にする語はここに書く。
+# 大文字・小文字を語の辞書と変えるときも書く (Asus・Nvidia)。
 # 日本語の語 (hana, sakura …) と同じ綴りのものや、日本語で書くことが多い日本の社名・作品名 (suzuki, rakuten, mario) は入れない。
 # %LOCALAPPDATA%\Meltype\dictionaries\propernouns.txt に同じ形式で書くと追加できる。
 
@@ -107,3 +109,8 @@ uBlock
 i18n l10n g11n m17n p13n a11y o11y k8s e2e E2EE o2o p2p b2b b2c c2c m2m w3c h2o
 I2C I2S i3wm J2EE A2A U2F P2E m4a C4D Y2K k3s k9s w3m f2f D2C B2G X2Go L2TP V2X
 HbA1c N2O H2S C10K C2PA A2DP M3U m4v G2A L4D B4B F2P P2W T2I I2I T2V I2V G2G f4f l4l l8r word2vec seq2seq pix2pix img2img txt2img doc2vec wav2vec vid2vid
+# ローマ字として読める、語の辞書の英字の固有名詞 (domain-brands.txt・domain-competitive-programming.txt・domain-voice-synthesis.txt)
+Ubuntu Debian Fedora Azure Firebase YouTube Notion Yahoo Baidu Kakao OpenAI Gemini Safari OneNote
+Nintendo Tauri Nikon IKEA Ferrari Audi Hyundai iZotope Ozone Zenzai Karukan OpenUtau
+# Issue #2829 (Baba Is You の語)・#2833 (競技プログラミング)
+baba keke fofo jiji chokudai joi IME

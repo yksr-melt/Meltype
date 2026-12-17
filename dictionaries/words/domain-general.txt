@@ -1,0 +1,48 @@
+# Meltype 分野の辞書: ジャンルの無い語 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# Mozc (変換エンジン) が出せない語のうち、ほかの分野の辞書に入らない語。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+# Mozc の辞書に無い読みの語
+価格	CLASS NOUN	READING かがく MISSPELLED
+耐量子	CLASS NOUN	READING たいりょうし
+# Discord の変換レポートで不足していた語
+音ゲー	CLASS NOUN	READING おんげー
+すこん部	CLASS NOUN	READING すこんぶ
+ガチ	CLASS NOUN	READING かち MISSPELLED
+めるちゃん	CLASS NOUN	READING めるちゃん
+淫夢	CLASS NOUN	READING いんゆめ
+誕おめ	CLASS NOUN	READING たんおめ
+# 協力してくださった方々 (README) の名前。かな・カタカナのままで出る名前 (しぐれ・あげちゃ・ウパー …) は入れない (issue #156)
+くらいど！	CLASS NOUN	READING くらいど
+琴音Link	CLASS PROPER_NOUN	READING ことねりんく
+Ray	CLASS PROPER_NOUN	SPELLING ray	READING れい
+# Issue #968
+乾燥率	CLASS NOUN	READING かんそうりつ
+# Issue #1155 (ボカロP の Orangestar の別名)
+蜜柑星	CLASS NOUN	READING みかんせい
+# Issue #1286 (VTuber グループ。ライブ変換の候補は mozc.txt の ぶいすぽ)
+ぶいすぽっ！	CLASS PROPER_NOUN	READING ぶいすぽ
+# Issue #1364
+Metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
+metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
+# Issue #1651 (ネットスラング)
+推しの子	CLASS PROPER_NOUN	READING おしのこ
+# Issue #2389 (まとめ) の語
+長周期	CLASS NOUN	READING ちょうしゅうき
+# チャットで使う略語
+隙自語	CLASS NOUN	READING すきじご	READING すきじがたり	READING すきじかたり	READING すきじがた
+# 辞書追加リクエストのメモの語
+蛍石	CLASS NOUN	READING けいせき
+# Issue #2606
+墜とす	CLASS VERB_GODAN_S	READING おとす
+堕とす	CLASS VERB_GODAN_S	READING おとす
+# Issue #2998 (畳語・当て字・記号)
+御手々	CLASS NOUN	READING おてて
+惨状	CLASS NOUN	READING さんじょう
+霖	CLASS NOUN	READING ながめ
+秋葵	CLASS NOUN	READING おくら
+陸蓮根	CLASS NOUN	READING おくら
+蕃茄	CLASS NOUN	READING とまと
+芽花椰菜	CLASS NOUN	READING ぶろっこりー
+≒	CLASS SYMBOL	READING にありーいこーる	READING にありいこーる	READING にやりーいこーる MISSPELLED	READING にやりいこーる MISSPELLED
+||	CLASS SYMBOL	READING ぜったいち

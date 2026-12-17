@@ -87,7 +87,7 @@ internal sealed class PackedKeyTable
         return starts.Count == 0 ? Empty : new(text, [.. starts], [.. lengths], [.. keyLengths], tabSeparated: true);
     }
 
-    /// <summary>空白区切り・行内 # コメントの本文 (candidates.txt・katakana-spellings.txt など) から作る。</summary>
+    /// <summary>空白区切り・行内 # コメントの本文 (katakana-spellings.txt など) から作る。</summary>
     public static PackedKeyTable FromSpaceText(string text)
     {
         List<int> starts = [], lengths = [], keyLengths = [];

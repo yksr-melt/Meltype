@@ -41,3 +41,6 @@ EX予約	CLASS PROPER_NOUN	READING いーえっくすよやく
 # 愛好家の呼び名・ネットの語
 鉄オタ	CLASS NOUN	READING てつおた
 音鉄	CLASS NOUN	READING おとてつ
+# Issue #2827
+緩解音	CLASS NOUN	READING かんかいおん
+國鐵廣島	CLASS PROPER_NOUN	READING こくてつひろしま

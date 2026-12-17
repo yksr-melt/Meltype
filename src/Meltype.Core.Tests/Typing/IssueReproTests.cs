@@ -338,36 +338,15 @@ public static class IssueReproTests
         }
     }
     [Fact]
-    public static void Issue1650_DomainDictionariesOfferTerms()
+    public static void Issue1650_DomainWordsComeFromMozcOrder()
     {
-        // #1650: 分野の辞書 (医療・情報・駅名・固有名詞・人名) の語を候補に出す
+        // #1650: 分野の辞書の語は Mozc のデータに入れ、Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す。
+        // 候補辞書が同じ語を足すと、Mozc の語より前 (最初の候補のすぐ後ろ) に入る (きょう → 京・恭 が ひらがな より前に出ていた)
         var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.LookupDomain("せんたんきょだいしょう").Contains("先端巨大症"), "医療 (JMED-DICT)");
-        Assert.True(dictionary.LookupDomain("いくせいしゃけん").Contains("育成者権"), "情報 (IDiME)");
-        Assert.True(dictionary.LookupDomain("あいづかのうえき").Contains("会津加納駅"), "駅名 (SKK)");
-        Assert.True(dictionary.LookupDomain("せんたんきょだいしょうの").Contains("先端巨大症の"), "助詞が付いても");
-        Assert.True(dictionary.LookupDomain("あまみぐんとうしんこうかいはつとくべつそちほう").Contains("奄美群島振興開発特別措置法"), "法令名 (e-Gov)");
-        // 法令名: 題名の大きい ツ (マツサージ) は、ふだん打つ読み (まっさーじ) でも引ける。読みが改題前の題名のままの法律は入れない
-        Assert.True(dictionary.LookupDomain("あんままっさーじしあつしはりしきゆうしとうにかんするほうりつ").Count > 0, "あんままっさーじ…");
-        Assert.True(dictionary.LookupDomain("おきなわけんにおけるちゅうりゅうぐんようちのへんかんにともなうとくべつそちにかんするほうりつ").Count == 0, "改題前の読み");
-        // 逆向き: よく使う語の読みには分野の語を足さない (きょう → 京・恭 が ひらがな より前に出ていた)
-        Assert.Empty(dictionary.LookupDomain("きょう"));
-        Assert.Empty(dictionary.LookupDomain("あい"));
-    }
-    [Fact]
-    public static void Issue1650_DomainTermsComeAfterEverydayCandidates()
-    {
-        // 分野の語は、使わない人には要らない候補なので、ふだんの候補 (変換エンジンの答え・ひらがな・カタカナ) を後ろに押さない
-        var k = new Keyboard();
-        k.Type("sentankyodaishou ");
-        var shown = k.Host.View!.Candidates.ToList();
-        Assert.Equal("せんたんきょだいしょう,センタンキョダイショウ,ｾﾝﾀﾝｷｮﾀﾞｲｼｮｳ,先端巨大症", string.Join(",", shown.Take(4)), string.Join(" ", shown));
-    }
-    [Fact]
-    public static void Issue409_TanomeOffersBirthdaySlang()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("たんおめ").Contains("誕おめ"), "たんおめ → 誕おめ");
+        Assert.DoesNotContain("会津加納駅", dictionary.LookupWords("あいづかのうえき"));
+        Assert.Empty(dictionary.LookupWords("きょう"));
+        // Mozc のデータに入らない語 (英字の語) は候補辞書が足す
+        Assert.Contains("Xiaomi", dictionary.LookupWords("しゃおみ"));
     }
     [Fact]
     public static void Issue537_ProcrasticleStaysEnglish()
@@ -499,24 +478,6 @@ public static class IssueReproTests
         var k = new Keyboard(live: true);
         k.Type("na~~~\n");
         Assert.Equal("な～～～", k.Host.Document);
-    }
-    [Fact]
-    public static void Issue653_ShotaOffersKatakana()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("しょた").Contains("ショタ"), "しょた → ショタ");
-    }
-    [Fact]
-    public static void Issue654_LatticeOffersKatakana()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("らてぃす").Contains("ラティス"), "らてぃす → ラティス");
-    }
-    [Fact]
-    public static void Issue706_AonishikiOffersName()
-    {
-        var dictionary = CandidateDictionary.Load(null);
-        Assert.True(dictionary.Lookup("あおにしき").Contains("安青錦"), "あおにしき → 安青錦");
     }
     [Fact]
     public static void Issue710_UserDictionaryAcceptsOneCharacterReading()
@@ -954,12 +915,15 @@ public static class IssueReproTests
     [Fact]
     public static void Issue62_ConsonantAbbreviationOffersWord()
     {
+        // 略語はユーザーの candidates.txt に英字の読みで書く
         var k = new Keyboard { ConsonantAbbreviations = true };
+        k.Candidates.Add("ast", ["明日"]);
         k.Type("ast ");
         var candidates = k.Host.View!.Candidates;
         Assert.True(candidates.Contains("明日"), "ast → 明日: " + string.Join(",", candidates));
         // 設定が OFF (既定) なら、略入力の候補は出さない
         var off = new Keyboard();
+        off.Candidates.Add("ast", ["明日"]);
         off.Type("ast ");
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("明日"), "OFF は出さない");
     }

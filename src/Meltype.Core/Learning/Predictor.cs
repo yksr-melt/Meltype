@@ -235,7 +235,7 @@ internal sealed class PhraseHistory
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
 ///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
 ///   英語: よく使う英単語 (english.txt) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
-///   英字の名前 (設定が ON のとき、issue #890): 社名・サービス名 (brands.txt) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
+///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
 internal sealed class Predictor
 {
@@ -257,7 +257,7 @@ internal sealed class Predictor
     private static readonly Lazy<ImmutableArray<EnglishName>> EnglishNames = new(() => [.. LoadEnglishNames()]);
     private static readonly Lazy<ImmutableArray<(string Reading, string Phrase, string Start)>> Greetings = new(() => [.. LoadGreetings()]);
 
-    /// <summary>英字の名前の読みと語。Brand は社名・サービス名の辞書 (brands.txt) のもの、Order は辞書に書いた順。</summary>
+    /// <summary>英字の名前の読みと語。Brand は固有名詞 (社名・サービス名) か、Order は辞書に書いた順。</summary>
     private readonly record struct EnglishName(string Reading, string Word, bool Brand, int Order);
 
     /// <param name="userWords">ユーザー辞書の語 (読み, 語)。呼ぶたびに今の語を返す。</param>
@@ -360,20 +360,19 @@ internal sealed class Predictor
         return low;
     }
 
-    /// <summary>brands.txt と loanwords.txt から、英字を含む語だけを読みの順に並べる。</summary>
+    /// <summary>
+    /// 英字の綴り (SPELLING) のある語のうち、固有名詞と、分野の辞書でない語 (loanwords.txt の英字で書く語) を読みの順に並べる。
+    /// 分野の辞書の固有名詞でない語 (医療の略語 IABP など) は、使わない人には当たらない候補なので入れない。
+    /// </summary>
     private static EnglishName[] LoadEnglishNames()
     {
         var names = new List<EnglishName>();
-        void Add(string file, bool brand)
+        foreach (var word in Libraries.Lexicon.WordDictionary.SpelledWords)
         {
-            foreach (var word in Libraries.Lexicon.WordDictionary.ReadEmbedded(file))
-            {
-                if (!word.Surface.Any(char.IsAsciiLetter)) continue;
-                foreach (var reading in word.Readings) names.Add(new(reading.Text, word.Surface, brand, names.Count));
-            }
+            var brand = word.Class == Libraries.Lexicon.WordClass.ProperNoun;
+            if (!brand && word.Domain) continue;
+            foreach (var reading in word.Readings) names.Add(new(reading, word.Surface, brand, names.Count));
         }
-        Add("brands.txt", brand: true);
-        Add("loanwords.txt", brand: false);
         return names.OrderBy(n => n.Reading, StringComparer.Ordinal).ThenBy(n => n.Order).ToArray();
     }
 

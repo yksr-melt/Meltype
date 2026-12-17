@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
 using System.Text;
 using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
@@ -32,6 +33,12 @@ public sealed class UserDictionary
     /// <summary>登録・取り込みできる読みの最小の長さ。</summary>
     public const int MinRegisteredReadingLength = 1;
 
+    /// <summary>
+    /// 語をすべて Mozc に渡す組み込みの辞書。mozc.txt の活用しない語は Mozc のデータ (native/mozc/make-meltype-dictionary.py)、
+    /// ほかの語は Mozc のユーザー辞書 (_engineFixes) に渡す。
+    /// </summary>
+    internal static readonly ImmutableArray<string> EngineFixNames = ["mozc.txt", "cheap-zenzai-clone.txt", "zenzai.txt"];
+
     private readonly string? _path;
     private readonly List<UserWord> _words = [];
     // dictionaries/*.plist から読んだ語。userdict.txt の登録の後。保存も表示もしない。
@@ -56,7 +63,7 @@ public sealed class UserDictionary
             // mozc.txt の活用しない語は、Mozc のデータ (mozc.data。native/mozc/make-meltype-dictionary.py) に入っている。
             // Mozc の辞書の形では活用した形を 1 つずつ書く必要があるので、活用する語だけをユーザー辞書に渡し、Mozc に活用させる
             var words = WordDictionary.ReadEmbedded("mozc.txt").Where(w => Conjugates(w.Class))
-                .Concat(((string[])["cheap-zenzai-clone.txt", "zenzai.txt"]).SelectMany(WordDictionary.ReadEmbedded));
+                .Concat(EngineFixNames.Where(n => n != "mozc.txt").SelectMany(WordDictionary.ReadEmbedded));
             // RARE・SHORTENED・MISSPELLED の読みは、最初の候補にしないので渡さない (候補辞書が候補の後ろに足す)
             _engineFixes.AddRange(words.SelectMany(w => w.Readings.Where(r => !r.Rare && !r.Shortened && !r.Misspelled).Select(r => new UserWord(r.Text, w.Surface, MozcPos(w.Class)))));
         }

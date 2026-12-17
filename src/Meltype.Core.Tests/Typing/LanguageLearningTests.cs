@@ -124,10 +124,9 @@ public static class LanguageLearningTests
     [Fact]
     public static void TesterNames_AreCandidates()
     {
-        // 協力してくださった方々の名前を変換しやすくする (issue #156)
+        // 協力してくださった方々の名前を変換しやすくする (issue #156)。かなで書く名前は Mozc のデータに入れ、英字の名前は補助辞書が足す
         var candidates = CandidateDictionary.Load(null);
-        foreach (var (reading, name) in new[] { ("くらいど", "くらいど！"), ("ことね", "琴音"), ("ことねりんく", "琴音Link"), ("れい", "Ray") })
-            Assert.True(candidates.Lookup(reading).Contains(name), reading + ": " + string.Join(" ", candidates.Lookup(reading)));
+        Assert.True(candidates.Lookup("れい").Contains("Ray"), string.Join(" ", candidates.Lookup("れい")));
     }
 
     [Fact]

@@ -36,7 +36,7 @@
 フォロ爆	CLASS NOUN	READING ふぉろばく
 # きゅうくらりん (曲名) を 旧クラリン にしない (issue #1278)
 きゅうくらりん	CLASS PROPER_NOUN	READING きゅうくらりん
-# ぶいすぽ を 部位スポ にしない (issue #1286)。ぶいすぽっ！ は Space で選ぶ候補 (candidates.txt)
+# ぶいすぽ を 部位スポ にしない (issue #1286)。ぶいすぽっ！ は Space で選ぶ候補 (domain-general.txt)
 ぶいすぽ	CLASS PROPER_NOUN	READING ぶいすぽ
 # にじさんじ を に時三時 にしない。午後2時3時 のように助詞を挟まない時刻より優先する (#2781)
 にじさんじ	CLASS PROPER_NOUN	READING にじさんじ
@@ -58,3 +58,34 @@
 シルベスタ	CLASS PROPER_NOUN	READING しるべすた
 # ごじしゅうせい が 五次修正 (Zenzai では 5次修正) になっていた (#2594)
 誤字修正	CLASS NOUN	READING ごじしゅうせい
+# 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.txt に無い読み)。
+# Mozc が出せる語も書く。判定は分野の辞書の読みを、よく使う語でない語として扱う (WordDictionary.JudgingTexts)
+ほんと	CLASS NOUN	READING ほんと
+ほんとに	CLASS NOUN	READING ほんとに
+ぴえん	CLASS INTERJECTION	READING ぴえん
+ありゃ	CLASS INTERJECTION	READING ありゃ
+なんぼ	CLASS NOUN	READING なんぼ
+ググる	CLASS VERB_GODAN_R	READING ぐぐる
+トグる	CLASS VERB_GODAN_R	READING とぐる
+パッチ	CLASS NOUN	READING ぱっち
+一目惚れ	CLASS SURU_NOUN	READING ひとめぼれ
+音圧	CLASS NOUN	READING おんあつ
+紐付け	CLASS SURU_NOUN	READING ひもづけ
+ビルド	CLASS SURU_NOUN	READING びるど
+マージ	CLASS SURU_NOUN	READING まーじ
+ドット絵	CLASS NOUN	READING どっとえ
+関数	CLASS NOUN	READING かんすう
+バグ	CLASS NOUN	READING ばぐ
+バルク	CLASS NOUN	READING ばるく
+グラニュラー	CLASS NOUN	READING ぐらにゅらー
+地学	CLASS NOUN	READING ちがく
+ケンパ	CLASS NOUN	READING けんぱ
+マインスイーパー	CLASS PROPER_NOUN	READING まいんすいーぱー
+スピカ	CLASS PROPER_NOUN	READING すぴか
+磐越	CLASS PROPER_NOUN	READING ばんえつ
+ラプラタ	CLASS PROPER_NOUN	READING らぷらた
+船堀	CLASS PROPER_NOUN	READING ふなぼり
+犬神家	CLASS PROPER_NOUN	READING いぬがみけ
+ブッダ	CLASS PROPER_NOUN	READING ぶっだ
+ウィリアム	CLASS PROPER_NOUN	READING うぃりあむ
+パルマ	CLASS PROPER_NOUN	READING ぱるま
