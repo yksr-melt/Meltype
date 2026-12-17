@@ -1,0 +1,82 @@
+# Meltype 分野の辞書: 雀魂 (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# 既存の domain-works-*.txt より後に読み込む。重複する読みと表記は他の辞書に残す。
+# Wikipedia 各記事の投稿者によるデータを選別し、読みの補記・表記の整理・並べ替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/Fate/kaleid_liner_プリズマ☆イリヤ
+# https://ja.wikipedia.org/wiki/かぐや様は告らせたい〜天才たちの恋愛頭脳戦〜
+# https://ja.wikipedia.org/wiki/アイドルマスター_シャイニーカラーズ
+# https://ja.wikipedia.org/wiki/アカギ_〜闇に降り立った天才〜
+# https://ja.wikipedia.org/wiki/咲-Saki-の登場人物
+# https://ja.wikipedia.org/wiki/斎藤千和
+# https://ja.wikipedia.org/wiki/日笠陽子
+# https://ja.wikipedia.org/wiki/賭ケグルイ
+# https://ja.wikipedia.org/wiki/雀魂
+# https://zh.wikipedia.org/wiki/雀魂
+赤木しげる	CLASS PROPER_NOUN	READING あかぎしげる
+浅倉透	CLASS PROPER_NOUN	READING あさくらとおる
+新子憧	CLASS PROPER_NOUN	READING あたらしあこ
+天江衣	CLASS PROPER_NOUN	READING あまえころも
+生志摩妄	CLASS PROPER_NOUN	READING いきしまみだり
+市川雛菜	CLASS PROPER_NOUN	READING いちかわひなな
+一姫	CLASS PROPER_NOUN	READING いちひめ
+イブ・クリス	CLASS PROPER_NOUN	READING いぶくりす
+イリヤ	CLASS PROPER_NOUN	READING いりや
+エイン	CLASS PROPER_NOUN	READING えいん
+エリサ	CLASS PROPER_NOUN	READING えりさ
+園城寺怜	CLASS PROPER_NOUN	READING おんじょうじとき
+花語青	CLASS PROPER_NOUN	READING かごせい
+花語白	CLASS PROPER_NOUN	READING かごはく
+カーヴィ	CLASS PROPER_NOUN	READING かーゔぃ
+キリト	CLASS PROPER_NOUN	READING きりと
+キンウ	CLASS PROPER_NOUN	READING きんう
+ギル	CLASS PROPER_NOUN	READING ぎる
+クロ	CLASS PROPER_NOUN	READING くろ
+クロエ	CLASS PROPER_NOUN	READING くろえ
+早乙女芽亜里	CLASS PROPER_NOUN	READING さおとめめあり
+サターン	CLASS PROPER_NOUN	READING さたーん
+サミール	CLASS PROPER_NOUN	READING さみーる
+サラ	CLASS PROPER_NOUN	READING さら
+四宮かぐや	CLASS PROPER_NOUN	READING しのみやかぐや
+シノン	CLASS PROPER_NOUN	READING しのん
+白銀圭	CLASS PROPER_NOUN	READING しろがねけい
+白銀御行	CLASS PROPER_NOUN	READING しろがねみゆき
+シンシア	CLASS PROPER_NOUN	READING しんしあ
+ジニア	CLASS PROPER_NOUN	READING じにあ
+蛇喰夢子	CLASS PROPER_NOUN	READING じゃばみゆめこ
+局	CLASS PROPER_NOUN	READING じゅー
+ジョセフ	CLASS PROPER_NOUN	READING じょせふ
+セイラン	CLASS PROPER_NOUN	READING せいらん
+ゼクス	CLASS PROPER_NOUN	READING ぜくす
+竹井久	CLASS PROPER_NOUN	READING たけいひさ
+七夕	CLASS PROPER_NOUN	READING ちーしー
+二階堂	CLASS PROPER_NOUN	READING にかいどう
+二階堂美樹	CLASS PROPER_NOUN	READING にかいどうみき
+早坂愛	CLASS PROPER_NOUN	READING はやさかあい
+原村和	CLASS PROPER_NOUN	READING はらむらのどか
+ハンナ	CLASS PROPER_NOUN	READING はんな
+樋口円香	CLASS PROPER_NOUN	READING ひぐちまどか
+ヒーリ	CLASS PROPER_NOUN	READING ひーり
+非名	CLASS PROPER_NOUN	READING ふぇいみん
+福路美穂子	CLASS PROPER_NOUN	READING ふくじみほこ
+福丸小糸	CLASS PROPER_NOUN	READING ふくまるこいと
+福姫	CLASS PROPER_NOUN	READING ふーじー
+間桐桜	CLASS PROPER_NOUN	READING まとうさくら
+美樹	CLASS PROPER_NOUN	READING みき
+宮永咲	CLASS PROPER_NOUN	READING みやながさき
+宮永照	CLASS PROPER_NOUN	READING みやながてる
+美遊	CLASS PROPER_NOUN	READING みゆ
+ミラ	CLASS PROPER_NOUN	READING みら
+ムーサ	CLASS PROPER_NOUN	READING むーさ
+モフィー	CLASS PROPER_NOUN	READING もふぃー
+桃喰綺羅莉	CLASS PROPER_NOUN	READING ももばみきらり
+元宵	CLASS PROPER_NOUN	READING ゆえんしゃお
+袁楓	CLASS PROPER_NOUN	READING ゆえんふぉん
+ゆず	CLASS PROPER_NOUN	READING ゆず
+ライアン	CLASS PROPER_NOUN	READING らいあん
+琳琅	CLASS PROPER_NOUN	READING りんらん
+リーファ	CLASS PROPER_NOUN	READING りーふぁ
+ルルーシュ・ランペルージ	CLASS PROPER_NOUN	READING るるーしゅらんぺるーじ
+レイア	CLASS PROPER_NOUN	READING れいあ
+レイセイ	CLASS PROPER_NOUN	READING れいせい
+鷲巣巌	CLASS PROPER_NOUN	READING わしずいわお

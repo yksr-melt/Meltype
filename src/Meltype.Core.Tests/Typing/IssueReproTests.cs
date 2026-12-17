@@ -1297,9 +1297,11 @@ public static class IssueReproTests
             ("nk\ba\n", "な"),
             ("kank\bi\n", "かに"),
             ("matcha\n", "まっちゃ"),
-            // 子音の後ろを打ってからの っ は、今までどおり 1 音ずつ消す
+            // 子音の後ろまで打ってから消しても、残った原文を打ち直す (ttta + BackSpace + a が tta になっていた)
             ("kitte\b\b\n", "き"),
-            ("kitte\b\n", "きっ"),
+            ("kitte\b\n", "kit"),
+            ("ttta\ba\n", "った"),
+            ("tttta\ba\n", "っった"),
         })
         {
             var k = new Keyboard();

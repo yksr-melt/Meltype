@@ -1017,6 +1017,15 @@ describe("報告の振り分け", async () => {
 });
 
 describe("GitHub の情報のキャッシュ (KV)", () => {
+  it("KV に書けなくても取得できた GitHub の情報を返す", async () => {
+    env.CACHE.put = async () => {
+      throw new Error("KV write failed");
+    };
+    const response = await call("/api/github");
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).totalDownloads, 5);
+  });
+
   it("KV に無ければ GitHub から読んで、expirationTtl つきで入れる", async () => {
     const response = await call("/api/github");
     assert.equal(response.status, 200);

@@ -13,7 +13,7 @@ public enum KanaLayout
     /// <summary>JIS かな配列 (キーボードの刻印どおり)。</summary>
     [System.ComponentModel.Description("JIS かな")] Jis,
     /// <summary>月配列 (U9。D・K の前置シフト)。</summary>
-    [System.ComponentModel.Description("月配列")] Tsuki,
+    [System.ComponentModel.Description("月配列 (U9)")] Tsuki,
     /// <summary>花配列 (D・K の前置シフト)。</summary>
     [System.ComponentModel.Description("花配列")] Hana,
     /// <summary>NICOLA (親指シフト。無変換・変換が左右の親指キー)。</summary>
@@ -22,6 +22,9 @@ public enum KanaLayout
     [System.ComponentModel.Description("中指NICOLA")] NakayubiNicola,
     /// <summary>TRON 配列 (親指シフト。無変換・変換が左右の親指キー)。</summary>
     [System.ComponentModel.Description("TRON 配列")] Tron,
+    // 数値で書いた config.json の番号がずれないように、月配列 (U9) の隣でなく最後に置く
+    /// <summary>月配列 2-263 式 (D・K の前置シフト)。</summary>
+    [System.ComponentModel.Description("月配列 (2-263)")] Tsuki2263,
 }
 
 /// <summary>ローマ字入力のキーの配列 (issue #1415)。</summary>

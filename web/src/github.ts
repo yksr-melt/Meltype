@@ -150,10 +150,14 @@ let refreshStartedAt = 0;
 
 async function refresh(env: Env): Promise<string> {
   const value = JSON.stringify(await fetchSummary(env));
-  await env.CACHE.put(CACHE_KEY, value, {
-    expirationTtl: KEEP,
-    metadata: { fetchedAt: now() },
-  });
+  try {
+    await env.CACHE.put(CACHE_KEY, value, {
+      expirationTtl: KEEP,
+      metadata: { fetchedAt: now() },
+    });
+  } catch (e) {
+    console.error("GitHub の情報を KV に書けませんでした", e);
+  }
   return value;
 }
 

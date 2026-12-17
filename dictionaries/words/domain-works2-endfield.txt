@@ -1,0 +1,44 @@
+# Meltype 分野の辞書: アークナイツ：エンドフィールド (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# 既存の domain-works-*.txt より後に読み込む。重複する読みと表記は他の辞書に残す。
+# Wikipedia 各記事の投稿者によるデータを選別し、読みの補記・表記の整理・並べ替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/アークナイツ:エンドフィールド
+アイビーエナ	CLASS PROPER_NOUN	READING あいびーえな
+アケクリ	CLASS PROPER_NOUN	READING あけくり
+アルダシル	CLASS PROPER_NOUN	READING あるだしる
+アルデリア	CLASS PROPER_NOUN	READING あるでりあ
+アレッシュ	CLASS PROPER_NOUN	READING あれっしゅ
+アンタル	CLASS PROPER_NOUN	READING あんたる
+アンドレイ	CLASS PROPER_NOUN	READING あんどれい
+アークライト	CLASS PROPER_NOUN	READING あーくらいと
+イヴォンヌ	CLASS PROPER_NOUN	READING いゔぉんぬ
+ウルフガード	CLASS PROPER_NOUN	READING うるふがーど
+エステーラ	CLASS PROPER_NOUN	READING えすてーら
+エンバー	CLASS PROPER_NOUN	READING えんばー
+オクギ	CLASS PROPER_NOUN	READING おくぎ
+カミーユ	CLASS PROPER_NOUN	READING かみーゆ
+キャッチャー	CLASS PROPER_NOUN	READING きゃっちゃー
+ギルベルタ	CLASS PROPER_NOUN	READING ぎるべるた
+ザイヒ	CLASS PROPER_NOUN	READING ざいひ
+シャール	CLASS PROPER_NOUN	READING しゃーる
+シン・ジャンチー	CLASS PROPER_NOUN	READING しんじゃんちー
+スノーシャイン	CLASS PROPER_NOUN	READING すのーしゃいん
+スー	CLASS PROPER_NOUN	READING すー
+ゾアン・ファンイ	CLASS PROPER_NOUN	READING ぞあんふぁんい
+タンタン	CLASS PROPER_NOUN	READING たんたん
+ダパン	CLASS PROPER_NOUN	READING だぱん
+チェン・センユー	CLASS PROPER_NOUN	READING ちぇんせんゆー
+ティフォロス	CLASS PROPER_NOUN	READING てぃふぉろす
+ネファリス	CLASS PROPER_NOUN	READING ねふぁりす
+フローライト	CLASS PROPER_NOUN	READING ふろーらいと
+ペリカ	CLASS PROPER_NOUN	READING ぺりか
+ポグラニチニク	CLASS PROPER_NOUN	READING ぽぐらにちにく
+ミ・フ	CLASS PROPER_NOUN	READING みふ
+ミンホ	CLASS PROPER_NOUN	READING みんほ
+ラストライト	CLASS PROPER_NOUN	READING らすとらいと
+リーノ	CLASS PROPER_NOUN	READING りーの
+リーフォン	CLASS PROPER_NOUN	READING りーふぉん
+ルアン・イー	CLASS PROPER_NOUN	READING るあんいー
+レーヴァテイン	CLASS PROPER_NOUN	READING れーゔぁていん
+ロッシ	CLASS PROPER_NOUN	READING ろっし

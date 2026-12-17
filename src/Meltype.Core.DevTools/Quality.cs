@@ -6,6 +6,7 @@ using Meltype.Config;
 using Meltype.Detection;
 using Meltype.Dictionary;
 using Meltype.Ime;
+using Meltype.Libraries.CodeText;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.DevTools;
@@ -503,7 +504,7 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
         // コードの行
         foreach (var (line, expected) in CodeLines)
         {
-            var actual = LineContext.ClassifyText(line, new Config.Settings());
+            var actual = CodeText.Classify(line, new Config.Settings());
             Score("コードの行", actual == expected, $"「{line}」→ {actual} (期待: {expected})");
         }
         foreach (var (process, name, className, expected) in Focuses)

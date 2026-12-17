@@ -26,7 +26,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private LogForm? _logForm;
     private ReportDialog? _reportDialog;
     private CorrectionReportDialog? _correctionDialog;
-    private KeyCountForm? _keyCountForm;
     private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
@@ -386,7 +385,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 case AppWindow.Report: OpenReport(); break;
                 case AppWindow.Corrections: ShowCorrections(); break;
                 case AppWindow.Log: ShowLog(); break;
-                case AppWindow.KeyCount: ShowKeyCount(); break;
                 case AppWindow.ReleaseNotes: ReleaseNotesDialog.ShowFor(AppInfo.Version, updated: false, _engine); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
@@ -458,17 +456,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _tray.Text = tip.Length > 127 ? tip[..127] : tip;
     }
 
-    private void ShowKeyCount()
-    {
-        if (_keyCountForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_keyCountForm);
-            return;
-        }
-        _keyCountForm = FormControls.RaiseWhenShown(new KeyCountForm(_engine));
-        _keyCountForm.Show();
-    }
-
     /// <summary>
     /// Ctrl+F7: 前面のアプリで選んでいる語を、設定アプリのユーザー辞書の登録欄に入れて開く (読みは変換エンジンで推測)。
     /// 選んでいる語は、Ctrl+C を送ってクリップボードから読む (クリップボードの元の中身は戻す)。
@@ -523,7 +510,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _reportDialog?.Close();
         _correctionDialog?.Close();
         _welcomeForm?.Close();
-        _keyCountForm?.Close();
         _updateCheckForm?.Close();
         _composition.Dispose();
         _updater.Dispose();

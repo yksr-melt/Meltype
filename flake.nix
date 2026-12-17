@@ -22,7 +22,11 @@
     in
     {
       # fcitx5 のアドオンは、それを読む fcitx5 と同じ pkgs でビルドしないと ABI がずれる。利用者は overlay を当てた pkgs から使う
-      overlays.default = import ./nix/overlay.nix;
+      overlays.default =
+        final: prev:
+        import ./nix/overlay.nix {
+          lockedPkgs = nixpkgs.legacyPackages.${final.stdenv.hostPlatform.system};
+        } final prev;
 
       packages = forAllSystems (
         pkgs:
@@ -32,9 +36,10 @@
         }
       );
 
-      # パッケージのビルドで upstream のテスト (fcitx5-meltype は fcitx5 の ctest、meltype は IBus の linux/tests) が走る
+      # パッケージのビルドで upstream のテスト (fcitx5-meltype は fcitx5 の ctest、meltype は IBus の linux/tests) が走る。
+      # meltype-devtools はテストを持たないが、Discord の bot が Cachix の meltype から取るので、nix.yml にビルドさせるためにここに入れる
       checks = forAllSystems (pkgs: {
-        inherit (pkgs.meltypePackages) meltype fcitx5-meltype;
+        inherit (pkgs.meltypePackages) meltype fcitx5-meltype meltype-devtools;
       });
 
       formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);

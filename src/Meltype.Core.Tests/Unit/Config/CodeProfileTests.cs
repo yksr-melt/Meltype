@@ -3,30 +3,33 @@
 
 using Meltype.Config;
 using Meltype.Ime;
+using Meltype.Libraries.CodeText;
 
 namespace Meltype.Tests;
 
 public static class CodeProfileTests
 {
     [Fact]
-    public static void LineContext_MultiLineStringsAndComments()
+    public static void CodeText_MultiLineStringsAndComments()
     {
         var settings = new Settings();
         // Python の """ の中の行 (本文) で日本語が打てなかった
-        Assert.Equal(LineKind.String, LineContext.ClassifyText("def f():\n    \"\"\"\n    ", settings));
-        Assert.Equal(LineKind.String, LineContext.ClassifyText("x = '''\nほん", settings));
-        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/*\n  説明", settings));
-        Assert.Equal(LineKind.Comment, LineContext.ClassifyText("<!--\n", settings));
+        Assert.Equal(LineKind.String, CodeText.Classify("def f():\n    \"\"\"\n    ", settings));
+        Assert.Equal(LineKind.String, CodeText.Classify("x = '''\nほん", settings));
+        Assert.Equal(LineKind.Comment, CodeText.Classify("/*\n  説明", settings));
+        Assert.Equal(LineKind.Comment, CodeText.Classify("<!--\n", settings));
+        Assert.Equal(LineKind.String, CodeText.Classify("```js\nconst a = ", settings)); // Markdown のコードブロック
+        Assert.Equal(LineKind.Code, CodeText.Classify("```\ncode\n```\nx = ", settings));
         // 閉じた後はコード
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("\"\"\"\ndoc\n\"\"\"\nx = ", settings));
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* a */\nint x = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("\"\"\"\ndoc\n\"\"\"\nx = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("/* a */\nint x = ", settings));
         // コメント・1 行の文字列の中の """ /* は数えない
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("# \"\"\" in comment\nx = ", settings));
-        Assert.Equal(LineKind.Code, LineContext.ClassifyText("s = \"/*\"\nx = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("# \"\"\" in comment\nx = ", settings));
+        Assert.Equal(LineKind.Code, CodeText.Classify("s = \"/*\"\nx = ", settings));
     }
 
     [Fact]
-    public static void LineContext_HashBoundariesAcrossLines()
+    public static void CodeText_HashBoundariesAcrossLines()
     {
         var settings = new Settings();
         foreach (var terminal in new[] { false, true })
@@ -34,20 +37,20 @@ public static class CodeProfileTests
             {
                 // 指令の見出し・診断文にある記号は、次の行のコメント・文字列を開かない。
                 foreach (var before in new[] { "#region /*", "#error \"\"\"", "#warning '''", "/* 説明 */ #region /*" })
-                    Assert.Equal(LineKind.Code, LineContext.ClassifyText(before + newline + "int x = ", settings, terminal), before);
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("#define NAME /* 説明" + newline, settings, terminal));
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("#foo<!--" + newline, settings, terminal));
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("echo `cmd #region ` /* 説明" + newline + "next", settings, terminal));
-                Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* 前の行" + newline + " */ #region 見出し", settings, terminal));
+                    Assert.Equal(LineKind.Code, CodeText.Classify(before + newline + "int x = ", settings, terminal), before);
+                Assert.Equal(LineKind.Comment, CodeText.Classify("#define NAME /* 説明" + newline, settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("#foo<!--" + newline, settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("echo `cmd #region ` /* 説明" + newline + "next", settings, terminal));
+                Assert.Equal(LineKind.Code, CodeText.Classify("/* 前の行" + newline + " */ #region 見出し", settings, terminal));
                 // 前の行のコメントを閉じた後の #region は行頭の指令ではないので、後ろの /* がコメントを開く。
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/* 前の行" + newline + " */ #region /* 説明" + newline, settings, terminal));
-                Assert.Equal(LineKind.Code, LineContext.ClassifyText("/* outer" + newline + "/* text */ #region ", settings, terminal));
-                Assert.Equal(LineKind.Comment, LineContext.ClassifyText("/* outer" + newline + "/* text */ #region /* open" + newline + "next", settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("/* 前の行" + newline + " */ #region /* 説明" + newline, settings, terminal));
+                Assert.Equal(LineKind.Code, CodeText.Classify("/* outer" + newline + "/* text */ #region ", settings, terminal));
+                Assert.Equal(LineKind.Comment, CodeText.Classify("/* outer" + newline + "/* text */ #region /* open" + newline + "next", settings, terminal));
                 // 今の行の /* はコメントでも、実行済みのコマンドから次のプロンプトへは持ち越さない。
                 if (terminal)
                 {
-                    Assert.Equal(LineKind.Comment, LineContext.ClassifyText("echo $# /* 説明", settings, terminal));
-                    Assert.Equal(LineKind.Code, LineContext.ClassifyText("echo $# /* 説明" + newline + "$ ", settings, terminal));
+                    Assert.Equal(LineKind.Comment, CodeText.Classify("echo $# /* 説明", settings, terminal));
+                    Assert.Equal(LineKind.Code, CodeText.Classify("echo $# /* 説明" + newline + "$ ", settings, terminal));
                 }
             }
     }

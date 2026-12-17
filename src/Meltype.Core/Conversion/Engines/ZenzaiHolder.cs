@@ -123,9 +123,9 @@ internal sealed class ZenzaiHolder(Func<string, string, ZenzaiConverter> create,
     /// <summary>llama-server を起動して、最初の変換を待たずにモデルを読ませておく。</summary>
     /// <param name="serverRecords">起動した llama-server を記録するフォルダー (<see cref="ZenzaiConverter.ServerRecords"/>)。</param>
     /// <param name="mozc">作る ZenzaiConverter に渡す、答えを確かめる Mozc。</param>
-    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, MozcConverter? mozc, TimeProvider? time)
+    internal static ZenzaiConverter CreateAndWarmUp(string server, string model, string serverRecords, MozcConverter mozc, TimeProvider? time)
     {
-        var zenzai = new ZenzaiConverter(server, model, serverRecords, mozc: mozc, time: time);
+        var zenzai = new ZenzaiConverter(server, model, serverRecords, mozc, time: time);
         try
         {
             if (zenzai.IsInstalled) zenzai.WarmUp();

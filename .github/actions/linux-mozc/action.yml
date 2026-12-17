@@ -4,6 +4,13 @@
 name: linux-mozc
 description: Build mozc_server for Linux
 
+inputs:
+  # 語の辞書のフォルダーと置く場所 (リポジトリからの相対パス)。空ならリポジトリの dictionaries/words と native/mozc/bin/linux/
+  words:
+    default: ''
+  out:
+    default: ''
+
 runs:
   using: composite
   steps:
@@ -22,7 +29,8 @@ runs:
         path: |
           ~/bazel-cache
           ~/mozc/src/third_party_cache
-        key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
+          ~/mozc/ut-dictionaries
+        key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
         restore-keys: |
           mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
     # Bazelisk は版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる。
@@ -38,11 +46,16 @@ runs:
         echo "$NATIVE_BAZELISK_SHA256  $HOME/tools/bazelisk" | sha256sum -c -
         chmod +x "$HOME/tools/bazelisk"
     # Mozc (mozc_server) は、サポートする中で一番古い glibc (2.34、RHEL 9 系) の manylinux のコンテナでビルドする (#1484)
+    # コンテナの python3 は 3.9 で、build-mozc.sh の Python のスクリプトは 3.10 以降が要るので、manylinux の /opt/python の 3.12 を渡す
     - name: Build mozc_server
       shell: bash
       run: |
         mkdir -p "$HOME/mozc" "$HOME/bazel-cache"
-        docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk \
+        docker run --rm --user "$(id -u):$(id -g)" -e USER -e HOME=/tmp/home -e BAZEL=/tools/bazelisk -e PYTHON=/opt/python/cp312-cp312/bin/python3 \
+          ${WORDS:+-e MELTYPE_WORDS=/repo/$WORDS} ${OUT:+-e MELTYPE_MOZC_OUT=/repo/$OUT} \
           -v "$PWD:/repo" -v "$HOME/mozc:/mozc" -v "$HOME/bazel-cache:/cache" -v "$HOME/tools:/tools:ro" -w /repo \
           "$NATIVE_MANYLINUX_IMAGE" \
           native/mozc/build-mozc.sh /mozc /cache
+      env:
+        WORDS: ${{ inputs.words }}
+        OUT: ${{ inputs.out }}

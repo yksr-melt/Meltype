@@ -215,4 +215,73 @@ public static class KeyCounterTests
         var counter = new KeyCounter(null);
         Assert.Equal(12L, counter.ImportFile(System.Text.Encoding.UTF8.GetBytes("a=5\nb=7\n")).Total);
     }
+
+    [Fact]
+    public static void KeyCountThatCannotBeReadAtStart_IsNotOverwritten()
+    {
+        // 起動したときに読めなかった打鍵数を、0 から数えた数で上書きしない
+        using var directory = new TempDirectory();
+        var path = directory.Write("keycount.json", "{\"Total\":12345}");
+        KeyCounter counter;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            counter = new KeyCounter(path);
+            counter.Count(0, 'a', DateTime.Today);
+            counter.Save();
+        }
+        Assert.Equal(12345L, new KeyCounter(path).Total, "読めないあいだは保存しない");
+        counter.Save();
+        Assert.Equal(12346L, new KeyCounter(path).Total, "読めるようになったら、読めなかったあいだに数えた分も足して保存する");
+    }
+
+    [Fact]
+    public static void KeyCountEditedByAnotherProcess_IsReloadedAndNotOverwritten()
+    {
+        using var directory = new TempDirectory();
+        var ime = KeyCounter.Open(directory.Path);
+        ime.Count(0, 'a', DateTime.Today);
+        ime.Save();
+
+        var app = KeyCounter.Open(directory.Path);
+        Assert.Equal(1L, app.Total, "設定アプリは入力している Meltype が保存した打鍵数を読む");
+        ime.Count(0, 'b', DateTime.Today);
+        Assert.Equal(12L, app.Import("a=5\nb=7\n").Total);
+
+        ime.Count(0, 'c', DateTime.Today);
+        ime.Save();
+        Assert.Equal(15L, KeyCounter.Open(directory.Path).Total, "設定アプリで取り込んだ分を、入力している Meltype の保存で消さない");
+        Assert.Equal(15L, ime.Total, "入力している Meltype も取り込んだ分を読み直す");
+
+        ime.Count(0, 'd', DateTime.Today);
+        app.Reset();
+        ime.Save();
+        app.Refresh();
+        Assert.Equal(1L, app.Total, "リセットした打鍵数を書き戻さず、まだ保存していなかった 1 打だけ足す");
+    }
+
+    [Fact]
+    public static void KeyCountsSavedByTwoProcesses_AreBothKept()
+    {
+        // Mac・Linux は、アプリごとに入力している Meltype のプロセスが分かれることがある
+        using var directory = new TempDirectory();
+        var first = KeyCounter.Open(directory.Path);
+        var second = KeyCounter.Open(directory.Path);
+        first.Count(0, 'a', DateTime.Today);
+        second.Count(0, 'b', DateTime.Today);
+        second.Count(0, 'c', DateTime.Today);
+        first.Save();
+        second.Save();
+        Assert.Equal(3L, KeyCounter.Open(directory.Path).Total);
+    }
+
+    [Fact]
+    public static void KeyCountResetThatCannotBeSaved_Throws()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write("keycount.json", "{\"Total\":12345}");
+        var app = new KeyCounter(path);
+        using (new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+            Assert.Throws<IOException>(app.Reset);
+        Assert.Equal(12345L, new KeyCounter(path).Total, "保存できなかったリセットは、ファイルを変えない");
+    }
 }

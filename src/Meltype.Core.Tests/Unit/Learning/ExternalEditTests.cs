@@ -114,24 +114,6 @@ public static class ExternalEditTests
     }
 
     [Fact]
-    public static void KeyCountThatCannotBeReadAtStart_IsNotOverwritten()
-    {
-        // 起動したときに読めなかった打鍵数を、0 から数えた数で上書きしない
-        using var directory = new TempDirectory();
-        var path = directory.Write("keycount.json", "{\"Total\":12345}");
-        KeyCounter counter;
-        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            counter = new KeyCounter(path);
-            counter.Count(0, 'a', DateTime.Today);
-            counter.Save();
-        }
-        Assert.Equal(12345L, new KeyCounter(path).Total, "読めないあいだは保存しない");
-        counter.Save();
-        Assert.Equal(12345L, counter.Total, "読めるようになったら読み直す");
-    }
-
-    [Fact]
     public static void SnippetsEditedByAnotherProcess_AreReloadedAndKept()
     {
         using var directory = new TempDirectory();

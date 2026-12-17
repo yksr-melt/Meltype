@@ -100,7 +100,6 @@ internal static class WindowsCards
     /// <summary>設定の項目のすぐ後ろに並べるカード。ポータブル版は起動の登録・更新を扱わない。</summary>
     public static IEnumerable<Control> After(SettingItem item) => item.Property.Name switch
     {
-        nameof(Settings.KeyCount) => [WindowCard("打鍵数を見る", AppWindow.KeyCount)],
         nameof(Settings.FileLog) => [WindowCard("ログ / 判定理由", AppWindow.Log)],
         _ when AppPaths.IsPortable => [],
         nameof(Settings.Enabled) => [StartupCard()],

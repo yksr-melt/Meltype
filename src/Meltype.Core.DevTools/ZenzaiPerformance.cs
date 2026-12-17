@@ -30,9 +30,9 @@ internal static class ZenzaiPerformance
         string Convert(string reading)
         {
             zenzai.ClearCache();
-            return zenzai.Convert(new ConversionRequest(reading, null)) is { } clauses
-                ? string.Concat(clauses.Select(c => c.Text))
-                : throw new InvalidOperationException($"Zenzai が答えませんでした ({henkan.ZenzaiFailure ?? "読みが長すぎるか、答えが無い"}): {reading}");
+            if (zenzai.Convert(new ConversionRequest(reading, null)) is { } clauses) return string.Join("|", clauses.Select(c => c.Text));
+            // 答えたが Mozc の候補で作れなかった答えも、推論した時間は測る。答えなかった (時間切れ・失敗) なら、速く見えないよう止める
+            return henkan.ZenzaiFailure is { } failure ? throw new InvalidOperationException($"Zenzai が答えませんでした ({failure}): {reading}") : "(Mozc の候補で作れない答え)";
         }
 
         // 1 周目は JIT と llama-server のモデルの読み込みを済ませるためだけに頼み、数えない

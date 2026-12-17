@@ -4,6 +4,7 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Input;
+using Meltype.Libraries.CodeText;
 
 namespace Meltype.Ime;
 
@@ -135,7 +136,7 @@ internal static class CodeLines
     }
 
     /// <summary>キャレットの位置の種類。キャレットの前が分からない入力欄 (周辺文字列を返さないターミナル) はコードの行とする (日本語にするには SetCodeLine)。</summary>
-    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => before is null ? LineKind.Code : LineContext.ClassifyText(before, settings, CodeTerminal(state));
+    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => before is null ? LineKind.Code : CodeText.Classify(before, settings, CodeTerminal(state));
 
     /// <summary>
     /// 文字列を閉じる引用符か。英数のままアプリに通す (打っている途中の日本語は確定する。空の文字列 "" を閉じるときも)。
@@ -155,9 +156,9 @@ internal static class CodeLines
     internal static bool PassesKey(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
     {
         if (lineKind == LineKind.Comment && !modifier && before is { } commentLine && ch is { } mark &&
-            LineContext.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
+            CodeText.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
         return state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
             lineKind == LineKind.Comment && !CodeTerminal(state) && !modifier && settings.InputStyle == InputStyle.Romaji && ch is { } hashMark &&
-            before is { } hashLine && LineContext.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
+            before is { } hashLine && CodeText.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
     }
 }

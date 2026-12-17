@@ -4,6 +4,7 @@
 #     だれでも: /repro /explain /ca /jht /help (/learn・/context は /repro・/ca と同じコメントに書く。/learn は先に学習させる手順、/context は入力欄の前の文)
 #     メンテナー (PR のみ): /repro <SHA> /test /pack /test-jht /test-explain (どれも 1 語目に確かめた commit の SHA (40 桁)。PR の head と違えば動かさない)
 #       /repro <SHA> は PR・PR の前 (main との merge base)・main の 3 つの commit で打って比べる
+#       3 つとも main の Mozc のデータ (mozc.data。main の語の辞書を入れたもの) で打つので、PR で変えた語の辞書の語は PR の版にも出ない
 #     管理者: /release <版> /pre-release <版> (コメントの 1 行目だけ。タグとリリースの下書きを作り、配布物のビルドを始める)
 # Issue・コメントの文は誰でも書けるので、run: の中に ${{ }} で埋め込まず、環境変数で値として渡す。
 # Pull Request のコードは、書き込みの権限を持たない job (run・pr・pack) でだけ動かす。結果のコメントは別の job (report) が書く。
@@ -127,7 +128,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bot-mozc
-          path: native/mozc/bin/linux/mozc_server
+          # mozc.data は Meltype の語を足した Mozc のデータ。Core は mozc_server の隣にあれば読ませる
+          path: |
+            native/mozc/bin/linux/mozc_server
+            native/mozc/bin/linux/mozc.data
           if-no-files-found: error
           retention-days: 1
 
@@ -321,7 +325,8 @@ jobs:
 
   report:
     needs: [parse, run, pr, pack]
-    if: always() && needs.parse.result == 'success' && needs.parse.outputs.action != 'none' && needs.parse.outputs.action != ''
+    # キャンセルされた実行は報告しない。concurrency で後の実行にキャンセルされたときは、後の実行が報告する
+    if: ${{ !cancelled() && needs.parse.result == 'success' && needs.parse.outputs.action != 'none' && needs.parse.outputs.action != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
