@@ -73,5 +73,3 @@
 通る	CLASS VERB_GODAN_R	READING とうる
 通す	CLASS VERB_GODAN_S	READING とうす
 通り	CLASS NOUN	READING とうり
-# nissinspaou が 日進spa王 になっていた (#3038)。Mozc の辞書の にっしん に 日清 が無い (日清戦争 の中にだけある)
-日清	CLASS PROPER_NOUN	READING にっしん
