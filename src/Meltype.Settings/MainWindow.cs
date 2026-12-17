@@ -7,7 +7,10 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Input;
 using Avalonia.Platform;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FluentAvalonia.UI.Controls;
 using Meltype.Config;
 using Meltype.Dictionary;
@@ -20,7 +23,7 @@ internal sealed class MainWindow : Window
     /// <summary>
     /// 左の一覧の順とアイコン。設定の分類 (Settings の Category) と設定以外のページ (<see cref="Pages"/>) を並べる。
     /// 分類と同じ名前のページは、ページの上に分類の設定を並べる (設定と、それが使うデータを 1 か所で見せる)。
-    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。地の色は水色とピンクを交互にする (<see cref="Tile"/>)。
+    /// アイコンは、見出しの文字だけより、どのページかを目で探しやすくするため。色は付けず、選んでいるページだけをピンクのキーキャップにする (MeltypeTheme の navIcon)。
     /// </summary>
     private static readonly (string Title, FASymbol Icon)[] PageOrder =
     [
@@ -43,18 +46,17 @@ internal sealed class MainWindow : Window
         ("プロファイル", FASymbol.Contact),
     ];
 
-    /// <summary>ページのアイコンを、ページの色の角の丸い地に載せる (左の一覧と、ページの見出し)。一覧に無いページなら null。</summary>
-    internal static Border? Tile(string title, double size)
+    private static FASymbol? PageIcon(string title) => Array.FindIndex(PageOrder, p => p.Title == title) is >= 0 and var index ? PageOrder[index].Icon : null;
+
+    /// <summary>ページの見出しの左の、水色のキーキャップに載せたアイコン (左の一覧で選んでいるピンクのキーと対にする)。一覧に無いページなら null。</summary>
+    internal static Border? Tile(string title)
     {
-        var index = Array.FindIndex(PageOrder, p => p.Title == title);
-        if (index < 0) return null;
-        var (_, icon) = PageOrder[index];
-        var tone = index % 2 == 0 ? "Sky" : "Pink";
-        var glyph = new FASymbolIcon { Symbol = icon, FontSize = size * 0.58, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        var tile = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.3), VerticalAlignment = VerticalAlignment.Center, Child = glyph };
-        // 色はライト / ダークで変わるので、リソースの名前で引く
-        tile.Bind(Border.BackgroundProperty, tile.GetResourceObservable($"MeltTile{tone}"));
-        glyph.Bind(FASymbolIcon.ForegroundProperty, glyph.GetResourceObservable($"MeltTile{tone}Ink"));
+        if (PageIcon(title) is not { } icon) return null;
+        var glyph = new FASymbolIcon { Symbol = icon, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var tile = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(MeltypeTheme.CardRadius), BorderThickness = new Thickness(0, 0, 0, 2), VerticalAlignment = VerticalAlignment.Center, Child = glyph };
+        MeltypeTheme.Bind(tile, Border.BackgroundProperty, "MeltTile");
+        MeltypeTheme.Bind(tile, Border.BorderBrushProperty, "MeltTileEdge");
+        MeltypeTheme.Bind(glyph, FASymbolIcon.ForegroundProperty, "MeltTileInk");
         return tile;
     }
 
@@ -113,8 +115,12 @@ internal sealed class MainWindow : Window
         };
         _store.Failed += message => _ = Dialogs.Inform(this, "設定を保存できませんでした", $"{AppPaths.ConfigFile}\n\n{message}");
 
-        var sidebar = new DockPanel { Width = 240, Margin = new Thickness(10, 12, 10, 8) };
-        _search.Margin = new Thickness(0, 0, 0, 10);
+        // 一覧の幅は、いちばん長い「英語 / 日本語の判定」が 1 行に入る幅。広げると、最小の窓 (640) でページの幅が足りなくなる
+        var sidebar = new DockPanel { Width = 204, Margin = new Thickness(10, 12, 10, 8) };
+        _search.Margin = new Thickness(0, 0, 0, 12);
+        _search.InnerLeftContent = new FASymbolIcon { Symbol = FASymbol.Find, FontSize = 14, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(_search, "設定を検索");
+        AutomationProperties.SetName(_navigation, "設定の分類");
         sidebar.Children.Add(Dock(Brand(), Avalonia.Controls.Dock.Top));
         sidebar.Children.Add(Dock(_search, Avalonia.Controls.Dock.Top));
         sidebar.Children.Add(_navigation);
@@ -147,7 +153,7 @@ internal sealed class MainWindow : Window
         public sealed record Group(string Title, Page Back) : View;
     }
 
-    /// <summary>まとまりのカードを押したら、今の分類のページの下の階層としてまとまりのページに移る。</summary>
+    /// <summary>まとまりの行を押したら、今の分類のページの下の階層としてまとまりのページに移る。</summary>
     private void OpenGroup(string title)
     {
         if (_view is View.Browsing browsing) Go(new View.Group(title, browsing.Page));
@@ -155,8 +161,13 @@ internal sealed class MainWindow : Window
 
     private void Go(View next)
     {
+        var previous = _view;
+        // ページを作り直すとフォーカスのある部品が無くなるので、作り直す前に、ページの中を操作していたかを見る
+        var inPage = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Visual focused && _content.IsVisualAncestorOf(focused);
         _view = next;
         Show(keepOffset: false);
+        // 新しいページの部品は、レイアウトした後でないとフォーカスできない
+        if (inPage) Dispatcher.UIThread.Post(() => MoveFocus(previous), DispatcherPriority.Loaded);
     }
 
     /// <summary>
@@ -165,16 +176,30 @@ internal sealed class MainWindow : Window
     /// </summary>
     private static Border Preview()
     {
-        var text = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 72, PlaceholderText = "Meltype でここに打つと、今の設定を試せます (変えた設定は 1 秒ほどで反映します)" };
+        // 高さは 2 行分。設定のページを広く見せるため (最小の窓の高さ 400 で、ページに 300 ほど残る)
+        var text = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 52, PlaceholderText = "ここに打って試す" };
         AutomationProperties.SetName(text, "入力プレビュー");
+        // 説明は、打つと消えるプレースホルダーではなく見出しの横に出す (打った後も、反映までの時間が分かるように)
+        // 短くする: 最小の窓で、プレビューの帯が折り返しで高くならないように
+        const string Note = "通常は 1 秒ほどで反映";
+        AutomationProperties.SetHelpText(text, Note);
         var header = new DockPanel();
         // 入力欄にフォーカスを戻さない: 戻すと、fcitx5 では変換中の文字が、消した後の入力欄に確定する
         var clear = SettingEditors.Button("入力をクリア", text.Clear);
         header.Children.Add(Dock(clear, Avalonia.Controls.Dock.Right));
+        var logo = new Image { Source = new Bitmap(AssetLoader.Open(new Uri("avares://MeltypeSettings/Assets/icon.png"))), Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
         var heading = Pages.Heading("入力プレビュー");
         heading.VerticalAlignment = VerticalAlignment.Center;
-        header.Children.Add(heading);
-        return new Border { Classes = { "preview" }, Child = new StackPanel { Spacing = 8, Children = { header, text } } };
+        var note = Pages.Hint(Note);
+        note.VerticalAlignment = VerticalAlignment.Center;
+        logo.Margin = new Thickness(0, 0, 8, 0);
+        heading.Margin = new Thickness(0, 0, 10, 0);
+        clear.Margin = new Thickness(8, 0, 0, 0);
+        header.Children.Add(Dock(logo, Avalonia.Controls.Dock.Left));
+        header.Children.Add(Dock(heading, Avalonia.Controls.Dock.Left));
+        header.Children.Add(note);
+        // 本文と同じ幅の上限にそろえる (広い窓で、入力欄だけが横に長くならないように)
+        return new Border { Classes = { "preview" }, Child = new StackPanel { Spacing = 6, MaxWidth = 880, Children = { header, text } } };
     }
 
     /// <summary>左の一覧の上の、ロゴと名前。</summary>
@@ -193,13 +218,14 @@ internal sealed class MainWindow : Window
 
     private static StackPanel NavigationItem(string title)
     {
+        var glyph = new FASymbolIcon { Symbol = PageIcon(title)!.Value, FontSize = 16, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var item = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 12,
+            Spacing = 10,
             Children =
             {
-                Tile(title, 26)!,
+                new Border { Classes = { "navIcon" }, VerticalAlignment = VerticalAlignment.Center, Child = glyph },
                 new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center },
             },
         };
@@ -239,16 +265,54 @@ internal sealed class MainWindow : Window
             case View.Searching searching:
                 // 選択を外す: 外さないと、検索の前に開いていたページを選び直せない (選択が変わらない)
                 _navigation.SelectedIndex = -1;
-                var found = _catalog.Select(g => (g.Category, (IReadOnlyList<SettingItem>)g.Items.Where(i => SettingsPage.Matches(i, searching.Words)).ToList()))
+                var found = _catalog.Select(g => (g.Category, (IReadOnlyList<SettingItem>)g.Items.Where(i => SettingsPage.Matches(i, g.Category, searching.Words)).ToList()))
                     .Where(g => g.Item2.Count > 0).ToList();
-                _content.Content = found.Count > 0
-                    ? SettingsPage.Build(found, _store, this, openGroup: null)
-                    : new TextBlock { Text = "一致する設定がありません。", Margin = new Thickness(32, 24), Opacity = 0.7 };
+                _content.Content = SearchResults(string.Join(" ", searching.Words), found);
                 break;
             default:
                 throw new System.Diagnostics.UnreachableException();
         }
         _content.Offset = keepOffset ? offset : default;
+    }
+
+    /// <summary>
+    /// 検索の結果。上に「検索の結果」と件数を出し、分類のページと見分けられるようにする。
+    /// 一致しなければ、探し方を出す (設定でない操作のページは、検索の対象にしていない)。
+    /// </summary>
+    private StackPanel SearchResults(string query, IReadOnlyList<(string Category, IReadOnlyList<SettingItem> Items)> found)
+    {
+        var count = found.Sum(g => g.Items.Count);
+        // 長い検索語でも見出しが窓の外に切れないように折り返す
+        var title = new TextBlock { Text = $"「{query}」の検索結果", Classes = { "pageHeader" }, TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetHeadingLevel(title, 1);
+        // 件数の行は作り直さずに文字だけ変える: 読み上げは、ライブリージョンの文字が変わったときに知らせる (新しく作った要素では知らせない)
+        _searchSummary.Text = count > 0 ? $"{count} 件の設定" : "一致する設定がありません。短い語で探すか、左の一覧から開いてください (ユーザー辞書・バックアップなどの操作は、検索の対象ではありません)。";
+        (_searchSummary.Parent as Panel)?.Children.Remove(_searchSummary);
+        var page = count > 0 ? (StackPanel)SettingsPage.Build(found, _store, this, openGroup: null) : new StackPanel { Classes = { "page" } };
+        page.Children.Insert(0, title);
+        page.Children.Insert(1, _searchSummary);
+        return page;
+    }
+
+    private readonly TextBlock _searchSummary = SearchSummary();
+
+    private static TextBlock SearchSummary()
+    {
+        var summary = Pages.Hint("");
+        AutomationProperties.SetLiveSetting(summary, AutomationLiveSetting.Polite);
+        return summary;
+    }
+
+    /// <summary>まとまりのページを開いたら「← 分類」に、分類のページに戻ったら開いた行に、フォーカスを移す (キーボードで行き来したときに、どこにいるかを失わない)。</summary>
+    private void MoveFocus(View previous)
+    {
+        var target = (previous, _view) switch
+        {
+            (View.Browsing, View.Group) => _content.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("back")),
+            (View.Group group, View.Browsing) => _content.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => AutomationProperties.GetName(b) == group.Title),
+            _ => null,
+        };
+        target?.Focus(NavigationMethod.Tab);
     }
 }
 

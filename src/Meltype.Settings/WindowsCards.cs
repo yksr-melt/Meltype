@@ -5,7 +5,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Avalonia;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Layout;
@@ -29,8 +28,8 @@ internal static class WindowsCards
     public static IEnumerable<Control> Bottom()
     {
         var message = Pages.Message();
-        yield return Row("Meltype を終了",
-            SettingEditors.Button("終了", () => Exit(message)), message);
+        yield return Pages.Item("Meltype を終了",
+            message, SettingEditors.Button("終了", () => Exit(message)));
         if (!AppPaths.IsPortable) yield return Uninstall();
     }
 
@@ -123,7 +122,7 @@ internal static class WindowsCards
                 Pages.Show(message, $"アンインストールを始められませんでした: {ex.Message}\nWindows の「設定」→「アプリ」→「インストールされているアプリ」からアンインストールしてください。", error: true);
             }
         });
-        return Row("アンインストール", start, message);
+        return Pages.Item("アンインストール", message, start);
     }
 
     private static Border StartupCard()
@@ -132,7 +131,7 @@ internal static class WindowsCards
         // 今の登録を調べ終えるまで押せない
         var toggle = new ToggleSwitch { OnContent = null, OffContent = null, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
         Load();
-        return Row("Windows の起動時に起動", toggle, message);
+        return Pages.Item("Windows の起動時に起動", message, toggle);
 
         async void Load()
         {
@@ -172,19 +171,9 @@ internal static class WindowsCards
     private static Border WindowCard(string title, AppWindow window, string action = "開く…")
     {
         var message = Pages.Message();
-        return Row(title, SettingEditors.Button(action, () => Open(window, message)), message);
+        return Pages.Item(title, message, SettingEditors.Button(action, () => Open(window, message)));
     }
 
-    private static Border Row(string title, Control control, TextBlock message)
-    {
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24 };
-        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Pages.Heading(title), message } };
-        AutomationProperties.SetName(control, title);
-        Grid.SetColumn(control, 1);
-        grid.Children.Add(text);
-        grid.Children.Add(control);
-        return new Border { Classes = { "card" }, Child = grid };
-    }
 
     /// <summary>このフォルダーの Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
     private static async void Open(AppWindow window, TextBlock message)

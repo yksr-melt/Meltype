@@ -26,8 +26,9 @@ internal static class AboutPage
                 Pages.Show(message, "フォルダーを開けませんでした。上のパスをファイルマネージャーで開いてください。", error: true);
         });
         var source = SettingEditors.Button("ソースコード", async () => await owner.Launcher.LaunchUriAsync(new Uri(ProjectInfo.SourceUrl)));
-        Control[] home = OperatingSystem.IsWindows() ? [.. WindowsCards.Home()] : [Report(owner, store)];
-        Control[] bottom = OperatingSystem.IsWindows() ? [.. WindowsCards.Bottom()] : [];
+        // Windows の使い方・報告と、終了・アンインストールは、それぞれ 1 枚のカードに行で並べる
+        Control[] home = OperatingSystem.IsWindows() ? [Pages.Section(WindowsCards.Home())] : [Report(owner, store)];
+        Control[] bottom = OperatingSystem.IsWindows() ? [Pages.Section(WindowsCards.Bottom())] : [];
         return Pages.Layout(Title, "",
         [
             settings,

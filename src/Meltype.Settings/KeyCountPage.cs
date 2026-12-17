@@ -120,6 +120,8 @@ internal static class KeyCountPage
     private static readonly Color PinkStrong = Color.Parse("#FF6FA3");
     private static readonly Color Pink = Color.Parse("#FF8AB4");
     private static readonly Color DarkInk = Color.Parse("#3A3348");
+    private static readonly Color DayBar = Color.Parse("#1092D6");
+    private static readonly Color TodayBar = Color.Parse("#D2457A");
 
     /// <summary>
     /// 数の多さの色。0 は null (地の色 MeltEmpty)、少ないほど淡い水色で、多いキーはピンク (多いほど濃い)。
@@ -207,7 +209,8 @@ internal static class KeyCountPage
         for (var i = 0; i < days.Length; i++)
         {
             var day = DateTime.Today.AddDays(i - days.Length + 1);
-            Color? color = i == days.Length - 1 ? Pink : days[i] == 0 ? null : Color.Parse("#B9E2F8");
+            // 棒は打鍵数の量そのものなので、白い地でもカードの暗い地でも 3:1 を超える濃さにする (淡い水色では、少ない日の短い棒が地に消える)
+            Color? color = i == days.Length - 1 ? TodayBar : days[i] == 0 ? null : DayBar;
             var bar = Block(color, 8, Math.Max(3, barsHeight * days[i] / max), 2, $"{day:M/d (ddd)}  {N(days[i])} 打");
             bar.VerticalAlignment = VerticalAlignment.Bottom;
             bars.Children.Add(bar);

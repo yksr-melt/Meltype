@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -52,8 +53,9 @@ internal static class CustomEditors
     /// </summary>
     public static Editor Color(EditorContext context, bool customTheme = false)
     {
-        var swatch = new Border { Width = 28, Height = 28, CornerRadius = new(4), BorderThickness = new(1), BorderBrush = Brushes.Gray };
-        var warning = new TextBlock { Foreground = Brushes.OrangeRed, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
+        var swatch = new Border { Width = 28, Height = 28, CornerRadius = new(4), BorderThickness = new(1) };
+        MeltypeTheme.Bind(swatch, Border.BorderBrushProperty, "MeltControlLine");
+        var warning = new TextBlock { Classes = { "error" }, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
         void Show(string text)
         {
             swatch.Background = Avalonia.Media.Color.TryParse(text, out var color) ? new SolidColorBrush(color) : null;
@@ -78,6 +80,8 @@ internal static class CustomEditors
         });
         box.MinWidth = 120;
         box.PlaceholderText = "既定";
+        // 見本と警告を並べた外側ではなく、Tab で止まる入力欄に項目名を付ける (同じページに色の欄が並ぶので、名前が無いとどの色か分からない)
+        AutomationProperties.SetName(box, context.Item.Title);
         Show(box.Text ?? "");
         return new Editor(new StackPanel
         {
