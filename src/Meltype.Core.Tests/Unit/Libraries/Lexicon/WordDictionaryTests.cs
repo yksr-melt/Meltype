@@ -7,15 +7,20 @@ namespace Meltype.Tests;
 
 public static class WordDictionaryTests
 {
+    // 語の辞書 (dictionaries/words/) と special/ の辞書。special/ の辞書も語の辞書の形式で書く
+    private static IEnumerable<(string Name, IReadOnlyList<Word> Words)> Embedded() =>
+        WordDictionary.EmbeddedNames.Select(name => (name, WordDictionary.ReadEmbedded(name)))
+            .Concat(DictionarySource.EmbeddedNames(DictionarySource.Special).Select(name => ($"special/{name}", WordDictionary.ReadEmbedded(name, DictionarySource.Special))));
+
     [Fact]
     public static void EmbeddedDictionaries_AgreeOnTheSameWord()
     {
         // 読めない行と、ファイルの中の同じ語の重複は Parse が例外にする。ファイルをまたぐ同じ語は、語の性質が一致していなければならない
         var first = new Dictionary<(string, WordClass), (string Name, Word Word)>();
         var mismatches = new List<string>();
-        foreach (var name in WordDictionary.EmbeddedNames)
+        foreach (var (name, words) in Embedded())
         {
-            foreach (var word in WordDictionary.ReadEmbedded(name))
+            foreach (var word in words)
             {
                 if (!first.TryAdd((word.Surface, word.Class), (name, word)) && first[(word.Surface, word.Class)] is var (otherName, other) &&
                     (other.Spelling != word.Spelling || other.Variant != word.Variant))
@@ -34,8 +39,8 @@ public static class WordDictionaryTests
             reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '゛' or '゜') ||
             reading.All(c => c is > ' ' and <= '~') ||
             reading.All(c => c is 'ー' or (>= '！' and <= '／') or (>= '：' and <= '＠') or (>= '［' and <= '｀') or (>= '｛' and <= '～'));
-        var untypeable = WordDictionary.EmbeddedNames
-            .SelectMany(name => WordDictionary.ReadEmbedded(name).SelectMany(w => w.Readings.Where(r => !Typeable(r.Text)).Select(r => $"{name}: {w.Surface} {r.Text}")));
+        var untypeable = Embedded()
+            .SelectMany(d => d.Words.SelectMany(w => w.Readings.Where(r => !Typeable(r.Text)).Select(r => $"{d.Name}: {w.Surface} {r.Text}")));
         Assert.Empty(untypeable);
     }
 
@@ -43,8 +48,8 @@ public static class WordDictionaryTests
     public static void Dictionaries_HaveNoLostCharacters()
     {
         // 分野の辞書の元の辞書には、字が落ちて ? になった語がある (SKK-JISYO.fullname の 細川護??。参照: https://github.com/skk-dev/dict/issues/65)。作るスクリプトが捨てる
-        var lost = WordDictionary.EmbeddedNames
-            .SelectMany(name => WordDictionary.ReadEmbedded(name).Where(w => w.Class != WordClass.Symbol && w.Surface.Contains('?')).Select(w => $"{name}: {w.Surface}"));
+        var lost = Embedded()
+            .SelectMany(d => d.Words.Where(w => w.Class != WordClass.Symbol && w.Surface.Contains('?')).Select(w => $"{d.Name}: {w.Surface}"));
         Assert.Empty(lost);
     }
 
@@ -117,7 +122,7 @@ public static class WordDictionaryTests
                 "import importlib.util, pathlib, sys\n" +
                 "sys.stdout.reconfigure(encoding='utf-8')\n" +
                 "spec = importlib.util.spec_from_file_location('m', sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n" +
-                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc(pathlib.Path(sys.argv[2]))))",
+                "print('\\n'.join(f'{r}\\t{s}\\t{c}' for r, s, c, _ in m.words_for_mozc([pathlib.Path(sys.argv[2])])))",
                 Path.Combine(dir!, "native", "mozc", "make-meltype-dictionary.py"),
                 words.Path,
             },

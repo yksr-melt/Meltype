@@ -28,6 +28,7 @@ on:
       - 'src/Meltype.Core/**'
       - 'src/Meltype.Core.CApi/**'
       - 'dictionaries/**'
+      - 'special/**'
       - 'nuget.config'
       - 'global.json'
       - 'Directory.Build.props'

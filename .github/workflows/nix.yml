@@ -34,6 +34,7 @@ on:
       - 'src/Meltype.Setup.Core/**'
       - 'src/Directory.Build.props'
       - 'dictionaries/**'
+      - 'special/**'
       - 'nuget.config'
       - 'global.json'
       - '.editorconfig'

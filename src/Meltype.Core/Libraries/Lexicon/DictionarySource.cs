@@ -4,8 +4,8 @@
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
-/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式) と
-/// ファイルごとに形式の違う表 (dictionaries/tables/*.txt) を、フォルダーごとに埋め込んである。
+/// 組み込み辞書とユーザー辞書を読む。組み込み辞書は、語の辞書 (dictionaries/words/*.txt。<see cref="WordDictionary"/> の形式。どのファイルも同じに扱う)、
+/// ファイルごとに形式の違う表 (dictionaries/tables/*.txt)、ファイルごとに使い道の違う辞書 (special/*.txt。使う側がファイルの名前で読む) を、フォルダーごとに埋め込んである。
 /// </summary>
 internal static class DictionarySource
 {
@@ -14,6 +14,9 @@ internal static class DictionarySource
 
     /// <summary>表 (dictionaries/tables/) の埋め込みリソースの名前の頭。</summary>
     public const string Tables = "Meltype.dictionaries.tables.";
+
+    /// <summary>ファイルごとに使い道の違う辞書 (special/) の埋め込みリソースの名前の頭。</summary>
+    public const string Special = "Meltype.special.";
 
     // 英単語の判定と予測は同じ一覧を引くため、本文と索引は一度だけ用意する。english-words.txt に、語の辞書の英字の綴り (kubernetes) を足す
     private static readonly Lazy<PackedWordSet> EnglishWordList = new(() => PackedWordSet.FromLines(ReadEmbedded("english-words.txt") + WordDictionary.JudgingTexts.Spellings));

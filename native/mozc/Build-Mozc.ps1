@@ -175,7 +175,7 @@ try {
     # Mozc-UT の辞書と Meltype の語の辞書の語を足した Mozc のデータ (mozc.data)。mozc_server と同じ Mozc から作る
     # (Mozc は版の違うデータを読まない。build-mozc.sh と同じ)。mozc_server の options から、ターゲットだけを替える
     Invoke-PythonUtf8 @((Join-Path $here 'merge-ut-dictionary.py'), '--mozc-src', $src, '--cache', (Join-Path $MozcSource 'ut-dictionaries')) 'Mozc-UT の辞書を Mozc の辞書の形にできませんでした。'
-    Invoke-PythonUtf8 @((Join-Path $here 'make-meltype-dictionary.py'), '--mozc-src', $src, '--words', (Join-Path $here '..\..\dictionaries\words')) 'Meltype の語の辞書を Mozc の辞書の形にできませんでした。'
+    Invoke-PythonUtf8 @((Join-Path $here 'make-meltype-dictionary.py'), '--mozc-src', $src, '--words', (Join-Path $here '..\..\dictionaries\words'), (Join-Path $here '..\..\special\mozc.txt')) 'Meltype の語の辞書を Mozc の辞書の形にできませんでした。'
     $options[1] = '//data_manager/oss:mozc_dataset_for_oss'
     Invoke-Native $Bazelisk (@('--nowindows_enable_symlinks') + $options) 'Mozc のデータのビルドに失敗しました。'
     $data = Get-ChildItem -Path (Join-Path $src 'bazel-out\*\bin\data_manager\oss\mozc.data') -ErrorAction SilentlyContinue |

@@ -57,10 +57,16 @@ internal static class WordDictionary
     public static ImmutableArray<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
 
     /// <summary>
-    /// 組み込みの辞書 name の語 (行の順)。読む側はそれぞれの索引を作るので、語の一覧は持ち続けず、呼ぶたびに読む
-    /// (分野の辞書は 6 万語あり、持ち続けると常駐のメモリが 20 MB ほど増える)。
+    /// Mozc・Zenzai が誤変換する語の辞書 (special/ のファイル)。変換では Mozc に渡し (UserDictionary・make-meltype-dictionary.py)、
+    /// 日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// </summary>
-    public static IReadOnlyList<Word> ReadEmbedded(string name) => Parse(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words));
+    public static ImmutableArray<string> EngineFixNames { get; } = ["mozc.txt", "cheap-zenzai-clone.txt", "zenzai.txt"];
+
+    /// <summary>
+    /// 組み込みの辞書 name (folder は <see cref="DictionarySource.Words"/> か <see cref="DictionarySource.Special"/>) の語 (行の順)。
+    /// 読む側はそれぞれの索引を作るので、語の一覧は持ち続けず、呼ぶたびに読む (語の辞書は 6 万語あり、持ち続けると常駐のメモリが 20 MB ほど増える)。
+    /// </summary>
+    public static IReadOnlyList<Word> ReadEmbedded(string name, string folder = DictionarySource.Words) => Parse(name, DictionarySource.ReadEmbedded(name, folder));
 
     private static readonly FrozenDictionary<string, WordClass>.AlternateLookup<ReadOnlySpan<char>> ClassLookup = Classes().ToFrozenDictionary(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>();
 
@@ -115,7 +121,7 @@ internal static class WordDictionary
     }
 
     /// <summary>
-    /// 英字の綴り (SPELLING) のある語。絵文字の辞書は除き、辞書の名前の順・行の順。一度だけ作る。
+    /// 語の辞書の、英字の綴り (SPELLING) のある語。辞書の名前の順・行の順。一度だけ作る。
     /// 英字で打った語の大文字小文字 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
     /// </summary>
     public static ImmutableArray<SpelledWord> SpelledWords => SharedSpelledWords.Value;
@@ -125,7 +131,6 @@ internal static class WordDictionary
         var words = ImmutableArray.CreateBuilder<SpelledWord>();
         foreach (var name in EmbeddedNames)
         {
-            if (name.StartsWith("emoji", StringComparison.Ordinal)) continue;
             Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
             {
                 if (facts.Spelling is not { } spelling) return;
@@ -143,14 +148,14 @@ internal static class WordDictionary
     });
 
     /// <summary>
-    /// 組み込みの辞書 name の「読み → 表記」を、「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
+    /// 組み込みの辞書 name (folder は <see cref="ReadEmbedded"/> と同じ) の「読み → 表記」を、「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
     /// RARE の読みは、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) なら足さない (Mozc の候補の順で出す)。
     /// RARE でない読みは wholeReadings にも足す (読み全体を 1 つの文節にまとめる読み)。
-    /// 分野の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
+    /// 語の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
     /// </summary>
-    public static void AppendReadingTable(string name, System.Text.StringBuilder table, HashSet<string> wholeReadings)
+    public static void AppendReadingTable(string name, string folder, System.Text.StringBuilder table, HashSet<string> wholeReadings)
     {
-        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+        Scan(name, DictionarySource.ReadEmbedded(name, folder), (line, facts, readings) =>
         {
             var surface = line[facts.Surface];
             foreach (var reading in readings)
@@ -180,11 +185,11 @@ internal static class WordDictionary
     private static readonly System.Buffers.SearchValues<char> MozcHiragana = System.Buffers.SearchValues.Create("ぁあぃいぅうぇえぉおかがきぎくぐけげこごさざしじすずせぜそぞただちぢっつづてでとどなにぬねのはばぱひびぴふぶぷへべぺほぼぽまみむめもゃやゅゆょよらりるれろゎわゐゑをんゔゕゖゝゞー");
 
     /// <summary>
-    /// 日英の判定に使う、すべての組み込みの辞書の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。
+    /// 日英の判定に使う、語の辞書と <see cref="EngineFixNames"/> の語 (一度だけ作る。辞書は 12 万行あり、日英の判定は本文を 5 か所で読む)。
     /// Common と Rare は日本語の語の読みの「読み&lt;TAB&gt;活用の種類」の行 (readings.txt の形)、Spellings は英字の綴りの行 (english-words.txt の形)。どれも先頭に改行を付ける。
     /// <list type="bullet">
     /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
-    /// <item>絵文字の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
+    /// <item>絵文字の辞書 (special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
     /// </list>
     /// </summary>
@@ -195,10 +200,9 @@ internal static class WordDictionary
         var common = new System.Text.StringBuilder("\n");
         var rare = new System.Text.StringBuilder("\n");
         var spellings = new System.Text.StringBuilder("\n");
-        foreach (var name in EmbeddedNames)
+        foreach (var (name, folder) in EmbeddedNames.Select(n => (n, DictionarySource.Words)).Concat(EngineFixNames.Select(n => (n, DictionarySource.Special))))
         {
-            if (name.StartsWith("emoji", StringComparison.Ordinal)) continue;
-            Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
+            Scan(name, DictionarySource.ReadEmbedded(name, folder), (line, facts, readings) =>
             {
                 if (facts.Spelling is { } range && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
                 if (line[facts.Surface].ContainsAny(AsciiLetters)) return;

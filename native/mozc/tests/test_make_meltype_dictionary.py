@@ -44,19 +44,25 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
         (dictionary / "dictionary00.txt").write_text("はたけ\t1851\t1851\t5000\t畑\n", encoding="utf-8")
         self.words = root / "words"
         self.words.mkdir()
+        (self.words / "general.txt").touch()
+        # special/ の Mozc に渡す辞書 (mozc.txt) と、渡さない辞書 (zenzai.txt など)
+        self.special = root / "special"
+        self.special.mkdir()
+        (self.special / "mozc.txt").touch()
 
     def tearDown(self):
         self.temp.cleanup()
 
-    def write_words(self, name: str, *lines: str) -> None:
-        (self.words / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    def write_words(self, folder: Path, name: str, *lines: str) -> None:
+        (folder / name).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
     def run_script(self) -> list[str]:
-        self.assertEqual(self.module.main(["--mozc-src", str(self.mozc), "--words", str(self.words)]), 0)
+        self.assertEqual(self.module.main(["--mozc-src", str(self.mozc), "--words", str(self.words), str(self.special / "mozc.txt")]), 0)
         return (self.mozc / "data" / "dictionary_oss" / "dictionary_meltype.txt").read_text(encoding="utf-8").splitlines()
 
     def test_writes_words_that_mozc_does_not_have(self):
         self.write_words(
+            self.special,
             "mozc.txt",
             "# コメント",
             "#",
@@ -77,6 +83,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
 
     def test_skips_words_meltype_adds_as_candidates_or_gives_to_the_user_dictionary(self):
         self.write_words(
+            self.special,
             "mozc.txt",
             "Union-Find\tCLASS NOUN\tSPELLING union-find\tREADING ゆにおんふぁいんど",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
@@ -87,17 +94,17 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
             "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",
             "ー＞\tCLASS NOUN\tREADING ー＞",
         )
-        self.write_words("zenzai.txt", "鯖主\tCLASS NOUN\tREADING さばぬし")
-        self.write_words("cheap-zenzai-clone.txt", "したので\tCLASS NOUN\tREADING したので")
+        self.write_words(self.special, "zenzai.txt", "鯖主\tCLASS NOUN\tREADING さばぬし")
+        self.write_words(self.special, "cheap-zenzai-clone.txt", "したので\tCLASS NOUN\tREADING したので")
         self.assertEqual(self.run_script(), [])
 
     def test_writes_rare_readings_after_mozc_words(self):
-        self.write_words("names.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
+        self.write_words(self.words, "names.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
         self.assertEqual(self.run_script(), ["あいあき\t1920\t1920\t7000\t愛旭"])
 
     def test_writes_the_same_word_once_with_the_lower_cost(self):
-        self.write_words("it.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ RARE")
-        self.write_words("mozc.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ")
+        self.write_words(self.words, "it.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ RARE")
+        self.write_words(self.special, "mozc.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ")
         self.assertEqual(self.run_script(), ["きょうぷろ\t1851\t1851\t5000\t競プロ"])
 
 

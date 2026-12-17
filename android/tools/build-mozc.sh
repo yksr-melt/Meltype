@@ -131,7 +131,7 @@ if [ "$(grep -c '"dictionary_meltype.txt"' "$dictionary_build")" != 1 ]; then
   echo "$dictionary_build に dictionary_meltype.txt を足せませんでした（Mozc の BUILD.bazel の形が変わった可能性があります）。" >&2
   exit 1
 fi
-python3 "$ROOT/../native/mozc/make-meltype-dictionary.py" --mozc-src "$MOZC_DIR/src" --words "$ROOT/../dictionaries/words"
+python3 "$ROOT/../native/mozc/make-meltype-dictionary.py" --mozc-src "$MOZC_DIR/src" --words "$ROOT/../dictionaries/words" "$ROOT/../special/mozc.txt"
 echo "== 辞書をビルド"
 "$BAZELISK" build --config oss_linux --config release_build //data_manager/oss:mozc.data
 # Android 用のビルドで bazel-bin の指す先が変わるので、ここで場所を確定して写す。

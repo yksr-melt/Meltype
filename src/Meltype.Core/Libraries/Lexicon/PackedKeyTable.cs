@@ -61,7 +61,7 @@ internal sealed class PackedKeyTable
     /// <summary>異なる見出しの数。</summary>
     public int Count { get; }
 
-    /// <summary>タブ区切り・行頭 # コメントの本文 (emoji.txt・domain-*.txt など) から作る。</summary>
+    /// <summary>タブ区切り・行頭 # コメントの本文 (語の辞書から作った「読み&lt;TAB&gt;表記」の行など) から作る。</summary>
     public static PackedKeyTable FromTabText(string text)
     {
         List<int> starts = [], lengths = [], keyLengths = [];
