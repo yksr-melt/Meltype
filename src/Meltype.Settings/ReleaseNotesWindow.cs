@@ -17,7 +17,7 @@ namespace Meltype.SettingsApp;
 /// <summary>
 /// 今の版のリリースノート。中身は設定アプリに埋め込んだ docs/release-notes/&lt;版&gt;.md (GitHub のリリースにも同じ本文を載せる)。
 /// 無ければ (開発中のビルドなど) リリースのページへ案内する。
-/// 「Meltype」のページから開く。Windows では、更新したあとの初めての起動で、Meltype.exe が設定アプリを --release-notes で起動して出す。
+/// 「Meltype」のページから開く。更新したあとの初めての起動では、入力している Meltype (Windows は Meltype.exe、Mac・Linux は IME) が設定アプリを --release-notes で起動して出す (AppState.TakeReleaseNotes)。
 /// </summary>
 internal static class ReleaseNotesWindow
 {
