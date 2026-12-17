@@ -53,6 +53,29 @@ public sealed class AppState
         return state;
     }
 
+    /// <summary>
+    /// 更新したあとの初めての起動で、その版のリリースノートを出すか決めて、見せた版を state.json に残す (issue #1207)。
+    /// 初めて起動した人・設定で自動表示を OFF にした人も、見せたことにする (あとで ON に戻しても、その版のは自動では出さない)。
+    /// 版が分からない (開発中のビルドの "?") ときは出さない。
+    /// </summary>
+    public bool TakeReleaseNotes(string version, bool firstRun, bool autoShow)
+    {
+        if (ReleaseNotesShown == version) return false;
+        ReleaseNotesShown = version;
+        Save();
+        return autoShow && !firstRun && version != "?";
+    }
+
+    /// <summary>
+    /// Mac・Linux の入力している Meltype の起動で、<see cref="TakeReleaseNotes"/> を呼ぶ。Mac・Linux には初めての起動の印 (Windows の
+    /// <see cref="WelcomeShown"/>) が無いので、リリースノートを一度も見せていない (この仕組みが入る前の版からの更新も含む) ときを初めての起動とする。
+    /// </summary>
+    public static bool TakeReleaseNotesAtStartup(string dataDirectory, string version, bool autoShow)
+    {
+        var state = Load(Path.Combine(dataDirectory, "state.json"), Path.Combine(dataDirectory, "config.json"));
+        return state.TakeReleaseNotes(version, firstRun: state.ReleaseNotesShown is null, autoShow);
+    }
+
     private static AppState Parse(string json) => JsonSerializer.Deserialize(json, AppStateJsonContext.Default.AppState) ?? new AppState();
 
     public void Save()

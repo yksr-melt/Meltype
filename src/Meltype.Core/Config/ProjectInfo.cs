@@ -67,13 +67,6 @@ public static class ProjectInfo
     public const string ReleasesUrl = SourceUrl + "/releases";
 
     /// <summary>
-    /// 更新したあとの初めての起動で、リリースノートを見せるか (issue #1207)。最後に見せた版と今の版が違えば見せる。
-    /// 初めて起動したとき (新しく入れたとき) は、更新ではないので見せない。autoShow が OFF なら見せない。
-    /// </summary>
-    public static bool ShouldShowReleaseNotes(string? shownVersion, string currentVersion, bool firstRun, bool autoShow = true) =>
-        autoShow && !firstRun && currentVersion != "?" && shownVersion != currentVersion;
-
-    /// <summary>
     /// GitHub の Issue の作成画面を、OS・版・実行環境を入れた状態で開く URL。
     /// template は .github/ISSUE_TEMPLATE のファイル名 (1-bug.yml / 2-misdetection.yml / 4-idea.yml)。欄は id で入れる。
     /// ひな形を選ぶ画面 (issues/new/choose) を開くと、選んだあとの画面に URL の値が引き継がれず空欄になる (issue #877)。
