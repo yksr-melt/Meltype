@@ -42,7 +42,7 @@ internal static class MeltypeTheme
     private static readonly (string Key, string Light, string Dark)[] Colors =
     [
         // ページの地。ライトは淡い水色 (雪)、左の一覧は淡い桜色で、ロゴの 2 色を画面の地に敷く。白いカードが浮いて見える濃さにする
-        ("MeltBackground", "#EFF8FE", "#252429"),
+        ("MeltBackground", "#F7FBFE", "#252429"),
         // 左の一覧と入力プレビューの地。淡い桜色で、Meltype の画面と分かるようにする
         ("MeltSidebar", "#FFEFF5", "#2F2B32"),
         ("MeltCard", "#FFFFFF", "#36353B"),
