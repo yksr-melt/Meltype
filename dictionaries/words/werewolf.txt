@@ -1,4 +1,4 @@
-# Meltype 分野の辞書: 人狼ゲーム (GPL-3.0-or-later)
+# Meltype 語の辞書: 人狼ゲーム (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # 人狼ゲームの役職・用語 (#3021)。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)

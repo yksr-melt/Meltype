@@ -361,7 +361,7 @@ internal sealed class Predictor
     }
 
     /// <summary>
-    /// 英字の綴り (SPELLING) のある語のうち、固有名詞と、分野の辞書でない語 (loanwords.txt の英字で書く語) を読みの順に並べる。
+    /// 英字の綴り (SPELLING) のある語のうち、固有名詞と、分野の辞書でない語 (loanwords.txt の英字で書く語・brands.txt の用語) を読みの順に並べる。
     /// 分野の辞書の固有名詞でない語 (医療の略語 IABP など) は、使わない人には当たらない候補なので入れない。
     /// </summary>
     private static EnglishName[] LoadEnglishNames()

@@ -1,4 +1,4 @@
-# Meltype 分野の辞書: 学園アイドルマスター (GPL-3.0-or-later)
+# Meltype 語の辞書: 学園アイドルマスター (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # 学園アイドルマスターの登場人物 (#2948)。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)

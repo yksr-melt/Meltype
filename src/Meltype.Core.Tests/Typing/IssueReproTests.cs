@@ -349,6 +349,12 @@ public static class IssueReproTests
         Assert.Contains("Xiaomi", dictionary.LookupWords("しゃおみ"));
     }
     [Fact]
+    public static void Issue409_TanomeOffersBirthdaySlang()
+    {
+        var dictionary = CandidateDictionary.Load(null);
+        Assert.True(dictionary.Lookup("たんおめ").Contains("誕おめ"), "たんおめ → 誕おめ");
+    }
+    [Fact]
     public static void Issue537_ProcrasticleStaysEnglish()
     {
         var k = new Keyboard();

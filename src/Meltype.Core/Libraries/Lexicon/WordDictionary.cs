@@ -137,11 +137,11 @@ internal static class WordDictionary
     });
 
     /// <summary>
-    /// 組み込みの辞書 name の「読み → 表記」のうち、Mozc のデータに入らない読み (<see cref="ReachesMozcData"/>) を、
-    /// 「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
+    /// 組み込みの辞書 name の「読み → 表記」を、「読み&lt;TAB&gt;表記」の行にして table に足す (<see cref="PackedKeyTable.FromTabText"/> に渡す)。
+    /// mozcReadings が false なら、Mozc のデータに入る読み (<see cref="ReachesMozcData"/>) は足さない。
     /// 分野の辞書は 6 万語あるので、語ごとの文字列やオブジェクトを作らない。同じ語の重複は見ない (組み込みの辞書はテストの <see cref="Parse"/> で見る)。
     /// </summary>
-    public static void AppendReadingTable(string name, System.Text.StringBuilder table)
+    public static void AppendReadingTable(string name, System.Text.StringBuilder table, bool mozcReadings)
     {
         Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
         {
@@ -149,11 +149,18 @@ internal static class WordDictionary
             foreach (var reading in readings)
             {
                 var text = line[reading.Text];
-                if (ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled, reading.Rare)) continue;
+                if (!mozcReadings && ReachesMozcData(facts.Class, surface, facts.Variant, text, reading.Shortened, reading.Misspelled, reading.Rare)) continue;
                 table.Append(text).Append('\t').Append(surface).Append('\n');
             }
         });
     }
+
+    /// <summary>組み込みの辞書 name のすべての読みを readings に足す。</summary>
+    public static void AddReadings(string name, HashSet<string> readings) =>
+        Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, _, wordReadings) =>
+        {
+            foreach (var reading in wordReadings) readings.Add(line[reading.Text].ToString());
+        });
 
     /// <summary>
     /// native/mozc/make-meltype-dictionary.py が Mozc のデータ (mozc.data) に入れる読みか (words_for_mozc と同じ条件)。

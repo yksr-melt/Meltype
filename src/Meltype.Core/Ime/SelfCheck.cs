@@ -46,7 +46,7 @@ public static class SelfCheck
             return output?.Result.View?.Text ?? "(表示なし)";
         }),
         ("書き間違い辞書", () => MisspellingDictionary.Load(null).Find("ぶれすれっど")?.Right ?? "(見つからない)"),
-        // Xiaomi は語の辞書 (domain-brands.txt) にだけある
+        // Xiaomi は語の辞書 (brands.txt) にだけある
         ("補助辞書", () => CandidateDictionary.Load(null).LookupWords("しゃおみ") is var words && words.Contains("Xiaomi")
             ? string.Join(",", words) : throw new InvalidOperationException($"語の辞書を読めていません (しゃおみ → {string.Join(",", words)})")),
         ("文脈の手がかり辞書", () => ContextRules.Load(null).Choose("あつい", "気温", "厚い", _ => null) ?? "(なし)"),

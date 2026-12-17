@@ -1,4 +1,4 @@
-# Meltype 分野の辞書: 社名・製品名・サービス名 (GPL-3.0-or-later)
+# Meltype 語の辞書: 社名・製品名・サービス名 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # 英字で書く社名・製品名・サービス名とその中の用語 (しゃおみ → Xiaomi)。
 # 地名・人名は日本語ではカタカナで書くことが多いので入れない。

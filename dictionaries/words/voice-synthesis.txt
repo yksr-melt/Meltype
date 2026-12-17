@@ -1,4 +1,4 @@
-# Meltype 分野の辞書: 合成音声 (GPL-3.0-or-later)
+# Meltype 語の辞書: 合成音声 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # 合成音声のキャラクター名・ソフトウェア名と関連用語 (#2217・#3037)。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)

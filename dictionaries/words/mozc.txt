@@ -36,7 +36,7 @@
 フォロ爆	CLASS NOUN	READING ふぉろばく
 # きゅうくらりん (曲名) を 旧クラリン にしない (issue #1278)
 きゅうくらりん	CLASS PROPER_NOUN	READING きゅうくらりん
-# ぶいすぽ を 部位スポ にしない (issue #1286)。ぶいすぽっ！ は Space で選ぶ候補 (domain-general.txt)
+# ぶいすぽ を 部位スポ にしない (issue #1286)。ぶいすぽっ！ は Space で選ぶ候補 (general.txt)
 ぶいすぽ	CLASS PROPER_NOUN	READING ぶいすぽ
 # にじさんじ を に時三時 にしない。午後2時3時 のように助詞を挟まない時刻より優先する (#2781)
 にじさんじ	CLASS PROPER_NOUN	READING にじさんじ
@@ -74,6 +74,8 @@
 ビルド	CLASS SURU_NOUN	READING びるど
 マージ	CLASS SURU_NOUN	READING まーじ
 ドット絵	CLASS NOUN	READING どっとえ
+メタ推理	CLASS NOUN	READING めたすいり
+メタ発言	CLASS NOUN	READING めたはつげん
 関数	CLASS NOUN	READING かんすう
 バグ	CLASS NOUN	READING ばぐ
 バルク	CLASS NOUN	READING ばるく

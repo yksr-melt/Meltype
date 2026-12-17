@@ -298,6 +298,10 @@ public static class ClauseCandidatesTests
         var k = new Keyboard();
         k.Type("katide ");
         Assert.True(k.Host.View!.Candidates.Contains("ガチで"), string.Join(",", k.Host.View.Candidates));
+        var extra = CandidateDictionary.Load(null);
+        Assert.True(extra.Lookup("おんげー").Contains("音ゲー"), "おんげー → 音ゲー");
+        Assert.True(extra.Lookup("すこんぶ").Contains("すこん部"), "すこんぶ → すこん部");
+        Assert.True(extra.Lookup("いんゆめ").Contains("淫夢"), "いんゆめ → 淫夢");
     }
     [Fact]
     public static void CandidateDictionary_MergedClausesKeepZenzaiAttribution()
@@ -331,13 +335,16 @@ public static class ClauseCandidatesTests
         Assert.True(dictionary.Lookup("りなっくす").Contains("Linux"), "リナックス → Linux");
         Assert.True(dictionary.Lookup("りなっくすで").Contains("Linuxで"), "助詞が付いても");
         Assert.True(dictionary.Lookup("じゃばすくりぷと").Contains("JavaScript"), "ジャバスクリプト → JavaScript");
-        // JMdict に無い社名 (domain-brands.txt)
+        // JMdict に無い社名 (brands.txt)
         Assert.True(dictionary.Lookup("しゃおみ").Contains("Xiaomi"), "しゃおみ → Xiaomi");
         Assert.True(dictionary.Lookup("でぃすこーど").Contains("Discord"), "ディスコード → Discord");
     }
     [Fact]
-    public static void DictionaryAdditions_BrandNames()
+    public static void DictionaryAdditions_CandidatesAndBrandNames()
     {
+        // #1651: 変換の候補に出す語
+        Assert.True(CandidateDictionary.Load(null).Lookup("おしのこ").Contains("推しの子"), "#1651 おしのこ");
+
         // #1548・#1490・#1460: 読みで英字の名前を出す
         Assert.True(Predictor.PredictEnglishNames("ぜんざい").Contains("Zenzai"), "#1548 ぜんざい");
         Assert.True(Predictor.PredictEnglishNames("あずーきー").Contains("azooKey"), "#1548 あずーきー");
@@ -406,8 +413,16 @@ public static class ClauseCandidatesTests
     [Fact]
     public static void ReportedWords_AreCandidates()
     {
-        // ひらがなでない読みは Mozc に渡さないので、補助辞書が足す
+        var candidates = CandidateDictionary.Load(null);
+        foreach (var reading in new[] { "すきじご", "すきじがたり", "すきじかたり", "すきじがた" })
+            Assert.True(candidates.Lookup(reading).Contains("隙自語"), reading);
+
+        // 報告 (#968): かんそうりつ の候補に 乾燥率
+        Assert.True(CandidateDictionary.Load(null).Lookup("かんそうりつ").Contains("乾燥率"), "かんそうりつ → 乾燥率");
+        Assert.True(CandidateDictionary.Load(null).Lookup("ぶるあか").Contains("ブルーアーカイブ"), "ぶるあか → ブルーアーカイブ (#1106)");
         Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
+        Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
+        Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
     }
     [Fact]
     public static void Punctuation_WidthNotes()
@@ -529,17 +544,19 @@ public static class ClauseCandidatesTests
         Assert.True(history.Get("かける") is null, "記号を選んでも学習しない");
     }
     [Fact]
-    public static void SurrogatePairCandidate_CanBeCommitted()
+    public static void NameVariantKanji_AreOfferedByName()
     {
-        // UTF-16 で 2 単位の字 (𠮷) の候補を選んで確定できる
-        var k = new Keyboard();
-        k.Candidates.Add("てすとよし", ["𠮷"]);
-        k.Type("tesutoyosi ");
-        var candidates = k.Host.View!.Candidates.ToList();
-        Assert.True(candidates.Contains("𠮷"), string.Join(" ", candidates));
-        for (var i = 0; i < candidates.Count && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != "𠮷"; i++) k.Press(VirtualKeys.Space);
-        k.Press(VirtualKeys.Return);
-        Assert.Equal("𠮷", k.Host.Document);
+        // 変換エンジンの辞書に無い異体字を、字の呼び名で出し、選んだら確定できる (𠮷 は UTF-16 で 2 単位)
+        foreach (var (typed, variant) in new[] { ("tutiyosi ", "𠮷"), ("hasigodaka ", "髙"), ("tatusaki ", "﨑") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var candidates = k.Host.View!.Candidates.ToList();
+            Assert.True(candidates.Contains(variant), typed + ": " + string.Join(" ", candidates));
+            for (var i = 0; i < candidates.Count && k.Host.View!.Candidates[k.Host.View.SelectedIndex] != variant; i++) k.Press(VirtualKeys.Space);
+            k.Press(VirtualKeys.Return);
+            Assert.Equal(variant, k.Host.Document);
+        }
     }
     [Fact]
     public static void WiWe_OfferOldKana()
