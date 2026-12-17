@@ -24,7 +24,6 @@ _lib.meltype_init.restype = ctypes.c_int
 _lib.meltype_set_conversion_ready.argtypes = [ctypes.CFUNCTYPE(None)]
 _lib.meltype_set_conversion_ready.restype = None
 _lib.meltype_start_key_count.restype = None
-_lib.meltype_take_release_notes.restype = ctypes.c_int
 _lib.meltype_ime_create.restype = ctypes.c_void_p
 _lib.meltype_ime_handle.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
 _lib.meltype_ime_handle.restype = ctypes.c_void_p
@@ -60,13 +59,6 @@ from gi.repository import GLib, GObject, IBus  # noqa: E402
 
 if not _lib.meltype_init(HERE.encode()):
     print("Meltype: Mozc を使えません (漢字変換はひらがなのままになります)", file=sys.stderr)
-
-def _open_settings(*arguments):
-    try:
-        subprocess.Popen([os.path.join(HERE, "meltype-settings"), *arguments])
-    except OSError as error:
-        print(f"Meltype: 設定画面を開けませんでした: {error}", file=sys.stderr)
-
 
 # 最後にフォーカスを受けたエンジン。背景の変換の結果が届いたら、この入力欄の表示を作り直す
 _focused = None
@@ -366,7 +358,10 @@ class MeltypeEngine(IBus.Engine):
 
     def do_property_activate(self, prop_name, state):
         if prop_name == "settings":
-            _open_settings()
+            try:
+                subprocess.Popen([os.path.join(HERE, "meltype-settings")])
+            except OSError as error:
+                print(f"Meltype: 設定画面を開けませんでした: {error}", file=sys.stderr)
 
     def do_destroy(self):
         global _focused
@@ -575,9 +570,6 @@ def main():
         component.add_engine(IBus.EngineDesc.new("meltype", "Meltype", "Meltype", "ja", "GPL-3.0-or-later", "Yukishiro", "", "default"))
         bus.register_component(component)
     _lib.meltype_start_key_count()
-    # 更新したあとの初めての起動なら、この版のリリースノートを設定画面で見せる
-    if _lib.meltype_take_release_notes():
-        _open_settings("--release-notes")
     loop.run()
     # Zenzai の llama-server を含む変換エンジンを止める (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)
     _lib.meltype_shutdown()

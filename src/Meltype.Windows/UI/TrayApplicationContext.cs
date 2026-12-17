@@ -105,7 +105,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
         // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ設定アプリで見せる (issue #1207)。
         // 設定で自動表示を OFF にしていれば見せない
-        if (_state.TakeReleaseNotes(AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
+        if (TakeReleaseNotes(_state, AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
             _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes"));
         // Meltype IME が入る前の版から更新した人に、一度だけ Meltype IME を入れるかを聞く
         // (初めて起動した人には、インストーラーが聞いている)
@@ -238,6 +238,19 @@ internal sealed class TrayApplicationContext : ApplicationContext
     internal static string UpdateFailedMessage(string version, bool autoUpdate) => autoUpdate
         ? $"Meltype {version} に更新できませんでした。今の版のまま動いています。次に Windows にサインインしたときに、もう一度更新します。記録: {Updater.InstallLog}"
         : $"Meltype {version} に更新できませんでした。今の版のまま動いています。設定の「更新」→「今すぐ更新を確認」から、もう一度更新できます。記録: {Updater.InstallLog}";
+
+    /// <summary>
+    /// 更新したあとの初めての起動で、その版のリリースノートを出すか決めて、見せた版を state.json に残す (issue #1207)。
+    /// 設定で自動表示を OFF にしていても、初めて起動した人でも、見せたことにしておく (あとで ON に戻しても、その版のは自動では出さない)。
+    /// </summary>
+    internal static bool TakeReleaseNotes(AppState state, string version, bool firstRun, bool autoShow)
+    {
+        if (state.ReleaseNotesShown == version) return false;
+        var show = ProjectInfo.ShouldShowReleaseNotes(state.ReleaseNotesShown, version, firstRun, autoShow);
+        state.ReleaseNotesShown = version;
+        state.Save();
+        return show;
+    }
 
     private void OnUpdateBalloonClicked(object? sender, EventArgs e)
     {
