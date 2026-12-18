@@ -9,7 +9,7 @@ namespace Meltype.Dictionary;
 /// <summary>
 /// 変換候補の補助辞書 (読み → 候補)。語の辞書の語 (RARE の読みは変換エンジンが出せない英字の語・略語・記号だけ) と絵文字を足す。
 /// 組み込みの語の辞書 (dictionaries/words/)・絵文字の辞書 (special/emoji.txt・emoji-cldr.txt) と、%LOCALAPPDATA%\Meltype\dictionaries\candidates.txt
-/// (1 行に「読み 候補 候補 …」。# 以降はコメント) を読む。
+/// (1 行に「読み 候補 候補 …」。# 以降はコメント)・%LOCALAPPDATA%\Meltype\dictionaries\emoji.txt (<see cref="AddTabText"/>) を読む。
 /// 組み込み辞書はすべて読み取り専用の <see cref="PackedKeyTable"/> としてプロセスで一度だけ構築し、カタカナ表記は初回参照時に構築する。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "日本語入力の辞書を表す既存の公開名。コレクション型を表すものではない。")]
@@ -80,7 +80,7 @@ internal sealed class CandidateDictionary
     }
 
     /// <summary>
-    /// 絵文字・顔文字の辞書 (emoji.txt)。顔文字には空白や # が入るので、区切りはタブだけ、コメントは行頭の # だけ。
+    /// ユーザーの絵文字・顔文字の辞書 (emoji.txt。1 行に「読み&lt;TAB&gt;候補&lt;TAB&gt;候補 …」)。顔文字には空白や # が入るので、区切りはタブだけ、コメントは行頭の # だけ。
     /// </summary>
     public void AddTabText(string text)
     {

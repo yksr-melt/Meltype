@@ -41,6 +41,6 @@ EX予約	CLASS PROPER_NOUN	READING いーえっくすよやく RARE
 # 愛好家の呼び名・ネットの語
 鉄オタ	CLASS NOUN	READING てつおた RARE
 音鉄	CLASS NOUN	READING おとてつ RARE
-# Issue #2827。読み全体を 1 つの文節にまとめるため、RARE にしない
+# Issue #2827。読み全体で 1 語として打つ語なので、RARE にしない
 緩解音	CLASS NOUN	READING かんかいおん
 國鐵廣島	CLASS PROPER_NOUN	READING こくてつひろしま

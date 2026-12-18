@@ -1,8 +1,8 @@
 # Meltype 語の辞書: 記号 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
-# Mozc (変換エンジン) が出せない記号と、記号を英字の読み (. , / ...) で出す語。
+# Mozc (変換エンジン) が出せない記号と、記号を英字の読み (. , / ...) で出す語と、同じ読みで記号より優先する語。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
-# 記号・句読点 (読点・当店・句点 は Mozc が出せる語。記号より先に出すために書く)
+# 記号・句読点 (読点・当店・句点 は、とうてん・くてん で記号より優先する語)
 読点	CLASS NOUN	READING とうてん
 当店	CLASS NOUN	READING とうてん
 、	CLASS SYMBOL	READING とうてん	READING ,

@@ -3,7 +3,7 @@
 # 字名は名古屋大学の「ギリシャ文字一覧表」と高知工科大学の「ギリシャ文字(アルファベットと読み方)」で照合。
 # https://www.trans.civil.nagoya-u.ac.jp/~miwa/Greek_letter.html
 # https://www.ele.kochi-tech.ac.jp/tacibana/etc/analog-intro/greek-alpha.html
-# 「かい」の会・買いなど、同音の候補の順位を保つため、分野の候補にする。
+# 字名の読み (かい・ろー) はふだんの語の読みと重なるので、RARE にする。
 Α	CLASS SYMBOL	READING あるふぁ RARE
 α	CLASS SYMBOL	READING あるふぁ RARE
 Η	CLASS SYMBOL	READING いーた RARE	READING えーた RARE

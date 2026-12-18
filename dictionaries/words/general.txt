@@ -1,9 +1,9 @@
 # Meltype 語の辞書: ジャンルの無い語 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない語・文節を間違える語のうち、ほかの語の辞書のジャンルに入らない語。
-# Mozc が知っていて最初の候補に出ない語と、語でない句 (したので) は Zenzai・文脈のスコアリングの役割なので入れない (special/cheap-zenzai-clone.txt)。
+# Mozc が知っていて最初の候補に出さない語と、語でない句 (したので) は入れない (special/cheap-zenzai-clone.txt)。
 # 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
-# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)。動詞・形容詞は終止形を CLASS と一緒に書く (Mozc が活用した形を作る)
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)。動詞・形容詞は終止形を CLASS と一緒に書く
 # Mozc の辞書に無い読みの語
 価格	CLASS NOUN	READING かがく MISSPELLED
 耐量子	CLASS NOUN	READING たいりょうし
@@ -22,7 +22,7 @@ Ray	CLASS PROPER_NOUN	SPELLING ray	READING れい
 乾燥率	CLASS NOUN	READING かんそうりつ
 # Issue #1155 (ボカロP の Orangestar の別名)
 蜜柑星	CLASS NOUN	READING みかんせい
-# Issue #1286 (VTuber グループ。ライブ変換の候補は、このファイルの ぶいすぽ)
+# Issue #1286 (VTuber グループ)
 ぶいすぽっ！	CLASS PROPER_NOUN	READING ぶいすぽ
 # Issue #1364
 メタデータ	CLASS NOUN	READING めたでーた
@@ -82,7 +82,7 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 フォロ爆	CLASS NOUN	READING ふぉろばく
 # きゅうくらりん (曲名) を 旧クラリン にしない (issue #1278)
 きゅうくらりん	CLASS PROPER_NOUN	READING きゅうくらりん
-# ぶいすぽ を 部位スポ にしない (issue #1286)。ぶいすぽっ！ は Space で選ぶ候補
+# ぶいすぽ を 部位スポ にしない (issue #1286)
 ぶいすぽ	CLASS PROPER_NOUN	READING ぶいすぽ
 # にじさんじ を に時三時 にしない。午後2時3時 のように助詞を挟まない時刻より優先する (#2781)
 にじさんじ	CLASS PROPER_NOUN	READING にじさんじ

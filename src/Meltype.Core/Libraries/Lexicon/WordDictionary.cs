@@ -63,6 +63,9 @@ internal static class WordDictionary
     /// 日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// 扱いはどのファイルも同じで、ファイルは語の意味で分けてある
     /// (cheap-zenzai-clone.txt: Mozc が間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
+    /// cheap-zenzai-clone.txt は Zenzai・文脈のスコアリングの役割を安く代わりにするもので、Zenzai を使わずに Mozc だけで変換するとき
+    /// (Android・Zenzai を OFF にしたとき・Zenzai が時間切れで Mozc の答えを使うとき) にも効く。
+    /// zenzai-guesses-wrong.txt は、Mozc のユーザー辞書の語の文節を Zenzai の答えで置き換えない (HybridConverter) ことで効く。
     /// </summary>
     public static ImmutableArray<string> EngineFixNames { get; } = ["cheap-zenzai-clone.txt", "zenzai-guesses-wrong.txt"];
 
