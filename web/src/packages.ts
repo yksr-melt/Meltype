@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 Meltype Contributors */
 
-// https://pkg.meltype.moe (apt・dnf・pacman・Flatpak のリポジトリ。.github/workflows/packages.yml) から取られた回数。
+// https://pkg.meltype.moe (apt・dnf・pacman のリポジトリ。.github/workflows/packages.yml) から取られた回数。
 // pkg.meltype.moe は R2 の custom domain で、パッケージは Cloudflare のエッジにキャッシュされない (cf-cache-status: DYNAMIC) ので、
 // zone の Analytics の GET の数がそのまま R2 から取られた回数になる。
 // Analytics は 31 日より前を読めないので、Cron で 1 日 (UTC) ずつ D1 に貯める。
@@ -18,14 +18,10 @@ const LOOKBACK_DAYS = 30;
 const DAYS_PER_RUN = 7;
 const LIMIT = 10000;
 
-// パッケージ本体のパス。索引 (InRelease・repomd.xml・meltype.db・summary) は更新の確認のたびに取られるので数えない。
-// Flatpak は OSTree の object に分かれて取られるので、入れる・更新するたびに 1 回取られる .commit を数える
-const PATHS = [
-  "/apt/pool/%.deb",
-  "/rpm/packages/%.rpm",
-  "/arch/%.pkg.tar.zst",
-  "/flatpak/objects/%.commit",
-];
+// パッケージ本体のパス。索引 (InRelease・repomd.xml・meltype.db) は更新の確認のたびに取られるので数えない。
+// Flatpak は数えない。OSTree の object に分かれて取られ、パスは中身のハッシュなので、アドオンの commit と、
+// flatpak build-update-repo が作る appstream のブランチの commit (更新のたびに取られる) をパスで区別できない
+const PATHS = ["/apt/pool/%.deb", "/rpm/packages/%.rpm", "/arch/%.pkg.tar.zst"];
 
 const QUERY = `query ($zone: string!, $since: Time!, $until: Time!) {
   viewer {

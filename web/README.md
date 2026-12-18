@@ -110,10 +110,10 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 
 ## ダウンロード数
 
-トップページのダウンロード数は、GitHub のリリースの `download_count` と、apt・dnf・pacman・Flatpak のリポジトリ (https://pkg.meltype.moe) から取られた回数の合計です。
+トップページのダウンロード数は、GitHub のリリースの `download_count` と、apt・dnf・pacman のリポジトリ (https://pkg.meltype.moe) から取られた回数の合計です。Flatpak のリポジトリから取られた回数は入りません (`src/packages.ts`)。
 
 - pkg.meltype.moe の回数は、1 時間ごとの Cron Trigger (`src/packages.ts`) が zone の Analytics (GraphQL API の `httpRequestsAdaptiveGroups`) から 1 日 (UTC) ずつ読み、D1 (`package_downloads`) に貯めます。Analytics は 31 日より前を読めないので、集計を始めた日の 30 日前より古い回数はありません。Cron が 30 日以上止まると、その間の回数も抜けます。
-- 数えるのはパッケージ本体の GET です (Flatpak は `.commit` の object)。入れたときと更新したときに 1 回ずつ数えるので、人数ではありません。
+- 数えるのはパッケージ本体の GET です。入れたときと更新したときに 1 回ずつ数えるので、人数ではありません。
 
 ## URL で項目を埋める
 
