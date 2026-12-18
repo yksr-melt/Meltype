@@ -75,7 +75,7 @@ internal static class Sentences
     }
 
     /// <summary>
-    /// 区切りを文節にして変換する (<see cref="EngineClauses.BuildClauses"/>)。英日の区切りの別案があれば、文全体を 1 つの文節にして、案ごとの文を候補にする。
+    /// 区切りを文節にして変換する (<see cref="EngineClauses.BuildClauses"/>)。英日の区切りの別案か読み全体の分野の語があれば、文全体を 1 つの文節にして、案ごとの文を候補にする。
     /// F6〜F8 でかなにして見せているときは、打った英字をすべてローマ字として読んで変換する。文節が無ければ null。direct は英数 (Composition の CompositionState.Direct) か。
     /// </summary>
     internal static StartedSentence? Start(CompositionTextState text, ConversionEnv env, bool preferJapanese, bool direct, string? selectionAtStart = null)
@@ -112,7 +112,9 @@ internal static class Sentences
         var alternatives = utility is null && !asKana ? typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
         var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
         if (clauses.Count == 0) return null;
-        if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
+        List<List<Clause>> others = alternatives.Count > 1 ? OtherAlternatives(text, env, alternatives, preferJapanese) : [];
+        if (utility is null && DomainWord(text, env, clauses) is { } word) others.Add([word]);
+        if (others.Count > 0 && WholeSentenceClause(text, env, [clauses, .. others]) is { } whole)
             clauses = [whole];
         if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, segments[0].Kana)];
         return new StartedSentence.Built(clauses);
@@ -135,6 +137,20 @@ internal static class Sentences
     /// <summary>英日の区切りの案のうち 2 番目以降の文節。空になった案は除く。</summary>
     private static List<List<Clause>> OtherAlternatives(CompositionTextState text, ConversionEnv env, IReadOnlyList<IReadOnlyList<CompositionSegment>> alternatives, bool preferJapanese) =>
         [.. alternatives.Skip(1).Select(a => EngineClauses.BuildClauses(text, env, a, preferJapanese, ConversionUse.Alternative)).Where(c => c.Count > 0)];
+
+    /// <summary>
+    /// 日本語だけの 2 つ以上の文節に分けた読みの全体が分野の辞書の語 (先端|巨大|性 → 先端巨大症) なら、その語を候補にした 1 つの文節。
+    /// 文全体の文節の案にするだけで、最初の候補は変換エンジンの文のまま (読み全体を分野の語に決めると、絵|描く が駅名の 永覚 になる)。
+    /// 助詞などを補って引くと文の一部だけが一致した語になるので、読み全体が一致した語だけを使う。
+    /// </summary>
+    private static Clause.Japanese? DomainWord(CompositionTextState text, ConversionEnv env, List<Clause> clauses)
+    {
+        if (clauses.Count < 2 || !clauses.All(c => c is Clause.Japanese)) return null;
+        var reading = string.Concat(clauses.Select(c => c.Reading));
+        var sentence = string.Concat(clauses.Select(c => c.First));
+        var words = (env.Sources.Candidates?.LookupExactDomain(reading) ?? []).Where(w => w != sentence).ToList();
+        return words.Count == 0 ? null : new Clause.Japanese(reading, words) { Raw = TypedText.Of(text, env).Raw };
+    }
 
     /// <summary>
     /// 区切りの案ごとの文節 (先頭がいちばん良い案) を、文全体の 1 つの文節にする。候補は案ごとの文 (botto → botと、ボット) の後ろに、

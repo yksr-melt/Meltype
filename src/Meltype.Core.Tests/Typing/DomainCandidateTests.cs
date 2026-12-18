@@ -6,6 +6,7 @@ using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
+/// <summary>変換エンジンが文節に分けた読みの全体が分野の辞書の語のとき、その語を Space の最初のページから選べる (#1870)。</summary>
 public static class DomainCandidateTests
 {
     private static Keyboard Start(string keys, bool last = false)
@@ -27,8 +28,8 @@ public static class DomainCandidateTests
         foreach (var last in new[] { false, true })
         {
             var k = Start("takanashihoshino", last);
-            Assert.Equal("小鳥遊|星野", string.Join("|", k.Host.View!.Clauses!));
-            var candidates = k.Host.View.Candidates.ToList();
+            Assert.Equal("小鳥遊星野", k.Showing);
+            var candidates = k.Host.View!.Candidates.ToList();
             var index = candidates.IndexOf("小鳥遊ホシノ");
             Assert.True(index is > 0 and < 9, string.Join(",", candidates));
             Assert.Equal(1, candidates.Count(c => c == "小鳥遊ホシノ"));
@@ -46,6 +47,7 @@ public static class DomainCandidateTests
         k.Type(new string(' ', index));
         Assert.Equal("先端巨大症", k.Showing);
         for (var i = 0; i < index; i++) k.Press(VirtualKeys.Up);
+        k.Press(VirtualKeys.Right);
         Assert.Equal("先端|巨大|性", string.Join("|", k.Host.View!.Clauses!));
     }
 
@@ -68,7 +70,7 @@ public static class DomainCandidateTests
     public static void StationDoesNotReplaceOrdinarySentence()
     {
         var k = Start("ekaku");
-        Assert.Equal("絵|描く", string.Join("|", k.Host.View!.Clauses!));
+        Assert.Equal("絵描く", k.Showing);
         k.Type("\n");
         Assert.Equal("絵描く", k.Host.Document);
     }

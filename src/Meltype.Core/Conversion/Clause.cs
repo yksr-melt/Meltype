@@ -69,7 +69,7 @@ internal abstract record Clause(string Reading, IReadOnlyList<string> Built)
         internal override T Match<T>(Cases<T> cases) => cases.Fixed(this);
     }
 
-    /// <summary>英日の区切りの案ごとの文を候補にした、文全体の文節。Alternatives は候補の文 → その案の文節。</summary>
+    /// <summary>英日の区切りの案・読み全体の分野の語の案ごとの文を候補にした、文全体の文節。Alternatives は候補の文 → その案の文節。</summary>
     public sealed record Whole(string Reading, IReadOnlyList<string> Built, IReadOnlyDictionary<string, IReadOnlyList<Clause>> Alternatives) : Clause(Reading, Built)
     {
         internal override T Match<T>(Cases<T> cases) => cases.Whole(this);

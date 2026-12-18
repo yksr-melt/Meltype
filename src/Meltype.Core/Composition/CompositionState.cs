@@ -156,15 +156,7 @@ internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigg
     /// <summary>文節の並びに、ユーザーの操作を当てたもの。</summary>
     public IReadOnlyList<ChosenClause> ChosenClauses => [.. Clauses.Select(Chosen)];
 
-    /// <summary>変換開始時の文節にだけ足す、読み全体の候補。他の文節を選び直したらその選択を優先する。</summary>
-    public DomainCandidates? Domain { get; init; }
-
-    /// <summary>読み全体の候補から文節の候補に戻るときに復元する変換。</summary>
-    public Conversion? BeforeDomain { get; init; }
-
-    public ChosenClause SelectedClause => Domain is { } menu && menu.Anchor == Clauses[Selected] &&
-        !Edits.Resized && !Edits.Clauses.Any(p => p.Key != menu.Anchor && p.Value.Changed)
-        ? Chosen(Selected) with { Domain = menu } : Chosen(Selected);
+    public ChosenClause SelectedClause => Chosen(Selected);
 
     public Conversion WithSelected(int selected) => this with { Edits = Edits with { Selected = selected } };
 
@@ -214,15 +206,12 @@ internal readonly record struct ChosenClause(Clause Clause, ClauseEdit Edit, Imm
     /// <summary>候補の一覧のうち変換エンジンと文節を作るときに決まる分: <see cref="Expansion"/> (無ければ <see cref="Clause.Built"/>)。</summary>
     public IReadOnlyList<string> Listed => Expansion ?? Clause.Built;
 
-    /// <summary>読み全体に一致する分野の語を足した一覧 (<see cref="Conversion.SelectedClause"/> が変換開始時の文節にだけ付ける)。</summary>
-    public DomainCandidates? Domain { get; init; }
-
-    /// <summary>候補の一覧: <see cref="Listed"/> (分野の語があれば <see cref="Domain"/> の一覧) の後ろに、キーで選んだ一覧に無い形。</summary>
+    /// <summary>候補の一覧: <see cref="Listed"/> の後ろに、キーで選んだ一覧に無い形。</summary>
     public IReadOnlyList<string> Candidates
     {
         get
         {
-            var listed = Domain?.Candidates ?? Listed;
+            var listed = Listed;
             if (Edit.Added.Count == 0) return listed;
             var added = Edit.Added.Where(a => !listed.Contains(a)).ToList();
             return added.Count == 0 ? listed : [.. listed, .. added];
