@@ -7,7 +7,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// 英語の固有名詞 (語の辞書の CLASS PROPER_NOUN で SPELLING のある語と、dictionaries/tables/propernouns.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
+/// 英語の固有名詞 (語の辞書の CLASS PROPER_NOUN で SPELLING のある語と、dictionaries/tables/propernouns-even-if-romaji.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
 /// ローマ字としても読めてしまう固有名詞 (amazon, adobe) を英語として扱うのに使う。
 /// </summary>
 internal sealed class ProperNouns
@@ -33,7 +33,7 @@ internal sealed class ProperNouns
         // ワークアラウンド (#1869): 語の辞書の英字の固有名詞は、ローマ字として最後まで読める語 (TOKAI・Oman・San) を入れない。
         // 固有名詞を語の頭でも英語と判定するので、日本語の語の頭とぶつかる (omanjuu → oman中・tokai → TOKAI)。
         // #1869 で判定を直したら、この絞り込みを外してすべて入れる (#1615 の方針)。
-        // それまで英語にしたい語は、確かめて propernouns.txt に書く (Benin・Panama・baba)
+        // それまで英語にしたい語は、確かめて propernouns-even-if-romaji.txt に書く (Benin・Panama・baba)
         var romaji = new RomajiDetector();
         bool English(string word) => romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" };
         foreach (var word in WordDictionary.SpelledWords)
@@ -41,7 +41,7 @@ internal sealed class ProperNouns
             // 空白を含む綴り (louis vuitton) は、判定で 1 つの語として区切らないので入れない
             if (word.Class == WordClass.ProperNoun && !word.Spelling.Contains(' ') && English(word.Spelling)) canonical[word.Spelling] = word.Surface;
         }
-        AddText(canonical, DictionarySource.ReadEmbedded("propernouns.txt"));
+        AddText(canonical, DictionarySource.ReadEmbedded("propernouns-even-if-romaji.txt"));
         return new ProperNouns(canonical);
     }
 

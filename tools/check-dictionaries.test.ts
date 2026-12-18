@@ -146,7 +146,7 @@ test("contexts: 読み・候補・手がかりが揃わない行はエラー", (
 
 test("propernouns: 大文字小文字だけ違う綴りはエラー (Core は先に出た綴りを正規形として表示する)", () => {
   const { errors } = checkDictionary(
-    "propernouns.txt",
+    "propernouns-even-if-romaji.txt",
     "Uber Paypal Stripe\nPayPal\nIkea IKEA\n",
   );
   assert.deepEqual(messages(errors), [
@@ -157,7 +157,7 @@ test("propernouns: 大文字小文字だけ違う綴りはエラー (Core は先
 
 test("propernouns: 同じ綴りを繰り返すのは通す (Core の正規形は変わらない)", () => {
   const { errors, warnings } = checkDictionary(
-    "propernouns.txt",
+    "propernouns-even-if-romaji.txt",
     "Chrome Firefox\nPayPal Chrome # 注記\nPayPal\n",
   );
   assert.deepEqual(errors, []);
@@ -166,7 +166,7 @@ test("propernouns: 同じ綴りを繰り返すのは通す (Core の正規形は
 
 test("propernouns: ASCII の記号を含む語 (C++・.NET) は通し、Core が捨てる語 (全角空白で繋がる・英字を含まない) はエラー、, は Core と同じく区切り", () => {
   const { errors } = checkDictionary(
-    "propernouns.txt",
+    "propernouns-even-if-romaji.txt",
     "Foo,Bar\nC++ .NET Notion+\nPayPal　Stripe ++\nGitHub, GitLab\n",
   );
   assert.deepEqual(messages(errors), [
@@ -177,7 +177,7 @@ test("propernouns: ASCII の記号を含む語 (C++・.NET) は通し、Core が
 
 test("propernouns: 行頭・行末の全角空白はエラー (Core は全角空白で区切らず、その語を登録しない)。半角空白・タブは区切りなので通す", () => {
   const { errors } = checkDictionary(
-    "propernouns.txt",
+    "propernouns-even-if-romaji.txt",
     "　ExampleBrand\nExampleOther　\n \tGitHub\tGitLab\n",
   );
   assert.deepEqual(messages(errors), [
@@ -188,7 +188,7 @@ test("propernouns: 行頭・行末の全角空白はエラー (Core は全角空
 
 test("propernouns: , 区切りでも大文字小文字だけ違う綴りはエラー", () => {
   const { errors } = checkDictionary(
-    "propernouns.txt",
+    "propernouns-even-if-romaji.txt",
     "Paypal,Stripe\nPayPal\n",
   );
   assert.deepEqual(messages(errors), [
