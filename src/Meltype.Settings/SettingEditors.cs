@@ -25,7 +25,7 @@ internal sealed record EditorContext(SettingItem Item, SettingsStore Store, Wind
 
 /// <summary>
 /// 項目の種類に合わせた部品を作る: ON/OFF → スイッチ、列挙型 → 選択肢の名前 (Description) のプルダウン、数値・文字列 → 入力欄。
-/// 種類だけでは決まらない項目 (色・フォント・キーの割り当て・表) は <see cref="Custom"/> に項目名で登録する。
+/// 種類だけでは決まらない項目 (フォント・キーの割り当て・表) は <see cref="Custom"/> に項目名で登録する。
 /// </summary>
 internal static class SettingEditors
 {
@@ -33,11 +33,6 @@ internal static class SettingEditors
     {
         [nameof(Settings.UpdatePrerelease)] = CustomEditors.UpdatePrerelease,
         [nameof(Settings.CompositionFont)] = CustomEditors.Font,
-        [nameof(Settings.ModeIndicatorJapaneseColor)] = context => CustomEditors.Color(context),
-        [nameof(Settings.ModeIndicatorDirectColor)] = context => CustomEditors.Color(context),
-        [nameof(Settings.ModeIndicatorTextColor)] = context => CustomEditors.Color(context),
-        [nameof(Settings.CompositionCustomBackColor)] = context => CustomEditors.Color(context, customTheme: true),
-        [nameof(Settings.CompositionCustomTextColor)] = context => CustomEditors.Color(context, customTheme: true),
         [nameof(Settings.AppRules)] = AppRuleEditors.Rules,
         [nameof(Settings.AppKinds)] = AppRuleEditors.Kinds,
         [nameof(Settings.ToggleShortcuts)] = ShortcutEditors.ToggleShortcuts,

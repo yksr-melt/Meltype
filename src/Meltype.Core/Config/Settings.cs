@@ -76,8 +76,6 @@ public enum CompositionTheme
     [Description("ライト")] Light,
     /// <summary>Windows の「既定のアプリ モード」(ライト / ダーク) に合わせる。</summary>
     [Description("Windows の設定に合わせる")] System,
-    /// <summary>利用者が決めた背景と文字の色 (<see cref="Settings.CompositionCustomBackColor"/>・<see cref="Settings.CompositionCustomTextColor"/>)。</summary>
-    [Description("カスタム")] Custom,
 }
 
 /// <summary>変換ボックスの不透明度。</summary>
@@ -448,18 +446,6 @@ public sealed class Settings
     [Category("表示"), DisplayName("入力モードをカーソルの近くに表示")]
     public ModeIndicatorTiming ModeIndicator { get; set; } = ModeIndicatorTiming.Default;
 
-    [Category("表示"), DisplayName("入力モードの表示の色: 日本語 (あ)"), Platforms(Platform.Windows),
-     Description("#RRGGBB")]
-    public string ModeIndicatorJapaneseColor { get; set; } = "";
-
-    [Category("表示"), DisplayName("入力モードの表示の色: 英数 (A)"), Platforms(Platform.Windows),
-     Description("#RRGGBB")]
-    public string ModeIndicatorDirectColor { get; set; } = "";
-
-    [Category("表示"), DisplayName("入力モードの表示の色: 文字"), Platforms(Platform.Windows),
-     Description("#RRGGBB")]
-    public string ModeIndicatorTextColor { get; set; } = "";
-
     [Category("表示"), DisplayName("変換ボックスの位置"), Platforms(Platform.Windows)]
     public CompositionPlacement CompositionPlacement { get; set; } = CompositionPlacement.Overlay;
 
@@ -469,17 +455,9 @@ public sealed class Settings
     [Category("表示"), DisplayName("変換ボックスのフォント"), Platforms(Platform.Windows)]
     public string CompositionFont { get; set; } = "";
 
-    [Category("表示"), DisplayName("変換ボックスの色"), Platforms(Platform.Windows),
-     Description("カスタムは Meltype キーボードのみ。")]
+    [Category("表示"), DisplayName("変換ボックスの色"), Platforms(Platform.Windows)]
+    [JsonConverter(typeof(CompositionThemeJsonConverter))]
     public CompositionTheme CompositionTheme { get; set; } = CompositionTheme.Dark;
-
-    [Category("表示"), DisplayName("変換ボックスのカスタムの色: 背景"), Platforms(Platform.Windows),
-     Description("#RRGGBB")]
-    public string CompositionCustomBackColor { get; set; } = "#202228";
-
-    [Category("表示"), DisplayName("変換ボックスのカスタムの色: 文字"), Platforms(Platform.Windows),
-     Description("#RRGGBB")]
-    public string CompositionCustomTextColor { get; set; } = "#FFFFFF";
 
     [Category("表示"), DisplayName("変換ボックスの不透明度"), Platforms(Platform.Windows)]
     public CompositionOpacity CompositionOpacity { get; set; } = CompositionOpacity.Opaque;
@@ -580,20 +558,6 @@ public sealed class Settings
         CompositionTheme.System => windowsLight ?? false,
         _ => false,
     };
-
-    /// <summary>カスタムの変換ボックスの背景と文字の色 (読めない値なら null で、ライト / ダークの色のまま)。</summary>
-    public ((int R, int G, int B) Back, (int R, int G, int B) Text)? CompositionCustomColors() =>
-        CompositionTheme == CompositionTheme.Custom && ParseColor(CompositionCustomBackColor) is { } back && ParseColor(CompositionCustomTextColor) is { } text
-            ? (back, text) : null;
-
-    /// <summary>
-    /// 決めた色で文字が読みにくくなるなら、利用者に見せる警告。保存を止めるかは利用者が決める。
-    /// カスタムでは文字・案内・目印・下線をすべて文字の色で描くので、文字と背景の 1 組だけを確かめれば足りる。
-    /// </summary>
-    public string? ColorWarning() =>
-        CompositionCustomColors() is var (back, text)
-            ? ColorContrast.Warning("変換ボックスのカスタムの色: 文字", text, "変換ボックスのカスタムの色: 背景", back)
-            : null;
 
     /// <summary>変換ボックスの不透明度 (0.7〜1)。</summary>
     [Browsable(false), JsonIgnore]
@@ -847,17 +811,6 @@ public sealed class Settings
 
     /// <summary>このアプリでは、入力欄と判定できなくてもフォーカスのある所を入力欄として扱うか (<see cref="AppRule.TextInput"/>)。</summary>
     public bool TreatsAsTextInput(string? processName) => FindRule(processName)?.TextInput ?? false;
-
-    /// <summary>
-    /// #RRGGBB (# は無くてもよい・#RGB も可) の色を (赤, 緑, 青) にする。空・読めない値なら null (既定の色を使う: issue #359)。
-    /// </summary>
-    public static (int R, int G, int B)? ParseColor(string? text)
-    {
-        var hex = (text ?? "").Trim().TrimStart('#');
-        if (hex.Length == 3) hex = string.Concat(hex.Select(c => $"{c}{c}"));
-        if (hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out var value)) return null;
-        return ((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF);
-    }
 
     /// <summary>v12 で既定で OFF にしたリモートデスクトップのクライアント (Windows はプロセス名、macOS は bundle ID)。</summary>
     private static readonly ImmutableArray<string> RemoteDesktopClients =
