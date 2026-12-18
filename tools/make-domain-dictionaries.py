@@ -122,8 +122,15 @@ def known_to_mozc(entries, preserve=()):
 def readings_from_mozc(texts):
     """Mozc の逆変換結果から、入力ごとの読みを返す。"""
     devtools = Path(__file__).resolve().parent.parent / 'src' / 'Meltype.Core.DevTools'
-    # Mozc が全角英数字を読み残すことがあるため、英数字だけ半角にして渡す。結果は API の略称に対応付ける。
-    mozc_texts = [re.sub('[Ａ-Ｚａ-ｚ０-９]', lambda m: chr(ord(m[0]) - 0xFEE0), text) for text in texts]
+    # 中点は読みの区切りとして無視する。全角英数字は Mozc が読み残すことがあるため半角にして渡す。
+    mozc_texts = [
+        re.sub(
+            '[Ａ-Ｚａ-ｚ０-９]',
+            lambda m: chr(ord(m[0]) - 0xFEE0),
+            text.replace('・', ''),
+        )
+        for text in texts
+    ]
     mozc = subprocess.Popen(['dotnet', 'run', '-c', 'Release', '--project', str(devtools), '--', '--mozc-convert', '--reverse'],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding='utf-8')
 
@@ -133,6 +140,7 @@ def readings_from_mozc(texts):
         mozc.stdin.close()
     threading.Thread(target=feed, daemon=True).start()
     result = {}
+    raw_readings = {}
     processed = set()
     errors = []
     for text, line in zip(texts, mozc.stdout):
@@ -141,8 +149,10 @@ def readings_from_mozc(texts):
             clauses = json.loads(line)
             reading = ''.join(c[0] for c in clauses)
         except (json.JSONDecodeError, IndexError, TypeError):
+            raw_readings[text] = ''
             errors.append(f'{text} ({line.rstrip()})')
             continue
+        raw_readings[text] = reading
         if HIRAGANA.fullmatch(reading):
             result[text] = reading
         else:
@@ -151,10 +161,11 @@ def readings_from_mozc(texts):
         raise RuntimeError('Mozc で変換できなかった')
     for text in texts:
         if text not in processed:
+            raw_readings[text] = ''
             errors.append(f'{text} (応答なし)')
     for error in errors:
         print(f'Mozc で略称の読みを生成できません: {error}', file=sys.stderr)
-    return result
+    return result, raw_readings
 
 
 def law_abbreviation_reading_exceptions():
@@ -172,6 +183,33 @@ def law_abbreviation_reading_exceptions():
             raise ValueError(f'{path}:{number}: 略称が重複している: {abbrev}')
         exceptions[abbrev] = reading
     return exceptions
+
+
+def record_skipped_law_abbreviations(errors):
+    """未確認の Mozc 読みを、例外表で確認しやすいコメントとして残す。"""
+    path = Path(__file__).resolve().parent / 'laws' / 'abbreviation-reading-exceptions.tsv'
+    original = path.read_text(encoding='utf-8')
+    old_lines = original.splitlines()
+    existing_candidates = {
+        line[2:].split('\t', 1)[0]
+        for line in old_lines
+        if line.startswith('# ') and '\t' in line
+    }
+    new_candidates = [
+        f'# {abbrev}\t{reading}'
+        for abbrev, reading in errors
+        if abbrev not in existing_candidates
+    ]
+    if new_candidates:
+        lines = old_lines + new_candidates
+        updated = '\n'.join(lines) + '\n'
+        path.write_text(updated, encoding='utf-8', newline='\n')
+    print(
+        f'{path.relative_to(Path(__file__).resolve().parent.parent)}: '
+        f'読み候補 {len(new_candidates)} 件追加、'
+        f'既存の読み候補 {len(existing_candidates)} 件を保持',
+        file=sys.stderr,
+    )
 
 
 def xlsx_rows(path):
@@ -215,7 +253,7 @@ def medical(folder):
         '# ライセンス: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)。',
         '# 加工: 病名・医薬品・部位の各データの上位 10,000 行から、出現形と出現形よみを取り出し、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
-    return header, entries
+    return header, entries, []
 
 
 def it(path):
@@ -230,7 +268,7 @@ def it(path):
         '# ライセンス: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/)。この派生データも CC BY-SA 4.0。',
         '# 加工: 読みがひらがなだけの行を、表記で 1 行にまとめた。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
-    return header, entries
+    return header, entries, []
 
 
 def skk(*paths):
@@ -263,7 +301,7 @@ def skk(*paths):
         '# ライセンス: GPL-2.0-or-later (各ファイルの先頭の「version 2, or (at your option) any later version」)。Meltype では GPL-3.0-or-later で使う。',
         '# 加工: 送り仮名の無い語の候補から注釈と式を除き、読みがひらがなだけの語を取り出した。かなだけで書く語と、よく使う語の読み (readings.txt) は除いた。',
     ]
-    return header, entries
+    return header, entries, []
 
 
 def kana_in_order(title, reading):
@@ -277,10 +315,24 @@ def kana_in_order(title, reading):
     return True
 
 
+def abbreviation_reading_in_order(reading, official_reading):
+    # かなを一字ずつ別の並びにして、正式読みの間に別のかながあっても順序を確認する。
+    separated = '･'.join(reading)
+    if kana_in_order(separated, official_reading):
+        return True
+    return 'っ' in reading and kana_in_order(
+        '･'.join(reading.replace('っ', 'つ')),
+        official_reading,
+    )
+
+
 def laws(folder):
     entries = {}
     abbrevs = {}
-    for path in sorted(Path(folder).glob('laws-*.json')):
+    paths = sorted(Path(folder).glob('laws-*.json'))
+    if not paths:
+        raise SystemExit(f'{folder} に laws-*.json がありません')
+    for path in paths:
         for law in json.loads(path.read_text(encoding='utf-8'))['laws']:
             info = law['revision_info']
             title = info['law_title']
@@ -298,23 +350,50 @@ def laws(folder):
                 add(entries, reading.replace(to_hiragana(run), to_hiragana(run).replace('つ', 'っ'), 1), title)
             for abbrev in (info.get('abbrev') or '').split(','):
                 abbrev = abbrev.strip()
-                if abbrev and not re.search(r'\s*抄', abbrev):
-                    abbrevs.setdefault(abbrev, []).append(title)
-    exceptions = law_abbreviation_reading_exceptions()
-    mozc_abbrevs = [abbrev for abbrev in abbrevs if abbrev not in exceptions]
-    mozc_readings = readings_from_mozc(mozc_abbrevs) if mozc_abbrevs else {}
-    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。
-    readings = {
-        abbrev: exceptions.get(abbrev, mozc_readings.get(abbrev))
-        for abbrev in abbrevs
-        if abbrev in exceptions or abbrev in mozc_readings
+                if abbrev and not re.search('抄', abbrev):
+                    abbrevs.setdefault(abbrev, []).append((title, reading))
+    abbrevs = {
+        abbrev: list(dict.fromkeys(laws))
+        for abbrev, laws in abbrevs.items()
     }
-    shortened = [(reading, title) for abbrev, reading in readings.items() for title in abbrevs[abbrev]]
+    # 複数の法律を指す略称は、個別の法令名として使わない。
+    unique_abbrevs = {
+        abbrev: laws
+        for abbrev, laws in abbrevs.items()
+        if len(laws) == 1
+    }
+    exceptions = law_abbreviation_reading_exceptions()
+    mozc_abbrevs = [abbrev for abbrev in unique_abbrevs if abbrev not in exceptions]
+    mozc_readings, mozc_raw_readings = readings_from_mozc(mozc_abbrevs) if mozc_abbrevs else ({}, {})
+    readings = dict(exceptions)
+    errors = []
+    for abbrev in mozc_abbrevs:
+        reading = mozc_readings.get(abbrev)
+        if reading is None:
+            errors.append((abbrev, mozc_raw_readings.get(abbrev, '')))
+            continue
+        unmatched = [
+            f'{title} ({official_reading})'
+            for title, official_reading in unique_abbrevs[abbrev]
+            if not abbreviation_reading_in_order(reading, official_reading)
+        ]
+        if unmatched:
+            errors.append((abbrev, mozc_raw_readings.get(abbrev, reading)))
+        else:
+            readings[abbrev] = reading
+    record_skipped_law_abbreviations(errors)
+    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。
+    shortened = [
+        (readings[abbrev], title)
+        for abbrev, laws in unique_abbrevs.items()
+        if abbrev in readings
+        for title, _ in laws
+    ]
     header = [
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',
         '# ライセンス: 公共データ利用規約 (第1.0版) (https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。CC BY 4.0 と互換。',
-        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、読みは Mozc と例外表を使った。',
+        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。',
     ]
     return header, entries, shortened
 
@@ -349,7 +428,7 @@ def wikidata(path):
         '# 加工: 日本語のラベルと仮名表記を取り出した。歴史的仮名遣いの読み・漢字 1 字あたり 1.5 字に満たない読み (略称の読み)・表記のかなが順に現れない読みと、かなだけで書く語・よく使う語の読み (readings.txt) は除いた。',
         '# 駅名は domain-stations.txt (SKK 辞書)。手で書いた鉄道の用語は domain-railways-terms.txt',
     ]
-    return header, entries
+    return header, entries, []
 
 
 # SudachiDict の分類 (品詞の 2〜4 番目) → 分野
@@ -375,14 +454,13 @@ def sudachi(kind, path):
         '# ライセンス: Apache License 2.0。SudachiDict は UniDic の一部 (BSD-3-Clause、Copyright (c) 2011-2013, The UniDic Consortium) を含む。全文は THIRD-PARTY-NOTICES.md。',
         '# 加工: 漢字を含む名詞のうち正規化表記と同じ表記と、読みを取り出し、かなだけで書く語・よく使う語の読み (readings.txt) を除いた。',
     ]
-    return header, entries
+    return header, entries, []
 
 
 def main():
     kind, *args = sys.argv[1:]
     generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi, 'wikidata': wikidata}[kind](*args)
-    header, entries, *extra = generated
-    shortened = extra[0] if extra else []
+    header, entries, shortened = generated
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
     # どの辞書も、Mozc が読みから出せる語は入れない。変換エンジンの候補と同じ語を足しても、読み込みの時間とメモリが増えるだけ
