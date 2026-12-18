@@ -21,12 +21,12 @@ internal sealed class FieldModeMemory : SessionMiddleware<FieldModeMemory.State,
     public override (State, TurnOutput) Handle(State state, Turn<SessionCore> turn, Next<SessionCore> next)
     {
         var core = turn.Core;
-        var (modes, key) = Of(core.Env, core.State.Field);
+        var (modes, key) = ImeFields.FieldModesOf(core.Env, core.State.Field);
         // 入力欄に入った: まだ何も打っていないことにし、前にこの入力欄で切り替えたモードにする。受け持たない・ゲームなら切り替えない
         if (turn.Event is ImeEvent.WithCaret { Caret.FocusEntered: true })
         {
             state = new(FreshFocus: true);
-            if (turn.Active && !ImeFields.IsGame(core.State.Field) && !core.IsComposing && LearnedMode(core.Env, core.State.Field) is { } learned &&
+            if (turn.Active && !ImeFields.IsGame(core.State.Field) && !core.IsComposing && ImeFields.LearnedMode(core.Env, core.State.Field) is { } learned &&
                 learned != core.ShowsJapanese())
                 core.Switch(learned, toggle: false);
         }
@@ -38,13 +38,4 @@ internal sealed class FieldModeMemory : SessionMiddleware<FieldModeMemory.State,
         var typed = core.IsComposing || output.Result.Commits.Count > 0 || turn.Event is ImeEvent.KeyPressed { Key.Ch: > 0 } or ImeEvent.KeyPressed { Key.Text: not null };
         return (typed ? new(FreshFocus: false) : state, output);
     }
-
-    /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。入力欄の本体を作る前の出来事 (ImeHost) でも読む。</summary>
-    public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
-        !ImeFields.IsGame(field) && Of(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
-
-    /// <summary>入力欄ごとのモードの記憶と、その入力欄の鍵。学習しない入力欄・学習が OFF なら記憶は null。</summary>
-    private static (FieldModes? Modes, string? Key) Of(ImeEnv env, ImeField? field) =>
-        (ImeFields.ForbidsLearning(field) || !env.Settings.ForApp(field?.App).LearningEnabled ? null : env.Parts.Services.FieldModes,
-         FieldModes.KeyOf(field?.App, field?.Element?.ClassName));
 }
