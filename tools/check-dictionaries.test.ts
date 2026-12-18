@@ -91,27 +91,6 @@ test("シンボリックリンク経由で起動しても辞書を検査する",
   }
 });
 
-test("english: 日本語由来の節では行末のコメント・タブ・大文字はエラー (Core は # 以降も語として読み、空白でだけ区切り、小文字にしない)", () => {
-  const { errors } = checkDictionary(
-    "english.txt",
-    "# --- 日本語由来の語 ---\nsushi ramen # 注記\n# 節の中のコメント行\ntofu\tmiso\nSake\n\nhello # 注記\nworld\tWide\n",
-  );
-  assert.deepEqual(messages(errors), [
-    "2: 日本語由来の節では行末にコメントを書けない (Core は # 以降も日本語由来の語として読む)",
-    "4: 日本語由来の節では語をタブ・全角空白・, で区切れない (Core は半角空白でだけ区切る)",
-    "5: 日本語由来の節では大文字を使えない (Core は小文字にせずに読むので、小文字で引いても見つからない)",
-  ]);
-});
-
-test("english: 日本語由来を含まない見出しの節は、ふつうの語として見る", () => {
-  const { errors, warnings } = checkDictionary(
-    "english.txt",
-    "# --- 日本語辞書 (v2) の語と先頭が重なる英単語 ---\nhello # 注記\n# --- 技術用語 ---\nworld\tWide\n",
-  );
-  assert.deepEqual(errors, []);
-  assert.deepEqual(warnings, []);
-});
-
 test("english-readable / english: 大文字小文字だけ違う語は、Core と同じく同じ語の重複として警告", () => {
   assert.deepEqual(checkDictionary("english-readable.txt", "open\nOpen\n"), {
     errors: [],
@@ -218,25 +197,6 @@ test("english-readable: , は Core と同じく区切りで、語ごとに重複
   );
   assert.deepEqual(errors, []);
   assert.deepEqual(messages(warnings), ["2: 「close」が 1 行目と重複"]);
-});
-
-test("english: 日本語由来の節で全角空白・, で区切った語はエラー (Core は半角空白でだけ区切る)。行の前後の空白は問わない", () => {
-  const { errors } = checkDictionary(
-    "english.txt",
-    "# --- 日本語由来の語 ---\nsushi,ramen\ntofu miso\u3000\nkana \tsake\n",
-  );
-  assert.deepEqual(messages(errors), [
-    "2: 日本語由来の節では語をタブ・全角空白・, で区切れない (Core は半角空白でだけ区切る)",
-  ]);
-  const fullWidth = checkDictionary(
-    "english.txt",
-    "# --- 日本語由来の語 ---\nsushi\u3000ramen\n",
-  );
-  assert.ok(
-    messages(fullWidth.errors).includes(
-      "2: 日本語由来の節では語をタブ・全角空白・, で区切れない (Core は半角空白でだけ区切る)",
-    ),
-  );
 });
 
 test("起動したファイルの実体のパスを調べられないときは、検査せずにエラーで終わる", () => {

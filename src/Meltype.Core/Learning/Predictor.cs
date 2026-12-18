@@ -234,7 +234,7 @@ internal sealed class PhraseHistory
 /// <summary>
 /// 予測変換の候補 (issue #38)。打っている途中の読み・英字から、続きの候補を出す。
 ///   日本語: 2 回以上確定した語句 (PhraseHistory) → ユーザー辞書 → 1 回だけ確定した語句 → 選び直した変換の学習 → 同梱の定型句 (greetings.txt、issue #1213) の、読みが前方一致する語
-///   英語: よく使う英単語 (english.txt) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
+///   英語: 知っている英単語 (DictionarySource.LoadEnglish) → 同梱の英単語の一覧 (english-words.txt) の、前方一致する語 (短い順)
 ///   英字の名前 (設定が ON のとき、issue #890): 英字の固有名詞 (社名・サービス名) → 英字で書く語 (loanwords.txt) の、読みが前方一致する語 (しゃお → Xiaomi)
 /// </summary>
 internal sealed class Predictor
@@ -253,7 +253,7 @@ internal sealed class Predictor
     private readonly ConversionHistory? _history;
 
     // 同梱辞書は入力ホストによらないので、最初に使うときだけ索引を作り、プロセス内で共有する。
-    private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english.txt", null)));
+    private static readonly Lazy<PackedWordSet> CommonEnglish = new(() => PackedWordSet.FromWords(DictionarySource.LoadEnglish(null)));
     private static readonly Lazy<ImmutableArray<EnglishName>> EnglishNames = new(() => [.. LoadEnglishNames()]);
     private static readonly Lazy<ImmutableArray<(string Reading, string Phrase, string Start)>> Greetings = new(() => [.. LoadGreetings()]);
 

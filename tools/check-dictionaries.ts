@@ -55,6 +55,13 @@ export interface Issue {
  *   allowRepeats … 中身まで同じ重複を警告しないか。既定は警告する
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
+// 英単語の一覧 (english.txt・english-technical.txt・math-functions.txt)。Core は小文字にして読む
+const englishWords: Config = {
+  format: words((w) =>
+    /^[A-Za-z][A-Za-z0-9_'-]*$/.test(w) ? null : `「${w}」が英字の語でない`,
+  ),
+  keysOf: (line) => [[line.trim().toLowerCase(), line.trim().toLowerCase()]],
+};
 const dictionaries: Record<string, Config> = {
   // 英単語 カタカナ カタカナ …。Core は打った英字を小文字にして引く
   "katakana-spellings.txt": {
@@ -81,15 +88,10 @@ const dictionaries: Record<string, Config> = {
     // 分類ごとに同じ語を置いてよい (同じ綴りなら正規形は変わらない)
     allowRepeats: true,
   },
-  // Core は小文字にして読むので、大文字を含んでも同じ語 (日本語由来の節は sections で見る)
-  "english.txt": {
-    format: words((w) =>
-      /^[A-Za-z][A-Za-z0-9_'-]*$/.test(w) ? null : `「${w}」が英字の語でない`,
-    ),
-    // Core は小文字にして読む
-    keysOf: (line) => [[line.trim().toLowerCase(), line.trim().toLowerCase()]],
-    sections: japaneseOriginSection,
-  },
+  // Core は小文字にして読むので、大文字を含んでも同じ語
+  "english.txt": englishWords,
+  "english-technical.txt": englishWords,
+  "math-functions.txt": englishWords,
   "english-words.txt": {
     format: words((w) =>
       /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`,
@@ -353,38 +355,6 @@ function tabbed<Min extends 1 | 2 | 3 | 4 | 5>(
       ];
     if (fields.some((f) => f !== f.trim())) return ["欄の前後に空白がある"];
     return check(fields as Fields<Min>);
-  };
-}
-
-/**
- * english.txt の日本語由来の節の検査を作る。
- * Core (CompositionDetector.JapaneseOriginWords) は「# ---」で始まる行を節の見出しとし、「日本語由来」を含む節では
- * 空行までの # で始まらない行を、# 以降も含めて半角空白だけで区切り、小文字にせずに日本語由来の語とする
- */
-function japaneseOriginSection(): (line: string) => string[] {
-  let inSection = false;
-  return (line) => {
-    if (line.startsWith("# ---")) {
-      inSection = line.includes("日本語由来");
-      return [];
-    }
-    if (!inSection || line.startsWith("#")) return [];
-    if (line.trim() === "") {
-      inSection = false;
-      return [];
-    }
-    return [
-      line.includes("#")
-        ? "日本語由来の節では行末にコメントを書けない (Core は # 以降も日本語由来の語として読む)"
-        : null,
-      // Core と同じく半角空白で分けて前後の空白を除いた語に、タブ・全角空白・, が残れば、その語は日本語由来の語にならない
-      line.split(" ").some((w) => /[\t\u3000,]/.test(w.trim()))
-        ? "日本語由来の節では語をタブ・全角空白・, で区切れない (Core は半角空白でだけ区切る)"
-        : null,
-      /[A-Z]/.test(line)
-        ? "日本語由来の節では大文字を使えない (Core は小文字にせずに読むので、小文字で引いても見つからない)"
-        : null,
-    ].filter((p): p is string => Boolean(p));
   };
 }
 
