@@ -57,7 +57,7 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
 
     def test_writes_words_that_mozc_does_not_have(self):
         self.write_words(
-            "candidates.txt",
+            "general.txt",
             "# コメント",
             "#",
             "競プロ\tCLASS NOUN\tREADING きょうぷろ",
@@ -77,10 +77,9 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
 
     def test_skips_words_meltype_adds_as_candidates_or_gives_to_the_user_dictionary(self):
         self.write_words(
-            "candidates.txt",
+            "general.txt",
             "Union-Find\tCLASS NOUN\tSPELLING union-find\tREADING ゆにおんふぁいんど",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
-            "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE",
             "競技プログラミング\tCLASS NOUN\tREADING きょうぷろ SHORTENED",
             "価格\tCLASS NOUN\tREADING かがく MISSPELLED",
             "・\tCLASS SYMBOL\tREADING なかてん",
@@ -88,14 +87,15 @@ class MakeMeltypeDictionaryTest(unittest.TestCase):
             "#⃣\tCLASS SYMBOL\tREADING しゃーぷ",
             "ー＞\tCLASS NOUN\tREADING ー＞",
         )
-        self.write_words("domain-names.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき")
-        self.write_words("zenzai.txt", "鯖主\tCLASS NOUN\tREADING さばぬし")
-        self.write_words("cheap-zenzai-clone.txt", "したので\tCLASS NOUN\tREADING したので")
-        self.assertEqual(self.run_script(), ["うえ\t1851\t1851\t5000\t上"])
+        self.assertEqual(self.run_script(), [])
 
-    def test_writes_the_same_word_once(self):
-        self.write_words("candidates.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ")
-        self.write_words("mozc.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ")
+    def test_writes_rare_readings_after_mozc_words(self):
+        self.write_words("names.txt", "愛旭\tCLASS PROPER_NOUN\tREADING あいあき RARE")
+        self.assertEqual(self.run_script(), ["あいあき\t1920\t1920\t7000\t愛旭"])
+
+    def test_writes_the_same_word_once_with_the_lower_cost(self):
+        self.write_words("it.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ RARE")
+        self.write_words("general.txt", "競プロ\tCLASS NOUN\tREADING きょうぷろ")
         self.assertEqual(self.run_script(), ["きょうぷろ\t1851\t1851\t5000\t競プロ"])
 
 

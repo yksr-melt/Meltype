@@ -1917,10 +1917,10 @@ public static class SessionFacadeTests
         void ChooseTouten(TestSession session)
         {
             var view = Type(session, "toutennwo ")[^1].View!;
-            var index = view.Candidates.ToList().IndexOf("読点を");
+            var index = view.Candidates.ToList().IndexOf("、を");
             Assert.True(index > 0, string.Join(",", view.Candidates));
             for (var i = 0; i < index; i++) Type(session, " ");
-            Assert.Equal("読点を", Type(session, "\n")[^1].Commits.Single().Text);
+            Assert.Equal("、を", Type(session, "\n")[^1].Commits.Single().Text);
         }
 
         var session = Session();
@@ -1931,7 +1931,7 @@ public static class SessionFacadeTests
         // ふつうの入力欄に戻れば覚える
         session.Private = false;
         ChooseTouten(session);
-        Assert.Equal("読点を", history.Get("とうてんを"));
+        Assert.Equal("、を", history.Get("とうてんを"));
     }
     [Fact]
     public static void Runtime_ReloadsChangedConfigInOpenSession()

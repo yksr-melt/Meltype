@@ -23,7 +23,8 @@
 | `src/Meltype.Core.DevTools/` | 共通部分の調査・計測の CLI (`--repro`・`--perf`・`--accuracy` など) と、テストと共有する打鍵の土台 |
 | `src/Meltype.Windows.Tests/` | Windows 版のテスト (xUnit) |
 | `src/Meltype.Windows.DevTools/` | Windows 版の調査・パッケージ作成の CLI (`--tip-e2e`・`--runtime-closure` など) |
-| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`。候補辞書・絵文字・分野の辞書など)。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs` |
+| `dictionaries/words/` | 組み込みの語の辞書 (`表記<Tab>CLASS …<Tab>READING …`)。どのファイルも同じに扱う。形式は `src/Meltype.Core/Libraries/Lexicon/WordDictionary.cs` |
+| `dictionaries/special/` | ファイルごとに使い道の違う組み込みの辞書 (Mozc・Zenzai が誤変換する語・絵文字)。形式は語の辞書と同じで、使う側がファイルの名前で読む |
 | `dictionaries/tables/` | 組み込みの表 (読みの一覧・英単語・かな配列など)。形式はファイルごとに違い、`tools/check-dictionaries.ts` が検査する |
 | `tools/` | 辞書の生成と検査 |
 | `packaging/` | 配布用のファイル (インストーラー・自動更新・Meltype IME の登録) |

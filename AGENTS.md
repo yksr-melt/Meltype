@@ -47,6 +47,7 @@
 - Meltype IME の DLL (`native/tip/`) は、読み込んだアプリのプロセスで、そのアプリと同じ権限で動く。管理者として動くアプリに読み込まれた場合も同じ。DLL からはプロセス・シェル・ファイルダイアログ・URL を開かず、言語バーと候補ウィンドウには、その権限で動いても外へ抜けられない操作 (入力モードの切り替え・候補の選択など) だけを置く。設定画面などを開く操作は Meltype.exe 側で行う。
 - 設定と学習データは、前の版が書いたファイルも読む。前の版にあった設定の値は今の値に変換し、前の版が誤って学習したものは読み込むときに破棄する。
 - Windows の 2 つのフロントエンドは、Meltype.exe の `CompositionService` を共有する。Meltype IME でも、入力モードの表示 (`ModeIndicatorWindow`) は Meltype.exe が出し、DLL が読めない入力欄の情報 (UI Automation の要素) は Meltype.exe の `FocusInspector` が読む。変換中の表示と候補の一覧は別実装で、Meltype キーボードは `CompositionWindow`、Meltype IME は DLL の `native/tip/impl/src/tip/candidates/` が描画するので、見た目を変更するときは両方を修正する。
+- 短縮読み (`SHORTENED`) の語と、カタカナを英語にする候補 (りなっくす → Linux) は、ライブ変換で出さず、Space の候補にだけ出す。Mozc に渡す語から `SHORTENED` の読みと英字の語を除き (`native/mozc/make-meltype-dictionary.py`・`UserDictionary.cs`)、ライブ変換はかなで打った文節の英字の候補を除く (`LiveConversion.cs`)。
 - ほかの PR に依存する変更は、依存先の PR のブランチに向けた PR にする。依存先をマージすると、GitHub がそのブランチを削除し、base を main に付け替える。
 - 変換・判定のエッジケース
   - 日英の区切りが 2 通り以上ある: `bottoshuuseisita` → botと修正した / ボット修正した
@@ -121,7 +122,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単�
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
-# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/ は WordDictionaryTests が検査する)
+# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/・dictionaries/special/ は WordDictionaryTests が検査する)
 node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```

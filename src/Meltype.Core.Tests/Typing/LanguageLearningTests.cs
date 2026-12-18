@@ -124,10 +124,9 @@ public static class LanguageLearningTests
     [Fact]
     public static void TesterNames_AreCandidates()
     {
-        // 協力してくださった方々の名前を変換しやすくする (issue #156)
+        // 協力してくださった方々の名前を変換しやすくする (issue #156)。かなで書く名前は Mozc のデータに入れ、英字の名前は補助辞書が足す
         var candidates = CandidateDictionary.Load(null);
-        foreach (var (reading, name) in new[] { ("くらいど", "くらいど！"), ("ことね", "琴音"), ("ことねりんく", "琴音Link"), ("れい", "Ray") })
-            Assert.True(candidates.Lookup(reading).Contains(name), reading + ": " + string.Join(" ", candidates.Lookup(reading)));
+        Assert.True(candidates.Lookup("れい").Contains("Ray"), string.Join(" ", candidates.Lookup("れい")));
     }
 
     [Fact]
@@ -490,7 +489,7 @@ public static class LanguageLearningTests
             ("let's go!", "let's go!"), ("I said no?", "I said no?"), ("sorena!", "それな！"), ("nande?", "なんで？"),
             // 記号の前・確定時の笑いの w (きたw！ の w が確定で消えていた)
             ("kitaw!", "きたw！"), ("hontow?w", "ほんとw？w"),
-            // 語の辞書の話し言葉 (mozc.txt の りょかい・candidates.txt の ほんとに)
+            // 語の辞書の話し言葉 (general.txt の りょかい・ほんとに)
             ("ryokai", "りょかい"), ("hontonisugoi", "ほんとにすごい"),
             // Issue #1216: not|とっている になっていた。Issue #1193: えんv になっていた
             ("nottotteiru", "のっとっている"), ("env", "env"),

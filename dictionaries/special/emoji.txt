@@ -1,8 +1,6 @@
 # Meltype 絵文字・顔文字の辞書
 # 形式: 語の辞書 (表記<Tab>CLASS SYMBOL<Tab>READING 読み …)
-# 変換すると、候補の一覧の最後 (ひらがな・カタカナの後ろ) に逆順で出る。変換してすぐ ↑ を押すと、その読みの絵文字のうち上の行にあるものになる
-# (えがお → ↑ で 😊、もう一度 ↑ で 😄)。いちばんよく使うものを上に書く。
-# %LOCALAPPDATA%\Meltype\dictionaries\emoji.txt に「読み<Tab>候補<Tab>候補 …」(区切りはタブだけ、行頭が # の行はコメント) の形式で書くと追加できる。
+# 同じ読みの絵文字は、よく使うものから順に書く。
 
 # --- 一覧 ---
 😊	CLASS SYMBOL	READING えもじ	READING えがお	READING にこにこ	READING にこっ
