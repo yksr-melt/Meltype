@@ -61,6 +61,8 @@ Keras SciPy Anaconda Matplotlib OpenCV
 Square Adyen Klarna Lyft DoorDash Instacart Etsy
 AMD Nvidia Broadcom IBM Dell Asus Seagate Kingston
 InDesign Asana Monday ClickUp Airtable Zapier Calendly Typeform Mailchimp HubSpot Zendesk Intercom
+# 日本の会計サービス。読みの ふりー は よく使う フリー の候補に割り込むので、brands.txt でなくここに書く
+freee
 Jaguar Kia Peugeot Renault Chevrolet Cadillac
 mcdonalds Subway Dominos Target Uniqlo Nike Adidas Puma Reebok Gucci Prada Chanel Hermes
 Coca Nestle Danone Heineken Budweiser

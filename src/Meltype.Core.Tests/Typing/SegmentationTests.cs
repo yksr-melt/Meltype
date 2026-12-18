@@ -138,7 +138,7 @@ public static class SegmentationTests
         ("robonomics", "robonomics"), // #731
         ("mobisode", "mobisode"), // #732
         ("netizenry", "netizenry"), // #733
-        ("tver", "tver"), // #735
+        ("tver", "TVer"), // #735。TVer は brands.txt の社名なので、小文字で打っても社名の大文字小文字になる
         ("changesuru", "changeする"), // #411
         ("imaopenno", "いまopenの"), // #485
         ("mozcgamiteirutohaie", "mozcがみているとはいえ"), // #249
