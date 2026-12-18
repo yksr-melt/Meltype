@@ -180,31 +180,10 @@ def law_abbreviation_reading_exceptions():
     return exceptions
 
 
-def record_skipped_law_abbreviations(errors):
-    """未確認の Mozc 読みを、例外表で確認しやすいコメントとして残す。"""
-    path = Path(__file__).resolve().parent / 'laws' / 'abbreviation-reading-exceptions.tsv'
-    original = path.read_text(encoding='utf-8')
-    old_lines = original.splitlines()
-    existing_candidates = {
-        line[2:].split('\t', 1)[0]
-        for line in old_lines
-        if line.startswith('# ') and '\t' in line
-    }
-    new_candidates = [
-        f'# {abbrev}\t{reading}'
-        for abbrev, reading in errors
-        if abbrev not in existing_candidates
-    ]
-    if new_candidates:
-        lines = old_lines + new_candidates
-        updated = '\n'.join(lines) + '\n'
-        path.write_text(updated, encoding='utf-8', newline='\n')
-    print(
-        f'{path.relative_to(Path(__file__).resolve().parent.parent)}: '
-        f'読み候補 {len(new_candidates)} 件追加、'
-        f'既存の読み候補 {len(existing_candidates)} 件を保持',
-        file=sys.stderr,
-    )
+def report_skipped_law_abbreviations(errors):
+    """辞書に入れなかった略称を、例外表の行の形で標準エラーに出す (読みを確かめて例外表に足す)。"""
+    for abbrev, reading in errors:
+        print(f'# {abbrev}\t{reading}', file=sys.stderr)
 
 
 def xlsx_rows(path):
@@ -376,7 +355,7 @@ def laws(folder):
             errors.append((abbrev, mozc_raw_readings.get(abbrev, reading)))
         else:
             readings[abbrev] = reading
-    record_skipped_law_abbreviations(errors)
+    report_skipped_law_abbreviations(errors)
     # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。
     shortened = [
         (readings[abbrev], title)
