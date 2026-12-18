@@ -26,7 +26,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private LogForm? _logForm;
     private ReportDialog? _reportDialog;
     private CorrectionReportDialog? _correctionDialog;
-    private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
     private readonly Updater _updater;
@@ -95,13 +94,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 前回の更新に失敗していたら知らせる (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
         if (Updater.FailedVersion is { } failed)
             _invoker.BeginInvoke(() => _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning));
-        // 初めて起動したら使い方を見せる (見せたことは state.json に残す)
+        // 初めて起動したら、設定アプリで使い方を見せる (見せたことは state.json に残す)
         var firstRun = !_state.WelcomeShown;
         if (firstRun)
         {
             _state.WelcomeShown = true;
             _state.Save();
-            _invoker.BeginInvoke(ShowWelcome);
+            _invoker.BeginInvoke(() => SettingsApp.Open("--welcome"));
         }
         // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ設定アプリで見せる (issue #1207)。
         // 設定で自動表示を OFF にしていれば見せない
@@ -200,17 +199,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             Diagnostics.Log.Warn($"Meltype IME を登録できませんでした: {ex.Message}");
         }
-    }
-
-    private void ShowWelcome()
-    {
-        if (_welcomeForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_welcomeForm);
-            return;
-        }
-        _welcomeForm = FormControls.RaiseWhenShown(new WelcomeForm());
-        _welcomeForm.Show();
     }
 
     /// <summary>新しい版をダウンロードし終えた: 通知する (クリックで今すぐ更新)。</summary>
@@ -368,7 +356,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             switch (window)
             {
-                case AppWindow.Guide: ShowWelcome(); break;
                 case AppWindow.Report: OpenReport(); break;
                 case AppWindow.Corrections: ShowCorrections(); break;
                 case AppWindow.Log: ShowLog(); break;
@@ -495,7 +482,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _logForm?.Close();
         _reportDialog?.Close();
         _correctionDialog?.Close();
-        _welcomeForm?.Close();
         _updateCheckForm?.Close();
         _composition.Dispose();
         _updater.Dispose();
