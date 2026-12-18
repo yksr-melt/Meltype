@@ -9,7 +9,7 @@ namespace Meltype.DevTools;
 /// --mozc-convert: 標準入力から 1 行に 1 つ文字列を受け取り、Mozc (<see cref="MozcServerPath"/>) の変換を JSON で返す。
 /// --reverse では、逆変換した読みを [[読み]] の形で返す。通常変換では文節ごとに [読み, 候補1, 候補2, …] を返す。
 /// Meltype の語句はユーザー辞書に渡さないので、Mozc だけが出せる語が分かる。
-/// tools/make-domain-dictionaries.py・tools/make-abbreviations.ts が使う。
+/// tools/make-domain-dictionaries.py が使う。
 /// </summary>
 internal static class MozcConvert
 {
