@@ -17,7 +17,8 @@ internal sealed record ImeEnv(IImeEnvironment Environment, SessionParts Parts, S
 
     public UserDictionary? UserDictionary => Parts.Services.UserDictionary;
 
-    public Func<long> TimeMs => Parts.TimeMs;
+    /// <summary>今の時刻 (ミリ秒)。</summary>
+    public long NowMs => Parts.Time.GetTimestamp() / (Parts.Time.TimestampFrequency / 1000);
 }
 
 /// <summary>入力欄 1 つ分の状態 (データだけ)。処理は <see cref="ImeSession"/> の関数が受け取って書き換える。</summary>
@@ -36,6 +37,9 @@ internal sealed class ImeSessionState
     public int AltDown;
 
     public string? AltNotAlone;
+
+    // 最後に出した表示 (隠したら null)。表示を作り直さない出来事は、この表示を返す (CompositionEnv.Shown)
+    public CompositionView? ShownView;
 
     // 前の応答の一覧が予測変換の候補だった (select の番号を読むため)
     public bool ListedPredictions;

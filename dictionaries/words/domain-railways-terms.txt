@@ -1,0 +1,43 @@
+# Meltype 分野の辞書: 鉄道の用語・通称 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# Mozc (変換エンジン) が出せない鉄道の用語・事業者の通称・列車名を手で書いた (#2827)。Mozc が候補に出せる語 (狭軌・快特・各停) は入れない。
+# 路線・事業者の名前は domain-railways.txt (Wikidata から生成)、駅名は domain-stations.txt。Wikidata の読みでは略称と見分けられず生成から落ちる名前 (多摩都市モノレール) はここに書く。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。変換の候補では、ひらがな・カタカナの後ろに並ぶ
+# 車両・運転
+併結	CLASS SURU_NOUN	READING へいけつ
+増解結	CLASS SURU_NOUN	READING ぞうかいけつ
+抑速	CLASS NOUN	READING よくそく
+電空協調	CLASS NOUN	READING でんくうきょうちょう
+電気指令式	CLASS NOUN	READING でんきしれいしき
+応荷重	CLASS NOUN	READING おうかじゅう
+惰行	CLASS SURU_NOUN	READING だこう
+主電動機	CLASS NOUN	READING しゅでんどうき
+界磁	CLASS NOUN	READING かいじ
+付随車	CLASS NOUN	READING ふずいしゃ
+制御車	CLASS NOUN	READING せいぎょしゃ
+集電	CLASS SURU_NOUN	READING しゅうでん
+饋電	CLASS SURU_NOUN	READING きでん
+運番	CLASS NOUN	READING うんばん
+停目	CLASS NOUN	READING ていもく
+廃車回送	CLASS NOUN	READING はいしゃかいそう
+# 設備・組織
+発車標	CLASS NOUN	READING はっしゃひょう
+入換信号機	CLASS NOUN	READING いれかえしんごうき
+継電連動	CLASS NOUN	READING けいでんれんどう
+検車区	CLASS NOUN	READING けんしゃく
+運転指令	CLASS NOUN	READING うんてんしれい
+# 列車の種別
+通快	CLASS NOUN	READING つうかい
+# 事業者・路線・列車の通称
+伊豆急	CLASS PROPER_NOUN	READING いずきゅう
+叡電	CLASS PROPER_NOUN	READING えいでん
+豊鉄	CLASS PROPER_NOUN	READING とよてつ
+神鉄	CLASS PROPER_NOUN	READING しんてつ
+新京成	CLASS PROPER_NOUN	READING しんけいせい
+東葉	CLASS PROPER_NOUN	READING とうよう
+多摩都市モノレール	CLASS PROPER_NOUN	READING たまとしものれーる
+伊予灘ものがたり	CLASS PROPER_NOUN	READING いよなだものがたり
+EX予約	CLASS PROPER_NOUN	READING いーえっくすよやく
+# 愛好家の呼び名・ネットの語
+鉄オタ	CLASS NOUN	READING てつおた
+音鉄	CLASS NOUN	READING おとてつ

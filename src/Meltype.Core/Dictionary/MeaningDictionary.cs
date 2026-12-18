@@ -7,7 +7,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Dictionary;
 
 /// <summary>
-/// 候補の日本語の意味 (dictionaries/meanings.txt。ウィクショナリー日本語版から作った表、CC BY-SA 4.0)。
+/// 候補の日本語の意味 (dictionaries/tables/meanings.txt。ウィクショナリー日本語版から作った表、CC BY-SA 4.0)。
 /// 変換中に候補で止まったとき、その意味を出す (箸 → 食物を…二本一組で用いられる棒)。
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Naming", "CA1711:Identifiers should not have incorrect suffix", Justification = "日本語入力の辞書を表す既存の公開名。コレクション型を表すものではない。")]
@@ -33,11 +33,12 @@ internal sealed class MeaningDictionary
         }
         // 本文で先に書いてある語から入れ、同じ語幹の語は後から入れない
         words.Sort((a, b) => lines.Position(a).CompareTo(lines.Position(b)));
-        _stems = new(words.Count);
+        var stems = new Libraries.Lexicon.HashIndex<int>.Builder(words.Count);
         foreach (var k in words)
         {
-            if (FindStem(Stem(k)).Count == 0) _stems.Add(Libraries.Lexicon.HashIndex.Of(Stem(k)), k + 1);
+            if (FindStem(stems.Candidates(Libraries.Lexicon.HashIndex.Of(Stem(k))), Stem(k)).Count == 0) stems.Add(Libraries.Lexicon.HashIndex.Of(Stem(k)), k + 1);
         }
+        _stems = stems.Build();
     }
 
     private static bool HasKanji(ReadOnlySpan<char> text)
@@ -55,9 +56,11 @@ internal sealed class MeaningDictionary
     public static MeaningDictionary Parse(string text) => new(Libraries.Lexicon.PackedLines.FromText(text));
 
     /// <summary>語幹が stem の語の行の範囲。無ければ数が 0。</summary>
-    private (int First, int Count) FindStem(ReadOnlySpan<char> stem)
+    private (int First, int Count) FindStem(ReadOnlySpan<char> stem) => FindStem(_stems.Candidates(Libraries.Lexicon.HashIndex.Of(stem)), stem);
+
+    private (int First, int Count) FindStem(Libraries.Lexicon.HashIndex<int>.Enumerator candidates, ReadOnlySpan<char> stem)
     {
-        foreach (var k in _stems.Candidates(Libraries.Lexicon.HashIndex.Of(stem)))
+        foreach (var k in candidates)
         {
             if (Stem(k - 1).SequenceEqual(stem)) return _lines.GroupAt(k - 1);
         }

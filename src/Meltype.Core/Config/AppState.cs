@@ -47,7 +47,7 @@ public sealed class AppState
             });
             state._path = path;
             // 読めなかったら state.json を作らない (作ると、次の起動で移行しない)
-            if (read) state.Save();
+            if (read == DataFileRead.Loaded) state.Save();
         }
         state._path = path;
         return state;

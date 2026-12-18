@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Frozen;
+using Meltype.Conversion;
 using static Meltype.Libraries.Chars.TextChars;
 
 using Meltype.Notation;
@@ -22,7 +24,8 @@ internal static class CompositionContext
     {
         var before = state.Last.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(env);
         var after = CompositionOutput.After(env);
-        return new TextContext(before, LanguageBefore(before), IsEnglishSentence(before), IsEnglishNameContext(before), after, LanguageOfStart(after));
+        var englishSentence = IsEnglishSentence(before);
+        return new TextContext(before, LanguageBefore(before), englishSentence, IsEnglishNameContext(before, englishSentence), after, LanguageOfStart(after));
     }
 
     /// <summary>
@@ -56,10 +59,10 @@ internal static class CompositionContext
     /// 日本語の文の中の英単語 ("今日は GitHub ") は 1 語なので当たらない。
     /// </summary>
     /// <summary>1 語でも英文の始まりとみなす、行の始めのあいさつ・感動詞。</summary>
-    private static readonly HashSet<string> SentenceOpeners = ["hey", "hi", "hello", "oh", "wow", "yeah", "yes", "well", "so", "hmm", "ah", "ooh", "oops", "thanks", "sorry", "please", "dear", "yay", "whoa", "nope", "yep"];
+    private static readonly FrozenSet<string> SentenceOpeners = ["hey", "hi", "hello", "oh", "wow", "yeah", "yes", "well", "so", "hmm", "ah", "ooh", "oops", "thanks", "sorry", "please", "dear", "yay", "whoa", "nope", "yep"];
 
     /// <summary>日本語の後ろでも英文の始まりとみなす感動詞 (日本語のローマ字としては使わない綴りのもの)。</summary>
-    private static readonly HashSet<string> Interjections = ["oh", "wow", "yeah", "ooh", "oops", "whoa", "woah", "yay", "hmm", "hey"];
+    private static readonly FrozenSet<string> Interjections = ["oh", "wow", "yeah", "ooh", "oops", "whoa", "woah", "yay", "hmm", "hey"];
 
     internal static bool IsEnglishSentence(string? text)
     {
@@ -74,13 +77,26 @@ internal static class CompositionContext
         // 感動詞 (oh・wow・yeah …) は日本語の後ろでも英文の始まり (爆弾にはなれない oh + no! の no を の にしない)
         if (words is [var interjection] && Interjections.Contains(interjection.TrimEnd(',', '!', '.').ToLowerInvariant())) return true;
         // 行の始めの、' で縮めた英語 (I'll・We're・don't) も 1 語で英文の始まり ("I'll " の後の go)。ローマ字には ' が入らない
-        if (lineStart && words is [var contraction] && System.Text.RegularExpressions.Regex.IsMatch(contraction, @"^[A-Za-z]+['’][A-Za-z]{1,2}$")) return true;
+        if (lineStart && words is [var contraction] && IsContraction(contraction)) return true;
         return words.Length >= 2 && words.All(w => w.Any(char.IsAsciiLetter) && w.All(c => char.IsAsciiLetterOrDigit(c) || c is ',' or '.' or '\'' or '-' or '!' or '?' or ':' or ';'));
     }
 
-    internal static bool IsEnglishNameContext(string? text)
+    private static bool IsContraction(string word)
     {
-        if (!IsEnglishSentence(text)) return false;
+        var apos = word.IndexOfAny(['\'', '’']);
+        if (apos <= 0 || word.Length - apos - 1 is not (1 or 2)) return false;
+        for (var i = 0; i < apos; i++)
+            if (!char.IsAsciiLetter(word[i])) return false;
+        for (var i = apos + 1; i < word.Length; i++)
+            if (!char.IsAsciiLetter(word[i])) return false;
+        return true;
+    }
+
+    internal static bool IsEnglishNameContext(string? text) => IsEnglishNameContext(text, IsEnglishSentence(text));
+
+    private static bool IsEnglishNameContext(string? text, bool isEnglishSentence)
+    {
+        if (!isEnglishSentence) return false;
         var words = text!.TrimEnd().Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var last = words[^1].ToLowerInvariant();
         return last is "called" or "named" || words.Length >= 2 && last == "is" &&

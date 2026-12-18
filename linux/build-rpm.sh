@@ -4,7 +4,7 @@
 #
 # linux/build.sh で組み立てたもの (または Meltype-<版>-linux.zip を展開したフォルダー) から、
 # Fedora・RHEL 9 系の .rpm パッケージ (meltype と、fcitx5 のアドオンがあれば meltype-fcitx5) を作る。
-# dnf で入れる・更新する・外すためのもの。中身は build-deb.sh と同じ。
+# dnf で入れる・更新する・外すためのもの。中身の配置は linux/stage.sh が行う。
 #   linux/build-rpm.sh [版] [組み立てたフォルダー] [出力先]
 #   例: linux/build-rpm.sh 1.2.2-pre.2 linux/build/Meltype-linux linux/build
 #   使う人: sudo dnf install ./meltype-1.2.2~pre.2-1.x86_64.rpm / sudo dnf remove meltype
@@ -29,12 +29,14 @@ if [[ ! "$rpmversion" =~ ^[0-9][A-Za-z0-9.+~]*$ ]]; then
     exit 1
 fi
 
-for f in libMeltypeNative.so ibus-engine-meltype meltype-settings libSkiaSharp.so libHarfBuzzSharp.so ibus-setup-meltype.desktop meltype.xml icon.png LICENSE THIRD-PARTY-NOTICES.md mozc/meltype_mozc_helper zenzai/llama-server; do
-    [[ -e "$src/$f" ]] || { echo "必要なファイルがありません: $src/$f (先に linux/build.sh を実行してください)" >&2; exit 1; }
-done
 command -v rpmbuild > /dev/null || { echo "rpmbuild がありません (Fedora なら sudo dnf install rpm-build)" >&2; exit 1; }
 
 # libMeltypeNative.so (ELF) の e_machine (18 バイト目から 2 バイト) で CPU を見る
+# 中身の検査は stage.sh がするが、CPU を見るのはその前なので、ここで本体の有無だけ確かめて同じ案内を出す
+if [[ ! -f "$src/libMeltypeNative.so" ]]; then
+    echo "必要なファイルがありません: $src/libMeltypeNative.so (先に linux/build.sh を実行してください)" >&2
+    exit 1
+fi
 machine="$(od -An -tx1 -j18 -N2 "$src/libMeltypeNative.so" | tr -d ' \n')"
 case "$machine" in
     3e00) arch=x86_64 ;;
@@ -73,7 +75,7 @@ Version: %{meltype_version}
 Release: 1
 Summary: Japanese input method without the Hankaku/Zenkaku key
 License: GPL-3.0-or-later
-URL: https://github.com/yksr-melt/Meltype
+URL: https://github.com/meltype/Meltype
 Requires: libicu, python3 >= 3.9, python3-gobject, fontconfig, libX11, libICE, libSM, libXcursor, libXext, libXfixes, libXi, libXrandr
 Recommends: ibus
 
@@ -93,20 +95,7 @@ The fcitx5 addon of Meltype.
 %endif
 
 %install
-mkdir -p %{buildroot}%{target} %{buildroot}%{_datadir}/ibus/component %{buildroot}%{_bindir} %{buildroot}%{_datadir}/applications
-cp -R %{meltype_src}/libMeltypeNative.so %{meltype_src}/ibus-engine-meltype %{meltype_src}/meltype-settings %{meltype_src}/libSkiaSharp.so %{meltype_src}/libHarfBuzzSharp.so %{meltype_src}/icon.png %{meltype_src}/mozc %{meltype_src}/zenzai %{meltype_src}/LICENSE %{meltype_src}/THIRD-PARTY-NOTICES.md %{buildroot}%{target}/
-chmod 644 %{buildroot}%{target}/libMeltypeNative.so %{buildroot}%{target}/libSkiaSharp.so %{buildroot}%{target}/libHarfBuzzSharp.so %{buildroot}%{target}/icon.png %{buildroot}%{target}/LICENSE %{buildroot}%{target}/THIRD-PARTY-NOTICES.md
-find %{buildroot}%{target}/zenzai -type f -exec chmod 644 {} +
-chmod 755 %{buildroot}%{target}/ibus-engine-meltype %{buildroot}%{target}/meltype-settings %{buildroot}%{target}/mozc/meltype_mozc_helper %{buildroot}%{target}/zenzai/llama-server
-sed "s|@DIR@|%{target}|g" %{meltype_src}/meltype.xml > %{buildroot}%{_datadir}/ibus/component/meltype.xml
-ln -s %{target}/meltype-settings %{buildroot}%{_bindir}/meltype-settings
-sed "s|@DIR@|%{target}|g" %{meltype_src}/ibus-setup-meltype.desktop > %{buildroot}%{_datadir}/applications/ibus-setup-meltype.desktop
-%if %{with_fcitx5}
-install -D -m 644 %{meltype_src}/fcitx5/meltype.so %{buildroot}%{_libdir}/fcitx5/meltype.so
-install -D -m 644 %{meltype_src}/fcitx5/meltype-addon.conf %{buildroot}%{_datadir}/fcitx5/addon/meltype.conf
-mkdir -p %{buildroot}%{_datadir}/fcitx5/inputmethod
-sed "s|@DIR@|%{target}|g" %{meltype_src}/fcitx5/meltype.conf > %{buildroot}%{_datadir}/fcitx5/inputmethod/meltype.conf
-%endif
+%{meltype_here}/stage.sh --prefix %{_prefix} --meltype-dir %{target} --fcitx5-addondir %{_libdir}/fcitx5 %{meltype_src} %{buildroot}
 
 %post
 echo "Meltype を入れました。ログアウトしてログインし直してから、入力ソース (IBus) か fcitx5 の設定で Meltype を追加してください。"
@@ -146,6 +135,7 @@ rpmbuild -bb --target "$arch" \
     --define "_rpmdir $stage/out" \
     --define "meltype_version $rpmversion" \
     --define "meltype_src $src" \
+    --define "meltype_here $here" \
     --define "with_fcitx5 $with_fcitx5" \
     "$stage/meltype.spec"
 find "$stage/out" -name '*.rpm' -exec cp -t "$out/" {} +

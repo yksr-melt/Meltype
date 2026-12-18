@@ -65,7 +65,7 @@ internal static class ShortcutEditors
         ToggleShortcutValidator.Validate(shortcut, settings, others) switch
         {
             ShortcutValidationError.Invalid => "このキー操作は登録できません。Ctrl + 半角/全角 は Meltype の有効／無効に使用します。",
-            ShortcutValidationError.UnmodifiedKey => "修飾キーなし、または Shift のみで登録できるのは半角/全角・CapsLock・英数・カタカナ/ひらがな・変換・無変換です。Ctrl・Alt・Win との組み合わせを選んでください。",
+            ShortcutValidationError.UnmodifiedKey => "修飾キーなし、または Shift のみで登録できるのは半角/全角・CapsLock・英数・カタカナ/ひらがな・変換・無変換・F13〜F24 です。Ctrl・Alt・Win との組み合わせを選んでください。",
             ShortcutValidationError.Duplicate => "同じショートカットがすでに登録されています。",
             ShortcutValidationError.ControlKeyBinding => "既存の「Control キーの割り当て」と競合します。先にその割り当てを変更してください。",
             ShortcutValidationError.Conversion => "このショートカットは既存の変換操作に使用します。",
@@ -125,7 +125,7 @@ internal static class ShortcutEditors
                 key,
                 new TextBlock
                 {
-                    Text = "日本語／英数の入力モードを切り替えます。\nAlt＋バッククォートと Alt＋半角／全角は別のキー操作として登録します。\nOS や他のアプリで使うキー操作を登録すると、元の操作が使えなくなったり、入力モードの切り替えと同時に動いたりする場合があります。",
+                    Text = "OS やほかのアプリのキー操作を登録すると、そのキー操作が使えなくなることがあります。",
                     TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                     Opacity = 0.7,
                 },

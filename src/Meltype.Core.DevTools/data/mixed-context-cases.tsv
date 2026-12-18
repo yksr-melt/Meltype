@@ -1,0 +1,164 @@
+typescriptnokatawotsukeru	TypeScriptの型をつける	技術
+mergeshitarakyougoushita	mergeしたら競合した	技術
+gitnokyougouwokaiketsusuru	gitの競合を解決する	技術
+serverganakanakakidoushinai	serverがなかなか起動しない	技術
+appnokinouwotsuikasuru	appの機能を追加する	技術
+slacknokinoudetsuuchisuru	slackの機能で通知する	技術
+repositorywokoukaishita	repositoryを公開した	技術
+databasewokoushinsuru	databaseを更新する	技術
+apinoshiyouwokakuninsuru	apiの仕様を確認する	技術
+pythonnokansuuwoyobu	pythonの関数を呼ぶ	技術
+classwoteigisuru	classを定義する	技術
+prwoshouninsuru	prを承認する	技術
+kubernetesnokouseiwokaeru	kubernetesの構成を変える	技術
+awsniikousuru	awsに移行する	技術
+logwokaisekisuru	logを解析する	技術
+zipwokaitousuru	zipを解凍する	技術
+chatgptnokaitouwomiru	ChatGPTの回答を見る	技術
+promptdeshijiwodasu	promptで指示を出す	技術
+servernofukagatakai	serverの負荷が高い	技術
+cpunofukawoherasu	cpuの負荷を減らす	技術
+ssdwokoukansuru	ssdを交換する	技術
+storagenoyouryougatarinai	storageの容量が足りない	技術
+classwokeishousuru	classを継承する	技術
+apiwojissousuru	apiを実装する	技術
+threaddeheikoushorisuru	threadで並行処理する	技術
+serverwokanshisuru	serverを監視する	技術
+thehakanshidesu	theは冠詞です	技術
+unicodenihenkansuru	unicodeに変換する	技術
+zipwotenkaisuru	zipを展開する	技術
+slacktotougousuru	slackと統合する	技術
+gitdekanrisuru	gitで管理する	技術
+androidnitaiousuru	androidに対応する	技術
+tokengayuukoukakakuninsuru	tokenが有効か確認する	技術
+bugwoshuuseisuru	bugを修正する	技術
+llmdeseiseisuru	llmで生成する	技術
+dockerdekasoukasuru	dockerで仮想化する	技術
+volumewochouseisuru	volumeを調整する	技術
+modelwokaihensuru	modelを改変する	ゲーム
+worldniidousuru	worldに移動する	ゲーム
+worldwokoukaishita	worldを公開した	ゲーム
+characternoishouwokaeru	characterの衣装を変える	ゲーム
+headsetnoonryouwosageru	headsetの音量を下げる	ゲーム
+eventwoshusaisuru	eventを主催する	ゲーム
+instancenishoutaisuru	instanceに招待する	ゲーム
+groupnisankashita	groupに参加した	ゲーム
+worldnoshoumeiwochouseisuru	worldの照明を調整する	ゲーム
+craftdeseisansuru	craftで生産する	ゲーム
+mobgawakubasho	mobが湧く場所	ゲーム
+pvpdetaisensuru	pvpで対戦する	ゲーム
+controllernokandowosageru	controllerの感度を下げる	ゲーム
+lagdechiengaokiru	lagで遅延が起きる	ゲーム
+youtubedehaishinsuru	YouTubeで配信する	ゲーム
+twitchnohaishinwomiru	twitchの配信を見る	ゲーム
+clipwohenshuusuru	clipを編集する	ゲーム
+fpsdejuuwoutsu	fpsで銃を撃つ	ゲーム
+fpsdetamagireninaru	fpsで弾切れになる	ゲーム
+tankhatatewomotsu	tankは盾を持つ	ゲーム
+monstergashinkasuru	monsterが進化する	ゲーム
+weaponwokyoukasuru	weaponを強化する	ゲーム
+skillwokaihousuru	skillを解放する	ゲーム
+monsterwoshoukansuru	monsterを召喚する	ゲーム
+hpwokaifukusuru	hpを回復する	ゲーム
+bosswokouryakusuru	bossを攻略する	ゲーム
+1updezankigafueta	1upで残機が増えた	ゲーム
+servergakasokashiteiru	serverが過疎化している	ゲーム
+dashdekasokusuru	dashで加速する	ゲーム
+trackernoichigazureru	trackerの位置がずれる	ゲーム
+guildnikanyuusuru	guildに加入する	ゲーム
+vrdeyotta	vrで酔った	ゲーム
+eventnokaijouniiku	eventの会場に行く	ゲーム
+cakewokiru	cakeを切る	日常
+shirtwokiru	shirtを着る	日常
+violinwohiku	violinを弾く	日常
+guitarwohiku	guitarを弾く	日常
+cameradetoru	cameraで撮る	日常
+photowototta	photoを撮った	日常
+busninoru	busに乗る	日常
+newsninotta	newsに載った	日常
+officenitsutomeru	officeに勤める	日常
+leaderwotsutomeru	leaderを務める	日常
+carwonaosu	carを直す	日常
+coldwonaosu	coldを治す	日常
+dogwokau	dogを飼う	日常
+bookwokau	bookを買う	日常
+alarmganaru	alarmが鳴る	日常
+sockswohaku	socksを履く	日常
+floorwohaku	floorを掃く	日常
+soupgaatsui	soupが熱い	日常
+summerhaatsui	summerは暑い	日常
+bookgaatsui	bookが厚い	日常
+hotelnikaeru	hotelに帰る	日常
+presentwookuru	presentを贈る	日常
+mailwookuru	mailを送る	日常
+planwotateru	planを立てる	日常
+housewotateru	houseを建てる	日常
+doctornimitemoratta	doctorに診てもらった	日常
+snowgafuru	snowが降る	日常
+flagwofuru	flagを振る	日常
+mountainninoboru	mountainに登る	日常
+shopgaaku	shopが開く	日常
+seatgaaku	seatが空く	日常
+traingaokureru	trainが遅れる	日常
+skirtnotakewotsumeru	skirtの丈を詰める	日常
+paperwooru	paperを折る	日常
+fishwotsuru	fishを釣る	日常
+winewotsugu	wineを注ぐ	日常
+windowwoakeru	windowを開ける	日常
+shashinwotoru	写真を撮る	対照: 英語なし
+kotowohiku	琴を弾く	対照: 英語なし
+nekowokau	猫を飼う	対照: 英語なし
+kutsuwohaku	靴を履く	対照: 英語なし
+yukawohaku	床を掃く	対照: 英語なし
+amegafuru	雨が降る	対照: 英語なし
+yamaninoboru	山に登る	対照: 英語なし
+iewotateru	家を建てる	対照: 英語なし
+keikakuwotateru	計画を立てる	対照: 英語なし
+kazewonaosu	風邪を治す	対照: 英語なし
+kurumawonaosu	車を直す	対照: 英語なし
+sakanawotsuru	魚を釣る	対照: 英語なし
+kamiwooru	紙を折る	対照: 英語なし
+ishanimitemoratta	医者に診てもらった	対照: 英語なし
+natsuhaatsui	夏は暑い	対照: 英語なし
+misegaaku	店が開く	対照: 英語なし
+denshagaokureru	電車が遅れる	対照: 英語なし
+tegamiwookuru	手紙を送る	対照: 英語なし
+fukuwokiru	服を着る	対照: 英語なし
+kaishanitsutomeru	会社に勤める	対照: 英語なし
+gichouwotsutomeru	議長を務める	対照: 英語なし
+asshukufairuwokaitousuru	圧縮ファイルを解凍する	対照: 英語なし
+shitsumonnnikaitousuru	質問に回答する	対照: 英語なし
+kansuuwoteigisuru	関数を定義する	対照: 英語なし
+kidouninoru	軌道に乗る	対照: 英語なし
+kinouhagoogledeshirabeta	昨日はgoogleで調べた	対照: 英語は無関係
+ashitanomeetingnimaniau	明日のmeetingに間に合う	対照: 英語は無関係
+maiasacoffeewonomu	毎朝coffeeを飲む	対照: 英語は無関係
+kyouhaamenanodehomeworkwosuru	今日は雨なのでhomeworkをする	対照: 英語は無関係
+shashinwototteslackniokutta	写真を撮ってslackに送った	対照: 英語は無関係
+inuwokaukotoninattanodemailshita	犬を飼うことになったのでmailした	対照: 英語は無関係
+yamaninobottekaraphotowomiseta	山に登ってからphotoを見せた	対照: 英語は無関係
+kazewonaoshitekaragymniiku	風邪を治してからgymに行く	対照: 英語は無関係
+denshagaokuretakarameetingnimaniawanakatta	電車が遅れたからmeetingに間に合わなかった	対照: 英語は無関係
+natsuhaatsuikaraicewotaberu	夏は暑いからiceを食べる	対照: 英語は無関係
+shuumatsuhanetflixbakaridatta	週末はnetflixばかりだった	対照: 英語は無関係
+tegamiwokaitekaraemailmookutta	手紙を書いてからemailも送った	対照: 英語は無関係
+mainichiasaniwalkingwoshiteiru	毎日朝にwalkingをしている	対照: 英語は無関係
+konyahacurrywotsukuru	今夜はcurryを作る	対照: 英語は無関係
+tomodachitobowlingniitta	友達とbowlingに行った	対照: 英語は無関係
+haruyasuminilondonniikitai	春休みにlondonに行きたい	対照: 英語は無関係
+kaigigaowattarachatdehoukokusuru	会議が終わったらchatで報告する	対照: 英語は無関係
+sentakumonowohoshitekarashowerwoabiru	洗濯物を干してからshowerを浴びる	対照: 英語は無関係
+gogokarameetinggaaru	午後からmeetingがある	対照: 英語は無関係
+shukudaiwoowarasetekaragamewosuru	宿題を終わらせてからgameをする	対照: 英語は無関係
+kyouhatenkigaiikarajoggingshiyou	今日は天気がいいからjoggingしよう	対照: 英語は無関係
+keikakuwotatetekarascheduleniireta	計画を立ててからscheduleに入れた	対照: 英語は無関係
+ishanimitemorattekaraschoolniitta	医者に診てもらってからschoolに行った	対照: 英語は無関係
+sakanawotsuttekarabbqwoshita	魚を釣ってからbbqをした	対照: 英語は無関係
+amegafuttakarazoomdekaigishita	雨が降ったからzoomで会議した	対照: 英語は無関係
+planewootosu	planeを落とす	表記ゆれ	planeを墜とす
+coffeewoireru	coffeeを淹れる	表記ゆれ	coffeeを入れる
+musicwokiku	musicを聴く	表記ゆれ	musicを聞く
+moonganoboru	moonが昇る	表記ゆれ	moonが上る
+golfnotama	golfの球	表記ゆれ	golfの玉
+screenniutsusu	screenに映す	表記ゆれ	screenに写す
+lightwotsukeru	lightを点ける	表記ゆれ	lightを付ける	lightをつける

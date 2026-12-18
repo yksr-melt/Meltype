@@ -96,8 +96,13 @@ public:
             *ppv = static_cast<ITfTextInputProcessorEx*>(this);
         } else if (IsEqualIID(riid, IID_ITfDisplayAttributeProvider)) {
             *ppv = static_cast<ITfDisplayAttributeProvider*>(this);
+        } else {
+            // ほかのインターフェースは impl の TextService のものを返す (impl にインターフェースを足しても stub を変えずに済む。
+            // IMarshal など COM が使うものにも impl が答えるので、impl の TextService は agile にしない)。
+            // 返したインターフェースは、IUnknown を QI すると stub と別のオブジェクトになり、impl を差し替えた (Reload) 後も前の impl を指す。
+            // TSF が差し替えをまたいで持ち続けるインターフェースは、上の 2 つのように stub で包んで今の inner_ に委譲する
+            return inner_ ? inner_->QueryInterface(riid, ppv) : E_NOINTERFACE;
         }
-        if (*ppv == nullptr) return E_NOINTERFACE;
         AddRef();
         return S_OK;
     }

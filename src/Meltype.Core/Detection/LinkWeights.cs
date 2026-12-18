@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+
 namespace Meltype.Detection;
 
 /// <summary>日英の区切りのラティスで、辺をつなぐときに数える特徴。</summary>
@@ -15,7 +17,7 @@ internal enum LinkFeature
     /// <summary>英単語どうしがスペースなしで続く。</summary>
     AdjacentEnglish,
 
-    /// <summary>英字 → 日本語 → 英字 と区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は除く。</summary>
+    /// <summary>英字 → 日本語 → 英字 と区切りなしに戻る (procras|ち|cle)。あいだが付属語を含むとき (excel|と|ppt) は、左が接頭辞のとき (Kilo|へ|arts) だけ数える。</summary>
     Sandwich,
 
     /// <summary>大文字で始まる知らない語を小文字の途中で切って、付属語でない日本語を続ける (Ta|なか)。</summary>
@@ -55,25 +57,19 @@ internal sealed class LinkWeights
         [LinkFeature.DanglingSokuon] = ReadingLattice.UnknownKanaCost - ReadingLattice.LightKanaCost,
     });
 
-    private readonly double[] _values;
+    private readonly ImmutableArray<double> _values;
 
     private LinkWeights(IReadOnlyDictionary<LinkFeature, double> values)
     {
-        _values = new double[Count];
-        for (var i = 0; i < Count; i++) _values[i] = values[(LinkFeature)i];
+        _values = [.. Enumerable.Range(0, Count).Select(i => values[(LinkFeature)i])];
     }
 
-    private LinkWeights(double[] values) => _values = values;
+    private LinkWeights(ImmutableArray<double> values) => _values = values;
 
     public double this[LinkFeature feature] => _values[(int)feature];
 
     /// <summary>1 つの特徴の重みだけを変えたもの。</summary>
-    public LinkWeights With(LinkFeature feature, double value)
-    {
-        var values = (double[])_values.Clone();
-        values[(int)feature] = value;
-        return new LinkWeights(values);
-    }
+    public LinkWeights With(LinkFeature feature, double value) => new(_values.SetItem((int)feature, value));
 
     public override string ToString() => string.Join(", ", Enum.GetValues<LinkFeature>().Select(f => $"{f} {this[f]}"));
 }

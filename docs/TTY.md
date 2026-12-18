@@ -11,10 +11,11 @@
 - Linux (x86_64 / ARM64)、glibc 2.34 以降
 - python3 (3.9 以降) と ICU (`libicu`)
 - 日本語を表示できる端末。Linux のコンソール (`/dev/tty1` など) は日本語を表示できないので、fbterm などの中で起動します
+- root 以外のユーザー。root で起動すると、漢字に変換しません (かなのまま確定します。変換に使う Mozc が root では動かないため)
 
 ## インストール
 
-[Releases](https://github.com/yksr-melt/Meltype/releases/latest) から CPU に合う zip (x86_64 は `Meltype-<version>-tty-linux.zip`、ARM64 は `Meltype-<version>-tty-linux-arm64.zip`) をダウンロードして、好きな場所に展開します。apt・dnf のパッケージとは別の配布物です。ソースからビルドする方法は [tui/README.md](../tui/README.md) にあります。
+[Releases](https://github.com/meltype/Meltype/releases/latest) から CPU に合う zip (x86_64 は `Meltype-<version>-tty-linux.zip`、ARM64 は `Meltype-<version>-tty-linux-arm64.zip`) をダウンロードして、好きな場所に展開します。apt・dnf のパッケージとは別の配布物です。ソースからビルドする方法は [tui/README.md](../tui/README.md) にあります。
 
 ```sh
 mkdir -p ~/.local/share ~/.local/bin

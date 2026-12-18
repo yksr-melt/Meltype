@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
@@ -11,12 +14,12 @@ internal sealed class PackedLines
     private readonly string _text;
     // 行の始まり (上位 24 ビット) と見出しの長さ (下位 8 ビット)。見出しの順に並べ、同じ見出しの行は本文の順。
     // 見出しを切り出すたびにタブを探さずに済む。
-    private readonly int[] _lines;
+    private readonly ImmutableArray<int> _lines;
     private readonly HashIndex<int> _index; // 見出しごとの最初の行の番号 + 1
 
     private PackedLines(string text, int[] lines)
     {
-        (_text, _lines) = (text, lines);
+        (_text, _lines) = (text, ImmutableCollectionsMarshal.AsImmutableArray(lines));
         var firsts = new List<int>(); // 見出しごとの最初の行
         for (var k = 0; k < lines.Length; k += GroupAt(k).Count)
         {
@@ -24,8 +27,9 @@ internal sealed class PackedLines
             MaxKeyLength = Math.Max(MaxKeyLength, Key(k).Length);
         }
         Count = firsts.Count;
-        _index = new(Count);
-        foreach (var k in firsts) _index.Add(HashIndex.Of(Key(k)), k + 1);
+        var index = new HashIndex<int>.Builder(Count);
+        foreach (var k in firsts) index.Add(HashIndex.Of(Key(k)), k + 1);
+        _index = index.Build();
     }
 
     /// <summary>
@@ -34,13 +38,9 @@ internal sealed class PackedLines
     public static PackedLines FromText(string text)
     {
         var lines = new List<(int Start, int KeyLength)>();
-        for (var at = 0; at < text.Length;)
+        foreach (var (at, line) in DictionarySource.ScanDataLines(text))
         {
-            var end = text.IndexOf('\n', at);
-            if (end < 0) end = text.Length;
-            var line = text.AsSpan(at, end - at).TrimEnd('\r');
-            if (line.Length > 0 && line[0] != '#' && line.Count('\t') >= 2) lines.Add((at, line.IndexOf('\t')));
-            at = end + 1;
+            if (line.Count('\t') >= 2) lines.Add((at, line.IndexOf('\t')));
         }
         ReadOnlySpan<char> Key((int Start, int KeyLength) line) => text.AsSpan(line.Start, line.KeyLength);
         int Compare((int Start, int KeyLength) a, (int Start, int KeyLength) b)

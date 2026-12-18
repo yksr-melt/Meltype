@@ -1,7 +1,7 @@
 Meltype for Mac
 
 Meltype はアプリではなく「入力ソース」(日本語入力) です。Meltype.app をダブルクリックしても何も起きません。
-設定は、インストールすると Launchpad に出る「Meltype の設定」で変えます。
+設定は、インストールすると Launchpad に出る「Meltype」で変えます。
 
 ■ 動く環境
   macOS 14.0 以降、Apple シリコン (M1 / M2 / M3 / M4 …) の Mac
@@ -23,6 +23,6 @@ Meltype はアプリではなく「入力ソース」(日本語入力) です。
   設定の一覧に Meltype がある場合は、一度「–」で外してから追加し直してください。
 
 ■ 使い方・困ったとき・アンインストール
-  ・Mac 版の説明: https://github.com/yksr-melt/Meltype/blob/main/docs/MACOS.md
-  ・キー操作と機能: https://github.com/yksr-melt/Meltype/blob/main/docs/USAGE.md
+  ・Mac 版の説明: https://github.com/meltype/Meltype/blob/main/docs/MACOS.md
+  ・キー操作と機能: https://github.com/meltype/Meltype/blob/main/docs/USAGE.md
   ・不具合の報告: 入力メニューの「不具合の報告・提案…」

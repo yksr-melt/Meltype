@@ -4,7 +4,8 @@
 using System.Diagnostics;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Engine;
+using Meltype.Conversion;
+using Meltype.Conversion.Engines;
 using Meltype.Input;
 using Meltype.WindowsIme;
 
@@ -90,14 +91,16 @@ public static class WindowsTests
     }
 
     [StaFact]
-    public static void JavaGames_AreDetectedFromWindowClass()
+    public static void Games_AreDetectedFromWindowClass()
     {
-        Assert.True(ForegroundTracker.IsJava("javaw.exe") && ForegroundTracker.IsJava("java.exe"), "Java");
-        Assert.True(!ForegroundTracker.IsJava("javaws.exe"), "ほかのアプリ");
-        Assert.True(ForegroundTracker.IsJavaGameWindowClass("GLFW30"), "LWJGL 3 (Minecraft 1.13 から)");
-        Assert.True(ForegroundTracker.IsJavaGameWindowClass("LWJGL"), "LWJGL 2 (Minecraft 1.12.2 まで)");
-        Assert.True(!ForegroundTracker.IsJavaGameWindowClass("SunAwtFrame"), "ふつうの Java のアプリ (Swing)");
-        Assert.True(!ForegroundTracker.IsJavaGameWindowClass("GLFW3 Helper"), "GLFW の見えないウィンドウ");
+        Assert.True(ForegroundTracker.IsGameWindowClass("GLFW30"), "LWJGL 3 (Minecraft 1.13 から)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("LWJGL"), "LWJGL 2 (Minecraft 1.12.2 まで)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("SDL_app"), "SDL (Minecraft 26.3 から・Counter-Strike 2)");
+        Assert.True(ForegroundTracker.IsGameWindowClass("UnityWndClass"), "Unity のプレイヤー");
+        Assert.True(ForegroundTracker.IsGameWindowClass("UnrealWindow"), "Unreal Engine");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("SunAwtFrame"), "ふつうの Java のアプリ (Swing)");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("GLFW3 Helper"), "GLFW の見えないウィンドウ");
+        Assert.True(!ForegroundTracker.IsGameWindowClass("Chrome_WidgetWin_1"), "ふつうのアプリ");
     }
 
     [StaFact]
@@ -112,13 +115,6 @@ public static class WindowsTests
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files (x86)\Steam\steam.exe"), "Steam のクライアントは除く");
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files\Epic Games\Launcher\Portal\Binaries\Win64\EpicGamesLauncher.exe"), "ランチャーは除く");
         Assert.True(!ForegroundTracker.LooksLikeGame(@"C:\Program Files\Microsoft VS Code\Code.exe"), "ふつうのアプリ");
-
-        var settings = new Settings();
-        Assert.True(settings.IsGame("r5apex.exe", looksLikeGame: true), "ゲームのフォルダーなら止める");
-        settings.StopInGames = false;
-        Assert.True(!settings.IsGame("r5apex.exe", looksLikeGame: true), "設定で OFF にしたら止めない");
-        settings.AppRules.Add(new AppRule { Process = "minecraft.exe", Enabled = true, Profile = AppProfile.Game });
-        Assert.True(settings.IsGame("minecraft.exe", looksLikeGame: false), "アプリ別設定で「ゲーム」にしたら止める");
     }
 
 
@@ -156,21 +152,21 @@ public static class WindowsTests
     [StaFact]
     public static void Mozc_DoesNotRestartAfterDispose()
     {
-        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。ヘルパーを起動し直さない
-        var helper = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
-            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "meltype_mozc_helper.exe"));
-        if (!File.Exists(helper)) return; // Mozc の変換ヘルパーが無い環境
+        // 確定のあと裏で覚えさせる処理・起動直後の WarmUp が、終了 (Dispose) のあとで動くことがある。mozc_server を起動し直さない
+        var server = Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } path ? path
+            : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "native", "mozc", "bin", "mozc_server.exe"));
+        if (!File.Exists(server)) return; // mozc_server が無い環境
         var profile = Path.Combine(Path.GetTempPath(), $"meltype-mozc-dispose-{Environment.ProcessId}");
-        static int Helpers() => System.Diagnostics.Process.GetProcessesByName("meltype_mozc_helper").Length;
-        var mozc = new MozcConverter(new MozcHelperProcess(helper, profile));
+        static int Servers() => System.Diagnostics.Process.GetProcessesByName("mozc_server").Length;
+        var mozc = new MozcConverter(new MozcServer(server, profile));
         try
         {
             if (mozc.Convert(new ConversionRequest("てすと", null)) is null) return; // 起動できない環境
             mozc.Dispose();
-            var before = Helpers();
-            Assert.Equal(before, Helpers(), "Dispose のあとで覚えさせても、ヘルパーを起動しない");
+            var before = Servers();
+            Assert.Equal(before, Servers(), "Dispose のあとで覚えさせても、mozc_server を起動しない");
             Assert.True(mozc.Convert(new ConversionRequest("てすと", null)) is null, "Dispose のあとは変換しない");
-            Assert.Equal(before, Helpers(), "Dispose のあとで変換しても、ヘルパーを起動しない");
+            Assert.Equal(before, Servers(), "Dispose のあとで変換しても、mozc_server を起動しない");
         }
         finally
         {
@@ -193,7 +189,7 @@ public static class WindowsTests
     [StaFact]
     public static void SettingsChange_ActivatesTsfOnlyWhenSwitchingToIt()
     {
-        // トレイでも設定アプリでも、動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。
+        // 設定アプリで動作モードを Meltype IME に変えたら入力方式も Meltype IME にする。
         Assert.True(MeltypeEngine.SwitchesToTsf(InputMode.Keyboard, InputMode.Tsf), "Meltype キーボードから");
         Assert.True(!MeltypeEngine.SwitchesToTsf(InputMode.Tsf, InputMode.Tsf), "ほかの設定だけ変えたときは切り替えない");
         Assert.True(!MeltypeEngine.SwitchesToTsf(InputMode.Keyboard, InputMode.Keyboard), "Meltype IME を使えずに元のモードに戻したときは切り替えない");
@@ -256,6 +252,7 @@ public static class WindowsTests
         Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED)), "低い整合性レベルから送られたキー");
         Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED | Native.LLKHF_LOWER_IL_INJECTED | Native.LLKHF_UP)), "低い整合性レベルから送られたキーの解放");
         Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.InjectedMarker)), "Meltype 自身が送り直したキー");
+        Assert.True(Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED, Input.KeyboardMonitor.TipReinjectMarker)), "Meltype IME の DLL が送り直したキー");
         Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(Native.LLKHF_INJECTED)), "同じ整合性レベルのソフト (遠隔操作など) が送ったキーは判定する");
         Assert.True(!Input.KeyboardMonitor.PassesThrough(Key(0)), "手で打ったキー");
     }
@@ -361,10 +358,19 @@ public static class WindowsTests
     }
 
     [StaFact]
+    public static void OpenArgument_AcceptsOnlyWindowNames()
+    {
+        // 設定アプリが渡す名前だけを受け取り、ほかは終了コード 2 にする (Meltype.exe --open)
+        Assert.Equal(AppWindow.Log, AppSignal.ParseWindow("Log"));
+        foreach (var name in new[] { null, "", "log", "3", " 3", "Nope" })
+            Assert.True(AppSignal.ParseWindow(name) is null, $"「{name}」");
+    }
+
+    [StaFact]
     public static void StartupTask_IsLogonTriggerWithoutDelayAndAdmin()
     {
         // #283: サインインしたらすぐ起動するタスク。& などを含むユーザー名・パスでも XML として読める
-        var xml = Startup.TaskXml(@"PC\R&D <user>", @"C:\Users\R&D\AppData\Local\Programs\Meltype\Meltype.exe");
+        var xml = WindowsStartup.TaskXml(@"PC\R&D <user>", @"C:\Users\R&D\AppData\Local\Programs\Meltype\Meltype.exe");
         var document = System.Xml.Linq.XDocument.Parse(xml);
         System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         Assert.Equal(@"PC\R&D <user>", document.Descendants(ns + "LogonTrigger").Single().Element(ns + "UserId")!.Value);
@@ -586,7 +592,7 @@ public static class WindowsTests
         Assert.True(UI.TrayApplicationContext.UpdateReadyMessage("1.2.3", autoUpdate: true).Contains("次に Windows にサインインしたときに更新します"), "ON はサインイン時に更新する");
         var off = UI.TrayApplicationContext.UpdateReadyMessage("1.2.3", autoUpdate: false);
         Assert.True(!off.Contains("サインイン"), "OFF はサインイン時に更新しない");
-        Assert.True(off.Contains("「Meltype 1.2.3 に更新して再起動」"), "OFF はトレイのメニューの項目名で案内する");
+        Assert.True(off.Contains("「今すぐ更新を確認」"), "OFF は設定アプリの項目名で案内する");
     }
 
     [StaFact]
@@ -617,6 +623,27 @@ public static class WindowsTests
                     if (p.R == r && p.G == g && p.B == b) return true;
                 }
             return false;
+        }
+    }
+
+    [StaFact]
+    public static void LongInput_ShowsCaretAndSelectedClause()
+    {
+        // 変換ボックスの幅の上限 (900px) を超えると、右側のキャレットと選択中の文節が見えなかった (#2249)
+        using var window = new CompositionWindow();
+        var clauses = Enumerable.Repeat("長い文節です", 20).ToArray();
+        var text = string.Concat(clauses);
+        AssertAccentInside(new CompositionView(text, [], -1, false, "", CaretBack: 1), "末尾の近くのキャレット");
+        AssertAccentInside(new CompositionView(text, [], -1, true, "", clauses, clauses.Length - 1), "最後の文節の下線");
+
+        void AssertAccentInside(CompositionView view, string name)
+        {
+            window.ShowView(view, new Point(-5000, -5000));
+            using var image = new Bitmap(window.Width, window.Height);
+            window.DrawToBitmap(image, new Rectangle(0, 0, window.Width, window.Height));
+            // 枠も同じ色なので、内側だけを調べる
+            var found = Enumerable.Range(3, image.Width - 6).Any(x => Enumerable.Range(3, image.Height - 6).Any(y => image.GetPixel(x, y) == Color.FromArgb(76, 160, 255)));
+            Assert.True(found, name);
         }
     }
 }

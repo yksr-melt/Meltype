@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
+
 namespace Meltype.Libraries.Lexicon;
 
 /// <summary>
@@ -10,14 +13,22 @@ namespace Meltype.Libraries.Lexicon;
 internal sealed class PackedWordSet
 {
     private readonly string _chars;
-    private readonly int[] _starts; // 語 k は _chars[_starts[k].._starts[k + 1]]
+    private readonly ImmutableArray<int> _starts; // 語 k は _chars[_starts[k].._starts[k + 1]]
     private readonly HashIndex<int> _index; // 語の番号 + 1
 
     private PackedWordSet(string chars, int[] starts)
     {
-        (_chars, _starts) = (chars, starts);
-        _index = new(Count);
-        for (var k = 0; k < Count; k++) _index.Add(HashIndex.Of(Word(k)), k + 1);
+        (_chars, _starts) = (chars, ImmutableCollectionsMarshal.AsImmutableArray(starts));
+        var index = new HashIndex<int>.Builder(Count);
+        var max = 0;
+        for (var k = 0; k < Count; k++)
+        {
+            var word = Word(k);
+            if (word.Length > max) max = word.Length;
+            index.Add(HashIndex.Of(word), k + 1);
+        }
+        MaxLength = max;
+        _index = index.Build();
     }
 
     internal ReadOnlySpan<char> Word(int k) => _chars.AsSpan(_starts[k], _starts[k + 1] - _starts[k]);
@@ -29,23 +40,20 @@ internal sealed class PackedWordSet
     public static PackedWordSet FromLines(string text, bool firstField = false)
     {
         var words = new List<(int Start, int Length)>();
-        for (var at = 0; at < text.Length;)
+        foreach (var (start, rawLine) in DictionarySource.ScanDataLines(text))
         {
-            var end = text.IndexOf('\n', at);
-            if (end < 0) end = text.Length;
-            var line = text.AsSpan(at, end - at);
+            var line = rawLine;
             if (firstField)
             {
                 var tab = line.IndexOf('\t');
                 if (tab >= 0) line = line[..tab];
             }
             var trimmed = line.Trim();
-            if (trimmed.Length > 0 && trimmed[0] != '#')
+            if (!trimmed.IsEmpty)
             {
                 var leading = line.Length - line.TrimStart().Length;
-                words.Add((at + leading, trimmed.Length));
+                words.Add((start + leading, trimmed.Length));
             }
-            at = end + 1;
         }
         return Pack(text, words);
     }
@@ -71,10 +79,20 @@ internal sealed class PackedWordSet
     {
         int Compare((int Start, int Length) a, (int Start, int Length) b) =>
             text.AsSpan(a.Start, a.Length).SequenceCompareTo(text.AsSpan(b.Start, b.Length));
-        // 辞書の本文はたいてい並べて書いてある。Sort は並んだ列でも n log n 回比べるので、並んでいれば並べ直さない。
-        var sorted = true;
-        for (var k = 1; k < words.Count && sorted; k++) sorted = Compare(words[k - 1], words[k]) <= 0;
-        if (!sorted) words.Sort(Compare);
+        // 辞書の本文はたいてい並べて書いてある。Sort は並んだ列でも n log n 回比べるので、並んだ頭は並べ直さず、後ろ (並べた辞書の後ろに足した語の辞書の語) だけ並べて併合する
+        var head = 1;
+        while (head < words.Count && Compare(words[head - 1], words[head]) <= 0) head++;
+        if (head < words.Count)
+        {
+            var tail = words.GetRange(head, words.Count - head);
+            tail.Sort(Compare);
+            var merged = new List<(int Start, int Length)>(words.Count);
+            int i = 0, j = 0;
+            while (i < head && j < tail.Count) merged.Add(Compare(words[i], tail[j]) <= 0 ? words[i++] : tail[j++]);
+            merged.AddRange(words.Skip(i).Take(head - i));
+            merged.AddRange(tail.Skip(j));
+            words = merged;
+        }
         var buffer = new char[words.Sum(w => w.Length)];
         var starts = new List<int>(words.Count + 1) { 0 };
         var length = 0;
@@ -92,15 +110,7 @@ internal sealed class PackedWordSet
 
     public int Count => _starts.Length - 1;
 
-    public int MaxLength
-    {
-        get
-        {
-            var max = 0;
-            for (var k = 0; k < Count; k++) max = Math.Max(max, Word(k).Length);
-            return max;
-        }
-    }
+    public int MaxLength { get; }
 
     public bool Contains(ReadOnlySpan<char> word)
     {

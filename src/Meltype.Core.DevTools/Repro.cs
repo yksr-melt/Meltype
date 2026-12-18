@@ -8,10 +8,11 @@ namespace Meltype.DevTools;
 
 /// <summary>
 /// 報告された「打ったもの」を Meltype キーボードで打ってみる (GitHub の bot が誤判定の報告を再現するのに使う)。
-/// アプリと同じく Mozc (MELTYPE_MOZC) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
+/// アプリと同じく Mozc (<see cref="MozcServerPath"/>) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
 /// Mozc に加えて MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL があれば、Zenzai も使って打った結果を zenzai に出す。
-///   --repro 26niti space --learn "niti → （日）"
-/// --learn の手順は、先に別の入力欄で打って確定し、Meltype に学習させる (学習した後で起きる誤変換を再現する。Mozc には覚えさせない: Henkan.Keyboard)。
+///   --repro 26niti space --learn "niti → （日）" --context "今月の"
+/// --context は、打つ入力欄のキャレットの前にある文 (変換エンジンに文脈として渡る)。
+/// --learn の手順は、先に別の入力欄で打って確定し、Meltype に学習させる (学習した後で起きる誤変換を再現する。Mozc には覚えさせない: henkan.Keyboard)。
 /// </summary>
 internal static class Repro
 {
@@ -21,6 +22,8 @@ internal static class Repro
     private const int MaxKeys = 300;
     /// <summary>学習させる手順の上限 (bot に長い手順を渡されても時間がかからないように)。</summary>
     private const int MaxLessons = 5;
+    /// <summary>前の文の文字数の上限 (bot の /context と同じ数)。</summary>
+    private const int MaxContext = 200;
 
     /// <param name="Showing">最後のキーの前に変換ボックスに出ていたもの。</param>
     /// <param name="Committed">最後のキーを押した後に、入力欄に入ったもの。</param>
@@ -40,41 +43,66 @@ internal static class Repro
         }
     }
 
-    /// <summary>--repro の後ろの引数: 打ったキー [space|enter|none] [--learn 手順]…</summary>
-    public static void Type(IReadOnlyList<string> args)
+    /// <summary>--repro の後ろの引数を読んだもの。</summary>
+    internal sealed record Request(string Keys, string Last, IReadOnlyList<Lesson> Lessons, string Context)
     {
-        var lessons = args.Select((arg, i) => (arg, i)).Where(a => a.arg == "--learn" && a.i + 1 < args.Count)
-            .Select(a => Lesson.Parse(args[a.i + 1])).Take(MaxLessons).ToList();
-        Type(args.ElementAtOrDefault(0) ?? "", args.ElementAtOrDefault(1) is { } last && last != "--learn" ? last : "enter", lessons);
+        /// <summary>
+        /// 打ったキー [space|enter|none] [--learn 手順]… [--context 前の文]。
+        /// オプションは値と組で先頭から読む (前の文・手順に --learn などと書かれても、オプションとして読まない)。
+        /// </summary>
+        public static Request Parse(IReadOnlyList<string> args)
+        {
+            var keys = args.ElementAtOrDefault(0) ?? "";
+            var hasLast = args.ElementAtOrDefault(1) is { } last && !last.StartsWith("--", StringComparison.Ordinal);
+            var lessons = new List<Lesson>();
+            var context = "";
+            for (var i = hasLast ? 2 : 1; i < args.Count; i += 2)
+            {
+                var value = i + 1 < args.Count ? args[i + 1] : throw new ArgumentException($"{args[i]} の値がありません");
+                switch (args[i])
+                {
+                    case "--learn": if (lessons.Count < MaxLessons) lessons.Add(Lesson.Parse(value)); break;
+                    case "--context": context = new string(value.Take(MaxContext).ToArray()); break;
+                    default: throw new ArgumentException($"--repro のオプションではありません: {args[i]}");
+                }
+            }
+            return new(keys, hasLast ? args[1] : "enter", lessons, context);
+        }
+    }
+
+    public static void Type(Henkan henkan, IReadOnlyList<string> args)
+    {
+        var request = Request.Parse(args);
+        Type(henkan, request.Keys, request.Last, request.Lessons, request.Context);
     }
 
     // 英字・数字・記号と空白だけ (それ以外の文字はキーとして打てない)
     private static string Keys(string text) => new string(text.Where(c => c is >= ' ' and <= '~').Take(MaxKeys).ToArray()).Trim();
 
-    private static void Type(string keys, string last, IReadOnlyList<Lesson> lessons)
+    private static void Type(Henkan henkan, string keys, string last, IReadOnlyList<Lesson> lessons, string context)
     {
         // bot が結果を読むので、ほかの環境の文字コードにせず UTF-8 で出す
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var typed = Keys(keys);
 
-        var hasMozc = Henkan.Engine is not null;
+        var hasMozc = henkan.Engine is not null;
         // 学習データは、手順で覚えたものをどの入力欄でも読む
         var history = new Meltype.Learning.ConversionHistory(null);
         var languages = new Meltype.Detection.LanguageMemory(null);
-        // Mozc があればライブ変換付きキーボード、--judge-only なら判定だけの偽物。手順のほかは覚えない (Henkan.Keyboard と同じ)
-        TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? Henkan.Keyboard(zenzai, history, languages)
+        // Mozc があればライブ変換付きキーボード、--judge-only なら判定だけの偽物。手順のほかは覚えない (henkan.Keyboard と同じ)
+        TypingHarness.Keyboard Create(bool zenzai) => hasMozc ? henkan.Keyboard(zenzai, history, languages)
             : new(history: history, languages: languages) { Private = true };
         var learned = Learn(() => Create(zenzai: false), lessons);
-        var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc);
+        var mozc = Run(() => Create(zenzai: false), typed, last, hasMozc, context);
         // Zenzai が起動しない・途中で答えなくなったときは、Mozc に任せた結果を Zenzai の結果として出さず、理由を出す
         object? zenzai = null;
-        if (hasMozc && Henkan.HasZenzai)
+        if (hasMozc && henkan.HasZenzai)
         {
-            if (Henkan.StartZenzai() is { } notStarted) zenzai = new { error = notStarted };
+            if (henkan.StartZenzai() is { } notStarted) zenzai = new { error = notStarted };
             else
             {
-                var result = Run(() => Create(zenzai: true), typed, last, convert: true);
-                zenzai = Henkan.ZenzaiFailure is { } failure ? new { error = failure } : result;
+                var result = Run(() => Create(zenzai: true), typed, last, convert: true, context);
+                zenzai = henkan.ZenzaiFailure is { } failure ? new { error = failure } : result;
             }
         }
 
@@ -82,7 +110,9 @@ internal static class Repro
         {
             typed,
             last,
-            engine = Henkan.EngineName,
+            // bot は、/context を渡したのに context が無い結果を、前の文に対応する前の版の結果として見分ける
+            context,
+            engine = henkan.EngineName,
             learned,
             mozc.Showing,
             mozc.Committed,
@@ -93,12 +123,21 @@ internal static class Repro
             zenzai,
         }, Json));
 
-        if (hasMozc) Henkan.Shutdown();
+        if (hasMozc) henkan.Shutdown();
     }
 
-    internal static Result Run(Func<TypingHarness.Keyboard> create, string typed, string last, bool convert)
+    /// <summary>context の後ろで typed を打つ。Committed・Converted には context を含めない。</summary>
+    internal static Result Run(Func<TypingHarness.Keyboard> create, string typed, string last, bool convert, string context = "")
     {
-        var k = create();
+        TypingHarness.Keyboard Start()
+        {
+            var keyboard = create();
+            keyboard.Host.Document = context;
+            return keyboard;
+        }
+        string Typed(TypingHarness.FakeHost host) => host.Document.StartsWith(context, StringComparison.Ordinal) ? host.Document[context.Length..]
+            : throw new InvalidOperationException($"確定し直しで前の文 ({context}) まで消しました: {host.Document}");
+        var k = Start();
         k.Type(typed);
         var showing = k.Showing;
         switch (last)
@@ -106,18 +145,18 @@ internal static class Repro
             case "space": k.Type(" "); break;
             case "enter": k.Type("\n"); break;
         }
-        if (!convert) return new(showing, k.Host.Document, k.Showing, null, null, null);
+        if (!convert) return new(showing, Typed(k.Host), k.Showing, null, null, null);
         // last が space なら、打った結果がそのまま Space で変換した結果
         var host = k.Host;
         if (last != "space")
         {
-            var s = create();
+            var s = Start();
             s.Type(typed + " ");
             host = s.Host;
         }
         var view = host.View;
-        return new(showing, k.Host.Document, k.Showing,
-            view is { Converting: true } ? string.Concat(view.Clauses ?? [view.Text]) : host.Document,
+        return new(showing, Typed(k.Host), k.Showing,
+            view is { Converting: true } ? string.Concat(view.Clauses ?? [view.Text]) : Typed(host),
             view is { Converting: true, Clauses: { } c } ? c : null,
             view is { Converting: true } ? view.Candidates.Take(9).ToList() : null);
     }
@@ -160,7 +199,7 @@ internal static class Checks
     ///   word    … よく使う語と、日本語の文の中に英単語を入れた入力。期待は無く (ok は null)、判定だけで確定した見え方を出す (5 万語を Mozc で打つと時間がかかるため)
     /// others は相手の版の結果。その report・word の例もこの版で確かめる (相手の版で足した・消した例も比べられるように)。
     /// </summary>
-    public static void Accuracy(string output, IEnumerable<string> others)
+    public static void Accuracy(Henkan henkan, string output, IEnumerable<string> others)
     {
         var other = others.SelectMany(file => JsonNode.Parse(File.ReadAllText(file))!["cases"]!.AsArray()).Select(n => n!).ToList();
         string Field(JsonNode n, string name) => n[name]!.GetValue<string>();
@@ -170,7 +209,7 @@ internal static class Checks
         var detector = Detection.CompositionDetector.CreateDefault();
         var words = Impact.Words(detector, other.Where(n => Field(n, "kind") == "word").Select(n => Field(n, "typed")));
         var cases = Quality.Run().Cases.Select(c => new { key = c.Key, kind = "quality", typed = (string?)null, expected = (string?)null, actual = c.Detail, ok = (bool?)c.Ok, detail = c.Detail })
-            .Concat(Expectations(reports).Select(e => new { key = $"[報告] {e.Typed} → {e.Expected}", kind = "report", typed = (string?)e.Typed, expected = (string?)e.Expected, actual = e.Actual, ok = (bool?)e.Ok, detail = $"[報告] {e.Typed} → {e.Expected} (結果: {e.Actual})" }))
+            .Concat(Expectations(henkan, reports).Select(e => new { key = $"[報告] {e.Typed} → {e.Expected}", kind = "report", typed = (string?)e.Typed, expected = (string?)e.Expected, actual = e.Actual, ok = (bool?)e.Ok, detail = $"[報告] {e.Typed} → {e.Expected} (結果: {e.Actual})" }))
             .Concat(words.Select(w => (Word: w, Shown: Impact.Judge(detector, w))).Select(w => new { key = $"[語] {w.Word}", kind = "word", typed = (string?)w.Word, expected = (string?)null, actual = w.Shown, ok = (bool?)null, detail = $"{w.Word} → {w.Shown}" }))
             .ToList();
         File.WriteAllText(output, JsonSerializer.Serialize(new { pass = cases.Count(c => c.ok == true), total = cases.Count(c => c.ok is not null), cases }, Json));
@@ -178,8 +217,8 @@ internal static class Checks
     }
 
     /// <summary>「入力 → 期待」の一覧を確かめた結果を JSON で出す (チェック「報告の再現」が Pull Request の本文の例に使う)。</summary>
-    public static void Expect(string input, string output) =>
-        File.WriteAllText(output, JsonSerializer.Serialize(Expectations(ReadCases(input)).Select(e => new { typed = e.Typed, expected = e.Expected, kind = e.Kind, actual = e.Actual, ok = e.Ok }), Json));
+    public static void Expect(Henkan henkan, string input, string output) =>
+        File.WriteAllText(output, JsonSerializer.Serialize(Expectations(henkan, ReadCases(input)).Select(e => new { typed = e.Typed, expected = e.Expected, kind = e.Kind, actual = e.Actual, ok = e.Ok }), Json));
 
     /// <summary>1 行に「入力&lt;Tab&gt;期待」の一覧。</summary>
     private static List<(string Typed, string Expected)> ReadCases(string file) => File.ReadAllLines(file).Select(line =>
@@ -206,9 +245,9 @@ internal static class Checks
     private sealed record Expectation(string Typed, string Expected, string Kind, string Actual, bool Ok);
 
     /// <summary>一覧の例を、アプリと同じ Meltype キーボード (--judge-only でなければ Mozc で変換) で確かめる。</summary>
-    private static List<Expectation> Expectations(IEnumerable<(string Typed, string Expected)> list)
+    private static List<Expectation> Expectations(Henkan henkan, IEnumerable<(string Typed, string Expected)> list)
     {
-        var mozc = Henkan.Engine;
+        var mozc = henkan.Engine;
         var candidates = Dictionary.CandidateDictionary.Load(null);
         var results = new List<Expectation>();
         foreach (var (typed, expected) in list)
@@ -217,17 +256,18 @@ internal static class Checks
             {
                 case Input.Reading(var reading):
                     {
-                        var found = candidates.Lookup(reading).Concat(mozc?.Candidates(reading, long.MaxValue) ?? []).Distinct().ToList();
+                        // 分野の辞書の語 (domain-*.txt) も、変換の候補の一覧の後ろに出るので含める
+                        var found = candidates.Lookup(reading).Concat(Conversion.ClauseCandidates.AnswerCandidates(mozc?.ConvertClauses(reading, null))).Concat(candidates.LookupDomain(reading)).Distinct().ToList();
                         results.Add(new(typed, expected, "候補", string.Join(" ", found.Take(12)), found.Contains(expected)));
                         break;
                     }
                 case Input.Keys(var keys):
                     {
-                        var k = Henkan.Keyboard();
+                        var k = henkan.Keyboard();
                         k.Type(keys + "\n");
                         var entered = k.Host.Document;
-                        Henkan.Reset();
-                        var s = Henkan.Keyboard();
+                        henkan.Reset();
+                        var s = henkan.Keyboard();
                         s.Type(keys + " ");
                         var view = s.Host.View;
                         var converted = view is { Converting: true } ? s.Host.Document + string.Concat(view.Clauses ?? [view.Text]) : s.Host.Document.TrimEnd();
@@ -238,7 +278,7 @@ internal static class Checks
                 default:
                     throw new InvalidOperationException($"入力の種類を確かめていません: {typed}");
             }
-            Henkan.Reset();
+            henkan.Reset();
         }
         // MozcConverter は失敗を null や空の候補で返すので、Mozc なしの結果で通っていないことを確かめる
         if (mozc is not null && mozc.ConvertText("にほんご", null) is null) throw new InvalidOperationException("Mozc を起動できないか、Mozc が応答しませんでした");
@@ -248,108 +288,121 @@ internal static class Checks
 
 /// <summary>
 /// henkan-test: 打ったキーを Meltype キーボードで打ち、変換ボックスの表示・Enter で確定した結果・Space で変換した結果を JSON で返す。
-/// アプリと同じく、環境変数 MELTYPE_MOZC の Mozc の変換ヘルパーで漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
+/// アプリと同じく、Mozc (<see cref="MozcServerPath"/>) で漢字に変換する。--judge-only なら日本語 / 英語の判定だけ (漢字にしない)。
 ///   dotnet run --project src/Meltype.Core.DevTools -- --henkan kyouhagoogledekensaku
 /// </summary>
-internal static class Henkan
+internal sealed class Henkan
 {
     private static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
     private const int MaxKeys = 300;
 
-    /// <summary>Mozc の学習データの場所。bot が同時にいくつも動かすので、プロセスごとに分ける (終わったら消す)。</summary>
+    /// <summary>Mozc のプロファイル。bot が同時にいくつも動かすので、プロセスごとに分ける (mozc_server もプロセスごとに動く。終わったら消す)。</summary>
     private static readonly string ProfileDirectory = Path.Combine(Path.GetTempPath(), $"meltype-henkan-mozc-{Environment.ProcessId}");
 
-    /// <summary>終わるときに、Mozc の変換ヘルパーを止めて、学習データの場所を消す。</summary>
-    public static void Shutdown()
+    /// <summary>終わるときに、mozc_server を止めて、プロファイルを消す。</summary>
+    public void Shutdown()
     {
-        if (Mozc.IsValueCreated) Mozc.Value?.Dispose();
-        if (Zenzai.IsValueCreated) Zenzai.Value?.Dispose();
+        if (_mozc.IsValueCreated) _mozc.Value?.Dispose();
+        if (_zenzai.IsValueCreated) _zenzai.Value?.Dispose();
         try { if (Directory.Exists(ProfileDirectory)) Directory.Delete(ProfileDirectory, recursive: true); } catch { }
     }
 
     /// <summary>続けて試すとき (--jht-batch)、前の文の控えを次の文に持ち越さない (1 文ずつ起動したときと同じ結果にする)。</summary>
-    public static void Reset()
+    public void Reset()
     {
-        if (Mozc.IsValueCreated) Mozc.Value?.ClearCache();
+        if (_mozc.IsValueCreated) _mozc.Value?.ClearCache();
     }
 
-    /// <summary>変換エンジンを使わず、判定だけで打つ (--judge-only)。</summary>
-    public static bool JudgeOnly { get; set; }
+    private readonly Lazy<Conversion.Engines.MozcConverter?> _mozc;
+    private readonly Lazy<Conversion.Engines.ZenzaiConverter?> _zenzai;
+    private readonly Lazy<Dictionary.TranslationDictionary> _translations = new(Dictionary.TranslationDictionary.Load);
 
-    private static readonly Lazy<Engine.MozcConverter?> Mozc = new(() =>
-        JudgeOnly ? null
-        : Environment.GetEnvironmentVariable("MELTYPE_MOZC") is { Length: > 0 } helper && File.Exists(helper)
-            ? WithBuiltInPhrases(new Engine.MozcConverter(new Engine.MozcHelperProcess(helper, ProfileDirectory)))
-            : throw new InvalidOperationException("MELTYPE_MOZC に Mozc の変換ヘルパーの場所を入れてください (判定だけで打つなら --judge-only を付ける)"));
+    /// <param name="judgeOnly">変換エンジンを使わず、判定だけで打つ (--judge-only)。</param>
+    public Henkan(bool judgeOnly)
+    {
+        _mozc = new(() => judgeOnly ? null : WithBuiltInPhrases(new Conversion.Engines.MozcConverter(new Conversion.Engines.MozcServer(MozcServerPath.Find(), ProfileDirectory))));
+        _zenzai = new(() =>
+            // Zenzai の答えは Mozc の候補で確かめるので、Mozc が無い (--judge-only) なら使わない
+            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
+            Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model && _mozc.Value is { } mozc
+                ? new Conversion.Engines.ZenzaiConverter(server, model, Conversion.Engines.ZenzaiConverter.ServerRecords(Meltype.Config.AppPaths.DataDirectory), mozc, ZenzaiTimeoutMs)
+                : null);
+    }
 
     /// <summary>アプリ (MeltypeRuntime) と同じく、同梱の語句を Mozc のユーザー辞書に渡す。</summary>
-    private static Engine.MozcConverter WithBuiltInPhrases(Engine.MozcConverter mozc)
+    private static Conversion.Engines.MozcConverter WithBuiltInPhrases(Conversion.Engines.MozcConverter mozc)
     {
         if (!mozc.SetUserDictionary([.. new Meltype.Dictionary.UserDictionary(null).EngineWords().Words.Select(w => (w.Reading, w.Word, w.Pos))]))
-            throw new InvalidOperationException("Mozc の変換ヘルパーが同梱の語句を受け取りませんでした");
+            throw new InvalidOperationException("Mozc が同梱の語句を受け取りませんでした");
         return mozc;
     }
 
-    private static readonly Lazy<Dictionary.TranslationDictionary> Translations = new(Dictionary.TranslationDictionary.Load);
-
     // bot の runner は CPU だけで計算するので、アプリより長く待つ (待ちきれなかった答えを ZenzaiConverter は捨てて、しばらく休む)
     private const int ZenzaiTimeoutMs = 30000;
-    private static readonly Lazy<Engine.ZenzaiConverter?> Zenzai = new(() =>
-        Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_SERVER") is { Length: > 0 } server &&
-        Environment.GetEnvironmentVariable("MELTYPE_ZENZAI_MODEL") is { Length: > 0 } model
-            ? new Engine.ZenzaiConverter(server, model, ZenzaiTimeoutMs, mozc: Mozc.Value)
-            : null);
+
+    /// <summary>MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL の Zenzai (無ければ null)。</summary>
+    public Conversion.Engines.ZenzaiConverter? ZenzaiEngine => _zenzai.Value;
 
     /// <summary>MELTYPE_ZENZAI_SERVER と MELTYPE_ZENZAI_MODEL があるか (ファイルがあるかは <see cref="StartZenzai"/> で確かめる)。</summary>
-    public static bool HasZenzai => Zenzai.Value is not null;
+    public bool HasZenzai => _zenzai.Value is not null;
 
     /// <summary>Zenzai の llama-server を起動して、答えられるまで待つ。使えなければその理由、使えれば null。</summary>
-    public static string? StartZenzai()
+    public string? StartZenzai()
     {
-        if (Zenzai.Value is not { IsInstalled: true } zenzai) return "llama-server かモデルのファイルがありません";
+        if (_zenzai.Value is not { IsInstalled: true } zenzai) return "llama-server かモデルのファイルがありません";
         zenzai.WarmUp();
         for (var i = 0; i < 200 && !zenzai.IsReady && !zenzai.GaveUp; i++) Thread.Sleep(300);
         return zenzai.IsReady ? null : "llama-server が起動しませんでした";
     }
 
+    /// <summary>
+    /// Zenzai も使って打つ Meltype キーボード (--jht が Mozc だけの結果と並べて出す)。MELTYPE_ZENZAI_SERVER・MELTYPE_ZENZAI_MODEL が無いか、
+    /// --judge-only なら null。Zenzai が起動しなければ例外にする (Mozc だけの結果を Zenzai の結果として数えないように)。
+    /// </summary>
+    public Func<TypingHarness.Keyboard>? ZenzaiKeyboard()
+    {
+        if (_mozc.Value is null || !HasZenzai) return null;
+        if (StartZenzai() is { } error) throw new InvalidOperationException(error);
+        return () => Keyboard(zenzai: true);
+    }
+
     /// <summary>打った後に、Zenzai が途中で答えなくなっていた理由 (答えなかった変換は Mozc の結果になる)。答えていれば null。</summary>
-    public static string? ZenzaiFailure => Zenzai.Value switch
+    public string? ZenzaiFailure => _zenzai.Value switch
     {
         { GaveUp: true } => "Zenzai が続けて答えませんでした",
         { IsResting: true } => $"Zenzai の答えが {ZenzaiTimeoutMs / 1000} 秒以内に届きませんでした",
         _ => null,
     };
 
-    /// <summary>MELTYPE_MOZC の Mozc (--judge-only なら null)。</summary>
-    public static Engine.MozcConverter? Engine => Mozc.Value;
+    /// <summary>Mozc (--judge-only なら null)。</summary>
+    public Conversion.Engines.MozcConverter? Engine => _mozc.Value;
 
-    public static Dictionary.TranslationDictionary TranslationDictionary => Translations.Value;
+    public Dictionary.TranslationDictionary TranslationDictionary => _translations.Value;
 
-    public static string EngineName => Mozc.Value is not null ? "Mozc" : "なし (判定だけ)";
+    public string EngineName => _mozc.Value is not null ? "Mozc" : "なし (判定だけ)";
 
     /// <summary>漢字の読み (Mozc の逆変換。--jht が出てほしい文の読みを求める)。--judge-only なら null。</summary>
-    public static Func<string, string?>? ReadingOf => Mozc.Value is { } mozc ? mozc.Reading : null;
+    public Func<string, string?>? ReadingOf => _mozc.Value is { } mozc ? mozc.Reading : null;
 
     /// <summary>アプリと同じ設定の Meltype キーボード (ライブ変換 ON、--judge-only でなければ Mozc で変換)。</summary>
-    public static TypingHarness.Keyboard Keyboard() => Keyboard(zenzai: false);
+    public TypingHarness.Keyboard Keyboard() => Keyboard(zenzai: false);
 
     /// <summary>
     /// <see cref="Keyboard()"/> の、zenzai なら Zenzai の答えも使うもの。history・languages は学習データ (無ければ新しく作る)。
     /// 確定しても Meltype に覚えさせない (覚えないように求める入力欄で打つ。覚えたものは読む)。覚えさせると、前の打ち方・前の文で確定した
     /// 変換が次の打ち方の結果を変えてしまう (確かめたいのは、まだ何も覚えていない人か、--repro の --learn の手順だけを覚えた人の変換)。
     /// </summary>
-    public static TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
+    public TypingHarness.Keyboard Keyboard(bool zenzai, Learning.ConversionHistory? history = null, Detection.LanguageMemory? languages = null)
     {
         // アプリと同じく Mozc と Zenzai を合わせた変換エンジンを使う。答えが届くまで待つ (LateResults にしない)
-        var converter = Mozc.Value is { } engine ? new Engine.HybridConverter(engine, zenzai ? () => Zenzai.Value : null) : null;
-        return new(live: true, history: history, converter: converter is null ? null : converter,
-            moreCandidates: converter is null ? null : reading => converter.Candidates(reading, long.MaxValue),
-            userDictionary: new Meltype.Dictionary.UserDictionary(null), languages: languages, translations: Translations.Value)
+        var converter = _mozc.Value is { } engine ? new Conversion.Engines.HybridConverter(engine, zenzai ? () => _zenzai.Value : null) : null;
+        return new(live: true, history: history, converter: converter,
+            userDictionary: new Meltype.Dictionary.UserDictionary(null), languages: languages, translations: _translations.Value)
         { Private = true };
     }
 
 
-    public static void Run(string keys)
+    public void Run(string keys)
     {
         Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         var typed = new string(keys.Where(c => c is >= ' ' and <= '~').Take(MaxKeys).ToArray()).Trim();

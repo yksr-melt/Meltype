@@ -7,7 +7,7 @@ using Meltype.Config;
 namespace Meltype.Learning;
 
 /// <summary>
-/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/contexts.txt)。
+/// 文脈の手がかりで変換を選ぶ規則 (dictionaries/tables/contexts.txt)。
 /// 形式は 1 行に「読み 候補 : 手がかり 手がかり …」。前後の文字列に手がかりが含まれていれば、その候補を最初にする
 /// (気温 が近くにあれば あつい → 暑い、財布 なら かわ → 革)。変換エンジンだけでは文脈を読み切れない語を補う。
 /// </summary>
@@ -122,9 +122,18 @@ internal sealed class ConversionHistory
     internal static bool IsLearnableReading(string reading) =>
         reading.Length >= 2 || reading.Length == 1 && reading[0] is < 'ぁ' or > 'ヿ' && !char.IsAsciiLetter(reading[0]);
 
-    public ConversionHistory(string? path)
+    /// <summary>
+    /// 前の版が覚えた記号だけの読み (？ ＊ ’ ” ￥) を、打った半角の読み (? * ' " \) にする。今の版は、記号を打った半角のまま読みにする。
+    /// 読みに半角の記号があれば、今の版が覚えた読みなので変えない。
+    /// </summary>
+    internal static string TypedSymbolReading(string reading) =>
+        reading.Length > 0 && reading.All(c => c is '’' or '”' or '￥' || c is >= '！' and <= '～' && !char.IsLetterOrDigit(c))
+            ? string.Concat(reading.Select(c => c switch { '’' => '\'', '”' => '"', '￥' => '\\', _ => (char)(c - 0xFEE0) }))
+            : reading;
+
+    public ConversionHistory(string? path, LearningSaves? saves = null)
     {
-        _saver = new DeferredSaver(Write);
+        _saver = new DeferredSaver(Write, saves);
         _path = path;
         _stamp = new FileStamp(path);
         _entries = new(StringComparer.Ordinal);
@@ -141,9 +150,9 @@ internal sealed class ConversionHistory
             // 値・Text が null の読みは捨てる (手で書き換えたファイル・細工したバックアップ。System.Text.Json は辞書の値の null を拒まない)
             if (loaded is not null)
                 foreach (var (reading, entry) in loaded)
-                    if (entry?.Text is not null && IsLearnableReading(reading) && !StaleWords.IsStale(reading, entry.Text)) entries[reading] = entry;
+                    if (entry?.Text is not null && IsLearnableReading(reading) && !StaleWords.IsStale(reading, entry.Text)) entries[TypedSymbolReading(reading)] = entry;
         }, stamp);
-        return read ? entries : null;
+        return read == Config.DataFileRead.Loaded ? entries : null;
     }
 
     /// <summary>ほかのプロセス (設定アプリ) が conversions.json を書き換えていたら読み直す (<see cref="FileStamp"/>)。</summary>
@@ -260,14 +269,22 @@ internal sealed class ConversionHistory
         _saver.WriteNow();
     }
 
-    /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (トレイの「最近の学習を消す」)。忘れた数を返す。</summary>
+    /// <summary>sinceUtc 以後に覚えた (使った) 変換の読み (新しい順)。<see cref="CountSince"/> と <see cref="ForgetSince"/> は同じ一覧を使う。</summary>
+    private List<string> RecentKeys(DateTime sinceUtc)
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
+    }
+
+    /// <summary>sinceUtc 以後に覚えた (使った) 変換の数 (<see cref="ForgetSince"/> で消える件数。削除前の確認に使う)。</summary>
+    public int CountSince(DateTime sinceUtc) => RecentKeys(sinceUtc).Count;
+
+    /// <summary>sinceUtc より後に覚えた (使った) 変換を忘れる (設定アプリの「最近の学習を消す」)。忘れた数を返す。</summary>
     public int ForgetSince(DateTime sinceUtc)
     {
-        List<string> recent;
+        var recent = RecentKeys(sinceUtc);
+        if (recent.Count == 0) return 0;
         lock (_gate)
         {
-            recent = _entries.Where(e => e.Value.Used >= sinceUtc).Select(e => e.Key).ToList();
-            if (recent.Count == 0) return 0;
             foreach (var reading in recent) _entries.Remove(reading);
             Version++;
         }

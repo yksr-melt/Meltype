@@ -1,0 +1,51 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Copyright (C) 2026 Meltype Contributors -->
+
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>タイピング調査 | Meltype</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#3aaee8">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css">
+  <script type="module" src="/assets/js/dashboard-typing.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">本文へ移動</a>
+
+  <header class="site-header" data-header>
+    <div class="header-inner">
+      <a class="brand" href="/" aria-label="Meltype のトップ">
+        <img src="/assets/img/logo-small.png" alt="" width="120" height="60">
+      </a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" data-nav-toggle>
+        <svg class="ic"><use href="/assets/img/icons.svg#i-menu"/></svg>
+        <span class="sr-only">メニュー</span>
+      </button>
+      <nav class="site-nav" id="site-nav" aria-label="サイト内の移動" data-nav>
+        <a href="/">トップ</a>
+        <a href="/report/">報告のフォーム</a>
+        <a href="/dashboard/">報告ダッシュボード</a>
+        <a class="is-current" href="/dashboard/typing/" aria-current="page">タイピング調査</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="dash wrap">
+      <div class="dash-head"><h1 class="dash-title">タイピング調査</h1></div>
+      <section class="panel typing-export" aria-label="集まった記録">
+        <button class="btn btn-ghost btn-small" type="button" data-typing-export><svg class="ic"><use href="/assets/img/icons.svg#i-download"/></svg>JSON Lines で書き出す</button>
+        <div class="typing-counts" data-typing-counts></div>
+        <div class="typing-flagged" data-typing-flagged></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
