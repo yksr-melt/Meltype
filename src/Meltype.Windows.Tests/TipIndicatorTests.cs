@@ -147,9 +147,10 @@ public static class TipIndicatorTests
         var inspector = composition.Focus;
         var fields = typeof(FocusInspector);
         var stateType = fields.GetNestedType("FocusState", BindingFlags.NonPublic)!;
+        // 調べ終えた結果は、調べた世代を持つ (今の世代と同じなら調べ終えている)
+        var sequence = (long)fields.GetField("_focusSequence", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(inspector)!;
         fields.GetField("_state", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector,
-            Activator.CreateInstance(stateType, new FocusInfo(true, false, new Rectangle(area.Left + 40, area.Top + 40, 200, 24), "Edit \"名前で検索\" ()"), IntPtr.Zero));
-        fields.GetField("_resolvedSequence", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(inspector, 0L);
+            Activator.CreateInstance(stateType, sequence, new FocusInfo(true, false, new Rectangle(area.Left + 40, area.Top + 40, 200, 24), "Edit \"名前で検索\" ()"), IntPtr.Zero));
         Assert.True(inspector is { Resolved: true, Current: { IsTextInput: true, IsPassword: false } }, "直前の欄が入力欄と判定済み");
         Assert.Equal<Point?>(null, Shown("CaretMoved", "", entered), "入力欄に入った知らせに位置が無ければ、表示しない");
         // UI Automation は、フォーカスを一度も調べていないこの FocusInspector では、キャレットを探したときにしか作らない (CaretBounds は最大 60ms 待つ)
