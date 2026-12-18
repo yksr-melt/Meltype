@@ -38,7 +38,6 @@ on:
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
       - 'dictionaries/**'
-      - 'special/**'
       - 'nuget.config'
       - 'global.json'
       - 'Directory.Build.props'

@@ -29,7 +29,7 @@ buildDotnetModule {
       ../../src/Meltype.Core.DevTools
       ../../dictionaries/words
       ../../dictionaries/tables
-      ../../special
+      ../../dictionaries/special
       ../../native/mozc/src
     ];
   };

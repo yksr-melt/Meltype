@@ -22,7 +22,6 @@ on:
       - 'src/Meltype.Core.CApi/**'
       - 'src/Meltype.Settings/**'
       - 'dictionaries/**'
-      - 'special/**'
       - 'native/mozc/**'
       - 'native/zenzai/**'
       - '.github/workflows/mac.yml'

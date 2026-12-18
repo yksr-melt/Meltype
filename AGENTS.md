@@ -122,7 +122,7 @@ dotnet run --project src/Meltype.Core.DevTools -- --segments kyouhagoogle # 単�
 dotnet run --project src/Meltype.Core.DevTools -- --expect src/Meltype.Core.DevTools/data/issue-cases.tsv out.json # 報告された誤変換
 dotnet run --project src/Meltype.Core.DevTools -- --version
 
-# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/・special/ は WordDictionaryTests が検査する)
+# 辞書を変更したとき (dictionaries/tables/ は check-dictionaries.ts、dictionaries/words/・dictionaries/special/ は WordDictionaryTests が検査する)
 node tools/check-dictionaries.ts
 dotnet test --project src/Meltype.Core.Tests --filter-class '*WordDictionaryTests'
 ```

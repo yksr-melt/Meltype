@@ -34,7 +34,7 @@ Core は `mozc_server` につないだら、Mozc の命令 `SEND_ENGINE_RELOAD_R
 `mozc_server` は語を空にしてビルドし、`mozc.data` は Mozc のデータのターゲット (`//data_manager/oss:mozc_dataset_for_oss`) だけをビルドするので、語の辞書を変えても `mozc_server` は変わりません。
 `mozc.data` は、同じ Mozc (`MOZC_COMMIT`) から作った `mozc_server` でしか読めません。ビルドスクリプトは、Mozc-UT の辞書を Mozc を置く場所の `ut-dictionaries/` に取ってきて、次のビルドで使い回します。
 
-Mozc のユーザー辞書は、語が 100 語ほど増えるとほかの語が効かなくなるので (#3047)、語の辞書の活用する語と、Mozc・Zenzai の誤変換を直す語 (`special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) だけを渡します (`UserDictionary.cs`)。
+Mozc のユーザー辞書は、語が 100 語ほど増えるとほかの語が効かなくなるので (#3047)、語の辞書の活用する語と、Mozc・Zenzai の誤変換を直す語 (`dictionaries/special/cheap-zenzai-clone.txt`・`zenzai-guesses-wrong.txt`) だけを渡します (`UserDictionary.cs`)。
 
 ## パッチ
 

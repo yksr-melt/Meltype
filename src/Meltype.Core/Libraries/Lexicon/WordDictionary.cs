@@ -59,7 +59,7 @@ internal static class WordDictionary
     public static ImmutableArray<string> EmbeddedNames { get; } = [.. DictionarySource.EmbeddedNames(DictionarySource.Words)];
 
     /// <summary>
-    /// Mozc・Zenzai が誤変換する語の辞書 (special/ のファイル)。変換では Mozc のユーザー辞書に渡し (UserDictionary)、
+    /// Mozc・Zenzai が誤変換する語の辞書 (dictionaries/special/ のファイル)。変換では Mozc のユーザー辞書に渡し (UserDictionary)、
     /// 日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// 扱いはどのファイルも同じで、ファイルは語の意味で分けてある
     /// (cheap-zenzai-clone.txt: Mozc が知っているけど、スコアリングを間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
@@ -215,7 +215,7 @@ internal static class WordDictionary
     /// Common と Rare は日本語の語の読みの「読み&lt;TAB&gt;活用の種類」の行 (readings.txt の形)、Spellings は英字の綴りの行 (english-words.txt の形)。どれも先頭に改行を付ける。
     /// <list type="bullet">
     /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
-    /// <item>絵文字の辞書 (special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
+    /// <item>絵文字の辞書 (dictionaries/special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
     /// </list>
     /// </summary>

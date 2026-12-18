@@ -385,7 +385,7 @@ and Australian word list.  It is under the following copyright:
   SUCH DAMAGE.
 ```
 
-### 絵文字の辞書 (special/emoji-cldr.txt)
+### 絵文字の辞書 (dictionaries/special/emoji-cldr.txt)
 
 Unicode CLDR の絵文字の日本語の名前・キーワード (common/annotations/ja.xml, common/annotationsDerived/ja.xml) から、読みを付けて作りました。Unicode License v3 (SPDX: Unicode-3.0) です。
 
