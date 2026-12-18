@@ -78,6 +78,11 @@ public static class ProjectInfo
     /// <summary>不具合報告 (1-bug.yml) を開く URL (設定アプリの「GitHub で報告…」)。</summary>
     public static string BugReportUrl(Settings settings) => GitHubReportUrl("1-bug.yml", BugReportOs(settings), CoreVersion, Environment(settings));
 
+    /// <summary>「変換・判定の間違い」(2-misdetection.yml) を開く URL (設定アプリの「誤判定を報告…」)。OS の値はひな形の選択肢と同じ文字列にする。</summary>
+    public static string MisdetectionReportUrl(Settings settings) =>
+        GitHubReportUrl("2-misdetection.yml", OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "Mac" : "Linux", CoreVersion, Environment(settings)) +
+        $"&zenzai={Uri.EscapeDataString(settings.UseZenzai ? "使っている" : "使っていない")}";
+
     /// <summary>
     /// 1-bug.yml の OS の選択肢 (ひな形の選択肢と同じ文字列でないと選ばれない)。
     /// Linux は fcitx5 か IBus かを設定アプリから知る方法が無いので空にして、報告する人に選んでもらう。
@@ -86,21 +91,6 @@ public static class ProjectInfo
         OperatingSystem.IsWindows() ? (settings.Mode == InputMode.Tsf ? "Windows (Meltype IME)" : "Windows (Meltype キーボード)")
         : OperatingSystem.IsMacOS() ? "macOS"
         : "";
-
-    /// <summary>
-    /// 自分で直した誤判定を、「変換・判定の間違い」のひな形 (2-misdetection.yml) に入れた状態で開く URL (issue #284)。
-    /// 欄の id (typed・actual・expected・key・zenzai・context) は、ひな形と合わせる。
-    /// Zenzai の欄は、直したときの「Zenzai を使う」の設定 (Correction.Zenzai) で入れる。分からなければ空のまま (issue #1197)。
-    /// </summary>
-    public static string MisdetectionReportUrl(Meltype.Diagnostics.Correction correction, string os, string version, string environment) =>
-        GitHubReportUrl("2-misdetection.yml", os, version, environment) +
-        $"&title={Uri.EscapeDataString("[誤判定] " + correction.Typed)}" +
-        $"&typed={Uri.EscapeDataString(correction.Typed)}" +
-        $"&actual={Uri.EscapeDataString(correction.Shown)}" +
-        $"&expected={Uri.EscapeDataString(correction.Corrected)}" +
-        $"&key={Uri.EscapeDataString(correction.LastKey)}" +
-        (correction.Zenzai is { } on ? $"&zenzai={Uri.EscapeDataString(on ? "使っている" : "使っていない")}" : "") +
-        $"&context={Uri.EscapeDataString(correction.Before)}";
 
     /// <summary>
     /// 実行環境 (不具合報告に入れる。1 行ずつ「項目: 値」。入力した文字は入れない)。

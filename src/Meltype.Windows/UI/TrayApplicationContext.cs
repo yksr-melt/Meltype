@@ -23,7 +23,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
-    private CorrectionReportDialog? _correctionDialog;
     private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
@@ -367,7 +366,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
             switch (window)
             {
                 case AppWindow.Guide: ShowWelcome(); break;
-                case AppWindow.Corrections: ShowCorrections(); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
             }
@@ -379,17 +377,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _engine.Enabled = !_engine.Enabled;
         // 設定で通知を OFF にしていれば出さない (Windows の通知は音も鳴る)。
         if (_engine.Settings.ShowNotifications) ShowBalloonTip(1500, "Meltype", _engine.Enabled ? "Meltype を有効にしました" : "Meltype を一時停止しました");
-    }
-
-    private void ShowCorrections()
-    {
-        if (_correctionDialog is { IsDisposed: false })
-        {
-            FormControls.Raise(_correctionDialog);
-            return;
-        }
-        _correctionDialog = FormControls.RaiseWhenShown(new CorrectionReportDialog(_composition.Corrections, _engine.Running));
-        _correctionDialog.Show();
     }
 
     /// <summary>動作モードを Meltype IME にする。</summary>
@@ -460,7 +447,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _keyboard.Dispose();
         _saves.FlushAll();
         // フォームが使う変換サービスより先に、フォームを閉じる。
-        _correctionDialog?.Close();
         _welcomeForm?.Close();
         _updateCheckForm?.Close();
         _composition.Dispose();

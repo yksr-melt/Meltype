@@ -350,7 +350,6 @@ internal static class ImeSession
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,
             NowPlaying = env.Parts.NowPlaying,
-            Corrected = env.Parts.Corrected,
             Before = before,
             EditableBefore = keyField is { CanRemove: true, Composing: false, Selection: null or "" } field ? field.Before : null,
             After = state.Field?.After,

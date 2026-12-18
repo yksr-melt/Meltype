@@ -159,11 +159,11 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>
     /// 入力欄 1 つの本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄と共有する。
-    /// lateResults は、フロントが変換エンジンの答えを後から受け取れるか (<see cref="ConversionReady"/> で refresh を送る)。corrected は、ユーザーが判定を直したとき。
+    /// lateResults は、フロントが変換エンジンの答えを後から受け取れるか (<see cref="ConversionReady"/> で refresh を送る)。
     /// </summary>
     /// <param name="countKeys">受け持った打鍵を数える (<see cref="StartKeyCount"/> を呼んだとき)。フックで数える Windows では付けない。</param>
-    public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, Action<Correction>? corrected = null, bool countKeys = false) =>
-        new(environment, SessionParts(Converter, Converter.Reading, corrected) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
+    public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, bool countKeys = false) =>
+        new(environment, SessionParts(Converter, Converter.Reading) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
 
     private KeyCounter? _keyCounter;
     private ITimer? _keyCountSave;
@@ -270,7 +270,7 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。converter は変換エンジン (テストでは偽物)。</summary>
     /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="HybridConverter.Reading"/>)。</param>
-    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, string?> readingOf, Action<Correction>? corrected = null)
+    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, string?> readingOf)
     {
         var services = _shared with
         {
@@ -283,7 +283,6 @@ public sealed class MeltypeRuntime : IDisposable
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,
             ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
-            Corrected = corrected,
             Time = _time,
         };
     }
