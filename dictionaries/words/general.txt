@@ -1,7 +1,7 @@
 # Meltype 語の辞書: ジャンルの無い語 (GPL-3.0-or-later)
 # Copyright (C) 2026 Meltype Contributors
 # Mozc (変換エンジン) が出せない語・文節を間違える語のうち、ほかの語の辞書のジャンルに入らない語。
-# Mozc が知っていて最初の候補に出さない語と、語でない句 (したので) は入れない (special/cheap-zenzai-clone.txt)。
+# Mozc が知っているけど、スコアリングを間違える語句は入れない (special/cheap-zenzai-clone.txt)。
 # 報告された例は src/Meltype.Core.DevTools/data/issue-cases.tsv にも書く。Mozc を更新して例が辞書なしで通るようになった語句は消す。
 # 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)。動詞・形容詞は終止形を CLASS と一緒に書く
 # Mozc の辞書に無い読みの語

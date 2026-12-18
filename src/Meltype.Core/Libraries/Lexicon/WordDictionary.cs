@@ -62,7 +62,7 @@ internal static class WordDictionary
     /// Mozc・Zenzai が誤変換する語の辞書 (special/ のファイル)。変換では Mozc のユーザー辞書に渡し (UserDictionary)、
     /// 日英の判定では語の辞書と同じに使う (<see cref="JudgingTexts"/>)。
     /// 扱いはどのファイルも同じで、ファイルは語の意味で分けてある
-    /// (cheap-zenzai-clone.txt: Mozc が間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
+    /// (cheap-zenzai-clone.txt: Mozc が知っているけど、スコアリングを間違える語。zenzai-guesses-wrong.txt: Mozc は正しく、Zenz が間違える語)。
     /// zenzai-guesses-wrong.txt は、Mozc のユーザー辞書の語の文節を Zenzai の答えで置き換えない (HybridConverter) ことで効く。
     /// </summary>
     public static ImmutableArray<string> EngineFixNames { get; } = ["cheap-zenzai-clone.txt", "zenzai-guesses-wrong.txt"];
