@@ -32,7 +32,7 @@ public static class DomainCandidateTests
             var index = candidates.IndexOf("小鳥遊ホシノ");
             Assert.True(index is > 0 and < 9, string.Join(",", candidates));
             Assert.Equal(1, candidates.Count(c => c == "小鳥遊ホシノ"));
-            k.Type((index + 1).ToString());
+            k.Type((index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
             Assert.Equal("小鳥遊ホシノ", k.Host.Document);
         }
     }
