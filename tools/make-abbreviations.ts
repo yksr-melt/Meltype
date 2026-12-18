@@ -8,7 +8,7 @@
 // 問い合わせ (どの項目を略語にするか) は tools/make-abbreviations.rq。
 // 略語の読みは、英字で書く語の辞書 (loanwords.txt。JMdict の読み: なとー・あせあん) にあればその読み、無ければ英字を 1 字ずつ読んだもの (えーえーえーえす)。
 // 略語は Mozc に読ませない。丸ごと読ませると略語の一部を別の語として読み (AAP → あすきーあーとぴー)、英字 1 字は読まない (A → A) ので。
-// 正式名の読みは Mozc (MELTYPE_MOZC の mozc_server) の逆変換で作る (DevTools の --mozc-reading)。Wikidata の仮名表記 (P1814) は日本の項目にしか無いので。
+// 正式名の読みは Mozc (MELTYPE_MOZC の mozc_server) の逆変換で作る (DevTools の --mozc-convert --reverse)。Wikidata の仮名表記 (P1814) は日本の項目にしか無いので。
 // Wikidata のデータは CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing)。
 // Wikidata 公式の問い合わせ (query.wikidata.org) では、略称を持つ項目すべてを調べると時間切れになるので、
 // 同じ Wikidata のデータを引ける QLever (https://qlever.dev) に問い合わせる。
@@ -64,7 +64,8 @@ const answer = execFileSync(
     "--project",
     join(root, "src", "Meltype.Core.DevTools"),
     "--",
-    "--mozc-reading",
+    "--mozc-convert",
+    "--reverse",
   ],
   {
     input: texts.join("\n") + "\n",
@@ -77,7 +78,8 @@ const readings = new Map(
     .replace(/\r/g, "")
     .split("\n")
     .slice(0, texts.length)
-    .map((reading, i) => [texts[i]!, reading]),
+    // 1 行に [[読み]] の JSON
+    .map((line, i) => [texts[i]!, (JSON.parse(line) as string[][])[0]![0]!]),
 );
 if (readings.get("北大西洋条約機構") !== "きたたいせいようじょうやくきこう")
   throw new Error(
