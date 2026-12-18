@@ -104,7 +104,6 @@ internal static class WindowsCards
         _ when AppPaths.IsPortable => [],
         nameof(Settings.Enabled) => [StartupCard()],
         nameof(Settings.AutoUpdate) => [WindowCard("今すぐ更新を確認", AppWindow.CheckForUpdate, "確認")],
-        nameof(Settings.ShowReleaseNotesAfterUpdate) => [WindowCard("リリースノート", AppWindow.ReleaseNotes)],
         _ => [],
     };
 

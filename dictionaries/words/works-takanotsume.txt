@@ -1,0 +1,6 @@
+# Meltype 語の辞書: 秘密結社 鷹の爪 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 秘密結社 鷹の爪の登場人物 (#3085)。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+デラックスファイター	CLASS PROPER_NOUN	READING でらっくすふぁいたー
+DXファイター	CLASS PROPER_NOUN	READING でらっくすふぁいたー

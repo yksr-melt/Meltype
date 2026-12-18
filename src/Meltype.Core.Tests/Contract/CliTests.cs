@@ -33,16 +33,16 @@ public static class CliTests
         // --learn の手順で選んだ変換を覚えてから打つ。打つ入力欄は覚えたものを読むだけで、覚えない
         var history = new Meltype.Learning.ConversionHistory(null);
         TypingHarness.Keyboard Create() => new(live: true, history: history) { Private = true };
-        var learned = Repro.Learn(Create, [Repro.Lesson.Parse("toutennwo → 読点を")]);
-        Assert.Equal("読点を", string.Join(",", learned ?? []), "手順で確定したもの");
+        var learned = Repro.Learn(Create, [Repro.Lesson.Parse("toutennwo → 、を")]);
+        Assert.Equal("、を", string.Join(",", learned ?? []), "手順で確定したもの");
         var result = Repro.Run(Create, "toutennwo", "enter", convert: true);
-        Assert.Equal("読点を", result.Committed, "手順で選んだ変換で確定する。手順で確定したものは前の文にならない");
-        Assert.Equal("読点を", result.Converted, "手順で選んだ変換が最初の候補になる");
+        Assert.Equal("、を", result.Committed, "手順で選んだ変換で確定する。手順で確定したものは前の文にならない");
+        Assert.Equal("、を", result.Converted, "手順で選んだ変換が最初の候補になる");
         Assert.Equal(1, history.Count, "打った入力欄は覚えない");
 
         Assert.True(Repro.Learn(Create, []) is null, "手順が無ければ学習を出さない");
         var fresh = Repro.Run(() => new TypingHarness.Keyboard(live: true) { Private = true }, "toutennwo", "space", convert: true);
-        Assert.True(fresh.Converted != "読点を", "覚えていなければ変換エンジンの最初の候補: " + fresh.Converted);
+        Assert.True(fresh.Converted != "、を", "覚えていなければ変換エンジンの最初の候補: " + fresh.Converted);
     }
 
     private sealed class ContextConverter : TestConverter

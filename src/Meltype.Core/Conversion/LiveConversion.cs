@@ -71,7 +71,7 @@ internal static class LiveConversion
     private static TypingClause.Converted LiveClause(Clause clause, ConversionEnv env)
     {
         // ライブ変換は、かなで打った部分を英字にしない (#2604)。英字表記にするかは変換エンジンの辞書でなく打ち方で決まり、
-        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と、Mozc がユーザー辞書の語 (登録した語・同梱の mozc.txt の語) にした変換だけ。
+        // 英字は Space の候補で選ぶ。英字になるのは、打った英字と、Mozc がユーザー辞書の語 (登録した語・同梱の語の辞書の活用する語) にした変換だけ。
         var text = clause.First;
         if (clause.Reading.Any(KanaChars.IsKana) && !clause.Reading.Any(IsLatinLetter) && text.Any(IsLatinLetter) &&
             clause is not Clause.Japanese { UserWord: true })

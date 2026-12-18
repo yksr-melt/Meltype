@@ -9,7 +9,7 @@ namespace Meltype.SettingsApp;
 
 /// <summary>
 /// 設定アプリを開いて最初に出すページ。上に Meltype の有効 / 一時停止と動作モード (分類「Meltype」の設定)、
-/// 下に版 (ライセンスの全文は別の窓) と、データフォルダー (設定・辞書・学習データの置き場所) を開くボタン。
+/// 下に版 (リリースノートとライセンスの全文は別の窓) と、データフォルダー (設定・辞書・学習データの置き場所) を開くボタン。
 /// </summary>
 internal static class AboutPage
 {
@@ -35,7 +35,10 @@ internal static class AboutPage
             Pages.Card(
                 Pages.Heading($"Meltype {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}"),
                 Pages.Hint("Copyright (C) 2026 雪代 / Yukishiro。GNU GPL v3 以降で配布する無保証のソフトウェアです。"),
-                Pages.Row(source, SettingEditors.Button("ライセンス…", async () => await Pages.Popup(owner, "ライセンス", 640, Pages.Layout("ライセンス", "", License()))))),
+                Pages.Row(
+                    SettingEditors.Button("リリースノート…", async () => await ReleaseNotesWindow.Show(owner, store, updated: false)),
+                    source,
+                    SettingEditors.Button("ライセンス…", async () => await Pages.Popup(owner, "ライセンス", 640, Pages.Layout("ライセンス", "", License()))))),
             Pages.Card(
                 Pages.Heading("データフォルダー"),
                 Pages.Hint("設定 (config.json)・ユーザー辞書・学習データ・定型文・ログの置き場所です。"),

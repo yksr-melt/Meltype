@@ -1,0 +1,31 @@
+# 〜づけ の duke が英単語になっていた (名前duke)。複合語は数えきれないので、づけ を読みに入れて直す
+namaeduke	なまえづけ
+saiyouduke	さいようづけ
+kanrenduke	かんれんづけ
+dukewo	づけを
+# 大文字の Duke と、英文の中の duke は英字のまま
+Duke	Duke
+duke university	duke university
+# 〜てえ (してえ) の tee、やべ の be が英単語になっていた
+shitee	してえ
+benkyoushitee	べんきょうしてえ
+yaritee	やりてえ
+nemutee	ねむてえ
+yabe	やべ
+yabee	やべえ
+maziyabe	まじやべ
+# 英文の中の tee・be と、Unix の tee コマンドは英字のまま
+golf tee	golf tee
+let it be	let it be
+tee	tee
+teede	teeで
+tee -a log	tee -a log
+# rigure が rig売れ、myon が my音、kebabumenyuu が kebabうメニュー、chijimete が 知事mete になっていた
+rigure	りぐれ
+riguresita	りぐれした
+rig	rig
+rigging	rigging
+myondesu	みょんです
+kebabumenyu-	けばぶめにゅー
+kebab	kebab
+chijimete	ちじめて

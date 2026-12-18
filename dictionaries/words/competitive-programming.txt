@@ -1,0 +1,19 @@
+# Meltype 語の辞書: 競技プログラミング (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 競技プログラミングの用語・サービス・人の名前 (#2833)。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+いもす法	CLASS NOUN	READING いもすほう
+imos法	CLASS NOUN	READING いもすほう
+遅延伝搬反転可能乱択平衡二分木	CLASS NOUN	READING ちえんでんぱはんてんかのうらんたくへいこうにぶんぎ
+二分探索	CLASS NOUN	READING にぶんたんさく	READING にぶたんさく
+セグ木	CLASS NOUN	READING せぐき
+セグメント木	CLASS NOUN	READING せぐめんとぎ
+鹿本	CLASS NOUN	READING しかぼん
+Union-Find	CLASS NOUN	SPELLING union-find	READING ゆにおんふぁいんど
+chokudai	CLASS PROPER_NOUN	SPELLING chokudai	READING ちょくだい
+codon	CLASS PROPER_NOUN	SPELLING codon	READING こどん
+emojicode	CLASS PROPER_NOUN	SPELLING emojicode	READING えもじこーど
+joi	CLASS PROPER_NOUN	SPELLING joi	READING じょい
+yukicoder	CLASS PROPER_NOUN	SPELLING yukicoder	READING ゆきこーだー
+ShareOJ	CLASS PROPER_NOUN	SPELLING shareoj	READING しぇあおーじぇい
+novisteps	CLASS PROPER_NOUN	SPELLING novisteps	READING なびすてっぷす

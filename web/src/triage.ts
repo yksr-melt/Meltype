@@ -145,11 +145,11 @@ export async function createIssue(
       token,
       {
         title,
-        body: issueBody(form, {
-          ...report,
-          fields: JSON.parse(report.fields),
-          attachments,
-        }),
+        body: issueBody(
+          form,
+          { ...report, fields: JSON.parse(report.fields), attachments },
+          env.SITE_ORIGIN || new URL(request.url).origin,
+        ),
         labels: [form.githubLabel],
       },
     );
