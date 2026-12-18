@@ -140,7 +140,7 @@ internal static class Quality
         // ツール名 (Claude Code): code の de を助詞にしない (issue #1001)
         new("英語", "claudecode", "claudecode"),
         new("混在", "claudecodewotukau", "claudecodeをつかう"),
-        // ローマ字として最後まで読めるが日本語の語ではない英単語 (english-readable.txt)
+        // ローマ字として最後まで読めるが日本語の語ではない英単語 (english-even-if-romaji.txt)
         new("英語", "image", "image"),               // issue #852
         new("英語", "doomscroll", "doomscroll"),     // issue #876
         new("英語", "printenv", "printenv"),         // issue #915
@@ -520,7 +520,7 @@ Dictionary<string, (int Pass, int Total)> ByCategory, List<string> Failures, Lis
 
         // 英数状態の検知 (打ち始めの数文字がローマ字なら日本語入力に戻すか): 日本語の辞書の語は英語と決めつけない、よく使う英単語は日本語にしない。
         var scoreEngine = TestSupport.CreateEngine();
-        var japaneseWords = DictionarySource.Load("japanese.txt", null).Where(w => w.Length >= 4).Distinct().ToList();
+        var japaneseWords = DictionarySource.ParseWords(DictionarySource.ReadEmbedded("treat-as-japanese.txt")).Where(w => w.Length >= 4).Distinct().ToList();
         foreach (var word in japaneseWords)
         {
             var result = TestSupport.Classify(scoreEngine, word);

@@ -13,18 +13,18 @@ import { type Issue, checkDictionary } from "./check-dictionaries.ts";
 const messages = (problems: Issue[]): string[] =>
   problems.map((p) => `${p.line}: ${p.message}`);
 
-test("english-readable: 複数の語を置いた行でも、語ごとに重複を見る", () => {
+test("english-even-if-romaji: 複数の語を置いた行でも、語ごとに重複を見る", () => {
   const { errors, warnings } = checkDictionary(
-    "english-readable.txt",
+    "english-even-if-romaji.txt",
     "open close\nopen # 注記\nclosed\n",
   );
   assert.deepEqual(errors, []);
   assert.deepEqual(messages(warnings), ["2: 「open」が 1 行目と重複"]);
 });
 
-test("english-readable: 同じ行を 2 度置くと語ごとに警告", () => {
+test("english-even-if-romaji: 同じ行を 2 度置くと語ごとに警告", () => {
   const { warnings } = checkDictionary(
-    "english-readable.txt",
+    "english-even-if-romaji.txt",
     "feature\nfeature\n",
   );
   assert.deepEqual(messages(warnings), ["2: 1 行目と同じ行"]);
@@ -32,7 +32,7 @@ test("english-readable: 同じ行を 2 度置くと語ごとに警告", () => {
 
 test("ふつうの辞書は行全体で重複を見て、行末の # はコメント", () => {
   const { errors, warnings } = checkDictionary(
-    "english.txt",
+    "treat-as-english.txt",
     "hello world # 注記\nhello world\nhello\n",
   );
   assert.deepEqual(errors, []);
@@ -49,7 +49,7 @@ test("空白を含むパスに置いても辞書を検査する", () => {
       path.join(dir, "tools", "check-dictionaries.ts"),
     );
     fs.writeFileSync(
-      path.join(dir, "dictionaries", "tables", "english-readable.txt"),
+      path.join(dir, "dictionaries", "tables", "english-even-if-romaji.txt"),
       "ab\n",
     );
     const run = spawnSync(
@@ -74,7 +74,7 @@ test("シンボリックリンク経由で起動しても辞書を検査する",
       path.join(dir, "tools", "check-dictionaries.ts"),
     );
     fs.writeFileSync(
-      path.join(dir, "dictionaries", "tables", "english-readable.txt"),
+      path.join(dir, "dictionaries", "tables", "english-even-if-romaji.txt"),
       "ab\n",
     );
     fs.symlinkSync(
@@ -91,12 +91,15 @@ test("シンボリックリンク経由で起動しても辞書を検査する",
   }
 });
 
-test("english-readable / english: 大文字小文字だけ違う語は、Core と同じく同じ語の重複として警告", () => {
-  assert.deepEqual(checkDictionary("english-readable.txt", "open\nOpen\n"), {
-    errors: [],
-    warnings: [{ line: 2, message: "「open」が 1 行目と重複" }],
-  });
-  assert.deepEqual(checkDictionary("english.txt", "hello\nHello\n"), {
+test("english-even-if-romaji / english: 大文字小文字だけ違う語は、Core と同じく同じ語の重複として警告", () => {
+  assert.deepEqual(
+    checkDictionary("english-even-if-romaji.txt", "open\nOpen\n"),
+    {
+      errors: [],
+      warnings: [{ line: 2, message: "「open」が 1 行目と重複" }],
+    },
+  );
+  assert.deepEqual(checkDictionary("treat-as-english.txt", "hello\nHello\n"), {
     errors: [],
     warnings: [{ line: 2, message: "「hello」が 1 行目と重複" }],
   });
@@ -175,24 +178,26 @@ test("propernouns: , 区切りでも大文字小文字だけ違う綴りはエ�
   ]);
 });
 
-test("english / english-readable / japanese: 全角空白は区切りでない (Core は全角空白で繋がった語を捨てる)", () => {
+test("english / english-even-if-romaji / japanese: 全角空白は区切りでない (Core は全角空白で繋がった語を捨てる)", () => {
   assert.deepEqual(
-    messages(checkDictionary("english.txt", "hello　world\n").errors),
+    messages(checkDictionary("treat-as-english.txt", "hello　world\n").errors),
     ["1: 「hello　world」が英字の語でない"],
   );
   assert.deepEqual(
-    messages(checkDictionary("english-readable.txt", "open　close\n").errors),
+    messages(
+      checkDictionary("english-even-if-romaji.txt", "open　close\n").errors,
+    ),
     ["1: 「open　close」が 3 文字以上の英字の語でない"],
   );
   assert.deepEqual(
-    messages(checkDictionary("japanese.txt", "kyou　ashita\n").errors),
+    messages(checkDictionary("treat-as-japanese.txt", "kyou　ashita\n").errors),
     ["1: 「kyou　ashita」が小文字のローマ字でない"],
   );
 });
 
-test("english-readable: , は Core と同じく区切りで、語ごとに重複を見る", () => {
+test("english-even-if-romaji: , は Core と同じく区切りで、語ごとに重複を見る", () => {
   const { errors, warnings } = checkDictionary(
-    "english-readable.txt",
+    "english-even-if-romaji.txt",
     "open,close\nclose\n",
   );
   assert.deepEqual(errors, []);

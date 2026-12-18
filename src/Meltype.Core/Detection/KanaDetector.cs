@@ -65,7 +65,7 @@ internal sealed class KanaDetector
         return index >= 0 && index % 2 == 0 ? table[index + 1] : null;
     }
 
-    /// <summary>辞書 (japanese.txt) の日本語の語のかなか。</summary>
+    /// <summary>辞書 (treat-as-japanese.txt) の日本語の語のかなか。</summary>
     public bool IsJapaneseWord(string kana) => _words.Contains(kana);
 
 

@@ -55,7 +55,7 @@ export interface Issue {
  *   allowRepeats … 中身まで同じ重複を警告しないか。既定は警告する
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
-// 英単語の一覧 (english.txt・english-technical.txt・math-functions.txt)。Core は小文字にして読む
+// 英単語の一覧 (treat-as-english.txt・english-before-suru.txt・math-functions.txt)。Core は小文字にして読む
 const englishWords: Config = {
   format: words((w) =>
     /^[A-Za-z][A-Za-z0-9_'-]*$/.test(w) ? null : `「${w}」が英字の語でない`,
@@ -89,8 +89,8 @@ const dictionaries: Record<string, Config> = {
     allowRepeats: true,
   },
   // Core は小文字にして読むので、大文字を含んでも同じ語
-  "english.txt": englishWords,
-  "english-technical.txt": englishWords,
+  "treat-as-english.txt": englishWords,
+  "english-before-suru.txt": englishWords,
   "math-functions.txt": englishWords,
   "english-words.txt": {
     format: words((w) =>
@@ -107,7 +107,7 @@ const dictionaries: Record<string, Config> = {
     keysOf: (line) => coreTokens(line).map((w) => [w, w]),
   },
   // ローマ字として最後まで読めても英語にする語。ファイル冒頭の決まりどおり 3 文字以上だけ。Core は小文字にして読む
-  "english-readable.txt": {
+  "english-even-if-romaji.txt": {
     format: words((w) =>
       /^[A-Za-z]{3,}$/.test(w) ? null : `「${w}」が 3 文字以上の英字の語でない`,
     ),
@@ -115,7 +115,7 @@ const dictionaries: Record<string, Config> = {
     keysOf: (line) =>
       coreTokens(line).map((w) => [w.toLowerCase(), w.toLowerCase()]),
   },
-  "japanese.txt": {
+  "treat-as-japanese.txt": {
     format: words((w) =>
       /^[a-z]+$/.test(w) ? null : `「${w}」が小文字のローマ字でない`,
     ),
@@ -202,7 +202,7 @@ const dictionaries: Record<string, Config> = {
         : `出し始める読み「${start}」が、読み「${reading}」の打ちかけでない`,
     ]),
   },
-  "misspellings.txt": {
+  "did-you-mean.txt": {
     format: tabbed(1, 2, (fields) =>
       fields.map((f) => (kana.test(f) ? null : `「${f}」がかなでない`)),
     ),

@@ -55,7 +55,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     // ---- 英語のノードの生起コスト ----
     // 知っている英単語 (DictionarySource.LoadEnglish・固有名詞・english-words.txt)
     private const double KnownEnglishCost = 1;
-    // english-readable.txt の語 (open・feature): ローマ字としても読めるが、英語で打つことの多い語
+    // english-even-if-romaji.txt の語 (open・feature): ローマ字としても読めるが、英語で打つことの多い語
     private const double ReadableEnglishCost = 0.7;
     // ユーザーが英字に直して覚えた語。同じ読みの日本語の語 (sushi = すし、重み 1) より軽くする
     private const double LearnedEnglishCost = 0.7;
@@ -463,7 +463,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             }
             if (technical)
             {
-                // 日本語の候補だけを出さない。英語の候補はそのまま使う (open は english-readable.txt の重み 0.7 のまま)
+                // 日本語の候補だけを出さない。英語の候補はそのまま使う (open は english-even-if-romaji.txt の重み 0.7 のまま)
                 foreach (var (edge, cost) in english) OfferEdge(node, state, edge, cost);
                 return;
             }
