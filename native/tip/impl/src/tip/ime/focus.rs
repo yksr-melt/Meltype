@@ -98,7 +98,6 @@ impl Ime {
         }
         // キーを受け取らなくなった: 受け取ったキーを離したことは届かないかもしれないので忘れる
         // (このスレッドで次に押したキーの、離したことまで受け取らないように)
-        self.caret_pipe.borrow_mut().close();
         *self.eaten.borrow_mut() = [false; 256];
     }
 
@@ -230,8 +229,6 @@ impl Ime {
         let clicked = selection_changed && mouse;
         let passed = self.passed.get();
         let mut recent = !clicked && passed.is_some_and(|p| p.at.elapsed() < Duration::from_millis(500));
-        // 選択位置が同じでも、文字の置換で画面上の座標は変わる
-        let update_position = selection_changed || recent;
         let passed_char = passed.and_then(|p| p.ch);
         if passed_char.is_some() {
             // キャレットの直前の更新を確かめ、打鍵は最初の通知だけに結び付ける
@@ -247,15 +244,9 @@ impl Ime {
             ctrl: recent && passed.is_some_and(|p| p.ctrl),
             ..Caret::default()
         };
-        let smooth = self.smooth_caret.get() && update_position;
-        let anchor = if smooth { tsf::caret_rect(cookie, context) } else { None };
-        if let Some(output) = self.send(EventKind::CaretMoved { caret }, Some(&field), QUERY, anchor) {
+        if let Some(output) = self.send(EventKind::CaretMoved { caret }, Some(&field), QUERY, None) {
             self.apply_state(&output.state, Some(&field));
             self.update_lang_bar();
-        }
-        if smooth {
-            // 通知の時点ではアプリの描き直しの前の古い座標・空の四角形のことがあるので、1 回だけ後で読み直す
-            self.defer_caret();
         }
     }
 }

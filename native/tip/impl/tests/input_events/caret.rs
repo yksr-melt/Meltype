@@ -5,7 +5,7 @@
 
 use super::*;
 
-pub(crate) fn check_caret_notifications(context: &ITfContext, client: u32, service: &Service, store: &StoreRef, fake: &Shared, checks: &mut Checks) {
+pub(crate) fn check_caret_notifications(context: &ITfContext, client: u32, service: &Service, fake: &Shared, checks: &mut Checks) {
     let f = || fake.lock().unwrap();
     // アプリが文字を追加し、同じ編集セッションでキャレットをその直後へ進める。text が無ければ position へ動かすだけ
     let edit_at = |text: Option<&str>, position: i32| {
@@ -64,14 +64,8 @@ pub(crate) fn check_caret_notifications(context: &ITfContext, client: u32, servi
     let letter = unsafe { VkKeyScanW(u16::from(b'l')) };
     let plain_letter = letter != -1 && (letter as u16) >> 8 == 0;
     if plain_letter {
-        // アプリがカーソルの直前の文字を置き換え、選択位置を保ったまま表示の位置だけを変える
-        {
-            let mut fake = f();
-            fake.caret_events.clear();
-            fake.immediate_caret = Value::Null;
-            fake.deferred_caret = Value::Null;
-        }
-        store.borrow_mut().caret_rect = Some(RECT { left: 120, top: 100, right: 121, bottom: 120 });
+        // アプリがカーソルの直前の文字を置き換え、選択位置を保つ
+        f().caret_events.clear();
         let passed = pass_key(u32::from(letter as u8));
         let target = context.clone();
         let replaced = edit(context, client, move |cookie| unsafe {
@@ -83,28 +77,14 @@ pub(crate) fn check_caret_notifications(context: &ITfContext, client: u32, servi
             }
             range.SetText(cookie, 0, &[u16::from(b'W')])
         });
-        let at_x = |rect: &Value, x: i64| rect.as_array().is_some_and(|r| r.len() == 4 && r[0].as_i64() == Some(x));
         let events = f().caret_events.clone();
         if events.len() != 1 {
             println!("  caret notifications: {events:?}");
         }
         checks.check(
-            passed
-                && replaced.is_ok()
-                && events.len() == 1
-                && events[0]["moved"].as_bool() == Some(false)
-                && events[0].get("passedChar").is_none()
-                && at_x(&f().immediate_caret, 120),
-            "text-only edit sends the visual caret without a printable key",
+            passed && replaced.is_ok() && events.len() == 1 && events[0]["moved"].as_bool() == Some(false) && events[0].get("passedChar").is_none(),
+            "text-only edit sends the caret notification without a printable key",
         );
-        // レイアウトが後から更新された場合も、タイマーから取り直した座標が届く
-        store.borrow_mut().caret_rect = Some(RECT { left: 140, top: 100, right: 141, bottom: 120 });
-        let deadline = Instant::now() + Duration::from_millis(500);
-        while f().deferred_caret.is_null() && Instant::now() < deadline {
-            unsafe { MsgWaitForMultipleObjects(None, false, 20, QS_ALLINPUT) };
-            pump();
-        }
-        checks.check(at_x(&f().deferred_caret, 140), "text-only edit refreshes the visual caret after layout");
     }
     let ready = plain_letter && edit_at(Some("sample"), 0).is_ok();
     checks.check(ready, "caret test context accepts text and an unmodified l key");
