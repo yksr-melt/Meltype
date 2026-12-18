@@ -36,6 +36,10 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 隙自語	CLASS NOUN	READING すきじご	READING すきじがたり	READING すきじかたり	READING すきじがた
 # 辞書追加リクエストのメモの語
 蛍石	CLASS NOUN	READING けいせき
+珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
+年周	CLASS NOUN	READING ねんしゅう
+強襲艦	CLASS NOUN	READING きょうしゅうかん
+妖夢	CLASS PROPER_NOUN	READING ようむ
 # Issue #2606
 落とす	CLASS VERB_GODAN_S	READING おとす
 墜とす	CLASS VERB_GODAN_S	READING おとす
@@ -104,6 +108,21 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 シルベスタ	CLASS PROPER_NOUN	READING しるべすた
 # ごじしゅうせい が 五次修正 (Zenzai では 5次修正) になっていた (#2594)
 誤字修正	CLASS NOUN	READING ごじしゅうせい
+# ちじめて が 知事mete・知事めて になっていた (ちぢめる の書き間違い)
+縮める	CLASS VERB_ICHIDAN	READING ちじめる
+# みょんです が 見ょんです になっていた。です・って が続くので名詞にする (感動詞にすると Mozc は 感動詞 + です をつながない)
+みょん	CLASS NOUN	READING みょん
+# 辞書追加リクエストのメモの語 (ななひら が 七平、ふろむのう が フロムノウ、ぎむはい が 義務はい になっていた)
+ななひら	CLASS PROPER_NOUN	READING ななひら
+フロム脳	CLASS NOUN	READING ふろむのう
+義務敗	CLASS NOUN	READING ぎむはい
+# りぐれした が 里グレした になっていた (リグレッションを略した リグレ)
+リグレ	CLASS NOUN	READING りぐれ
+# 通る・通す・通り を とうる・とうす・とうり と書き間違えて打っても出す (正しい読みは とおる・とおす・とおり)。Mozc が前後の語で選ぶので、と占い・検討する は変わらない。
+# どうり (いつもどおり の書き間違い) は 道理で が 通りで になるので入れない
+通る	CLASS VERB_GODAN_R	READING とうる
+通す	CLASS VERB_GODAN_S	READING とうす
+通り	CLASS NOUN	READING とうり
 # 日英の区切りで日本語の語として読む話し言葉・略した言い方・カタカナ語 (readings.txt に無い読み)。
 # Mozc が出せる語も書く。判定は RARE の読みを、よく使う語でない語として扱う (WordDictionary.JudgingTexts)
 ほんと	CLASS NOUN	READING ほんと
@@ -137,3 +156,25 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 ブッダ	CLASS PROPER_NOUN	READING ぶっだ
 ウィリアム	CLASS PROPER_NOUN	READING うぃりあむ
 パルマ	CLASS PROPER_NOUN	READING ぱるま
+# kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた (辞書追加リクエストのメモ)。
+# ちじめる・みょん・りぐれ はこのファイルの上の語、してえ・やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
+ケバブ	CLASS NOUN	READING けばぶ
+# 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
+# 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
+付け	CLASS NOUN	READING づけ
+# 〜てえ (〜たい のくだけた言い方) は、よく使う形を語にする。てえ だけを語にすると Unix の tee コマンド (tee・tee -a log) までかなになる (#3202)
+やりてえ	CLASS INTERJECTION	READING やりてえ
+みてえ	CLASS INTERJECTION	READING みてえ
+たべてえ	CLASS INTERJECTION	READING たべてえ
+いきてえ	CLASS INTERJECTION	READING いきてえ
+ねてえ	CLASS INTERJECTION	READING ねてえ
+かえりてえ	CLASS INTERJECTION	READING かえりてえ
+しりてえ	CLASS INTERJECTION	READING しりてえ
+いいてえ	CLASS INTERJECTION	READING いいてえ
+あいてえ	CLASS INTERJECTION	READING あいてえ
+しにてえ	CLASS INTERJECTION	READING しにてえ
+ねむてえ	CLASS INTERJECTION	READING ねむてえ
+のみてえ	CLASS INTERJECTION	READING のみてえ
+あそびてえ	CLASS INTERJECTION	READING あそびてえ
+やすみてえ	CLASS INTERJECTION	READING やすみてえ
+やべえ	CLASS INTERJECTION	READING やべえ

@@ -20,6 +20,9 @@
 運番	CLASS NOUN	READING うんばん RARE
 停目	CLASS NOUN	READING ていもく RARE
 廃車回送	CLASS NOUN	READING はいしゃかいそう RARE
+# 乗車券
+前途無効	CLASS NOUN	READING ぜんとむこう RARE
+下車前途無効	CLASS NOUN	READING げしゃぜんとむこう RARE
 # 設備・組織
 発車標	CLASS NOUN	READING はっしゃひょう RARE
 入換信号機	CLASS NOUN	READING いれかえしんごうき RARE

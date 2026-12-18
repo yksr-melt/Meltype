@@ -114,3 +114,9 @@ Ubuntu Debian Fedora Azure Firebase YouTube Notion Yahoo Baidu Kakao OpenAI Gemi
 Nintendo Tauri Nikon IKEA Ferrari Audi Hyundai iZotope Ozone Zenzai Karukan OpenUtau
 # Issue #2829 (Baba Is You の語)・#2833 (競技プログラミング)
 baba keke fofo jiji chokudai joi IME
+# Nix のツール (読みの決まっている Nix・NixOS・Cachix は brands.txt)
+Nixpkgs Nixvim Hydra devenv nixfmt
+# 音楽制作 (DTM)。読みが英単語のカタカナ語 (コンタクト・ネクサス・スプライス) と同じソフトはここに書き、ほかのソフトは brands.txt
+DTMer Kontakt Nexus Splice
+# 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX になっていた)
+Primo Luau MinGW KWin iniTeX a-Shell

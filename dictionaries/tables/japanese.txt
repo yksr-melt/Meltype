@@ -60,6 +60,8 @@ naruhodo iie uun sayou tsumari tatoeba toriaezu ichiou
 # 口語
 yabai maji majide sugee usso ussou ikou yarimashou kudasai kudasaimasen itadakemasuka
 onegaishimasu wakatta ryoukai ryou shouchi kashikomarimashita shoushou omachikudasai
+# myon が my音 になっていた
+myon
 
 # 関西弁
 nannya donai seehen ikehen ikahen iwahen akan orahen oran kettai sounan usoyan nukui miehen matehen yousan youke eena eede eeyan eewa sunmasen ahoya usoya maido muttya moraehen omoro

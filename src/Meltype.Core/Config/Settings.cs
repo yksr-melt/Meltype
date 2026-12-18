@@ -536,7 +536,7 @@ public sealed class Settings
     [Category("更新"), DisplayName("プレリリース版も含める"), Platforms(Platform.Windows)]
     public bool UpdatePrerelease { get; set; }
 
-    [Category("更新"), DisplayName("更新後にリリースノートを表示する"), Platforms(Platform.Windows)]
+    [Category("更新"), DisplayName("更新後にリリースノートを表示する")]
     public bool ShowReleaseNotesAfterUpdate { get; set; } = true;
 
     // v5 以前の設定を読み込むためだけに残す。移行後は保存しない。
