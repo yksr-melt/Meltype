@@ -1,0 +1,20 @@
+# 英字で書く日本の社名が brands.txt に無く、ローマ字として読める頭でかなに割っていた (nec → ねc、lixil → ぃぃl、mercari → めrかり)
+nec	nec
+necnopasokon	necのぱそこん
+gmo	gmo
+eneos	eneos
+lixil	lixil
+freee	freee
+mercari	mercari
+cygames	cygames
+zozotown	zozotown
+# 語の途中に大文字がある社名は、小文字で打っても社名の大文字小文字にする
+softbank	SoftBank
+paypaydeharau	PayPayではらう
+cyberagent	CyberAgent
+smarthr	SmartHR
+# 社名の綴りで始まる日本語の語は日本語のまま
+neko	ねこ
+necchuu	ねっちゅう
+gomen	ごめん
+dena	でな
