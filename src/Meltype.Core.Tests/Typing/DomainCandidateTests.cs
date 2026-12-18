@@ -15,7 +15,8 @@ public static class DomainCandidateTests
             ["たかなしほしの"] = [new("たかなし", "小鳥遊"), new("ほしの", "星野")],
             ["せんたんきょだいしょう"] = [new("せんたん", "先端"), new("きょだい", "巨大"), new("しょう", "性")],
             ["えかく"] = [new("え", "絵"), new("かく", "描く")],
-        })) { NumberKeysSelectCandidates = true, ConversionStartsAtLastClause = last };
+        }))
+        { NumberKeysSelectCandidates = true, ConversionStartsAtLastClause = last };
         k.Type(keys + " ");
         return k;
     }
