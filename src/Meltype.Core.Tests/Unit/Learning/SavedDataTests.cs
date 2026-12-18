@@ -21,6 +21,17 @@ public static class SavedDataTests
     }
 
     [Fact]
+    public static void LanguageMemory_OldContextualEntry_IsDropped()
+    {
+        // 前の版は、前の文脈ごとに分けて覚えた語に印 (@e: 英語の後・@j: 日本語の後) を付けていた
+        using var directory = new TempDirectory();
+        var path = directory.Write("saved.json", "{\"nw@e\":{\"English\":true,\"Count\":2,\"Explicit\":true},\"nw@j\":{\"English\":false,\"Count\":2,\"Explicit\":true},\"api\":{\"English\":true,\"Count\":2,\"Explicit\":true}}");
+        var memory = new LanguageMemory(path);
+        Assert.True(memory.Get("nw") is null, "文脈ごとに覚えた語は使わない");
+        Assert.Equal("api", string.Join(",", memory.Entries().Select(e => e.Word)), "一覧にも出さない");
+    }
+
+    [Fact]
     public static void TranslationHistory_NullValue_IsDropped()
     {
         using var directory = new TempDirectory();

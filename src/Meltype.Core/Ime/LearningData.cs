@@ -48,11 +48,11 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         return LanguageMemory.Entries();
     }
 
-    /// <summary>学習した語を忘れる。keys は <see cref="LearnedLanguage.EntryKey"/>。</summary>
-    public void ForgetLanguages(IEnumerable<string> keys)
+    /// <summary>学習した語を忘れる。</summary>
+    public void ForgetLanguages(IEnumerable<string> words)
     {
         Refresh();
-        LanguageMemory.Remove(keys);
+        LanguageMemory.Remove(words);
     }
 
     /// <summary>読みに対して選び直した変換 (はし → 箸) の学習 (新しく使ったものから)。</summary>

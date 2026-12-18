@@ -353,10 +353,6 @@ public sealed class Settings
      Description("リポジトリを書きます (例: meltype/Meltype)。番号を api.github.com に問い合わせます。")]
     public string GitHubRepository { get; set; } = "";
 
-    [Category("便利変換"), DisplayName("子音の略入力"),
-     Description("例: ast → 明日")]
-    public bool ConsonantAbbreviations { get; set; }
-
     [Category("記号・スペース"), DisplayName("句読点")]
     public PunctuationStyle Punctuation { get; set; } = PunctuationStyle.Japanese;
 
@@ -515,9 +511,6 @@ public sealed class Settings
     [Category("学習"), DisplayName("学習する"),
      Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;
-
-    [Category("学習"), DisplayName("英語 / 日本語を前の文脈ごとに覚える")]
-    public bool ContextualLearning { get; set; }
 
     // 打った時刻 (日・時間帯) を残すので、使う人が自分で選ぶまで数えない
     [Category("打鍵数・ログ"), DisplayName("打鍵数"),

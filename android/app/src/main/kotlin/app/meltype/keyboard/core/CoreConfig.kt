@@ -126,7 +126,6 @@ internal class CoreConfig(private val directory: File) {
         const val CONTINUE_AFTER_CONVERSION = "ContinueAfterConversion"
         const val CORRECT_TYPOS = "CorrectTypos"
         const val TRANSLATION_CANDIDATES = "TranslationCandidates"
-        const val CONSONANT_ABBREVIATIONS = "ConsonantAbbreviations"
         const val SHOW_CANDIDATE_MEANINGS = "ShowCandidateMeanings"
         const val PUNCTUATION = "Punctuation"
         const val PUNCTUATION_JAPANESE = "Japanese"
@@ -150,7 +149,6 @@ internal class CoreConfig(private val directory: File) {
         const val PARTIAL_COMMIT = "PartialCommit"
         const val SEPARATE_KEY_ROLES = "SeparateKeyRoles"
         const val LEARNING_ENABLED = "LearningEnabled"
-        const val CONTEXTUAL_LEARNING = "ContextualLearning"
         const val CLOCK_TIME_ZONE = "ClockTimeZone"
     }
 }

@@ -121,7 +121,7 @@ internal static class CompositionCommit
         if (clauses is not null) LearnClauses(input, clauses, env);
         else if (CompositionLifecycle.Learning(input, env) && !input.Learning.EscReverted)
         {
-            env.Output.Learned.Add(new LearningEffect.Language(TypedText.Of(input.Text, env), TypedText.Of(input.Text.Automatic(), env).Segments(), env.LearningContext));
+            env.Output.Learned.Add(new LearningEffect.Language(TypedText.Of(input.Text, env), TypedText.Of(input.Text.Automatic(), env).Segments()));
             LearnKanaForm(input, env);
         }
         // 変換していない入力の読みは、英語の区間もかなに読んだもの (hello → へっぉ) なので、英語の区間があれば覚えない
@@ -250,7 +250,7 @@ internal static class CompositionCommit
     /// <remarks>書き換えた文節で元の文字を選んだら、書き換える前の文節として学習する (書き換えた形と、元に戻したことは覚えない)。</remarks>
     private static void LearnClauses(CompositionInput input, IReadOnlyList<ChosenClause> clauses, CompositionEnv env)
     {
-        if (CompositionLifecycle.Learning(input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)], env.LearningContext));
+        if (CompositionLifecycle.Learning(input, env)) env.Output.Learned.Add(new LearningEffect.Clauses([.. clauses.SelectMany(SplitRewritten)]));
     }
 
     /// <summary>選んだ候補が書き換える前の元の文字なら、書き換える前の文節の並び (選び直していない形)。ほかは選んだ文節のまま。</summary>
@@ -292,7 +292,7 @@ internal static class CompositionCommit
                 : null;
         if (correction is not var (targets, replacement)) return null;
         // ユーザーが英字 / かなに直して覚えた語 (F10 で英字にした api) は、覚えたとおりなら書き換えない (issue #124)。
-        if (targets.Any(t => env.LearnedLanguages.Get(t.Raw.ToLowerInvariant()) == t.English)) return null;
+        if (targets.Any(t => env.LearnedLanguages?.Get(t.Raw.ToLowerInvariant()) == t.English)) return null;
         var removed = ComposedText.Concat(targets.Select(t => t.Text));
         var original = removed.Text;
         if (replacement.Text == original) return null;

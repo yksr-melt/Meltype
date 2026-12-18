@@ -14,17 +14,8 @@ internal record TextEnv(CompositionDetector Detector, Config.Settings Settings, 
     /// <summary>打った英字を読み直す断片なら、読み直す元の入力 (<see cref="ForFragment"/>)。断片でなければ null。</summary>
     public FragmentOrigin? Fragment { get; init; }
 
-    /// <summary>
-    /// 英語 / 日本語の学習を引く文脈: 前が英語か (true)・日本語か (false)。設定 Settings.ContextualLearning が OFF なら null。
-    /// </summary>
-    public bool? LearningContext => LearnedLanguages.Context;
-
-    /// <summary>判定に使う英語 / 日本語の学習。打った英字を読み直す断片は、読み直す元の入力のものを使う。</summary>
-    public LanguageLearning LearnedLanguages =>
-        Fragment is { } origin ? origin.Languages : new(Languages, Settings.ContextualLearning ? Context().PrecedingEnglish : null);
-
-    /// <summary><see cref="LearnedLanguages"/> の学習だけ。文脈 (<see cref="Context"/>) を計算しない。</summary>
-    public LanguageMemory? LearnedMemory => Fragment is { } origin ? origin.Languages.Memory : Languages;
+    /// <summary>判定に使う英語 / 日本語の学習。打った英字を読み直す断片は、読み直す元の入力のものを使う。null なら学習を使わない (設定 Settings.LearningEnabled が OFF)。</summary>
+    public LanguageMemory? LearnedLanguages => Fragment is { } origin ? origin.Languages : Languages;
 
     /// <summary>
     /// 打った英字の一部を読み直すために作る断片に渡すもの。この env は読み直す元の入力のもの。
@@ -69,4 +60,4 @@ internal sealed record TextContext(string? PrecedingText, bool? PrecedingEnglish
 }
 
 /// <summary>打った英字を読み直す断片が、読み直す元の入力から引き継ぐもの。Languages は元の入力で使う英語 / 日本語の学習。</summary>
-internal sealed record FragmentOrigin(LanguageLearning Languages);
+internal sealed record FragmentOrigin(LanguageMemory? Languages);

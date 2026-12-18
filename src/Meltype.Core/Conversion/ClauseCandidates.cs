@@ -56,14 +56,6 @@ internal static class ClauseCandidates
     private static Clause AddRawCandidates(CompositionTextState text, ConversionEnv env, Clause clause)
     {
         var built = clause.Built.ToList();
-        // 子音の略入力 (ast → 明日): 打った英字を読みとする候補 (ユーザーの candidates.txt の英字の読み) を足す (issue #62)
-        if (env.Settings.ConsonantAbbreviations && clause.Raw is { Length: >= 2 } abbreviation && abbreviation.All(char.IsAsciiLetter) && env.Sources.Candidates is { } abbreviations)
-        {
-            foreach (var word in abbreviations.Lookup(abbreviation.ToLowerInvariant()))
-            {
-                if (!built.Contains(word)) built.Add(word);
-            }
-        }
         // 入力中の表示が半角の記号 (* が 2 個以上・---) のときは、最初の候補も同じ半角にする。
         if (text.Mode == DisplayMode.Auto && built.Count > 0 &&
             TypedText.Of(text, env).AsDisplayedHalfWidth(built[0], clause.Raw) is var shown && shown != built[0])
