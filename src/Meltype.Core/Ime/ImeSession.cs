@@ -31,17 +31,6 @@ internal static class ImeSession
         return new ImeSessionState { UserDictionaryCheckedMs = env.NowMs, Features = Pipeline.NewStates() };
     }
 
-    /// <summary>
-    /// 入力欄の本体を作らない出来事に、フロントに返す状態を作る。使い捨ての本体で出来事を処理し、確定や表示は返さない。
-    /// キャレットの知らせ以外の出来事 (キー・モードの切り替え・確定の依頼など) は、使い捨ての本体の変換ボックスを動かさないように、状態の問い合わせとして処理する。
-    /// </summary>
-    public static ImeOutput Probe(ImeEnv env, ImeEvent e, long rev)
-    {
-        var state = new ImeSessionState { UserDictionaryCheckedMs = env.NowMs, Features = Pipeline.NewStates() };
-        var asked = e is ImeEvent.WithCaret ? e : new ImeEvent.StateRequested { Version = e.Version, Instance = e.Instance, Field = e.Field, ImeOpen = e.ImeOpen };
-        return Handle(state, env, asked, rev) with { Result = SessionCore.Pass };
-    }
-
     public static void Close(ImeSessionState state, ImeEnv env, ImeField? field = null)
     {
         field ??= state.Field;
@@ -84,8 +73,7 @@ internal static class ImeSession
             state.Field = new ImeField { Traits = [ImeTrait.Password] };
         }
         if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Composition, !open);
-        var core = new SessionCore(state, ForField(state, env), before: null);
-        return new(core.StateAfter(e, active: false, SessionCore.Pass, rev), SessionCore.Pass);
+        return new(ImeStates.InitialState(false, !CompositionController.IsDirect(state.Composition), ForField(state, env).App, game: false, entered: false, rev), SessionCore.Pass);
     }
 
     /// <summary>入力欄 (state.Field) のアプリの設定を入れた env。</summary>

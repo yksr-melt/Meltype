@@ -39,8 +39,8 @@ internal sealed class FieldModeMemory : SessionMiddleware<FieldModeMemory.State,
         return (typed ? new(FreshFocus: false) : state, output);
     }
 
-    /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。</summary>
-    private static bool? LearnedMode(ImeEnv env, ImeField? field) =>
+    /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。入力欄の本体を作る前の出来事 (ImeHost) でも読む。</summary>
+    public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
         !ImeFields.IsGame(field) && Of(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
 
     /// <summary>入力欄ごとのモードの記憶と、その入力欄の鍵。学習しない入力欄・学習が OFF なら記憶は null。</summary>

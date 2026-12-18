@@ -10,6 +10,7 @@ namespace Meltype.Ime;
 /// 変換ボックスに渡すキー (コードの行・/command でアプリに通すキーを含む) の前後で、コア機能の状態を合わせる。
 /// 前: 英数で英語と判定した語の続きを終える文字 (英数字・@・_ でない文字) なら、語の続きをやめる。
 /// 後: アプリに通したキーで、コードの行の日本語を英数に戻す (修飾キーの押下だけではキャレットは動かない)。
+/// 末端の機能でなく、コア機能 (SessionCore の状態) をキーに合わせる段なので、Ime/Features でなく SessionCore と同じ Ime に置く。
 /// </summary>
 internal sealed class ComposeKeyFacts : StatelessMiddleware<SessionCore>
 {

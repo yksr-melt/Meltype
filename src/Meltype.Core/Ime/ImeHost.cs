@@ -129,7 +129,11 @@ public sealed class ImeHost
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
             if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
-                return ImeSession.Probe(env, e, NextRev());
+            {
+                // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)
+                var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && Features.FieldModeMemory.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
+                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
+            }
             session = ImeSession.Create(env);
             _sessions[id] = session;
         }
