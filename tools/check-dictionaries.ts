@@ -313,8 +313,6 @@ const dictionaries: Record<string, Config> = {
     sections: keigoSection,
   },
 };
-// 国名の語 (tools/make-countries.ts で作る)。Core は propernouns.txt と同じく読む
-dictionaries["countries.txt"] = dictionaries["propernouns.txt"]!;
 
 function spaced(check: (reading: string, rest: string[]) => Problem[]): Format {
   return (line) => {

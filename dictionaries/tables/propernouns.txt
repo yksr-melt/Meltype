@@ -1,122 +1,58 @@
-# Meltype 英語の固有名詞 (正しい大文字小文字で書く)
-# ローマ字としても読めてしまう固有名詞 (amazon → あまぞん、adobe → あどべ) を英語として扱うための辞書。
-# 変換中の候補には、ここに書いた大文字小文字の形 (GitHub, iPhone) も出る。本来は空白や記号が入る語 (cocacola, mcdonalds, newyork) は、空白・記号なしの 1 語に自動で直さないよう小文字で書く。
-# 語の辞書 (dictionaries/words/) の英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) も同じく固有名詞になるので書かない。
-# ただし、ローマ字として最後まで読める綴り (youtube・zenzai) は語の辞書から入れない (ProperNouns.cs) ので、英語にする語はここに書く。
-# 大文字・小文字を語の辞書と変えるときも書く (Asus・Nvidia)。
-# 日本語の語 (hana, sakura …) と同じ綴りのものや、日本語で書くことが多い日本の社名・作品名 (suzuki, rakuten, mario) は入れない。
+# Meltype 英語の固有名詞のうち、ローマ字として最後まで読める綴りの語 (正しい大文字小文字で書く)
+# ワークアラウンド (#1869): Core は語の辞書の英字の固有名詞のうち、ローマ字として最後まで読める綴り (heroku・youtube) を日英の判定に入れない (ProperNouns.cs)。
+# それでも英語にする語を、確かめてここに書く。#1869 で判定を直したら、語の辞書に移してこの表を消す。
+# ほかの英語の固有名詞は語の辞書 (dictionaries/words/english-propernouns.txt・brands.txt) に書く。
 # %LOCALAPPDATA%\Meltype\dictionaries\propernouns.txt に同じ形式で書くと追加できる。
 
 # IT・サービス
-Google iPadOS Linux
-Bitbucket AWS Heroku Supabase n8n
-Twitter LINE mixi pixiv Zoom Miro Jira Confluence
-Hulu Prime Tumblr Medium Substack
-DuckDuckGo Signal Messenger Webex
-SBI Gemma Perplexity Bard Kaggle
-iPod iMac Pixel Galaxy Surface Echo Siri Cortana
-Edge Opera Brave Vivaldi
-Word Access Visio Box
-InDesign Maya
-PHP Perl Scala Dart
-Node Deno Bun Spring Next Nuxt Vite Bootstrap jQuery
-SQLite Oracle Elasticsearch Kafka Apache Tomcat
-Steam Switch Apex Tetris
-Etsy DLsite
-Visa JCB Amex
-
+Heroku Supabase
+Miro Jira
+Gemma
+Echo Siri
+Opera
+Maya
+Node Deno Bun
+Apache
 # 企業・ブランド
-Adidas Nike Puma Reebok Converse Vans Gucci Prada Chanel Hermes Omega Citizen
-Sharp Fujifilm Olympus Brother
- Kia
-LG Dell HP Asus AMD Nvidia Arm IBM
-cocacola mcdonalds Burger Subway Domino Nestle Kellogg Lego Target
-DC Warner Paramount Universal
-
+Nike Puma Omega
+Kia
+Domino
 # 地名
-America Canada Mexico Brazil Argentina Peru Chile England Britain London Paris France Germany Berlin Italy Rome Milano Venice
-Spain Madrid Barcelona Portugal Lisbon Netherlands Amsterdam Belgium Brussels Swiss Zurich Geneva Austria Vienna Poland Warsaw
-Russia Moscow Ukraine Kyiv Turkey Istanbul Greece Athens Egypt Cairo Kenya Nigeria Africa Europe Asia Oceania
-India Delhi Mumbai China Beijing Shanghai Korea Seoul Taiwan Taipei Hongkong Singapore Malaysia Thailand Bangkok Vietnam Hanoi
-Indonesia Jakarta Bali Philippines Manila Australia Sydney Melbourne Zealand Auckland Hawaii Honolulu Guam Alaska
-California Texas Florida newyork Manhattan Brooklyn Boston Chicago Seattle Portland Denver Vegas Hollywood Washington Atlanta Miami
-Dallas Houston Phoenix Detroit Philadelphia Toronto Vancouver Montreal Dubai Doha Riyadh Tehran Jerusalem
-
+Peru Rome
+Russia Kenya Nigeria Europe Asia Oceania
+India China Korea Taiwan Taipei Singapore Hanoi
+Indonesia Hawaii
+Manhattan Miami
+Toronto Dubai Doha
 # 人名 (英語圏の名前。日本語の語と同じ綴りのものは除く)
-John Mike Michael David James Robert William Richard Thomas Charles Daniel Matthew Anthony Mark Paul Steven Kevin Brian George
-Edward Peter Adam Jacob Ethan Noah Liam Oliver Lucas Mason Logan Alex Alexander Andrew Joshua Ryan Nathan Tyler Jack Luke Henry
-Mary Jennifer Linda Elizabeth Susan Jessica Sarah Karen Nancy Lisa Betty Sandra Ashley Emily Emma Olivia Sophia Isabella Mia
-Amelia Harper Evelyn Abigail Ella Grace Chloe Victoria Natalie Hannah Lily Zoe Julia Laura Rachel Rebecca Amanda
-Bob Tom Tim Joe Jim Sam Dave Steve Tony Nick Ben Dan Ted Bill Jeff Greg Eric Frank Carl Oscar Victor Hugo Leo Max Felix
-Elon Jobs Gates Bezos Zuckerberg Musk Trump Obama Biden Lincoln Einstein Newton Darwin Shakespeare Beethoven Mozart Bach
-
+Mike
+Ethan Mason Joshua Ryan Nathan
+Susan Karen Emma Mia
+Zoe Amanda
+Joe Ben Dan Hugo
+Obama Biden
 # --- 追加 (2026-09) ---
 # AI・開発ツール
-Perplexity HuggingFace Ollama LangChain LlamaIndex Huihui
-Cursor Windsurf Replit CodeSandbox StackBlitz Postman Insomnia Sentry Datadog Prometheus Kibana Splunk
-CircleCI TravisCI Ansible Pulumi Vagrant Apache Tomcat MariaDB SQLite Oracle Snowflake Databricks BigQuery Elasticsearch Kafka RabbitMQ
-Nextjs Nuxt Remix Astro Gatsby Vite Rollup Parcel Babel CoffeeScript Deno Bun Nodejs
-FastAPI Symfony Spring Express NestJS SwiftUI UIKit Xamarin
-Scala Clojure Erlang Julia Fortran COBOL Perl Lua Dart Zig Crystal Nim OCaml
-Keras SciPy Anaconda Matplotlib OpenCV
+Huihui
+Kibana
 # 会社・サービス
-Square Adyen Klarna Lyft DoorDash Instacart Etsy
-AMD Nvidia Broadcom IBM Dell Asus Seagate Kingston
-InDesign Asana Monday ClickUp Airtable Zapier Calendly Typeform Mailchimp HubSpot Zendesk Intercom
-Jaguar Kia Peugeot Renault Chevrolet Cadillac
-mcdonalds Subway Dominos Target Uniqlo Nike Adidas Puma Reebok Gucci Prada Chanel Hermes
-Coca Nestle Danone Heineken Budweiser
-Word Edge Opera Brave Vivaldi Thunderbird
-Medium Threads Vimeo Dailymotion Bandcamp Deezer Tidal
-Apex Steam Epic Switch
-BPM DTM ASMR Zorin Luna Yann Tetr IIDX Wakatte
+Adyen
+Seagate
+Asana
+Danone Heineken
+Zorin Yann Wakatte
 # 地名 (英語で書くことが多いもの)
-London Paris Berlin Madrid Rome Moscow Beijing Shanghai Seoul Singapore Bangkok Sydney Melbourne Toronto Vancouver Chicago Boston Seattle Texas California Florida Hawaii Alaska
-America Europe Africa Australia Canada Mexico Brazil Germany France Italy Spain England Ireland Scotland Sweden Norway Finland Denmark Netherlands Belgium Switzerland Austria Poland Russia Ukraine India China Korea Taiwan Vietnam Thailand Philippines Indonesia Malaysia
+Sweden
 # テスターのチャット (summary.json) で英字のまま打たれていた名前
-ReVanced Lavalink Skeb FANBOX Ryzen RTX Zenfone IntelliSense Unix
-Suica DCafe ProBot Carlbot Disboard TaCZ NSFW
+Zenfone
 # 音楽 (アーティスト名。ローマ字として読める・大文字の語 + 日本語に区切れてしまう名前: #303)
-Khalifa Ariana Grande Sheeran Marshmello Beabadoobee Chainsmokers Iann Dior Dobby
-# Issue #268
-DeVito
-# Issue #1391 (BIOS の American Megatrends)・#1319・#1402・#1276
-America American Megatrends Neovide pH
-# Issue #1013 (英字・数字の名前。数字の前で区切らない)
-yachi8000
-
-# Issue #1541・#1530・#1637・#1638・#1548 (IME・OS の名前)
-fcitx5 iCloud iGPU AsahiLinux
-
+Ariana Sheeran Beabadoobee Iann
 # Issue #1615 (国名)
-Benin Bhutan Botswana Bulgaria Eswatini Czechia Dominica Ghana Grenada Haiti Liberia Libya Kiribati Namibia Madagascar Palestine Panama Suriname Rwanda Tonga Uganda
-
-# Issue #1651 (アーティスト名)
-picco nqrse
-
-# Issue #469 (VTuber グループ)
-holoX
-# Issue #2389 (まとめ) のサービス名・アプリ名
-Mergify Antigravity Obsidian KonomiTV
-
-# 辞書追加リクエストのメモ (Linux・開発ツール)
-IBus Xwayland Codex
-# Issue #2621
-uBlock
-# 記号を含む名前 (Issue #2660)
-.NET ASP.NET Node.js Vue.js Next.js Nuxt.js C++
-# 英字・数字・英字の略語
-i18n l10n g11n m17n p13n a11y o11y k8s e2e E2EE o2o p2p b2b b2c c2c m2m w3c h2o
-I2C I2S i3wm J2EE A2A U2F P2E m4a C4D Y2K k3s k9s w3m f2f D2C B2G X2Go L2TP V2X
-HbA1c N2O H2S C10K C2PA A2DP M3U m4v G2A L4D B4B F2P P2W T2I I2I T2V I2V G2G f4f l4l l8r word2vec seq2seq pix2pix img2img txt2img doc2vec wav2vec vid2vid
+Benin Eswatini Haiti Kiribati Namibia Panama Suriname Tonga Uganda
 # ローマ字として読める、語の辞書の英字の固有名詞 (brands.txt・competitive-programming.txt・voice-synthesis.txt)
 Ubuntu Debian Fedora Azure Firebase YouTube Notion Yahoo Baidu Kakao OpenAI Gemini Safari OneNote
 Nintendo Tauri Nikon IKEA Ferrari Audi Hyundai iZotope Ozone Zenzai Karukan OpenUtau
 # Issue #2829 (Baba Is You の語)・#2833 (競技プログラミング)
 baba keke fofo jiji chokudai joi IME
-# Nix のツール (読みの決まっている Nix・NixOS・Cachix は brands.txt)
-Nixpkgs Nixvim Hydra devenv nixfmt
-# 音楽制作 (DTM)。読みが英単語のカタカナ語 (コンタクト・ネクサス・スプライス) と同じソフトはここに書き、ほかのソフトは brands.txt
-DTMer Kontakt Nexus Splice
 # 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX になっていた)
-Primo Luau MinGW KWin iniTeX a-Shell
+KWin

@@ -45,6 +45,7 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 
 /// <summary>
 /// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
+/// READING と SPELLING のどちらかは要る。読みの無い語 (英語の固有名詞 Heroku) は、打った綴りだけで引く。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
 /// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
 /// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
@@ -151,6 +152,7 @@ internal static class WordDictionary
     /// 語の辞書の、英字の綴り (SPELLING) のある語と、その RARE でない読み。辞書の名前の順・行の順。一度だけ作る。
     /// 英字で打った語の大文字小文字と日英の判定 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
     /// 読みがどれも RARE の語 (分野の辞書の tis・itoh・医療の略語 IABP) は入れない。短い綴りや人名を英語と判定すると、日英の判定を誤る。
+    /// 読みの無い語 (英語の固有名詞) は入れる。
     /// </summary>
     public static ImmutableArray<SpelledWord> SpelledWords => SharedSpelledWords.Value;
 
@@ -167,7 +169,7 @@ internal static class WordDictionary
                 {
                     if (!reading.Rare) texts.Add(line[reading.Text].ToString());
                 }
-                if (texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
+                if (readings.Count == 0 || texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
             });
         }
         return words.ToImmutable();
@@ -343,7 +345,7 @@ internal static class WordDictionary
             }
         }
         if (wordClass is not { } resolved) throw new FormatException("CLASS が無い");
-        if (readings.Count == 0) throw new FormatException("READING が無い");
+        if (readings.Count == 0 && spelling is null) throw new FormatException("READING も SPELLING も無い");
         return new(surface!.Value, resolved, spelling, variant);
     }
 

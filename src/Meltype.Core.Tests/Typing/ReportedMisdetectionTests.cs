@@ -21,7 +21,7 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_EnglishWords()
     {
-        // english.txt (metadata・mega・pre・eq)・propernouns.txt (America・American・Megatrends・iZotope・Neovide)
+        // english.txt (metadata・mega・pre・eq)・英語の固有名詞 (America・American・Megatrends・iZotope・Neovide)
         Check(("metadata", "metadata"), ("Metadata", "Metadata"), ("american megatrends", "american megatrends"),
             ("sasuganipredasu", "さすがにpreだす"), ("eqgatyottonigate", "eqがちょっとにがて"), ("iZotope", "iZotope"), ("neovide", "neovide"),
             // 似た綴りの日本語は今までどおり
@@ -66,7 +66,7 @@ public static class ReportedMisdetectionTests
     [Fact]
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
-        // english.txt (assignee・sideload・linpeas・ver)・propernouns.txt (Mergify・Antigravity・Obsidian・KonomiTV)
+        // english.txt (assignee・sideload・linpeas・ver)・英語の固有名詞 (Mergify・Antigravity・Obsidian・KonomiTV)
         Check(("assignee", "assignee"), ("mergify", "mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }
