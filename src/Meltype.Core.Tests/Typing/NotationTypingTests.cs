@@ -741,7 +741,7 @@ public static class NotationTypingTests
         // 報告: かぎかっこが入力できない。
         var cases = new Dictionary<string, string>
         {
-            ["[kagi]"] = "「かぎ」", ["-"] = "ー", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
+            ["[kagi]"] = "「かぎ」", ["-"] = "-", ["/"] = "/", ["z/"] = "・", ["#"] = "#", ["("] = "(", [")"] = ")", ["]"] = "」", ["@"] = "@", [",,,"] = ",,,", ["\\"] = "￥", [","] = "、",
             // 報告: Shift で打つ記号が全角で打てない、/ が打てない。英語の中では半角のまま。
             ["$%&"] = "＄％＆", ["kyouha(tenki)"] = "きょうは(てんき)", ["hello@example"] = "hello@example",
             ["tetr.io"] = "tetr.io", ["Wakatte.TV"] = "Wakatte.TV", ["J-core"] = "J-core", ["p-hub"] = "p-hub", ["talk-admin"] = "talk-admin",
@@ -878,7 +878,7 @@ public static class NotationTypingTests
             ["--- "] = "---",
             // 条件に当たらないものは、最初の候補が今までどおり
             ["*chuui "] = "＊ちゅうい",
-            ["-- "] = "ーー",
+            ["-- "] = "--",
         })
         {
             var k = new Keyboard();

@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion;
 
@@ -28,6 +29,7 @@ internal sealed class TextReading(CompositionTextState state)
     public DisplayMode Mode => State.Mode;
     public bool KanaInput => State.Options.KanaInput;
     public bool SlashAtStart => State.Options.SlashAtStart;
+    public bool AfterKana => State.Options.AfterKana;
 
     public TextReading Clone(CompositionTextState state)
     {
@@ -157,8 +159,8 @@ internal static class KeyReader
             state.Units.Add(new CompositionUnit("・", "/"));
             return;
         }
-        // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は長音、, . は TypedMarks が句読点にする。
-        state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
+        // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は JoinHyphens、, . は TypedMarks が決める。
+        state.Units.Add(new CompositionUnit(c == '-' ? HyphenKana(state, state.Units.Count, joins: false) : c.ToString(), c.ToString()));
     }
 
     /// <summary>z + 記号 (Microsoft IME と同じ): z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
@@ -178,24 +180,26 @@ internal static class KeyReader
     };
 
     /// <summary>
-    /// 英数字の間に打った - (J-core・p-hub) を、長音ではなく半角の - にする。打った時点では後ろが分からないので、読みを作った後に決める。
-    /// かなにならずに残った英字 (p-hub の p、kyouhapt-query-digest の t) の後の - は長音ではない。かなになった ん (n-to) の後は長音
+    /// 打った - を、かなの後ろ (入力の始めならキャレットの前のかなの後ろ) だけ長音 (さーばー・らーめん・n-to の ん の後) にし、ほかは半角の - (箇条書き・-v・-10・10-20) にする。
+    /// かなの後ろでも、英数字の間で名前・略語をつなぐ - (J-core・e-mail) は半角。打った時点では後ろが分からないので、読みを作った後に決める。
     /// </summary>
     public static void JoinHyphens(TextReading state, TextEnv env)
     {
-        for (var i = 1; i < state.Units.Count; i++)
+        for (var i = 0; i < state.Units.Count; i++)
         {
             if (state.Units[i] is not { Raw: "-", Kana: "ー" or "-" } hyphen) continue;
-            var previous = state.Units[i - 1];
             // すぐ後ろに打ったのが英数字 (かな入力のかなのキーは除く)
             var next = i + 1 < state.Units.Count
                 ? state.Units[i + 1] is { Raw: [var c, ..] } unit && (!state.KanaInput || unit.Kana == unit.Raw) ? c : (char?)null
                 : state.Pending.Length > 0 ? state.Pending[0] : null;
-            var joins = previous.Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) && next is { } after && char.IsAsciiLetterOrDigit(after) &&
-                (previous.Kana == previous.Raw && previous.Raw.All(char.IsAsciiLetterLower) || TypedMarks.JoinsName(state.Units, i, env));
-            state.Units[i] = hyphen with { Kana = joins ? "-" : "ー" };
+            var joins = i > 0 && state.Units[i - 1].Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) &&
+                next is { } after && char.IsAsciiLetterOrDigit(after) && TypedMarks.JoinsName(state.Units, i, env);
+            state.Units[i] = hyphen with { Kana = HyphenKana(state, i, joins) };
         }
     }
+
+    private static string HyphenKana(TextReading state, int i, bool joins) =>
+        !joins && (i == 0 ? state.AfterKana : state.Units[i - 1].Kana is [.., var last] && KanaChars.IsKana(last)) ? "ー" : "-";
 
     /// <summary>
     /// 打ったものを読んだだけの単位に、確定・変換に使う読みの仕上げをかける: 数字の後ろの単位を英字のままにし (5min を 5みん にしない)、
