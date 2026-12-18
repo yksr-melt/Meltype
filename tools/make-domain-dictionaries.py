@@ -10,8 +10,6 @@
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.propernoun | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py skk SKK-JISYO.jinmei SKK-JISYO.fullname | node tools/to-word-dictionary.ts > dictionaries/words/domain-names.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py laws <e-Gov の laws-*.json のフォルダー> | node tools/to-word-dictionary.ts > dictionaries/words/domain-laws.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi propernouns core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-propernouns-sudachi.txt
-#   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py sudachi words core_lex.csv | node tools/to-word-dictionary.ts > dictionaries/words/domain-words-sudachi.txt
 #   MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py wikidata railways.tsv | node tools/to-word-dictionary.ts > dictionaries/words/domain-railways.txt
 #
 # どの辞書も、Mozc (環境変数 MELTYPE_MOZC の mozc_server) に読みを変換させ、Mozc が出せない語だけを入れる (DevTools の --mozc-convert)。
@@ -21,13 +19,11 @@
 #   IDiME: https://github.com/ssvp003/IDiME の src/IDiME_for_Meltype.tsv
 #   SKK 辞書: https://github.com/skk-dev/dict
 #   e-Gov 法令: https://laws.e-gov.go.jp/api/2/laws?limit=1000&offset=0 (offset を 1000 ずつ増やして全部)
-#   SudachiDict: http://sudachi.s3-website-ap-northeast-1.amazonaws.com/sudachidict-raw/ の core_lex.zip
 #   Wikidata: 次の SPARQL の結果を TSV で保存したもの (日本の鉄道路線・鉄道事業体・運転系統のうち、仮名表記 (P1814) のある項目)
 #     curl -G https://query.wikidata.org/sparql -H 'Accept: text/tab-separated-values' --data-urlencode query@railways.rq > railways.tsv
 #     railways.rq: SELECT DISTINCT ?item ?label ?kana WHERE { VALUES ?class { wd:Q728937 wd:Q249556 wd:Q15141321 }
 #                  ?item wdt:P31/wdt:P279* ?class; wdt:P17 wd:Q17; wdt:P1814 ?kana; rdfs:label ?label. FILTER(LANG(?label) = "ja") }
 # 標準ライブラリだけで動く (.xlsx は zip の中の XML を直接読む)。
-import csv
 import json
 import os
 import re
@@ -44,7 +40,7 @@ KANJI = re.compile(r'[\u3400-\u9fff々〆ヶ]')
 
 # よく使う語の読み。この読みは変換エンジンの候補で足りていて、分野の語 (きょう → 京・恭) を足すと、ふだんの語の候補 (ひらがな) が後ろに押される。
 # 分野の語は、よく使う語に無い読みだけにする。Core が日英の区切りでよく使う語として読むもの (WordDictionary.JudgingTexts の Common) と同じで、
-# dictionaries/tables/readings.txt と、分野の辞書・絵文字の辞書でない語の辞書の、英字の表記でない語の RARE でないひらがなの読み
+# dictionaries/tables/readings.txt と、語の辞書と dictionaries/special/ の Mozc・Zenzai が誤変換する語の辞書 (WordDictionary.EngineFixNames) の、英字の表記でない語の RARE でないひらがなの読み
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -53,9 +49,8 @@ def common_readings():
     for line in (ROOT / 'dictionaries' / 'tables' / 'readings.txt').read_text(encoding='utf-8').splitlines():
         if line and not line.startswith('#'):
             readings.add(line.split('\t')[0])
-    for path in sorted((ROOT / 'dictionaries' / 'words').glob('*.txt')):
-        if path.name.startswith(('domain-', 'emoji')):
-            continue
+    engine_fixes = [ROOT / 'dictionaries' / 'special' / name for name in ('cheap-zenzai-clone.txt', 'zenzai-guesses-wrong.txt')]
+    for path in sorted((ROOT / 'dictionaries' / 'words').glob('*.txt')) + engine_fixes:
         for line in path.read_text(encoding='utf-8').splitlines():
             if not line or line == '#' or line.startswith('# '):
                 continue
@@ -431,35 +426,9 @@ def wikidata(path):
     return header, entries, []
 
 
-# SudachiDict の分類 (品詞の 2〜4 番目) → 分野
-SUDACHI = {
-    # 人名 (固有名詞,人名) は入れない。まれな字の組み合わせ (粥多朗) が多く、名前として確かめられない
-    'propernouns': lambda pos: pos[0] == '固有名詞' and pos[1] == '一般',
-    'words': lambda pos: pos[0] == '普通名詞',
-}
-
-
-def sudachi(kind, path):
-    entries = {}
-    with open(path, encoding='utf-8', newline='') as f:
-        for row in csv.reader(f):
-            # 見出し, 左id, 右id, コスト, 表記, 品詞 1〜6, 読み, 正規化表記, …。地名 (固有名詞,地名) は町名・字名がほとんどで、郵便番号の変換 (#343) で扱う
-            # 正規化表記 (13 列目) と違う表記は異表記 (洗ひざらし・いとま乞ひ)。Mozc で絞ると異表記ばかり残るので、正規化表記と同じ表記だけ
-            if len(row) < 13 or row[5] != '名詞' or not SUDACHI[kind](row[6:9]) or not KANJI.search(row[4]) or row[4][0].isdigit() or row[4] != row[12]:
-                continue
-            add(entries, row[11], row[4])
-    header = [
-        f'# Meltype 分野の辞書: {dict(propernouns="固有名詞", words="一般の語")[kind]} (SudachiDict core から作成)',
-        '# 元データ: SudachiDict (株式会社ワークスアプリケーションズ) https://github.com/WorksApplications/SudachiDict',
-        '# ライセンス: Apache License 2.0。SudachiDict は UniDic の一部 (BSD-3-Clause、Copyright (c) 2011-2013, The UniDic Consortium) を含む。全文は THIRD-PARTY-NOTICES.md。',
-        '# 加工: 漢字を含む名詞のうち正規化表記と同じ表記と、読みを取り出し、かなだけで書く語・よく使う語の読み (readings.txt) を除いた。',
-    ]
-    return header, entries, []
-
-
 def main():
     kind, *args = sys.argv[1:]
-    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'sudachi': sudachi, 'wikidata': wikidata}[kind](*args)
+    generated = {'medical': medical, 'it': it, 'skk': skk, 'laws': laws, 'wikidata': wikidata}[kind](*args)
     header, entries, shortened = generated
     out = sys.stdout
     out.reconfigure(encoding='utf-8', newline='\n')
@@ -470,19 +439,19 @@ def main():
     for line in header:
         print(line)
     print('# 正式名称の読みは Mozc が出せる語を除き、略称の読みは Mozc の逆変換または例外表で生成した。')
-    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {" ".join([kind, *args[:1]]) if kind == "sudachi" else kind} … | node tools/to-word-dictionary.ts')
+    print(f'# 作り直し: MELTYPE_MOZC=… python3 tools/make-domain-dictionaries.py {kind} … | node tools/to-word-dictionary.ts')
     print('# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>READING 読み …)。SHORTENED は略称の読み。')
-    word_class = CLASSES[kind] if kind != 'sudachi' else CLASSES[f'sudachi {args[0]}']
+    word_class = CLASSES[kind]
+    # 分野の語は、よく使う語でない語 (RARE) にする
     for reading in sorted(entries):
         for word in entries[reading]:
-            print(f'{reading}\t{word}\t{word_class}')
+            print(f'{reading} RARE\t{word}\t{word_class}')
     for reading, word in shortened:
-        print(f'{reading}\t{word}\t{word_class}\tSHORTENED')
+        print(f'{reading} RARE\t{word}\t{word_class}\tSHORTENED')
 
 
 # 分野ごとの語の品詞。元データの品詞は使わず、分野で決める (SKK 辞書の station・propernoun・jinmei は固有名詞)
-CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN',
-           'sudachi propernouns': 'PROPER_NOUN', 'sudachi words': 'NOUN', 'wikidata': 'PROPER_NOUN'}
+CLASSES = {'medical': 'NOUN', 'it': 'NOUN', 'skk': 'PROPER_NOUN', 'laws': 'PROPER_NOUN', 'wikidata': 'PROPER_NOUN'}
 
 
 main()

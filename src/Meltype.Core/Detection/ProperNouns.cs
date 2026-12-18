@@ -30,20 +30,21 @@ internal sealed class ProperNouns
     private static ProperNouns LoadBuiltIn()
     {
         var canonical = new Dictionary<string, string>(StringComparer.Ordinal);
+        // ワークアラウンド (#1869): 語の辞書の英字の固有名詞と国・地域名は、ローマ字として最後まで読める語 (TOKAI・Oman・San) を入れない。
+        // 固有名詞を語の頭でも英語と判定するので、日本語の語の頭とぶつかる (omanjuu → oman中・tokai → TOKAI)。
+        // #1869 で判定を直したら、この絞り込みを外してすべて入れる (#1615 の方針)。
+        // それまで英語にしたい語は、確かめて propernouns.txt に書く (Benin・Panama・baba)
+        var romaji = new RomajiDetector();
+        bool English(string word) => romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" };
         // propernouns.txt を後に読み、同じ語の大文字・小文字は propernouns.txt の形にする (Asus・Nvidia)
-        foreach (var word in WordDictionary.ReadEmbedded("brands.txt"))
+        foreach (var word in WordDictionary.SpelledWords)
         {
             // 空白を含む綴り (louis vuitton) は、判定で 1 つの語として区切らないので入れない
-            if (word.Spelling is { } spelling && !spelling.Contains(' ')) canonical[spelling] = word.Surface;
+            if (word.Class == WordClass.ProperNoun && !word.Spelling.Contains(' ') && English(word.Spelling)) canonical[word.Spelling] = word.Surface;
         }
         AddText(canonical, DictionarySource.ReadEmbedded("propernouns.txt"));
-        // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)。
-        // ワークアラウンド (#1869): ローマ字として最後まで読める語 (Oman・San・Mayotte) は入れない。
-        // 固有名詞を語の頭でも英語と判定するので、日本語の語の頭とぶつかる (omanjuu → oman中)。
-        // #1869 で判定を直したら、この絞り込みを外して国名の語をすべて入れる (#1615 の方針)。
-        // それまで英語にしたい国名は、確かめて propernouns.txt に書く (Benin・Panama)
-        var romaji = new RomajiDetector();
-        AddText(canonical, DictionarySource.ReadEmbedded("countries.txt"), word => romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" });
+        // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)
+        AddText(canonical, DictionarySource.ReadEmbedded("countries.txt"), English);
         return new ProperNouns(canonical);
     }
 

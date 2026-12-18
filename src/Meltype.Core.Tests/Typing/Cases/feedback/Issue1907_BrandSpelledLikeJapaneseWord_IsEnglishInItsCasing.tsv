@@ -1,4 +1,4 @@
-# Issue #1907: brands.txt の Zenzai を大文字で打っても、知らない語として Zen|ざい に割っていた
+# Issue #1907: 英字の固有名詞の Zenzai を大文字で打っても、知らない語として Zen|ざい に割っていた
 Zenzai	Zenzai
 Karukan	Karukan
 Zenzaiwotukau	Zenzaiをつかう

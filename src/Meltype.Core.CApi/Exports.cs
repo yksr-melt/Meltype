@@ -108,6 +108,24 @@ public static unsafe class Exports
     }
 
     /// <summary>
+    /// 更新したあとの初めての起動なら 1 (この版のリリースノートを見せたことにする)。フロント (Mac・IBus・fcitx5) は 1 なら設定アプリを --release-notes で開く。
+    /// meltype_init の後に 1 回呼ぶ。失敗なら 0。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_take_release_notes")]
+    public static int TakeReleaseNotes()
+    {
+        try
+        {
+            return Config.AppState.TakeReleaseNotesAtStartup(Runtime.DataDirectory, Config.ProjectInfo.CoreVersion, Runtime.Settings.Current.ShowReleaseNotesAfterUpdate) ? 1 : 0;
+        }
+        catch (Exception ex)
+        {
+            Diagnostics.Log.Error($"リリースノートを見せるか決められませんでした: {ex}");
+            return 0;
+        }
+    }
+
+    /// <summary>
     /// 終了するときに 1 回呼ぶ。変換エンジンを止め (Zenzai の llama-server を含む)、打鍵数を保存する。
     /// 呼ばずに終わると llama-server が残り、次に起動した Meltype が終わらせるまで動き続ける。
     /// </summary>

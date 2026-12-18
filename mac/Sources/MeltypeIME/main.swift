@@ -236,6 +236,10 @@ guard let bundleIdentifier = Bundle.main.bundleIdentifier,
 NSRegisterServicesProvider(ModeServices.shared, ModeServices.portName)
 NativeCore.shared.startBackgroundConversion()
 NativeCore.shared.startKeyCount()
+// 更新したあとの初めての起動なら、この版のリリースノートを設定アプリで見せる (設定アプリが無ければ見せない)
+if NativeCore.shared.takeReleaseNotes(), let url = SettingsApp.url {
+    SettingsApp.open(url, arguments: ["--release-notes"])
+}
 // 終了するときに llama-server を止める (ログアウトなどの終了と、SIGTERM。強制終了で残ったものは、次に起動したときに止める)
 NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
     NativeCore.shared.shutdown()

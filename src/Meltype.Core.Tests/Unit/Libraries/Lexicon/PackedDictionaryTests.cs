@@ -180,8 +180,8 @@ public static class PackedDictionaryTests
         var first = CandidateDictionary.Load(null);
         var second = CandidateDictionary.Load(null);
         var baseCount = first.Count;
-        // 組み込みの分野辞書・カタカナ表記がパック表から引け、インスタンス間の追加が共有データへ漏れない
-        Assert.Contains("会沢線", first.LookupDomain("あいざわせん"));
+        // 組み込みの英字の語・カタカナ表記がパック表から引け、インスタンス間の追加が共有データへ漏れない
+        Assert.Contains("Xiaomi", first.LookupWords("しゃおみ"));
         Assert.Contains("エクスポート", first.KatakanaSpellings("export"));
         first.Add("てすとどくじ", ["独自候補"]);
         Assert.Equal(baseCount + 1, first.Count);

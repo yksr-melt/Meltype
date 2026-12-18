@@ -1,0 +1,19 @@
+# Meltype 分野の辞書: ミリプロ (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/ミリプロ
+あくび・でもんすぺーど	CLASS PROPER_NOUN	READING あくびでもんすぺーど RARE
+甘狼このみ	CLASS PROPER_NOUN	READING あまかみこのみ RARE
+雨夜リズ	CLASS PROPER_NOUN	READING あまよりず RARE
+音ノ瀬らこ	CLASS PROPER_NOUN	READING おとのせらこ RARE
+鹿乃まほろ	CLASS PROPER_NOUN	READING かのまほろ RARE
+小廻こま	CLASS PROPER_NOUN	READING こまわりこま RARE
+旋風マヨイ	CLASS PROPER_NOUN	READING つむじまよい RARE
+虹深°ぬふ	CLASS PROPER_NOUN	READING にじぷかぬふ RARE
+眠雲ツクリ	CLASS PROPER_NOUN	READING ねむくもつくり RARE
+音ノ乃のの	CLASS PROPER_NOUN	READING ののののの RARE
+海琳あおい	CLASS PROPER_NOUN	READING みたまあおい RARE
+ミリちゃん	CLASS PROPER_NOUN	READING みりちゃん RARE
+夕霧レイ	CLASS PROPER_NOUN	READING ゆうぎりれい RARE
+ゆらぎゆら	CLASS PROPER_NOUN	READING ゆらぎゆら RARE

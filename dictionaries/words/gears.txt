@@ -1,0 +1,13 @@
+# Meltype 語の辞書: 歯車 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 歯車の各部と歯厚の測定の用語。表記は小原歯車工業「歯車技術資料」の「歯形及び寸法」「歯車の歯厚」で確認した。
+# https://khkgears.co.jp/gear_technology/basic_guide/khk353_2/
+# https://khkgears.co.jp/gear_technology/intermediate_guide/khk391_1/
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+円弧歯厚	CLASS NOUN	READING えんこはあつ
+弦歯厚	CLASS NOUN	READING げんはあつ
+歯厚	CLASS NOUN	READING はあつ
+歯先円	CLASS NOUN	READING はさきえん
+歯たけ	CLASS NOUN	READING はたけ
+歯幅	CLASS NOUN	READING ははば
+またぎ歯厚	CLASS NOUN	READING またぎはあつ

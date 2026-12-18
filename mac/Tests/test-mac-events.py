@@ -39,7 +39,7 @@ def main():
         filenames = [
             'NativeCore.swift', 'InputController.swift', 'KeyMapping.swift', 'MacUserDictionary.swift',
             'ModeShortcuts.swift', 'ModeIndicator.swift', 'ModeServices.swift', 'InputSourceRegistration.swift',
-            'ImportDialogPresentation.swift', 'CompositionPanel.swift',
+            'ImportDialogPresentation.swift', 'CompositionPanel.swift', 'SettingsApp.swift',
         ]
         subprocess.run(['xcrun', 'swiftc', '-swift-version', '5',
                         str(repo / 'mac/Tests/test-mac-events.swift'),

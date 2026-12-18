@@ -1,5 +1,5 @@
 # Meltype 絵文字の辞書 (Unicode CLDR の日本語の名前・キーワードから自動生成)
-# 形式: 語の辞書 (表記<Tab>CLASS SYMBOL<Tab>READING 読み …)。手で書いた emoji.txt の候補の後に並ぶ
+# 形式: 語の辞書 (表記<Tab>CLASS SYMBOL<Tab>READING 読み …)
 # 元データ: Unicode CLDR common/annotations/ja.xml, common/annotationsDerived/ja.xml
 # Copyright © 1991-2026 Unicode, Inc. Unicode License v3 (SPDX: Unicode-3.0)。全文は THIRD-PARTY-NOTICES.md。
 # 読みは Microsoft IME の変換エンジンの逆変換で求めた。作り直し: dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji … の後に node tools/to-word-dictionary.ts
