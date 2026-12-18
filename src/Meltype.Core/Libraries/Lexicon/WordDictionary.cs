@@ -37,8 +37,8 @@ internal enum WordClass
 /// <summary>語の 1 つの読み。</summary>
 internal sealed record WordReading(string Text, bool Shortened, bool Misspelled, bool Rare);
 
-/// <summary>英字の綴りのある語 (<see cref="WordDictionary.SpelledWords"/>)。Rare は読みがどれも RARE か。</summary>
-internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings, bool Rare);
+/// <summary>英字の綴りのある語と、その RARE でない読み (<see cref="WordDictionary.SpelledWords"/>)。</summary>
+internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings);
 
 /// <summary>語の辞書の 1 行 (1 語)。</summary>
 internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool Variant, IReadOnlyList<WordReading> Readings);
@@ -148,8 +148,9 @@ internal static class WordDictionary
     }
 
     /// <summary>
-    /// 語の辞書の、英字の綴り (SPELLING) のある語。辞書の名前の順・行の順。一度だけ作る。
-    /// 英字で打った語の大文字小文字 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
+    /// 語の辞書の、英字の綴り (SPELLING) のある語と、その RARE でない読み。辞書の名前の順・行の順。一度だけ作る。
+    /// 英字で打った語の大文字小文字と日英の判定 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
+    /// 読みがどれも RARE の語 (分野の辞書の tis・itoh・医療の略語 IABP) は入れない。短い綴りや人名を英語と判定すると、日英の判定を誤る。
     /// </summary>
     public static ImmutableArray<SpelledWord> SpelledWords => SharedSpelledWords.Value;
 
@@ -161,14 +162,12 @@ internal static class WordDictionary
             Scan(name, DictionarySource.ReadEmbedded(name, DictionarySource.Words), (line, facts, readings) =>
             {
                 if (facts.Spelling is not { } spelling) return;
-                var texts = ImmutableArray.CreateBuilder<string>(readings.Count);
-                var rare = true;
+                var texts = ImmutableArray.CreateBuilder<string>();
                 foreach (var reading in readings)
                 {
-                    texts.Add(line[reading.Text].ToString());
-                    rare &= reading.Rare;
+                    if (!reading.Rare) texts.Add(line[reading.Text].ToString());
                 }
-                words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.MoveToImmutable(), rare));
+                if (texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
             });
         }
         return words.ToImmutable();
