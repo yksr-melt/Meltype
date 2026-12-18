@@ -201,7 +201,6 @@ internal static class AppRuleEditors
     };
 
     /// <summary>見出しの行と、行ごとの部品と削除のボタン。列の幅は見出しと部品で揃える。</summary>
-
     private sealed class Table : Grid
     {
         public Table(string[] headers)

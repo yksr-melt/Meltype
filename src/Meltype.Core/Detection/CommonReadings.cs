@@ -63,9 +63,9 @@ internal static class CommonReadings
     public static PackedWordSet Counters => SharedCounters.Value;
 
     private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromWords(
-        WordDictionary.ReadEmbedded("brands.txt").SelectMany(w => w.Readings).Select(r => r.Text)));
+        WordDictionary.SpelledWords.Where(w => w.Class == WordClass.ProperNoun).SelectMany(w => w.Readings)));
 
-    /// <summary>英字で書く社名・サービス名の読み (dictionaries/words/brands.txt の ぎっとはぶ)。</summary>
+    /// <summary>英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) の読み (GitHub の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
 
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));

@@ -12,7 +12,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | SkyDeep | 白い地の上の水色の文字 | `#1679B8` |
 | Pink | 選んでいる項目・グラフ | `#FF8AB4` |
 | PinkDeep | 淡いピンクの地の上の文字・primary のボタンの文字・リリースノートの強調 (太字) | `#D2457A` |
-| Soft (SkySoft・PinkSoft) | 淡い地 | |
+| Soft (SkySoft・PinkSoft) | 淡い地 (リリースノートの上の帯のグラデーション・節の見出し) | `#DDF1FC`・`#FFDCE9` |
 | Empty | 図 (打鍵数) の 0 のマス・空の帯 | `#F1EEF4` (ダーク `#45434B`) |
 
 ## 画面ごとに違う値
@@ -66,6 +66,10 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | MeltHeaderTile | ページの見出しのアイコンの台 | `#D6EEFC` | `#37536A` |
 | MeltHeaderTileInk | その上のアイコン | `#1679B8` | `#A0D6F2` |
 | MeltError | エラー | `#B1263C` | `#FFA599` |
+| MeltNotesPrimarySoft | リリースノートの帯・節の見出し・インラインコードの地 (水色) | `#DDF1FC` | `#2D4658` |
+| MeltNotesSecondarySoft | リリースノートの帯・節の見出しの地 (ピンク) | `#FFDCE9` | `#533443` |
+| MeltNotesPrimaryInk | リリースノートの見出しの文字 (水色) | `#09699C` | `#7FC3E8` |
+| MeltNotesSecondaryInk | リリースノートの節の見出し・強調・「・」の文字 (ピンク) | `#A52C60` | `#F7B5CD` |
 
 文字は置く地のどれに対しても 4.5:1、押せる部品 (スイッチ・入力欄の線) とアイコンは 3:1 を満たす。ライトの主な値:
 
@@ -81,6 +85,8 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | 選んでいないページのアイコン MeltNavPrimaryIcon / 左の一覧の地 | 3.9:1 |
 | 選んでいないページのアイコン MeltNavSecondaryIcon / 左の一覧の地 | 3.8:1 |
 | 見出しのアイコン MeltHeaderTileInk / MeltHeaderTile | 3.9:1 |
+| リリースノートの見出し MeltNotesPrimaryInk / MeltNotesPrimarySoft | 5.1:1 |
+| リリースノートの見出し MeltNotesSecondaryInk / MeltNotesSecondarySoft | 5.3:1 |
 
 スイッチの色は、文字を載せないので、ロゴの水色に近い明るさにする (確定のボタンの濃い水色にすると、一般的な設定アプリと見分けが付かなくなる)。
 

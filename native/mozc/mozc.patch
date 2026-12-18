@@ -91,7 +91,7 @@ index 0513938..ce5f5b1 100644
  #include <launch.h>
  #include <mach/mach.h>
 diff --git a/src/ipc/unix_ipc.cc b/src/ipc/unix_ipc.cc
-index 1fa9e25..98ee53c 100644
+index 1fa9e25..86d89b7 100644
 --- a/src/ipc/unix_ipc.cc
 +++ b/src/ipc/unix_ipc.cc
 @@ -28,7 +28,7 @@
@@ -150,7 +150,19 @@ index 1fa9e25..98ee53c 100644
  
    return true;
  }
-@@ -342,6 +368,9 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
+@@ -265,7 +291,10 @@ void IPCClient::Init(absl::string_view name,
+     address.sun_family = AF_UNIX;
+     absl::SNPrintF(address.sun_path, sizeof(address.sun_path), "%s",
+                    server_address);
+-    const size_t sun_len = sizeof(address.sun_family) + server_address_length;
++    // Meltype #3214: macOS has a sun_len byte before sun_family.
++    // Use the actual offset so the final character is not truncated.
++    const size_t sun_len = offsetof(sockaddr_un, sun_path) +
++                           server_address_length;
+     pid_t pid = 0;
+     if (::connect(socket_, reinterpret_cast<const sockaddr *>(&address),
+                   sun_len) != 0 ||
+@@ -342,6 +371,9 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
        connected_(false),
        socket_(kInvalidSocket),
        timeout_(timeout) {
@@ -160,7 +172,19 @@ index 1fa9e25..98ee53c 100644
    IPCPathManager *manager = IPCPathManager::GetIPCPathManager(name);
    if (!manager->CreateNewPathName() && !manager->LoadPathName()) {
      LOG(ERROR) << "Cannot prepare IPC path name";
-@@ -481,4 +510,4 @@ void IPCServer::Terminate() {
+@@ -381,7 +413,10 @@ IPCServer::IPCServer(absl::string_view name, int32_t num_connections,
+   int on = 1;
+   ::setsockopt(socket_, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<char *>(&on),
+                sizeof(on));
+-  const size_t sun_len = sizeof(addr.sun_family) + server_address_.size();
++  // Meltype #3214: include sun_len on macOS; Linux keeps the same length.
++  // Do not truncate the final character of the filesystem socket path.
++  const size_t sun_len = offsetof(sockaddr_un, sun_path) +
++                         server_address_.size();
+   if (is_file_socket) {
+     // Linux does not use files for IPC.
+     ::chmod(server_address_.c_str(), 0600);
+@@ -481,4 +516,4 @@ void IPCServer::Terminate() {
  
  }  // namespace mozc
  

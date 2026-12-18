@@ -1,0 +1,13 @@
+# Meltype 語の辞書: 学園アイドルマスター (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 学園アイドルマスターの登場人物 (#2948)。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+秦谷美鈴	CLASS PROPER_NOUN	READING はたやみすず
+清夏	CLASS PROPER_NOUN	READING すみか
+莉波	CLASS PROPER_NOUN	READING りなみ
+姫崎莉波	CLASS PROPER_NOUN	READING ひめさきりなみ
+佑芽	CLASS PROPER_NOUN	READING うめ
+花海佑芽	CLASS PROPER_NOUN	READING はなみうめ
+星南	CLASS PROPER_NOUN	READING せな
+香名江	CLASS PROPER_NOUN	READING かなえ
+氷渡香名江	CLASS PROPER_NOUN	READING ひわたりかなえ

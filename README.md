@@ -206,6 +206,7 @@ General Public License for more details.
   <a href="https://github.com/axasia"><img src="https://github.com/axasia.png?size=120" width="60" alt="@axasia" title="@axasia"></a>
   <a href="https://github.com/FlaSh000-ooo"><img src="https://github.com/FlaSh000-ooo.png?size=120" width="60" alt="@FlaSh000-ooo" title="@FlaSh000-ooo"></a>
   <a href="https://github.com/flcYtb"><img src="https://github.com/flcYtb.png?size=120" width="60" alt="@flcYtb" title="@flcYtb"></a>
+  <a href="https://github.com/leeneely744"><img src="https://github.com/leeneely744.png?size=120" width="60" alt="@leeneely744" title="@leeneely744"></a>
 </p>
 <!-- sponsors:end -->
 <sub>名前を公開にして応援してくださった方を載せています。</sub>

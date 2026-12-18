@@ -103,7 +103,6 @@ internal static class WindowsCards
         _ when AppPaths.IsPortable => [],
         nameof(Settings.Enabled) => [StartupCard()],
         nameof(Settings.AutoUpdate) => [WindowCard("今すぐ更新を確認", AppWindow.CheckForUpdate, "確認")],
-        nameof(Settings.ShowReleaseNotesAfterUpdate) => [WindowCard("リリースノート", AppWindow.ReleaseNotes)],
         _ => [],
     };
 
@@ -173,7 +172,6 @@ internal static class WindowsCards
         var message = Pages.Message();
         return Pages.Item(title, message, SettingEditors.Button(action, () => Open(window, message)));
     }
-
 
     /// <summary>このフォルダーの Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
     private static async void Open(AppWindow window, TextBlock message)

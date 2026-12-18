@@ -1,9 +1,8 @@
-# Meltype 英字で書く社名・サービス名・製品名とその中の用語。しゃおみ → Xiaomi
-# 形式: 表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み [SHORTENED] … (Core の Libraries/Lexicon/WordDictionary.cs が読む)
-# JMdict (loanwords.txt) に無い語を手で補う。
+# Meltype 語の辞書: 社名・製品名・サービス名 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 英字で書く社名・製品名・サービス名とその中の用語 (しゃおみ → Xiaomi)。
 # 地名・人名は日本語ではカタカナで書くことが多いので入れない。
-# 英字は小文字で打っても英単語になる (propernouns.txt と同じ)。小文字の綴りが日本語の語 (zenzai = ぜんざい) なら、japanese.txt に書くと小文字では日本語になる。
-
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
 # IT・サービス
 Amazon	CLASS PROPER_NOUN	SPELLING amazon	READING あまぞん
 Apple	CLASS PROPER_NOUN	SPELLING apple	READING あっぷる
@@ -21,14 +20,7 @@ keke	CLASS PROPER_NOUN	SPELLING keke	READING けけ
 fofo	CLASS PROPER_NOUN	SPELLING fofo	READING ふぉふぉ
 jiji	CLASS PROPER_NOUN	SPELLING jiji	READING じじ
 # https://github.com/meltype/Meltype/issues/2833
-chokudai	CLASS PROPER_NOUN	SPELLING chokudai	READING ちょくだい
-codon	CLASS PROPER_NOUN	SPELLING codon	READING こどん
-emojicode	CLASS PROPER_NOUN	SPELLING emojicode	READING えもじこーど
-joi	CLASS PROPER_NOUN	SPELLING joi	READING じょい
-yukicoder	CLASS PROPER_NOUN	SPELLING yukicoder	READING ゆきこーだー
-ShareOJ	CLASS PROPER_NOUN	SPELLING shareoj	READING しぇあおーじぇい
-novisteps	CLASS PROPER_NOUN	SPELLING novisteps	READING なびすてっぷす
-IME	CLASS NOUN	SPELLING ime	READING いめ
+IME	CLASS PROPER_NOUN	SPELLING ime	READING いめ
 Meltype	CLASS PROPER_NOUN	SPELLING meltype	READING めるたいぷ
 Android	CLASS PROPER_NOUN	SPELLING android	READING あんどろいど
 Ubuntu	CLASS PROPER_NOUN	SPELLING ubuntu	READING うぶんつ
@@ -36,7 +28,7 @@ Debian	CLASS PROPER_NOUN	SPELLING debian	READING でびあん
 Fedora	CLASS PROPER_NOUN	SPELLING fedora	READING ふぇどら
 GitHub	CLASS PROPER_NOUN	SPELLING github	READING ぎっとはぶ
 GitLab	CLASS PROPER_NOUN	SPELLING gitlab	READING ぎっとらぼ
-PR	CLASS NOUN	SPELLING pr	READING ぷるりく SHORTENED	READING ぷるりくえすと
+PR	CLASS PROPER_NOUN	SPELLING pr	READING ぷるりく SHORTENED	READING ぷるりくえすと
 Docker	CLASS PROPER_NOUN	SPELLING docker	READING どっかー
 Kubernetes	CLASS PROPER_NOUN	SPELLING kubernetes	READING くばねてぃす	READING くーばねてぃす
 Azure	CLASS PROPER_NOUN	SPELLING azure	READING あじゅーる
@@ -230,52 +222,45 @@ Mercedes-Benz	CLASS PROPER_NOUN	SPELLING mercedes-benz	READING べんつ
 Volvo	CLASS PROPER_NOUN	SPELLING volvo	READING ぼるぼ
 Hyundai	CLASS PROPER_NOUN	SPELLING hyundai	READING ひょんだい	READING ひゅんだい
 Lexus	CLASS PROPER_NOUN	SPELLING lexus	READING れくさす
-# Issue #1318
+# 音楽制作 (DTM) のソフト・プラグイン。iZotope・Neutron・Ozone は Issue #1318
 iZotope	CLASS PROPER_NOUN	SPELLING izotope	READING あいぞとーぷ
 Neutron	CLASS PROPER_NOUN	SPELLING neutron	READING にゅーとろん
 Ozone	CLASS PROPER_NOUN	SPELLING ozone	READING おぞん
-
+Serum	CLASS PROPER_NOUN	SPELLING serum	READING せらむ
+Omnisphere	CLASS PROPER_NOUN	SPELLING omnisphere	READING おむにすふぃあ
+Melodyne	CLASS PROPER_NOUN	SPELLING melodyne	READING めろだいん
+Cubase	CLASS PROPER_NOUN	SPELLING cubase	READING きゅーべーす
+Ableton	CLASS PROPER_NOUN	SPELLING ableton	READING えいぶるとん
+Bitwig	CLASS PROPER_NOUN	SPELLING bitwig	READING びっとうぃぐ
+FabFilter	CLASS PROPER_NOUN	SPELLING fabfilter	READING ふぁぶふぃるたー
+Arturia	CLASS PROPER_NOUN	SPELLING arturia	READING あーとぅりあ
+Steinway	CLASS PROPER_NOUN	SPELLING steinway	READING すたいんうぇい
+# Nix (nix が にx、nixos が にぉs になっていた)
+Nix	CLASS PROPER_NOUN	SPELLING nix	READING にっくす
+NixOS	CLASS PROPER_NOUN	SPELLING nixos	READING にっくすおーえす
+Cachix	CLASS PROPER_NOUN	SPELLING cachix	READING きゃっしくす
 # Issue #1548 (IME の名前)
 Zenzai	CLASS PROPER_NOUN	SPELLING zenzai	READING ぜんざい
 azooKey	CLASS PROPER_NOUN	SPELLING azookey	READING あずーきー
 Hazkey	CLASS PROPER_NOUN	SPELLING hazkey	READING はずきー
 Mozkey	CLASS PROPER_NOUN	SPELLING mozkey	READING もずきー
 Karukan	CLASS PROPER_NOUN	SPELLING karukan	READING かるかん
-
 # Issue #1490
-explorer	CLASS NOUN	SPELLING explorer	READING えくすぷろーらー
-
+explorer	CLASS PROPER_NOUN	SPELLING explorer	READING えくすぷろーらー
 # Issue #1460
 PSYQUI	CLASS PROPER_NOUN	SPELLING psyqui	READING さいき
-
 # 辞書追加リクエストのメモの語 (VRChat の信頼ランク・ゲーム名)
-Trusted	CLASS NOUN	SPELLING trusted	READING とらすてっど
+Trusted	CLASS PROPER_NOUN	SPELLING trusted	READING とらすてっど
 Friends+	CLASS PROPER_NOUN	SPELLING friends+	READING ふれぷら	READING ふれんずぷらす
 osu!	CLASS PROPER_NOUN	SPELLING osu!	READING おす
-
-# 合成音声のソフトウェア・サービス (Issue #3037)。NEUTRINO は英単語 (neutrino) を大文字にしないよう candidates.txt に書く
-A.I.VOICE	CLASS PROPER_NOUN	SPELLING a.i.voice	READING えーあいぼいす
-AITalk	CLASS PROPER_NOUN	SPELLING aitalk	READING えーあいとーく
-VOICEROID	CLASS PROPER_NOUN	SPELLING voiceroid	READING ぼいすろいど
-VOICEPEAK	CLASS PROPER_NOUN	SPELLING voicepeak	READING ぼいすぴーく
-piapro	CLASS PROPER_NOUN	SPELLING piapro	READING ぴあぷろ
-Dreamtonics	CLASS PROPER_NOUN	SPELLING dreamtonics	READING どりーむとにくす
-Synthesizer V	CLASS PROPER_NOUN	SPELLING synthesizer v	READING しんせさいざーぶい
-GEMVOX	CLASS PROPER_NOUN	SPELLING gemvox	READING じぇむぼっくす
-VoiSona	CLASS PROPER_NOUN	SPELLING voisona	READING ぼいそな
-CeVIO	CLASS PROPER_NOUN	SPELLING cevio	READING ちぇびお
-CoeFont	CLASS PROPER_NOUN	SPELLING coefont	READING こえふぉんと
-VOICEVOX	CLASS PROPER_NOUN	SPELLING voicevox	READING ぼいすぼっくす
-COEIROINK	CLASS PROPER_NOUN	SPELLING coeiroink	READING こえいろいんく
-SHAREVOX	CLASS PROPER_NOUN	SPELLING sharevox	READING しぇあぼっくす
-AquesTalk	CLASS PROPER_NOUN	SPELLING aquestalk	READING あくえすとーく
-OpenUtau	CLASS PROPER_NOUN	SPELLING openutau	READING おーぷんうたう
-SofTalk	CLASS PROPER_NOUN	SPELLING softalk	READING そふとーく
-exVOICE	CLASS PROPER_NOUN	SPELLING exvoice	READING えくすぼいす
-
 # Issue #2608
 VRChat	CLASS PROPER_NOUN	SPELLING vrchat	READING ぶいあーるちゃっと	READING ぶいちゃ SHORTENED
 VRC	CLASS PROPER_NOUN	SPELLING vrc	READING ぶいちゃ
-
+# 辞書追加リクエストのメモの語 (fanza が ファン座、vencord が ヴェンcord になっていた)
+FANZA	CLASS PROPER_NOUN	SPELLING fanza	READING ふぁんざ
+Fantia	CLASS PROPER_NOUN	SPELLING fantia	READING ふぁんてぃあ
+Vencord	CLASS PROPER_NOUN	SPELLING vencord	READING べんこーど	READING ゔぇんこーど
+# 映画「超かぐや姫!」の主題歌 (ex-otogibanashi が ex-おとぎ話 になっていた)
+Ex-Otogibanashi	CLASS PROPER_NOUN	SPELLING ex-otogibanashi	READING えくすおとぎばなし
 # Issue #2827 (JR 西日本の予約サイト)
 e5489	CLASS PROPER_NOUN	SPELLING e5489	READING いーごよやく

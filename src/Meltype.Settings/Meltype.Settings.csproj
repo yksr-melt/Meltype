@@ -51,4 +51,12 @@
     <!-- 左の一覧の上のロゴ (mac/Resources/Settings/icon.png を 96px にしたもの) -->
     <AvaloniaResource Include="Assets\icon.png" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 今の版のリリースノート (docs/release-notes/<版>.md)。設定アプリに埋め込むので、どの OS の配布物にも入る (ReleaseNotesWindow) -->
+    <EmbeddedResource Include="..\..\docs\release-notes\$(Version).md" Condition="Exists('..\..\docs\release-notes\$(Version).md')" LogicalName="release-notes.md" />
+  </ItemGroup>
+  <!-- タグのビルド (GitHub Actions の GITHUB_REF_TYPE=tag。手で push したタグも) では、リリースノートが無ければ止める。開発中のビルドは無くてもよい (GitHub のリリースのページへ案内する) -->
+  <Target Name="RequireReleaseNotes" BeforeTargets="Build" Condition="'$(GITHUB_REF_TYPE)' == 'tag' And !Exists('..\..\docs\release-notes\$(Version).md')">
+    <Error Text="docs/release-notes/$(Version).md がありません。リリースノートを書いて main に入れてから、タグを付けてください (docs/dev/RELEASE.md)。" />
+  </Target>
 </Project>

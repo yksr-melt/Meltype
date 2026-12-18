@@ -11,14 +11,29 @@ public static class ReleaseNotesTests
     [Fact]
     public static void ReleaseNotes_AreShownOnceAfterAnUpdate()
     {
-        Assert.True(ProjectInfo.ShouldShowReleaseNotes("1.3.0", "1.3.1", firstRun: false), "更新したら見せる");
-        Assert.True(ProjectInfo.ShouldShowReleaseNotes(null, "1.3.1", firstRun: false), "この仕組みが無い版からの更新でも見せる");
-        Assert.True(!ProjectInfo.ShouldShowReleaseNotes("1.3.1", "1.3.1", firstRun: false), "見せた版では、次からは見せない");
-        Assert.True(!ProjectInfo.ShouldShowReleaseNotes(null, "1.3.1", firstRun: true), "新しく入れたときは見せない");
-        Assert.True(!ProjectInfo.ShouldShowReleaseNotes(null, "?", firstRun: false), "版が分からなければ見せない");
-        Assert.True(!ProjectInfo.ShouldShowReleaseNotes("1.3.0", "1.3.1", firstRun: false, autoShow: false), "設定で自動表示を OFF にしたら見せない");
+        Assert.True(new AppState { ReleaseNotesShown = "1.3.0" }.TakeReleaseNotes("1.3.1", firstRun: false, autoShow: true), "更新したら見せる");
+        Assert.True(new AppState().TakeReleaseNotes("1.3.1", firstRun: false, autoShow: true), "この仕組みが無い版からの更新でも見せる");
+        Assert.True(!new AppState().TakeReleaseNotes("1.3.1", firstRun: true, autoShow: true), "新しく入れたときは見せない");
+        Assert.True(!new AppState().TakeReleaseNotes("?", firstRun: false, autoShow: true), "版が分からなければ見せない");
+
+        var state = new AppState { ReleaseNotesShown = "1.3.0" };
+        Assert.True(!state.TakeReleaseNotes("1.3.1", firstRun: false, autoShow: false), "設定で自動表示を OFF にしたら見せない");
+        Assert.Equal("1.3.1", state.ReleaseNotesShown, "見せなくても、その版は見せたことにする");
+        Assert.True(!state.TakeReleaseNotes("1.3.1", firstRun: false, autoShow: true), "見せた版では、次からは見せない");
+
         Assert.True(new Settings().ShowReleaseNotesAfterUpdate, "標準では更新後に見せる");
         Assert.True(!new Settings().ProfileValues().ContainsKey(nameof(Settings.ShowReleaseNotesAfterUpdate)), "プロファイルでは変えない");
+    }
+
+    [Fact]
+    public static void ReleaseNotesAtStartup_AreNotShownBeforeTheFirstShownVersionIsKept()
+    {
+        // Mac・Linux には初めての起動の印が無いので、リリースノートを一度も見せていなければ初めての起動とする
+        using var directory = new TempDirectory();
+        Assert.True(!AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.0", autoShow: true), "初めての起動では見せない");
+        Assert.True(!AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.0", autoShow: true), "同じ版で起動し直しても見せない");
+        Assert.True(AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.1", autoShow: true), "更新したあとの初めての起動で見せる");
+        Assert.True(!AppState.TakeReleaseNotesAtStartup(directory.Path, "1.3.1", autoShow: true), "一度だけ見せる");
     }
 
     [Fact]
