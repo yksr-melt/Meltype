@@ -547,6 +547,11 @@ TALQu	CLASS PROPER_NOUN	READING とーく
 落とす	CLASS VERB_GODAN_S	READING おとす
 墜とす	CLASS VERB_GODAN_S	READING おとす
 堕とす	CLASS VERB_GODAN_S	READING おとす
+# 辞書追加リクエストのメモの語 (変換エンジンの候補に無い。最初の候補は変えない)
+珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
+年周	CLASS NOUN	READING ねんしゅう
+強襲艦	CLASS NOUN	READING きょうしゅうかん
+妖夢	CLASS PROPER_NOUN	READING ようむ
 
 # Issue #2998 (畳語・当て字・記号)
 御手々	CLASS NOUN	READING おてて
@@ -652,3 +657,25 @@ DXファイター	CLASS PROPER_NOUN	READING でらっくすふぁいたー
 ブッダ	CLASS PROPER_NOUN	READING ぶっだ
 ウィリアム	CLASS PROPER_NOUN	READING うぃりあむ
 パルマ	CLASS PROPER_NOUN	READING ぱるま
+# 日英の区切りで日本語の語として読む語 (辞書追加リクエストのメモ)。kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた。
+# ちじめる・みょん・りぐれ・してえ・やべ は mozc.txt・cheap-zenzai-clone.txt の語の読みで日本語の語になる
+ケバブ	CLASS NOUN	READING けばぶ
+# 〜づけ の duke が英単語になる。複合語 (名前づけ・採用づけ) は数えきれないので、2 文字でローマ字が英単語でも づけ を語にする。
+# 小文字の duke だけを打つと 付け になる (Duke と英文の中の duke は英字のまま)
+付け	CLASS NOUN	READING づけ
+# 〜てえ (〜たい のくだけた言い方) は、よく使う形を語にする。てえ だけを語にすると Unix の tee コマンド (tee・tee -a log) までかなになる (#3202)
+やりてえ	CLASS INTERJECTION	READING やりてえ
+みてえ	CLASS INTERJECTION	READING みてえ
+たべてえ	CLASS INTERJECTION	READING たべてえ
+いきてえ	CLASS INTERJECTION	READING いきてえ
+ねてえ	CLASS INTERJECTION	READING ねてえ
+かえりてえ	CLASS INTERJECTION	READING かえりてえ
+しりてえ	CLASS INTERJECTION	READING しりてえ
+いいてえ	CLASS INTERJECTION	READING いいてえ
+あいてえ	CLASS INTERJECTION	READING あいてえ
+しにてえ	CLASS INTERJECTION	READING しにてえ
+ねむてえ	CLASS INTERJECTION	READING ねむてえ
+のみてえ	CLASS INTERJECTION	READING のみてえ
+あそびてえ	CLASS INTERJECTION	READING あそびてえ
+やすみてえ	CLASS INTERJECTION	READING やすみてえ
+やべえ	CLASS INTERJECTION	READING やべえ

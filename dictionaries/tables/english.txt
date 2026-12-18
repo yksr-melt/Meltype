@@ -289,3 +289,13 @@ efibootmgr
 baguette
 # これはngrok が これhangrok になっていた (#2781)
 ngrok
+# typonaosita が tyぽ直した、typomitai が tyぽみたい になっていた
+typo typos
+# LaTeX のパッケージ・クラス (imakeidx が 今兄dx、tikz が ちkz になっていた)
+imakeidx makeidx tikz beamer siunitx natbib luatexja pxjahyper jlreq jsarticle bxjsarticle ltjsarticle
+# TeX のエンジン・形式 (xelatex が ぇlatex、etex が 得てx、texinfo が ティンフォ になっていた)
+xelatex etex initex texinfo
+# 音楽制作 (DTM) の略語 (daw が だw、sidechain が 市でchain になっていた)
+daw vst vsti lfo adsr ott sidechain
+# 辞書追加リクエストのメモの語 (abseil が abせil、mingw が みんgw になっていた)
+abseil abseil-cpp gguf
