@@ -49,7 +49,7 @@ def common_readings():
     for line in (ROOT / 'dictionaries' / 'tables' / 'readings.txt').read_text(encoding='utf-8').splitlines():
         if line and not line.startswith('#'):
             readings.add(line.split('\t')[0])
-    engine_fixes = [ROOT / 'special' / name for name in ('cheap-zenzai-clone.txt', 'zenzai.txt')]
+    engine_fixes = [ROOT / 'special' / name for name in ('cheap-zenzai-clone.txt', 'zenzai-guesses-wrong.txt')]
     for path in sorted((ROOT / 'dictionaries' / 'words').glob('*.txt')) + engine_fixes:
         for line in path.read_text(encoding='utf-8').splitlines():
             if not line or line == '#' or line.startswith('# '):

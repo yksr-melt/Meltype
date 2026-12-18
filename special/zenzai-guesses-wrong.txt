@@ -1,5 +1,7 @@
 # Meltype Zenzai が誤変換する語句。Mozc のユーザー辞書に渡す。Mozc のユーザー辞書の語の文節は、Zenzai の答えで置き換えない (HybridConverter)。
 # 形式は語の辞書。Mozc だけでは正しく変換できる語句だけを入れる (Mozc も間違える語句は dictionaries/words/general.txt)。
+# Zenz (Zenzai のモデル) を更新して正しく変換されるようになった語句は消す。
+# 扱いは cheap-zenzai-clone.txt (Mozc が間違える語) と同じで、どちらも Mozc のユーザー辞書に渡す。
 # Issue #2866: 「メスガキ口調」を文節に分けない
 メスガキ口調	CLASS NOUN	READING めすがきくちょう
 # Issue #2389 (まとめ) で Zenzai が 数軒出版 にしていた
