@@ -40,7 +40,7 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 
 | 名前 | 用途 | ライト | ダーク |
 | --- | --- | --- | --- |
-| MeltBackground | ページの地 | `#EFF8FE` | `#252429` |
+| MeltBackground | ページの地 | `#F7FBFE` | `#252429` |
 | MeltSidebar | 左の一覧・入力プレビューの地 | `#FFEFF5` | `#2F2B32` |
 | MeltCard | カードの地 | `#FFFFFF` | `#36353B` |
 | MeltLine | カードの線・行の区切り (装飾) | `#FFD3E3` | `#49434D` |
