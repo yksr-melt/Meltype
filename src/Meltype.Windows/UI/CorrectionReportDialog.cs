@@ -32,7 +32,7 @@ internal sealed class CorrectionReportDialog : Form
         Font = new Font("Yu Gothic UI", 9.5F);
         Size = new Size(640, 520);
         MinimumSize = new Size(480, 420);
-        _environment = Diagnostics.ReportInfo.Environment(settings);
+        _environment = Config.ProjectInfo.Environment(settings);
 
         var intro = new Label
         {

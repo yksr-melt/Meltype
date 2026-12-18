@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -75,6 +76,18 @@ internal static class Pages
         var stack = new StackPanel { Spacing = 8 };
         foreach (var child in children) stack.Children.Add(child);
         return new Border { Classes = { "card" }, Child = stack };
+    }
+
+    /// <summary>左に見出しと message、右に control (ボタン・スイッチ) を置く 1 行のカード (設定の項目のカードと同じ並び)。</summary>
+    public static Border ActionCard(string title, Control control, TextBlock message)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24 };
+        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Heading(title), message } };
+        AutomationProperties.SetName(control, title);
+        Grid.SetColumn(control, 1);
+        grid.Children.Add(text);
+        grid.Children.Add(control);
+        return new Border { Classes = { "card" }, Child = grid };
     }
 
     public static TextBlock Hint(string text) => new() { Text = text, Classes = { "hint" } };

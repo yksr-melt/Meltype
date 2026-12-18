@@ -75,10 +75,17 @@ public static class ProjectInfo
         $"{SourceUrl}/issues/new?template={Uri.EscapeDataString(template)}&os={Uri.EscapeDataString(os)}" +
         $"&version={Uri.EscapeDataString(version)}&environment={Uri.EscapeDataString(environment)}";
 
-    /// <summary>Mac 版・Linux 版の不具合報告 (1-bug.yml) を開く URL。os は "Mac" か "Linux"。</summary>
-    public static string BugReportUrl(Settings settings, string os) =>
-        GitHubReportUrl("1-bug.yml", os, CoreVersion,
-            Environment(settings, $"{WithCommit(CoreVersion)} ({os})", $"{RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})"));
+    /// <summary>不具合報告 (1-bug.yml) を開く URL (設定アプリの「GitHub で報告…」)。</summary>
+    public static string BugReportUrl(Settings settings) => GitHubReportUrl("1-bug.yml", BugReportOs(settings), CoreVersion, Environment(settings));
+
+    /// <summary>
+    /// 1-bug.yml の OS の選択肢 (ひな形の選択肢と同じ文字列でないと選ばれない)。
+    /// Linux は fcitx5 か IBus かを設定アプリから知る方法が無いので空にして、報告する人に選んでもらう。
+    /// </summary>
+    private static string BugReportOs(Settings settings) =>
+        OperatingSystem.IsWindows() ? (settings.Mode == InputMode.Tsf ? "Windows (Meltype IME)" : "Windows (Meltype キーボード)")
+        : OperatingSystem.IsMacOS() ? "macOS"
+        : "";
 
     /// <summary>
     /// 自分で直した誤判定を、「変換・判定の間違い」のひな形 (2-misdetection.yml) に入れた状態で開く URL (issue #284)。
@@ -96,15 +103,14 @@ public static class ProjectInfo
         $"&context={Uri.EscapeDataString(correction.Before)}";
 
     /// <summary>
-    /// 実行環境 (不具合報告に入れる。1 行ずつ「項目: 値」。入力した文字は入れない)。version は「Meltype:」の値、os は「OS:」の値。
-    /// osLines は、その OS でだけ分かる項目 (Windows の動作モード・画面など)。
+    /// 実行環境 (不具合報告に入れる。1 行ずつ「項目: 値」。入力した文字は入れない)。
     /// </summary>
-    public static string Environment(Settings settings, string version, string os, IEnumerable<string>? osLines = null) => string.Join("\n",
+    public static string Environment(Settings settings) => string.Join("\n",
     [
-        $"Meltype: {version}",
-        $"OS: {os}",
+        $"Meltype: {WithCommit(CoreVersion)}",
+        $"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})",
         $".NET: {System.Environment.Version}",
-        .. osLines ?? [],
+        .. OperatingSystem.IsWindows() ? WindowsEnvironment.Lines(settings) : [],
         $"Zenzai: {(settings.UseZenzai ? "ON" : "OFF")}",
         $"自動判定: {(settings.AutoDetection ? "ON" : "OFF")}",
         $"入力方式: {settings.InputStyle}",

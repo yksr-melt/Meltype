@@ -23,8 +23,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
-    private LogForm? _logForm;
-    private ReportDialog? _reportDialog;
     private CorrectionReportDialog? _correctionDialog;
     private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
@@ -272,7 +270,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         var names = excluded.Take(3).Select(e => e.Shortcut is { } shortcut ? shortcut.Describe() : "不正な登録 (null)");
         var remaining = excluded.Count > 3 ? $"、ほか {excluded.Count - 3} 件" : "";
-        return $"{string.Join("、", names)}{remaining}\n詳細は「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」で確認できます。";
+        return $"{string.Join("、", names)}{remaining}\n詳細は「Meltype」の「打鍵数・ログ」→「ログ」で確認できます (設定「ファイルにログを書く」が ON のとき)。";
     }
 
     /// <summary>
@@ -369,9 +367,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             switch (window)
             {
                 case AppWindow.Guide: ShowWelcome(); break;
-                case AppWindow.Report: OpenReport(); break;
                 case AppWindow.Corrections: ShowCorrections(); break;
-                case AppWindow.Log: ShowLog(); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
             }
@@ -383,23 +379,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _engine.Enabled = !_engine.Enabled;
         // 設定で通知を OFF にしていれば出さない (Windows の通知は音も鳴る)。
         if (_engine.Settings.ShowNotifications) ShowBalloonTip(1500, "Meltype", _engine.Enabled ? "Meltype を有効にしました" : "Meltype を一時停止しました");
-    }
-
-    /// <summary>
-    /// 不具合の報告の画面 (GitHub のアカウントが無くても報告できる)。実行環境とログを見せ、ログはコピーボタンで、フォームはボタンで開く。
-    /// ログは URL に入れない (履歴に残る・長さの上限がある)。
-    /// </summary>
-    private void OpenReport()
-    {
-        if (_reportDialog is { IsDisposed: false })
-        {
-            FormControls.Raise(_reportDialog);
-            return;
-        }
-        using var dialog = FormControls.RaiseWhenShown(new ReportDialog(_engine.Running));
-        _reportDialog = dialog;
-        dialog.FormClosed += (_, _) => _reportDialog = null;
-        dialog.ShowDialog();
     }
 
     private void ShowCorrections()
@@ -471,17 +450,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         else SettingsApp.Open("--add-word");
     }
 
-    private void ShowLog()
-    {
-        if (_logForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_logForm);
-            return;
-        }
-        _logForm = FormControls.RaiseWhenShown(new LogForm(_engine));
-        _logForm.Show();
-    }
-
     protected override void ExitThreadCore()
     {
         _engine.SettingsChanged -= OnEngineSettingsChanged;
@@ -492,8 +460,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _keyboard.Dispose();
         _saves.FlushAll();
         // フォームが使う変換サービスより先に、フォームを閉じる。
-        _logForm?.Close();
-        _reportDialog?.Close();
         _correctionDialog?.Close();
         _welcomeForm?.Close();
         _updateCheckForm?.Close();

@@ -353,9 +353,6 @@ public sealed class MeltypeRuntime : IDisposable
         });
     }
 
-    /// <summary>英字 (letters) がローマ字 (日本語) か英語かの判定 (Windows の「ログ / 判定理由」の判定にも使う)。final は、もう続きが無いか。</summary>
-    public DetectionResult Evaluate(string letters, bool final, Settings settings) => Evaluate(_directEngine.Value, letters, final, settings);
-
     private static DetectionResult Evaluate(ScoreEngine engine, string letters, bool final, Settings settings) =>
         engine.Evaluate(new DetectionInput(letters, letters.Select(c => (int)char.ToUpperInvariant(c)).ToArray(), final), settings);
 
