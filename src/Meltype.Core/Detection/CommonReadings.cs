@@ -8,7 +8,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// よく使う語の読み (dictionaries/tables/readings.txt と readings-extra.txt の「読み [TAB] 活用の種類」の読み)。
+/// よく使う語の読み (dictionaries/tables/readings.txt の「読み [TAB] 活用の種類」の読みと、語の辞書の日本語の語の読み)。
 /// 読みの集合を一度だけ構築し、かな入力の判定と日英の区切り・よく使う語の一覧 (JapaneseLexicon) で共有する。
 /// </summary>
 internal static class CommonReadings
@@ -63,20 +63,19 @@ internal static class CommonReadings
     public static PackedWordSet Counters => SharedCounters.Value;
 
     private static readonly Lazy<PackedWordSet> SharedBrands = new(() => PackedWordSet.FromWords(
-        WordDictionary.ReadEmbedded("brands.txt").SelectMany(w => w.Readings).Select(r => r.Text)));
+        WordDictionary.SpelledWords.Where(w => w.Class == WordClass.ProperNoun).SelectMany(w => w.Readings)));
 
-    /// <summary>英字で書く社名・サービス名の読み (dictionaries/words/brands.txt の ぎっとはぶ)。</summary>
+    /// <summary>英字の固有名詞 (CLASS PROPER_NOUN で SPELLING のある語) の読み (GitHub の ぎっとはぶ)。</summary>
     public static PackedWordSet Brands => SharedBrands.Value;
-
 
     private static readonly Lazy<PackedWordSet> SharedRare = new(() => PackedWordSet.FromLines(RareText(), firstField: true));
 
-    /// <summary>よく使う語でない語の 3 文字以上の読み (dictionaries/tables/readings-rare.txt の ろんぱ・かんれんづける)。日英の区切りだけで使う。</summary>
+    /// <summary>よく使う語でない語の読み (dictionaries/tables/readings-rare.txt の 3 文字以上の ろんぱ・かんれんづける と、語の辞書の分野の辞書の語)。日英の区切りだけで使う。</summary>
     public static PackedWordSet Rare => SharedRare.Value;
 
-    /// <summary>readings-rare.txt の本文を読み直す (活用形の生成に使う)。</summary>
-    public static string RareText() => DictionarySource.ReadEmbedded("readings-rare.txt");
+    /// <summary>readings-rare.txt と語の辞書の重い日本語の語 (<see cref="WordDictionary.JudgingTexts"/>) の本文 (活用形の生成に使う)。</summary>
+    public static string RareText() => DictionarySource.ReadEmbedded("readings-rare.txt") + WordDictionary.JudgingTexts.Rare;
 
-    /// <summary>活用形の生成に使う本文を読み直す。共有するのは読みの集合だけで、本文は保持しない。</summary>
-    public static string ReadText() => DictionarySource.ReadEmbedded("readings.txt") + "\n" + DictionarySource.ReadEmbedded("readings-extra.txt");
+    /// <summary>readings.txt と語の辞書の日本語の語 (<see cref="WordDictionary.JudgingTexts"/>) の本文 (活用形の生成に使う)。</summary>
+    public static string ReadText() => DictionarySource.ReadEmbedded("readings.txt") + WordDictionary.JudgingTexts.Common;
 }

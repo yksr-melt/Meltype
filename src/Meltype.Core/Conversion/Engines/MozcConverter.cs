@@ -77,9 +77,14 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     internal IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? ConvertWithCandidatesNow(string hiragana) =>
         WithCandidates(Request("", hiragana));
 
-    /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (前の文脈なし)。答えなかったら null。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
-    internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) =>
-        ConvertWithCandidatesNow(hiragana) is { } clauses ? Align(clauses, answer) is not null : null;
+    /// <summary>answer を、文節ごとの候補を 1 つずつ選んでつなげて作れるか (<see cref="BuildNow"/>。区切りを変えて作れるものも含む)。答えなかったら null。Mozc が答えるまで待つので、入力スレッドでは呼ばない。</summary>
+    internal bool? IsBuiltFromCandidatesNow(string hiragana, string answer) => BuildNow(hiragana, answer) switch
+    {
+        ClauseBuild.Built => true,
+        ClauseBuild.Unbuildable => false,
+        ClauseBuild.Unanswered => null,
+        _ => throw new UnreachableException(),
+    };
 
     /// <summary>
     /// text を、文節ごとに候補を 1 つずつ選んでつなげて作れるなら、文節の区切りはそのままで、選んだ候補を文字列にした文節の並び。
@@ -89,8 +94,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
     /// </summary>
     internal static IReadOnlyList<ConversionClause>? Align(IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> clauses, string text)
     {
-        var lists = clauses.Select(c => (c.Candidates.Contains(c.Clause.Text) ? c.Candidates : [c.Clause.Text, .. c.Candidates])
-            .Select(candidate => TextChars.NormalizeHalfWidth(candidate, c.Clause.Reading)).ToList()).ToList();
+        var lists = clauses.Select(Choices).ToList();
         var chosen = new string[clauses.Count];
         var dead = new HashSet<(int Clause, int Position)>();
         return Fill(0, 0) ? clauses.Select((c, i) => new ConversionClause(c.Clause.Reading, chosen[i]) { Candidates = c.Candidates }).ToList() : null;
@@ -102,18 +106,94 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
             if (dead.Contains((clause, position))) return false;
             foreach (var candidate in lists[clause])
             {
-                if (candidate.Length == 0 || position + candidate.Length > text.Length) continue;
-                var reading = clauses[clause].Clause.Reading;
-                var matches = reading.Any(char.IsAsciiLetterOrDigit)
-                    ? TextChars.NormalizeHalfWidth(text.Substring(position, candidate.Length), reading) == candidate
-                    : text.AsSpan(position, candidate.Length).SequenceEqual(candidate);
-                if (!matches) continue;
+                if (!Matches(text, position, candidate, clauses[clause].Clause.Reading)) continue;
                 if (!Fill(clause + 1, position + candidate.Length)) continue;
                 chosen[clause] = candidate;
                 return true;
             }
             dead.Add((clause, position));
             return false;
+        }
+    }
+
+    /// <summary>文節で選べる文字列 (<see cref="Align"/> が text と比べる形)。</summary>
+    private static List<string> Choices((ConversionClause Clause, IReadOnlyList<string> Candidates) c) =>
+        (c.Candidates.Contains(c.Clause.Text) ? c.Candidates : [c.Clause.Text, .. c.Candidates])
+            .Select(candidate => TextChars.NormalizeHalfWidth(candidate, c.Clause.Reading)).ToList();
+
+    /// <summary>text の position 文字目から candidate が続くか (<see cref="Align"/> の比べ方)。</summary>
+    private static bool Matches(string text, int position, string candidate, string reading) =>
+        candidate.Length > 0 && position + candidate.Length <= text.Length && (reading.Any(char.IsAsciiLetterOrDigit)
+            ? TextChars.NormalizeHalfWidth(text.Substring(position, candidate.Length), reading) == candidate
+            : text.AsSpan(position, candidate.Length).SequenceEqual(candidate));
+
+    // BuildNow が文節の幅を Mozc の幅から変える文字数の上限と、幅を変える文節の数の上限。
+    // 幅を 1 つ試すたびに Mozc に 1 回 (その幅の読みの変換) 頼み、幅が決まったら残りの読みの変換をもう 1 回頼む
+    private const int MaxWidthChange = 3, MaxResizedClauses = 3;
+
+    /// <summary>
+    /// answer を、Mozc の文節ごとの候補を 1 つずつ選んでつなげて作れるなら、その文節の並び (候補つき。前の文脈なし)。
+    /// 作れなければ <see cref="ClauseBuild.Unbuildable"/>、途中の変換 (最初の変換か、幅を変えた部分の変換) に Mozc が答えなければ <see cref="ClauseBuild.Unanswered"/>。
+    /// 文節の区切りは、作れる所までは Mozc の区切りのまま使う。answer の続きを候補に持たない文節に当たったら、その文節の読みを Mozc の幅の近くで切った部分だけを
+    /// Mozc に変換させて、answer の続きを作れる幅を探す。幅が決まったら、残りの読みを Mozc に変換させて続ける (残りの区切りは Mozc が決める)。
+    /// Mozc の区切りと答えの区切りが違う (ひるどきに を 昼時に と 昼|どきに) ときも、Mozc の候補にある語だけで作る。
+    /// Mozc が答えるまで待つので、入力スレッドでは呼ばない。
+    /// </summary>
+    internal ClauseBuild BuildNow(string hiragana, string answer)
+    {
+        var built = new List<ConversionClause>();
+        var offset = 0;
+        var position = 0;
+        var resized = 0;
+        // 読みの offset 文字目から後ろを Mozc が変換した文節のうち、まだ使っていないもの
+        IEnumerable<(ConversionClause Clause, IReadOnlyList<string> Candidates)>? rest = null;
+        while (true)
+        {
+            if (offset == hiragana.Length) return position == answer.Length ? new ClauseBuild.Built(built) : new ClauseBuild.Unbuildable();
+            if (rest is null)
+            {
+                if (Request("", hiragana[offset..]) is not { } segments) return new ClauseBuild.Unanswered();
+                rest = WithCandidates(segments) ?? [];
+            }
+            if (rest.ToList() is not [var first, ..] clauses) return new ClauseBuild.Unbuildable();
+            if (Align(clauses, answer[position..]) is { } aligned) return new ClauseBuild.Built([.. built, .. aligned]);
+            IReadOnlyList<ConversionClause>? next = Longest([first]) is { } same ? same : null;
+            if (next is not null) rest = clauses.Skip(1);
+            else
+            {
+                // 答えの続きを候補に持たない文節は、読みを切る幅を変えて、その部分だけを変換させて探す
+                if (++resized > MaxResizedClauses) return new ClauseBuild.Unbuildable();
+                foreach (var width in Trials(first.Clause.Reading.Length, hiragana.Length - offset))
+                {
+                    if (Request("", hiragana.Substring(offset, width)) is not { } segments) return new ClauseBuild.Unanswered();
+                    if (WithCandidates(segments) is { } part && Longest(part) is { } found)
+                    {
+                        next = found;
+                        break;
+                    }
+                }
+                if (next is null) return new ClauseBuild.Unbuildable();
+                rest = null;
+            }
+            built.AddRange(next);
+            offset += next.Sum(c => c.Reading.Length);
+            position += next.Sum(c => c.Text.Length);
+        }
+
+        // 文節の並び (読みの一部を変換したもの) で作れる、answer の続きのうちいちばん長いもの
+        IReadOnlyList<ConversionClause>? Longest(IReadOnlyList<(ConversionClause Clause, IReadOnlyList<string> Candidates)> part)
+        {
+            for (var length = answer.Length - position; length > 0; length--)
+                if (Align(part, answer.Substring(position, length)) is { } aligned) return aligned;
+            return null;
+        }
+
+        // 試す幅: Mozc の幅に近い順 (同じ近さなら短い方から)。1 文字から残りの読みの長さまで
+        static IEnumerable<int> Trials(int width, int remaining)
+        {
+            for (var distance = 1; distance <= MaxWidthChange; distance++)
+                foreach (var candidate in new[] { width - distance, width + distance })
+                    if (candidate >= 1 && candidate <= remaining) yield return candidate;
         }
     }
 

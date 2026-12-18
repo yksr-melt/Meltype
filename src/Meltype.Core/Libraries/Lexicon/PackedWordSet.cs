@@ -79,10 +79,20 @@ internal sealed class PackedWordSet
     {
         int Compare((int Start, int Length) a, (int Start, int Length) b) =>
             text.AsSpan(a.Start, a.Length).SequenceCompareTo(text.AsSpan(b.Start, b.Length));
-        // 辞書の本文はたいてい並べて書いてある。Sort は並んだ列でも n log n 回比べるので、並んでいれば並べ直さない。
-        var sorted = true;
-        for (var k = 1; k < words.Count && sorted; k++) sorted = Compare(words[k - 1], words[k]) <= 0;
-        if (!sorted) words.Sort(Compare);
+        // 辞書の本文はたいてい並べて書いてある。Sort は並んだ列でも n log n 回比べるので、並んだ頭は並べ直さず、後ろ (並べた辞書の後ろに足した語の辞書の語) だけ並べて併合する
+        var head = 1;
+        while (head < words.Count && Compare(words[head - 1], words[head]) <= 0) head++;
+        if (head < words.Count)
+        {
+            var tail = words.GetRange(head, words.Count - head);
+            tail.Sort(Compare);
+            var merged = new List<(int Start, int Length)>(words.Count);
+            int i = 0, j = 0;
+            while (i < head && j < tail.Count) merged.Add(Compare(words[i], tail[j]) <= 0 ? words[i++] : tail[j++]);
+            merged.AddRange(words.Skip(i).Take(head - i));
+            merged.AddRange(tail.Skip(j));
+            words = merged;
+        }
         var buffer = new char[words.Sum(w => w.Length)];
         var starts = new List<int>(words.Count + 1) { 0 };
         var length = 0;

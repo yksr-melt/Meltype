@@ -1,0 +1,12 @@
+# Meltype 分野の辞書: VRChat（BOOTHのアバター） (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 既存の domain-works-*.txt より後に読み込む。重複する読みと表記は他の辞書に残す。
+# 対応商品でアバター名を照合。
+# https://booth.pm/ja/items/4590274
+# https://booth.pm/ja/items/5743018
+# https://booth.pm/ja/items/6334797
+しなの	CLASS PROPER_NOUN	READING しなの RARE
+森羅	CLASS PROPER_NOUN	READING しんら RARE
+セレスティア	CLASS PROPER_NOUN	READING せれすてぃあ RARE
+マヌカ	CLASS PROPER_NOUN	READING まぬか RARE
+萌	CLASS PROPER_NOUN	READING もえ RARE

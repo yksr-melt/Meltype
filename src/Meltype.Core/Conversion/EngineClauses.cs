@@ -39,7 +39,7 @@ internal static class EngineClauses
                     continue;
                 }
                 var english = ClauseCandidates.Distinct([.. env.Sources.UserDictionary?.Lookup(segment.Raw.ToLowerInvariant()) ?? [], .. ClauseCandidates.EnglishCandidates(env, rewritten[s])]);
-                // 子音の略入力 (ast → 明日): 英字のまま見える語にも、candidates.txt の英字の読みの候補を足す (issue #62)
+                // 子音の略入力 (ast → 明日): 英字のまま見える語にも、ユーザーの candidates.txt の英字の読みの候補を足す (issue #62)
                 if (env.Settings.ConsonantAbbreviations && segment.Raw.Length >= 2 && segment.Raw.All(char.IsAsciiLetter) && env.Sources.Candidates is { } abbreviations)
                 {
                     foreach (var word in abbreviations.Lookup(segment.Raw.ToLowerInvariant()))

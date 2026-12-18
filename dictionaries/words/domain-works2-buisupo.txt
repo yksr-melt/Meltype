@@ -1,0 +1,30 @@
+# Meltype 分野の辞書: ぶいすぽっ!_Virtual_eSports_Project (CC BY-SA 4.0)
+# Copyright (C) 2026 Meltype Contributors
+# Wikipediaの記事から、正式名、読みの調査を行い、並び替えを行った。
+# https://creativecommons.org/licenses/by-sa/4.0/
+# https://ja.wikipedia.org/wiki/ぶいすぽっ!_Virtual_eSports_Project
+藍沢エマ	CLASS PROPER_NOUN	READING あいざわえま RARE
+空澄セナ	CLASS PROPER_NOUN	READING あすみせな RARE
+甘結もか	CLASS PROPER_NOUN	READING あまゆいもか RARE
+一ノ瀬うるは	CLASS PROPER_NOUN	READING いちのせうるは RARE
+花芽すみれ	CLASS PROPER_NOUN	READING かがすみれ RARE
+花芽なずな	CLASS PROPER_NOUN	READING かがなずな RARE
+神成きゅぴ	CLASS PROPER_NOUN	READING かみなりきゅぴ RARE
+如月れん	CLASS PROPER_NOUN	READING きさらぎれん RARE
+銀城サイネ	CLASS PROPER_NOUN	READING ぎんじょうさいね RARE
+胡桃のあ	CLASS PROPER_NOUN	READING くるみのあ RARE
+小雀とと	CLASS PROPER_NOUN	READING こがらとと RARE
+小森めと	CLASS PROPER_NOUN	READING こもりめと RARE
+紫宮るな	CLASS PROPER_NOUN	READING しのみやるな RARE
+白波らむね	CLASS PROPER_NOUN	READING しらなみらむね RARE
+千燈ゆうひ	CLASS PROPER_NOUN	READING せんどうゆうひ RARE
+橘ひなの	CLASS PROPER_NOUN	READING たちばなひなの RARE
+龍巻ちせ	CLASS PROPER_NOUN	READING たつまきちせ RARE
+蝶屋はなび	CLASS PROPER_NOUN	READING ちょうやはなび RARE
+紡木こかげ	CLASS PROPER_NOUN	READING つむぎこかげ RARE
+兎咲ミミ	CLASS PROPER_NOUN	READING とさきみみ RARE
+猫汰つな	CLASS PROPER_NOUN	READING ねこたつな RARE
+英リサ	CLASS PROPER_NOUN	READING はなぶさりさ RARE
+八雲べに	CLASS PROPER_NOUN	READING やくもべに RARE
+夜乃くろむ	CLASS PROPER_NOUN	READING やのくろむ RARE
+夢野あかり	CLASS PROPER_NOUN	READING ゆめのあかり RARE

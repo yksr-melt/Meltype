@@ -38,9 +38,11 @@ buildDotnetModule {
       ../../src/Meltype.Setup.Core
       ../../dictionaries/words
       ../../dictionaries/tables
+      ../../dictionaries/special
       ../../native/mozc/src
       ../../native/tip/meltype.ico
       ../../docs/images/logo.png
+      ../../docs/release-notes
     ];
   };
 

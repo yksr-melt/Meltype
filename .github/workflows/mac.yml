@@ -89,7 +89,8 @@ jobs:
           path: |
             ~/bazel-cache
             ~/mozc/src/third_party_cache
-          key: mozc-macos-arm64-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}
+            ~/mozc/ut-dictionaries
+          key: mozc-macos-arm64-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
           restore-keys: |
             mozc-macos-arm64-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
       # Bazelisk は版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる (linux.yml と同じ)

@@ -305,16 +305,15 @@ final class MeltypeInputController: IMKInputController, ModeServiceTarget {
         alert.runModal()
     }
 
-    /// 設定アプリ (Meltype Settings.app)。install.sh は ~/Applications に、Homebrew は /Applications に入れるので、場所ではなく bundle ID で探す。
     @objc private func openSettings(_ sender: Any?) {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "io.github.yksr-melt.Meltype.Settings") else {
+        guard let url = SettingsApp.url else {
             let alert = NSAlert()
             alert.messageText = "Meltype のアプリが見つかりません"
             alert.informativeText = "Meltype をインストールし直してください (Meltype Settings.app が ~/Applications に入ります)。"
             alert.runModal()
             return
         }
-        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        SettingsApp.open(url)
     }
 
     @objc private func openDataFolder(_ sender: Any?) {

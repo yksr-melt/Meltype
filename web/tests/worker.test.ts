@@ -27,8 +27,15 @@ const { cleanup } = await import("../src/cleanup.ts");
 const { _resetGithubCache } = await import("../src/github.ts");
 const { looksLike } = await import("../src/reports.ts");
 const { readJson } = await import("../src/http.ts");
-const { FORMS, LIMITS, formById, privateLabels, toMarkdown, validateFiles } =
-  await import("../public/assets/js/report-schema.js");
+const {
+  FORMS,
+  LIMITS,
+  formById,
+  issueBody,
+  privateLabels,
+  toMarkdown,
+  validateFiles,
+} = await import("../public/assets/js/report-schema.js");
 
 const TEAM = "meltype-test.cloudflareaccess.com";
 const AUD = "test-aud";
@@ -735,6 +742,24 @@ describe("Issue にする内容", () => {
       "連絡先",
     ]);
   });
+
+  it("Issue の本文では、報告の番号を GitHub の Issue でなく報告ダッシュボードにリンクする", () => {
+    const body = issueBody(
+      bug,
+      {
+        id: 42,
+        created_at: 0,
+        fields,
+        attachments: [{ name: "a.png", size: 10, uploaded_at: 1 }],
+      },
+      "https://meltype.moe",
+    );
+    const link =
+      "[報告ダッシュボードの #42](https://meltype.moe/dashboard/?id=42)";
+    assert.ok(body.includes(link), body);
+    // リンクの外に素の #42 があると、GitHub が Issue #42 へのリンクにする
+    assert.ok(!body.replaceAll(link, "").includes("#42"), body);
+  });
 });
 
 describe("報告の振り分け", async () => {
@@ -992,6 +1017,15 @@ describe("報告の振り分け", async () => {
 });
 
 describe("GitHub の情報のキャッシュ (KV)", () => {
+  it("KV に書けなくても取得できた GitHub の情報を返す", async () => {
+    env.CACHE.put = async () => {
+      throw new Error("KV write failed");
+    };
+    const response = await call("/api/github");
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).totalDownloads, 5);
+  });
+
   it("KV に無ければ GitHub から読んで、expirationTtl つきで入れる", async () => {
     const response = await call("/api/github");
     assert.equal(response.status, 200);

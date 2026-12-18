@@ -20,7 +20,7 @@ flowchart TD
    - `src/Directory.Build.props` の `<Version>`
    - `mac/Resources/Info.plist` の `CFBundleShortVersionString` (プレリリースの接尾辞を除いた `X.Y.Z`。bot が照合する) と `CFBundleVersion` (バンドルのビルド番号)。ビルドしたアプリの表示用 `CFBundleShortVersionString` は `mac/build.sh` が Core と同じ版で書き換える
    - 通貨の換算に使うレートを作り直す: `node tools/make-exchange-rates.ts` (欧州中央銀行の参照レートを `dictionaries/tables/exchange-rates.txt` に書く。通貨換算の候補で使い、利用時にはレートを取りに行かない)
-   - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。先頭のロゴと版・見出し・OS のタグの画像は、前の版のノートと同じ形で書く (アプリと Web サイトでは、`<p …>` の行を捨て、画像を alt の文字やタグにする)。版の画像 (`title-<版>.svg`) と、増やした見出しの画像は、`docs/images/make-headings.py` にそのファイルを渡して作る。配布物に同梱し、更新したあとの初めての起動で Meltype (Windows) が見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ Windows 版のビルドが止まる
+   - `docs/release-notes/<版>.md` にリリースノートを書く (その版で変わった点だけを書く)。先頭のロゴと版・見出し・OS のタグの画像は、前の版のノートと同じ形で書く (アプリと Web サイトでは、`<p …>` の行を捨て、画像を alt の文字やタグにする)。版の画像 (`title-<版>.svg`) と、増やした見出しの画像は、`docs/images/make-headings.py` にそのファイルを渡して作る。設定アプリに埋め込み、どの OS でも設定の「Meltype」のページから見られる。更新したあとの初めての起動では、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が設定アプリで見せる。GitHub のリリースの本文にも同じものを使う。タグのビルドでは、このファイルが無ければ設定アプリのビルド (すべての OS) が止まる
 2. コミットして main に入れ、タグを付けて push する (例: `git tag v1.7.2 && git push origin v1.7.2`。準備した版に置き換える)
 3. 配布物は下の表のとおりです。タグの push で `.github/workflows/release.yml` が動き、Windows (windows.yml)・Mac (mac.yml)・Linux (linux.yml)・端末版 (tui.yml) の配布物を作って、全部できたらリリースに付ける。どれかが失敗したら、どの配布物も付けず、下の Homebrew・apt・dnf・pacman・Flatpak にも出さない。公開の前に、main の Web サイトのデプロイ (web.yml の最新の実行) が終わるのを待つ。デプロイに失敗していたら公開しないので、直してから release.yml の失敗したジョブを再実行する
 4. リリースのページの本文が `docs/release-notes/<版>.md` と同じか確かめる (bot を使うと、そのファイルを本文にした下書きまで自動で作ります。下の「bot でリリースする」)。リリースのページだけ書き直すと、アプリで見せる本文と食い違うので、直すときはファイルも直す

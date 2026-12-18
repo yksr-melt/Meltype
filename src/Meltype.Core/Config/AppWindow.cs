@@ -13,6 +13,5 @@ public enum AppWindow
     Report,
     Corrections,
     Log,
-    ReleaseNotes,
     CheckForUpdate,
 }

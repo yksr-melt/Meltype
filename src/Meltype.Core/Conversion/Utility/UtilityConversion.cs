@@ -51,6 +51,12 @@ internal enum UtilityPlacement
     /// </summary>
     Prepend,
 
+    /// <summary>
+    /// 最初の候補と辞書の語 (ユーザー辞書・補助辞書) の後ろ、変換エンジンのほかの候補の前に足す (いう → いう・おっしゃる・申す … 言う)。
+    /// 変換エンジンの候補と同じように選ぶ語 (敬語の言い換え) のとき。Append では、変換エンジンの候補の一覧 (数十件) の後ろになる。
+    /// </summary>
+    AfterFirst,
+
     /// <summary>ユーティリティの候補だけを出す。変換エンジンの候補を足さず、文節の区切りも動かさない (1+1 → 1+1・2・1+1=2)。</summary>
     Replace,
 }
@@ -122,6 +128,7 @@ internal static class UtilityConversions
         new TraditionalUnitConversion(),
         new PitchConversion(),
         new ElementConversion(),
+        new KeigoWordConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
         new UuidConversion(),
@@ -156,7 +163,7 @@ internal static class UtilityConversions
     internal static IEnumerable<string> Predictions(UtilityInput input) =>
         All.Where(c => c.Predictable).Select(c => c.Convert(input)).OfType<UtilityCandidates>().SelectMany(m => m.Candidates);
 
-    /// <summary>一致したすべての変換の候補。1 つでも Replace なら Replace、そうでなく 1 つでも Prepend なら Prepend にする。どれも一致しなければ null。</summary>
+    /// <summary>一致したすべての変換の候補。置き方は Replace・Prepend・AfterFirst・Append の順に、一致したものの中で先のものにする。どれも一致しなければ null。</summary>
     internal static UtilityCandidates? Convert(UtilityInput input)
     {
         var matches = All.Select(c => c.Convert(input)).OfType<UtilityCandidates>().Where(m => m.Candidates.Count > 0).ToList();
@@ -164,7 +171,7 @@ internal static class UtilityConversions
         if (matches is [var only]) return WithoutDuplicates(only);
         var replace = matches.FirstOrDefault(m => m.Placement == UtilityPlacement.Replace);
         // Replace が無ければ、1 つでも Prepend なら前に足す (その読みをほぼ確実に指す変換があるので)
-        var placement = replace?.Placement ?? (matches.Any(m => m.Placement == UtilityPlacement.Prepend) ? UtilityPlacement.Prepend : UtilityPlacement.Append);
+        var placement = replace?.Placement ?? new[] { UtilityPlacement.Prepend, UtilityPlacement.AfterFirst }.FirstOrDefault(p => matches.Any(m => m.Placement == p), UtilityPlacement.Append);
         return WithoutDuplicates(new UtilityCandidates(matches.SelectMany(m => m.Candidates).ToList(), placement)
         {
             Reading = replace?.Reading,

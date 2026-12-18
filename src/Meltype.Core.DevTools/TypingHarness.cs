@@ -293,6 +293,9 @@ internal static class TypingHarness
 
         public FakeConverter Converter { get; } = new();
 
+        /// <summary>補助辞書。ユーザーの candidates.txt の語は <see cref="CandidateDictionary.Add"/> で足す。</summary>
+        public CandidateDictionary Candidates { get; } = CandidateDictionary.Load(null);
+
         public Keyboard(bool live = false, bool direct = false, ConversionHistory? history = null, IKanjiConverter? converter = null,
             Func<string, IReadOnlyList<string>>? moreCandidates = null, UserDictionary? userDictionary = null, LanguageMemory? languages = null,
             TranslationDictionary? translations = null, ChoiceCounts? translationHistory = null, ChoiceCounts? utilityFormats = null, Predictor? predictor = null,
@@ -313,7 +316,7 @@ internal static class TypingHarness
             };
             var services = new CompositionServices
             {
-                Candidates = CandidateDictionary.Load(null),
+                Candidates = Candidates,
                 ContextRules = ContextRules.Load(null),
                 History = history ?? new ConversionHistory(null),
                 UserDictionary = userDictionary,

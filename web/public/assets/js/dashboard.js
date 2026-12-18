@@ -358,7 +358,7 @@ function composeHtml(report, form) {
   return `<form class="issue-compose" hidden data-compose-form>
     <p class="callout is-warn"><svg class="ic"><use href="/assets/img/icons.svg#i-alert"/></svg><span>連絡先・ログ・実行環境は載せません。前後の文・打ったものなど、ほかの欄に公開して困る内容が無いか確かめてください。本文は Issue を作ったあとに GitHub で直せます。</span></p>
     <label class="field"><span>タイトル</span><input class="input" name="issueTitle" maxlength="256" required value="${escapeHtml(report.title)}"></label>
-    <pre class="issue-preview">${escapeHtml(issueBody(form, report))}</pre>
+    <pre class="issue-preview">${escapeHtml(issueBody(form, report, location.origin))}</pre>
     <div class="detail-actions">
       <button class="btn btn-small" type="submit">${icon("external")}meltype-helper で Issue を作る</button>
       <button class="btn btn-ghost btn-small" type="button" data-compose-cancel>やめる</button>

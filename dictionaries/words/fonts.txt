@@ -1,0 +1,23 @@
+# Meltype 語の辞書: フォント (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 和文フォントの名前 (#2966)。Mozc が文節を分ける (元の|明朝・つく|市民|長) か、出せない名前だけを書く。小塚明朝・新丸ゴ などは Mozc が出す。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+源ノ明朝	CLASS PROPER_NOUN	READING げんのみんちょう
+源ノ角ゴシック	CLASS PROPER_NOUN	READING げんのかくごしっく
+りょうゴシック	CLASS PROPER_NOUN	READING りょうごしっく
+筑紫明朝	CLASS PROPER_NOUN	READING つくしみんちょう
+筑紫ゴシック	CLASS PROPER_NOUN	READING つくしごしっく
+游築五号仮名	CLASS PROPER_NOUN	READING ゆうつきごごうかな
+イワタ明朝	CLASS PROPER_NOUN	READING いわたみんちょう
+モトヤシーダ	CLASS PROPER_NOUN	READING もとやしーだ
+モトヤマルベリ	CLASS PROPER_NOUN	READING もとやまるべり
+昭和書体	CLASS PROPER_NOUN	READING しょうわしょたい
+白舟書体	CLASS PROPER_NOUN	READING はくしゅうしょたい
+さわらび明朝	CLASS PROPER_NOUN	READING さわらびみんちょう
+凸版文久明朝	CLASS PROPER_NOUN	READING とっぱんぶんきゅうみんちょう
+# 短い略称は RARE にして、同じ読みのふだんの語 (かくご → 覚悟) より後ろに出す
+黎ミン	CLASS PROPER_NOUN	READING れいみん RARE
+太ゴ	CLASS PROPER_NOUN	READING ふとご RARE
+見出ミン	CLASS PROPER_NOUN	READING みだしみん RARE
+見出ゴ	CLASS PROPER_NOUN	READING みだしご RARE
+角ゴ	CLASS PROPER_NOUN	READING かくご RARE

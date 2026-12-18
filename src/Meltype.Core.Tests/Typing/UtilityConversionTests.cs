@@ -220,7 +220,7 @@ public static class UtilityConversionTests
     [Fact]
     public static void HarderVariant_ByPhrase()
     {
-        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (candidates.txt)。
+        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (domain-variant-kanji.txt)。
         // 変換エンジンが 難しい方の|斎藤 と文節に分けても、読み全体が補助辞書の語なので 1 つの文節にまとめ、2 番目の候補に出す
         var converter = new SplitConverter(new() { ["むずかしいほうのさいとう"] = [new("むずかしいほうの", "難しい方の"), new("さいとう", "斎藤")] });
         var k = new Keyboard(converter: converter);
@@ -242,10 +242,10 @@ public static class UtilityConversionTests
         foreach (var phrase in new[] { "ひとくち", "ひとつき", "ひととき", "ひとめ", "かねとひと", "いしとき", "にほんにいく", "きのうにいった",
             "きにかける", "ひにかける", "めにみる", "てにいれる", "みみにいれる", "こころにきめる", "かいにいく", "やまにのぼる", "かわにいく", "いしにかく" })
             Assert.True(Kanji(phrase).Count == 0, phrase);
-        // よく使う語 (readings.txt) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
-        foreach (var name in new[] { "readings.txt", "readings-extra.txt", "katakana.txt" })
+        // よく使う語 (readings.txt と語の辞書の読み) とカタカナ語は、どれも呼び名の並びにならない。なれば、普通の変換が漢字の候補に置き換わる
+        foreach (var (name, text) in new[] { ("よく使う語", Detection.CommonReadings.ReadText()), ("katakana.txt", Libraries.Lexicon.DictionarySource.ReadEmbedded("katakana.txt")) })
         {
-            var words = Libraries.Lexicon.DictionarySource.DataLines(Libraries.Lexicon.DictionarySource.ReadEmbedded(name)).Select(l => l.Split('\t')[0]);
+            var words = Libraries.Lexicon.DictionarySource.DataLines(text).Select(l => l.Split('\t')[0]);
             Assert.Equal("", string.Join(",", words.Where(w => Kanji(w).Count > 0).Take(10)), name);
         }
     }

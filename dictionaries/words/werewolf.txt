@@ -1,0 +1,32 @@
+# Meltype 語の辞書: 人狼ゲーム (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 人狼ゲームの役職・用語 (#3021)。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+素村	CLASS NOUN	READING すむら
+埋毒者	CLASS NOUN	READING まいどくしゃ
+大狼	CLASS NOUN	READING たいろう
+賢狼	CLASS NOUN	READING けんろう
+呪狼	CLASS NOUN	READING じゅろう
+妖狐陣営	CLASS NOUN	READING ようこじんえい
+村騙り	CLASS NOUN	READING むらがたり	READING むらかたり
+確黒	CLASS NOUN	READING かくくろ
+確白	CLASS NOUN	READING かくしろ
+確定白	CLASS NOUN	READING かくていしろ
+黒出し	CLASS NOUN	READING くろだし
+偽黒	CLASS NOUN	READING にせくろ	READING にせぐろ
+偽目	CLASS NOUN	READING にせめ
+寡黙吊り	CLASS NOUN	READING かもくづり	READING かもくつり
+両吊り	CLASS NOUN	READING りょうつり
+指定吊り	CLASS NOUN	READING していづり	READING していつり
+噛み先	CLASS NOUN	READING かみさき
+確定噛み	CLASS NOUN	READING かくていがみ
+自噛み	CLASS NOUN	READING じがみ	READING じかみ
+ベグ噛み	CLASS NOUN	READING べぐがみ	READING べぐかみ
+漂白噛み	CLASS NOUN	READING ひょうはくがみ
+ライン戦	CLASS NOUN	READING らいんせん
+ライン切り	CLASS NOUN	READING らいんぎり	READING らいんきり
+役欠け	CLASS NOUN	READING やくかけ
+霊ロラ	CLASS NOUN	READING れいろら
+連ガ	CLASS NOUN	READING れんが
+赤チャ	CLASS NOUN	READING あかちゃ
+縄数	CLASS NOUN	READING なわすう	READING なわかず

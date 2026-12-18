@@ -118,6 +118,12 @@ const dictionaries: Record<string, Config> = {
       /^[a-z]+$/.test(w) ? null : `「${w}」が小文字のローマ字でない`,
     ),
   },
+  "keigo-words.txt": {
+    format: tabbed(2, 9, ([reading]) => [
+      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
   "chemical-elements.txt": {
     format: tabbed(3, 3, ([reading, symbol, weight]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
@@ -222,12 +228,6 @@ const dictionaries: Record<string, Config> = {
     format: tabbed(1, 2, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
       [...reading].length >= 3 ? null : `読み「${reading}」が 3 文字より短い`,
-    ]),
-  },
-  "readings-extra.txt": {
-    format: tabbed(1, 2, ([reading]) => [
-      hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
-      [...reading].length >= 2 ? null : `読み「${reading}」が 2 文字より短い`,
     ]),
   },
   // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)

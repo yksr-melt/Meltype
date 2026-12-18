@@ -32,6 +32,8 @@ internal static class MeltypeTheme
         ("MeltInk", "#3A3348", "#F6F1F7"),
         ("MeltMuted", "#8A7F95", "#B6A9BB"),
         ("MeltSkyDeep", "#2B8CC8", "#8FD3F7"),
+        // 淡い地 (リリースノートの上の帯・節の見出し・インラインコード)
+        ("MeltSkySoft", "#DDF1FC", "#173A55"),
         ("MeltPinkSoft", "#FFDCE9", "#4A2338"),
         ("MeltPinkDeep", "#D2457A", "#FFB3CF"),
         // 図 (打鍵数) の 0 のマス・空の帯
