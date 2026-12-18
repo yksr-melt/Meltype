@@ -241,6 +241,12 @@ const dictionaries: Record<string, Config> = {
         : `レート「${rate}」が正の数でない`,
     ]),
   },
+  // 証券コード<Tab>社名 (tools/make-stock-codes.ts で作る)。Core は打った数字 4 桁で引く
+  "stock-codes.txt": {
+    format: tabbed(2, 2, ([code]) => [
+      /^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`,
+    ]),
+  },
   "katakana.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,
