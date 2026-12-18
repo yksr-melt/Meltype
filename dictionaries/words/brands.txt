@@ -223,8 +223,8 @@ Volvo	CLASS PROPER_NOUN	SPELLING volvo	READING ぼるぼ
 Hyundai	CLASS PROPER_NOUN	SPELLING hyundai	READING ひょんだい	READING ひゅんだい
 Lexus	CLASS PROPER_NOUN	SPELLING lexus	READING れくさす
 # 日本の会社・サービスで、日本語の文でも英字で書く名前。
-# ローマ字として最後まで読める綴り (dena・kadokawa・kyocera) は、日本語の語とぶつかるので SPELLING を書かない (かなで打ったときだけ候補に出る)。
-# よく使う語と同じ読み (ふりー・どこも・らいん・せが・らくてん) は、その語の候補の 2 番目に割り込むので書かない。
+# ローマ字として最後まで読める綴り (dena・kadokawa・kyocera) は日本語の語とぶつかるので、SPELLING を書かない。
+# よく使う語と同じ読み (ふりー・どこも・らいん・せが・らくてん) は書かない。
 SoftBank	CLASS PROPER_NOUN	SPELLING softbank	READING そふとばんく	READING そふばん SHORTENED
 CyberAgent	CLASS PROPER_NOUN	SPELLING cyberagent	READING さいばーえーじぇんと	READING さいばー SHORTENED
 KDDI	CLASS PROPER_NOUN	SPELLING kddi	READING けーでぃーでぃーあい
