@@ -261,7 +261,7 @@ sudo dnf upgrade --refresh
 
 設定「カッコを打ったら中にカーソルを移動」が ON のとき、`「」`・`（）`・`()`・`“”`・`''` などの空の括弧・引用符を <kbd>Enter</kbd> で確定すると、改行せず括弧の中へ移ります。
 
-ユーザー辞書・定型文・学習データも「Meltype」で扱います。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
+ユーザー辞書・定型文・学習データも「Meltype」で扱います。今の版のリリースノートは、「Meltype」の最初のページの「リリースノート…」で見られます。設定と学習データは `~/.local/share/Meltype` (Flatpak は `~/.var/app/org.fcitx.Fcitx5/data/Meltype`) にあります。
 
 <a name="困ったとき"></a>
 

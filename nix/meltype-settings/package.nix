@@ -41,6 +41,7 @@ buildDotnetModule {
       ../../native/mozc/src
       ../../native/tip/meltype.ico
       ../../docs/images/logo.png
+      ../../docs/release-notes
     ];
   };
 

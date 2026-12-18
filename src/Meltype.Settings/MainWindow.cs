@@ -85,6 +85,8 @@ internal sealed class MainWindow : Window
             ? new View.Browsing(_pages.Single(p => p.Title == UserDictionaryPage.Title), new UserWord(word.ElementAtOrDefault(1) ?? "", word.ElementAtOrDefault(0) ?? ""))
             : new View.Browsing(_pages[0]);
         Show(keepOffset: false);
+        // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) がリリースノートを出させる
+        if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
         _navigation.SelectionChanged += (_, _) =>
         {
             // 検索を始めて一覧の選択を外したときは -1
