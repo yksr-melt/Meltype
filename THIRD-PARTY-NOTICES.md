@@ -548,9 +548,9 @@ above as far as the program is concerned.
 - Wikidata のデータは CC0 1.0 です。https://www.wikidata.org/wiki/Wikidata:Licensing
 - 日本語版 Wikipedia の記事名は出典の照合にだけ使い、記事の本文は含みません。Wikipedia の文章は CC BY-SA 4.0 と GFDL で提供されています。https://ja.wikipedia.org/wiki/Wikipedia:著作権
 
-### 略語と正式名の表 (dictionaries/tables/abbreviations.txt)
+### 略語と正式名の辞書 (dictionaries/words/abbreviations.txt)
 
-英字の略語と日本語の正式名を、[Wikidata](https://www.wikidata.org/) の略称 (P1813)・日本語の別名と日本語のラベルから `tools/make-abbreviations.ts` で作成しました。
+英字の略語と日本語の正式名を、[Wikidata](https://www.wikidata.org/) の略称 (P1813)・日本語の別名と日本語のラベルから `tools/make-abbreviations.ts` で作成しました。読みは Mozc の逆変換で付けました。
 
 - Wikidata のデータは CC0 1.0 です。https://www.wikidata.org/wiki/Wikidata:Licensing
 

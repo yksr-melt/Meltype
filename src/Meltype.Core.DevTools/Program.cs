@@ -102,7 +102,11 @@ internal static class Program
                 return 0;
             case "--mozc-convert":
                 // 標準入力の読みを Mozc だけで変換する (tools/make-domain-dictionaries.py が使う)
-                MozcConvert.Run();
+                MozcConvert.Run(reading: false);
+                return 0;
+            case "--mozc-reading":
+                // 標準入力の表記を Mozc の逆変換で読む (tools/make-abbreviations.ts が使う)
+                MozcConvert.Run(reading: true);
                 return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);

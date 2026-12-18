@@ -1,50 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// Wikidata から、英字の略語と日本語の正式名の表 dictionaries/tables/abbreviations.txt を作る
-// (NATO → NATO(北大西洋条約機構)、北大西洋条約機構 → 北大西洋条約機構(NATO) の候補)。Meltype は使うときにネットにつながず、作った表を同梱する。
-//   node tools/make-abbreviations.ts
+// Wikidata から、英字の略語と日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
+// (なとー → NATO(北大西洋条約機構)、きたたいせいようじょうやくきこう → 北大西洋条約機構(NATO) の候補)。Meltype は使うときにネットにつながず、作った辞書を同梱する。
+//   curl -s https://qlever.dev/api/wikidata -H 'Accept: text/tab-separated-values' --data-urlencode query@tools/make-abbreviations.rq > abbreviations.tsv
+//   MELTYPE_MOZC=… node tools/make-abbreviations.ts abbreviations.tsv
+// 問い合わせ (どの項目を略語にするか) は tools/make-abbreviations.rq。
+// 略語の読みは、英字で書く語の辞書 (loanwords.txt。JMdict の読み: なとー・あせあん) にあればその読み、無ければ英字を 1 字ずつ読んだもの (えーえーえーえす)。
+// 略語は Mozc に読ませない。丸ごと読ませると略語の一部を別の語として読み (AAP → あすきーあーとぴー)、英字 1 字は読まない (A → A) ので。
+// 正式名の読みは Mozc (MELTYPE_MOZC の mozc_server) の逆変換で作る (DevTools の --mozc-reading)。Wikidata の仮名表記 (P1814) は日本の項目にしか無いので。
 // Wikidata のデータは CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing)。
 // Wikidata 公式の問い合わせ (query.wikidata.org) では、略称を持つ項目すべてを調べると時間切れになるので、
 // 同じ Wikidata のデータを引ける QLever (https://qlever.dev) に問い合わせる。
-import { writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// 略語: 略称 (P1813) の英語・日本語・全言語の値か、日本語の別名。英大文字 2〜6 字だけ (数字・記号を含む G7・AT&T は、打つと英語の区切りが変わるので入れない)。
-// 記事のある言語 (sitelinks) が 30 未満の項目は、日本語で略語を目にすることがまず無いので入れない。
-// 次の項目は、略称がその名前の略語でなく割り当てた記号 (インドの県の HMP、空港・航空会社・通貨・国の ISO のコード) なので除く:
-// インドの県 (Q1149652)・アメリカの州 (Q35657)・曖昧さ回避 (Q4167410)・人 (Q5)・時間帯 (Q12143)・通貨 (Q8142)・空港 (Q1248784・Q644371・Q1194951)・航空会社 (Q46970)、
-// 略語が ISO の国コード (P297・P298)・航空会社のコード (P229・P230)・空港のコード (P238・P239)・通貨のコード (P498) と同じもの。
-const query = `
-PREFIX wd: <http://www.wikidata.org/entity/>
-PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX wikibase: <http://wikiba.se/ontology#>
-PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-SELECT DISTINCT ?item ?short ?ja ?links WHERE {
-  { ?item wdt:P1813 ?short . FILTER(LANG(?short) = "en" || LANG(?short) = "ja" || LANG(?short) = "mul") }
-  UNION { ?item skos:altLabel ?short . FILTER(LANG(?short) = "ja") }
-  FILTER(REGEX(STR(?short), "^[A-Z]{2,6}$"))
-  ?item rdfs:label ?ja . FILTER(LANG(?ja) = "ja")
-  ?item wikibase:sitelinks ?links . FILTER(?links >= 30)
-  MINUS { ?item wdt:P31 ?class . VALUES ?class { wd:Q1149652 wd:Q35657 wd:Q4167410 wd:Q5 wd:Q12143 wd:Q8142 wd:Q1248784 wd:Q644371 wd:Q1194951 wd:Q46970 } }
-  FILTER NOT EXISTS { VALUES ?code { wdt:P297 wdt:P298 wdt:P229 wdt:P230 wdt:P238 wdt:P239 wdt:P498 } ?item ?code ?value . FILTER(STR(?value) = STR(?short)) }
-}`;
-
-const response = await fetch("https://qlever.dev/api/wikidata", {
-  method: "POST",
-  headers: {
-    "Content-Type": "application/x-www-form-urlencoded",
-    Accept: "text/tab-separated-values",
-  },
-  body: new URLSearchParams({ query }),
-});
-if (!response.ok)
-  throw new Error(
-    `Wikidata (QLever) に問い合わせられません: ${response.status}`,
-  );
-const rows = (await response.text())
+const rows = readFileSync(process.argv[2]!, "utf8")
   .split("\n")
   .slice(1)
   .filter((line) => line !== "")
@@ -77,24 +50,112 @@ for (const [, short, label, links] of rows) {
 if (best.get("NATO")?.name !== "北大西洋条約機構" || best.size < 1000)
   throw new Error(`略語が足りません (${best.size} 語)`);
 
-const today = new Date().toISOString().slice(0, 10);
-const lines = [
-  "# Meltype 英字の略語と日本語の正式名 (略語<Tab>正式名)",
-  "# Wikidata から tools/make-abbreviations.ts で作成。手で直さず、スクリプトを流して作り直す。",
-  "# 出典: Wikidata (https://www.wikidata.org/)、CC0。略称 (P1813) か日本語の別名が英大文字の略語で、記事のある言語が 30 以上の項目の日本語の名前。",
-  `# 日付: ${today}`,
-  ...[...best]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([abbreviation, { name }]) => `${abbreviation}\t${name}`),
-];
-const out = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "dictionaries",
-  "tables",
-  "abbreviations.txt",
+const pairs = [...best]
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([abbreviation, { name }]) => ({ abbreviation, name }));
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const texts = pairs.map(({ name }) => name);
+const answer = execFileSync(
+  "dotnet",
+  [
+    "run",
+    "-c",
+    "Release",
+    "--project",
+    join(root, "src", "Meltype.Core.DevTools"),
+    "--",
+    "--mozc-reading",
+  ],
+  {
+    input: texts.join("\n") + "\n",
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  },
 );
-writeFileSync(out, lines.join("\n") + "\n");
+const readings = new Map(
+  answer
+    .replace(/\r/g, "")
+    .split("\n")
+    .slice(0, texts.length)
+    .map((reading, i) => [texts[i]!, reading]),
+);
+if (readings.get("北大西洋条約機構") !== "きたたいせいようじょうやくきこう")
+  throw new Error(
+    "Mozc の読みが期待と違います (MELTYPE_MOZC を確かめてください)",
+  );
+// 英字で書く語の辞書の読み (表記 → 読み)
+const loanwords = new Map<string, string[]>();
+for (const line of readFileSync(
+  join(root, "dictionaries", "words", "loanwords.txt"),
+  "utf8",
+).split("\n")) {
+  const [surface, ...facts] = line.split("\t");
+  if (!surface || surface.startsWith("#")) continue;
+  loanwords.set(
+    surface,
+    facts.filter((f) => f.startsWith("READING ")).map((f) => f.split(" ")[1]!),
+  );
+}
+// 英字 1 字の読み。loanwords.txt の 1 字ずつ読む語 (NHK: えぬえいちけー・WHO: だぶりゅーえいちおー) と同じ読み方
+const letterReadings: Record<string, string> = {
+  A: "えー",
+  B: "びー",
+  C: "しー",
+  D: "でぃー",
+  E: "いー",
+  F: "えふ",
+  G: "じー",
+  H: "えいち",
+  I: "あい",
+  J: "じぇー",
+  K: "けー",
+  L: "える",
+  M: "えむ",
+  N: "えぬ",
+  O: "おー",
+  P: "ぴー",
+  Q: "きゅー",
+  R: "あーる",
+  S: "えす",
+  T: "てぃー",
+  U: "ゆー",
+  V: "ぶい",
+  W: "だぶりゅー",
+  X: "えっくす",
+  Y: "わい",
+  Z: "ぜっと",
+};
+const spelled = (abbreviation: string) =>
+  [...abbreviation].map((letter) => letterReadings[letter]).join("");
+
+// 読みは、変換で打てるひらがな (と ー) だけのもの。Mozc が読めなかった語 (空の読み・記号の残る読み) は入れない。
+// 読みは SHORTENED (ライブ変換で出さず、Space の候補の後ろにだけ出す。Mozc に渡さない) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
+// 括弧を添えた形は、打った語の言い換えでなく補足なので、ライブ変換や最初の候補にはしない
+const typeable = /^[ぁ-ゖー]+$/;
+const words: string[] = [];
+const line = (surface: string, readings: string[]) =>
+  `${surface}\tCLASS PROPER_NOUN\t${readings.map((reading) => `READING ${reading} RARE SHORTENED`).join("\t")}`;
+for (const { abbreviation, name } of pairs) {
+  const short = (loanwords.get(abbreviation) ?? [spelled(abbreviation)]).filter(
+    (reading) => typeable.test(reading),
+  );
+  const full = readings.get(name)!;
+  if (short.length > 0) words.push(line(`${abbreviation}(${name})`, short));
+  if (typeable.test(full)) words.push(line(`${name}(${abbreviation})`, [full]));
+}
+
+const lines = [
+  "# Meltype 語の辞書: 英字の略語と正式名 (略語に正式名を、正式名に略語を括弧で添えた語)",
+  "# 元データ: Wikidata (https://www.wikidata.org/)。略称 (P1813) か日本語の別名が英大文字の略語で、記事のある言語が 30 以上の項目の日本語のラベル",
+  "# ライセンス: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)。",
+  "# 加工: 読みは Mozc の逆変換で作った。手で直さず、スクリプトを流して作り直す (tools/make-abbreviations.ts の先頭のコメント)",
+  `# 日付: ${new Date().toISOString().slice(0, 10)}`,
+  ...words,
+];
+writeFileSync(
+  join(root, "dictionaries", "words", "abbreviations.txt"),
+  lines.join("\n") + "\n",
+);
 console.log(
-  `dictionaries/tables/abbreviations.txt を作りました (${best.size} 語)`,
+  `dictionaries/words/abbreviations.txt を作りました (${pairs.length} 組、${words.length} 語)`,
 );
