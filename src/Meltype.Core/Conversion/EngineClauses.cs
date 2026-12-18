@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using Meltype.Detection;
+using Meltype.Dictionary;
 using Meltype.Conversion.Engines;
 using Meltype.Notation;
 using Meltype.Rewriting;
@@ -54,11 +55,14 @@ internal static class EngineClauses
                 List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, SegmentBefore(env, string.Concat(clauses.Select(c => c.First))), use);
                 // カタカナ表記 (export → エクスポート) は候補の最後。英字・ローマ字として読んだ候補の順は変えず、選んだときだけカタカナにする
                 var katakana = (env.Sources.Candidates?.KatakanaSpellings(segment.Raw.ToLowerInvariant()) ?? []).Where(k => !romaji.Contains(k)).ToList();
-                // カタカナ表記を選んでも、英語の綴りは日本語の読みでないので、その語を日本語として覚えない (覚えると次から export が えxぽrt になる)
-                clauses.Add(new Clause.English(segment.Raw, preferJapanese && romaji.Count > 0
+                var candidates = preferJapanese && romaji.Count > 0
                     ? ClauseCandidates.Distinct([.. romaji, .. english, .. katakana])
-                    : ClauseCandidates.Distinct([.. english, .. romaji, .. katakana]))
-                { RomajiKana = TypedText.Of(text, env).KanaForSegment(segments, s), NotLearned = [.. katakana] });
+                    : ClauseCandidates.Distinct([.. english, .. romaji, .. katakana]);
+                // 略語に正式名を添えた形 (NATO → NATO(北大西洋条約機構)) も候補の最後に
+                var spelled = Abbreviations.Spelled(candidates).ToList();
+                // カタカナ表記・略語に正式名を添えた形を選んでも、英語の綴りは日本語の読みでないので、その語を日本語として覚えない (覚えると次から export が えxぽrt になる)
+                clauses.Add(new Clause.English(segment.Raw, [.. candidates, .. spelled])
+                { RomajiKana = TypedText.Of(text, env).KanaForSegment(segments, s), NotLearned = [.. katakana, .. spelled] });
                 continue;
             }
             if (segment.Kana.Length == 0) continue;

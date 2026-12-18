@@ -13,11 +13,14 @@ namespace Meltype.Conversion;
 internal static class ClauseCandidates
 {
     /// <summary>
-    /// 日本語の文節の候補の後ろに、打った英字と読みから決まる候補 (ゐ・ゑ の古いかな・英訳・打ったままの英字と全角の英字・英語を含む区切り) を足し、絵文字を最後に回す。
+    /// 日本語の文節の候補の後ろに、打った英字と読みから決まる候補 (ゐ・ゑ の古いかな・英訳・打ったままの英字と全角の英字・英語を含む区切り・略語に正式名を添えた形) を足し、絵文字を最後に回す。
     /// 文節を作るとき (<see cref="EngineClauses.BuildClauses"/>・<see cref="Sentences"/> の WholeClause) と、区切りを動かして読み直した文節 (Composition の ClauseResize.RestoreRaw) の両方がこれを通す。
     /// </summary>
     internal static Clause WithTypedCandidates(CompositionTextState text, ConversionEnv env, Clause clause) =>
-        MoveEmojiLast(env, AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause))));
+        MoveEmojiLast(env, AddAbbreviations(AddRawCandidates(text, env, AddTranslations(env, AddOldKana(clause)))));
+
+    /// <summary>候補の略語・正式名に、もう一方を添えた形 (NATO(北大西洋条約機構)) を候補の後ろに足す (<see cref="Abbreviations"/>)。</summary>
+    private static Clause AddAbbreviations(Clause clause) => clause with { Built = [.. clause.Built, .. Abbreviations.Spelled(clause.Built)] };
 
     /// <summary>
     /// 英訳の候補 (複雑な → complex, complicated …) を、日本語の候補の後ろに足す。
@@ -268,7 +271,13 @@ internal static class ClauseCandidates
         var anchor = clause.IsEnglish ? IndexOf(candidates, reading) : Math.Max(DictionaryWordsEnd(env, candidates, reading), clause.Leading - 1);
         if (anchor < 0) return candidates;
         var engine = clause is Clause.Japanese { EngineCandidates: { } own } ? own : AnswerCandidates(env.Conversion.Convert(reading, null, ConversionUse.Standalone, env.Deadline));
-        return DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
+        var merged = DistinctShown(env, clause.Reading, clause.IsEnglish, [.. candidates.Take(anchor + 1), .. engine.Select(c => NormalizeHalfWidth(c, reading)), .. candidates.Skip(anchor + 1)]);
+        // 変換エンジンの一覧で初めて出た略語・正式名 (なとー → NATO) にも、もう一方を添えた形を足す。最後に並べた絵文字の前に入れる (↑ でいちばんよく使う絵文字になるように)。
+        // 英語の文節には足さない。英語の文節で日本語を含む候補を選ぶと、その語を日本語として覚えるので (英語の文節の候補は文節を作るときに足し、学習しないようにしている: EngineClauses.BuildClauses)
+        if (clause.IsEnglish) return merged;
+        var emoji = EmojiBlock(env, clause.Reading).ToHashSet(StringComparer.Ordinal);
+        var tail = merged.Count - merged.AsEnumerable().Reverse().TakeWhile(emoji.Contains).Count();
+        return [.. merged.Take(tail), .. Abbreviations.Spelled(merged), .. merged.Skip(tail)];
     }
 
     /// <summary>

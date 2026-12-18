@@ -230,6 +230,18 @@ const dictionaries: Record<string, Config> = {
       [...reading].length >= 3 ? null : `読み「${reading}」が 3 文字より短い`,
     ]),
   },
+  // 略語<Tab>正式名 (tools/make-abbreviations.ts で作る)。略語は 1 つの正式名だけ (Core は略語でも正式名でも引くので、正式名は重なってよい)
+  "abbreviations.txt": {
+    format: tabbed(2, 2, ([abbreviation, name]) => [
+      /^[A-Z]{2,6}$/.test(abbreviation)
+        ? null
+        : `略語「${abbreviation}」が英大文字 2〜6 文字でない`,
+      /[A-Za-z()\s]/.test(name)
+        ? `正式名「${name}」に英字・括弧・空白がある`
+        : null,
+    ]),
+    keysOf: (line) => [[line.split("\t")[0]!, line]],
+  },
   // 通貨コード<Tab>1 ユーロあたりのレート (tools/make-exchange-rates.ts で作る。日付は「# 日付:」の行)
   "exchange-rates.txt": {
     format: tabbed(2, 2, ([code, rate]) => [

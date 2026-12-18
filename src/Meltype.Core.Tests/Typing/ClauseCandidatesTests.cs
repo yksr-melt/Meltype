@@ -672,4 +672,44 @@ public static class ClauseCandidatesTests
         Assert.Equal("カメラ", camera.Host.Output.Single());
         Assert.Single(languages.Entries());
     }
+    [Fact]
+    public static void Abbreviations_OfferTheOtherFormInParentheses()
+    {
+        // 英字の略語には正式名を、正式名には略語を括弧で添えた候補を出す (NATO → NATO(北大西洋条約機構)、北大西洋条約機構 → 北大西洋条約機構(NATO))
+        var languages = new LanguageMemory(null);
+        var k = new Keyboard(languages: languages) { SeparateKeyRoles = true };
+        k.Type("NATO ");
+        var candidates = k.Host.View!.Candidates.ToList();
+        Assert.Equal("NATO", candidates[0]);
+        var index = candidates.IndexOf("NATO(北大西洋条約機構)");
+        Assert.True(index > 0, string.Join(",", candidates));
+        for (var i = 0; i < index; i++) k.Press(VirtualKeys.Space);
+        k.Type("\n");
+        Assert.Equal("NATO(北大西洋条約機構)", k.Host.Output.Single());
+        Assert.Empty(languages.Entries()); // 選んでも NATO を日本語として覚えない
+
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "きたたいせいようじょうやくきこう" => "きたたいせいようじょうやくきこう\x1f北大西洋条約機構",
+            "とうなんあじあしょこくれんごう" => "とうなんあじあしょこくれんごう\x1f東南アジア諸国連合",
+            // 変換エンジンの一覧の後ろのほうにだけ正式名がある (Space を続けて押して一覧を開いたときに足す)
+            "きこう" => "きこう\x1f気候\x1f機構\x1f北大西洋条約機構",
+            _ => reading + '\x1f' + reading,
+        }));
+        var full = new Keyboard(converter: mozc);
+        full.Type("kitataiseiyoujouyakukikou ");
+        Assert.True(full.Host.View!.Candidates.Contains("北大西洋条約機構(NATO)"), string.Join(",", full.Host.View.Candidates));
+        var asean = new Keyboard(converter: mozc);
+        asean.Type("tounannajiashokokurengou ");
+        Assert.True(asean.Host.View!.Candidates.Contains("東南アジア諸国連合(ASEAN)"), string.Join(",", asean.Host.View.Candidates));
+        var engine = new Keyboard(converter: mozc);
+        engine.Type("kikou ");
+        engine.Press(VirtualKeys.Space);
+        Assert.True(engine.Host.View!.Candidates.Contains("北大西洋条約機構(NATO)"), string.Join(",", engine.Host.View.Candidates));
+
+        // 表にない語には足さない
+        var plain = new Keyboard(converter: mozc);
+        plain.Type("hasi ");
+        Assert.True(!plain.Host.View!.Candidates.Any(c => c.Contains('(')), string.Join(",", plain.Host.View.Candidates));
+    }
 }
