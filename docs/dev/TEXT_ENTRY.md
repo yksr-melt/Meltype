@@ -99,7 +99,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 | Ghostty (GTK) | L3 をウィジェットのフォーカスでだけ。purpose は `terminal` で固定 | L3 と同じ | `surface.zig` の `updateFocus`・`surface.blp` (`3e18912`) |
 | fcitx.vim・fcitx5.nvim・fcitx.nvim | L5 (fcitx5) | L5 (fcitx5) | fcitx.vim は ON・OFF をバッファごとに覚える |
 | im-select.nvim (Linux) | L5 | L5 | |
-| VSCodeVim `vim.autoSwitchInputMethod` | 利用者が設定した外部コマンド (L5 など) | 同じ | 挿入モードを出るときに今の IM を記録して既定の IM にし、入るときに戻す。どの OS でも同じ |
+| VSCodeVim `vim.autoSwitchInputMethod` | 利用者が設定した外部コマンド (Windows では [Meltype.exe --ime](../WINDOWS.md) で開閉を読み書きできる。Linux では L5 など) | 同じ | 挿入モードを出るときに今の IM を記録して既定の IM にし、入るときに戻す。どの OS でも同じ |
 | Helix | L5 を `[keys]` の `:sh` から | L5・L1 (foot) を `[keys]` の `:sh` から | 下の「Helix」 |
 | Chromium | L3 (`TEXT_INPUT_TYPE_NONE` で `gtk_im_context_focus_out`。パスワードの欄は focus in するが、キーは `GtkIMContextSimple` に回し IM に渡さない) | L1 (`NONE` で `disable`。パスワードの欄は purpose password、一度パスワードだった欄は hint `HIDDEN_TEXT`・`SENSITIVE_DATA` も) | `ui/gtk/input_method_context_impl_gtk.cc`・`ui/ozone/platform/wayland/host/wayland_input_method_context.cc`・`zwp_text_input_v3.cc` |
 | Firefox | L3 (編集できない要素へ移ると `gtk_im_context_focus_out`。パスワードの欄は purpose password で IM に渡す。`intl.ime.use_simple_context_on_password_field` の既定は false) | L3 と同じ | `widget/gtk/IMContextWrapper.cpp` |

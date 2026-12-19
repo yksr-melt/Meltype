@@ -12,6 +12,23 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // VSCodeVim などから、エディターにフォーカスを置いたまま IME の開閉を読み書きする。
+        if (args.FirstOrDefault() == "--ime")
+        {
+            if (args is not ([_] or [_, "on" or "off"])) return 2;
+            if (WindowsIme.ImeTarget.FromForeground() is not { } target) return 1;
+            var imeState = WindowsIme.Imm32ImeController.GetState(target);
+            if (imeState.Language != WindowsIme.InputLanguage.Japanese || imeState.Mode == WindowsIme.ImeMode.Unknown) return 1;
+            if (args.Length == 2)
+            {
+                // 起動中に別の欄へ移った場合は、確認した欄の設定を変えない。
+                if (target != WindowsIme.ImeTarget.FromForeground()) return 1;
+                return WindowsIme.Imm32ImeController.TrySetOpen(target, args[1] == "on", null, timeoutMs: 100) ? 0 : 1;
+            }
+            using var output = new StreamWriter(Console.OpenStandardOutput());
+            output.WriteLine(imeState.Mode == WindowsIme.ImeMode.Open ? "on" : "off");
+            return 0;
+        }
         // Meltype.exe --version: 版だけを出して終わる (フック・UI は起動しない)。
         // WinExe はコンソールを持たないので、親ターミナル (cmd / PowerShell) に付け直してから書く。
         if (args.FirstOrDefault() == "--version")
