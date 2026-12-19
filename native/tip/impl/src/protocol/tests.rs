@@ -9,8 +9,7 @@ const OUTPUT: &str = r#"{"version":1,"state":{"handlesInput":true,"imeOpen":true
     "ctrlKeysWhileComposing":[{"vk":72,"modifiers":2}],"keyReleases":false,"altKeys":false},"revision":3},
     "result":{"consumed":true,"commits":[{"text":"今日","removeBefore":null,"currentWord":null,"moveCaretBack":0,"insertByPaste":false}],
     "view":{"text":"は","converting":true,"clauses":["は"],"selectedClause":0,"caretBack":0,"hint":"","spellingSuggestion":null,"typedKeys":null,
-    "candidates":{"items":["は","葉"],"notes":[null,"英訳"],"colors":[null,null],"numbered":true,"selected":-1,"selectedMeaning":null,"meaningDelayMs":1500}}},
-    "smoothCaret":true}"#;
+    "candidates":{"items":["は","葉"],"notes":[null,"英訳"],"colors":[null,null],"numbered":true,"selected":-1,"selectedMeaning":null,"meaningDelayMs":1500}}}}"#;
 
 #[test]
 fn reads_output() {
@@ -24,7 +23,6 @@ fn reads_output() {
     let candidates = view.candidates.unwrap();
     assert_eq!(candidates.selected, None);
     assert_eq!(candidates.notes[1], Some(Wide::from("英訳")));
-    assert!(output.smooth_caret);
 }
 
 #[test]
@@ -62,7 +60,7 @@ fn writes_key_event_with_anchor() {
     let json = Request::Event { thread: 7, anchor: Some(anchor), event }.to_json("ABC");
     assert_eq!(
         json,
-        r#"{"impl":"ABC","thread":7,"x":10,"y":44,"caret":[10,20,11,40],"event":{"version":1,"instance":"1-2-3","imeOpen":true,"field":{"before":"前","after":"後","composing":false,"traits":["Private"]},"type":"KeyPressed","key":{"vk":65,"ch":97,"physical":{"type":"Windows","scan":30,"extended":false},"shift":false,"ctrl":false,"alt":false,"command":false}}}"#
+        r#"{"impl":"ABC","thread":7,"x":10,"y":44,"event":{"version":1,"instance":"1-2-3","imeOpen":true,"field":{"before":"前","after":"後","composing":false,"traits":["Private"]},"type":"KeyPressed","key":{"vk":65,"ch":97,"physical":{"type":"Windows","scan":30,"extended":false},"shift":false,"ctrl":false,"alt":false,"command":false}}}"#
     );
 }
 

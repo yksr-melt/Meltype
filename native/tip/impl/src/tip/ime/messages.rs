@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-//! メッセージ用のウィンドウ (Meltype.exe と背景のスレッドからの知らせを、IME のスレッドで受ける)・スムーズカーソル・背景の変換。
+//! メッセージ用のウィンドウ (Meltype.exe と背景のスレッドからの知らせを、IME のスレッドで受ける)・背景の変換。
 
 use super::super::guard;
 use super::*;
@@ -13,8 +13,6 @@ enum Message {
     ConversionDone,
     /// 左右の Alt の押下・解放 (TipServer.AltKeyMessage)
     AltKey,
-    /// 編集セッション (文書ロック) の中からはパイプを待たず、ロックを解いてからキャレットの位置を送る
-    SendCaret,
     /// 設定が変わった (TipServer.SettingsChangedMessage)
     SettingsChanged,
     /// 切り替えキーに登録した CapsLock の押下 (TipServer.CapsLockMessage)。wParam は押していた修飾キー (Shift=1, Ctrl=2, Alt=4, Win=8)
@@ -22,14 +20,13 @@ enum Message {
 }
 
 impl Message {
-    const ALL: [Message; 5] = [Message::ConversionDone, Message::AltKey, Message::SendCaret, Message::SettingsChanged, Message::CapsLock];
+    const ALL: [Message; 4] = [Message::ConversionDone, Message::AltKey, Message::SettingsChanged, Message::CapsLock];
 
     fn id(self) -> u32 {
         WM_APP
             + match self {
                 Message::ConversionDone => 1,
                 Message::AltKey => 2,
-                Message::SendCaret => 3,
                 Message::SettingsChanged => 4,
                 Message::CapsLock => 5,
             }
@@ -39,9 +36,6 @@ impl Message {
         Message::ALL.into_iter().find(|m| m.id() == id)
     }
 }
-
-/// 編集の後にアプリが描き直してから、キャレットの位置を読み直すタイマー
-const DEFERRED_CARET_TIMER: usize = 1;
 
 /// Meltype.exe の低レベルフックが見た左右の Alt。wParam は仮想キーコード、lParam は TipServer.AltFlags
 #[derive(Clone, Copy)]
@@ -110,7 +104,6 @@ impl Ime {
     }
 
     pub(super) fn destroy_message_window(&self) {
-        self.pending_caret.set(None);
         if let Some(window) = self.window.take() {
             let _ = unsafe { DestroyWindow(window) };
         }
@@ -118,15 +111,9 @@ impl Ime {
         if let Some(Waiter::Waiting(worker)) = self.waiter.take() {
             let _ = worker.join();
         }
-        self.caret_pipe.borrow_mut().close();
     }
 
-    fn on_message(&self, window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
-        if message == WM_TIMER && wparam.0 == DEFERRED_CARET_TIMER {
-            let _ = unsafe { KillTimer(Some(window), DEFERRED_CARET_TIMER) };
-            self.query_and_send_caret_async();
-            return true;
-        }
+    fn on_message(&self, message: u32, wparam: WPARAM, lparam: LPARAM) -> bool {
         let Some(message) = Message::from_id(message) else { return false };
         match message {
             Message::ConversionDone => self.finish_conversion_wait(),
@@ -141,61 +128,8 @@ impl Ime {
                     self.sync(Sync::FocusEntered);
                 }
             }
-            Message::SendCaret => {
-                if let Some(caret) = self.pending_caret.take() {
-                    self.send_caret_position(caret);
-                }
-            }
         }
         true
-    }
-
-    /// 編集の後に描き直すアプリのために、16ms 後に 1 回だけキャレットの位置を読み直す
-    pub(super) fn defer_caret(&self) {
-        if let Some(window) = self.window.get() {
-            unsafe { SetTimer(Some(window), DEFERRED_CARET_TIMER, 16, None) };
-        }
-    }
-
-    // ---- スムーズカーソル ----
-
-    fn caret_usable(&self, caret: &Rect) -> bool {
-        self.smooth_caret.get() && self.active() && caret.is_caret() && (caret.left != 0 || caret.top != 0)
-    }
-
-    pub(super) fn send_caret_position(&self, caret: Rect) {
-        if !self.caret_usable(&caret) {
-            return;
-        }
-        let request = Request::Caret { thread: unsafe { GetCurrentThreadId() }, caret }.to_json(implementation_id());
-        self.caret_pipe.borrow_mut().transact(&request, Wait::Optional(Duration::from_millis(50)));
-    }
-
-    /// 編集セッション (文書ロック) の中からは直接パイプを待たず、ロックを解いてから送る
-    pub(super) fn post_caret_position(&self, caret: Option<Rect>) {
-        let (Some(caret), Some(window)) = (caret, self.window.get()) else { return };
-        if !self.caret_usable(&caret) {
-            return;
-        }
-        if self.pending_caret.replace(Some(caret)).is_none() {
-            let _ = unsafe { PostMessageW(Some(window), Message::SendCaret.id(), WPARAM(0), LPARAM(0)) };
-        }
-    }
-
-    fn query_and_send_caret_async(&self) {
-        if self.secure || !self.smooth_caret.get() || !self.active() {
-            return;
-        }
-        let Some(context) = tsf::focused(&self.thread) else { return };
-        let me = self.me.clone();
-        let target = context.clone();
-        session::later(&context, self.client, Access::Read, When::Whenever, move |cookie| {
-            if let Some(ime) = me.upgrade()
-                && !tsf::disabled(&target)
-            {
-                ime.post_caret_position(tsf::caret_rect(cookie, &target));
-            }
-        });
     }
 
     // ---- 背景の変換 ----
@@ -269,7 +203,6 @@ impl Ime {
                 if output.result.consumed {
                     ime.own_edit.set(true);
                     ime.apply_output(cookie, context, &output, None, Trigger::Key);
-                    ime.post_caret_position(tsf::caret_rect(cookie, context));
                 } else if let Some(view) = &output.result.view {
                     // 候補を選んでいる間は背景の変換を使わず、今の表示を返す。同じ欄へ戻ったときに隠した候補だけを戻す
                     ime.apply_state(&output.state, None);
@@ -294,7 +227,7 @@ unsafe extern "system" fn message_proc(window: HWND, message: u32, wparam: WPARA
             SetWindowLongPtrW(window, GWLP_USERDATA, 0);
             drop(Box::from_raw(owner));
         } else if let Some(ime) = owner.as_ref().and_then(Weak::upgrade)
-            && ime.on_message(window, message, wparam, lparam)
+            && ime.on_message(message, wparam, lparam)
         {
             return LRESULT(0);
         }

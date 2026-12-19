@@ -94,6 +94,14 @@ public static class KanaLayoutTests
         k.Press(VirtualKeys.Back);
         k.TypeKanaKeys("j");
         Assert.Equal("とう", k.Showing);
+        // Ctrl+H (入力中は BackSpace) も同じ
+        var ctrlH = Layout(KanaLayout.Tsuki);
+        ctrlH.TypeKanaKeys("wd");
+        ctrlH.Key(VirtualKeys.LControl);
+        ctrlH.Press('H');
+        ctrlH.Key(VirtualKeys.LControl, up: true);
+        ctrlH.TypeKanaKeys("j");
+        Assert.Equal("とう", ctrlH.Showing);
         // Esc で取り消した後も、前のシフトは残らない
         var esc = Layout(KanaLayout.Tsuki);
         esc.TypeKanaKeys("wd");

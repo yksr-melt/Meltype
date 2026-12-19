@@ -26,12 +26,14 @@ internal static class AboutPage
                 Pages.Show(message, "フォルダーを開けませんでした。上のパスをファイルマネージャーで開いてください。", error: true);
         });
         var source = SettingEditors.Button("ソースコード", async () => await owner.Launcher.LaunchUriAsync(new Uri(ProjectInfo.SourceUrl)));
-        Control[] home = OperatingSystem.IsWindows() ? [.. WindowsCards.Home()] : [];
         Control[] bottom = OperatingSystem.IsWindows() ? [.. WindowsCards.Bottom()] : [];
         return Pages.Layout(Title, "",
         [
             settings,
-            .. home,
+            Pages.Card(
+                Pages.Heading("使い方"),
+                Pages.Hint("基本の打ち方と、思いどおりにならないときのキーです。打って試せます。"),
+                Pages.Row(SettingEditors.Button("使い方…", async () => await WelcomeWindow.Show(owner)))),
             Report(owner, store),
             Pages.Card(
                 Pages.Heading($"Meltype {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}"),

@@ -16,12 +16,6 @@ namespace Meltype.SettingsApp;
 [SupportedOSPlatform("windows")]
 internal static class WindowsCards
 {
-    /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 使い方。</summary>
-    public static IEnumerable<Control> Home()
-    {
-        yield return WindowCard("使い方", AppWindow.Guide);
-    }
-
     /// <summary>ホームのいちばん下に並べるカード: 終了と、インストール版ならアンインストール (うっかり押さないように、よく使うものから離す)。</summary>
     public static IEnumerable<Control> Bottom()
     {

@@ -23,13 +23,6 @@ public static class TipIndicatorTests
         }
         Assert.True(Tip.TipRequest.Parse("{\"op\":\"indicator\",\"thread\":1}") is null, "古い DLL の要求は読まない");
 
-        // スムーズカーソル用のキャレット矩形 (イベント同送と位置単独通知の両方)
-        var withCaret = Tip.TipRequest.Parse(Request(",\"caret\":[-400,120,-399,140]"));
-        Assert.Equal<Rectangle?>(new Rectangle(-400, 120, 1, 20), withCaret?.Caret, "TSF のキャレット矩形を保持する");
-        var caretOnly = Tip.TipRequest.Parse("{\"impl\":\"abc\",\"thread\":42,\"caret\":[100,200,102,218]}");
-        Assert.True(caretOnly is { CaretOnly: true, Thread: 42 } && caretOnly.Caret == new Rectangle(100, 200, 2, 18), "編集後の位置単独通知を読む");
-        Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"thread\":42,\"caret\":[100,200,102,200]}") is null, "高さ 0 の不正な矩形は読まない");
-
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":true}") is { OpenSettings: true }, "入力モードの表示の右クリックを読む");
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"openSettings\":1}") is null, "true でない値は読まない");
         Assert.True(Tip.TipRequest.Parse("{\"impl\":\"abc\",\"panic\":\"panicked at src/tip/ime/key.rs:1:1\"}") is { Panic: "panicked at src/tip/ime/key.rs:1:1" }, "DLL の panic を読む");

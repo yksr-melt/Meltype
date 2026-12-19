@@ -15,7 +15,7 @@ public enum Verdict
 
 /// <summary>
 /// 判定対象。Letters は打鍵を英小文字に直したもの (英字以外のキーは '#')、
-/// Keys は仮想キーコード列 (かな入力判定用)。
+/// Keys は押したキーの位置 (JIS キーボードの仮想キーコード。設定のかな配列で読んで、かな入力として判定する)。
 /// </summary>
 internal sealed record DetectionInput(string Letters, IReadOnlyList<int> Keys, bool IsFinal);
 

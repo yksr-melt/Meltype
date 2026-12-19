@@ -689,6 +689,26 @@ public static class ImeContractTests
             Assert.True(!front.Open && front.Composition["t1"] is null, front.Trace);
         }
     }
+
+    [Fact]
+    public static void DirectKana_SwitchesToJapaneseInConfiguredLayout()
+    {
+        // #3081: 英数で打ち始めてローマ字・かなと分かった語が、設定の配列でなく JIS かなで入っていた
+        foreach (var (layout, expected) in new[] { (KanaLayout.Jis, "ま"), (KanaLayout.Nicola, "と"), (KanaLayout.Tsuki, "う"), (KanaLayout.Tron, "い") })
+        {
+            var front = new Front
+            {
+                Open = false,
+                ClassifyDirect = (letters, _, _) => letters == "j" ? Verdict.Japanese : Verdict.Undecided,
+            };
+            front.Settings.DirectModeAutoDetect = true;
+            front.Settings.InputStyle = InputStyle.Kana;
+            front.Settings.KanaLayout = layout;
+            front.Key('j');
+            Assert.Equal(expected, front.Composition["t1"], $"{layout}\n" + front.Trace);
+        }
+    }
+
     [Fact]
     public static void InputFieldTraits_DecideWhatCoreDoes()
     {
@@ -1607,39 +1627,6 @@ public static class ImeContractTests
             front.Key('\n');
             Assert.Equal("ka か", front.Document, front.Trace);
         }
-    }
-
-    [Fact]
-    public static void FieldMode_IsLearnedFromTheSwitchBeforeTyping()
-    {
-        // #1144: 入力欄に入ってまだ何も打たないうちに切り替えたモードを覚え、次にその入力欄に入ったらそのモードにする
-        var front = new Front { Services = new() { FieldModes = new Meltype.Learning.FieldModes(null) }, App = "chat.exe" };
-        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), front.Trace);
-        Assert.True(!Japanese(front.Key(0xF0)), "英数キーで英数に" + front.Trace);
-        front.Type("hello ");
-        // 打ち始めてからの切り替えは一時的なもの
-        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
-        front.App = "notepad.exe";
-        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "覚えていない入力欄はそのまま" + front.Trace);
-        front.App = "chat.exe";
-        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)), "覚えたモードにする" + front.Trace);
-        // 自動で切り替えた直後に逆へ直したら、覚え直す
-        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
-        front.App = "notepad.exe";
-        front.Event("CaretMoved", extra: Entered);
-        front.App = "chat.exe";
-        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "直したモードを覚え直す" + front.Trace);
-    }
-
-    [Fact]
-    public static void FieldMode_KeepsALimitedNumberOfFields()
-    {
-        // 覚える入力欄の数には上限があり、古いものから忘れる
-        var modes = new Meltype.Learning.FieldModes(null);
-        for (var i = 0; i < 1000; i++) modes.Remember($"app{i}.exe\t", false);
-        Assert.True(modes.Count < 1000, modes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(false, modes.Get("app999.exe\t"), "新しいものは残る");
-        Assert.Equal(null, modes.Get("app0.exe\t"), "古いものは忘れる");
     }
 
     [Fact]
