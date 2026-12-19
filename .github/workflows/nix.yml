@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# Nix の flake (flake.nix・nix/) のパッケージをビルドする。ビルドの中で fcitx5 のアドオン (nix/fcitx5-meltype) と IBus のエンジン・設定アプリ (nix/meltype) のテストが走る。
-# aarch64 は手元で確かめないことが多いので、ここの ubuntu-24.04-arm で確かめる。
+# Nix の flake (flake.nix・nix/) のパッケージをビルドする。ビルドの中で fcitx5 のアドオン (nix/fcitx5-meltype) と IBus のエンジン・設定アプリ (nix/meltype) のテストも実行する。
+# ローカルでの検証機会が少ない aarch64 環境は、ubuntu-24.04-arm で検証する。
 name: nix
 
 on:
-  # PR では Nix の式と、Nix のビルドだけが使うもの (linux/ の配置・テスト、Mozc・Zenzai の版) を変えたときだけ走る。
-  # Core・設定アプリ・辞書を変えた PR では走らせない: NuGet の PackageReference を変えたら nix/*/deps.json の作り直しが要り、
-  # それには Nix が要るので、Nix を使わない人と Dependabot の PR が直せないまま失敗する。main で失敗したら、Nix を使う人が deps.json を作り直す
+  # PR では Nix の式と、Nix ビルド固有の依存ファイル (linux/ の配置・テスト、Mozc・Zenzai のバージョン) に変更がある場合のみ実行する。
+  # Core・設定アプリ・辞書のみを変更した PR では実行しない。 NuGet の PackageReference を変更すると nix/*/deps.json の再生成が必要となり、
+  # 再生成には Nix が必要なため、Nix を利用しない貢献者や Dependabot では対応できない。main で失敗した場合は、Nix を利用する貢献者が deps.json を再生成する。
   pull_request:
     paths:
       - 'flake.nix'
@@ -57,8 +57,8 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    # 利用者も Cachix の meltype から取る (docs/LINUX.md) ので、置けるのは main の run だけにする。
-    # CACHIX_AUTH_TOKEN は environment の cachix の secret で、cachix は deployment branch を main に限っている
+    # 利用者も Cachix の meltype キャッシュを参照する (docs/LINUX.md) ので、キャッシュへの書き込みは main のワークフロー実行に限定する。
+    # CACHIX_AUTH_TOKEN は cachix 環境のシークレットであり、デプロイ可能なブランチは main に限定されている。
     environment: ${{ github.ref == 'refs/heads/main' && 'cachix' || '' }}
     timeout-minutes: 120
     steps:
@@ -66,13 +66,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      # ビルドの大半は mozc-server の Bazel のビルド。cache.nixos.org に無いパスを Cachix の meltype に置き、次の run から取る。
-      # main 以外の run は token が空で、取るだけで置かない。
-      # Cachix の meltype と secret の CACHIX_AUTH_TOKEN は aster-void が管理している
+      # ビルド時間の大半は Bazel による mozc-server のビルドが占める。cache.nixos.org に存在しないパスを Cachix の meltype に保存し、以降の実行で再利用する。
+      # main 以外の実行ではトークンが空となり、キャッシュの読み取りのみを行う。
+      # Cachix の meltype キャッシュとシークレット CACHIX_AUTH_TOKEN は aster-void が管理する。
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
         with:
           name: meltype
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      # checks に入れたパッケージのビルド (テスト込み) と、flake の出力の評価
+      # checks に定義されたパッケージのビルド・テストと、flake の出力の評価を行う。
       - name: nix flake check
         run: nix flake check -L
