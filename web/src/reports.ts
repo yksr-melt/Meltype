@@ -214,6 +214,8 @@ export async function createReport(
   if (invalid) return invalid;
   const form = isObject(body) ? formById(body.form) : null;
   if (!isObject(body) || !form) return error(400, "報告の種類を選んでください");
+  if (form.id === "dictionary")
+    return error(400, "辞書への追加要望は「変換・判定に関する報告」から送信してください");
   if (body.website) return error(400, "送信できませんでした");
   if (!(Number(body.elapsed) >= MIN_FILL_MS))
     return error(

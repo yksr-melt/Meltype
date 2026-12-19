@@ -162,118 +162,87 @@ export const FORMS = [
   },
   {
     id: "misdetection",
-    label: "変換・判定の間違い",
+    label: "変換・判定に関する報告",
     summary:
-      "日本語のつもりが英字に・英語のつもりがかなに・変換の候補がおかしい",
+      "誤変換、日本語・英語の誤判定、変換候補の不足、辞書への語句の追加など",
     template: "2-misdetection.yml",
     githubLabel: "誤判定",
-    prefix: "誤判定",
-    note: "「打ったもの」と「期待した結果」があれば、そのままテストに入れて直せます。パスワードや個人的な文章は、似た例に書き換えてもらって大丈夫です。",
+    prefix: "変換",
+    note: "変換結果や日本語・英語の判定に関する問題、変換候補の追加要望を受け付けています。複数の事例をまとめて報告することもできます。パスワードや個人情報など、公開したくない内容は含めないでください。",
     required: [
       {
         id: "typed",
-        label: "打ったもの (キーをそのまま)",
+        label: "入力した文字列",
         type: "text",
         placeholder: "nihongowohanasu",
-      },
-      {
-        id: "actual",
-        label: "出たもの",
-        type: "text",
-        placeholder: "にほんgoを話す",
+        hint: "変換前の文字列や、追加してほしい語句の読みを入力してください。",
       },
       {
         id: "expected",
-        label: "期待した結果",
+        label: "期待する変換結果",
         type: "text",
         placeholder: "日本語を話す",
-      },
-      {
-        id: "zenzai",
-        label: "Zenzai (zenz) を使っているか",
-        type: "select",
-        options: ["使っていない", "使っている", "分からない"],
-        hint: "設定の「Zenzai を使う」です。ON だと変換の結果が変わります",
-      },
-      {
-        id: "version",
-        label: "Meltype の版",
-        type: "text",
-        placeholder: "1.4.0",
-        hint: "「ばーじょん」と打って変換すると、候補に出ます",
       },
     ],
     optional: [
       {
+        id: "actual",
+        label: "実際の変換結果",
+        type: "text",
+        placeholder: "にほんgoを話す",
+        hint: "変換候補の追加要望の場合は省略できます。",
+      },
+      {
         id: "key",
-        label: "最後に押したキー",
+        label: "問題が発生したタイミング",
         type: "select",
         options: [
           "Space (変換)",
           "Enter (確定)",
-          "打っている途中 (まだ確定していない)",
-          "句読点・記号",
-          "そのほか",
+          "入力中",
+          "句読点・記号の入力時",
+          "その他",
         ],
+      },
+      {
+        id: "zenzai",
+        label: "Zenzai (zenz) の利用状況",
+        type: "select",
+        options: ["使っていない", "使っている", "分からない"],
+        hint: "設定の「Zenzai を使う」が有効になっているか確認してください。",
       },
       {
         id: "context",
-        label: "前後の文",
+        label: "前後の文章",
         type: "textarea",
-        placeholder: "前の行は「明日の会議の資料」",
-        hint: "前の文によって判定が変わることがあります (英文の途中か、日本語の文の途中か)",
+        hint: "前後の文章によって変換や判定の結果が変わる場合があります。",
       },
       {
         id: "app",
-        label: "どのアプリで",
+        label: "使用していたアプリ",
         type: "text",
-        placeholder: "VS Code のエディター / Slack",
-        hint: "コードエディター・チャット・検索欄などで判定の仕方が変わります",
+        placeholder: "Visual Studio Code / Slack",
       },
       { id: "os", label: "OS", type: "select", options: OS_SIMPLE },
+      {
+        id: "version",
+        label: "Meltype のバージョン",
+        type: "text",
+        placeholder: "1.9.0",
+        hint: "「ばーじょん」と入力して変換すると確認できます。",
+      },
       ENVIRONMENT,
-      CONTACT,
-    ],
-    // フォームから外した欄。保存済みの報告 (180 日で消える) の表示だけに使う
-    retired: [{ id: "kind", label: "種類", type: "select" }],
-  },
-  {
-    id: "dictionary",
-    label: "辞書に足してほしい語",
-    summary: "出ない変換候補・英字にしてほしい固有名詞・同音異義語",
-    template: "3-dictionary.yml",
-    githubLabel: "辞書",
-    prefix: "辞書",
-    note: "自分で辞書 (dictionaries/) を直して Pull Request を送ってもらうこともできます。",
-    required: [
-      {
-        id: "kind",
-        label: "種類",
-        type: "select",
-        options: [
-          "カタカナで打ったときに英字の候補を出してほしい (しゃおみ → Xiaomi)",
-          "ローマ字として読めても英字のままにしてほしい語 (固有名詞・英単語)",
-          "変換の候補に出してほしい語 (同音異義語・新語)",
-          "そのほか",
-        ],
-      },
-      {
-        id: "words",
-        label: "語",
-        type: "textarea",
-        placeholder: "しゃおみ → Xiaomi\nふぁーうぇい → Huawei",
-        hint: "1 行に 1 語。「読み → 出してほしい語」の形で書いてください",
-      },
-    ],
-    optional: [
       {
         id: "note",
-        label: "補足",
+        label: "補足・その他の事例",
         type: "textarea",
-        hint: "どんなときに使う語か など",
+        placeholder: "しゃおみ → Xiaomi\nふぁーうぇい → Huawei",
+        hint: "複数の事例や、追加してほしい語句の用途などがあれば記載してください。",
       },
       CONTACT,
     ],
+    // 廃止した項目。保存済みの報告の表示にのみ使用する。
+    retired: [{ id: "kind", label: "種類", type: "select" }],
   },
   {
     id: "idea",
@@ -466,8 +435,14 @@ export function titleFor(form, fields) {
   switch (form.id) {
     case "bug":
       return `[${form.prefix}] ${firstLine(fields.actual)}`;
-    case "misdetection":
-      return `[${form.prefix}] ${firstLine(fields.typed, 40)} → ${firstLine(fields.actual, 30)} (期待: ${firstLine(fields.expected, 30)})`;
+      case "misdetection": {
+       const typed = firstLine(fields.typed, 40);
+       const actual = firstLine(fields.actual, 30);
+       const expected = firstLine(fields.expected, 30);
+      return actual
+        ? `[${form.prefix}] ${typed} → ${actual} (期待: ${expected})`
+        : `[${form.prefix}] ${typed} → ${expected}`;
+    }
     case "dictionary": {
       const lines = String(fields.words || "")
         .split("\n")

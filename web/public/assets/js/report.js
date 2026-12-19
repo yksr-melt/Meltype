@@ -137,13 +137,13 @@ function applyQuery() {
     if (key === "form" || key === "template" || !value) continue;
     state.values[key] = value;
   }
-  return form ? form.id : null;
+  return form?.id === "dictionary" ? "misdetection" : form?.id ?? null;
 }
 
 function renderPicker() {
   picker.insertAdjacentHTML(
     "beforeend",
-    FORMS.map((form) => {
+    FORMS.filter((form) => form.id !== "dictionary").map((form) => {
       return `<label class="form-option card">
         <input type="radio" name="form" value="${form.id}">
         ${icon(FORM_ICONS[form.id] ?? "")}
@@ -250,7 +250,7 @@ function fillValues(form) {
  * @param {boolean} focus
  */
 function selectForm(id, focus) {
-  const form = formById(id);
+  const form = formById(id === "dictionary" ? "misdetection" : id);
   if (!form) return;
   state.form = form;
   const radio = picker.querySelector(`input[value="${id}"]`);
