@@ -376,6 +376,10 @@ public sealed class Settings
     [Category("記号・スペース"), DisplayName("カッコを打ったら中にカーソルを移動")]
     public bool CursorIntoBrackets { get; set; }
 
+    [Category("記号・スペース"), DisplayName("Markdown の括弧とバッククォートを補完"),
+     Description("開きの [、(、バッククォート 1 個または 3 個だけを確定すると、半角の組を入力して中にカーソルを移動します。")]
+    public bool CompleteMarkdownPairs { get; set; }
+
     [Category("記号・スペース"), DisplayName("z + 記号・hjkl"),
      Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
