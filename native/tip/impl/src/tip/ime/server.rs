@@ -180,10 +180,7 @@ impl Ime {
         let request = Request::Event { thread: unsafe { GetCurrentThreadId() }, anchor, event }.to_json(implementation_id());
         let response = self.pipe.borrow_mut().transact(&request, wait)?;
         match Response::parse(&response) {
-            Some(Response::Output(output)) => {
-                self.smooth_caret.set(output.smooth_caret);
-                Some(*output)
-            }
+            Some(Response::Output(output)) => Some(*output),
             Some(Response::Stale) => {
                 // この impl は Meltype.exe と別ビルド: stub に差し替えを求める (差し替わるまでは、時間切れと同じ扱い)
                 if !self.stub.is_invalid() {

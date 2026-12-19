@@ -16,8 +16,6 @@ const PROTOCOL_VERSION: u32 = 1;
 pub enum Request<'a> {
     /// 出来事 (ImeEvent)。thread は入力スレッド。anchor は入力モードを表示する位置で、Meltype.exe が使い、本体には渡さない
     Event { thread: u32, anchor: Option<Rect>, event: Event<'a> },
-    /// スムーズカーソル: 編集後のキャレットの位置だけ
-    Caret { thread: u32, caret: Rect },
     /// タスクバーのボタンの右クリック: Meltype.exe が「Meltype」を開く
     OpenSettings,
     /// 背景の変換の結果を、世代が generation から変わるまで待つ (未取得なら -1)
@@ -42,14 +40,7 @@ impl Request<'_> {
             x: Option<i32>,
             #[serde(skip_serializing_if = "Option::is_none")]
             y: Option<i32>,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            caret: Option<[i32; 4]>,
             event: &'a Event<'a>,
-        }
-        #[derive(Serialize)]
-        struct CaretBody {
-            thread: u32,
-            caret: [i32; 4],
         }
         #[derive(Serialize)]
         #[serde(rename_all = "camelCase")]
@@ -64,7 +55,6 @@ impl Request<'_> {
         struct PanicBody<'a> {
             panic: &'a str,
         }
-        let corners = |r: &Rect| [r.left, r.top, r.right, r.bottom];
         let json = match self {
             Request::Event { thread, anchor, event } => {
                 let anchor = anchor.filter(Rect::is_caret);
@@ -75,13 +65,9 @@ impl Request<'_> {
                         // 入力モードの表示は、キャレットの左下から少し離す
                         x: anchor.map(|a| a.left),
                         y: anchor.map(|a| a.bottom.saturating_add(4)),
-                        caret: anchor.as_ref().map(corners),
                         event,
                     },
                 })
-            }
-            Request::Caret { thread, caret } => {
-                serde_json::to_string(&Envelope { implementation, body: CaretBody { thread: *thread, caret: corners(caret) } })
             }
             Request::OpenSettings => serde_json::to_string(&Envelope { implementation, body: OpenSettingsBody { open_settings: true } }),
             Request::Wait { generation } => serde_json::to_string(&Envelope { implementation, body: WaitBody { wait: *generation } }),
