@@ -63,9 +63,6 @@ internal sealed class CompositionService : IDisposable
     /// <summary>ユーザー辞書 (設定アプリの「ユーザー辞書」で編集する)。</summary>
     public UserDictionary UserDictionary => Runtime.UserDictionary;
 
-    /// <summary>登録した定型文 (設定アプリの「定型文」で編集する。;名前 + Space で入れる: issue #290)。</summary>
-    public SnippetStore Snippets => Runtime.Snippets;
-
 
     public FocusInspector Focus { get; } = new();
 

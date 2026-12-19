@@ -36,7 +36,7 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(Detection.CompositionDetector.CreateDefault(), Services);
-            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { Snippets = Snippets, ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>

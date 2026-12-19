@@ -195,8 +195,6 @@ public static unsafe class Exports
     {
         public Config.InputMode? InputMethod => null;
 
-        public SnippetStore Snippets => Runtime.Snippets;
-
         public string? ClipboardText => null;
 
         public string? OtherTipVersion => null;
