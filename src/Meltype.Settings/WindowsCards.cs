@@ -17,10 +17,9 @@ namespace Meltype.SettingsApp;
 [SupportedOSPlatform("windows")]
 internal static class WindowsCards
 {
-    /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 使い方・報告。</summary>
+    /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 報告。</summary>
     public static IEnumerable<Control> Home()
     {
-        yield return WindowCard("使い方", AppWindow.Guide);
         yield return WindowCard("不具合の報告・提案", AppWindow.Report);
         yield return WindowCard("直した誤判定を報告", AppWindow.Corrections);
     }
