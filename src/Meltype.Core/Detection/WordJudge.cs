@@ -46,9 +46,8 @@ internal sealed class WordJudge
     private static readonly Lazy<FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
         new(() => Words("english-prefixes.txt").GetAlternateLookup<ReadOnlySpan<char>>());
 
-    /// <summary>語の辞書の VARIANT の英字の表記の綴り (sushi, anime, tofu …)。日本語の文では日本語の文字で書く語。</summary>
-    private static readonly Lazy<FrozenSet<string>> JapaneseOriginWords =
-        new(() => WordDictionary.SpelledWords.Where(word => word.Variant).Select(word => word.Spelling).ToFrozenSet(StringComparer.Ordinal));
+    /// <summary>romanized-japanese.txt の語 (sushi, anime, tofu …)。日本語の文では日本語の文字で書く語。</summary>
+    private static readonly Lazy<FrozenSet<string>> JapaneseOriginWords = new(() => Words("romanized-japanese.txt"));
 
     /// <summary>english-technical.txt の語 (github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
     private static readonly Lazy<FrozenSet<string>> TechnicalEnglishWords = new(() => Words("english-technical.txt"));
@@ -68,7 +67,7 @@ internal sealed class WordJudge
         return MathFunctions.Value.Contains(name) && learning.Get(name) != false ? end : -1;
     }
 
-    /// <summary>日本語の語のローマ字の表記か (sushi, ramen。語の辞書の VARIANT の英字の表記)。英文の中に出てきても、日本語のつもりのことがある。</summary>
+    /// <summary>日本語の語のローマ字の表記か (sushi, ramen。romanized-japanese.txt の語)。英文の中に出てきても、日本語のつもりのことがある。</summary>
     public static bool IsJapaneseOriginWord(ReadOnlySpan<char> lower) => JapaneseOriginWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
     /// <summary>日本語の文の中でも英字のまま書くことの多い技術用語か (github, push, share)。</summary>

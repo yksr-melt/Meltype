@@ -3,9 +3,6 @@
 # ここでは「ローマ字としても読めてしまう英単語」を重点的に入れている。
 # %LOCALAPPDATA%\Meltype\dictionaries\english.txt に同じ形式で書くとユーザー辞書として追加される。
 
-# 英字の表記が標準の日本の社名 (brands.txt) と、日本語から英語になって別の意味になった語。日本語の語のローマ字の表記 (sushi) は dictionaries/words/romanized.txt
-sony nintendo canon nikon uniqlo panasonic tycoon honcho
-
 # --- ローマ字としても読めてしまう一般的な英単語 ---
 a an and are as at be been but by can do does done did go goes going gone get got give given
 he her him his i if in is it its me my no not of on or our out so some such than that the them then
