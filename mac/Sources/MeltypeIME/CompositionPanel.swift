@@ -73,7 +73,6 @@ struct CompositionPanelPlacement {
     private static let gap: CGFloat = 6
     let caret: NSRect
     let visible: NSRect
-    let above: Bool
     let availableHeight: CGFloat
     /// 入力位置が分からないときだけ、パネルの中央を caret にそろえる。
     let centered: Bool
@@ -87,8 +86,7 @@ struct CompositionPanelPlacement {
         self.visible = visible
         let below = caret.minY - visible.minY
         let higher = visible.maxY - caret.maxY
-        // 表示する候補や案内に関係なく、広い側を使う。同じ行で候補が出入りしても側が変わらない。
-        above = higher > below
+        // 上下どちらにも収まらないときは、広い側に収まる高さまで一覧を縮める。
         availableHeight = floor(max(below, higher) - Self.gap)
         centered = false
         guard availableHeight > 0 else { return nil }
@@ -98,16 +96,19 @@ struct CompositionPanelPlacement {
     init(bottomOf visible: NSRect) {
         caret = NSRect(x: visible.midX, y: visible.minY, width: 0, height: 0)
         self.visible = visible
-        above = true
         availableHeight = floor(visible.height - Self.gap)
         centered = true
     }
 
-    func frame(size: NSSize) -> NSRect {
+    func frame(size: NSSize) -> (frame: NSRect, above: Bool) {
+        // 直前に書いた文章を隠さないよう、パネルが下に収まる限り最終行の下に出す (#2979)。
+        let belowY = caret.minY - Self.gap - size.height
+        let above = belowY < visible.minY
         let x = centered ? caret.midX - size.width / 2 : caret.minX
-        return NSRect(x: min(max(x, visible.minX), visible.maxX - size.width),
-                      y: above ? caret.maxY + Self.gap : caret.minY - Self.gap - size.height,
-                      width: size.width, height: size.height)
+        let frame = NSRect(x: min(max(x, visible.minX), visible.maxX - size.width),
+                           y: above ? caret.maxY + Self.gap : belowY,
+                           width: size.width, height: size.height)
+        return (frame, above)
     }
 }
 
@@ -403,14 +404,14 @@ final class CompositionPanel: NSObject, NSTableViewDataSource, NSTableViewDelega
             && table.visibleRect.intersects(table.rect(ofRow: table.selectedRow))
         let viewportShrank = scrollHeight < scroll.frame.height
         let height = heights.reduce(0, +) + CGFloat(heights.count - 1) * spacing + 2 * padding
-        let frame = content.placement.frame(size: NSSize(width: width + 2 * padding, height: height))
-        var edge = content.placement.above ? padding : height - padding
+        let (frame, above) = content.placement.frame(size: NSSize(width: width + 2 * padding, height: height))
+        var edge = above ? padding : height - padding
         for (view, viewHeight) in sections {
             view.isHidden = viewHeight == 0
             guard viewHeight > 0 else { continue }
-            if !content.placement.above { edge -= viewHeight }
+            if !above { edge -= viewHeight }
             view.frame = NSRect(x: padding, y: edge, width: width, height: viewHeight)
-            edge += content.placement.above ? viewHeight + spacing : -spacing
+            edge += above ? viewHeight + spacing : -spacing
         }
 
         guideLabel.toolTip = content.guide

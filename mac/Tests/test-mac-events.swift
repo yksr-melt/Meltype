@@ -295,17 +295,18 @@ struct EventTests {
    precondition(panel.frame.minY + guide.frame.minY == guideY)
    controller.commitComposition(client)
   }
-  check("The guide expands with typed text and stays inside the right edge") { _, _ in
+  check("The guide expands below the input line and stays inside the right edge") { _, _ in
    let visible = NSScreen.main!.visibleFrame
    let panel = CompositionPanel(choose: { _ in }, highlight: { _ in })
    for x in [visible.midX, visible.maxX - 30] {
-    let line = NSRect(x: x, y: visible.midY, width: 1, height: 20)
+    let line = NSRect(x: x, y: visible.minY + visible.height / 4, width: 1, height: 20)
     let placement = CompositionPanelPlacement(start: line, end: line, visible: visible)!
     var previous: NSRect?
     for text in ["abcdef", "abcdefg", "abcdefgh", "abcdefghijklmnop"] {
      panel.show(guide: text, list: nil, converting: false, clause: 0, placement: placement, aboveWindowLevel: 0)
      let (window, guide, _) = compositionPanel(showing: text)
      let frame = window.frame
+     precondition(frame.maxY < line.minY)
      precondition(guide.frame.width >= guide.cell!.cellSize.width, "the guide must display the complete line")
      precondition(guide.frame.height == guide.cell!.cellSize.height)
      precondition(visible.contains(frame))
