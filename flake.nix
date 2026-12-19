@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# NixOS と、home-manager で nixpkgs の fcitx5 を使う人向けの Meltype。このコミットのソースからビルドする。
-# Nix 式は nix/ (構成は nix/AGENTS.md)。
+# NixOS や home-manager で nixpkgs の fcitx5 を使う人向け。
+# このコミットのソースからビルドする。
+# Nix 式は nix/ に配置する (構成は nix/AGENTS.md)。
 {
   description = "Meltype: 半角/全角 を押さずに日本語と英語を打ち分ける日本語入力";
 
@@ -12,7 +13,7 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      # .NET の NativeAOT と Mozc の Bazel のビルドを確かめた CPU (.github/workflows/nix.yml)
+      # .NET NativeAOT と Mozc (Bazel) のビルドを検証済みの CPU アーキテクチャ (.github/workflows/nix.yml)
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -21,7 +22,8 @@
         f: lib.genAttrs systems (system: f (nixpkgs.legacyPackages.${system}.extend self.overlays.default));
     in
     {
-      # fcitx5 のアドオンは、それを読む fcitx5 と同じ pkgs でビルドしないと ABI がずれる。利用者は overlay を当てた pkgs から使う
+      # ABI の不一致を防ぐため、fcitx5 とそのアドオンは同じ pkgs でビルドする。
+      # 利用者は overlay を適用した pkgs を使う。
       overlays.default =
         final: prev:
         import ./nix/overlay.nix {
@@ -36,8 +38,10 @@
         }
       );
 
-      # パッケージのビルドで upstream のテスト (fcitx5-meltype は fcitx5 の ctest、meltype は IBus の linux/tests) が走る。
-      # meltype-devtools はテストを持たないが、Discord の bot が Cachix の meltype から取るので、nix.yml にビルドさせるためにここに入れる
+      # パッケージのビルド時にテストを実行する。
+      # fcitx5-meltype は fcitx5 の ctest、meltype は IBus の linux/tests を使う。
+      # meltype-devtools はテストを持たないが、Discord bot が Cachix から取得するため、
+      # nix.yml のビルド対象に含める。
       checks = forAllSystems (pkgs: {
         inherit (pkgs.meltypePackages) meltype fcitx5-meltype meltype-devtools;
       });
