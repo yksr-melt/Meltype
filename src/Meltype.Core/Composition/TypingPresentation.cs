@@ -35,7 +35,9 @@ internal static class TypingPresentation
         var hint = ViewParts.PrependContextHint(contextHint, baseHint, actionHint is not null ? "　" : " · ");
         var selected = predictionIndex >= 0 ? CompositionPredictions.PredictionText(predictions[predictionIndex]) : null;
         var display = selected ?? LiveConversion.CurrentComposed(input.Text, env, final: false);
-        var committed = selected ?? LiveConversion.CurrentComposed(input.Text, env, final: true);
+        // OS が表示のまま確定する場面ではかなの末尾も表示どおり残す。Enter の確定は全文を変換する。
+        var committed = env.Settings.LiveConversion && env.Settings.KeepLiveKanaTail ? display
+            : selected ?? LiveConversion.CurrentComposed(input.Text, env, final: true);
         // 入力中の文節の候補は、予測の候補の後ろに同じ一覧として並べる。タップした番号は CommitPredictionAt で読み分ける
         List<ComposedText> listed = [.. predictions.Select(p => ComposedText.Of(SpanKind.Japanese, p.Text)),
             .. input.ShownTypingCandidates is { SelectedClause: var clause } ? clause.Candidates.Select(c => ClauseText.Candidate(clause.Clause, c)) : []];
