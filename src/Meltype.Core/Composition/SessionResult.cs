@@ -6,7 +6,6 @@ using System.Text;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
-using Meltype.Diagnostics;
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
@@ -193,6 +192,8 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
 /// </summary>
 internal sealed record SessionParts(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services)
 {
+    public SnippetStore? Snippets { get; init; }
+
     /// <summary>英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか, 入力欄のアプリの設定)。null なら判定しない。</summary>
     public Func<string, bool, Settings, Verdict>? ClassifyDirect { get; init; }
 
@@ -204,9 +205,6 @@ internal sealed record SessionParts(CompositionDetector Detector, ConversionServ
 
     /// <summary>キーを処理した時刻 (テストでは打った間隔を決める) と、変換エンジンの答えを待つ時間 (CompositionEnv.Time) を測る時計。</summary>
     public TimeProvider Time { get; init; } = TimeProvider.System;
-
-    /// <summary>ユーザーが判定を直した (設定アプリの「直した誤判定を報告」)。</summary>
-    public Action<Correction>? Corrected { get; init; }
 
     /// <summary>
     /// 変換エンジンの答えを後から受け取れるフロントか (変換エンジンの答えが届いたら ConversionFinished を送る)。

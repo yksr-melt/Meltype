@@ -16,14 +16,6 @@ namespace Meltype.SettingsApp;
 [SupportedOSPlatform("windows")]
 internal static class WindowsCards
 {
-    /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 使い方・報告。</summary>
-    public static IEnumerable<Control> Home()
-    {
-        yield return WindowCard("使い方", AppWindow.Guide);
-        yield return WindowCard("不具合の報告・提案", AppWindow.Report);
-        yield return WindowCard("直した誤判定を報告", AppWindow.Corrections);
-    }
-
     /// <summary>ホームのいちばん下に並べるカード: 終了と、インストール版ならアンインストール (うっかり押さないように、よく使うものから離す)。</summary>
     public static IEnumerable<Control> Bottom()
     {
@@ -99,7 +91,6 @@ internal static class WindowsCards
     /// <summary>設定の項目のすぐ後ろに並べるカード。ポータブル版は起動の登録・更新を扱わない。</summary>
     public static IEnumerable<Control> After(SettingItem item) => item.Property.Name switch
     {
-        nameof(Settings.FileLog) => [WindowCard("ログ / 判定理由", AppWindow.Log)],
         _ when AppPaths.IsPortable => [],
         nameof(Settings.Enabled) => [StartupCard()],
         nameof(Settings.AutoUpdate) => [WindowCard("今すぐ更新を確認", AppWindow.CheckForUpdate, "確認")],

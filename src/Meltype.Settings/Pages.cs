@@ -146,8 +146,11 @@ internal static class Pages
         return row;
     }
 
-    /// <summary>別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。</summary>
-    public static async Task Popup(Window owner, string title, double width, Control content)
+    /// <summary>
+    /// 別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。
+    /// fixedBottom は、スクロールする content の下に固定して置く (使い方の試し打ちの欄)。close は閉じるボタンの文字。
+    /// </summary>
+    public static async Task Popup(Window owner, string title, double width, Control content, Control? fixedBottom = null, string close = "閉じる")
     {
         var window = new Window
         {
@@ -160,11 +163,18 @@ internal static class Pages
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
-        var close = new Button { Content = "閉じる", IsCancel = true, IsDefault = true, Classes = { "accent" }, MinWidth = 96 };
-        close.Click += (_, _) => window.Close();
-        var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } };
+        var button = new Button { Content = close, IsCancel = true, IsDefault = true, Classes = { "accent" }, MinWidth = 96 };
+        button.Click += (_, _) => window.Close();
+        var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { button } } };
         DockPanel.SetDock(footer, Dock.Bottom);
-        window.Content = new DockPanel { Children = { footer, new ScrollViewer { Content = content } } };
+        var dock = new DockPanel { Children = { footer } };
+        if (fixedBottom is not null)
+        {
+            DockPanel.SetDock(fixedBottom, Dock.Bottom);
+            dock.Children.Add(fixedBottom);
+        }
+        dock.Children.Add(new ScrollViewer { Content = content });
+        window.Content = dock;
         await window.ShowDialog(owner);
     }
 

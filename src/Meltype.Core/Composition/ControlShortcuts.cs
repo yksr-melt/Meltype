@@ -13,8 +13,9 @@ internal static class ControlShortcuts
     /// 変換ボックスに入力中の Ctrl + キー。割り当てのあるキーは読み替えたキーを返す (Ctrl+U/I/O/P はかな・英字の切り替え、Ctrl+H は BackSpace)。
     /// その場で処理した (文節の長さを変えた・確定した・確定してアプリに通した) なら null。
     /// </summary>
-    internal static int? Translate(CompositionState state, CompositionScene.WithInput withInput, CompositionEnv env, int vk)
+    internal static int? Translate(CompositionState state, CompositionScene.WithInput withInput, CompositionEnv env, KeyPress pressed)
     {
+        var vk = pressed.Vk;
         var converting = withInput as CompositionScene.Converting;
         // 設定「Control キーの割り当て」が ATOK 風: Ctrl + K / L で文節の長さを変える。変換中だけ (Shift + ← → と同じ。issue #599)
         if (converting is not null && env.Settings.ControlKeys == Config.ControlKeyLayout.Atok && vk is 'K' or 'L')
@@ -33,7 +34,7 @@ internal static class ControlShortcuts
             };
         }
         // 設定「Control キーの割り当て」が macOS 風: 組み込みの Ctrl+U/I/O/P/H より先に見る (issue #643)
-        else if (env.Settings.ControlKeys == Config.ControlKeyLayout.Mac && MacControlShortcut(vk) is { } mac)
+        else if (env.Settings.ControlKeys == Config.ControlKeyLayout.Mac && MacControlShortcut(vk, pressed.Ch) is { } mac)
         {
             if (mac is ResizeExtend or ResizeShrink)
             {
@@ -72,8 +73,10 @@ internal static class ControlShortcuts
     /// 設定「Control キーの割り当て」が macOS 風のときの割り当て。J K L = ひらがな / カタカナ / 全角英字、H D = 1 文字消す、
     /// N P = 次 / 前の候補、B F A E = カーソル移動、O I = 文節を伸ばす / 縮める。
     /// </summary>
-    private static int? MacControlShortcut(int vk) => vk switch
+    private static int? MacControlShortcut(int vk, char? ch = null) => vk switch
     {
+        // 配列によって同じ仮想キーが = などになるので、記号は実際の文字で見る。
+        _ when ch is ';' or ':' => VirtualKeys.F10,
         'J' => VirtualKeys.F6,
         'K' => VirtualKeys.F7,
         'L' => VirtualKeys.F9,

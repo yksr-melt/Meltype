@@ -126,7 +126,7 @@ internal sealed class RomajiDetector
     {
     }
 
-    /// <param name="custom">ユーザーの綴り → かな (英小文字だけの綴り)。null なら組み込みの表だけ。</param>
+    /// <param name="custom">ユーザーの綴り → かな (英字か記号の綴り)。null なら組み込みの表だけ。</param>
     public RomajiDetector(IReadOnlyDictionary<string, string>? custom)
     {
         if (custom is { Count: > 0 }) _custom = new SpellingTrie(custom);
@@ -153,7 +153,7 @@ internal sealed class RomajiDetector
 
     /// <summary>
     /// ユーザーのローマ字の表 (romaji.txt)。1 行に「綴り<Tab>かな」(空白区切りも可)、行頭の # はコメント。
-    /// 綴りは英小文字だけ (大文字は小文字にする)。英字以外 (; など) を含む行は読まない。
+    /// 英字のほか、AZIK の ; と :、z に続く記号を指定できる。
     /// </summary>
     public static Dictionary<string, string>? LoadCustomTable(string? userDictionaryDirectory)
     {
@@ -172,11 +172,15 @@ internal sealed class RomajiDetector
             var parts = line.Split(['\t', ' ', '　'], StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2) continue;
             var spelling = parts[0].ToLowerInvariant();
-            if (!spelling.All(c => c is >= 'a' and <= 'z') || parts[1].Any(c => c is >= 'a' and <= 'z')) continue;
+            if (!spelling.All(char.IsAsciiLetter) && spelling is not (";" or ":" or ['z', '/' or '.' or ',' or '-' or '[' or ']'])) continue;
+            if (parts[1].Any(c => c is >= 'a' and <= 'z')) continue;
             table[spelling] = parts[1];
         }
         return table;
     }
+
+    internal string? CustomSymbol(string spelling) =>
+        _custom is not null && MatchCustom(spelling, 0) is { } token && token.Romaji == spelling ? token.Kana : null;
 
     private static bool IsVowel(char c) => c is 'a' or 'i' or 'u' or 'e' or 'o';
     private static bool IsConsonant(char c) => c is >= 'a' and <= 'z' && !IsVowel(c);

@@ -14,17 +14,19 @@ internal static class ImeStates
 
     /// <summary>入力の本体を作る前 (まだ打っていない入力欄) の状態。</summary>
     /// <param name="entered">入力欄に入ったことを知らせる (<see cref="AnnouncesFocus"/>。設定によっては入力モードを表示する)。</param>
-    /// <param name="game">ゲーム (<see cref="IsGame"/>)。英数で始める。</param>
-    public static ImeState InitialState(bool active, bool open, Settings settings, bool game, bool entered, long rev)
+    public static ImeState InitialState(bool active, bool open, Settings settings, ImeField? field, bool entered, long rev)
     {
+        var game = ImeFields.IsGame(field);
         open &= !game;
+        // 最初のキーを打つ前でも、コードの行では IME を開いたまま英数を表示する (#1674)。
+        var japanese = active && open && (field is null || !CodeLines.StartsInCode(field, settings));
         return new()
         {
             HandlesInput = active,
             ImeOpen = open,
-            LanguageMode = active && open ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
+            LanguageMode = japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && entered && settings.EffectiveModeIndicator == ModeIndicatorTiming.OnSwitchAndFocus ? ModeIndicatorMs : 0,
-            Capture = Capture(active, !open, open, false, settings, game, [], []),
+            Capture = Capture(active, !open, japanese, false, settings, game, [], []),
             Revision = rev,
         };
     }

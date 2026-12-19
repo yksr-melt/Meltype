@@ -55,20 +55,13 @@ internal sealed class CompositionService : IDisposable
     /// 2 つのフロントの入力欄の本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄・変換ボックスと共有する (UI スレッドからだけ使うので排他は要らない)。
     /// </summary>
     public ImeHost CreateHost(IImeEnvironment environment, Func<Config.Settings> settings) =>
-        // 直したときの「Zenzai を使う」も覚えておく (報告を開くまでに設定を変えても、直したときの設定で報告する。issue #1197)
-        Runtime.CreateHost(environment, settings, () => true, correction => Corrections.Add(correction with { Zenzai = _settings().UseZenzai }));
+        Runtime.CreateHost(environment, settings, () => true);
 
     /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。ワーカーのスレッドで呼ぶ。</summary>
     public event Action? ConversionReady;
 
     /// <summary>ユーザー辞書 (設定アプリの「ユーザー辞書」で編集する)。</summary>
     public UserDictionary UserDictionary => Runtime.UserDictionary;
-
-    /// <summary>登録した定型文 (設定アプリの「定型文」で編集する。;名前 + Space で入れる: issue #290)。</summary>
-    public SnippetStore Snippets => Runtime.Snippets;
-
-    /// <summary>最近自分で直した誤判定 (メモリの中だけ。設定アプリの「直した誤判定を報告」: issue #284)。</summary>
-    public CorrectionLog Corrections { get; } = new();
 
 
     public FocusInspector Focus { get; } = new();

@@ -88,7 +88,7 @@ internal static class MeltypeTheme
         ("MeltKeyFace", "#FFFFFF", "#4A4853"),
         ("MeltKeyEdge", "#CFCBDA", "#625F6C"),
         ("MeltError", "#B1263C", "#FFA599"),
-        // リリースノートの上の帯のグラデーション・節の見出しの地 (Primary 水色と Secondary ピンクを交互)・インラインコードの地と、その上の文字 (見出し・強調・箇条書きの「・」)。
+        // リリースノートと使い方の上の帯のグラデーション (HeadingBand)・節の見出しの地 (Primary 水色と Secondary ピンクを交互)・インラインコードと使い方のキーの地と、その上の文字 (見出し・強調・箇条書きの「・」)。
         // 文字は、帯の地・ページの地のどちらでも 4.5:1 を満たす (ライトは 5.1:1 以上)
         ("MeltNotesPrimarySoft", "#DDF1FC", "#2D4658"),
         ("MeltNotesSecondarySoft", "#FFDCE9", "#533443"),
