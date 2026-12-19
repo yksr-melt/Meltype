@@ -1,12 +1,12 @@
 # PR のコンフリクトを知らせる (bots/github/conflicts.ts)。
 #   main とコンフリクトしている PR に「コンフリクト」のラベルとコメントを付け、
 #   その PR をマージするとほかのどの PR がコンフリクトするようになるかをコメントする
-# 開いている PR を全部調べる。main と PR に push されるたびに調べ直し、取りこぼしは 1 時間ごとの定期実行で拾う
-# (定期実行だけだと、PR に push してから通知まで最大 1 時間かかる)。
+# 開いている PR を全部調べる。main への push でも調べ直す。
+# 定期実行だけだと PR に push してから通知まで最大 1 時間かかるため、PR への push のたびにも調べる。定期実行は取りこぼしを拾うために残している。
 # PR への push は、すべての PR で動く lint.yml が始まったとき (workflow_run の requested) に受け取る。
 # pull_request_target は public リポジトリでは既定でブロックされ、pull_request では fork の PR に書き込む権限が無いため。
-# workflow_run は main のワークフローとして書き込みの権限を持って動くので、PR のコードは git の中に取ってくるだけで実行しない
-# (スクリプトは main のものを使い、コンフリクトは git merge-tree で調べる)。
+# workflow_run は main のワークフローとして書き込みの権限を持って動くので、PR のコードは git の中に取ってくるだけで実行しない。
+# スクリプトは main のものを使い、コンフリクトは git merge-tree で調べる。
 name: conflicts
 
 on:
@@ -25,7 +25,8 @@ concurrency:
   group: conflicts
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中でコマンドが失敗しても止まる (既定の bash -e は最後のコマンドの失敗しか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプの途中でコマンドが失敗しても止まる。
+# 既定の bash -e は最後のコマンドの失敗しか見ない (詳細: #1842)。
 defaults:
   run:
     shell: bash
@@ -39,7 +40,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      # bot のスクリプトは main から取る (PR のスクリプトは使わない)
+      # bot のスクリプトは、PR のスクリプトを使わず、main から取る。
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
