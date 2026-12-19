@@ -284,7 +284,7 @@ impl Ime {
                 })
                 .unwrap_or(range);
             // 一覧は、選んでいる文節が入力欄の表示範囲からはみ出していても (細い 1 行の欄で長く打ったときなど)、その位置に出す
-            tsf::text_ext_details(cookie, context, &target).map_err(|error| error.code())
+            tsf::candidate_ext(cookie, context, &target).map_err(|error| error.code())
         });
         // 位置が分からないアプリ: キャレット → マウスカーソルの近く
         let range_position = extent.as_ref().and_then(|extent| extent.as_ref().ok()?.position(true));
