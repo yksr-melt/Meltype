@@ -14,6 +14,7 @@ internal sealed class TodayConversion : IUtilityConversion
     {
         if (input.Reading != "きょう") return null;
         var now = input.Context.Now;
+        if (DatePatterns.Custom("today", input.Context.Settings.TodayPatterns, now) is { } custom) return custom;
         var day = UtilityConversions.WeekDays[(int)now.DayOfWeek];
         var date = $"{now.Year}年{now.Month}月{now.Day}日";
         var monthDay = $"{now.Month}月{now.Day}日";
