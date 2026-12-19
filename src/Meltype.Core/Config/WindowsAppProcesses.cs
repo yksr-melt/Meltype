@@ -44,7 +44,7 @@ public static class WindowsAppProcesses
 
     public static bool IsAlive(IntPtr window) => IsWindow(window);
 
-    // 自分 (Meltype.exe --exit・--open) 以外の、このフォルダーの Meltype.exe のプロセス。
+    // 自分 (Meltype.exe --exit) 以外の、このフォルダーの Meltype.exe のプロセス。
     // 多重起動の防止で終わるプロセス (ほかのフォルダーの Meltype.exe が動いているとき) は、終わるまで数えられる
     private static bool MeltypeStartingHere()
     {

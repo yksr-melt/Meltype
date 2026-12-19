@@ -249,6 +249,22 @@ sudo dnf upgrade --refresh
 2. fcitx5 の設定 (`fcitx5-configtool`) →「入力メソッド」で Meltype を追加する
 3. <kbd>Ctrl</kbd> + <kbd>Space</kbd> などで Meltype に切り替える
 
+<a name="更新"></a>
+
+## 更新
+
+「Meltype」の設定の「更新」→「今すぐ更新を確認」で、新しい版が出ているか確かめられます。新しい版は、入れたときのパッケージマネージャーで入れます (「今すぐ更新を確認」も、入れ方に合ったコマンドを出します)。
+
+| 入れ方 | 更新のコマンド |
+| --- | --- |
+| apt | `sudo apt update && sudo apt upgrade` |
+| dnf | `sudo dnf upgrade` |
+| pacman | `sudo pacman -Syu` |
+| Flatpak | `flatpak update` |
+| NixOS / home-manager | flake.nix のあるフォルダーで `nix flake update meltype` を実行し、NixOS (home-manager) の設定を作り直す |
+
+リポジトリを登録せずにファイルから入れたときは、[Releases](https://github.com/meltype/Meltype/releases/latest) から新しいファイルをダウンロードして、入れたときと同じコマンドで入れます。
+
 <a name="使い方"></a>
 
 ## 使い方

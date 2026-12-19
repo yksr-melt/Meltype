@@ -124,7 +124,7 @@ public static class SetupTests
     }
 
     [Theory]
-    // 前の版の自動更新 (Updater.Apply) が渡すもの
+    // 自動更新 (WindowsUpdate.Apply) が渡すもの
     [InlineData("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /LOG=\"C:\\t\\setup.log\"", SetupMode.Silent, false, "C:\\t\\setup.log", null, null)]
     // Install-Meltype.ps1 -NoIme
     [InlineData("/SILENT /MERGETASKS=\"!meltypeime\"", SetupMode.Progress, false, null, false, null)]

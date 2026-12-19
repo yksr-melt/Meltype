@@ -23,8 +23,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
-    private UpdateCheckForm? _updateCheckForm;
-    private Task<string>? _updateCheck;
     private readonly Updater _updater;
     private readonly Config.LearningSaves _saves;
 
@@ -180,7 +178,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private static async Task RegisterTsf()
     {
         var directory = AppContext.BaseDirectory;
-        var start = new ProcessStartInfo(Updater.PowerShell) { UseShellExecute = false, CreateNoWindow = true };
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe")) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var arg in new[] { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(directory, "setup-ime.ps1"), "-Source", Path.Combine(directory, "tip") })
         {
             start.ArgumentList.Add(arg);
@@ -219,8 +217,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     /// Meltype IME を更新できなかったとき (UAC を断った) も、インストーラーが本体を入れ替えずに止めるので、この通知になる。
     /// </summary>
     internal static string UpdateFailedMessage(string version, bool autoUpdate) => autoUpdate
-        ? $"Meltype {version} に更新できませんでした。今の版のまま動いています。次に Windows にサインインしたときに、もう一度更新します。記録: {Updater.InstallLog}"
-        : $"Meltype {version} に更新できませんでした。今の版のまま動いています。設定の「更新」→「今すぐ更新を確認」から、もう一度更新できます。記録: {Updater.InstallLog}";
+        ? $"Meltype {version} に更新できませんでした。今の版のまま動いています。次に Windows にサインインしたときに、もう一度更新します。記録: {WindowsUpdate.Installed.InstallLog}"
+        : $"Meltype {version} に更新できませんでした。今の版のまま動いています。設定の「更新」→「今すぐ更新を確認」から、もう一度更新できます。記録: {WindowsUpdate.Installed.InstallLog}";
 
     private void OnUpdateBalloonClicked(object? sender, EventArgs e)
     {
@@ -267,37 +265,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private void ApplyUpdate()
     {
         // インストーラーが Meltype を終了させてから入れ替え、新しい版を起動する。
-        if (!Updater.Apply(Prerelease)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
-
-    private async void CheckForUpdate()
-    {
-        // 確認している間にもう一度押されたら、確認し直さずに窓を前に出す
-        if (_updateCheckForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_updateCheckForm);
-            return;
-        }
-        _updateCheckForm = FormControls.RaiseWhenShown(new UpdateCheckForm());
-        _updateCheckForm.Show();
-        // 窓を閉じてから押し直したときは、続いている確認を待つ (Updater は確認を 1 つずつしか動かさない。結果は最初に押した方で出す)
-        if (_updateCheck is { IsCompleted: false }) return;
-        _updateCheck = _updater.CheckNowAsync();
-        string result;
-        try
-        {
-            result = await _updateCheck;
-        }
-        finally
-        {
-            _updateCheckForm.Close();
-        }
-        if (Updater.Staged(Prerelease) is { } staged)
-        {
-            if (MessageBox.Show($"Meltype {staged.Version} に更新できます。今すぐ更新しますか？ (Meltype が再起動します)", "Meltype の更新", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) ApplyUpdate();
-            return;
-        }
-        MessageBox.Show(result, "Meltype の更新", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (!WindowsUpdate.Installed.Apply(Prerelease)) MessageBox.Show("更新を始められませんでした。ログを確認してください。", "Meltype", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void OnToggleRequested()
@@ -353,20 +321,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             // 終了してハンドルを破棄した
         }
-    }
-
-    /// <summary>設定アプリから頼まれた画面を出す (AppSignal。UI スレッド)。</summary>
-    public void Open(AppWindow window)
-    {
-        // 合図の WndProc の中でダイアログを出すと、閉じるまで次の合図を受け取れないので、メッセージループに戻ってから出す
-        _invoker.BeginInvoke(() =>
-        {
-            switch (window)
-            {
-                case AppWindow.CheckForUpdate: CheckForUpdate(); break;
-                default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
-            }
-        });
     }
 
     private void ToggleEnabled()
@@ -444,7 +398,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _keyboard.Dispose();
         _saves.FlushAll();
         // フォームが使う変換サービスより先に、フォームを閉じる。
-        _updateCheckForm?.Close();
         _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();

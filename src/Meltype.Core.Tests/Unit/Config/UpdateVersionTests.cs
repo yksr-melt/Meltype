@@ -5,7 +5,7 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-/// <summary>自動更新で版を比べる (プレリリース版の自動更新、issue #1206)。packaging/update.ps1 と同じ順にする。</summary>
+/// <summary>自動更新で版を比べる (プレリリース版の自動更新、issue #1206)。</summary>
 public static class UpdateVersionTests
 {
     [Fact]

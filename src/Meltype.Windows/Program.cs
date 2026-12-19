@@ -26,16 +26,12 @@ internal static class Program
         // Meltype.exe --exit: このフォルダーの Meltype を終了させる (インストール・アンインストールと設定アプリ用。管理者として動いていても止められる)。
         // 終了コードは AppSignal.ExitResult。
         if (args.FirstOrDefault() == "--exit") return (int)AppSignal.SendExit();
-        // Meltype.exe --open <AppWindow の名前>: このフォルダーの Meltype に画面を開いてもらう (設定アプリ用)。終了コードは AppSignal.OpenResult。
-        if (args.FirstOrDefault() == "--open")
-            return (int)(AppSignal.ParseWindow(args.ElementAtOrDefault(1)) is { } window ? AppSignal.SendOpen(window) : AppSignal.OpenResult.UnknownWindow);
 
         // フックを二重に掛けると同じ打鍵を二重に保留・再入力してしまうので、多重起動させない。
         using var mutex = new Mutex(initiallyOwned: true, @"Local\Meltype.SingleInstance", out var createdNew);
         if (!createdNew) return 0;
 
         // 学習データは確定のたびに書かず、少し後にまとめて書く。終了・ログオフのときに残りを書く
-        // (更新の確認 (Updater) は学習データを別に読み込んで書くので、これを渡さずにすぐ書く)
         var saves = new Config.LearningSaves(TimeSpan.FromSeconds(2));
         MeltypeEngine? engine = null;
         ApplicationConfiguration.Initialize();
@@ -70,7 +66,7 @@ internal static class Program
         }
 
         // ダウンロード済みの新しい版があれば、起動せずに更新する (インストーラーが新しい版を起動する)。
-        if (!AppPaths.IsPortable && Updater.ApplyStagedAtStartup(() => settings.AutoUpdate, settings.UpdatePrerelease)) return 0;
+        if (!AppPaths.IsPortable && Updater.ApplyStagedAtStartup(settings.AutoUpdate, settings.UpdatePrerelease)) return 0;
 
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => saves.FlushAll();
 
@@ -92,9 +88,7 @@ internal static class Program
         using (engine)
         {
             using var signal = new AppSignal(saves);
-            var tray = new TrayApplicationContext(engine, state, saves);
-            signal.OpenRequested += tray.Open;
-            Application.Run(tray);
+            Application.Run(new TrayApplicationContext(engine, state, saves));
         }
         saves.FlushAll();
         return 0;

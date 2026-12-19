@@ -17,7 +17,7 @@ public enum SetupMode
 }
 
 /// <summary>
-/// setup.exe・uninstall.exe の引数。前の版の Meltype の自動更新 (Updater.Apply・1.6.0 以前の install.ps1) は Inno Setup の引数で
+/// setup.exe・uninstall.exe の引数。Meltype の自動更新 (WindowsUpdate.Apply・1.6.0 以前の install.ps1) は Inno Setup の引数で
 /// 実行するので、同じ書き方を受け付ける (/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=…)。
 /// Ime・Startup は /MERGETASKS で選んだもの (null なら既定。<see cref="Installer"/> を参照)。
 /// </summary>
