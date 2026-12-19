@@ -29,6 +29,7 @@ internal static class AnswerFixes
             parts = [new ConversionClause(kana, string.Concat(parts.Select(p => p.Text)), Zenzai: parts.All(p => p.Zenzai))];
         }
         parts = JoinSmallKana(parts, before, context);
+        parts = JoinDialectEnding(parts, before, context);
         var clauses = parts.Select(p =>
         {
             var text = TextChars.NormalizeHalfWidth(p.Text, p.Reading);
@@ -97,6 +98,19 @@ internal static class AnswerFixes
 
         // 絵文字 (サロゲートペア) は打った記号に当たらないので数えない (置き換えると壊れた文字になる)
         static bool IsSymbol(char c) => !char.IsLetterOrDigit(c) && !char.IsWhiteSpace(c) && !char.IsSurrogate(c);
+    }
+
+    // Mozc が関西弁の「〜っとんねん」をカタカナ語と「年」に分けることがある (#1574)。
+    // 「〜っている」で変換したときに動詞の形が残れば、その語幹を使う。単独の「クットン」や数字に続く年は変えない。
+    private static IReadOnlyList<ConversionClause> JoinDialectEnding(IReadOnlyList<ConversionClause> parts, string before, AnswerContext context)
+    {
+        if (parts is not [.., var verb, var ending] || verb.Zenzai || ending.Zenzai || verb.UserWord || ending.UserWord ||
+            !verb.Reading.EndsWith("っとん", StringComparison.Ordinal) || !verb.Text.All(KanaChars.IsKatakana) ||
+            !ending.Reading.StartsWith("ねん", StringComparison.Ordinal) || ending.Text != ending.Reading && ending.Text != "年") return parts;
+        var converted = context.Convert(verb.Reading[..^2] + "ている", before);
+        if (!converted.EndsWith("っている", StringComparison.Ordinal) || !converted.Any(KanaChars.IsKanji)) return parts;
+        var joined = new ConversionClause(verb.Reading + ending.Reading, converted[..^3] + "とん" + ending.Reading);
+        return [.. parts.Take(parts.Count - 2), joined];
     }
 
     /// <summary>
