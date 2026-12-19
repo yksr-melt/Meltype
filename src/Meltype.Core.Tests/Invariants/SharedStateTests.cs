@@ -19,9 +19,11 @@ public static class SharedStateTests
     // Log: プロセスのログ。どこからでも書くので共有し、テストは Log.Capture で自分のログだけを読む。
     // Settings.AppCopies・TextReadings.Caches: 控え。外れても作り直すだけで、結果は同じ。
     // GitHubIssueTitles.Client: HttpClient は並列に使え、プロセスで 1 つを共有する (作るたびに接続を作り直さない)
+    // LinuxGameWindow: X の前面のウィンドウ。プロセスで 1 つの見張りのスレッドが書く。C API からだけ呼び、テストは呼ばない
     private static readonly ImmutableArray<(Type Type, string? Field)> Allowed =
     [
         (typeof(Diagnostics.Log), null),
+        (typeof(Ime.LinuxGameWindow), null),
         (typeof(Config.Settings), "AppCopies"),
         (typeof(Conversion.TextReadings), "Caches"),
         (typeof(Conversion.Utility.GitHubIssueTitles), "Client"),

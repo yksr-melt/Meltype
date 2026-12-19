@@ -58,8 +58,9 @@ public sealed class ImeHost
 
     public int SessionCount => _sessions.Count;
 
-    /// <summary>JSON の出来事を処理する。読めない・版が違う出来事には、何も受け持たない応答を返す。</summary>
-    public string Handle(string json) => (Parse(json) is { } e ? Handle(e) : Inactive()).ToJson();
+    /// <summary>JSON の出来事を処理する。読めない・版が違う出来事には、何も受け持たない応答を返す。withFacts は、フロントが送れない事実を入力欄に足す。</summary>
+    public string Handle(string json, Func<ImeField, ImeField>? withFacts = null) =>
+        (Parse(json) is { } e ? Handle(withFacts is not null && e.Field is { } field ? e with { Field = withFacts(field) } : e) : Inactive()).ToJson();
 
     /// <summary>JSON の出来事を読む。読めない・要る値が無い・知らない項目や値 (出来事・入力欄の性質の名前) がある出来事なら、警告をログに出して null。</summary>
     public static ImeEvent? Parse(string json)
