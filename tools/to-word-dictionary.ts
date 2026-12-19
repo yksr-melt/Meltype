@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 interface Word {
   surface: string;
   wordClass: string;
-  readings: string[];
+  readings: { text: string; shortened: boolean }[];
   first: number;
   after: Set<Word>;
 }
@@ -127,9 +127,21 @@ export function toWordDictionary(text: string): string {
       continue;
     }
     const fields = line.split("\t");
-    if (fields.length !== 3 || fields.some((f) => f === ""))
-      throw new Error(`「読み<Tab>表記<Tab>CLASS」でない行: ${line}`);
-    const [reading, surface, wordClass] = fields as [string, string, string];
+    if (
+      (fields.length !== 3 && fields.length !== 4) ||
+      fields.some((f) => f === "")
+    )
+      throw new Error(
+        `「読み<Tab>表記<Tab>CLASS[<Tab>SHORTENED]」でない行: ${line}`,
+      );
+    const [reading, surface, wordClass, flag] = fields as [
+      string,
+      string,
+      string,
+      string?,
+    ];
+    if (flag !== undefined && flag !== "SHORTENED")
+      throw new Error(`読みの印が分かりません: ${line}`);
     const key = `${surface}\t${wordClass}`;
     let word = words.get(key);
     if (!word)
@@ -143,7 +155,9 @@ export function toWordDictionary(text: string): string {
           after: new Set(),
         }),
       );
-    if (!word.readings.includes(reading)) word.readings.push(reading);
+    const existing = word.readings.find((r) => r.text === reading);
+    if (existing) existing.shortened &&= flag === "SHORTENED";
+    else word.readings.push({ text: reading, shortened: flag === "SHORTENED" });
     const list = byReading.get(reading) ?? [];
     if (!list.includes(word)) list.push(word);
     byReading.set(reading, list);
@@ -210,7 +224,10 @@ export function toWordDictionary(text: string): string {
         w.surface,
         `CLASS ${w.wordClass}`,
         ...(spelling ? [`SPELLING ${spelling}`] : []),
-        ...w.readings.map((r) => `READING ${r}`),
+        ...w.readings.map(
+          ({ text: reading, shortened }) =>
+            `READING ${reading}${shortened ? " SHORTENED" : ""}`,
+        ),
       ].join("\t"),
     );
   }

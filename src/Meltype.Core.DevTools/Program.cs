@@ -101,8 +101,8 @@ internal static class Program
                 henkan.Shutdown();
                 return 0;
             case "--mozc-convert":
-                // 標準入力の読みを Mozc だけで変換する (tools/make-domain-dictionaries.py が使う)
-                MozcConvert.Run();
+                // 標準入力を Mozc だけで変換する。--reverse は入力から読みを逆変換する。
+                MozcConvert.Run(args.ElementAtOrDefault(1) == "--reverse");
                 return 0;
             case "--explain":
                 if (Environment.GetEnvironmentVariable("MELTYPE_UTF8") == "1") Console.OutputEncoding = new System.Text.UTF8Encoding(false);
