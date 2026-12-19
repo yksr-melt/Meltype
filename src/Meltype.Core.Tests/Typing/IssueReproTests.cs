@@ -623,6 +623,22 @@ public static class IssueReproTests
         Assert.True(!k.Host.View!.Converting, "もうひらがなの文節なら、今までどおり変換をやめる");
     }
     [Fact]
+    public static void Issue2689_ControlKanaAfterResizePreservesOtherClauses()
+    {
+        var k = new Keyboard();
+        k.Type("m3e4wotukau ");
+        k.Press(VirtualKeys.Right);
+        ShiftArrow(k, VirtualKeys.Left);
+        foreach (var (key, expected) in new[] { ('I', "3エ4ヲツカ"), ('U', "3え4をつか") })
+        {
+            k.Key(VirtualKeys.LControl);
+            k.Press(key);
+            k.Key(VirtualKeys.LControl, up: true);
+            Assert.Equal($"m|{expected}|う", string.Join("|", k.Host.View!.Clauses!), "選択中の文節だけを変える");
+        }
+    }
+
+    [Fact]
     public static void Issue678_FunctionKeysCanAffectOnlyTheSelectedClause()
     {
         var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
