@@ -120,6 +120,7 @@ internal static class UtilityConversions
         new RelativeDateConversion(),
         new EraConversion(),
         new YearProgressConversion(),
+        new ComiketConversion(),
         new NowConversion(),
         new TimestampConversion(),
         new ClockConversion(),
