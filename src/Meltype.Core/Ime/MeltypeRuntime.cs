@@ -158,11 +158,11 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>
     /// 入力欄 1 つの本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄と共有する。
-    /// lateResults は、フロントが変換エンジンの答えを後から受け取れるか (<see cref="ConversionReady"/> で refresh を送る)。corrected は、ユーザーが判定を直したとき。
+    /// lateResults は、フロントが変換エンジンの答えを後から受け取れるか (<see cref="ConversionReady"/> で refresh を送る)。
     /// </summary>
     /// <param name="countKeys">受け持った打鍵を数える (<see cref="StartKeyCount"/> を呼んだとき)。フックで数える Windows では付けない。</param>
-    public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, Action<Correction>? corrected = null, bool countKeys = false) =>
-        new(environment, SessionParts(Converter, Converter.Reading, corrected) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
+    public ImeHost CreateHost(IImeEnvironment environment, Func<Settings> settings, Func<bool> lateResults, bool countKeys = false) =>
+        new(environment, SessionParts(Converter, Converter.Reading) with { LateResults = lateResults }, settings, countKeys ? CountKey : null);
 
     private KeyCounter? _keyCounter;
     private ITimer? _keyCountSave;
@@ -269,7 +269,7 @@ public sealed class MeltypeRuntime : IDisposable
 
     /// <summary>入力欄の本体を作る部品 (<see cref="Ime.ImeHost"/> に渡す)。converter は変換エンジン (テストでは偽物)。</summary>
     /// <param name="readingOf">漢字かな交じりの文の読み (<see cref="HybridConverter.Reading"/>)。</param>
-    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, string?> readingOf, Action<Correction>? corrected = null)
+    internal SessionParts SessionParts(IKanjiConverter converter, Func<string, string?> readingOf)
     {
         var services = _shared with
         {
@@ -280,9 +280,9 @@ public sealed class MeltypeRuntime : IDisposable
         {
             // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,
+            Snippets = Snippets,
             ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
-            Corrected = corrected,
             Time = _time,
         };
     }
@@ -351,9 +351,6 @@ public sealed class MeltypeRuntime : IDisposable
             Diagnostics.Log.Info($"Zenzai の壊れた答えを学習から消しました (選び直した変換 {brokenConversions.Count} 件、予測変換の語句 {brokenPhrases.Count} 件)。");
         });
     }
-
-    /// <summary>英字 (letters) がローマ字 (日本語) か英語かの判定 (Windows の「ログ / 判定理由」の判定にも使う)。final は、もう続きが無いか。</summary>
-    public DetectionResult Evaluate(string letters, bool final, Settings settings) => Evaluate(_directEngine.Value, letters, final, settings);
 
     private static DetectionResult Evaluate(ScoreEngine engine, string letters, bool final, Settings settings) =>
         engine.Evaluate(new DetectionInput(letters, letters.Select(c => (int)char.ToUpperInvariant(c)).ToArray(), final), settings);

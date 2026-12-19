@@ -24,7 +24,7 @@ internal static class TypingKeys
 
         // 読みの途中を直している間も、カーソルを動かす・打つ・消す以外のキーは、カーソルを末尾に戻してから処理する
         if (input.Text.HasTail && !(vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End or VirtualKeys.Back or VirtualKeys.Delete ||
-                                         KeyStrokes.CharOf(key) is { } typed && !char.IsControl(typed) && !key.Modifier))
+                                         TypedCharacter(key) is not null && !key.Modifier))
             scene = Set(state, scene, input with { Text = input.Text.MergeTail() });
 
         if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, vk, key.Shift)) return;
@@ -189,11 +189,10 @@ internal static class TypingKeys
     {
         var (vk, input) = (key.Vk, scene.Input);
         if (vk == VirtualKeys.Down && EnglishFirst(scene, env)) return ConvertKey(state, scene, env);
-        if (vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End && EditsReading(scene))
+        if (vk is VirtualKeys.Left or VirtualKeys.Right or VirtualKeys.Home or VirtualKeys.End && EditableReading(scene) is { } reading)
         {
-            // Esc でひらがなに戻した読みは、カーソルを動かして途中を直せる (打つ・消すのはカーソルの位置。日英の判定はし直さない)
             // カーソルを動かしたら、末尾に戻しても読みを直している途中 (打っても確定して新しく始めない)
-            if (input.Text.MoveCaret(env, vk) is { } moved) Set(state, scene, input with { Text = moved, ModeByKey = false });
+            if (reading.MoveCaret(env, vk) is { } moved) Set(state, scene, input with { Text = moved, ModeByKey = false });
             return true;
         }
         if (vk is VirtualKeys.Home or VirtualKeys.End || TypedText.Of(input.Text, env).IsAlphanumeric()) return false;
@@ -202,10 +201,14 @@ internal static class TypingKeys
         return true;
     }
 
+    // Meltype IME は Space にも空白文字を付ける。読みの途中への挿入には使わず、後ろの読みも合わせて変換する (#2986)。
+    private static char? TypedCharacter(KeyPress key) =>
+        KeyStrokes.CharOf(key) is { } ch && !char.IsControl(ch) && ch != ' ' ? ch : null;
+
     /// <summary>文字を打つ。文字でないキー (矢印 (英字だけのとき)・Tab・Delete など) は確定してから通す。</summary>
     private static void TypeOrPass(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyPress key)
     {
-        if (KeyStrokes.CharOf(key) is { } ch && !char.IsControl(ch) && ch != ' ')
+        if (TypedCharacter(key) is { } ch)
         {
             // 打ち始めの ・ を Space で / にしてから打った名前 (/help) は、/ を確定して半角のままアプリへ渡す。
             if (scene is not CompositionScene.Converting { Conversion.ChosenClauses: [{ Text: "/" }] } || !TypedText.Of(scene.Input.Text, env).IsSlashAtStart || !SigilWord.IsNameChar(ch))
@@ -295,7 +298,16 @@ internal static class TypingKeys
         Sentences.HasRegisteredReading(text, env) ||
         (!text.Options.KanaInput && text.Mode == DisplayMode.Auto && UtilityConversions.Parse(TypedText.Of(text, env).Raw, env.Settings) is not null);
 
-    /// <summary>Esc でひらがなに戻した読みを直している (← → でカーソルを動かせる)。</summary>
-    private static bool EditsReading(CompositionScene.WithInput scene) =>
-        scene is CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: { Mode: DisplayMode.Hiragana, Options.KanaInput: false } } };
+    /// <summary>Esc で戻した読み。← → で直せないときは null。</summary>
+    private static CompositionTextState? EditableReading(CompositionScene.WithInput scene)
+    {
+        if (scene is not CompositionScene.Typing { Input: { Learning.EscReverted: true, Reconversion: null, Text: { Options.KanaInput: false } text } }) return null;
+        return text.Mode switch
+        {
+            DisplayMode.Hiragana => text,
+            // 「こんにちは」など、Esc でひらがなの段を飛ばしてローマ字に戻ったときも、読みの単位で動かす (#2986)。
+            DisplayMode.HalfWidthAlphanumeric when text.Case == LetterCase.AsTyped => text with { Mode = DisplayMode.Hiragana },
+            _ => null,
+        };
+    }
 }

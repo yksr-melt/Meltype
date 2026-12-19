@@ -10,7 +10,7 @@ namespace Meltype.SettingsApp;
 
 /// <summary>
 /// 使い方。半角/全角を押さずに打てること、困ったときのキーを説明し、下の欄で実際に打って試せる。
-/// 「Meltype」のページから開く。Windows では、初めて起動したときに Meltype.exe が設定アプリを --welcome で起動して出す。
+/// 「Meltype」のページから開く。初めて起動したときは、入力している Meltype (Windows は Meltype.exe、Mac・Linux は IME) が設定アプリを --welcome で起動して出す (AppState.TakeStartupScreen)。
 /// </summary>
 internal static class WelcomeWindow
 {

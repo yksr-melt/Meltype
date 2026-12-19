@@ -4,7 +4,6 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Detection;
-using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
@@ -45,8 +44,6 @@ internal sealed class TestSession : IImeEnvironment
     }
 
     public InputMode? InputMethod => null;
-
-    public SnippetStore Snippets { get; } = new(null);
 
     public string? ClipboardText => null;
 

@@ -9,7 +9,6 @@ using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
@@ -834,8 +833,6 @@ internal sealed class TipServer : IDisposable
         }
 
         public InputMode? InputMethod => InputMode.Tsf;
-
-        public SnippetStore Snippets => _server._composition.Snippets;
 
         /// <summary>
         /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
