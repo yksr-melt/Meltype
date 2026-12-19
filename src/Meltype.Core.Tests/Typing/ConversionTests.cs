@@ -184,6 +184,22 @@ public static class ConversionTests
         Assert.Equal("この本は", k.Converter.LastContext, "キャレットの前の日本語を変換エンジンに文脈として渡す");
     }
     [Fact]
+    public static void PaperSizeAcrossLanguageBoundary()
+    {
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "かみは" => "かみは\x1f神は",
+            _ => reading + '\x1f' + reading,
+        }));
+        var k = new Keyboard(converter: mozc);
+        k.Type("kamihaA3nowotukatteinnsatuwositekudasai ");
+        Assert.True(k.Showing?.StartsWith("紙はA3", StringComparison.Ordinal) == true, k.Showing ?? "");
+        var rules = ContextRules.Load(null);
+        Assert.Equal(null, rules.Choose("かみは", "A30", "神は", ConvertStem), "型番の一部を用紙の寸法にしない");
+        Assert.Equal(null, rules.Choose("かみは", "BA3", "神は", ConvertStem), "英単語の途中も除く");
+    }
+
+    [Fact]
     public static void Conversion_ContextRulesIke()
     {
         var rules = ContextRules.Load(null);

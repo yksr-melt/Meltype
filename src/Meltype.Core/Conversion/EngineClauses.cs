@@ -340,7 +340,15 @@ internal static class EngineClauses
     /// 続いた英字の区間 (gra|ph) は 1 語のままにし、日本語の区間を空白にする (英字の手がかりは英単語の境界で当てるため)。
     /// </summary>
     internal static string EnglishInComposition(CompositionTextState text, ConversionEnv env) =>
-        string.Concat(TypedText.Of(text, env).ConversionSegments().Select(s => s.IsEnglish ? s.Raw : " "));
+        // A3 の 3 は次の日本語区間の先頭に入る。用紙の大きさなどを文脈の手がかりに使うため、先頭の数字は残す (#2701)。
+        string.Concat(TypedText.Of(text, env).ConversionSegments().Select(s => s.IsEnglish ? s.Raw : LeadingDigits(s.Raw) + " "));
+
+    private static string LeadingDigits(string raw)
+    {
+        var length = 0;
+        while (length < raw.Length && char.IsAsciiDigit(raw[length])) length++;
+        return raw[..length];
+    }
 
     /// <summary>
     /// 変換ボックスの日本語の区間を変換するときの、キャレットの前の文字列: 入力欄のキャレットの前に、変換ボックスの中でその区間より前に出ている文字
