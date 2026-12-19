@@ -4,7 +4,6 @@
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
 
@@ -113,8 +112,6 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
     // ---- IImeEnvironment ----
 
     public InputMode? InputMethod => InputMode.Keyboard;
-
-    public SnippetStore Snippets => _composition.Snippets;
 
     public string? ClipboardText => CompositionService.ClipboardText;
 

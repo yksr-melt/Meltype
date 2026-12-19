@@ -280,6 +280,7 @@ public sealed class MeltypeRuntime : IDisposable
         {
             // Mac・Linux では判定しない。判定すると、判定中の英字があるときにかなキーで日本語に切り替わらない (#1724)
             ClassifyDirect = OperatingSystem.IsWindows() ? ClassifyDirect : null,
+            Snippets = Snippets,
             ReadingOf = readingOf,
             NowPlaying = () => _nowPlaying?.Read(),
             Time = _time,

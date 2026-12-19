@@ -142,12 +142,18 @@ internal static class KeyReader
 
     private static void ReadSymbolOrDigit(TextReading state, TextEnv env, char c)
     {
-        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } z)
+        if (!state.KanaInput && c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
+        {
+            ReadKept(state, env, c, mapped);
+            return;
+        }
+        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' &&
+            (env.Detector.Romaji.CustomSymbol("z" + c) ?? (env.Settings.ZSymbols ? ZSymbol(c)?.ToString() : null)) is { } z)
         {
             var raw = state.Pending[^1].ToString() + c;
             state.Pending.Length--;
             Normalize(state, env, final: true);
-            state.Units.Add(new CompositionUnit(z.ToString(), raw));
+            state.Units.Add(new CompositionUnit(z, raw));
             return;
         }
         // 記号・数字の前で、途中の n は ん に、読めない子音は英字のまま確定させる。

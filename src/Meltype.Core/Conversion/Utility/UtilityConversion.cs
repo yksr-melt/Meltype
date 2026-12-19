@@ -110,6 +110,7 @@ internal static class UtilityConversions
         new BracketConversion(),
         new RepeatedPeriodsConversion(),
         new CalculatorConversion(),
+        new TimeRangeConversion(),
         new SlashDateConversion(),
         new GitHubIssueConversion(),
         new LatexSymbolConversion(),
