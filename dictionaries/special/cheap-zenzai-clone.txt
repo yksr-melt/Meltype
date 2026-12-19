@@ -26,3 +26,6 @@
 日清	CLASS PROPER_NOUN	READING にっしん
 # rennpi が レンピ になっていた (#3254。Mozc は 連比 を知っているが、レンピ が先になる)
 連比	CLASS NOUN	READING れんぴ
+# 辞書追加リクエストのメモの語。しかいせき が 死解析、かねおとしてる が カネオとしてる になっていた
+司会席	CLASS NOUN	READING しかいせき
+金落とす	CLASS VERB_GODAN_S	READING かねおとす

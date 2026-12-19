@@ -247,6 +247,10 @@ u-he	CLASS PROPER_NOUN	SPELLING u-he	READING ゆーひー
 Nix	CLASS PROPER_NOUN	SPELLING nix	READING にっくす
 NixOS	CLASS PROPER_NOUN	SPELLING nixos	READING にっくすおーえす
 Cachix	CLASS PROPER_NOUN	SPELLING cachix	READING きゃっしくす
+# 辞書追加リクエストのメモの語 (zellij が ゼッィj、pixelorama が pixelおラマ になっていた)
+Zellij	CLASS PROPER_NOUN	SPELLING zellij	READING ぜりーじ	READING ぜりじ
+Pixelorama	CLASS PROPER_NOUN	SPELLING pixelorama	READING ぴくせろらま
+VICKS	CLASS PROPER_NOUN	SPELLING vicks	READING びっくす
 # Issue #1548 (IME の名前)
 Zenzai	CLASS PROPER_NOUN	SPELLING zenzai	READING ぜんざい
 azooKey	CLASS PROPER_NOUN	SPELLING azookey	READING あずーきー
