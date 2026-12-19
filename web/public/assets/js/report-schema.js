@@ -110,20 +110,20 @@ export const PRIVATE_FIELDS = ["contact", "log", "environment"];
 export const FORMS = [
   {
     id: "bug",
-    label: "不具合",
-    summary: "動かない・止まる・落ちる・表示がおかしい",
+    label: "不具合の報告",
+    summary: "動作しない、応答しない、クラッシュする、表示がおかしいなど",
     template: "1-bug.yml",
     githubLabel: "bug",
     prefix: "不具合",
-    note: "日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は「変換・判定に関する報告」から送ってください。",
+    note: "誤変換や日本語・英語の誤判定、変換候補の追加要望については、「変換・判定に関する報告」から報告してください。パスワードや個人情報など、公開したくない内容は含めないでください。ログに入力した文字列の一部が含まれる場合があるため、添付する前に内容を確認してください。",
     required: [
       {
         id: "actual",
-        label: "何が起きたか",
+        label: "不具合の内容",
         type: "textarea",
         placeholder:
-          "Discord のメッセージ欄で kyouha と打って Space を押すと、打った文字が消えました。「今日は」に変換されてほしいです。",
-        hint: "どのアプリで・何をしたら・どうなったか・どうなってほしかったかを書いてください。画面の様子は、スクリーンショットや録画にして下の「添付」に入れてもらえると助かります",
+          "Discord のメッセージ欄で kyouha と入力して Space を押すと、文字が消えます。本来は「今日は」に変換されるはずです。",
+        hint: "使用していたアプリ、再現手順、実際の動作、期待する動作を記載してください。スクリーンショットや録画も添付できます。",
       },
       {
         id: "frontend",
@@ -133,10 +133,10 @@ export const FORMS = [
       },
       {
         id: "version",
-        label: "Meltype の版",
+        label: "Meltype のバージョン",
         type: "text",
-        placeholder: "1.4.0",
-        hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
+        placeholder: "1.9.0",
+        hint: "「ばーじょん」と入力して変換すると確認できます。インストールできていない場合は「未インストール」と記載してください。",
       },
     ],
     optional: [
@@ -306,7 +306,7 @@ export const FORMS = [
       },
       {
         id: "version",
-        label: "Meltype の版",
+        label: "Meltype のバージョン",
         type: "text",
         placeholder: "1.4.0",
         hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",

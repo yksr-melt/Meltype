@@ -28,7 +28,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Meltype の版
+      label: Meltype のバージョン
       description: 「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください
       placeholder: 1.4.0
     validations:
