@@ -20,6 +20,7 @@ internal sealed class TodayConversion : IUtilityConversion
         var slashDate = $"{now.Year:D4}/{now.Month:D2}/{now.Day:D2}";
         return UtilityCandidates.Rankable("today", [("yyyy年M月d日", date), ("yyyy年M月d日(ddd)", $"{date}({day})"), ("M月d日", monthDay), ("M月d日(ddd)", $"{monthDay}({day})"),
             ("yyyy/MM/dd", slashDate), ("yyyy/MM/dd(ddd)", $"{slashDate}({day})"), ("M/d(ddd)", $"{now.Month}/{now.Day}({day})"),
-            ("yyyy-MM-dd", $"{now.Year:D4}-{now.Month:D2}-{now.Day:D2}"), ("dddd", $"{day}曜日"), ("yyyyMMdd", $"{now.Year:D4}{now.Month:D2}{now.Day:D2}")]);
+            ("yyyy-MM-dd", $"{now.Year:D4}-{now.Month:D2}-{now.Day:D2}"), ("dddd", $"{day}曜日"), ("yyyyMMdd", $"{now.Year:D4}{now.Month:D2}{now.Day:D2}"),
+            .. Rokuyo.Candidates(now)]);
     }
 }
