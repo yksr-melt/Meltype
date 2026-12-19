@@ -36,21 +36,21 @@ internal sealed class WordJudge
 
     public ProperNouns ProperNouns { get; }
 
-    /// <summary>ユーザーの辞書フォルダーの japanese.txt の語の読み。ラティスの日本語のノードにする (同梱の japanese.txt の語はノードにしない)。</summary>
+    /// <summary>ユーザーの辞書フォルダーの japanese.txt の語の読み。ラティスの日本語のノードにする (同梱の treat-as-japanese.txt の語はノードにしない)。</summary>
     internal IReadOnlySet<string> UserJapanese { get; }
 
     /// <summary><see cref="UserJapanese"/> の読みの頭 (さくらざか の さ・さく…)。ラティスが日本語の語を探し続けるかの判定に使う。</summary>
     internal IReadOnlySet<string> UserJapanesePrefixes { get; }
 
-    private static readonly Lazy<PackedWordSet> ReadableEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english-readable.txt", null)));
+    private static readonly Lazy<PackedWordSet> ReadableEnglish = new(() => PackedWordSet.FromWords(DictionarySource.ParseWords(DictionarySource.ReadEmbedded("english-even-if-romaji.txt"))));
     private static readonly Lazy<FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
         new(() => Words("english-prefixes.txt").GetAlternateLookup<ReadOnlySpan<char>>());
 
     /// <summary>romanized-japanese.txt の語 (sushi, anime, tofu …)。日本語の文では日本語の文字で書く語。</summary>
     private static readonly Lazy<FrozenSet<string>> JapaneseOriginWords = new(() => Words("romanized-japanese.txt"));
 
-    /// <summary>english-technical.txt の語 (github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
-    private static readonly Lazy<FrozenSet<string>> TechnicalEnglishWords = new(() => Words("english-technical.txt"));
+    /// <summary>english-before-suru.txt の語 (github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
+    private static readonly Lazy<FrozenSet<string>> TechnicalEnglishWords = new(() => Words("english-before-suru.txt"));
 
     private static readonly Lazy<FrozenSet<string>> MathFunctions = new(() => Words("math-functions.txt"));
 
@@ -131,7 +131,7 @@ internal sealed class WordJudge
         if (lower.Length < 3 || !lower.All(char.IsAsciiLetterLower)) return false;
         if (learning.Get(lower) is { } learned) return learned;
         if (_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || (lower.Length >= 4 && IsCommonEnglishWord(lower))) return true;
-        // english-readable.txt / -pedia (ローマ字としても読める英単語)
+        // english-even-if-romaji.txt / -pedia (ローマ字としても読める英単語)
         if (lower.Length >= 4 && ReadableEnglish.Value.Contains(lower)) return true;
         return IsPediaEnglishWord(lower);
     }
@@ -208,7 +208,7 @@ internal sealed class WordJudge
     }
 
     /// <summary>
-    /// 小文字で打った、japanese.txt の語と同じ綴りの固有名詞か (wakatte は わかって、Wakatte.TV は固有名詞)。
+    /// 小文字で打った、treat-as-japanese.txt の語と同じ綴りの固有名詞か (wakatte は わかって、Wakatte.TV は固有名詞)。
     /// 英単語の辞書には固有名詞の小文字も入っているので、固有名詞で見分ける。
     /// </summary>
     internal bool IsLowercaseJapaneseProperNoun(LanguageLearning learning, ReadOnlySpan<char> span)
@@ -220,7 +220,7 @@ internal sealed class WordJudge
     }
 
     /// <summary>
-    /// 知っている英単語か (同梱の辞書・固有名詞・よく使う英単語の一覧・english-readable.txt・-pedia・ユーザーが英字に直して覚えた語)。
+    /// 知っている英単語か (同梱の辞書・固有名詞・よく使う英単語の一覧・english-even-if-romaji.txt・-pedia・ユーザーが英字に直して覚えた語)。
     /// 1 文字は a・i と、チャットの略し方の u (you)・r (are) だけ。
     /// </summary>
     /// <remarks>
@@ -241,7 +241,7 @@ internal sealed class WordJudge
     /// <summary>同梱の英単語の辞書の語の頭か (打ちかけの英単語)。</summary>
     internal bool IsEnglishPrefix(ReadOnlySpan<char> span) => _english.IsPrefix(span);
 
-    /// <summary>english-readable.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
+    /// <summary>english-even-if-romaji.txt (ローマ字として読めても英単語として読むことが多い語) の語か。</summary>
     internal static bool IsReadableEnglish(ReadOnlySpan<char> lower) => ReadableEnglish.Value.Contains(lower);
 
     /// <summary>english-prefixes.txt (後ろの語と 1 語になる接頭辞: kilo・omni) の語か。</summary>

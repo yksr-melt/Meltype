@@ -13,7 +13,7 @@ internal readonly record struct Misspelling(int Start, int Length, string Wrong,
 
 /// <summary>
 /// よくある書き間違い (ブレスレッド → ブレスレット、シュミレーション → シミュレーション) の辞書。「もしかして」に使う。
-/// misspellings.txt の 1 行は「誤り[Tab]正しい形」か、「正しい形」だけ。どちらも読み (カタカナ・ひらがな) で書く。
+/// did-you-mean.txt (ユーザーの misspellings.txt も同じ形式) の 1 行は「誤り[Tab]正しい形」か、「正しい形」だけ。どちらも読み (カタカナ・ひらがな) で書く。
 /// 正しい形だけの行 (と、誤りの行の正しい形) は、濁点・半濁点・促音 (ッ)・長音 (ー)・小書き文字だけが違う
 /// 綴り (ブレスレッド、ブレースレット) を見つけるのにも使う。偶然の一致を避けるため 5 文字以上の語だけ。
 /// </summary>
@@ -30,7 +30,7 @@ internal sealed class MisspellingDictionary
     public static MisspellingDictionary Load(string? userDirectory)
     {
         var dictionary = new MisspellingDictionary();
-        dictionary.AddText(Libraries.Lexicon.DictionarySource.ReadEmbedded("misspellings.txt"));
+        dictionary.AddText(Libraries.Lexicon.DictionarySource.ReadEmbedded("did-you-mean.txt"));
         Config.DataFile.LoadUserText(userDirectory, "misspellings.txt", "ユーザーの書き間違い辞書", dictionary.AddText);
         return dictionary;
     }

@@ -26,7 +26,7 @@ internal sealed class KanaDetector
         _words = PackedWordSet.FromWords(words);
     }
 
-    /// <summary>辞書 (japanese.txt) の日本語の語のかなか。</summary>
+    /// <summary>辞書 (treat-as-japanese.txt) の日本語の語のかなか。</summary>
     public bool IsJapaneseWord(string kana) => _words.Contains(kana);
 
     /// <summary>かなとして妥当なら true を返し、加点を output に積む。kana が null なら、かな配列として読めないキーがある。</summary>

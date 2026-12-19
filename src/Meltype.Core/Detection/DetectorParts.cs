@@ -20,7 +20,7 @@ internal sealed record DetectorParts(RomajiDetector Romaji, EnglishDetector Engl
     private static DetectorParts Create(string? userDictionaryDirectory, Config.RomajiTable romajiTable)
     {
         var romaji = RomajiDetector.CreateDefault(userDictionaryDirectory, romajiTable);
-        var japaneseWords = DictionarySource.Load("japanese.txt", userDictionaryDirectory).ToList();
+        var japaneseWords = DictionarySource.ParseWords(DictionarySource.ReadEmbedded("treat-as-japanese.txt")).Concat(DictionarySource.LoadUser("japanese.txt", userDictionaryDirectory)).ToList();
         var proper = ProperNouns.Load(userDictionaryDirectory);
         var english = new EnglishDetector(DictionarySource.LoadEnglish(userDictionaryDirectory).Concat(proper.LowercaseWords));
         return new(romaji, english, proper, new KanaDetector(japaneseWords, romaji), new(() => new DictionaryDetector(japaneseWords, romaji)));
