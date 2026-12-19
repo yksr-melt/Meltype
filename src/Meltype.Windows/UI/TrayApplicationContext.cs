@@ -342,7 +342,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    // MeltypeRuntime のタイマーのスレッドからも呼ばれる
     private void UpdateRegisterHotkey(Settings settings)
     {
         _registerHotkey?.Dispose();
@@ -354,6 +353,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _registerHotkey = new HotkeyWindow(RegisterSelectedWord, keys, "単語の登録");
     }
 
+    // MeltypeRuntime のタイマーのスレッドからも呼ばれる
     private void OnEngineSettingsChanged(Settings previous, Settings next)
     {
         try
