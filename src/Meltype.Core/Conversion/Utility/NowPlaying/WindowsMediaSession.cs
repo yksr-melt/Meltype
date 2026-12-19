@@ -9,28 +9,30 @@ namespace Meltype.Conversion.Utility.NowPlaying;
 /// <summary>
 /// 今再生している曲 (曲名・アーティスト) を、Windows のメディアの操作
 /// (Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager) から読む (issue #1400)。
-/// キーを処理する UI スレッドでは待たない: 設定が ON の間は、セッション・再生状態・曲が変わったときの event を受け取って
+/// Windows が今のセッションとするものの曲を読む。
+/// ワークアラウンド: 再生状態 (GetPlaybackInfo) は読まないので、一時停止中の曲も出る。
+/// Windows.Media.MediaControl.dll の GetPlaybackInfo は、再生状態が変わったときに Windows が裏のスレッドで
+/// 作り直すオブジェクトをロックせずに渡すので、作り直しと重なると解放済みのものを受け取り、こちらの Release で
+/// ヒープが壊れてプロセスごと落ちる (#3215。try では捕まえられない)。
+/// キーを処理する UI スレッドでは待たない: 設定が ON の間は、今のセッション・曲が変わったときの event を受け取って
 /// 裏のスレッドで読み直し、Read はその結果をすぐ返す (「なう」を時間をあけて 1 回だけ変換しても、その場で曲が出るように)。
 /// 曲が変わらない間は何も読まない (polling しない)。覚えない (今の 1 曲だけ持つ)・送らない。
 ///
 /// WinRT の C# 投影が使えないので、COM の関数表 (vtable) を直接呼ぶ。
 /// 番号は Windows.Foundation.UniversalApiContract.winmd の定義に合わせてある:
 ///   IGlobalSystemMediaTransportControlsSessionManagerStatics : { RequestAsync }                  (6)
-///   IGlobalSystemMediaTransportControlsSessionManager        : { GetCurrentSession, GetSessions, add/remove_CurrentSessionChanged, add/remove_SessionsChanged } (6..11)
-///   IGlobalSystemMediaTransportControlsSession               : { SourceAppUserModelId, TryGetMediaPropertiesAsync, GetTimelineProperties, GetPlaybackInfo } (6..9)、
-///                                                              { add/remove_PlaybackInfoChanged, add/remove_MediaPropertiesChanged } (27..30)
+///   IGlobalSystemMediaTransportControlsSessionManager        : { GetCurrentSession } (6)、{ add/remove_CurrentSessionChanged } (8, 9)
+///   IGlobalSystemMediaTransportControlsSession               : { TryGetMediaPropertiesAsync } (7)、{ add/remove_MediaPropertiesChanged } (29, 30)
 ///   IGlobalSystemMediaTransportControlsSessionMediaProperties: { Title, Subtitle, AlbumArtist, Artist } (6..9)
-///   IGlobalSystemMediaTransportControlsSessionPlaybackInfo   : { Controls, PlaybackStatus }       (6, 7)
-///   IVectorView&lt;T&gt;: { GetAt, Size } (6, 7)、IAsyncOperation&lt;T&gt;: { GetResults } (8)、IAsyncInfo: { Status (7), Cancel (9) }
+///   IAsyncOperation&lt;T&gt;: { GetResults } (8)、IAsyncInfo: { Status (7), Cancel (9) }
 /// event の受け手 (TypedEventHandler&lt;TSender, TArgs&gt;) は IUnknown + Invoke (3) の COM オブジェクトを自分で作る (EventHandlers)。
-/// 使えない環境・再生していないときは null。
+/// 使えない環境・メディアのセッションが無いときは null。
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal sealed unsafe class WindowsMediaSession : INowPlayingSource
 {
     private static readonly Guid IidStatics = new("2050c4ee-11a0-57de-aed7-c97c70338245");
     private static readonly Guid IidAsyncInfo = new("00000036-0000-0000-C000-000000000046");
-    private const int Playing = 4;
     // 裏のスレッドで読むので、UI は待たない。読めないまま待ち続けないための上限
     private const int TimeoutMs = 2000;
     // 設定の ON・OFF を見る間隔 (設定を見るだけで、メディアのセッションには触らない)
@@ -48,8 +50,8 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     // event の登録 (登録を消すときの印)
     private bool _subscribed;
     private long _currentSessionToken;
-    private long _sessionsToken;
-    private readonly List<(IntPtr Session, long Playback, long Media)> _sessionTokens = [];
+    // 曲の変化を受け取っている今のセッション (登録を消すまで持つ)
+    private (IntPtr Session, long Token) _session;
 
     // event の受け手 (EventHandlers)。Windows が登録を消した後に呼ぶことがあるので解放しない。
     // インスタンスごとに少しずつ残るが、MeltypeRuntime はプロセスに 1 つしか作らない
@@ -65,7 +67,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         _settingCheck = new System.Threading.Timer(_ => CheckSetting(), null, 0, SettingCheckMs);
     }
 
-    /// <summary>今再生している曲 (再生中のものがなければ null) を、裏で読んだ結果からすぐ返す。待たない。</summary>
+    /// <summary>今再生している曲 (セッションがなければ null) を、裏で読んだ結果からすぐ返す。待たない。</summary>
     public (string Title, string Artist)? Read()
     {
         if (_unavailable || !_enabled()) return null;
@@ -94,18 +96,18 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         Refresh();
     }
 
-    // event から呼ぶ。セッションが増えた・減ったら、セッションごとの event を受け取り直す
-    private void Changed(bool sessions)
+    // event から呼ぶ。今のセッションが変わったら、そのセッションの曲の変化を受け取り直す
+    private void Changed(bool currentSession)
     {
         if (_unavailable) return;
         _ = Task.Run(() =>
         {
-            if (sessions)
+            if (currentSession)
             {
                 lock (_subscriptionLock)
                 {
                     if (!_subscribed) return;
-                    SubscribeSessions();
+                    SubscribeSession();
                 }
             }
             Refresh();
@@ -149,9 +151,8 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
             if (manager == IntPtr.Zero) return;
             long token;
             if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(manager, 8))(manager, _managerHandler, &token) >= 0) _currentSessionToken = token; // add_CurrentSessionChanged
-            if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(manager, 10))(manager, _managerHandler, &token) >= 0) _sessionsToken = token; // add_SessionsChanged
             _subscribed = true;
-            SubscribeSessions();
+            SubscribeSession();
         }
         catch (Exception ex)
         {
@@ -161,57 +162,36 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         }
     }
 
-    // _subscriptionLock の中で呼ぶ。今のセッションすべての、再生状態と曲の変化を受け取る (前の登録は消す)
-    private void SubscribeSessions()
+    // _subscriptionLock の中で呼ぶ。今のセッションの曲の変化を受け取る (前のセッションの登録は消す)
+    private void SubscribeSession()
     {
-        UnsubscribeSessions();
+        UnsubscribeSession();
         var manager = _manager;
         if (manager == IntPtr.Zero) return;
-        IntPtr sessions;
-        if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(manager, 7))(manager, &sessions) < 0 || sessions == IntPtr.Zero) return;
-        try
-        {
-            uint size;
-            if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)VTable(sessions, 7))(sessions, &size) < 0) return;
-            for (uint i = 0; i < size && i < 16; i++)
-            {
-                IntPtr session;
-                if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)VTable(sessions, 6))(sessions, i, &session) < 0 || session == IntPtr.Zero) continue;
-                long playback = 0, media = 0;
-                _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 27))(session, _sessionHandler, &playback); // add_PlaybackInfoChanged
-                _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 29))(session, _sessionHandler, &media); // add_MediaPropertiesChanged
-                _sessionTokens.Add((session, playback, media)); // 登録を消すまで session を持つ
-            }
-        }
-        finally
-        {
-            Marshal.Release(sessions);
-        }
+        var session = CurrentSession(manager);
+        if (session == IntPtr.Zero) return;
+        long token = 0;
+        _ = ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, long*, int>)VTable(session, 29))(session, _sessionHandler, &token); // add_MediaPropertiesChanged
+        _session = (session, token);
     }
 
     // _subscriptionLock の中で呼ぶ
-    private void UnsubscribeSessions()
+    private void UnsubscribeSession()
     {
-        foreach (var (session, playback, media) in _sessionTokens)
-        {
-            if (playback != 0) _ = ((delegate* unmanaged[Stdcall]<IntPtr, long, int>)VTable(session, 28))(session, playback); // remove_PlaybackInfoChanged
-            if (media != 0) _ = ((delegate* unmanaged[Stdcall]<IntPtr, long, int>)VTable(session, 30))(session, media); // remove_MediaPropertiesChanged
-            Marshal.Release(session);
-        }
-        _sessionTokens.Clear();
+        var (session, token) = _session;
+        if (session == IntPtr.Zero) return;
+        if (token != 0) _ = ((delegate* unmanaged[Stdcall]<IntPtr, long, int>)VTable(session, 30))(session, token); // remove_MediaPropertiesChanged
+        Marshal.Release(session);
+        _session = default;
     }
 
     // _subscriptionLock の中で呼ぶ
     private void Unsubscribe()
     {
-        UnsubscribeSessions();
+        UnsubscribeSession();
         var manager = _manager;
-        if (manager != IntPtr.Zero)
-        {
-            if (_currentSessionToken != 0) _ = ((delegate* unmanaged[Stdcall]<IntPtr, long, int>)VTable(manager, 9))(manager, _currentSessionToken); // remove_CurrentSessionChanged
-            if (_sessionsToken != 0) _ = ((delegate* unmanaged[Stdcall]<IntPtr, long, int>)VTable(manager, 11))(manager, _sessionsToken); // remove_SessionsChanged
-        }
-        _currentSessionToken = _sessionsToken = 0;
+        if (manager != IntPtr.Zero && _currentSessionToken != 0) _ = ((delegate* unmanaged[Stdcall]<IntPtr, long, int>)VTable(manager, 9))(manager, _currentSessionToken); // remove_CurrentSessionChanged
+        _currentSessionToken = 0;
         _subscribed = false;
     }
 
@@ -224,12 +204,10 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
     {
         private static readonly Guid IidUnknown = new("00000000-0000-0000-C000-000000000046");
         private static readonly Guid IidAgile = new("94ea2b94-e9cc-49e0-c0ff-ee64ca8f5b90");
-        // TypedEventHandler<GlobalSystemMediaTransportControlsSessionManager, CurrentSessionChangedEventArgs / SessionsChangedEventArgs>
+        // TypedEventHandler<GlobalSystemMediaTransportControlsSessionManager, CurrentSessionChangedEventArgs>
         private static readonly Guid IidCurrentSessionChanged = new("228bd0ed-1fa2-5e9b-a6ec-42566173103b");
-        private static readonly Guid IidSessionsChanged = new("2e2a8630-dc8c-530a-9746-bc984d4b029e");
-        // TypedEventHandler<GlobalSystemMediaTransportControlsSession, MediaPropertiesChangedEventArgs / PlaybackInfoChangedEventArgs>
+        // TypedEventHandler<GlobalSystemMediaTransportControlsSession, MediaPropertiesChangedEventArgs>
         private static readonly Guid IidMediaPropertiesChanged = new("0f2ce2b7-afa7-5ed0-8cb6-8c40cf9b3a5f");
-        private static readonly Guid IidPlaybackInfoChanged = new("2bdf1426-d41f-5896-897f-efc0b0fa7392");
 
         private static readonly IntPtr Functions = CreateFunctions();
 
@@ -244,7 +222,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         }
 
         /// <summary>
-        /// manager なら、セッションが増えた・減った・今のセッションが変わった。そうでなければ、再生状態・曲が変わった。
+        /// manager なら、今のセッションが変わった。そうでなければ、曲が変わった。
         /// 受け取ったら owner に知らせる (owner は弱い参照で持つので、owner が捨てられたら知らせない)。
         /// </summary>
         public static IntPtr Create(bool manager, WindowsMediaSession owner)
@@ -263,7 +241,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
             var id = *iid;
             var manager = ((IntPtr*)self)[1] == 1;
             if (id == IidUnknown || id == IidAgile ||
-                (manager ? id == IidCurrentSessionChanged || id == IidSessionsChanged : id == IidMediaPropertiesChanged || id == IidPlaybackInfoChanged))
+                id == (manager ? IidCurrentSessionChanged : IidMediaPropertiesChanged))
             {
                 *result = self;
                 return 0;
@@ -283,7 +261,7 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         {
             try
             {
-                if (GCHandle.FromIntPtr(((IntPtr*)self)[2]).Target is WindowsMediaSession owner) owner.Changed(sessions: ((IntPtr*)self)[1] == 1);
+                if (GCHandle.FromIntPtr(((IntPtr*)self)[2]).Target is WindowsMediaSession owner) owner.Changed(currentSession: ((IntPtr*)self)[1] == 1);
             }
             catch (Exception ex)
             {
@@ -302,32 +280,15 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         {
             var manager = Manager();
             if (manager == IntPtr.Zero) return null;
-            IntPtr sessions;
-            if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(manager, 7))(manager, &sessions) < 0 || sessions == IntPtr.Zero) return null;
+            var session = CurrentSession(manager);
+            if (session == IntPtr.Zero) return null;
             try
             {
-                uint size;
-                if (((delegate* unmanaged[Stdcall]<IntPtr, uint*, int>)VTable(sessions, 7))(sessions, &size) < 0) return null;
-                // 再生しているセッションを優先する (複数あれば最初のもの)
-                for (uint i = 0; i < size && i < 16; i++)
-                {
-                    IntPtr session;
-                    if (((delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr*, int>)VTable(sessions, 6))(sessions, i, &session) < 0 || session == IntPtr.Zero) continue;
-                    try
-                    {
-                        if (Status(session) != Playing) continue;
-                        if (Properties(session) is { } song) return song;
-                    }
-                    finally
-                    {
-                        Marshal.Release(session);
-                    }
-                }
-                return null;
+                return Properties(session);
             }
             finally
             {
-                Marshal.Release(sessions);
+                Marshal.Release(session);
             }
         }
         catch (Exception ex)
@@ -339,19 +300,11 @@ internal sealed unsafe class WindowsMediaSession : INowPlayingSource
         }
     }
 
-    private static int Status(IntPtr session)
+    // Windows が今のセッションとするもの。無ければ IntPtr.Zero。呼んだ側が Release する
+    private static IntPtr CurrentSession(IntPtr manager)
     {
-        IntPtr info;
-        if (((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(session, 9))(session, &info) < 0 || info == IntPtr.Zero) return -1; // GetPlaybackInfo
-        try
-        {
-            int status;
-            return ((delegate* unmanaged[Stdcall]<IntPtr, int*, int>)VTable(info, 7))(info, &status) < 0 ? -1 : status; // get_PlaybackStatus
-        }
-        finally
-        {
-            Marshal.Release(info);
-        }
+        IntPtr session;
+        return ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, int>)VTable(manager, 6))(manager, &session) < 0 ? IntPtr.Zero : session; // GetCurrentSession
     }
 
     private static (string Title, string Artist)? Properties(IntPtr session)

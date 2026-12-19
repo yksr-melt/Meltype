@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Meltype.Config;
+using Meltype.Input;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Detection;
@@ -80,7 +81,7 @@ internal sealed class ScoreEngine
         var kanaPlausible = false;
         if (useKana)
         {
-            kanaPlausible = _kana.Evaluate(input.Keys, contributions);
+            kanaPlausible = _kana.Evaluate(KanaLayoutEngine.Read(settings.KanaLayout, input.Keys), contributions);
         }
 
         _english.Evaluate(original, contributions);

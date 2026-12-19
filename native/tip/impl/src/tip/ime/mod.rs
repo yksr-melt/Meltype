@@ -33,8 +33,8 @@ use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetFocus, GetKeyboardLayout, MAPVK_VK_TO_VSC, MapVirtualKeyExW, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_HOME,
-    VK_LBUTTON, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_PACKET, VK_PROCESSKEY, VK_RBUTTON, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SHIFT, VK_UP,
+    GetAsyncKeyState, GetFocus, GetKeyboardLayout, MAPVK_VK_TO_VSC, MapVirtualKeyExW, VK_CONTROL, VK_LBUTTON, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU,
+    VK_PACKET, VK_PROCESSKEY, VK_RBUTTON, VK_RMENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::TextServices::{
     CLSID_TF_CategoryMgr, GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, ITfCategoryMgr, ITfCompartment, ITfCompartmentEventSink, ITfCompartmentMgr,
@@ -44,8 +44,7 @@ use windows::Win32::UI::TextServices::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, GUITHREADINFO, GWLP_USERDATA, GetCursorPos, GetGUIThreadInfo, GetWindowLongPtrW,
-    HWND_MESSAGE, KillTimer, PostMessageW, RegisterClassW, SetTimer, SetWindowLongPtrW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_NCCREATE,
-    WM_NCDESTROY, WM_TIMER, WNDCLASSW,
+    HWND_MESSAGE, PostMessageW, RegisterClassW, SetWindowLongPtrW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_NCCREATE, WM_NCDESTROY, WNDCLASSW,
 };
 use windows::core::{GUID, HSTRING, Interface, w};
 use windows_core::ComObject;
@@ -219,8 +218,6 @@ pub struct Ime {
     /// Meltype.exe のパイプの名前
     endpoint: HSTRING,
     pipe: RefCell<Pipe>,
-    /// スムーズカーソルの位置の通知だけに使う (入力用のパイプを塞がない・切らない)
-    caret_pipe: RefCell<Pipe>,
     waiter: RefCell<Option<Waiter>>,
     /// 知っている背景の変換の世代 (Meltype.exe の ConversionSignal)。None は未取得
     generation: Cell<Option<i64>>,
@@ -234,10 +231,6 @@ pub struct Ime {
     setting_open: Cell<bool>,
     /// 応答の開閉を、編集セッションを終えてからコンパートメントに入れる
     pending_open: Cell<Option<bool>>,
-    /// Meltype.exe の設定「スムーズカーソル」
-    smooth_caret: Cell<bool>,
-    /// 編集セッションを終えてから送るキャレットの位置
-    pending_caret: Cell<Option<Rect>>,
     /// 受け取って、まだ離していないキー (離したことも受け取る。押したままなら自動の繰り返し)
     eaten: RefCell<[bool; 256]>,
     passed: Cell<Option<Passed>>,
@@ -329,7 +322,6 @@ impl Ime {
                 candidates,
                 window: Cell::new(None),
                 pipe: RefCell::new(Pipe::new(endpoint.clone())),
-                caret_pipe: RefCell::new(Pipe::new(endpoint.clone())),
                 waiter: RefCell::new(Some(Waiter::Idle(Pipe::new(endpoint.clone())))),
                 endpoint,
                 generation: Cell::new(None),
@@ -340,8 +332,6 @@ impl Ime {
                 own_edit: Cell::new(false),
                 setting_open: Cell::new(false),
                 pending_open: Cell::new(None),
-                smooth_caret: Cell::new(false),
-                pending_caret: Cell::new(None),
                 eaten: RefCell::new([false; 256]),
                 passed: Cell::new(None),
                 pass_through: Cell::new(None),

@@ -21,7 +21,6 @@ use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use windows::Win32::Foundation::{
@@ -42,8 +41,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::TextServices::*;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowExW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId,
-    HWND_MESSAGE, MSG, MsgWaitForMultipleObjects, PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW, SendMessageW, SetForegroundWindow,
-    TranslateMessage, WINDOW_EX_STYLE, WM_APP, WNDCLASSW, WS_BORDER, WS_CHILD, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    HWND_MESSAGE, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SendMessageW, SetForegroundWindow, TranslateMessage, WINDOW_EX_STYLE, WM_APP,
+    WNDCLASSW, WS_BORDER, WS_CHILD, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::{BOOL, GUID, HRESULT, IUnknown, Interface, PCWSTR, PWSTR, Ref, Result, implement, w};
 
@@ -166,12 +165,11 @@ fn input_events() {
         assert!(set_compartment(&caret_compartments, &guid, client, 0));
     }
     let caret_service = Service::create(&name);
-    f().smooth_caret = true;
     unsafe {
         caret_service.processor.ActivateEx(&manager, client, 0).unwrap();
         manager.SetFocus(&caret_document).unwrap();
     }
-    check_caret_notifications(&caret_context, client, &caret_service, &caret_store, &fake, &mut checks);
+    check_caret_notifications(&caret_context, client, &caret_service, &fake, &mut checks);
     unsafe { caret_service.processor.Deactivate() }.unwrap();
     let _ = unsafe { caret_document.Pop(TF_POPF_ALL) };
     let _ = unsafe { manager.Deactivate() };
