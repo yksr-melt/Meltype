@@ -245,6 +245,44 @@ export const FORMS = [
     retired: [{ id: "kind", label: "種類", type: "select" }],
   },
   {
+    id: "dictionary",
+    label: "辞書に足してほしい語",
+    summary: "出ない変換候補・英字にしてほしい固有名詞・同音異義語",
+    template: "3-dictionary.yml",
+    githubLabel: "辞書",
+    prefix: "辞書",
+    note: "自分で辞書 (dictionaries/) を直して Pull Request を送ってもらうこともできます。",
+    required: [
+      {
+        id: "kind",
+        label: "種類",
+        type: "select",
+        options: [
+          "カタカナで打ったときに英字の候補を出してほしい (しゃおみ → Xiaomi)",
+          "ローマ字として読めても英字のままにしてほしい語 (固有名詞・英単語)",
+          "変換の候補に出してほしい語 (同音異義語・新語)",
+          "そのほか",
+        ],
+      },
+      {
+        id: "words",
+        label: "語",
+        type: "textarea",
+        placeholder: "しゃおみ → Xiaomi\nふぁーうぇい → Huawei",
+        hint: "1 行に 1 語。「読み → 出してほしい語」の形で書いてください",
+      },
+    ],
+    optional: [
+      {
+        id: "note",
+        label: "補足",
+        type: "textarea",
+        hint: "どんなときに使う語か など",
+      },
+      CONTACT,
+    ],
+  },
+  {
     id: "idea",
     label: "改善・機能の提案",
     summary: "こうなったら使いやすい、こんな機能がほしい",

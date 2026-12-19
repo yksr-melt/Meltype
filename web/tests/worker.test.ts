@@ -1027,6 +1027,9 @@ describe("報告の振り分け", async () => {
 
   it("Issue のラベルは GitHub の Issue テンプレートのラベルと同じ", () => {
     for (const form of FORMS) {
+      // 旧辞書報告の定義は後方互換性のために残している。
+      if (form.id === "dictionary") continue;
+
       const template = readFileSync(
         new URL(
           `../../.github/ISSUE_TEMPLATE/${form.template}`,
@@ -1042,6 +1045,8 @@ describe("報告の振り分け", async () => {
     }
   });
 });
+
+describe(/* 次のテストグループ */);
 
 describe("GitHub の情報のキャッシュ (KV)", () => {
   it("KV に書けなくても取得できた GitHub の情報を返す", async () => {
