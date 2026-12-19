@@ -22,6 +22,28 @@ namespace Meltype.Tests;
 public static class ClauseResizeTests
 {
     [Fact]
+    public static void WholeSentence_ArrowEntersFromEitherEdge()
+    {
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading == "たんいをとる"
+            ? "たんいを\x1f単位を" + '\x1e' + "とる\x1f取る\x1f撮る"
+            : reading + '\x1f' + reading));
+        foreach (var arrow in new[] { VirtualKeys.Left, VirtualKeys.Right })
+        {
+            var k = new Keyboard(converter: mozc);
+            k.Settings.WholeSentenceCandidates = true;
+            k.Type("tanniwotoru ");
+            Assert.Equal("単位を取る", k.Host.View!.Clauses!.Single());
+            var candidates = k.Host.View.Candidates.ToList();
+            Assert.True(candidates.Contains("単位を撮る"), string.Join("|", candidates));
+            for (var i = 0; i < candidates.IndexOf("単位を撮る"); i++) k.Press(VirtualKeys.Space);
+            Assert.Equal("単位を撮る", k.Host.View!.Clauses!.Single());
+            k.Press(arrow);
+            Assert.Equal("単位を|撮る", string.Join("|", k.Host.View!.Clauses!));
+            Assert.Equal(arrow == VirtualKeys.Right ? 0 : 1, k.Host.View.SelectedClause);
+        }
+    }
+
+    [Fact]
     public static void TypedSymbols_StayAfterResizingClauses()
     {
         // 文節の区切りを変えて変換し直した文節でも、かなと一緒に打った記号は打ったときの文字のまま (変換エンジン・変換履歴が 、 を ・ にしても)。

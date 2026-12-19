@@ -112,7 +112,7 @@ internal static class Sentences
         var alternatives = utility is null && !asKana ? typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
         var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
         if (clauses.Count == 0) return null;
-        if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
+        if ((alternatives.Count > 1 || utility is null && !asKana && env.Settings.WholeSentenceCandidates) && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
         if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, segments[0].Kana)];
         return new StartedSentence.Built(clauses);
@@ -144,6 +144,20 @@ internal static class Sentences
     {
         var texts = new Dictionary<string, IReadOnlyList<Clause>>(StringComparer.Ordinal);
         foreach (var clauses in alternatives) texts.TryAdd(string.Concat(clauses.Select(c => c.First)), clauses);
+        if (env.Settings.WholeSentenceCandidates && alternatives[0].Count > 1)
+        {
+            // 文節の候補の直積は長文で膨らむ。変換時に受け取った候補で 1 文節だけを置き換え、1 ページ分までにする。
+            var first = alternatives[0];
+            for (var i = 0; i < first.Count && texts.Count < 9; i++)
+            {
+                if (first[i] is not Clause.Japanese { EngineCandidates: { } candidates } clause) continue;
+                var next = candidates.FirstOrDefault(c => c.Length > 0 && c != clause.First);
+                if (next is null) continue;
+                var variant = first.ToArray();
+                variant[i] = ClauseCandidates.Prefer(clause, next);
+                texts.TryAdd(string.Concat(variant.Select(c => c.First)), variant);
+            }
+        }
         if (texts.Count < 2) return null;
         var typed = TypedText.Of(text, env);
         var whole = new Clause.Whole(typed.AllKana(final: true), [.. texts.Keys], texts) { Raw = typed.Raw };
