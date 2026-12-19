@@ -110,7 +110,9 @@ internal static class Sentences
         }
         // 区切りの別案があれば、別案ごとに変換した文を 1 つの文節の候補にする (issue #1737)
         var alternatives = utility is null && !asKana ? typed.ConversionSegmentAlternatives(MaxSegmentationAlternatives) : [segments];
-        var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, ConversionUse.Sentence);
+        // Space 直後に Mozc の漢字候補があっても、Zenzai の推論で待ち時間を使い切っていた (#3281)。
+        // 後から答えを受け取れる場合は候補を先に開き、未操作なら届いた答えで更新する。
+        var clauses = EngineClauses.BuildClauses(text, env, alternatives[0], preferJapanese, env.LateResults ? ConversionUse.Opening : ConversionUse.Sentence);
         if (clauses.Count == 0) return null;
         if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];

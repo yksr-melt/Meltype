@@ -424,6 +424,28 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void LateZenzai_SpaceShowsMozcWithoutWaitingForInference()
+    {
+        var (_, mozc, zenzai, server, release, _) = LateZenzai();
+        using (server) using (zenzai) using (mozc) using (release)
+        {
+            // セッションの時計は進めない。Zenzai を待つと候補を開けないので、失敗時だけ外から解放する。
+            var session = new TestSession(() => new Settings { LiveConversion = true }, new HybridConverter(mozc, () => zenzai), lateResults: true);
+            try
+            {
+                SessionFacadeTests.Type(session, "kishagakita");
+                var opened = Task.Run(() => SessionFacadeTests.Type(session, " ")[^1].View);
+                Assert.True(opened.Wait(5000), "推論が終わる前に候補を開く");
+                Assert.Equal("記者が来た", opened.Result?.Text);
+            }
+            finally
+            {
+                release.Set();
+            }
+        }
+    }
+
+    [Fact]
     public static void LateZenzai_ReplacesAnUntouchedOpenConversion()
     {
         var (session, mozc, zenzai, server, release, _) = LateZenzai();

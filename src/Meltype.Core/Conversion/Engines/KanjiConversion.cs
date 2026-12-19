@@ -26,6 +26,9 @@ internal enum ZenzaiUse
     /// <summary>Zenzai の答えがあれば使い、無ければ Mozc の答えを使う。</summary>
     Prefer,
 
+    /// <summary>Mozc の候補で一覧を開けるので、Zenzai には頼むが答えは待たない。</summary>
+    PreferReady,
+
     /// <summary>
     /// Zenzai が答えられる (使えて、起動している) なら、Mozc と Zenzai の両方の答えが揃うまで答えない (null)。答えられなければ Mozc の答えを使う。
     /// 答えを待たないライブ変換の表示で使う。Prefer では、読みが伸びるたびに Mozc の答えを見せてから Zenzai の答えに替えるので、見せた漢字が揺れる。

@@ -11,6 +11,9 @@ internal enum ConversionUse
     /// <summary>本命の文 (区切りの 1 番目の案) と、文節の区切りを変えた読み。</summary>
     Sentence,
 
+    /// <summary>後から届いた変換結果を反映できるフロントで、候補一覧を開くときの本命の文。</summary>
+    Opening,
+
     /// <summary>英日の区切りの 2 番目以降の案。</summary>
     Alternative,
 
@@ -40,6 +43,7 @@ internal sealed class ConversionService(IKanjiConverter converter)
 
     private static ZenzaiUse Zenzai(ConversionUse use) => use switch
     {
+        ConversionUse.Opening => ZenzaiUse.PreferReady,
         ConversionUse.Sentence => ZenzaiUse.Prefer,
         // 別案・その読みだけの変換は Zenzai に頼まない (ConversionRequest.Zenzai)
         ConversionUse.Alternative or ConversionUse.Standalone => ZenzaiUse.MozcOnly,

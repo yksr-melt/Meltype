@@ -85,7 +85,7 @@ internal sealed class HybridConverter(MozcConverter mozc, Func<ZenzaiConverter?>
         return request.Zenzai switch
         {
             ZenzaiUse.MozcOnly => mozcOnly,
-            ZenzaiUse.Prefer => Zenzai(request, cached) is { Count: > 0 } z ? Choose(fromMozc, z) : mozcOnly,
+            ZenzaiUse.PreferReady or ZenzaiUse.Prefer => Zenzai(request.Zenzai == ZenzaiUse.PreferReady ? request with { Deadline = Deadline.Expired } : request, cached) is { Count: > 0 } z ? Choose(fromMozc, z) : mozcOnly,
             // 先に Zenzai に頼む (起動していなければ、ここで起動する)
             ZenzaiUse.Require => Zenzai(request, cached) is { Count: > 0 } z
                 ? fromMozc is not null ? Choose(fromMozc, z) : null
