@@ -293,8 +293,8 @@ internal sealed class CompositionWindow : PopupForm
         var height = _textFont.Height + 16;
         if (view.Typed is { Length: > 0 } typed)
         {
-            width = Math.Max(width, TextRenderer.MeasureText(g, typed, _hintFont).Width + 20);
-            height += _hintFont.Height + 2;
+            width = Math.Max(width, TextRenderer.MeasureText(g, typed, _candidateFont).Width + 20);
+            height += _candidateFont.Height + 2;
         }
         if (view.Suggestion is { } suggestion)
         {
@@ -378,9 +378,9 @@ internal sealed class CompositionWindow : PopupForm
 
         if (view.Typed is { Length: > 0 } typed)
         {
-            // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、文字の下に小さく出す
-            TextRenderer.DrawText(g, typed, _hintFont, new Point(10, y - 2), _palette.Hint, TextFormatFlags.NoPrefix);
-            y += _hintFont.Height + 2;
+            // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、候補と同じ大きさで出す
+            TextRenderer.DrawText(g, typed, _candidateFont, new Point(10, y - 2), _palette.Hint, TextFormatFlags.NoPrefix);
+            y += _candidateFont.Height + 2;
         }
 
         if (view.Suggestion is { } suggestion)
