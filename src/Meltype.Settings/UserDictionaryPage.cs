@@ -103,7 +103,7 @@ internal static class UserDictionaryPage
         {
             edit.IsEnabled = list.SelectedItems?.Count == 1;
             var kana = typed.ToHiragana(reading.Text ?? "").Trim();
-            var text = (word.Text ?? "").Trim();
+            var text = word.Text ?? "";
             update.IsEnabled = editing is { } target && CanUpdate(target, kana, text);
             cancel.IsVisible = editing is not null;
             editingHint.IsVisible = editing is not null;
@@ -111,7 +111,7 @@ internal static class UserDictionaryPage
         }
 
         static bool CanUpdate(UserWord target, string kana, string text) =>
-            kana.Length >= UserDictionary.MinRegisteredReadingLength && text.Length > 0
+            kana.Length >= UserDictionary.MinRegisteredReadingLength && !string.IsNullOrWhiteSpace(text)
             && (kana != target.Reading || text != target.Word);
 
         void EditSelected()
@@ -129,7 +129,7 @@ internal static class UserDictionaryPage
         {
             if (editing is not { } target) return;
             var kana = typed.ToHiragana(reading.Text ?? "").Trim();
-            var text = (word.Text ?? "").Trim();
+            var text = word.Text ?? "";
             if (!CanUpdate(target, kana, text)) return;
             if (Open().Edit(target, kana, text) is { } error)
             {
@@ -165,7 +165,7 @@ internal static class UserDictionaryPage
                 Pages.Show(message, error, error: true);
                 return;
             }
-            FinishEntry($"登録しました: {kana} → {(word.Text ?? "").Trim()}");
+            FinishEntry($"登録しました: {kana} → {word.Text ?? ""}");
         }
 
         void RemoveSelected()
