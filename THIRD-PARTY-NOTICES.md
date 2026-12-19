@@ -82,6 +82,10 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 リナックス → Linux のように、カタカナで打った語の候補に英字の書き方を出すのに使います。JMdict の英字で書く語 (Ｌｉｎｕｘ、ＧＨＱ) の書き方とカタカナの読みを `tools/make-loanwords.ts` で取り出して作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
 
+### 略語と正式名の辞書 (dictionaries/words/abbreviations.txt)
+
+NATO(北大西洋条約機構) のように、英字の略語と日本語の正式名を括弧で添えた候補を出すのに使います。JMdict の英字の略語の見出し (ＮＡＴＯ) と、その略語を英訳に持つ正式名の見出し (北大西洋条約機構) の書き方と読みを `tools/make-abbreviations.ts` で取り出して作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。
+
 ### 英単語のカタカナ表記 (dictionaries/tables/katakana-spellings.txt)
 
 export → エクスポート のように、英語として打った語の変換の候補にカタカナ表記を出すのに使います。JMdict のカタカナ語の英訳から括弧の説明を外し、よく使う英単語 1 語になるものを `tools/make-katakana-spellings.ts` で取り出して作りました。英訳が一致しただけの別語を減らすため、[CMUdict](https://github.com/cmusphinx/cmudict) の発音とカタカナの子音の並びが一致する組だけを残しています。CMUdict は生成時の照合にだけ使い、実行時には使いません。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。

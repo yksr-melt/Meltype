@@ -672,4 +672,46 @@ public static class ClauseCandidatesTests
         Assert.Equal("カメラ", camera.Host.Output.Single());
         Assert.Single(languages.Entries());
     }
+    [Fact]
+    public static void Abbreviations_OfferTheOtherFormInParentheses()
+    {
+        // 英字の略語の読みには正式名を、正式名の読みには略語を括弧で添えた候補を出す (なとー → NATO(北大西洋条約機構)、
+        // きたたいせいようじょうやくきこう → 北大西洋条約機構(NATO))。補足なので最初の候補にはしない
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "きたたいせいようじょうやくきこう" => "きたたいせいようじょうやくきこう\x1f北大西洋条約機構",
+            _ => reading + '\x1f' + reading,
+        }));
+        var full = new Keyboard(converter: mozc);
+        full.Type("kitataiseiyoujouyakukikou ");
+        Assert.Equal("北大西洋条約機構", full.Host.View!.Candidates[0]);
+        Assert.Contains("北大西洋条約機構(NATO)", full.Host.View.Candidates);
+        var abbreviation = new Keyboard(converter: mozc);
+        abbreviation.Type("nato- ");
+        Assert.NotEqual("NATO(北大西洋条約機構)", abbreviation.Host.View!.Candidates[0]);
+        Assert.Contains("NATO(北大西洋条約機構)", abbreviation.Host.View.Candidates);
+    }
+
+    [Fact]
+    public static void Abbreviations_DoNotAttachToOrdinaryWords()
+    {
+        // 日本語で略語を添えて書かないふつうの語には、略語を括弧で添えた候補を出さない
+        // (英訳に略号がある語から作った前の版の辞書では、いっち で 一致(AGR)、ふくし で 副詞(ADV) が出た。
+        // JMdict の英訳から作った版では、こうりゅう で 交流(AC)、こうほう で 広報(PR)、ちゃくばらい で 着払い(COD) が出た)
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "いっち" => "いっち\x1f一致",
+            "ふくし" => "ふくし\x1f副詞",
+            "こうりゅう" => "こうりゅう\x1f交流",
+            "こうほう" => "こうほう\x1f広報",
+            "ちゃくばらい" => "ちゃくばらい\x1f着払い",
+            _ => reading + '\x1f' + reading,
+        }));
+        foreach (var typed in new[] { "itti ", "fukusi ", "kouryuu ", "kouhou ", "chakubarai " })
+        {
+            var k = new Keyboard(converter: mozc);
+            k.Type(typed);
+            Assert.DoesNotContain(k.Host.View!.Candidates, c => c.Contains('(', StringComparison.Ordinal));
+        }
+    }
 }
