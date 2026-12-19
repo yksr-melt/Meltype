@@ -473,10 +473,10 @@ export function titleFor(form, fields) {
   switch (form.id) {
     case "bug":
       return `[${form.prefix}] ${firstLine(fields.actual)}`;
-      case "misdetection": {
-       const typed = firstLine(fields.typed, 40);
-       const actual = firstLine(fields.actual, 30);
-       const expected = firstLine(fields.expected, 30);
+    case "misdetection": {
+      const typed = firstLine(fields.typed, 40);
+      const actual = firstLine(fields.actual, 30);
+      const expected = firstLine(fields.expected, 30);
       return actual
         ? `[${form.prefix}] ${typed} → ${actual} (期待: ${expected})`
         : `[${form.prefix}] ${typed} → ${expected}`;

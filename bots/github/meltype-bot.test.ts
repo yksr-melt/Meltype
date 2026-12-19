@@ -9,9 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-const bot = fileURLToPath(
-  new URL("./meltype-bot.ts", import.meta.url),
-);
+const bot = fileURLToPath(new URL("./meltype-bot.ts", import.meta.url));
 
 function parseIssue(body: string, labels = ["誤判定"]) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "meltype-bot-"));

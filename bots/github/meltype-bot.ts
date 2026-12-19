@@ -321,8 +321,7 @@ async function parse() {
       "実際の変換結果" in form ||
       "出たもの" in form;
 
-    const keys =
-      field(form, "入力した文字列") || field(form, "打ったもの");
+    const keys = field(form, "入力した文字列") || field(form, "打ったもの");
 
     if (misdetection && isKeys(keys)) {
       return output({
@@ -333,12 +332,11 @@ async function parse() {
             keys: keys.slice(0, MaxKeys),
             last: lastKey(
               field(form, "問題が発生したタイミング") ||
-              field(form, "最後に押したキー"),
+                field(form, "最後に押したキー"),
             ),
           },
         ]),
-        reported:
-          field(form, "実際の変換結果") || field(form, "出たもの"),
+        reported: field(form, "実際の変換結果") || field(form, "出たもの"),
         expected:
           field(form, "期待する変換結果") || field(form, "期待した結果"),
       });

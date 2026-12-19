@@ -920,7 +920,7 @@ describe("報告の振り分け", async () => {
     assert.ok(!issue.body.includes("### 実際の変換結果"));
   });
 
-    it("保存済みの旧辞書報告も Issue にできる", async () => {
+  it("保存済みの旧辞書報告も Issue にできる", async () => {
     fakeGithubApp();
     const response = await report();
     assert.ok(response.ok);
@@ -942,10 +942,7 @@ describe("報告の振り分け", async () => {
       .run();
 
     assert.deepEqual(await box("inbox"), [id]);
-    assert.equal(
-      (await makeIssue(id, "[辞書] しゃおみ → Xiaomi")).status,
-      201,
-    );
+    assert.equal((await makeIssue(id, "[辞書] しゃおみ → Xiaomi")).status, 201);
     assert.equal(created.length, 1);
 
     const issue = created[0] ?? assert.fail("Issue を作っていない");

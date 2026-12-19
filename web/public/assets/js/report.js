@@ -77,16 +77,16 @@ const startedAt = performance.now();
 /** @type {{ form: Form | null, values: Record<string, FieldValue>, files: FileEntry[], sending: boolean }} */
 const state = { form: null, values: {}, files: [], sending: false };
 
+/** @param {Record<string, FieldValue>} values */
+
 function migrateDictionaryValues(values) {
-  const words = values.words || "";
-  const [first, ...rest] = words.split(/\r?\n/);
-  const [typed, ...expected] = first.split("→");
+  const words = typeof values.words === "string" ? values.words : "";
+  const [first = "", ...rest] = words.split(/\r?\n/);
+  const [typed = "", ...expected] = first.split("→");
 
   values.typed ||= typed.trim();
   values.expected ||= expected.join("→").trim();
-  values.note = [values.kind, ...rest, values.note]
-    .filter(Boolean)
-    .join("\n");
+  values.note = [values.kind, ...rest, values.note].filter(Boolean).join("\n");
 
   delete values.words;
   delete values.kind;
@@ -166,14 +166,16 @@ function applyQuery() {
 function renderPicker() {
   picker.insertAdjacentHTML(
     "beforeend",
-    FORMS.filter((form) => form.id !== "dictionary").map((form) => {
-      return `<label class="form-option card">
+    FORMS.filter((form) => form.id !== "dictionary")
+      .map((form) => {
+        return `<label class="form-option card">
         <input type="radio" name="form" value="${form.id}">
         ${icon(FORM_ICONS[form.id] ?? "")}
         <b>${escapeHtml(form.label)}</b>
         <small>${escapeHtml(form.summary)}</small>
       </label>`;
-    }).join(""),
+      })
+      .join(""),
   );
   picker.addEventListener("change", (event) => {
     const target = event.target;
