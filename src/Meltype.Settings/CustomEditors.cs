@@ -11,6 +11,26 @@ namespace Meltype.SettingsApp;
 /// <summary>種類だけでは部品が決まらない項目の部品 (<see cref="SettingEditors"/> に項目名で登録する)。</summary>
 internal static class CustomEditors
 {
+    public static Editor ControlKeys(EditorContext context)
+    {
+        static string Help(ControlKeyLayout layout) => layout switch
+        {
+            ControlKeyLayout.Mac => "Ctrl + J / K / L でひらがな・カタカナ・全角英数。Ctrl + N / P で次・前の候補、Ctrl + O / I で文節を伸縮します。",
+            ControlKeyLayout.Atok => "標準の操作に加え、変換中に Ctrl + K で文節を縮め、Ctrl + L で伸ばします。",
+            _ => "Ctrl + U / I でひらがな・カタカナ、Ctrl + O / P で半角・全角英数に変換します。Ctrl + H で直前の文字を消します。",
+        };
+
+        var layout = (ControlKeyLayout)context.Value!;
+        var hint = Pages.Hint(Help(layout));
+        var choice = SettingEditors.Choices(typeof(ControlKeyLayout), layout, value =>
+        {
+            hint.Text = Help((ControlKeyLayout)value);
+            context.Set(value);
+        });
+        Avalonia.Automation.AutomationProperties.SetName(choice, context.Item.Title);
+        return new Editor(new StackPanel { Spacing = 8, Children = { choice, hint } }, Wide: true);
+    }
+
     /// <summary>OFF から ON にするときだけ確かめる。キャンセルなら OFF に戻す。</summary>
     public static Editor UpdatePrerelease(EditorContext context)
     {
