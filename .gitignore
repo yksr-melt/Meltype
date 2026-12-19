@@ -6,39 +6,36 @@ build-check/
 revised-build*/
 tsf-build/
 tsf-update*/
-
-# 開発初期の試作 (今のソースには含まれない)
-legacy/
-
-# エディター
-.vs/
-.vscode/
-*.user
-
-# このフォルダーで .NET を動かしたときに作られる環境のファイル (マシン ID などを含む)
-.appdata/
-.dotnet-home/
+linux/build/
+tui/build/
+native/tip/impl/target/
 
 # Mac 版のビルド結果
 mac/.build/
 mac/build/
 
-# Mozc (mozc_server) (native/mozc/Build-Mozc.ps1・build-mozc.sh で作る。bin/release/ は tools/fetch-mozc.ts で取ってくる)
+# エディター関連
+.vs/
+.vscode/
+*.user
+
+# このディレクトリで .NET を動かしたときに作られる、マシンID等を含む環境のファイル
+.appdata/
+.dotnet-home/
+
+# Mozc のビルド結果・取得ファイル
 native/mozc/bin/
-# Zenzai の llama-server とモデル (native/zenzai/Get-Zenzai.ps1 で取ってくる・native/zenzai/build-llama-server.sh でビルドする)
+
+# Zenzai の llama-server とモデル
 native/zenzai/bin/
 native/zenzai/cache/
-linux/build/
-tui/build/
-tools/data/
-native/tip/bin/
-native/tip/obj/
-native/tip/impl/target/
-
-# Python のキャッシュ (tools/*.py を動かすと作られる)
-__pycache__/
 llama.log
-# Android signing keys and private credentials (NEVER commit)
+
+# ツールが使うデータ・キャッシュ (tools/*.py など)
+tools/data/
+__pycache__/
+
+# Android の署名キー・認証情報
 *.p12
 *.jks
 *.keystore
@@ -49,5 +46,5 @@ llama.log
 node_modules/
 
 # nix build の出力
-result
-result-*
+/result
+/result-*
