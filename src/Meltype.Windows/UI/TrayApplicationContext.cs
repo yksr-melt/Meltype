@@ -14,7 +14,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly AppState _state;
     private readonly NotifyIcon _tray;
     private readonly HotkeyWindow _hotkey;
-    private readonly HotkeyWindow _registerHotkey;
+    private HotkeyWindow? _registerHotkey;
     private readonly Control _invoker = new();
     private readonly Composition.CompositionService _composition;
     private readonly Tip.TipServer _tipServer;
@@ -83,7 +83,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 状態の表示 (Zenzai の状態は時間で変わる) は、アイコンに乗せたときに作り直す
         _tray.MouseMove += (_, _) => UpdateStatus();
         _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
-        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, HotkeyWindow.RegisterWordKeys, "単語の登録");
+        UpdateRegisterHotkey(_engine.Settings);
         _engine.ToggleRequested += OnToggleRequested;
         _updater = new Updater(() => !AppPaths.IsPortable && _engine.Settings.AutoUpdate, () => Prerelease);
         _updater.Ready += OnUpdateReady;
@@ -91,18 +91,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 前回の更新に失敗していたら知らせる (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
         if (Updater.FailedVersion is { } failed)
             _invoker.BeginInvoke(() => _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning));
-        // 初めて起動したら、設定アプリで使い方を見せる (見せたことは state.json に残す)
-        var firstRun = !_state.WelcomeShown;
-        if (firstRun)
+        // 初めての起動なら使い方、更新したあとの初めての起動ならその版のリリースノートを、設定アプリで見せる
+        var screen = _state.TakeStartupScreen(AppInfo.Version, _engine.Settings.ShowReleaseNotesAfterUpdate);
+        var firstRun = screen == StartupScreen.Welcome;
+        switch (screen)
         {
-            _state.WelcomeShown = true;
-            _state.Save();
-            _invoker.BeginInvoke(() => SettingsApp.Open("--welcome"));
+            case StartupScreen.Welcome: _invoker.BeginInvoke(() => SettingsApp.Open("--welcome")); break;
+            case StartupScreen.ReleaseNotes: _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes")); break;
+            case StartupScreen.None: break;
+            default: throw new InvalidOperationException($"起動したときに出す画面 {screen} を開けません");
         }
-        // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ設定アプリで見せる (issue #1207)。
-        // 設定で自動表示を OFF にしていれば見せない
-        if (_state.TakeReleaseNotes(AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
-            _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes"));
         // Meltype IME が入る前の版から更新した人に、一度だけ Meltype IME を入れるかを聞く
         // (初めて起動した人には、インストーラーが聞いている)
         if (!AppPaths.IsPortable && !_state.TsfOffered)
@@ -327,6 +325,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private void UpdateRegisterHotkey(Settings settings)
+    {
+        _registerHotkey?.Dispose();
+        // ゲームなどの操作に使うため変更したキーを、代替候補で再び奪わない。
+        _registerHotkey = null;
+        if (settings.GetRegisterWordShortcut() is not { } key) return;
+        var keys = HotkeyWindow.WithCustom(settings.RegisterWordHotkey, key == new Meltype.Input.KeyShortcut(0x76, true, false, false, false)
+            ? HotkeyWindow.RegisterWordFallback : []);
+        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, keys, "単語の登録");
+    }
+
     // MeltypeRuntime のタイマーのスレッドからも呼ばれる
     private void OnEngineSettingsChanged(Settings previous, Settings next)
     {
@@ -335,6 +344,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _invoker.BeginInvoke(() =>
             {
                 _engine.OnSettingsChanged(previous, next);
+                if (previous.RegisterWordHotkey != next.RegisterWordHotkey) UpdateRegisterHotkey(next);
                 UpdateStatus();
                 NotifyShortcutExclusions(next);
             });
@@ -438,7 +448,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
-        _registerHotkey.Dispose();
+        _registerHotkey?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _invoker.Dispose();
@@ -461,9 +471,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         ];
 
         // 選んでいる語をユーザー辞書に登録する (Microsoft IME の単語の登録と同じ Ctrl+F7)
-        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordKeys =
+        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordFallback =
         [
-            (MOD_CONTROL, 0x76, "Ctrl+F7"),
             (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
         ];
 
