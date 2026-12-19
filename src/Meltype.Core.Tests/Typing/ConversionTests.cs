@@ -184,6 +184,25 @@ public static class ConversionTests
         Assert.Equal("この本は", k.Converter.LastContext, "キャレットの前の日本語を変換エンジンに文脈として渡す");
     }
     [Fact]
+    public static void DialectEndingRequiresAVerb()
+    {
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "くっとんねん" => "くっとん\x1fクットン\x1eねん\x1f年",
+            "くっとん" => "くっとん\x1fクットン",
+            "くっている" => "くっている\x1f食っている",
+            "さんねん" => "さん\x1f三\x1eねん\x1f年",
+            _ => reading + '\x1f' + reading,
+        }));
+        foreach (var (keys, expected) in new[] { ("kuttonnnenn", "食っとんねん"), ("kuttonn", "クットン"), ("sannnenn", "三年") })
+        {
+            var k = new Keyboard(converter: mozc);
+            k.Type(keys + " ");
+            Assert.Equal(expected, k.Showing, keys);
+        }
+    }
+
+    [Fact]
     public static void Conversion_ContextRulesIke()
     {
         var rules = ContextRules.Load(null);
