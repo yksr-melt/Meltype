@@ -346,6 +346,14 @@ public sealed class Settings
     [Category("便利変換"), DisplayName("「なう」で再生中の曲"), Platforms(Platform.Windows)]
     public bool NowPlayingCandidates { get; set; } = true;
 
+    [Category("便利変換"), DisplayName("「きょう」の書式"),
+     Description("書式|言語タグ|暦 を ; で区切ります。例: yyyy.MM.dd;M/d(E)|ja-JP|gregory。空欄なら既定の候補です。")]
+    public string TodayPatterns { get; set; } = "";
+
+    [Category("便利変換"), DisplayName("「いま」「なう」の書式"),
+     Description("例: HH:mm;h:mm a|en-US。空欄なら既定の候補です。")]
+    public string TimePatterns { get; set; } = "";
+
     // 候補を出すかは、リポジトリが書いてあるかで決める。ON/OFF とリポジトリを別にすると、片方だけでは何も起きない組ができる (issue #1934)
     [Category("便利変換"), DisplayName("#番号で GitHub の Issue・PR"),
      Description("リポジトリを書きます (例: meltype/Meltype)。番号を api.github.com に問い合わせます。")]

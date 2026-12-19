@@ -53,6 +53,22 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void CustomDates_ReplaceOnlyTheRequestedFormats()
+    {
+        var k = new Keyboard(now: () => Tuesday);
+        k.Settings.TodayPatterns = "yyMMdd|ja-JP|gregory;yyyy.MM.dd|ja-JP|gregory;M/d(E)|ja-JP;M/d(E)|en-US;Gy年M月d日|ja-JP|japanese;bad|invalid|unknown";
+        k.Type("kyou ");
+        var dates = k.Host.View!.Candidates;
+        foreach (var expected in new[] { "261110", "2026.11.10", "11/10(火)", "11/10(Tue)", "令和8年11月10日" })
+            Assert.True(dates.Contains(expected), expected + ": " + string.Join(", ", dates));
+        Assert.True(!dates.Contains("20261110"), "既定の年月日は出さない");
+        var t = new Keyboard(now: () => Tuesday);
+        t.Settings.TimePatterns = "h:mm a|en-US;HH:mm:ss";
+        t.Type("ima ");
+        Assert.True(t.Host.View!.Candidates.Contains("8:05 PM") && t.Host.View.Candidates.Contains("20:05:00"), "時刻を指定した書式で出す");
+    }
+
+    [Fact]
     public static void Today_IsOfferedOnlyForTheWholeInput()
     {
         var k = new Keyboard(now: () => Tuesday);
