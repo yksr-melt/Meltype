@@ -2005,6 +2005,27 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void Brackets_IncludeQuotePairsForCaretMovement()
+    {
+        foreach (var pair in new[] { "``", "''", "‘’", "’’" })
+            Assert.True(BracketCandidates.IsEmptyPair(pair), pair);
+        Assert.True(!BracketCandidates.IsEmptyPair("`x`"), "中身がある場合は戻さない");
+    }
+
+    [Fact]
+    public static void Snippets_ExpandCaretMarkerAndEscapeLiteral()
+    {
+        var front = new Front();
+        front.Snippets.Set("ty", "[$0]($$0)");
+        front.Key(0xBA, ';');
+        front.Type("ty");
+        var output = front.Key(' ');
+        Assert.Equal("[]($0)", front.Document, front.Trace);
+        Assert.Equal(5, Commits(output)[0].GetProperty("moveCaretBack").GetInt32(), front.Trace);
+        Assert.True(!Consumed(front.Key(VirtualKeys.Escape)), "カーソル移動後は取り消さない");
+    }
+
+    [Fact]
     public static void Snippets_ExpandFromTheTextBeforeTheCaret()
     {
         // 何も打っていないときの Space・Tab・Esc は受け取らないキーなので、定型文に使うときだけ capture に入れる (TSF・Meltype キーボードはほかを通す)

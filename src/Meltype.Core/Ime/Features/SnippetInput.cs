@@ -43,6 +43,29 @@ internal sealed class SnippetInput : SessionMiddleware<SnippetInput.State, Sessi
     private static bool IsToggleShortcut(SessionKey key, Settings settings) =>
         settings.EffectiveToggleShortcuts.Any(shortcut => shortcut.Matches(key.Vk, InputModes.Modifiers(key.Key)));
 
+    private static TextEdit Expand(string typed, string text)
+    {
+        if (!text.Contains("$0", StringComparison.Ordinal)) return new TextEdit(typed.Length, text, typed);
+        var result = new System.Text.StringBuilder(text.Length);
+        int? caret = null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            // 最初の $0 だけが位置指定。$$0 は文字どおりの $0。
+            if (text.AsSpan(i).StartsWith("$$0", StringComparison.Ordinal))
+            {
+                result.Append("$0");
+                i += 2;
+            }
+            else if (caret is null && text.AsSpan(i).StartsWith("$0", StringComparison.Ordinal))
+            {
+                caret = result.Length;
+                i++;
+            }
+            else result.Append(text[i]);
+        }
+        return new TextEdit(typed.Length, result.ToString(), typed, CaretBack: result.Length - (caret ?? result.Length));
+    }
+
     /// <summary>処理したら、入れた定型文 (入れていなければ null) と結果。ほかのキーなら null。</summary>
     private static ((string Text, string Typed)? Inserted, SessionResult Result)? Snippet(SessionCore core, SessionKey key, string? before, (string Text, string Typed)? last)
     {
@@ -52,7 +75,11 @@ internal sealed class SnippetInput : SessionMiddleware<SnippetInput.State, Sessi
             return (null, new SessionResult(true, [new TextEdit(undo.Text.Length, undo.Typed, undo.Text)], null));
         if (key.Vk is VirtualKeys.Space or VirtualKeys.Tab && !key.Key.Shift && SnippetTrigger.TypedBefore(settings.SnippetMark, before) is { } typed &&
             core.Env.Environment.Snippets.Get(typed[1..]) is { } text)
-            return ((text, typed), new SessionResult(true, [new TextEdit(typed.Length, text, typed)], null));
+        {
+            var edit = Expand(typed, text);
+            // 途中に戻した場合、Esc で全文の長さだけ後退すると定型文の前まで消してしまう。
+            return (edit.CaretBack == 0 ? (edit.Text, typed) : null, new SessionResult(true, [edit], null));
+        }
         return key.Key.Ch is > 0 and < 0x10000 && SnippetTrigger.PassesThrough(settings.SnippetMark, before, (char)key.Key.Ch)
             ? (null, core.PassThrough())
             : null;

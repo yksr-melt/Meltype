@@ -52,7 +52,7 @@ internal sealed record BracketCandidates(List<string> Candidates)
     ];
 
     /// <summary>空の括弧ペア (候補に出す組) か。設定「カッコを打ったら中にカーソルを移動」の対象。</summary>
-    internal static bool IsEmptyPair(string text) => Entries.Any(e => e.Pair == text);
+    internal static bool IsEmptyPair(string text) => text == "``" || Entries.Any(e => e.Pair == text);
 
     internal static BracketCandidates? For(string input, string? precedingText = null)
     {
