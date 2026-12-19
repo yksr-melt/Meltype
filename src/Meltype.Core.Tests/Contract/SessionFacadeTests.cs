@@ -456,37 +456,6 @@ public static class SessionFacadeTests
     }
 
     [Fact]
-    public static void AutoCorrect_ReplacesPreviousWord()
-    {
-        // i を確定したあと、want で英文と分かったら i を確定し直す (前の文字を消して入れ直す)
-        var session = Create();
-        var field = new Field();
-        Type(session, "i ", field);
-        var results = Type(session, "want ", field);
-        Assert.True(results.SelectMany(r => r.Commits).Any(c => c.DeleteBefore > 0), "前の語を確定し直す");
-    }
-
-    [Fact]
-    public static void AutoCorrect_TellsWhatToDelete()
-    {
-        // 確定し直すときは、消す文字 (前に確定した文字) も渡す。DLL は入力欄の文字が同じときだけ消す
-        var session = Create();
-        // i の確定 (Space で変換したものは、次の w で確定する) → want の確定のときに確定し直す
-        var commits = Type(session, "i want ", new Field()).SelectMany(r => r.Commits).ToList();
-        var index = commits.FindIndex(c => c.DeleteBefore > 0);
-        Assert.True(index > 0, "前の語を確定し直す");
-        var first = commits[0].Text;
-        var correction = commits[index];
-        Assert.Equal(first, correction.Expect);
-        Assert.Equal(first.Length, correction.DeleteBefore);
-        Assert.True(new SessionResult(true, [correction], null).ToJson(null, null).Contains($"\"removeBefore\":\"{first}\""), "JSON には消す文字を入れる");
-        // 前の文字を消せないときに今の語だけを入れられるように、今の語も分けて渡す (Text をそのまま入れると I が二重に入る)
-        Assert.Equal("I want ", correction.Text);
-        Assert.Equal("want ", correction.Current);
-        Assert.True(new SessionResult(true, [correction], null).ToJson(null, null).Contains("\"currentWord\":\"want \""), "JSON にも入れる");
-    }
-
-    [Fact]
     public static void Predictions_SentToNativeSide()
     {
         // Meltype IME の DLL も予測変換の候補の一覧を出せるように、候補と Tab で選んでいる候補を JSON に入れる
@@ -534,45 +503,8 @@ public static class SessionFacadeTests
     {
         var session = Create();
         var commit = Type(session, "kyouha\n")[^1].Commits.Single();
-        Assert.True(commit.Expect is null && commit.Current is null, "消さない確定には付けない");
-        Assert.True(new SessionResult(true, [commit], null).ToJson(null, null).Contains("\"removeBefore\":null,\"currentWord\":null"), "JSON でも null");
-    }
-
-    [Fact]
-    public static void AutoCorrect_NotAfterKeyPassedToApp()
-    {
-        // 確定したあと、アプリに渡したキー (矢印など) でキャレットが動いたかもしれない: 消す位置がずれるので確定し直さない
-        // Enter で確定したあとも、次の語で確定し直す (動かさなければ)。英語で確定した sushi を、続けて打った がすき で日本語に直す
-        var control = Create();
-        var controlField = new Field("I love ");
-        Type(control, "sushi\n", controlField);
-        Assert.True(Type(control, "gasuki\n", controlField).SelectMany(r => r.Commits).Any(c => c.DeleteBefore > 0), "動かさなければ確定し直す");
-
-        var session = Create();
-        var field = new Field("I love ");
-        Type(session, "sushi\n", field);
-        var left = session.HandleKey(VirtualKeys.Left, null, false, false, false, false, field.Text);
-        Assert.True(!left.Consumed, "変換していないときの矢印はアプリに渡す");
-        var results = Type(session, "gasuki\n", field);
-        Assert.True(!results.SelectMany(r => r.Commits).Any(c => c.DeleteBefore > 0), "関係ない文字を消さない");
-    }
-
-    [Fact]
-    public static void AutoCorrect_NotAfterCaretMovedOutside()
-    {
-        // OS の IME がアプリに通したキー・クリックで動いたと知らせてきた (Meltype IME の "moved")
-        // 英語で確定した sushi を、続けて打った がすき で日本語に直す入力で比べる (知らせが無ければ確定し直す)
-        var control = Create();
-        var controlField = new Field("I love ");
-        Type(control, "sushi\n", controlField);
-        Assert.True(Type(control, "gasuki\n", controlField).SelectMany(r => r.Commits).Any(c => c.DeleteBefore > 0), "知らせが無ければ確定し直す");
-
-        var session = Create();
-        var field = new Field("I love ");
-        Type(session, "sushi\n", field);
-        session.CaretMoved(0);
-        var results = Type(session, "gasuki\n", field);
-        Assert.True(!results.SelectMany(r => r.Commits).Any(c => c.DeleteBefore > 0), "関係ない文字を消さない");
+        Assert.True(commit.Expect is null, "消さない確定には付けない");
+        Assert.True(new SessionResult(true, [commit], null).ToJson(null, null).Contains("\"removeBefore\":null"), "JSON でも null");
     }
 
     [Fact]
@@ -696,7 +628,7 @@ public static class SessionFacadeTests
     public static void Json_IsEscaped()
     {
         var result = new SessionResult(true, [new TextEdit(2, "a\"b\\c\n", "\"\\")], new CompositionView("x", [], -1, true, "h", ["x"], 0));
-        const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","removeBefore":"\"\\","currentWord":null,"moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","spellingSuggestion":null,"typedKeys":null,"candidates":null}}""";
+        const string expected = """{"consumed":true,"commits":[{"text":"a\"b\\c\n","removeBefore":"\"\\","moveCaretBack":0,"insertByPaste":false}],"view":{"text":"x","converting":true,"clauses":["x"],"selectedClause":0,"caretBack":0,"hint":"h","spellingSuggestion":null,"typedKeys":null,"candidates":null}}""";
         Assert.Equal(expected, result.ToJson(null, null));
     }
 

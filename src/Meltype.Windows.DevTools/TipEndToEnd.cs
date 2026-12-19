@@ -153,8 +153,6 @@ internal static class TipEndToEnd
                 TypeKeys("\r");
                 await Task.Delay(200);
                 results.Add(("確定後の Ctrl+Enter はアプリへ届く", "1", (controlEnters - beforeControlEnter).ToString(CultureInfo.InvariantCulture)));
-                // 確定したあと ← でキャレットを動かしてから英単語を打っても、前の文字を消して確定し直さない
-                await Case("動かしたあとは直さない", "i\n←want ", "want い");
 
                 // 設定をこのサーバーで管理できるときだけ ON/OFF を比較する。外部の常駐サーバーの設定は変更しない。
                 if (serverInvoker is not null)

@@ -499,10 +499,6 @@ class MainActivity : Activity() {
                 checked = settings.directModeAutoDetectEnabled,
                 onToggle = { settings.directModeAutoDetectEnabled = it })
             divider()
-            entry("確定後も文脈に合わせて直す", "後続の語から日英の判定がはっきりしたら確定し直す",
-                checked = settings.autoCorrectAfterCommitEnabled,
-                onToggle = { settings.autoCorrectAfterCommitEnabled = it })
-            divider()
             entry("/ $ @ で始まる語はそのまま入力", "先頭や空白直後の / $ @ に続く語を変換せずそのまま渡す",
                 checked = settings.sigilWordsDirectEnabled,
                 onToggle = { settings.sigilWordsDirectEnabled = it })

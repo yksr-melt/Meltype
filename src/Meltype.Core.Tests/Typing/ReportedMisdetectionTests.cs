@@ -78,7 +78,7 @@ public static class ReportedMisdetectionTests
         Check(("nonbirimiroyo", "のんびりみろよ"), ("tunagarumademattekara", "つながるまでまってから"), ("tabero", "たべろ"), ("yondekara", "よんでから"),
             ("korewomiro", "これをみろ"), ("mattehosii", "まってほしい"), ("mitemite", "みてみて"),
             // 逆向き: 英文の中の matte は英字のまま
-            ("matte finish", "matte finish"), ("the matte", "the matte"));
+            ("the matte", "the matte"));
         // 後ろに活用の続きが要る形 (させ・してい) の後ろは英単語にしない (issue #2065・#2206)。英単語の後ろの させ は今までどおり
         Check(("sasetaken", "させたけん"), ("setteisiteirundakedo", "せっていしているんだけど"), ("githubnipushsaseta", "GitHubにpushさせた"),
             ("pushsaseta", "pushさせた"), ("tabesasete", "たべさせて"), ("githubdeha", "GitHubでは"));

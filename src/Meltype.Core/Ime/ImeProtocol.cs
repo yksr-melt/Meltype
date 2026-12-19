@@ -274,7 +274,7 @@ public sealed record ImeField
 
 public sealed record ImeCaret
 {
-    /// <summary>キャレットが動いたかもしれない (クリック・フロントが通したキー・別の入力欄)。前の語を確定し直さない。</summary>
+    /// <summary>キャレットが動いたかもしれない (クリック・フロントが通したキー・別の入力欄)。直前の確定を次の語の文脈に使わない。</summary>
     public bool Moved { get; init; }
     /// <summary>キャレットを動かした、フロントがアプリに通したキー。0 はキーなし (クリックなど)。null は文字が変わっただけ。</summary>
     public int? PassedKey { get; init; }
@@ -360,8 +360,7 @@ public sealed record ImeShortcut(int Vk, int Modifiers);
 /// <list type="bullet">
 /// <item>consumed: true ならキーをアプリに通さない。</item>
 /// <item>commits: 順に text を確定する (前の確定の後ろに続ける)。removeBefore があれば、キャレットの前のその文字を消してから入れる (本体がキャレットの前と照合済み)。
-/// moveCaretBack は確定したあとにキャレットを左へ戻す数 (UTF-16)。insertByPaste はキーを送らずに貼り付けで入れる (キーを送って入れるフロントだけが使う)。
-/// currentWord は、確定し直すときに今確定した語 (TSF が Chrome で編集を 2 回に分けるのに使う)。</item>
+/// moveCaretBack は確定したあとにキャレットを左へ戻す数 (UTF-16)。insertByPaste はキーを送らずに貼り付けで入れる (キーを送って入れるフロントだけが使う)。</item>
 /// <item>view: null なら変換中の表示を消す。text (確定される形)・clauses・hint・spellingSuggestion・typedKeys は、あればそのまま出す。</item>
 /// <item>view.candidates: null なら一覧を出さない。番号は numbered のときだけ出す。selectedMeaning は選んでいる候補で meaningDelayMs 止まったら出す。
 /// 番号で選ぶ出来事 (CandidateClicked・CandidateHighlighted) の index は、この一覧の番号。</item>

@@ -101,7 +101,6 @@ pub struct Outcome {
 pub struct Commit {
     pub text: Wide,
     pub remove_before: Option<Wide>,
-    pub current_word: Option<Wide>,
     pub move_caret_back: usize,
 }
 

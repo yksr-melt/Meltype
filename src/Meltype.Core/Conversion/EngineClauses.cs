@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using System.Collections.Frozen;
 using Meltype.Detection;
 using Meltype.Conversion.Engines;
 using Meltype.Notation;
@@ -186,21 +185,6 @@ internal static class EngineClauses
         var answer = new FixedAnswer(reading, clause.Engine ?? clause.First, clause.Built, clause.ZenzaiText);
         if (AnswerFixes.KeepTypedSymbols([answer], reading) is not [var kept] || ReferenceEquals(kept, answer)) return clause;
         return clause is Clause.Japanese japanese ? japanese with { Built = [.. kept.Candidates], Zenzai = kept.Zenzai } : clause with { Built = [.. kept.Candidates] };
-    }
-
-    /// <summary>
-    /// 確定し直しで英語に戻さない、する活用のローマ字。
-    /// sure は make sure で英文に直す必要があるので入れない (すれ と読めても除外)。
-    /// </summary>
-    private static readonly FrozenSet<string> SuruRomajiKeepJapanese =
-        ["site", "sita", "suru", "shite", "shita", "shimasu", "shinai", "shiyou", "shiro", "sezu"];
-
-    internal static bool IsSuruRomajiKeepJapanese(ConversionEnv env, string raw)
-    {
-        var lower = raw.ToLowerInvariant();
-        if (!SuruRomajiKeepJapanese.Contains(lower)) return false;
-        var reading = env.Detector.Romaji.ConvertLenient(lower, final: true);
-        return WordJudge.IsSuruForm(reading);
     }
 
     /// <summary>

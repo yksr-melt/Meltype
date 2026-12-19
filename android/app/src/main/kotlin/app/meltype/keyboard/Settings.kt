@@ -45,11 +45,6 @@ class Settings(private val context: Context) {
         get() = core.boolean(CoreConfig.DIRECT_MODE_AUTO_DETECT) ?: DIRECT_MODE_AUTO_DETECT_DEFAULT
         set(value) { core.set(CoreConfig.DIRECT_MODE_AUTO_DETECT, value) }
 
-    /** 確定後も文脈に合わせて直すか（Core の設定 AutoCorrectAfterCommit。config.json に書く）。 */
-    var autoCorrectAfterCommitEnabled: Boolean
-        get() = core.boolean(CoreConfig.AUTO_CORRECT_AFTER_COMMIT) ?: AUTO_CORRECT_AFTER_COMMIT_DEFAULT
-        set(value) { core.set(CoreConfig.AUTO_CORRECT_AFTER_COMMIT, value) }
-
     /** / $ @ で始まる語をそのまま入力するか（Core の設定 SigilWordsDirect。config.json に書く）。 */
     var sigilWordsDirectEnabled: Boolean
         get() = core.boolean(CoreConfig.SIGIL_WORDS_DIRECT) ?: SIGIL_WORDS_DIRECT_DEFAULT
@@ -210,7 +205,6 @@ class Settings(private val context: Context) {
         private const val LIVE_CONVERSION_DEFAULT = true
         private const val AUTO_DETECTION_DEFAULT = true
         private const val DIRECT_MODE_AUTO_DETECT_DEFAULT = true
-        private const val AUTO_CORRECT_AFTER_COMMIT_DEFAULT = true
         private const val SIGIL_WORDS_DIRECT_DEFAULT = true
         private const val LAUGHTER_AFTER_KANA_DEFAULT = false
         private const val ENGLISH_FIRST_INPUT_DEFAULT = false

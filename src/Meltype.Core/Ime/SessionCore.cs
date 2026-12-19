@@ -198,7 +198,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         RefreshUserDictionary(now);
         var result = Call(CompositionEnvFor(keyField) with { SlashAtStart = slashAtStart }, c => CompositionController.Press(State.Composition, c, new KeyPress(vk, position, ch, shift, control, alt, command, now) { PassedChar = passedChar }, releaseFollows));
         // アプリに渡したキー (変換していないときの BackSpace・矢印・Enter など) はキャレットを動かすかもしれない。
-        // 前に確定した語を確定し直さない (消す位置がずれて関係ない文字を消さないように)
+        // 直前の確定を次の語の文脈に使わない
         if (!result.Consumed && !IsComposing) ForgetLastCommit();
         return result;
     }
@@ -247,10 +247,10 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
         return result;
     }
 
-    /// <summary>OS が変換中の文字を表示のまま確定した: 本体も確定したことにする。文字はもう入っているので、確定し直しも入れない。</summary>
+    /// <summary>OS が変換中の文字を表示のまま確定した: 本体も確定したことにする。</summary>
     public SessionResult CommittedOutside()
     {
-        Call(CompositionEnvFor() with { CanDeleteBackward = false }, c => CompositionController.CommitPending(State.Composition, c));
+        Call(CompositionEnvFor(), c => CompositionController.CommitPending(State.Composition, c));
         CompositionController.ResetContext(State.Composition);
         return Consumed;
     }
@@ -268,7 +268,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     /// <summary>
     /// このセッションの外でキャレットが動いた (OS の IME がアプリに通したキー・クリック・別の入力欄に移った) とき。
-    /// 前に確定した語を、次の語の文脈で確定し直さないようにする。
+    /// 自分の確定の記録を、次の語の文脈に使わないようにする。
     /// </summary>
     public void ForgetLastCommit() => CompositionController.ForgetLastCommit(State.Composition);
 
@@ -339,7 +339,6 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             PrivateField = ImeFields.ForbidsLearning(state.Field),
             ClassifyDirect = env.Parts.ClassifyDirect is { } classify ? (letters, final) => classify(letters, final, settings) : null,
             Selection = state.Field?.Selection,
-            CanDeleteBackward = CanDeleteSurrounding,
             Clipboard = () => env.Environment.ClipboardText,
             OtherTipVersion = () => env.Environment.OtherTipVersion,
             NowPlaying = env.Parts.NowPlaying,

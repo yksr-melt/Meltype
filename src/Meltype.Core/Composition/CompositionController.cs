@@ -28,7 +28,7 @@ internal static class CompositionController
         var consumed = !(passNext && englishContinuation) && CompositionKeys.Handle(state, env, key);
         if (!releaseFollows) CompositionKeys.HandleRelease(state, env, key.Vk, key.Position);
         Settle(state, env);
-        return CompositionOutput.Result(state, env, consumed, typed: !VirtualKeys.IsModifier(key.Vk));
+        return CompositionOutput.Result(env, consumed);
     }
 
     /// <summary>ワークアラウンド: releaseFollows を付けて押したキーを離した (親指シフトの親指キー・中指NICOLA のシフトのキー)。</summary>
@@ -37,23 +37,21 @@ internal static class CompositionController
         CompositionKeys.HandleRelease(state, env, vk, position);
         Settle(state, env);
         // 文字に使わずに離した親指キーが元の働きでも使われなければ、フロントは保留していた押下と解放を通せる
-        return Result(state, env, consumed: true);
+        return CompositionOutput.Result(env, consumed: true);
     }
 
     /// <summary>キーをアプリに通す。変換ボックスの状態は変えない (英数状態で判定中の語は、しばらく打たなければ英語とみなす)。</summary>
     public static SessionResult Pass(CompositionState state, CompositionEnv env, long nowMs)
     {
         CompositionDirectInput.Tick(state, env, nowMs);
-        return Result(state, env, consumed: false);
+        return CompositionOutput.Result(env, consumed: false);
     }
 
     /// <summary>入力の内容を変えない出来事 (フォーカス・キャレットの知らせなど) の結果。表示は今のまま。</summary>
     public static SessionResult Current(CompositionState state, CompositionEnv env)
     {
-        return Result(state, env, consumed: true) with { Consumed = false };
+        return CompositionOutput.Result(env, consumed: true) with { Consumed = false };
     }
-
-    private static SessionResult Result(CompositionState state, CompositionEnv env, bool consumed) => CompositionOutput.Result(state, env, consumed);
 
     /// <summary>出来事を処理した後。表示を作り直し、入力が終わったら押したキーを忘れる。</summary>
     private static void Settle(CompositionState state, CompositionEnv env)
@@ -68,7 +66,7 @@ internal static class CompositionController
     /// </summary>
     public static SessionResult? RefreshConversion(CompositionState state, CompositionEnv env)
     {
-        return CompositionRefresh.Refresh(state, env) ? Result(state, env, consumed: true) : null;
+        return CompositionRefresh.Refresh(state, env) ? CompositionOutput.Result(env, consumed: true) : null;
     }
 
     /// <summary>変換中の文節の候補を番号で選ぶ。確定の操作なら、選んだ文節までを同じ出来事で確定する。</summary>
@@ -81,7 +79,7 @@ internal static class CompositionController
             if (commitThroughClause) CompositionCommit.ThroughSelectedClause(state, chosen, env.WaitingForInput());
             CompositionPresentation.UpdateView(state, env);
         }
-        return Result(state, env, consumed: true);
+        return CompositionOutput.Result(env, consumed: true);
     }
 
     /// <summary>予測変換の候補を番号で選んで確定する (Meltype IME の候補の一覧をクリックしたとき)。</summary>
@@ -98,7 +96,7 @@ internal static class CompositionController
             CompositionCommit.CommitPrediction(state, input, env, predictions[index]);
             CompositionPresentation.UpdateView(state, env);
         }
-        return Result(state, env, consumed: true);
+        return CompositionOutput.Result(env, consumed: true);
     }
 
     /// <summary>
@@ -120,7 +118,7 @@ internal static class CompositionController
     public static SessionResult CommitPending(CompositionState state, CompositionEnv env, bool consumed = true, bool preserveLatinRaw = false, bool preserveText = false)
     {
         CommitAll(state, env, preserveLatinRaw, preserveText);
-        return Result(state, env, consumed);
+        return CompositionOutput.Result(env, consumed);
     }
 
     private static void CommitAll(CompositionState state, CompositionEnv env, bool preserveLatinRaw, bool preserveText)
@@ -133,8 +131,7 @@ internal static class CompositionController
         if (preserveLatinRaw && state.Scene is CompositionScene.Typing { Input: { Reconversion: null, Text: { Options.KanaInput: false, Mode: DisplayMode.Auto or DisplayMode.HalfWidthAlphanumeric } text } } &&
             TypedText.Of(text, env).Raw.All(char.IsAsciiLetter))
         {
-            CompositionLifecycle.ForgetCorrectable(state);
-            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(text, env).Raw), english: true, preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
+            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(text, env).Raw), preserveText: true, rule: "英字にアクセント記号が続くので打ったまま");
         }
         else CompositionCommit.CommitIfAny(state, env, preserveText);
         CompositionPresentation.UpdateView(state, env);

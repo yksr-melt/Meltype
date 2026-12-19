@@ -21,10 +21,10 @@ public static class InputCoverageTests
     [Fact]
     public static void SpaceAroundEnglish_IsAppliedWhenCommitting()
     {
-        foreach (var (input, expected) in new[] { ("kyouhagoogledekensaku", "きょうは google でけんさく"), ("nice to meet you", "nice to meet you") })
+        foreach (var (input, expected) in new[] { ("kyouhagoogledekensaku", "きょうは google でけんさく") })
         {
             var detector = CompositionDetector.CreateDefault();
-            var session = new TestSession(() => new Settings { SpaceAroundEnglish = true, AutoCorrectAfterCommit = true, LiveConversion = false }, detector: detector);
+            var session = new TestSession(() => new Settings { SpaceAroundEnglish = true, LiveConversion = false }, detector: detector);
             var output = "";
             foreach (var character in input + "\n")
             {
@@ -49,7 +49,7 @@ public static class InputCoverageTests
             "feature", "remote", "seeyouagain", "seeyou", "seeyoulater", "seeyoutomorrow", "thankyou",
             "thankyouverymuch", "thanks", "goodbye", "goodmorning", "goodafternoon", "goodevening", "goodnight",
             "nicetomeetyou", "howareyou", "imfine", "iloveyou", "takecare",
-            "see you again", "thank you very much", "good morning", "nice to meet you", "how are you",
+            "see you again", "thank you very much", "good morning", "how are you",
             "I want to go to the park", "I am going home", "my name is Taro" })
         {
             var detector = CompositionDetector.CreateDefault();

@@ -94,13 +94,13 @@ internal static class TypingKeys
         else if (SpaceCommitsMarkdownMarker(input))
         {
             // Markdown の記号だけは、変換せず打った半角 + 空白で確定する
-            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(input.Text, env).Raw + " "), english: false, preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
+            CompositionCommit.CommitText(state, env, ComposedText.English(TypedText.Of(input.Text, env).Raw + " "), preserveText: true, rule: "Space: Markdown の記号なので打ったまま");
         }
         else if (SpaceCommitsAlphanumeric(input.Text, env) || CompositionCommit.EndsWithEnglish(input.Text, env))
         {
             CompositionCommit.Commit(state, scene, env, suffix: " ");
         }
-        else if (SpaceCommitsAutoEnglish(input.Text, env) && TypedText.Of(input.Text, env).Raw is var raw) CompositionCommit.CommitText(state, env, ComposedText.English(raw + " "), english: true, raw, rule: "Space: かなにならない子音で終わる英単語");
+        else if (SpaceCommitsAutoEnglish(input.Text, env) && TypedText.Of(input.Text, env).Raw is var raw) CompositionCommit.CommitText(state, env, ComposedText.English(raw + " "), rule: "Space: かなにならない子音で終わる英単語");
         else
         {
             ConversionStart.StartConversion(state, input, env, ConversionTrigger.Space);
@@ -219,7 +219,7 @@ internal static class TypingKeys
             }
         }
         CompositionCommit.Commit(state, scene, env);
-        KeyStrokes.PassKey(state, env);
+        CompositionOutput.PassCurrent(env);
     }
 
     /// <summary>

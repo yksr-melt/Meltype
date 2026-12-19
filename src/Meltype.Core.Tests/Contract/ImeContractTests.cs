@@ -317,43 +317,6 @@ public static class ImeContractTests
     }
 
     [Fact]
-    public static void CaretMoved_DoesNotRewriteThePreviousCommit()
-    {
-        // i Space want Space と続けて打つと、前の「い」を英語の I に確定し直す (#975)。キャレットを動かしてから打ったときは確定し直さない
-        static (Front Front, List<JsonElement> Outputs) TypeWantAfterI(bool moved)
-        {
-            var front = new Front();
-            front.Type("i ");
-            if (moved) front.Event("CommitRequested", moved: true);
-            var outputs = new List<JsonElement> { front.Key('w', moved: moved) };
-            outputs.AddRange(front.Type("ant "));
-            return (front, outputs);
-        }
-        static bool Rewrites(List<JsonElement> outputs) =>
-            outputs.SelectMany(o => Commits(o).EnumerateArray()).Any(c => c.GetProperty("removeBefore").ValueKind == JsonValueKind.String);
-
-        var (still, stillOutputs) = TypeWantAfterI(moved: false);
-        Assert.True(Rewrites(stillOutputs), "動かさなければ、前の語を確定し直す\n" + still.Trace);
-        Assert.Equal("I want ", still.Document, still.Trace);
-        Assert.Equal(0, still.Skipped.Count, "入力欄と合わない確定し直し: " + string.Join(", ", still.Skipped) + "\n" + still.Trace);
-        var (moved, movedOutputs) = TypeWantAfterI(moved: true);
-        Assert.True(!Rewrites(movedOutputs), "動かしたら、前の確定を消さない\n" + moved.Trace);
-        Assert.True(moved.Document.EndsWith("want ", StringComparison.Ordinal) && !moved.Document.StartsWith("I ", StringComparison.Ordinal), moved.Trace);
-    }
-
-    [Fact]
-    public static void Rewrites_AlwaysMatchWhatTheFrontCanApply()
-    {
-        // キャレットを動かさずに続けて打つ流れで、フロントが入れられない確定し直しを送らない
-        var front = new Front();
-        front.Type("i\n");
-        front.Type("want ");
-        front.Type("kyouha\n");
-        Assert.Equal("いwant きょうは", front.Document, front.Trace);
-        Assert.Equal(0, front.Skipped.Count, "入力欄と合わない確定し直し: " + string.Join(", ", front.Skipped) + "\n" + front.Trace);
-    }
-
-    [Fact]
     public static void Brackets_ReturnCaretBackWithTheCommit()
     {
         foreach (var enabled in new[] { false, true })
@@ -1498,7 +1461,7 @@ public static class ImeContractTests
     public static void CommitRequestedWithoutField_CommitsForTheComposingField()
     {
         // TSF は編集ロックを取れない旧欄から離れるとき、欄を読めないまま確定を求め、返った文字をあとで旧欄の変換中の範囲に入れる。
-        // 前の語の確定し直し (i → I) は入れない。欄の事実が無くても、変換中の欄 (Private) として学習しない。
+        // 欄の事実が無くても、変換中の欄 (Private) として学習しない。
         const string leave = ",\"caret\":{\"moved\":true,\"passedKey\":0,\"focusLeft\":true}";
         foreach (var isPrivate in new[] { false, true })
         {
@@ -1511,7 +1474,6 @@ public static class ImeContractTests
             var commits = Commits(front.Event("CommitRequested", extra: leave, omitField: true));
             Assert.Equal(1, commits.GetArrayLength(), front.Trace);
             Assert.Equal("かん", commits[0].GetProperty("text").GetString(), front.Trace);
-            Assert.Equal(JsonValueKind.Null, commits[0].GetProperty("removeBefore").ValueKind, front.Trace);
             Assert.True(front.Composition["t1"] is null, front.Trace);
 
             front.Type("nihongo ");
@@ -2173,18 +2135,6 @@ public static class ImeContractTests
             "案内は操作ガイドの設定を反映済みで渡す\n" + front.Trace);
         front.Settings.ShowGuide = false;
         Assert.Equal("", front.Key('\b').GetProperty("result").GetProperty("view").GetProperty("hint").GetString(), "操作ガイドを出さない設定では固定の案内を出さない\n" + front.Trace);
-    }
-
-    [Fact]
-    public static void Rewrites_NeedTheTextBeforeTheCaret()
-    {
-        // 確定し直しは、本体がキャレットの前の文字と照合できたときだけ。読めない・合わないなら、今の語だけを確定する
-        var front = new Front();
-        front.Type("i ");
-        front.Document = "pasted";
-        front.Type("want ");
-        Assert.True(front.Document.EndsWith("want ", StringComparison.Ordinal) && front.Document.StartsWith("pasted", StringComparison.Ordinal), front.Trace);
-        Assert.Equal(0, front.Skipped.Count, "合わない確定し直しを出さない\n" + front.Trace);
     }
 
     [Fact]

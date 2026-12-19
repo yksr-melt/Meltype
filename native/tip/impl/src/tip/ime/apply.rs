@@ -54,37 +54,18 @@ impl Ime {
                 (None, None) => tsf::selection(cookie, context).map(|s| s.range),
             };
             let Some(range) = range else { continue };
-            let moved_caret = match (&commit.remove_before, &commit.current_word) {
-                (Some(remove), Some(current)) => {
-                    // 確定し直し (今確定した語つき): 今の語をふつうに確定してから、次の編集セッションで、前に確定した文字ごと書き換える。
-                    // 同じ編集セッションで変換中の文字の外も書き換えると、Chrome はページに変換の終わり (compositionend) を伝えない。
-                    // 変換中の範囲を前に広げて書き換えると、Chrome では TF_E_RANGE_NOT_COVERED で失敗する (#262)
-                    let Some(written) = self.write_commit(cookie, context, &range, current.as_slice(), caret_back, trigger) else { continue };
-                    // 今の語の後ろの位置を覚えておき、書き換えるときにキャレットがそこにあるかを確かめる
-                    // (後ろに文字が入っても動かないように、両端とも前に寄せる)
-                    if let Some(end) = tsf::collapsed(cookie, &range, true)
-                        && unsafe { end.SetGravity(cookie, TF_GRAVITY_BACKWARD, TF_GRAVITY_BACKWARD) }.is_ok()
-                    {
-                        self.rewrite_before_caret(context, end, Wide::concat(&[remove, current]), commit.text.clone());
-                    }
-                    written.caret
-                }
-                _ => {
-                    // 確定し直し: 前に確定した文字を消して入れ直す。前の文字が確定したときのままでなければ (アプリが書き換えた・前の文字を読めない)、
-                    // 関係ない文字を消したり、古い文字に重ねて入れたりしないように、確定し直さない (変換中の文字は、次の確定でそのまま確定する)
-                    if let Some(remove) = commit.remove_before.as_ref().filter(|_| rewrites)
-                        && !extend_over_previous(cookie, &range, remove)
-                    {
-                        continue;
-                    }
-                    let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
-                    if let Some(count) = left_keys {
-                        self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
-                    }
-                    written.caret
-                }
-            };
-            next = moved_caret.or_else(|| tsf::collapsed(cookie, &range, true));
+            // 確定し直し: 前に確定した文字を消して入れ直す。前の文字が確定したときのままでなければ (アプリが書き換えた・前の文字を読めない)、
+            // 関係ない文字を消したり、古い文字に重ねて入れたりしないように、確定し直さない (変換中の文字は、次の確定でそのまま確定する)
+            if let Some(remove) = commit.remove_before.as_ref().filter(|_| rewrites)
+                && !extend_over_previous(cookie, &range, remove)
+            {
+                continue;
+            }
+            let Some(written) = self.write_commit(cookie, context, &range, commit.text.as_slice(), caret_back, trigger) else { continue };
+            if let Some(count) = left_keys {
+                self.move_caret_after_commit(cookie, context, &range, &commit.text, count);
+            }
+            next = written.caret.or_else(|| tsf::collapsed(cookie, &range, true));
         }
         match &result.view {
             Some(view) if !view.text.is_empty() => {
@@ -140,29 +121,6 @@ impl Ime {
                 if !ime.reinject(VK_LEFT.0 as u8) {
                     return;
                 }
-            }
-        });
-    }
-
-    /// 次の編集セッションで、キャレットの前の expected (前に確定した文字と今確定した語) を text に書き換える
-    fn rewrite_before_caret(&self, context: &ITfContext, end: ITfRange, expected: Wide, text: Wide) {
-        let me = self.me.clone();
-        let target = context.clone();
-        session::later(context, self.client, Access::Write, When::Async, move |cookie| {
-            let Some(ime) = me.upgrade() else { return };
-            // 動くまでに次の語を打ち始めていたら書き換えない
-            if ime.composing().is_some() {
-                return;
-            }
-            let Some(selection) = tsf::selection(cookie, &target) else { return };
-            // キャレットが今の語の後ろのまま (選んでいない) で、その前が expected のままのときだけ書き換える。
-            // キャレットが動いた (同じ文字が並んだ別の所へ動いたときも)・前の文字を読めないときは、今の語を確定したままにする
-            if !tsf::caret_at_end(cookie, &selection.range, &end) || !extend_over_previous(cookie, &selection.range, &expected) {
-                return;
-            }
-            ime.mark_own_edit(&target);
-            if ime.write_commit(cookie, &target, &selection.range, text.as_slice(), 0, Trigger::Key).is_none() {
-                ime.own_edit.set(false);
             }
         });
     }
