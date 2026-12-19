@@ -22,6 +22,20 @@ namespace Meltype.Tests;
 public static class TypingKeysTests
 {
     [Fact]
+    public static void RomajiTable_SymbolsOverrideBuiltInReadings()
+    {
+        using var dir = new TempDirectory();
+        dir.Write("romaji.txt", "; っ\n: ー\nz/ …\nz. ……\nz- ―\n");
+        var env = TestSupport.Env(CompositionDetector.CreateDefault(dir.Path));
+        foreach (var (keys, kana) in new[] { ("ka;ta", "かった"), ("ko:hi:", "こーひー"), ("z/", "…"), ("z.", "……"), ("z-", "―") })
+        {
+            var text = new Conversion.CompositionTextState();
+            foreach (var c in keys) text = text.Append(c);
+            Assert.Equal(kana, TypedText.Of(text, env).AllKana(final: true), keys);
+        }
+    }
+
+    [Fact]
     public static void ShiftSpace_WhenIdle_TypesFullWidthSpace()
     {
         // #24: 何も打っていないときの Shift+Space は全角スペース (名前の間など)。Space だけなら今までどおり半角
