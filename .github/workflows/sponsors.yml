@@ -1,12 +1,12 @@
 name: sponsors
 
-# README の「寄付してくださった方々」を GitHub Sponsors の一覧から作り直し、変わっていれば Pull Request を出す。
-# 名前を公開にしてくださった方だけを載せる (bots/github/sponsors.ts)。main には直接 push しない。
+# GitHub Sponsors の情報から README の「寄付してくださった方々」を更新し、変更があれば Pull Request を作成する。
+# 名前の公開を許可しているスポンサーのみを掲載する (bots/github/sponsors.ts)。main には直接 push しない。
 #
-# 一覧を読むトークン: 秘密 SPONSORS_TOKEN があればそれを使う (yksr-melt のトークン。classic なら read:user、
-# fine-grained なら「Account permissions → GitHub Sponsors: read」)。無ければ github.token で試す
-# (公開のスポンサーだけなら読めることがあるが、読めなければ失敗する)。
-# Pull Request を出すトークン: bot の GitHub App (vars.BOT_APP_ID) があればそれ (CI も流れる)、無ければ github.token。
+# スポンサー一覧の取得に使用するトークン: シークレット SPONSORS_TOKEN が設定されていれば使用する (yksr-melt のトークン。classic なら read:user、
+# fine-grained なら「Account permissions → GitHub Sponsors: read」)。未設定の場合は github.token を使用する
+# (公開スポンサーの情報を取得できる場合があるが、取得に失敗するとワークフローも失敗する)。
+# Pull Request の作成に使用するトークン: Bot の GitHub App (vars.BOT_APP_ID) が設定されていれば使用する (CI も起動する)。未設定の場合は github.token を使用する。
 on:
   schedule:
     - cron: '43 21 * * *'
@@ -20,7 +20,7 @@ concurrency:
   group: sponsors
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           if git diff --quiet -- README.md; then
-            echo "寄付してくださった方々は変わっていません"
+            echo "寄付してくださった方々の一覧に変更はありません。"
             exit 0
           fi
           branch=bot/sponsors
