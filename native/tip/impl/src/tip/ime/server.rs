@@ -21,7 +21,7 @@ impl Ime {
         match tsf::read_scope(cookie, context) {
             Scope::Password => Read::Password,
             Scope::Unreadable => Read::Unreadable,
-            Scope::Regular(traits) => Read::Field(self.field_text(cookie, context, traits)),
+            Scope::Regular(traits) => Read::Field(self.field_text(cookie, context, traits | self.window_traits())),
         }
     }
 
@@ -52,9 +52,11 @@ impl Ime {
     pub(super) fn field_for(&self, cookie: u32, context: &ITfContext, scope: Scope) -> Option<Field> {
         match scope {
             Scope::Password => Some(Field::Password),
-            Scope::Regular(traits) if !traits.is_empty() => Some(self.field_text(cookie, context, traits)),
+            Scope::Regular(traits) => {
+                let traits = traits | self.window_traits();
+                (!traits.is_empty()).then(|| self.field_text(cookie, context, traits))
+            }
             Scope::Unreadable => Some(Field::PrivateUnread),
-            Scope::Regular(_) => None,
         }
     }
 

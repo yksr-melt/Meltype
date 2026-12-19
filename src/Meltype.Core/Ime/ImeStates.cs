@@ -17,7 +17,8 @@ internal static class ImeStates
     public static ImeState InitialState(bool active, bool open, Settings settings, ImeField? field, bool entered, long rev)
     {
         var game = ImeFields.IsGame(field);
-        open &= !game;
+        // ゲームのチャット欄は、OS の IME が閉じていても日本語で始める (GameChat と同じ)
+        open = ImeFields.IsGameChat(field) || open && !game;
         // 最初のキーを打つ前でも、コードの行では IME を開いたまま英数を表示する (#1674)。
         var japanese = active && open && (field is null || !CodeLines.StartsInCode(field, settings));
         return new()

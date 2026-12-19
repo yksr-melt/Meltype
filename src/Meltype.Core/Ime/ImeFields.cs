@@ -50,7 +50,7 @@ internal static class ImeFields
     public static bool IsGame(ImeField? field) => IsGameApp(field) && !IsGameChat(field);
 
     /// <summary>
-    /// ゲームで、チャット欄が開いている (ImeTrait.ImeContext)。Meltype IME・macOS・Linux のフロントは ImeContext を送らないので、false。
+    /// ゲームで、チャット欄が開いている (ImeTrait.ImeContext)。macOS・Linux のフロントは ImeContext を送らないので、false。
     /// 仕様と OS ごとの事実は docs/dev/TEXT_ENTRY.md。変更したら同じ PR で更新する。
     /// </summary>
     public static bool IsGameChat(ImeField? field) =>

@@ -282,6 +282,7 @@ fn traits(list: &[InputScope]) -> Traits {
             )
         }),
         email: list.iter().any(|&s| matches!(s, IS_EMAIL_SMTPEMAILADDRESS | IS_EMAIL_USERNAME)),
+        ime_context: false,
     }
 }
 

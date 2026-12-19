@@ -767,6 +767,25 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void TipGame_ChatStartsJapanese()
+    {
+        // Meltype IME は、ゲームがチャット欄を閉じている間 (入力コンテキストを外している間) はキーも出来事も届かず、開くと結び付いた入力欄に入る
+        var front = new Front { InputMethod = InputMode.Tsf };
+        front.Traits.Add("Game");
+        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)) && !front.Open, "ゲームは英数で始める\n" + front.Trace);
+        front.Traits.Add("ImeContext");
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "チャット欄に入ったら、IME が閉じていても日本語\n" + front.Trace);
+        front.Type("ka");
+        Assert.Equal("か", front.Composition["t1"], front.Trace);
+        front.Key('\n');
+        Assert.Equal("か", front.Document, front.Trace);
+        front.Traits.Remove("ImeContext");
+        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)), "チャット欄を閉じたら英数\n" + front.Trace);
+        front.Traits.Add("ImeContext");
+        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "もう一度開いても日本語\n" + front.Trace);
+    }
+
+    [Fact]
     public static void GameTerminal_IsOnlyAGame()
     {
         // ゲームと判定した入力欄は、ターミナルの性質が付いていても、コードの入力欄として英数のまま通さない
