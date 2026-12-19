@@ -67,16 +67,18 @@ public static class ProjectInfo
     public const string ReleasesUrl = SourceUrl + "/releases";
 
     /// <summary>
-    /// GitHub の Issue の作成画面を、OS・版・実行環境を入れた状態で開く URL。
+    /// GitHub の Issue の作成画面を、版・実行環境を入れた状態で開く URL。
     /// template は .github/ISSUE_TEMPLATE のファイル名 (1-bug.yml / 2-misdetection.yml / 4-idea.yml)。欄は id で入れる。
+    /// OS の欄の id はひな形ごとに違う (1-bug.yml は frontend、2-misdetection.yml は os) ので、呼ぶ側が足す。
     /// ひな形を選ぶ画面 (issues/new/choose) を開くと、選んだあとの画面に URL の値が引き継がれず空欄になる (issue #877)。
     /// </summary>
-    public static string GitHubReportUrl(string template, string os, string version, string environment) =>
-        $"{SourceUrl}/issues/new?template={Uri.EscapeDataString(template)}&os={Uri.EscapeDataString(os)}" +
+    public static string GitHubReportUrl(string template, string version, string environment) =>
+        $"{SourceUrl}/issues/new?template={Uri.EscapeDataString(template)}" +
         $"&version={Uri.EscapeDataString(version)}&environment={Uri.EscapeDataString(environment)}";
 
     /// <summary>不具合報告 (1-bug.yml) を開く URL (設定アプリの「GitHub で報告…」)。</summary>
-    public static string BugReportUrl(Settings settings) => GitHubReportUrl("1-bug.yml", BugReportOs(settings), CoreVersion, Environment(settings));
+    public static string BugReportUrl(Settings settings) =>
+        GitHubReportUrl("1-bug.yml", CoreVersion, Environment(settings)) + $"&frontend={Uri.EscapeDataString(BugReportOs(settings))}";
 
     /// <summary>
     /// 1-bug.yml の OS の選択肢 (ひな形の選択肢と同じ文字列でないと選ばれない)。
@@ -93,7 +95,8 @@ public static class ProjectInfo
     /// Zenzai の欄は、直したときの「Zenzai を使う」の設定 (Correction.Zenzai) で入れる。分からなければ空のまま (issue #1197)。
     /// </summary>
     public static string MisdetectionReportUrl(Meltype.Diagnostics.Correction correction, string os, string version, string environment) =>
-        GitHubReportUrl("2-misdetection.yml", os, version, environment) +
+        GitHubReportUrl("2-misdetection.yml", version, environment) +
+        $"&os={Uri.EscapeDataString(os)}" +
         $"&title={Uri.EscapeDataString("[誤判定] " + correction.Typed)}" +
         $"&typed={Uri.EscapeDataString(correction.Typed)}" +
         $"&actual={Uri.EscapeDataString(correction.Shown)}" +

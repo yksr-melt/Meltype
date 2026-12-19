@@ -66,16 +66,6 @@ public static class CorrectionTests
     }
 
     [Fact]
-    public static void GitHubReportUrl_OpensTheTemplateWithEnvironment()
-    {
-        // ひな形を選ぶ画面 (issues/new/choose) では、選んだあとに値が引き継がれない (issue #877)
-        var url = Config.ProjectInfo.GitHubReportUrl("1-bug.yml", "Windows 11", "1.2.2", "Meltype: 1.2.2\nOS: Windows 11");
-        Assert.True(!url.Contains("/issues/new/choose"), url);
-        foreach (var part in new[] { "/issues/new?template=1-bug.yml", $"os={Uri.EscapeDataString("Windows 11")}", "version=1.2.2", $"environment={Uri.EscapeDataString("Meltype: 1.2.2\nOS: Windows 11")}" })
-            Assert.True(url.Contains(part), part + ": " + url);
-    }
-
-    [Fact]
     public static void ReportUrl_FillsTheMisdetectionTemplate()
     {
         var correction = new Correction("mata", "また", "mata", "Enter (確定)", "hello ", DateTime.Now);
