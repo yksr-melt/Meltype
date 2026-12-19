@@ -37,10 +37,23 @@ internal readonly record struct Deadline
 
     public bool Passed => !_unbounded && Remaining <= TimeSpan.Zero;
 
-    /// <summary>
-    /// 時刻になったら passed を呼ぶ (待っている側を起こす)。<see cref="Unbounded"/> なら呼ばない。止めるときは返り値を Dispose する。
-    /// 過ぎていればこの中で呼ぶことがあるので、呼ぶ側は待つ前に <see cref="Passed"/> を確かめる。
-    /// </summary>
-    public IDisposable? OnPassed(Action passed) =>
-        _unbounded ? null : (_time ?? TimeProvider.System).CreateTimer(_ => passed(), null, Remaining, Timeout.InfiniteTimeSpan);
+    /// <summary>task が終わるまで、この時刻まで待つ。終わったら true。</summary>
+    public bool Wait(Task task)
+    {
+        if (_unbounded)
+        {
+            task.Wait();
+            return true;
+        }
+        if (Passed) return task.IsCompleted;
+        try
+        {
+            task.WaitAsync(Remaining, _time!).Wait();
+            return true;
+        }
+        catch (AggregateException ex) when (ex.InnerException is TimeoutException)
+        {
+            return false;
+        }
+    }
 }

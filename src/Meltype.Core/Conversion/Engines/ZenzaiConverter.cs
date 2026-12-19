@@ -171,8 +171,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
             EnsureStarting();
             if (!_ready || _endpoint is null) return null;
         }
-        _worker.Submit(live);
-        if (!_worker.Wait(live, request.Deadline)) return null;
+        if (!_worker.SubmitAndWait(live, request.Deadline)) return null;
         lock (_gate) return _cache.TryGetValue(live.Key, out var answered) ? answered : null;
     }
 

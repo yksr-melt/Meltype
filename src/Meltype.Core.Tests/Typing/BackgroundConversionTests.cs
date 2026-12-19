@@ -69,7 +69,7 @@ public static class BackgroundConversionTests
         worker.Submit(2);
         worker.Submit(3);
         first.Set();
-        Assert.True(worker.Wait(3, Deadline.Unbounded), "最後の要求が終わる");
+        Assert.True(worker.SubmitAndWait(3, Deadline.Unbounded), "最後の要求が終わる");
         lock (processed) Assert.Equal("1,3", string.Join(",", processed));
     }
 
@@ -93,9 +93,8 @@ public static class BackgroundConversionTests
             if (n == 3) finished.Set();
         }, settle, time);
 
-        worker.Submit(1);
-        // 最初の要求だけ Wait で待ち、時計を進めずに推論を始める。
-        var first = Task.Run(() => worker.Wait(1, Deadline.Unbounded));
+        // 最初の要求だけ答えを待ち、時計を進めずに推論を始める。
+        var first = Task.Run(() => worker.SubmitAndWait(1, Deadline.Unbounded));
         try
         {
             Assert.True(started.Wait(5000), "1 は処理中");
@@ -108,7 +107,7 @@ public static class BackgroundConversionTests
             release.Set();
         }
         Assert.True(first.Result);
-        // 3 を Wait で急がせず、時計も進めない。1 の処理中に 2 の予約から 60 ms 経っている。
+        // 3 の答えを待たず、時計も進めない。1 の処理中に 2 の予約から 60 ms 経っている。
         Assert.True(finished.Wait(5000), "最新の要求はもう一度 60 ms 待たずに処理する");
         lock (processed) Assert.Equal("1,3", string.Join(",", processed));
     }
@@ -119,18 +118,17 @@ public static class BackgroundConversionTests
         var time = new FakeTimeProvider();
         using var release = new ManualResetEventSlim();
         using var worker = new LatestRequestWorker<int>(_ => release.Wait(), TimeSpan.Zero, time);
-        worker.Submit(1);
         var deadline = Deadline.After(time, TimeSpan.FromMilliseconds(50));
-        var waiting = Task.Run(() => worker.Wait(1, deadline));
+        var waiting = Task.Run(() => worker.SubmitAndWait(1, deadline));
         time.Advance(TimeSpan.FromMilliseconds(50));
         Assert.True(!waiting.Result, "終わらないまま時刻を過ぎたら false");
         release.Set();
-        Assert.True(worker.Wait(1, Deadline.Unbounded), "終われば true");
+        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "終われば true");
 
         // 時計を進めないので、settle を待てば終わらない
         using var settling = new LatestRequestWorker<int>(_ => { }, TimeSpan.FromSeconds(5), time);
         settling.Submit(1);
-        Assert.True(settling.Wait(1, Deadline.Unbounded), "Wait で待たれている要求は settle を待たない");
+        Assert.True(settling.SubmitAndWait(1, Deadline.Unbounded), "答えを待たれている要求は settle を待たない");
     }
 
     [Fact]
@@ -142,10 +140,8 @@ public static class BackgroundConversionTests
             Interlocked.Increment(ref calls);
             if (n == 1) throw new InvalidOperationException("試し");
         }, TimeSpan.Zero, new FakeTimeProvider());
-        worker.Submit(1);
-        Assert.True(worker.Wait(1, Deadline.Unbounded), "例外でも終わる");
-        worker.Submit(2);
-        Assert.True(worker.Wait(2, Deadline.Unbounded), "次の要求も処理する");
+        Assert.True(worker.SubmitAndWait(1, Deadline.Unbounded), "例外でも終わる");
+        Assert.True(worker.SubmitAndWait(2, Deadline.Unbounded), "次の要求も処理する");
         Assert.Equal(2, Volatile.Read(ref calls));
     }
 
