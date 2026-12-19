@@ -25,6 +25,28 @@ internal static class AboutPage
             if (!await owner.Launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(AppPaths.DataDirectory)))
                 Pages.Show(message, "フォルダーを開けませんでした。上のパスをファイルマネージャーで開いてください。", error: true);
         });
+        var editRomaji = SettingEditors.Button("ローマ字の表を編集", async () =>
+        {
+            var directory = Path.Combine(AppPaths.DataDirectory, "dictionaries");
+            var file = new FileInfo(Path.Combine(directory, "romaji.txt"));
+            try
+            {
+                Directory.CreateDirectory(directory);
+                // すでに編集した表を上書きしない。エディターを起動する前にファイルを閉じる。
+                if (!file.Exists)
+                {
+                    using var writer = new StreamWriter(file.Open(FileMode.CreateNew, FileAccess.Write));
+                    writer.WriteLine("# 1 行に綴りとかなを空白で区切って書きます。保存後に Meltype を再起動してください。");
+                    writer.WriteLine("# kz かん");
+                }
+                if (!await owner.Launcher.LaunchFileInfoAsync(file))
+                    Pages.Show(message, $"テキストエディターで {file.FullName} を開いてください。", error: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Pages.Show(message, $"ローマ字の表を開けませんでした。{ex.Message}", error: true);
+            }
+        });
         var source = SettingEditors.Button("ソースコード", async () => await owner.Launcher.LaunchUriAsync(new Uri(ProjectInfo.SourceUrl)));
         Control[] home = OperatingSystem.IsWindows() ? [.. WindowsCards.Home()] : [Report(owner, store)];
         Control[] bottom = OperatingSystem.IsWindows() ? [.. WindowsCards.Bottom()] : [];
@@ -43,7 +65,7 @@ internal static class AboutPage
                 Pages.Heading("データフォルダー"),
                 Pages.Hint("設定 (config.json)・ユーザー辞書・学習データ・定型文・ログの置き場所です。"),
                 folder,
-                Pages.Row(open),
+                Pages.Row(open, editRomaji),
                 message),
             .. bottom,
         ]);
