@@ -170,7 +170,7 @@ public static class SegmentationTests
         // #1541・#1637・#1530・#1638: IME や OS の名前がかなに割れる
         // #1615: 国名 / #1651: アーティスト名
         foreach (var word in new[] { "fcitx5", "iGPU", "iCloud", "AsahiLinux", "azooKey", "hazkey", "mozkey", "Benin", "Panama", "Tonga", "Madagascar", "picco", "nqrse",
-            // #1650: CLDR の国・地域名から作った countries.txt
+            // #1650: CLDR の国・地域名から作った語の辞書 countries.txt
             // Congo - Kinshasa は、フロントを通すと Kinしゃさ になる
             "Bermuda", "Puerto Rico", "Central African Republic", "Clipperton Island", "Palestinian Territories" })
         {

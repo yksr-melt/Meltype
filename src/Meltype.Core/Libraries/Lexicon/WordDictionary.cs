@@ -45,6 +45,7 @@ internal sealed record Word(string Surface, WordClass Class, string? Spelling, b
 
 /// <summary>
 /// 語の辞書 (1 行に 1 語。<c>表記&lt;TAB&gt;CLASS 品詞&lt;TAB&gt;SPELLING 綴り&lt;TAB&gt;VARIANT&lt;TAB&gt;READING 読み [SHORTENED] [MISSPELLED] [RARE] …</c>)。
+/// READING と SPELLING のどちらかは要る。読みの無い語 (英語の固有名詞 Heroku) は、打った綴りだけで引く。
 /// 読めない行は飛ばさずに例外にする。組み込みの辞書の形式の検査は、テストで全行を読むことで行う。
 /// RARE はよく使う語でない読み (分野の辞書の語)。Mozc に渡す語は同じ読みの Mozc の語の後ろに出し (make-meltype-dictionary.py)、
 /// 読みで文節をまとめず (<see cref="AppendReadingTable"/>)、日英の判定では重い語にする (<see cref="JudgingTexts"/>)。
@@ -151,6 +152,7 @@ internal static class WordDictionary
     /// 語の辞書の、英字の綴り (SPELLING) のある語と、その RARE でない読み。辞書の名前の順・行の順。一度だけ作る。
     /// 英字で打った語の大文字小文字と日英の判定 (ProperNouns)・日英の判定の読み (CommonReadings)・英字の名前の予測 (Predictor) に使う。
     /// 読みがどれも RARE の語 (分野の辞書の tis・itoh・医療の略語 IABP) は入れない。短い綴りや人名を英語と判定すると、日英の判定を誤る。
+    /// 読みの無い語 (英語の固有名詞) は入れる。
     /// </summary>
     public static ImmutableArray<SpelledWord> SpelledWords => SharedSpelledWords.Value;
 
@@ -167,7 +169,7 @@ internal static class WordDictionary
                 {
                     if (!reading.Rare) texts.Add(line[reading.Text].ToString());
                 }
-                if (texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
+                if (readings.Count == 0 || texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
             });
         }
         return words.ToImmutable();
@@ -217,6 +219,7 @@ internal static class WordDictionary
     /// <item>RARE の読みは Rare (readings-rare.txt と同じ重い日本語の語) にする。分野の辞書 (人名・駅名など 6 万語) を Common にすると、英単語を日本語と読む (she → しぇ・babe → ばべ)</item>
     /// <item>絵文字の辞書 (dictionaries/special/emoji*.txt) の読み (あおいはーと) は打つ語でないので入れない (omen → おめん・pain → ぱいん になる)。英字の表記の語の読みとひらがなでない読みも入れない</item>
     /// <item>綴りは英小文字だけで 5 文字以上。4 文字以下には、ローマ字として読める綴り (mino・nisa: 日本人名を minoせき にする) と頭字語 (ip・hd・min: minnani を minなに にする) が多い</item>
+    /// <item>読みの無い語 (国名・英語の固有名詞) の綴りは入れない。日英の判定には ProperNouns が使い、ローマ字として最後まで読める綴り (marino・samoa) はそこで外している (#1869 のワークアラウンド)。ここに入れると marinochan が marinoちゃん になる</item>
     /// </list>
     /// </summary>
     public static (string Common, string Rare, string Spellings) JudgingTexts => SharedJudgingTexts.Value;
@@ -230,7 +233,7 @@ internal static class WordDictionary
         {
             Scan(name, DictionarySource.ReadEmbedded(name, folder), (line, facts, readings) =>
             {
-                if (facts.Spelling is { } range && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
+                if (readings.Count > 0 && facts.Spelling is { } range && line[range] is { Length: >= 5 } spelling && !spelling.ContainsAnyExcept(LowerLetters)) spellings.Append(spelling).Append('\n');
                 if (line[facts.Surface].ContainsAny(AsciiLetters)) return;
                 var kind = ConjugationKind(facts.Class);
                 foreach (var reading in readings)
@@ -343,7 +346,7 @@ internal static class WordDictionary
             }
         }
         if (wordClass is not { } resolved) throw new FormatException("CLASS が無い");
-        if (readings.Count == 0) throw new FormatException("READING が無い");
+        if (readings.Count == 0 && spelling is null) throw new FormatException("READING も SPELLING も無い");
         return new(surface!.Value, resolved, spelling, variant);
     }
 

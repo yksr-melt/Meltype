@@ -1147,7 +1147,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>
-    /// 英字のほかに数字・記号を含む固有名詞 (propernouns.txt の yachi8000・.NET・Node.js) の終わり。start からの文字が一覧にあるとき (前後に日本語が続いてもよい)。
+    /// 英字のほかに数字・記号を含む固有名詞 (yachi8000・.NET・Node.js) の終わり。start からの文字が一覧にあるとき (前後に日本語が続いてもよい)。
     /// 英字の部分がローマ字として読めても、数字の前で区切ってかなにしない (やち8000 にしない: issue #1013)。
     /// 名前の . は句点にしない (いまつくってる。NET にしない: #2660)。
     /// </summary>

@@ -1,0 +1,58 @@
+# Meltype 英語の固有名詞のうち、ローマ字として最後まで読める綴りの語 (正しい大文字小文字で書く)
+# ワークアラウンド (#1869): Core は語の辞書の英字の固有名詞のうち、ローマ字として最後まで読める綴り (heroku・youtube) を日英の判定に入れない (ProperNouns.cs)。
+# それでも英語にする語を、確かめてここに書く。#1869 で判定を直したら、語の辞書に移してこの表を消す。
+# ほかの英語の固有名詞は語の辞書 (dictionaries/words/english-propernouns.txt・brands.txt) に書く。
+# %LOCALAPPDATA%\Meltype\dictionaries\propernouns.txt に同じ形式で書くと追加できる。
+
+# IT・サービス
+Heroku Supabase
+Miro Jira
+Gemma
+Echo Siri
+Opera
+Maya
+Node Deno Bun
+Apache
+# 企業・ブランド
+Nike Puma Omega
+Kia
+Domino
+# 地名
+Peru Rome
+Russia Kenya Nigeria Europe Asia Oceania
+India China Korea Taiwan Taipei Singapore Hanoi
+Indonesia Hawaii
+Manhattan Miami
+Toronto Dubai Doha
+# 人名 (英語圏の名前。日本語の語と同じ綴りのものは除く)
+Mike
+Ethan Mason Joshua Ryan Nathan
+Susan Karen Emma Mia
+Zoe Amanda
+Joe Ben Dan Hugo
+Obama Biden
+# --- 追加 (2026-09) ---
+# AI・開発ツール
+Huihui
+Kibana
+# 会社・サービス
+Adyen
+Seagate
+Asana
+Danone Heineken
+Zorin Yann Wakatte
+# 地名 (英語で書くことが多いもの)
+Sweden
+# テスターのチャット (summary.json) で英字のまま打たれていた名前
+Zenfone
+# 音楽 (アーティスト名。ローマ字として読める・大文字の語 + 日本語に区切れてしまう名前: #303)
+Ariana Sheeran Beabadoobee Iann
+# Issue #1615 (国名)
+Benin Eswatini Haiti Kiribati Namibia Panama Suriname Tonga Uganda
+# ローマ字として読める、語の辞書の英字の固有名詞 (brands.txt・competitive-programming.txt・voice-synthesis.txt)
+Ubuntu Debian Fedora Azure Firebase YouTube Notion Yahoo Baidu Kakao OpenAI Gemini Safari OneNote
+Nintendo Tauri Nikon IKEA Ferrari Audi Hyundai iZotope Ozone Zenzai Karukan OpenUtau
+# Issue #2829 (Baba Is You の語)・#2833 (競技プログラミング)
+baba keke fofo jiji chokudai joi IME
+# 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX になっていた)
+KWin

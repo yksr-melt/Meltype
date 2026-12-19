@@ -143,6 +143,19 @@ public static class WordDictionaryTests
         // 分野の辞書の英字の固有名詞 (domain-names.txt の ITOH・domain-propernouns.txt の TIS) は、日英の判定と英字の名前の予測に入れない
         Assert.DoesNotContain(WordDictionary.SpelledWords, w => w.Spelling is "itoh" or "tis");
         Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "xiaomi");
+        // 読みの無い語 (countries.txt の Afghanistan) は入れる
+        Assert.Contains(WordDictionary.SpelledWords, w => w.Spelling == "afghanistan" && w.Readings.IsEmpty);
+    }
+
+    [Fact]
+    public static void SpelledProperNouns_AgreeOnSurfaceAcrossDictionaries()
+    {
+        // ProperNouns は綴りで引いて表記を返すので、同じ綴りの固有名詞は辞書をまたいでも表記を 1 つにする (Gucci と GUCCI を両方書かない)
+        var conflicts = WordDictionary.SpelledWords.Where(w => w.Class == WordClass.ProperNoun)
+            .GroupBy(w => w.Spelling, StringComparer.Ordinal)
+            .Where(g => g.Select(w => w.Surface).Distinct(StringComparer.Ordinal).Count() > 1)
+            .Select(g => string.Join(" / ", g.Select(w => w.Surface).Distinct(StringComparer.Ordinal)));
+        Assert.Empty(conflicts);
     }
 
     [Fact]
@@ -156,7 +169,8 @@ public static class WordDictionaryTests
             "ChatGPT\tCLASS NOUN\tSPELLING chatgpt\tREADING ちゃっとじーぴーてぃー\tREADING ちゃっぴー SHORTENED",
             "氣\tCLASS NOUN\tVARIANT\tREADING き",
             "上\tCLASS NOUN\tREADING うえ\tREADING かみ RARE\r",
-            "Louis Vuitton\tCLASS PROPER_NOUN\tSPELLING louis vuitton\tREADING るいゔぃとん"));
+            "Louis Vuitton\tCLASS PROPER_NOUN\tSPELLING louis vuitton\tREADING るいゔぃとん",
+            "Heroku\tCLASS PROPER_NOUN\tSPELLING heroku"));
         Assert.Equal(
             [
                 new Word("#⃣", WordClass.Symbol, null, false, [new("しゃーぷ", false, false, false)]),
@@ -164,6 +178,7 @@ public static class WordDictionaryTests
                 new Word("氣", WordClass.Noun, null, true, [new("き", false, false, false)]),
                 new Word("上", WordClass.Noun, null, false, [new("うえ", false, false, false), new("かみ", false, false, true)]),
                 new Word("Louis Vuitton", WordClass.ProperNoun, "louis vuitton", false, [new("るいゔぃとん", false, false, false)]),
+                new Word("Heroku", WordClass.ProperNoun, "heroku", false, []),
             ],
             words,
             (a, b) => a.Surface == b.Surface && a.Class == b.Class && a.Spelling == b.Spelling && a.Variant == b.Variant && a.Readings.SequenceEqual(b.Readings));
@@ -178,7 +193,7 @@ public static class WordDictionaryTests
 
     [Theory]
     [InlineData("上\tREADING うえ")]                                  // CLASS が無い
-    [InlineData("上\tCLASS NOUN")]                                     // READING が無い
+    [InlineData("上\tCLASS NOUN")]                                     // READING も SPELLING も無い
     [InlineData("上\tCLASS NOUN\tCLASS NOUN\tREADING うえ")]
     [InlineData("上\tCLASS PLACE\tREADING うえ")]
     [InlineData("上\tCLASS NOUN\tREADING うえ\tREADING うえ RARE")]

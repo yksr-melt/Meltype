@@ -7,7 +7,7 @@ using Meltype.Libraries.Lexicon;
 namespace Meltype.Detection;
 
 /// <summary>
-/// 英語の固有名詞 (dictionaries/tables/propernouns.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
+/// 英語の固有名詞 (語の辞書の CLASS PROPER_NOUN で SPELLING のある語と、dictionaries/tables/propernouns-even-if-romaji.txt)。小文字で引き、正しい大文字小文字の形 (GitHub, iPhone) を返す。
 /// ローマ字としても読めてしまう固有名詞 (amazon, adobe) を英語として扱うのに使う。
 /// </summary>
 internal sealed class ProperNouns
@@ -30,21 +30,18 @@ internal sealed class ProperNouns
     private static ProperNouns LoadBuiltIn()
     {
         var canonical = new Dictionary<string, string>(StringComparer.Ordinal);
-        // ワークアラウンド (#1869): 語の辞書の英字の固有名詞と国・地域名は、ローマ字として最後まで読める語 (TOKAI・Oman・San) を入れない。
+        // ワークアラウンド (#1869): 語の辞書の英字の固有名詞は、ローマ字として最後まで読める語 (TOKAI・Oman・San) を入れない。
         // 固有名詞を語の頭でも英語と判定するので、日本語の語の頭とぶつかる (omanjuu → oman中・tokai → TOKAI)。
         // #1869 で判定を直したら、この絞り込みを外してすべて入れる (#1615 の方針)。
-        // それまで英語にしたい語は、確かめて propernouns.txt に書く (Benin・Panama・baba)
+        // それまで英語にしたい語は、確かめて propernouns-even-if-romaji.txt に書く (Benin・Panama・baba)
         var romaji = new RomajiDetector();
         bool English(string word) => romaji.Analyze(word, final: true) is not { IsValid: true, Partial: "" };
-        // propernouns.txt を後に読み、同じ語の大文字・小文字は propernouns.txt の形にする (Asus・Nvidia)
         foreach (var word in WordDictionary.SpelledWords)
         {
             // 空白を含む綴り (louis vuitton) は、判定で 1 つの語として区切らないので入れない
             if (word.Class == WordClass.ProperNoun && !word.Spelling.Contains(' ') && English(word.Spelling)) canonical[word.Spelling] = word.Surface;
         }
-        AddText(canonical, DictionarySource.ReadEmbedded("propernouns.txt"));
-        // Unicode CLDR の国・地域名の語 (tools/make-countries.ts で作る。#1615)
-        AddText(canonical, DictionarySource.ReadEmbedded("countries.txt"), English);
+        AddText(canonical, DictionarySource.ReadEmbedded("propernouns-even-if-romaji.txt"));
         return new ProperNouns(canonical);
     }
 
@@ -59,8 +56,7 @@ internal sealed class ProperNouns
         return new ProperNouns(canonical);
     }
 
-    /// <param name="accept">小文字の語を入れるか。null ならすべて入れる。</param>
-    private static void AddText(Dictionary<string, string> canonical, string text, Func<string, bool>? accept = null)
+    private static void AddText(Dictionary<string, string> canonical, string text)
     {
         foreach (var line in DictionarySource.LinesWithoutComments(text))
         {
@@ -69,7 +65,6 @@ internal sealed class ProperNouns
                 // 記号を含む名前 (.NET・Node.js・C++) も入れる。英字のほかに数字・記号を含む語は、ReadingLattice が前後の日本語と区切って英字にする
                 if (!word.All(c => c is > ' ' and < '\x7f')) continue;
                 var lower = word.ToLowerInvariant();
-                if (accept?.Invoke(lower) == false) continue;
                 canonical[lower] = word;
             }
         }

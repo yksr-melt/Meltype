@@ -66,7 +66,7 @@ const dictionaries: Record<string, Config> = {
         .map((w) => `「${w}」がカタカナでない`),
     ]),
   },
-  "propernouns.txt": {
+  "propernouns-even-if-romaji.txt": {
     // Core (ProperNouns) は空白・タブ・, で区切った語のうち、ASCII の図形文字だけの語を登録し、それ以外は黙って捨てる。
     // 英字を含まない語は、判定で固有名詞として区切らない
     format: words((w) =>
@@ -319,8 +319,6 @@ const dictionaries: Record<string, Config> = {
     sections: keigoSection,
   },
 };
-// 国名の語 (tools/make-countries.ts で作る)。Core は propernouns.txt と同じく読む
-dictionaries["countries.txt"] = dictionaries["propernouns.txt"]!;
 
 function spaced(check: (reading: string, rest: string[]) => Problem[]): Format {
   return (line) => {
