@@ -1,0 +1,13 @@
+# - は基本的にマイナス (半角の -) にし、前の文字がかなのときだけ長音にする
+# マークダウンのバレット
+- list	- list
+# 英単語間の区切り
+pre-release	pre-release
+# 検索の除外条件
+-muted	-muted
+# 数式のマイナス
+-10	-10
+# 長音
+sa-ba-	さーばー
+# フラグ
+-v --verbose	-v --verbose

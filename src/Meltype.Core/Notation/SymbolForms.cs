@@ -11,7 +11,7 @@ internal static class SymbolForms
 {
     /// <summary>
     /// c が、形を表示するときに決める打った記号か。
-    /// - は長音 (ー) として読み、, . は句読点として読む (TypedMarks) ので含めない。
+    /// - は長音か半角かを読みで決め (KeyReader.JoinHyphens)、, . は句読点として読む (TypedMarks) ので含めない。
     /// </summary>
     public static bool Is(char c) => c is >= '!' and <= '~' && !char.IsAsciiLetterOrDigit(c) && c is not ('-' or ',' or '.');
 

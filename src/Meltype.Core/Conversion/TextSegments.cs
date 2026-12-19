@@ -187,25 +187,21 @@ internal static class TextSegments
         return selected;
     }
 
-    /// <summary>語の頭に付ける記号 (--expect のオプション、/repro のコマンド)。</summary>
-    // 語の途中の - (こーひー|shop) は対象にしない
-    private static readonly FrozenSet<string> WordPrefixes = ["-", "/"];
-
     /// <summary>
-    /// 語の頭に付ける記号 (- /) は、打った時点ではまだ後ろが分からないので長音・中黒 (打ち始めの /) になる。続けて打った同じ記号ごと、
-    /// すぐ後ろが英語なら半角にする (ーーexpect: issue #1544、・repro: issue #1736)。半角にする単位の番号を返す。
+    /// 打ち始めに打った / (/repro のコマンド) は、打った時点ではまだ後ろが分からないので中黒になる。続けて打った / ごと、
+    /// すぐ後ろが英語なら半角にする (・repro: issue #1736)。半角にする単位の番号を返す。
     /// ほかの記号 (*excel の *) の形は、表示・確定するときに決める (<see cref="NotationRules.Show"/>)。
     /// </summary>
     private static HashSet<int> HalfWidthWordPrefixes(TypedText text, IReadOnlyList<CompositionSegment> segments)
     {
         var units = text.Units;
-        if (text.KanaInput || !units.Any(u => WordPrefixes.Contains(u.Raw) && u.Kana != u.Raw)) return [];
+        if (text.KanaInput || !units.Any(IsSlashAsDot)) return [];
         // 打った英字の 1 文字ずつが英語の区間か
         var english = new List<bool>();
         foreach (var segment in segments) foreach (var _ in segment.Raw) english.Add(segment.IsEnglish);
         var offsets = new int[units.Count];
         for (int i = 0, offset = 0; i < units.Count; offset += units[i].Raw.Length, i++) offsets[i] = offset;
-        bool IsWordPrefix(int i) => WordPrefixes.Contains(units[i].Raw) && units[i].Kana != units[i].Raw && (i == 0 || units[i - 1].Raw == " ");
+        bool IsWordPrefix(int i) => IsSlashAsDot(units[i]) && (i == 0 || units[i - 1].Raw == " ");
         // i 番目の単位 (最後の単位の後ろなら入力途中の子音) が英語の区間の英字で始まるか
         bool StartsEnglish(int i) => i < units.Count ? offsets[i] < english.Count && english[offsets[i]] && char.IsAsciiLetter(units[i].Raw[0])
             : text.Pending.Length > 0 && segments.Count > 0 && segments[^1].IsEnglish;
@@ -221,6 +217,8 @@ internal static class TextSegments
         }
         return halfWidth;
     }
+
+    private static bool IsSlashAsDot(CompositionUnit unit) => unit is { Raw: "/", Kana: not "/" };
 
     /// <summary>今の原文の保護区間 (原文が変わったら再計算する)。</summary>
     public static IReadOnlyList<ProtectedSpan> ProtectedSpans(this TypedText text) =>
