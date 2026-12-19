@@ -1,15 +1,15 @@
-# リリース。タグ (v*) の push と、bot の /release・/pre-release (タグで workflow_dispatch する) で動く。
-# windows.yml・mac.yml・linux.yml・tui.yml を呼んで配布物を作り、タグならリリースに添付する。
-#   publish             … 配布物をタグのリリースに添付して公開する (bot が作った下書きがあれば、それに付ける)。main の Web サイトのデプロイ (web.yml) が終わるのを待つ
-#   homebrew            … Casks/meltype.rb の更新 PR を作る (main は PR 必須のため)
-#   winget              … winget-pkgs に新しい版の PR を出す (winget.yml)
-#   packages            … apt・dnf・pacman・Flatpak のリポジトリを https://pkg.meltype.moe に公開する (packages.yml)
-# homebrew・winget・packages は publish のあと (どれかの配布物が失敗したら、どこにも公開しない)。
-# この 3 つはプレリリース (版に - が入るタグ) では動かさない: どれも使う人を選ばずに更新を届けるので、正式版を使っている人にプレリリースが入る。
-# apt のリポジトリは最後に公開した版しか持たないので、プレリリースを出すと正式版を入れ直すこともできなくなる。
-# タグでなく手動実行したときは、テスト版の配布物を Artifacts に置くだけ。
-# 呼ぶワークフローには書き込みの権限を渡さない。書き込みはこのファイルのジョブだけがする。
-# 秘密は、呼ぶワークフローが on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
+# タグ (v*) の push、または Bot の /release・/pre-release による workflow_dispatch でリリースを実行する。
+# windows.yml・mac.yml・linux.yml・tui.yml を呼び出して配布物を作成し、タグからの実行時はリリースに添付する。
+#   publish             … 配布物をリリースに添付して公開する (Bot が作成した下書きがあれば使用する)。main の Web サイトのデプロイ (web.yml) の完了を待つ。
+#   homebrew            … Casks/meltype.rb を更新する PR を作成する (main は PR 必須のため)
+#   winget              … winget-pkgs に新しいバージョンの PR を作成する (winget.yml)
+#   packages            … apt・dnf・pacman・Flatpak のパッケージリポジトリを https://pkg.meltype.moe で公開する (packages.yml)
+# homebrew・winget・packages は publish の完了後に実行する (配布物のビルドに失敗した場合は公開しない)。
+# この 3 つはプレリリース (タグ名に - を含む場合) では実行しない: これらは利用者を限定せずに更新を配信するため、正式版の利用者にもプレリリースが配信されてしまう。
+# apt のリポジトリは最後に公開したバージョンのみを保持するので、プレリリースを公開すると、正式版の再インストールもできなくなる。
+# タグでなく手動実行したときは、テスト用の配布物を Artifacts にアップロードするだけで、公開はしない。
+# 呼び出し先のワークフローには書き込み権限を付与しない。書き込みはこのワークフロー内のジョブのみが行う。
+# シークレットは呼び出し先が on.workflow_call.secrets に宣言したものだけを渡す (secrets: inherit にしない)。
 name: release
 
 on:
@@ -24,7 +24,7 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -53,7 +53,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [windows, mac, linux, tui]
     runs-on: ubuntu-latest
-    # web.yml の 2 つのジョブの上限 (10 分ずつ) と、配布物の添付の 10 分
+    # web.yml の 2 ジョブ (各 10 分) と、配布物の添付 (10 分) を考慮する。
     timeout-minutes: 30
     permissions:
       contents: write
@@ -61,8 +61,8 @@ jobs:
       actions: read
       checks: read
     steps:
-      # Web サイトはリリースの本文を公開と同時に載せるので、本文の新しい書き方を読めるサイトが出てから公開する。
-      # web.yml は web/ などを変えた push でだけ動くので、タグのコミットでなく main の最新の実行を見る。デプロイに失敗していたら公開しない
+      # リリース本文を正しく表示できる Web サイトのデプロイを待ってから公開する。
+      # web.yml は web/ などを変えた push でだけ動くので、タグのコミットではなく、main の最新の実行結果を確認する。デプロイに失敗している場合は公開しない。
       - name: Wait for the website deploy
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,7 +97,7 @@ jobs:
     secrets:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
-  # Homebrew の cask をこのリリースの zip の SHA-256 で作る (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
+  # Homebrew の cask をこのリリースの ZIP の SHA-256 を使用して生成する (#863)。同じリポジトリを tap として使い、Casks/ に更新する。
   homebrew:
     if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
     needs: publish
@@ -118,7 +118,7 @@ jobs:
         run: |
           node packaging/make-manifests.ts "${GITHUB_REF_NAME#v}" "dist/Meltype-${GITHUB_REF_NAME#v}-mac.zip"
           cat dist/manifests/homebrew/Casks/meltype.rb
-      # GitHub App のトークンなら、作成した PR の CI も起動する (bot.yml / sponsors.yml と同じ)。
+      # GitHub App のトークンなら、作成した PR の CI も起動できる (bot.yml / sponsors.yml と同じ)。
       - id: app-token
         if: vars.BOT_APP_ID != ''
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -127,7 +127,7 @@ jobs:
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      # main は PR 必須のため、リリースごとに更新 PR を作る。
+      # main への変更には PR が必須のため、リリースごとに更新 PR を作成する。
       - name: Create Homebrew cask update PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
@@ -141,8 +141,8 @@ jobs:
             exit 0
           fi
 
-          # 更新 PR のブランチがあれば、その上に cask だけの commit を足す (PR に後から入れた commit を残す)。
-          # push が先を越されて fast-forward でなくなったら、取り直してやり直す
+          # 更新用ブランチが存在する場合は、Cask の変更のみをコミットする (PR に追加された既存のコミットは保持する)。
+          # 先行する push によって fast-forward できなくなった場合は、取得し直して再試行する。
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           for attempt in 1 2 3; do
             base=origin/main
