@@ -9,6 +9,40 @@ namespace Meltype.Tests;
 public static class RawCandidateTests
 {
     [Fact]
+    public static void Conversion_OffersWholeSpellingWhenEngineSplitsKana()
+    {
+        var converter = new TypingHarness.SplitConverter(new()
+        {
+            ["あああ"] = [new("あ", "あ"), new("ああ", "ああ")],
+            ["ししし"] = [new("しし", "しし"), new("し", "し")],
+        });
+        foreach (var (raw, kana) in new[] { ("aaa", "あああ"), ("shisisi", "ししし") })
+        {
+            var k = new TypingHarness.Keyboard(converter: converter);
+            k.Type(raw + " ");
+            var candidates = k.Host.View!.Candidates;
+            Assert.Equal(kana, candidates[0]);
+            Assert.Equal(1, candidates.Count(c => c == raw));
+            var index = candidates.ToList().IndexOf(raw);
+            Assert.True(index > 0);
+            for (var i = 0; i < index; i++) k.Press(VirtualKeys.Space);
+            k.Type("\n");
+            Assert.Equal(raw, k.Host.Document);
+        }
+    }
+
+    [Fact]
+    public static void Conversion_KeepsSpellingPerClauseForJapaneseSentence()
+    {
+        var k = new TypingHarness.Keyboard();
+        k.Type("nihongowokaku ");
+        Assert.Contains("nihongowo", k.Host.View!.Candidates);
+        Assert.DoesNotContain("nihongowokaku", k.Host.View.Candidates);
+        k.Press(VirtualKeys.Right);
+        Assert.Contains("kaku", k.Host.View.Candidates);
+    }
+
+    [Fact]
     public static void Conversion_OffersTypedLetters_AndLearns()
     {
         var memory = new LanguageMemory(null);
