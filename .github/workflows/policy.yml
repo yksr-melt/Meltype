@@ -1,6 +1,6 @@
-# PR の件数制限と、投稿者の返事を待っている Issue・PR の期限管理。
-# 閉じる Issue の担当でない人の PR を Draft にする (assignee.mjs)。
-# 書き込み job は必ず main のスクリプトを使い、PR のコードを実行しない。
+# PR の件数制限と、投稿者からの返信待ちとなっている Issue・PR の期限管理。
+# クローズ対象の Issue の担当者以外が作成した PR をドラフトに変更する (assignee.ts)。
+# 書き込み権限を持つジョブは必ず main のスクリプトを使用し、PR のコードは実行しない。
 name: policy
 
 on:
@@ -9,13 +9,13 @@ on:
   issue_comment:
     types: [created, edited]
   schedule:
-    # 件数の超過のラベルの付け外し・14 日の期限・担当でない人の PR の確認は 1 時間ごとにする (PR のイベントでは動かさない)
+    # 件数制限に関するラベルの更新、14 日間の期限管理、担当者以外が作成した PR の確認を 1 時間ごとに行う (PR のイベントでは実行しない)
     - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions: {}
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -47,7 +47,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-  # 閉じる Issue の担当でない人の PR を Draft にする。開いているすべての PR を確かめる
+  # クローズ対象の Issue の担当者以外が作成した PR をドラフトに変更する。オープン中のすべての PR を確認する。
   assignee:
     if: contains(fromJSON('["schedule","workflow_dispatch"]'), github.event_name)
     runs-on: ubuntu-latest
