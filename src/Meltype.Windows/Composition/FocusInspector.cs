@@ -22,9 +22,9 @@ public sealed class FocusInspector : IDisposable
     private readonly BlockingCollection<Action> _work = new();
     private readonly Thread _thread;
     private long _focusSequence;
-    private long _resolvedSequence = -1;
-    private sealed record FocusState(FocusInfo Info, IntPtr AffinityWindow = default);
-    private volatile FocusState _state = new(new FocusInfo(false, false, null, "未確認"));
+    // 結果と調べた世代を同じスナップショットにし、別の世代で調べた欄の判定を使わない。
+    private sealed record FocusState(long Sequence, FocusInfo Info, IntPtr AffinityWindow = default);
+    private volatile FocusState _state = new(-1, new FocusInfo(false, false, null, "未確認"));
     private FocusInfo _info => _state.Info;
     private string? _loggedDescription;
     private (string Description, Rectangle? Bounds)? _lastTextInput;
@@ -63,58 +63,59 @@ public sealed class FocusInspector : IDisposable
     private long _gaveUpSequence = -1;
 
     /// <summary>最新のフォーカスについて調べ終わっていて、パスワード以外の入力欄なら true。</summary>
-    public bool CanCapture
-    {
-        get
-        {
-            if (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence)) return false;
-            return AllowsCapture(_state);
-        }
-    }
+    public bool CanCapture => AllowsCapture(_state, out _);
 
     /// <summary>
     /// 打ち始めのキーで変換ボックスを開いてよいか。フォーカスを調べている最中なら、調べ終わるのを少しだけ (最大 waitMs) 待つ。
-    /// それでも終わらなければ、直前に調べた結果を使う。
+    /// それでも終わらなければ、入力欄ではないとする。
     /// Discord で # を打つとチャンネルの候補が開き、キーを打つたびにフォーカスの通知が来る (入力欄は同じまま) ので、
-    /// 調べ終わるまで「入力欄ではない」にすると、# の後の英字がすべて変換ボックスを通らずに入ってしまっていた。
+    /// 待たずに「入力欄ではない」にすると、# の後の英字がすべて変換ボックスを通らずに入ってしまっていた。
     /// </summary>
-    public bool CanCaptureWaiting(int waitMs = 80)
+    public bool CanCaptureWaiting(int waitMs = 80) => CanCaptureWaiting(out _, waitMs);
+
+    // 入力欄ではないと確認できた場合と、まだ確認できていない場合を区別する。後者は Core の入力欄の例外で上書きしない。
+    internal bool CanCaptureWaiting(out FocusInfo? focus, int waitMs = 80)
     {
         // Meltype 自身の画面 (プロファイルの名前の入力など) では、自分のプロセスの WinEvent を受けないので、窓やフォーカスが移っても通知が来ない。
         // 前に調べたのが別のウィンドウ・別の欄 (Tab で移ったとき) なら、移った直後として調べ直す。
         var foreground = Native.GetForegroundWindow();
-        if (Input.ForegroundTracker.TypingAllowedWindows.ContainsKey(foreground) && Interlocked.Read(ref _resolvedSequence) == Interlocked.Read(ref _focusSequence) &&
+        if (Input.ForegroundTracker.TypingAllowedWindows.ContainsKey(foreground) && Resolved &&
             (foreground != _inspectedForeground || FocusedWindow(foreground) != _inspectedFocus)) InvalidateForeground();
         // 待つのは、同じウィンドウで直前に調べた所が入力欄だったときだけ (Discord の # の候補)。
         // ゲームなど入力欄の無いウィンドウでは待たない: クリックのたびに調べ直すので、
         // キーを押すたびにフックで最大 waitMs 止まり、ゲームの操作が遅れていた (PSO2 NGS)。
         var lastState = _state;
-        if (lastState.AffinityWindow != IntPtr.Zero) return AllowsCapture(lastState);
+        if (lastState.AffinityWindow != IntPtr.Zero) return AllowsCapture(lastState, out focus);
         var last = lastState.Info;
         // 別のウィンドウに移った直後 (500ms 以内) で、移った先をまだ調べているときも待つ。前のウィンドウ (デスクトップなど) の
         // 「入力欄ではない」で決めると、移った先の入力欄で打った先頭のキーがローマ字のまま入っていた。
         // 待ち切れなかったら、同じフォーカスの間は次から待たない (調べるのが遅いアプリで、キーを押すたびに止まらないように)。
         var sequence = Interlocked.Read(ref _focusSequence);
-        var moved = Interlocked.Read(ref _resolvedSequence) != sequence && Interlocked.Read(ref _gaveUpSequence) != sequence &&
+        var moved = lastState.Sequence != sequence && Interlocked.Read(ref _gaveUpSequence) != sequence &&
             Environment.TickCount64 - Interlocked.Read(ref _foregroundChangedAt) < 500;
         if (!moved && (!last.IsTextInput || last.IsPassword || Native.GetForegroundWindow() != _inspectedForeground)) waitMs = 0;
         var deadline = Environment.TickCount64 + waitMs;
-        while (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) && Environment.TickCount64 < deadline) Thread.Sleep(5);
-        if (moved && Interlocked.Read(ref _resolvedSequence) != sequence) Interlocked.Exchange(ref _gaveUpSequence, sequence);
-        // 調べ終わらなかったときに直前の結果を使うのは、前面のウィンドウが同じときだけ (別のアプリのパスワード欄などに移った直後は使わない)。
-        if (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) && Native.GetForegroundWindow() != _inspectedForeground) return false;
-        return AllowsCapture(_state);
+        while (!Resolved && Environment.TickCount64 < deadline) Thread.Sleep(5);
+        if (moved && _state.Sequence != sequence) Interlocked.Exchange(ref _gaveUpSequence, sequence);
+        // 調べ終わらなかったら、前に調べた欄の結果は使わない。同じウィンドウの中でも、移った先がパスワード欄かもしれない
+        // (前の欄の結果を使うと、パスワード欄に移った直後に打った文字を変換ボックスに入れて表示していた)。
+        return AllowsCapture(_state, out focus);
     }
 
-    /// <summary>同じ HWND のまま編集を抜ける Affinity は、打ち始めごとに最大 20ms の読み取りで確認する。</summary>
-    private bool AllowsCapture(FocusState snapshot)
+    /// <summary>最新の調査結果を使う。同じ HWND のまま編集を抜ける Affinity は、打ち始めごとに最大 20ms の読み取りでも確認する。</summary>
+    private bool AllowsCapture(FocusState snapshot, out FocusInfo? focus)
     {
-        if (snapshot.AffinityWindow == IntPtr.Zero) return snapshot.Info.IsTextInput && !snapshot.Info.IsPassword;
+        focus = null;
+        if (snapshot.Sequence != Interlocked.Read(ref _focusSequence)) return false;
+        if (snapshot.AffinityWindow == IntPtr.Zero)
+        {
+            focus = snapshot.Info;
+            return focus.IsTextInput && !focus.IsPassword;
+        }
         var foreground = _inspectedForeground;
-        var sequence = Interlocked.Read(ref _focusSequence);
-        bool Current() => sequence == Interlocked.Read(ref _focusSequence) && Native.GetForegroundWindow() == foreground &&
+        bool Current() => snapshot.Sequence == Interlocked.Read(ref _focusSequence) && Native.GetForegroundWindow() == foreground &&
             _state.AffinityWindow == snapshot.AffinityWindow && !_info.IsPassword;
-        if (snapshot.Info.IsPassword || !Current()) return false;
+        if (!Current()) return false;
         var active = HasActiveImeContext(foreground, snapshot.AffinityWindow);
         if (!Current()) return false;
         if (snapshot.Info.IsTextInput != active)
@@ -122,16 +123,24 @@ public sealed class FocusInspector : IDisposable
             Enqueue(() =>
             {
                 if (_info.IsTextInput == active || !Current() || HasActiveImeContext(foreground, snapshot.AffinityWindow) != active || !Current()) return;
-                ApplyFocus(sequence, _info with { IsTextInput = active }, snapshot.AffinityWindow);
+                ApplyFocus(snapshot.Sequence, _info with { IsTextInput = active }, snapshot.AffinityWindow);
             });
         }
-        return active && Current();
+        if (!Current()) return false;
+        focus = snapshot.Info;
+        return active;
     }
 
     public FocusInfo Current => _info;
 
+    internal bool IsCurrent(FocusInfo info)
+    {
+        var snapshot = _state;
+        return ReferenceEquals(snapshot.Info, info) && snapshot.Sequence == Interlocked.Read(ref _focusSequence);
+    }
+
     /// <summary>最新のフォーカスを調べ終わっているか (移った直後で、まだ調べている最中なら false)。</summary>
-    public bool Resolved => Interlocked.Read(ref _resolvedSequence) == Interlocked.Read(ref _focusSequence);
+    public bool Resolved => _state.Sequence == Interlocked.Read(ref _focusSequence);
 
     private long _lastRecheck;
     private long _lastRecheckForeground;
@@ -154,13 +163,13 @@ public sealed class FocusInspector : IDisposable
         var foreground = Native.GetForegroundWindow();
         var lastForeground = new IntPtr(Interlocked.Read(ref _lastRecheckForeground));
         if (RecheckCooldownActive(foreground, lastForeground, now, Interlocked.Read(ref _lastRecheck))) return false;
-        if (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) || foreground != _inspectedForeground) return false;
+        if (!Resolved || foreground != _inspectedForeground) return false;
         if (_info is { IsTextInput: true } or { IsPassword: true }) return false;
         Interlocked.Exchange(ref _lastRecheck, now);
         Interlocked.Exchange(ref _lastRecheckForeground, foreground.ToInt64());
         Invalidate();
         var deadline = now + waitMs;
-        while (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) && Environment.TickCount64 < deadline) Thread.Sleep(5);
+        while (!Resolved && Environment.TickCount64 < deadline) Thread.Sleep(5);
         return CanCapture;
     }
 
@@ -195,7 +204,7 @@ public sealed class FocusInspector : IDisposable
         if (Interlocked.Read(ref _lastRecheckForeground) == foreground.ToInt64() && now - Interlocked.Read(ref _lastRecheck) < 200) return CanCapture;
         Invalidate();
         var deadline = now + waitMs;
-        while (Interlocked.Read(ref _resolvedSequence) != Interlocked.Read(ref _focusSequence) && Environment.TickCount64 < deadline) Thread.Sleep(5);
+        while (!Resolved && Environment.TickCount64 < deadline) Thread.Sleep(5);
         waitedMs = Environment.TickCount64 - now;
         return CanCapture;
     }
@@ -324,7 +333,7 @@ public sealed class FocusInspector : IDisposable
         }
     }
 
-    private void Enqueue(Action action)
+    internal void Enqueue(Action action)
     {
         if (!_work.IsAddingCompleted)
         {
@@ -352,9 +361,9 @@ public sealed class FocusInspector : IDisposable
 
     private void ApplyFocus(long sequence, FocusInfo info, IntPtr affinityWindow)
     {
-        _state = new FocusState(info, affinityWindow);
         // 調べている間にまたフォーカスが変わっていたら、この結果は採用しない (次の要求で調べ直す)。
-        if (sequence == Interlocked.Read(ref _focusSequence)) Interlocked.Exchange(ref _resolvedSequence, sequence);
+        if (sequence != Interlocked.Read(ref _focusSequence)) return;
+        _state = new FocusState(sequence, info, affinityWindow);
 
         // 変換中に入力先がパスワード欄・入力欄でない所に変わったら、変換中の内容を捨てさせる (移った先に入らないように)。
         // UI Automation で調べられなかっただけ (確認できない・フォーカスなし) のときは捨てない。
