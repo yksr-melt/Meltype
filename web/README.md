@@ -85,7 +85,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 
 ## 報告の受付について
 
-- 種類は 不具合・変換や判定の間違い・辞書に足してほしい語・改善や機能の提案 の 4 つで、GitHub の Issue のテンプレートに合わせています。
+- 報告の種類は、不具合・変換や判定に関する報告・改善や機能の提案の 3 つです。GitHub の Issue テンプレートに対応しており、辞書への語句の追加要望は変換や判定に関する報告に含まれます。
 - 同じ IP (IPv6 は /64 ごと) から送れるのは10分に3件・1日に10件まで。超えた場合は`429 / Retry-After:` をレスポンスに含めます。数えるのと記録するのは 1 つの `INSERT ... SELECT ... WHERE` で行うので、同時に送られても上限を超えません。
 - 添付は 3 ファイル・1 ファイル 10 MB・合計 20 MB まで、画像 (PNG・JPEG・WebP・GIF)・動画 (MP4・WebM)・ログ (.log・.txt)・設定 (.json) に限定しています。
 - 添付はダッシュボードからしか開けず、`Content-Disposition: attachment`・`nosniff`・`sandbox` のCSPを付けて返します。
