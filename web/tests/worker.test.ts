@@ -887,6 +887,76 @@ describe("報告の振り分け", async () => {
     );
   }
 
+  it("旧辞書フォームからの新規報告は受け付けない", async () => {
+    const response = await report({
+      form: "dictionary",
+      fields: {
+        kind: "そのほか",
+        words: "しゃおみ → Xiaomi",
+      },
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await box("inbox"), []);
+  });
+
+  it("実際の変換結果を省略した変換報告も Issue にできる", async () => {
+    fakeGithubApp();
+    const response = await report({
+      fields: {
+        typed: "しゃおみ",
+        expected: "Xiaomi",
+      },
+    });
+    assert.ok(response.ok);
+    const { id } = await response.json();
+
+    assert.equal((await makeIssue(id)).status, 201);
+    assert.equal(created.length, 1);
+
+    const issue = created[0] ?? assert.fail("Issue を作っていない");
+    assert.deepEqual(issue.labels, ["誤判定"]);
+    assert.match(issue.body, /### 入力した文字列\n\nしゃおみ/);
+    assert.match(issue.body, /### 期待する変換結果\n\nXiaomi/);
+    assert.ok(!issue.body.includes("### 実際の変換結果"));
+  });
+
+    it("保存済みの旧辞書報告も Issue にできる", async () => {
+    fakeGithubApp();
+    const response = await report();
+    assert.ok(response.ok);
+    const { id } = await response.json();
+
+    await env.DB.prepare(
+      "UPDATE reports SET form = ?, title = ?, fields = ? WHERE id = ?",
+    )
+      .bind(
+        "dictionary",
+        "[辞書] しゃおみ → Xiaomi",
+        JSON.stringify({
+          kind: "そのほか",
+          words: "しゃおみ → Xiaomi",
+          contact: "Discord: someone",
+        }),
+        id,
+      )
+      .run();
+
+    assert.deepEqual(await box("inbox"), [id]);
+    assert.equal(
+      (await makeIssue(id, "[辞書] しゃおみ → Xiaomi")).status,
+      201,
+    );
+    assert.equal(created.length, 1);
+
+    const issue = created[0] ?? assert.fail("Issue を作っていない");
+    assert.deepEqual(issue.labels, ["辞書"]);
+    assert.match(issue.body, /### 種類\n\nそのほか/);
+    assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
+    assert.ok(!issue.body.includes("Discord: someone"));
+    assert.deepEqual(await box("inbox"), []);
+    assert.deepEqual(await box("issue"), [id]);
+  });
+
   it("アーカイブすると受信箱から外れ、戻すと受信箱に戻る", async () => {
     const { id } = await (await report()).json();
     assert.deepEqual(await box("inbox"), [id]);
@@ -1045,8 +1115,6 @@ describe("報告の振り分け", async () => {
     }
   });
 });
-
-describe(/* 次のテストグループ */);
 
 describe("GitHub の情報のキャッシュ (KV)", () => {
   it("KV に書けなくても取得できた GitHub の情報を返す", async () => {
