@@ -1,0 +1,9 @@
+# Meltype 語の辞書: 交通・物流 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 鉄道・航空・道路・物流の会社。
+# ローマ字として最後まで読める綴り (zozo・konami・casio) は日本語の語とぶつかるので、SPELLING を書かない。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+ANA	CLASS PROPER_NOUN	READING えーえぬえー
+ZIPAIR	CLASS PROPER_NOUN	SPELLING zipair	READING じっぷえあ
+NEXCO	CLASS PROPER_NOUN	SPELLING nexco	READING ねくすこ
+NIPPON EXPRESS	CLASS PROPER_NOUN	READING にっぽんえくすぷれす

@@ -1,0 +1,17 @@
+# Meltype 語の辞書: 携帯電話 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 携帯電話の会社・料金ブランドと、その回線を使う通信サービス。読みが日本語の語と同じ名前 (どこも の docomo) は入れない。
+# ローマ字として最後まで読める綴り (zozo・konami・casio) は日本語の語とぶつかるので、SPELLING を書かない。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+SoftBank	CLASS PROPER_NOUN	SPELLING softbank	READING そふとばんく	READING そふばん SHORTENED
+Y!mobile	CLASS PROPER_NOUN	READING わいもばいる
+LINEMO	CLASS PROPER_NOUN	READING らいんも
+KDDI	CLASS PROPER_NOUN	SPELLING kddi	READING けーでぃーでぃーあい
+UQ mobile	CLASS PROPER_NOUN	READING ゆーきゅーもばいる
+povo	CLASS PROPER_NOUN	READING ぽぼ
+NTT	CLASS PROPER_NOUN	SPELLING ntt	READING えぬてぃーてぃー
+ahamo	CLASS PROPER_NOUN	READING あはも
+irumo	CLASS PROPER_NOUN	READING いるも
+eximo	CLASS PROPER_NOUN	READING えくしも
+IIJ	CLASS PROPER_NOUN	SPELLING iij	READING あいあいじぇい
+IIJmio	CLASS PROPER_NOUN	SPELLING iijmio	READING あいあいじぇいみお
