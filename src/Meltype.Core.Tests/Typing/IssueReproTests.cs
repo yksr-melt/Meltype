@@ -378,6 +378,30 @@ public static class IssueReproTests
         // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
     [Fact]
+    public static void Issue3349_Issue3351_CommonWordStartingWithVowelFollowsEnglish()
+    {
+        // 英単語の後ろの、大きい あ行で始まるよく使う語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
+        AssertCommitted(("botikikaetta", "botいきかえった"), ("logattarasii", "logあったらしい"), ("webiketa", "webいけた"),
+            // 子音の切り間違い (rate|ぃす) と、日本語の語に読める入力は日本語のまま
+            ("ratelisu", "らてぃす"), ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
+    }
+    [Fact]
+    public static void Issue3352_SpelledSokuonRightAfterEnglish()
+    {
+        // 英語のすぐ後ろの ltu で打った っ (AI|っぽさ) を、ltu の後ろに入力が続く読みとして重くしていた
+        AssertCommitted(("AIltuposa", "AIっぽさ"), ("Discordltupoi", "Discordっぽい"),
+            // 日本語の中の ltu は今までどおり
+            ("soltuka", "そっか"), ("maltuta", "まった"), ("mailtukau", "mailつかう"));
+    }
+    [Fact]
+    public static void Issue3354_OrdinalSuffixAfterDigits()
+    {
+        // 序数の綴り (6th) の後ろの 1 音の子音まで英字に取っていた (6thk|ああ)
+        AssertCommitted(("6thkaa", "6thかあ"), ("2ndde", "2ndで"), ("3rdmade", "3rdまで"), ("11thnari", "11thなり"), ("1stkara", "1stから"),
+            // 序数の綴りでない数字の後ろのローマ字は日本語
+            ("3nen", "3ねん"), ("5tu", "5つ"), ("1sai", "1さい"));
+    }
+    [Fact]
     public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
     {
         // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない

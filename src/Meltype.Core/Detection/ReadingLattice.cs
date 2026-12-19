@@ -18,7 +18,7 @@ namespace Meltype.Detection;
 /// - 知っている英単語は、英単語の書き方の大文字・小文字 (its・Its・ITS・GitHub) のときだけノードにする (iTs は its にしない)。
 /// - 1 文字の英単語 (a・i・u・r) は、前後を英字以外で区切ったときだけノードにする。
 /// - 自動判定を使わないなら、Shift を押して打った大文字で始まる語だけを英語のノードにする。
-/// - 記号・数字の決まり (ドメイン・拡張子・ユーザー名・\ + 英字・- の入った語・数字や記号を含む固有名詞・英文の中の記号) は、コストで比べずにその区間を英語にする。
+/// - 記号・数字の決まり (ドメイン・拡張子・ユーザー名・\ + 英字・- の入った語・数字や記号を含む固有名詞・英文の中の記号・数字の後ろの序数の綴り) は、コストで比べずにその区間を英語にする。
 /// - 技術用語の綴りのすぐ後ろが する の活用 (share|して・make|します) なら、その綴りを日本語の語 (しゃれ・まけ) として読まない (しゃれする・まけします は日本語でない)。ただし一段動詞の使役形 (make|させた) は日本語のまま。
 /// - ローマ字入力では 1 文字ずつを区切りの位置にする (単位の途中で区切れる: get|Element、medal|s|ha)。かな入力では打った単位の境目だけ。
 /// </summary>
@@ -116,7 +116,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
     }
 
     /// <summary>コストで比べずに、その区間を英語にする記号・数字の決まり (このクラスの説明の「コストで比べない決まり」)。</summary>
-    private enum LexemeRule { None, Dotfile, UserName, Escape, HyphenatedWord, ProperNounWithSymbols, VersionSuffix, MathFunction }
+    private enum LexemeRule { None, Dotfile, UserName, Escape, HyphenatedWord, ProperNounWithSymbols, VersionSuffix, MathFunction, Ordinal }
 
     /// <summary>
     /// 1 つの位置から始まる字句。Rule が None でなければ、End (打った文字の位置) までを英語にする。
@@ -289,10 +289,12 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private void CountJapaneseLinks(LatticeNode from, LatticeState state, LatticeEdge edge, Span<int> counts)
         {
             // 子音を重ねて打った っ は、前後をかなに挟まれているときだけ軽い (excelとっpt・cwっで にしない。ltu・xtu で打った っ と、Goって の って は除く)
+            // 大きい あ行で始まる 3 音以上のよく使う語 (bot|いきかえった・log|あったらしい) は、子音の切り間違いで残った音ではないので数えない
             if (state.PreviousEnglish && edge.Start > 0 && char.IsAsciiLetterLower(text[edge.Start - 1]) && edge.Kana is [var head, ..] &&
-                ("ぁぃぅぇぉ".Contains(head) || "あいうえお".Contains(head) && !"aeiou".Contains(text[edge.Start - 1]))) counts[(int)LinkFeature.VowelAfterEnglish]++;
+                ("ぁぃぅぇぉ".Contains(head) || "あいうえお".Contains(head) && !"aeiou".Contains(text[edge.Start - 1]) && !IsCommonWord(edge.Kana))) counts[(int)LinkFeature.VowelAfterEnglish]++;
             if (!edge.Particle && from.Edge.Name && from.Edge.End == edge.Start && edge.Start < length && char.IsAsciiLetterLower(text[edge.Start])) counts[(int)LinkFeature.NameSplit]++;
-            counts[(int)LinkFeature.SpelledSokuon] += SpelledSokuons(edge.Start, edge.End);
+            // 英語のすぐ後ろの頭の っ (AI|ltuposa) は数えない。英語の最後の子音には重ねられない (重ねた っ は DanglingSokuon) ので、ltu・xtu で打つしかない
+            counts[(int)LinkFeature.SpelledSokuon] += SpelledSokuons(state.PreviousEnglish && from.Edge.English ? edge.Start + 1 : edge.Start, edge.End);
             if (edge.Kana == "っ" && DoubledAt(edge.Start) && state.Side != Side.Japanese) counts[(int)LinkFeature.DanglingSokuon]++;
             // 語の終わりの っ (ぶっ・まっ) の後ろに、和語では っ の後ろに来ない音 (濁音・な行・あ行など) で始まる付属語が続く (ぶっ|が):
             // 英単語の最後の子音を重ねて読んだ切り間違い (bug|が)。付属語でない語 (せっ|ど・ぶっ|ぢずむ) は、読みが辞書に無い外来語の
@@ -335,6 +337,8 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         }
 
         // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
+        private static bool IsCommonWord(string kana) => kana.Length >= 3 && JapaneseLexicon.CommonWordCost(kana) is not null;
+
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
             edge.English && edge.End - edge.Start <= 2 && text[edge.Start..edge.End] is var span && span.All(char.IsAsciiLetterLower) &&
             lattice.Words.Romaji.AnalyzeFragment(span) is { IsValid: true, Partial: "" };
@@ -413,7 +417,18 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             if (lattice.ProperNounWithSymbolsEnd(lowerText, p) is >= 0 and var proper) return (LexemeRule.ProperNounWithSymbols, proper);
             if (WordJudge.MathFunctionNameEnd(learning, lowerText, p) is >= 0 and var function) return (LexemeRule.MathFunction, function);
             if (VersionSuffixEnd(units, unit, pending) is >= 0 and var version) return (LexemeRule.VersionSuffix, RawEnd(version));
+            if (OrdinalSuffixEnd(p) is >= 0 and var ordinal) return (LexemeRule.Ordinal, ordinal);
             return (LexemeRule.None, -1);
+        }
+
+        // 数字のすぐ後ろの序数の綴り (1st・2nd・3rd・6th・11th) の終わり。無ければ -1。
+        // 綴りの子音は後ろのローマ字と続けて読めない英字になり、後ろの 1 音の子音まで英字に取られていた (6th|かあ が 6thk|ああ)
+        private int OrdinalSuffixEnd(int p)
+        {
+            if (p == 0 || p + 2 > length || !char.IsAsciiDigit(text[p - 1])) return -1;
+            var teen = p >= 2 && text[p - 2] == '1';
+            var suffix = teen ? "th" : text[p - 1] switch { '1' => "st", '2' => "nd", '3' => "rd", _ => "th" };
+            return lowerText.AsSpan(p, 2).SequenceEqual(suffix) ? p + 2 : -1;
         }
 
         // 単位の番号 end までの、打った文字の位置 (最後の単位までなら、入力途中の子音も含める)
