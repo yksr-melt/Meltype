@@ -767,7 +767,9 @@ public static class ZenzaiConverterTests
     [Fact]
     public static void ServerArguments_ServeOnlyCompletionOnAPortTheServerChooses()
     {
-        var arguments = ZenzaiConverter.ServerArguments("model.gguf");
+        var metal = ZenzaiConverter.ServerArguments("model.gguf", useMetal: true);
+        Assert.True(!metal.Contains("-ngl") && !metal.Contains("--device"), "Metal の層数とデバイスはサーバーに任せる");
+        var arguments = ZenzaiConverter.ServerArguments("model.gguf", useMetal: false);
         Assert.Equal("0", arguments[arguments.IndexOf("--port") + 1], "ポートは llama-server が選ぶ");
         Assert.True(arguments.Contains("--no-slots") && arguments.Contains("--no-webui"), "使わない機能は出さない: " + string.Join(" ", arguments));
         Assert.True(!arguments.Contains("--api-key"), "API キーは引数で渡さない");

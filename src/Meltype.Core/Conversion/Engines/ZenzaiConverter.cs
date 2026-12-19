@@ -6,6 +6,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -108,18 +109,20 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     }
 
     /// <summary>
-    /// llama-server に渡す引数。-ngl 0 で CPU だけで計算する。
+    /// llama-server に渡す引数。Apple シリコンでは同梱の llama-server に Metal に載せる層数を任せる。
     /// ポートは 0 にして llama-server に選ばせ、選んだポートは出力から読む (<see cref="ListeningEndpoint"/>)。Meltype が空きを調べてから渡すと、llama-server が待ち受けるまでにほかのプロセスがそのポートを取れる。
     /// Meltype は /completion しか使わないので、スロットの情報 (/slots) と Web UI は出さない。
     /// </summary>
-    internal static List<string> ServerArguments(string modelPath)
+    internal static List<string> ServerArguments(string modelPath, bool useMetal)
     {
         // -c (KV キャッシュのトークン数) は、文脈 (EngineContext.Passage の 100 文字。語彙に無い字は 1 文字 3 トークン) と読み (MaxReading の 80 文字)・
         // 特殊トークン・生成 (n_predict の 96) が入る 512 にする。いちばん長い要求 (語彙に無い字 100 文字の文脈と 80 文字の読み) は、b11719 で
         // プロンプト 389 トークンと生成 96 トークンの 485 トークンだった。KV キャッシュは 1 トークン 36 KB で、1024 より常駐メモリが約 18 MB 減る
         var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "512", "--parallel", "1",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
-            "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
+            "--override-kv", "tokenizer.ggml.pre=str:gpt-2" };
+        // Metal を使える Mac では空きメモリに応じた既定の割り当てを使う。ほかの環境では GPU を使わない。
+        if (!useMetal) arguments.AddRange(["-ngl", "0"]);
         return arguments;
     }
 
@@ -457,7 +460,7 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
-            foreach (var argument in ServerArguments(_modelPath))
+            foreach (var argument in ServerArguments(_modelPath, OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64))
                 info.ArgumentList.Add(argument);
             // API キーは llama-server の起動時だけ作る。Android の NativeAOT では乱数生成に APK 未同梱の OpenSSL が必要。
             // ほかのプロセスから変換を頼めないようにし、ほかのユーザーからも読める引数にはキーを入れない。
