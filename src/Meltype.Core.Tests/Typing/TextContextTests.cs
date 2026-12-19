@@ -99,8 +99,9 @@ public static class TextContextTests
         foreach (var text in new[] { "100", "1,000", "100 " }) Assert.Equal(text + "、", new App(text).Type(",\n").Text, text);
     }
 
+    // #1542
     [Fact]
-    public static void Issue1542_PreviousLine_IsNotContext()
+    public static void PreviousLine_IsNotContext()
     {
         Assert.Equal("macOS\n、", new App().Type("macOS\n\n,\n").Text);
         Assert.Equal("macOS\nでも", new App("macOS\n").Type("demo\n").Text);
@@ -136,8 +137,9 @@ public static class TextContextTests
         }
     }
 
+    // #3165
     [Fact]
-    public static void Issue3165_AfterTextWhileComposing_IsTheTextBeforeComposing()
+    public static void AfterTextWhileComposing_IsTheTextBeforeComposing()
     {
         // Firefox (IBus) は、変換中の文字が縮むと、前の変換中の文字の末尾をキャレットの後ろの文字として渡す (UIのすbet → UIのすべて の t)
         var session = new TestSession(() => new Settings { LiveConversion = false, PredictiveCandidates = false, SpaceAroundEnglish = true });

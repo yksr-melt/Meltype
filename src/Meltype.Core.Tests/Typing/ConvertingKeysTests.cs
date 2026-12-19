@@ -316,8 +316,9 @@ public static class ConvertingKeysTests
         Assert.Equal("今日", string.Concat(normal.Host.Output));
     }
 
+    // #833
     [Fact]
-    public static void Issue833_ConvertKeyOnEnglishTenOffersKana()
+    public static void ConvertKeyOnEnglishTenOffersKana()
     {
         // 英字で見えている TEN も、変換キーで てん の候補が出る (HOGE → ほげ と同じ)
         var k = new Keyboard();
@@ -327,8 +328,9 @@ public static class ConvertingKeysTests
         Assert.Equal("てん", k.Showing, "日本語を最初に");
     }
 
+    // #670
     [Fact]
-    public static void Issue670_EscRevertsOnlyTheSelectedClause()
+    public static void EscRevertsOnlyTheSelectedClause()
     {
         var k = new Keyboard { EscRevertsSelectedClause = true };
         k.Type("tanniwotoru ");
@@ -341,8 +343,9 @@ public static class ConvertingKeysTests
         Assert.True(!k.Host.View!.Converting, "もうひらがなの文節なら、今までどおり変換をやめる");
     }
 
+    // #493
     [Fact]
-    public static void Issue493_ShiftEnterCommitsUpToTheSelectedClause()
+    public static void ShiftEnterCommitsUpToTheSelectedClause()
     {
         var k = new Keyboard { PartialCommit = true };
         k.Type("tanniwotoru ");
@@ -378,7 +381,7 @@ public static class ConvertingKeysTests
     }
 
     [Fact]
-    public static void Issue1016_PageKeysTurnCandidatePages()
+    public static void PageKeysTurnCandidatePages()
     {
         // #1016: 変換中の PageDown / PageUp で候補の一覧のページを送る (アプリに通して確定しない)
         var many = Enumerable.Range(1, 20).Select(i => "候補" + i).ToArray();
@@ -396,7 +399,7 @@ public static class ConvertingKeysTests
     }
 
     [Fact]
-    public static void Issue989_NumberKeysCommitConversion()
+    public static void NumberKeysCommitConversion()
     {
         // #989: 設定を OFF にすると、変換中の上の段の数字は、今の候補で確定してから数字を入力する (zu Space 1 → 図1)
         var off = new Keyboard { NumberKeysSelectCandidates = false };

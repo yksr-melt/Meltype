@@ -150,8 +150,9 @@ public static class DirectInputTests
         Assert.True(!k.Captured, "判定をやめたら受け取らない");
     }
 
+    // #839
     [Fact]
-    public static void Issue839_EnglishFirstInput()
+    public static void EnglishFirstInput()
     {
         // Enter は打った英字のまま、Space は空白 (ls -la)
         var k = new Keyboard { EnglishFirstInput = true };
@@ -183,8 +184,9 @@ public static class DirectInputTests
         Assert.Equal("きょう", off.Showing, "OFF は自動判定");
     }
 
+    // #2219
     [Fact]
-    public static void Issue2219_DirectModeConvertsFromTheFirstKey()
+    public static void DirectModeConvertsFromTheFirstKey()
     {
         foreach (var (keys, expected) in new[]
         {
@@ -208,8 +210,9 @@ public static class DirectInputTests
         Assert.True(reported.Showing?.StartsWith("てもと", StringComparison.Ordinal) == true, reported.Showing ?? "");
     }
 
+    // #2219
     [Fact]
-    public static void Issue2219_DirectModeKeepsEnglishWordsWhileTyping()
+    public static void DirectModeKeepsEnglishWordsWhileTyping()
     {
         foreach (var word in new[]
         {
@@ -235,8 +238,9 @@ public static class DirectInputTests
         }
     }
 
+    // #2219
     [Fact]
-    public static void Issue2219_DirectModeKeepsEnglishAfterAPause()
+    public static void DirectModeKeepsEnglishAfterAPause()
     {
         foreach (var (prefix, suffix) in new[] { ("acc", "ommodate"), ("mem", "orandum") })
         {
@@ -249,8 +253,9 @@ public static class DirectInputTests
         }
     }
 
+    // #2219
     [Fact]
-    public static void Issue2219_DirectModeAllowsExplicitSwitchAfterEnglishVerdict()
+    public static void DirectModeAllowsExplicitSwitchAfterEnglishVerdict()
     {
         var k = new Keyboard(direct: true, directAutoDetect: true);
         k.Type("temo");
@@ -259,8 +264,9 @@ public static class DirectInputTests
         Assert.Equal("temo", k.Host.Document, "すでに入力した英字はそのまま");
     }
 
+    // #2219
     [Fact]
-    public static void Issue2219_DirectModeDetectsJapaneseAfterPunctuation()
+    public static void DirectModeDetectsJapaneseAfterPunctuation()
     {
         foreach (var prefix in new[] { "home-", "data,", "home.", "off-" })
         {
@@ -273,8 +279,9 @@ public static class DirectInputTests
         }
     }
 
+    // #2219
     [Fact]
-    public static void Issue2219_DirectModeKeepsJapaneseDictionaryMatches()
+    public static void DirectModeKeepsJapaneseDictionaryMatches()
     {
         foreach (var (keys, expected) in new[]
         {

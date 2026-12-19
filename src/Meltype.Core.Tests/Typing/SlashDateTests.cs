@@ -27,7 +27,7 @@ public static class SlashDateTests
     }
 
     [Fact]
-    public static void Issue935_ConvertKeyOffersDates()
+    public static void ConvertKeyOffersDates()
     {
         var k = new Keyboard(now: () => new DateTime(2026, 10, 1));
         k.Type("10/20");
@@ -58,7 +58,7 @@ public static class SlashDateTests
     }
 
     [Fact]
-    public static void Issue935_SpaceAndCalculatorUnchanged()
+    public static void SpaceAndCalculatorUnchanged()
     {
         // Space は今までどおり確定して空白
         var space = new Keyboard(now: () => new DateTime(2026, 10, 1));
@@ -78,7 +78,7 @@ public static class SlashDateTests
     }
 
     [Fact]
-    public static void Issue935_SameFormatsAsTypedDate()
+    public static void SameFormatsAsTypedDate()
     {
         // 10/20 と 10がつ20にち で、同じ日付の書き方を出す (片方だけに足して食い違わないように)。
         // 10 月に打つ 1/2 は、今日にいちばん近い来年の 1 月 2 日 (土)
@@ -95,7 +95,7 @@ public static class SlashDateTests
     }
 
     [Fact]
-    public static void Issue935_YearPrefersFuture()
+    public static void YearPrefersFuture()
     {
         // 先の日付を優先する。過ぎてから 30 日以内だけ今年 (6 月 15 日に打つ 12/20 は今年、6/1 は今年、1/5 は来年)
         foreach (var (now, typed, expected) in new[]
@@ -118,7 +118,7 @@ public static class SlashDateTests
     }
 
     [Fact]
-    public static void Issue935_ChosenDateIsNotLearned()
+    public static void ChosenDateIsNotLearned()
     {
         // 日付の候補 (2026年1月2日 など、書き方によらず) を選んでも学習しない (来年に打つと古い年が最初に出るので)
         var history = new ConversionHistory(null);

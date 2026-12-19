@@ -206,7 +206,7 @@ public static class PredictionTests
     }
 
     [Fact]
-    public static void Issue1213_GreetingPredictions_WithoutLearning()
+    public static void GreetingPredictions_WithoutLearning()
     {
         // #1213: 学習がなくても、よく使うあいさつを予測の候補に出す
         var predictor = new Predictor(null, null, null);
@@ -253,7 +253,7 @@ public static class PredictionTests
     }
 
     [Fact]
-    public static void Issue890_EnglishNamePredictions_FromKanaPrefix()
+    public static void EnglishNamePredictions_FromKanaPrefix()
     {
         // #890: 社名・サービス名を読みで打ちかけたら、英字の名前も予測の候補に出す (設定が ON のとき)
         var predictor = new Predictor(null, null, null);
@@ -281,12 +281,14 @@ public static class PredictionTests
         Assert.True(off.Host.View!.Predictions?.Contains("Xiaomi") != true, "OFF (既定) なら出さない");
     }
 
+    // #890
     [Fact]
-    public static void Issue890_EnglishNamePredictions_OffByDefault() =>
+    public static void EnglishNamePredictions_OffByDefault() =>
         Assert.True(!new Meltype.Config.Settings().EnglishNamePredictions, "既定で OFF");
 
+    // #349
     [Fact]
-    public static void Issue349_DeleteForgetsTheSelectedPrediction()
+    public static void DeleteForgetsTheSelectedPrediction()
     {
         var phrases = new PhraseHistory(null);
         var k = new Keyboard(predictor: new Predictor(phrases, null, null));

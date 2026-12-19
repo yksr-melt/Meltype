@@ -63,8 +63,9 @@ public static class VersionConversionTests
         Assert.Equal("ver ", space.Host.Document, "Space は英字のまま空白を打つ");
     }
 
+    // #1868
     [Fact]
-    public static void Issue1868_VersionShowsCommitFrontAndZenzai()
+    public static void VersionShowsCommitFrontAndZenzai()
     {
         // リリースは版だけ、タグの無い自己ビルドはコミット ID も付ける。どれも OS とフロント・Zenzai の設定を付ける
         Assert.Equal("Meltype-1.5.1 (Windows / Meltype IME、Zenzai: ON)", VersionConversion.Text("1.5.1", "Windows / Meltype IME", zenzai: true, otherTipVersion: null));
@@ -78,8 +79,9 @@ public static class VersionConversionTests
             k.VersionCandidate.EndsWith("、Zenzai: OFF)", StringComparison.Ordinal), k.VersionCandidate);
     }
 
+    // #1868
     [Fact]
-    public static void Issue1868_VersionShowsOtherTipVersionOnlyWhenItDiffers()
+    public static void VersionShowsOtherTipVersionOnlyWhenItDiffers()
     {
         // 登録済みの Meltype IME が別のビルドのときだけ、そのことと、その Meltype IME を同梱した Meltype の版を付ける
         Assert.Equal("Meltype-1.6.0 (Windows / Meltype キーボード、Zenzai: ON、Meltype IME は別の版: 1.5.1)",
@@ -92,8 +94,9 @@ public static class VersionConversionTests
         Assert.True(!same.Host.View!.Candidates.Any(c => c.Contains("別の版", StringComparison.Ordinal)), "同じビルドなら付けない");
     }
 
+    // #1868
     [Fact]
-    public static void Issue1868_LinuxFrontFromCommandLine()
+    public static void LinuxFrontFromCommandLine()
     {
         // Linux のフロントは、Core を読み込んだプロセスのコマンドラインで分かる
         Assert.Equal("fcitx5", VersionConversion.LinuxFrontOf(["/usr/bin/fcitx5", "-d"]));

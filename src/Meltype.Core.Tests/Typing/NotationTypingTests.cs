@@ -787,8 +787,9 @@ public static class NotationTypingTests
             Assert.Equal(committed, k.Host.Document, $"「{typed}」+ Space");
         }
     }
+    // #2224
     [Fact]
-    public static void Issue2224_StarAndPlusBeforeEnglishAreHalfWidth()
+    public static void StarAndPlusBeforeEnglishAreHalfWidth()
     {
         foreach (var (typed, committed) in new Dictionary<string, string>
         {
@@ -1079,8 +1080,9 @@ public static class NotationTypingTests
         Assert.True(!k.Captured && k.InSigilWord, "コードの /help はアプリへ");
     }
 
+    // #443
     [Fact]
-    public static void Issue443_ParenthesesCanBeFullWidth()
+    public static void ParenthesesCanBeFullWidth()
     {
         var k = new Keyboard { Symbols = { ["()"] = "（）" } };
         k.Type("kyouha(nihongo)\n");
@@ -1093,8 +1095,9 @@ public static class NotationTypingTests
         Assert.Equal("きょうは(にほんご)", normal.Host.Document, "OFF は今までどおり");
     }
 
+    // #502
     [Fact]
-    public static void Issue502_SymbolStyleCanBeChosen()
+    public static void SymbolStyleCanBeChosen()
     {
         var k = new Keyboard { Symbols = { ["[]"] = "［］", ["/"] = "／" } };
         k.Type("[nihongo]aiueo/kakikukeko\n");
@@ -1104,8 +1107,9 @@ public static class NotationTypingTests
         Assert.Equal("「にほんご」", normal.Host.Document, "OFF は今までどおり");
     }
 
+    // #495
     [Fact]
-    public static void Issue495_MoreThanThreeSlashesExtendTheEllipsis()
+    public static void MoreThanThreeSlashesExtendTheEllipsis()
     {
         var expected = new[] { (3, "…"), (4, "……"), (6, "……"), (7, "………") };
         foreach (var (count, ellipsis) in expected)
@@ -1117,7 +1121,7 @@ public static class NotationTypingTests
     }
 
     [Fact]
-    public static void Issue958_SpaceAroundNumbers()
+    public static void SpaceAroundNumbers()
     {
         // #958: 設定 Settings.SpaceAroundNumbers。英単語の設定とは別に切り替える
         foreach (var (text, before, after, english, expected) in new (string, string?, string?, bool, string)[]

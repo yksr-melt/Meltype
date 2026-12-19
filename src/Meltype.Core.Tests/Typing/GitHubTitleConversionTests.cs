@@ -22,8 +22,9 @@ namespace Meltype.Tests;
 public static class GitHubTitleConversionTests
 {
 
+    // #291
     [Fact]
-    public static void Issue291_HashNumberOffersGitHubTitle()
+    public static void HashNumberOffersGitHubTitle()
     {
         var titles = new GitHubIssueTitles((repository, number) => Task.FromResult<string?>(repository == "meltype/Meltype" && number == 123 ? "変換ボックスが隠れる" : null));
         var k = new Keyboard { GitHubRepository = "meltype/Meltype", GitHubTitles = titles };
@@ -79,8 +80,9 @@ public static class GitHubTitleConversionTests
         Assert.True(emoji.Host.View!.Candidates.Contains("#6 👩‍💻 修正"), string.Join(",", emoji.Host.View.Candidates));
     }
 
+    // #865
     [Fact]
-    public static void Issue865_HashNumberIsOneClause()
+    public static void HashNumberIsOneClause()
     {
         // #123 は # と 123 を別々の文節に変換しない (タイトルが無い・リポジトリが空でも)
         var k = new Keyboard();
@@ -91,8 +93,9 @@ public static class GitHubTitleConversionTests
         Assert.True(none.Host.View is { } v && v.Candidates.Contains("#45"), string.Join(",", none.Host.View?.Candidates ?? []));
     }
 
+    // #1934
     [Fact]
-    public static void Issue1934_GitHubTitlesNeedOnlyTheRepository()
+    public static void GitHubTitlesNeedOnlyTheRepository()
     {
         // リポジトリが書いてあれば出す。空なら問い合わせない (ON/OFF の項目は消した)
         var asked = 0;
@@ -106,7 +109,7 @@ public static class GitHubTitleConversionTests
     }
 
     [Fact]
-    public static void Issue866_GitHubRepositorySettingIsNormalized()
+    public static void GitHubRepositorySettingIsNormalized()
     {
         // 設定のリポジトリは、空白・URL・.git が付いていても「所有者/名前」として問い合わせる
         foreach (var setting in (string[])[" meltype/Meltype ", "https://github.com/meltype/Meltype", "github.com/meltype/Meltype.git", "https://github.com/meltype/Meltype/issues/1"])

@@ -77,8 +77,9 @@ public static class SessionFacadeTests
         return (vk, ch, char.IsAsciiLetterUpper(c) || c is '(' or ')' or '{' or '}');
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_BracketCommitConsumesEnter()
+    public static void BracketCommitConsumesEnter()
     {
         foreach (var enabled in new[] { false, true })
         {
@@ -107,8 +108,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_CaretBackFollowsTheSelectedPair()
+    public static void CaretBackFollowsTheSelectedPair()
     {
         foreach (var raw in new[] { "[]", "()", "{}", "\"\"", "''" })
         {
@@ -127,8 +129,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_BracketCandidateCommitCanStartTheNextComposition()
+    public static void BracketCandidateCommitCanStartTheNextComposition()
     {
         foreach (var enabled in new[] { false, true })
         {
@@ -142,8 +145,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_NonPairsDoNotRequestCaretMovement()
+    public static void NonPairsDoNotRequestCaretMovement()
     {
         foreach (var raw in new[] { "[", "[a]", "abc" })
         {
@@ -155,8 +159,9 @@ public static class SessionFacadeTests
         }
     }
 
+    // #1581
     [Fact]
-    public static void Issue1581_CommitPendingReturnsTheCaretRequestWithoutPassingAKey()
+    public static void CommitPendingReturnsTheCaretRequestWithoutPassingAKey()
     {
         foreach (var full in new[] { false, true })
         {
@@ -202,7 +207,7 @@ public static class SessionFacadeTests
 
     /// <summary>長い URL の直後に打った英字を、URL の途中の / から始まる /command の名前とみなさない (#2199)。</summary>
     [Fact]
-    public static void Issue2199_RomajiAfterLongUrlComposes()
+    public static void RomajiAfterLongUrlComposes()
     {
         foreach (var url in new[] { "https://github.com/meltype/Meltype/issues/2199", "https://github.com/Meltype" })
         {

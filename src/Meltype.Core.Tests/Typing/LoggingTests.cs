@@ -22,8 +22,9 @@ namespace Meltype.Tests;
 public static class LoggingTests
 {
 
+    // #1945
     [Fact]
-    public static void Issue1945_DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
+    public static void DirectModeLogHidesTypedKeyUnlessRecordTextIsOn()
     {
         // 英数状態の判定を数字で打ち切ったログに、打った数字のキーコード (kana1 の 1 で 0x31) が設定に関係なく残っていた。
         // 数字のほか、記号 (, は 0xBC)  で打ち切ったときも同じ。
@@ -44,8 +45,9 @@ public static class LoggingTests
         }
     }
 
+    // #1644
     [Fact]
-    public static void Issue1644_CommitLogsSegmentReason()
+    public static void CommitLogsSegmentReason()
     {
         // 確定のたびに、区切りの重みと次点をログに残す。既定では打った文字を出さず、区間の言語と文字数だけ
         foreach (var withText in new[] { false, true })

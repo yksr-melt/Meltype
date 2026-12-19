@@ -115,8 +115,9 @@ public static class LiveConversionTests
         Assert.Equal("きょう", k.Host.Output.Single());
     }
 
+    // #505
     [Fact]
-    public static void Issue505_LiveConvertIgnoresSymbolsInLength()
+    public static void LiveConvertIgnoresSymbolsInLength()
     {
         var k = new Keyboard(live: true);
         k.Type("na~~~\n");

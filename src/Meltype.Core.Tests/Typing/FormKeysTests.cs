@@ -380,8 +380,9 @@ public static class FormKeysTests
         Assert.Equal("ﾃｽﾄ", k.Host.Document);
     }
 
+    // #515
     [Fact]
-    public static void Issue515_F10FirstPressCanStayAsTyped()
+    public static void F10FirstPressCanStayAsTyped()
     {
         var k = new Keyboard { AlphanumericKeyStartsAsTyped = true };
         k.Type("hello");
@@ -398,8 +399,9 @@ public static class FormKeysTests
         Assert.Equal("hoge", kana.Showing, "かなに見えているときも 1 回目は打ったまま");
     }
 
+    // #678
     [Fact]
-    public static void Issue678_FunctionKeysCanAffectOnlyTheSelectedClause()
+    public static void FunctionKeysCanAffectOnlyTheSelectedClause()
     {
         var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
         k.Type("tanniwotoru ");
@@ -412,8 +414,9 @@ public static class FormKeysTests
         Assert.Equal("たんいを取る", string.Concat(k.Host.View!.Clauses!), "F6 でひらがな");
     }
 
+    // #678
     [Fact]
-    public static void Issue678_FunctionKeysStillAffectOnlyTheSelectedClauseAfterExtending()
+    public static void FunctionKeysStillAffectOnlyTheSelectedClauseAfterExtending()
     {
         // 文節の長さを変えると、その文節の打った英字が分からなくなり、F9 / F10 が文全体に効いていた
         foreach (var (vk, expected) in new[] { (VirtualKeys.F10, "3e4wotuka"), (VirtualKeys.F9, "３ｅ４ｗｏｔｕｋａ") })
@@ -432,8 +435,9 @@ public static class FormKeysTests
         }
     }
 
+    // #678
     [Fact]
-    public static void Issue678_FunctionKeysStillAffectOnlyTheSelectedClauseAfterShrinking()
+    public static void FunctionKeysStillAffectOnlyTheSelectedClauseAfterShrinking()
     {
         foreach (var (vk, expected) in new[] { (VirtualKeys.F10, "3e4wotuka"), (VirtualKeys.F9, "３ｅ４ｗｏｔｕｋａ") })
         {
@@ -449,8 +453,9 @@ public static class FormKeysTests
         }
     }
 
+    // #678
     [Fact]
-    public static void Issue678_FunctionKeysDoNothingWhenTheTypedLettersOfTheClauseAreUnknown()
+    public static void FunctionKeysDoNothingWhenTheTypedLettersOfTheClauseAreUnknown()
     {
         // きゃ を き|ゃ に分けると、打った英字 (kya) を文節に割り当てられない。文全体には効かせない
         var k = new Keyboard { FunctionKeysAffectSelectedClause = true };
@@ -464,8 +469,9 @@ public static class FormKeysTests
         Assert.Equal(string.Concat(before), string.Concat(k.Host.View!.Clauses!), "どの文節も変わらない");
     }
 
+    // #678
     [Fact]
-    public static void Issue678_FunctionKeysAffectOnlyTheSelectedEnglishClause()
+    public static void FunctionKeysAffectOnlyTheSelectedEnglishClause()
     {
         foreach (var (vk, expected) in new[] { (VirtualKeys.F9, "ｇｏｏｇｌｅ"), (VirtualKeys.F7, "ゴオgェ") })
         {
@@ -479,8 +485,9 @@ public static class FormKeysTests
         }
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_SpaceAfterF6ConvertsEverythingAsJapanese()
+    public static void SpaceAfterF6ConvertsEverythingAsJapanese()
     {
         // F6 でかなにして見せた入力は、Space でも英語の区間に戻さず、すべてローマ字として読んで変換する
         var k = new Keyboard();
@@ -502,8 +509,9 @@ public static class FormKeysTests
         Assert.Equal("今日は|Make", string.Join("|", auto.Host.View!.Clauses!));
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_F7OnWholeSentenceCommitsKatakana()
+    public static void F7OnWholeSentenceCommitsKatakana()
     {
         // 文全体の文節で F7 を押すと、変換をやめて入力全体をカタカナにする (文節に分けずに確定する)
         var k = new Keyboard();

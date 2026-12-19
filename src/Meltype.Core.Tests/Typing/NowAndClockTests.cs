@@ -12,7 +12,7 @@ namespace Meltype.Tests;
 public static class NowAndClockTests
 {
     [Fact]
-    public static void Issue1400_NowPlayingIsOfferedFirst()
+    public static void NowPlayingIsOfferedFirst()
     {
         var k = new Keyboard { NowPlayingCandidates = true };
         k.Host.NowPlaying = ("夜に駆ける", "YOASOBI");
@@ -26,7 +26,7 @@ public static class NowAndClockTests
     }
 
     [Fact]
-    public static void Issue1400_NoSongOrOffKeepsTimes()
+    public static void NoSongOrOffKeepsTimes()
     {
         var none = new Keyboard { NowPlayingCandidates = true };
         none.Type("nau ");
@@ -42,7 +42,7 @@ public static class NowAndClockTests
     }
 
     [Fact]
-    public static void Issue1400_ArtistUnknownShowsTitle()
+    public static void ArtistUnknownShowsTitle()
     {
         var k = new Keyboard { NowPlayingCandidates = true };
         k.Host.NowPlaying = ("ラジオ番組", "");
@@ -91,7 +91,7 @@ public static class NowAndClockTests
 
 
     [Fact]
-    public static void Issue1400_ChosenSongIsNotLearned()
+    public static void ChosenSongIsNotLearned()
     {
         // 選んだ曲は学習しない (次の「なう」で前の曲が最初に出ないように)
         var history = new ConversionHistory(null);
@@ -107,7 +107,7 @@ public static class NowAndClockTests
     }
 
     [Fact]
-    public static void Issue1401_DefaultUsesLocalNow()
+    public static void DefaultUsesLocalNow()
     {
         var k = new Keyboard(now: () => new DateTime(2026, 11, 2, 14, 7, 0));
         k.Type("tokei ");

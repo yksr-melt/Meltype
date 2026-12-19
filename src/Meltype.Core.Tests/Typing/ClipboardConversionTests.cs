@@ -100,8 +100,9 @@ public static class ClipboardConversionTests
         Assert.Equal("clip() ", off.Host.Document);
     }
 
+    // #281
     [Fact]
-    public static void Issue281_ClipboardTextIsOfferedOnlyWhenEnabled()
+    public static void ClipboardTextIsOfferedOnlyWhenEnabled()
     {
         var k = new Keyboard { ClipboardCandidates = true };
         k.Host.ClipboardText = "  コピーした語  ";

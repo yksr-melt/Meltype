@@ -579,8 +579,9 @@ public static class SegmentationTests
         }
     }
 
+    // #887
     [Fact]
-    public static void Issue887_ExeStaysEnglish()
+    public static void ExeStaysEnglish()
     {
         // xe (ぇ) の小書きの綴りで最後まで読めても、拡張子の exe は英字のまま (えぇ になっていた)
         var k = new Keyboard();
@@ -588,16 +589,18 @@ public static class SegmentationTests
         Assert.Equal("exe", k.Showing, "exe は英字のまま");
     }
 
+    // #835
     [Fact]
-    public static void Issue835_DocsSlashStaysEnglish()
+    public static void DocsSlashStaysEnglish()
     {
         var k = new Keyboard();
         k.Type("docs/");
         Assert.Equal("docs/", k.Showing, "docs/ は英字のまま");
     }
 
+    // #674
     [Fact]
-    public static void Issue674_ExtendedYoonSpellings()
+    public static void ExtendedYoonSpellings()
     {
         foreach (var (typed, expected) in new[] { ("kye", "きぇ"), ("gwi", "ぐぃ"), ("zwa", "ずぁ"), ("fya", "ふゃ"), ("mye", "みぇ"), ("syi", "しぃ"), ("ryi", "りぃ"), ("hwa", "ふぁ"), ("hye", "ひぇ"), ("swe", "すぇ"), ("gwo", "ぐぉ"), ("dwo", "どぉ") })
         {
@@ -614,8 +617,9 @@ public static class SegmentationTests
         }
     }
 
+    // #2417
     [Fact]
-    public static void Issue2417_PendingSplitAcrossSegmentsIsNotDoubled()
+    public static void PendingSplitAcrossSegmentsIsNotDoubled()
     {
         // bug|w: 入力途中の子音 gw の g は英語の区間、w は日本語の区間。g を 2 度出さない
         foreach (var typed in new[] { "bugw", "dogw", "logw" })
@@ -627,8 +631,9 @@ public static class SegmentationTests
         AssertCommitted(("bugw", "bugw"), ("dogw", "dogw"), ("bugwo", "bugを"), ("bugwa", "bugわ"));
     }
 
+    // #537
     [Fact]
-    public static void Issue537_ProcrasticleStaysEnglish()
+    public static void ProcrasticleStaysEnglish()
     {
         var k = new Keyboard();
         k.Type("procrasticle");
@@ -638,7 +643,7 @@ public static class SegmentationTests
     }
 
     [Fact]
-    public static void Issue2037_BoundPrefixKeepsParticleSyllable()
+    public static void BoundPrefixKeepsParticleSyllable()
     {
         // #2037: 接頭辞の直後や途中の 1 音 (he・ni・ga) を、英字に挟まれた付属語 (Kilo|へ|arts・Om|に|sphere) として読んでいた
         AssertCommitted(("Omnisphere", "Omnisphere"), ("Kilohearts", "Kilohearts"), ("kilohearts", "kilohearts"), ("KiloheartsEssentials", "KiloheartsEssentials"),
@@ -652,8 +657,9 @@ public static class SegmentationTests
         // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
 
+    // #2208・#1483
     [Fact]
-    public static void Issue2208_Issue1483_NasalAndTeruAfterNounDoNotSplitEnglish()
+    public static void NasalAndTeruAfterNounDoNotSplitEnglish()
     {
         // ん・てる は活用しない語の後ろに付かないので、ローマ字として読める英単語 (main) を まい|ん・まい|のち|てる に割らない
         AssertCommitted(("mainkannsuu", "mainかんすう"), ("mainochiteru", "mainおちてる"), ("masterochita", "masterおちた"),
@@ -665,7 +671,7 @@ public static class SegmentationTests
     }
 
     [Fact]
-    public static void Issue2411_AptAndRpmSubcommandsStayEnglish()
+    public static void AptAndRpmSubcommandsStayEnglish()
     {
         // apt・rpm のサブコマンド・オプションは英字のまま (issue #2411)
         AssertCommitted(("autoremove", "autoremove"), ("aptnoautoremove", "aptのautoremove"), ("autopurge", "autopurge"), ("autoclean", "autoclean"),
@@ -681,8 +687,9 @@ public static class SegmentationTests
             ("depatika", "でぱちか"), ("depozitto", "でぽじっと"), ("andepandann", "あんでぱんだん"), ("unmetyaumai", "うんめちゃうまい"));
     }
 
+    // #1132
     [Fact]
-    public static void Issue1132_ShortEnglishThenJapanese()
+    public static void ShortEnglishThenJapanese()
     {
         // 短い英単語の後ろが読める日本語でも、#537 の補正で全文英字に戻っていた。
         foreach (var live in new[] { false, true })
@@ -712,8 +719,9 @@ public static class SegmentationTests
         }
     }
 
+    // #1132
     [Fact]
-    public static void Issue1132_ShortEnglishThenPendingJapanese()
+    public static void ShortEnglishThenPendingJapanese()
     {
         foreach (var live in new[] { false, true })
         {
@@ -747,8 +755,9 @@ public static class SegmentationTests
         }
     }
 
+    // #1132
     [Fact]
-    public static void Issue1132_ReadableEnglishAfterShortPrefix()
+    public static void ReadableEnglishAfterShortPrefix()
     {
         // pro + なて と読めても、pronate は英単語の一覧にあるので英字のまま
         var k = new Keyboard();
@@ -758,16 +767,18 @@ public static class SegmentationTests
         Assert.Equal("pronate", k.Host.Document);
     }
 
+    // #821
     [Fact]
-    public static void Issue821_LongJapaneseWithTwoCamelCaseNames()
+    public static void LongJapaneseWithTwoCamelCaseNames()
     {
         var k = new Keyboard();
         k.Type("korewoiPhonedesatueisi,YouTubeniappuro-dosiyou");
         Assert.Equal("これをiPhoneでさつえいし、YouTubeにあっぷろーどしよう", k.Showing, "iPhone と YouTube を含む長い文も日本語");
     }
 
+    // #822・#826
     [Fact]
-    public static void Issue822_826_AutoclickerAndExtStayEnglish()
+    public static void AutoclickerAndExtStayEnglish()
     {
         var k = new Keyboard();
         k.Type("autoclicker");
@@ -777,8 +788,9 @@ public static class SegmentationTests
         Assert.Equal("ext", e.Showing, "ext は英字");
     }
 
+    // #535
     [Fact]
-    public static void Issue535_OverchoiceStaysEnglish()
+    public static void OverchoiceStaysEnglish()
     {
         var k = new Keyboard(live: true);
         k.Type("overchoice\n");
@@ -786,7 +798,7 @@ public static class SegmentationTests
     }
 
     [Fact]
-    public static void Issue1899_TechnicalWordBeforeSuru_StaysEnglish()
+    public static void TechnicalWordBeforeSuru_StaysEnglish()
     {
         // #1899: share は しゃれ とも読めるが、しゃれする・まけします は日本語として成り立たない。
         // 技術用語の綴りのすぐ後ろが する の活用なら、その区間は英単語として読む (文頭でも同じ)。
@@ -860,7 +872,7 @@ public static class SegmentationTests
     }
 
     [Fact]
-    public static void Issue455_OemNoPasokon()
+    public static void AbbreviationBeforeParticle_StaysEnglish()
     {
         // Issue #455: oem は 3 文字の略語。oemnopasokonn を おえもの と読まず、oem + の + ぱそこん。
         // 漢字変換のないランナーでは、打った小文字のまま oemのぱそこん。おえむ (oemu) は日本語のまま。
@@ -873,7 +885,7 @@ public static class SegmentationTests
     }
 
     [Fact]
-    public static void Issue407_TsuideNiFetch()
+    public static void EnglishWordInsideJapaneseWord_IsNotSplitOut()
     {
         // Issue #407: ついでに の途中の ide を英単語にしない。見出しが先頭の ideにfetch は英字のまま。
         AssertCommitted(
@@ -882,7 +894,7 @@ public static class SegmentationTests
     }
 
     [Fact]
-    public static void Issue885_SuitYoku()
+    public static void EnglishWordReadAsJapaneseWithTheNextSyllable_IsJapanese()
     {
         // Issue #885: suit は英単語だが、t + yo を ちょ と読むと すいちょく (垂直) になるので、全体を日本語にする。
         // 英単語の後ろの助詞 (githubya → githubや) と、日本語の読みにならない英単語 + yo (editよ) は今までどおり英字を残す。
@@ -896,7 +908,8 @@ public static class SegmentationTests
         Assert.Equal("JA:suityoku", string.Join(" | ", TypedText.Of(text, env).Segments().Select(s => (s.IsEnglish ? "EN:" : "JA:") + s.Raw)));
     }
 
-    private static void Check(params (string Typed, string Expected)[] cases)
+    /// <summary>打って Enter で確定した文字 (変換エンジンを使わないので、日本語はかなのまま) を比べる。</summary>
+    private static void CheckEnterCommits(params (string Typed, string Expected)[] cases)
     {
         foreach (var (typed, expected) in cases)
         {
@@ -911,7 +924,7 @@ public static class SegmentationTests
     public static void Dictionary_EnglishWords()
     {
         // english.txt (metadata・mega・pre・eq)・propernouns.txt (America・American・Megatrends・iZotope・Neovide)
-        Check(("metadata", "metadata"), ("Metadata", "Metadata"), ("american megatrends", "american megatrends"),
+        CheckEnterCommits(("metadata", "metadata"), ("Metadata", "Metadata"), ("american megatrends", "american megatrends"),
             ("sasuganipredasu", "さすがにpreだす"), ("eqgatyottonigate", "eqがちょっとにがて"), ("iZotope", "iZotope"), ("neovide", "neovide"),
             // 似た綴りの日本語は今までどおり
             ("amerikanijyuusyo", "あめりかにじゅうしょ"), ("megane", "めがね"));
@@ -922,14 +935,14 @@ public static class SegmentationTests
     public static void Dictionary_JapaneseWords()
     {
         // 語の辞書の語 (general.txt の パッチ・一目惚れ)。pat + ち・ひとめ + bore にしない
-        Check(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
+        CheckEnterCommits(("patti", "ぱっち"), ("hitomebore", "ひとめぼれ"));
         // 語の辞書の語 (general.txt の トグる・ビルド・マージ・ありゃ・磐越・ラプラタ・犬神家)。と + guru・びる + doha・ar + や にしない
-        Check(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
+        CheckEnterCommits(("toguru", "とぐる"), ("birudoha", "びるどは"), ("datte.ma-ji", "だって。まーじ"), ("arya", "ありゃ"), ("bannetu", "ばんえつ"),
             ("rapuratagawa", "らぷらたがわ"), ("inugamikenoitizoku", "いぬがみけのいちぞく"));
         // 語の辞書の語 (general.txt の 地学)。chi + がく にしない。英単語の chi は今までどおり
-        Check(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
+        CheckEnterCommits(("chigaku", "ちがく"), ("chigakunobenkyou", "ちがくのべんきょう"), ("chi", "chi"), ("chi squared", "chi squared"), ("chiwotukau", "chiをつかう"));
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
-        Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
+        CheckEnterCommits(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
             ("bottomo", "botとも"), ("dottonet", "dotとnet"));
     }
 
@@ -938,7 +951,7 @@ public static class SegmentationTests
     public static void Dictionary_WordDictionaryReadings()
     {
         // 分野の辞書の読み (domain-names.txt の いたくらひでのり・えがみあやの)。hide・mia を英語にしない
-        Check(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
+        CheckEnterCommits(("itakurahidenori", "いたくらひでのり"), ("egamiayano", "えがみあやの"), ("kinouhagazounoharidukewositta", "きのうはがぞうのはりづけをしった"),
             // 分野の辞書の読みは重い日本語の語なので、英単語は今までどおり (she を しぇ・babe を ばべ にしない)
             ("she", "she"), ("babe", "babe"), ("awaken", "awaken"),
             // 絵文字の読みは入れない (omen を おめん・pain を ぱいん にしない)
@@ -950,7 +963,7 @@ public static class SegmentationTests
     public static void Dictionary_WordDictionarySpellings()
     {
         // 語の辞書の 5 文字以上の綴り (ebitda・unicef・isofix)
-        Check(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
+        CheckEnterCommits(("ebitda", "ebitda"), ("unicef", "unicef"), ("isofix", "isofix"),
             // 4 文字以下の綴り (mino・min) は入れない。日本語は今までどおり
             ("minoseki", "みのせき"), ("minnnaniaitai", "みんなにあいたい"));
     }
@@ -960,7 +973,7 @@ public static class SegmentationTests
     public static void Dictionary_EnglishWordsOfIssue2389()
     {
         // english.txt (assignee・sideload・linpeas・ver)・propernouns.txt (Mergify・Antigravity・Obsidian・KonomiTV)
-        Check(("assignee", "assignee"), ("mergify", "mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
+        CheckEnterCommits(("assignee", "assignee"), ("mergify", "mergify"), ("sideload", "sideload"), ("antigravity", "antigravity"), ("linpeas", "linpeas"),
             ("obsidian", "obsidian"), ("konomitv", "KonomiTV"), ("verageru", "verあげる"));
     }
 
@@ -969,12 +982,12 @@ public static class SegmentationTests
     public static void Inflections_AreJapaneseBeforeEnglishLookalikes()
     {
         // 命令形 (みろ) と音便の て 形 (まって) は 1 語: miro・matte の英単語にしない (issue #2261・#1985)
-        Check(("nonbirimiroyo", "のんびりみろよ"), ("tunagarumademattekara", "つながるまでまってから"), ("tabero", "たべろ"), ("yondekara", "よんでから"),
+        CheckEnterCommits(("nonbirimiroyo", "のんびりみろよ"), ("tunagarumademattekara", "つながるまでまってから"), ("tabero", "たべろ"), ("yondekara", "よんでから"),
             ("korewomiro", "これをみろ"), ("mattehosii", "まってほしい"), ("mitemite", "みてみて"),
             // 逆向き: 英文の中の matte は英字のまま
             ("matte finish", "matte finish"), ("the matte", "the matte"));
         // 後ろに活用の続きが要る形 (させ・してい) の後ろは英単語にしない (issue #2065・#2206)。英単語の後ろの させ は今までどおり
-        Check(("sasetaken", "させたけん"), ("setteisiteirundakedo", "せっていしているんだけど"), ("githubnipushsaseta", "GitHubにpushさせた"),
+        CheckEnterCommits(("sasetaken", "させたけん"), ("setteisiteirundakedo", "せっていしているんだけど"), ("githubnipushsaseta", "GitHubにpushさせた"),
             ("pushsaseta", "pushさせた"), ("tabesasete", "たべさせて"), ("githubdeha", "GitHubでは"));
     }
 
@@ -983,7 +996,7 @@ public static class SegmentationTests
     public static void Sokuon_BeforeVoicedKanaIsEnglishConsonant()
     {
         // 語の境目の っ の後ろに濁音は来ないので、bug + が (ぶっ + が にしない: issue #1791)。1 語の外来語 (ばっぐ) は今までどおり
-        Check(("bugga", "bugが"), ("bugwo", "bugを"), ("baggu", "ばっぐ"),
+        CheckEnterCommits(("bugga", "bugが"), ("bugwo", "bugを"), ("baggu", "ばっぐ"),
             // 逆向き: っ の後ろが清音なら日本語の語 (ぶっかける)、1 語の外来語の濁音 (べっど) も日本語
             ("bukkakeru", "ぶっかける"), ("buttobasu", "ぶっとばす"), ("beddode", "べっどで"), ("jobga", "jobが"),
             // 読みが辞書に無い外来語の途中の っ + 付属語でない語 (せっど・ぶっぢずむ) と、辞書の外来語 (ぶっだ) は日本語
@@ -995,7 +1008,7 @@ public static class SegmentationTests
     public static void Digits_InsideJapaneseAreNotNumeronyms()
     {
         // 前の語の続きの母音 + 数字 + かな (mou|1|tu・dai|1|dan) は日本語 (issue #1718・#2379)。辞書の略語 (i18n・e2e・k8s) は英字
-        Check(("mou1tu", "もう1つ"), ("dai1dan", "だい1だん"), ("i18n", "i18n"), ("e2e", "e2e"), ("k8s", "k8s"),
+        CheckEnterCommits(("mou1tu", "もう1つ"), ("dai1dan", "だい1だん"), ("i18n", "i18n"), ("e2e", "e2e"), ("k8s", "k8s"),
             ("a11y", "a11y"), ("h2o", "h2o"), ("l10n", "l10n"),
             // 辞書の略語の後ろの日本語は、略語の直後で区切る (n8n|で)
             ("n8nde", "n8nで"), ("k8sde", "k8sで"), ("i18nnotaiou", "i18nのたいおう"), ("e2etesuto", "e2eてすと"));
@@ -1006,7 +1019,7 @@ public static class SegmentationTests
     public static void Hyphen_IsLongVowelBeforeReadableWords()
     {
         // re- の後ろがローマ字として読めるよく使う英単語 (toga) だけなら、- は長音 (issue #1841)。辞書の英単語 (re-make・e-mail) は英字
-        Check(("re-toga", "れーとが"), ("re-make", "re-make"), ("e-mail", "e-mail"),
+        CheckEnterCommits(("re-toga", "れーとが"), ("re-make", "re-make"), ("e-mail", "e-mail"),
             ("re-do", "re-do"), ("co-op", "co-op"), ("x-ray", "x-ray"));
     }
 
@@ -1015,7 +1028,7 @@ public static class SegmentationTests
     public static void HexColor_StaysAsTyped()
     {
         // 数字を含む 16 進の色は英字のまま (issue #2383)。英字だけ (#cafe) は今までどおり
-        Check(("#30b0e8", "#30b0e8"), ("#cafe", "#cafe"), ("#abc1", "#abc1"),
+        CheckEnterCommits(("#30b0e8", "#30b0e8"), ("#cafe", "#cafe"), ("#abc1", "#abc1"),
             // 数字だけ・数字の後ろに英字だけが続くものは Issue の番号 (+ 日本語)
             ("#1234", "#1234"), ("#2392de", "#2392で"), ("#12de", "#12で"));
     }
@@ -1025,7 +1038,7 @@ public static class SegmentationTests
     public static void TechnicalWordsMissingFromScowl_AreEnglish()
     {
         // SCOWL の一覧に無い技術用語 (app・cron・ops・addon・infra・wiki) は英単語 (issue #2526)
-        Check(("appswo", "appsを"), ("appga", "appが"), ("kyouhaappwotukau", "きょうはappをつかう"), ("cronwo", "cronを"), ("opswo", "opsを"),
+        CheckEnterCommits(("appswo", "appsを"), ("appga", "appが"), ("kyouhaappwotukau", "きょうはappをつかう"), ("cronwo", "cronを"), ("opswo", "opsを"),
             ("addonswo", "addonsを"), ("infranikansuru", "infraにかんする"), ("sorehawikininotteru", "それはwikiにのってる"),
             // 逆向き: 綴りの似たかなの語は今までどおり
             ("appuru", "あっぷる"), ("kappa", "かっぱ"), ("appare", "あっぱれ"), ("appaku", "あっぱく"), ("kuron", "くろん"),

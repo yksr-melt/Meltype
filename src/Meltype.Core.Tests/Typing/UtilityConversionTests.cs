@@ -214,7 +214,7 @@ public static class UtilityConversionTests
     }
 
     [Fact]
-    public static void Issue345_KanjiFromRadicalNames()
+    public static void KanjiFromRadicalNames()
     {
         // #345: 部首の呼び名を「に」でつなぐと、それらを含む漢字を、説明どおりの字から最初の候補に出す。
         // 後ろに変換エンジンの候補 (言偏にふるとり。字の書き方を説明するときに打つ) も残す
@@ -256,8 +256,9 @@ public static class UtilityConversionTests
         Assert.Equal("齊藤", k.Host.Document);
     }
 
+    // #345
     [Fact]
-    public static void Issue345_EverydayWordsAreNotRadicalNames()
+    public static void EverydayWordsAreNotRadicalNames()
     {
         // 逆向き: 呼び名 1 つだけ・「と」でつないだもの・呼び名でない語は出さない
         Assert.True(Kanji("ごんべん").Count == 0, "1 つだけ");
@@ -341,8 +342,9 @@ public static class UtilityConversionTests
         Assert.True(issueHistory.Get("hex(dadada)") is null && !issuePhrases.StartingWith("hex(").Any(), "カラーコード変換は学習しない");
     }
 
+    // #339
     [Fact]
-    public static void Issue339_JikouOffersSeasonalGreetings()
+    public static void JikouOffersSeasonalGreetings()
     {
         var k = new Keyboard(now: () => new DateTime(2026, 10, 9));
         k.Type("jikou ");
@@ -353,8 +355,9 @@ public static class UtilityConversionTests
         Assert.True(spring.Host.View!.Candidates.Contains("陽春の候"), "4 月");
     }
 
+    // #340
     [Fact]
-    public static void Issue340_TraditionalUnitsOfferMetricSize()
+    public static void TraditionalUnitsOfferMetricSize()
     {
         Assert.Equal("3尺|約90.91cm", string.Join("|", TraditionalUnitConversion.Candidates("3しゃく")!), "3 尺");
         Assert.Equal("1坪|約3.31㎡", string.Join("|", TraditionalUnitConversion.Candidates("1つぼ")!), "1 坪");
@@ -365,8 +368,9 @@ public static class UtilityConversionTests
         Assert.True(k.Host.View!.Candidates.Contains("3尺") && k.Host.View.Candidates.Contains("約90.91cm"), string.Join(",", k.Host.View.Candidates));
     }
 
+    // #62
     [Fact]
-    public static void Issue62_ConsonantAbbreviationOffersWord()
+    public static void ConsonantAbbreviationOffersWord()
     {
         // 略語はユーザーの candidates.txt に英字の読みで書く
         var k = new Keyboard { ConsonantAbbreviations = true };
@@ -381,8 +385,9 @@ public static class UtilityConversionTests
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("明日"), "OFF は出さない");
     }
 
+    // #295
     [Fact]
-    public static void Issue295_CalculatorOffersResult()
+    public static void CalculatorOffersResult()
     {
         Assert.Equal("7", Calculator.Evaluate("1+2*3"), "掛け算が先");
         Assert.Equal("9", Calculator.Evaluate("(1+2)*3="), "括弧と末尾の =");
@@ -396,8 +401,9 @@ public static class UtilityConversionTests
         Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("7"), "OFF は候補に出さない");
     }
 
+    // #1403
     [Fact]
-    public static void Issue1403_CalculatorOffersPower()
+    public static void CalculatorOffersPower()
     {
         Assert.Equal("1024", Calculator.Evaluate("2^10"), "べき乗");
         Assert.Equal("1024", Calculator.Evaluate("2＾10"), "全角の＾");

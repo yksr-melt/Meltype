@@ -167,8 +167,9 @@ public static class ControlShortcutsTests
         Assert.Equal("きょう", k.Showing, "ショートカットの後も普通に変換ボックスが使える");
     }
 
+    // #599
     [Fact]
-    public static void Issue599_CtrlKLResizeTheClause()
+    public static void CtrlKLResizeTheClause()
     {
         var k = new Keyboard { ControlKeys = Meltype.Config.ControlKeyLayout.Atok };
         k.Type("tanniwotoru ");
@@ -182,8 +183,9 @@ public static class ControlShortcutsTests
         Assert.True(k.Host.View!.Converting && shrunk != "単位を取る", "Ctrl+K で文節が縮む: " + shrunk);
     }
 
+    // #2012
     [Fact]
-    public static void Issue2012_CtrlAloneKeepsTheComposition()
+    public static void CtrlAloneKeepsTheComposition()
     {
         // 変換中に Ctrl を押した瞬間に確定され、Ctrl+K / L で文節の長さを変えられなかった
         foreach (var typed in new[] { "aiueo", "aiueo " })
@@ -198,8 +200,9 @@ public static class ControlShortcutsTests
         }
     }
 
+    // #643
     [Fact]
-    public static void Issue643_MacControlKeysConvertLikeKotoeri()
+    public static void MacControlKeysConvertLikeKotoeri()
     {
         var k = new Keyboard { ControlKeys = Meltype.Config.ControlKeyLayout.Mac };
         k.Type("toukyou");
@@ -222,8 +225,9 @@ public static class ControlShortcutsTests
         Assert.True(normal.Showing != "トウキョウ", "OFF は今までどおり");
     }
 
+    // #63
     [Fact]
-    public static void Issue63_ControlKeysCanBeBound()
+    public static void ControlKeysCanBeBound()
     {
         var k = new Keyboard { ControlKeyBindings = "T=F7; Y=F6" };
         k.Type("toukyou");
@@ -240,7 +244,7 @@ public static class ControlShortcutsTests
     }
 
     [Fact]
-    public static void Issue209_MicrosoftImeControlKeysCanBeBound()
+    public static void MicrosoftImeControlKeysCanBeBound()
     {
         // #209: 使い方 (docs/USAGE.md) に書いた、Microsoft IME と同じ割り当て。Ctrl+O は「Control キーの割り当て」の F10 より、個別の割り当ての F8 を優先する
         foreach (var (letter, expected) in new[] { ('U', "とうきょう"), ('I', "トウキョウ"), ('O', "ﾄｳｷｮｳ"), ('P', "ｔｏｕｋｙｏｕ"), ('T', "toukyou") })

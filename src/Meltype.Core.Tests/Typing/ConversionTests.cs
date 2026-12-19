@@ -464,8 +464,9 @@ public static class ConversionTests
         Assert.Equal(0, history.Count, "1 文字の読みは覚えない (き → 記 が きごうとう まで巻き込むため)");
     }
 
+    // #2111
     [Fact]
-    public static void Issue2111_KanaChoiceReplacesLearnedWord()
+    public static void KanaChoiceReplacesLearnedWord()
     {
         // では → 出端 を覚えたあと、かなの では を選んで確定したら、次の では は かなを最初の候補にする
         var history = new ConversionHistory(null);
@@ -481,8 +482,9 @@ public static class ConversionTests
         Assert.Equal("では", next.Showing, "選んだかなを覚える");
     }
 
+    // #491
     [Fact]
-    public static void Issue491_LearningCanBeSeparatedByContext()
+    public static void LearningCanBeSeparatedByContext()
     {
         var memory = new LanguageMemory(null);
         memory.Remember("nw", english: false, explicitChoice: true, context: false);
@@ -502,8 +504,9 @@ public static class ConversionTests
         Assert.Equal(true, plain.Get("nw", context: false), "OFF (文脈で分けずに覚えたもの) は今までどおり 1 つだけ");
     }
 
+    // #672
     [Fact]
-    public static void Issue672_DigitChoiceIsLearned()
+    public static void DigitChoiceIsLearned()
     {
         var k = new Keyboard(history: new ConversionHistory(null));
         k.Type("1 ");
@@ -531,7 +534,7 @@ public static class ConversionTests
     }
 
     [Fact]
-    public static void Issue1276_EnglishInTheSameCompositionIsAContextCue()
+    public static void EnglishInTheSameCompositionIsAContextCue()
     {
         // #1276: ph|しけんし の しけんし は、同じ変換ボックスの英字 (ph) を手がかりに 試験紙 にする
         foreach (var live in new[] { false, true })

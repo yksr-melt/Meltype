@@ -9,7 +9,7 @@ namespace Meltype.Tests;
 public static class ProperNounSymbolsTests
 {
     [Fact]
-    public static void Issue1013_ManualLevelKeepsKana()
+    public static void ManualLevelKeepsKana()
     {
         // 自動判定が OFF なら、ほかの固有名詞 (neovide) と同じく英字にしない
         var k = new Keyboard { Manual = true };

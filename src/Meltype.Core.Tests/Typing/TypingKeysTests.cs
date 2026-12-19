@@ -651,8 +651,9 @@ public static class TypingKeysTests
         Assert.Equal("かんg。", TypedText.Of(text, env).AllKana(final: false));
     }
 
+    // #708
     [Fact]
-    public static void Issue708_ShiftSpaceCanBeHalfWidth()
+    public static void ShiftSpaceCanBeHalfWidth()
     {
         var k = new Keyboard { SpaceWidth = Meltype.Config.SpaceWidth.HalfWidth };
         k.Type("tanaka\n");
@@ -666,7 +667,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue1980_CommitIsWhatIsShown()
+    public static void CommitIsWhatIsShown()
     {
         // 見えていたとおりに確定する (見えていたものと違う文字が入っていた: #677・#1980)
         foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいしmす"), ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
@@ -694,8 +695,9 @@ public static class TypingKeysTests
         Assert.Equal("きょうh", SessionResult.ForFront(typing.Host.View!, showGuide: true, numberKeysSelect: true).Text, "打っている音の途中");
     }
 
+    // #676
     [Fact]
-    public static void Issue676_EscStepsBackOneLevelAtATime()
+    public static void EscStepsBackOneLevelAtATime()
     {
         var k = new Keyboard { EscStepsBack = true };
         k.Type("kyou");
@@ -719,8 +721,9 @@ public static class TypingKeysTests
         Assert.True(string.IsNullOrEmpty(normal.Showing), "OFF は今までどおり全部消す");
     }
 
+    // #72
     [Fact]
-    public static void Issue72_CursorMovesIntoBrackets()
+    public static void CursorMovesIntoBrackets()
     {
         var k = new Keyboard { CursorIntoBrackets = true };
         k.Type("[]\n");
@@ -732,7 +735,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue460_NumpadDirectInput()
+    public static void NumpadDirectInput()
     {
         // #460: 何も打っていないときのテンキーの数字・記号は、変換ボックスに入れず、半角でそのまま入れる
         var k = new Keyboard();
@@ -753,8 +756,9 @@ public static class TypingKeysTests
         Assert.True(k.Captured, "上の段の数字");
     }
 
+    // #259
     [Fact]
-    public static void Issue259_SpaceCanBeFullWidthByDefault()
+    public static void SpaceCanBeFullWidthByDefault()
     {
         var k = new Keyboard { SpaceWidth = Meltype.Config.SpaceWidth.FullWidth };
         k.Type("tanaka\n");
@@ -769,8 +773,9 @@ public static class TypingKeysTests
         Assert.Equal("たなか　たろう ", k.Host.Document, "Shift+Space が半角");
     }
 
+    // #677
     [Fact]
-    public static void Issue677_EnterCommitsWhatTheFrontShows()
+    public static void EnterCommitsWhatTheFrontShows()
     {
         // 語末の n で終わる入力 (かn・かんたn) も、フロントに見せている形 (末尾の n を ん にして変換した形) のまま確定する
         foreach (var (typed, expected) in new[] { ("kan", "感"), ("kantan", "簡単") })
@@ -788,7 +793,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue1636_BackspaceAfterADoubledConsonant_LeavesTheConsonant()
+    public static void BackspaceAfterADoubledConsonant_LeavesTheConsonant()
     {
         // #1636: ff (っf) の f・tch (っch) の ch を消したら、っ ではなく打ちかけの子音に戻す (残った原文を打ち直す)
         foreach (var (keys, expected) in new[]
@@ -815,7 +820,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue338_ZArrowKeys()
+    public static void ZWithHjkl_TypesArrows()
     {
         // Issue #338: zh / zj / zk / zl は Microsoft IME と同じ矢印。z + 記号は今までどおり。zz の次の l (puzzle) は矢印にしない。
         AssertCommitted(
@@ -824,7 +829,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue2013_ZArrowAfterKanaIsNotTypo()
+    public static void ZArrowAfterKanaIsNotTypo()
     {
         // Issue #2013: かなの後ろの zl (→) を、確定のときに前のローマ字と合わせて打ち間違い (hogezo) として ぞ に直さない。
         // z + 母音 (hogezo) は今までどおり ぞ。
@@ -834,7 +839,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue2704_UpperZIsLetter()
+    public static void UpperZIsLetter()
     {
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
@@ -843,7 +848,7 @@ public static class TypingKeysTests
     }
 
     [Fact]
-    public static void Issue1008_ZSymbolsCanBeTurnedOff()
+    public static void ZSymbolsCanBeTurnedOff()
     {
         // Issue #1008: 設定 Settings.ZSymbols を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
         foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })

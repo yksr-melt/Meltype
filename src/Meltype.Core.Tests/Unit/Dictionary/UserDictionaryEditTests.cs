@@ -110,8 +110,9 @@ public static class UserDictionaryEditTests
 
     private static JsonDocument Handle(string directory, string request) => JsonDocument.Parse(UserDictionaryRequests.Handle(directory, request));
 
+    // #710
     [Fact]
-    public static void Issue710_UserDictionaryAcceptsOneCharacterReading()
+    public static void UserDictionaryAcceptsOneCharacterReading()
     {
         var dictionary = new UserDictionary(null);
         Assert.True(dictionary.Add("お", "お父さん") is null, "1 文字の読みも登録できる");

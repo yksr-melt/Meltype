@@ -512,8 +512,9 @@ public static class ToggleShortcutTests
         Assert.Empty(settings.ShortcutExclusions);
     }
 
+    // #530
     [Fact]
-    public static void Issue530_ToggleShortcutsAreParsed()
+    public static void ToggleShortcutsAreParsed()
     {
         var list = KeyShortcut.ParseList("Ctrl+Space; Alt+Backquote, Shift+F10, bad+key, Muhenkan");
         Assert.Equal(4, list.Count, "読める 4 つだけ");
@@ -528,8 +529,9 @@ public static class ToggleShortcutTests
         Assert.True(!KeyShortcut.TryParse("Ctrl+", out _) && !KeyShortcut.TryParse("A+B", out _), "キーが無い・2 つ");
     }
 
+    // #946
     [Fact]
-    public static void Issue946_RegisterWordShortcutCanBeChangedOrDisabled()
+    public static void RegisterWordShortcutCanBeChangedOrDisabled()
     {
         var settings = new Meltype.Config.Settings();
         Assert.Equal(new KeyShortcut(0x76, true, false, false, false), settings.GetRegisterWordShortcut(), "既定は Ctrl+F7");
@@ -542,8 +544,9 @@ public static class ToggleShortcutTests
     }
 
 
+    // #810
     [Fact]
-    public static void Issue810_PauseHotkeySettingIsParsed()
+    public static void PauseHotkeySettingIsParsed()
     {
         // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む
         var list = KeyShortcut.ParseList("Ctrl+Alt+F10");

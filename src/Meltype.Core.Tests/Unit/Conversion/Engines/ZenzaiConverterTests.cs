@@ -658,7 +658,7 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
-    public static void Issue1152_ShowsWhetherZenzaiAnswered()
+    public static void ShowsWhetherZenzaiAnswered()
     {
         // #1152: Zenzai が答えたかを、変換ボックスとトレイに出す
         using var server = new FakeServer { Answer = _ => "日本語を書く" };

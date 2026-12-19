@@ -673,8 +673,9 @@ public static class ClauseCandidatesTests
         Assert.Single(languages.Entries());
     }
 
+    // #1122
     [Fact]
-    public static void Issue1122_EnglishAndJapaneseReadingsAreBothCandidates()
+    public static void EnglishAndJapaneseReadingsAreBothCandidates()
     {
         // midika は 身近 とも midi|か とも読める。日本語の候補と、英単語で区切った候補の両方を出す
         var k = new Keyboard();
@@ -697,8 +698,9 @@ public static class ClauseCandidatesTests
         Assert.Equal("midiかくにん", m.Showing);
     }
 
+    // #545
     [Fact]
-    public static void Issue545_ExclamationOffersBangBangEmoji()
+    public static void ExclamationOffersBangBangEmoji()
     {
         var k = new Keyboard();
         k.Type("! ");
@@ -706,14 +708,14 @@ public static class ClauseCandidatesTests
     }
 
     [Fact]
-    public static void Issue231_ImeOffersIme()
+    public static void ImeOffersIme()
     {
         // #231: いめ を変換すると IME が候補に出る。ローマ字の ime は英単語なので、読みの候補で確かめる
         Assert.True(CandidateDictionary.Load(null).Lookup("いめ").Contains("IME"), "いめ → IME");
     }
 
     [Fact]
-    public static void Issue1650_DomainWordsComeFromMozcOrder()
+    public static void DomainWordsComeFromMozcOrder()
     {
         // #1650: 分野の辞書の語は Mozc のデータに入れ、Mozc の候補の順 (同じ読みの Mozc の語より後ろ) で出す。
         // 候補辞書が同じ語を足すと、Mozc の語より前 (最初の候補のすぐ後ろ) に入る (きょう → 京・恭 が ひらがな より前に出ていた)
@@ -724,8 +726,9 @@ public static class ClauseCandidatesTests
         Assert.Contains("Xiaomi", dictionary.LookupWords("しゃおみ"));
     }
 
+    // #409
     [Fact]
-    public static void Issue409_TanomeOffersBirthdaySlang()
+    public static void TanomeOffersBirthdaySlang()
     {
         var dictionary = CandidateDictionary.Load(null);
         Assert.True(dictionary.Lookup("たんおめ").Contains("誕おめ"), "たんおめ → 誕おめ");
@@ -741,7 +744,7 @@ public static class ClauseCandidatesTests
     }
 
     [Fact]
-    public static void Issue1681_DictionaryWordsComeBeforeTheEngineCandidates()
+    public static void DictionaryWordsComeBeforeTheEngineCandidates()
     {
         // #1681: 変換エンジンが知っている読みでは、同梱の辞書の語 (PSYQUI) が変換エンジンの候補の後ろ (58 件中 51 番目) に並んでいた。
         // 最初の候補 (変換エンジンの答え) は変えず、その次に辞書の語、そのあとに変換エンジンの候補を並べる
@@ -754,8 +757,9 @@ public static class ClauseCandidatesTests
         Assert.Equal("再帰", candidates[2], "変換エンジンの候補は辞書の語の次から");
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_SegmentationAlternativesAreSentenceCandidates()
+    public static void SegmentationAlternativesAreSentenceCandidates()
     {
         // botto は bot|と とも ぼっと とも読める。英日の区切りの案ごとの文を、文全体の 1 つの文節の候補にする
         var k = new Keyboard();
@@ -767,8 +771,9 @@ public static class ClauseCandidatesTests
         Assert.Equal("ぼっと", k.Host.Output.Single());
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_ArrowSplitsSelectedAlternativeIntoClauses()
+    public static void ArrowSplitsSelectedAlternativeIntoClauses()
     {
         // → / ← で、選んでいる案の文節に分けて、文節ごとに選び直せる
         var k = new Keyboard();
@@ -786,8 +791,9 @@ public static class ClauseCandidatesTests
         Assert.Equal("ぼっと", j.Host.Output.Single());
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_EnglishEndingShowsAlternativesWithShiftSpace()
+    public static void EnglishEndingShowsAlternativesWithShiftSpace()
     {
         // 英単語で終わる入力は、Space では今までどおり確定して空白を入れる。Shift+Space で変換すると区切りの案を出す
         var space = new Keyboard();
@@ -819,8 +825,9 @@ public static class ClauseCandidatesTests
         public IReadOnlyList<ConversionClause>? Cached(ConversionRequest request) => _inner.Cached(request);
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_OtherAlternativesDoNotAskZenzai()
+    public static void OtherAlternativesDoNotAskZenzai()
     {
         // Zenzai は最後に頼まれた 1 件だけを裏で処理するので、2 番目以降の区切りの案 (きょうはぼっと) は Zenzai に頼まない。
         // いちばん良い案 (今日は|bot|と) の日本語は、今までどおり Zenzai に頼む
@@ -833,8 +840,9 @@ public static class ClauseCandidatesTests
         Assert.True(converter.WithoutZenzai.Contains("きょうはぼっと"), string.Join(" ", converter.WithoutZenzai));
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_NoKanaAlternativeWithUnreadableLetters()
+    public static void NoKanaAlternativeWithUnreadableLetters()
     {
         // ローマ字として読めない英字が残る読み (google → ごおgぇ) は日本語の案にならないので、すべてかなの案は出さない
         var k = new Keyboard();
@@ -842,8 +850,9 @@ public static class ClauseCandidatesTests
         Assert.True(!k.Host.View!.Candidates.Any(c => c.Contains("ごお", StringComparison.Ordinal)), string.Join(" ", k.Host.View.Candidates));
     }
 
+    // #1737
     [Fact]
-    public static void Issue1737_SingleClauseAlternativeKeepsItsCandidates()
+    public static void SingleClauseAlternativeKeepsItsCandidates()
     {
         // sushi は 英語 / すし の 1 文節ずつの案。文全体の候補の後ろに、それぞれの文節の候補 (スシ) も並べて、選んで確定できる
         var k = new Keyboard();

@@ -54,8 +54,9 @@ public static class RuntimeTests
         Assert.True(!File.Exists(record), "終わらせた llama-server の記録を消す");
     }
 
+    // #2014
     [Fact]
-    public static void Issue2014_MozcLearningOfOlderVersions_IsDiscarded()
+    public static void MozcLearningOfOlderVersions_IsDiscarded()
     {
         // 前の版が Mozc に覚えさせた区切り (boundary.db・segment.db) は、読みを誤った位置で区切る変換 (しょうひ → ショウ日) を固定する。変換エンジンを作るときに捨てる
         using var directory = new TempDirectory();
@@ -72,8 +73,9 @@ public static class RuntimeTests
         Assert.Equal("installed server", File.ReadAllText(server), "アプリの配置先と同じデータフォルダーでも、mozc_server を残す");
     }
 
+    // #2014
     [Fact]
-    public static void Issue2014_UnremovableMozcLearningDoesNotPreventStartup()
+    public static void UnremovableMozcLearningDoesNotPreventStartup()
     {
         using var directory = new TempDirectory();
         using var runtime = new MeltypeRuntime(directory.Path);
