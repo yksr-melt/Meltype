@@ -80,16 +80,22 @@ internal static class KeyReader
 
     public static void ReadLetter(TextReading state, TextEnv env, char c)
     {
-        if (c == '/' && ReadEllipsis(state)) return;
+        if (c == '/' && ReadEllipsis(state, env.Settings.SlashEllipsis)) return;
         if (char.IsAsciiLetter(c)) ReadAsciiLetter(state, env, c);
         else ReadSymbolOrDigit(state, env, c);
     }
 
-    /// <summary>/ を続けて打った三点リーダー (…) なら、単位に足して true。</summary>
-    private static bool ReadEllipsis(TextReading state)
+    /// <summary>/ を続けて打った三点リーダーまたは中点なら、単位に足して true。</summary>
+    private static bool ReadEllipsis(TextReading state, bool ellipsisEnabled)
     {
+        // 中点を 4 個以上続けたときも、末尾だけスラッシュに戻らないようにする。
+        if (!ellipsisEnabled && state.Pending.Length == 0 && state.Units.Count > 0 && state.Units[^1] is { Kana: ['・', '・', '・', ..] } dots && dots.Raw.All(c => c == '/'))
+        {
+            state.Units[^1] = new CompositionUnit(dots.Kana + "・", dots.Raw + "/");
+            return true;
+        }
         // … になった / の続きの / は、同じ … に足す (4〜6 個で ……、7〜9 個で ………: 3 個ごとに … を 1 つ増やす。issue #495)
-        if (state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 && ellipsis.Raw.All(x => x == '/') &&
+        if (ellipsisEnabled && state.Pending.Length == 0 && state.Units.Count >= 1 && state.Units[^1] is { Kana: [.., '…'] } ellipsis && ellipsis.Raw.Length >= 3 && ellipsis.Raw.All(x => x == '/') &&
             ellipsis.Kana.All(x => x == '…'))
         {
             var raw = ellipsis.Raw + "/";
@@ -100,7 +106,7 @@ internal static class KeyReader
         if (state.Pending.Length != 0 || state.Units.Count < 2 || state.Units[^1].Raw != "/" || state.Units[^2].Raw != "/" ||
             state.Units.Count >= 3 && state.Units[^3].Raw == ":") return false;
         state.Units.RemoveRange(state.Units.Count - 2, 2);
-        state.Units.Add(new CompositionUnit("…", "///"));
+        state.Units.Add(new CompositionUnit(ellipsisEnabled ? "…" : "・・・", "///"));
         return true;
     }
 

@@ -1555,6 +1555,18 @@ public static class IssueReproTests
             ("zj", "↓"), ("z.", "…"));
     }
     [Fact]
+    public static void Issue2879_SlashEllipsisCanBeTurnedOff()
+    {
+        var k = new Keyboard();
+        k.Settings.SlashEllipsis = false;
+        k.Type("sorede///");
+        Assert.Equal("それで・・・", k.Showing, "中点をそのまま残す");
+        k.Type("/");
+        Assert.Equal("それで・・・・", k.Showing);
+        AssertCommitted(("sorede///", "それで…"), ("file:///", "file:///"));
+    }
+
+    [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()
     {
         // Issue #1008: 設定 Settings.ZSymbols を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)

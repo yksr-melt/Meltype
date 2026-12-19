@@ -380,6 +380,9 @@ public sealed class Settings
      Description("例: z. → …、zh → ←")]
     public bool ZSymbols { get; set; } = true;
 
+    [Category("記号・スペース"), DisplayName("スラッシュを 3 回打つと三点リーダーにする")]
+    public bool SlashEllipsis { get; set; } = true;
+
     [Category("キー操作"), DisplayName("一時停止 / 再開"), Platforms(Platform.Windows),
      Description("空なら Ctrl+Alt+F12。変更は再起動後に反映します。")]
     public string PauseHotkey { get; set; } = "";
