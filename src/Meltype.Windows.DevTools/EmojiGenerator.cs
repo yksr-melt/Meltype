@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Globalization;
 using System.Text;
 using System.Xml.Linq;
 
@@ -75,7 +76,10 @@ internal static class EmojiGenerator
         builder.AppendLine("# 読みは Mozc の逆変換で求めた。作り直し: dotnet run --project src/Meltype.Windows.DevTools -- --gen-emoji … の後に node tools/to-word-dictionary.ts");
         foreach (var (reading, list) in entries.OrderBy(e => e.Key, StringComparer.Ordinal))
         {
-            foreach (var emoji in list.Take(MaxPerReading)) builder.Append(reading).Append('\t').Append(emoji).Append("\tSYMBOL\n");
+            // 上限で括弧の片側だけが残らないようにする (「かっこ」の 【 と 】、#1591)。
+            foreach (var emoji in list.Where((e, i) => i < MaxPerReading ||
+                char.GetUnicodeCategory(e, 0) is UnicodeCategory.OpenPunctuation or UnicodeCategory.ClosePunctuation))
+                builder.Append(reading).Append('\t').Append(emoji).Append("\tSYMBOL\n");
         }
         File.WriteAllText(output, builder.ToString(), new UTF8Encoding(false));
         Console.WriteLine($"絵文字 {count} 個、読み {entries.Count} 個を {output} に書きました。");
