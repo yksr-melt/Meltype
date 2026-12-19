@@ -1,8 +1,8 @@
-# Pull Request のチェック「報告の再現」。
-#   本文の「## 期待する打鍵と変換」の「入力 → 期待」を、Pull Request のコードと、そこからビルドした Mozc (mozc_server) で確かめる
-# 本文を読むので、本文の編集 (edited) でも流す。必須チェックにはしない
-# (edited の run は取り消し合い、最新の run がこのチェックを報告しないまま残ることがある)。
-# pull_request なので、フォークからの Pull Request でも書き込みの権限は持たない (結果は Summary とチェックの成否で返す)。
+# Pull Request に記載された変換結果の再現性を検証する。
+#   本文の「## 期待する打鍵と変換」の「入力 → 期待」を、Pull Request のコードと、そのコードからビルドした Mozc (mozc_server) で検証する。
+# 本文を参照するため、本文の編集 (edited) 時にも実行する。ただし、必須チェックにはしない。
+# (edited によるワークフロー実行が互いにキャンセルされ、最新の実行でもチェック結果が報告されない場合がある)。
+# pull_request なので、フォークからの Pull Request でも書き込み権限は持たない (結果はジョブサマリーとチェックの成否で報告する)。
 name: pr-expectations
 
 on:
@@ -16,7 +16,7 @@ concurrency:
   group: pr-expectations-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -25,7 +25,7 @@ jobs:
   expectations:
     name: 報告の再現
     runs-on: ubuntu-24.04
-    # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
+    # MOZC_COMMIT を変更した Pull Request では、Mozc を最初からビルドする。
     timeout-minutes: 90
     permissions:
       contents: read
