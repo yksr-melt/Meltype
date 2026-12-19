@@ -1,6 +1,0 @@
-node_modules/
-.wrangler/
-.dev.vars
-dist/
-public/guide/
-public/assets/js/typing-sentences.js
