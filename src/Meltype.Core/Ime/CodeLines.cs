@@ -52,7 +52,7 @@ internal static class CodeLines
             AppendToLine(state, edit.Text);
         }
         if (e is not ImeEvent.KeyPressed { Key: var key } || result.Consumed) return;
-        var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : ImeSession.VirtualKeyOf(key.Ch);
+        var vk = key.Vk != 0 ? ToggleShortcut.NormalizeKey(key.Vk) : InputModes.VirtualKeyOf(key.Ch);
         if (key.Ctrl || key.Alt || key.Command) state.Line.Clear();
         else if (key.Text is { Length: > 0 } text) AppendToLine(state, text);
         else if (key.Ch is >= 0x20 and < 0x10000 && !char.IsControl((char)key.Ch)) AppendToLine(state, ((char)key.Ch).ToString());
@@ -82,6 +82,10 @@ internal static class CodeLines
     /// <summary>コードの入力欄がターミナルか。</summary>
     public static bool CodeTerminal(ImeSessionState state) => state.Code?.Terminal == true;
 
+    internal static bool StartsInCode(ImeField field, Settings settings) =>
+        CodeFocusOf(field, settings) is { } focus && focus != CodeFocus.None &&
+        Classify(field.Before, settings, focus == CodeFocus.Terminal) == LineKind.Code;
+
     /// <summary>
     /// コードの入力欄で、コードの行を日本語にする (japanese) / 英数に戻す。半角/全角 を押したとき。
     /// コードの行 (コメント・文字列の外) を日本語にしたとき、日本語にしていたのを英数に戻したときに true。
@@ -89,7 +93,7 @@ internal static class CodeLines
     /// </summary>
     internal static bool SetCodeLine(ImeSessionState state, bool japanese, string? before, Settings settings)
     {
-        if (state.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
+        if (state.Code is not { } code || CompositionController.IsDirect(state.Composition) || CompositionController.IsComposing(state.Composition)) return false;
         if (!japanese)
         {
             if (!code.JapaneseLine) return false;
@@ -109,7 +113,7 @@ internal static class CodeLines
     /// </summary>
     internal static bool CodeEnglishAt(ImeSessionState state, string? before, Settings settings)
     {
-        if (state.Code is not { } code || ImeSession.Direct(state) || CompositionController.IsComposing(state.Composition)) return false;
+        if (state.Code is not { } code || CompositionController.IsDirect(state.Composition) || CompositionController.IsComposing(state.Composition)) return false;
         return !code.JapaneseLine && CodeLineKind(state, before, settings) == LineKind.Code;
     }
 
@@ -135,30 +139,13 @@ internal static class CodeLines
         Diagnostics.Log.Info("コードの行: キャレットが別の場所に移ったので英数に戻す");
     }
 
+    /// <summary>キーを処理するときの、キャレットの位置の種類。コードの入力欄で入力していないときだけ。ほかは null。</summary>
+    internal static LineKind? KindForKey(ImeSessionState state, string? before, Settings settings) =>
+        CodeInput(state) && !CompositionController.IsComposing(state.Composition) ? CodeLineKind(state, before, settings) : null;
+
     /// <summary>キャレットの位置の種類。キャレットの前が分からない入力欄 (周辺文字列を返さないターミナル) はコードの行とする (日本語にするには SetCodeLine)。</summary>
-    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => before is null ? LineKind.Code : CodeText.Classify(before, settings, CodeTerminal(state));
+    internal static LineKind CodeLineKind(ImeSessionState state, string? before, Settings settings) => Classify(before, settings, CodeTerminal(state));
 
-    /// <summary>
-    /// 文字列を閉じる引用符か。英数のままアプリに通す (打っている途中の日本語は確定する。空の文字列 "" を閉じるときも)。
-    /// 変換中の before は、変換中の文字より前 (フロントが渡す)。
-    /// </summary>
-    internal static bool ClosesString(ImeSessionState state, char? ch, bool modifier, string? before, Settings settings) =>
-        CodeInput(state) && !ImeSession.Direct(state) && !modifier && ch is '"' or '\'' or '`' && before is { } line &&
-        CodeLineKind(state, line, settings) == LineKind.String && CodeLineKind(state, line + ch, settings) == LineKind.Code;
-
-    /// <summary>
-    /// コードの行のキーを、変換せずにアプリに通すか。lineKind はキャレットの位置の種類 (コードの入力欄で入力していないときだけ。ほかは null)。
-    /// ドキュメントコメントの /// や //! の記号は本文ではないので、日本語の記号 (・ ！) にしない。
-    /// 行頭の # の次の !・[ はシバン・属性の記号なので、元のキーをアプリへ渡す (括弧補完もアプリが行う)。
-    /// かな入力では記号キーも本文のかなに使う。既存のコメント・文字列の中では指令にしない。
-    /// ターミナルの裸の # は既にコードなので例外は不要。コメント本文の # に同じ例外を使うと、本文の記号まで通してしまう。
-    /// </summary>
-    internal static bool PassesKey(ImeSessionState state, char? ch, bool modifier, string? before, LineKind? lineKind, Settings settings)
-    {
-        if (lineKind == LineKind.Comment && !modifier && before is { } commentLine && ch is { } mark &&
-            CodeText.ContinuesSlashCommentMarker(commentLine, mark, settings.InputStyle == InputStyle.Kana)) return true;
-        return state.Code is not { JapaneseLine: true } && (lineKind == LineKind.Code ||
-            lineKind == LineKind.Comment && !CodeTerminal(state) && !modifier && settings.InputStyle == InputStyle.Romaji && ch is { } hashMark &&
-            before is { } hashLine && CodeText.ContinuesHashDirectiveMarker(hashLine, hashMark, settings));
-    }
+    private static LineKind Classify(string? before, Settings settings, bool terminal) =>
+        before is null ? LineKind.Code : CodeText.Classify(before, settings, terminal);
 }

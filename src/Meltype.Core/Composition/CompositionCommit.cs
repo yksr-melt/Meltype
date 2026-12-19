@@ -102,7 +102,6 @@ internal static class CompositionCommit
             CommitReplacingSelection(state, scene, env, text + ComposedText.English(suffix), string.Join("、", rules));
             return;
         }
-        CompositionSpelling.RecordCorrection(scene, env, text.Text, suffix);
         LearnCommitted(input, clauses, env, text, english);
         CommitText(state, env, text + ComposedText.English(suffix), english, TypedText.Of(input.Text, env).Raw, chosen, preserveText, string.Join("、", rules));
     }

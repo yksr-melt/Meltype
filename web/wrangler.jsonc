@@ -42,7 +42,9 @@
     "TURNSTILE_SITE_KEY": "0x4AAAAAAFbE1tRx2mNEqCl5",
     "TURNSTILE_HOSTNAMES": "meltype.moe",
     "FILE_RETENTION_DAYS": "30",
-    "REPORT_RETENTION_DAYS": "180"
+    "REPORT_RETENTION_DAYS": "180",
+    // meltype.moe の zone。pkg.meltype.moe から取られた回数を Analytics で読む (src/packages.ts)
+    "PKG_ZONE_ID": "a0339e39af4e10646c96d824aa82198e"
   },
   "triggers": {
     "crons": ["17 * * * *"]

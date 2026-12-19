@@ -22,6 +22,21 @@ namespace Meltype.Tests;
 public static class PredictionTests
 {
     [Fact]
+    public static void Prediction_RelearnsTheReadingThatRankedFirst()
+    {
+        var conversions = new ConversionHistory(null);
+        conversions.Remember("じ", "時");
+        Assert.True(conversions.Get("とき") is null, "同じ漢字でも別の読みには覚えない");
+
+        var phrases = new PhraseHistory(null);
+        phrases.Remember("いちじつ", "一日");
+        phrases.Remember("いちにち", "一日");
+        phrases.Remember("いちにち", "一日");
+        Assert.Equal("いちにち", phrases.ReadingOf("一日", "いち"), "登録順でなく予測の先頭の読みで覚え直す");
+        Assert.Equal("いちじつ", phrases.ReadingOf("一日", "いちじ"), "打ったかなに合う読みだけを使う");
+    }
+
+    [Fact]
     public static void Prediction_RemembersCommittedPhrase()
     {
         // #38: 確定した語句を覚え、次に読みを打ちかけたら予測の候補に出す。Tab で選んで Enter で確定

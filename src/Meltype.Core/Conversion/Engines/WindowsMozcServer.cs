@@ -103,26 +103,32 @@ internal static class WindowsMozcServer
         }
         var token = IntPtr.Zero;
         var impersonation = IntPtr.Zero;
+        Process? process = null;
         try
         {
             if (!OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY, out token)
                 || !DuplicateTokenEx(token, TOKEN_IMPERSONATE | TOKEN_QUERY, IntPtr.Zero, SecurityImpersonation, TokenImpersonation, out impersonation)
                 || !SetThreadToken(ref started.hThread, impersonation))
             {
-                var error = Marshal.GetLastWin32Error();
-                TerminateProcess(started.hProcess, 1);
-                throw new Win32Exception(error);
+                throw new Win32Exception(Marshal.GetLastWin32Error());
             }
             // 動き出す前に、Meltype と一緒に終わるジョブに入れる (Meltype が強制終了されても残らない)
             WindowsProcessJob.Bind(started.hProcess);
+            // GetProcessById だけでは Process がハンドルを保持せず、終了後に ExitCode を読めない。
+            // DLL の読み込みで即終了しても終了コードを取れるよう、スレッドを再開する前に開く。
+            process = Process.GetProcessById(started.dwProcessId);
+            _ = process.SafeHandle;
             if (ResumeThread(started.hThread) == uint.MaxValue)
             {
-                var error = Marshal.GetLastWin32Error();
-                TerminateProcess(started.hProcess, 1);
-                throw new Win32Exception(error);
+                throw new Win32Exception(Marshal.GetLastWin32Error());
             }
-            // hProcess を閉じる前に取るので、すぐに終わったプロセスでも ID が使い回されていない
-            return Process.GetProcessById(started.dwProcessId);
+            return process;
+        }
+        catch
+        {
+            TerminateProcess(started.hProcess, 1);
+            process?.Dispose();
+            throw;
         }
         finally
         {

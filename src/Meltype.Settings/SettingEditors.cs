@@ -3,6 +3,7 @@
 
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using Meltype.Config;
 
 namespace Meltype.SettingsApp;
@@ -25,19 +26,16 @@ internal sealed record EditorContext(SettingItem Item, SettingsStore Store, Wind
 
 /// <summary>
 /// 項目の種類に合わせた部品を作る: ON/OFF → スイッチ、列挙型 → 選択肢の名前 (Description) のプルダウン、数値・文字列 → 入力欄。
-/// 種類だけでは決まらない項目 (色・フォント・キーの割り当て・表) は <see cref="Custom"/> に項目名で登録する。
+/// 種類だけでは決まらない項目 (フォント・キーの割り当て・表) は <see cref="Custom"/> に項目名で登録する。
 /// </summary>
 internal static class SettingEditors
 {
     private static readonly Dictionary<string, Func<EditorContext, Editor>> Custom = new()
     {
         [nameof(Settings.UpdatePrerelease)] = CustomEditors.UpdatePrerelease,
+        [nameof(Settings.ZenzaiServerPath)] = FilePath,
+        [nameof(Settings.ZenzaiModelPath)] = FilePath,
         [nameof(Settings.CompositionFont)] = CustomEditors.Font,
-        [nameof(Settings.ModeIndicatorJapaneseColor)] = context => CustomEditors.Color(context),
-        [nameof(Settings.ModeIndicatorDirectColor)] = context => CustomEditors.Color(context),
-        [nameof(Settings.ModeIndicatorTextColor)] = context => CustomEditors.Color(context),
-        [nameof(Settings.CompositionCustomBackColor)] = context => CustomEditors.Color(context, customTheme: true),
-        [nameof(Settings.CompositionCustomTextColor)] = context => CustomEditors.Color(context, customTheme: true),
         [nameof(Settings.AppRules)] = AppRuleEditors.Rules,
         [nameof(Settings.AppKinds)] = AppRuleEditors.Kinds,
         [nameof(Settings.ToggleShortcuts)] = ShortcutEditors.ToggleShortcuts,
@@ -99,7 +97,9 @@ internal static class SettingEditors
     }
 
     /// <summary>文字列の入力欄。打つたびに保存せず、Enter・フォーカスが外れたときに保存する (入力する Meltype が、打ちかけの値を読まないように)。</summary>
-    public static TextBox Text(string value, Action<string> changed)
+    public static TextBox Text(string value, Action<string> changed) => Text(value, changed, out _);
+
+    private static TextBox Text(string value, Action<string> changed, out Action commit)
     {
         var box = new TextBox { Text = value, MinWidth = 200, VerticalAlignment = VerticalAlignment.Center };
         var saved = value;
@@ -110,12 +110,39 @@ internal static class SettingEditors
             saved = text;
             changed(text);
         }
+        commit = Commit;
         box.LostFocus += (_, _) => Commit();
         box.KeyDown += (_, e) =>
         {
             if (e.Key == Avalonia.Input.Key.Enter) Commit();
         };
         return box;
+    }
+
+    private static Editor FilePath(EditorContext context)
+    {
+        var box = Text((string?)context.Value ?? "", context.Set, out var commit);
+        Avalonia.Automation.AutomationProperties.SetName(box, context.Item.Title);
+        var browse = Button("参照…", async () =>
+        {
+            var files = await context.Owner.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = context.Item.Title,
+                FileTypeFilter = context.Item.Property.Name == nameof(Settings.ZenzaiModelPath)
+                    ? [new FilePickerFileType("GGUF") { Patterns = ["*.gguf"] }, FilePickerFileTypes.All]
+                    : [FilePickerFileTypes.All],
+            });
+            if (files.Count == 0) return;
+            using var file = files[0];
+            if (file.TryGetLocalPath() is not { } path) return;
+            box.Text = path;
+            commit();
+        });
+        var row = new DockPanel { HorizontalSpacing = 8 };
+        DockPanel.SetDock(browse, Dock.Right);
+        row.Children.Add(browse);
+        row.Children.Add(box);
+        return new Editor(row, Wide: true);
     }
 
     public static Button Button(string text, Action clicked)

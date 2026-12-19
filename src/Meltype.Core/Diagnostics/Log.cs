@@ -11,20 +11,11 @@ public readonly record struct LogEntry(DateTime Time, LogLevel Level, string Mes
 }
 
 /// <summary>
-/// プロセスのログ。最近の <see cref="Capacity"/> 件をメモリに残す (「ログ / 判定理由」・報告)。ファイルには <see cref="LogFile"/> が書く。
+/// プロセスのログ。ファイルには <see cref="LogFile"/> が書く。
 /// キーボードフックのスレッドからも呼ばれるので、呼び出し側では I/O をしない。
 /// </summary>
 public static class Log
 {
-    private const int Capacity = 1000;
-    private static readonly object Gate = new();
-    private static readonly LogEntry[] Ring = new LogEntry[Capacity];
-    private static int _next;
-    private static int _count;
-    private static long _version;
-
-    public static long Version => Interlocked.Read(ref _version);
-
     /// <summary>書いた (書いたスレッドで呼ぶので、受け手は I/O をしない)。</summary>
     internal static event Action<LogEntry>? Written;
 
@@ -42,13 +33,6 @@ public static class Log
     public static void Write(LogLevel level, string message)
     {
         var entry = new LogEntry(DateTime.Now, level, message);
-        lock (Gate)
-        {
-            Ring[_next] = entry;
-            _next = (_next + 1) % Capacity;
-            if (_count < Capacity) _count++;
-        }
-        Interlocked.Increment(ref _version);
         Written?.Invoke(entry);
         if (Captured.Value is { } captured) lock (captured) captured.Add(entry);
     }
@@ -57,7 +41,7 @@ public static class Log
 
     /// <summary>
     /// action の中 (同じスレッドと、そこから始めた非同期の処理) で書いたログ。
-    /// テストが、並列に動くほかのテストのログと混ぜずに読む (<see cref="Snapshot"/> はプロセスのすべてのログ)。
+    /// テストが、並列に動くほかのテストのログと混ぜずに読む。
     /// </summary>
     internal static List<LogEntry> Capture(Action action)
     {
@@ -73,16 +57,5 @@ public static class Log
             Captured.Value = previous;
         }
         lock (entries) return [.. entries];
-    }
-
-    public static LogEntry[] Snapshot()
-    {
-        lock (Gate)
-        {
-            var result = new LogEntry[_count];
-            var start = (_next - _count + Capacity) % Capacity;
-            for (var i = 0; i < _count; i++) result[i] = Ring[(start + i) % Capacity];
-            return result;
-        }
     }
 }

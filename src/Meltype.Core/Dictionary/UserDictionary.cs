@@ -230,9 +230,9 @@ public sealed class UserDictionary
             if (line.StartsWith('#')) continue;
             var parts = line.TrimEnd('\r').Split('\t');
             // 制御文字 (ESC など) の入った語は、確定するとアプリにキー操作として届くので読まない
-            if (parts.Length >= 2 && parts[0].Trim().Length >= MinRegisteredReadingLength && parts[1].Trim().Length > 0 && TextChars.IsOneLine(parts[0]) && TextChars.IsOneLine(parts[1]))
+            if (parts.Length >= 2 && parts[0].Trim().Length >= MinRegisteredReadingLength && !string.IsNullOrWhiteSpace(parts[1]) && TextChars.IsOneLine(parts[0]) && TextChars.IsOneLine(parts[1]))
             {
-                words.Add(new UserWord(parts[0].Trim(), parts[1].Trim(), parts.Length >= 3 && parts[2].Trim() is { Length: > 0 } pos ? pos : UserWord.Noun,
+                words.Add(new UserWord(parts[0].Trim(), parts[1], parts.Length >= 3 && parts[2].Trim() is { Length: > 0 } pos ? pos : UserWord.Noun,
                     parts.Length >= 4 ? parts[3].Trim() : ""));
             }
         }
@@ -263,7 +263,6 @@ public sealed class UserDictionary
     public string? Add(string reading, string word, string category = "")
     {
         reading = reading.Trim();
-        word = word.Trim();
         category = category.Trim();
         if (Invalid(reading, word) is { } error) return error;
         // CR・ESC などは確定するとアプリにキー操作として届く
@@ -280,7 +279,6 @@ public sealed class UserDictionary
     public string? Edit(UserWord target, string reading, string word)
     {
         reading = reading.Trim();
-        word = word.Trim();
         if (Invalid(reading, word) is { } error) return error;
         if (!Refresh()) return Unreadable;
         var index = _words.IndexOf(target);
@@ -297,7 +295,7 @@ public sealed class UserDictionary
     private static string? Invalid(string reading, string word)
     {
         if (reading.Length < MinRegisteredReadingLength) return "読みを入力してください。";
-        if (word.Length == 0) return "単語を入力してください。";
+        if (string.IsNullOrWhiteSpace(word)) return "単語を入力してください。";
         // CR・ESC などは確定するとアプリにキー操作として届く
         if (!TextChars.IsOneLine(reading) || !TextChars.IsOneLine(word)) return "タブ・改行などの制御文字は使えません。";
         // # から始まる行は userdict.txt のコメントなので、保存しても次に読むときに消える

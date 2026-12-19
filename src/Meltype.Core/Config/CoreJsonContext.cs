@@ -47,6 +47,9 @@ internal sealed class InputModeJsonConverter() : RemovedChoiceJsonConverter<Inpu
 /// <summary>入力方式の「両方を判定」(IME 自動切替でしか効かなかったので消した) は、ローマ字入力として読む。</summary>
 internal sealed class InputStyleJsonConverter() : RemovedChoiceJsonConverter<InputStyle>("Both", InputStyle.Romaji);
 
+/// <summary>変換ボックスの色の「カスタム」(利用者が決めた背景と文字の色。消した) は、既定のダークとして読む。</summary>
+internal sealed class CompositionThemeJsonConverter() : RemovedChoiceJsonConverter<CompositionTheme>("Custom", CompositionTheme.Dark);
+
 /// <summary>打鍵数 (keycount.json) の JSON の読み書き。</summary>
 [JsonSourceGenerationOptions(WriteIndented = true, AllowTrailingCommas = true)]
 [JsonSerializable(typeof(Meltype.Input.KeyCounter.Data))]

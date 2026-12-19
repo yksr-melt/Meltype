@@ -49,8 +49,8 @@ enum PressKind {
 
 /// 受け取ったキーの処理の結果
 enum Handled {
-    /// Meltype.exe が答えた。used: キーを使った・英数の文字をここで入れた。carets: スムーズカーソルの編集の前後のキャレットの位置
-    Answered { used: bool, carets: Option<(Option<Rect>, Option<Rect>)> },
+    /// Meltype.exe が答えた。used: キーを使った・英数の文字をここで入れた
+    Answered { used: bool },
     /// パスワード欄・IME を使わない文書だった (アプリに送り直す)
     Unused,
     /// Meltype.exe が応答しない。inserted: 打った文字をここで入れた
@@ -316,9 +316,8 @@ impl Ime {
                         self.commit_in_session(cookie, context, Trigger::CaretMoved);
                         return Handled::Unused;
                     }
-                    let smooth = self.smooth_caret.get();
-                    // 受け取るように言われたキーは、入力モードを表示する位置も送る。スムーズカーソルでは編集の前後の比較に使う
-                    let before = if shortcut || smooth { tsf::caret_rect(cookie, context) } else { None };
+                    // 受け取るように言われたキーは、入力モードを表示する位置も送る
+                    let anchor = if shortcut { tsf::caret_rect(cookie, context) } else { None };
                     self.own_edit.set(true);
                     let key = Key {
                         vk: u32::from(vk),
@@ -331,7 +330,7 @@ impl Ime {
                         caps_lock: keyboard::caps_lock(),
                         repeat,
                     };
-                    let Some(output) = self.send(EventKind::KeyPressed { key }, Some(&field), KEY, if shortcut { before } else { None }) else {
+                    let Some(output) = self.send(EventKind::KeyPressed { key }, Some(&field), KEY, anchor) else {
                         // Meltype.exe が応答しない: 変換中の文字はそのまま確定する。打った文字はここで入れる
                         // (送り直すと、その間に打った次のキーより後に届いて順番が入れ替わる)
                         self.server.replace(Server::Unknown);
@@ -356,22 +355,13 @@ impl Ime {
                             }
                             inserted
                         });
-                    let carets =
-                        (self.smooth_caret.get() && self.active() && (consumed || inserted)).then(|| (before, tsf::caret_rect(cookie, context)));
-                    Handled::Answered { used: consumed || inserted, carets }
+                    Handled::Answered { used: consumed || inserted }
                 })
                 .ok()
             })
             .unwrap_or(Handled::NoSession);
         // 同期の編集セッションの終わりの通知 (OnEndEdit) はもう来ている。何も変えなかったときに印が残らないように戻す
         self.own_edit.set(false);
-        if let Handled::Answered { carets: Some((before, after)), .. } = handled {
-            match after {
-                Some(after) if after.is_caret() && Some(after) != before => self.send_caret_position(after),
-                // 編集セッションを終えてから描画の位置を変えるアプリ向けに、1 回だけ後で読む
-                _ => self.defer_caret(),
-            }
-        }
         let mode_key = ModeKey::of(vk);
         // Meltype.exe が使わなかったキーは、アプリに送り直す
         let unused = match handled {
@@ -497,11 +487,6 @@ impl Ime {
         // 文字を生むキーでも、Esc や Enter は制御文字なので文字としては送らない (キーの番号だけを送る)
         let ch = ch.filter(char::is_ascii_graphic);
         self.passed.set(Some(Passed { vk, ch, ctrl: keyboard::down(VK_CONTROL), at: Instant::now() }));
-        // 確定のあとの BackSpace・矢印などで編集の通知を送らない・描き直しを遅らせるアプリ向けに、1 回だけ位置を読む
-        let moves_caret = [VK_BACK, VK_DELETE, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_HOME, VK_END, VK_RETURN].iter().any(|k| k.0 == u16::from(vk));
-        if self.smooth_caret.get() && moves_caret {
-            self.defer_caret();
-        }
     }
 
     /// 受け取ったキーを使わなかった: アプリに送り直す (Ctrl などは押されたままなので、組み合わせもそのまま届く)

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Text;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
@@ -27,6 +28,9 @@ internal static class SnippetsPage
         string Guide() => $"{Mark()}名前 と打って Space / Tab で置き換えます。";
         var name = new TextBox { PlaceholderText = "名前 (半角の英数字・記号。例: sig)", Width = 280, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
         var text = new TextBox { PlaceholderText = "文 (複数行でもよい)", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 100 };
+        // 欄の名前はプレースホルダーにしか無い。読み上げはプレースホルダーを名前として読まないので、名前を付ける
+        AutomationProperties.SetName(name, "名前");
+        AutomationProperties.SetName(text, "文");
         var message = Pages.Message();
         var list = new ListBox
         {
@@ -114,7 +118,8 @@ internal static class SnippetsPage
         var page = Pages.Layout(Title, "",
             guide,
             settings,
-            Pages.Card(name, text, Pages.Row(SettingEditors.Button("登録", Register)), message),
+            // 登録はこのページの主な操作なので、ユーザー辞書の登録と同じ目立つボタンにする
+            Pages.Card(name, text, Pages.Row(Accent(SettingEditors.Button("登録", Register))), message),
             list,
             Pages.Row(SettingEditors.Button("選んだ定型文を削除", RemoveSelected), import, export));
         // 記号を変えたら、案内と一覧を今の記号で出し直す (打ちかけの名前・文は残す)
@@ -126,5 +131,11 @@ internal static class SnippetsPage
         page.AttachedToVisualTree += (_, _) => store.Updated += Show;
         page.DetachedFromVisualTree += (_, _) => store.Updated -= Show;
         return page;
+    }
+
+    private static Button Accent(Button button)
+    {
+        button.Classes.Add("accent");
+        return button;
     }
 }

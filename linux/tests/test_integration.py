@@ -534,11 +534,24 @@ class IntegrationTests(unittest.TestCase):
                                                     "hint": "Space 変換", "spellingSuggestion": "もしかして", "typedKeys": "kan", "candidates": None}})
         self.assertEqual(["kan　もしかして　Space 変換"], shown)
 
+    def test_revealed_password_stays_private_until_focus_out(self):
+        self.engine.do_set_content_type(IBus.InputPurpose.PASSWORD, 0)
+        self.engine.do_reset()
+        self.engine.do_set_content_type(IBus.InputPurpose.FREE_FORM, 0)
+        self.type_text("ka")
+        self.assertEqual("ka", self.engine.document)
+        self.assertIsNone(self.engine._field()["before"])
+        self.engine.do_focus_out()
+        self.engine.do_set_content_type(IBus.InputPurpose.FREE_FORM, 0)
+        self.engine.do_focus_in()
+        self.assertNotIn("Password", self.engine._field()["traits"])
+
     def test_input_purpose_and_app_are_facts(self):
         # パスワード欄では本体が何も受け持たない
         self.engine.do_set_content_type(IBus.InputPurpose.PASSWORD, 0)
         self.type_text("ka")
         self.assertEqual("ka", self.engine.document)
+        self.engine.do_focus_out()
         self.engine.do_set_content_type(IBus.InputPurpose.FREE_FORM, 0)
         # 既定で「コード」のアプリ (VS Code) のコードの行は英数のまま
         self.engine.document = "let x = "

@@ -53,7 +53,7 @@ body:
     attributes:
       label: ログ (あれば)
       description: |
-        Windows:「Meltype」→「打鍵数・ログ」→「ログ / 判定理由」→「コピー」
+        設定「ファイルにログを書く」を ON にしてから操作し、「Meltype」→「打鍵数・ログ」→「ログ」→「コピー」
         Windows の更新の不具合: %LOCALAPPDATA%\Meltype\update\install.log の中身
         Mac: ターミナルで log stream --predicate 'process == "Meltype"' --level debug を実行してから操作
         「Meltype」が開かない・落ちる: crash.log の中身 (Windows は %LOCALAPPDATA%\Meltype、Mac は ~/Library/Application Support/Meltype、Linux は ~/.local/share/Meltype にあります)

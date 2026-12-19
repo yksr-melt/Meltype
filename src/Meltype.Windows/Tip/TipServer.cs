@@ -9,7 +9,6 @@ using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
 using Meltype.Diagnostics;
-using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Ime;
@@ -490,11 +489,6 @@ internal sealed class TipServer : IDisposable
                         ReportPanic(host.Process ?? "Meltype", panic);
                         reply = "{}";
                     }
-                    else if (request.CaretOnly && request.Caret is { } caretRect)
-                    {
-                        _composition.NotifyCaretRect(request.Thread, caretRect);
-                        reply = "{}";
-                    }
                     else
                     {
                         var started = Environment.TickCount64;
@@ -577,24 +571,8 @@ internal sealed class TipServer : IDisposable
         // 入力欄かは FocusInspector の結果でも決められない。FocusInspector はフォーカスの移動を知らせより遅れて知ることがあり、そのときは直前の欄の結果が残っている
         if (output.State.ModeIndicatorMs > 0 && request.Thread != 0 && (request.Anchor is not null || e is not ImeEvent.WithCaret { Caret.FocusEntered: true }))
             _composition.ShowMode(output.State.LanguageMode == ImeLanguageMode.Japanese, output.State.ModeIndicatorMs, request.Thread, request.Anchor);
-        if (!output.State.HandlesInput || e is ImeEvent.WithCaret { Caret.FocusLeft: true } or ImeEvent.InstanceDestroyed)
-        {
-            if (request.Thread != 0) _composition.ClearCaretThread(request.Thread);
-        }
-        else if (_composition.UsesSmoothCaret && request.Thread != 0)
-        {
-            var focusEntered = e is ImeEvent.WithCaret { Caret.FocusEntered: true };
-            var isInput = e is ImeEvent.KeyPressed or ImeEvent.CommitRequested or ImeEvent.CandidateClicked
-                or ImeEvent.ConversionFinished or ImeEvent.WithCaret { Caret.Moved: true, Caret.FocusEntered: false };
-            // KeyPressed に付く caret は編集前の位置なので、編集後の位置通知と競合して逆戻りしないよう使わない
-            var caret = e is ImeEvent.KeyPressed ? null : request.Caret;
-            _composition.NotifyImeCaret(request.Thread, caret, isInput, focusEntered);
-        }
         var (scalePercent, font) = _composition.TipCandidateAppearance();
-        var json = output.ToJson(scalePercent, font);
-        if (output.State.HandlesInput && _composition.UsesSmoothCaret)
-            json = "{\"smoothCaret\":true," + json[1..];
-        return json;
+        return output.ToJson(scalePercent, font);
     }
 
     // ---- フックで見て DLL に知らせるキー: 左右の Alt (ImeCapture.AltKeys)・切り替えキーに登録した CapsLock ----
@@ -856,8 +834,6 @@ internal sealed class TipServer : IDisposable
 
         public InputMode? InputMethod => InputMode.Tsf;
 
-        public SnippetStore Snippets => _server._composition.Snippets;
-
         /// <summary>
         /// クリップボードは、キーボードのフォーカスがこのつながりのプロセスにあるときだけ渡す。
         /// パイプにはストアアプリ (AppContainer) や整合性レベル Low のプロセスもつなげるが、それらは Windows の上では前面でないとクリップボードを読めないので、
@@ -907,13 +883,13 @@ internal sealed class TipServer : IDisposable
 }
 
 /// <summary>
-/// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"caret":[l,t,r,b],"event":{ImeEvent}}、編集後の位置通知 {"thread":…,"caret":[l,t,r,b]}、
+/// パイプの 1 メッセージ。{"thread":…,"x":…,"y":…,"event":{ImeEvent}}、
 /// 変換の結果を待つ {"wait":世代}、「Meltype」を開く {"openSettings":true}、または DLL が panic した {"panic":"場所と内容"}。
-/// thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置、caret はキャレットの四角形。
+/// thread は DLL の入力スレッド、x / y は入力モードを表示する画面の位置。
 /// </summary>
-internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, ImeEvent Event, long? WaitSince, bool CaretOnly = false, bool OpenSettings = false, string? Panic = null)
+internal sealed record TipRequest(uint Thread, Point? Anchor, ImeEvent Event, long? WaitSince, bool OpenSettings = false, string? Panic = null)
 {
-    public string Type => WaitSince is not null ? "wait" : CaretOnly ? "caret" : OpenSettings ? "openSettings" : Panic is not null ? "panic" : Event.GetType().Name;
+    public string Type => WaitSince is not null ? "wait" : OpenSettings ? "openSettings" : Panic is not null ? "panic" : Event.GetType().Name;
 
     /// <summary>読めない・形の違う要求なら null。</summary>
     public static TipRequest? Parse(string json)
@@ -923,39 +899,22 @@ internal sealed record TipRequest(uint Thread, Point? Anchor, Rectangle? Caret, 
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return null;
-            if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, null, Waiting, since) : null;
-            if (root.TryGetProperty("openSettings", out var open)) return open.ValueKind == JsonValueKind.True ? new(0, null, null, Waiting, null, OpenSettings: true) : null;
-            if (root.TryGetProperty("panic", out var panic)) return panic.ValueKind == JsonValueKind.String ? new(0, null, null, Waiting, null, Panic: panic.GetString()) : null;
+            if (root.TryGetProperty("wait", out var wait)) return wait.TryGetInt64(out var since) ? new(0, null, Waiting, since) : null;
+            if (root.TryGetProperty("openSettings", out var open)) return open.ValueKind == JsonValueKind.True ? new(0, null, Waiting, null, OpenSettings: true) : null;
+            if (root.TryGetProperty("panic", out var panic)) return panic.ValueKind == JsonValueKind.String ? new(0, null, Waiting, null, Panic: panic.GetString()) : null;
             // 数でない値 (null・文字列) は TryGet… が例外を投げるので、先に種類を見る
             static bool Number(JsonElement root, string name, out JsonElement value) =>
                 root.TryGetProperty(name, out value) && value.ValueKind == JsonValueKind.Number;
             var thread = Number(root, "thread", out var t) && t.TryGetUInt32(out var id) ? id : 0;
-            var caret = ParseCaret(root);
-            if (!root.TryGetProperty("event", out var body))
-                return thread != 0 && caret is not null ? new(thread, null, caret, Waiting, null, CaretOnly: true) : null;
-            if (ImeHost.Parse(body.GetRawText()) is not { } e) return null;
+            if (!root.TryGetProperty("event", out var body) || ImeHost.Parse(body.GetRawText()) is not { } e) return null;
             var anchor = Number(root, "x", out var x) && x.TryGetInt32(out var left) && Number(root, "y", out var y) && y.TryGetInt32(out var bottom)
                 ? new Point(left, bottom) : (Point?)null;
-            return new(thread, anchor, caret, e, null);
+            return new(thread, anchor, e, null);
         }
         catch (JsonException)
         {
             return null;
         }
-    }
-
-    private static Rectangle? ParseCaret(JsonElement root)
-    {
-        if (!root.TryGetProperty("caret", out var arr) || arr.ValueKind != JsonValueKind.Array || arr.GetArrayLength() != 4)
-            return null;
-        if (arr[0].ValueKind != JsonValueKind.Number || !arr[0].TryGetInt32(out var left) ||
-            arr[1].ValueKind != JsonValueKind.Number || !arr[1].TryGetInt32(out var top) ||
-            arr[2].ValueKind != JsonValueKind.Number || !arr[2].TryGetInt32(out var right) ||
-            arr[3].ValueKind != JsonValueKind.Number || !arr[3].TryGetInt32(out var bottom))
-            return null;
-        var height = bottom - top;
-        if (height is <= 0 or >= 200 || right < left) return null;
-        return new Rectangle(left, top, Math.Max(1, right - left), height);
     }
 
     private static readonly ImeEvent Waiting = new ImeEvent.StateRequested();

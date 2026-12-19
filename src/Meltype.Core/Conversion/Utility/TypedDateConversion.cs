@@ -51,6 +51,7 @@ internal sealed partial class TypedDateConversion : IUtilityConversion
         var y = chosen.Year;
         return [("M/d", $"{month}/{day}"), ("MM/dd", $"{month:D2}/{day:D2}"), ("M月d日", $"{month}月{day}日"), ("M/d(ddd)", $"{month}/{day}({week})"),
             ("M月d日(ddd)", $"{month}月{day}日({week})"), ("yyyy/MM/dd", $"{y:D4}/{month:D2}/{day:D2}"), ("yyyy/MM/dd(ddd)", $"{y:D4}/{month:D2}/{day:D2}({week})"),
-            ("yyyy年M月d日", $"{y}年{month}月{day}日")];
+            ("yyyy年M月d日", $"{y}年{month}月{day}日"),
+            .. Rokuyo.Candidates(chosen)];
     }
 }

@@ -49,9 +49,6 @@ pub fn parse_generation(json: &[u8]) -> Option<i64> {
 pub struct Output {
     pub state: State,
     pub result: Outcome,
-    /// Meltype.exe の設定「スムーズカーソル」。TipServer が足す
-    #[serde(default)]
-    pub smooth_caret: bool,
 }
 
 /// ImeState。revision は読まない (要求と応答は 1 本のパイプで同期に 1 往復するので、古い状態が後から届かない)。
