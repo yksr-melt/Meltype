@@ -196,6 +196,35 @@ public static class BackgroundConversionTests
     }
 
     [Fact]
+    public static void Live_KeepsTheLastAnswerAcrossSeveralKeystrokes()
+    {
+        // #1664: 長い文で、複数の打鍵にわたって答えが届かなくても文頭をかなに戻さない。
+        using var resume = new ManualResetEventSlim();
+        using var converter = new BackgroundCallbackConverter((reading, _) =>
+        {
+            if (reading.Length > "にほんごにゅうりょくで".Length) resume.Wait(10000);
+            return [new ConversionClause(reading, reading switch
+            {
+                "にほんごにゅうりょくで" => "日本語入力で",
+                "にほんごにゅうりょくでながくにゅうりょくして" => "日本語入力で長く入力して",
+                _ => reading,
+            })];
+        });
+        var session = Session(converter);
+        var initial = SessionFacadeTests.Type(session, "nihongonyuuryokude")[^1].View?.Text;
+        if (initial != "日本語入力で") Assert.Equal("日本語入力で", RefreshUntil(session, v => v.Text == "日本語入力で")?.Text);
+        try
+        {
+            Assert.Equal("日本語入力でながくにゅうりょくして", SessionFacadeTests.Type(session, "nagakunyuuryokusite")[^1].View?.Text);
+        }
+        finally
+        {
+            resume.Set();
+        }
+        Assert.Equal("日本語入力で長く入力して", RefreshUntil(session, v => v.Text == "日本語入力で長く入力して")?.Text);
+    }
+
+    [Fact]
     public static void Live_TypingASentence_KeepsTheShownKanji()
     {
         // 文を 1 キーずつ打ち、打った直後 (読み全体の答えはまだ届いていない) と答えが届いた後の表示を並べる。
