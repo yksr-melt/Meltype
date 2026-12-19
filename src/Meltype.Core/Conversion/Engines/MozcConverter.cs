@@ -292,8 +292,7 @@ internal sealed class MozcConverter : IKanjiConverter, IDisposable
             long clears;
             lock (_resultsGate) clears = _cacheClears;
             if (TryCached(request, out var result)) return result;
-            _worker.Submit(request);
-            if (!_worker.Wait(request, deadline)) return null;
+            if (!_worker.SubmitAndWait(request, deadline)) return null;
             if (TryCached(request, out result)) return result;
             // 答えを控えてから読むまでに控えを捨てられた (ユーザー辞書を渡した) なら、頼み直す。失敗 (控えに入らない) は頼み直さない
             lock (_resultsGate)

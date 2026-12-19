@@ -11,11 +11,9 @@ namespace Meltype.Tests;
 /// </summary>
 /// <param name="clauses">(読み, 文脈) → 文節。変換できなければ null。</param>
 /// <param name="convert">文節に区切れないときの、読み全体の変換。null なら区切れなければ答えない。</param>
-/// <param name="start">ワーカーを動かすスレッドを選ぶ (COM の STA など)。null なら thread pool。</param>
 internal sealed class BackgroundCallbackConverter(
     Func<string, string?, IReadOnlyList<ConversionClause>?> clauses,
-    Func<string, string?>? convert = null,
-    Action<Action>? start = null) : IKanjiConverter, IDisposable
+    Func<string, string?>? convert = null) : IKanjiConverter, IDisposable
 {
     // 1 回の表示で要る要求より少ないと、答えが届くたびに作り直しても控えが足りず、再描画が終わらない
     private const int MaxCache = 256;
@@ -49,7 +47,7 @@ internal sealed class BackgroundCallbackConverter(
 
     private LatestRequestWorker<Request> Worker()
     {
-        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, TimeSpan.Zero, TimeProvider.System, start);
+        lock (_gate) return _worker ??= new LatestRequestWorker<Request>(Process, TimeSpan.Zero, TimeProvider.System);
     }
 
     private IReadOnlyList<ConversionClause>? Ask(Request request, Deadline deadline)
@@ -65,8 +63,7 @@ internal sealed class BackgroundCallbackConverter(
                 return known;
             }
         }
-        worker.Submit(request);
-        if (!worker.Wait(request, deadline)) return null;
+        if (!worker.SubmitAndWait(request, deadline)) return null;
         lock (_gate) return _answers.TryGetValue(request, out var answered) ? answered : null;
     }
 
