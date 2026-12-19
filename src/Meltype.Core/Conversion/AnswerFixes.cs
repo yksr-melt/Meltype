@@ -38,7 +38,11 @@ internal static class AnswerFixes
         {
             var clause = clauses[i];
             var others = string.Concat(clauses.Where((_, k) => k != i).Select(c => c.Text));
-            var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text) ?? context.Learned(clause.Reading);
+            var preferred = context.ContextRule(clause.Reading, context.Surrounding + others + context.Following, clause.Text);
+            // 「その」だけで「園」を覚えても、「その人」のようにエンジンが連体詞と次の語に分けたときは漢字にしない (#2647)。
+            var demonstrative = clause.Reading == clause.Text && clause.Text is "この" or "その" or "あの" or "どの"
+                && i + 1 < clauses.Count && clauses[i + 1].Text is [var first, ..] && KanaChars.IsKanji(first);
+            if (!demonstrative) preferred ??= context.Learned(clause.Reading);
             // 変換エンジンは、文節が「から」だけだと記号 (～) にしてしまう。記号だけの変換結果は、ひらがなの後ろに回す。
             // Mozc がユーザー辞書の語にした記号 (なかてん → ・) はそのまま
             preferred ??= IsSymbolOnly(clause.Text) && clause.Reading.All(KanaChars.IsHiragana) && !clause.UserWord ? clause.Reading : null;
