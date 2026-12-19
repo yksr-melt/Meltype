@@ -10,6 +10,21 @@ namespace Meltype.Tests;
 public static class UserDictionaryEditTests
 {
     [Fact]
+    public static void Word_PreservesSpacesAcrossRegistrationEditingAndReload()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.File("userdict.txt");
+        var dictionary = new UserDictionary(path, builtIn: false);
+        Assert.Null(dictionary.Add(" から ", " → "));
+        var saved = new UserDictionary(path, builtIn: false).Words.Single();
+        Assert.Equal("から", saved.Reading);
+        Assert.Equal(" → ", saved.Word);
+        Assert.Null(dictionary.Edit(saved, "から", "→ "));
+        Assert.Equal("→ ", new UserDictionary(path, builtIn: false).Words.Single().Word);
+        Assert.True(dictionary.Add("から", "  ") is not null, "空白だけの単語は登録しない");
+    }
+
+    [Fact]
     public static void ReadingStartingWithHash_IsRefusedBecauseTheLineWouldBeAComment()
     {
         // #123 を登録できたことにすると、保存した行は次に読むときにコメントとして飛ばされ、一覧にも変換にも出ない

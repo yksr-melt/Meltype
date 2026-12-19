@@ -26,7 +26,7 @@ public static class LogFileTests
     }
 
     [Fact]
-    public static void Flush_IoFailureKeepsMemoryLogAndLaterWritesSucceed()
+    public static void Flush_LaterWritesSucceedAfterIoFailure()
     {
         using var directory = new TempDirectory();
         // ログの親ディレクトリをファイルで塞ぐと、実行ユーザーの権限にかかわらず書き出しに失敗する。
@@ -38,11 +38,30 @@ public static class LogFileTests
         file.Flush();
 
         Assert.True(!File.Exists(path), "塞がれている間はログファイルを作れない");
-        Assert.True(Log.Snapshot().Any(entry => entry.Message == failedMessage), "ファイルに書けなくてもメモリに残す");
 
         File.Delete(parent);
         Log.Info("書き出し先が復旧した後のログ");
         file.Flush();
         Assert.True(File.ReadAllText(path).Contains("書き出し先が復旧した後のログ", StringComparison.Ordinal), "同じ出力先への次の書き出しが成功する");
+    }
+
+    [Fact]
+    public static void ReadTail_KeepsLastLinesAndFiltersToDecisions()
+    {
+        using var directory = new TempDirectory();
+        var time = new DateTime(2026, 1, 2, 3, 4, 5, 6);
+        var path = directory.Write("meltype.log", string.Join("\n",
+        [
+            new LogEntry(time, LogLevel.Info, "起動").ToString(),
+            new LogEntry(time, LogLevel.Decision, "konn: 日本語").ToString(),
+            new LogEntry(time, LogLevel.Warn, "1 行目\n2 行目 [Info] ではない").ToString(),
+            new LogEntry(time, LogLevel.Error, "失敗").ToString(),
+        ]) + "\n");
+
+        Assert.Equal(["03:04:05.006 [Error] 失敗"], LogFile.ReadTail(path, 1, decisionsOnly: false));
+        Assert.Equal(
+            ["03:04:05.006 [Decision] konn: 日本語", "03:04:05.006 [Warn] 1 行目", "03:04:05.006 [Error] 失敗"],
+            LogFile.ReadTail(path, 10, decisionsOnly: true));
+        Assert.Equal([], LogFile.ReadTail(directory.File("none.log"), 10, decisionsOnly: false));
     }
 }

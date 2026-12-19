@@ -116,8 +116,11 @@ internal sealed partial class ZenzaiConverter : IKanjiConverter, IDisposable
     {
         // -c (KV キャッシュのトークン数) は、文脈 (EngineContext.Passage の 100 文字。語彙に無い字は 1 文字 3 トークン) と読み (MaxReading の 80 文字)・
         // 特殊トークン・生成 (n_predict の 96) が入る 512 にする。いちばん長い要求 (語彙に無い字 100 文字の文脈と 80 文字の読み) は、b11719 で
-        // プロンプト 389 トークンと生成 96 トークンの 485 トークンだった。KV キャッシュは 1 トークン 36 KB で、1024 より常駐メモリが約 18 MB 減る
+        // プロンプト 389 トークンと生成 96 トークンの 485 トークンだった。KV キャッシュは 1 トークン 36 KB で、1024 より常駐メモリが約 18 MB 減る。
+        // --cache-ram は既定が 8192 MiB で、文脈が変わるたびに過去の KV キャッシュを RAM に溜め込み続け、数 GB まで膨らんで遅くなる。
+        // 0 にして RAM へのプロンプトキャッシュを止める (1 スロット内の直前プロンプトの KV 再利用は cache_prompt: true で効いたまま)
         var arguments = new List<string> { "-m", modelPath, "--host", "127.0.0.1", "--port", "0", "--no-slots", "--no-webui", "-c", "512", "--parallel", "1",
+            "--cache-ram", "0",
             // zenz の前処理 (gpt2-small-japanese-char) は本家の llama.cpp に無く、読み込めない。gpt-2 に差し替えると本家でも動く (#849 で Serugu さんが確かめた)
             "--override-kv", "tokenizer.ggml.pre=str:gpt-2", "-ngl", "0" };
         return arguments;

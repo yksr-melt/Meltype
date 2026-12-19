@@ -92,7 +92,7 @@ internal sealed class SetupWindow : Window
         });
         Styles.Add(new Style(x => x.OfType<Border>().Class("card"))
         {
-            Setters = { new Setter(Border.CornerRadiusProperty, new CornerRadius(16)), new Setter(Border.PaddingProperty, new Thickness(18, 14)) },
+            Setters = { new Setter(Border.PaddingProperty, new Thickness(18, 14)) },
         });
 
         // GPL は使うための同意を求めないので、同意の画面は出さずに、ライセンスを開けるようにしておく
@@ -528,7 +528,7 @@ internal sealed class SetupWindow : Window
     }
 
     // 公式サイト (web/public/assets/css/site.css) の --danger と、入るものの色分けに使うほかの色
-    private static readonly Color Sky = MeltypeTheme.Sky;
+    private static readonly Color Sky = MeltypeTheme.Brand;
     private static readonly Color Danger = Color.Parse("#D9466F");
     private static readonly Color OtherColor = Color.Parse("#A3AEC7");
 

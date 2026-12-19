@@ -9,7 +9,7 @@ namespace Meltype.Ime;
 
 /// <summary>
 /// データフォルダーの学習データ: 選び直した変換 (conversions.json)・英字 / かなに直した語 (languages.json)・
-/// 予測変換の語句 (phrases.txt)・選んだ英訳 (translations.json)・ユーティリティ変換で選んだ書式 (utility-formats.json)・入力欄ごとの入力モード (fieldmodes.json)。
+/// 予測変換の語句 (phrases.txt)・選んだ英訳 (translations.json)・ユーティリティ変換で選んだ書式 (utility-formats.json)。
 /// 入力する Meltype は <see cref="MeltypeRuntime"/> の中に 1 つ持ち、設定アプリは <see cref="OpenStandalone"/> で開く。
 /// どちらも、ほかのプロセスが書き換えたファイルは保存せずに読み直す (<see cref="Config.FileStamp"/>)。一覧を返す前・消す前にも読み直す。
 /// </summary>
@@ -25,8 +25,6 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
     internal ChoiceCounts Translations { get; } = new(Path.Combine(dataDirectory, "translations.json"), "英訳の学習データ", saves);
 
     internal ChoiceCounts UtilityFormats { get; } = new(Path.Combine(dataDirectory, "utility-formats.json"), "ユーティリティ変換の書式の学習データ", saves);
-
-    internal FieldModes FieldModes { get; } = new(Path.Combine(dataDirectory, "fieldmodes.json"), saves);
 
     /// <summary>
     /// 入力する Meltype の外 (設定アプリ) で開く。判定器は作らないので、学習した語が今有効か (<see cref="LearnedLanguage.Active"/>) を決める
@@ -75,7 +73,7 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         get
         {
             Refresh();
-            return History.Count + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count + FieldModes.Count;
+            return History.Count + LanguageMemory.Count + Phrases.Count + Translations.Count + UtilityFormats.Count;
         }
     }
 
@@ -105,7 +103,9 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         Phrases.Clear();
         Translations.Clear();
         UtilityFormats.Clear();
-        FieldModes.Clear();
+        // 前の版が覚えた入力欄ごとの入力モード。今は読まないが、学習データなので消す
+        try { File.Delete(Path.Combine(dataDirectory, "fieldmodes.json")); }
+        catch (Exception ex) when (Config.DataFile.IsFileError(ex)) { Diagnostics.Log.Info($"fieldmodes.json を消せませんでした ({ex.Message})"); }
         Diagnostics.Log.Info("学習データをリセットしました。");
         return count;
     }
@@ -121,6 +121,5 @@ public sealed class LearningData(string dataDirectory, Config.LearningSaves? sav
         Phrases.Refresh();
         Translations.Refresh();
         UtilityFormats.Refresh();
-        FieldModes.Refresh();
     }
 }

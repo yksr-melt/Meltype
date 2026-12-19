@@ -43,7 +43,8 @@ internal sealed partial class RelativeDateConversion : IUtilityConversion
             if (Date(reading, now.Date) is not { } date) return null;
             var text = DateText(date);
             return new([$"{text}({UtilityConversions.WeekDays[(int)date.DayOfWeek]})", text,
-                date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)], UtilityPlacement.Append);
+                date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                .. Rokuyo.Candidates(date).Select(c => c.Text)], UtilityPlacement.Append);
         }
         catch (ArgumentOutOfRangeException)
         {

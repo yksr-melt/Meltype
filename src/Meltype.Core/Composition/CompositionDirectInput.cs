@@ -189,11 +189,20 @@ internal static class CompositionDirectInput
         CompositionOutput.DeleteHeld(env, judging.Word.Sent);
         var input = CompositionLifecycle.BeginFromJudging(state, judging, env);
         var text = input.Text;
+        // かな入力なら、判定と同じく設定のかな配列で打ち直す (#3081)。前置シフトの打ちかけは、次のキーに続けるので state に残す
+        var layout = new KanaLayoutEngine(env.Settings.KanaLayout);
         foreach (var (c, position, _) in judging.Word.Keys)
         {
-            text = text.Options.KanaInput && Detection.KanaDetector.KanaForKey(position, char.IsAsciiLetterUpper(c)) is { } kana
-                ? text.AppendKana(c, kana) : text.Append(c);
+            if (!text.Options.KanaInput)
+            {
+                text = text.Append(c);
+                continue;
+            }
+            (layout, var stroke) = layout.Down(position, shift: false, time: 0);
+            text = stroke.Handled ? text.AppendKanaStroke(stroke, env) : text.Append(c);
+            (layout, _) = layout.Up(position);
         }
+        if (text.Options.KanaInput) state.Keys = state.Keys with { KanaLayout = layout };
         CompositionLifecycle.UpdateInput(state, input, input with { Text = text });
     }
 

@@ -83,7 +83,7 @@ internal sealed class PhraseHistory
     /// <summary>確定した語句を覚える。読みが 3 文字未満・読みのまま (かなのまま) 確定したものは覚えない。</summary>
     public void Remember(string reading, string text)
     {
-        if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n')) return;
+        if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n') || StaleWords.IsStale(reading, text)) return;
         var key = (reading, text);
         lock (_gate)
         {
@@ -102,7 +102,11 @@ internal sealed class PhraseHistory
     }
 
     /// <summary>読みが prefix で始まり、prefix より長い、minCount 回以上確定した語句 (よく使う順 → 新しい順)。</summary>
-    public IEnumerable<string> StartingWith(string prefix, int minCount = 1)
+    public IEnumerable<string> StartingWith(string prefix, int minCount = 1) =>
+        Matches(prefix, minCount).Select(m => m.Text);
+
+    // 同じ表記に複数の読みがあるとき、確定時にも候補を出した順で読みを選ぶ (#1645)。
+    private IEnumerable<(string Reading, string Text, int Count, long Used, int Order)> Matches(string prefix, int minCount)
     {
         // 読みで並べた索引から、前方一致する範囲だけを見る (並びは、全部を順に見て安定に並べ替えたときと同じ)
         (int Version, (string Reading, string Text, int Count, long Used, int Order)[] Items) index;
@@ -124,12 +128,12 @@ internal sealed class PhraseHistory
             if (string.CompareOrdinal(index.Items[middle].Reading, prefix) < 0) low = middle + 1;
             else high = middle;
         }
-        var matches = new List<(string Text, int Count, long Used, int Order)>();
+        var matches = new List<(string Reading, string Text, int Count, long Used, int Order)>();
         for (var i = low; i < index.Items.Length && index.Items[i].Reading.StartsWith(prefix, StringComparison.Ordinal); i++)
         {
-            if (index.Items[i].Reading.Length > prefix.Length && index.Items[i].Count >= minCount) matches.Add((index.Items[i].Text, index.Items[i].Count, index.Items[i].Used, index.Items[i].Order));
+            if (index.Items[i].Reading.Length > prefix.Length && index.Items[i].Count >= minCount) matches.Add(index.Items[i]);
         }
-        return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order).Select(m => m.Text);
+        return matches.OrderByDescending(m => m.Count).ThenByDescending(m => m.Used).ThenBy(m => m.Order);
     }
 
     /// <summary>覚えている語句 (読みと語句) の一覧。</summary>
@@ -139,10 +143,8 @@ internal sealed class PhraseHistory
     }
 
     /// <summary>覚えている語句の読みのうち、typed で始まるもの (予測の候補を確定したときに、同じ読みで覚え直すため)。</summary>
-    public string? ReadingOf(string text, string typed)
-    {
-        lock (_gate) return _entries.Keys.Where(k => k.Text == text && k.Reading.StartsWith(typed, StringComparison.Ordinal)).Select(k => k.Reading).FirstOrDefault();
-    }
+    public string? ReadingOf(string text, string typed) =>
+        Matches(typed, 1).FirstOrDefault(m => m.Text == text).Reading;
 
     /// <summary>覚えている語句 text を、読みにかかわらずすべて忘れる (予測変換の候補を Delete で消す)。忘れた数を返す。</summary>
     public int Forget(string text)

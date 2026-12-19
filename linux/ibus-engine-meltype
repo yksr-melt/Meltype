@@ -24,7 +24,7 @@ _lib.meltype_init.restype = ctypes.c_int
 _lib.meltype_set_conversion_ready.argtypes = [ctypes.CFUNCTYPE(None)]
 _lib.meltype_set_conversion_ready.restype = None
 _lib.meltype_start_key_count.restype = None
-_lib.meltype_take_release_notes.restype = ctypes.c_int
+_lib.meltype_take_startup_screen.restype = ctypes.c_int
 _lib.meltype_ime_create.restype = ctypes.c_void_p
 _lib.meltype_ime_handle.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
 _lib.meltype_ime_handle.restype = ctypes.c_void_p
@@ -169,6 +169,7 @@ class MeltypeEngine(IBus.Engine):
         # 入力欄の事実 (IBus が知らせてくる)
         self._surrounding = True
         self._traits = []
+        self._password_seen = False
         self._app = None
         # どの入力欄にもフォーカスが無いとき、IBus は仮の入力コンテキスト (クライアント名「fake」) にフォーカスを移す
         self._fake = False
@@ -338,6 +339,7 @@ class MeltypeEngine(IBus.Engine):
     def do_focus_out(self):
         self._pending_mode = None
         self._leave(focus_out=True)
+        self._password_seen = False
 
     def do_reset(self):
         # Reset は Enter のたびに来るクライアントがあるので、日本語にしていたコードの行はそのまま
@@ -347,15 +349,19 @@ class MeltypeEngine(IBus.Engine):
 
     def do_disable(self):
         self._leave(focus_out=True)
+        self._password_seen = False
 
     def do_set_capabilities(self, caps):
         self._surrounding = bool(caps & IBus.Capabilite.SURROUNDING_TEXT)
 
     def do_set_content_type(self, purpose, hints):
+        # Firefox でパスワードを表示すると同じ欄が通常の入力欄として通知される (#2472)。
+        # フォーカスが外れるまでパスワードとして扱う。Reset は同じ欄でも届くので解除しない。
+        self._password_seen |= purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)
         # GNOME Terminal の VTE や Ghostty などは input-purpose: terminal を設定する
         self._traits = [trait for trait, present in (
             ("Terminal", purpose == IBus.InputPurpose.TERMINAL),
-            ("Password", purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)),
+            ("Password", self._password_seen),
             # 古い IBus (RHEL 9 のもの) には InputHints.PRIVATE が無い
             ("Private", bool(hints & getattr(IBus.InputHints, "PRIVATE", 0))),
         ) if present]
@@ -500,7 +506,7 @@ class MeltypeEngine(IBus.Engine):
 
         IBus は、クライアントが周辺の文字を送ってこないときも空の文字列を返すので、空は入力欄の先頭と見分けられない (None にする)。
         """
-        if not self._surrounding:
+        if not self._surrounding or "Password" in self._traits:
             return None
         try:
             text, cursor, _anchor = self.get_surrounding_text()
@@ -511,7 +517,7 @@ class MeltypeEngine(IBus.Engine):
 
     def _surrounding_text(self):
         """選んでいる文字の前・後ろの文字列と、選んでいる文字。読めなければ (None, None, None)。"""
-        if not self._surrounding:
+        if not self._surrounding or "Password" in self._traits:
             return None, None, None
         try:
             text, cursor, anchor = self.get_surrounding_text()
@@ -575,8 +581,11 @@ def main():
         component.add_engine(IBus.EngineDesc.new("meltype", "Meltype", "Meltype", "ja", "GPL-3.0-or-later", "Yukishiro", "", "default"))
         bus.register_component(component)
     _lib.meltype_start_key_count()
-    # 更新したあとの初めての起動なら、この版のリリースノートを設定画面で見せる
-    if _lib.meltype_take_release_notes():
+    # Core が決めた画面 (0: なし・1: 使い方・2: この版のリリースノート) を設定画面で見せる
+    screen = _lib.meltype_take_startup_screen()
+    if screen == 1:
+        _open_settings("--welcome")
+    elif screen == 2:
         _open_settings("--release-notes")
     loop.run()
     # Zenzai の llama-server を含む変換エンジンを止める (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)
