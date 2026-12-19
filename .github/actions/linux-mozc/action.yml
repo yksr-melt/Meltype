@@ -1,11 +1,12 @@
-# Linux の Mozc (mozc_server) を、ランナーの CPU 向けにビルドして native/mozc/bin/linux/ に置く。
-# linux-native・pr-expectations.yml・core.yml (精度の比較)・bot.yml が使う。
-# Bazel の結果をキャッシュする (キャッシュはワークフローをまたいで共有される)。
+# Linux 向けの mozc_server をランナーの CPU に合わせてビルドし、native/mozc/bin/linux/ に配置する。
+# linux-native・pr-expectations.yml・core.yml (精度比較)・bot.yml から利用する。
+# Bazel のビルドキャッシュはワークフロー間で共有する。
 name: linux-mozc
 description: Build mozc_server for Linux
 
 inputs:
-  # 語の辞書のフォルダーと置く場所 (リポジトリからの相対パス)。空ならリポジトリの dictionaries/words と native/mozc/bin/linux/
+  # 辞書の入力先とビルド成果物の出力先 (リポジトリ相対パス)。
+  # 未指定時はそれぞれ dictionaries/words、native/mozc/bin/linux/ を使用する。
   words:
     default: ''
   out:
@@ -14,8 +15,9 @@ inputs:
 runs:
   using: composite
   steps:
-    # x64 と arm64 で、キャッシュの名前・Bazelisk・manylinux のコンテナを選ぶ
-    # manylinux のコンテナはタグを付け替えられるので、digest で固定する (タグを上げるときは digest も取り直す)
+    # CPU に応じてキャッシュ名・Bazelisk・manylinux イメージを選択する。
+    # manylinux イメージはタグの変更に備えて digest で固定する。
+    # タグを更新する際は digest も更新する。
     - name: Select architecture
       shell: bash
       run: |
@@ -33,9 +35,9 @@ runs:
         key: mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-${{ hashFiles('native/mozc/mozc.patch') }}-${{ hashFiles('native/mozc/UT_DICTIONARIES') }}
         restore-keys: |
           mozc-manylinux_2_34-${{ env.NATIVE_ASSET }}-${{ hashFiles('native/mozc/MOZC_COMMIT') }}-
-    # Bazelisk は版を固定し、ダウンロードしたものが公開されているものと同じか (SHA-256) を確かめる。
-    # GitHub の一時的な 504 などでは再試行する。接続と 1 回の取得には上限を設ける。
-    # 通常の URL で取得できないときは、GitHub の Release Asset API から同じファイルを取る。
+    # Bazelisk のバージョンを固定し、ダウンロード後に SHA-256 で検証する。
+    # 一時的な通信エラーに備えて再試行とタイムアウトを設定する。
+    # 通常の URL で取得できない場合は、GitHub Release Asset API にフォールバックする。
     - name: Bazelisk
       shell: bash
       run: |
@@ -45,8 +47,10 @@ runs:
         fi
         echo "$NATIVE_BAZELISK_SHA256  $HOME/tools/bazelisk" | sha256sum -c -
         chmod +x "$HOME/tools/bazelisk"
-    # Mozc (mozc_server) は、サポートする中で一番古い glibc (2.34、RHEL 9 系) の manylinux のコンテナでビルドする (#1484)
-    # コンテナの python3 は 3.9 で、build-mozc.sh の Python のスクリプトは 3.10 以降が要るので、manylinux の /opt/python の 3.12 を渡す
+    # サポート対象の最低 glibc バージョン (2.34、RHEL 9 系) に合わせ、
+    # manylinux コンテナ内で mozc_server をビルドする (#1484)。
+    # build-mozc.sh の Python スクリプトには Python 3.10 以降が必要なため、
+    # コンテナ標準の Python 3.9 ではなく /opt/python の Python 3.12 を使用する。
     - name: Build mozc_server
       shell: bash
       run: |
