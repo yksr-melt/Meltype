@@ -2,13 +2,13 @@
 version: 2
 
 updates:
-  # C# / .NET のNuGetパッケージ
+  # C# / .NET の NuGet パッケージ
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
       interval: "weekly"
     groups:
-      # 版を揃えて上げる。別々の PR だと隣り合う行を変えてコンフリクトする
+      # バージョンを揃えて更新し、PR 間のコンフリクトを防ぐ。
       avalonia:
         patterns:
           - "Avalonia*"
@@ -19,10 +19,11 @@ updates:
     schedule:
       interval: "weekly"
     groups:
-      # マージキューは 1 PR ずつ検査するので、PR の数を減らす
+      # マージキューは PR を個別に検査するため、更新をまとめて PR 数を減らす。
       actions:
         patterns:
           - "*"
-        # 署名の job は PR では動かず、マージ後に手動で signpath-test を実行して確かめるので、単独の PR にする
+        # 署名ジョブは PR では実行されないため、個別の PR にする。
+        # マージ後に signpath-test を手動実行して検証する。
         exclude-patterns:
           - "signpath/*"
