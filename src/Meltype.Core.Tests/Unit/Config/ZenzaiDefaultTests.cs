@@ -34,25 +34,6 @@ public static class ZenzaiDefaultTests
     }
 
     [Fact]
-    public static void ZenzaiDefault_MigratesProfileValues()
-    {
-        // プロファイルに保存された前の既定 (UseZenzai: false) も ON にする (切り替えて OFF に戻らないように)。
-        // 自分で場所を書いて OFF にしたプロファイルはそのまま
-        using var directory = new TempDirectory();
-        var path = directory.Write("config.json", """
-            { "SettingsVersion": 8, "UseZenzai": false, "ActiveProfile": "仕事",
-              "Profiles": [
-                { "Name": "仕事", "Values": { "UseZenzai": false } },
-                { "Name": "趣味", "Values": { "UseZenzai": false } },
-                { "Name": "自前", "Values": { "UseZenzai": false, "ZenzaiModelPath": "C:\\m.gguf" } } ] }
-            """);
-        var loaded = Settings.Load(path);
-        Assert.True(loaded.UseZenzai, "今のプロファイル");
-        Assert.True(loaded.SwitchProfile("趣味").UseZenzai, "切り替えた先のプロファイルも ON");
-        Assert.True(!loaded.SwitchProfile("自前").UseZenzai, "自分で場所を書いて OFF にしたプロファイルはそのまま");
-    }
-
-    [Fact]
     public static void ZenzaiBundle_EmptyPathUsesBundledFiles()
     {
         using var directory = new TempDirectory();

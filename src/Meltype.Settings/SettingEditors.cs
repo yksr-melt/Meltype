@@ -16,10 +16,7 @@ internal sealed record EditorContext(SettingItem Item, SettingsStore Store, Wind
 {
     public object? Value => Item.Property.GetValue(Store.Current);
 
-    /// <summary>部品を作ったときのプロファイル (<see cref="SettingsStore.Edit"/>)。</summary>
-    private string Profile { get; } = Store.Current.ActiveProfile;
-
-    public void Edit(Action<Settings> change, bool showAll = false) => Store.Edit(change, Profile, showAll);
+    public void Edit(Action<Settings> change, bool showAll = false) => Store.Edit(change, showAll);
 
     public void Set(object? value) => Edit(settings => Item.Property.SetValue(settings, value));
 }
@@ -37,7 +34,6 @@ internal static class SettingEditors
         [nameof(Settings.ZenzaiModelPath)] = FilePath,
         [nameof(Settings.CompositionFont)] = CustomEditors.Font,
         [nameof(Settings.AppRules)] = AppRuleEditors.Rules,
-        [nameof(Settings.AppKinds)] = AppRuleEditors.Kinds,
         [nameof(Settings.ToggleShortcuts)] = ShortcutEditors.ToggleShortcuts,
         [nameof(Settings.Symbols)] = CustomEditors.Symbols,
     };

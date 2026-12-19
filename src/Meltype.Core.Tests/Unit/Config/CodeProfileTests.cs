@@ -77,18 +77,14 @@ public static class CodeProfileTests
     public static void Issue2106_DefaultAppRulesAddedAfterTheConfigWasCreated_Apply()
     {
         // #2106: v1.5.1 で既定の「コード」に足したターミナルが、v1.5.0 の config.json (既定のルールを保存していた) に入らなかった。
-        // v1.5.0 の既定のルールのまま、プロファイルにも同じ一覧がある config.json
+        // v1.5.0 の既定のルールのままの config.json
         using var directory = new TempDirectory();
-        const string rules = """[{ "Process": "Code.exe", "Enabled": true, "Profile": "Code" }, { "Process": "mstsc.exe", "Enabled": false }, { "Process": "line.exe", "Enabled": false }]""";
-        var path = directory.Write("config.json", $$"""{ "SettingsVersion": 9, "AppRules": {{rules}}, "Profiles": [{ "Name": "標準", "Values": { "AppRules": {{rules}} } }, { "Name": "仕事", "Values": { "AppRules": {{rules}} } }] }""");
-        var loaded = Settings.Load(path);
-        foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
-        {
-            foreach (var app in new[] { "com.apple.Terminal", "com.mitchellh.ghostty", "ghostty", "konsole" })
-                Assert.Equal(AppProfile.Code, settings.ProfileFor(app), app);
-            Assert.Equal("line.exe", string.Join(",", settings.AppRules.Select(r => r.Process)), "既定と同じルールは保存しない");
-            Assert.True(!settings.IsAppEnabled("mstsc.exe") && !settings.IsAppEnabled("line.exe"));
-        }
+        var path = directory.Write("config.json", """{ "SettingsVersion": 9, "AppRules": [{ "Process": "Code.exe", "Enabled": true, "Profile": "Code" }, { "Process": "mstsc.exe", "Enabled": false }, { "Process": "line.exe", "Enabled": false }] }""");
+        var settings = Settings.Load(path);
+        foreach (var app in new[] { "com.apple.Terminal", "com.mitchellh.ghostty", "ghostty", "konsole" })
+            Assert.Equal(AppProfile.Code, settings.ProfileFor(app), app);
+        Assert.Equal("line.exe", string.Join(",", settings.AppRules.Select(r => r.Process)), "既定と同じルールは保存しない");
+        Assert.True(!settings.IsAppEnabled("mstsc.exe") && !settings.IsAppEnabled("line.exe"));
         Assert.True(!File.ReadAllText(path).Contains("Code.exe", StringComparison.Ordinal), "移行した config.json にも既定のルールを書かない");
     }
 
@@ -97,14 +93,10 @@ public static class CodeProfileTests
     {
         // 同じアプリのルールは後ろを使う。後ろが既定と同じでも、前の OFF を使わない
         using var directory = new TempDirectory();
-        const string rules = """[{ "Process": "Code.exe", "Enabled": false, "Profile": "Code" }, { "Process": " code.exe", "Enabled": true, "Profile": "Code" }]""";
-        var path = directory.Write("config.json", $$"""{ "SettingsVersion": 15, "AppRules": {{rules}}, "Profiles": [{ "Name": "標準", "Values": { "AppRules": {{rules}} } }, { "Name": "仕事", "Values": { "AppRules": {{rules}} } }] }""");
+        var path = directory.Write("config.json", """{ "SettingsVersion": 15, "AppRules": [{ "Process": "Code.exe", "Enabled": false, "Profile": "Code" }, { "Process": " code.exe", "Enabled": true, "Profile": "Code" }] }""");
         var loaded = Settings.Load(path);
-        foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
-        {
-            Assert.True(settings.IsAppEnabled("Code.exe"), "後ろの ON を使う");
-            Assert.Equal(0, settings.AppRules.Count, "既定と同じルールだけが残ったので保存しない");
-        }
+        Assert.True(loaded.IsAppEnabled("Code.exe"), "後ろの ON を使う");
+        Assert.Equal(0, loaded.AppRules.Count, "既定と同じルールだけが残ったので保存しない");
 
         var table = new Settings().AppRulesWithDefaults();
         table.Add(new AppRule { Process = "line.exe", Enabled = false });
@@ -121,22 +113,13 @@ public static class CodeProfileTests
     {
         // 「ゲームでは止める」とアプリの種類「ゲーム」は消した (ゲームは Meltype が判定する)。前の版の値は捨て、種類「ゲーム」は「一般」として読む
         using var directory = new TempDirectory();
-        const string values = """
-            "StopInGames": false,
-            "AppRules": [{ "Process": "mygame.exe", "Profile": "Game", "TextInput": true }],
-            "AppKinds": [{ "Name": "ゲームの種類", "Base": "Game", "LiveConversion": false }]
-            """;
         // 版 16 以下は、アプリ別設定を読む v17 の移行より前に直す
         foreach (var version in new[] { 15, 17 })
         {
-            var path = directory.Write($"config-{version}.json", $$"""{ "SettingsVersion": {{version}}, {{values}}, "Profiles": [{ "Name": "仕事", "Values": { {{values}} } }] }""");
-            var loaded = Settings.Load(path);
-            foreach (var settings in new[] { loaded, loaded.SwitchProfile("仕事") })
-            {
-                Assert.Equal(AppProfile.General, settings.ProfileFor("mygame.exe"));
-                Assert.True(settings.TreatsAsTextInput("mygame.exe"), $"版 {version}: ほかのアプリ別設定は残す");
-                Assert.Equal(AppProfile.General, settings.AppKinds.Single().Base);
-            }
+            var path = directory.Write($"config-{version}.json", $$"""{ "SettingsVersion": {{version}}, "StopInGames": false, "AppRules": [{ "Process": "mygame.exe", "Profile": "Game", "TextInput": true }] }""");
+            var settings = Settings.Load(path);
+            Assert.Equal(AppProfile.General, settings.ProfileFor("mygame.exe"));
+            Assert.True(settings.TreatsAsTextInput("mygame.exe"), $"版 {version}: ほかのアプリ別設定は残す");
             Assert.True(!File.ReadAllText(path).Contains("StopInGames", StringComparison.Ordinal), $"版 {version}: 移した config.json に消した設定を書かない");
             Assert.True(!File.Exists(path + ".broken"), $"版 {version}: 読めないファイルとして退避しない");
         }
@@ -171,28 +154,23 @@ public static class CodeProfileTests
     }
 
     [Fact]
-    public static void Settings_CustomAppKinds()
+    public static void CustomAppKindsMigratedToV19_BecomeTheirBase()
     {
-        // 報告: アプリ別設定の種類を、一般とコードだけでなく自分で作れるように。
-        var settings = new Settings
-        {
-            AutoDetection = true,
-            AppKinds = [new AppKind { Name = "チャット", Base = AppProfile.General, AutoDetection = false, LiveConversion = false }],
-            AppRules = [new AppRule { Process = "Discord.exe", Kind = "チャット" }, new AppRule { Process = "Code.exe", Profile = AppProfile.Code }],
-        };
-        Assert.True(!settings.ForApp("discord.exe").AutoDetection, "独自の種類の自動判定");
-        Assert.True(!settings.ForApp("Discord.exe").LiveConversion, "独自の種類のライブ変換");
-        Assert.True(settings.ForApp("chrome.exe").AutoDetection, "ほかのアプリは全体の設定");
-        Assert.Equal(AppProfile.Code, settings.ProfileFor("Code.exe"));
-
+        // 独自の種類を選んだアプリは、その種類の元にした種類にする。使っていたプロファイルの値は一番上にあるので、そのまま読む
         using var directory = new TempDirectory();
-        var path = directory.File("config.json");
-        settings.Save(path);
-        var loaded = Settings.Load(path);
-        Assert.Equal("チャット", loaded.KindFor("Discord.exe")?.Name, "保存して読み込んでも種類を保つ");
-        Assert.True(!loaded.Clone().ForApp("Discord.exe").AutoDetection, "複製しても保つ");
-        // 消した項目 (独自の種類の「最初は英数」) が残っている config.json も読める
-        File.WriteAllText(path, $"{{\"SettingsVersion\":{Settings.CurrentVersion},\"AppKinds\":[{{\"Name\":\"チャット\",\"StartInEnglish\":true}}]}}");
-        Assert.Equal("チャット", Settings.Load(path).AppKinds.Single().Name, "消した項目は無視する");
+        var path = directory.Write("config.json", """
+            {
+              "SettingsVersion": 18,
+              "LiveConversion": false,
+              "AppKinds": [{ "Name": "チャット", "Base": "Code", "AutoDetection": false }],
+              "AppRules": [{ "Process": "Discord.exe", "Kind": "チャット" }],
+              "Profiles": [{ "Name": "仕事", "Values": { "LiveConversion": true } }],
+              "ActiveProfile": "標準"
+            }
+            """);
+        var settings = Settings.Load(path);
+        Assert.Equal(AppProfile.Code, settings.ProfileFor("Discord.exe"));
+        Assert.True(!settings.LiveConversion, "一番上の値を読む");
+        Assert.True(!File.Exists(path + ".broken"), "読めないファイルとして退避しない");
     }
 }

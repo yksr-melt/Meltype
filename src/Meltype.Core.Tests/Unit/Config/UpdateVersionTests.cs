@@ -35,10 +35,8 @@ public static class UpdateVersionTests
     }
 
     [Fact]
-    public static void UpdatePrerelease_IsOffByDefaultAndSharedByProfiles()
+    public static void UpdatePrerelease_IsOffByDefault()
     {
-        var settings = new Settings();
-        Assert.True(!settings.UpdatePrerelease, "標準は正式版だけ");
-        Assert.True(!settings.ProfileValues().ContainsKey(nameof(Settings.UpdatePrerelease)), "プロファイルでは変えない");
+        Assert.True(!new Settings().UpdatePrerelease, "標準は正式版だけ");
     }
 }

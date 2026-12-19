@@ -8,16 +8,12 @@ namespace Meltype.Tests;
 public static class InputSuspensionTests
 {
     [Fact]
-    public static void JapaneseOnly_PersistsAsSharedSetting()
+    public static void JapaneseOnly_Persists()
     {
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{}");
         Assert.True(!Settings.Load(path).JapaneseKeyboardOnly, "既存の設定ファイルでは OFF");
-        var settings = new Settings { JapaneseKeyboardOnly = true };
-        settings.Clone().Normalize().Save(path);
+        new Settings { JapaneseKeyboardOnly = true }.Clone().Normalize().Save(path);
         Assert.True(Settings.Load(path).JapaneseKeyboardOnly, "保存・複製・読み込みで設定が残る");
-        var profile = settings.Normalize().AddProfile("仕事用")!;
-        profile.JapaneseKeyboardOnly = false;
-        Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).JapaneseKeyboardOnly, "全プロファイル共通の設定");
     }
 }

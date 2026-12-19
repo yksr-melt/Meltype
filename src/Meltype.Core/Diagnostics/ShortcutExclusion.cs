@@ -5,10 +5,10 @@ using Meltype.Input;
 
 namespace Meltype.Diagnostics;
 
-/// <summary>正規化で除外したキー登録と、その理由・読み込み元のプロファイル。</summary>
-public sealed record ShortcutExclusion(ToggleShortcut? Shortcut, ShortcutValidationError Reason, string Profile)
+/// <summary>正規化で除外したキー登録と、その理由。</summary>
+public sealed record ShortcutExclusion(ToggleShortcut? Shortcut, ShortcutValidationError Reason)
 {
-    /// <summary>警告ログに書く、除外したキー・理由・プロファイル。</summary>
+    /// <summary>警告ログに書く、除外したキー・理由。</summary>
     internal string LogMessage
     {
         get
@@ -22,7 +22,7 @@ public sealed record ShortcutExclusion(ToggleShortcut? Shortcut, ShortcutValidat
                 ShortcutValidationError.UnmodifiedKey => "通常の文字入力に使うキー",
                 _ => "不正なキー登録",
             };
-            return $"入力モード切り替えキーを除外しました: {detail}; 理由: {explanation} ({Reason}); プロファイル: {Profile}";
+            return $"入力モード切り替えキーを除外しました: {detail}; 理由: {explanation} ({Reason})";
         }
     }
 }

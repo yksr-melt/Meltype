@@ -39,7 +39,7 @@ public static class ShortcutSettingsTests
     [StaFact]
     public static void Shortcut_ExclusionNotificationShowsKeysAndRemainingCount()
     {
-        var item = new Meltype.Diagnostics.ShortcutExclusion(new() { Key = 28 }, ShortcutValidationError.UnmodifiedKey, "仕事");
+        var item = new Meltype.Diagnostics.ShortcutExclusion(new() { Key = 28 }, ShortcutValidationError.UnmodifiedKey);
         var message = TrayApplicationContext.ShortcutExclusionMessage([item, item with { Shortcut = new() { Key = 29 } }, item with { Shortcut = null }, item]);
         Assert.True(message.Contains("変換") && message.Contains("無変換") && message.Contains("null"), "除外キーの名前を表示");
         Assert.True(message.Contains("ほか 1 件") && message.Contains("「ログ」"), "残り件数とログへの案内");

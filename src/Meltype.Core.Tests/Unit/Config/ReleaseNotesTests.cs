@@ -21,7 +21,6 @@ public static class ReleaseNotesTests
         Assert.Equal(StartupScreen.None, Take(directory, "?"), "版が分からなければ見せない");
 
         Assert.True(new Settings().ShowReleaseNotesAfterUpdate, "標準では更新後に見せる");
-        Assert.True(!new Settings().ProfileValues().ContainsKey(nameof(Settings.ShowReleaseNotesAfterUpdate)), "プロファイルでは変えない");
     }
 
     static StartupScreen Take(TempDirectory directory, string version, bool autoShow = true) =>
@@ -91,6 +90,6 @@ public static class ReleaseNotesTests
     {
         Assert.Equal("https://github.com/meltype/Meltype/releases/tag/v1.3.1-pre.3", ProjectInfo.ReleaseUrl("1.3.1-pre.3"));
         Assert.Equal("https://github.com/meltype/Meltype/releases", ProjectInfo.ReleasesUrl);
-        Assert.True(!new Settings().ToJson().Contains(nameof(AppState.ReleaseNotesShown)), "config.json (プロファイル) には入れない");
+        Assert.True(!new Settings().ToJson().Contains(nameof(AppState.ReleaseNotesShown)), "config.json には入れない");
     }
 }

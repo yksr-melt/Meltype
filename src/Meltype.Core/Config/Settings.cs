@@ -175,44 +175,13 @@ public sealed record AppRule
     [DisplayName("種類"), Description("コード: コメントと \"…\" の中だけ日本語を判定します。")]
     public AppProfile Profile { get; set; } = AppProfile.General;
 
-    /// <summary>ユーザーが作った種類 (<see cref="Settings.AppKinds"/>) の名前。指定があれば Profile より優先。</summary>
-    public string? Kind { get; set; }
-
     [DisplayName("確定した文字の入れ方"), Description("文字を取り違えるアプリは「貼り付け」にします。")]
     public CommitMethod Commit { get; set; } = CommitMethod.Auto;
 
     [DisplayName("入力欄とみなす"), Description("入力欄で変換ボックスが出ないアプリで ON にします。")]
     public bool TextInput { get; set; }
 
-    public override string ToString() => $"{Process}: {(Enabled ? "ON" : "OFF")}, {Kind ?? Profile.ToString()}, {Commit}{(TextInput ? ", 入力欄" : "")}";
-}
-
-/// <summary>
-/// ユーザーが作るアプリの種類 (例: 「チャット」)。一般 / コード を元に、自動判定・ライブ変換を変えられる。
-/// null の項目は全体の設定のまま。
-/// </summary>
-public sealed class AppKind
-{
-    public string Name { get; set; } = "";
-    public AppProfile Base { get; set; } = AppProfile.General;
-    public bool? AutoDetection { get; set; }
-    public bool? LiveConversion { get; set; }
-
-    public AppKind Clone() => (AppKind)MemberwiseClone();
-}
-
-/// <summary>
-/// プロファイル (仕事用・趣味用・SNS 用など)。設定の値をまとめて名前を付けたもの。
-/// 使っているプロファイルの値は Settings そのもの。ほかのプロファイルの値は Values に入れておき、切り替えたときに Settings に読み込む。
-/// </summary>
-public sealed class SettingsProfile
-{
-    public string Name { get; set; } = "";
-
-    /// <summary>このプロファイルの設定の値 (config.json と同じ形)。全員で共通の項目 (ログ・更新など) は入れない。</summary>
-    public JsonObject? Values { get; set; }
-
-    public SettingsProfile Clone() => new() { Name = Name, Values = Values?.DeepClone() as JsonObject };
+    public override string ToString() => $"{Process}: {(Enabled ? "ON" : "OFF")}, {Profile}, {Commit}{(TextInput ? ", 入力欄" : "")}";
 }
 
 /// <summary>アプリの種類。アプリに合わせて、英語と日本語のどちらを基本にするかを変える。</summary>
@@ -484,9 +453,6 @@ public sealed class Settings
     [Category("動作する場面"), DisplayName("アプリ別設定"), Description("macOS は bundle ID、Linux はプログラム名で指定します。")]
     public List<AppRule> AppRules { get; set; } = [];
 
-    [Category("動作する場面"), DisplayName("独自の種類"), Description("アプリ別設定の「種類」に使えます。")]
-    public List<AppKind> AppKinds { get; set; } = [];
-
     [Category("定型文"), DisplayName("記号"),
      Description("空なら使いません。")]
     public string SnippetMark { get; set; } = ";";
@@ -574,24 +540,14 @@ public sealed class Settings
     [Browsable(false)]
     public int SettingsVersion { get; set; } = CurrentVersion;
 
-    /// <summary>プロファイル (仕事用・趣味用・SNS 用など)。設定アプリの「プロファイル」で切り替える。</summary>
-    [Browsable(false)]
-    public List<SettingsProfile> Profiles { get; set; } = [];
-
-    /// <summary>使っているプロファイルの名前。</summary>
-    [Browsable(false)]
-    public string ActiveProfile { get; set; } = DefaultProfileName;
-
     /// <summary>直前の <see cref="Normalize"/> で、使えないので除いた入力モード切り替えキー (Windows のトレイが知らせる)。</summary>
     [JsonIgnore, Browsable(false)]
     public IReadOnlyList<Diagnostics.ShortcutExclusion> ShortcutExclusions { get; private set; } = [];
 
-    public const string DefaultProfileName = "標準";
-
     /// <summary>
     /// この PC で決める項目: 起動する llama-server・読み込むモデル (別の PC では場所が違う) と、
     /// ログ・打った文字の記録・ほかのアプリが送ったキーの扱い。
-    /// 人から受け取ったプロファイル・バックアップで変わらないように、どちらから読み込んでも今の値のままにする。
+    /// バックアップで変わらないように、復元しても今の値のままにする。
     /// </summary>
     private static readonly ImmutableArray<string> LocalKeys =
     [
@@ -599,190 +555,15 @@ public sealed class Settings
         nameof(FileLog), nameof(LogTypedText), nameof(AllowInjectedInput),
     ];
 
-    /// <summary>
-    /// プロファイルごとに変えない項目 (どのプロファイルでも共通)。Meltype の ON/OFF・更新・この PC で決める項目と、内部で使う値。
-    /// </summary>
-    private static readonly FrozenSet<string> SharedKeys =
-    [
-        SchemaKey, nameof(Profiles), nameof(ActiveProfile), nameof(SettingsVersion),
-        nameof(Enabled), nameof(JapaneseKeyboardOnly), nameof(AutoUpdate), nameof(UpdatePrerelease), nameof(ShowReleaseNotesAfterUpdate),
-        .. LocalKeys,
-        // 入力の方式 (Windows の IME として入力するか) は PC 全体の選び方なので、プロファイルで変えない
-        nameof(Mode),
-        // 打鍵数 (keycount.json) は全プロファイルの合計
-        nameof(KeyCount),
-    ];
-
-    /// <summary>今の設定の値のうち、プロファイルに入れるもの。</summary>
-    public JsonObject ProfileValues()
-    {
-        var values = JsonSerializer.SerializeToNode(this, JsonType)!.AsObject();
-        foreach (var key in SharedKeys) values.Remove(key);
-        return values;
-    }
-
-    /// <summary>プロファイルの名前の一覧 (使っているものも含む。並びは作った順)。</summary>
-    [JsonIgnore]
-    public IReadOnlyList<string> ProfileNames => Profiles.Select(p => p.Name).ToList();
-
-    /// <summary>
-    /// プロファイルを切り替えた設定を返す。今の値は今のプロファイルに入れておき、切り替え先の値を読み込む。
-    /// 切り替え先が無ければ、今の設定のまま (名前だけが変わることはない)。
-    /// </summary>
-    public Settings SwitchProfile(string name)
-    {
-        var current = Clone().Normalize();
-        if (name == current.ActiveProfile || current.Profiles.FirstOrDefault(p => p.Name == name) is not { } target) return current;
-        current.Profiles.First(p => p.Name == current.ActiveProfile).Values = current.ProfileValues();
-        // 共通の項目は今の値のまま、プロファイルの項目だけを切り替え先の値にする
-        var merged = JsonSerializer.SerializeToNode(current, JsonType)!.AsObject();
-        InitializeToggleShortcuts(target.Values ??= new JsonObject(), name);
-        // 前の版で保存したプロファイルには、今は共通にした項目 (動作モードなど) が入っていることがあるので飛ばす
-        foreach (var (key, value) in target.Values ?? [])
-        {
-            if (!SharedKeys.Contains(key)) merged[key] = value?.DeepClone();
-        }
-        var next = merged.Deserialize(JsonType) ?? current;
-        next.ActiveProfile = name;
-        next.Normalize();
-        // 除外したキーを保存用の値にも反映し、再読み込み時に同じ登録を復活させない。
-        next.Profiles.First(p => p.Name == next.ActiveProfile).Values = next.ProfileValues();
-        return next;
-    }
-
-    /// <summary>今の値をそのまま写した新しいプロファイルを足して、それに切り替えた設定を返す。名前が空・使われているなら null。</summary>
-    public Settings? AddProfile(string name)
-    {
-        name = name.Trim();
-        var current = Clone().Normalize();
-        if (name.Length == 0 || current.Profiles.Any(p => p.Name == name)) return null;
-        current.Profiles.First(p => p.Name == current.ActiveProfile).Values = current.ProfileValues();
-        current.Profiles.Add(new SettingsProfile { Name = name, Values = current.ProfileValues() });
-        current.ActiveProfile = name;
-        return current;
-    }
-
-    /// <summary>プロファイルの名前を変えた設定を返す。新しい名前が空・使われているなら null。</summary>
-    public Settings? RenameProfile(string oldName, string newName)
-    {
-        newName = newName.Trim();
-        var current = Clone().Normalize();
-        if (newName.Length == 0 || current.Profiles.Any(p => p.Name == newName) || current.Profiles.FirstOrDefault(p => p.Name == oldName) is not { } profile) return null;
-        profile.Name = newName;
-        if (current.ActiveProfile == oldName) current.ActiveProfile = newName;
-        return current;
-    }
-
-    /// <summary>プロファイルを消した設定を返す。最後の 1 つは消せない (null)。使っているものを消したら、残りの最初のものに切り替える。</summary>
-    public Settings? RemoveProfile(string name)
-    {
-        var current = Clone().Normalize();
-        if (current.Profiles.Count <= 1 || current.Profiles.All(p => p.Name != name)) return null;
-        if (current.ActiveProfile == name) current = current.SwitchProfile(current.Profiles.First(p => p.Name != name).Name);
-        current.Profiles.RemoveAll(p => p.Name == name);
-        return current;
-    }
-
-    /// <summary>書き出したプロファイルのファイルの印 (ほかの JSON と見分ける)。</summary>
-    private const string ProfileFileFormat = "meltype-profile";
-
-    /// <summary>
-    /// 使っているプロファイルを、ほかの人に渡せる形 (JSON) にする。共通の項目 (ON/OFF・ログ・更新・Zenzai の場所) は入れない。
-    /// アプリ別設定 (プロセス名) は入るので、渡す前に見られてもよいか確かめてもらう。
-    /// </summary>
-    public string ExportProfile()
-    {
-        var file = new JsonObject
-        {
-            ["format"] = ProfileFileFormat,
-            ["version"] = CurrentVersion,
-            ["name"] = ActiveProfile,
-            ["values"] = ProfileValues(),
-        };
-        return file.ToJsonString(JsonOptions);
-    }
-
-    /// <summary>
-    /// 書き出したプロファイルを新しいプロファイルとして足し、それに切り替えた設定を返す。読めないファイルなら null。
-    /// 同じ名前があれば「名前 (2)」にする。知らない項目と共通の項目は無視し、値は範囲に収める (Normalize)。
-    /// </summary>
-    public Settings? ImportProfile(string json)
-    {
-        JsonObject? values;
-        string name;
-        try
-        {
-            if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject file ||
-                file["format"]?.GetValue<string>() != ProfileFileFormat || file["values"] is not JsonObject raw) return null;
-            name = (file["name"]?.GetValue<string>() ?? "").Trim();
-            MigrateExportedValues(raw, file["version"] is JsonValue version && version.TryGetValue<int>(out var v) ? v : 1);
-            InitializeToggleShortcuts(raw, name.Length == 0 ? "読み込んだプロファイル" : name);
-            // 既定の設定に、知っている項目だけを重ねてから読み直す (型の違う値はここで例外になる)
-            var merged = JsonSerializer.SerializeToNode(new Settings().Normalize(), JsonType)!.AsObject();
-            foreach (var (key, value) in raw)
-            {
-                if (merged.ContainsKey(key) && !SharedKeys.Contains(key)) merged[key] = value?.DeepClone();
-            }
-            var imported = merged.Deserialize(JsonType) ?? new Settings();
-            imported.ActiveProfile = name.Length == 0 ? "読み込んだプロファイル" : name;
-            values = imported.Normalize().ProfileValues();
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or NotSupportedException)
-        {
-            return null;
-        }
-        if (name.Length == 0) name = "読み込んだプロファイル";
-        if (name.Length > 50) name = name[..50];
-        var current = Clone().Normalize();
-        var unique = name;
-        for (var i = 2; current.Profiles.Any(p => p.Name == unique); i++) unique = $"{name} ({i})";
-        current.Profiles.First(p => p.Name == current.ActiveProfile).Values = current.ProfileValues();
-        current.Profiles.Add(new SettingsProfile { Name = unique, Values = values });
-        return current.SwitchProfile(unique);
-    }
-
-    /// <summary>書き出したプロファイルの値 raw を、書き出した版 fileVersion から今の版の形に移す。</summary>
-    private void MigrateExportedValues(JsonObject raw, int fileVersion)
-    {
-        if (fileVersion < 8) MigrateToV8(raw);
-        if (fileVersion < 9) MigrateToV9(raw);
-        if (fileVersion < 10) MigrateToV10(raw, OperatingSystem.IsWindows(), Mode == InputMode.Keyboard);
-        if (fileVersion < 11) MigrateToV11(raw);
-        if (fileVersion < 13) MigrateToV13(raw);
-        if (fileVersion < 15) MigrateToV15(raw);
-        if (fileVersion < 16) MigrateToV16(raw);
-        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
-        if (fileVersion < 18) MigrateToV18(raw);
-        if (fileVersion < 17) MigrateToV17(raw);
-    }
-
-    /// <summary>旧プロファイルの追加キーを移行する。未設定と明示的な空の一覧は区別する。</summary>
-    private static void InitializeToggleShortcuts(JsonObject? values, string profile = DefaultProfileName, bool report = true)
-    {
-        if (values is null) return;
-        if (values[nameof(ToggleShortcuts)] is null)
-            values[nameof(ToggleShortcuts)] = JsonSerializer.SerializeToNode(
-                values["HankakuTogglesKeyboard"] is JsonValue legacy && legacy.TryGetValue<bool>(out var enabled) && !enabled
-                    ? new List<ToggleShortcut>() : ToggleShortcut.Defaults(), SettingsJsonContext.Default.ListToggleShortcut);
-        values.Remove("HankakuTogglesKeyboard");
-        if (values["ToggleKeyboardShortcuts"] is JsonValue old && old.TryGetValue<string>(out var text))
-        {
-            var shortcuts = values[nameof(ToggleShortcuts)]!.Deserialize(SettingsJsonContext.Default.ListToggleShortcut)!;
-            AppendLegacyToggleShortcuts(shortcuts, text, profile, report);
-            values[nameof(ToggleShortcuts)] = JsonSerializer.SerializeToNode(shortcuts, SettingsJsonContext.Default.ListToggleShortcut);
-        }
-        values.Remove("ToggleKeyboardShortcuts");
-    }
-
     /// <summary>旧文字列を共通のキー一覧へ追加し、既存の登録と重なるものは一つにまとめる。</summary>
-    private static void AppendLegacyToggleShortcuts(List<ToggleShortcut> shortcuts, string? text, string profile, bool report)
+    private static void AppendLegacyToggleShortcuts(List<ToggleShortcut> shortcuts, string? text, bool report)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
         foreach (var part in text.Split([';', ',', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!KeyShortcut.TryParse(part, out var parsed))
             {
-                if (report) Diagnostics.Log.Warn($"旧入力モード切り替えキーを移行できませんでした: {part}; 理由: キーの書式を解釈できません; プロファイル: {profile}");
+                if (report) Diagnostics.Log.Warn($"旧入力モード切り替えキーを移行できませんでした: {part}; 理由: キーの書式を解釈できません");
                 continue;
             }
             var shortcut = new ToggleShortcut
@@ -799,13 +580,11 @@ public sealed class Settings
     private void MigrateLegacyToggleShortcuts(bool report)
     {
         ToggleShortcuts ??= LegacyHankaku == false ? [] : ToggleShortcut.Defaults();
-        AppendLegacyToggleShortcuts(ToggleShortcuts, LegacyToggleKeyboardShortcuts, ActiveProfile, report);
+        AppendLegacyToggleShortcuts(ToggleShortcuts, LegacyToggleKeyboardShortcuts, report);
         LegacyToggleKeyboardShortcuts = null;
-        foreach (var profile in Profiles ?? [])
-            if (profile is not null) InitializeToggleShortcuts(profile.Values, profile.Name, report);
     }
 
-    public const int CurrentVersion = 18;
+    public const int CurrentVersion = 19;
 
     /// <summary>このアプリの確定した文字の入れ方 (<see cref="AppRule.Commit"/>)。アプリ別設定に無ければ自動。</summary>
     public CommitMethod CommitMethodFor(string? processName) => FindRule(processName)?.Commit ?? CommitMethod.Auto;
@@ -881,42 +660,13 @@ public sealed class Settings
 
     public bool IsAppEnabled(string? processName) => FindRule(processName)?.Enabled ?? true;
 
-    /// <summary>アプリの種類 (アプリ別設定に無ければ一般)。独自の種類なら、その元にした種類。</summary>
-    public AppProfile ProfileFor(string? processName) =>
-        KindFor(processName)?.Base ?? FindRule(processName)?.Profile ?? AppProfile.General;
+    /// <summary>アプリの種類 (アプリ別設定に無ければ一般)。</summary>
+    public AppProfile ProfileFor(string? processName) => FindRule(processName)?.Profile ?? AppProfile.General;
 
     /// <summary>アプリ別設定があり、その種類が一般か。</summary>
     public bool HasGeneralProfile(string? processName) =>
         FindRule(processName) is not null
         && ProfileFor(processName) == AppProfile.General;
-
-    /// <summary>アプリに割り当てた独自の種類 (無ければ null)。</summary>
-    public AppKind? KindFor(string? processName) =>
-        FindRule(processName)?.Kind is { Length: > 0 } name ? AppKinds.FirstOrDefault(k => k.Name == name) : null;
-
-    /// <summary>
-    /// アプリの独自の種類で変えた項目 (自動判定・ライブ変換) を反映した設定。変えていなければ自分自身。
-    /// 上書きする値が同じ間は同じインスタンスを返す (未確定の入力の読みの控えは、設定のインスタンスが同じ間だけ使うので、キーごとに複製すると毎回読み直す)。
-    /// 全体の設定は書き換えず、変えるときは別のインスタンスにする前提 (<see cref="SettingsFile.Edit"/>)。
-    /// </summary>
-    public Settings ForApp(string? processName)
-    {
-        if (KindFor(processName) is not { } kind || (kind.AutoDetection is null && kind.LiveConversion is null)) return this;
-        var overrides = (kind.AutoDetection, kind.LiveConversion);
-        var copies = AppCopies.GetOrCreateValue(this);
-        lock (copies)
-        {
-            if (copies.TryGetValue(overrides, out var cached)) return cached;
-            var copy = Clone();
-            if (kind.AutoDetection is { } auto) copy.AutoDetection = auto;
-            if (kind.LiveConversion is { } live) copy.LiveConversion = live;
-            copies[overrides] = copy;
-            return copy;
-        }
-    }
-
-    // Clone (MemberwiseClone) が写さないように、フィールドではなく外の表に持つ
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Settings, Dictionary<(bool? AutoDetection, bool? LiveConversion), Settings>> AppCopies = [];
 
     private AppRule? FindRule(string? processName) => FindRule(AppRules, processName) ?? DefaultRuleFor(processName);
 
@@ -958,8 +708,6 @@ public sealed class Settings
     {
         var copy = (Settings)MemberwiseClone();
         copy.AppRules = AppRules.Select(r => r with { }).ToList();
-        copy.AppKinds = AppKinds.Select(k => k.Clone()).ToList();
-        copy.Profiles = (Profiles ?? []).Select(p => p.Clone()).ToList();
         copy.ToggleShortcuts = ToggleShortcuts?.Select(b => b is null ? null! : b with { }).ToList();
         copy.Symbols = new(Symbols);
         return copy;
@@ -980,7 +728,7 @@ public sealed class Settings
                     valid.Add(shortcut with { Key = ToggleShortcut.NormalizeKey(shortcut.Key) });
                 else if (reportShortcutExclusions)
                 {
-                    var exclusion = new Diagnostics.ShortcutExclusion(shortcut, error, ActiveProfile);
+                    var exclusion = new Diagnostics.ShortcutExclusion(shortcut, error);
                     Diagnostics.Log.Warn(exclusion.LogMessage);
                     excluded.Add(exclusion);
                 }
@@ -996,17 +744,9 @@ public sealed class Settings
         if (!Enum.IsDefined(RomajiTable)) RomajiTable = RomajiTable.Standard;
         if (!Enum.IsDefined(KeyCount)) KeyCount = KeyCountMode.Off;
         AppRules ??= [];
-        AppKinds ??= [];
         // 手で書いた config.json の、選べない記号の形は Meltype が決める形にする
         Symbols = (Symbols ?? []).Where(p => SymbolRow.IsValid(p.Key, p.Value)).ToDictionary();
         AppRules.RemoveAll(r => r is null || string.IsNullOrWhiteSpace(r.Process));
-        // プロファイル: 名前の無いもの・同じ名前のものは除き、使っているプロファイルは必ず一覧にある
-        Profiles ??= [];
-        Profiles.RemoveAll(p => p is null || string.IsNullOrWhiteSpace(p.Name));
-        Profiles = Profiles.GroupBy(p => p.Name.Trim()).Select(g => { var p = g.First(); p.Name = g.Key; return p; }).ToList();
-        if (string.IsNullOrWhiteSpace(ActiveProfile)) ActiveProfile = Profiles.FirstOrDefault()?.Name ?? DefaultProfileName;
-        ActiveProfile = ActiveProfile.Trim();
-        if (Profiles.All(p => p.Name != ActiveProfile)) Profiles.Insert(0, new SettingsProfile { Name = ActiveProfile });
         foreach (var rule in AppRules) rule.Process = rule.Process.Trim();
         AppRules = LastRulePerApp(AppRules);
         return this;
@@ -1033,14 +773,12 @@ public sealed class Settings
             // v6: 旧 OFF は空の一覧に移し、保存済みの一覧はそのまま維持する。
             ToggleShortcuts ??= LegacyHankaku == false ? [] : ToggleShortcut.Defaults();
             LegacyHankaku = null;
-            foreach (var profile in Profiles ?? [])
-                if (profile is not null) InitializeToggleShortcuts(profile.Values ??= new JsonObject(), profile.Name);
         }
         // v7: 追加キーの文字列を共通の一覧へ移し、旧項目を保存しない。
         MigrateLegacyToggleShortcuts(report: true);
         // v8: 型を変えた項目は、読み込む前の JSON で移す (MigrateToV8)。
-        // v9: Zenzai を既定 ON にした。プロファイルの値にも効くよう、読み込む前の JSON で移す (MigrateToV9)。
-        // v11: GitHubIssueCandidates を消した。プロファイルの値にも効くよう、読み込む前の JSON で移す (MigrateToV11)。
+        // v9: Zenzai を既定 ON にした。読み込む前の JSON で移す (MigrateToV9)。
+        // v11: GitHubIssueCandidates を消した。読み込む前の JSON で移す (MigrateToV11)。
         // v13: ShowTypedKeys (真偽値) を TypedKeys (選択肢) にした。読み込む前の JSON で移す (MigrateToV13)。
         // v14: コード入力のコメントの記号を 1 つずつ ON / OFF にする設定を足した。既定は今までの動きと同じすべて ON なので、移す値は無い。
         // v15: 記号ごとの設定 (FullWidthParentheses・SquareBrackets・Slash) を「記号の形」(Symbols) にまとめた。読み込む前の JSON で移す (MigrateToV15)。
@@ -1048,6 +786,7 @@ public sealed class Settings
         // v16: 「記号の形」の引用符の行 (" ') を、開きと閉じの組の行 ("" '') にした。読み込む前の JSON で移す (MigrateToV16)。
         // v17: アプリ別設定に既定のルールを保存しないようにした。読み込む前の JSON で移す (MigrateToV17)。
         // v18: 「ゲームでは止める」とアプリの種類「ゲーム」を消し、ゲームは Meltype が判定するようにした。読み込む前の JSON で移す (MigrateToV18)。
+        // v19: プロファイルと独自の種類を消した。読み込む前の JSON で移す (MigrateToV19)。
         SettingsVersion = CurrentVersion;
         return true;
     }
@@ -1058,7 +797,7 @@ public sealed class Settings
     /// Mac・Linux は前の ModeIndicator を読んでいなかった (1.5.0 は全項目を保存するので、既定の値が書いてある) ので消して既定に戻す。
     /// Mac のメニューで表示を OFF にしていたら (MacShowModeIndicator。Mac のフロントが UserDefaults から移す) 出さない。
     /// </summary>
-    /// <param name="keyboard">動作モードが Meltype キーボードか。動作モードは全プロファイル共通で、config.json の一番上にだけある。</param>
+    /// <param name="keyboard">動作モードが Meltype キーボードか。</param>
     internal static void MigrateToV10(JsonObject values, bool windows, bool keyboard)
     {
         var tsf = values.Remove("ShowTsfModeIndicator", out var shown) && shown is JsonValue value && value.TryGetValue<bool>(out var on) && on;
@@ -1075,7 +814,6 @@ public sealed class Settings
     /// <summary>
     /// v11: 「#番号で GitHub の Issue・PR のタイトルを候補に出す」(GitHubIssueCandidates) を消し、リポジトリが書いてあれば出すようにした。
     /// OFF のままリポジトリだけ書いてあった人は、移したあとに急に問い合わせが始まらないよう、リポジトリを空にする。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// </summary>
     internal static void MigrateToV11(JsonObject values)
     {
@@ -1085,8 +823,6 @@ public sealed class Settings
 
     /// <summary>
     /// v13: 「打ったキーを表示」を ON・OFF (ShowTypedKeys) から、何を出すかの選択肢 (TypedKeys) にした。ON は「打ったキー」、OFF は「表示しない」にする。
-    /// プロファイルの切り替えは今の値に重ねるので (<see cref="SwitchProfile"/>)、既定と同じ ON も書く。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// </summary>
     internal static void MigrateToV13(JsonObject values)
     {
@@ -1097,19 +833,16 @@ public sealed class Settings
     /// <summary>
     /// v15: 記号ごとの設定「カッコを全角で入力」(FullWidthParentheses)・「[ ] を角括弧［ ］にする」(SquareBrackets)・「かなの後ろの /」(Slash) を、
     /// 「記号の形」(Symbols) の行にした。既定 (OFF・/ のまま) は行にしない。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
-    /// プロファイルは Symbols を丸ごと上書きするので、プロファイルに無い項目は global (移す前の config.json の一番上) の値で補う。
     /// </summary>
-    internal static void MigrateToV15(JsonObject values, JsonObject? global = null)
+    internal static void MigrateToV15(JsonObject values)
     {
         string[] legacy = ["FullWidthParentheses", "SquareBrackets", "Slash"];
         if (!legacy.Any(values.ContainsKey)) return;
-        JsonNode? Value(string key) => values.ContainsKey(key) ? values[key] : global?[key];
         static bool On(JsonNode? node) => node is JsonValue value && value.TryGetValue<bool>(out var on) && on;
         var symbols = new JsonObject();
-        if (On(Value("FullWidthParentheses"))) symbols["()"] = "（）";
-        if (On(Value("SquareBrackets"))) symbols["[]"] = "［］";
-        if (Value("Slash") is JsonValue slash && slash.TryGetValue<string>(out var style))
+        if (On(values["FullWidthParentheses"])) symbols["()"] = "（）";
+        if (On(values["SquareBrackets"])) symbols["[]"] = "［］";
+        if (values["Slash"] is JsonValue slash && slash.TryGetValue<string>(out var style))
         {
             if (string.Equals(style, "MiddleDot", StringComparison.OrdinalIgnoreCase)) symbols["/"] = "・";
             else if (string.Equals(style, "FullWidth", StringComparison.OrdinalIgnoreCase)) symbols["/"] = "／";
@@ -1120,7 +853,6 @@ public sealed class Settings
 
     /// <summary>
     /// v16: 「記号の形」(Symbols) の引用符の行を、1 文字 (" → ”) から開きと閉じの組 ("" → ””) にした。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// </summary>
     internal static void MigrateToV16(JsonObject values)
     {
@@ -1137,7 +869,6 @@ public sealed class Settings
 
     /// <summary>
     /// v9: Zenzai を同梱して既定 ON にした。前の既定 (OFF・場所が空) のままなら ON にする。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// </summary>
     internal static void MigrateToV9(JsonObject values)
     {
@@ -1152,7 +883,6 @@ public sealed class Settings
     /// <summary>
     /// v8: 同時に ON にすると片方が負ける真偽値の組を 1 つの選択肢にまとめ、自動判定の強さ (DetectionLevel) を AutoDetection のオン・オフにし、
     /// アプリの一覧の文字列 (PasteApps・NoPasteApps・TextInputApps) をアプリ別設定の項目に移した。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// 消した項目 (JapaneseThreshold・TypoEnabled・MaxPendingKeys・ImeTimeoutMs・LogKeyIntervals) と、state.json に移した項目 (AppState) は、読み込みで無視されて次の保存で消える。
     /// </summary>
     internal static void MigrateToV8(JsonObject values)
@@ -1190,17 +920,12 @@ public sealed class Settings
             : value.TryGetValue<string>(out var name) ? string.Equals(name, "Manual", StringComparison.OrdinalIgnoreCase)
             : value.TryGetValue<int>(out var number) ? number == 3 : null;
         if (values.Remove("DetectionLevel", out var level) && Manual(level) == true) values[nameof(AutoDetection)] = false;
-        foreach (var kind in (values[nameof(AppKinds)] as JsonArray ?? []).OfType<JsonObject>())
-        {
-            if (kind.Remove("DetectionLevel", out var kindLevel) && Manual(kindLevel) is { } manual) kind[nameof(AppKind.AutoDetection)] = !manual;
-        }
     }
 
     /// <summary>
     /// v17: アプリ別設定に既定のルール (<see cref="DefaultRules"/>) を保存しないようにした。保存してある既定と同じルールを消す。
     /// 前の版の config.json に既定のアプリのルールが無いのは、ユーザーが消したときと、その config.json を作った版の後に既定を足したとき (#2106) がある。
     /// 見分けられないので、どちらも既定のルールを使う。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// </summary>
     internal static void MigrateToV17(JsonObject values)
     {
@@ -1217,14 +942,30 @@ public sealed class Settings
     /// <summary>
     /// v18: 「ゲームでは止める」(StopInGames) とアプリの種類「ゲーム」を消した。ゲームは Meltype が判定する (ImeTrait.Game)。
     /// 種類「ゲーム」のアプリ別設定とユーザーが作った種類は「一般」にする (知らない値のままだと読み込めない)。
-    /// config.json の一番上・プロファイルの値・書き出したプロファイルの値 (どれも config.json と同じ形) に使う。
     /// </summary>
     internal static void MigrateToV18(JsonObject values)
     {
         values.Remove("StopInGames");
-        foreach (var (list, key) in new[] { (nameof(AppRules), nameof(AppRule.Profile)), (nameof(AppKinds), nameof(AppKind.Base)) })
+        foreach (var (list, key) in new[] { (nameof(AppRules), nameof(AppRule.Profile)), ("AppKinds", "Base") })
             foreach (var item in (values[list] as JsonArray ?? []).OfType<JsonObject>())
                 if (item[key] is JsonValue value && value.TryGetValue<string>(out var name) && name == "Game") item[key] = nameof(AppProfile.General);
+    }
+
+    /// <summary>
+    /// v19: プロファイル (Profiles) と独自の種類 (AppKinds) を消した。使っていたプロファイルの値は一番上にあるので、そのまま読む。
+    /// 独自の種類 (Kind) を選んだアプリ別設定は、その種類の元にした種類 (Base) にする。
+    /// </summary>
+    internal static void MigrateToV19(JsonObject values)
+    {
+        var bases = (values["AppKinds"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(kind => kind["Name"] is JsonValue name && name.TryGetValue<string>(out _))
+            .GroupBy(kind => kind["Name"]!.GetValue<string>())
+            .ToDictionary(g => g.Key, g => g.First()["Base"]);
+        foreach (var rule in (values[nameof(AppRules)] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (rule.Remove("Kind", out var kind) && kind is JsonValue value && value.TryGetValue<string>(out var name) && bases.GetValueOrDefault(name) is { } kindBase)
+                rule[nameof(AppRule.Profile)] = kindBase.DeepClone();
+        }
     }
 
     private static void MigrateAppListsToV8(JsonObject values)
@@ -1306,26 +1047,18 @@ public sealed class Settings
         var json = File.ReadAllText(path);
         if (JsonNode.Parse(json, documentOptions: DocumentOptions) is not JsonObject values) throw new JsonException("config.json の一番上が { } ではありません");
         var version = values[nameof(SettingsVersion)] is JsonValue number && number.TryGetValue<int>(out var v) ? v : 1;
-        if (version < 8) MigrateWithProfiles(values, MigrateToV8);
-        if (version < 9) MigrateWithProfiles(values, MigrateToV9);
-        if (version < 10)
-        {
-            var keyboard = IsKeyboardMode(values);
-            MigrateWithProfiles(values, v => MigrateToV10(v, OperatingSystem.IsWindows(), keyboard));
-        }
-        if (version < 11) MigrateWithProfiles(values, MigrateToV11);
-        if (version < 13) MigrateWithProfiles(values, MigrateToV13);
-        if (version < 15)
-        {
-            // プロファイルを、一番上の前の項目を消す前に移す (一番上の値で補う。MigrateWithProfiles は一番上を先に移す)
-            foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-                if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) MigrateToV15(profileValues, values);
-            MigrateToV15(values);
-        }
-        if (version < 16) MigrateWithProfiles(values, MigrateToV16);
-        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」を先に直す
-        if (version < 18) MigrateWithProfiles(values, MigrateToV18);
-        if (version < 17) MigrateWithProfiles(values, MigrateToV17);
+        if (version < 8) MigrateToV8(values);
+        if (version < 9) MigrateToV9(values);
+        if (version < 10) MigrateToV10(values, OperatingSystem.IsWindows(), IsKeyboardMode(values));
+        if (version < 11) MigrateToV11(values);
+        if (version < 13) MigrateToV13(values);
+        if (version < 15) MigrateToV15(values);
+        if (version < 16) MigrateToV16(values);
+        // v17 の移行はアプリ別設定を AppRule として読むので、消した種類「ゲーム」と独自の種類を先に直す。
+        // v19 は独自の種類の元の種類を読むので、v18 で「ゲーム」を直した後にする
+        if (version < 18) MigrateToV18(values);
+        if (version < 19) MigrateToV19(values);
+        if (version < 17) MigrateToV17(values);
         // 打鍵数を数えるかは、前の版が keycount.json に書いていた。ここで選んだ値があれば、移さない
         var legacyKeyCount = values.ContainsKey(nameof(KeyCount)) ? null : KeyCounter.LegacyMode(keyCountPath);
         var settings = values.Deserialize(JsonType) ?? new Settings();
@@ -1340,14 +1073,6 @@ public sealed class Settings
         return settings;
     }
 
-    /// <summary>config.json の一番上と、プロファイルの値 (同じ形) を migrate で移行する。</summary>
-    private static void MigrateWithProfiles(JsonObject values, Action<JsonObject> migrate)
-    {
-        migrate(values);
-        foreach (var profile in (values[nameof(Profiles)] as JsonArray ?? []).OfType<JsonObject>())
-            if (profile[nameof(SettingsProfile.Values)] is JsonObject profileValues) migrate(profileValues);
-    }
-
     // 保存できなくても、読み込んだ設定は使う (既定値に戻すと、次の保存でユーザーの設定が消える)。
     private void SaveMigrated(string path)
     {
@@ -1355,7 +1080,7 @@ public sealed class Settings
         catch (Exception ex) when (DataFile.IsFileError(ex)) { Diagnostics.Log.Warn($"移行した config.json を保存できませんでした: {ex.Message}"); }
     }
 
-    /// <summary>config.json の一番上の項目 property が、文字列の value か (プロファイルの中の値は見ない)。</summary>
+    /// <summary>config.json の一番上の項目 property が、文字列の value か (アプリ別設定などの中の値は見ない)。</summary>
     internal static bool TopLevelStringIs(string json, string property, string value)
     {
         var reader = new Utf8JsonReader(System.Text.Encoding.UTF8.GetBytes(json), new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
@@ -1370,7 +1095,6 @@ public sealed class Settings
     /// <summary>
     /// バックアップの config.json を前の版の形から移行し、この PC で決める項目 (<see cref="LocalKeys"/>) を今の設定 (current) の値にした中身。
     /// keyCount は、戻す先のデータフォルダーにある keycount.json の中身 (バックアップには入れない。前の版は打鍵数を数えるかをそこに書いた)。読めなければ InvalidDataException。
-    /// プロファイルの値に入っている同じ項目は、切り替えても読まない (<see cref="SharedKeys"/>) ので一番上だけを置き換える。
     /// </summary>
     internal static byte[] KeepLocalValues(byte[] restored, byte[]? keyCount, Settings current)
     {

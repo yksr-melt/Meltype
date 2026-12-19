@@ -42,8 +42,6 @@ internal sealed class MainWindow : Window
         (KeyCountPage.Title, FASymbol.Clock),
         ("更新", FASymbol.Sync),
         ("バックアップ", FASymbol.Save),
-        // プロファイルは使う人が少ないので、一覧の下に置く
-        ("プロファイル", FASymbol.Contact),
     ];
 
     /// <summary>ページのアイコンを台に載せる (左の一覧と、large ならページの見出し)。左の一覧では、選んでいるページの台だけに色が付く。一覧に無いページなら null。</summary>
@@ -76,8 +74,7 @@ internal sealed class MainWindow : Window
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
-        Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
-            new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
+        Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup))];
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, OpenGroup), ShowsSettings: true))
             .Concat(others)
