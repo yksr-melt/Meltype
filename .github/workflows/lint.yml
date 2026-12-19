@@ -1,11 +1,11 @@
-# フォーマット・静的解析と、ソースファイルの先頭の表記 (issue #1083)。ビルドとテストは windows.yml・core.yml、辞書・精度は core.yml、報告の再現は pr-expectations.yml、脆弱性は vulnerability.yml。
-#   csharp         … フォーマット: すべての .cs を dotnet format whitespace で調べ、違反があれば失敗
-#                    静的解析: Roslyn の解析 (AnalysisLevel=latest-recommended) の警告が 1 件でもあれば失敗。重要度は .editorconfig で変える。
-#                    SDK (11.0.x) が上がって新しいルールが増えると、main でも失敗する。
-#   rust           … Meltype IME の impl (native/tip/impl): rustfmt の違反と、clippy の警告 (Windows の 4 つのターゲットとテスト) が 1 件でもあれば失敗
-#   typescript     … フォーマット: すべての .js・.mjs・.ts を Biome (biome.json) で調べ、違反があれば失敗
-#                    開発用のスクリプトとテスト (tsconfig.json の include) の型検査と、GitHub の bot (bots/github) のテスト
-#   license-header … すべてのソースファイルの先頭に、ライセンス・著作権の表記があるか (tools/check-license-headers.ts)
+# フォーマット・静的解析・ライセンスヘッダーの検証 (issue #1083)。ビルドとテストは windows.yml・core.yml、辞書・精度は core.yml、報告の再現は pr-expectations.yml、脆弱性は vulnerability.yml。
+#   csharp         … フォーマット: dotnet format whitespace ですべての .cs ファイルを検証し、違反があれば失敗とする。
+#                    静的解析: Roslyn の解析 (AnalysisLevel=latest-recommended) の警告が 1 件でもあれば失敗とする。重要度は .editorconfig で設定する。
+#                    SDK (11.0.x) の更新で解析ルールが追加されると、main でも失敗する場合がある。
+#   rust           … Meltype IME の Rust 実装 (native/tip/impl): rustfmt の違反または Clippy の警告 (Windows の 4 つのターゲットとテスト) が 1 件でもあれば失敗とする。
+#   typescript     … フォーマット: Biome (biome.json) ですべての .js・.mjs・.ts ファイルを検証し、違反があれば失敗とする。
+#                    開発用のスクリプトとテスト (tsconfig.json の include) の型検査と、GitHub Bot (bots/github) のテストを実行する。
+#   license-header … すべてのソースファイルの先頭にライセンス・著作権表記があることを確認する (tools/check-license-headers.ts)
 name: lint
 
 on:
@@ -21,7 +21,7 @@ concurrency:
   group: lint-${{ github.ref }}
   cancel-in-progress: true
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -41,7 +41,7 @@ jobs:
         run: dotnet format whitespace --folder --verify-no-changes
       - name: 静的解析
         run: dotnet build Meltype.sln -c Release -p:AnalysisLevel=latest-recommended -p:TreatWarningsAsErrors=true
-      # NativeAOT で動かないコード (reflection など) を、trim・AOT のアナライザーで失敗にする
+      # トリミング・AOT アナライザーを使用し、NativeAOT と互換性のないコードを検出する。
       - name: NativeAOT
         run: |
           dotnet build src/Meltype.Core.CApi -c Release -p:IsAotCompatible=true -p:TreatWarningsAsErrors=true
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # 版は rust-toolchain.toml で固定している
+      # Rust のバージョンは rust-toolchain.toml で固定する。
       - run: rustup toolchain install
       - name: フォーマット
         run: cargo fmt --check
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # 版は package.json の packageManager に合わせる
+      # pnpm のバージョンは package.json の packageManager に従う。
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
