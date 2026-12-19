@@ -56,10 +56,16 @@ internal static class DataFile
     /// </summary>
     public static void Write(string path, Action<string> write)
     {
+        Write(path, write, replace => { replace(); return true; });
+    }
+
+    /// <summary>書き出し後に replace を呼ぶ区間を呼び出し元が管理する。false なら置き換えず、呼び出し元が一時ファイルを片付ける。</summary>
+    public static bool Write(string path, Action<string> write, Func<Action, bool> commit)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + ".tmp";
         write(temp);
-        File.Move(temp, path, overwrite: true);
+        return commit(() => File.Move(temp, path, overwrite: true));
     }
 
     /// <summary>

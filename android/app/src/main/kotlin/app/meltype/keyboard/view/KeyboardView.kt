@@ -84,9 +84,12 @@ class KeyboardView(context: Context) : View(context) {
     )
     private val rowHeightPx: Float get() = metrics.rowDp * density
     private val gapPx: Float get() = (metrics.gapDp * density).roundToInt().toFloat()
-    private val radius: Float get() = metrics.keyRadiusDp * density
+    internal val keyRadiusPx: Float get() = metrics.keyRadiusDp * density
     private val outerSidePx: Float get() = metrics.sideDp * density
     private val outerEdgePx: Float get() = metrics.edgeDp * density
+
+    // 履歴も、計測済みのキーと同じ左右位置から一覧を描く。
+    internal val keySideInsetPx: Int get() = keyLeftPx(0f).roundToInt()
 
     /** Update layout and hit geometry from the same measured viewport. */
     private fun reflow(widthPx: Int) {
@@ -241,7 +244,7 @@ class KeyboardView(context: Context) : View(context) {
                 isChar -> if (isPressed) palette.keyPressed else palette.key
                 else -> if (isPressed) palette.functionKeyPressed else palette.functionKey
             }
-            canvas.drawRoundRect(rect, radius, radius, fill)
+            canvas.drawRoundRect(rect, keyRadiusPx, keyRadiusPx, fill)
 
             val foreground = if (isPill) palette.onPill else palette.text
             val stroke = strokes[i]
@@ -281,9 +284,11 @@ class KeyboardView(context: Context) : View(context) {
         return bounds.centerX() to bounds.centerY()
     }
 
+    private fun keyLeftPx(columnStartPx: Float): Float = outerSidePx + columnStartPx + gapPx / 2
+
     private fun keyRect(k: Key, out: RectF) {
         out.set(
-            outerSidePx + k.col * cellW + gapPx / 2,
+            keyLeftPx(k.col * cellW),
             outerEdgePx + k.row * cellH + gapPx / 2,
             outerSidePx + (k.col + k.width) * cellW - gapPx / 2,
             outerEdgePx + (k.row + k.rowSpan) * cellH - gapPx / 2,

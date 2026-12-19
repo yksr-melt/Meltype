@@ -20,12 +20,79 @@
 - 著作権表示: Copyright 2008, Google Inc. All rights reserved.
 - 全文: `MOZC_NOTICES.txt` の中の Protocol Buffers の節にある。
 
+## System.IO.Hashing と xxHash
+
+クリップボードのメディアの重複を調べるため、.NET の System.IO.Hashing に含まれる XxHash128 を使う。
+
+```
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+xxHash - Extremely Fast Hash algorithm
+Header File
+Copyright (C) 2012-2021 Yann Collet
+
+BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php)
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+     copyright notice, this list of conditions and the following disclaimer
+     in the documentation and/or other materials provided with the
+     distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## Kotlin
 
 - 名前: Kotlin 標準ライブラリ（`org.jetbrains.kotlin:kotlin-stdlib`）と、それが依存する JetBrains Annotations（`org.jetbrains:annotations`）
 - 入手元: https://github.com/JetBrains/kotlin 、https://github.com/JetBrains/java-annotations
 - ライセンス: Apache License 2.0（https://www.apache.org/licenses/LICENSE-2.0）
 - 著作権表示: Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
+
+## Material Symbols
+
+- 名前: Material Symbols（Google のアイコン。Outlined、太さ 400）
+- 入手元: https://github.com/google/material-design-icons （npm の `@material-symbols/svg-400` 0.49.0 の SVG）
+- 使っているもの: `app/src/main/res/drawable/ms_*.xml`（使うアイコンだけを SVG から Android の VectorDrawable に形を変えたもの。各ファイルの先頭にアイコンの名前を書いてある）。クリップボード履歴のボタンとアイコンに使う。
+- ライセンス: Apache License 2.0（https://www.apache.org/licenses/LICENSE-2.0）
+- 著作権表示: Copyright 2022 Google LLC
 
 ## Unicode の絵文字の一覧
 

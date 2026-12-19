@@ -12,11 +12,12 @@ import android.view.inputmethod.EditorInfo
 data class FieldPolicy(val traits: List<String>, val symbols: Boolean) {
     /** パスワードの欄（数字だけのパスワードを含む）。 */
     val isPassword: Boolean get() = PASSWORD in traits
+    val isPrivate: Boolean get() = PRIVATE in traits
 
     /**
      * 絵文字の画面で選んだ絵文字を「最近使ったもの」に足すか。パスワードの欄と、覚えないように求める欄では足さない（spec 04・09）。
      */
-    val recordsEmoji: Boolean get() = !isPassword && PRIVATE !in traits
+    val recordsEmoji: Boolean get() = !isPassword && !isPrivate
 
     /** 絵文字の画面に「最近使ったもの」を出すか。パスワードの欄では、覚えてある絵文字を見せない（spec 04・09）。 */
     val showsRecentEmoji: Boolean get() = !isPassword

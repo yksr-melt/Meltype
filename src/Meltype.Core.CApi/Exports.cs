@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Meltype.ClipboardHistory;
 using Meltype.Dictionary;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
@@ -272,6 +273,29 @@ public static unsafe class Exports
         catch (Exception ex)
         {
             Diagnostics.Log.Error($"ユーザー辞書を読み書きできませんでした: {ex}");
+            return null;
+        }
+    }
+
+    // 設定画面・IME・定期ジョブから同じ保存先に来る要求は、一つのストアで同期する。
+    private static readonly ClipboardRequests s_clipboard = new();
+
+    /// <summary>
+    /// IME の初期化前から使えるクリップボード履歴の JSON 入口。答えは meltype_free で解放する。失敗なら NULL。
+    /// </summary>
+    [UnmanagedCallersOnly(EntryPoint = "meltype_clipboard")]
+    public static byte* HandleClipboard(byte* dataDirectory, byte* request)
+    {
+        try
+        {
+            var directory = FromUtf8(dataDirectory);
+            if (string.IsNullOrEmpty(directory)) return null;
+            return ToUtf8(s_clipboard.Handle(directory, FromUtf8(request) ?? ""));
+        }
+        catch (Exception ex)
+        {
+            // 履歴や HTML が例外メッセージに含まれる場合があるので、診断ログにも本文を書かない。
+            Diagnostics.Log.Error($"クリップボード履歴の要求を処理できませんでした: {ex.GetType().Name}");
             return null;
         }
     }
