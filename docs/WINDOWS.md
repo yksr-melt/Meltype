@@ -207,7 +207,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 - Meltype が llama-server を 127.0.0.1 で起動します。使えないときは、Mozc で変換します
 - Zenzai の答えを出しているときは、変換ボックスの下の説明の行の頭に「Zenzai」と出ます。候補の一覧では、Zenzai の答えの候補の右に「Zenzai」と出ます。Zenzai の状態はトレイのアイコンにマウスを乗せると出ます
 - CPU の負荷が気になるときは、設定の「Zenzai を使う」を OFF にしてください
-- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」に書きます (空なら同梱のもの)
+- 自分で用意した llama-server や zenz v3 系のモデルを使うときは、設定の「変換」→「Zenzai の詳しい設定」の「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で「参照…」からファイルを選ぶか、パスを書きます (空なら同梱のもの)
 
 <a name="タスクトレイと設定"></a>
 
