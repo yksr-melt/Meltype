@@ -1,32 +1,34 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Meltype Contributors
 #
-# エディターと dotnet format・Roslyn の解析の設定 (issue #1083)。
-# 解析のルールは、CI (.github/workflows/lint.yml) では AnalysisLevel=latest-recommended で流し、警告が 1 件でもあれば失敗にする。
-# 重要度を変えるときは、下の [*.cs] に dotnet_diagnostic.<ID>.severity = error / warning / suggestion / none を足す。
-# error にするとふだんのビルド (Windows 版も) も止まる。
+# エディター・dotnet format・Roslyn の解析で使う設定。
+# CI (.github/workflows/lint.yml) は AnalysisLevel=latest-recommended で解析し、警告が 1 件でもあれば失敗にする。
+# ルールの重要度は、下の [*.cs] に dotnet_diagnostic.<ID>.severity = error / warning / suggestion / none で指定する。
+# error にしたルールは、手元のビルド (Windows 版を含む) も止める。
 root = true
 
-# Windows PowerShell 5.1 (shell: powershell) は BOM の無いスクリプトを UTF-8 として読まない
+# Windows PowerShell 5.1 (CI の shell: powershell も) は、BOM の無いスクリプトを UTF-8 として読まず、日本語が化ける。
+# そのため、PowerShell のスクリプトは BOM 付きの UTF-8 で保存する。
 [*.{ps1,psm1}]
 charset = utf-8-bom
 
 [*.cs]
 indent_style = space
 indent_size = 4
-# .gitattributes と同じ LF。書かないと、Windows の dotnet format は CRLF に直そうとする
+# Windows の dotnet format は CRLF に直そうとするため、.gitattributes と同じ LF にする
 end_of_line = lf
-# 対応表 (キーの表など) は 1 行に複数の項目を並べる
+# キーの表などの対応表は 1 行に複数の項目を並べる
 csharp_new_line_before_members_in_object_initializers = false
 
-# 分岐の多い関数は、段階・種類ごとの関数に分けて読む (循環的複雑度 25 まで)
-# TODO: Meltype.Core の外 (Windows・Settings・DevTools) にも広げる。違反が 8 件 (UserDictionaryPage.Build の 58 など) ある
+# 循環的複雑度の上限は 25。責務・処理段階ごとに関数を分割する。
+# TODO: Core 外にも CA1502 を適用し、既存の複雑度違反を解消する (#3362)
 [src/Meltype.Core/**.cs]
 dotnet_diagnostic.CA1502.severity = warning
 
 [src/*.Tests/**.cs]
-# xUnit はテストのクラスとメソッドを public にする。テストの名前は 場面_期待 の形で _ を使う
+# テスト名は「場面_期待」の形で _ を使うため
 dotnet_diagnostic.CA1707.severity = none
-# テストは変換をバックグラウンドのスレッドで動かし、その完了を同期で待って確かめる (打鍵を処理するスレッドの再現)
+# 打鍵を処理するスレッドの再現として、バックグラウンドの変換完了を同期で待つため
 dotnet_diagnostic.xUnit1031.severity = none
+# テスト内での CancellationToken 受け渡しは強制しない
 dotnet_diagnostic.xUnit1051.severity = none
