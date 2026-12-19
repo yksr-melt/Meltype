@@ -1,10 +1,10 @@
-# 貢献者ライセンス同意 (CLA) の bot。初めて Pull Request を出した人に、コメントで同意してもらう (bots/github/cla.ts)。
-#   core.yml が Pull Request で終わったとき … head に「CLA v2.0」の status を出し、同意がまだならお願いのコメントを書く
-#   Pull Request へのコメント              … 第2条第2項の同意文を記録し、「CLA v2.0」の status を成功にする
-#   マージキュー (merge_group)              … キューに載せた Pull Request の head の「CLA v2.0」の status が成功なら、同じ名前のジョブを成功にする
-# 「CLA v2.0」は main の必須チェック。status は Pull Request の head にしか出さないので、キューのコミットではジョブ (queue) が満たす。
-# workflow_run・issue_comment は main のワークフローで動き、書き込みの権限を持つので、Pull Request のコードはチェックアウトしない
-# (main の bot のスクリプトだけを使う)。merge_group はキューのコミット (Pull Request の変更を含む) のワークフローで動き、読む権限だけを持つ。
+# 貢献者ライセンス契約 (CLA) への同意を管理する Bot (bots/github/cla.ts)。
+#   Pull Request の core.yml 完了時 … head に「CLA v2.0」のステータスを設定し、未同意の場合は同意を求めるコメントを投稿する。
+#   Pull Request へのコメント              … 第2条第2項の同意文を記録し、「CLA v2.0」のステータスを成功にする。
+#   マージキュー (merge_group)              … キュー内の Pull Request の CLA ステータスを確認し、同名のジョブに結果を反映する。
+# 「CLA v2.0」は main の必須チェック。ステータスは Pull Request の head にのみ設定するため、マージキューでは queue ジョブが必須チェックを満たす。
+# workflow_run・issue_comment は main のワークフローで動き、書き込み権限を持つため、Pull Request のコードはチェックアウトしない
+# (main の bot のスクリプトだけを使う)。merge_group はキューのコミット (Pull Request の変更を含む) のワークフローで動き、読み取り権限のみを持つ。
 name: cla
 
 on:
@@ -17,7 +17,7 @@ on:
 
 permissions: {}
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -33,13 +33,13 @@ jobs:
       contents: write        # 同意の記録 (cla-signatures ブランチ)
       pull-requests: write
       issues: write
-      statuses: write        # CLA の status
+      statuses: write        # CLA のステータス
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # イベント時点の main を使う。実行前に main が進んでも、本文の固定リンクと実際に読んだ CLA.md を一致させる
+          # イベント発生時点の main を使用し、固定リンクと参照する CLA.md の内容を一致させる。
           ref: ${{ github.sha }}
-          # cone モードなので、ルートの CLA.md (bot が全文を見せ、SHA-256 を記録する) もチェックアウトされる
+          # cone モードなので、ルートの CLA.md (Bot が全文を提示し、SHA-256 を記録する) もチェックアウトされる
           sparse-checkout: bots/github
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -53,7 +53,7 @@ jobs:
 
   queue:
     if: github.event_name == 'merge_group'
-    # bots/github/cla.ts の ClaStatus と同じ名前にする (ruleset の必須チェックが名前で照合する)
+    # bots/github/cla.ts の ClaStatus と同じ名前にする (ルールセットの必須チェックは名前で照合される)
     name: CLA v2.0
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -66,15 +66,15 @@ jobs:
           GH_REPO: ${{ github.repository }}
           HEAD_REF: ${{ github.event.merge_group.head_ref }}
         run: |
-          # キューのブランチは gh-readonly-queue/<base>/pr-<番号>-<base の SHA>。グループの前のエントリーの Pull Request は、そのエントリーのジョブが確かめる
+          # キューのブランチは gh-readonly-queue/<base>/pr-<番号>-<base の SHA>。先行する Pull Request は、それぞれのジョブで確認する。
           if [[ ! "$HEAD_REF" =~ /pr-([0-9]+)-[0-9a-f]+$ ]]; then
-            echo "::error::キューのブランチ ($HEAD_REF) から Pull Request の番号を読めません"
+            echo "::error::キューのブランチ ($HEAD_REF) から Pull Request の番号を取得できません。"
             exit 1
           fi
           pr="${BASH_REMATCH[1]}"
           sha="$(gh api "repos/$GH_REPO/pulls/$pr" --jq .head.sha)"
           state="$(gh api "repos/$GH_REPO/commits/$sha/status" --jq '.statuses[] | select(.context == "CLA v2.0") | .state')"
           if [ "$state" != success ]; then
-            echo "::error::#$pr の head ($sha) の「CLA v2.0」が成功していません (${state:-無い})"
+            echo "::error::#$pr の head ($sha) の「CLA v2.0」が成功していません (${state:-未設定})"
             exit 1
           fi
