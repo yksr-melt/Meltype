@@ -36,6 +36,7 @@ internal static class SettingEditors
         [nameof(Settings.AppRules)] = AppRuleEditors.Rules,
         [nameof(Settings.AppKinds)] = AppRuleEditors.Kinds,
         [nameof(Settings.ToggleShortcuts)] = ShortcutEditors.ToggleShortcuts,
+        [nameof(Settings.ControlKeys)] = CustomEditors.ControlKeys,
         [nameof(Settings.Symbols)] = CustomEditors.Symbols,
     };
 

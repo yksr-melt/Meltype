@@ -119,9 +119,9 @@ public enum SpaceWidth
 public enum ControlKeyLayout
 {
     /// <summary>Ctrl + U/I/O/P で F6/F7/F10/F9、Ctrl + H で BackSpace。</summary>
-    [Description("標準 (Ctrl + U/I/O/P で F6/F7/F10/F9)")] Standard,
+    [Description("標準")] Standard,
     /// <summary>標準に加えて、変換中の Ctrl + K / L で文節を縮める / 伸ばす。</summary>
-    [Description("ATOK 風 (標準 + Ctrl + K / L で文節の長さ)")] Atok,
+    [Description("ATOK 風")] Atok,
     /// <summary>macOS 標準の日本語入力と同じ。</summary>
     [Description("macOS 風")] Mac,
 }
