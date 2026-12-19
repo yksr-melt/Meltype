@@ -12,7 +12,8 @@
 | ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが結び付いたこと (下の「Meltype キーボードのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
 | ゲーム | Windows・Meltype キーボード (GLFW など入力コンテキストを外さないゲーム) | なし | ゲームでは止める。チャット欄が開いたことが分からないので、Meltype キーボードではチャットを打てない (Meltype IME を使う) |
 | ゲーム | Windows・Meltype IME | なし | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
-| ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
+| ゲーム | Linux・IBus・fcitx5 (Proton で動く Steam のゲーム) | なし (L7)。キーはいつも IME に届く | Core が X の前面のウィンドウの WM_CLASS (`steam_app_<appid>`) でゲームと判定する (下の「ゲームの判定」)。Windows の Meltype IME と同じく、英数で始め、Enter・Esc で確定したら英数に戻す |
+| ゲーム | Linux・IBus・fcitx5 (Proton でないゲーム) | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す |
 | 入力欄にフォーカスが入った | すべて | 入力欄に入ったこと | 前のモードのまま。入力欄ごとのモードは覚えない (覚えたモードが、コードの行の判定 ([CODE_INPUT.md](CODE_INPUT.md)) で表示したモードと食い違うため) |
@@ -241,7 +242,10 @@ Meltype キーボードが、ゲームでチャット欄が開いている間だ
 2. 外れているのを一度見たウィンドウだけ、結び付いたことを Core に送る。読めなかったときは何も判断しない
 3. Core は、ゲーム (`ImeTrait.Game`) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする。閉じたら止めて英数に戻す
 
-ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
+<a name="ゲームの判定"></a>
+
+ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。
+Linux では、Core が X の前面のウィンドウ (`_NET_ACTIVE_WINDOW`) の WM_CLASS が `steam_app_` で始まればゲームとする (`LinuxGameWindow`)。実測 (2026-12-20、GNOME Shell 50・Proton Experimental): Proton のゲームのウィンドウは WM_CLASS が `steam_app_<appid>` で、ゲームのプロセスには `XMODIFIERS=@im=ibus` があった。Wayland のウィンドウ (gnome-calculator) が前面のとき、`_NET_ACTIVE_WINDOW` は mutter の WM_CLASS の無い 1x1 のウィンドウになる。Linux のネイティブのゲームと Wayland のゲームは判定しない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
 
 結び付いたことを送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
 

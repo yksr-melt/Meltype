@@ -168,7 +168,7 @@ public static unsafe class Exports
         try
         {
             if (handle == IntPtr.Zero || GCHandle.FromIntPtr(handle).Target is not ImeHost host) return null;
-            return ToUtf8(host.Handle(FromUtf8(json) ?? ""));
+            return ToUtf8(host.Handle(FromUtf8(json) ?? "", OperatingSystem.IsLinux() ? LinuxGameWindow.WithFacts : null));
         }
         catch (Exception ex)
         {
