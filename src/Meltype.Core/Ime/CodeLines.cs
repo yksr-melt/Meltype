@@ -19,6 +19,8 @@ internal static class CodeLines
     {
         // ゲームと判定した入力欄は、ターミナルの性質が付いていてもゲームとしてだけ扱う (チャット欄で日本語を打てるように。docs/dev/TEXT_ENTRY.md)
         if (ImeFields.IsGameApp(field)) return CodeFocus.None;
+        if (settings.CodeInput == CodeInputMode.General) return CodeFocus.None;
+        if (settings.CodeInput == CodeInputMode.Code) return ImeFields.IsTerminal(field) ? CodeFocus.Terminal : CodeFocus.Editor;
         if (field.Traits.Contains(ImeTrait.Terminal))
             return settings.HasGeneralProfile(field.App)
                 ? CodeFocus.None
