@@ -88,11 +88,12 @@ internal static class Pages
         return new Border { Classes = { "card" }, Child = stack };
     }
 
-    /// <summary>左に見出しと message、右に control (ボタン・スイッチ) を置く 1 行のカード (設定の項目のカードと同じ並び)。</summary>
-    public static Border ActionCard(string title, Control control, TextBlock message)
+    /// <summary>左に見出しと message (と below)、右に control (ボタン・スイッチ) を置くカード (設定の項目のカードと同じ並び)。</summary>
+    public static Border ActionCard(string title, Control control, TextBlock message, Control? below = null)
     {
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24 };
         var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Heading(title), message } };
+        if (below is not null) text.Children.Add(below);
         AutomationProperties.SetName(control, title);
         Grid.SetColumn(control, 1);
         grid.Children.Add(text);

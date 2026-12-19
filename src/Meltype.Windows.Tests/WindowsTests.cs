@@ -358,15 +358,6 @@ public static class WindowsTests
     }
 
     [StaFact]
-    public static void OpenArgument_AcceptsOnlyWindowNames()
-    {
-        // 設定アプリが渡す名前だけを受け取り、ほかは終了コード 2 にする (Meltype.exe --open)
-        Assert.Equal(AppWindow.CheckForUpdate, AppSignal.ParseWindow("CheckForUpdate"));
-        foreach (var name in new[] { null, "", "checkforupdate", "3", " 3", "Nope" })
-            Assert.True(AppSignal.ParseWindow(name) is null, $"「{name}」");
-    }
-
-    [StaFact]
     public static void StartupTask_IsLogonTriggerWithoutDelayAndAdmin()
     {
         // #283: サインインしたらすぐ起動するタスク。& などを含むユーザー名・パスでも XML として読める
@@ -563,28 +554,6 @@ public static class WindowsTests
             foreach (var descendant in Descendants(child)) yield return descendant;
         }
     }
-    [StaFact]
-    public static void Updater_StopsScriptThatDoesNotFinish()
-    {
-        static Process Start(string command)
-        {
-            var start = new ProcessStartInfo(Updater.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-            foreach (var arg in new[] { "-NoProfile", "-Command", command }) start.ArgumentList.Add(arg);
-            return Process.Start(start)!;
-        }
-        using (var process = Start("Write-Output 'ready 9.9.9'"))
-            Assert.Equal("ready 9.9.9", Updater.ReadOutput(process, 30_000)?.Trim(), "終わったら出力を返す");
-
-        // 出力の途中で止まった PowerShell を、ReadToEnd で待ち続けずに時間で終了させる
-        using (var process = Start("Write-Output 'start'; Start-Sleep 30; Write-Output 'none'"))
-        {
-            var watch = Stopwatch.StartNew();
-            Assert.Equal(null, Updater.ReadOutput(process, 2_000), "時間切れなら null");
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"時間で区切る: {watch.Elapsed}");
-            Assert.True(process.WaitForExit(5_000), "PowerShell を終了させる");
-        }
-    }
-
     [StaFact]
     public static void UpdateReadyMessage_FollowsAutoUpdateSetting()
     {

@@ -108,9 +108,9 @@ if ($Portable -and $ReuseBuild) {
         Sort-Object { [version]$_.Name } | Select-Object -Last 1
     if (-not $installedRuntime) { throw '通常版のビルドに同梱された .NET ランタイムが見つかりません。' }
     $version = $installedRuntime.Name
-    # ポータブル版は Meltype キーボード固定。IME 登録・更新スクリプトは持たせない。
+    # ポータブル版は Meltype キーボード固定。IME 登録スクリプトは持たせない。
     Remove-Item -LiteralPath (Join-Path $app 'tip') -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath (Join-Path $app 'meltype-ime.ps1'), (Join-Path $app 'setup-ime.ps1'), (Join-Path $app 'update.ps1') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $app 'meltype-ime.ps1'), (Join-Path $app 'setup-ime.ps1') -Force -ErrorAction SilentlyContinue
     Write-Host '通常版のビルド済みアプリを再利用し、ポータブル版を作ります。'
 }
 else {
@@ -294,10 +294,6 @@ if ($Portable) {
     }
     Copy-Item -LiteralPath (Join-Path $dotnetRoot 'LICENSE.txt') -Destination (Join-Path $stage 'DOTNET-LICENSE.txt')
     Copy-Item -LiteralPath (Join-Path $dotnetRoot 'ThirdPartyNotices.txt') -Destination (Join-Path $stage 'DOTNET-THIRD-PARTY-NOTICES.txt')
-}
-else {
-    # 自動更新は通常版だけ。
-    Copy-Item -LiteralPath (Join-Path $root 'packaging\update.ps1') -Destination $app
 }
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stage 'LICENSE.txt')
 Copy-Item -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.md') -Destination (Join-Path $stage 'THIRD-PARTY-NOTICES.txt')

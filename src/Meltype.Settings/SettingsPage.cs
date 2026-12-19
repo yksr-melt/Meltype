@@ -73,6 +73,8 @@ internal static class SettingsPage
             }
             cards.Children.Add(Card(item, SettingEditors.Create(new EditorContext(item, store, owner))));
             if (item.Property.Name == nameof(Settings.FileLog)) cards.Children.Add(LogWindow.Card(owner, store));
+            // 「更新」のうち、どの OS にもある最後の項目の後ろ
+            if (item.Property.Name == nameof(Settings.ShowReleaseNotesAfterUpdate)) cards.Children.Add(UpdateCard.Card(owner, store));
             if (OperatingSystem.IsWindows()) cards.Children.AddRange(WindowsCards.After(item));
         }
         return cards;

@@ -78,6 +78,17 @@ brew install --cask meltype/Meltype/meltype
 
 更新後に入力メニューから Meltype が消えたときは、[困ったとき](#困ったとき)の「設定にはあるのに入力メニューに出ない」の手順で、入力ソースに追加し直してください。
 
+<a name="更新"></a>
+
+## 更新
+
+「Meltype」の設定の「更新」→「今すぐ更新を確認」で、新しい版が出ているか確かめられます。新しい版は、入れたときと同じ方法で入れます。
+
+| 入れ方 | 更新のしかた |
+| --- | --- |
+| ZIP・DMG | [Releases](https://github.com/meltype/Meltype/releases/latest) から新しい ZIP・DMG をダウンロードして、入れたときと同じ手順でインストールする |
+| Homebrew | `brew upgrade --cask meltype` |
+
 <a name="使い方"></a>
 
 ## 使い方
