@@ -115,11 +115,13 @@ internal static class KeyCountPage
     }
 
     // 図の色。データの多さは水色からピンク (VISUAL_DESIGN.md の Sky・Pink) で、ライト / ダークで変えない
-    private static readonly Color SkySoft = Color.Parse("#DDF1FC");
-    private static readonly Color PinkLight = Color.Parse("#FFB8D2");
-    private static readonly Color PinkStrong = Color.Parse("#FF6FA3");
-    private static readonly Color Pink = Color.Parse("#FF8AB4");
-    private static readonly Color DarkInk = Color.Parse("#3A3348");
+    private static readonly Color FewKeys = Color.Parse("#DDF1FC");
+    private static readonly Color ManyKeys = Color.Parse("#FFB8D2");
+    private static readonly Color MostKeys = Color.Parse("#FF6FA3");
+    private static readonly Color RightHand = Color.Parse("#FF8AB4");
+    private static readonly Color LightShadeInk = Color.Parse("#3A3348");
+    private static readonly Color DayBar = Color.Parse("#1092D6");
+    private static readonly Color TodayBar = Color.Parse("#DA4D84");
 
     /// <summary>
     /// 数の多さの色。0 は null (地の色 MeltEmpty)、少ないほど淡い水色で、多いキーはピンク (多いほど濃い)。
@@ -130,7 +132,7 @@ internal static class KeyCountPage
     {
         if (value <= 0 || max <= 0) return null;
         var t = Math.Sqrt((double)value / max);
-        return t < 0.6 ? Mix(SkySoft, MeltypeTheme.Sky, t / 0.6) : Mix(PinkLight, PinkStrong, (t - 0.6) / 0.4);
+        return t < 0.6 ? Mix(FewKeys, MeltypeTheme.Brand, t / 0.6) : Mix(ManyKeys, MostKeys, (t - 0.6) / 0.4);
     }
 
     private static Color Mix(Color a, Color b, double t) => Color.FromRgb(
@@ -154,7 +156,7 @@ internal static class KeyCountPage
     private static TextBlock OnShade(string text, Color? shade, double size)
     {
         var label = new TextBlock { Text = text, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        if (shade is { } c) label.Foreground = new SolidColorBrush(c.ToHsl().L < 0.62 ? Colors.White : DarkInk);
+        if (shade is { } c) label.Foreground = new SolidColorBrush(c.ToHsl().L < 0.62 ? Colors.White : LightShadeInk);
         else Themed(label, TextBlock.ForegroundProperty, "MeltInk");
         return label;
     }
@@ -190,7 +192,7 @@ internal static class KeyCountPage
     {
         var (today, yesterday) = (days[^1], days[^2]);
         var diff = today - yesterday;
-        var change = Themed(new TextBlock { Text = $"{(diff >= 0 ? "▲" : "▼")} 昨日より {N(Math.Abs(diff))}", FontSize = 12 }, TextBlock.ForegroundProperty, diff >= 0 ? "MeltSkyDeep" : "MeltMuted");
+        var change = Themed(new TextBlock { Text = $"{(diff >= 0 ? "▲" : "▼")} 昨日より {N(Math.Abs(diff))}", FontSize = 12 }, TextBlock.ForegroundProperty, diff >= 0 ? "MeltAccent" : "MeltMuted");
         var number = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -207,7 +209,8 @@ internal static class KeyCountPage
         for (var i = 0; i < days.Length; i++)
         {
             var day = DateTime.Today.AddDays(i - days.Length + 1);
-            Color? color = i == days.Length - 1 ? Pink : days[i] == 0 ? null : Color.Parse("#B9E2F8");
+            // 棒は打鍵数の量そのものなので、白い地でもカードの暗い地でも 3:1 を超える濃さにする (淡い水色では、少ない日の短い棒が地に消える)
+            Color? color = i == days.Length - 1 ? TodayBar : days[i] == 0 ? null : DayBar;
             var bar = Block(color, 8, Math.Max(3, barsHeight * days[i] / max), 2, $"{day:M/d (ddd)}  {N(days[i])} 打");
             bar.VerticalAlignment = VerticalAlignment.Bottom;
             bars.Children.Add(bar);
@@ -308,16 +311,16 @@ internal static class KeyCountPage
         else
         {
             bar.ColumnDefinitions = new ColumnDefinitions($"{left.ToString(CultureInfo.InvariantCulture)}*,{right.ToString(CultureInfo.InvariantCulture)}*");
-            var sky = new Border { Background = new SolidColorBrush(MeltypeTheme.Sky), CornerRadius = new CornerRadius(4, 0, 0, 4) };
-            var pink = new Border { Background = new SolidColorBrush(Pink), CornerRadius = new CornerRadius(0, 4, 4, 0) };
-            Grid.SetColumn(pink, 1);
-            bar.Children.Add(sky);
-            bar.Children.Add(pink);
+            var leftBar = new Border { Background = new SolidColorBrush(MeltypeTheme.Brand), CornerRadius = new CornerRadius(4, 0, 0, 4) };
+            var rightBar = new Border { Background = new SolidColorBrush(RightHand), CornerRadius = new CornerRadius(0, 4, 4, 0) };
+            Grid.SetColumn(rightBar, 1);
+            bar.Children.Add(leftBar);
+            bar.Children.Add(rightBar);
         }
         ToolTip.SetTip(bar, "英字・数字・記号のキーを、タッチタイピングで打つ手で分けた割合");
         var hands = new DockPanel();
-        var leftText = Themed(new TextBlock { Text = $"左手 {left:P0}", FontWeight = FontWeight.SemiBold }, TextBlock.ForegroundProperty, "MeltSkyDeep");
-        var rightText = Themed(new TextBlock { Text = $"右手 {right:P0}", FontWeight = FontWeight.SemiBold }, TextBlock.ForegroundProperty, "MeltPinkDeep");
+        var leftText = Themed(new TextBlock { Text = $"左手 {left:P0}", FontWeight = FontWeight.SemiBold }, TextBlock.ForegroundProperty, "MeltLeftHandInk");
+        var rightText = Themed(new TextBlock { Text = $"右手 {right:P0}", FontWeight = FontWeight.SemiBold }, TextBlock.ForegroundProperty, "MeltRightHandInk");
         DockPanel.SetDock(leftText, Dock.Left);
         DockPanel.SetDock(rightText, Dock.Right);
         hands.Children.AddRange([leftText, rightText, bar]);
