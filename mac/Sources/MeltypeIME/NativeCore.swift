@@ -108,8 +108,6 @@ final class NativeCore {
     private let startKeyCountFunction: StartKeyCountFunction?
     private let takeReleaseNotesFunction: TakeReleaseNotesFunction?
     private let shutdownFunction: ShutdownFunction?
-    // NativeCore.send はメインスレッドのみから呼ばれる前提 (ImeHost と同じ)。
-    private let decoder = JSONDecoder()
 
     private init() {
         let path = (Bundle.main.privateFrameworksPath ?? "") + "/libMeltypeNative.dylib"
@@ -171,26 +169,16 @@ final class NativeCore {
 
     /// 出来事 (ImeEvent) を送って応答を受け取る。本体が処理できなければ nil。
     func send(_ host: UnsafeMutableRawPointer?, _ event: [String: Any]) -> ImeOutput? {
-        guard let handleFunction, let host else { return nil }
-        // JSONSerialization.data が返す ObjC の autoreleased バッファを毎回の呼び出しで解放し、
-        // RunLoop を回さない連続実行 (--self-test など) や多重呼び出し時のメモリ蓄積を防ぐ。
-        return autoreleasepool {
-            guard var requestData = try? JSONSerialization.data(withJSONObject: event) else { return nil }
-            requestData.append(0)
-            let pointer: UnsafeMutablePointer<CChar>? = requestData.withUnsafeBytes { rawBuffer in
-                guard let base = rawBuffer.bindMemory(to: CChar.self).baseAddress else { return nil }
-                return handleFunction(host, base)
-            }
-            guard let pointer else { return nil }
-            defer { freeFunction?(pointer) }
-            do {
-                // ImeOutput は値型のみで構成されるため、decode 完了後に defer で pointer を解放しても安全。
-                let responseData = Data(bytesNoCopy: pointer, count: strlen(pointer), deallocator: .none)
-                return try decoder.decode(ImeOutput.self, from: responseData)
-            } catch {
-                NSLog("Meltype: 応答を読めませんでした: %@", String(describing: error))
-                return nil
-            }
+        guard let handleFunction, let host,
+              let data = try? JSONSerialization.data(withJSONObject: event),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        guard let pointer = json.withCString({ handleFunction(host, $0) }) else { return nil }
+        defer { freeFunction?(pointer) }
+        do {
+            return try JSONDecoder().decode(ImeOutput.self, from: Data(bytes: pointer, count: strlen(pointer)))
+        } catch {
+            NSLog("Meltype: 応答を読めませんでした: %@", String(describing: error))
+            return nil
         }
     }
 
