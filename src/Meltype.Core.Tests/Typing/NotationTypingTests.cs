@@ -814,6 +814,18 @@ public static class NotationTypingTests
         Assert.Equal("ー", server.Host.Output.Single());
     }
     [Fact]
+    public static void Hyphen_AtStart_IsLongMarkOnlyAfterKanaBeforeCaret()
+    {
+        // 打ち始めの - の前の文字は、キャレットの前の文字
+        foreach (var (before, expected) in new[] { ("サーバ", "ー"), ("10", "-") })
+        {
+            var k = new Keyboard();
+            k.Host.PrecedingText = before;
+            k.Type("-\n");
+            Assert.Equal(expected, k.Host.Output.Single(), $"「{before}」の後ろ");
+        }
+    }
+    [Fact]
     public static void ExclamationBeforeEnglishAtWordStartIsHalfWidth()
     {
         // Claude Code・Jupyter の !git (シェルのコマンドの実行) は、全角の ！ だとコマンドにならない

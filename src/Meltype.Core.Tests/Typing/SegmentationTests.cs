@@ -355,13 +355,13 @@ public static class SegmentationTests
             ["youtu.be"] = "youtu.be",
             ["youtu.bedemiru"] = "youtu.beでみる",
             ["arigatou.benkyouninarimasu"] = "ありがとう。べんきょうになります",
-            // 版の番号のプレリリースの名前は英字。x.y.z でない数字の後ろの - は のばす音
+            // 版の番号のプレリリースの名前は英字。x.y.z でない数字の後ろの - も半角
             ["ver1.4.1-pre.1"] = "ver1.4.1-pre.1",
             ["v1.10.0-rc.1"] = "v1.10.0-rc.1",
             ["1.4.1-beta"] = "1.4.1-beta",
             ["ver1.4.1-pre.1wodashita"] = "ver1.4.1-pre.1をだした",
             ["1.5-desu"] = "1.5-です",
-            // 名前の後ろの日本語。決まった名前でない語 (desu) は のばす音 + 日本語
+            // 名前の後ろの日本語。決まった名前でない語 (desu) は - + 日本語
             ["ver1.4.1-prewodashita"] = "ver1.4.1-preをだした",
             ["v1.2.3-alphawotameshita"] = "v1.2.3-alphaをためした",
             ["v1.2.3-rcnitsuite"] = "v1.2.3-rcについて",

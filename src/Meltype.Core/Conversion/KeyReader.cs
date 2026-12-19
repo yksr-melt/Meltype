@@ -29,7 +29,6 @@ internal sealed class TextReading(CompositionTextState state)
     public DisplayMode Mode => State.Mode;
     public bool KanaInput => State.Options.KanaInput;
     public bool SlashAtStart => State.Options.SlashAtStart;
-    public bool AfterKana => State.Options.AfterKana;
 
     public TextReading Clone(CompositionTextState state)
     {
@@ -160,7 +159,7 @@ internal static class KeyReader
             return;
         }
         // 記号は打った半角のまま読みにし、日本語の中の形は表示・確定するときに決める (NotationRules.Show)。- は JoinHyphens、, . は TypedMarks が決める。
-        state.Units.Add(new CompositionUnit(c == '-' ? HyphenKana(state, state.Units.Count, joins: false) : c.ToString(), c.ToString()));
+        state.Units.Add(new CompositionUnit(c == '-' ? HyphenKana(state, env, state.Units.Count, joins: false) : c.ToString(), c.ToString()));
     }
 
     /// <summary>z + 記号 (Microsoft IME と同じ): z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
@@ -194,12 +193,13 @@ internal static class KeyReader
                 : state.Pending.Length > 0 ? state.Pending[0] : null;
             var joins = i > 0 && state.Units[i - 1].Raw is [.., var before] && char.IsAsciiLetterOrDigit(before) &&
                 next is { } after && char.IsAsciiLetterOrDigit(after) && TypedMarks.JoinsName(state.Units, i, env);
-            state.Units[i] = hyphen with { Kana = HyphenKana(state, i, joins) };
+            state.Units[i] = hyphen with { Kana = HyphenKana(state, env, i, joins) };
         }
     }
 
-    private static string HyphenKana(TextReading state, int i, bool joins) =>
-        !joins && (i == 0 ? state.AfterKana : state.Units[i - 1].Kana is [.., var last] && KanaChars.IsKana(last)) ? "ー" : "-";
+    // 読みのキャッシュ (TextReadings) は env.Context() を鍵に含むので、キャレットの前の文字が変われば読み直す
+    private static string HyphenKana(TextReading state, TextEnv env, int i, bool joins) =>
+        !joins && (i == 0 ? env.Context().PrecedingText : state.Units[i - 1].Kana) is [.., var last] && KanaChars.IsKana(last) ? "ー" : "-";
 
     /// <summary>
     /// 打ったものを読んだだけの単位に、確定・変換に使う読みの仕上げをかける: 数字の後ろの単位を英字のままにし (5min を 5みん にしない)、

@@ -120,11 +120,10 @@ internal sealed record CompositionTextState
 /// KanaInput はかな入力 (JIS) か。EnglishMentions はメンション (@kuraido) を英字のまま守るか (設定「@ の後ろを英語にする」。false なら @ の後ろのローマ字も日本語にする)。
 /// SlashAtStart は打ち始めの / を中黒 (・) にするか (文章の入力欄で打ち始めた。入力の間は変えないので、BackSpace で原文を打ち直しても同じ結果になる)。
 /// Symbols は設定「記号の形」。OpenQuotes は入力を始めたときにキャレットの前で開いたままの引用符。
-/// AfterKana はキャレットの前の文字がかなか (サーバ の後ろで打ち始めた - を長音にする)。
 /// </summary>
-internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, OpenQuotes OpenQuotes, bool AfterKana)
+internal sealed record InputOptions(bool KanaInput, bool EnglishMentions, bool SlashAtStart, SymbolStyle Symbols, OpenQuotes OpenQuotes)
 {
-    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto, OpenQuotes.None, false);
+    public static readonly InputOptions Default = new(false, true, false, SymbolStyle.Auto, OpenQuotes.None);
 }
 
 /// <summary>
