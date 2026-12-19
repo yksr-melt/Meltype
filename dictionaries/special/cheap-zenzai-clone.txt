@@ -24,3 +24,5 @@
 # nissinspaou が 日進spa王 になっていた (#3038)。Mozc の辞書の にっしん に 日清 が無く (日清戦争 の中にだけある)、dictionaries/words/general.txt で Mozc のデータに足しても 日進 が先になる。
 # 文脈なしでは 日清 (日清食品・日清戦争) を 日進 (日進市) より先にする。日進市 は にっしんし で 1 語になる
 日清	CLASS PROPER_NOUN	READING にっしん
+# rennpi が レンピ になっていた (#3254。Mozc は 連比 を知っているが、レンピ が先になる)
+連比	CLASS NOUN	READING れんぴ
