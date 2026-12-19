@@ -449,6 +449,10 @@ public sealed class Settings
      Description("例: T=F6;Y=F7。キー名: F6〜F10・HalfWidth・Left・Right・Up・Down・Home・End・Delete・Back・Enter・Esc・Tab")]
     public string ControlKeyBindings { get; set; } = "";
 
+    [Category("表示"), DisplayName("設定画面の上に並べるページ"),
+     Description("ページ名をコンマで区切ります（例: ユーザー辞書,定型文）。設定画面を開き直すと反映されます。")]
+    public string PinnedSettingsPages { get; set; } = "";
+
     [Category("表示"), DisplayName("通知"), Platforms(Platform.Windows)]
     public bool ShowNotifications { get; set; } = true;
 
