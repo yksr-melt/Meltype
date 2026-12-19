@@ -3,6 +3,9 @@
 
 //! 入力欄のフォーカスとキャレットの移動。
 
+use windows::Win32::UI::Input::Ime::{ImmGetContext, ImmReleaseContext};
+use windows::Win32::UI::WindowsAndMessaging::{GA_ROOT, GetAncestor};
+
 use super::commit::commit_text;
 use super::*;
 
@@ -17,6 +20,9 @@ pub(super) enum Selection {
 
 impl Ime {
     pub fn on_set_focus(&self, focus: Option<&ITfDocumentMgr>) {
+        if focus.is_none() {
+            self.note_detached();
+        }
         self.forget_passed_char();
         self.probe.replace(None);
         self.candidates.hide();
@@ -50,6 +56,30 @@ impl Ime {
         if focus.is_some() && !self.secure {
             self.sync(Sync::FocusEntered);
         }
+    }
+
+    /// 文書フォーカスが null になった。アプリが入力コンテキストを外した (Unity・Godot などのゲームがチャット欄を閉じた) なら、そのウィンドウを覚える。
+    /// null は、最小化・別のアプリへの切り替え・同じスレッドの別のウィンドウへの移動でも来る。そのときはフォーカスのあるウィンドウに入力コンテキストが残っているか、
+    /// フォーカスのあるウィンドウが無い (docs/dev/TEXT_ENTRY.md の「TSF の通知」)
+    fn note_detached(&self) {
+        let window = unsafe { GetFocus() };
+        if window.is_invalid() {
+            return;
+        }
+        let context = unsafe { ImmGetContext(window) };
+        if context.is_invalid() {
+            self.detached_window.set(Some(unsafe { GetAncestor(window, GA_ROOT) }));
+        } else {
+            let _ = unsafe { ImmReleaseContext(window, context) };
+        }
+    }
+
+    /// 入力コンテキストを外したのを見たウィンドウにフォーカスがあるか。ゲームは、チャット欄にフォーカスがあるときだけ入力コンテキストを結び付けるので、
+    /// ここで文書フォーカスがあればチャット欄が開いている。外さないアプリ (GLFW のゲームなど) は、入力欄でなくても結び付いているので含めない
+    pub(super) fn window_traits(&self) -> Traits {
+        let window = unsafe { GetFocus() };
+        let ime_context = !window.is_invalid() && self.detached_window.get() == Some(unsafe { GetAncestor(window, GA_ROOT) });
+        Traits { ime_context, ..Traits::default() }
     }
 
     /// 本当に別の欄へ移ったときだけ、元の欄のキャレットを動かさずに確定する

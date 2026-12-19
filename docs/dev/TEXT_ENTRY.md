@@ -9,9 +9,10 @@
 
 | 場面 | OS・フロントエンド | 開始を知る事実 | 今の動き |
 | --- | --- | --- | --- |
-| ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが結び付いたこと (下の「Meltype キーボードのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
+| ゲーム | Windows・Meltype キーボード (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが結び付いたこと (下の「ゲームのチャット欄の判定」) | チャット欄が開くと日本語、閉じると止めて英数 |
 | ゲーム | Windows・Meltype キーボード (GLFW など入力コンテキストを外さないゲーム) | なし | ゲームでは止める。チャット欄が開いたことが分からないので、Meltype キーボードではチャットを打てない (Meltype IME を使う) |
-| ゲーム | Windows・Meltype IME | なし | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
+| ゲーム | Windows・Meltype IME (Unity・Godot など入力コンテキストを外すゲーム) | 入力コンテキストが外れたのを見たウィンドウで、文書フォーカスが入ったこと (下の「ゲームのチャット欄の判定」) | チャット欄が開くと日本語。Enter・Esc で確定したら英数に戻す。閉じている間はキーが TIP に来ない |
+| ゲーム | Windows・Meltype IME (GLFW など入力コンテキストを外さないゲーム) | なし | 英数で始め、利用者が 半角/全角 で日本語にする。Enter・Esc で確定したら英数に戻す |
 | ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す |
@@ -26,7 +27,7 @@ OS ごとに 2 つの表に分ける。経路の表は、アプリが呼ぶ API 
 
 | 経路 | アプリが呼ぶ API | 中継 | Meltype に届く形 | Meltype の対応 |
 | --- | --- | --- | --- | --- |
-| W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL。Gecko で外れている間は、キーが TIP に来ない (`tip.log` に何も出ない) | キーボード: 100 ms ごとに読む (下の「Meltype キーボードのチャット欄の判定」)。TIP: 読まない |
+| W1 入力コンテキストを外す | `ImmAssociateContext(hwnd, NULL)`・`ImmAssociateContextEx(hwnd, NULL, IACE_CHILDREN)` | IMM32 (TIP には TSF の IMM32 互換層) | キーボード: 既定の IME ウィンドウへの `WM_IME_CONTROL` の `IMC_GETCONVERSIONMODE` が 0。TIP: `OnSetFocus` の `pdimFocus` が NULL。Gecko で外れている間は、キーが TIP に来ない (`tip.log` に何も出ない) | キーボード: 100 ms ごとに読む (下の「ゲームのチャット欄の判定」)。TIP: `OnSetFocus` の NULL のときに、フォーカスのあるウィンドウの `ImmGetContext` が NULL なら、そのウィンドウを覚える |
 | W2 空の document にフォーカスを移す | `ITfThreadMgr::AssociateFocus(hwnd, 空の document manager)` | TSF | TIP: `OnSetFocus` の context の `GUID_COMPARTMENT_EMPTYCONTEXT` が 1。アプリが `GUID_COMPARTMENT_KEYBOARD_DISABLED` も 1 にすることがある (Chromium)。キーボード: 変換モードは変わらない | TIP: 2 つの compartment を読み、キーを通す (`tip.log` に「キーを通します: この入力欄では使わない」)。Meltype.exe には知らせない |
 | W3 開閉を変える | `ImmSetOpenStatus` | IMM32 | キーボード: `IMC_GETOPENSTATUS`。TIP: スレッドの `GUID_COMPARTMENT_KEYBOARD_OPENCLOSE` (実測: WinForms の `TextBox` に `ImmSetOpenStatus` を 3 秒ごとに呼ぶと、同じミリ秒に TIP の `OnChange` が来て `tip.log` に「入力モード: 日本語/英数」が出る) | TIP: 開閉として Core に送る |
 | W4 入力欄の種類 | `SetInputScope`・`ITfInputScope` | TSF | TIP: InputScope のプロパティ | TIP: パスワードの判定だけ |
@@ -233,22 +234,25 @@ fcitx.vim を使えば、ノーマルモードでは `keyboard-us` がキーを�
 
 まだ実測していない。
 
-## Meltype キーボードのチャット欄の判定
+## ゲームのチャット欄の判定
 
-Meltype キーボードが、ゲームでチャット欄が開いている間だけキーを受け持ち、閉じている間は移動のキー (WASD) をそのままゲームに通す仕組み。Unity・GLFW のチャット欄は UI Automation・キャレットに出てこない (#2248) ので、W1 を手がかりにする。
+ゲームでチャット欄が開いたら日本語にし、閉じている間は移動のキー (WASD) をそのままゲームに通す仕組み。Meltype キーボードは、チャット欄が開いている間だけキーを受け持つ。Unity・GLFW のチャット欄は UI Automation・キャレットに出てこない (#2248) ので、W1 を手がかりにする。
 
-1. 100 ms ごとに前面のウィンドウの変換モードと開閉を読む。読めたとき、変換モードが 0 でなければ入力コンテキストが結び付いている
-2. 外れているのを一度見たウィンドウだけ、結び付いたことを Core に送る。読めなかったときは何も判断しない
-3. Core は、ゲーム (`ImeTrait.Game`) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする。閉じたら止めて英数に戻す
+1. Meltype キーボードは、100 ms ごとに前面のウィンドウの変換モードと開閉を読む。読めたとき、変換モードが 0 でなければ入力コンテキストが結び付いている。読めなかったときは何も判断しない
+   Meltype IME は、文書フォーカスが NULL になったとき、フォーカスのあるウィンドウの `ImmGetContext` が NULL なら外れたとみなす (NULL は最小化・別のアプリへの切り替え・同じスレッドの別のウィンドウへの移動でも来るが、そのときは入力コンテキストが残っているか、フォーカスのあるウィンドウが無い)。閉じている間はキーが TIP に来ないので、結び付いたことは、そのウィンドウの入力欄に文書フォーカスが入ったことで分かる
+2. 外れているのを一度見たウィンドウ (Meltype IME はトップレベルのウィンドウ) だけ、結び付いたこと (`ImeTrait.ImeContext`) を Core に送る
+3. Core は、ゲーム (`ImeTrait.Game`) で結び付いていればチャット欄が開いていると判断し、受け持って日本語にする (OS の IME が閉じていても、前の出来事がゲームの外でも)。Meltype キーボードは閉じたら止めて英数に戻す
 
 ゲームかは、Windows のフロントが、実行ファイルの場所 (Steam などのゲームのフォルダー) とウィンドウのクラス (ゲームエンジン) から推測する (`ForegroundTracker.LooksLikeGame`・`IsGameWindowClass`)。設定では変えない。1.8.0-pre.3 までは、設定「全画面アプリでは無効」(既定 ON) が全画面のゲーム (Warframe など) で Meltype を止める。この設定は main で削除された (#1032)。
 
-結び付いたことを送るのは Windows の Meltype キーボードだけで、Windows の Meltype IME・Linux・macOS のフロントエンドは送らない。
+結び付いたことを送るのは Windows の Meltype キーボードと Meltype IME だけで、Linux・macOS のフロントエンドは送らない。
+
+実測 (2026-12-20、Meltype IME、`f5332f3f`): クラス名 `UnityWndClass` のテスト用のウィンドウで、起動時に `ImmAssociateContext(hwnd, NULL)` で外し、T で結び付け、結び付いている間の Enter・Esc で外した。T の後の `ka` と Enter で「か」が入り、閉じた後の W は `w` としてウィンドウに届いた。外さないウィンドウ (GLFW と同じ) では、T の後の `ka` は `k`・`a` として届いた。
 
 ゲームと判定した入力欄は、ターミナルの性質が付いていても、コードの入力欄 ([CODE_INPUT.md](CODE_INPUT.md)) にしない (`CodeLines.CodeFocusOf`)。
 
 W1 を使わないゲームは変換モードが常に 0 でないので、ゲートがないと、ゲームでは常にチャット欄が開いている扱いになり、移動のキーまで取ってしまう。
-その場合は止まったままで、Meltype キーボードではチャットを打てない (Meltype IME を使う)。
+その場合、Meltype キーボードは止まったままでチャットを打てず (Meltype IME を使う)、Meltype IME は英数で始める。
 
 ## Helix
 
