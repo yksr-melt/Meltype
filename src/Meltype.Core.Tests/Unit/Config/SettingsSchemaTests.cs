@@ -25,6 +25,8 @@ public static class SettingsSchemaTests
         string Platforms(string key) => string.Join(",", properties[key]!["x-platforms"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal("Windows", Platforms("CompositionTheme"), "一部の OS でしか使わない項目に、使う OS を x-platforms に出す");
         Assert.True(properties["AutoDetection"]!["x-platforms"] is null, "どの OS でも使う項目には出さない");
+        Assert.True(properties["TypedKeys"]!["x-platforms"] is null, "打ったキーを表示は全 OS で使うので x-platforms を付けない");
+        Assert.Contains(SettingsCatalog.ForThisPlatform().SelectMany(c => c.Items), i => i.Property.Name == nameof(Settings.TypedKeys));
         // 独自の JsonConverter を付けた列挙型も、選択肢が出る
         Assert.Equal("Keyboard,Tsf", string.Join(",", properties["Mode"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>())));
         Assert.Equal("Romaji,Kana", string.Join(",", properties["InputStyle"]!["enum"]!.AsArray().Select(n => n!.GetValue<string>())));
