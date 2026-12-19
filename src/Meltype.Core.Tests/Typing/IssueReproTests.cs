@@ -1565,7 +1565,7 @@ public static class IssueReproTests
         // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
         AssertCommitted(
             ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
-            ("zj", "↓"), ("z.", "…"));
+            ("zj", "↓"), ("z.", "…"), ("z>", "．"), (".", "。"));
     }
     [Fact]
     public static void Issue1008_ZSymbolsCanBeTurnedOff()

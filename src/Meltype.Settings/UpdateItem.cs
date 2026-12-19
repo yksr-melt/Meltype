@@ -12,11 +12,11 @@ namespace Meltype.SettingsApp;
 /// 設定の「更新」の「今すぐ更新を確認」(どの OS も)。Windows のインストール版は新しい版をダウンロードして、その場で更新できる。
 /// Mac・Linux・Windows のポータブル版は Meltype が入れ替えないので、入れ方 (<see cref="InstallSource"/>) の更新のコマンドかリリースのページを案内する。
 /// </summary>
-internal static class UpdateCard
+internal static class UpdateItem
 {
     private static bool Installs => OperatingSystem.IsWindows() && !AppPaths.IsPortable;
 
-    public static Border Card(Window owner, SettingsStore store)
+    public static Border Item(Window owner, SettingsStore store)
     {
         var message = Pages.Message();
         var result = new StackPanel { Spacing = 8 };
@@ -34,7 +34,7 @@ internal static class UpdateCard
                 check.IsEnabled = true;
             }
         });
-        return Pages.ActionCard("今すぐ更新を確認", check, message, result);
+        return Pages.Item("今すぐ更新を確認", new StackPanel { Spacing = 4, Children = { message, result } }, check);
     }
 
     private static async Task Check(Window owner, Settings settings, TextBlock message, StackPanel result)
