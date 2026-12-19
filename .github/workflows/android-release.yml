@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Android版の版番号（例: 0.1.0-preview.1）'
+        description: 'Android 版のバージョン（例: 0.1.0-preview.1）'
         required: true
         default: '0.1.0-preview.1'
         type: string
@@ -14,7 +14,7 @@ on:
 permissions:
   contents: read
 
-# 同じタグへの公開が同時に走るのを防ぐ。
+# リリース処理の同時実行を防ぐ。
 concurrency:
   group: android-release
   cancel-in-progress: false
@@ -36,20 +36,20 @@ jobs:
           persist-credentials: false
           # main のコミット数を versionCode に使うため、全履歴を取得する。
           fetch-depth: 0
-      - name: Android の更新用の版番号を決める
-        # main が進むと増え、ワークフローを改名しても番号が戻らない。
+      - name: Android のバージョンコードを設定する
+        # main のコミット数を使うことで、ワークフロー名の変更による番号の巻き戻りを防ぐ。
         run: echo "MELTYPE_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
-      - name: 公開する版と署名情報を確認する
+      - name: バージョンと署名情報を確認する
         env:
           MELTYPE_SIGNING_KEYSTORE_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
         run: |
           if [[ "$GITHUB_REF" != refs/heads/main ]]; then
-            echo '::error::main を選んで実行してください。'
+            echo '::error::main ブランチで実行してください。'
             exit 1
           fi
           if [[ ! "$MELTYPE_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-preview\.[1-9][0-9]*$ ]]; then
-            echo '::error::版番号は 0.1.0-preview.1 のように指定してください。'
+            echo '::error::バージョンは 0.1.0-preview.1 のように指定してください。'
             exit 1
           fi
           if [[ -z "$MELTYPE_SIGNING_KEYSTORE_BASE64" || -z "$MELTYPE_SIGNING_PASSWORD" ]]; then
@@ -57,12 +57,12 @@ jobs:
             exit 1
           fi
           tag="android-v$MELTYPE_VERSION_NAME"
-          # fetch-depth: 0 の checkout はタグも全部取ってくる
+          # fetch-depth: 0 ではすべてのタグも取得する。
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo '::error::この版のタグは既にあります。新しい版番号を指定してください。'
+            echo '::error::このバージョンのタグは既に存在します。新しいバージョンを指定してください。'
             exit 1
           fi
-      # android/tools の .ts をそのまま動かす
+      # android/tools の TypeScript を直接実行する。
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -70,7 +70,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: ビルド前に署名鍵を開けることを確認する
+      - name: ビルド前に署名鍵の有効性を確認する
         env:
           MELTYPE_SIGNING_KEYSTORE_BASE64: ${{ secrets.MELTYPE_SIGNING_KEYSTORE_BASE64 }}
           MELTYPE_SIGNING_PASSWORD: ${{ secrets.MELTYPE_SIGNING_PASSWORD }}
@@ -90,18 +90,18 @@ jobs:
       - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: 共有 Core のテスト
         run: dotnet test --project src/Meltype.Core.Tests -c Release
-      - name: ビルドに必要なものを入れる
+      - name: ビルドに必要な依存関係をインストールする
         run: |
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y patchelf curl git python3 build-essential
           sdkmanager 'ndk;28.2.13676358'
-      - name: 固定した Mozc のソースからビルドする
+      - name: 固定バージョンの Mozc をソースからビルドする
         run: bash android/tools/build-mozc.sh
       - name: 共有 Core を Android 向けにビルドする
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
           bash android/tools/build-meltype-native.sh
-      - name: JVM のテストと release APK のビルド
+      - name: JVM のテストとリリース用 APK のビルド
         working-directory: android
         run: |
           chmod +x ./gradlew
@@ -116,14 +116,14 @@ jobs:
           trap 'rm -f "$keystore"' EXIT
           printf '%s' "$MELTYPE_SIGNING_KEYSTORE_BASE64" | base64 --decode > "$keystore"
           mkdir -p android/build/release
-          # PowerShell が付ける別名にも対応するため、PKCS12 内の唯一の秘密鍵を使う。
-          # 署名はビルド後に行い、鍵のファイルはこのステップが終わるときに消す。
+          # PowerShell が設定するエイリアスにも対応するため、PKCS12 内の唯一の秘密鍵を使う。
+          # ビルド後に署名し、ステップの終了時に鍵ファイルを削除する。
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
             --ks "$keystore" --ks-type PKCS12 \
             --ks-pass env:MELTYPE_SIGNING_PASSWORD --key-pass env:MELTYPE_SIGNING_PASSWORD \
             --out android/build/release/Meltype.apk \
             android/app/build/outputs/apk/release/app-release-unsigned.apk
-      - name: 署名・アプリ ID・版・16 KiB 対応を確認する
+      - name: 署名・アプリ ID・バージョン・16 KiB 対応を確認する
         run: |
           apk=android/build/release/Meltype.apk
           build_tools="$ANDROID_HOME/build-tools/36.0.0"
@@ -132,7 +132,7 @@ jobs:
           badging="$("$build_tools/aapt" dump badging "$apk")"
           if [[ "$badging" != "package: name='app.meltype.keyboard' versionCode='$MELTYPE_VERSION_CODE' versionName='$MELTYPE_VERSION_NAME'"* \
              || "$badging" == *application-debuggable* ]]; then
-            echo '::error::APK のアプリ ID・版、または debuggable の設定が配布用と合いません。'
+            echo '::error::APK のアプリ ID・バージョン、または debuggable の設定が配布用の設定と一致しません。'
             exit 1
           fi
           node android/tools/check-apk-16k.ts "$apk"
@@ -153,7 +153,7 @@ jobs:
     needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # ソースをビルドするジョブには、リリースを書き込む権限を渡さない。
+    # ビルドジョブにはリリースの書き込み権限を付与しない。
     permissions:
       contents: write
     steps:
@@ -171,16 +171,16 @@ jobs:
           # v* のデスクトップ版とタグを分け、既存の配布物を上書きしない。
           refs="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')"
           if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
-            echo '::error::この版のタグは既にあります。既存のリリースは変更しません。'
+            echo '::error::このバージョンのタグは既に存在します。既存のリリースは変更しません。'
             exit 1
           fi
           cat > "$RUNNER_TEMP/android-release-notes.md" << EOF
           Android 版 Meltype のプレビューです。開発途中のため、不具合が残っている可能性があります。
 
-          対応機能・制限・使い方は、この版の [Android 版の説明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/android/README.md) を確認してください。
+          対応機能・制限・使い方は、該当バージョンの [Android 版の説明]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/android/README.md) を確認してください。
 
           添付の Meltype.apk を端末にダウンロードしてインストールしてください。
-          設定で Meltype をキーボードとして有効にし、入力方法に選んで使います。
+          設定で Meltype をキーボードとして有効にし、入力方法として選択してください。
 
           ソース: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA
           EOF
