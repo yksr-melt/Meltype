@@ -31,6 +31,8 @@ GitLab	CLASS PROPER_NOUN	SPELLING gitlab	READING ぎっとらぼ
 PR	CLASS PROPER_NOUN	SPELLING pr	READING ぷるりく SHORTENED	READING ぷるりくえすと
 Docker	CLASS PROPER_NOUN	SPELLING docker	READING どっかー
 Kubernetes	CLASS PROPER_NOUN	SPELLING kubernetes	READING くばねてぃす	READING くーばねてぃす
+# proxmox が proxもx になっていた (#3279)
+Proxmox	CLASS PROPER_NOUN	SPELLING proxmox	READING ぷろっくすもっくす
 Azure	CLASS PROPER_NOUN	SPELLING azure	READING あじゅーる
 Vercel	CLASS PROPER_NOUN	SPELLING vercel	READING ばーせる
 Netlify	CLASS PROPER_NOUN	SPELLING netlify	READING ねっとりふぁい
@@ -235,10 +237,20 @@ Bitwig	CLASS PROPER_NOUN	SPELLING bitwig	READING びっとうぃぐ
 FabFilter	CLASS PROPER_NOUN	SPELLING fabfilter	READING ふぁぶふぃるたー
 Arturia	CLASS PROPER_NOUN	SPELLING arturia	READING あーとぅりあ
 Steinway	CLASS PROPER_NOUN	SPELLING steinway	READING すたいんうぇい
+# 途中がかなになっていた (ShaperBox が SはperBox、oeksound が 終えksound、u-he が ウーへ: #2037)
+Spectrasonics	CLASS PROPER_NOUN	SPELLING spectrasonics	READING すぺくとらそにっくす
+Kilohearts	CLASS PROPER_NOUN	SPELLING kilohearts	READING きろはーつ
+ShaperBox	CLASS PROPER_NOUN	SPELLING shaperbox	READING しぇいぱーぼっくす
+oeksound	CLASS PROPER_NOUN	SPELLING oeksound	READING おーいーけーさうんど
+u-he	CLASS PROPER_NOUN	SPELLING u-he	READING ゆーひー
 # Nix (nix が にx、nixos が にぉs になっていた)
 Nix	CLASS PROPER_NOUN	SPELLING nix	READING にっくす
 NixOS	CLASS PROPER_NOUN	SPELLING nixos	READING にっくすおーえす
 Cachix	CLASS PROPER_NOUN	SPELLING cachix	READING きゃっしくす
+# 辞書追加リクエストのメモの語 (zellij が ゼッィj、pixelorama が pixelおラマ になっていた)
+Zellij	CLASS PROPER_NOUN	SPELLING zellij	READING ぜりーじ	READING ぜりじ
+Pixelorama	CLASS PROPER_NOUN	SPELLING pixelorama	READING ぴくせろらま
+VICKS	CLASS PROPER_NOUN	SPELLING vicks	READING びっくす
 # Issue #1548 (IME の名前)
 Zenzai	CLASS PROPER_NOUN	SPELLING zenzai	READING ぜんざい
 azooKey	CLASS PROPER_NOUN	SPELLING azookey	READING あずーきー
