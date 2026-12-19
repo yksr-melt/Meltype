@@ -636,6 +636,24 @@ public static class IssueReproTests
         Assert.Equal("たんいを取る", string.Concat(k.Host.View!.Clauses!), "F6 でひらがな");
     }
     [Fact]
+    public static void Issue2695_KanaKeysAfterResizing()
+    {
+        var k = new Keyboard { Kana = true, FunctionKeysAffectSelectedClause = true };
+        k.TypeKanaKeys("td");
+        k.Key(VirtualKeys.LShift);
+        k.Press('7');
+        k.Key(VirtualKeys.LShift, up: true);
+        k.TypeKanaKeys("z");
+        Assert.Equal("かしゃつ", k.Showing);
+        k.Press(VirtualKeys.Space);
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        ShiftArrow(k, VirtualKeys.Left);
+        k.Press(VirtualKeys.F10);
+        Assert.Equal("t|しゃつ", string.Join("|", k.Host.View!.Clauses!), "選んだ文節のかなキーだけ英字になる");
+    }
+
+    [Fact]
     public static void Issue678_FunctionKeysStillAffectOnlyTheSelectedClauseAfterExtending()
     {
         // 文節の長さを変えると、その文節の打った英字が分からなくなり、F9 / F10 が文全体に効いていた

@@ -15,11 +15,10 @@ internal static class TextComposer
 {
     /// <summary>
     /// 変換用の区間分け segments (<see cref="ConversionSegmentAlternatives"/> の 1 案) の segmentIndex 番目 (日本語の区間) の読みのうち [start, start + length) に対応する、打った英字
-    /// (あぴ → api)。変換の候補に「打ったままの英字」を出すのに使う。読みの区切りが 1 音の区切りと合わないときや、かな入力では null。
+    /// (あぴ → api)。変換の候補に「打ったままの英字」を出すのに使う。読みの区切りが 1 音の区切りと合わないときは null。
     /// </summary>
     public static string? RawForReading(this TypedText text, IReadOnlyList<CompositionSegment> segments, int segmentIndex, int start, int length)
     {
-        if (text.KanaInput) return null;
         if (segmentIndex < 0 || segmentIndex >= segments.Count) return null;
         var from = segments.Take(segmentIndex).Sum(s => s.Raw.Length);
         return RawInPieces(Pieces(text, from, from + segments[segmentIndex].Raw.Length), start, length);
@@ -55,13 +54,12 @@ internal static class TextComposer
 
     /// <summary>
     /// 文全体のかなを kanas の順に区切ったときの、各区切りに対応する打った英字。区切りは <see cref="RawForReading"/> と同じく 1 音の途中に入ると null。
-    /// かな入力のときと、kanas をつないだものが文全体のかな (<see cref="KanaForSegment"/> を全区間つないだもの) と一致しないときは、すべて null を返す。
+    /// kanas をつないだものが文全体のかな (<see cref="KanaForSegment"/> を全区間つないだもの) と一致しないときは、すべて null を返す。
     /// 変換中に文節の区切りを動かしたあとで、文節ごとの打った英字を取り直すのに使う。
     /// </summary>
     public static IReadOnlyList<string?> RawForKanas(this TypedText text, IReadOnlyList<string> kanas)
     {
         var none = new string?[kanas.Count];
-        if (text.KanaInput) return none;
         var pieces = Pieces(text, 0, text.Raw.Length);
         if (string.Concat(pieces.Select(piece => piece.Kana)) != string.Concat(kanas)) return none;
 
