@@ -49,6 +49,8 @@ internal sealed class SmoothCaretWindow : PopupForm
     private IntPtr _sampledForeground;
     private long _lastColorSampleMs;
     private bool _sampleInFlight;
+    // 測り始めるたびに増やす。届いた結果がいちばん新しい測定のものでなければ捨てる (入力欄に入る前に測り始めたものなど)
+    private int _sampleRequest;
 
     private IntPtr _memDc;
     private IntPtr _dib;
@@ -120,6 +122,12 @@ internal sealed class SmoothCaretWindow : PopupForm
         {
             _animTimer.Stop();
             ClearLayered();
+            // 色はウィンドウごとに 1.5 秒覚えるが、同じウィンドウの中でも背景は入力欄ごとに違う (VS Code のターミナルとエディターなど)。
+            // 前の入力欄の色で塗らないように忘れ、測り終わるまでは背景を塗らない
+            _sampledForeground = IntPtr.Zero;
+            // 前の入力欄で測っている途中の結果も捨てる。届いた結果を使うと、前の入力欄の色をこのウィンドウの色として 1.5 秒使い続ける
+            _sampleRequest++;
+            _sampleInFlight = false;
             if (caret is { } entered && IsValidScreenCaret(entered))
             {
                 RequestColorSample(entered);
@@ -240,13 +248,14 @@ internal sealed class SmoothCaretWindow : PopupForm
 
         _sampleInFlight = true;
         _lastColorSampleMs = now;
+        var request = ++_sampleRequest;
         ThreadPool.QueueUserWorkItem(_ =>
         {
             var sample = SampleScreenColors(rect);
             try
             {
                 if (!IsDisposed && !_invoker.IsDisposed && _invoker.IsHandleCreated)
-                    _invoker.BeginInvoke(() => ApplyColorSample(foreground, sample));
+                    _invoker.BeginInvoke(() => ApplyColorSample(request, foreground, sample));
             }
             catch (Exception ex) when (ex is ObjectDisposedException or InvalidOperationException)
             {
@@ -254,8 +263,9 @@ internal sealed class SmoothCaretWindow : PopupForm
         });
     }
 
-    private void ApplyColorSample(IntPtr foreground, ColorSample? sample)
+    private void ApplyColorSample(int request, IntPtr foreground, ColorSample? sample)
     {
+        if (request != _sampleRequest) return;
         _sampleInFlight = false;
         var sameWindow = foreground == _sampledForeground;
         _sampledForeground = foreground;
