@@ -10,8 +10,10 @@ namespace Meltype.Composition;
 internal static class ConvertingKeys
 {
     /// <summary>変換中だけ意味を持つキー。処理したら true。</summary>
-    internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, int vk, bool shift)
+    internal static bool Handle(CompositionState state, CompositionScene.Converting scene, CompositionEnv env, KeyPress key)
     {
+        var vk = key.Vk;
+        var shift = key.Shift;
         if (env.Settings.AtokConversionKeys)
         {
             // ATOK と同じ: ← → で文節の区切りを変え、Shift + ← → で文節を移る。↓ で選んだ文節までを確定する
@@ -27,11 +29,14 @@ internal static class ConvertingKeys
             CompositionLifecycle.Update(state, scene, moved);
             return true;
         }
+        // 区切り直した後の Ctrl+U / Ctrl+I で、手で選んだ文節の境界を失わないようにする。
         var settings = env.Settings;
+        var selectedOnly = settings.FunctionKeysAffectSelectedClause ||
+            key.Control && scene.Conversion.Edits.Resized && vk is VirtualKeys.F6 or VirtualKeys.F7;
         return vk switch
         {
             VirtualKeys.Return => ReturnKey(state, scene, env, shift),
-            VirtualKeys.F6 or VirtualKeys.F7 or VirtualKeys.F8 or VirtualKeys.F9 or VirtualKeys.F10 when settings.FunctionKeysAffectSelectedClause && scene.Conversion.Clauses.Count > 1 =>
+            VirtualKeys.F6 or VirtualKeys.F7 or VirtualKeys.F8 or VirtualKeys.F9 or VirtualKeys.F10 when selectedOnly && scene.Conversion.Clauses.Count > 1 =>
                 FunctionKey(state, scene, vk),
             VirtualKeys.Tab => TabKey(state, scene, env, shift),
             VirtualKeys.Back or VirtualKeys.Escape => EscapeKey(state, scene, env, vk),

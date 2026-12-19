@@ -27,7 +27,7 @@ internal static class TypingKeys
                                          KeyStrokes.CharOf(key) is { } typed && !char.IsControl(typed) && !key.Modifier))
             scene = Set(state, scene, input with { Text = input.Text.MergeTail() });
 
-        if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, vk, key.Shift)) return;
+        if (scene is CompositionScene.Converting converting && ConvertingKeys.Handle(state, converting, env, key)) return;
         if (FormKeys.Handle(state, scene, env, vk)) return;
 
         var handled = vk switch
