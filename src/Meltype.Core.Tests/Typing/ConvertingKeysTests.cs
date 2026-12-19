@@ -40,6 +40,15 @@ public static class ConvertingKeysTests
     }
 
     [Fact]
+    public static void BracketNameOffersBothSides()
+    {
+        var k = new Keyboard();
+        k.Type("kakko ");
+        var choices = k.Host.View!.Candidates;
+        Assert.True(choices.Contains("【") && choices.Contains("】"), string.Join(" ", choices));
+    }
+
+    [Fact]
     public static void Emoji_AreLastAndReachedByUp()
     {
         // #133: 絵文字・顔文字は候補の最後に逆順でまとめる。変換してすぐ ↑ で、いちばんよく使う絵文字 (えがお → 😊) になる
