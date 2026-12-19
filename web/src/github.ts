@@ -96,7 +96,7 @@ async function fetchSummary(env: Env) {
     packageDownloads(env),
   ]);
   const published = releases.filter((release) => !release.draft);
-  // GitHub のリリースと、apt・dnf・pacman・Flatpak のリポジトリ (pkg.meltype.moe) から取られた回数の合計
+  // GitHub のリリースと、apt・dnf・pacman のリポジトリ (pkg.meltype.moe) から取られた回数の合計
   const totalDownloads =
     packages +
     published.reduce(
