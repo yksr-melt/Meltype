@@ -418,6 +418,22 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void VerificationCode_StaysDirectAcrossFocusChanges()
+    {
+        // #2603: 数字専用と通知されない 1 桁ずつの欄でも、英数に切り替えれば各キーを直接渡せる。
+        var front = new Front();
+        front.Key(ToggleShortcut.Hankaku);
+        foreach (var digit in "123456")
+        {
+            front.Event("CaretMoved", extra: Entered);
+            Assert.True(!Consumed(front.Key(0, digit)), front.Trace);
+        }
+        Assert.Equal("123456", front.Document, front.Trace);
+        front.Key(ToggleShortcut.Hankaku);
+        Assert.True(Consumed(front.Key(0, '2')), "日本語に戻すと数字も変換できる");
+    }
+
+    [Fact]
     public static void Hankaku_TogglesTheShownMode()
     {
         var front = new Front();
