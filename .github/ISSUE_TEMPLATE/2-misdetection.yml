@@ -1,18 +1,21 @@
-name: 変換・判定の間違い
-description: 日本語になるはずが英字になった・英語になるはずがかなになった・変換の候補がおかしい
-title: "[誤判定] "
+name: 変換・判定に関する報告
+description: 誤変換、日本語・英語の誤判定、変換候補の不足、辞書への語句の追加など
+title: "[変換] "
 labels: ["誤判定"]
 body:
   - type: markdown
     attributes:
       value: |
-        「打ったもの」と「期待した結果」をもらえれば、そのままテストに入れて直せます。1 つの報告に 1 つの例でも、まとめて何個でも大丈夫です。
-        ⚠ パスワードや個人的な文章は書かないでください (似た例に書き換えてもらって大丈夫です)。
+        変換結果や日本語・英語の判定に関する問題、変換候補の追加要望を受け付けています。
+        複数の事例をまとめて報告することもできます。
+
+        パスワードや個人情報など、公開したくない内容は含めないでください。
 
   - type: input
     id: typed
     attributes:
-      label: 打ったもの (キーをそのまま)
+      label: 入力した文字列
+      description: 変換前の文字列や、追加してほしい語句の読みを入力してください。
       placeholder: nihongowohanasu
     validations:
       required: true
@@ -20,15 +23,14 @@ body:
   - type: input
     id: actual
     attributes:
-      label: 出たもの
+      label: 実際の変換結果
+      description: 変換候補の追加要望の場合は省略できます。
       placeholder: にほんgoを話す
-    validations:
-      required: true
 
   - type: input
     id: expected
     attributes:
-      label: 期待した結果
+      label: 期待する変換結果
       placeholder: 日本語を話す
     validations:
       required: true
@@ -36,39 +38,35 @@ body:
   - type: dropdown
     id: key
     attributes:
-      label: 最後に押したキー
+      label: 問題が発生したタイミング
       options:
         - Space (変換)
         - Enter (確定)
-        - 打っている途中 (まだ確定していない)
-        - 句読点・記号
-        - そのほか
+        - 入力中
+        - 句読点・記号の入力時
+        - その他
 
   - type: dropdown
     id: zenzai
     attributes:
-      label: Zenzai (zenz) を使っているか
-      description: 設定の「Zenzai を使う」です。ON だと変換の結果が変わるので、直すときに同じ条件で確かめるために使います
+      label: Zenzai (zenz) の利用状況
+      description: 設定の「Zenzai を使う」が有効になっているか確認してください。
       options:
         - 使っていない
         - 使っている
         - 分からない
-    validations:
-      required: true
 
   - type: textarea
     id: context
     attributes:
-      label: 前後の文 (分かれば)
-      description: 前の文によって判定が変わることがあります (英文の途中か、日本語の文の途中か)
-      placeholder: 前の行は「明日の会議の資料」
+      label: 前後の文章
+      description: 前後の文章によって変換や判定の結果が変わる場合があります。
 
   - type: input
     id: app
     attributes:
-      label: どのアプリで
-      description: コードエディター・チャット・検索欄などで判定の仕方が変わります
-      placeholder: VS Code のエディター / Slack
+      label: 使用していたアプリ
+      placeholder: Visual Studio Code / Slack
 
   - type: dropdown
     id: os
@@ -82,23 +80,30 @@ body:
   - type: input
     id: version
     attributes:
-      label: Meltype の版
-      description: 「ばーじょん」と打って変換すると、候補に出ます
-      placeholder: 1.4.0
-    validations:
-      required: true
+      label: Meltype のバージョン
+      description: 「ばーじょん」と入力して変換すると確認できます。
+      placeholder: 1.9.0
 
   - type: textarea
     id: environment
     attributes:
       label: 実行環境
-      description: Meltype の「不具合の報告・提案」→「誤判定を報告…」から開くと自動で入ります (入力した文字は入りません)。
+      description: Meltype の設定画面から報告フォームを開くと自動で入力されます。入力した文字列は含まれません。
       render: text
+
+  - type: textarea
+    id: note
+    attributes:
+      label: 補足・その他の事例
+      description: 複数の事例や、追加してほしい語句の用途などがあれば記載してください。
+      placeholder: |
+        しゃおみ → Xiaomi
+        ふぁーうぇい → Huawei
 
   - type: checkboxes
     id: ai
     attributes:
       label: AI の利用
-      description: 報告の文章・調査に AI を使ったときはチェックしてください。使ったこと自体は問題ありません ([AI の利用について](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md#ai-の利用について))
+      description: 報告文の作成や調査に AI を利用した場合はチェックしてください。AI の利用自体は問題ありません ([AI の利用について](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md#ai-の利用について))。
       options:
-        - label: AI を使った (内容を理解し、自分で確かめた)
+        - label: AI を利用し、報告内容を理解したうえで自分でも確認しました。
