@@ -23,7 +23,6 @@ internal static class Pages
     public static IEnumerable<Page> All(Window owner, SettingsStore store, Func<Dictionary.UserWord?> newWord, Func<string, Control> settings) =>
     [
         new(UserDictionaryPage.Title, () => UserDictionaryPage.Build(owner, newWord())),
-        new(SnippetsPage.Title, () => SnippetsPage.Build(owner, store, settings(SnippetsPage.Title))),
         new(LearningPage.Title, () => LearningPage.Build(owner, settings(LearningPage.Title))),
         new(KeyCountPage.Title, () => KeyCountPage.Build(owner, settings(KeyCountPage.Title)), ShowsSettings: true),
         new("バックアップ", () => BackupPage.Build(owner)),

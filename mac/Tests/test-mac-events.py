@@ -52,11 +52,10 @@ def main():
             'TypedKeys': 'Keys', 'PredictiveCandidates': True,
             'CursorIntoBrackets': True,
         }))
-        (data / 'snippets.json').write_text(json.dumps({'tes': 'テスト'}))
         # 「こう」で予測候補が開き、「こうほ」まで打つと閉じるようにする。
         # ページ送りの検証用に、Mozc に頼らず 3 ページ分の候補を用意する。
         paged = ''.join(f'ぺえじてすと\t候補{i:02}\n' for i in range(1, 21))
-        (data / 'userdict.txt').write_text('こうほ\t候補\n' + paged, encoding='utf-8')
+        (data / 'userdict.txt').write_text(';tes\tテスト\t短縮よみ\nこうほ\t候補\n' + paged, encoding='utf-8')
         env = os.environ.copy()
         env['MELTYPE_DATA_DIR'] = str(data)
         subprocess.run([str(executable)], env=env, check=True)

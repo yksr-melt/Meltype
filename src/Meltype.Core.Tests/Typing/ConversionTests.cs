@@ -433,6 +433,40 @@ public static class ConversionTests
         }
     }
     [Fact]
+    public static void UserDictionary_ReadingWithSymbols_IsOneClause()
+    {
+        // 記号の入った半角の読み (;ty・pr-template) を登録したら、その読みだけを打って Space で変換したときに出す。Esc で打ったものに戻る
+        var dictionary = new UserDictionary(null, builtIn: false);
+        dictionary.Add(";ty", "ありがとうございます。");
+        dictionary.Add("pr-template", "レビューお願いします");
+        foreach (var (typed, expected) in new[] { (";ty", "ありがとうございます。"), ("pr-template", "レビューお願いします") })
+        {
+            var k = new Keyboard(userDictionary: dictionary);
+            k.Type(typed + " ");
+            Assert.Equal(expected, string.Join("|", k.Host.View!.Clauses!), typed);
+            k.Type("\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+            var esc = new Keyboard(userDictionary: dictionary);
+            esc.Type(typed + " ");
+            esc.Press(VirtualKeys.Escape);
+            Assert.Equal(typed, esc.Showing, "Esc で変換をやめる: " + typed);
+            // 予測変換は登録した語も出す
+            var predicted = new Keyboard(userDictionary: dictionary, predictor: new Predictor(null, () => dictionary.Words.Select(w => (w.Reading, w.Word)), null));
+            predicted.Type(typed + " \n");
+            Assert.Equal(expected, predicted.Host.Document, "予測変換を出していても Space で変換する: " + typed);
+        }
+
+        // 登録していない記号入りの打鍵は、登録が無いときと同じ
+        foreach (var typed in new[] { "a;b", "for(;i<n;i++)", ";", ";t", "ty", "x;ty" })
+        {
+            var plain = new Keyboard(userDictionary: new UserDictionary(null, builtIn: false));
+            plain.Type(typed + " \n");
+            var registered = new Keyboard(userDictionary: dictionary);
+            registered.Type(typed + " \n");
+            Assert.Equal(plain.Host.Document, registered.Host.Document, typed);
+        }
+    }
+    [Fact]
     public static void UserDictionary_AsciiReading_TabConverts()
     {
         // 英語と判定する読み (hello) を登録したら、Tab でも Space と同じく変換する

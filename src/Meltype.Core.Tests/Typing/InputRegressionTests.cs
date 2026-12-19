@@ -77,14 +77,4 @@ public static class InputRegressionTests
                 Assert.Equal(word, k.Host.Document, reading + "の確定");
             }
     }
-
-    [Fact]
-    public static void SnippetAfterCaretMove_UsesTheNewLineContext()
-    {
-        // Issue #463 / PR #586: キャレットを移動したら、移動先の行頭でスニペットを展開する。単語の途中では展開しない。
-        // どちらもフロントが送るキャレットの前の文字だけで決める
-        Assert.True(SnippetTrigger.PassesThrough(";", "", ';'), "移動先が行頭ならトリガーを受け取る");
-        Assert.Equal(";srch", SnippetTrigger.TypedBefore(";", "previous text\n;srch"), "展開前の入力");
-        Assert.True(!SnippetTrigger.PassesThrough(";", "text", ';'), "移動先が単語の途中なら展開しない");
-    }
 }

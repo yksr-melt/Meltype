@@ -27,10 +27,16 @@ internal abstract record StartedSentence
 /// <summary>変換を始める: 打ったものから文の案 (文節の並び) を組み立てる。英日の区切りの別案・ユーティリティ変換・登録した読み・ローマ字の文の変換。</summary>
 internal static class Sentences
 {
+    /// <summary>
+    /// 打ったもの全体が、ユーザー辞書に登録した半角の読み (atm・;ty・pr-template) か略入力の読み (ast) か。登録していない記号入りの打鍵 (a;b) はふつうに変換する。
+    /// </summary>
     internal static bool HasRegisteredReading(CompositionTextState text, ConversionEnv env) =>
-        !text.Options.KanaInput && text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Raw is { Length: >= 2 } raw && raw.All(char.IsAsciiLetter) &&
-        (env.Sources.UserDictionary?.Lookup(raw.ToLowerInvariant()) is { Count: > 0 } ||
-         env.Settings.ConsonantAbbreviations && env.Sources.Candidates?.Lookup(raw.ToLowerInvariant()) is { Count: > 0 });
+        !text.Options.KanaInput && text.Mode == DisplayMode.Auto && TypedText.Of(text, env).Raw is { Length: >= 2 } raw && raw.All(c => c is > ' ' and <= '~') &&
+        (env.Sources.UserDictionary?.Lookup(raw.ToLowerInvariant()) is { Count: > 0 } || Abbreviations(env, raw).Count > 0);
+
+    // 略入力は英字の読み (ast) だけ。候補辞書には記号の読み (... → …) もある
+    private static IReadOnlyList<string> Abbreviations(ConversionEnv env, string raw) =>
+        env.Settings.ConsonantAbbreviations && raw.All(char.IsAsciiLetter) ? env.Sources.Candidates?.Lookup(raw.ToLowerInvariant()) ?? [] : [];
 
     /// <summary>ローマ字のまま入った文か (英字を含み、半角の英数字・記号・空白だけ)。</summary>
     internal static bool IsRomajiText(string text) =>
@@ -99,7 +105,7 @@ internal static class Sentences
         {
             var typedRaw = typed.Raw;
             var lower = typedRaw.ToLowerInvariant();
-            List<string> registered = [.. env.Sources.UserDictionary?.Lookup(lower) ?? [], .. env.Settings.ConsonantAbbreviations ? env.Sources.Candidates?.Lookup(lower) ?? [] : []];
+            List<string> registered = [.. env.Sources.UserDictionary?.Lookup(lower) ?? [], .. Abbreviations(env, typedRaw)];
             var reading = ClauseCandidates.RomajiReading(env, typedRaw);
             List<string> romaji = reading is null ? [] : ClauseCandidates.JapaneseCandidates(env, reading, null, EngineClauses.SegmentBefore(env, ""), ConversionUse.Sentence);
             var english = ClauseCandidates.EnglishCandidates(env, RewriteRules.Word(typedRaw, env.Rewriting));

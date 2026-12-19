@@ -303,7 +303,7 @@ public sealed class UserDictionary
         return null;
     }
 
-    /// <summary>まとめて登録する (取り込み)。読みと単語が同じものが既にあれば飛ばす。登録した数を返す。userdict.txt を読めなければ IOException。</summary>
+    /// <summary>まとめて登録する (取り込み)。読みと単語が同じものが既にあれば飛ばす。登録した数を返す。userdict.txt を読めない・保存できなければ IOException。</summary>
     public int AddRange(IEnumerable<UserWord> words)
     {
         if (!Refresh()) throw new IOException(Unreadable);
@@ -315,7 +315,7 @@ public sealed class UserDictionary
             _words.Add(word);
             added++;
         }
-        if (added > 0) Changed();
+        if (added > 0 && !Changed()) throw new IOException("ユーザー辞書 (userdict.txt) を保存できませんでした。");
         return added;
     }
 
@@ -350,12 +350,14 @@ public sealed class UserDictionary
     public IReadOnlyList<string> Lookup(string reading) =>
         _byReading.TryGetValue(reading, out var words) ? words : [];
 
-    private void Changed()
+    /// <summary>保存できなければ false (変えた語は、このオブジェクトの中にだけある)。</summary>
+    private bool Changed()
     {
         Rebuild();
         Version++;
-        Save();
+        var saved = Save();
         WordsChanged?.Invoke();
+        return saved;
     }
 
     private void Rebuild()
@@ -375,9 +377,9 @@ public sealed class UserDictionary
         return byReading;
     }
 
-    private void Save()
+    private bool Save()
     {
-        if (_path is null) return;
+        if (_path is null) return true;
         try
         {
             var lines = new List<string> { "# Meltype ユーザー辞書: 1 行に「読み<Tab>単語」か「読み<Tab>単語<Tab>品詞」か「読み<Tab>単語<Tab>品詞<Tab>分類」(品詞が無ければ名詞)" };
@@ -387,10 +389,12 @@ public sealed class UserDictionary
             Config.DataFile.Write(_path, temp => File.WriteAllLines(temp, lines, new UTF8Encoding(true)));
             _fileTime = FileTime();
             _read = _fileTime is not null;
+            return true;
         }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex))
         {
             Diagnostics.Log.Warn($"ユーザー辞書を保存できませんでした: {ex.Message}");
+            return false;
         }
     }
 }

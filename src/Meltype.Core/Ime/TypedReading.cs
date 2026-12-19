@@ -16,6 +16,10 @@ public sealed class TypedReading(string dataDirectory)
     public string ToHiragana(string input)
     {
         var text = input.Trim();
-        return text.Any(char.IsAsciiLetter) ? _romaji.ConvertLenient(text.ToLowerInvariant(), final: true) : text;
+        if (!text.Any(char.IsAsciiLetter)) return text;
+        var lower = text.ToLowerInvariant();
+        var kana = _romaji.ConvertLenient(lower, final: true);
+        // 全体がかなにならなければ、打った半角のまま読みにする (ast・;ty)。変換は打った半角全体を小文字にして読みとして引く (Sentences.HasRegisteredReading)
+        return kana.Any(c => c is > ' ' and <= '~' && !char.IsAsciiDigit(c)) ? lower : kana;
     }
 }

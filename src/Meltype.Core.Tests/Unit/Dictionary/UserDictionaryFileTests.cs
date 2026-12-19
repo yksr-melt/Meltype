@@ -94,13 +94,15 @@ public static class UserDictionaryFileTests
         var dictionary = new UserDictionary(null, builtIn: false);
         Assert.Equal(2, dictionary.AddRange([new UserWord("ゆきしろ", "雪代"), new UserWord("めるたいぷ", "Meltype"), new UserWord("ゆきしろ", "雪代")]), "同じ語は 1 回だけ");
         Assert.True(dictionary.Add("き", "木") is null, "画面からの登録と同じ方法で 1 文字の読みを登録する");
+        Assert.True(dictionary.Add(";ty", "ありがとうございます。") is null, "記号の入った半角の読み");
         var bytes = UserDictionaryFile.Export(dictionary.Words);
         Assert.True(bytes is [0xFF, 0xFE, ..], "Microsoft IME と同じ UTF-16 LE (BOM 付き)");
         var back = UserDictionaryFile.Parse(bytes);
         Assert.Equal(0, back.Skipped, "書き出した語はすべて取り込める");
         var imported = new UserDictionary(null, builtIn: false);
-        Assert.Equal(3, imported.AddRange(back.Words), "空の辞書に取り込める");
+        Assert.Equal(4, imported.AddRange(back.Words), "空の辞書に取り込める");
         Assert.Equal("木", imported.Lookup("き").Single(), "書き出した 1 文字の読みも登録される");
+        Assert.Equal("ありがとうございます。", imported.Lookup(";ty").Single(), "記号の入った読みも登録される");
         Assert.Equal(0, imported.AddRange(back.Words), "登録済みの語は増やさない");
     }
 
