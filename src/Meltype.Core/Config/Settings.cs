@@ -839,7 +839,7 @@ public sealed class Settings
         "com.jetbrains.WebStorm", "com.jetbrains.rider", "com.jetbrains.CLion", "com.jetbrains.goland", "com.google.android.studio", "com.sublimetext.4",
         "com.apple.Terminal", "com.googlecode.iterm2", "com.github.wez.wezterm", "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable",
         // Linux (プログラム名)
-        "code", "code-insiders", "codium", "cursor", "windsurf", "zed", "zeditor", "sublime_text",
+        "code", "code-insiders", "codium", "cursor", "windsurf", "zed", "zeditor", "sublime_text", "geany",
         "gnome-terminal-server", "konsole", "kitty", "alacritty", "wezterm-gui", "foot", "ghostty", "xterm", "tilix", "terminator", "xfce4-terminal",
     ];
 
