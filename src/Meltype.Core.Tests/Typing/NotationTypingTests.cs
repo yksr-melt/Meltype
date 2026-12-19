@@ -48,6 +48,9 @@ public static class NotationTypingTests
             // 対になる記号は、選んだ形なら英語を囲んでも半角にしない
             ("nihongo{test}", "{}", "｛｝", "にほんご｛test｝"),
             // Markdown の記号 (*太字*・`code`・見出しの #) は、全角を選んでいても半角
+            ("[[", null, null, "[["), ("[[nihongo]]", "[]", "［］", "[[にほんご]]"),
+            ("![]()", "()", "（）", "![]()"), ("[nihongo]()", null, null, "[にほんご]()"),
+            ("[nihongo]", null, null, "「にほんご」"), ("nihongo!", null, null, "にほんご！"),
             ("nihongo*bold*", "*", "＊", "にほんご*bold*"), ("nihongo*", "*", "＊", "にほんご＊"),
             ("kore`code`desu", "`", "｀", "これ`code`です"), ("nihongo`", "`", "｀", "にほんご｀"),
             ("## midasi", "#", "＃", "## みだし"), ("nihongo#", "#", "＃", "にほんご＃"),

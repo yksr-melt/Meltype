@@ -89,6 +89,22 @@ internal static class TypedSymbols
         {
             if (MatchPartner(chars, forms, open, close)) continue;
             if (chars[open].Kind != SpanKind.Symbol && (close < 0 || chars[close].Kind != SpanKind.Symbol)) continue;
+            // Wiki リンクは二重の開きだけでも半角にする (Obsidian の補完は [[ で始まる)。
+            // 普通の角括弧はリンク先の ( を打つまで日本語のままにする。
+            if (typed[open] == '[' && (open > 0 && typed[open - 1] == '[' || open + 1 < typed.Count && typed[open + 1] == '[' ||
+                close >= 0 && close + 1 < typed.Count && typed[close + 1] == '('))
+            {
+                half[open] = true;
+                if (close >= 0) half[close] = true;
+                if (open > 0 && chars[open - 1] is ('!', SpanKind.Symbol)) half[open - 1] = true;
+                continue;
+            }
+            if (typed[open] == '(' && open > 0 && typed[open - 1] == ']' && half[open - 1])
+            {
+                half[open] = true;
+                if (close >= 0) half[close] = true;
+                continue;
+            }
             // [ ] は日本語の入力では「」なので、英語の前後でも半角にしない
             if (!Openers.ContainsKey(typed[open])) continue;
             // 設定「記号の形」で形を決めた記号は、英語のそばでもその形のまま
