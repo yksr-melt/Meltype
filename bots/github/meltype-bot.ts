@@ -108,7 +108,7 @@ const field = (form: Record<string, string>, prefix: string) =>
 
 function lastKey(text: string) {
   if (/^Space/.test(text)) return "space";
-  if (/途中/.test(text)) return "none";
+  if (/途中|入力中/.test(text)) return "none";
   return "enter";
 }
 
@@ -317,8 +317,12 @@ async function parse() {
 
     const form = parseForm(event.issue.body);
     const misdetection =
-      event.issue.labels.some((l) => l.name === "誤判定") || "出たもの" in form;
-    const keys = field(form, "打ったもの");
+      event.issue.labels.some((l) => l.name === "誤判定") ||
+      "実際の変換結果" in form ||
+      "出たもの" in form;
+
+    const keys = field(form, "入力した文字列") || field(form, "打ったもの");
+
     if (misdetection && isKeys(keys)) {
       return output({
         action: "repro",
@@ -326,11 +330,15 @@ async function parse() {
         repros: JSON.stringify([
           {
             keys: keys.slice(0, MaxKeys),
-            last: lastKey(field(form, "最後に押したキー")),
+            last: lastKey(
+              field(form, "問題が発生したタイミング") ||
+                field(form, "最後に押したキー"),
+            ),
           },
         ]),
-        reported: field(form, "出たもの"),
-        expected: field(form, "期待した結果"),
+        reported: field(form, "実際の変換結果") || field(form, "出たもの"),
+        expected:
+          field(form, "期待する変換結果") || field(form, "期待した結果"),
       });
     }
     return output({ action: "none" });

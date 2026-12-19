@@ -80,7 +80,7 @@ public static class ProjectInfo
     public static string BugReportUrl(Settings settings) =>
         GitHubReportUrl("1-bug.yml", CoreVersion, Environment(settings)) + $"&frontend={Uri.EscapeDataString(BugReportOs(settings))}";
 
-    /// <summary>「変換・判定の間違い」(2-misdetection.yml) を開く URL (設定アプリの「誤判定を報告…」)。OS の値はひな形の選択肢と同じ文字列にする。</summary>
+   /// <summary>「変換・判定に関する報告」(2-misdetection.yml) を開く URL (設定アプリの「誤判定を報告…」)。OS の値はテンプレートの選択肢に合わせる。</summary>
     public static string MisdetectionReportUrl(Settings settings) =>
         GitHubReportUrl("2-misdetection.yml", CoreVersion, Environment(settings)) +
         $"&os={(OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "Mac" : "Linux")}" +

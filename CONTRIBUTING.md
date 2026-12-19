@@ -43,9 +43,9 @@
 
 
 GitHub のアカウントが無い場合は、[公式サイトの報告フォーム](https://meltype.moe/report/)から送れます。
-「Meltype」の最初のページの「不具合の報告・提案」の「誤判定を報告…」から、Meltype の版と実行環境が入った状態で「変換・判定の間違い」の報告を始められます。
+「Meltype」の最初のページにある「不具合の報告・提案」の「誤判定を報告…」から、Meltype のバージョンと実行環境が入力された状態で「変換・判定に関する報告」を開始できます。
 
-[Issue](https://github.com/meltype/Meltype/issues/new/choose) のひな形 (不具合 / 変換・判定の間違い / 辞書 / 提案) から選んで書いてください。
+[Issue](https://github.com/meltype/Meltype/issues/new/choose) のテンプレート (不具合 / 変換・判定 / 提案) から、報告内容に合ったものを選んでください。辞書への語句の追加要望は「変換・判定に関する報告」で受け付けています。
 どのひな形でも、大事なのは次の 3 つです。
 
 1. どのアプリで (メモ帳 / Chrome / Discord など)
@@ -61,7 +61,7 @@ GitHub のアカウントが無い場合は、[公式サイトの報告フォー
 <img src="docs/images/headings/contributing/02.svg" alt="辞書の追加" height="53"><br>
 
 
-`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request か Issue でお送りください。
+`dictionaries/` の辞書 (英単語・固有名詞・同音異義語の候補・文脈の手がかり) への追加は、Pull Request または「変換・判定に関する報告」から受け付けています。
 
 外部の辞書から作る分野の辞書 (`dictionaries/words/domain-*.txt`) は、ライセンスが GPL-3.0 と両立するもの (CC0・CC BY・CC BY-SA・Apache-2.0・GPL-2.0-or-later・修正 BSD など) だけを同梱します。分野ごとにファイルを分け、先頭のコメントと [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) に出典とライセンスを書きます。再配布できないもの・条件が分からないものは同梱せず、利用者が自分で `candidates.txt` の形式にしてデータのフォルダーに置きます。
 
@@ -172,7 +172,7 @@ Meltype の開発には AI (Claude Code など) を使っています (コミッ
 <img src="docs/images/headings/contributing/s04.svg" alt="Issue・報告" height="40">
 
 
-- AI に文章を整えてもらうのはかまいませんが、**実際に起きたことを書いてください。** 打ったもの・出たもの・期待した結果は、AI に推測させずにそのまま書いてください。
+- AI に文章を整えてもらうことは問題ありませんが、**実際に起きたことを報告してください。** 入力した文字列・実際の変換結果・期待する変換結果は、AI に推測させずに記載してください。
 - ログや打った文章を AI のサービスに貼る前に、見られて困るもの (パスワード・個人的な文章) が入っていないか確かめてください。
 
 <a name="meltype-自体と-ai"></a>
@@ -218,7 +218,7 @@ Issue・Pull Request のコメントの行の先頭に書くと、bot が GitHub
 
 `/repro`・`/test`・`/pack` の `<SHA>` は、中身を確かめた commit の SHA (40 桁) です。PR の今の head と違えば動かしません。
 
-「変換・判定の間違い」の Issue を作ると、`/repro` と同じことを自動で行います (「打ったもの」がキーの英字のとき)。漢字の変換は再現しません (日本語 / 英語の判定だけを見ます)。
+「変換・判定に関する報告」の Issue を作成すると、入力した文字列が再現可能な ASCII 文字列の場合に `/repro` と同じ処理を自動で実行します。漢字変換の再現には対応しておらず、日本語・英語の判定のみを確認します。
 
 `要トリアージ` が付いている Issue では、メンテナー以外は `/self-assign` できません ([Issue・Pull Request の扱い](#issuepull-request-の扱い))。
 

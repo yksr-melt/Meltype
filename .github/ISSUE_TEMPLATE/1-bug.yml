@@ -1,20 +1,22 @@
 name: 不具合の報告
-description: 動かない・止まる・落ちる・表示がおかしいなど
+description: 動作しない、応答しない、クラッシュする、表示がおかしいなど
 title: "[不具合] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        報告ありがとうございます。日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は、「変換・判定の間違い」から報告してください。
-        ⚠ パスワードや個人的な文章を貼らないでください。ログには直前に打った文字の一部が入ることがあります。見られて困る部分は消してから貼ってください。
+        誤変換や日本語・英語の誤判定、変換候補の追加要望については、「変換・判定に関する報告」から報告してください。
+
+        パスワードや個人情報など、公開したくない内容は含めないでください。
+        ログに入力した文字列の一部が含まれる場合があるため、添付する前に内容を確認してください。
 
   - type: textarea
     id: actual
     attributes:
-      label: 何が起きたか
-      description: どのアプリで・何をしたら・どうなったか・どうなってほしかったかを書いてください。スクリーンショットがあれば貼ってください
-      placeholder: Discord のメッセージ欄で kyouha と打って Space を押すと、打った文字が消えました。「今日は」に変換されてほしいです。
+      label: 不具合の内容
+      description: 使用していたアプリ、再現手順、実際の動作、期待する動作を記載してください。スクリーンショットも添付できます。
+      placeholder: Discord のメッセージ欄で kyouha と入力して Space を押すと、文字が消えます。本来は「今日は」に変換されるはずです。
     validations:
       required: true
 
@@ -35,9 +37,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: Meltype の版
-      description: 「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください
-      placeholder: 1.4.0
+      label: Meltype のバージョン
+      description: 「ばーじょん」と入力して変換すると確認できます。インストールできていない場合は「未インストール」と記載してください。
+      placeholder: 1.9.0
     validations:
       required: true
 
@@ -45,25 +47,31 @@ body:
     id: environment
     attributes:
       label: 実行環境
-      description: Meltype の「不具合の報告・提案...」→「GitHub で報告」から開くと自動で入ります (入力した文字は入りません)。
+      description: Meltype の「不具合の報告・提案...」→「GitHub で報告」から開くと自動で入力されます。入力した文字列は含まれません。
       render: text
 
   - type: textarea
     id: log
     attributes:
-      label: ログ (あれば)
+      label: ログ
       description: |
-        設定「ファイルにログを書く」を ON にしてから操作し、「Meltype」→「打鍵数・ログ」→「ログ」→「コピー」
-        Windows の更新の不具合: %LOCALAPPDATA%\Meltype\update\install.log の中身
-        Mac: ターミナルで log stream --predicate 'process == "Meltype"' --level debug を実行してから操作
-        「Meltype」が開かない・落ちる: crash.log の中身 (Windows は %LOCALAPPDATA%\Meltype、Mac は ~/Library/Application Support/Meltype、Linux は ~/.local/share/Meltype にあります)
-        見られて困る部分は消してください。
+        不具合に応じて、以下のログを添付してください。
+
+        - 通常の不具合: 設定の「ファイルにログを書く」を有効にして不具合を再現し、「Meltype」→「打鍵数・ログ」→「ログ」→「コピー」
+        - Windows の更新時の不具合: `%LOCALAPPDATA%\Meltype\update\install.log`
+        - macOS: ターミナルで `log stream --predicate 'process == "Meltype"' --level debug` を実行してから不具合を再現
+        - 起動時の不具合・クラッシュ: 以下のディレクトリにある `crash.log`
+          - Windows: `%LOCALAPPDATA%\Meltype`
+          - macOS: `~/Library/Application Support/Meltype`
+          - Linux: `~/.local/share/Meltype`
+
+        公開したくない情報は削除してから添付してください。
       render: text
 
   - type: checkboxes
     id: ai
     attributes:
       label: AI の利用
-      description: 報告の文章・調査に AI を使ったときはチェックしてください。使ったこと自体は問題ありません ([AI の利用について](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md#ai-の利用について))
+      description: 報告文の作成や調査に AI を利用した場合はチェックしてください。AI の利用自体は問題ありません ([AI の利用について](https://github.com/meltype/Meltype/blob/main/CONTRIBUTING.md#ai-の利用について))。
       options:
-        - label: AI を使った (内容を理解し、自分で確かめた)
+        - label: AI を利用し、報告内容を理解したうえで自分でも確認しました。

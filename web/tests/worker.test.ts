@@ -211,10 +211,10 @@ function report(extra: Record<string, unknown> = {}, ip = "203.0.113.5") {
     method: "POST",
     headers: { "content-type": "application/json", "cf-connecting-ip": ip },
     body: JSON.stringify({
-      form: "dictionary",
+      form: "misdetection",
       fields: {
-        kind: "そのほか",
-        words: "しゃおみ → Xiaomi",
+        typed: "しゃおみ",
+        expected: "Xiaomi",
         contact: "Discord: someone",
       },
       files: [],
@@ -638,7 +638,9 @@ describe("本文の上限 (readJson)", () => {
   });
 
   it("公開の報告 API でも、大きな本文は Turnstile の前に 413 になる", async () => {
-    const res = await report({ fields: { words: "x".repeat(300 * 1024) } });
+    const res = await report({
+      fields: { typed: "x".repeat(300 * 1024) },
+    });
     assert.equal(res.status, 413);
     assert.equal(turnstileRequests.length, 0);
   });
@@ -873,7 +875,7 @@ describe("報告の振り分け", async () => {
 
   function makeIssue(
     id: number,
-    title = "[辞書] しゃおみ → Xiaomi",
+    title = "[変換] しゃおみ → Xiaomi",
     extra: Record<string, string> = {},
   ) {
     return headers(extra).then((h) =>
@@ -884,6 +886,73 @@ describe("報告の振り分け", async () => {
       }),
     );
   }
+
+  it("旧辞書フォームからの新規報告は受け付けない", async () => {
+    const response = await report({
+      form: "dictionary",
+      fields: {
+        kind: "そのほか",
+        words: "しゃおみ → Xiaomi",
+      },
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await box("inbox"), []);
+  });
+
+  it("実際の変換結果を省略した変換報告も Issue にできる", async () => {
+    fakeGithubApp();
+    const response = await report({
+      fields: {
+        typed: "しゃおみ",
+        expected: "Xiaomi",
+      },
+    });
+    assert.ok(response.ok);
+    const { id } = await response.json();
+
+    assert.equal((await makeIssue(id)).status, 201);
+    assert.equal(created.length, 1);
+
+    const issue = created[0] ?? assert.fail("Issue を作っていない");
+    assert.deepEqual(issue.labels, ["誤判定"]);
+    assert.match(issue.body, /### 入力した文字列\n\nしゃおみ/);
+    assert.match(issue.body, /### 期待する変換結果\n\nXiaomi/);
+    assert.ok(!issue.body.includes("### 実際の変換結果"));
+  });
+
+  it("保存済みの旧辞書報告も Issue にできる", async () => {
+    fakeGithubApp();
+    const response = await report();
+    assert.ok(response.ok);
+    const { id } = await response.json();
+
+    await env.DB.prepare(
+      "UPDATE reports SET form = ?, title = ?, fields = ? WHERE id = ?",
+    )
+      .bind(
+        "dictionary",
+        "[辞書] しゃおみ → Xiaomi",
+        JSON.stringify({
+          kind: "そのほか",
+          words: "しゃおみ → Xiaomi",
+          contact: "Discord: someone",
+        }),
+        id,
+      )
+      .run();
+
+    assert.deepEqual(await box("inbox"), [id]);
+    assert.equal((await makeIssue(id, "[辞書] しゃおみ → Xiaomi")).status, 201);
+    assert.equal(created.length, 1);
+
+    const issue = created[0] ?? assert.fail("Issue を作っていない");
+    assert.deepEqual(issue.labels, ["辞書"]);
+    assert.match(issue.body, /### 種類\n\nそのほか/);
+    assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
+    assert.ok(!issue.body.includes("Discord: someone"));
+    assert.deepEqual(await box("inbox"), []);
+    assert.deepEqual(await box("issue"), [id]);
+  });
 
   it("アーカイブすると受信箱から外れ、戻すと受信箱に戻る", async () => {
     const { id } = await (await report()).json();
@@ -979,8 +1048,9 @@ describe("報告の振り分け", async () => {
     assert.equal(created.length, 1);
     const issue = created[0] ?? assert.fail("Issue を作っていない");
     assert.equal(issue.title, "直したタイトル");
-    assert.deepEqual(issue.labels, ["辞書"]);
-    assert.match(issue.body, /### 語\n\nしゃおみ → Xiaomi/);
+    assert.deepEqual(issue.labels, ["誤判定"]);
+    assert.match(issue.body, /### 入力した文字列\n\nしゃおみ/);
+    assert.match(issue.body, /### 期待する変換結果\n\nXiaomi/);
     assert.match(issue.body, /連絡先は公開しないため載せていません/);
     assert.ok(!issue.body.includes("Discord: someone"));
     assert.deepEqual(await box("inbox"), []);
@@ -1024,6 +1094,9 @@ describe("報告の振り分け", async () => {
 
   it("Issue のラベルは GitHub の Issue テンプレートのラベルと同じ", () => {
     for (const form of FORMS) {
+      // 旧辞書報告の定義は後方互換性のために残している。
+      if (form.id === "dictionary") continue;
+
       const template = readFileSync(
         new URL(
           `../../.github/ISSUE_TEMPLATE/${form.template}`,

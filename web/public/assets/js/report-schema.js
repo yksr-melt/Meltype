@@ -110,20 +110,20 @@ export const PRIVATE_FIELDS = ["contact", "log", "environment"];
 export const FORMS = [
   {
     id: "bug",
-    label: "不具合",
-    summary: "動かない・止まる・落ちる・表示がおかしい",
+    label: "不具合の報告",
+    summary: "動作しない、応答しない、クラッシュする、表示がおかしいなど",
     template: "1-bug.yml",
     githubLabel: "bug",
     prefix: "不具合",
-    note: "日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は「変換・判定の間違い」から送ってください。",
+    note: "誤変換や日本語・英語の誤判定、変換候補の追加要望については、「変換・判定に関する報告」から報告してください。パスワードや個人情報など、公開したくない内容は含めないでください。ログに入力した文字列の一部が含まれる場合があるため、添付する前に内容を確認してください。",
     required: [
       {
         id: "actual",
-        label: "何が起きたか",
+        label: "不具合の内容",
         type: "textarea",
         placeholder:
-          "Discord のメッセージ欄で kyouha と打って Space を押すと、打った文字が消えました。「今日は」に変換されてほしいです。",
-        hint: "どのアプリで・何をしたら・どうなったか・どうなってほしかったかを書いてください。画面の様子は、スクリーンショットや録画にして下の「添付」に入れてもらえると助かります",
+          "Discord のメッセージ欄で kyouha と入力して Space を押すと、文字が消えます。本来は「今日は」に変換されるはずです。",
+        hint: "使用していたアプリ、再現手順、実際の動作、期待する動作を記載してください。スクリーンショットや録画も添付できます。",
       },
       {
         id: "frontend",
@@ -133,10 +133,10 @@ export const FORMS = [
       },
       {
         id: "version",
-        label: "Meltype の版",
+        label: "Meltype のバージョン",
         type: "text",
-        placeholder: "1.4.0",
-        hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
+        placeholder: "1.9.0",
+        hint: "「ばーじょん」と入力して変換すると確認できます。インストールできていない場合は「未インストール」と記載してください。",
       },
     ],
     optional: [
@@ -162,79 +162,86 @@ export const FORMS = [
   },
   {
     id: "misdetection",
-    label: "変換・判定の間違い",
+    label: "変換・判定に関する報告",
     summary:
-      "日本語のつもりが英字に・英語のつもりがかなに・変換の候補がおかしい",
+      "誤変換、日本語・英語の誤判定、変換候補の不足、辞書への語句の追加など",
     template: "2-misdetection.yml",
     githubLabel: "誤判定",
-    prefix: "誤判定",
-    note: "「打ったもの」と「期待した結果」があれば、そのままテストに入れて直せます。パスワードや個人的な文章は、似た例に書き換えてもらって大丈夫です。",
+    prefix: "変換",
+    note: "変換結果や日本語・英語の判定に関する問題、変換候補の追加要望を受け付けています。複数の事例をまとめて報告することもできます。パスワードや個人情報など、公開したくない内容は含めないでください。",
     required: [
       {
         id: "typed",
-        label: "打ったもの (キーをそのまま)",
+        label: "入力した文字列",
         type: "text",
         placeholder: "nihongowohanasu",
-      },
-      {
-        id: "actual",
-        label: "出たもの",
-        type: "text",
-        placeholder: "にほんgoを話す",
+        hint: "変換前の文字列や、追加してほしい語句の読みを入力してください。",
       },
       {
         id: "expected",
-        label: "期待した結果",
+        label: "期待する変換結果",
         type: "text",
         placeholder: "日本語を話す",
-      },
-      {
-        id: "zenzai",
-        label: "Zenzai (zenz) を使っているか",
-        type: "select",
-        options: ["使っていない", "使っている", "分からない"],
-        hint: "設定の「Zenzai を使う」です。ON だと変換の結果が変わります",
-      },
-      {
-        id: "version",
-        label: "Meltype の版",
-        type: "text",
-        placeholder: "1.4.0",
-        hint: "「ばーじょん」と打って変換すると、候補に出ます",
       },
     ],
     optional: [
       {
+        id: "actual",
+        label: "実際の変換結果",
+        type: "text",
+        placeholder: "にほんgoを話す",
+        hint: "変換候補の追加要望の場合は省略できます。",
+      },
+      {
         id: "key",
-        label: "最後に押したキー",
+        label: "問題が発生したタイミング",
         type: "select",
         options: [
           "Space (変換)",
           "Enter (確定)",
-          "打っている途中 (まだ確定していない)",
-          "句読点・記号",
-          "そのほか",
+          "入力中",
+          "句読点・記号の入力時",
+          "その他",
         ],
       },
       {
+        id: "zenzai",
+        label: "Zenzai (zenz) の利用状況",
+        type: "select",
+        options: ["使っていない", "使っている", "分からない"],
+        hint: "設定の「Zenzai を使う」が有効になっているか確認してください。",
+      },
+      {
         id: "context",
-        label: "前後の文",
+        label: "前後の文章",
         type: "textarea",
-        placeholder: "前の行は「明日の会議の資料」",
-        hint: "前の文によって判定が変わることがあります (英文の途中か、日本語の文の途中か)",
+        hint: "前後の文章によって変換や判定の結果が変わる場合があります。",
       },
       {
         id: "app",
-        label: "どのアプリで",
+        label: "使用していたアプリ",
         type: "text",
-        placeholder: "VS Code のエディター / Slack",
-        hint: "コードエディター・チャット・検索欄などで判定の仕方が変わります",
+        placeholder: "Visual Studio Code / Slack",
       },
       { id: "os", label: "OS", type: "select", options: OS_SIMPLE },
+      {
+        id: "version",
+        label: "Meltype のバージョン",
+        type: "text",
+        placeholder: "1.9.0",
+        hint: "「ばーじょん」と入力して変換すると確認できます。",
+      },
       ENVIRONMENT,
+      {
+        id: "note",
+        label: "補足・その他の事例",
+        type: "textarea",
+        placeholder: "しゃおみ → Xiaomi\nふぁーうぇい → Huawei",
+        hint: "複数の事例や、追加してほしい語句の用途などがあれば記載してください。",
+      },
       CONTACT,
     ],
-    // フォームから外した欄。保存済みの報告 (180 日で消える) の表示だけに使う
+    // 廃止した項目。保存済みの報告の表示にのみ使用する。
     retired: [{ id: "kind", label: "種類", type: "select" }],
   },
   {
@@ -299,7 +306,7 @@ export const FORMS = [
       },
       {
         id: "version",
-        label: "Meltype の版",
+        label: "Meltype のバージョン",
         type: "text",
         placeholder: "1.4.0",
         hint: "「ばーじょん」と打って変換すると、候補に出ます。インストールできていないときは「未インストール」と書いてください",
@@ -466,8 +473,14 @@ export function titleFor(form, fields) {
   switch (form.id) {
     case "bug":
       return `[${form.prefix}] ${firstLine(fields.actual)}`;
-    case "misdetection":
-      return `[${form.prefix}] ${firstLine(fields.typed, 40)} → ${firstLine(fields.actual, 30)} (期待: ${firstLine(fields.expected, 30)})`;
+    case "misdetection": {
+      const typed = firstLine(fields.typed, 40);
+      const actual = firstLine(fields.actual, 30);
+      const expected = firstLine(fields.expected, 30);
+      return actual
+        ? `[${form.prefix}] ${typed} → ${actual} (期待: ${expected})`
+        : `[${form.prefix}] ${typed} → ${expected}`;
+    }
     case "dictionary": {
       const lines = String(fields.words || "")
         .split("\n")
