@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// マージしたあとのコンフリクトの予告 (.github/workflows/conflicts.yml)。開いている Pull Request を全部調べ、
-// 「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」を、その Pull Request にコメントする (マージの順番を決めるときに使う)。
-// いま main とコンフリクトしているかのラベルとコメントは Mergify が付ける (.mergify.yml)。
+// Pull Request のコンフリクトの通知 (.github/workflows/conflicts.yml)。開いている Pull Request を全部調べ、次の 2 つをする。
+// - いま main とコンフリクトしている Pull Request に「コンフリクト」のラベルを付け、解消したら外す。
+//   コメントは、コンフリクトするようになったとき (ラベルを付けたとき) に 1 回だけ書く
+// - 「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」を、その Pull Request にコメントする (マージの順番を決めるときに使う)
 //
 // コンフリクトは git merge-tree で、手元の git の中だけで確かめる (作業ツリーには何も書かない)。
 // Pull Request のコードは取ってくるだけで、実行はしない (ビルドもスクリプトも動かさない)。
@@ -14,6 +15,8 @@ import { cell, codeCell } from "./markdown.ts";
 const api = process.env.GITHUB_API_URL ?? "https://api.github.com";
 const repo = process.env.GITHUB_REPOSITORY;
 const ForecastMarker = "<!-- meltype-bot --><!-- conflict-forecast -->";
+const ConflictMarker = "<!-- meltype-bot --><!-- conflict -->";
+const ConflictLabel = "コンフリクト";
 const MaxFiles = 20;
 
 // GitHub API の応答のうち、読むところだけ
@@ -22,6 +25,7 @@ const Pull = v.object({
   title: v.string(),
   user: v.object({ login: v.string() }),
   base: v.object({ ref: v.string() }),
+  labels: v.array(v.object({ name: v.string() })),
 });
 type Pull = v.InferOutput<typeof Pull>;
 const IssueComment = v.object({
@@ -208,6 +212,33 @@ function fileList(files: string[]) {
   return lines;
 }
 
+// ---- いまのコンフリクト ----
+
+/** ラベルの有無で、コンフリクトするようになったか・解消したかを見分ける。 */
+async function reportConflict(pr: Pull, conflicting: boolean) {
+  const labeled = pr.labels.some((l) => l.name === ConflictLabel);
+  if (conflicting && !labeled) {
+    await gh("POST", `/issues/${pr.number}/labels`, {
+      labels: [ConflictLabel],
+    });
+    await gh("POST", `/issues/${pr.number}/comments`, {
+      body: [
+        ConflictMarker,
+        `@${pr.user.login} この Pull Request は、main とコンフリクトしています。`,
+        "",
+        "直せるときは main に追従して解消してください。直し方が分からないときや、メンテナー側の変更で起きたときは、この Pull Request のコメントでメンテナーに直すよう頼んでください ([CONTRIBUTING.md](../blob/main/CONTRIBUTING.md))。解消されると「コンフリクト」のラベルは自動で外れます。",
+      ].join("\n"),
+    });
+    console.log(`#${pr.number}: コンフリクトのラベルを付けました`);
+  } else if (!conflicting && labeled) {
+    await gh(
+      "DELETE",
+      `/issues/${pr.number}/labels/${encodeURIComponent(ConflictLabel)}`,
+    );
+    console.log(`#${pr.number}: コンフリクトのラベルを外しました`);
+  }
+}
+
 // ---- 予告 ----
 
 /** pr をマージしたあと、いまはきれいな others のうちどれがコンフリクトするか。 */
@@ -288,6 +319,7 @@ const clean = prs.filter((pr) => !conflictFiles(main, ref(pr.number)).length);
 
 for (const pr of prs) {
   try {
+    await reportConflict(pr, !clean.includes(pr));
     await reportForecast(pr, forecast(main, pr, clean, changed));
   } catch (e) {
     console.log(`#${pr.number}: ${(e as Error).message}`);

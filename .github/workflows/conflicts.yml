@@ -1,14 +1,20 @@
-# マージしたあとのコンフリクトの予告 (bots/github/conflicts.ts)。
+# Pull Request のコンフリクトの通知 (bots/github/conflicts.ts)。
+#   いま main とコンフリクトしている Pull Request に「コンフリクト」のラベルとコメントを付け、
 #   「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」をコメントする
-#   (いま main とコンフリクトしているかのラベルとコメントは Mergify が付ける。.mergify.yml)
-# main に push されたときと 1 時間ごとに、開いている Pull Request を全部調べる (Pull Request のイベントでは動かさない)。
-# Pull Request のコードは git の中に取ってくるだけで、実行しない
+# 開いている Pull Request を全部調べる。main への push と Pull Request への push のたびに調べ直し、
+# 1 時間ごとの定期実行で取りこぼしを拾う (定期実行だけだと、Pull Request に push してから最大 1 時間通知が遅れる)。
+# Pull Request への push は、全部の Pull Request で走る lint.yml の開始 (workflow_run の requested) で受ける。
+# pull_request_target は public リポジトリでは既定でブロックされ、pull_request では fork の Pull Request に書く権限が無いため。
+# workflow_run は main のワークフローで動き、書き込みの権限を持つので、Pull Request のコードは git の中に取ってくるだけで、実行しない
 # (スクリプトは main のものを使い、コンフリクトは git merge-tree で確かめる)。
 name: conflicts
 
 on:
   push:
     branches: [main]
+  workflow_run:
+    workflows: [lint]
+    types: [requested]
   schedule:
     - cron: '47 * * * *'
   workflow_dispatch:
