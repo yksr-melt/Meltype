@@ -132,6 +132,7 @@ internal static class UtilityConversions
         new KeigoWordConversion(),
         new CurrencyConversion(),
         new ClipboardConversion(),
+        new ShortcutConversion(),
         new UuidConversion(),
         new DiceConversion(),
         new VersionConversion(),
