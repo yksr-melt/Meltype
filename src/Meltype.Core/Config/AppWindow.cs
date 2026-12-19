@@ -9,7 +9,6 @@ namespace Meltype.Config;
 /// </summary>
 public enum AppWindow
 {
-    Guide,
     Corrections,
     CheckForUpdate,
 }

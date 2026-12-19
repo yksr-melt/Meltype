@@ -31,6 +31,10 @@ internal static class AboutPage
         return Pages.Layout(Title, "",
         [
             settings,
+            Pages.Card(
+                Pages.Heading("使い方"),
+                Pages.Hint("基本の打ち方と、思いどおりにならないときのキーです。打って試せます。"),
+                Pages.Row(SettingEditors.Button("使い方…", async () => await WelcomeWindow.Show(owner)))),
             .. home,
             Report(owner, store),
             Pages.Card(
