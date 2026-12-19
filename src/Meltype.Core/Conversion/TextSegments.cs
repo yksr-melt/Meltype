@@ -25,13 +25,13 @@ internal static class TextSegments
     }
 
     private static SegmentsReading? CachedSegments(TypedText text, string key) =>
-        text.SegmentsCache is { } cache && cache.TryGetValue(key, out var cached) && ReferenceEquals(cached.Memory, text.Env.LearnedMemory) ? cached : null;
+        text.SegmentsCache is { } cache && cache.TryGetValue(key, out var cached) && ReferenceEquals(cached.Memory, text.Env.LearnedLanguages) ? cached : null;
 
     private static SegmentsReading ComputeSegmentsKept(TypedText text, string key)
     {
         // 区切りを選んだ理由も、区切りと同じ計算から取る (確定のログが、実際に確定した区切りと食い違わないように。issue #1644)
         var reasons = new List<Func<bool, string>>();
-        var reading = new SegmentsReading(text.Env.LearnedMemory, Adjusted(text, ComputeSegments(text, reasons)[0], reasons), reasons);
+        var reading = new SegmentsReading(text.Env.LearnedLanguages, Adjusted(text, ComputeSegments(text, reasons)[0], reasons), reasons);
         text.SegmentsCache?.Set(key, reading);
         return reading;
     }
@@ -78,7 +78,7 @@ internal static class TextSegments
             .Append(context.FollowingEnglish switch { true => 'E', false => 'J', null => '-' })
             .Append(context.PrecedingEnglishSentence ? 'S' : '-').Append(context.EndsWithEnglishAndSpace ? 'P' : '-').Append(text.KanaInput ? 'K' : '-')
             .Append(context.PrecedingEnglishName ? 'N' : '-').Append(text.Symbols.Key)
-            .Append(text.EffectiveManual ? 'M' : '-').Append(':').Append(env.LearnedMemory?.Version ?? -1).Append(':').Append(env.LearningContext switch { true => 'e', false => 'j', null => '-' });
+            .Append(text.EffectiveManual ? 'M' : '-').Append(':').Append(env.LearnedLanguages?.Version ?? -1);
         return key.ToString();
     }
 
@@ -91,7 +91,7 @@ internal static class TextSegments
         if (text.KanaInput) return false;
         var context = text.Env.Context();
         return context.PrecedingEnglishName && context.FollowingEnglish != false && !text.EffectiveManual &&
-            text.Raw is { Length: > 0 } raw && raw.All(char.IsAsciiLetter) && text.Env.LearnedLanguages.Get(raw.ToLowerInvariant()) != false;
+            text.Raw is { Length: > 0 } raw && raw.All(char.IsAsciiLetter) && text.Env.LearnedLanguages?.Get(raw.ToLowerInvariant()) != false;
     }
 
     /// <summary>

@@ -54,7 +54,7 @@ internal static class TextReadings
 
     // 断片 (TextEnv.ForFragment) は、作るたびに新しくする既定の設定で読むので、設定を鍵に入れない
     private static ReadingKey ReadingKeyOf(TextEnv env) =>
-        new(env.Detector, env.Fragment is null ? env.Settings : null, env.Fragment, env.Context(), env.LearnedMemory, env.LearnedMemory?.Version ?? -1);
+        new(env.Detector, env.Fragment is null ? env.Settings : null, env.Fragment, env.Context(), env.LearnedLanguages, env.LearnedLanguages?.Version ?? -1);
 
     /// <summary>
     /// 確定・変換に進んだ範囲 settled を読んだ単位。その範囲を、進んだときの表示の形で、入力途中の子音で終わる並びも直して読む。

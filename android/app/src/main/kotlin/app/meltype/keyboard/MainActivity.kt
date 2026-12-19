@@ -528,10 +528,6 @@ class MainActivity : Activity() {
                 checked = settings.translationCandidatesEnabled,
                 onToggle = { settings.translationCandidatesEnabled = it })
             divider()
-            entry("子音の略入力を候補に出す", "子音だけの略入力から候補を出す",
-                checked = settings.consonantAbbreviationsEnabled,
-                onToggle = { settings.consonantAbbreviationsEnabled = it })
-            divider()
             entry("候補の意味を表示", "候補の意味を添えて表示する",
                 checked = settings.showCandidateMeaningsEnabled,
                 onToggle = { settings.showCandidateMeaningsEnabled = it })
@@ -560,10 +556,6 @@ class MainActivity : Activity() {
             entry("ユーザー学習を使う", "変換・英字/かな判定・候補選択の学習を記録する",
                 checked = settings.learningEnabled,
                 onToggle = { settings.learningEnabled = it })
-            divider()
-            entry("英語 / 日本語の学習を前の文脈ごとに分ける", "直前の日英文脈ごとに学習を分けて記録する",
-                checked = settings.contextualLearningEnabled,
-                onToggle = { settings.contextualLearningEnabled = it })
         }
         hint(content, "Core の config.json に保存され、次の入力から反映される。")
     }

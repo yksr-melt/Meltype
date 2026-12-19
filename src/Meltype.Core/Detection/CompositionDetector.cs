@@ -51,7 +51,7 @@ internal sealed class CompositionDetector
     /// <param name="punctuateAfterEnglish">英単語のすぐ後ろの , . を句読点にする。false なら、英字だけの入力の , . は半角のまま。</param>
     /// <param name="reasons">渡したら、区切りを選んだ理由を足す (確定のログ用。issue #1644)。文字列にするのはログに書くときだけ。</param>
     /// <param name="englishMentions">@ の後ろの名前を英字のまま守る (設定「@ の後ろを英語にする」)。false なら @ の後ろのローマ字も日本語と比べる。</param>
-    internal IReadOnlyList<CompositionSegment> Segment(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
+    internal IReadOnlyList<CompositionSegment> Segment(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish, bool? followingEnglish,
         bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, List<Func<bool, string>>? reasons = null) =>
         SegmentAlternatives(learning, units, pending, precedingEnglish, followingEnglish, manual, englishSentence, kanaInput, punctuateAfterEnglish, englishMentions, 1, reasons)[0];
 
@@ -59,7 +59,7 @@ internal sealed class CompositionDetector
     /// <see cref="Segment"/> の区切りと、その別案 (軽い順に count 案まで)。先頭は <see cref="Segment"/> と同じ。
     /// 別案は、ラティスの上位案と、打った英字をすべてローマ字として読んだ案 (botto → ぼっと)。記号の入った語は別案を出さない。
     /// </summary>
-    internal IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentAlternatives(LanguageLearning learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish,
+    internal IReadOnlyList<IReadOnlyList<CompositionSegment>> SegmentAlternatives(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units, string pending, bool? precedingEnglish,
         bool? followingEnglish, bool manual, bool englishSentence, bool kanaInput, bool punctuateAfterEnglish, bool englishMentions, int count, List<Func<bool, string>>? reasons = null)
     {
         var prepared = Prepared.Of(units);
@@ -105,7 +105,7 @@ internal sealed class CompositionDetector
     /// <summary>
     /// 英語の候補を軽くして区切り直した結果 (変換の候補に、日本語にした語の英語を含む区切り midika → midiか を出すのに使う)。
     /// </summary>
-    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageLearning learning, IReadOnlyList<CompositionUnit> units)
+    internal IReadOnlyList<CompositionSegment> SegmentLeaningEnglish(LanguageMemory? learning, IReadOnlyList<CompositionUnit> units)
     {
         var prepared = Prepared.Of(units);
         return Lattice.FindSpanAlternatives(prepared, learning, units, "", null, null, false, false, false, true, true, ReadingLattice.LeaningEnglishBias, 1)[0];

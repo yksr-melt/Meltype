@@ -100,11 +100,6 @@ class Settings(private val context: Context) {
         get() = core.boolean(CoreConfig.TRANSLATION_CANDIDATES) ?: TRANSLATION_CANDIDATES_DEFAULT
         set(value) { core.set(CoreConfig.TRANSLATION_CANDIDATES, value) }
 
-    /** 子音の略入力を候補に出すか（Core の設定 ConsonantAbbreviations。config.json に書く）。 */
-    var consonantAbbreviationsEnabled: Boolean
-        get() = core.boolean(CoreConfig.CONSONANT_ABBREVIATIONS) ?: CONSONANT_ABBREVIATIONS_DEFAULT
-        set(value) { core.set(CoreConfig.CONSONANT_ABBREVIATIONS, value) }
-
     /** 候補の意味を表示するか（Core の設定 ShowCandidateMeanings。config.json に書く）。 */
     var showCandidateMeaningsEnabled: Boolean
         get() = core.boolean(CoreConfig.SHOW_CANDIDATE_MEANINGS) ?: SHOW_CANDIDATE_MEANINGS_DEFAULT
@@ -185,11 +180,6 @@ class Settings(private val context: Context) {
         get() = core.boolean(CoreConfig.LEARNING_ENABLED) ?: LEARNING_ENABLED_DEFAULT
         set(value) { core.set(CoreConfig.LEARNING_ENABLED, value) }
 
-    /** 英語 / 日本語の学習を前の文脈ごとに分けるか（Core の設定 ContextualLearning。config.json に書く）。 */
-    var contextualLearningEnabled: Boolean
-        get() = core.boolean(CoreConfig.CONTEXTUAL_LEARNING) ?: CONTEXTUAL_LEARNING_DEFAULT
-        set(value) { core.set(CoreConfig.CONTEXTUAL_LEARNING, value) }
-
     /** 時計の候補のタイムゾーン（Core の設定 ClockTimeZone。config.json に書く）。 */
     var clockTimeZone: String
         get() = core.string(CoreConfig.CLOCK_TIME_ZONE) ?: CLOCK_TIME_ZONE_DEFAULT
@@ -221,7 +211,6 @@ class Settings(private val context: Context) {
         private const val CONTINUE_AFTER_CONVERSION_DEFAULT = false
         private const val CORRECT_TYPOS_DEFAULT = true
         private const val TRANSLATION_CANDIDATES_DEFAULT = true
-        private const val CONSONANT_ABBREVIATIONS_DEFAULT = false
         private const val SHOW_CANDIDATE_MEANINGS_DEFAULT = true
         private const val JAPANESE_PUNCTUATION_AFTER_ENGLISH_DEFAULT = false
         private const val Z_SYMBOLS_DEFAULT = true
@@ -236,7 +225,6 @@ class Settings(private val context: Context) {
         private const val PARTIAL_COMMIT_DEFAULT = false
         private const val SEPARATE_KEY_ROLES_DEFAULT = false
         private const val LEARNING_ENABLED_DEFAULT = true
-        private const val CONTEXTUAL_LEARNING_DEFAULT = false
         private const val CLOCK_TIME_ZONE_DEFAULT = ""
     }
 }

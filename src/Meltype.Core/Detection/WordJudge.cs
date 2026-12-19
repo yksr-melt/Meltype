@@ -79,14 +79,14 @@ internal sealed class WordJudge
     private static readonly Lazy<FrozenSet<string>> MathFunctions = new(() => EnglishSection("数式の関数"));
 
     /// <summary>辞書にある関数名と開き括弧が続くときだけ関数名を英字として扱う (sin(30) と単独の「しん」を区別する)。</summary>
-    internal static int MathFunctionNameEnd(LanguageLearning learning, string lowerText, int start)
+    internal static int MathFunctionNameEnd(LanguageMemory? learning, string lowerText, int start)
     {
         if (!char.IsAsciiLetterLower(lowerText[start]) || start > 0 && char.IsAsciiLetterOrDigit(lowerText[start - 1])) return -1;
         var end = start + 1;
         while (end < lowerText.Length && char.IsAsciiLetterLower(lowerText[end])) end++;
         if (end == lowerText.Length || lowerText[end] != '(') return -1;
         var name = lowerText[start..end];
-        return MathFunctions.Value.Contains(name) && learning.Get(name) != false ? end : -1;
+        return MathFunctions.Value.Contains(name) && learning?.Get(name) != false ? end : -1;
     }
 
     /// <summary>日本語由来で英語としても使われる語か (sushi, ramen)。英文の中に出てきても、日本語のつもりのことがある。</summary>
@@ -140,18 +140,18 @@ internal sealed class WordJudge
     internal static bool IsCommonEnglishWord(ReadOnlySpan<char> lower) => BuiltInWordChecker.Shared.IsWord(lower);
 
     /// <summary>同梱の英単語の辞書・固有名詞にある語か、ユーザーが英字に直して覚えた語か (ok、github)。よく使う英単語の一覧は使わない。</summary>
-    public bool IsListedEnglishWord(LanguageLearning learning, string lower) =>
-        lower.Length >= 2 && (learning.Get(lower) ?? (_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower)));
+    public bool IsListedEnglishWord(LanguageMemory? learning, string lower) =>
+        lower.Length >= 2 && (learning?.Get(lower) ?? (_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower)));
 
     /// <summary>
     /// 知っている英単語か (同梱の辞書・固有名詞・ユーザーが英字に直して覚えた語・4 文字以上ならよく使う英単語の一覧)。
     /// python + no の n のように、英単語の最後の n と次の音がくっつくのを防ぐのに使う。
     /// </summary>
-    public bool IsKnownEnglishWord(LanguageLearning learning, string word)
+    public bool IsKnownEnglishWord(LanguageMemory? learning, string word)
     {
         var lower = word.ToLowerInvariant();
         if (lower.Length < 3 || !lower.All(char.IsAsciiLetterLower)) return false;
-        if (learning.Get(lower) is { } learned) return learned;
+        if (learning?.Get(lower) is { } learned) return learned;
         if (_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || (lower.Length >= 4 && IsCommonEnglishWord(lower))) return true;
         // english-readable.txt / -pedia (ローマ字としても読める英単語)
         if (lower.Length >= 4 && ReadableEnglish.Value.Contains(lower)) return true;
@@ -190,7 +190,7 @@ internal sealed class WordJudge
     public static bool IsHyphenPrefix(string lower) => HyphenPrefixes.Contains(lower);
 
     /// <summary>- の入った英単語か (e-mail、co-op、re-do、x-ray)。</summary>
-    public bool IsHyphenatedEnglishWord(LanguageLearning learning, string lower)
+    public bool IsHyphenatedEnglishWord(LanguageMemory? learning, string lower)
     {
         if (HyphenatedWords.Contains(lower)) return true;
         var dash = lower.IndexOf('-');
@@ -233,11 +233,11 @@ internal sealed class WordJudge
     /// 小文字で打った、japanese.txt の語と同じ綴りの固有名詞か (wakatte は わかって、Wakatte.TV は固有名詞)。
     /// 英単語の辞書には固有名詞の小文字も入っているので、固有名詞で見分ける。
     /// </summary>
-    internal bool IsLowercaseJapaneseProperNoun(LanguageLearning learning, ReadOnlySpan<char> span)
+    internal bool IsLowercaseJapaneseProperNoun(LanguageMemory? learning, ReadOnlySpan<char> span)
     {
         for (var i = 0; i < span.Length; i++)
             if (!char.IsAsciiLetterLower(span[i])) return false;
-        return learning.Get(span) is null && ProperNouns.Contains(span) &&
+        return learning?.Get(span) is null && ProperNouns.Contains(span) &&
             _kana.IsJapaneseWord(Romaji.ConvertLenient(span.ToString(), final: true));
     }
 
@@ -248,9 +248,9 @@ internal sealed class WordJudge
     /// <remarks>
     /// english.txt の語の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
     /// </remarks>
-    internal bool IsLatticeEnglishWord(LanguageLearning learning, ReadOnlySpan<char> lower)
+    internal bool IsLatticeEnglishWord(LanguageMemory? learning, ReadOnlySpan<char> lower)
     {
-        if (learning.Get(lower) is { } learned) return learned;
+        if (learning?.Get(lower) is { } learned) return learned;
         if (lower.Length == 1) return lower[0] is 'a' or 'i' or 'u' or 'r';
         return _english.Words.ContainsWord(lower) || ProperNouns.Contains(lower) || IsCommonEnglishWord(lower) || ReadableEnglish.Value.Contains(lower) ||
             lower.Length >= 4 && lower[^1] == 's' && _english.Words.ContainsWord(lower[..^1]) ||
