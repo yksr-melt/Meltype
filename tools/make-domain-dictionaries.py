@@ -310,6 +310,12 @@ def abbreviation_reading_in_order(reading, official_reading):
     )
 
 
+def law_title_for_dictionary(title):
+    # e-Gov は古い法律の題名を「法令番号（正式題名）」で返す。括弧内が law_title_kana に対応する実際の題名
+    match = re.fullmatch(r'(?:明治|大正|昭和|平成|令和)[^（）]*法律第[^（）]*号（([^（）]+)）', title)
+    return match[1] if match else title
+
+
 def laws(folder):
     entries = {}
     abbrevs = {}
@@ -328,14 +334,15 @@ def laws(folder):
             # 題名のかなが読みに順に現れない法律は、読みが今の題名と食い違うので入れない
             if not kana_in_order(title, reading):
                 continue
-            add(entries, reading, title)
+            dictionary_title = law_title_for_dictionary(title)
+            add(entries, reading, dictionary_title)
             # 題名のカタカナの大きい ツ (あん摩マツサージ) は促音。ふだん打つ読み (まっさーじ) でも引けるようにする
-            for run in re.findall('[ァ-ヶー]*ツ[ァ-ヶー]*', title):
-                add(entries, reading.replace(to_hiragana(run), to_hiragana(run).replace('つ', 'っ'), 1), title)
+            for run in re.findall('[ァ-ヶー]*ツ[ァ-ヶー]*', dictionary_title):
+                add(entries, reading.replace(to_hiragana(run), to_hiragana(run).replace('つ', 'っ'), 1), dictionary_title)
             for abbrev in (info.get('abbrev') or '').split(','):
                 abbrev = abbrev.strip()
                 if abbrev and not re.search('抄', abbrev):
-                    abbrevs.setdefault(abbrev, []).append((title, reading))
+                    abbrevs.setdefault(abbrev, []).append((dictionary_title, reading))
     abbrevs = {
         abbrev: list(dict.fromkeys(laws))
         for abbrev, laws in abbrevs.items()
@@ -380,7 +387,7 @@ def laws(folder):
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',
         '# ライセンス: 公共データ利用規約 (第1.0版) (https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)。CC BY 4.0 と互換。',
-        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。',
+        '# 加工: 廃止されていない法律の題名と読み (law_title_kana) を取り出した。法令番号に続く括弧内が正式題名の場合は括弧内を表記にした。改正・施行・経過措置・廃止の法律と、読みが今の題名と食い違う法律 (改題前の読み) は除いた。題名の大きい ツ (マツサージ) は っ にした読みも足した。略称は API から取得し、Mozc の読みが正式読みに順番どおり含まれることを確認した。例外表の読みはそのまま使った。',
     ]
     return header, entries, shortened
 
