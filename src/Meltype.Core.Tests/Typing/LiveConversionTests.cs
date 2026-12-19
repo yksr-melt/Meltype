@@ -22,6 +22,21 @@ namespace Meltype.Tests;
 public static class LiveConversionTests
 {
     [Fact]
+    public static void LiveKanaTail_OnlyChangesThePreview()
+    {
+        var k = new Keyboard(live: true);
+        k.Settings.KeepLiveKanaTail = true;
+        k.Type("kawa");
+        Assert.Equal("かわ", k.Showing);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("川", k.Host.Document);
+        var longer = new Keyboard(live: true);
+        longer.Settings.KeepLiveKanaTail = true;
+        longer.Type("kawadesu");
+        Assert.Equal("川です", longer.Showing);
+    }
+
+    [Fact]
     public static void LiveConversion_ConvertsWhileTyping()
     {
         var k = new Keyboard(live: true);

@@ -213,6 +213,18 @@ internal static class TextComposer
         return [.. SegmentClauses(text, text.Segments(), final, answer).SelectMany(clauses => clauses)];
     }
 
+    private static IReadOnlyList<TypingClause.Japanese> AnswerSegment(string kana, StringBuilder before,
+        Func<string, string, IReadOnlyList<TypingClause.Japanese>>? answer, bool keepTail)
+    {
+        if (kana.Length == 0) return [];
+        if (answer is null) return [new TypingClause.Kana(kana)];
+        if (!keepTail || !KanaChars.IsKana(kana[^1])) return answer(kana, before.ToString());
+        // 直近の 2 文字はまだ単語の途中で変換が揺れやすい。拗音・長音は前の文字と離さない。
+        var end = Math.Max(0, kana.Length - 2);
+        while (end > 0 && (KanaChars.IsSmallKana(kana[end]) || kana[end] == 'ー')) end--;
+        return end == 0 ? [new TypingClause.Kana(kana)] : [.. answer(kana[..end], before.ToString()), new TypingClause.Kana(kana[end..])];
+    }
+
     /// <summary>
     /// 区間分け segments の区間ごとの文節 (区間と同じ数・順)。英語の区間は 1 つの文節、日本語の区間は answer の文節 (null ならかな)。
     /// 入力途中の子音は、最後の区間に入っている分だけをその区間の最後の文節が持つ (#2417)。Space の変換の読み (<see cref="ConversionSegments"/>) もここから作る。
@@ -253,7 +265,7 @@ internal static class TextComposer
                     kana = kana[..^laughter];
                 }
             }
-            IReadOnlyList<TypingClause.Japanese> answered = kana.Length == 0 ? [] : answer is not null ? answer(kana, before.ToString()) : [new TypingClause.Kana(kana)];
+            var answered = AnswerSegment(kana, before, answer, isLast && !final && text.Env.Settings.KeepLiveKanaTail);
             // 入力途中の子音だけの区間 (bug|w の w) は、読みが空の文節が子音を持つ
             if (pending.Length > 0) answered = answered.Count > 0 ? [.. answered.Take(answered.Count - 1), answered[^1].WithPending(pending)] : [new TypingClause.Kana("", pending)];
             result.Add(answered);

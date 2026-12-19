@@ -311,6 +311,10 @@ public sealed class Settings
      Description("Meltype キーボードのみ。")]
     public bool LiveConversion { get; set; } = true;
 
+    [Category("変換"), DisplayName("ライブ変換の末尾をかなで表示"),
+     Description("入力中は最後の 2 文字をかなで残し、変換・確定するときに全文を変換します。")]
+    public bool KeepLiveKanaTail { get; set; }
+
     [Category("変換"), DisplayName("予測変換の候補"),
      Description("確定した語句をデータフォルダー" + AppPaths.DataDirectoryMark + "の phrases.txt に保存します。")]
     public bool PredictiveCandidates { get; set; } = true;
