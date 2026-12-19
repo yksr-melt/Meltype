@@ -115,6 +115,11 @@ internal static class Sentences
         if (alternatives.Count > 1 && WholeSentenceClause(text, env, [clauses, .. OtherAlternatives(text, env, alternatives, preferJapanese)]) is { } whole)
             clauses = [whole];
         if (utility is not null) clauses = [WithUtility(text, env, clauses, utility, segments[0].Kana)];
+        // あああ が あ|ああ に分かれると、打った英字の候補も a と aa に分かれる。
+        // ローマ字で打った読みがすべてかなのままなら、まとめて aaa も選べるようにする。
+        else if (clauses.Count > 1 && segments is [{ IsEnglish: false, Kana: var kana }] && !typed.KanaInput &&
+            typed.Raw.All(char.IsAsciiLetter) && kana.All(KanaChars.IsHiragana) && clauses.All(c => c is Clause.Japanese && c.First == c.Reading))
+            clauses = [WholeClause(text, env, clauses, kana)];
         return new StartedSentence.Built(clauses);
     }
 
