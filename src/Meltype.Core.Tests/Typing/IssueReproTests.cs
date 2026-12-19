@@ -22,6 +22,30 @@ namespace Meltype.Tests;
 public static class IssueReproTests
 {
     [Fact]
+    public static void Issue2865_RomajiReadableEnglishSuffixesStayJapanese()
+    {
+        foreach (var (typed, expected) in new[]
+        {
+            ("tukimete", "つきめて"),
+            ("tukimeta", "つきめた"),
+            ("2tukimeta", "2つきめた"),
+            ("2tukimete", "2つきめて"),
+        })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(typed);
+            Assert.Equal(expected, keyboard.Showing, typed);
+        }
+
+        foreach (var word in new[] { "meta", "mete" })
+        {
+            var keyboard = new Keyboard();
+            keyboard.Type(word);
+            Assert.Equal(word, keyboard.Showing, $"単独の英単語 {word} は英字のまま");
+        }
+    }
+
+    [Fact]
     public static void Issue887_ExeStaysEnglish()
     {
         // xe (ぇ) の小書きの綴りで最後まで読めても、拡張子の exe は英字のまま (えぇ になっていた)
