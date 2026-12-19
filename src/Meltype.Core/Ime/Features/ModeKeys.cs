@@ -36,8 +36,9 @@ internal sealed class ModeKeys : StatelessMiddleware<SessionCore>
         var toggle = settings.EffectiveToggleShortcuts.Any(shortcut => shortcut.Matches(vk, modifiers));
         // 押しっぱなしで、入力モードを何度も切り替えない
         if (key.Repeat && (toggle || plain && vk is ToggleShortcut.Hankaku or VirtualKeys.OemAttn or VirtualKeys.Kana)) return SessionCore.Consumed;
-        // 明示的なモード切り替えでは、英数開始の読みを延長するためだけに残した打鍵を未確定扱いしない。
-        if (toggle || plain && InputModes.ModeKeys.Contains(vk)) CompositionDirectInput.ResumeNormalHold(core.State.Composition);
+        // 英数で判定中の文字はすでにアプリに渡した。未確定入力として扱うと、半角/全角が変換ボックスに届き、日本語に切り替わらない (#3134)。
+        if (core.State.Composition.Scene is CompositionScene.Judging && (toggle || plain && InputModes.ModeKeys.Contains(vk)))
+            CompositionDirectInput.ReleaseAsEnglish(core.State.Composition);
         // 変換中の切り替えキーは、変換ボックスのキーとして下で処理する
         if (toggle && ToggleKey(core) is { } toggled) return toggled;
         // ロックのキーは文字を入れないので、打ちかけに触らずにアプリに通す (切り替えキーに登録したものは、上で切り替えに使った)
