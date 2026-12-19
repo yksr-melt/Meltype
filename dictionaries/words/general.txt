@@ -7,6 +7,7 @@
 # Mozc の辞書に無い読みの語
 価格	CLASS NOUN	READING かがく MISSPELLED
 耐量子	CLASS NOUN	READING たいりょうし
+コミックマーケット	CLASS PROPER_NOUN	READING こみけ SHORTENED	READING こみっくまーけっと
 # Discord の変換レポートで不足していた語
 音ゲー	CLASS NOUN	READING おんげー
 すこん部	CLASS NOUN	READING すこんぶ
