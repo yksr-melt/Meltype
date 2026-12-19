@@ -77,11 +77,30 @@ const startedAt = performance.now();
 /** @type {{ form: Form | null, values: Record<string, FieldValue>, files: FileEntry[], sending: boolean }} */
 const state = { form: null, values: {}, files: [], sending: false };
 
+function migrateDictionaryValues(values) {
+  const words = values.words || "";
+  const [first, ...rest] = words.split(/\r?\n/);
+  const [typed, ...expected] = first.split("→");
+
+  values.typed ||= typed.trim();
+  values.expected ||= expected.join("→").trim();
+  values.note = [values.kind, ...rest, values.note]
+    .filter(Boolean)
+    .join("\n");
+
+  delete values.words;
+  delete values.kind;
+}
+
 function loadDraft() {
   try {
     const draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null");
     if (draft && typeof draft === "object") {
       state.values = draft.values || {};
+      if (draft.form === "dictionary") {
+        migrateDictionaryValues(state.values);
+        return "misdetection";
+      }
       return draft.form || null;
     }
   } catch {
@@ -137,7 +156,11 @@ function applyQuery() {
     if (key === "form" || key === "template" || !value) continue;
     state.values[key] = value;
   }
-  return form?.id === "dictionary" ? "misdetection" : form?.id ?? null;
+  if (form?.id === "dictionary") {
+    migrateDictionaryValues(state.values);
+    return "misdetection";
+  }
+  return form?.id ?? null;
 }
 
 function renderPicker() {

@@ -117,7 +117,7 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 
 ## URL で項目を埋める
 
-フォームはURLで項目を埋められます。`form` (bug / misdetection / dictionary / idea) か、GitHub のテンプレートの名前の `template` (1-bug.yml など) で種類を選び、他は項目の名前 (`os`・`version`・`environment`・`typed` など) で渡します。
+フォームはURLで項目を埋められます。`form` (bug / misdetection / idea) か、GitHub のテンプレートの名前の `template` (1-bug.yml など) で種類を選び、他は項目の名前 (`os`・`version`・`environment`・`typed` など) で渡します。
 
 ```text
 https://meltype.moe/report/?form=bug&os=Windows+11&version=1.4.0
