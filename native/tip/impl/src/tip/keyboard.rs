@@ -289,6 +289,18 @@ mod tests {
     }
 
     #[test]
+    fn kana_lock_does_not_change_romaji_or_modifiers() {
+        // かなロックだけでローマ字入力が変わらず、Shift と CapsLock は引き続き効く (#2620)。
+        for (shift, caps, expected) in [(0, 0, b'k'), (0x80, 0, b'K'), (0, 1, b'K'), (0x80, 1, b'k')] {
+            let mut state = [0u8; 256];
+            state[usize::from(VK_KANA.0)] = 1;
+            state[usize::from(VK_SHIFT.0)] = shift;
+            state[usize::from(VK_CAPITAL.0)] = caps;
+            assert_eq!(char_with_thread_state(b'K', state), Some(u16::from(expected)));
+        }
+    }
+
+    #[test]
     fn char_of_applies_shift_and_caps_lock() {
         let mut shift = [0u8; 256];
         shift[usize::from(VK_SHIFT.0)] = 0x80;
