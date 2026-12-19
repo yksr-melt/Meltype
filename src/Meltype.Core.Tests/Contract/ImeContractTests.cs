@@ -1607,6 +1607,20 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void MacControlPunctuation_ConvertsToHalfWidthLatin()
+    {
+        foreach (var ch in ";:=")
+        {
+            var front = new Front();
+            front.Settings.ControlKeys = ControlKeyLayout.Mac;
+            front.Type("kana");
+            var handled = Consumed(front.Key(0, ch, ctrl: true));
+            Assert.Equal(ch != '=', handled, $"Control+{ch} の処理");
+            if (handled) Assert.Equal("kana", front.Composition["t1"], "半角英数に変換");
+        }
+    }
+
+    [Fact]
     public static void OwnCommit_IsNotTrustedAfterTheCaretMoves()
     {
         // 確定した直後はキャレットの前より自分の確定を信じるが、キャレットが動いたら (別の入力欄・アプリに通したキー) 読めた文字を使う

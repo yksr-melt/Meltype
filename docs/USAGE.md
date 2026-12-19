@@ -242,6 +242,8 @@ macOS と Linux では、登録した CapsLock で切り替えると CapsLock �
 
 ## ほかの IME から移るとき
 
+macOS で「Control キーの割り当て」を「macOS 風」にすると、入力中の <kbd>Ctrl</kbd> + <kbd>;</kbd> または <kbd>Ctrl</kbd> + <kbd>:</kbd> で半角英数に変換できます。
+
 変換を <kbd>Enter</kbd> 以外で確定したいときは、設定の「キー操作」→「Control キーの割り当て」→「Control キーの個別の割り当て」に `J=Enter` と書くと、入力中の <kbd>Ctrl</kbd> + <kbd>J</kbd> で確定できます。チャット欄で確定と送信を押し分けたいときに使えます。入力していないときの <kbd>Ctrl</kbd> + <kbd>J</kbd> は、そのままアプリに渡ります。
 
 <kbd>Ctrl</kbd> + 英字を Microsoft IME と同じにするには、設定「Control キーの個別の割り当て」に次のとおり書きます。
