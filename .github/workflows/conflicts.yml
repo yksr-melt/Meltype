@@ -1,12 +1,12 @@
-# Pull Request のコンフリクトの通知 (bots/github/conflicts.ts)。
-#   いま main とコンフリクトしている Pull Request に「コンフリクト」のラベルとコメントを付け、
-#   「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」をコメントする
-# 開いている Pull Request を全部調べる。main への push と Pull Request への push のたびに調べ直し、
-# 1 時間ごとの定期実行で取りこぼしを拾う (定期実行だけだと、Pull Request に push してから最大 1 時間通知が遅れる)。
-# Pull Request への push は、全部の Pull Request で走る lint.yml の開始 (workflow_run の requested) で受ける。
-# pull_request_target は public リポジトリでは既定でブロックされ、pull_request では fork の Pull Request に書く権限が無いため。
-# workflow_run は main のワークフローで動き、書き込みの権限を持つので、Pull Request のコードは git の中に取ってくるだけで、実行しない
-# (スクリプトは main のものを使い、コンフリクトは git merge-tree で確かめる)。
+# PR のコンフリクトを知らせる (bots/github/conflicts.ts)。
+#   main とコンフリクトしている PR に「コンフリクト」のラベルとコメントを付け、
+#   その PR をマージするとほかのどの PR がコンフリクトするようになるかをコメントする
+# 開いている PR を全部調べる。main と PR に push されるたびに調べ直し、取りこぼしは 1 時間ごとの定期実行で拾う
+# (定期実行だけだと、PR に push してから通知まで最大 1 時間かかる)。
+# PR への push は、すべての PR で動く lint.yml が始まったとき (workflow_run の requested) に受け取る。
+# pull_request_target は public リポジトリでは既定でブロックされ、pull_request では fork の PR に書き込む権限が無いため。
+# workflow_run は main のワークフローとして書き込みの権限を持って動くので、PR のコードは git の中に取ってくるだけで実行しない
+# (スクリプトは main のものを使い、コンフリクトは git merge-tree で調べる)。
 name: conflicts
 
 on:
@@ -25,7 +25,7 @@ concurrency:
   group: conflicts
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプの途中でコマンドが失敗しても止まる (既定の bash -e は最後のコマンドの失敗しか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -39,7 +39,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      # bot のスクリプトは main から取る (Pull Request のスクリプトは使わない)
+      # bot のスクリプトは main から取る (PR のスクリプトは使わない)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
