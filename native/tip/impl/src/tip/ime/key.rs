@@ -152,7 +152,7 @@ impl Ime {
         // アプリが確定した打ちかけの文字があれば、このキーの前に、変換中に戻すか確定したことにする
         self.resume_or_commit(context);
         // VK_PACKET: ほかのソフト (パスワード管理・AutoHotkey など) が送り込んだ文字。送り直せないので受け取らずに通す。
-        // 変換中なら、変換中の文字の中に入って食い違わないように、先に確定する (キャレットは動かさず、前の語も確定し直さない)
+        // 変換中なら、変換中の文字の中に入って食い違わないように、先に確定する (キャレットは動かさない)
         if vk == VK_PACKET.0 as u8 || vk == VK_PROCESSKEY.0 as u8 {
             if vk == VK_PACKET.0 as u8 && self.composing().is_some() && !self.commit_now(Trigger::CaretMoved) {
                 self.commit_async(Trigger::CaretMoved);

@@ -39,9 +39,6 @@ internal static class CompositionLifecycle
 
     internal static bool KanaInput(CompositionEnv env) => env.Settings.InputStyle == Config.InputStyle.Kana;
 
-    /// <summary>英語とも日本語とも読める語を、次の語の文脈に合わせて確定し直すか。</summary>
-    internal static bool AutoCorrect(CompositionEnv env) => env.Settings.AutoCorrectAfterCommit && env.Settings.AutoDetection;
-
     /// <summary>変換ボックスに入力中か、英数状態で打ち始めの語を判定中か。</summary>
     internal static bool IsComposing(CompositionState state) => state.Scene.Match(new CompositionScene.Cases<bool>
     {
@@ -201,10 +198,7 @@ internal static class CompositionLifecycle
     }
 
     /// <summary>フォーカスが変わったときなど。前の入力欄の文脈を持ち越さない。</summary>
-    internal static void ResetContext(CompositionState state) => state.Last = state.Last with { Own = null, Correctable = [] };
-
-    /// <summary>直前の語を確定し直さない (キャレットが動いたかもしれない・確定し直した・確定し直せない語を確定した)。</summary>
-    internal static void ForgetCorrectable(CompositionState state) => state.Last = state.Last with { Correctable = [] };
+    internal static void ResetContext(CompositionState state) => state.Last = null;
 
     /// <summary>今の未確定入力が、自動では変換してはいけない保護区間か (F9/F10 などの明示指定は除く)。</summary>
     internal static bool IsProtectedInput(CompositionScene.WithInput scene) =>
@@ -215,7 +209,7 @@ internal static class CompositionLifecycle
         settings.NonConvertCyclesKana && !IsProtectedInput(scene);
 
     /// <summary>
-    /// キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。直前の語は確定し直さない。
+    /// キャレットが動いたかもしれないとき (Meltype を通らなかったキー・クリック)。
     /// かな配列の前置シフトの打ちかけも忘れる (月配列で D を押してクリックした後の J を、お にしない)。
     /// </summary>
     /// <remarks>
@@ -225,6 +219,6 @@ internal static class CompositionLifecycle
     internal static void ForgetLastCommit(CompositionState state)
     {
         state.Keys = state.Keys.WithoutPending();
-        state.Last = LastCommit.None;
+        state.Last = null;
     }
 }

@@ -22,7 +22,7 @@ internal static class CompositionContext
     /// </summary>
     internal static TextContext ContextOf(CompositionState state, CompositionEnv env)
     {
-        var before = state.Last.Own is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(env);
+        var before = state.Last is { } own && (env.Before is null || env.Before == own.Shown) ? own.Text : CompositionOutput.Before(env);
         var after = CompositionOutput.After(env);
         var englishSentence = IsEnglishSentence(before);
         return new TextContext(before, LanguageBefore(before), englishSentence, IsEnglishNameContext(before, englishSentence), after, LanguageOfStart(after));
@@ -41,17 +41,16 @@ internal static class CompositionContext
     /// <summary>入力欄の末尾に Meltype が直前に確定したパスがあるか。</summary>
     internal static bool AfterCommittedPath(CompositionState state, string before)
     {
-        if (state.Last.Own is not { } own || !before.EndsWith(own.Text, StringComparison.Ordinal)) return false;
+        if (state.Last is not { } own || !before.EndsWith(own.Text, StringComparison.Ordinal)) return false;
         return ProtectedSpanScanner.Scan(before).Any(span => span.End == before.Length &&
             span.Kind is ProtectedKind.PosixPath or ProtectedKind.WindowsPath);
     }
 
-    /// <summary>確定する text を記録する。text を入れる前に、キャレットの前を deleteBefore 文字だけ消す。</summary>
-    internal static void NoteCommit(CompositionState state, CompositionEnv env, int deleteBefore, ComposedText text)
+    /// <summary>確定する text を記録する。</summary>
+    internal static void NoteCommit(CompositionState state, CompositionEnv env, ComposedText text)
     {
-        var before = env.Context().PrecedingText ?? "";
-        var committed = before[..^Math.Min(deleteBefore, before.Length)] + NotationRules.Read(NotationRules.Write(text, env.Settings.Punctuation), env.Settings.Punctuation);
-        state.Last = state.Last with { Own = new OwnCommit(env.Before, committed.Length > OwnTextLength ? committed[^OwnTextLength..] : committed) };
+        var committed = (env.Context().PrecedingText ?? "") + NotationRules.Read(NotationRules.Write(text, env.Settings.Punctuation), env.Settings.Punctuation);
+        state.Last = new OwnCommit(env.Before, committed.Length > OwnTextLength ? committed[^OwnTextLength..] : committed);
     }
 
     /// <summary>

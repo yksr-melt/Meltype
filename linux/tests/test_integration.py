@@ -336,90 +336,37 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual("", self.engine.marked)
         self.assertEqual([], self.engine.visible_candidates)
 
-    def reconvert_attempt(self):
-        """英語の文脈で確定した語を、後ろの日本語に合わせて確定し直す並び。"""
-        # 2回目以降は前の試行の未確定を片付けてから始める
-        if self.engine.document or self.engine.marked:
-            self.engine.do_reset()
-        self.engine.document = ""
+    def replace_previous(self):
+        """本体の確定し直し (removeBefore つきの確定) を入れて、次のキーで消えたかを確かめさせる。"""
+        self.engine.document = "previous"
         self.engine.events.clear()
-        self.type_text("I")
-        self.special(IBus.KEY_space)
-        self.type_text("love")
-        self.special(IBus.KEY_space)
-        self.type_text("sushi")
-        self.special(IBus.KEY_space)
-        self.type_text("gasuki")
-        self.special(IBus.KEY_Return)
-        return self.engine.document
+        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
+        self.type_text("a")
 
     def test_reconversion_stops_when_the_field_cannot_delete(self):
         # Wayland + Chromium では delete_surrounding_text が無視される。消せないのに確定し直すと
-        # 前の語が残ったまま書き足されて文書が壊れるので、1回失敗したら以降は確定し直さない。
+        # 前の文字が残ったまま書き足されて文書が壊れるので、1回失敗したら本体に消せない入力欄と伝える。
         self.engine.ignore_delete_surrounding = True
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
-            first = self.reconvert_attempt()
-            self.assertEqual("I love sushi すしがすき", first, "消えないので残る (この1回は防げない)")
-            self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                            "削除は要求している")
-            second = self.reconvert_attempt()
+            self.replace_previous()
+        self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events), "削除は要求している")
+        self.assertTrue(self.engine._delete_failed, "消せない入力欄とみなす")
 
         # 診断は残すが、期待値と実際の値に共通する入力欄の文字は残さない。
         diagnostic = stderr.getvalue()
         self.assertRegex(diagnostic, r"\(期待 \d+ 文字 / 実際 \d+ 文字\)")
-        self.assertNotIn("I love", diagnostic)
-        self.assertNotIn("すし", diagnostic)
-
-        self.assertEqual("I love sushi がすき", second, "2回目は確定し直さない (二重にならない)")
-        self.assertFalse(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                         "消せないと分かったので削除を送らない")
+        self.assertNotIn("previous", diagnostic)
+        self.assertNotIn("replacement", diagnostic)
 
     def test_reconversion_keeps_working_when_the_field_can_delete(self):
-        # 消せる入力欄では今までどおり確定し直す (消えたことを確かめて、以降も続ける)。
-        self.assertEqual("I love すしがすき", self.reconvert_attempt())
-        self.assertTrue(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                        "削除を送っている")
-
-    def test_focus_out_cannot_apply_the_previous_replacement(self):
-        # フォーカスが外れたとき、IBus は表示中の preedit をそのまま確定する。エンジンがここで
-        # 送る文字はフォーカスが外れたあとで届かず (実 IBus で確認)、届いても順序が壊れる
-        # (がすき のあとに すし が入る)。直前の確定文字列への置換は適用できないので、
-        # 本体の状態を「今の preedit を確定した」ことに合わせ、文書とずれないようにする。
-        self.type_text("I")
-        self.special(IBus.KEY_space)
-        self.type_text("love")
-        self.special(IBus.KEY_space)
-        self.type_text("sushi")
-        self.special(IBus.KEY_space)
-        self.type_text("gasuki")
-        self.assertEqual("がすき", self.engine.marked)
-        self.engine.do_focus_out()
-        self.assertEqual("I love sushi がすき", self.engine.document)
-        self.assertFalse(any(e[0] == "delete_surrounding" for e in self.engine.events),
-                         "適用できない置換のために前の文字を消さない")
-        self.assertNotIn("すしがすき", self.engine.commits, "置換を混ぜて確定しない")
-        self.assertEqual("", self.engine.marked)
-        # 続けて入力できる
-        self.type_text("ka")
-        self.assertTrue(self.special(IBus.KEY_Return))
-        self.assertEqual("I love sushi がすきか", self.engine.document)
-
-    def test_enter_still_applies_the_previous_replacement(self):
-        # Return で確定したときは、これまでどおり置換が入る (focus-out と違って順序が守られる)。
-        self.type_text("I")
-        self.special(IBus.KEY_space)
-        self.type_text("love")
-        self.special(IBus.KEY_space)
-        self.type_text("sushi")
-        self.special(IBus.KEY_space)
-        self.type_text("gasuki")
-        self.assertTrue(self.special(IBus.KEY_Return))
-        self.assertEqual("I love すしがすき", self.engine.document)
+        # 消せる入力欄では、消えたことを確かめて、以降も確定し直す。
+        self.replace_previous()
+        self.assertFalse(self.engine._delete_failed)
 
     def test_focus_out_tells_the_core_that_ibus_committed(self):
         # 表示中の preedit は IBus が確定するので、本体には committed (表示のまま確定された) を 1 回だけ送り、
-        # 本体からの確定 (置換を含む) を入れない
+        # 本体からの確定を入れない
         sent = []
         send = self.engine.send
 
@@ -445,26 +392,14 @@ class IntegrationTests(unittest.TestCase):
 
     def test_reconversion_replaces_matching_previous_text(self):
         self.engine.document = "previous"
-        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "currentWord": None, "moveCaretBack": 0, "insertByPaste": False}], "view": None})
+        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
         self.assertEqual("replacement", self.engine.document)
 
     def test_reconversion_counts_code_points(self):
         # IBus はコードポイント単位で消す (😊 は 1)。消す文字数は remove から数える。
         self.engine.document = "pasted😊"
-        self.engine._apply({"commits": [{"text": "笑", "removeBefore": "😊", "currentWord": None, "moveCaretBack": 0, "insertByPaste": False}], "view": None})
+        self.engine._apply({"commits": [{"text": "笑", "removeBefore": "😊", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
         self.assertEqual("pasted笑", self.engine.document)
-
-    def test_typing_after_paste_keeps_pasted_text(self):
-        # #516: 貼り付けた後に、前の語を確定し直す流れになっても、貼り付けた文を消さない (実際の流れ)。
-        self.type_text("i")
-        self.special(IBus.KEY_space)
-        self.special(IBus.KEY_Return)
-        committed = self.engine.document
-        self.assertTrue(committed, "前の語が確定している")
-        self.engine.document += "pasted sentence"
-        self.type_text("want ")
-        self.assertTrue(self.engine.document.startswith(committed + "pasted sentence"), self.engine.document)
-        self.assertIn("want", self.engine.document)
 
     def test_manual_width_and_kana(self):
         self.type_text("@kuraido")
@@ -509,7 +444,7 @@ class IntegrationTests(unittest.TestCase):
         # 空の括弧を確定したあと、キャレットを括弧の中に戻す (← をアプリに送る)
         forwarded = []
         self.engine.forward_key_event = lambda keyval, keycode, state: forwarded.append((keyval, state))
-        self.engine._apply({"commits": [{"text": "「」", "removeBefore": None, "currentWord": None, "moveCaretBack": 1, "insertByPaste": False}], "view": None})
+        self.engine._apply({"commits": [{"text": "「」", "removeBefore": None, "moveCaretBack": 1, "insertByPaste": False}], "view": None})
         self.assertEqual([(IBus.KEY_Left, 0), (IBus.KEY_Left, IBus.ModifierType.RELEASE_MASK)], forwarded)
 
     def test_alt_keys_are_not_forwarded(self):
@@ -617,20 +552,19 @@ class IntegrationTests(unittest.TestCase):
     def test_recommit_deletes_without_hiding_preedit(self):
         # 確定し直し (remove あり) でも、確定の前に preedit を消す更新を送らない。
         # 送ると Chromium 系 (Wayland text-input-v3) が変換中の文字を確定と解釈して挿入し (issue #486)、
-        # 続く削除がずれた位置を消して壊れる (い + want → いwanI want)。
+        # 続く削除がずれた位置を消して壊れる。
         # 変換中の文字は surrounding の削除対象にならないので、消してから入れてよい。
         # 確定のあとの preedit クリアは下の else 側が送る (test_preedit_cleared_after_commit)。
-        self.type_text("i")
-        self.special(IBus.KEY_space)
-        self.special(IBus.KEY_Return)
+        self.engine.document = "previous"
         self.type_text("want")
-        self.special(IBus.KEY_Return)
-        self.assertIn("I want", self.engine.commits)
+        self.assertTrue(self.engine.marked, "変換中の文字を出している")
+        self.engine._apply({"commits": [{"text": "replacement", "removeBefore": "previous", "moveCaretBack": 0, "insertByPaste": False}], "view": None})
+        self.assertIn("replacement", self.engine.commits)
         events = self.engine.events
         last_commit = max(i for i, (kind, _) in enumerate(events) if kind == "commit")
         delete = next(i for i, (kind, _) in enumerate(events) if kind == "delete_surrounding")
         self.assertLess(delete, last_commit, "確定し直しの削除がコミットの前にある")
-        # 「want」の preedit 表示の後、「I want」のコミットまでの間に空の preedit 更新が無い。
+        # 変換中の文字の表示の後、確定し直しのコミットまでの間に空の preedit 更新が無い。
         shown = max(i for i in range(last_commit)
                     if events[i][0] == "preedit" and events[i][1] != "")
         middle = events[shown + 1:last_commit]

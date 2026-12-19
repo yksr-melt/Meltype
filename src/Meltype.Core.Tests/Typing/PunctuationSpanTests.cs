@@ -91,20 +91,6 @@ public static class PunctuationSpanTests
     }
 
     [Fact]
-    public static void WordWithCommaMark_CanBeCorrected()
-    {
-        // 語の中の ， (胃，) は入力欄にそのまま入るので、確定し直すときは入力欄の文字 (設定の句読点を戻す前) と比べる
-        var k = new TypingHarness.Keyboard(converter: new CommaConverter()) { Punctuation = Period };
-        k.Type("i want ");
-        Assert.Equal("I want ", k.Host.Document);
-    }
-
-    private sealed class CommaConverter : TestConverter
-    {
-        public override string? Convert(string hiragana, string? before) => hiragana == "い" ? "胃，" : null;
-    }
-
-    [Fact]
     public static void EngineAnswers_AreSplitAtTypedMarks()
     {
         static string Split(string reading, string text, bool userWord = false) =>

@@ -8,10 +8,10 @@ use super::*;
 /// 変換中の文字を確定するきっかけ
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Trigger {
-    /// キー・英数への切り替えなど。キャレットを確定した文字の後ろに置き、前の語を確定し直してよい
+    /// キー・英数への切り替えなど。キャレットを確定した文字の後ろに置く
     Key,
     /// クリック・矢印・ほかのソフトが送り込んだ文字など、キャレットがアプリの側で動いた。
-    /// キャレットはアプリが動かした所のままにし (クリックした所に打てるように)、前の語を確定し直さない
+    /// キャレットはアプリが動かした所のままにし (クリックした所に打てるように)
     CaretMoved,
     /// 別の入力欄・アプリに移った。CaretMoved と同じく、キャレットを動かさない
     FocusLeft,
@@ -66,7 +66,7 @@ impl Ime {
             }
             None => {
                 self.input.replace(Input::Idle);
-                // 入力欄の文字は、アプリが書き換えたかもしれない: 前に確定した語を、次のキーで確定し直さない (関係ない文字を消さないように)
+                // 入力欄の文字は、アプリが書き換えたかもしれない: 直前の確定を次の語の文脈に使わない
                 self.committed_outside(field.as_ref());
             }
         }
@@ -312,19 +312,17 @@ impl Ime {
 }
 
 /// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無い・決められなければ None。
-/// 旧欄への反映では確定し直し (removeBefore) をせず、今の語だけを入れる。キャレットも動かさない
+/// 旧欄への反映では確定し直し (removeBefore) をしないので、確定し直しを含む応答は None。キャレットも動かさない
 pub(super) fn commit_text(result: &Outcome) -> Option<Wide> {
     if result.commits.is_empty() {
         return None;
     }
     let mut text = Wide::default();
     for commit in &result.commits {
-        let part = match (&commit.remove_before, &commit.current_word) {
-            (None, _) => &commit.text,
-            (Some(_), Some(current)) => current,
-            (Some(_), None) => return None,
-        };
-        text = Wide::concat(&[&text, part]);
+        if commit.remove_before.is_some() {
+            return None;
+        }
+        text = Wide::concat(&[&text, &commit.text]);
     }
     Some(text)
 }

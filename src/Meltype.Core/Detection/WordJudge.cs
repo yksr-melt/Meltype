@@ -96,35 +96,6 @@ internal sealed class WordJudge
     public static bool IsTechnicalEnglishWord(ReadOnlySpan<char> lower) => TechnicalEnglishWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
     /// <summary>
-    /// 英語とも日本語とも読める語か (i, sushi, make, repo): 英単語で、ローマ字としても最後まで読める (母音か ん で終わる)。
-    /// 確定した後で前後の文脈と食い違ったら、確定し直す対象になる。
-    /// </summary>
-    public bool IsAmbiguousWord(string raw)
-    {
-        if (raw.Length == 0 || !raw.All(char.IsAsciiLetter) || raw.Any(char.IsAsciiLetterUpper)) return false;
-        var lower = raw.ToLowerInvariant();
-        if (!_english.Words.ContainsWord(lower) || ProperNouns.Contains(lower)) return false;
-        return Romaji.Analyze(lower, final: true) is { IsValid: true, Partial: "" };
-    }
-
-    /// <summary>
-    /// 確実に英語の語か (want, google, Tokyo): ローマ字として読めない・子音で終わる英単語・固有名詞・大文字で始まる。
-    /// 前後の文脈にかかわらず英語なので、直前に確定した語を確定し直す根拠にできる。
-    /// </summary>
-    public bool IsDefinitelyEnglish(string raw)
-    {
-        if (raw.Length == 0 || !raw.All(char.IsAsciiLetter)) return false;
-        if (char.IsAsciiLetterUpper(raw[0])) return true;
-        var lower = raw.ToLowerInvariant();
-        if (ProperNouns.Contains(lower)) return true;
-        var analysis = Romaji.Analyze(lower, final: true);
-        if (!analysis.IsValid) return _english.Words.ContainsWord(lower) || _english.IsPrefix(lower) || lower.Length >= 4;
-        // 確定するときに呼ぶので、語は打ち終わっている (it が itai の打ちかけかは気にしない)。
-        var word = _english.Words.ContainsWord(lower) || IsCommonEnglishWord(lower);
-        return word && analysis.Partial.Length > 0;
-    }
-
-    /// <summary>
     /// Space を押した時点で、かなにならない子音が残る英単語か (my, by, meeting)。日本語として変換しても子音が残るだけなので、
     /// 英語として確定して空白を入れる。
     /// </summary>

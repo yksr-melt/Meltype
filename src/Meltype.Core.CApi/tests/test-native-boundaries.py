@@ -87,7 +87,7 @@ class NativeBoundaryTests(unittest.TestCase):
     @staticmethod
     def commit(text):
         """確定し直さない確定 (本体は項目を毎回すべて出す)"""
-        return {"text": text, "removeBefore": None, "currentWord": None, "moveCaretBack": 0, "insertByPaste": False}
+        return {"text": text, "removeBefore": None, "moveCaretBack": 0, "insertByPaste": False}
 
     def assert_pass(self, result, text=None):
         self.assertFalse(result["consumed"])

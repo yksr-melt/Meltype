@@ -50,7 +50,7 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
             let text = if fake.commit_result.is_empty() { fake.pending_text.clone() } else { fake.commit_result.clone() };
             fake.committed_text.push(text.clone());
             fake.commit_fields.push(!event["field"].is_null());
-            commits = json!([{"text": text, "removeBefore": null, "currentWord": null, "moveCaretBack": 0, "insertByPaste": false}]);
+            commits = json!([{"text": text, "removeBefore": null, "moveCaretBack": 0, "insertByPaste": false}]);
             fake.pending_text.clear();
         } else if kind == "CommittedByApp" {
             fake.app_commits += 1;

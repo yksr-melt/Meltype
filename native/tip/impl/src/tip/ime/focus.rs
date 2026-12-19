@@ -172,7 +172,7 @@ impl Ime {
         let Ok(changed) = (unsafe { record.GetSelectionStatus() }) else { return };
         let Some(c) = self.composing_in(context) else {
             // 変換していないとき (変換中の文字が別の入力欄に残っているときも) に、キャレットが動いた・文字が変わった。
-            // コードの行の判定・前の語の確定し直しは、Meltype.exe が今のキャレットの前の文字で決める
+            // コードの行の判定は、Meltype.exe が今のキャレットの前の文字で決める
             self.send_caret(cookie, context, record, changed.as_bool());
             return;
         };

@@ -115,7 +115,6 @@ internal class CoreConfig(private val directory: File) {
 
         const val AUTO_DETECTION = "AutoDetection"
         const val DIRECT_MODE_AUTO_DETECT = "DirectModeAutoDetect"
-        const val AUTO_CORRECT_AFTER_COMMIT = "AutoCorrectAfterCommit"
         const val SIGIL_WORDS_DIRECT = "SigilWordsDirect"
         const val LAUGHTER_AFTER_KANA = "LaughterAfterKana"
         const val ENGLISH_FIRST_INPUT = "EnglishFirstInput"

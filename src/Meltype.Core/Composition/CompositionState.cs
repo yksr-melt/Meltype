@@ -63,12 +63,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
     /// <summary>このキーで始める入力の、打ち始めの / を中黒 (・) にするか (<see cref="CompositionTextState.SlashAtStart"/>)。</summary>
     public bool SlashAtStart { get; init; }
 
-    /// <summary>
-    /// 入力欄の確定済みの文字を消せるか。消せない入力欄 (Linux で周りの文字の削除に対応していないアプリ) では、
-    /// 確定し直すと元の文字が残ったまま書き足されてしまう (api → apiあぴ) ので、確定し直さない。
-    /// </summary>
-    public bool CanDeleteBackward { get; init; } = true;
-
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
 }
@@ -103,18 +97,11 @@ internal sealed record KeyLayer(KanaLayoutEngine KanaLayout, ImmutableHashSet<in
 
 internal enum ConversionTrigger { Other, Space, Tab }
 
-/// <summary>自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。</summary>
-internal sealed record OwnCommit(string? Shown, string Text);
-
 /// <summary>
-/// 直前の確定 (出来事をまたいで残す)。
-/// Own は最後の確定の記録で、キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
-/// Correctable は続けて確定した、英語とも日本語とも読める語 (古い順)。make sure you → have で全部英語に直す。
+/// 自分の確定の記録。Shown は確定したときにフロントが渡したキャレットの前の文字 (読めなければ null)、Text は確定した後のキャレットの前の文字 (末尾の 20 文字まで)。
+/// キャレットの前が読めないときと、確定がまだ入っていないときの文脈に使う (<see cref="CompositionContext.ContextOf"/>)。
 /// </summary>
-internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Correctable)
-{
-    public static readonly LastCommit None = new(null, []);
-}
+internal sealed record OwnCommit(string? Shown, string Text);
 
 /// <summary>
 /// 1 回の変換 (Space などで始めてから、確定するか取り消すまで) の値。書き換えず、操作のたびに新しい値を作る。
@@ -122,8 +109,7 @@ internal sealed record LastCommit(OwnCommit? Own, ImmutableList<CommitRecord> Co
 /// 区切りを動かしたときは、変換し直した文節の並びを新しい文の案にする (並びを区切りの位置から毎回作り直すと、変換エンジンへの要求が増える)。
 /// </summary>
 /// <param name="StartedBy">
-/// 変換を始めたキー。Space なら語の後に空白を打とうとした、とも取れる (確定し直して英語にするときに空白を足す)。
-/// Tab なら変換中の Tab で候補を送る (issue #219)。
+/// 変換を始めたキー。Tab なら変換中の Tab で候補を送る (issue #219)。
 /// </param>
 /// <param name="PreferJapanese">Shift+Space で、英語と判定した語もローマ字として読んで変換した。届いた答えで作り直すときも同じにする。</param>
 internal sealed record Conversion(IReadOnlyList<Clause> Clauses, ConversionTrigger StartedBy, bool PreferJapanese, ConversionEdits Edits)
@@ -274,6 +260,6 @@ internal sealed class CompositionState
     /// <summary>物理キーの層。</summary>
     public KeyLayer Keys = KeyLayer.Initial;
 
-    /// <summary>直前の確定。</summary>
-    public LastCommit Last = LastCommit.None;
+    /// <summary>直前の確定 (出来事をまたいで残す)。</summary>
+    public OwnCommit? Last;
 }

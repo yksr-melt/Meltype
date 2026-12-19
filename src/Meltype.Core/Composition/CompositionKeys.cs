@@ -64,7 +64,7 @@ internal static class CompositionKeys
 
         // 修飾キーの押下そのものは、変換ボックスを変えずにアプリに通す。Shift・Ctrl は続くキーのフラグとして届き、そこで大文字・文節の長さ・Ctrl のショートカットに使う。
         // 押下を使うと、Meltype キーボードのフックは押下を OS に届けないので、続くキーに Shift・Ctrl が付かない (#2012)。
-        // 修飾キーだけではキャレットは動かないので、直前の語は確定し直せるままにする。Windows キーは単独で離すとスタートメニューに移るので、確定してから通す
+        // Windows キーは単独で離すとスタートメニューに移るので、確定してから通す
         if (VirtualKeys.IsModifier(vk))
         {
             if (vk is VirtualKeys.LWin or VirtualKeys.RWin) CompositionCommit.CommitIfAny(state, env);
@@ -75,7 +75,7 @@ internal static class CompositionKeys
         // 入力中なら今までどおり変換ボックスに入れる (3 + ji → 3時 のように続けて変換できる)
         if (state.Scene is not CompositionScene.WithInput && !key.Control && !key.Modifier && vk is >= 0x60 and <= 0x6F)
         {
-            KeyStrokes.PassKey(state, env);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         if (key.Control && state.Scene is CompositionScene.WithInput withInput)
@@ -87,7 +87,7 @@ internal static class CompositionKeys
         {
             // Ctrl / Alt / Command のショートカットの前に確定する。
             CompositionCommit.CommitIfAny(state, env);
-            KeyStrokes.PassKey(state, env);
+            CompositionOutput.PassCurrent(env);
             return;
         }
         if (!env.BypassKanaLayout && HandleKanaLayout(state, env, key)) return;
@@ -106,7 +106,6 @@ internal static class CompositionKeys
         if (key.Vk == VirtualKeys.Convert)
         {
             if (ConversionStart.ReconversionSelectionNow(env) is not { } selection || string.IsNullOrWhiteSpace(selection.Reading)) return;
-            CompositionLifecycle.ForgetCorrectable(state);
             // ローマ字のまま入った文は、日本語にする所が無ければ何もしない (英字をローマ字として読んだ候補を出さない)
             if (Sentences.IsRomajiText(selection.Text))
             {
@@ -132,7 +131,7 @@ internal static class CompositionKeys
                 Config.SpaceWidth.Standard => false,
                 _ => throw new InvalidOperationException($"不明な SpaceWidth: {spaceWidth}"),
             };
-            CompositionCommit.CommitText(state, env, ComposedText.Of(halfWidth ? SpanKind.English : SpanKind.Japanese, halfWidth ? " " : "　"), english: false);
+            CompositionCommit.CommitText(state, env, ComposedText.Of(halfWidth ? SpanKind.English : SpanKind.Japanese, halfWidth ? " " : "　"));
             return;
         }
         var c = KeyStrokes.CharOf(key);
@@ -143,7 +142,7 @@ internal static class CompositionKeys
             if (env.ClassifyDirect is null || key.Shift || char.IsAsciiLetterUpper(c!.Value))
             {
                 Diagnostics.Log.Info($"英数状態: {Diagnostics.Log.Text(c.ToString()!, env.Settings.LogTypedText)}は大文字 / Shift なので英語のまま");
-                KeyStrokes.PassKey(state, env);
+                CompositionOutput.PassCurrent(env);
                 CompositionLifecycle.StartEnglishWord(state);
             }
             else CompositionDirectInput.Hold(state, CompositionLifecycle.StartJudging(state, env), env, key);
@@ -156,7 +155,7 @@ internal static class CompositionKeys
             CompositionLifecycle.UpdateInput(state, begun, begun with { Text = begun.Text.Append(c!.Value) });
             return;
         }
-        KeyStrokes.PassKey(state, env);
+        CompositionOutput.PassCurrent(env);
     }
 
     /// <summary>

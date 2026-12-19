@@ -286,6 +286,19 @@ public static class SettingsJsonTests
     }
 
     [Fact]
+    public static void SettingsJson_ReadsRemovedAutoCorrectAfterCommit()
+    {
+        // 消した「確定後も直す」(AutoCorrectAfterCommit) が書いてあっても、ほかの設定を既定値に戻さずに読む
+        using var directory = new TempDirectory();
+        var path = directory.Write("config.json", "{ \"AutoCorrectAfterCommit\": true, \"SpaceAroundEnglish\": false, " +
+                                                  "\"Profiles\": [ { \"Name\": \"趣味\", \"Values\": { \"AutoCorrectAfterCommit\": false, \"LiveConversion\": false } } ] }");
+        var loaded = Settings.Load(path);
+        Assert.True(!loaded.SpaceAroundEnglish, "ほかの設定はそのまま");
+        Assert.True(!File.Exists(path + ".broken"), "壊れたファイルとして扱わない");
+        Assert.True(!loaded.SwitchProfile("趣味").LiveConversion, "プロファイルのほかの値もそのまま");
+    }
+
+    [Fact]
     public static void SettingsJson_V7ValuesMoveToV8Choices()
     {
         // v8 で 1 つの選択肢にまとめた項目・アプリ別設定に移したアプリの一覧は、一番上とプロファイルの両方で移す。消した項目は保存で消える
