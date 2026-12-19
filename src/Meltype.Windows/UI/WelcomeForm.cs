@@ -59,16 +59,20 @@ internal sealed class WelcomeForm : Form
         ]));
         body.Controls.Add(Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。"));
 
-        body.Controls.Add(Heading("困ったら"));
-        var last = Paragraph("画面右下のタスクトレイの Meltype のアイコン (見当たらなければ「^」の中) をクリックして開く「Meltype」に、設定・ユーザー辞書 (ほかの日本語入力の辞書の取り込みもここ)・学習データ・不具合の報告があります。この画面は「Meltype」の最初のページの「使い方」でまた開けます。");
+        body.Controls.Add(Heading("設定の開き方"));
+        body.Controls.Add(Paragraph("画面右下のタスクトレイの Meltype のアイコン (見当たらなければ「^」の中) をクリックします。インストール版ではスタートメニューの「Meltype」からも開けます。"));
+        var last = Paragraph("設定画面には、ユーザー辞書 (ほかの日本語入力の辞書の取り込みもここ)・学習データ・不具合の報告があります。最初のページの「使い方」でこの画面をまた開けます。");
         // 自動スクロールの枠は下の余白 (Padding) を含めないので、最後の段落の下に余白を取って見切れないようにする
         last.Margin = new Padding(0, 0, 0, 24);
         body.Controls.Add(last);
 
         var close = new Button { Text = "はじめる", AutoSize = true, DialogResult = DialogResult.OK, Padding = new Padding(12, 2, 12, 2) };
         close.Click += (_, _) => Close();
+        var settings = new Button { Text = "設定を開く", AutoSize = true, Padding = close.Padding };
+        settings.Click += (_, _) => SettingsApp.Show();
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(10), BackColor = SystemColors.Control };
         buttons.Controls.Add(close);
+        buttons.Controls.Add(settings);
 
         // 「試してみる」はスクロールする本文の外に置く。本文の中だと、打っている途中にスクロールしたとき、
         // 欄だけが動いて変換ボックスが元の位置に残っていた

@@ -18,7 +18,9 @@ $config = Join-Path $env:LOCALAPPDATA 'Meltype\config.json'
 $log = Join-Path $testRoot 'install.log'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Meltype'
 $innoKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Meltype_is1'
-$shortcuts = 'Startup', 'Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) 'Meltype.lnk' }
+$startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Meltype.lnk'
+$startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Meltype.lnk'
+$shell = New-Object -ComObject WScript.Shell
 
 # 引数があれば (--exit) すぐ終わり、無ければ本物の Meltype のように動き続ける。
 $dummy = @'
@@ -78,6 +80,11 @@ function Wait-Meltype {
 
 function Get-InstalledVersion { (Get-Item -LiteralPath $exe).VersionInfo.ProductVersion }
 
+function Assert-SettingsShortcut {
+    $destination = $shell.CreateShortcut($startMenu).TargetPath
+    Assert-True ($destination -eq (Join-Path $target 'MeltypeSettings.exe')) "スタートメニューの「Meltype」が設定アプリを開かない: $destination"
+}
+
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 try {
     dotnet publish (Join-Path $repo 'src\Meltype.Setup\Meltype.Setup.csproj') -c Release -r win-x64 -o (Split-Path $engine) -p:DebugType=none
@@ -87,13 +94,16 @@ try {
     Assert-True ($code -eq 0) "新規インストールの終了コード: $code"
     Assert-True ((Get-InstalledVersion) -eq '1.0.0') 'Meltype.exe が入っていない'
     $running = Wait-Meltype
-    foreach ($shortcut in $shortcuts) { Assert-True (Test-Path -LiteralPath $shortcut) "ショートカットが無い: $shortcut" }
+    Assert-True ($shell.CreateShortcut($startup).TargetPath -eq $exe) 'スタートアップが Meltype.exe を起動しない'
+    Assert-SettingsShortcut
     Assert-True ((Get-ItemProperty -LiteralPath $key).DisplayVersion -eq '1.0.0') '「設定 → アプリ」の版が違う'
     Write-Host 'PASS: 新規インストール'
 
     # 1.8.0 までの Inno Setup のインストーラーで入れたものの残り
     Set-Content -LiteralPath (Join-Path $target 'unins000.exe') -Value 'Inno Setup のアンインストーラー'
     New-Item -Path $innoKey -Force | Out-Null
+    # 1.7.1 のスタートメニューはスタートアップと同じく Meltype.exe を起動する (#2981)
+    Copy-Item -LiteralPath $startup -Destination $startMenu -Force
 
     New-Item -ItemType Directory -Path (Split-Path $config) -Force | Out-Null
     Set-Content -LiteralPath $config -Value '{}'
@@ -102,6 +112,7 @@ try {
     Assert-True ((Get-InstalledVersion) -eq '2.0.0') '新しい版に置き換わっていない'
     $updated = Wait-Meltype
     Assert-True ($updated.Id -ne $running.Id) '動いていた Meltype が止まっていない'
+    Assert-SettingsShortcut
     Assert-True (Test-Path -LiteralPath $config) '更新で設定が消えた'
     Assert-True ((Get-ItemProperty -LiteralPath $key).DisplayVersion -eq '2.0.0') '「設定 → アプリ」の版が更新されていない'
     Assert-True (Test-Path -LiteralPath $log) '更新のログが無い'
@@ -147,7 +158,7 @@ try {
     Assert-True ($code -eq 0) "アンインストールの終了コード: $code"
     Assert-True (-not (Test-Path -LiteralPath $target)) 'インストール先が残った'
     Assert-True (-not (Test-Path -LiteralPath $key)) '「設定 → アプリ」の項目が残った'
-    foreach ($shortcut in $shortcuts) { Assert-True (-not (Test-Path -LiteralPath $shortcut)) "ショートカットが残った: $shortcut" }
+    foreach ($shortcut in $startup, $startMenu) { Assert-True (-not (Test-Path -LiteralPath $shortcut)) "ショートカットが残った: $shortcut" }
     Assert-True (-not (Get-Process Meltype -ErrorAction SilentlyContinue)) 'Meltype が動いたまま'
     Assert-True (Test-Path -LiteralPath $config) '画面の無いアンインストールで設定が消えた'
     # uninstall.exe は一時フォルダーに移った自分を、終わってから cmd に消させる (数秒待ってから消す)
