@@ -10,6 +10,20 @@ namespace Meltype.Tests;
 public static class CodeProfileTests
 {
     [Fact]
+    public static void ManualCodeInput_OverridesAppClassification()
+    {
+        var settings = new Settings();
+        var field = new ImeField { Title = "README.md" };
+        var terminal = new ImeField { Traits = [ImeTrait.Terminal] };
+        Assert.True(CodeLines.CodeFocusOf(field, settings) == CodeFocus.None, "既定は一般の文書");
+        settings.CodeInput = CodeInputMode.Code;
+        Assert.True(CodeLines.CodeFocusOf(field, settings) == CodeFocus.Editor, "アプリの情報がない欄でもコード入力");
+        Assert.True(CodeLines.CodeFocusOf(terminal, settings) == CodeFocus.Terminal, "ターミナルの扱いを残す");
+        settings.CodeInput = CodeInputMode.General;
+        Assert.True(CodeLines.CodeFocusOf(terminal, settings) == CodeFocus.None, "一般に切り替える");
+    }
+
+    [Fact]
     public static void CodeText_MultiLineStringsAndComments()
     {
         var settings = new Settings();

@@ -215,6 +215,13 @@ public sealed class SettingsProfile
     public SettingsProfile Clone() => new() { Name = Name, Values = Values?.DeepClone() as JsonObject };
 }
 
+public enum CodeInputMode
+{
+    [Description("アプリに合わせる")] Auto,
+    [Description("コード")] Code,
+    [Description("一般")] General,
+}
+
 /// <summary>アプリの種類。アプリに合わせて、英語と日本語のどちらを基本にするかを変える。</summary>
 public enum AppProfile
 {
@@ -287,6 +294,10 @@ public sealed class Settings
     [Category("英語 / 日本語の判定"), DisplayName("@ の後ろを英語にする"),
      Description("OFF: @tanakasan → @田中さん")]
     public bool EnglishMentions { get; set; } = true;
+
+    [Category("英語 / 日本語の判定"), DisplayName("コード入力"),
+     Description("アプリに合わせる代わりに、どのアプリでもコードまたは一般の入力にします。ゲームは除きます。")]
+    public CodeInputMode CodeInput { get; set; } = CodeInputMode.Auto;
 
     // コード入力のコメントの記号は、設定画面でこの順に並ぶ。言語ごとに探せるよう、組で使う // と /* を並べ、使う人の少ない REM を最後にする
     [Category("英語 / 日本語の判定"), DisplayName("コード入力の // コメント")]
