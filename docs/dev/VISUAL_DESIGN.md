@@ -15,6 +15,10 @@ Meltype の色は、ロゴ (`web/public/favicon.svg`) の水色 `#3AAEE8` とピ
 | Soft (SkySoft・PinkSoft) | 淡い地 (リリースノートの上の帯のグラデーション・節の見出し) | `#DDF1FC`・`#FFDCE9` (ダーク `#173A55`・`#4A2338`) |
 | Empty | 図 (打鍵数) の 0 のマス・空の帯 | `#F1EEF4` (ダーク `#2E2A3A`) |
 
+## 設定アプリのカスタム配色
+
+設定アプリの起動時にデータフォルダーの `theme.json` を読み、`Light` と `Dark` ごとに `MeltypeTheme.Colors` の同名の色を上書きする。指定は不透明な `#RRGGBB` だけ。未指定・不正な値には既定色を使う。インストーラーには適用しない。
+
 ## 画面ごとに違う値
 
 - 設定アプリの Sky は `#4FB9EE`・SkyDeep は `#2B8CC8` で、ロゴの水色より淡い。

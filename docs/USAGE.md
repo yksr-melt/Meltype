@@ -98,6 +98,19 @@ macOS と Linux では、登録した CapsLock で切り替えると CapsLock �
 
 ゲーム (Steam などのゲームのフォルダーにあるアプリと、Unity・Unreal Engine・SDL・GLFW で作ったアプリ) は、Meltype が見分けます。Windows の Meltype IME は英数で始まり、日本語で確定・取り消しすると英数に戻ります。Meltype キーボードは、チャット欄が開くまで処理を止めます (チャット欄が開くと日本語入力になり、閉じると英数に戻ります。ゲームがチャット欄を開いたときだけ IME を使う場合)。
 
+### 設定画面の色を変える
+
+データフォルダーに `theme.json` を作り、設定画面を開き直します。OS のライトとダークにそれぞれ色を指定できます。次の例は背景と左側の一覧の色を変えます。
+
+```json
+{
+  "Light": { "MeltBackground": "#FFF8F0", "MeltSidebar": "#F5EADF" },
+  "Dark": { "MeltBackground": "#151923", "MeltSidebar": "#202634" }
+}
+```
+
+カードの背景は `MeltCard`、文字は `MeltInk`、説明文は `MeltMuted` です。色は `#RRGGBB` で指定します。読みづらくなったらファイル名を変更して設定画面を開き直すと、既定の色に戻ります。変換候補の配色は変わりません。
+
 <a name="コードエディターとターミナル"></a>
 
 ## コードエディターとターミナル

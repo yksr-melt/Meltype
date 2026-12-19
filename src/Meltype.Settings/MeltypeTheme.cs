@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
@@ -45,12 +46,37 @@ internal static class MeltypeTheme
         ("MeltTilePinkInk", "#D2457A", "#FFAACB"),
     ];
 
-    public static void Apply(Application app)
+    // 設定画面で配色を元に戻せなくなると困るので、ファイルを消せば必ず既定の色で起動できるようにする。
+    private static JsonDocument? ReadTheme()
     {
+        try
+        {
+            using var stream = File.OpenRead(Path.Combine(Config.AppPaths.DataDirectory, "theme.json"));
+            return JsonDocument.Parse(stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static Color ThemeColor(JsonDocument? theme, string variant, string key, string fallback)
+    {
+        if (theme?.RootElement is { ValueKind: JsonValueKind.Object } root &&
+            root.TryGetProperty(variant, out var colors) && colors.ValueKind == JsonValueKind.Object &&
+            colors.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String &&
+            value.GetString() is { Length: 7 } text && text[0] == '#' && Color.TryParse(text, out var color))
+            return color;
+        return Color.Parse(fallback);
+    }
+
+    public static void Apply(Application app, bool customize)
+    {
+        using var theme = customize ? ReadTheme() : null;
         foreach (var (variant, pick) in new[] { (ThemeVariant.Light, 0), (ThemeVariant.Dark, 1) })
         {
             var dictionary = new ResourceDictionary();
-            foreach (var (key, light, dark) in Colors) dictionary[key] = new SolidColorBrush(Color.Parse(pick == 0 ? light : dark));
+            foreach (var (key, light, dark) in Colors) dictionary[key] = new SolidColorBrush(ThemeColor(theme, pick == 0 ? "Light" : "Dark", key, pick == 0 ? light : dark));
             app.Resources.ThemeDictionaries[variant] = dictionary;
         }
         // ボタン・入力欄の角も丸める (Fluent の既定は 4)
