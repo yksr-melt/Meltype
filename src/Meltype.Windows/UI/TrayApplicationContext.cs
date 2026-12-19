@@ -26,6 +26,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
     private readonly Updater _updater;
+    private readonly System.Windows.Forms.Timer? _failureNotice;
     private readonly Config.LearningSaves _saves;
 
     public TrayApplicationContext(MeltypeEngine engine, AppState state, Config.LearningSaves saves)
@@ -90,7 +91,18 @@ internal sealed class TrayApplicationContext : ApplicationContext
         UpdateStatus();
         // 前回の更新に失敗していたら知らせる (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
         if (Updater.FailedVersion is { } failed)
-            _invoker.BeginInvoke(() => _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning));
+        {
+            // トレイ登録直後の BeginInvoke では Windows が受け付けても表示されないことがある (#1938)。
+            // 起動時の画面と重ならないように 3 秒後に一度だけ出し、通知を見逃してもアイコンから確認できるようにする。
+            _failureNotice = new System.Windows.Forms.Timer { Interval = 3000 };
+            _failureNotice.Tick += (_, _) =>
+            {
+                _failureNotice.Stop();
+                _tray.BalloonTipClicked -= OnUpdateBalloonClicked;
+                _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning);
+            };
+            _failureNotice.Start();
+        }
         // 初めての起動なら使い方、更新したあとの初めての起動ならその版のリリースノートを、設定アプリで見せる
         var screen = _state.TakeStartupScreen(AppInfo.Version, _engine.Settings.ShowReleaseNotesAfterUpdate);
         var firstRun = screen == StartupScreen.Welcome;
@@ -400,9 +412,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
             : _keyboard.Japanese ? "キーボード: 日本語" : "キーボード: 直接入力 (半角/全角 で日本語)";
         // Zenzai の状態は「Zenzai を使う」が ON のときだけ出す (issue #1152)
         var zenzai = _composition.Runtime.ZenzaiStatus() is { } running ? $"\nZenzai: {running}" : "";
-        // NotifyIcon.Text は 127 文字まで
-        var tip = $"Meltype — {status}{zenzai}";
-        _tray.Text = tip.Length > 127 ? tip[..127] : tip;
+        _tray.Text = TrayText(status + zenzai, Updater.FailedVersion);
+    }
+
+    internal static string TrayText(string status, string? failedVersion)
+    {
+        // NotifyIcon.Text は 127 文字まで。状態が長くても前回の失敗を先に見せる。
+        var failure = failedVersion is null ? "" : $"前回の更新失敗 ({failedVersion})\n";
+        var tip = $"Meltype — {failure}{status}";
+        return tip.Length > 127 ? tip[..127] : tip;
     }
 
     /// <summary>
@@ -446,6 +464,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // フォームが使う変換サービスより先に、フォームを閉じる。
         _updateCheckForm?.Close();
         _composition.Dispose();
+        _failureNotice?.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
         _registerHotkey?.Dispose();
