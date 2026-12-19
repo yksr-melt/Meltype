@@ -38,6 +38,9 @@ public sealed class MeltypeRuntime : IDisposable
     private LogFile? _logFile;
     private bool _logClosed;
 
+    /// <summary>設定「ファイルにログを残す」の書き出し先。</summary>
+    public static string LogFilePath(string dataDirectory) => Path.Combine(dataDirectory, "meltype.log");
+
     /// <param name="dataDirectory">設定・辞書・学習データの置き場所 (<see cref="AppPaths.DataDirectory"/>。テストでは一時フォルダー)。</param>
     /// <param name="nowPlaying">再生中の曲を OS から読み始める (テストでは読まない)。</param>
     /// <param name="saves">学習データをまとめて保存する時間と時計。null なら変わるたびにすぐ保存する。</param>
@@ -54,7 +57,7 @@ public sealed class MeltypeRuntime : IDisposable
         {
             lock (_logGate)
             {
-                if (loaded.FileLog && !_logClosed) _logFile ??= new LogFile(Path.Combine(dataDirectory, "meltype.log"));
+                if (loaded.FileLog && !_logClosed) _logFile ??= new LogFile(LogFilePath(dataDirectory));
                 else
                 {
                     _logFile?.Dispose();

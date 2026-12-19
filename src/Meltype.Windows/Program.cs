@@ -69,8 +69,12 @@ internal static class Program
             try { settings.Save(AppPaths.ConfigFile); } catch { }
         }
 
-        // ダウンロード済みの新しい版があれば、起動せずに更新する (インストーラーが新しい版を起動する)。
-        if (!AppPaths.IsPortable && Updater.ApplyStagedAtStartup(() => settings.AutoUpdate, settings.UpdatePrerelease)) return 0;
+        // 更新して終了する場合も、起動時の更新ログを破棄前に書き出す。
+        if (!AppPaths.IsPortable)
+        {
+            using var startupLog = settings.FileLog ? new LogFile(Ime.MeltypeRuntime.LogFilePath(AppPaths.DataDirectory)) : null;
+            if (Updater.ApplyStagedAtStartup(() => settings.AutoUpdate, settings.UpdatePrerelease)) return 0;
+        }
 
         Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => saves.FlushAll();
 
