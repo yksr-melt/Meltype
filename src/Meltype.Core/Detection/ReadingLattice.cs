@@ -336,9 +336,10 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return lattice.Words.IsDictionaryWord(joined);
         }
 
-        // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
+        // 子音の切り間違いで残る音は 1 音 (thing|う) なので、よく使う語のうち 3 音以上だけを切り間違いでない語にする
         private static bool IsCommonWord(string kana) => kana.Length >= 3 && JapaneseLexicon.CommonWordCost(kana) is not null;
 
+        // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
             edge.English && edge.End - edge.Start <= 2 && text[edge.Start..edge.End] is var span && span.All(char.IsAsciiLetterLower) &&
             lattice.Words.Romaji.AnalyzeFragment(span) is { IsValid: true, Partial: "" };
