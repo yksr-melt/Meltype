@@ -45,6 +45,13 @@ export interface Issue {
   message: string;
 }
 
+// 英単語の一覧 (treat-as-english.txt・english-before-suru.txt・math-functions.txt・romanized-japanese.txt)。Core は小文字にして読む
+const englishWords: Config = {
+  format: words((w) =>
+    /^[A-Za-z][A-Za-z0-9_'-]*$/.test(w) ? null : `「${w}」が英字の語でない`,
+  ),
+  keysOf: (line) => [[line.trim().toLowerCase(), line.trim().toLowerCase()]],
+};
 /**
  * 辞書ごとの扱い。各辞書には既定 (checkDictionary) と違う項目だけを書く。
  *   format    … # 以降を除いた行を渡すと、エラーの並び (null は問題なし) を返す。必須
@@ -55,13 +62,6 @@ export interface Issue {
  *   allowRepeats … 中身まで同じ重複を警告しないか。既定は警告する
  *   sections  … 節で決まりが変わる辞書の検査を作る関数。作った検査に 1 行ずつ (\r を除いた行全体) 渡すとエラーの並びを返す。既定は無し
  */
-// 英単語の一覧 (treat-as-english.txt・english-before-suru.txt・math-functions.txt)。Core は小文字にして読む
-const englishWords: Config = {
-  format: words((w) =>
-    /^[A-Za-z][A-Za-z0-9_'-]*$/.test(w) ? null : `「${w}」が英字の語でない`,
-  ),
-  keysOf: (line) => [[line.trim().toLowerCase(), line.trim().toLowerCase()]],
-};
 const dictionaries: Record<string, Config> = {
   // 英単語 カタカナ カタカナ …。Core は打った英字を小文字にして引く
   "katakana-spellings.txt": {
@@ -92,6 +92,7 @@ const dictionaries: Record<string, Config> = {
   "treat-as-english.txt": englishWords,
   "english-before-suru.txt": englishWords,
   "math-functions.txt": englishWords,
+  "romanized-japanese.txt": englishWords,
   "english-words.txt": {
     format: words((w) =>
       /^[a-z]{2,}$/.test(w) ? null : `「${w}」が小文字の英字の語でない`,

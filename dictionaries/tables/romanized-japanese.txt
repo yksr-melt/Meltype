@@ -1,0 +1,12 @@
+# Meltype 日本語の語のローマ字の綴りで、英語の文でも使われる語 (英単語として知っている語にし、英語の文の中に出てきても日本語のつもりのことがある語として扱う)
+# 設計書 §13: ローマ字として読めるだけでは英語に切り替えない
+# 日本人の姓は日本語として打つことの方が多いので、ここには入れない。
+kana sushi radio karaoke karate tsunami anime manga ninja samurai tofu ramen kimono futon bonsai origami
+sake sumo tokyo osaka kyoto kobe nagoya yokohama hokkaido okinawa honda toyota mazda nissan subaru suzuki
+yamaha kawasaki sony nintendo pokemon sega capcom konami bandai namco zen haiku judo sensei otaku kawaii
+senpai matcha wasabi tempura udon soba miso tatami shogun geisha kamikaze tycoon honcho emoji ikebana
+sudoku koi dojo kaizen umami yakuza teriyaki sashimi edamame mochi aikido kendo kabuki banzai kanji
+hiragana katakana romaji hentai kaiju mecha shinto bento furoshiki tanuki shiba akita shiitake yuzu
+ramune gyoza takoyaki okonomiyaki onigiri nori dashi mirin sakura hanami ninjutsu jujitsu karoshi
+tamagotchi uniqlo muji rakuten toshiba hitachi panasonic fujitsu canon nikon ricoh kyocera mitsubishi
+sumitomo mizuho nomura daikin shimano asics mazinger gundam naruto dragonball doraemon totoro ghibli

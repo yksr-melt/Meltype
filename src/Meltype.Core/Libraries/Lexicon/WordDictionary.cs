@@ -38,7 +38,7 @@ internal enum WordClass
 internal sealed record WordReading(string Text, bool Shortened, bool Misspelled, bool Rare);
 
 /// <summary>英字の綴りのある語と、その RARE でない読み (<see cref="WordDictionary.SpelledWords"/>)。</summary>
-internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, bool Variant, ImmutableArray<string> Readings);
+internal sealed record SpelledWord(string Surface, string Spelling, WordClass Class, ImmutableArray<string> Readings);
 
 /// <summary>語の辞書の 1 行 (1 語)。</summary>
 internal sealed record Word(string Surface, WordClass Class, string? Spelling, bool Variant, IReadOnlyList<WordReading> Readings);
@@ -167,7 +167,7 @@ internal static class WordDictionary
                 {
                     if (!reading.Rare) texts.Add(line[reading.Text].ToString());
                 }
-                if (texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, facts.Variant, texts.ToImmutable()));
+                if (texts.Count > 0) words.Add(new(line[facts.Surface].ToString(), line[spelling].ToString(), facts.Class, texts.ToImmutable()));
             });
         }
         return words.ToImmutable();
