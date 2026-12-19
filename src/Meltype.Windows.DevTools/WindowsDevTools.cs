@@ -11,15 +11,6 @@ internal static class WindowsDevTools
     [STAThread]
     public static int Main(string[] args)
     {
-        // 不具合報告のフォームに自動で入れる実行環境 (Meltype の「不具合の報告・提案...」と同じもの)
-        if (args.FirstOrDefault() == "--report-info")
-        {
-            var environment = Diagnostics.ReportInfo.Environment(Config.Settings.Load(Config.AppPaths.ConfigFile));
-            Console.WriteLine(environment);
-            Console.WriteLine();
-            Console.WriteLine(AppInfo.GitHubReportUrl("2-misdetection.yml", environment));
-            return 0;
-        }
         // henkan-test / japanese-henkan-test を Windows で
         if (args.FirstOrDefault() is "--henkan" or "--jht" or "--jht-batch")
         {
@@ -85,14 +76,14 @@ internal static class WindowsDevTools
         if (args.FirstOrDefault() == "--tip-client") return TipHarness.Client(args[1].Replace("\\n", "\n"));
         if (args.FirstOrDefault() == "--render-forms")
         {
-            // 調査用: Meltype.exe の画面 (報告・使い方・入力モードの表示・変換ボックス) を表示せずに画像にする。
+            // 調査用: Meltype.exe の画面 (入力モードの表示・変換ボックス) を表示せずに画像にする。
             Application.EnableVisualStyles();
             var composition = new Composition.CompositionWindow();
             // 候補が 9 個より多いとき (ページに分けて出す) の見た目。2 ページ目の候補を選んでいる。
             composition.ShowView(new Composition.CompositionView("ぶれすれっど", ["ブレスレッド", "ぶれすれっど", "buresureddo"], 0, true, "Space/↓ 候補", Suggestion: "もしかして: ブレスレット　<Tab>で修正"), new Point(-5000, -5000));
             var indicator = new Composition.ModeIndicatorWindow();
             indicator.Flash(true, new Point(-5000, -5000), 1200);
-            foreach (var form in new Form[] { new UI.ReportDialog(new Config.Settings()), new UI.WelcomeForm(), indicator, composition })
+            foreach (var form in new Form[] { indicator, composition })
             {
                 using (form)
                 {
