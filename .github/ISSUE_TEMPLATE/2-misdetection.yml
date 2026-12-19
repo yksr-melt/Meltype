@@ -92,7 +92,7 @@ body:
     id: environment
     attributes:
       label: 実行環境
-      description: Meltype の「不具合の報告・提案...」→「GitHub で報告」から開くと自動で入ります (入力した文字は入りません)。
+      description: Meltype の「不具合の報告・提案」→「誤判定を報告…」から開くと自動で入ります (入力した文字は入りません)。
       render: text
 
   - type: checkboxes
