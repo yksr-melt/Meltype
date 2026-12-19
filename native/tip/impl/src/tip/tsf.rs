@@ -163,9 +163,26 @@ pub struct TextExt {
 }
 
 impl TextExt {
+    // 上側のモニターでは座標が負になる。不可視を表すゼロ矩形で下端を画面原点まで伸ばさない (#2249)。
+    fn include_end(mut self, end: Option<Rect>) -> Self {
+        if !self.rect.is_empty()
+            && let Some(last) = end.filter(|r| !r.is_empty())
+        {
+            self.rect.bottom = self.rect.bottom.max(last.bottom);
+        }
+        self
+    }
+
     pub fn position(&self, use_clipped: bool) -> Option<Rect> {
         ((use_clipped || !self.clipped) && self.rect != Rect::default()).then_some(self.rect)
     }
+}
+
+/// 折り返した文節の先頭行しか返さないアプリでも、候補が続きの行を覆わないようにする。
+pub fn candidate_ext(cookie: u32, context: &ITfContext, range: &ITfRange) -> windows::core::Result<TextExt> {
+    let extent = text_ext_details(cookie, context, range)?;
+    let end = collapsed(cookie, range, true).and_then(|point| text_ext(cookie, context, &point, false));
+    Ok(extent.include_end(end))
 }
 
 pub fn text_ext_details(cookie: u32, context: &ITfContext, range: &ITfRange) -> windows::core::Result<TextExt> {
@@ -395,4 +412,21 @@ pub fn surrounding(cookie: u32, anchor: &ITfRange) -> Option<(Wide, Wide)> {
 pub fn transitory(context: &ITfContext) -> bool {
     const TF_SS_TRANSITORY: u32 = 4;
     unsafe { context.GetStatus() }.is_ok_and(|s| s.dwStaticFlags & TF_SS_TRANSITORY != 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn candidate_anchor_includes_wrapped_end_only_when_visible() {
+        let rect = Rect { left: 20, top: -100, right: 120, bottom: -80 };
+        let anchor = |end| TextExt { rect, clipped: false }.include_end(end).position(true);
+        let caret = Rect { left: 30, right: 30, top: -80, bottom: -60 };
+        assert_eq!(anchor(Some(caret)), Some(Rect { bottom: -60, ..rect }));
+        assert_eq!(anchor(Some(Rect::default())), Some(rect));
+        assert_eq!(anchor(None), Some(rect));
+        assert_eq!(anchor(Some(Rect { top: -120, bottom: -100, ..caret })), Some(rect));
+        assert_eq!(TextExt { rect: Rect::default(), clipped: true }.include_end(Some(caret)).position(true), None);
+    }
 }
