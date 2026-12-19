@@ -59,16 +59,18 @@ internal static class ConvertingKeys
             VirtualKeys.PageUp => CandidateChoice.NextCandidatePage(input, conversion, env, -1),
             VirtualKeys.Right when shift => ClauseResize.Resize(input, conversion, env, +1),
             VirtualKeys.Left when shift => ClauseResize.Resize(input, conversion, env, -1),
-            VirtualKeys.Right => SelectClause(conversion, +1),
-            VirtualKeys.Left => SelectClause(conversion, -1),
+            VirtualKeys.Right => SelectClause(conversion, +1, env.Settings.WholeSentenceCandidates),
+            VirtualKeys.Left => SelectClause(conversion, -1, env.Settings.WholeSentenceCandidates),
             _ => null,
         };
     }
 
     /// <summary>文全体の文節は文節に分けてから、step だけ隣の文節を選ぶ (端では止まる)。</summary>
-    private static Conversion SelectClause(Conversion conversion, int step)
+    private static Conversion SelectClause(Conversion conversion, int step, bool enterFromEdge)
     {
         var split = ConversionStart.SplitWholeSentence(conversion);
+        if (enterFromEdge && conversion.Clauses is [Clause.Whole] && split.Clauses.Count > 1)
+            return split.WithSelected(step > 0 ? 0 : split.Clauses.Count - 1);
         return split.WithSelected(Math.Clamp(split.Selected + step, 0, split.Clauses.Count - 1));
     }
 

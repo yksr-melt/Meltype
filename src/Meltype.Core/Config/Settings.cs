@@ -433,6 +433,10 @@ public sealed class Settings
     [Category("キー操作"), DisplayName("変換を始めたら最後の文節を選ぶ")]
     public bool ConversionStartsAtLastClause { get; set; }
 
+    [Category("キー操作"), DisplayName("変換を始めたら文全体の候補を選ぶ"),
+     Description("文全体の候補がある場合、左右キーで文節ごとの選択に移ります。")]
+    public bool WholeSentenceCandidates { get; set; }
+
     [Category("キー操作"), DisplayName("Control キーの割り当て")]
     public ControlKeyLayout ControlKeys { get; set; } = ControlKeyLayout.Standard;
 
