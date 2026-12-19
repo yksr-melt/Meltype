@@ -32,7 +32,7 @@ internal static class HeadingBand
             {
                 StartPoint = new RelativePoint(0, 0.5, RelativeUnit.Relative),
                 EndPoint = new RelativePoint(1, 0.5, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(Resource(band, "MeltSkySoft"), 0), new GradientStop(Resource(band, "MeltPinkSoft"), 1) },
+                GradientStops = { new GradientStop(Resource(band, "MeltNotesPrimarySoft"), 0), new GradientStop(Resource(band, "MeltNotesSecondarySoft"), 1) },
             };
             foreach (var canvas in dots) canvas.Opacity = band.ActualThemeVariant == ThemeVariant.Dark ? 0.12 : 0.43;
         }

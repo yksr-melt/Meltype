@@ -20,10 +20,10 @@ internal static class LogWindow
     // 出す行数の上限。ファイルは 5 MB まで育つ (LogFile) ので、全部を 1 つの TextBlock に入れると重い
     private const int MaxLines = 2000;
 
-    /// <summary>設定「ファイルにログを書く」のすぐ後ろに置くカード。</summary>
-    public static Border Card(Window owner, SettingsStore store) =>
-        Pages.ActionCard("ログ", SettingEditors.Button("開く…", async () => await Show(owner, store)),
-            Pages.Hint("判定の理由・警告・エラーを見て、不具合の報告に貼り付けられます。"));
+    /// <summary>設定「ファイルにログを書く」のすぐ後ろに置く行。</summary>
+    public static Border Item(Window owner, SettingsStore store) =>
+        Pages.Item("ログ", Pages.Hint("判定の理由・警告・エラーを見て、不具合の報告に貼り付けられます。"),
+            SettingEditors.Button("開く…", async () => await Show(owner, store)));
 
     private static async Task Show(Window owner, SettingsStore store)
     {

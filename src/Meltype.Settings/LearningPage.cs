@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Globalization;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
@@ -29,6 +30,8 @@ internal static class LearningPage
         var data = LearningData.OpenStandalone(AppPaths.DataDirectory);
         var message = Pages.Message();
         var filter = new TextBox { PlaceholderText = "絞り込み (語・読み)", Width = 220 };
+        // 読み上げはプレースホルダーを名前として読まない
+        AutomationProperties.SetName(filter, "絞り込み");
         var languages = new ListBox
         {
             SelectionMode = SelectionMode.Multiple,

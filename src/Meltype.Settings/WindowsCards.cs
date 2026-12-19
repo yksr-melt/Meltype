@@ -20,8 +20,8 @@ internal static class WindowsCards
     public static IEnumerable<Control> Bottom()
     {
         var message = Pages.Message();
-        yield return Pages.ActionCard("Meltype を終了",
-            SettingEditors.Button("終了", () => Exit(message)), message);
+        yield return Pages.Item("Meltype を終了",
+            message, SettingEditors.Button("終了", () => Exit(message)));
         if (!AppPaths.IsPortable) yield return Uninstall();
     }
 
@@ -112,7 +112,7 @@ internal static class WindowsCards
                 Pages.Show(message, $"アンインストールを始められませんでした: {ex.Message}\nWindows の「設定」→「アプリ」→「インストールされているアプリ」からアンインストールしてください。", error: true);
             }
         });
-        return Pages.ActionCard("アンインストール", start, message);
+        return Pages.Item("アンインストール", message, start);
     }
 
     private static Border StartupCard()
@@ -121,7 +121,7 @@ internal static class WindowsCards
         // 今の登録を調べ終えるまで押せない
         var toggle = new ToggleSwitch { OnContent = null, OffContent = null, IsEnabled = false, VerticalAlignment = VerticalAlignment.Center };
         Load();
-        return Pages.ActionCard("Windows の起動時に起動", toggle, message);
+        return Pages.Item("Windows の起動時に起動", message, toggle);
 
         async void Load()
         {
@@ -161,7 +161,7 @@ internal static class WindowsCards
     private static Border WindowCard(string title, AppWindow window, string action = "開く…")
     {
         var message = Pages.Message();
-        return Pages.ActionCard(title, SettingEditors.Button(action, () => Open(window, message)), message);
+        return Pages.Item(title, message, SettingEditors.Button(action, () => Open(window, message)));
     }
 
     /// <summary>このフォルダーの Meltype.exe に画面を開いてもらう (Meltype.exe --open)。動いていなければ message に出す。</summary>
