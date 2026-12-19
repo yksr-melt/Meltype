@@ -1,157 +1,163 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 //
-// Wikidata から、英字の略語と日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
-// (なとー → NATO(北大西洋条約機構)、きたたいせいようじょうやくきこう → 北大西洋条約機構(NATO) の候補)。Meltype は使うときにネットにつながず、作った辞書を同梱する。
-//   curl -s https://qlever.dev/api/wikidata -H 'Accept: text/tab-separated-values' --data-urlencode query@tools/make-abbreviations.rq > abbreviations.tsv
-//   MELTYPE_MOZC=… node tools/make-abbreviations.ts abbreviations.tsv
-// 問い合わせ (どの項目を略語にするか) は tools/make-abbreviations.rq。
-// 略語の読みは、英字で書く語の辞書 (loanwords.txt。JMdict の読み: なとー・あせあん) にあればその読み、無ければ英字を 1 字ずつ読んだもの (えーえーえーえす)。
-// 略語は Mozc に読ませない。丸ごと読ませると略語の一部を別の語として読み (AAP → あすきーあーとぴー)、英字 1 字は読まない (A → A) ので。
-// 正式名の読みは Mozc (MELTYPE_MOZC の mozc_server) の逆変換で作る (DevTools の --mozc-convert --reverse)。Wikidata の仮名表記 (P1814) は日本の項目にしか無いので。
-// Wikidata のデータは CC0 (https://www.wikidata.org/wiki/Wikidata:Licensing)。
-// Wikidata 公式の問い合わせ (query.wikidata.org) では、略称を持つ項目すべてを調べると時間切れになるので、
-// 同じ Wikidata のデータを引ける QLever (https://qlever.dev) に問い合わせる。
-import { execFileSync } from "node:child_process";
+// JMdict (EDRDG、CC BY-SA 4.0) から、英字の略語と日本語の正式名を括弧で添えた語の辞書 dictionaries/words/abbreviations.txt を作る
+// (なとー → NATO(北大西洋条約機構)、きたたいせいようじょうやくきこう → 北大西洋条約機構(NATO) の候補)。
+//   node tools/make-abbreviations.ts JMdict_e.xml
+// 日本語の辞書が載せている略語と正式名だけにするため、略語も正式名も JMdict の見出しから取る。
+// 組にするのは、次をすべて満たすもの。
+// - 正式名の見出しの英訳に、略語がそのまま並んでいる (北大西洋条約機構: North Atlantic Treaty Organization; NATO)
+// - 略語も英字の見出しとして載っている (ＮＡＴＯ)
+// - 略語の見出しと正式名の見出しに、同じ英語の正式名の英訳があり、略語がその頭字になっている。
+//   英訳に略語が並んでいるだけの語 (大丈夫: all right; OK) は、略語の言い換えでなく意味の近い語なので
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const rows = readFileSync(process.argv[2]!, "utf8")
-  .split("\n")
-  .slice(1)
-  .filter((line) => line !== "")
-  .map((line) => line.split("\t"));
+const xml = readFileSync(process.argv[2]!, "utf8");
+// 全角の英数字・記号を半角に (ＮＡＴＯ → NATO)
+const toHalfWidth = (s: string): string =>
+  s.replace(/[！-～]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+const toHiragana = (s: string): string =>
+  s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const tags = (body: string, tag: string): string[] =>
+  [...body.matchAll(new RegExp(`<${tag}>([^<]*)</${tag}>`, "g"))].map(
+    (m) => m[1]!,
+  );
 
-// 略語ごとに、記事のある言語がいちばん多い 1 つの正式名だけにする。
-// 2 つ目以降 (PC → はがき・枢密院) まで入れると、逆向きの候補 (はがき → はがき(PC)) が、ふつうの語の変換に混ざるので
-const best = new Map<string, { name: string; links: number }>();
-for (const [, short, label, links] of rows) {
-  const abbreviation = /^"(.*)"@/.exec(short!)?.[1];
-  const name = /^"(.*)"@ja$/.exec(label!)?.[1];
-  // 正式名は、日本語の字を含み、英字・括弧・空白を含まないもの。
-  // 英字を含む名前 (NHK交響楽団) は略語の言い換えにならず、括弧・空白を含む名前 (ハミールプル県 (ヒマーチャル・プラデーシュ州)) は Wikipedia の見出しの区別なので
+interface Entry {
+  /** 表記。当て字・まれな書き方など、印 (ke_inf) の付いた表記 (英吉利) は除く */
+  surfaces: string[];
+  /** 表記 → 読み (ひらがな)。印 (re_inf) の付いた読みは除く */
+  readings: (surface: string) => string[];
+  glosses: string[];
+  /** 名詞 (&n;・&n-pr;) の語義があるか */
+  noun: boolean;
+}
+const entries: Entry[] = [];
+for (const [, body] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
+  const surfaces = [...body!.matchAll(/<k_ele>([\s\S]*?)<\/k_ele>/g)]
+    .filter(([, k]) => !k!.includes("<ke_inf>"))
+    .map(([, k]) => toHalfWidth(tags(k!, "keb")[0]!));
+  const rs = [...body!.matchAll(/<r_ele>([\s\S]*?)<\/r_ele>/g)]
+    .filter(
+      ([, r]) => !r!.includes("<re_inf>") && !r!.includes("<re_nokanji/>"),
+    )
+    .map(([, r]) => ({
+      // 英字を 1 字ずつ読む読みは中黒で区切ってある (ダブリュー・エイチ・オー) ので、中黒を外す
+      reading: toHiragana(tags(r!, "reb")[0]!).replaceAll("・", ""),
+      only: tags(r!, "re_restr").map(toHalfWidth),
+    }));
+  entries.push({
+    surfaces,
+    readings: (surface) =>
+      rs
+        .filter(({ only }) => only.length === 0 || only.includes(surface))
+        .map(({ reading }) => reading),
+    glosses: tags(body!, "gloss").map((g) => g.trim()),
+    noun: /<pos>&n(-pr)?;<\/pos>/.test(body!),
+  });
+}
+
+const isAbbreviation = (s: string): boolean => /^[A-Z]{2,6}$/.test(s);
+// 英訳の正式名。括弧の説明を外して小文字にし、2 語以上のものだけ (略語の言い換えは 1 語にならない)
+const fullNames = (entry: Entry): string[] =>
+  entry.glosses
+    .map((g) =>
+      g
+        .toLowerCase()
+        .replace(/\s*\(.*?\)\s*/g, " ")
+        .trim(),
+    )
+    .filter((g) => g.includes(" "));
+// 略語が正式名の頭字か。先頭の字がそろい、略語の字が正式名に順に現れる (deoxyribonucleic acid → DNA)
+const isInitialism = (abbreviation: string, fullName: string): boolean => {
+  const letters = fullName.replace(/[^a-z]/g, "");
+  let i = 0;
+  for (const c of abbreviation.toLowerCase()) {
+    i = letters.indexOf(c, i);
+    if (i < 0) return false;
+    i++;
+  }
+  return letters[0] === abbreviation[0]!.toLowerCase();
+};
+
+// 略語 → 読みと英訳の正式名 (同じ略語の見出しが 2 つあれば合わせる)。
+// 略語も正式名も名詞の見出しだけ。副詞・句の略語 (ASAP・RIP) を英訳に持つ語は、言い換えの句 (なる早・安らかに眠れ) なので
+const abbreviations = new Map<
+  string,
+  { readings: Set<string>; names: Set<string> }
+>();
+for (const entry of entries.filter((e) => e.noun))
+  for (const surface of entry.surfaces.filter(isAbbreviation)) {
+    const a = abbreviations.get(surface) ?? {
+      readings: new Set<string>(),
+      names: new Set<string>(),
+    };
+    for (const r of entry.readings(surface)) a.readings.add(r);
+    for (const n of fullNames(entry)) a.names.add(n);
+    abbreviations.set(surface, a);
+  }
+
+// [略語, 正式名, 正式名の読み]。正式名は、見出しの最初の表記で、漢字かカタカナを含み英字を含まないもの
+const pairs: [string, string, string][] = [];
+for (const entry of entries) {
+  const name = entry.surfaces[0];
   if (
-    !abbreviation ||
+    !entry.noun ||
     !name ||
-    /[A-Za-z()（）\s]/.test(name) ||
-    !/[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}]/u.test(name)
+    /[A-Za-z]/.test(name) ||
+    !/[\p{Script=Han}\p{Script=Katakana}]/u.test(name)
   )
     continue;
-  const count = Number(links);
-  const current = best.get(abbreviation);
-  if (
-    !current ||
-    count > current.links ||
-    (count === current.links && name < current.name)
-  )
-    best.set(abbreviation, { name, links: count });
+  const reading = entry.readings(name)[0];
+  if (!reading) continue;
+  const names = fullNames(entry);
+  for (const abbreviation of new Set(entry.glosses.filter(isAbbreviation))) {
+    const a = abbreviations.get(abbreviation);
+    if (a && names.some((n) => a.names.has(n) && isInitialism(abbreviation, n)))
+      pairs.push([abbreviation, name, reading]);
+  }
 }
-if (best.get("NATO")?.name !== "北大西洋条約機構" || best.size < 1000)
-  throw new Error(`略語が足りません (${best.size} 語)`);
 
-const pairs = [...best]
-  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  .map(([abbreviation, { name }]) => ({ abbreviation, name }));
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const texts = pairs.map(({ name }) => name);
-const answer = execFileSync(
-  "dotnet",
-  [
-    "run",
-    "-c",
-    "Release",
-    "--project",
-    join(root, "src", "Meltype.Core.DevTools"),
-    "--",
-    "--mozc-convert",
-    "--reverse",
-  ],
-  {
-    input: texts.join("\n") + "\n",
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  },
-);
-const readings = new Map(
-  answer
-    .replace(/\r/g, "")
-    .split("\n")
-    .slice(0, texts.length)
-    // 1 行に [[読み]] の JSON
-    .map((line, i) => [texts[i]!, (JSON.parse(line) as string[][])[0]![0]!]),
-);
-if (readings.get("北大西洋条約機構") !== "きたたいせいようじょうやくきこう")
-  throw new Error(
-    "Mozc の読みが期待と違います (MELTYPE_MOZC を確かめてください)",
-  );
-// 英字で書く語の辞書の読み (表記 → 読み)
-const loanwords = new Map<string, string[]>();
-for (const line of readFileSync(
-  join(root, "dictionaries", "words", "loanwords.txt"),
-  "utf8",
-).split("\n")) {
-  const [surface, ...facts] = line.split("\t");
-  if (!surface || surface.startsWith("#")) continue;
-  loanwords.set(
-    surface,
-    facts.filter((f) => f.startsWith("READING ")).map((f) => f.split(" ")[1]!),
-  );
-}
-// 英字 1 字の読み。loanwords.txt の 1 字ずつ読む語 (NHK: えぬえいちけー・WHO: だぶりゅーえいちおー) と同じ読み方
-const letterReadings: Record<string, string> = {
-  A: "えー",
-  B: "びー",
-  C: "しー",
-  D: "でぃー",
-  E: "いー",
-  F: "えふ",
-  G: "じー",
-  H: "えいち",
-  I: "あい",
-  J: "じぇー",
-  K: "けー",
-  L: "える",
-  M: "えむ",
-  N: "えぬ",
-  O: "おー",
-  P: "ぴー",
-  Q: "きゅー",
-  R: "あーる",
-  S: "えす",
-  T: "てぃー",
-  U: "ゆー",
-  V: "ぶい",
-  W: "だぶりゅー",
-  X: "えっくす",
-  Y: "わい",
-  Z: "ぜっと",
+// 同じ組を 1 つに (同じ正式名の見出しが 2 つある語) して、略語・正式名の順に並べる
+const sorted = [...new Set(pairs.map((p) => p.join("\t")))]
+  .sort()
+  .map((s) => s.split("\t") as [string, string, string]);
+// 1 つの略語に正式名が 2 つ以上ある向き (ATM: 現金自動預払機・非同期転送モード) と、
+// 1 つの正式名に略語が 2 つ以上ある向き (性病: STD・VD) は、どれを添えるか決められないので出さない
+const tally = (keys: string[]) => {
+  const counts = new Map<string, number>();
+  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return counts;
 };
-const spelled = (abbreviation: string) =>
-  [...abbreviation].map((letter) => letterReadings[letter]).join("");
+const namesOf = tally(sorted.map(([a]) => a));
+const abbreviationsOf = tally(sorted.map(([, n]) => n));
 
-// 読みは、変換で打てるひらがな (と ー) だけのもの。Mozc が読めなかった語 (空の読み・記号の残る読み) は入れない。
+// 読みは、変換で打てるひらがな (と ー) だけのもの。
 // 読みは SHORTENED (ライブ変換で出さず、Space の候補の後ろにだけ出す。Mozc に渡さない) と RARE (日英の判定で重い語にし、読みで文節をまとめない) にする。
 // 括弧を添えた形は、打った語の言い換えでなく補足なので、ライブ変換や最初の候補にはしない
 const typeable = /^[ぁ-ゖー]+$/;
-const words: string[] = [];
 const line = (surface: string, readings: string[]) =>
   `${surface}\tCLASS PROPER_NOUN\t${readings.map((reading) => `READING ${reading} RARE SHORTENED`).join("\t")}`;
-for (const { abbreviation, name } of pairs) {
-  const short = (loanwords.get(abbreviation) ?? [spelled(abbreviation)]).filter(
-    (reading) => typeable.test(reading),
+const words: string[] = [];
+for (const [abbreviation, name, reading] of sorted) {
+  const short = [...abbreviations.get(abbreviation)!.readings].filter((r) =>
+    typeable.test(r),
   );
-  const full = readings.get(name)!;
-  if (short.length > 0) words.push(line(`${abbreviation}(${name})`, short));
-  if (typeable.test(full)) words.push(line(`${name}(${abbreviation})`, [full]));
+  if (namesOf.get(abbreviation) === 1 && short.length > 0)
+    words.push(line(`${abbreviation}(${name})`, short));
+  if (abbreviationsOf.get(name) === 1 && typeable.test(reading))
+    words.push(line(`${name}(${abbreviation})`, [reading]));
 }
+if (!words.includes(line("NATO(北大西洋条約機構)", ["なとー"])))
+  throw new Error("NATO(北大西洋条約機構) がありません");
 
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const lines = [
   "# Meltype 語の辞書: 英字の略語と正式名 (略語に正式名を、正式名に略語を括弧で添えた語)",
-  "# 元データ: Wikidata (https://www.wikidata.org/)。略称 (P1813) か日本語の別名が英大文字の略語で、記事のある言語が 30 以上の項目の日本語のラベル",
-  "# ライセンス: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)。",
-  "# 加工: 読みは Mozc の逆変換で作った。手で直さず、スクリプトを流して作り直す (tools/make-abbreviations.ts の先頭のコメント)",
-  `# 日付: ${new Date().toISOString().slice(0, 10)}`,
+  "# JMdict (Electronic Dictionary Research and Development Group) の英字の略語の見出しと、それを英訳に持つ正式名の見出しから tools/make-abbreviations.ts で作成。",
+  "# JMdict は Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0) で公開されている: https://www.edrdg.org/edrdg/licence.html",
   ...words,
 ];
 writeFileSync(
@@ -159,5 +165,5 @@ writeFileSync(
   lines.join("\n") + "\n",
 );
 console.log(
-  `dictionaries/words/abbreviations.txt を作りました (${pairs.length} 組、${words.length} 語)`,
+  `dictionaries/words/abbreviations.txt を作りました (${sorted.length} 組、${words.length} 語)`,
 );
