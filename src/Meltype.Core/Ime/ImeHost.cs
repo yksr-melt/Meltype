@@ -129,7 +129,7 @@ public sealed class ImeHost
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
             if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
-                return new(ImeStates.InitialState(active, e.ImeOpen ?? true, current.ForApp(e.Field?.App), ImeFields.IsGame(e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
+                return new(ImeStates.InitialState(active, e.ImeOpen ?? true, current.ForApp(e.Field?.App), e.Field, ImeFields.AnnouncesFocus(e), NextRev()), Pass);
             session = ImeSession.Create(env);
             _sessions[id] = session;
         }
