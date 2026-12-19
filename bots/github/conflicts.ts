@@ -3,11 +3,11 @@
 //
 // PR のコンフリクトを知らせる bot (.github/workflows/conflicts.yml から動かす)。開いている PR を全部調べて、次の 2 つをする。
 // - main とコンフリクトしている PR に「コンフリクト」のラベルを付け、解消したら外す。
-//   コメントは、コンフリクトするようになったとき (ラベルを付けたとき) だけ書く
-// - その PR をマージすると、ほかのどの PR がコンフリクトするようになるかをコメントする (マージの順番を決めるため)
+//   コメントは、コンフリクトするようになったとき (ラベルを付けたとき) だけ書く。
+// - マージの順番をメンテナーが決めるため、PR をマージしたら、ほかのどの PR がコンフリクトするようになるかをマージの前に予告する。
 //
-// コンフリクトは git merge-tree で調べる。git の中だけで計算し、作業ツリーには書かない。
-// PR のコードは取ってくるだけで、ビルドもスクリプトの実行もしない。
+// コンフリクトは git merge-tree で調べ、作業ツリーには書かない。
+// 書き込みの権限で動くので、PR のコードは取ってくるだけで実行しない。実行すると、その権限を PR に使われるため。
 import { execFileSync } from "node:child_process";
 import * as v from "valibot";
 import { cell, codeCell } from "./markdown.ts";
@@ -19,7 +19,7 @@ const ConflictMarker = "<!-- meltype-bot --><!-- conflict -->";
 const ConflictLabel = "コンフリクト";
 const MaxFiles = 20;
 
-// GitHub API の応答から、使う項目だけを読む
+/** GitHub API の PR の応答から、使う項目だけを読む。 */
 const Pull = v.object({
   number: v.number(),
   title: v.string(),
@@ -28,13 +28,14 @@ const Pull = v.object({
   labels: v.array(v.object({ name: v.string() })),
 });
 type Pull = v.InferOutput<typeof Pull>;
+/** GitHub API のコメントの応答から、使う項目だけを読む。 */
 const IssueComment = v.object({
   id: v.number(),
   user: v.nullable(v.object({ type: v.string() })),
   body: v.optional(v.string()),
 });
 type Hit = { other: Pull; files: string[] };
-/** execFileSync が投げるエラーから、使う項目だけを読む */
+/** execFileSync が投げるエラーから、使う項目だけを読む。 */
 type ExecError = { stdout?: string | Buffer; status: number | null };
 
 async function gh(
@@ -76,7 +77,7 @@ async function paged(url: string): Promise<unknown[]> {
   return all;
 }
 
-// ---- git (手元の git だけを使い、push はしない) ----
+// ---- git ----
 
 function git(args: string[], { allowFail = false } = {}) {
   try {
@@ -100,7 +101,7 @@ function git(args: string[], { allowFail = false } = {}) {
 
 const ref = (number: number) => `refs/meltype-pr/${number}`;
 
-/** 開いている PR の head を取ってくる。取れた PR の番号を返す。 */
+/** 開いている PR の head を取ってきて、取れた PR の番号を返す。 */
 function fetchHeads(numbers: number[]) {
   const fetched = new Set<number>();
   for (let i = 0; i < numbers.length; i += 50) {
@@ -113,7 +114,7 @@ function fetchHeads(numbers: number[]) {
     ) {
       chunk.forEach((n) => fetched.add(n));
     } else {
-      // まとめて取れなかったときは 1 つずつ取り、取れないもの (消された fork など) は飛ばす
+      // 削除済み fork などをスキップするために、一括 fetch が失敗したときは 1 件ずつ試す。
       for (const n of chunk)
         if (
           git(
@@ -224,9 +225,9 @@ async function reportConflict(pr: Pull, conflicting: boolean) {
     await gh("POST", `/issues/${pr.number}/comments`, {
       body: [
         ConflictMarker,
-        `@${pr.user.login} この Pull Request は、main とコンフリクトしています。`,
+        `@${pr.user.login} この PR は、main とコンフリクトしています。`,
         "",
-        "直せるときは main に追従して解消してください。直し方が分からないときや、メンテナー側の変更で起きたときは、この Pull Request のコメントでメンテナーに直すよう頼んでください ([CONTRIBUTING.md](../blob/main/CONTRIBUTING.md))。解消されると「コンフリクト」のラベルは自動で外れます。",
+        "直せるときは main に追従して解消してください。直し方が分からないときや、メンテナー側の変更で起きたときは、この PR のコメントでメンテナーに直すよう頼んでください ([CONTRIBUTING.md](../blob/main/CONTRIBUTING.md))。解消されると「コンフリクト」のラベルは自動で外れます。",
       ].join("\n"),
     });
     console.log(`#${pr.number}: コンフリクトのラベルを付けました`);
@@ -249,14 +250,14 @@ function forecast(
   changed: Map<number, Set<string>>,
 ): Hit[] | null {
   const merged = mergedCommit(main, ref(pr.number));
-  if (!merged) return null; // いま main とコンフリクトしている PR は予告しない
-  // changed には prs が全部入っている。pr も others も prs に含まれる
+  if (!merged) return null; // いま main とコンフリクトしている PR は予告しない。
+  // changed には prs が全部入っている (pr も others も prs に含まれる)。
   const mine = changed.get(pr.number)!;
   const hits: Hit[] = [];
   for (const other of others) {
     if (other.number === pr.number) continue;
     const theirs = changed.get(other.number)!;
-    if (![...mine].some((f) => theirs.has(f))) continue; // 同じファイルを変えていなければコンフリクトしない
+    if (![...mine].some((f) => theirs.has(f))) continue; // 同じファイルを変えていなければコンフリクトしないので、merge-tree を省く。
     const files = conflictFiles(merged, ref(other.number));
     if (files.length) hits.push({ other, files });
   }
@@ -266,17 +267,17 @@ function forecast(
 async function reportForecast(pr: Pull, hits: Hit[] | null) {
   if (hits === null) return;
   if (!hits.length) {
-    // 前に予告したことがあるときだけ書き換える (何もないときに毎回コメントしないため)
+    // 何もないときに毎回コメントしないために、前に予告したことがあるときだけ、そのメッセージを書き換える。
     await upsert(
       pr.number,
       ForecastMarker,
-      "🔮 いまは、この Pull Request をマージしてもコンフリクトする Pull Request はありません。",
+      "🔮 いまは、この PR をマージしてもコンフリクトする PR はありません。",
       { onlyUpdate: true },
     );
     return;
   }
   const lines = [
-    "🔮 この Pull Request をマージすると、次の Pull Request が main とコンフリクトするようになります。",
+    "🔮 この PR をマージすると、以下の PR が main とコンフリクトするようになります。",
     "",
   ];
   for (const { other, files } of hits) {
@@ -287,7 +288,9 @@ async function reportForecast(pr: Pull, hits: Hit[] | null) {
   }
   lines.push(
     "",
-    "マージの順番を決めるときの参考にしてください。先にマージした方が、もう片方がコンフリクトします (作者が直すか、作者がコメントで頼めばメンテナーが直します)。",
+    "マージ順を決める際の参考にしてください。",
+    "先にマージした PR は問題なくマージできますが、上記の PR はコンフリクトします。",
+    "コンフリクトした際には、作者が解消するか、コメントでメンテナーに対応を依頼してください。",
   );
   await upsert(pr.number, ForecastMarker, lines.join("\n"));
   console.log(
@@ -314,7 +317,7 @@ const prs = open.filter((p) => fetched.has(p.number));
 
 const changed = new Map(
   prs.map((pr) => [pr.number, changedFiles(main, ref(pr.number))]),
-); // PR の番号 → main から変えたファイル
+); // PR の番号 → main から変えたファイル。
 const clean = prs.filter((pr) => !conflictFiles(main, ref(pr.number)).length);
 
 for (const pr of prs) {
