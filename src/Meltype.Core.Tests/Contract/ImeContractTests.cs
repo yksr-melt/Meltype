@@ -230,6 +230,36 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void SpaceInsideRevertedReading_ConvertsTheWholeReading()
+    {
+        var front = new Front
+        {
+            Settings = { LiveConversion = true, EscStepsBack = true },
+            Converter = new TypingHarness.SplitConverter(new()
+            {
+                ["きょうもいいてんき"] = [new("きょうも", "今日も"), new("いいてんき", "いい天気")],
+                ["あしたのちょうしょく"] = [new("あしたの", "明日の"), new("ちょうしょく", "朝食")],
+            }),
+        };
+        front.Type("kyoumoiitenki");
+        Assert.Equal("今日もいい天気", front.Composition["t1"]);
+        var editing = front.Key(VirtualKeys.Escape);
+        for (var i = 0; i < "いいてんき".Length; i++) editing = front.Key(VirtualKeys.Left);
+        Assert.Equal("きょうもいいてんき", front.Composition["t1"]);
+        Assert.Equal("いいてんき".Length, View(editing).GetProperty("caretBack").GetInt32());
+
+        // Meltype IME は Space の文字も送る (#2986)。
+        var space = front.Key(VirtualKeys.Space, ' ');
+        Assert.True(Consumed(space));
+        Assert.True(View(space).GetProperty("converting").GetBoolean());
+        Assert.Equal(0, View(space).GetProperty("caretBack").GetInt32());
+        Assert.Equal("今日もいい天気", front.Composition["t1"]);
+        Assert.Equal("", front.Document);
+        front.Type("asitanochoushoku\n");
+        Assert.Equal("今日もいい天気明日の朝食", front.Document);
+    }
+
+    [Fact]
     public static void Settings_AreReadOncePerEvent()
     {
         // 出来事の途中で設定が変わっても (受け持つ → 止める)、その出来事の中の判断は始めに読んだ設定でそろえる

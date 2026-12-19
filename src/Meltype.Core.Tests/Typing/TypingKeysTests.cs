@@ -100,6 +100,35 @@ public static class TypingKeysTests
         Assert.Equal("みじがりにいきます", k.Host.Document, "確定は直した読みのまま");
     }
     [Fact]
+    public static void EscOnHiragana_ArrowsEditTheReadingAfterSkippingToRomaji()
+    {
+        var k = new Keyboard(live: true, converter: new SplitConverter(new()
+        {
+            ["こんにちは"] = [new("こんにちは", "こんにちは")],
+        }))
+        { EscStepsBack = true };
+        k.Type("konnnichiha");
+        Assert.Equal("こんにちは", k.Showing);
+        k.Press(VirtualKeys.Escape);
+        Assert.Equal("konnnichiha", k.Showing);
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("こんにちは", k.Showing);
+        Assert.Equal(1, k.Host.View!.CaretBack);
+        k.Press(VirtualKeys.Back);
+        k.Press(VirtualKeys.Back);
+        k.Type("bann\n");
+        Assert.Equal("こんばんは", k.Host.Document);
+    }
+    [Fact]
+    public static void F10_LeftCommitsTheRomaji()
+    {
+        var k = new Keyboard { EscStepsBack = true };
+        k.Type("konnnichiha");
+        k.Press(VirtualKeys.F10);
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("konnnichiha", k.Host.Document);
+    }
+    [Fact]
     public static void EscRevertedReading_KeepsPendingRomajiAtTheCaret()
     {
         // 打ちかけのローマ字があるまま確定しても、見えていた位置 (カーソル) に残す
