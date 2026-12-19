@@ -24,7 +24,7 @@ _lib.meltype_init.restype = ctypes.c_int
 _lib.meltype_set_conversion_ready.argtypes = [ctypes.CFUNCTYPE(None)]
 _lib.meltype_set_conversion_ready.restype = None
 _lib.meltype_start_key_count.restype = None
-_lib.meltype_take_release_notes.restype = ctypes.c_int
+_lib.meltype_take_startup_screen.restype = ctypes.c_int
 _lib.meltype_ime_create.restype = ctypes.c_void_p
 _lib.meltype_ime_handle.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
 _lib.meltype_ime_handle.restype = ctypes.c_void_p
@@ -575,8 +575,11 @@ def main():
         component.add_engine(IBus.EngineDesc.new("meltype", "Meltype", "Meltype", "ja", "GPL-3.0-or-later", "Yukishiro", "", "default"))
         bus.register_component(component)
     _lib.meltype_start_key_count()
-    # 更新したあとの初めての起動なら、この版のリリースノートを設定画面で見せる
-    if _lib.meltype_take_release_notes():
+    # Core が決めた画面 (0: なし・1: 使い方・2: この版のリリースノート) を設定画面で見せる
+    screen = _lib.meltype_take_startup_screen()
+    if screen == 1:
+        _open_settings("--welcome")
+    elif screen == 2:
         _open_settings("--release-notes")
     loop.run()
     # Zenzai の llama-server を含む変換エンジンを止める (呼ばずに終わると、次に起動した Meltype が終わらせるまで llama-server が残る)

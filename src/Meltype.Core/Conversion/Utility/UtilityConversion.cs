@@ -116,6 +116,7 @@ internal static class UtilityConversions
         new FunctionConversion(),
         new TypedDateConversion(),
         new KanjiNumberConversion(),
+        new StockCodeConversion(),
         new TodayConversion(),
         new RelativeDateConversion(),
         new EraConversion(),
