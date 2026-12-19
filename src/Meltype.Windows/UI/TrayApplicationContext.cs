@@ -14,7 +14,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly AppState _state;
     private readonly NotifyIcon _tray;
     private readonly HotkeyWindow _hotkey;
-    private readonly HotkeyWindow _registerHotkey;
+    private HotkeyWindow? _registerHotkey;
     private readonly Control _invoker = new();
     private readonly Composition.CompositionService _composition;
     private readonly Tip.TipServer _tipServer;
@@ -87,7 +87,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 状態の表示 (Zenzai の状態は時間で変わる) は、アイコンに乗せたときに作り直す
         _tray.MouseMove += (_, _) => UpdateStatus();
         _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
-        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, HotkeyWindow.RegisterWordKeys, "単語の登録");
+        UpdateRegisterHotkey(_engine.Settings);
         _engine.ToggleRequested += OnToggleRequested;
         _updater = new Updater(() => !AppPaths.IsPortable && _engine.Settings.AutoUpdate, () => Prerelease);
         _updater.Ready += OnUpdateReady;
@@ -343,6 +343,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
     }
 
     // MeltypeRuntime のタイマーのスレッドからも呼ばれる
+    private void UpdateRegisterHotkey(Settings settings)
+    {
+        _registerHotkey?.Dispose();
+        // ゲームなどの操作に使うため変更したキーを、代替候補で再び奪わない。
+        _registerHotkey = null;
+        if (settings.GetRegisterWordShortcut() is not { } key) return;
+        var keys = HotkeyWindow.WithCustom(settings.RegisterWordHotkey, key == new Meltype.Input.KeyShortcut(0x76, true, false, false, false)
+            ? HotkeyWindow.RegisterWordFallback : []);
+        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, keys, "単語の登録");
+    }
+
     private void OnEngineSettingsChanged(Settings previous, Settings next)
     {
         try
@@ -350,6 +361,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _invoker.BeginInvoke(() =>
             {
                 _engine.OnSettingsChanged(previous, next);
+                if (previous.RegisterWordHotkey != next.RegisterWordHotkey) UpdateRegisterHotkey(next);
                 UpdateStatus();
                 NotifyShortcutExclusions(next);
             });
@@ -500,7 +512,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
-        _registerHotkey.Dispose();
+        _registerHotkey?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _invoker.Dispose();
@@ -523,9 +535,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         ];
 
         // 選んでいる語をユーザー辞書に登録する (Microsoft IME の単語の登録と同じ Ctrl+F7)
-        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordKeys =
+        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordFallback =
         [
-            (MOD_CONTROL, 0x76, "Ctrl+F7"),
             (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
         ];
 

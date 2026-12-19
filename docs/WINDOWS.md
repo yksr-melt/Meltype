@@ -217,6 +217,7 @@ Meltype キーボードで、確定した文字を 1 文字ずつ送ると取り
 
 - <kbd>Ctrl</kbd> + <kbd>半角/全角</kbd>、または <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F12</kbd> で一時停止 / 再開します (<kbd>F12</kbd> がほかのアプリと重なっていたら <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>F11</kbd> → <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Alt</kbd> + <kbd>A</kbd> → <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Pause</kbd> の順に使います)
 - アイコンをクリック (左右どちらでも) すると「Meltype」が開きます。スタートメニューの「Meltype」でも開けます ([アイコンの位置](USAGE.md#設定の開き方) を図で確認できます)
+- 選択した語をユーザー辞書に登録するキーは、設定の「キー操作」→「ユーザー辞書に単語を登録」で変更できます。既定は Ctrl+F7 (使用中なら Ctrl+Alt+F7) です。ゲームなどでキーを使うときは、欄を空にして Enter を押すと無効になります。
 - 一時停止 / 再開・終了・設定・ユーザー辞書・定型文・学習データ・バックアップ・プロファイル・更新・報告・アンインストールは、「Meltype」で扱います。「Meltype」を開いている間は、入力の処理をする Meltype も動いています。「Meltype」の最初のページの「Meltype を終了」で両方とも閉じ、もう一度使うときはスタートメニューの「Meltype」を開きます
 - 「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」の「判定テスト」欄に英字を打つと、日本語か英語かの判定結果と理由が出ます
 - **アイコンを押しても「Meltype」が開かないとき**: タスクバーの「あ」「A」と、その横の Meltype のロゴは Windows の入力モードの表示です。「あ」「A」は、クリックすると日本語 ⇔ 英数を切り替え、右クリックすると「Meltype」を開きます (Meltype IME のとき)。「Meltype」が開く Meltype のアイコンは、タスクバーの右の「^」の中に入っていることがあります。それでも出ないときは、Meltype を終了してから `%LOCALAPPDATA%\Meltype` の `config.json` (設定) と `userdict.txt` (ユーザー辞書) を直接編集できます
