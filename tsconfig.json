@@ -1,7 +1,9 @@
 {
-  // 開発用のスクリプトとテストと web/ の本番コード。出力しない (Node.js と wrangler が .ts のまま実行する)
-  // web/public/assets/js はブラウザーにそのまま配信するので .js のまま JSDoc で型を書き、checkJs で検査する
-  // Worker (web/src) の Cloudflare の型は @cloudflare/workers-types/index.ts から型だけ import する (グローバルに入れると DOM・Node.js の型と衝突する)
+  // 開発用スクリプト・テスト・web/ の本番コードを型検査する。
+  // Node.js と wrangler が .ts を直接実行するため、コンパイル結果は出力しない。
+  // web/public/assets/js はブラウザーに直接配信するため、JSDoc と checkJs で型検査する。
+  // Worker (web/src) の型は @cloudflare/workers-types/index.ts から型のみを import する。
+  // グローバルに読み込むと DOM・Node.js の型と衝突する。
   "compilerOptions": {
     "target": "ES2024",
     "module": "NodeNext",
@@ -19,6 +21,7 @@
     "allowJs": true,
     "checkJs": true
   },
-  // web/ のテストは make-sentences.ts が作る typing-sentences.js を import するので、package.json の typecheck で先に作る
+  // web/ のテストが参照する typing-sentences.js は、
+  // package.json の typecheck で make-sentences.ts を実行して事前に生成する。
   "include": ["mac/Tests", "android/tools", "bots", "tools", "web"]
 }
