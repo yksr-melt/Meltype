@@ -4,6 +4,7 @@
 import type { ExecutionContext } from "@cloudflare/workers-types/index.ts";
 import type { Env } from "./env.ts";
 import { error, now } from "./http.ts";
+import { packageDownloads } from "./packages.ts";
 
 const FRESH = 60 * 60;
 const KEEP = 24 * 60 * 60;
@@ -87,18 +88,22 @@ export function parseSponsors(markdown: string): string[] {
 
 async function fetchSummary(env: Env) {
   const repo = env.GITHUB_REPO || "meltype/Meltype";
-  const [info, releases, contributors, text] = await Promise.all([
+  const [info, releases, contributors, text, packages] = await Promise.all([
     api<Repo>(`/repos/${repo}`, env),
     api<Release[]>(`/repos/${repo}/releases?per_page=100`, env),
     api<Contributor[]>(`/repos/${repo}/contributors?per_page=100`, env),
     readme(repo).catch(() => ""),
+    packageDownloads(env),
   ]);
   const published = releases.filter((release) => !release.draft);
-  const totalDownloads = published.reduce(
-    (sum, release) =>
-      sum + release.assets.reduce((s, asset) => s + asset.download_count, 0),
-    0,
-  );
+  // GitHub のリリースと、apt・dnf・pacman のリポジトリ (pkg.meltype.moe) から取られた回数の合計
+  const totalDownloads =
+    packages +
+    published.reduce(
+      (sum, release) =>
+        sum + release.assets.reduce((s, asset) => s + asset.download_count, 0),
+      0,
+    );
   return {
     repo,
     url: info.html_url,

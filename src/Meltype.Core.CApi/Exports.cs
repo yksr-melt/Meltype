@@ -108,19 +108,19 @@ public static unsafe class Exports
     }
 
     /// <summary>
-    /// 更新したあとの初めての起動なら 1 (この版のリリースノートを見せたことにする)。フロント (Mac・IBus・fcitx5) は 1 なら設定アプリを --release-notes で開く。
-    /// meltype_init の後に 1 回呼ぶ。失敗なら 0。
+    /// 起動したときに設定アプリで出す画面 (<see cref="Config.StartupScreen"/>: 0 なし・1 使い方・2 リリースノート)。出したことにして state.json に残す。
+    /// フロント (Mac・IBus・fcitx5) は 1 なら設定アプリを --welcome、2 なら --release-notes で開く。meltype_init の後に 1 回呼ぶ。失敗なら 0。
     /// </summary>
-    [UnmanagedCallersOnly(EntryPoint = "meltype_take_release_notes")]
-    public static int TakeReleaseNotes()
+    [UnmanagedCallersOnly(EntryPoint = "meltype_take_startup_screen")]
+    public static int TakeStartupScreen()
     {
         try
         {
-            return Config.AppState.TakeReleaseNotesAtStartup(Runtime.DataDirectory, Config.ProjectInfo.CoreVersion, Runtime.Settings.Current.ShowReleaseNotesAfterUpdate) ? 1 : 0;
+            return (int)Config.AppState.TakeStartupScreenOf(Runtime.DataDirectory, Config.ProjectInfo.CoreVersion, Runtime.Settings.Current.ShowReleaseNotesAfterUpdate);
         }
         catch (Exception ex)
         {
-            Diagnostics.Log.Error($"リリースノートを見せるか決められませんでした: {ex}");
+            Diagnostics.Log.Error($"起動したときに出す画面を決められませんでした: {ex}");
             return 0;
         }
     }
