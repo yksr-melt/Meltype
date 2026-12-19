@@ -417,6 +417,44 @@ public static class ImeContractTests
         }
     }
 
+    [Theory]
+    [InlineData("k", true)]
+    [InlineData("k ", true)]
+    [InlineData("ka\n", false)]
+    public static void ReturningToField_KeepsTheModeSelectedAfterTyping(string typed, bool japanese)
+    {
+        // #3134: 入力欄に入ってすぐ英数にし、打ち始めてから日本語に直すと、
+        // 別のアプリから戻ったときに最初の英数に戻っていた。逆の切り替えでも確かめる。
+        using var directory = new TempDirectory();
+        using var runtime = new MeltypeRuntime(directory.Path);
+        var parts = runtime.SessionParts(new TypingHarness.FakeConverter(), _ => null);
+        var front = new Front
+        {
+            InputMethod = InputMode.Tsf,
+            App = "chrome.exe",
+            Open = japanese,
+            Services = parts.Services,
+            ClassifyDirect = (_, _, _) => Verdict.Undecided,
+        };
+        front.Settings.DirectModeAutoDetect = true;
+        front.Event("CaretMoved", extra: Entered);
+        Assert.Equal(!japanese, Japanese(front.Key(ToggleShortcut.Hankaku)), front.Trace);
+        // 英数の判定中 (k) と、Space で判定が終わった後のどちらでも、1 回で切り替わる。
+        front.Type(typed);
+        var text = front.Document;
+        var switched = front.Key(ToggleShortcut.Hankaku);
+        Assert.True(Consumed(switched), front.Trace);
+        Assert.Equal(japanese, Japanese(switched), front.Trace);
+        Assert.Equal(text, front.Document, front.Trace);
+
+        front.Event("CaretMoved", extra: ",\"caret\":{\"moved\":true,\"focusLeft\":true}");
+        var returned = front.Event("CaretMoved", extra: Entered);
+        Assert.Equal(japanese, Japanese(returned), front.Trace);
+        Assert.Equal(japanese, front.Open, front.Trace);
+        front.Type("ka");
+        Assert.Equal(japanese ? "か" : null, front.Composition["t1"], front.Trace);
+    }
+
     [Fact]
     public static void Hankaku_TogglesTheShownMode()
     {
