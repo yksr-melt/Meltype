@@ -174,7 +174,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
             ImeOpen = !Direct,
             LanguageMode = active && japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && indicate && result.View is null ? ImeStates.ModeIndicatorMs : 0,
-            Capture = ImeStates.Capture(active, Direct, japanese, DirectEnglishWord, settings, ImeFields.IsGame(State.Field), ComposingControlKeys(), output.CapturedKeys),
+            Capture = ImeStates.Capture(active, Direct, japanese, DirectEnglishWord, settings, ImeFields.IsGame(State.Field), ComposingControlKeys()),
             Revision = rev,
         };
     }

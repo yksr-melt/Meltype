@@ -32,12 +32,9 @@ internal sealed record SessionKey(ImeKey Key, int Vk, int Position, int Original
 
 /// <summary>
 /// 出来事を処理した結果。SwitchedFromJapanese は、入力モードを明示的に切り替えたときの切り替える前の表示するモード (日本語なら true。切り替えていなければ null)。
-/// CapturedKeys は、何も打っていないときもフロントから受け取るキー (修飾キーなし)。
 /// </summary>
 internal sealed record TurnOutput(SessionResult Result, bool? SwitchedFromJapanese = null)
 {
-    public ImmutableArray<int> CapturedKeys { get; init; } = [];
-
     public static implicit operator TurnOutput(SessionResult result) => new(result);
 }
 

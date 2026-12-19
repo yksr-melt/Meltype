@@ -69,26 +69,22 @@ public static class MemoryPersistenceTests
         // 読めないファイルは .broken に残す。読めないまま空で動き、次の保存で上書きしても元の中身は .broken に残る。
         using var directory = new TempDirectory();
         const string broken = "{\"sig\":\"--\\n雪代\",";
-        var snippetsPath = directory.Write("snippets.json", broken);
         var languagesPath = directory.Write("languages.json", broken);
         var conversionsPath = directory.Write("conversions.json", broken);
         var translationsPath = directory.Write("translations.json", broken);
 
-        var snippets = new SnippetStore(snippetsPath);
         var languages = new LanguageMemory(languagesPath);
         var conversions = new ConversionHistory(conversionsPath);
         var translations = new ChoiceCounts(translationsPath, "英訳の学習データ");
-        snippets.Set("ty", "ありがとうございます。");
         languages.Remember("cafe", english: false, explicitChoice: true);
         conversions.Remember("くらいど", "クラウド");
         translations.Remember("すし", "sushi");
 
-        foreach (var path in new[] { snippetsPath, languagesPath, conversionsPath, translationsPath })
+        foreach (var path in new[] { languagesPath, conversionsPath, translationsPath })
         {
             Assert.True(File.Exists(path + ".broken"), $"{Path.GetFileName(path)} を .broken に残す");
             Assert.Equal(broken, File.ReadAllText(path + ".broken"));
         }
-        Assert.Equal("ありがとうございます。", new SnippetStore(snippetsPath).Get("ty"));
     }
 
     [Fact]

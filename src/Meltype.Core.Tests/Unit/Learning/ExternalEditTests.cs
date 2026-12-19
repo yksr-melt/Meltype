@@ -8,7 +8,7 @@ using Meltype.Learning;
 
 namespace Meltype.Tests;
 
-/// <summary>入力している Meltype と別のプロセス (設定アプリ) が、同じ学習データ・定型文を書き換える。</summary>
+/// <summary>入力している Meltype と別のプロセス (設定アプリ) が、同じ学習データを書き換える。</summary>
 public static class ExternalEditTests
 {
     // ファイルの更新時刻は OS の粗い時計 (Linux は数ミリ秒刻み) で付くので、2 つのプロセスの書き込みの間を空ける (実際は人の操作の間が空く)
@@ -54,49 +54,22 @@ public static class ExternalEditTests
     {
         // ほかのプロセスが開いていて一時的に読めないだけなら、中身を空にせず、.broken にも残さない。読めるようになったら読み直す。
         using var directory = new TempDirectory();
-        var snippetsPath = directory.File("snippets.json");
         var phrasesPath = directory.File("phrases.txt");
-        var snippets = new SnippetStore(snippetsPath);
-        snippets.Set("sig", "署名");
         var phrases = new PhraseHistory(phrasesPath);
         phrases.Remember("きょうは", "今日は");
         Tick();
 
-        new SnippetStore(snippetsPath).Set("ty", "ありがとうございます");
         var other = new PhraseHistory(phrasesPath);
         other.Remember("あしたは", "明日は");
         Tick();
-        using (new FileStream(snippetsPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         using (new FileStream(phrasesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            snippets.Refresh();
             phrases.Refresh();
-            Assert.Equal("署名", snippets.Get("sig"), "読めないあいだは前の定型文のまま");
-            Assert.Equal(null, snippets.Get("ty"), "読めないあいだは読み直さない");
             Assert.Equal(1, phrases.Count, "読めないあいだは前の学習のまま");
-            snippets.Set("new", "新しい");
         }
-        Assert.Equal("ありがとうございます", new SnippetStore(snippetsPath).Get("ty"), "読めなかったファイルを上書きしない");
-        Assert.True(!File.Exists(snippetsPath + ".broken") && !File.Exists(phrasesPath + ".broken"), "壊れていないので .broken に残さない");
-        snippets.Refresh();
+        Assert.True(!File.Exists(phrasesPath + ".broken"), "壊れていないので .broken に残さない");
         phrases.Refresh();
-        Assert.Equal("ありがとうございます", snippets.Get("ty"), "読めるようになったら読み直す");
         Assert.Equal(2, phrases.Count, "読めるようになったら読み直す");
-    }
-
-    [Fact]
-    public static void BrokenSnippets_KeepTheSnippetsInUse()
-    {
-        // 動いているあいだにファイルが壊れても、使っている定型文は消さない (壊れたファイルは .broken に残る)
-        using var directory = new TempDirectory();
-        var path = directory.File("snippets.json");
-        var snippets = new SnippetStore(path);
-        snippets.Set("sig", "署名");
-        Tick();
-        File.WriteAllText(path, "{\"sig\":\"署");
-        snippets.Refresh();
-        Assert.Equal("署名", snippets.Get("sig"), "壊れたファイルを読んでも、前の定型文のまま");
-        Assert.True(File.Exists(path + ".broken"), "壊れたファイルは .broken に残す");
     }
 
     [Fact]
@@ -111,31 +84,5 @@ public static class ExternalEditTests
         history.Refresh();
         Assert.Equal("今日", history.Get("きょう"), "壊れたファイルを読んでも、前の学習のまま");
         Assert.True(File.Exists(path + ".broken"), "壊れたファイルは .broken に残す");
-    }
-
-    [Fact]
-    public static void SnippetsEditedByAnotherProcess_AreReloadedAndKept()
-    {
-        using var directory = new TempDirectory();
-        var path = directory.File("snippets.json");
-        var ime = new SnippetStore(path);
-        ime.Set("sig", "署名");
-        Tick();
-
-        var app = new SnippetStore(path);
-        app.Set("ty", "ありがとうございます");
-        app.Remove("sig");
-        Tick();
-        ime.Refresh();
-        Assert.Equal("ありがとうございます", ime.Get("ty"), "設定アプリで足した定型文を読み直す");
-        Assert.Equal(null, ime.Get("sig"), "設定アプリで消した定型文を読み直す");
-
-        app.Set("pr", "レビューお願いします");
-        Tick();
-        // 読み直す前に編集しても、設定アプリで足した定型文を消さない
-        ime.Set("mt", "Meltype");
-        var saved = new SnippetStore(path);
-        Assert.Equal("レビューお願いします", saved.Get("pr"), "ほかのプロセスで足した定型文を残す");
-        Assert.Equal("Meltype", saved.Get("mt"));
     }
 }

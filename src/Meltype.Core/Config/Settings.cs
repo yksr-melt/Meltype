@@ -487,10 +487,6 @@ public sealed class Settings
     [Category("動作する場面"), DisplayName("独自の種類"), Description("アプリ別設定の「種類」に使えます。")]
     public List<AppKind> AppKinds { get; set; } = [];
 
-    [Category("定型文"), DisplayName("記号"),
-     Description("空なら使いません。")]
-    public string SnippetMark { get; set; } = ";";
-
     [Category("学習"), DisplayName("学習する"),
      Description("OFF でも覚えた分は消えません。")]
     public bool LearningEnabled { get; set; } = true;

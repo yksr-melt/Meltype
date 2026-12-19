@@ -45,7 +45,7 @@ internal static class AboutPage
                     SettingEditors.Button("ライセンス…", async () => await Pages.Popup(owner, "ライセンス", 640, Pages.Layout("ライセンス", "", License()))))),
             Pages.Card(
                 Pages.Heading("データフォルダー"),
-                Pages.Hint("設定 (config.json)・ユーザー辞書・学習データ・定型文・ログの置き場所です。"),
+                Pages.Hint("設定 (config.json)・ユーザー辞書・学習データ・ログの置き場所です。"),
                 folder,
                 Pages.Row(open),
                 message),

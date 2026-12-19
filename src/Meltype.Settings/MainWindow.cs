@@ -37,7 +37,6 @@ internal sealed class MainWindow : Window
         ("表示", FASymbol.View),
         ("動作する場面", FASymbol.ViewAll),
         (UserDictionaryPage.Title, FASymbol.Library),
-        (SnippetsPage.Title, FASymbol.Comment),
         (LearningPage.Title, FASymbol.Bookmark),
         (KeyCountPage.Title, FASymbol.Clock),
         ("更新", FASymbol.Sync),
@@ -75,7 +74,7 @@ internal sealed class MainWindow : Window
         MinWidth = 640;
         MinHeight = 400;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
+        // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけのユーザー辞書の語などが消える
         Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
             new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
@@ -113,7 +112,7 @@ internal sealed class MainWindow : Window
             }
         };
         // ほかのプロセスが config.json を書いたら、出している値を読み直す
-        // 設定を出していないページ (ユーザー辞書・定型文など) は、打ちかけの入力を消さないように作り直さない
+        // 設定を出していないページ (ユーザー辞書など) は、打ちかけの入力を消さないように作り直さない
         _store.Changed += () =>
         {
             if (_view is View.Searching or View.Group or View.Browsing { Page.ShowsSettings: true }) Show(keepOffset: true);

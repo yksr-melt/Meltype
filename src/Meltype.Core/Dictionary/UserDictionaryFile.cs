@@ -91,7 +91,7 @@ public static class UserDictionaryFile
                 if (children[i].InnerText == "shortcut") reading = children[i + 1].InnerText;
                 else if (children[i].InnerText == "phrase") word = children[i + 1].InnerText;
             }
-            // 複数行の定型文は userdict.txt (1 行に 1 語) に入らないので飛ばす。ESC などほかの制御文字を含む語も飛ばす
+            // 複数行の語は userdict.txt (1 行に 1 語) に入らないので飛ばす。ESC などほかの制御文字を含む語も飛ばす
             reading = KanaChars.ToHiragana(reading?.Trim() ?? "");
             word = word ?? "";
             if (reading.Length < UserDictionary.MinRegisteredReadingLength || string.IsNullOrWhiteSpace(word) || !reading.All(IsReadingChar) || !TextChars.IsOneLine(word))
@@ -139,5 +139,6 @@ public static class UserDictionaryFile
         }
     }
 
-    private static bool IsReadingChar(char c) => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '・' or >= '0' and <= '9' or >= 'a' and <= 'z' or >= 'A' and <= 'Z';
+    // 半角は英数字のほか記号も読みにできる (Meltype の userdict.txt の ;ty)
+    private static bool IsReadingChar(char c) => c is >= 'ぁ' and <= 'ゖ' or 'ー' or 'ゔ' or '・' or > ' ' and <= '~';
 }

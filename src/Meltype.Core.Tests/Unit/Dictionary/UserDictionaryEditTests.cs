@@ -25,6 +25,19 @@ public static class UserDictionaryEditTests
     }
 
     [Fact]
+    public static void TypedReading_KeepsAsciiThatIsNotRomaji()
+    {
+        // 登録欄の読み: ローマ字として全体が読めればひらがな、読めなければ打った半角 (小文字) のまま (変換で打った半角全体を読みとして引く)
+        using var directory = new TempDirectory();
+        var typed = new Ime.TypedReading(directory.Path);
+        Assert.Equal("きごうとう", typed.ToHiragana("kigoutou"));
+        Assert.Equal("2かい", typed.ToHiragana("2kai"), "数字はかなの読みに入る");
+        Assert.Equal("ごう", typed.ToHiragana("ごう"));
+        foreach (var (input, expected) in new[] { (";ty", ";ty"), (";ka", ";ka"), ("ast", "ast"), ("Sig", "sig"), ("pr-template", "pr-template") })
+            Assert.Equal(expected, typed.ToHiragana(input), input);
+    }
+
+    [Fact]
     public static void ReadingStartingWithHash_IsRefusedBecauseTheLineWouldBeAComment()
     {
         // #123 を登録できたことにすると、保存した行は次に読むときにコメントとして飛ばされ、一覧にも変換にも出ない

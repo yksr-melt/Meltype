@@ -23,12 +23,12 @@ internal sealed class ForegroundTracker
     private AppInfo _current = AppInfo.None;
 
     /// <summary>
-    /// Meltype 自身のウィンドウのうち、Meltype キーボードで入力してよいもの (ユーザー辞書・定型文・プロファイルの名前など、日本語を打つ画面)。
+    /// Meltype 自身のウィンドウのうち、Meltype キーボードで入力してよいもの (ユーザー辞書・プロファイルの名前など、日本語を打つ画面)。
     /// ほかの自分のウィンドウ (設定画面など) では横取りしない。
     /// </summary>
     public static System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool> TypingAllowedWindows { get; } = new();
 
-    /// <summary>入力してよい画面の中で、横取りしない欄 (英数のまま打つ定型文の名前・選ぶだけのドロップダウンなど)。</summary>
+    /// <summary>入力してよい画面の中で、横取りしない欄 (選ぶだけのドロップダウンなど)。</summary>
     public static System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool> DirectInputControls { get; } = new();
 
     /// <summary>

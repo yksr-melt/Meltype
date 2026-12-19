@@ -68,7 +68,7 @@ internal static class DataFile
     /// 学習データの呼び出し側は、Loaded でなければ前の中身のまま続ける (一時的に読めないだけで中身が消える: issue #2272。
     /// 壊れたファイルを空の中身として読むと、次の保存で学習データを空の中身で上書きする)。
     /// stamp を渡すと、読めなかったときに忘れさせる (次の <see cref="FileStamp.Changed"/> で読み直す)。
-    /// what は「定型文を読めませんでした」のように、ログに出す名前。
+    /// what は「学習データ」のように、ログに出す名前。
     /// </summary>
     public static DataFileRead Load(string? path, string what, Action<string> load, FileStamp? stamp = null)
     {

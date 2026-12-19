@@ -14,12 +14,12 @@ internal static class ImeSession
 {
     /// <summary>
     /// 出来事を処理するミドルウェア。登録順に呼ぶ。並びの理由:
-    /// 照合・貼り付けは、Alt・定型文・モードのキーより前 (それらが処理を終えた出来事でも、確定を照合する)。
+    /// 照合・貼り付けは、Alt・モードのキーより前 (それらが処理を終えた出来事でも、確定を照合する)。
     /// 貼り付けは照合より前 (照合で書き換えた確定の文字で改行を見る)。キーの正規化は、キーを読むミドルウェアより前。
     /// </summary>
     internal static readonly SessionPipeline<SessionCore> Pipeline = new(
     [
-        new GameChat(), new PasteCommits(), new RecommitCheck(), new KeyNormalization(), new SnippetInput(), new AltKeys(), new ModeKeys(),
+        new GameChat(), new PasteCommits(), new RecommitCheck(), new KeyNormalization(), new AltKeys(), new ModeKeys(),
         new CharacterPassThrough(), new ComposeKeyFacts(), new CodeLineKeys(), new SigilWords(),
     ], SessionCore.Dispatch);
 
