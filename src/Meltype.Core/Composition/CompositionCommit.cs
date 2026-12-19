@@ -356,7 +356,12 @@ internal static class CompositionCommit
         CompositionLifecycle.Finish(state);
         if (text.Length == 0) return;
         var corrected = CorrectPreviousCommit(state, env, raw, english);
-        if (!preserveText)
+        // Markdown の記号を単独で確定したときだけ補う。選び直した候補と、本文を含む入力はそのままにする。
+        var closer = env.Settings.CompleteMarkdownPairs && !chosen && !preserveText && raw.Length == text.Length
+            ? raw switch { "[" => "]", "(" => ")", "`" or "```" => raw, _ => "" } : "";
+        if (closer.Length > 0)
+            text = ComposedText.English(raw + closer);
+        else if (!preserveText)
             text = NotationRules.Commit(text, corrected?.Text.Text ?? env.Context().PrecedingText, env.Context().FollowingText, env.Settings);
         // 英語とも日本語とも読める語を、文脈を決めずに (選び直さずに) 確定したときだけ、後で確定し直せるようにしておく。
         if (!chosen && env.Detector.Words.IsAmbiguousWord(raw))
@@ -379,7 +384,9 @@ internal static class CompositionCommit
         }
         // 設定「カッコを打ったら中にカーソルを移動」: カッコの組だけを確定したら、中に入る (issue #72)。
         // 確定に付けて返す (キーをアプリに通して動かすと、確定に使ったキーまでアプリに通ってしまう: #991・#1353・#1404・#1581)。
-        if (env.Settings.CursorIntoBrackets && BracketCandidates.IsEmptyPair(text.Text))
+        if (closer.Length > 0)
+            CompositionOutput.MoveCaretBackward(env, closer.Length);
+        else if (env.Settings.CursorIntoBrackets && BracketCandidates.IsEmptyPair(text.Text))
             CompositionOutput.MoveCaretBackward(env, 1);
     }
 

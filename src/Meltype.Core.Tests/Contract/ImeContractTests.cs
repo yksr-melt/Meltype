@@ -133,6 +133,8 @@ public static class ImeContractTests
             '\n' => Key(VirtualKeys.Return, instance: instance, moved: moved),
             '\b' => Key(VirtualKeys.Back, instance: instance, moved: moved),
             '\u001b' => Key(VirtualKeys.Escape, instance: instance, moved: moved),
+            '(' => Key(0x38, key, shift: true, instance: instance, moved: moved),
+            '`' => Key(0xC0, key, instance: instance, moved: moved),
             '[' => Key(0xDB, key, instance: instance, moved: moved),
             '/' => Key(0xBF, key, instance: instance, moved: moved),
             '"' => Key(0xDE, key, shift: true, instance: instance, moved: moved),
@@ -321,6 +323,20 @@ public static class ImeContractTests
         front.Type("kyouha\n");
         Assert.Equal("いwant きょうは", front.Document, front.Trace);
         Assert.Equal(0, front.Skipped.Count, "入力欄と合わない確定し直し: " + string.Join(", ", front.Skipped) + "\n" + front.Trace);
+    }
+
+    [Fact]
+    public static void MarkdownPairs_CompleteOnlyTheOpeningMarker()
+    {
+        foreach (var (keys, pair, move) in new[] { ("[", "[]", 1), ("(", "()", 1), ("`", "``", 1), ("```", "``````", 3), ("[]", "「」", 0) })
+        {
+            var front = new Front();
+            front.Settings.CompleteMarkdownPairs = true;
+            front.Type(keys);
+            var enter = front.Key('\n');
+            Assert.Equal(pair, front.Document, front.Trace);
+            Assert.Equal(move, Commits(enter)[0].GetProperty("moveCaretBack").GetInt32(), front.Trace);
+        }
     }
 
     [Fact]
