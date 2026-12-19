@@ -22,7 +22,7 @@ internal static class WindowsEnvironment
         $"モード: {settings.Mode}",
         // 設定アプリは Meltype.exe と同じフォルダーにある
         $"Mozc: {(File.Exists(Path.Combine(AppContext.BaseDirectory, "mozc", "mozc_server.exe")) ? "あり" : "なし")}",
-        $"変換ボックス: {settings.CompositionPlacement} / {settings.CompositionSize} / {settings.CompositionTheme} / {settings.CompositionOpacity}",
+        $"変換ボックス: {settings.CompositionPlacement} / {settings.CompositionTheme} / {settings.CompositionOpacity}",
         $"キーボード: {KeyboardKind()}",
         $"画面: {GetSystemMetrics(SM_CMONITORS)} 枚、拡大率 {GetDpiForSystem() * 100 / 96}%",
     ];

@@ -74,7 +74,7 @@ internal sealed class CompositionWindow : PopupForm
     /// <summary>文字の大きさの倍率 (1 = 打った文字が 13pt)。変わったときだけ作り直す。</summary>
     public void SetScale(float scale)
     {
-        scale = Math.Clamp(scale, 0.6F, 2F);
+        scale = Math.Clamp(scale, 1F, 2.25F);
         if (Math.Abs(scale - _scale) < 0.01F) return;
         _scale = scale;
         RebuildFonts();
@@ -122,14 +122,6 @@ internal sealed class CompositionWindow : PopupForm
         _hintFont = new Font(_family, 8.5F * Math.Max(_scale, 0.9F) * _monitorScale);
     }
 
-    /// <summary>倍率 1 のときの、打った文字の行の高さ (システムの DPI のピクセル)。</summary>
-    public int BaseTextHeight { get; } = MeasureBaseHeight();
-
-    private static int MeasureBaseHeight()
-    {
-        using var font = new Font(DefaultFamily, 13F);
-        return font.Height;
-    }
     private CompositionView? _view;
     private readonly ColorTextRenderer _color = new();
 

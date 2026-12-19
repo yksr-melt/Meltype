@@ -306,16 +306,11 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void CompositionSize_LargerChoicesAreSaved()
+    public static void LegacyCompositionSize_PreservesOtherSettings()
     {
-        // 変換ボックスの文字をもっと大きくしたい (issue #164): 特大・最大 を選べて、保存しても残る
         using var directory = new TempDirectory();
-        var path = directory.File("config.json");
-        foreach (var size in new[] { CompositionSize.ExtraLarge, CompositionSize.Huge })
-        {
-            new Settings { CompositionSize = size }.Save(path);
-            Assert.Equal(size, Settings.Load(path).CompositionSize);
-        }
+        var path = directory.Write("config.json", """{"CompositionSize":"Huge","CompositionFont":"Meiryo"}""");
+        Assert.Equal("Meiryo", Settings.Load(path).CompositionFont);
     }
 
     [Fact]
