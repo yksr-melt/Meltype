@@ -24,6 +24,7 @@ use super::attributes::{Attribute, Enum};
 use super::guard;
 use super::ime::{Ime, Phase, Sinks};
 use super::keyboard::KeyParam;
+use super::module::log;
 use super::pipe::Pipe;
 
 // Agile = false: 作ったスレッドでだけ動く (Affine) ので、IAgileObject・IMarshal (free-threaded marshaler) に答えない。
@@ -203,7 +204,10 @@ impl ITfCompositionSink_Impl for TextService_Impl {
     fn OnCompositionTerminated(&self, cookie: u32, composition: Ref<ITfComposition>) -> Result<()> {
         guard::com(|| {
             if let (Some(ime), Some(composition)) = (self.ime(), composition.as_ref()) {
+                // WM_IME_STARTCOMPOSITION 中の取り消しで、停止したのが終了処理の中か呼び出し元かを区別する (#1937)。
+                log!("OnCompositionTerminated 開始");
                 ime.on_composition_terminated(cookie, composition);
+                log!("OnCompositionTerminated 終了");
             }
             Ok(())
         })
