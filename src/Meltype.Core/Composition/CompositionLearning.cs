@@ -13,7 +13,7 @@ namespace Meltype.Composition;
 /// <summary>
 /// 確定した入力を学習する (変換履歴・言語の学習・英訳の記録・予測変換の語句)。
 /// 設定 Settings.LearningEnabled と入力欄が学習を求めないかは、呼ぶ側 (<see cref="CompositionCommit"/>) が見る。
-/// 学習しない候補は <see cref="Learnable"/> の 1 か所で決める。
+/// 学習しない候補は <see cref="Learnable"/> の 1 か所で決める。日時や版から作る語 (<see cref="StaleWords.IsStale"/>) は、保存する型の Remember が覚えない。
 /// </summary>
 /// <param name="recordText">覚えた語をログに出すか (設定「ログに入力した文字を残す」)。</param>
 internal sealed partial class CompositionLearning(CompositionServices services, bool recordText, ProperNouns? properNouns = null)
@@ -22,9 +22,9 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     [GeneratedRegex("^[0-9０-９]*(?:かける|わる|たす|ひく|ぷらす|まいなす|いこーる)[0-9０-９]*$")]
     private static partial Regex MathOperator();
 
-    /// <summary>確定したこの文節を学習するか。ユーティリティ変換の候補・日時や版から作る語・計算の言葉の記号は学習しない。</summary>
+    /// <summary>確定したこの文節を学習するか。ユーティリティ変換の候補・計算の言葉の記号は学習しない。</summary>
     public static bool Learnable(ChosenClause clause) =>
-        !clause.NotLearned.Contains(clause.Text) && !StaleWords.IsStale(clause.Reading, clause.Text) && !IsOperatorChoice(clause);
+        !clause.NotLearned.Contains(clause.Text) && !IsOperatorChoice(clause);
 
     /// <summary>計算の言葉の文節で、変換エンジンの記号の候補 (3かける4 → 3×4) を選んだか。学習しない (覚えると 電話をかける まで × になる)。</summary>
     private static bool IsOperatorChoice(ChosenClause clause) =>
@@ -97,7 +97,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// <summary>入力全体をかなにして確定した文節の読みを、そのかなの形で覚える (候補からかなを選んで確定したのと同じ)。</summary>
     public void LearnKana(string reading, string kana)
     {
-        if (ConversionHistory.IsLearnableReading(reading) && !StaleWords.IsStale(reading, kana)) services.History?.Remember(reading, kana);
+        if (ConversionHistory.IsLearnableReading(reading)) services.History?.Remember(reading, kana);
     }
 
     /// <summary>
@@ -131,15 +131,11 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     {
         if (services.Predictor?.Phrases is not { } phrases) return;
         if (!text.Any(KanaChars.IsKanji) || reading.Length < 3 || reading.Any(char.IsAsciiLetter)) return;
-        if (StaleWords.IsStale(reading, text)) return;
         phrases.Remember(reading, text);
     }
 
     /// <summary>予測変換の候補を確定したら、覚え直して次からより前に出す。</summary>
-    public void RememberPrediction(string reading, string text)
-    {
-        if (!StaleWords.IsStale(reading, text)) services.Predictor?.Phrases?.Remember(reading, text);
-    }
+    public void RememberPrediction(string reading, string text) => services.Predictor?.Phrases?.Remember(reading, text);
 }
 
 /// <summary>

@@ -50,6 +50,26 @@ public static class MemoryPersistenceTests
     }
 
     [Fact]
+    public static void StaleWords_AreNotRemembered()
+    {
+        // 日時・版から作る語は、どの入口から覚えさせても覚えない。予測変換の候補を確定したときの学習で判定が抜けていた (#2885)
+        var history = new ConversionHistory(null);
+        history.Remember("あした", "2026/11/11");
+        history.Remember("ばーじょん", "Meltype-1.8.0");
+        history.Remember("きょう", "京");
+        Assert.Null(history.Get("あした"));
+        Assert.Null(history.Get("ばーじょん"));
+        Assert.Equal("京", history.Get("きょう"));
+
+        var phrases = new PhraseHistory(null);
+        phrases.Remember("きょうは", "2026/11/10は");
+        phrases.Remember("ばーじょん", "Meltype-1.8.0");
+        phrases.Remember("きょうは", "今日は");
+        Assert.Equal("今日は", string.Join(",", phrases.StartingWith("きょ")));
+        Assert.Equal("", string.Join(",", phrases.StartingWith("ばー")));
+    }
+
+    [Fact]
     public static void BrokenMemoryFiles_AreCopiedToBroken_AndKeptAfterSaving()
     {
         // 読めないファイルは .broken に残す。読めないまま空で動き、次の保存で上書きしても元の中身は .broken に残る。

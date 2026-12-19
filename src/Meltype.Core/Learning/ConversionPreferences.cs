@@ -190,9 +190,10 @@ internal sealed class ConversionHistory
         lock (_gate) return _entries.TryGetValue(reading, out var entry) ? entry.Text : null;
     }
 
+    /// <summary>読みを次に変換したとき、text を最初の候補にする。覚えない語 (<see cref="StaleWords.IsStale"/>) は覚えない。</summary>
     public void Remember(string reading, string text)
     {
-        if (reading.Length == 0 || text.Length == 0) return;
+        if (reading.Length == 0 || text.Length == 0 || StaleWords.IsStale(reading, text)) return;
         lock (_gate)
         {
             _entries[reading] = new Entry { Text = text, Used = DateTime.UtcNow };

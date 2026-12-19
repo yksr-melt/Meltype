@@ -80,10 +80,11 @@ internal sealed class PhraseHistory
         get { lock (_gate) return _entries.Count; }
     }
 
-    /// <summary>確定した語句を覚える。読みが 3 文字未満・読みのまま (かなのまま) 確定したものは覚えない。</summary>
+    /// <summary>確定した語句を覚える。読みが 3 文字未満・読みのまま (かなのまま) 確定したもの・覚えない語 (<see cref="StaleWords.IsStale"/>) は覚えない。</summary>
     public void Remember(string reading, string text)
     {
         if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n')) return;
+        if (StaleWords.IsStale(reading, text)) return;
         var key = (reading, text);
         lock (_gate)
         {
