@@ -15,6 +15,7 @@
 | ゲーム | Linux・IBus・fcitx5 | IBus の `focus_in`・fcitx5 の有効化 (下の「Linux」の L1〜L3)。ゲームとは分からない。Wine で動く Windows のゲームは届かない (L7) | ゲームと判定しないので、前のモードのまま |
 | ゲーム | macOS・InputMethodKit | `activateServer:` (下の「macOS」の M1)。ゲームがテキスト入力を始めたときに届くかは未確認。ゲームとは分からない | ゲームと判定しないので、前のモードのまま |
 | ターミナルの vim | すべて | なし | ターミナルなのでコードの行 ([CODE_INPUT.md](CODE_INPUT.md))。英数で通し、利用者が日本語に切り替える。アプリに通した Esc で英数に戻す |
+| ターミナルの vim (T1 に対応した端末と、T1 を出す設定) | Linux | T1 (下の「端末」)。挿入モードに入ったことは、入力欄に入ったこととして届き、端末のウィンドウにフォーカスが入ったことと区別できない | ノーマルモードのキーは IME に届かない。挿入モードは上の行と同じ (入ったときに日本語にすると、シェルに戻ったときもコマンドの行で日本語になる) |
 | 入力欄にフォーカスが入った | すべて | 入力欄に入ったこと | 前のモードのまま。入力欄ごとのモードは覚えない (覚えたモードが、コードの行の判定 ([CODE_INPUT.md](CODE_INPUT.md)) で表示したモードと食い違うため) |
 
 ## 入力欄の開閉が Meltype に届く経路
@@ -137,7 +138,7 @@ text-input-v3 の `enable` はフォーカスのある入力欄が変わるた�
 
 | 経路 | アプリが出すもの | 端末が OS に送るもの |
 | --- | --- | --- |
-| T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった |
+| T1 737769 | 独自の DECSET `CSI ? 737769 h`・`l` | foot: text-input-v3 の `enable` (purpose は terminal)・`disable` (L1)。DECRQM・XTSAVE・XTRESTORE にも対応する (`doc/foot-ctlseqs.7.scd`・`csi.c`)。CHANGELOG に用途として vim の挿入モードの出入りが書かれている。ほかの端末で実装したものは見つからなかった。kitty は PR kovidgoyal/kitty#11141 (Wayland の text-input-v3 と X11 の IBus)、Ghostty は Discussion ghostty-org/ghostty#15645 で提案した (2026-12)。Ghostty・Alacritty・WezTerm などは CSI の引数を 16 bit で持つので、737769 が届かない |
 | T2 カーソルの形 | DECSCUSR | 送る端末は見つからなかった |
 
 | 端末を挟むもの | T1 | 根拠 |
