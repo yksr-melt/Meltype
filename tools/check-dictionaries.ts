@@ -241,6 +241,15 @@ const dictionaries: Record<string, Config> = {
         : `レート「${rate}」が正の数でない`,
     ]),
   },
+  // 回<Tab>初日<Tab>最終日 (tools/make-comiket.ts で作る)
+  "comiket.txt": {
+    format: tabbed(3, 3, ([number, start, end]) => [
+      /^[0-9]+$/.test(number) ? null : `回「${number}」が数でない`,
+      /^\d{4}-\d{2}-\d{2}$/.test(start) && start <= end
+        ? null
+        : `会期「${start}〜${end}」が日付の順でない`,
+    ]),
+  },
   "katakana.txt": {
     format: tabbed(1, 1, ([reading]) => [
       hiragana.test(reading) ? null : `読み「${reading}」がひらがなでない`,

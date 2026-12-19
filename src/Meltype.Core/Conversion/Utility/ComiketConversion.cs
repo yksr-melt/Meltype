@@ -2,36 +2,47 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace Meltype.Conversion.Utility;
 
-/// <summary>「こみけ」に、開催中か次のコミックマーケットの回・初日までの日数・会期を出す。</summary>
+/// <summary>
+/// 「こみけ」に、開催中か次のコミックマーケットの回・初日までの日数・会期を出す。
+/// 会期はリリースのときに tools/make-comiket.ts で dictionaries/tables/comiket.txt に書いて同梱する。使うときにネットにはつながない。
+/// </summary>
 internal sealed class ComiketConversion : IUtilityConversion
 {
-    private sealed record Comiket(int Number, DateOnly Start, DateOnly End);
+    internal sealed record Comiket(int Number, DateOnly Start, DateOnly End);
 
-    // 準備会が発表した会期を開催順に並べる。日数は回によって違うので、最終日も公式の案内に合わせる。
-    // https://www.comiket.co.jp/info-a/C109/C109Info.html
-    private static readonly ImmutableArray<Comiket> Schedule =
+    private static readonly Lazy<ImmutableArray<Comiket>> Bundled = new(() => Parse(Libraries.Lexicon.DictionarySource.ReadEmbedded("comiket.txt")));
+
+    /// <summary>comiket.txt (「回&lt;Tab&gt;初日&lt;Tab&gt;最終日」の行。開催順) を読む。</summary>
+    internal static ImmutableArray<Comiket> Parse(string text) =>
     [
-        new(109, new(2026, 12, 29), new(2026, 12, 31)),
-        new(110, new(2027, 8, 14), new(2027, 8, 15)),
+        .. text.Split('\n')
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0 && line[0] != '#')
+            .Select(line => line.Split('\t') is [var number, var start, var end]
+                ? new Comiket(int.Parse(number, CultureInfo.InvariantCulture), Day(start), Day(end))
+                : throw new FormatException($"comiket.txt の行の形式が違います: {line}")),
     ];
 
-    public UtilityCandidates? Convert(UtilityInput input)
+    private static DateOnly Day(string text) => DateOnly.ParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public UtilityCandidates? Convert(UtilityInput input) =>
+        input.Reading == "こみけ" && Candidates(DateOnly.FromDateTime(input.Context.Now), Bundled.Value) is { } candidates
+            ? new(candidates, UtilityPlacement.AfterFirst)
+            : null;
+
+    /// <summary>today に開催中か、次に開催する回の候補。同梱した会期がすべて過ぎていれば null。</summary>
+    internal static List<string>? Candidates(DateOnly today, ImmutableArray<Comiket> schedule)
     {
-        if (input.Reading != "こみけ") return null;
-        var today = DateOnly.FromDateTime(input.Context.Now);
-        foreach (var (number, start, end) in Schedule)
-        {
-            if (end < today) continue;
-            var name = $"C{number}";
-            var candidates = new List<string> { name };
-            if (today < start) candidates.Add($"{name}まであと{start.DayNumber - today.DayNumber}日");
-            candidates.Add($"{start.Year}年{MonthDay(start)}～{MonthDay(end)}");
-            return new(candidates, UtilityPlacement.AfterFirst);
-        }
-        return null;
+        if (schedule.FirstOrDefault(c => today <= c.End) is not var (number, start, end)) return null;
+        var name = $"C{number}";
+        List<string> candidates = [name];
+        if (today < start) candidates.Add($"{name}まであと{start.DayNumber - today.DayNumber}日");
+        candidates.Add($"{start.Year}年{MonthDay(start)}～{MonthDay(end)}");
+        return candidates;
     }
 
     private static string MonthDay(DateOnly date) =>
