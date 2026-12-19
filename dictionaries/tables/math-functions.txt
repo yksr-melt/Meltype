@@ -1,0 +1,2 @@
+# Meltype 数式の関数の名前 (sin・cos・tan)
+cos sin tan

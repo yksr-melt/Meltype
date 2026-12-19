@@ -139,6 +139,16 @@ internal static class DictionarySource
         }
     }
 
+    /// <summary>
+    /// 知っている英単語 (英小文字)。english.txt・english-technical.txt・math-functions.txt・romanized-japanese.txt の語。
+    /// userDirectory のユーザーの english.txt の語も足す。
+    /// </summary>
+    public static IEnumerable<string> LoadEnglish(string? userDirectory) =>
+        ParseWords(ReadEmbedded("english-technical.txt"))
+            .Concat(ParseWords(ReadEmbedded("math-functions.txt")))
+            .Concat(ParseWords(ReadEmbedded("romanized-japanese.txt")))
+            .Concat(Load("english.txt", userDirectory));
+
     public static IEnumerable<string> Load(string name, string? userDirectory) =>
         ParseWords(ReadEmbedded(name)).Concat(LoadUser(name, userDirectory));
 

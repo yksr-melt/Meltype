@@ -44,39 +44,17 @@ internal sealed class WordJudge
 
     private static readonly Lazy<PackedWordSet> ReadableEnglish = new(() => PackedWordSet.FromWords(DictionarySource.Load("english-readable.txt", null)));
     private static readonly Lazy<FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>>> BoundPrefixes =
-        new(() => DictionarySource.ParseWords(DictionarySource.ReadEmbedded("english-prefixes.txt")).ToFrozenSet(StringComparer.Ordinal).GetAlternateLookup<ReadOnlySpan<char>>());
+        new(() => Words("english-prefixes.txt").GetAlternateLookup<ReadOnlySpan<char>>());
 
-    /// <summary>english.txt の見出し (# --- 技術用語 ---) から、次の空行までの語。</summary>
-    private static FrozenSet<string> EnglishSection(string marker)
-    {
-        var words = new HashSet<string>(StringComparer.Ordinal);
-        var inSection = false;
-        foreach (var line in DictionarySource.ReadEmbedded("english.txt").Split('\n'))
-        {
-            if (line.StartsWith("# ---", StringComparison.Ordinal))
-            {
-                inSection = line.Contains(marker);
-                continue;
-            }
-            if (!inSection || line.StartsWith('#')) continue;
-            // 見出しの中に、同じ段落で続けて別の種類の語を並べてあるので、空行までを読む
-            if (line.Trim().Length == 0)
-            {
-                inSection = false;
-                continue;
-            }
-            foreach (var word in line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) words.Add(word);
-        }
-        return words.ToFrozenSet(words.Comparer);
-    }
+    /// <summary>romanized-japanese.txt の語 (sushi, anime, tofu …)。日本語の文では日本語の文字で書く語。</summary>
+    private static readonly Lazy<FrozenSet<string>> JapaneseOriginWords = new(() => Words("romanized-japanese.txt"));
 
-    /// <summary>english.txt の「日本語由来で英語としても使われる語」(sushi, anime, tofu …)。</summary>
-    private static readonly Lazy<FrozenSet<string>> JapaneseOriginWords = new(() => EnglishSection("日本語由来"));
+    /// <summary>english-technical.txt の語 (github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
+    private static readonly Lazy<FrozenSet<string>> TechnicalEnglishWords = new(() => Words("english-technical.txt"));
 
-    /// <summary>english.txt の「技術用語」(github, push, share …)。日本語の文の中でも英字のまま書くことの多い語。</summary>
-    private static readonly Lazy<FrozenSet<string>> TechnicalEnglishWords = new(() => EnglishSection("技術用語"));
+    private static readonly Lazy<FrozenSet<string>> MathFunctions = new(() => Words("math-functions.txt"));
 
-    private static readonly Lazy<FrozenSet<string>> MathFunctions = new(() => EnglishSection("数式の関数"));
+    private static FrozenSet<string> Words(string name) => DictionarySource.ParseWords(DictionarySource.ReadEmbedded(name)).ToFrozenSet(StringComparer.Ordinal);
 
     /// <summary>辞書にある関数名と開き括弧が続くときだけ関数名を英字として扱う (sin(30) と単独の「しん」を区別する)。</summary>
     internal static int MathFunctionNameEnd(LanguageLearning learning, string lowerText, int start)
@@ -89,7 +67,7 @@ internal sealed class WordJudge
         return MathFunctions.Value.Contains(name) && learning.Get(name) != false ? end : -1;
     }
 
-    /// <summary>日本語由来で英語としても使われる語か (sushi, ramen)。英文の中に出てきても、日本語のつもりのことがある。</summary>
+    /// <summary>日本語の語のローマ字の表記か (sushi, ramen。romanized-japanese.txt の語)。英文の中に出てきても、日本語のつもりのことがある。</summary>
     public static bool IsJapaneseOriginWord(ReadOnlySpan<char> lower) => JapaneseOriginWords.Value.GetAlternateLookup<ReadOnlySpan<char>>().Contains(lower);
 
     /// <summary>日本語の文の中でも英字のまま書くことの多い技術用語か (github, push, share)。</summary>
@@ -246,7 +224,7 @@ internal sealed class WordJudge
     /// 1 文字は a・i と、チャットの略し方の u (you)・r (are) だけ。
     /// </summary>
     /// <remarks>
-    /// english.txt の語の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
+    /// 知っている英単語 (DictionarySource.LoadEnglish) の -s の形 (deploys) も語にする。english-words.txt は deploy を持たず ploys を持つので、deploys を de|ploys に割ってしまう。
     /// </remarks>
     internal bool IsLatticeEnglishWord(LanguageLearning learning, ReadOnlySpan<char> lower)
     {
@@ -257,7 +235,7 @@ internal sealed class WordJudge
             IsPediaEnglishWord(lower);
     }
 
-    /// <summary>同梱の英単語の辞書 (english.txt と固有名詞の小文字) の語か。</summary>
+    /// <summary>知っている英単語 (DictionarySource.LoadEnglish) と固有名詞の小文字の語か。</summary>
     internal bool IsDictionaryWord(ReadOnlySpan<char> lower) => _english.Words.ContainsWord(lower);
 
     /// <summary>同梱の英単語の辞書の語の頭か (打ちかけの英単語)。</summary>

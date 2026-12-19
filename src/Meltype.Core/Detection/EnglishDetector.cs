@@ -5,7 +5,7 @@ namespace Meltype.Detection;
 
 /// <summary>
 /// 明らかな英語・技術用語を検出する (設計書 §16)。
-/// 辞書には「ローマ字としても読める英単語」と日本語由来の外来語 (sushi, kana …) を重点的に入れてある。
+/// 語は知っている英単語 (DictionarySource.LoadEnglish) と固有名詞の小文字。
 /// ローマ字として成立しない綴り (th, l, v, 子音連続 …) は RomajiDetector 側で英語扱いになる。
 /// </summary>
 internal sealed class EnglishDetector
