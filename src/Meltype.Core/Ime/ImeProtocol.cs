@@ -213,7 +213,7 @@ public enum ImeTrait
     Password,
     /// <summary>メールアドレスの入力欄 (Android の inputType の EMAIL_ADDRESS)。受け持たない。</summary>
     Email,
-    /// <summary>数字・電話番号・日時の入力欄 (Android の inputType の NUMBER・PHONE・DATETIME)。受け持たない。</summary>
+    /// <summary>数字・電話番号・日時・数式の入力欄 (TSF の IS_FORMULA・IS_FORMULA_NUMBER、Android の inputType の NUMBER・PHONE・DATETIME)。受け持たない。</summary>
     Numeric,
     /// <summary>入力を覚えないように求める (TSF の IS_PRIVATE・IBus の InputHints.PRIVATE・fcitx5 の CapabilityFlag::Sensitive・Android の IME_FLAG_NO_PERSONALIZED_LEARNING)。</summary>
     Private,
