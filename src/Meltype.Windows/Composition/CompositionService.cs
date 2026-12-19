@@ -296,8 +296,6 @@ internal sealed class CompositionService : IDisposable
             // TSF の通知が届くまでに別の入力先へ移っていたら表示しない。
             if (inputThread != 0 && WindowsIme.ImeTarget.FromForeground()?.ThreadId != inputThread) return;
             var anchor = inputAnchor ?? (inputThread == 0 ? FindAnchor() : FindImeIndicatorAnchor());
-            var (jp, direct, text) = (_settings().ModeIndicatorJapaneseColor, _settings().ModeIndicatorDirectColor, _settings().ModeIndicatorTextColor);
-            _indicator.SetColors(Config.Settings.ParseColor(jp), Config.Settings.ParseColor(direct), Config.Settings.ParseColor(text));
             _indicator.Flash(japanese, new Point(anchor.X + 2, anchor.Y + 2), milliseconds);
         });
     }
@@ -309,7 +307,6 @@ internal sealed class CompositionService : IDisposable
         _invoker.BeginInvoke(() =>
         {
             var anchor = FindImeIndicatorAnchor();
-            _indicator.SetColors(null, Config.Settings.ParseColor(_settings().ModeIndicatorDirectColor), Config.Settings.ParseColor(_settings().ModeIndicatorTextColor));
             _indicator.FlashNotice(text, new Point(anchor.X + 2, anchor.Y + 2), milliseconds);
         });
     }
@@ -401,8 +398,7 @@ internal sealed class CompositionService : IDisposable
         Diagnostics.Log.Info($"変換ボックスを出す入力位置: {(caret is { } r ? $"{r.X},{r.Y} 高さ {r.Height}{(wholeField ? " (入力欄の枠)" : "")}" : "分からない")}");
         _window.SetFontFamily(_settings().CompositionFont);
         var settings = _settings();
-        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue,
-            settings.CompositionCustomColors() is var ((br, bg, bb), (tr, tg, tb)) ? (Color.FromArgb(br, bg, bb), Color.FromArgb(tr, tg, tb)) : null);
+        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue);
         // 出すモニターの拡大率に合わせる (入力位置のモニター。分からなければ変換ボックスを置く位置のモニター)
         var monitorScale = MonitorScale(caret?.Location ?? FindAnchor(caret, caretSearched: true));
         _window.SetMonitorScale(monitorScale);
