@@ -72,6 +72,7 @@ internal static class SettingsPage
                 continue;
             }
             cards.Children.Add(Card(item, SettingEditors.Create(new EditorContext(item, store, owner))));
+            if (item.Property.Name == nameof(Settings.FileLog)) cards.Children.Add(LogWindow.Card(owner, store));
             if (OperatingSystem.IsWindows()) cards.Children.AddRange(WindowsCards.After(item));
         }
         return cards;

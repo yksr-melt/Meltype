@@ -361,8 +361,8 @@ public static class WindowsTests
     public static void OpenArgument_AcceptsOnlyWindowNames()
     {
         // 設定アプリが渡す名前だけを受け取り、ほかは終了コード 2 にする (Meltype.exe --open)
-        Assert.Equal(AppWindow.Log, AppSignal.ParseWindow("Log"));
-        foreach (var name in new[] { null, "", "log", "3", " 3", "Nope" })
+        Assert.Equal(AppWindow.CheckForUpdate, AppSignal.ParseWindow("CheckForUpdate"));
+        foreach (var name in new[] { null, "", "checkforupdate", "3", " 3", "Nope" })
             Assert.True(AppSignal.ParseWindow(name) is null, $"「{name}」");
     }
 

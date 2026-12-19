@@ -5,6 +5,16 @@ using System.Text.Json;
 
 namespace Meltype.Config;
 
+/// <summary>入力している Meltype を起動したときに、設定アプリで出す画面 (C API は数で返すので、値を変えない)。</summary>
+public enum StartupScreen
+{
+    None = 0,
+    /// <summary>使い方 (設定アプリの --welcome)。</summary>
+    Welcome = 1,
+    /// <summary>その版のリリースノート (設定アプリの --release-notes)。</summary>
+    ReleaseNotes = 2,
+}
+
 /// <summary>
 /// Meltype が覚えておく状態 (state.json)。ユーザーが選ぶ設定 (config.json) とは別のファイルで、プロファイルにも入れない。
 /// 変えたら <see cref="Save"/> で書く。
@@ -54,27 +64,25 @@ public sealed class AppState
     }
 
     /// <summary>
-    /// 更新したあとの初めての起動で、その版のリリースノートを出すか決めて、見せた版を state.json に残す (issue #1207)。
-    /// 初めて起動した人・設定で自動表示を OFF にした人も、見せたことにする (あとで ON に戻しても、その版のは自動では出さない)。
-    /// 版が分からない (開発中のビルドの "?") ときは出さない。
+    /// 入力している Meltype を起動したときに設定アプリで出す画面を決めて、出したことを state.json に残す。
+    /// 初めての起動は使い方、更新したあとの初めての起動はその版のリリースノート (issue #1207)。
+    /// 初めて起動した人・設定で自動表示を OFF にした人も、その版のリリースノートは見せたことにする (あとで ON に戻しても、その版のは自動では出さない)。
+    /// 版が分からない (開発中のビルドの "?") ときはリリースノートを出さない。
+    /// 使い方を出す前の Mac・Linux 版は <see cref="WelcomeShown"/> を書いていないので、その版から更新した人にも一度だけ使い方を出す。
     /// </summary>
-    public bool TakeReleaseNotes(string version, bool firstRun, bool autoShow)
+    public StartupScreen TakeStartupScreen(string version, bool autoShowReleaseNotes)
     {
-        if (ReleaseNotesShown == version) return false;
-        ReleaseNotesShown = version;
+        if (WelcomeShown && ReleaseNotesShown == version) return StartupScreen.None;
+        var firstRun = !WelcomeShown;
+        var releaseNotes = !firstRun && autoShowReleaseNotes && ReleaseNotesShown != version && version != "?";
+        (WelcomeShown, ReleaseNotesShown) = (true, version);
         Save();
-        return autoShow && !firstRun && version != "?";
+        return firstRun ? StartupScreen.Welcome : releaseNotes ? StartupScreen.ReleaseNotes : StartupScreen.None;
     }
 
-    /// <summary>
-    /// Mac・Linux の入力している Meltype の起動で、<see cref="TakeReleaseNotes"/> を呼ぶ。Mac・Linux には初めての起動の印 (Windows の
-    /// <see cref="WelcomeShown"/>) が無いので、リリースノートを一度も見せていない (この仕組みが入る前の版からの更新も含む) ときを初めての起動とする。
-    /// </summary>
-    public static bool TakeReleaseNotesAtStartup(string dataDirectory, string version, bool autoShow)
-    {
-        var state = Load(Path.Combine(dataDirectory, "state.json"), Path.Combine(dataDirectory, "config.json"));
-        return state.TakeReleaseNotes(version, firstRun: state.ReleaseNotesShown is null, autoShow);
-    }
+    /// <summary>データフォルダーの state.json を読んで <see cref="TakeStartupScreen(string, bool)"/> を呼ぶ (Mac・Linux の IME の起動)。</summary>
+    public static StartupScreen TakeStartupScreenOf(string dataDirectory, string version, bool autoShowReleaseNotes) =>
+        Load(Path.Combine(dataDirectory, "state.json"), Path.Combine(dataDirectory, "config.json")).TakeStartupScreen(version, autoShowReleaseNotes);
 
     private static AppState Parse(string json) => JsonSerializer.Deserialize(json, AppStateJsonContext.Default.AppState) ?? new AppState();
 

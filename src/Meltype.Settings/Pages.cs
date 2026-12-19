@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -48,8 +49,11 @@ internal static class Pages
         return new StackPanel { Orientation = Orientation.Horizontal, Spacing = 14, Margin = new Thickness(0, 0, 0, 10), Children = { tile, text } };
     }
 
-    /// <summary>別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。</summary>
-    public static async Task Popup(Window owner, string title, double width, Control content)
+    /// <summary>
+    /// 別の窓を開いて content を出す (閉じるまで待つ)。ライセンスの全文など、読むだけでページに並べると長くなるもの。
+    /// fixedBottom は、スクロールする content の下に固定して置く (使い方の試し打ちの欄)。close は閉じるボタンの文字。
+    /// </summary>
+    public static async Task Popup(Window owner, string title, double width, Control content, Control? fixedBottom = null, string close = "閉じる")
     {
         var window = new Window
         {
@@ -62,11 +66,18 @@ internal static class Pages
             ShowInTaskbar = false,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
         };
-        var close = new Button { Content = "閉じる", IsCancel = true, IsDefault = true, Classes = { "accent" }, MinWidth = 96 };
-        close.Click += (_, _) => window.Close();
-        var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { close } } };
+        var button = new Button { Content = close, IsCancel = true, IsDefault = true, Classes = { "accent" }, MinWidth = 96 };
+        button.Click += (_, _) => window.Close();
+        var footer = new Border { Classes = { "preview" }, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Children = { button } } };
         DockPanel.SetDock(footer, Dock.Bottom);
-        window.Content = new DockPanel { Children = { footer, new ScrollViewer { Content = content } } };
+        var dock = new DockPanel { Children = { footer } };
+        if (fixedBottom is not null)
+        {
+            DockPanel.SetDock(fixedBottom, Dock.Bottom);
+            dock.Children.Add(fixedBottom);
+        }
+        dock.Children.Add(new ScrollViewer { Content = content });
+        window.Content = dock;
         await window.ShowDialog(owner);
     }
 
@@ -75,6 +86,18 @@ internal static class Pages
         var stack = new StackPanel { Spacing = 8 };
         foreach (var child in children) stack.Children.Add(child);
         return new Border { Classes = { "card" }, Child = stack };
+    }
+
+    /// <summary>左に見出しと message、右に control (ボタン・スイッチ) を置く 1 行のカード (設定の項目のカードと同じ並び)。</summary>
+    public static Border ActionCard(string title, Control control, TextBlock message)
+    {
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 24 };
+        var text = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Heading(title), message } };
+        AutomationProperties.SetName(control, title);
+        Grid.SetColumn(control, 1);
+        grid.Children.Add(text);
+        grid.Children.Add(control);
+        return new Border { Classes = { "card" }, Child = grid };
     }
 
     public static TextBlock Hint(string text) => new() { Text = text, Classes = { "hint" } };
