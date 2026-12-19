@@ -71,15 +71,25 @@ def to_hiragana(text):
     return ''.join(chr(ord(c) - 0x60) if 'ァ' <= c <= 'ヶ' else c for c in text)
 
 
+def normalize_word(word):
+    # 全角の英数字・記号 (ＩＩＰ、Ｉ‐１３１) は、変換エンジンの候補や打った英字と同じ半角にする
+    return ''.join(chr(ord(c) - 0xFEE0) if '！' <= c <= '～' else c for c in word.strip()).replace('‐', '-')
+
+
+def is_valid_entry(reading, word):
+    if not HIRAGANA.match(reading) or reading in COMMON or not word or to_hiragana(word) == reading:
+        return False
+    # タブ・空白は欄の区切りと紛らわしいので入れない。括弧の付いた形 (あいおい損害保険(株)) は注釈を書いたもので、打ちたい語ではない
+    if any(c in word for c in '\t 　#()（）'):
+        return False
+    return True
+
+
 def add(entries, reading, word):
     """読みがひらがなだけの語を足す。かなで書く語 (読みと同じ・カタカナにしただけ) は、変換の候補に既にあるので入れない。"""
     reading = to_hiragana(reading.strip())
-    # 全角の英数字・記号 (ＩＩＰ、Ｉ‐１３１) は、変換エンジンの候補や打った英字と同じ半角にする
-    word = ''.join(chr(ord(c) - 0xFEE0) if '！' <= c <= '～' else c for c in word.strip()).replace('‐', '-')
-    if not HIRAGANA.match(reading) or reading in COMMON or not word or to_hiragana(word) == reading:
-        return
-    # タブ・空白は欄の区切りと紛らわしいので入れない。括弧の付いた形 (あいおい損害保険(株)) は注釈を書いたもので、打ちたい語ではない
-    if any(c in word for c in '\t 　#()（）'):
+    word = normalize_word(word)
+    if not is_valid_entry(reading, word):
         return
     words = entries.setdefault(reading, [])
     if word not in words:
@@ -356,13 +366,16 @@ def laws(folder):
         else:
             readings[abbrev] = reading
     report_skipped_law_abbreviations(errors)
-    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。
-    shortened = [
-        (readings[abbrev], title)
-        for abbrev, laws in unique_abbrevs.items()
-        if abbrev in readings
-        for title, _ in laws
-    ]
+    # 例外表は API が返した略称の読みだけを補い、略称自体は追加しない。正式名称と同じ表記の正規化・除外を通す。
+    shortened = []
+    for abbrev, laws in unique_abbrevs.items():
+        if abbrev not in readings:
+            continue
+        reading = to_hiragana(readings[abbrev].strip())
+        for title, _ in laws:
+            word = normalize_word(title)
+            if is_valid_entry(reading, word):
+                shortened.append((reading, word))
     header = [
         '# Meltype 分野の辞書: 法令名 (今ある法律の名前)',
         '# 元データ: e-Gov 法令検索 法令 API (https://laws.e-gov.go.jp/)。デジタル庁',

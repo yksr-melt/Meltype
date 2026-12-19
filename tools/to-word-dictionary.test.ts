@@ -54,12 +54,27 @@ test("読みによって順が逆になる語は、最初に出た順に並べ�
   );
 });
 
-test("4 列目の SHORTENED は読みに印を付ける", () => {
+test("正式名称に略称の読みを付け、通常読みとの重複では SHORTENED を外す", () => {
+  const formalReading =
+    "えきかせきゆがすほう\t液化石油ガスの保安の確保及び取引の適正化に関する法律\tPROPER_NOUN";
+  const shortenedReading =
+    "えきせきほう\t液化石油ガスの保安の確保及び取引の適正化に関する法律\tPROPER_NOUN\tSHORTENED";
+  const ordinaryReading =
+    "えきせきほう\t液化石油ガスの保安の確保及び取引の適正化に関する法律\tPROPER_NOUN";
+  const expected =
+    "液化石油ガスの保安の確保及び取引の適正化に関する法律\tCLASS PROPER_NOUN\tREADING えきかせきゆがすほう\tREADING えきせきほう\n";
+
   assert.equal(
     toWordDictionary(
-      "えきせきほう\t液石法\tPROPER_NOUN\tSHORTENED\nえきかせきゆがすほう\t液化石油ガスの保安の確保及び取引の適正化に関する法律\tPROPER_NOUN\n",
+      [formalReading, shortenedReading, ordinaryReading, ""].join("\n"),
     ),
-    "液石法\tCLASS PROPER_NOUN\tREADING えきせきほう SHORTENED\n液化石油ガスの保安の確保及び取引の適正化に関する法律\tCLASS PROPER_NOUN\tREADING えきかせきゆがすほう\n",
+    expected,
+  );
+  assert.equal(
+    toWordDictionary(
+      [formalReading, ordinaryReading, shortenedReading, ""].join("\n"),
+    ),
+    expected,
   );
 });
 
