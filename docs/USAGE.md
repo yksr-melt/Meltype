@@ -19,7 +19,7 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 | したいこと | キー |
 | --- | --- |
 | 変換中に次の候補 / 前の候補 | <kbd>Space</kbd> / <kbd>Shift</kbd> + <kbd>Space</kbd> |
-| 予測変換 | <kbd>Tab</kbd> |
+| 予測変換 | 次の候補は <kbd>Tab</kbd> または <kbd>PageDown</kbd>、前の候補は <kbd>Shift</kbd> + <kbd>Tab</kbd> または <kbd>PageUp</kbd> |
 | 変換する文節を選ぶ | <kbd>←</kbd> <kbd>→</kbd> |
 | 文節の区切りを変える | <kbd>Shift</kbd> + <kbd>←</kbd> <kbd>→</kbd> |
 | ひらがな / 全角カタカナ / 半角カタカナ | <kbd>F6</kbd> / <kbd>F7</kbd> / <kbd>F8</kbd> |

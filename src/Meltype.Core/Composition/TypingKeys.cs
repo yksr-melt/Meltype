@@ -34,6 +34,7 @@ internal static class TypingKeys
         {
             VirtualKeys.Space => SpaceKey(state, scene, env, key),
             VirtualKeys.Return => ReturnKey(state, scene, env),
+            VirtualKeys.PageUp or VirtualKeys.PageDown when !key.Shift => SelectPrediction(state, scene, env, vk == VirtualKeys.PageUp ? -1 : 1),
             VirtualKeys.Tab => TabKey(state, scene, env, key),
             VirtualKeys.Escape => EscapeKey(state, scene, env),
             VirtualKeys.Back or VirtualKeys.Delete => DeleteKey(state, scene, env, vk),
@@ -132,16 +133,18 @@ internal static class TypingKeys
             Set(state, scene, input with { Text = input.Text with { SuggestionAccepted = true } });
             return true;
         }
-        if (CompositionPredictions.WithCurrentPredictions(input, env, state.Direct) is { Predictions: { Items.Count: > 0 } list } predicted)
-        {
-            // 予測変換の候補を選ぶ (Tab で次、Shift+Tab で前。最後の次は選ばない状態に戻る)。
-            var step = key.Shift ? -1 : 1;
-            Set(state, scene, predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
-            return true;
-        }
+        if (SelectPrediction(state, scene, env, key.Shift ? -1 : 1)) return true;
         if (scene is not CompositionScene.Typing || key.Shift || !env.Settings.TabConversion || !TabStartsConversion(input.Text, env)) return false;
         // Space なら変換を始める場面の Tab は、Space と同じく変換を始める (Microsoft IME と同じ。空白を打とうとした意味ではない: issue #219)。
         Convert(state, scene, env, input.Text, ConversionTrigger.Tab);
+        return true;
+    }
+
+    private static bool SelectPrediction(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, int step)
+    {
+        if (CompositionPredictions.WithCurrentPredictions(scene.Input, env, state.Direct) is not { Predictions: { Items.Count: > 0 } list } predicted) return false;
+        // 先頭の前と末尾の次は、候補を選ぶ前の入力に戻る。
+        Set(state, scene, predicted with { Predictions = list with { Index = (list.Index + 1 + step + list.Items.Count + 1) % (list.Items.Count + 1) - 1 } });
         return true;
     }
 
