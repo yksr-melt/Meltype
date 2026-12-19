@@ -36,6 +36,18 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void ShortcutCandidates_OfferTheListAndIndividualCommands()
+    {
+        var modifier = OperatingSystem.IsMacOS() ? "Command" : "Ctrl";
+        Choose(new Keyboard(), "sho-tokatto", $"コピー：{modifier}+C");
+        Choose(new Keyboard(), "kopi-", $"{modifier}+C");
+        Choose(new Keyboard(), "pe-suto", $"{modifier}+V");
+        var k = new Keyboard();
+        k.Type("kopi-ki  ");
+        Assert.True(!k.Host.View!.Candidates.Contains($"{modifier}+C"), "コピー機には出さない");
+    }
+
+    [Fact]
     public static void EveryConversionIsListed()
     {
         var types = typeof(IUtilityConversion).Assembly.GetTypes().Where(t => t.IsClass && !t.IsAbstract && typeof(IUtilityConversion).IsAssignableFrom(t));
