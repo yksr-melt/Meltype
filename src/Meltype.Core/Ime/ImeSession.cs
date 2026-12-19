@@ -54,6 +54,7 @@ internal static class ImeSession
         // 変換中の文字が縮むと前の変換中の文字の末尾が残る (UIのすbet → UIのすべて で t が残り、英単語の前後のスペースが入った。#3165)
         if (e.Field is { Composing: true } && state.Field is { } previous) field = e.Field with { After = previous.After };
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
+        var previousApp = state.Field?.App;
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
         state.Field = field;
         env = ForField(state, env);
@@ -63,7 +64,7 @@ internal static class ImeSession
         if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.LastSnippet = null;
         AltKeys.NoteAltInterruption(state, e);
         ApplyFacts(state, e, settings);
-        var game = ApplyGame(state);
+        var game = ApplyGame(state, previousApp);
         var before = CodeLines.LineBefore(state, e.Field);
         var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field);
         if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game, before);
@@ -71,9 +72,15 @@ internal static class ImeSession
         var composing = IsComposing(state);
         var handled = Dispatch(state, env, e, active, wasJapanese, before, lastSnippet);
         var result = WithPaste(state, Verify(state, handled.Result, e.Field), settings);
-        // ゲームでは、Enter で確定・Esc で取り消したら英数に戻す。ゲーム (Minecraft 26.2 までの GLFW など) はチャットを閉じたことを知らせてこないので、
-        // 日本語のままだと閉じたあとの移動のキー (WASD) が変換中の文字になる。チャットを送る・閉じる前の Enter・Esc を区切りにする
-        if (game && composing && !IsComposing(state) && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape }) CompositionController.SetDirect(state.Composition, true);
+        if (game && !IsComposing(state))
+        {
+            // キーボードでは送信後もチャットを続けられるよう、ゲームに渡した Esc で戻す。
+            // IME はチャットを閉じた通知がないゲームでも移動できるよう、従来どおり確定・取消で戻す。
+            var closesChat = env.Environment.InputMethod == InputMode.Keyboard
+                ? active && !composing && !result.Consumed && e is (ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Escape } or ImeEvent.CaretMoved { Caret.PassedKey: VirtualKeys.Escape })
+                : composing && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape };
+            if (closesChat) CompositionController.SetDirect(state.Composition, true);
+        }
         CodeLines.TrackLine(state, e, result);
         InputModes.RememberFieldMode(state, e, result, handled.ExplicitChange, wasJapanese, InputModes.ShowsJapanese(state, before, settings), fieldModes, fieldKey);
         return new(StateAfter(state, env, e, active, game, handled.ExplicitChange && InputModes.ShowsJapanese(state, before, settings) != wasJapanese, before, result, rev), result);
@@ -99,10 +106,10 @@ internal static class ImeSession
     }
 
     /// <summary>ゲームか (<see cref="ImeFields.IsGame"/>)。ゲームに入ったら英数にし、チャット欄を開いたら日本語にする (閉じたら英数に戻すのは <see cref="Handle"/>)。</summary>
-    private static bool ApplyGame(ImeSessionState state)
+    private static bool ApplyGame(ImeSessionState state, string? previousApp)
     {
         var game = ImeFields.IsGame(state.Field);
-        if (game && !state.Game) CompositionController.SetDirect(state.Composition, true);
+        if (game && (!state.Game || !string.Equals(previousApp, state.Field?.App, StringComparison.OrdinalIgnoreCase))) CompositionController.SetDirect(state.Composition, true);
         else if (state.Game && ImeFields.IsGameChat(state.Field)) CompositionController.SetDirect(state.Composition, false);
         state.Game = game;
         return game;
@@ -403,7 +410,7 @@ internal static class ImeSession
         if (DirectEnglishWord(state) && (EndsEnglishWord(ch) || before is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(state.Composition);
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
         var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
-        if (Direct(state) && (!settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
+        if (Direct(state) && (state.Game || !settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
             CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
         {
             return Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, now));
