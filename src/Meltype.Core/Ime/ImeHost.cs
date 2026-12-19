@@ -4,7 +4,6 @@
 using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Dictionary;
 
 namespace Meltype.Ime;
 
@@ -13,9 +12,6 @@ public interface IImeEnvironment
 {
     /// <summary>このフロントが Windows のどちらの入力方式 (設定「動作モード」) か。入力方式が 1 つしかない OS では null。</summary>
     InputMode? InputMethod { get; }
-
-    /// <summary>ユーザーが登録した定型文。</summary>
-    SnippetStore Snippets { get; }
 
     /// <summary>クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
     string? ClipboardText { get; }
@@ -129,11 +125,7 @@ public sealed class ImeHost
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
             if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
-            {
-                // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)
-                var open = e is ImeEvent.WithCaret { Caret.FocusEntered: true } && active && ImeFields.LearnedMode(env, e.Field) is { } learned ? learned : e.ImeOpen ?? true;
-                return new(ImeStates.InitialState(active, open, current.ForApp(e.Field?.App), ImeFields.IsGame(e.Field), ImeFields.AnnouncesFocus(e), NextRev()), Pass);
-            }
+                return new(ImeStates.InitialState(active, e.ImeOpen ?? true, current.ForApp(e.Field?.App), e.Field, ImeFields.AnnouncesFocus(e), NextRev()), Pass);
             session = ImeSession.Create(env);
             _sessions[id] = session;
         }

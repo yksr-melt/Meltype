@@ -42,24 +42,6 @@ internal static class SelfTest
         });
         foreach (var (name, run) in SelfCheck.Checks(AppContext.BaseDirectory)) Check(name, run);
         Check("UI Automation", () => { var result = ""; var thread = new Thread(() => result = FocusInspector.Probe()); thread.SetApartmentState(ApartmentState.MTA); thread.Start(); thread.Join(); return result; });
-        Check("画面", () =>
-        {
-            using var data = new TemporaryData();
-            using var engine = new MeltypeEngine(new MeltypeRuntime(data.Directory));
-            var names = new List<string>();
-            foreach (var form in new Form[] { new UI.LogForm(engine) })
-            {
-                using (form)
-                {
-                    form.CreateControl();
-                    using var bitmap = new Bitmap(Math.Max(1, form.Width), Math.Max(1, form.Height));
-                    form.DrawToBitmap(bitmap, new Rectangle(0, 0, bitmap.Width, bitmap.Height));
-                    names.Add(form.Text);
-                }
-            }
-            return string.Join(", ", names);
-        });
-
         Check("タスクトレイ", () =>
         {
             // トレイのアイコン・メニュー・ホットキーを作ってすぐ閉じる (キーボードフックは掛けない)。
@@ -72,7 +54,7 @@ internal static class SelfTest
         });
         Check("クリップボード", () =>
         {
-            // 報告の画面の「ログをコピー」・ログの画面の「コピー」・貼り付けで入力するアプリが使う。
+            // 貼り付けで入力するアプリ・選んだ語の読み取りが使う。
             // WinForms のクリップボードは、実行時に System.Reflection.Metadata を読み込む。配布用にランタイムを削るとき、
             // 「自己診断で読み込まれなかった大きなアセンブリを削る」でこれも消えてしまい、コピーできなくなる (#41)。
             // ここで実際にコピーして、削りすぎていないことと、これからもコピーできることを確かめる。
