@@ -691,18 +691,23 @@ public static class ClauseCandidatesTests
         Assert.NotEqual("NATO(北大西洋条約機構)", abbreviation.Host.View!.Candidates[0]);
         Assert.Contains("NATO(北大西洋条約機構)", abbreviation.Host.View.Candidates);
     }
+
     [Fact]
     public static void Abbreviations_DoNotAttachToOrdinaryWords()
     {
         // 日本語で略語を添えて書かないふつうの語には、略語を括弧で添えた候補を出さない
-        // (英訳に略号がある語から作った前の版の辞書では、いっち で 一致(AGR)、ふくし で 副詞(ADV) が出た)
+        // (英訳に略号がある語から作った前の版の辞書では、いっち で 一致(AGR)、ふくし で 副詞(ADV) が出た。
+        // JMdict の英訳から作った版では、こうりゅう で 交流(AC)、こうほう で 広報(PR)、ちゃくばらい で 着払い(COD) が出た)
         using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
         {
             "いっち" => "いっち\x1f一致",
             "ふくし" => "ふくし\x1f副詞",
+            "こうりゅう" => "こうりゅう\x1f交流",
+            "こうほう" => "こうほう\x1f広報",
+            "ちゃくばらい" => "ちゃくばらい\x1f着払い",
             _ => reading + '\x1f' + reading,
         }));
-        foreach (var typed in new[] { "itti ", "fukusi " })
+        foreach (var typed in new[] { "itti ", "fukusi ", "kouryuu ", "kouhou ", "chakubarai " })
         {
             var k = new Keyboard(converter: mozc);
             k.Type(typed);

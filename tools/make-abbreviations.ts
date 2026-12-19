@@ -10,6 +10,7 @@
 // - 略語も英字の見出しとして載っている (ＮＡＴＯ)
 // - 略語の見出しと正式名の見出しに、同じ英語の正式名の英訳があり、略語がその頭字になっている。
 //   英訳に略語が並んでいるだけの語 (大丈夫: all right; OK) は、略語の言い換えでなく意味の近い語なので
+// - 正式名の見出しが、それ自体は略語でない (国緊隊 は 国際緊急援助隊 の略語で、JICA の正式名ではない)
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,12 @@ interface Entry {
   glosses: string[];
   /** 名詞 (&n;・&n-pr;) の語義があるか */
   noun: boolean;
+  /** 語義の数 */
+  senses: number;
+  /** 略語の印 (&abbr;) があるか */
+  abbreviated: boolean;
+  /** よく使う語の印 (ke_pri・re_pri。ichi1・news1 など) があるか */
+  common: boolean;
 }
 const entries: Entry[] = [];
 for (const [, body] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
@@ -56,6 +63,9 @@ for (const [, body] of xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)) {
         .map(({ reading }) => reading),
     glosses: tags(body!, "gloss").map((g) => g.trim()),
     noun: /<pos>&n(-pr)?;<\/pos>/.test(body!),
+    senses: (body!.match(/<sense>/g) ?? []).length,
+    abbreviated: body!.includes("<misc>&abbr;</misc>"),
+    common: /<(ke|re)_pri>/.test(body!),
   });
 }
 
@@ -86,25 +96,29 @@ const isInitialism = (abbreviation: string, fullName: string): boolean => {
 // 略語も正式名も名詞の見出しだけ。副詞・句の略語 (ASAP・RIP) を英訳に持つ語は、言い換えの句 (なる早・安らかに眠れ) なので
 const abbreviations = new Map<
   string,
-  { readings: Set<string>; names: Set<string> }
+  { readings: Set<string>; names: Set<string>; senses: number }
 >();
 for (const entry of entries.filter((e) => e.noun))
   for (const surface of entry.surfaces.filter(isAbbreviation)) {
     const a = abbreviations.get(surface) ?? {
       readings: new Set<string>(),
       names: new Set<string>(),
+      senses: 0,
     };
+    a.senses += entry.senses;
     for (const r of entry.readings(surface)) a.readings.add(r);
     for (const n of fullNames(entry)) a.names.add(n);
     abbreviations.set(surface, a);
   }
 
-// [略語, 正式名, 正式名の読み]。正式名は、見出しの最初の表記で、漢字かカタカナを含み英字を含まないもの
-const pairs: [string, string, string][] = [];
+// [略語, 正式名, 正式名の読み, 正式名がよく使う語なら "common"]。正式名は、見出しの最初の表記で、漢字かカタカナを含み英字を含まないもの
+type Pair = [string, string, string, string];
+const pairs: Pair[] = [];
 for (const entry of entries) {
   const name = entry.surfaces[0];
   if (
     !entry.noun ||
+    entry.abbreviated ||
     !name ||
     /[A-Za-z]/.test(name) ||
     !/[\p{Script=Han}\p{Script=Katakana}]/u.test(name)
@@ -116,16 +130,18 @@ for (const entry of entries) {
   for (const abbreviation of new Set(entry.glosses.filter(isAbbreviation))) {
     const a = abbreviations.get(abbreviation);
     if (a && names.some((n) => a.names.has(n) && isInitialism(abbreviation, n)))
-      pairs.push([abbreviation, name, reading]);
+      pairs.push([abbreviation, name, reading, entry.common ? "common" : ""]);
   }
 }
 
 // 同じ組を 1 つに (同じ正式名の見出しが 2 つある語) して、略語・正式名の順に並べる
 const sorted = [...new Set(pairs.map((p) => p.join("\t")))]
   .sort()
-  .map((s) => s.split("\t") as [string, string, string]);
-// 1 つの略語に正式名が 2 つ以上ある向き (ATM: 現金自動預払機・非同期転送モード) と、
-// 1 つの正式名に略語が 2 つ以上ある向き (性病: STD・VD) は、どれを添えるか決められないので出さない
+  .map((s) => s.split("\t") as Pair);
+// 略語の見出しに語義が 2 つ以上ある略語 (BS: 放送衛星・衛星放送、COD: 代金引換・化学的酸素要求量) は、
+// 日本語でどの意味の略語か決められないので、どちらの向きも出さない。
+// 1 つの略語に正式名が 2 つ以上ある向き (ADHD: 注意欠如多動症・注意欠陥多動性障害) と、
+// 1 つの正式名に略語が 2 つ以上ある向き (性病: STD・VD) も、どれを添えるか決められないので出さない
 const tally = (keys: string[]) => {
   const counts = new Map<string, number>();
   for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -141,13 +157,15 @@ const typeable = /^[ぁ-ゖー]+$/;
 const line = (surface: string, readings: string[]) =>
   `${surface}\tCLASS PROPER_NOUN\t${readings.map((reading) => `READING ${reading} RARE SHORTENED`).join("\t")}`;
 const words: string[] = [];
-for (const [abbreviation, name, reading] of sorted) {
-  const short = [...abbreviations.get(abbreviation)!.readings].filter((r) =>
-    typeable.test(r),
-  );
+// 正式名に略語を添える向きは、正式名がよく使う語 (広報(PR)・人事(HR)) なら出さない。
+// 括弧を添えた形は Space の候補の 2 番目に出るので、ふつうの語として打つ人に Mozc の 2 番目の候補 (公報) より前に出てしまう
+for (const [abbreviation, name, reading, common] of sorted) {
+  const a = abbreviations.get(abbreviation)!;
+  if (a.senses !== 1) continue;
+  const short = [...a.readings].filter((r) => typeable.test(r));
   if (namesOf.get(abbreviation) === 1 && short.length > 0)
     words.push(line(`${abbreviation}(${name})`, short));
-  if (abbreviationsOf.get(name) === 1 && typeable.test(reading))
+  if (!common && abbreviationsOf.get(name) === 1 && typeable.test(reading))
     words.push(line(`${name}(${abbreviation})`, [reading]));
 }
 if (!words.includes(line("NATO(北大西洋条約機構)", ["なとー"])))
