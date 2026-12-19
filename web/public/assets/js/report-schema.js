@@ -145,7 +145,7 @@ export const FORMS = [
         id: "log",
         label: "ログ",
         type: "code",
-        hint: "「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」→「コピー」。Windows の更新の不具合は %LOCALAPPDATA%\\Meltype\\update\\install.log の中身。見られて困る部分は消してから貼ってください",
+        hint: "設定「ファイルにログを書く」を ON にしてから操作し、「Meltype」→「打鍵数・ログ」→「ログ」→「コピー」。Windows の更新の不具合は %LOCALAPPDATA%\\Meltype\\update\\install.log の中身。見られて困る部分は消してから貼ってください",
       },
       CONTACT,
     ],
