@@ -192,7 +192,7 @@ internal sealed class ConversionHistory
 
     public void Remember(string reading, string text)
     {
-        if (reading.Length == 0 || text.Length == 0) return;
+        if (reading.Length == 0 || text.Length == 0 || StaleWords.IsStale(reading, text)) return;
         lock (_gate)
         {
             _entries[reading] = new Entry { Text = text, Used = DateTime.UtcNow };

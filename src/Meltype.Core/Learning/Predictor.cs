@@ -83,7 +83,7 @@ internal sealed class PhraseHistory
     /// <summary>確定した語句を覚える。読みが 3 文字未満・読みのまま (かなのまま) 確定したものは覚えない。</summary>
     public void Remember(string reading, string text)
     {
-        if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n')) return;
+        if (reading.Length < 3 || text.Length == 0 || text == reading || text.Contains('\t') || text.Contains('\n') || StaleWords.IsStale(reading, text)) return;
         var key = (reading, text);
         lock (_gate)
         {
