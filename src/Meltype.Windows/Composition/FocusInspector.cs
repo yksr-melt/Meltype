@@ -24,6 +24,9 @@ public sealed class FocusInspector : IDisposable
     private long _focusSequence;
     private long _resolvedSequence = -1;
     private sealed record FocusState(FocusInfo Info, IntPtr AffinityWindow = default);
+    // プライベートモードはウィンドウ単位で決まり、フォーカスのある要素とは関係ないので、要素の検査結果 (FocusState) とは別に持つ。
+    private sealed record WindowPrivacy(IntPtr Window, bool IsPrivate);
+    private volatile WindowPrivacy? _privacy;
     private volatile FocusState _state = new(new FocusInfo(false, false, null, "未確認"));
     private FocusInfo _info => _state.Info;
     private string? _loggedDescription;
@@ -129,6 +132,43 @@ public sealed class FocusInspector : IDisposable
     }
 
     public FocusInfo Current => _info;
+
+    /// <summary>前面のウィンドウがブラウザーのプライベートウィンドウなら true。</summary>
+    public bool IsPrivateInput(IntPtr window, string process)
+    {
+        if (!IsBrowserWithPrivacyMarker(process)) return false;
+        // 移った先のウィンドウをまだ調べていないときは、学習しない側に倒す。
+        // 調べるのはウィンドウを移った直後の 1 回だけなので、同じウィンドウの中でフォーカスが動いても学習は止まらない。
+        return _privacy is not { } known || known.Window != window || known.IsPrivate;
+    }
+
+    // Firefox から派生したブラウザー (Zen・Floorp・LibreWolf・Waterfox) は、Firefox と同じ形のタイトルにする。
+    private static bool IsGecko(string? process) =>
+        process?.ToUpperInvariant() is "FIREFOX.EXE" or "ZEN.EXE" or "FLOORP.EXE" or "LIBREWOLF.EXE" or "WATERFOX.EXE";
+
+    private static bool IsBrowserWithPrivacyMarker(string? process) =>
+        IsGecko(process) || process?.ToUpperInvariant() is "CHROME.EXE" or "CHROMIUM.EXE" or "MSEDGE.EXE" or "BRAVE.EXE";
+
+    internal static bool IsPrivateBrowserWindow(string? process, string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !IsBrowserWithPrivacyMarker(process)) return false;
+        var title = name.TrimEnd();
+        // Firefox 系はウィンドウのタイトルに、Chromium 系はアクセシビリティ用の名前にモードを足す。
+        // Firefox 系のタイトルは「ページ — ブランド名 Private Browsing」。ブランド名は派生ブラウザーごとに違うので、末尾だけを見る。
+        if (IsGecko(process))
+            return title.Contains(" — ", StringComparison.Ordinal) && (
+                title.EndsWith(" Private Browsing", StringComparison.OrdinalIgnoreCase) ||
+                title.EndsWith(" (Private Browsing)", StringComparison.OrdinalIgnoreCase) ||
+                title.EndsWith(" プライベートブラウジング", StringComparison.Ordinal) ||
+                title.EndsWith(" (プライベートブラウジング)", StringComparison.Ordinal));
+        return title.EndsWith(" (Incognito)", StringComparison.OrdinalIgnoreCase) ||
+            title.EndsWith(" (InPrivate)", StringComparison.OrdinalIgnoreCase) ||
+            title.EndsWith(" (Private)", StringComparison.OrdinalIgnoreCase) ||
+            title.EndsWith(" (Private Window)", StringComparison.OrdinalIgnoreCase) ||
+            title.EndsWith(" (シークレット モード)", StringComparison.Ordinal) ||
+            title.EndsWith(" (シークレット)", StringComparison.Ordinal) ||
+            title.EndsWith("（シークレット モード）", StringComparison.Ordinal);
+    }
 
     /// <summary>最新のフォーカスを調べ終わっているか (移った直後で、まだ調べている最中なら false)。</summary>
     public bool Resolved => Interlocked.Read(ref _resolvedSequence) == Interlocked.Read(ref _focusSequence);
@@ -347,7 +387,21 @@ public sealed class FocusInspector : IDisposable
         // 連続したフォーカス変更は、最新の 1 回だけ調べる。
         if (sequence != Interlocked.Read(ref _focusSequence)) return;
         var info = Inspect(out var affinityWindow);
+        InspectPrivacy(_inspectedForeground);
         ApplyFocus(sequence, info, affinityWindow);
+    }
+
+    private void InspectPrivacy(IntPtr window)
+    {
+        // プライベートのウィンドウが通常に戻ることはないので、一度プライベートと分かったウィンドウは読み直さない
+        // (ページの読み込み中などで名前が読めなかったときに、通常のウィンドウと見なさないように)。
+        if (_privacy is { IsPrivate: true } known && known.Window == window) return;
+        // ForegroundProcessName は今の前面のウィンドウのプロセスなので、調べている間に前面が変わったら読まない。
+        if (window != Native.GetForegroundWindow()) return;
+        var process = ForegroundProcessName?.Invoke();
+        if (!IsBrowserWithPrivacyMarker(process)) return;
+        _privacy = new WindowPrivacy(window,
+            IsPrivateBrowserWindow(process, Input.KeyText.WindowTitle(window)) || IsPrivateBrowserWindow(process, Automation()?.WindowName(window)));
     }
 
     private void ApplyFocus(long sequence, FocusInfo info, IntPtr affinityWindow)
