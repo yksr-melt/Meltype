@@ -87,7 +87,7 @@ internal sealed class MainWindow : Window
         Show(keepOffset: false);
         // --release-notes: 更新したあとの初めての起動で、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) がリリースノートを出させる
         if (args is ["--release-notes"]) Opened += async (_, _) => await ReleaseNotesWindow.Show(this, _store, updated: true);
-        // --welcome: 初めて起動したときに、Meltype.exe (Windows) が使い方を出させる
+        // --welcome: 初めて起動したときに、Meltype.exe (Windows) と入力している Meltype (Mac・IBus・fcitx5) が使い方を出させる
         if (args is ["--welcome"]) Opened += async (_, _) => await WelcomeWindow.Show(this);
         _navigation.SelectionChanged += (_, _) =>
         {

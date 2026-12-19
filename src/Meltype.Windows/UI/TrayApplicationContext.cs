@@ -92,18 +92,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 前回の更新に失敗していたら知らせる (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
         if (Updater.FailedVersion is { } failed)
             _invoker.BeginInvoke(() => _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning));
-        // 初めて起動したら、設定アプリで使い方を見せる (見せたことは state.json に残す)
-        var firstRun = !_state.WelcomeShown;
-        if (firstRun)
+        // 初めての起動なら使い方、更新したあとの初めての起動ならその版のリリースノートを、設定アプリで見せる
+        var screen = _state.TakeStartupScreen(AppInfo.Version, _engine.Settings.ShowReleaseNotesAfterUpdate);
+        var firstRun = screen == StartupScreen.Welcome;
+        switch (screen)
         {
-            _state.WelcomeShown = true;
-            _state.Save();
-            _invoker.BeginInvoke(() => SettingsApp.Open("--welcome"));
+            case StartupScreen.Welcome: _invoker.BeginInvoke(() => SettingsApp.Open("--welcome")); break;
+            case StartupScreen.ReleaseNotes: _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes")); break;
+            case StartupScreen.None: break;
+            default: throw new InvalidOperationException($"起動したときに出す画面 {screen} を開けません");
         }
-        // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ設定アプリで見せる (issue #1207)。
-        // 設定で自動表示を OFF にしていれば見せない
-        if (_state.TakeReleaseNotes(AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
-            _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes"));
         // Meltype IME が入る前の版から更新した人に、一度だけ Meltype IME を入れるかを聞く
         // (初めて起動した人には、インストーラーが聞いている)
         if (!AppPaths.IsPortable && !_state.TsfOffered)

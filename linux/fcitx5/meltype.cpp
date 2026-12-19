@@ -74,7 +74,7 @@ struct Native {
     int (*init)(const char *) = nullptr;
     void (*setConversionReady)(void (*)()) = nullptr;
     void (*startKeyCount)() = nullptr;
-    int (*takeReleaseNotes)() = nullptr;
+    int (*takeStartupScreen)() = nullptr;
     void *(*create)() = nullptr;
     char *(*handle_)(void *, const char *) = nullptr;
     void (*destroy)(void *) = nullptr;
@@ -91,13 +91,13 @@ struct Native {
         init = reinterpret_cast<decltype(init)>(sym("meltype_init"));
         setConversionReady = reinterpret_cast<decltype(setConversionReady)>(sym("meltype_set_conversion_ready"));
         startKeyCount = reinterpret_cast<decltype(startKeyCount)>(sym("meltype_start_key_count"));
-        takeReleaseNotes = reinterpret_cast<decltype(takeReleaseNotes)>(sym("meltype_take_release_notes"));
+        takeStartupScreen = reinterpret_cast<decltype(takeStartupScreen)>(sym("meltype_take_startup_screen"));
         create = reinterpret_cast<decltype(create)>(sym("meltype_ime_create"));
         handle_ = reinterpret_cast<decltype(handle_)>(sym("meltype_ime_handle"));
         destroy = reinterpret_cast<decltype(destroy)>(sym("meltype_ime_destroy"));
         free = reinterpret_cast<decltype(free)>(sym("meltype_free"));
         shutdown = reinterpret_cast<decltype(shutdown)>(sym("meltype_shutdown"));
-        if (!init || !setConversionReady || !startKeyCount || !takeReleaseNotes || !create || !handle_ || !destroy || !free || !shutdown) {
+        if (!init || !setConversionReady || !startKeyCount || !takeStartupScreen || !create || !handle_ || !destroy || !free || !shutdown) {
             FCITX_ERROR() << "Meltype: libMeltypeNative.so の関数が足りません";
             return false;
         }
@@ -449,8 +449,12 @@ public:
             s_engine = this;
             native_.setConversionReady(&MeltypeEngine::onConversionReady);
             native_.startKeyCount();
-            // 更新したあとの初めての起動なら、この版のリリースノートを設定画面で見せる
-            if (native_.takeReleaseNotes()) fcitx::startProcess({meltypeDir() + "/meltype-settings", "--release-notes"});
+            // Core が決めた画面 (0: なし・1: 使い方・2: この版のリリースノート) を設定画面で見せる
+            switch (native_.takeStartupScreen()) {
+            case 1: fcitx::startProcess({meltypeDir() + "/meltype-settings", "--welcome"}); break;
+            case 2: fcitx::startProcess({meltypeDir() + "/meltype-settings", "--release-notes"}); break;
+            default: break;
+            }
         }
         instance_->inputContextManager().registerProperty("meltypeState", &factory_);
         settingsAction_.setShortText("Meltype の設定…");
