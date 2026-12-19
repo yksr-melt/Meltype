@@ -1,0 +1,10 @@
+# Meltype 語の辞書: キャッシュレス決済 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# キャッシュレス決済のサービスとその会社。読みが日本語の語と同じ名前 (すいか の Suica、いこか の ICOCA) は入れない。
+# ローマ字として最後まで読める綴り (zozo・konami・casio) は日本語の語とぶつかるので、SPELLING を書かない。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+PayPay	CLASS PROPER_NOUN	SPELLING paypay	READING ぺいぺい
+merpay	CLASS PROPER_NOUN	SPELLING merpay	READING めるぺい
+QUICPay	CLASS PROPER_NOUN	SPELLING quicpay	READING くいっくぺい
+WAON	CLASS PROPER_NOUN	READING わおん
+Kyash	CLASS PROPER_NOUN	SPELLING kyash	READING きゃっしゅ

@@ -1,0 +1,7 @@
+# Meltype 語の辞書: エネルギー (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 石油・ガス・電力の会社と、そのサービスの名前。
+# ローマ字として最後まで読める綴り (zozo・konami・casio) は日本語の語とぶつかるので、SPELLING を書かない。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+ENEOS	CLASS PROPER_NOUN	SPELLING eneos	READING えねおす
+INPEX	CLASS PROPER_NOUN	SPELLING inpex	READING いんぺっくす
