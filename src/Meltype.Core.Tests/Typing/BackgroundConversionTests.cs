@@ -74,6 +74,46 @@ public static class BackgroundConversionTests
     }
 
     [Fact]
+    public static void Worker_CountsTimeQueuedDuringInferenceTowardSettling()
+    {
+        var time = new FakeTimeProvider();
+        var settle = TimeSpan.FromMilliseconds(60);
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var finished = new ManualResetEventSlim();
+        var processed = new List<int>();
+        using var worker = new LatestRequestWorker<int>(n =>
+        {
+            if (n == 1)
+            {
+                started.Set();
+                release.Wait(10000);
+            }
+            lock (processed) processed.Add(n);
+            if (n == 3) finished.Set();
+        }, settle, time);
+
+        worker.Submit(1);
+        // 最初の要求だけ Wait で待ち、時計を進めずに推論を始める。
+        var first = Task.Run(() => worker.Wait(1, Deadline.Unbounded));
+        try
+        {
+            Assert.True(started.Wait(5000), "1 は処理中");
+            worker.Submit(2);
+            time.Advance(settle);
+            worker.Submit(3);
+        }
+        finally
+        {
+            release.Set();
+        }
+        Assert.True(first.Result);
+        // 3 を Wait で急がせず、時計も進めない。1 の処理中に 2 の予約から 60 ms 経っている。
+        Assert.True(finished.Wait(5000), "最新の要求はもう一度 60 ms 待たずに処理する");
+        lock (processed) Assert.Equal("1,3", string.Join(",", processed));
+    }
+
+    [Fact]
     public static void Worker_WaitGivesUpAtTimeout_AndSkipsSettling()
     {
         var time = new FakeTimeProvider();

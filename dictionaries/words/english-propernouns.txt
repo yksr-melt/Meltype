@@ -540,9 +540,10 @@ DTMer	CLASS PROPER_NOUN	SPELLING dtmer
 Kontakt	CLASS PROPER_NOUN	SPELLING kontakt
 Nexus	CLASS PROPER_NOUN	SPELLING nexus
 Splice	CLASS PROPER_NOUN	SPELLING splice
-# 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX になっていた)
+# 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX、astra が astら になっていた)
 Primo	CLASS PROPER_NOUN	SPELLING primo
 Luau	CLASS PROPER_NOUN	SPELLING luau
 MinGW	CLASS PROPER_NOUN	SPELLING mingw
 iniTeX	CLASS PROPER_NOUN	SPELLING initex
 a-Shell	CLASS PROPER_NOUN	SPELLING a-shell
+Astra	CLASS PROPER_NOUN	SPELLING astra

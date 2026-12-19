@@ -274,7 +274,7 @@ public static class RuntimeTests
         using var runtime = new MeltypeRuntime(directory.Path);
         runtime.StartConverter(directory.Path);
         var counter = runtime.StartKeyCount();
-        var host = runtime.CreateHost(new FakeEnvironment(runtime), () => runtime.Settings.Current, () => true, countKeys: true);
+        var host = runtime.CreateHost(new FakeEnvironment(), () => runtime.Settings.Current, () => true, countKeys: true);
         long Press(string key, string traits = "")
         {
             host.Handle($"{{\"version\":{ImeHost.Version},\"type\":\"KeyPressed\",\"instance\":\"t\",\"field\":{{\"traits\":[{traits}]}},\"key\":{{{key}}}}}");
@@ -289,10 +289,9 @@ public static class RuntimeTests
         Assert.Equal(2L, Press("\"ch\":98"));
     }
 
-    private sealed class FakeEnvironment(MeltypeRuntime runtime) : IImeEnvironment
+    private sealed class FakeEnvironment : IImeEnvironment
     {
         public InputMode? InputMethod => null;
-        public SnippetStore Snippets => runtime.Snippets;
         public string? ClipboardText => null;
         public string? OtherTipVersion => null;
     }

@@ -26,11 +26,13 @@ export type Env = {
   TURNSTILE_HOSTNAMES?: string;
   FILE_RETENTION_DAYS?: string;
   REPORT_RETENTION_DAYS?: string;
+  PKG_ZONE_ID?: string;
 
   IP_HASH_SALT?: string;
   TURNSTILE_SECRET?: string;
   GITHUB_APP_PRIVATE_KEY?: string;
   GITHUB_TOKEN?: string;
+  CLOUDFLARE_ANALYTICS_TOKEN?: string;
   // 手元 (.dev.vars) だけで使う
   DASHBOARD_DEV_BYPASS?: string;
 };

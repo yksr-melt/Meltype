@@ -13,9 +13,6 @@ pub(crate) struct Fake {
     pub(crate) handles_input: bool,
     pub(crate) revision: i64,
     pub(crate) caret_events: Vec<Value>,
-    pub(crate) smooth_caret: bool,
-    pub(crate) immediate_caret: Value,
-    pub(crate) deferred_caret: Value,
     pub(crate) composing_test: bool,
     pub(crate) pending_text: String,
     pub(crate) committed_text: Vec<String>,
@@ -70,9 +67,6 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
     }
     if kind == "CaretMoved" {
         fake.caret_events.push(event["caret"].clone());
-        fake.immediate_caret = message["caret"].clone();
-    } else if event.is_null() {
-        fake.deferred_caret = message["caret"].clone();
     }
     let open = event["imeOpen"].as_bool().unwrap_or(false) != toggle;
     fake.revision += 1;
@@ -85,7 +79,6 @@ pub(crate) fn respond(fake: &Shared, request: &str) -> String {
                 "ctrlKeysWhileComposing": [], "keyReleases": false, "altKeys": false},
             "revision": fake.revision},
         "result": {"consumed": true, "commits": commits, "view": view},
-        "smoothCaret": fake.smooth_caret,
     })
     .to_string()
 }

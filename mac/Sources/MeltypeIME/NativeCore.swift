@@ -13,7 +13,7 @@ private typealias FreeFunction = @convention(c) (UnsafeMutableRawPointer?) -> Vo
 private typealias ConversionReadyCallback = @convention(c) () -> Void
 private typealias SetConversionReadyFunction = @convention(c) (ConversionReadyCallback) -> Void
 private typealias StartKeyCountFunction = @convention(c) () -> Void
-private typealias TakeReleaseNotesFunction = @convention(c) () -> Int32
+private typealias TakeStartupScreenFunction = @convention(c) () -> Int32
 private typealias ShutdownFunction = @convention(c) () -> Void
 
 // ---- 本体から呼ばれる関数 ----
@@ -106,7 +106,7 @@ final class NativeCore {
     private let freeFunction: FreeFunction?
     private let setConversionReadyFunction: SetConversionReadyFunction?
     private let startKeyCountFunction: StartKeyCountFunction?
-    private let takeReleaseNotesFunction: TakeReleaseNotesFunction?
+    private let takeStartupScreenFunction: TakeStartupScreenFunction?
     private let shutdownFunction: ShutdownFunction?
 
     private init() {
@@ -129,7 +129,7 @@ final class NativeCore {
         freeFunction = symbol("meltype_free", as: FreeFunction.self)
         setConversionReadyFunction = symbol("meltype_set_conversion_ready", as: SetConversionReadyFunction.self)
         startKeyCountFunction = symbol("meltype_start_key_count", as: StartKeyCountFunction.self)
-        takeReleaseNotesFunction = symbol("meltype_take_release_notes", as: TakeReleaseNotesFunction.self)
+        takeStartupScreenFunction = symbol("meltype_take_startup_screen", as: TakeStartupScreenFunction.self)
         shutdownFunction = symbol("meltype_shutdown", as: ShutdownFunction.self)
     }
 
@@ -157,9 +157,13 @@ final class NativeCore {
         startKeyCountFunction?()
     }
 
-    /// 更新したあとの初めての起動か (この版のリリースノートを見せたことにする)。
-    func takeReleaseNotes() -> Bool {
-        (takeReleaseNotesFunction?() ?? 0) != 0
+    /// 起動したときに設定アプリで出す画面の引数 (使い方は --welcome、この版のリリースノートは --release-notes。出す画面が無ければ nil)。出したことにする。
+    func takeStartupScreen() -> String? {
+        switch takeStartupScreenFunction?() ?? 0 {
+        case 1: "--welcome"
+        case 2: "--release-notes"
+        default: nil
+        }
     }
 
     /// 入力欄 (Input Method Kit のクライアント) ごとの本体 (ImeHost)。

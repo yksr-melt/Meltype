@@ -210,9 +210,6 @@ internal static class TypingHarness
         /// <summary>入力欄のアプリの設定。下の設定のプロパティはこれを読み書きする。</summary>
         public Meltype.Config.Settings Settings { get; }
 
-        /// <summary>ユーザーが判定を直した記録 (設定アプリの「直した誤判定を報告」)。</summary>
-        public CorrectionLog Corrections { get; } = new();
-
         // 英数の状態で打ち始めた語の判定。作るのに時間がかかるので、英数の状態で打つまで作らない
         private readonly Lazy<Detection.ScoreEngine> _directEngine = new(() => TestSupport.CreateEngine());
 
@@ -338,14 +335,11 @@ internal static class TypingHarness
                 ReadingOf = text => Host.Selection is { } selection && selection.Text == text ? selection.Reading : null,
                 NowPlaying = () => Host.NowPlaying,
                 Time = _time,
-                Corrected = Corrections.Add,
             }, () => Settings);
             if (direct) Direct = true;
         }
 
         InputMode? IImeEnvironment.InputMethod => InputMode.Keyboard;
-
-        public SnippetStore Snippets { get; } = new(null);
 
         string? IImeEnvironment.ClipboardText => Host.ClipboardText;
 

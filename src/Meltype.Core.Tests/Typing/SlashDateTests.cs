@@ -11,6 +11,22 @@ namespace Meltype.Tests;
 public static class SlashDateTests
 {
     [Fact]
+    public static void Dates_OfferRokuyoAtLunarNewYearAndLeapMonth()
+    {
+        foreach (var typed in new[] { "2/17", "2gatu17niti", "kyou", "1nitigo" })
+        {
+            var k = new Keyboard(now: () => new DateTime(2026, 2, typed == "1nitigo" ? 16 : 17));
+            k.Type(typed);
+            k.Press(VirtualKeys.Convert);
+            Assert.True(k.Host.View!.Candidates.Contains("2026年2月17日(先勝)"), typed);
+        }
+        Assert.Equal("赤口", Conversion.Utility.Rokuyo.For(new DateTime(2025, 7, 25)), "閏6月1日");
+        Assert.Equal("先勝", Conversion.Utility.Rokuyo.For(new DateTime(2025, 8, 23)), "7月1日");
+        Assert.Equal("赤口", Conversion.Utility.Rokuyo.For(new DateTime(1989, 1, 8)), "昭和63年の旧暦12月1日");
+        Assert.True(Conversion.Utility.Rokuyo.For(new DateTime(2200, 1, 1)) is null, "旧暦の範囲外");
+    }
+
+    [Fact]
     public static void Issue935_ConvertKeyOffersDates()
     {
         var k = new Keyboard(now: () => new DateTime(2026, 10, 1));

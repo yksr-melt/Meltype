@@ -439,6 +439,12 @@ SPDX-License-Identifier: Unicode-3.0
 
 - 出典: European Central Bank
 
+### 上場会社の証券コードと社名 (dictionaries/tables/stock-codes.txt)
+
+証券コード (5253) から社名 (カバー(株)) を出すのに使います。金融庁 [EDINET](https://disclosure2.edinet-fsa.go.jp/) の EDINET コードリスト (https://disclosure2dl.edinet-fsa.go.jp/searchdocument/codelist/Edinetcode.zip) を、`tools/make-stock-codes.ts` で加工して作りました (上場している提出者の数字だけの証券コードを 4 桁にし、社名の英数字を半角に、株式会社を (株) にした)。[公共データ利用規約 (第1.0版)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0) (CC BY 4.0 と互換) で使います。
+
+- 出典: EDINET (https://disclosure2dl.edinet-fsa.go.jp/searchdocument/codelist/Edinetcode.zip)、公共データ利用規約 (第1.0版)。EDINET のコードリストをもとに Meltype が作成
+
 ### 漢字の構成要素 (dictionaries/tables/kanji-parts.txt)
 
 部首の呼び名から漢字を探すのに使います。[KRADFILE](https://www.edrdg.org/krad/kradinf.html) (漢字の構成要素) と [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (使われる頻度・画数) から `tools/make-kanji-parts.ts` で作りました。著作権・ライセンスは英訳の候補と同じ (EDRDG、CC BY-SA 4.0) で、この派生データも CC BY-SA 4.0 です。KRADFILE の著作権: Copyright 2001/2007 Michael Raine, James Breen and the Electronic Dictionary Research & Development Group。

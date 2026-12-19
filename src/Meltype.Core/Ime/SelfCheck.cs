@@ -150,8 +150,6 @@ public static class SelfCheck
     {
         public Config.InputMode? InputMethod => null;
 
-        public SnippetStore Snippets { get; } = new(null);
-
         public string? ClipboardText => null;
 
         public string? OtherTipVersion => null;

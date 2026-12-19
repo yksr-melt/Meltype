@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Meltype Contributors
 
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Meltype.Config;
@@ -26,13 +27,14 @@ internal static class ShortcutEditors
                     context.Set(shortcuts.Where(s => s != shortcut).ToList());
                     Show();
                 });
-                list.Children.Add(new DockPanel
-                {
-                    LastChildFill = true,
-                    Children = { Dock(remove, Avalonia.Controls.Dock.Right), new TextBlock { Text = shortcut.Describe(), VerticalAlignment = VerticalAlignment.Center } },
-                });
+                // 削除は、消すキーのすぐ横に置く (右端に寄せると、どのキーを消すのかが離れて分からない)
+                AutomationProperties.SetName(remove, $"{shortcut.Describe()} を削除");
+                // キーの列の幅をそろえて、どの行の「削除」も同じ位置に出す
+                var keys = Pages.Keys(shortcut.Describe());
+                keys.MinWidth = 200;
+                list.Children.Add(Pages.Row(keys, remove));
             }
-            if (shortcuts.Count == 0) list.Children.Add(new TextBlock { Text = "(なし)", Opacity = 0.7 });
+            if (shortcuts.Count == 0) list.Children.Add(Pages.Hint("(なし)"));
         }
         Show();
         var add = SettingEditors.Button("追加…", async () =>
@@ -47,18 +49,8 @@ internal static class ShortcutEditors
             context.Set(ToggleShortcut.Defaults());
             Show();
         });
-        return new Editor(new StackPanel
-        {
-            Spacing = 8,
-            MinWidth = 280,
-            Children = { list, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { add, reset } } },
-        });
-    }
-
-    private static Control Dock(Control control, Dock dock)
-    {
-        DockPanel.SetDock(control, dock);
-        return control;
+        // キーの一覧は名前の下に出す (右の列に置くと、狭い窓で名前とキーの両方が細切れに折り返す)
+        return new Editor(new StackPanel { Spacing = 8, Children = { list, Pages.Row(add, reset) } }, Wide: true);
     }
 
     private static string? ValidationError(ToggleShortcut shortcut, Settings settings, IEnumerable<ToggleShortcut> others) =>
@@ -89,7 +81,7 @@ internal static class ShortcutEditors
             (ShortcutModifiers.Shift, new CheckBox { Content = "Shift" }),
             (ShortcutModifiers.Win, new CheckBox { Content = OperatingSystem.IsMacOS() ? "Command" : "Win" }),
         ];
-        var error = new TextBlock { Foreground = Avalonia.Media.Brushes.OrangeRed, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
+        var error = new TextBlock { Classes = { "error" }, TextWrapping = Avalonia.Media.TextWrapping.Wrap, IsVisible = false };
         var dialog = new Window
         {
             Title = "入力モード切り替えキーの登録",
@@ -123,12 +115,7 @@ internal static class ShortcutEditors
             {
                 modifierRow,
                 key,
-                new TextBlock
-                {
-                    Text = "OS やほかのアプリのキー操作を登録すると、そのキー操作が使えなくなることがあります。",
-                    TextWrapping = Avalonia.Media.TextWrapping.Wrap,
-                    Opacity = 0.7,
-                },
+                Pages.Hint("OS やほかのアプリのキー操作を登録すると、そのキー操作が使えなくなることがあります。"),
                 error,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { ok, cancel } },
             },

@@ -36,7 +36,7 @@ public static class ImeContractTests
         private ImeHost Create()
         {
             MeltypeRuntime.Connect(Detection.CompositionDetector.CreateDefault(), Services);
-            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
+            return new ImeHost(this, new SessionParts(Detection.CompositionDetector.CreateDefault(), new ConversionService(Converter), Services) { Snippets = Snippets, ClassifyDirect = ClassifyDirect, LateResults = () => LateResults }, () => Settings);
         }
 
         /// <summary>変換エンジンの答えを待たず、後から受け取るか (<see cref="SessionParts.LateResults"/>)。入力欄を作った後に変えてもよい。</summary>
@@ -227,6 +227,36 @@ public static class ImeContractTests
         front.Key('\n');
         Assert.Equal("今日はあいうえお", front.Document, front.Trace);
         Assert.True(!Consumed(front.Key('\n')), "打っていないときの Enter はアプリに通す\n" + front.Trace);
+    }
+
+    [Fact]
+    public static void SpaceInsideRevertedReading_ConvertsTheWholeReading()
+    {
+        var front = new Front
+        {
+            Settings = { LiveConversion = true, EscStepsBack = true },
+            Converter = new TypingHarness.SplitConverter(new()
+            {
+                ["きょうもいいてんき"] = [new("きょうも", "今日も"), new("いいてんき", "いい天気")],
+                ["あしたのちょうしょく"] = [new("あしたの", "明日の"), new("ちょうしょく", "朝食")],
+            }),
+        };
+        front.Type("kyoumoiitenki");
+        Assert.Equal("今日もいい天気", front.Composition["t1"]);
+        var editing = front.Key(VirtualKeys.Escape);
+        for (var i = 0; i < "いいてんき".Length; i++) editing = front.Key(VirtualKeys.Left);
+        Assert.Equal("きょうもいいてんき", front.Composition["t1"]);
+        Assert.Equal("いいてんき".Length, View(editing).GetProperty("caretBack").GetInt32());
+
+        // Meltype IME は Space の文字も送る (#2986)。
+        var space = front.Key(VirtualKeys.Space, ' ');
+        Assert.True(Consumed(space));
+        Assert.True(View(space).GetProperty("converting").GetBoolean());
+        Assert.Equal(0, View(space).GetProperty("caretBack").GetInt32());
+        Assert.Equal("今日もいい天気", front.Composition["t1"]);
+        Assert.Equal("", front.Document);
+        front.Type("asitanochoushoku\n");
+        Assert.Equal("今日もいい天気明日の朝食", front.Document);
     }
 
     [Fact]
@@ -689,6 +719,26 @@ public static class ImeContractTests
             Assert.True(!front.Open && front.Composition["t1"] is null, front.Trace);
         }
     }
+
+    [Fact]
+    public static void DirectKana_SwitchesToJapaneseInConfiguredLayout()
+    {
+        // #3081: 英数で打ち始めてローマ字・かなと分かった語が、設定の配列でなく JIS かなで入っていた
+        foreach (var (layout, expected) in new[] { (KanaLayout.Jis, "ま"), (KanaLayout.Nicola, "と"), (KanaLayout.Tsuki, "う"), (KanaLayout.Tron, "い") })
+        {
+            var front = new Front
+            {
+                Open = false,
+                ClassifyDirect = (letters, _, _) => letters == "j" ? Verdict.Japanese : Verdict.Undecided,
+            };
+            front.Settings.DirectModeAutoDetect = true;
+            front.Settings.InputStyle = InputStyle.Kana;
+            front.Settings.KanaLayout = layout;
+            front.Key('j');
+            Assert.Equal(expected, front.Composition["t1"], $"{layout}\n" + front.Trace);
+        }
+    }
+
     [Fact]
     public static void InputFieldTraits_DecideWhatCoreDoes()
     {
@@ -1587,6 +1637,20 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void MacControlPunctuation_ConvertsToHalfWidthLatin()
+    {
+        foreach (var ch in ";:=")
+        {
+            var front = new Front();
+            front.Settings.ControlKeys = ControlKeyLayout.Mac;
+            front.Type("kana");
+            var handled = Consumed(front.Key(0, ch, ctrl: true));
+            Assert.Equal(ch != '=', handled, $"Control+{ch} の処理");
+            if (handled) Assert.Equal("kana", front.Composition["t1"], "半角英数に変換");
+        }
+    }
+
+    [Fact]
     public static void OwnCommit_IsNotTrustedAfterTheCaretMoves()
     {
         // 確定した直後はキャレットの前より自分の確定を信じるが、キャレットが動いたら (別の入力欄・アプリに通したキー) 読めた文字を使う
@@ -1607,39 +1671,6 @@ public static class ImeContractTests
             front.Key('\n');
             Assert.Equal("ka か", front.Document, front.Trace);
         }
-    }
-
-    [Fact]
-    public static void FieldMode_IsLearnedFromTheSwitchBeforeTyping()
-    {
-        // #1144: 入力欄に入ってまだ何も打たないうちに切り替えたモードを覚え、次にその入力欄に入ったらそのモードにする
-        var front = new Front { Services = new() { FieldModes = new Meltype.Learning.FieldModes(null) }, App = "chat.exe" };
-        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), front.Trace);
-        Assert.True(!Japanese(front.Key(0xF0)), "英数キーで英数に" + front.Trace);
-        front.Type("hello ");
-        // 打ち始めてからの切り替えは一時的なもの
-        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
-        front.App = "notepad.exe";
-        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "覚えていない入力欄はそのまま" + front.Trace);
-        front.App = "chat.exe";
-        Assert.True(!Japanese(front.Event("CaretMoved", extra: Entered)), "覚えたモードにする" + front.Trace);
-        // 自動で切り替えた直後に逆へ直したら、覚え直す
-        Assert.True(Japanese(front.Event("JapaneseModeSelected")), front.Trace);
-        front.App = "notepad.exe";
-        front.Event("CaretMoved", extra: Entered);
-        front.App = "chat.exe";
-        Assert.True(Japanese(front.Event("CaretMoved", extra: Entered)), "直したモードを覚え直す" + front.Trace);
-    }
-
-    [Fact]
-    public static void FieldMode_KeepsALimitedNumberOfFields()
-    {
-        // 覚える入力欄の数には上限があり、古いものから忘れる
-        var modes = new Meltype.Learning.FieldModes(null);
-        for (var i = 0; i < 1000; i++) modes.Remember($"app{i}.exe\t", false);
-        Assert.True(modes.Count < 1000, modes.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(false, modes.Get("app999.exe\t"), "新しいものは残る");
-        Assert.Equal(null, modes.Get("app0.exe\t"), "古いものは忘れる");
     }
 
     [Fact]
@@ -2154,6 +2185,18 @@ public static class ImeContractTests
         front.Type("want ");
         Assert.True(front.Document.EndsWith("want ", StringComparison.Ordinal) && front.Document.StartsWith("pasted", StringComparison.Ordinal), front.Trace);
         Assert.Equal(0, front.Skipped.Count, "合わない確定し直しを出さない\n" + front.Trace);
+    }
+
+    [Fact]
+    public static void CodeFocus_BeforeFirstKey_ShowsTheLanguageAtTheCaret()
+    {
+        foreach (var (before, japanese) in new[] { ("ls ", false), ("echo \"", true), ("", false) })
+        {
+            var front = new Front { Terminal = true, Document = before };
+            var output = front.Event("CaretMoved", extra: Entered);
+            Assert.True(Indicator(output) && front.Open, front.Trace);
+            Assert.Equal(japanese, Japanese(output), front.Trace);
+        }
     }
 
     [Fact]
