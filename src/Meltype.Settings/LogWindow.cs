@@ -27,7 +27,7 @@ internal static class LogWindow
 
     private static async Task Show(Window owner, SettingsStore store)
     {
-        var enable = SettingEditors.Button("ON にする", () => store.Edit(settings => settings.FileLog = true, store.Current.ActiveProfile, showAll: true));
+        var enable = SettingEditors.Button("ON にする", () => store.Edit(settings => settings.FileLog = true, showAll: true));
         var off = Pages.Card(
             Pages.Heading("「ファイルにログを書く」が OFF です"),
             Pages.Hint("ON にすると、このあとの判定・警告・エラーをここに出します。ON にしてから、気になる操作をもう一度してください。"),

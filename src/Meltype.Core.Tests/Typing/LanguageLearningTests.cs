@@ -407,18 +407,14 @@ public static class LanguageLearningTests
     }
 
     [Fact]
-    public static void AllowInjectedInput_IsSharedAndOffByDefault()
+    public static void AllowInjectedInput_IsOffByDefaultAndPersists()
     {
-        // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残り、全プロファイル共通
+        // 遠隔操作 (AnyDesk・VNC) のキーも処理する設定 (issue #110)。既定は OFF、保存して残る
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{}");
         Assert.True(!Settings.Load(path).AllowInjectedInput, "既存の設定ファイルでは OFF");
-        var settings = new Settings { AllowInjectedInput = true };
-        settings.Clone().Normalize().Save(path);
+        new Settings { AllowInjectedInput = true }.Clone().Normalize().Save(path);
         Assert.True(Settings.Load(path).AllowInjectedInput, "保存・複製・読み込みで設定が残る");
-        var profile = settings.Normalize().AddProfile("仕事用")!;
-        profile.AllowInjectedInput = false;
-        Assert.True(!profile.SwitchProfile(Settings.DefaultProfileName).AllowInjectedInput, "全プロファイル共通の設定");
     }
 
     [Fact]

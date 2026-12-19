@@ -36,7 +36,7 @@ internal static class ImeSession
         if (!CompositionController.IsComposing(state.Composition) || ImeFields.IsPassword(field)) return;
         state.Field = field;
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
-        new SessionCore(state, ForField(state, env), before: null).CommitPending();
+        new SessionCore(state, env, before: null).CommitPending();
     }
 
     public static ImeOutput Handle(ImeSessionState state, ImeEnv env, ImeEvent e, long rev)
@@ -49,9 +49,8 @@ internal static class ImeSession
         if (ImeFields.ForbidsLearning(field)) CompositionController.MarkPrivate(state.Composition);
         if (ImeFields.IsPassword(field)) return HandlePassword(state, env, e, rev);
         state.Field = field;
-        env = ForField(state, env);
         var active = ImeFields.IsActive(env.Environment, env.Settings, state.Field);
-        SessionCore.ApplyFacts(state, e, env.App);
+        SessionCore.ApplyFacts(state, e, env.Settings);
         var core = new SessionCore(state, env, CodeLines.LineBefore(state, e.Field));
         var output = Pipeline.Run(state.Features, new Turn<SessionCore>(e, core) { Active = active });
         CodeLines.TrackLine(state, e, output.Result);
@@ -72,9 +71,6 @@ internal static class ImeSession
             state.Field = new ImeField { Traits = [ImeTrait.Password] };
         }
         if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Composition, !open);
-        return new(ImeStates.InitialState(false, !CompositionController.IsDirect(state.Composition), ForField(state, env).App, field: null, entered: false, rev), SessionCore.Pass);
+        return new(ImeStates.InitialState(false, !CompositionController.IsDirect(state.Composition), env.Settings, field: null, entered: false, rev), SessionCore.Pass);
     }
-
-    /// <summary>入力欄 (state.Field) のアプリの設定を入れた env。</summary>
-    private static ImeEnv ForField(ImeSessionState state, ImeEnv env) => env with { App = env.Settings.ForApp(state.Field?.App) };
 }

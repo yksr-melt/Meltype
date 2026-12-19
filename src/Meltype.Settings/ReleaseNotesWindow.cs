@@ -31,7 +31,7 @@ internal static class ReleaseNotesWindow
         {
             var dontShow = new CheckBox { Content = "今後表示しない", IsChecked = !store.Current.ShowReleaseNotesAfterUpdate };
             dontShow.IsCheckedChanged += (_, _) =>
-                store.Edit(settings => settings.ShowReleaseNotesAfterUpdate = dontShow.IsChecked != true, store.Current.ActiveProfile);
+                store.Edit(settings => settings.ShowReleaseNotesAfterUpdate = dontShow.IsChecked != true);
             page.Children.Add(dontShow);
         }
         var intro = notes is null ? "この版のリリースノートは、GitHub のリリースのページで見られます。" : "新しい機能・直した不具合など、この版で変わったことです。";

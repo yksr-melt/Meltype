@@ -23,8 +23,7 @@ internal sealed class SessionCore(ImeSessionState state, ImeEnv env, string? bef
 
     public string? Before { get; } = before;
 
-    /// <summary>入力欄のアプリの設定 (アプリ別設定を反映したもの)。</summary>
-    public Settings Settings => Env.App;
+    public Settings Settings => Env.Settings;
 
     /// <summary>
     /// キーを処理するときのキャレットの前。入力欄 (State.Field。出来事に入力欄が付いていなければ前の出来事のもの) から求める。

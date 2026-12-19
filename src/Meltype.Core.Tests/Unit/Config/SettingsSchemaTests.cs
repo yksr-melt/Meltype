@@ -74,14 +74,13 @@ public static class SettingsSchemaTests
     }
 
     [Fact]
-    public static void SettingsJson_KeepsSchemaReferenceAcrossSaveAndOutOfProfiles()
+    public static void SettingsJson_KeepsSchemaReferenceAcrossSave()
     {
         using var directory = new TempDirectory();
         var path = directory.Write("config.json", "{ \"$schema\": \"../my.schema.json\", \"SettingsVersion\": 5 }");
         var loaded = Settings.Load(path);
         loaded.Save(path);
         Assert.True(File.ReadAllText(path).Contains("\"$schema\": \"../my.schema.json\""), "ユーザーが書いた $schema を保存で消さない");
-        Assert.True(!loaded.ProfileValues().ContainsKey("$schema"), "$schema はプロファイルの値に入れない");
         Assert.True(new Settings().ToJson().Contains($"\"$schema\": \"./{SettingsSchema.FileName}\""), "新しく作る config.json は同じフォルダーの schema を指す");
     }
 

@@ -80,7 +80,7 @@ public sealed class FocusInspector : IDisposable
     /// </summary>
     public bool CanCaptureWaiting(int waitMs = 80)
     {
-        // Meltype 自身の画面 (プロファイルの名前の入力など) では、自分のプロセスの WinEvent を受けないので、窓やフォーカスが移っても通知が来ない。
+        // Meltype 自身の画面 (ユーザー辞書の入力など) では、自分のプロセスの WinEvent を受けないので、窓やフォーカスが移っても通知が来ない。
         // 前に調べたのが別のウィンドウ・別の欄 (Tab で移ったとき) なら、移った直後として調べ直す。
         var foreground = Native.GetForegroundWindow();
         if (Input.ForegroundTracker.TypingAllowedWindows.ContainsKey(foreground) && Interlocked.Read(ref _resolvedSequence) == Interlocked.Read(ref _focusSequence) &&

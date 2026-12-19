@@ -108,9 +108,6 @@ internal sealed class MeltypeEngine : IDisposable
         EditSettings(settings => settings.Mode = InputMode.Keyboard);
     }
 
-    /// <summary>前面のアプリの独自の種類 (自動判定・ライブ変換) を反映した設定。</summary>
-    public Settings AppSettings => _running.ForApp(_foreground.Current.ProcessName);
-
     /// <summary>Meltype キーボード (UI スレッドで作ったもの)。</summary>
     public Keyboard.KeyboardFront? Keyboard { get; set; }
 

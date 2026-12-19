@@ -31,8 +31,8 @@ internal static class SettingsPage
             [nameof(Settings.EscRevertsSelectedClause), nameof(Settings.FunctionKeysAffectSelectedClause), nameof(Settings.AtokConversionKeys), nameof(Settings.PartialCommit), nameof(Settings.ConversionStartsAtLastClause)]),
         new("Control キーの割り当て", "入力中の Ctrl + 英字で使うキーです。",
             [nameof(Settings.ControlKeys), nameof(Settings.ControlKeyBindings)]),
-        new("アプリ別設定", "アプリごとに ON/OFF と種類 (一般・コード・ゲーム) を決めます。",
-            [nameof(Settings.AppRules), nameof(Settings.AppKinds)]),
+        new("アプリ別設定", "アプリごとに ON/OFF と種類 (一般・コード) を決めます。",
+            [nameof(Settings.AppRules)]),
     ];
 
     /// <param name="openGroup">まとまりの行を押したときに、その名前で呼ぶ。null なら検索の結果 (いくつもの分類の一部) で、まとめずに並べ、分類ごとの「既定値に戻す」も出さない。</param>
@@ -40,13 +40,11 @@ internal static class SettingsPage
     {
         var search = openGroup is null;
         var page = new StackPanel { Classes = { "page" } };
-        var first = true;
         foreach (var (category, items) in groups)
         {
             // 検索の結果では、分類はページの見出しでなく、結果の見出し (MainWindow) の下の小見出しにする (通常のページと見分けられるように)
             page.Children.Add(search ? SectionHeader(category) : Pages.Header(category));
-            page.Children.Add(Cards(items, store, owner, openGroup, profileNote: first));
-            first = false;
+            page.Children.Add(Cards(items, store, owner, openGroup));
             if (!search) page.Children.Add(ResetButton(category, items, store, owner));
         }
         return page;
@@ -60,12 +58,9 @@ internal static class SettingsPage
     }
 
     /// <summary>項目の行を 1 枚のカードに並べる。設定以外のページ (<see cref="Pages"/>) の上にも置く。openGroup があれば <see cref="Groups"/> の項目を 1 行にまとめる。</summary>
-    public static StackPanel Cards(IEnumerable<SettingItem> items, SettingsStore store, Window owner, Action<string>? openGroup, bool profileNote = true)
+    public static StackPanel Cards(IEnumerable<SettingItem> items, SettingsStore store, Window owner, Action<string>? openGroup)
     {
         var cards = new StackPanel { Spacing = 8 };
-        // 値はトレイで選んだプロファイルにも入るので、プロファイルを使い分けている人には、どれを変えているかを出す
-        if (profileNote && store.Current.Profiles.Count > 1)
-            cards.Children.Add(Pages.Hint($"プロファイル「{store.Current.ActiveProfile}」の値を変えています。"));
         var rows = new List<Control>();
         var list = items.ToList();
         foreach (var item in list)
