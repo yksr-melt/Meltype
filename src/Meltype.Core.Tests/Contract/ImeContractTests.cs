@@ -2177,6 +2177,18 @@ public static class ImeContractTests
     }
 
     [Fact]
+    public static void CodeFocus_BeforeFirstKey_ShowsTheLanguageAtTheCaret()
+    {
+        foreach (var (before, japanese) in new[] { ("ls ", false), ("echo \"", true), ("", false) })
+        {
+            var front = new Front { Terminal = true, Document = before };
+            var output = front.Event("CaretMoved", extra: Entered);
+            Assert.True(Indicator(output) && front.Open, front.Trace);
+            Assert.Equal(japanese, Japanese(output), front.Trace);
+        }
+    }
+
+    [Fact]
     public static void Terminal_WithoutTheTextBeforeTheCaret_DecidesLikeWithIt()
     {
         // Windows Terminal の TSF はキャレットの前を空で渡し、iTerm2 は日本語を出したあと読めないことがある。
