@@ -14,6 +14,15 @@ namespace Meltype.Tests;
 /// <summary>Windows 版だけのテスト。</summary>
 public static class WindowsTests
 {
+    [Fact]
+    public static void TrayText_ShowsPreviousUpdateFailureEvenWithLongStatus()
+    {
+        Assert.Equal("Meltype — 日本語", UI.TrayApplicationContext.TrayText("日本語", null));
+        var text = UI.TrayApplicationContext.TrayText(new string('あ', 150), "99.0.0");
+        Assert.Contains("前回の更新失敗 (99.0.0)", text);
+        Assert.Equal(127, text.Length);
+    }
+
     [StaFact]
     public static void Native_CharBuffersAreUnicode()
     {
