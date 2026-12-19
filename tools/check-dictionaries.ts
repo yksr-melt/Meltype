@@ -173,13 +173,13 @@ const dictionaries: Record<string, Config> = {
     ]),
     keysOf: (line) => [[line.split("\t")[0]!, line]],
   },
-  // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ
+  // 配列<Tab>打つキー<Tab>かな (かな配列の表)。打つキーは刻印の 1 文字・L・R を空白 (並び) か + (同時) でつなぐ。S+ は Shift を押しながら打つ 1 キー
   "kana-layouts.txt": {
     format: tabbed(3, 3, ([layout, keys, kana]) => [
       /^[A-Z][A-Za-z0-9]+$/.test(layout)
         ? null
         : `配列「${layout}」が KanaLayout の名前でない`,
-      /^([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])*$/.test(
+      /^(S\+[1-90\-^\\a-z@[;:\],./_]|([1-90\-^\\a-z@[;:\],./_LR])([ +][1-90\-^\\a-z@[;:\],./_LR])*)$/.test(
         keys,
       )
         ? null
@@ -239,6 +239,12 @@ const dictionaries: Record<string, Config> = {
       /^[0-9]+(\.[0-9]+)?$/.test(rate) && Number(rate) > 0
         ? null
         : `レート「${rate}」が正の数でない`,
+    ]),
+  },
+  // 証券コード<Tab>社名 (tools/make-stock-codes.ts で作る)。Core は打った数字 4 桁で引く
+  "stock-codes.txt": {
+    format: tabbed(2, 2, ([code]) => [
+      /^[0-9]{4}$/.test(code) ? null : `証券コード「${code}」が数字 4 桁でない`,
     ]),
   },
   "katakana.txt": {

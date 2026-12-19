@@ -33,6 +33,18 @@ internal static class KanaChars
     /// <summary>漢字かカタカナ。かな (助詞・送り仮名) だけでない語かを見るのに使う。</summary>
     public static bool IsKanjiOrKatakana(char c) => IsKanji(c) || IsKatakana(c);
 
+    private const string Dakuten = "かがきぎくぐけげこごさざしじすずせぜそぞただちぢつづてでとどはばひびふぶへべほぼうゔ";
+    private const string Handakuten = "はぱひぴふぷへぺほぽ";
+
+    /// <summary>濁点・半濁点を直前のかなに付けた文字 (か + ゛ → が)。付けられなければ null。</summary>
+    public static char? Combine(char previous, char mark)
+    {
+        var table = mark == '゛' ? Dakuten : mark == '゜' ? Handakuten : null;
+        if (table is null) return null;
+        var index = table.IndexOf(previous);
+        return index >= 0 && index % 2 == 0 ? table[index + 1] : null;
+    }
+
     public static string ToHiragana(string text) => new(text.Select(c => IsKatakana(c) ? (char)(c - KatakanaOffset) : c).ToArray());
 
     public static string ToKatakana(string text) => new(text.Select(c => IsHiragana(c) ? (char)(c + KatakanaOffset) : c).ToArray());

@@ -32,10 +32,6 @@ internal static class SettingsPage
             [nameof(Settings.EscRevertsSelectedClause), nameof(Settings.FunctionKeysAffectSelectedClause), nameof(Settings.AtokConversionKeys), nameof(Settings.PartialCommit), nameof(Settings.ConversionStartsAtLastClause)]),
         new("Control キーの割り当て", "入力中の Ctrl + 英字で使うキーです。",
             [nameof(Settings.ControlKeys), nameof(Settings.ControlKeyBindings)]),
-        new("入力モードの表示の色", "「あ」「A」の色を変えます。",
-            [nameof(Settings.ModeIndicatorJapaneseColor), nameof(Settings.ModeIndicatorDirectColor), nameof(Settings.ModeIndicatorTextColor)]),
-        new("変換ボックスのカスタムの色", "「変換ボックスの色」をカスタムにしたときの色です。",
-            [nameof(Settings.CompositionCustomBackColor), nameof(Settings.CompositionCustomTextColor)]),
         new("アプリ別設定", "アプリごとに ON/OFF と種類 (一般・コード・ゲーム) を決めます。",
             [nameof(Settings.AppRules), nameof(Settings.AppKinds)]),
     ];

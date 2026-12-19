@@ -205,12 +205,6 @@ internal static class TypingKeys
     /// <summary>文字を打つ。文字でないキー (矢印 (英字だけのとき)・Tab・Delete など) は確定してから通す。</summary>
     private static void TypeOrPass(CompositionState state, CompositionScene.WithInput scene, CompositionEnv env, KeyPress key)
     {
-        if (scene.Input.Text.Options.KanaInput && KeyStrokes.KanaOf(key) is { } kana)
-        {
-            var input = CommitBeforeTyping(state, scene, env);
-            CompositionLifecycle.UpdateInput(state, input, input with { Text = input.Text.AppendKana(kana.Raw, kana.Kana) });
-            return;
-        }
         if (KeyStrokes.CharOf(key) is { } ch && !char.IsControl(ch) && ch != ' ')
         {
             // 打ち始めの ・ を Space で / にしてから打った名前 (/help) は、/ を確定して半角のままアプリへ渡す。
