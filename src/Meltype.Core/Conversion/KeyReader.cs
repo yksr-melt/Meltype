@@ -162,11 +162,12 @@ internal static class KeyReader
         state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
     }
 
-    /// <summary>z + 記号 (Microsoft IME と同じ): z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
+    /// <summary>z + 記号: z&gt; → ．、 z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
     private static char? ZSymbol(char c) => char.ToLowerInvariant(c) switch
     {
         '/' => '・',
         '.' => '…',
+        '>' => '．',
         ',' => '‥',
         '-' => '～',
         '[' => '『',
