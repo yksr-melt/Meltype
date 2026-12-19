@@ -4,7 +4,7 @@ name: signpath-test
 
 on:
   workflow_dispatch:
-  # PR では秘密を使わず、検証処理と実際のビルドだけを確かめる。
+  # PR ではシークレットを使用せず、検証処理とビルドのみを確認する。
   pull_request:
     paths:
       - '.github/workflows/signpath-test.yml'
@@ -18,9 +18,9 @@ concurrency:
   group: signpath-test-${{ github.ref }}
   cancel-in-progress: false
 
-# pwsh の外部コマンド (dotnet・git など) が失敗したら、その場で止める (#1842)。
-# 既定の pwsh は最後のコマンドの終了コードしか見ないので、途中の dotnet run が失敗しても成功になっていた。
-# {0} を . で読むので、step の中で $LASTEXITCODE を見なくてよい。
+# PowerShell の外部コマンド (dotnet・git など) が失敗した場合は処理を停止する (#1842)。
+# 既定の pwsh では最後のコマンドの終了コードのみを確認するため、途中の dotnet run が失敗しても成功扱いとなっていた。
+# {0} をドットソースで実行するため、各ステップで $LASTEXITCODE を確認する必要はない。
 defaults:
   run:
     shell: pwsh -NoProfile -Command "$ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true; . '{0}'"
@@ -50,15 +50,15 @@ jobs:
           Copy-Item LICENSE (Join-Path $out 'LICENSE.txt')
           Copy-Item THIRD-PARTY-NOTICES.md (Join-Path $out 'THIRD-PARTY-NOTICES.txt')
           $version = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $out 'Meltype.exe')).ProductVersion
-          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw '製品の版番号が不正です。' }
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw '製品バージョンが不正です。' }
           foreach ($name in 'Meltype.exe', 'Meltype.dll', 'Meltype.Core.dll') {
             $info = [Diagnostics.FileVersionInfo]::GetVersionInfo((Join-Path $out $name))
             if ($info.ProductName -cne 'Meltype' -or $info.ProductVersion -cne $version) {
-              throw "製品名・製品の版番号が揃っていません: $name"
+              throw "製品名または製品バージョンが一致しません: $name"
             }
           }
           "version=$version" >> $env:GITHUB_OUTPUT
-      # publish の構成も確かめた後、テスト成功を Artifact 保存と署名の必須条件にする。
+      # publish の構成を検証し、テストの成功を Artifact の保存と署名の必須条件とする。
       - name: Test application before uploading
         run: |
           dotnet test --solution Meltype.sln -c Release --no-build
@@ -72,8 +72,8 @@ jobs:
           retention-days: 7
 
   sign:
-    # PR では絶対に秘密へアクセスしない。手動実行も main だけ。
-    # 1395172468 は meltype/Meltype の ID。リポジトリ名と違い、移管・改名で変わらない
+    # PR ではシークレットへのアクセスを禁止し、手動実行も main ブランチに限定する。
+    # 1395172468 は meltype/Meltype のリポジトリ ID。リポジトリの移管や名称変更でも変化しない。
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.repository_id == '1395172468' &&
@@ -90,7 +90,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check confirmed configuration
-        # Environment の変数は runner が Environment を読み込んだ後、step で参照する。
+        # 環境変数はランナーが Environment を読み込んだ後、ステップ内で参照する。
         env:
           SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
           SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
@@ -114,7 +114,7 @@ jobs:
           artifact-ids: ${{ needs.build.outputs.artifact-id }}
           path: ${{ runner.temp }}/signpath-unsigned
           merge-multiple: true
-      # API Token はこの公式 Action にだけ渡す。ダウンロードしたアプリは実行しない。
+      # API トークンはこの公式 Action にのみ渡す。ダウンロードしたアプリは実行しない。
       - name: Submit test signing request
         id: signpath
         uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3
