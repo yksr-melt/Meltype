@@ -315,4 +315,99 @@ public static class ConvertingKeysTests
         normal.Type("kyou ha");
         Assert.Equal("今日", string.Concat(normal.Host.Output));
     }
+
+    [Fact]
+    public static void Issue833_ConvertKeyOnEnglishTenOffersKana()
+    {
+        // 英字で見えている TEN も、変換キーで てん の候補が出る (HOGE → ほげ と同じ)
+        var k = new Keyboard();
+        k.Type("TEN");
+        k.Press(VirtualKeys.Convert);
+        Assert.True(k.Host.View?.Candidates.Contains("てん") == true, "てん が候補に: " + string.Join(",", k.Host.View?.Candidates ?? []));
+        Assert.Equal("てん", k.Showing, "日本語を最初に");
+    }
+
+    [Fact]
+    public static void Issue670_EscRevertsOnlyTheSelectedClause()
+    {
+        var k = new Keyboard { EscRevertsSelectedClause = true };
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("単位を取る", string.Concat(k.Host.View!.Clauses!), "文節に分かれて変換");
+        k.Press(VirtualKeys.Escape);
+        Assert.True(k.Host.View!.Converting, "変換は続く");
+        Assert.Equal("たんいを取る", string.Concat(k.Host.View!.Clauses!), "選んでいる文節だけひらがなに");
+        k.Press(VirtualKeys.Escape);
+        Assert.True(!k.Host.View!.Converting, "もうひらがなの文節なら、今までどおり変換をやめる");
+    }
+
+    [Fact]
+    public static void Issue493_ShiftEnterCommitsUpToTheSelectedClause()
+    {
+        var k = new Keyboard { PartialCommit = true };
+        k.Type("tanniwotoru ");
+        k.Press(VirtualKeys.Left);
+        Assert.Equal("単位を取る", string.Concat(k.Host.View!.Clauses!));
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Return);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
+        Assert.Equal("単位を", k.Host.Document, "選んでいる文節までを確定");
+        Assert.Equal("とる", k.Showing, "残りは未確定のまま");
+        k.Type("\n");
+        Assert.Equal("単位をとる", k.Host.Document);
+
+        // 「英字を主に入力」でも、日本語に変換した文節の残りは Space で空白を足さず変換できる
+        var converter = new SplitConverter(new()
+        {
+            ["たんいをとる"] = [new("たんいを", "単位を"), new("とる", "取る")],
+            ["とる"] = [new("とる", "取る")],
+        });
+        var englishFirst = new Keyboard(converter: converter) { PartialCommit = true, EnglishFirstInput = true };
+        englishFirst.Type("tanniwotoru");
+        englishFirst.Press(VirtualKeys.Convert);
+        englishFirst.Press(VirtualKeys.Left);
+        englishFirst.TypeKeys((VirtualKeys.Return, true));
+        Assert.Equal("単位を", englishFirst.Host.Document);
+        Assert.Equal("とる", englishFirst.Showing);
+        englishFirst.Press(VirtualKeys.Space);
+        Assert.Equal("取る", englishFirst.Showing, "残りの読みを Space で変換できる");
+        englishFirst.Press(VirtualKeys.Return);
+        Assert.Equal("単位を取る", englishFirst.Host.Document);
+    }
+
+    [Fact]
+    public static void Issue1016_PageKeysTurnCandidatePages()
+    {
+        // #1016: 変換中の PageDown / PageUp で候補の一覧のページを送る (アプリに通して確定しない)
+        var many = Enumerable.Range(1, 20).Select(i => "候補" + i).ToArray();
+        var k = new Keyboard(moreCandidates: reading => reading == "かわ" ? many : []);
+        k.Type("kawa ");
+        k.Press(VirtualKeys.PageDown);
+        Assert.True(k.Host.View is { Converting: true }, "確定しない");
+        var page2 = k.Host.View!.Clauses![0];
+        Assert.Equal(k.Host.View.Candidates[9], page2, "次のページの最初の候補");
+        k.Press(VirtualKeys.PageUp);
+        Assert.Equal(k.Host.View!.Candidates[0], k.Host.View.Clauses![0], "前のページに戻る");
+        k.Press(VirtualKeys.PageUp); // 最初のページの前は最後のページ
+        Assert.Equal(k.Host.View!.Candidates[(k.Host.View.Candidates.Count - 1) / 9 * 9], k.Host.View.Clauses![0], "最後のページ");
+        Assert.Equal("", k.Host.Document, "まだ確定しない");
+    }
+
+    [Fact]
+    public static void Issue989_NumberKeysCommitConversion()
+    {
+        // #989: 設定を OFF にすると、変換中の上の段の数字は、今の候補で確定してから数字を入力する (zu Space 1 → 図1)
+        var off = new Keyboard { NumberKeysSelectCandidates = false };
+        off.Type("kyouha ");
+        Assert.True(off.Host.View is { Converting: true }, "変換中");
+        off.Type("10\n");
+        Assert.Equal("今日は10", off.Host.Document);
+        // 既定 (ON) は今までどおり番号で選ぶ (数字は入らない)
+        var on = new Keyboard();
+        on.Type("kyouha ");
+        on.Type("1");
+        Assert.True(!on.Host.Document.Contains('1'), "番号で選ぶ: " + on.Host.Document);
+    }
 }

@@ -3,6 +3,19 @@
 
 using System.Text.Json;
 using Meltype.Dictionary;
+using Meltype.Composition;
+using Meltype.Config;
+using Meltype.Conversion.Engines;
+using Meltype.Conversion.Utility;
+using Meltype.Conversion;
+using Meltype.Detection;
+using Meltype.Diagnostics;
+using Meltype.Ime;
+using Meltype.Input;
+using Meltype.Learning;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -96,4 +109,13 @@ public static class UserDictionaryEditTests
         string.Join(" ", response.RootElement.GetProperty("words").EnumerateArray().Select(w => $"{w.GetProperty("reading").GetString()}:{w.GetProperty("word").GetString()}:{w.GetProperty("pos").GetString()}"));
 
     private static JsonDocument Handle(string directory, string request) => JsonDocument.Parse(UserDictionaryRequests.Handle(directory, request));
+
+    [Fact]
+    public static void Issue710_UserDictionaryAcceptsOneCharacterReading()
+    {
+        var dictionary = new UserDictionary(null);
+        Assert.True(dictionary.Add("お", "お父さん") is null, "1 文字の読みも登録できる");
+        Assert.True(dictionary.Add("", "記") is not null, "空の読みは登録できない");
+        Assert.Equal("お父さん", dictionary.EngineWords().Words.Single(w => w.Reading == "お").Word, "Mozc に渡す");
+    }
 }

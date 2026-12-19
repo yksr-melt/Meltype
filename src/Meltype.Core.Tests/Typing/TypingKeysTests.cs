@@ -650,4 +650,243 @@ public static class TypingKeysTests
         text = text.Append('.');
         Assert.Equal("かんg。", TypedText.Of(text, env).AllKana(final: false));
     }
+
+    [Fact]
+    public static void Issue708_ShiftSpaceCanBeHalfWidth()
+    {
+        var k = new Keyboard { SpaceWidth = Meltype.Config.SpaceWidth.HalfWidth };
+        k.Type("tanaka\n");
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Space);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
+        k.Type("tarou\n");
+        Assert.Equal("たなか たろう", k.Host.Document);
+    }
+
+    [Fact]
+    public static void Issue1980_CommitIsWhatIsShown()
+    {
+        // 見えていたとおりに確定する (見えていたものと違う文字が入っていた: #677・#1980)
+        foreach (var (typed, expected) in new[] { ("onegaishimsu", "おねがいしmす"), ("kantan", "かんたん"), ("githubnipushsuru", "GitHubにpushする") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var front = SessionResult.ForFront(k.Host.View!, showGuide: true, numberKeysSelect: true).Text;
+            k.Type("\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+            Assert.Equal(k.Host.Document, front, $"見えていたとおりに確定 ({typed})");
+        }
+        // 英語と判定して英字で見せている所は、見えているとおりに確定する (inclu が いんこう で入っていた)
+        foreach (var (typed, expected) in new[] { ("inclu", "inclu"), ("obsidi", "obsidi"), ("mainnipushsu", "mainにpushす") })
+        {
+            var k = new Keyboard();
+            k.Type(typed);
+            var front = SessionResult.ForFront(k.Host.View!, showGuide: true, numberKeysSelect: true).Text;
+            k.Type("\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+            Assert.Equal(k.Host.Document, front, $"見えていたとおりに確定 ({typed})");
+        }
+        // 打っている音の途中 (kyouh の h) は直さずに見せる (打った子音が表示から消えない)
+        var typing = new Keyboard();
+        typing.Type("kyouh");
+        Assert.Equal("きょうh", SessionResult.ForFront(typing.Host.View!, showGuide: true, numberKeysSelect: true).Text, "打っている音の途中");
+    }
+
+    [Fact]
+    public static void Issue676_EscStepsBackOneLevelAtATime()
+    {
+        var k = new Keyboard { EscStepsBack = true };
+        k.Type("kyou");
+        k.Press(VirtualKeys.F7);
+        Assert.Equal("キョウ", k.Showing);
+        k.Press(VirtualKeys.Escape);
+        Assert.Equal("きょう", k.Showing, "1 回目: ひらがな");
+        k.Press(VirtualKeys.Escape);
+        Assert.Equal("kyou", k.Showing, "2 回目: 打ったローマ字");
+        k.Press(VirtualKeys.Escape);
+        Assert.True(string.IsNullOrEmpty(k.Showing), "3 回目: 消える: " + k.Showing);
+        // 英字のまま見えている入力 (hello) は、かな (へっぉ) に変えず、そのまま全部消す
+        var english = new Keyboard { EscStepsBack = true };
+        english.Type("hello");
+        Assert.Equal("hello", english.Showing);
+        english.Press(VirtualKeys.Escape);
+        Assert.True(string.IsNullOrEmpty(english.Showing), "英字は一段戻さず消える: " + english.Showing);
+        var normal = new Keyboard();
+        normal.Type("kyou");
+        normal.Press(VirtualKeys.Escape);
+        Assert.True(string.IsNullOrEmpty(normal.Showing), "OFF は今までどおり全部消す");
+    }
+
+    [Fact]
+    public static void Issue72_CursorMovesIntoBrackets()
+    {
+        var k = new Keyboard { CursorIntoBrackets = true };
+        k.Type("[]\n");
+        Assert.Equal("「」", k.Host.Document);
+        Assert.True(k.Host.Events.Contains("down:25"), "← を送って中に入る: " + string.Join(",", k.Host.Events));
+        var normal = new Keyboard();
+        normal.Type("[]\n");
+        Assert.True(!normal.Host.Events.Contains("down:25"), "OFF は送らない");
+    }
+
+    [Fact]
+    public static void Issue460_NumpadDirectInput()
+    {
+        // #460: 何も打っていないときのテンキーの数字・記号は、変換ボックスに入れず、半角でそのまま入れる
+        var k = new Keyboard();
+        k.Press(0x61); k.Press(0x6B); k.Press(0x62); k.Press(0x6E); k.Press(0x65);
+        Assert.Equal("1+2.5", k.Host.Document, "何も打っていないとき");
+        Assert.True(!k.Captured, "変換ボックスは出さない");
+
+        // 入力中なら今までどおり変換ボックスに入れる
+        k = new Keyboard();
+        k.Type("ai");
+        k.Press(0x61);
+        Assert.Equal("あい1", k.Host.View?.Text, "入力中");
+        Assert.Equal("", k.Host.Document);
+
+        // 上の段の数字は、何も打っていないときも今までどおり変換ボックスに入る
+        k = new Keyboard();
+        k.Type("1");
+        Assert.True(k.Captured, "上の段の数字");
+    }
+
+    [Fact]
+    public static void Issue259_SpaceCanBeFullWidthByDefault()
+    {
+        var k = new Keyboard { SpaceWidth = Meltype.Config.SpaceWidth.FullWidth };
+        k.Type("tanaka\n");
+        k.Press(VirtualKeys.Space);
+        k.Type("tarou\n");
+        Assert.Equal("たなか　たろう", k.Host.Document, "Space が全角");
+        k.Host.PhysicalShift = true;
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Space);
+        k.Key(VirtualKeys.LShift, up: true);
+        k.Host.PhysicalShift = false;
+        Assert.Equal("たなか　たろう ", k.Host.Document, "Shift+Space が半角");
+    }
+
+    [Fact]
+    public static void Issue677_EnterCommitsWhatTheFrontShows()
+    {
+        // 語末の n で終わる入力 (かn・かんたn) も、フロントに見せている形 (末尾の n を ん にして変換した形) のまま確定する
+        foreach (var (typed, expected) in new[] { ("kan", "感"), ("kantan", "簡単") })
+        {
+            var shown = new Keyboard(live: true);
+            shown.Type(typed);
+            var front = SessionResult.ForFront(shown.Host.View!, showGuide: true, numberKeysSelect: true).Text;
+            shown.Type("\n");
+            Assert.Equal(expected, front, typed);
+            Assert.Equal(front, shown.Host.Document, $"見えているとおりに確定 ({typed})");
+        }
+        var done = new Keyboard(live: true);
+        done.Type("kantann\n");
+        Assert.Equal("簡単", done.Host.Document, "nn まで打てば漢字");
+    }
+
+    [Fact]
+    public static void Issue1636_BackspaceAfterADoubledConsonant_LeavesTheConsonant()
+    {
+        // #1636: ff (っf) の f・tch (っch) の ch を消したら、っ ではなく打ちかけの子音に戻す (残った原文を打ち直す)
+        foreach (var (keys, expected) in new[]
+        {
+            ("ff\buronto\n", "ふろんと"),
+            ("kk\bakkou\n", "かっこう"),
+            ("tt\betoka\n", "てとか"),
+            ("tch\b\ba\n", "た"),
+            // っ に限らず、後ろのキーを見て決めた単位は、そのキーを消したら決め直す (nk の ん)
+            ("nk\ba\n", "な"),
+            ("kank\bi\n", "かに"),
+            ("matcha\n", "まっちゃ"),
+            // 子音の後ろまで打ってから消しても、残った原文を打ち直す (ttta + BackSpace + a が tta になっていた)
+            ("kitte\b\b\n", "き"),
+            ("kitte\b\n", "kit"),
+            ("ttta\ba\n", "った"),
+            ("tttta\ba\n", "っった"),
+        })
+        {
+            var k = new Keyboard();
+            k.Type(keys);
+            Assert.Equal(expected, k.Host.Document, keys.Replace("\b", "⌫").Replace("\n", "⏎"));
+        }
+    }
+
+    [Fact]
+    public static void Issue338_ZArrowKeys()
+    {
+        // Issue #338: zh / zj / zk / zl は Microsoft IME と同じ矢印。z + 記号は今までどおり。zz の次の l (puzzle) は矢印にしない。
+        AssertCommitted(
+            ("zh", "←"), ("zj", "↓"), ("zk", "↑"), ("zl", "→"),
+            ("z/", "・"), ("zu", "ず"), ("puzzle", "puzzle"));
+    }
+
+    [Fact]
+    public static void Issue2013_ZArrowAfterKanaIsNotTypo()
+    {
+        // Issue #2013: かなの後ろの zl (→) を、確定のときに前のローマ字と合わせて打ち間違い (hogezo) として ぞ に直さない。
+        // z + 母音 (hogezo) は今までどおり ぞ。
+        AssertCommitted(
+            ("hogezl", "ほげ→"), ("hogezlfuga", "ほげ→ふが"), ("hogezk", "ほげ↑"), ("truezlfalse", "true→false"),
+            ("hogezo", "ほげぞ"));
+    }
+
+    [Fact]
+    public static void Issue2704_UpperZIsLetter()
+    {
+        // Issue #2704: Shift で打った大文字の Z は英字。Z + hjkl・記号を矢印・記号にしない (Zjiku → Zじく)。小文字の z は今までどおり
+        AssertCommitted(
+            ("Zjiku", "Zじく"), ("Zh", "Zh"), ("Z.", "Z。"),
+            ("zj", "↓"), ("z.", "…"), ("z>", "．"), (".", "。"));
+    }
+
+    [Fact]
+    public static void Issue1008_ZSymbolsCanBeTurnedOff()
+    {
+        // Issue #1008: 設定 Settings.ZSymbols を OFF にすると、z はほかの英字と同じ (1000Hz. の z. を … にせず、ほかの英字の後ろと同じ 。 にする)
+        foreach (var (typed, expected) in new[] { ("z.", "z。"), ("zh", "zh"), ("zkai", "zかい"), ("zu", "ず") })
+        {
+            var k = new Keyboard { ZSymbols = false };
+            k.Type(typed + "\n");
+            Assert.Equal(expected, k.Host.Document, typed);
+        }
+        var on = new Keyboard();
+        on.Type("z.\n");
+        Assert.Equal("…", on.Host.Document, "既定 (ON) は今までどおり");
+    }
+
+    [Fact]
+    public static void EnterCommit_AllowsTheNextInput()
+    {
+        // Issue #255: 確定後に 2 回目の入力が止まる報告。変換ボックスでは次の入力も確定できる。
+        var k = new TypingHarness.Keyboard();
+        k.Type("aiueo\n");
+        Assert.True(k.Showing is null, "1回目の確定後は未確定文字がない");
+        k.Type("aiueo");
+        Assert.Equal("あいうえお", k.Showing, "2回目も通常の入力になる");
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("あいうえおあいうえお", k.Host.Document);
+        Assert.Equal(2, k.Host.Output.Count, "各入力を1回ずつ確定する");
+        Assert.True(k.Showing is null, "2回目も未確定文字を残さない");
+    }
+
+
+    [Fact]
+    public static void LongComposition_CommitsAndAllowsTheNextInput()
+    {
+        // Issue #221: 100 文字を超える入力の報告。長い未確定文字も保持し、確定後に続けて入力できる。
+        var k = new TypingHarness.Keyboard();
+        var input = string.Concat(Enumerable.Repeat("aiueo", 30));
+        var expected = string.Concat(Enumerable.Repeat("あいうえお", 30));
+        k.Type(input);
+        Assert.Equal(expected, k.Showing, "150文字を未確定のまま保持する");
+        k.Press(VirtualKeys.Return);
+        Assert.Equal(expected, k.Host.Document);
+        Assert.True(k.Showing is null, "長い入力を確定する");
+        k.Type("aiueo\n");
+        Assert.Equal(expected + "あいうえお", k.Host.Document, "確定後も入力できる");
+    }
+
 }

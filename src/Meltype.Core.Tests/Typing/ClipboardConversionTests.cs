@@ -4,6 +4,17 @@
 using Meltype.Input;
 using Meltype.Learning;
 using static Meltype.DevTools.TypingHarness;
+using Meltype.Composition;
+using Meltype.Config;
+using Meltype.Conversion.Engines;
+using Meltype.Conversion.Utility;
+using Meltype.Conversion;
+using Meltype.Detection;
+using Meltype.Diagnostics;
+using Meltype.Dictionary;
+using Meltype.Ime;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
 
 namespace Meltype.Tests;
 
@@ -87,5 +98,19 @@ public static class ClipboardConversionTests
         off.Type("clip() ");
         Assert.Null(off.Host.View);
         Assert.Equal("clip() ", off.Host.Document);
+    }
+
+    [Fact]
+    public static void Issue281_ClipboardTextIsOfferedOnlyWhenEnabled()
+    {
+        var k = new Keyboard { ClipboardCandidates = true };
+        k.Host.ClipboardText = "  コピーした語  ";
+        k.Type("kurippubo-do ");
+        Assert.True(k.Host.View!.Candidates.Contains("コピーした語"), "候補に出る: " + string.Join(",", k.Host.View.Candidates));
+        var off = new Keyboard();
+        off.Host.ClipboardText = "コピーした語";
+        off.Type("kurippubo-do ");
+        Assert.True(off.Host.View is null || !off.Host.View.Candidates.Contains("コピーした語"), "OFF はクリップボードを読まない");
+        Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
     }
 }
