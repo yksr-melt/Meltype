@@ -51,7 +51,7 @@ internal sealed class SnippetInput : SessionMiddleware<SnippetInput.State, Sessi
         if (key.Vk == VirtualKeys.Escape && last is { } undo)
             return (null, new SessionResult(true, [new TextEdit(undo.Text.Length, undo.Typed, undo.Text)], null));
         if (key.Vk is VirtualKeys.Space or VirtualKeys.Tab && !key.Key.Shift && SnippetTrigger.TypedBefore(settings.SnippetMark, before) is { } typed &&
-            core.Env.Environment.Snippets.Get(typed[1..]) is { } text)
+            core.Env.Parts.Snippets?.Get(typed[1..]) is { } text)
             return ((text, typed), new SessionResult(true, [new TextEdit(typed.Length, text, typed)], null));
         return key.Key.Ch is > 0 and < 0x10000 && SnippetTrigger.PassesThrough(settings.SnippetMark, before, (char)key.Key.Ch)
             ? (null, core.PassThrough())
@@ -68,7 +68,7 @@ internal sealed class SnippetInput : SessionMiddleware<SnippetInput.State, Sessi
         var before = e.Field?.Before;
         if (e is ImeEvent.KeyPressed { Key: { Ch: > 0 and < 0x10000 } key } && !result.Consumed) before += (char)key.Ch;
         var keys = new List<int>();
-        if (SnippetUsable(core, before) && SnippetTrigger.TypedBefore(core.Settings.SnippetMark, before) is { } typed && core.Env.Environment.Snippets.Get(typed[1..]) is not null)
+        if (SnippetUsable(core, before) && SnippetTrigger.TypedBefore(core.Settings.SnippetMark, before) is { } typed && core.Env.Parts.Snippets?.Get(typed[1..]) is not null)
             keys.AddRange([VirtualKeys.Space, VirtualKeys.Tab]);
         if (state.Last is not null) keys.Add(VirtualKeys.Escape);
         return keys;
@@ -76,5 +76,5 @@ internal sealed class SnippetInput : SessionMiddleware<SnippetInput.State, Sessi
 
     private static bool SnippetUsable(SessionCore core, [NotNullWhen(true)] string? before) =>
         before is not null && core.CanDeleteSurrounding && core.Settings.SnippetMark is [_] && core.Settings.InputStyle != InputStyle.Kana &&
-        core.Env.Environment.Snippets.Count > 0;
+        core.Env.Parts.Snippets?.Count > 0;
 }

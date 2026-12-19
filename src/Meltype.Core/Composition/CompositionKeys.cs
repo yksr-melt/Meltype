@@ -80,7 +80,7 @@ internal static class CompositionKeys
         }
         if (key.Control && state.Scene is CompositionScene.WithInput withInput)
         {
-            if (ControlShortcuts.Translate(state, withInput, env, vk) is not { } translated) return;
+            if (ControlShortcuts.Translate(state, withInput, env, key) is not { } translated) return;
             key = key with { Vk = translated };
         }
         else if (key.Modifier)

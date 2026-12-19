@@ -120,3 +120,5 @@ Nixpkgs Nixvim Hydra devenv nixfmt
 DTMer Kontakt Nexus Splice
 # 辞書追加リクエストのメモの語 (luau が ぅあう、kwin が クィン、iniTeX が 胃にTeX になっていた)
 Primo Luau MinGW KWin iniTeX a-Shell
+# 辞書追加リクエストのメモの語 (astra が astら になっていた)
+Astra

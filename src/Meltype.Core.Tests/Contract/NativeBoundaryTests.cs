@@ -6,7 +6,6 @@ using System.Text.Json;
 using Meltype.CApi;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Dictionary;
 using Meltype.Ime;
 using Meltype.Input;
 
@@ -26,8 +25,6 @@ public static unsafe class NativeBoundaryTests
         public Settings Settings { get; } = new() { SpaceAroundEnglish = true, LiveConversion = false };
 
         public InputMode? InputMethod => null;
-
-        public SnippetStore Snippets { get; } = new(null);
 
         public string? ClipboardText => null;
 

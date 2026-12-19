@@ -158,6 +158,24 @@ public static class ZenzaiConverterTests
     }
 
     [Fact]
+    public static void EnglishAnswers_MustBeCandidatesForTheReading()
+    {
+        // #2563: one は英単語としては正しい。読みと合うかは Mozc の候補で確かめる。
+        using var server = new FakeServer { Answer = p => ReadingIn(p) == "えいすう" ? "assuesu" : "one" };
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "わん" => "わん\x1fワン\x1fone",
+            "えいすう" => "えいすう\x1f英数",
+            _ => "おん\x1f音",
+        }));
+        using var zenzai = Zenzai(server, mozc);
+        var hybrid = new HybridConverter(mozc, () => zenzai);
+        Assert.Equal("音", hybrid.ConvertClauses("おん", null)!.Single().Text, "辞書にない読みで one にしない");
+        Assert.Equal("英数", hybrid.ConvertClauses("えいすう", null)!.Single().Text, "未知の綴りで上書きしない");
+        Assert.Equal("one", hybrid.ConvertClauses("わん", null)!.Single().Text, "辞書にある英単語は使える");
+    }
+
+    [Fact]
     public static void Answers_ThatMozcCandidatesCannotBuild_AreNotUsed()
     {
         // 辞書 (Mozc の候補) で作れない答えは使わない。モデルが読みを英字に書き換えた (#3007 のほか、ざい → Zei)・打った記号を落とした・読みに無いものを続けた答え

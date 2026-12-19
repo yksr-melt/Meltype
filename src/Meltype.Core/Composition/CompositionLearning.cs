@@ -97,7 +97,7 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     /// <summary>入力全体をかなにして確定した文節の読みを、そのかなの形で覚える (候補からかなを選んで確定したのと同じ)。</summary>
     public void LearnKana(string reading, string kana)
     {
-        if (ConversionHistory.IsLearnableReading(reading) && !StaleWords.IsStale(reading, kana)) services.History?.Remember(reading, kana);
+        if (ConversionHistory.IsLearnableReading(reading)) services.History?.Remember(reading, kana);
     }
 
     /// <summary>
@@ -131,14 +131,13 @@ internal sealed partial class CompositionLearning(CompositionServices services, 
     {
         if (services.Predictor?.Phrases is not { } phrases) return;
         if (!text.Any(KanaChars.IsKanji) || reading.Length < 3 || reading.Any(char.IsAsciiLetter)) return;
-        if (StaleWords.IsStale(reading, text)) return;
         phrases.Remember(reading, text);
     }
 
     /// <summary>予測変換の候補を確定したら、覚え直して次からより前に出す。</summary>
     public void RememberPrediction(string reading, string text)
     {
-        if (!StaleWords.IsStale(reading, text)) services.Predictor?.Phrases?.Remember(reading, text);
+        services.Predictor?.Phrases?.Remember(reading, text);
     }
 }
 

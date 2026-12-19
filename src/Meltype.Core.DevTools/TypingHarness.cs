@@ -341,8 +341,6 @@ internal static class TypingHarness
 
         InputMode? IImeEnvironment.InputMethod => InputMode.Keyboard;
 
-        public SnippetStore Snippets { get; } = new(null);
-
         string? IImeEnvironment.ClipboardText => Host.ClipboardText;
 
         public string? OtherTipVersion { get; set; }
