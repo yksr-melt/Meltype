@@ -22,6 +22,20 @@ namespace Meltype.Tests;
 public static class PredictionTests
 {
     [Fact]
+    public static void PageKeysCycleThroughPredictions()
+    {
+        var k = new Keyboard(predictor: new Predictor(new PhraseHistory(null), () => [("かいぎしつ", "会議室"), ("かいぎちゅう", "会議中")], null));
+        k.Type("kaigi");
+        k.Press(VirtualKeys.PageUp);
+        Assert.Equal(1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.PageDown);
+        Assert.Equal(-1, k.Host.View!.SelectedPrediction);
+        k.Press(VirtualKeys.PageDown);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("会議室", k.Host.Document);
+    }
+
+    [Fact]
     public static void Prediction_RemembersCommittedPhrase()
     {
         // #38: 確定した語句を覚え、次に読みを打ちかけたら予測の候補に出す。Tab で選んで Enter で確定
