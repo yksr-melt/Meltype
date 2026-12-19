@@ -378,20 +378,13 @@ public static class IssueReproTests
         // ShaperBox・Waveshaper (S|は|per・Waves|は|per) は接頭辞を含まないので、main と同じく割れる
     }
     [Fact]
-    public static void Issue3349_Issue3351_CommonWordStartingWithVowelFollowsEnglish()
+    public static void Issue3349_Issue3351_WordStartingWithVowelFollowsEnglishDictionaryWord()
     {
-        // 英単語の後ろの、大きい あ行で始まるよく使う語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
+        // english.txt の語の後ろの、大きい あ行で始まる語 (bot|いきかえった・log|あったらしい) を、英単語の子音の切り間違いとして重くしていた
         AssertCommitted(("botikikaetta", "botいきかえった"), ("logattarasii", "logあったらしい"), ("webiketa", "webいけた"),
-            // 子音の切り間違い (rate|ぃす) と、日本語の語に読める入力は日本語のまま
-            ("ratelisu", "らてぃす"), ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
-    }
-    [Fact]
-    public static void Issue3352_SpelledSokuonRightAfterEnglish()
-    {
-        // 英語のすぐ後ろの ltu で打った っ (AI|っぽさ) を、ltu の後ろに入力が続く読みとして重くしていた
-        AssertCommitted(("AIltuposa", "AIっぽさ"), ("Discordltupoi", "Discordっぽい"),
-            // 日本語の中の ltu は今までどおり
-            ("soltuka", "そっか"), ("maltuta", "まった"), ("mailtukau", "mailつかう"));
+            // 母音 1 音だけ残る切り間違い (get|う)・english-words.txt にしかない語の切り間違い (tow|いる)・小書きのかな (rate|ぃす) と、日本語の語に読める入力は日本語のまま
+            ("getu", "げつ"), ("towiru", "とうぃる"), ("ratelisu", "らてぃす"), ("tenisu", "てにす"),
+            ("botiniiku", "ぼちにいく"), ("manaita", "まないた"), ("netaosiete", "ねたおしえて"), ("sakanaoisii", "さかなおいしい"));
     }
     [Fact]
     public static void Issue3354_OrdinalSuffixAfterDigits()

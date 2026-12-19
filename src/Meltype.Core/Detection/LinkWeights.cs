@@ -28,7 +28,7 @@ internal enum LinkFeature
 
     /// <summary>
     /// 小文字で終わる英語のすぐ後ろの日本語が あ行のかな (thing|う・rate|ぃす) で始まる: 英単語の最後の子音と次の母音の切り間違い。
-    /// USBいれた と、母音字で終わる英語の後ろの大きい あ行 (issue|ある) は除く。
+    /// USBいれた と、母音字で終わる英語の後ろの大きい あ行 (issue|ある) と、english.txt の語の後ろの大きい あ行で始まる 2 音以上の語 (bot|いきかえった) は除く。
     /// </summary>
     VowelAfterEnglish,
 

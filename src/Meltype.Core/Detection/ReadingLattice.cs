@@ -289,12 +289,14 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
         private void CountJapaneseLinks(LatticeNode from, LatticeState state, LatticeEdge edge, Span<int> counts)
         {
             // 子音を重ねて打った っ は、前後をかなに挟まれているときだけ軽い (excelとっpt・cwっで にしない。ltu・xtu で打った っ と、Goって の って は除く)
-            // 大きい あ行で始まる 3 音以上のよく使う語 (bot|いきかえった・log|あったらしい) は、子音の切り間違いで残った音ではないので数えない
+            // 大きい あ行の頭は、母音 1 音だけ残る (get|う) か、英語が english.txt の語でない (tow|いる) ときだけ切り間違いとして数える。
+            // 母音から読み直した日本語は語になりやすい (いる・いきかえった) ので、語かどうかでは切り間違いと区別できない。
+            // english.txt の語 (bot・log) は日本語の文の中で打つので、後ろに あ行の語 (bot|いきかえった) が続いてよい
             if (state.PreviousEnglish && edge.Start > 0 && char.IsAsciiLetterLower(text[edge.Start - 1]) && edge.Kana is [var head, ..] &&
-                ("ぁぃぅぇぉ".Contains(head) || "あいうえお".Contains(head) && !"aeiou".Contains(text[edge.Start - 1]) && !IsCommonWord(edge.Kana))) counts[(int)LinkFeature.VowelAfterEnglish]++;
+                ("ぁぃぅぇぉ".Contains(head) || "あいうえお".Contains(head) && !"aeiou".Contains(text[edge.Start - 1]) &&
+                 (edge.Kana.Length == 1 || !IsDictionaryEnglish(from.Edge)))) counts[(int)LinkFeature.VowelAfterEnglish]++;
             if (!edge.Particle && from.Edge.Name && from.Edge.End == edge.Start && edge.Start < length && char.IsAsciiLetterLower(text[edge.Start])) counts[(int)LinkFeature.NameSplit]++;
-            // 英語のすぐ後ろの頭の っ (AI|ltuposa) は数えない。英語の最後の子音には重ねられない (重ねた っ は DanglingSokuon) ので、ltu・xtu で打つしかない
-            counts[(int)LinkFeature.SpelledSokuon] += SpelledSokuons(state.PreviousEnglish && from.Edge.English ? edge.Start + 1 : edge.Start, edge.End);
+            counts[(int)LinkFeature.SpelledSokuon] += SpelledSokuons(edge.Start, edge.End);
             if (edge.Kana == "っ" && DoubledAt(edge.Start) && state.Side != Side.Japanese) counts[(int)LinkFeature.DanglingSokuon]++;
             // 語の終わりの っ (ぶっ・まっ) の後ろに、和語では っ の後ろに来ない音 (濁音・な行・あ行など) で始まる付属語が続く (ぶっ|が):
             // 英単語の最後の子音を重ねて読んだ切り間違い (bug|が)。付属語でない語 (せっ|ど・ぶっ|ぢずむ) は、読みが辞書に無い外来語の
@@ -336,8 +338,7 @@ internal sealed class ReadingLattice(WordJudge words, LinkWeights weights)
             return lattice.Words.IsDictionaryWord(joined);
         }
 
-        // 子音の切り間違いで残る音は 1 音 (thing|う) なので、よく使う語のうち 3 音以上だけを切り間違いでない語にする
-        private static bool IsCommonWord(string kana) => kana.Length >= 3 && JapaneseLexicon.CommonWordCost(kana) is not null;
+        private bool IsDictionaryEnglish(LatticeEdge edge) => edge.English && lattice.Words.IsDictionaryWord(lowerText.AsSpan(edge.Start, edge.End - edge.Start));
 
         // ローマ字として読める綴りだけにする (pc|は は英単語のまま)
         private bool IsShortReadableEnglish(LatticeEdge edge) =>
