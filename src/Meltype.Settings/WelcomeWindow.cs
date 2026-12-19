@@ -36,7 +36,8 @@ internal static class WelcomeWindow
                 ("F6 / F7", "ひらがな / カタカナにする (次からその語は日本語)"),
                 ("Shift + Space", "英字になった語を、ローマ字として変換する (go → 語)"),
                 ("Esc", "変換を取り消す・打った文字を消す"),
-                ("Ctrl + F7", "選んでいる語をユーザー辞書に登録する (読みは自動で入ります)"),
+                // ユーザー辞書に登録するキーは、Meltype.exe が登録するホットキーなので Windows だけ
+                .. (OperatingSystem.IsWindows() ? [("Ctrl + F7", "選んでいる語をユーザー辞書に登録する (読みは自動で入ります)")] : Array.Empty<(string, string)>()),
             ]),
             Paragraph("候補で少し止まると、その語の意味が出ます (設定で OFF にできます)。")));
         body.Children.Add(Section("困ったら", ref section));

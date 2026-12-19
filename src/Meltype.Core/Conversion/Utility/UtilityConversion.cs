@@ -52,7 +52,7 @@ internal enum UtilityPlacement
     Prepend,
 
     /// <summary>
-    /// 最初の候補と辞書の語 (ユーザー辞書・candidates.txt) の後ろ、変換エンジンのほかの候補の前に足す (いう → いう・おっしゃる・申す … 言う)。
+    /// 最初の候補と辞書の語 (ユーザー辞書・補助辞書) の後ろ、変換エンジンのほかの候補の前に足す (いう → いう・おっしゃる・申す … 言う)。
     /// 変換エンジンの候補と同じように選ぶ語 (敬語の言い換え) のとき。Append では、変換エンジンの候補の一覧 (数十件) の後ろになる。
     /// </summary>
     AfterFirst,
@@ -116,6 +116,7 @@ internal static class UtilityConversions
         new FunctionConversion(),
         new TypedDateConversion(),
         new KanjiNumberConversion(),
+        new StockCodeConversion(),
         new TodayConversion(),
         new RelativeDateConversion(),
         new EraConversion(),

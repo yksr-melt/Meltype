@@ -1,0 +1,35 @@
+# Meltype 語の辞書: 記号 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# Mozc (変換エンジン) が出せない記号と、記号を英字の読み (. , / ...) で出す語と、同じ読みで記号より優先する語。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+# 記号・句読点 (読点・当店・句点 は、とうてん・くてん で記号より優先する語)
+読点	CLASS NOUN	READING とうてん
+当店	CLASS NOUN	READING とうてん
+、	CLASS SYMBOL	READING とうてん	READING ,
+句点	CLASS NOUN	READING くてん
+。	CLASS SYMBOL	READING くてん	READING .
+ー	CLASS SYMBOL	READING ちょうおん
+→	CLASS SYMBOL	READING やじるし	READING ー＞
+～	CLASS SYMBOL	READING から
+♪	CLASS SYMBOL	READING こころ
+－	CLASS SYMBOL	READING まいなす
+°	CLASS SYMBOL	READING どすう
+# 記号 (Space を続けて押すと出る)
+／	CLASS SYMBOL	READING /	READING すらっしゅ
+・	CLASS SYMBOL	READING なかぐろ	READING /	READING なかてん
+…	CLASS SYMBOL	READING ...	READING ,,,	READING てんてんてん	READING さんてん	READING さんてんりーだー	READING さんてんりーだ
+・・・	CLASS SYMBOL	READING ...	READING ,,,
+、、、	CLASS SYMBOL	READING ...
+〜	CLASS SYMBOL	READING なみだっしゅ
+：	CLASS SYMBOL	READING ころん	READING たい	READING ひ
+@	CLASS SYMBOL	READING あっとまーく
+＠	CLASS SYMBOL	READING @	READING あっとまーく
+﹫	CLASS SYMBOL	READING @	READING あっとまーく
+ⓐ	CLASS SYMBOL	READING @
+アットマーク	CLASS NOUN	READING @
+．	CLASS SYMBOL	READING .
+，	CLASS SYMBOL	READING ,
+Eメール	CLASS NOUN	READING えーめーる
+Ｅメール	CLASS NOUN	READING えーめーる
+e-mail	CLASS NOUN	SPELLING e-mail	READING えーめーる
+Very Poor	CLASS NOUN	SPELLING very poor	READING べりぷ

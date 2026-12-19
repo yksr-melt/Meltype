@@ -154,6 +154,22 @@ public static class UtilityConversionTests
     }
 
     [Fact]
+    public static void StockCodes_OfferCompanyNames()
+    {
+        var history = new ConversionHistory(null);
+        var k = new Keyboard(history: history);
+        k.Type("5253 ");
+        var candidates = k.Host.View!.Candidates;
+        Assert.Equal("5253", candidates[0], "ふつうの数が先");
+        Assert.True(candidates.Contains("カバー(株)"), string.Join(",", candidates));
+        Choose(new Keyboard(history: history), "7203", "トヨタ自動車(株)");
+        Assert.Equal("トヨタ自動車(株)", history.Get("7203"), "選んだ社名は覚える");
+        var sentence = new Keyboard();
+        sentence.Type("5253kabu ");
+        Assert.True(!sentence.Host.View!.Candidates.Contains("カバー(株)"), "文の途中のコードには出さない");
+    }
+
+    [Fact]
     public static void StaleLearning_IsDroppedWhenLoaded()
     {
         // 前の版が覚えてしまった日時・版・時候の挨拶・クリップボードの文字は、読み込むときに捨てる。普通の語は残す
@@ -220,7 +236,7 @@ public static class UtilityConversionTests
     [Fact]
     public static void HarderVariant_ByPhrase()
     {
-        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (candidates.txt)。
+        // 「難しい方の斎藤」のように呼ぶ旧字体・異体字を、むずかしいほうの + 読み で出す (domain-variant-kanji.txt)。
         // 変換エンジンが 難しい方の|斎藤 と文節に分けても、読み全体が補助辞書の語なので 1 つの文節にまとめ、2 番目の候補に出す
         var converter = new SplitConverter(new() { ["むずかしいほうのさいとう"] = [new("むずかしいほうの", "難しい方の"), new("さいとう", "斎藤")] });
         var k = new Keyboard(converter: converter);

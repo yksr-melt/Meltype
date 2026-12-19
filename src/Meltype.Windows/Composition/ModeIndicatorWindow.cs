@@ -12,10 +12,8 @@ namespace Meltype.Composition;
 /// </summary>
 internal sealed class ModeIndicatorWindow : PopupForm
 {
-    internal static readonly Color DefaultJapaneseColor = Color.FromArgb(76, 160, 255);
-    internal static readonly Color DefaultDirectColor = Color.FromArgb(110, 110, 120);
-    // 設定で変えた色 (issue #359)。
-    private Color _japaneseColor = DefaultJapaneseColor, _directColor = DefaultDirectColor, _textColor = Color.White;
+    private static readonly Color JapaneseColor = Color.FromArgb(76, 160, 255);
+    private static readonly Color DirectColor = Color.FromArgb(110, 110, 120);
     private readonly Font _font = new("Yu Gothic UI", 14F, FontStyle.Bold);
     private readonly System.Windows.Forms.Timer _hideTimer = new();
     private readonly Font _noticeFont = new("Yu Gothic UI", 10F);
@@ -36,21 +34,12 @@ internal sealed class ModeIndicatorWindow : PopupForm
     // クリックは下のウィンドウへ通す。
     protected override bool ClickThrough => true;
 
-    /// <summary>色を変える (設定「入力モードの表示の色」。null なら既定の色)。</summary>
-    public void SetColors((int R, int G, int B)? japanese, (int R, int G, int B)? direct, (int R, int G, int B)? text)
-    {
-        static Color Of((int R, int G, int B)? rgb, Color fallback) => rgb is var (r, g, b) ? Color.FromArgb(r, g, b) : fallback;
-        _japaneseColor = Of(japanese, DefaultJapaneseColor);
-        _directColor = Of(direct, DefaultDirectColor);
-        _textColor = Of(text, Color.White);
-    }
-
     /// <summary>japanese なら「あ」、そうでなければ「A」を location に出し、しばらくしたら消す。</summary>
     public void Flash(bool japanese, Point location, int milliseconds)
     {
         _text = japanese ? "あ" : "A";
         _shown = _font;
-        BackColor = japanese ? _japaneseColor : _directColor;
+        BackColor = japanese ? JapaneseColor : DirectColor;
         Size = new Size(34, 34);
         Place(location, milliseconds);
     }
@@ -60,7 +49,7 @@ internal sealed class ModeIndicatorWindow : PopupForm
     {
         _text = text;
         _shown = _noticeFont;
-        BackColor = _directColor;
+        BackColor = DirectColor;
         var size = TextRenderer.MeasureText(text, _noticeFont);
         Size = new Size(size.Width + 16, Math.Max(34, size.Height + 12));
         Place(location, milliseconds);
@@ -81,7 +70,7 @@ internal sealed class ModeIndicatorWindow : PopupForm
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        TextRenderer.DrawText(e.Graphics, _text, _shown, ClientRectangle, _textColor,
+        TextRenderer.DrawText(e.Graphics, _text, _shown, ClientRectangle, Color.White,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
     }
 
