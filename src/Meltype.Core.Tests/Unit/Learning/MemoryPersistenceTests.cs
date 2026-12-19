@@ -11,6 +11,20 @@ namespace Meltype.Tests;
 public static class MemoryPersistenceTests
 {
     [Fact]
+    public static void Histories_RejectVolatileWordsBeforeSaving()
+    {
+        var conversions = new ConversionHistory(null);
+        var phrases = new PhraseHistory(null);
+        conversions.Remember("きょう", "今日");
+        conversions.Remember("きょう", "月曜日");
+        phrases.Remember("ばーじょん", "バージョン");
+        phrases.Remember("ver", "Meltype-1.8.0");
+        Assert.Equal("今日", conversions.Get("きょう"), "曜日で通常の変換を上書きしない");
+        Assert.Equal(1, phrases.Count, "版は確定直後も予測に残らない");
+        Assert.Equal("バージョン", phrases.Entries().Single().Text, "通常の語は覚える");
+    }
+
+    [Fact]
     public static void MemoryFiles_ReadLegacySchemasAndPreserveEntriesAfterSaving()
     {
         using var directory = new TempDirectory();
