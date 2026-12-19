@@ -76,7 +76,7 @@ impl Layout {
             })
             .fold(0.0f32, f32::max);
         let mut width = PADDING * 2.0 + TEXT_INSET + NUMBER_WIDTH + widest + 16.0;
-        for (format, text) in [(&candidate, &self.view.suggestion), (&note, &self.view.typed), (&note, &self.view.hint)] {
+        for (format, text) in [(&candidate, &self.view.suggestion), (&candidate, &self.view.typed), (&note, &self.view.hint)] {
             if !text.is_empty() {
                 width = width.max(PADDING * 2.0 + 12.0 + text_width(format.as_ref(), text.as_slice()) + 16.0);
             }
@@ -105,10 +105,10 @@ impl Layout {
         unsafe { target.Clear(Some(&p.background)) };
         let mut y = PADDING;
         if !self.view.typed.is_empty() {
-            // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、小さく出す
+            // 打ったキー (設定「打ったキーを表示」): 打ち間違いに気づけるように、候補と同じ大きさで出す
             draw_text(
                 target,
-                note.as_ref(),
+                candidate.as_ref(),
                 self.view.typed.as_slice(),
                 rect_f(PADDING + 12.0, y, width - PADDING - 8.0, y + self.typed_height()),
                 p.secondary,

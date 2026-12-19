@@ -98,7 +98,7 @@ public enum PunctuationStyle
     [Description("、．")] ToutenFullWidthPeriod,
 }
 
-/// <summary>変換ボックスに小さく出す、打ったもの (設定「打ったキーを表示」)。</summary>
+/// <summary>変換ボックスに出す、打ったもの (設定「打ったキーを表示」)。</summary>
 public enum TypedKeysStyle
 {
     [Description("表示しない")] Off,
