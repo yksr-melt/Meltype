@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
+using System.Collections.Immutable;
+
 namespace Meltype.Conversion.Utility;
 
 /// <summary>「しょーとかっと」では操作名も付け、操作名で変換したときはキーだけを出す。</summary>
 internal sealed class ShortcutConversion : IUtilityConversion
 {
-    private static readonly (string Reading, string Name, char Key)[] Commands =
+    private static readonly ImmutableArray<(string Reading, string Name, char Key)> Commands =
     [
         ("こぴー", "コピー", 'C'),
         ("ぺーすと", "ペースト", 'V'),
