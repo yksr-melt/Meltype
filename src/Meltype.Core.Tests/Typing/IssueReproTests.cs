@@ -1138,6 +1138,19 @@ public static class IssueReproTests
         Assert.True(TextChars.CandidateLine("a\nb") is null && TextChars.CandidateLine(new string('あ', 257)) is null && TextChars.CandidateLine(" ") is null, "複数行・長い・空は出さない");
     }
     [Fact]
+    public static void Issue946_RegisterWordShortcutCanBeChangedOrDisabled()
+    {
+        var settings = new Meltype.Config.Settings();
+        Assert.Equal(new KeyShortcut(0x76, true, false, false, false), settings.GetRegisterWordShortcut(), "既定は Ctrl+F7");
+        settings.RegisterWordHotkey = "Ctrl+Alt+F8";
+        Assert.Equal(new KeyShortcut(0x77, true, true, false, false), settings.GetRegisterWordShortcut(), "組み合わせを変更できる");
+        settings.RegisterWordHotkey = "";
+        Assert.True(settings.GetRegisterWordShortcut() is null, "空なら無効");
+        settings.RegisterWordHotkey = "A";
+        Assert.True(settings.GetRegisterWordShortcut() is null, "文字入力を奪わない");
+    }
+
+    [Fact]
     public static void Issue810_PauseHotkeySettingIsParsed()
     {
         // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む

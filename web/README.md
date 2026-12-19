@@ -57,6 +57,7 @@ openssl pkcs8 -topk8 -nocrypt -in meltype-helper.private-key.pem | pnpm exec wra
 - Turnstile: Cloudflareのダッシュボード → Turnstileでウィジェットを作り (ホスト名は `meltype.moe`)、サイトキーを `wrangler.jsonc` の `TURNSTILE_SITE_KEY` に、シークレットキーを `wrangler secret put TURNSTILE_SECRET` で入れます。`TURNSTILE_SECRET` がない場合、報告は503で受け付けません。
 - `GITHUB_APP_PRIVATE_KEY` には、bot の GitHub App (meltype-helper。Actions の `BOT_APP_PRIVATE_KEY` と同じ App) の秘密鍵を PKCS#8 に変換して入れます。GitHub が配る鍵は PKCS#1 (`BEGIN RSA PRIVATE KEY`) で、Workers の WebCrypto は PKCS#8 (`BEGIN PRIVATE KEY`) しか読めないためです。無いときは、ダッシュボードの「Issue にする」が 503 になります。
 - GitHub APIの回数制限が気になるときは、`pnpm exec wrangler secret put GITHUB_TOKEN` で読み取り専用のトークンを追加可能です。
+- `CLOUDFLARE_ANALYTICS_TOKEN` には、zone `meltype.moe` の「Analytics: Read」だけを持つ Cloudflare の API トークンを入れます (`pnpm exec wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN`)。無いときは、pkg.meltype.moe から取られた回数を集計せず、Cron のたびにログにエラーを出します。
 
 `wrangler.jsonc` の `vars`:
 
@@ -69,6 +70,7 @@ openssl pkcs8 -topk8 -nocrypt -in meltype-helper.private-key.pem | pnpm exec wra
 | `TURNSTILE_SITE_KEY` | Turnstileのサイトキー |
 | `TURNSTILE_HOSTNAMES` | 空でなければ、Turnstileの確認結果のhostnameがこの中にあるかも確かめます |
 | `FILE_RETENTION_DAYS`・`REPORT_RETENTION_DAYS` | 添付と報告を残す日数 (30 日・180 日) |
+| `PKG_ZONE_ID` | pkg.meltype.moe から取られた回数を Analytics で読む zone (`meltype.moe`) の ID |
 
 2回目以降は `pnpm run deploy` で変更を反映しデプロイできます。
 
@@ -105,6 +107,13 @@ main に `web/` の変更が入ると、GitHub Actions (`.github/workflows/web.y
 ## GitHub の情報のキャッシュ
 
 トップページの Stars・ダウンロード数・リリースなど (`/api/github`) は、Workers KVの `CACHE` に入れて1時間使い回します。1時間を過ぎたら古いものを返しつつ裏で取り直し、KVの値そのものは1日 (`expirationTtl`) で消えます。GitHubが落ちていても 1日は古い値で表示でき、読めないときは数字の代わりに "-" で表示します。
+
+## ダウンロード数
+
+トップページのダウンロード数は、GitHub のリリースの `download_count` と、apt・dnf・pacman のリポジトリ (https://pkg.meltype.moe) から取られた回数の合計です。Flatpak のリポジトリから取られた回数は入りません (`src/packages.ts`)。
+
+- pkg.meltype.moe の回数は、1 時間ごとの Cron Trigger (`src/packages.ts`) が zone の Analytics (GraphQL API の `httpRequestsAdaptiveGroups`) から 1 日 (UTC) ずつ読み、D1 (`package_downloads`) に貯めます。Analytics は 31 日より前を読めないので、集計を始めた日の 30 日前より古い回数はありません。Cron が 30 日以上止まると、その間の回数も抜けます。
+- 数えるのはパッケージ本体の GET です。入れたときと更新したときに 1 回ずつ数えるので、人数ではありません。
 
 ## URL で項目を埋める
 

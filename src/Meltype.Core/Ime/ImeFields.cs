@@ -3,22 +3,12 @@
 
 using System.Collections.Frozen;
 using Meltype.Config;
-using Meltype.Learning;
 
 namespace Meltype.Ime;
 
-/// <summary>入力欄の性質 (パスワード欄・ターミナル・学習しない欄・ゲーム)、入力を受け持つか、入力欄ごとに覚えた入力モード。</summary>
+/// <summary>入力欄の性質 (パスワード欄・ターミナル・学習しない欄・ゲーム) と、入力を受け持つか。</summary>
 internal static class ImeFields
 {
-    /// <summary>入力欄で前に切り替えたモード (日本語なら true)。覚えていない・ゲームなら null。</summary>
-    public static bool? LearnedMode(ImeEnv env, ImeField? field) =>
-        !IsGame(field) && FieldModesOf(env, field) is ({ } modes, { } key) ? modes.Get(key) : null;
-
-    /// <summary>入力欄ごとのモードの記憶と、その入力欄の鍵。学習しない入力欄・学習が OFF なら記憶は null。</summary>
-    public static (FieldModes? Modes, string? Key) FieldModesOf(ImeEnv env, ImeField? field) =>
-        (ForbidsLearning(field) || !env.Settings.ForApp(field?.App).LearningEnabled ? null : env.Parts.Services.FieldModes,
-         FieldModes.KeyOf(field?.App, field?.Element?.ClassName));
-
     /// <summary>
     /// パスワード欄か。
     /// ワークアラウンド: ターミナルの sudo・ssh は、パスワードを尋ねていることを OS に知らせない (エコーを止めるだけ) ので、
