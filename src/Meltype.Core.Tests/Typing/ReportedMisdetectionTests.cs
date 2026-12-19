@@ -41,6 +41,13 @@ public static class ReportedMisdetectionTests
         // どっとえ (ドット絵) を 1 語にする: dot + とえ にしない (issue #2390)。辞書の語でない同じ形 (cut + として・bot + とえ) は今までどおり
         Check(("dottoe", "どっとえ"), ("dottoha", "どっとは"), ("cuttosite", "cutとして"), ("cuttosuru", "cutとする"), ("bottoe", "botとえ"),
             ("bottomo", "botとも"), ("dottonet", "dotとnet"));
+        // 語の辞書の読み (げっと・ぴちょん・みんちょう・もとやまるべり・りぐれ) を日本語にする。get + と (#3022)・pit + よん (#2965)・IPAm + いんちょう・もとやま + rub + えり (#2966)・rig + うれ (#2859) にしない
+        Check(("getto", "げっと"), ("gettosita", "げっとした"), ("pityon", "ぴちょん"), ("IPAminchou", "IPAみんちょう"), ("motoyamaruberi", "もとやまるべり"), ("rigure", "りぐれ"),
+            // 英単語は今までどおり
+            ("get", "get"), ("getting", "getting"), ("gettogether", "gettogether"), ("pity", "pity"), ("pitch", "pitch"), ("minimum", "minimum"), ("rubber", "rubber"),
+            ("rig", "rig"), ("rigs", "rigs"), ("rigging", "rigging"));
+        // #2017: Fluorite が Flu + おりて になっていた (今は english.txt の語で英語)
+        Check(("Fluorite", "Fluorite"), ("fluorite", "fluorite"));
     }
 
     [Fact]

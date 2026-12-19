@@ -34,6 +34,9 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 長周期	CLASS NOUN	READING ちょうしゅうき
 # チャットで使う略語
 隙自語	CLASS NOUN	READING すきじご	READING すきじがたり	READING すきじかたり	READING すきじがた
+# Issue #3026・#2971 (Mozc は いち|い・め|けん と分ける)
+一意	CLASS NOUN	READING いちい
+目検	CLASS SURU_NOUN	READING めけん
 # 辞書追加リクエストのメモの語
 蛍石	CLASS NOUN	READING けいせき
 珍紛漢紛	CLASS NOUN	READING ちんぷんかんぷん
@@ -156,6 +159,10 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 ブッダ	CLASS PROPER_NOUN	READING ぶっだ
 ウィリアム	CLASS PROPER_NOUN	READING うぃりあむ
 パルマ	CLASS PROPER_NOUN	READING ぱるま
+# getto が get + と (#3022)、pityon が pit + よん (#2965)、IPAminchou が IPAm + いんちょう (#2966) になっていた
+ゲット	CLASS SURU_NOUN	READING げっと
+ぴちょん	CLASS INTERJECTION	READING ぴちょん
+明朝	CLASS NOUN	READING みんちょう
 # kebabumenyuu が kebabうメニュー、namaeduke が 名前duke、shitee が しtee、yabee が やbee になっていた (辞書追加リクエストのメモ)。
 # ちじめる・みょん・りぐれ はこのファイルの上の語、してえ・やべ は dictionaries/special/cheap-zenzai-clone.txt の語の読みで日本語の語になる
 ケバブ	CLASS NOUN	READING けばぶ

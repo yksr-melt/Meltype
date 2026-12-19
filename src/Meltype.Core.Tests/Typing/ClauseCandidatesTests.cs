@@ -423,6 +423,12 @@ public static class ClauseCandidatesTests
         Assert.True(CandidateDictionary.Load(null).Lookup("ー＞").Contains("→"), "ー＞ → → (#1135)");
         Assert.True(CandidateDictionary.Load(null).Lookup("みかんせい").Contains("蜜柑星"), "みかんせい → 蜜柑星 (#1155)");
         Assert.True(CandidateDictionary.Load(null).Lookup("ぶいすぽ").Contains("ぶいすぽっ！"), "ぶいすぽ → ぶいすぽっ！ (#1286)");
+        foreach (var (reading, word) in new[]
+        {
+            ("いちい", "一意"), ("めけん", "目検"), // #3026・#2971
+            ("げんのみんちょう", "源ノ明朝"), ("つくしみんちょう", "筑紫明朝"), // #2966
+        })
+            Assert.True(candidates.Lookup(reading).Contains(word), reading + " → " + word);
     }
     [Fact]
     public static void Punctuation_WidthNotes()
