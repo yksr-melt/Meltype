@@ -5,24 +5,35 @@ using Meltype.Config;
 
 namespace Meltype.Tests;
 
-/// <summary>設定アプリの「GitHub で報告…」の URL。</summary>
+/// <summary>設定アプリの「GitHub で報告…」「誤判定を報告…」の URL。</summary>
 public static class ReportUrlTests
 {
-    [Fact]
-    public static void BugReportUrl_FillsFieldsThatTheTemplateHas()
+    public static TheoryData<string, bool> Urls => new()
     {
-        var url = new Uri(ProjectInfo.BugReportUrl(new Settings()));
+        { nameof(ProjectInfo.BugReportUrl), false },
+        { nameof(ProjectInfo.MisdetectionReportUrl), false },
+        { nameof(ProjectInfo.MisdetectionReportUrl), true },
+    };
+
+    [Theory]
+    [MemberData(nameof(Urls))]
+    public static void ReportUrl_FillsFieldsThatTheTemplateHas(string name, bool useZenzai)
+    {
+        var settings = new Settings { UseZenzai = useZenzai };
+        var url = new Uri(name == nameof(ProjectInfo.BugReportUrl) ? ProjectInfo.BugReportUrl(settings) : ProjectInfo.MisdetectionReportUrl(settings));
         // ひな形を選ぶ画面 (issues/new/choose) では、選んだあとに値が引き継がれない (issue #877)
         Assert.Equal("/meltype/Meltype/issues/new", url.AbsolutePath);
         var query = url.Query.TrimStart('?').Split('&').Select(p => p.Split('=', 2)).ToDictionary(p => p[0], p => Uri.UnescapeDataString(p[1]));
-        Assert.Equal("1-bug.yml", query["template"]);
 
         // GitHub は、ひな形に無い id の値も、選択肢に無い値も、何も言わずに捨てる
-        var template = File.ReadAllLines(Path.Combine(RepositoryRoot(), ".github", "ISSUE_TEMPLATE", "1-bug.yml"));
-        foreach (var id in query.Keys.Where(k => k != "template"))
-            Assert.True(template.Any(line => line.Trim() == $"id: {id}"), $"1-bug.yml に id: {id} の欄が無い");
-        if (query["frontend"] != "")
-            Assert.Contains($"- {query["frontend"]}", template.Select(line => line.Trim()));
+        var template = File.ReadAllLines(Path.Combine(RepositoryRoot(), ".github", "ISSUE_TEMPLATE", query["template"])).Select(line => line.Trim()).ToArray();
+        foreach (var (id, value) in query.Where(p => p.Key != "template"))
+        {
+            var at = Array.IndexOf(template, $"id: {id}");
+            Assert.True(at > 0, $"{query["template"]} に id: {id} の欄が無い");
+            if (template[at - 1] == "- type: dropdown" && value != "")
+                Assert.True(template.Contains($"- {value}"), $"{query["template"]} の {id} の選択肢に {value} が無い");
+        }
     }
 
     private static string RepositoryRoot()

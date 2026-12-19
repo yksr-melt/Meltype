@@ -16,12 +16,6 @@ namespace Meltype.SettingsApp;
 [SupportedOSPlatform("windows")]
 internal static class WindowsCards
 {
-    /// <summary>ホーム (<see cref="AboutPage"/>) の設定の下に並べるカード: 直した誤判定の報告。</summary>
-    public static IEnumerable<Control> Home()
-    {
-        yield return WindowCard("直した誤判定を報告", AppWindow.Corrections);
-    }
-
     /// <summary>ホームのいちばん下に並べるカード: 終了と、インストール版ならアンインストール (うっかり押さないように、よく使うものから離す)。</summary>
     public static IEnumerable<Control> Bottom()
     {

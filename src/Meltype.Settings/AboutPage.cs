@@ -26,7 +26,6 @@ internal static class AboutPage
                 Pages.Show(message, "フォルダーを開けませんでした。上のパスをファイルマネージャーで開いてください。", error: true);
         });
         var source = SettingEditors.Button("ソースコード", async () => await owner.Launcher.LaunchUriAsync(new Uri(ProjectInfo.SourceUrl)));
-        Control[] home = OperatingSystem.IsWindows() ? [.. WindowsCards.Home()] : [];
         Control[] bottom = OperatingSystem.IsWindows() ? [.. WindowsCards.Bottom()] : [];
         return Pages.Layout(Title, "",
         [
@@ -35,7 +34,6 @@ internal static class AboutPage
                 Pages.Heading("使い方"),
                 Pages.Hint("基本の打ち方と、思いどおりにならないときのキーです。打って試せます。"),
                 Pages.Row(SettingEditors.Button("使い方…", async () => await WelcomeWindow.Show(owner)))),
-            .. home,
             Report(owner, store),
             Pages.Card(
                 Pages.Heading($"Meltype {ProjectInfo.WithCommit(ProjectInfo.CoreVersion)}"),
@@ -73,16 +71,15 @@ internal static class AboutPage
     private static Border Report(Window owner, SettingsStore store)
     {
         var message = Pages.Message();
-        var open = SettingEditors.Button("GitHub で報告…", async () =>
+        Button Open(string label, Func<Settings, string> url) => SettingEditors.Button(label, async () =>
         {
-            var url = ProjectInfo.BugReportUrl(store.Current);
-            if (!await owner.Launcher.LaunchUriAsync(new Uri(url)))
+            if (!await owner.Launcher.LaunchUriAsync(new Uri(url(store.Current))))
                 Pages.Show(message, $"ブラウザーを開けませんでした。{ProjectInfo.SourceUrl}/issues から報告してください。", error: true);
         });
         return Pages.Card(
             Pages.Heading("不具合の報告・提案"),
-            Pages.Hint("Meltype の版と実行環境を入れた、GitHub の報告の画面を開きます。"),
-            Pages.Row(open),
+            Pages.Hint("Meltype の版と実行環境を入れた、GitHub の報告の画面を開きます。日本語になるはずが英字になったなどの判定の間違いは「誤判定を報告…」から報告してください。"),
+            Pages.Row(Open("GitHub で報告…", ProjectInfo.BugReportUrl), Open("誤判定を報告…", ProjectInfo.MisdetectionReportUrl)),
             message);
     }
 }
