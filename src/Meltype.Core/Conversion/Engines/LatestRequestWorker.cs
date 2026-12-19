@@ -16,6 +16,7 @@ internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, Ti
 {
     private readonly object _gate = new();
     private TRequest? _pending;
+    private long _pendingSince;
     private TRequest? _active;
     private bool _running;
     private bool _urgent;
@@ -27,6 +28,8 @@ internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, Ti
         lock (_gate)
         {
             if (_disposed) return;
+            // 前の推論中に次の要求が待った時間も数える。予約を上書きするたびに計り直すと、連打中に変換が始まらない。
+            if (settle > TimeSpan.Zero && _pending is null) _pendingSince = time.GetTimestamp();
             _pending = Same(_active, request) ? null : request;
             if (_running || _pending is null) return;
             _running = true;
@@ -86,12 +89,15 @@ internal sealed class LatestRequestWorker<TRequest>(Action<TRequest> process, Ti
         }
     }
 
-    // 処理を始める前に settle だけ待つ (Wait で待たれたら・止めたら待たない)
+    // 予約から settle が過ぎるまで待つ (Wait で待たれたら・止めたら待たない)
     private void Settle()
     {
         if (settle <= TimeSpan.Zero || _urgent || _disposed) return;
+        // 予約が無いときは、処理の直後から次の打鍵をまとめる。
+        var remaining = _pending is null ? settle : settle - time.GetElapsedTime(_pendingSince);
+        if (remaining <= TimeSpan.Zero) return;
         var settled = false;
-        using var timer = time.CreateTimer(_ => Wake(() => settled = true), null, settle, Timeout.InfiniteTimeSpan);
+        using var timer = time.CreateTimer(_ => Wake(() => settled = true), null, remaining, Timeout.InfiniteTimeSpan);
         while (!settled && !_urgent && !_disposed) Monitor.Wait(_gate);
     }
 

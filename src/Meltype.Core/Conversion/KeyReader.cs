@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion;
 
@@ -60,7 +61,7 @@ internal static class KeyReader
     public static void ReadKana(TextReading state, char raw, char kana)
     {
         if (kana is '゛' or '゜' && state.Units.Count > 0 && state.Units[^1].Kana.Length == 1 &&
-            KanaDetector.Combine(state.Units[^1].Kana[0], kana) is { } combined)
+            KanaChars.Combine(state.Units[^1].Kana[0], kana) is { } combined)
         {
             var last = state.Units[^1];
             state.Units[^1] = new CompositionUnit(combined.ToString(), last.Raw + raw);
@@ -141,12 +142,18 @@ internal static class KeyReader
 
     private static void ReadSymbolOrDigit(TextReading state, TextEnv env, char c)
     {
-        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' && env.Settings.ZSymbols && ZSymbol(c) is { } z)
+        if (!state.KanaInput && c is ';' or ':' && env.Detector.Romaji.CustomSymbol(c.ToString()) is { } mapped)
+        {
+            ReadKept(state, env, c, mapped);
+            return;
+        }
+        if (state.Pending.Length > 0 && state.Pending[^1] == 'z' &&
+            (env.Detector.Romaji.CustomSymbol("z" + c) ?? (env.Settings.ZSymbols ? ZSymbol(c)?.ToString() : null)) is { } z)
         {
             var raw = state.Pending[^1].ToString() + c;
             state.Pending.Length--;
             Normalize(state, env, final: true);
-            state.Units.Add(new CompositionUnit(z.ToString(), raw));
+            state.Units.Add(new CompositionUnit(z, raw));
             return;
         }
         // 記号・数字の前で、途中の n は ん に、読めない子音は英字のまま確定させる。
@@ -161,11 +168,12 @@ internal static class KeyReader
         state.Units.Add(new CompositionUnit(c == '-' ? "ー" : c.ToString(), c.ToString()));
     }
 
-    /// <summary>z + 記号 (Microsoft IME と同じ): z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
+    /// <summary>z + 記号: z&gt; → ．、 z/ → ・、z. → …、z, → ‥、z- → ～、z[ → 『、z] → 』。zh zj zk zl → ← ↓ ↑ →。</summary>
     private static char? ZSymbol(char c) => char.ToLowerInvariant(c) switch
     {
         '/' => '・',
         '.' => '…',
+        '>' => '．',
         ',' => '‥',
         '-' => '～',
         '[' => '『',

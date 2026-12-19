@@ -9,6 +9,7 @@ use super::*;
 pub(crate) struct Store {
     pub(crate) window: HWND,
     pub(crate) text: Vec<u16>,
+    pub(crate) writes: usize,
     pub(crate) selection: TS_SELECTION_ACP,
     pub(crate) sink: Option<ITextStoreACPSink>,
     pub(crate) pending_lock: u32,
@@ -16,7 +17,6 @@ pub(crate) struct Store {
     pub(crate) block_reads: bool,
     pub(crate) fail_selection: bool,
     pub(crate) empty_selection: bool,
-    pub(crate) caret_rect: Option<RECT>,
 }
 
 pub(crate) type StoreRef = Rc<RefCell<Store>>;
@@ -28,6 +28,7 @@ pub(crate) fn new_store(window: HWND) -> (StoreRef, ITextStoreACP) {
     let state = Rc::new(RefCell::new(Store {
         window,
         text: Vec::new(),
+        writes: 0,
         selection: TS_SELECTION_ACP::default(),
         sink: None,
         pending_lock: 0,
@@ -35,7 +36,6 @@ pub(crate) fn new_store(window: HWND) -> (StoreRef, ITextStoreACP) {
         block_reads: false,
         fail_selection: false,
         empty_selection: false,
-        caret_rect: None,
     }));
     (state.clone(), TextStore(Local(state)).into())
 }
@@ -73,6 +73,7 @@ pub(crate) fn store_set_text(s: &mut Store, start: i32, end: i32, value: &[u16])
         return Err(TS_E_INVALIDPOS.into());
     }
     s.text.splice(start as usize..end as usize, value.iter().copied());
+    s.writes += 1;
     // 実際の入力欄と同じく、書き換えた範囲の後ろの選択位置は文字数の差だけずらす
     let delta = value.len() as i32 - (end - start);
     for anchor in [&mut s.selection.acpStart, &mut s.selection.acpEnd] {
@@ -274,12 +275,8 @@ impl ITextStoreACP_Impl for TextStore_Impl {
         Err(E_NOTIMPL.into())
     }
     fn GetTextExt(&self, _: u32, _: i32, _: i32, rect: *mut RECT, clipped: *mut BOOL) -> Result<()> {
-        let s = self.0.0.borrow();
         unsafe {
-            match s.caret_rect {
-                Some(caret) => *rect = caret,
-                None => GetWindowRect(s.window, rect)?,
-            }
+            GetWindowRect(self.0.0.borrow().window, rect)?;
             *clipped = false.into();
         }
         Ok(())

@@ -3,6 +3,7 @@
 
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using Meltype.Libraries.Chars;
 using Meltype.Libraries.Lexicon;
 
 namespace Meltype.Input;
@@ -69,7 +70,7 @@ internal readonly record struct KanaStroke(bool Handled, int RemoveLast = 0, str
 internal readonly record struct KanaKeyUp(bool ThumbTap, KanaStroke Stroke);
 
 /// <summary>
-/// JIS かな以外のかな配列で、打鍵をかなにする (issue #1415)。表は dictionaries/tables/kana-layouts.txt (配列ごとの「打つキー → かな」)。
+/// かな配列 (JIS かなも) で、打鍵をかなにする (issue #1415)。キーをかなに読むのはこのクラスだけ。表は dictionaries/tables/kana-layouts.txt (配列ごとの「打つキー → かな」)。
 /// 打つキーの書き方で、読み方が 2 つある。
 /// <list type="bullet">
 /// <item>並び (d f): 前置シフト。打ったキーの並びが表の並びの途中なら、次のキーを待つ。</item>
@@ -89,18 +90,26 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
 
     private static readonly Lazy<FrozenDictionary<KanaLayout, Table>> Tables = new(() => Table.Load(DictionarySource.ReadEmbedded("kana-layouts.txt")));
 
-    /// <summary>1 つの配列の表。並びは「仮想キーを , でつないだもの」、同時は「押したままのキー (小さい順に +) → 文字キー」。</summary>
-    private sealed record Table(FrozenDictionary<string, string> Sequences, FrozenSet<string> Prefixes, FrozenDictionary<(string Shifts, int Key), string> Chords)
+    /// <summary>
+    /// 1 つの配列の表。並びは「仮想キーを , でつないだもの」、同時は「押したままのキー (小さい順に +) → 文字キー」、Shifted は Shift を押しながら打つキー → かな。
+    /// </summary>
+    private sealed record Table(FrozenDictionary<string, string> Sequences, FrozenSet<string> Prefixes, FrozenDictionary<(string Shifts, int Key), string> Chords,
+        FrozenDictionary<int, string> Shifted)
     {
         public static FrozenDictionary<KanaLayout, Table> Load(string text)
         {
-            var tables = new Dictionary<KanaLayout, (Dictionary<string, string> Sequences, HashSet<string> Prefixes, Dictionary<(string Shifts, int Key), string> Chords)>();
+            var tables = new Dictionary<KanaLayout, (Dictionary<string, string> Sequences, HashSet<string> Prefixes, Dictionary<(string Shifts, int Key), string> Chords, Dictionary<int, string> Shifted)>();
             foreach (var line in text.Split('\n'))
             {
                 if (line.Length == 0 || line[0] == '#') continue;
                 var cells = line.TrimEnd('\r').Split('\t');
                 var layout = Enum.Parse<KanaLayout>(cells[0]);
-                if (!tables.TryGetValue(layout, out var table)) tables[layout] = table = (new(StringComparer.Ordinal), new(StringComparer.Ordinal), []);
+                if (!tables.TryGetValue(layout, out var table)) tables[layout] = table = (new(StringComparer.Ordinal), new(StringComparer.Ordinal), [], []);
+                if (cells[1].StartsWith("S+", StringComparison.Ordinal))
+                {
+                    table.Shifted[KeyOf(cells[1][2..])] = cells[2];
+                    continue;
+                }
                 if (cells[1].Contains('+'))
                 {
                     var keys = cells[1].Split('+').Select(KeyOf).ToArray();
@@ -112,7 +121,8 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
                 for (var end = sequence.IndexOf(','); end > 0; end = sequence.IndexOf(',', end + 1)) table.Prefixes.Add(sequence[..end]);
             }
             return tables.ToFrozenDictionary(e => e.Key, e => new Table(
-                e.Value.Sequences.ToFrozenDictionary(StringComparer.Ordinal), e.Value.Prefixes.ToFrozenSet(StringComparer.Ordinal), e.Value.Chords.ToFrozenDictionary()));
+                e.Value.Sequences.ToFrozenDictionary(StringComparer.Ordinal), e.Value.Prefixes.ToFrozenSet(StringComparer.Ordinal), e.Value.Chords.ToFrozenDictionary(),
+                e.Value.Shifted.ToFrozenDictionary()));
         }
 
         private static int KeyOf(string name) => name switch
@@ -126,7 +136,7 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
 
     private static string Id(IEnumerable<int> keys) => string.Join('+', keys.Order());
 
-    private Table? KanaTable => Layout == KanaLayout.Jis ? null : Tables.Value[Layout];
+    private Table KanaTable => Tables.Value[Layout];
 
     /// <summary>
     /// 押しているキー (同じキーは 1 つ)。Emitted はそのキーで入れて、まだ打ち直していない文字の数。Shifting は組み合わせのシフトに使った (押している間は連続シフト)。
@@ -175,12 +185,13 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
     /// <summary>打ちかけ (前置シフト・同時打鍵の打ち直し) を忘れた状態。入力を確定・取り消したときに使う。押したままの親指キーは離すまで覚えておく。</summary>
     public KanaLayoutEngine WithoutPending() => this with { Sequence = "", LastOutput = null, HeldKeys = HeldKeys.RemoveAll(key => !IsThumb(key.Vk)) };
 
-    /// <summary>キーを押した。shift は Shift キー (小指シフト) を押しているか。Shift を押したキーはふつうの英字・記号。</summary>
+    /// <summary>キーを押した。shift は Shift キー (小指シフト) を押しているか。Shift を押したキーは、表の S+ のかな (無ければふつうの英字・記号)。</summary>
     public (KanaLayoutEngine Next, KanaStroke Stroke) Down(int vk, bool shift, long time)
     {
         var table = KanaTable;
+        if (shift) return (this, table.Shifted.TryGetValue(vk, out var shifted) ? new KanaStroke(true, 0, shifted, ShiftedLabel(table, vk, shifted)) : KanaStroke.NotHandled);
         // 表の段のキーと親指キーのほか (BackSpace・Enter・Esc・Space など) は、ふつうのキー
-        if (table is null || shift || JisKeys.Vks.IndexOf(vk) < 0 && !IsThumb(vk)) return (this, KanaStroke.NotHandled);
+        if (JisKeys.Vks.IndexOf(vk) < 0 && !IsThumb(vk)) return (this, KanaStroke.NotHandled);
         if (HeldKeys.Find(key => key.Vk == vk) is { } repeated)
         {
             // シフト自身のリピートは止める。文字の長押しは押したままの親指の面で繰り返す。
@@ -192,6 +203,13 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
         }
         return table.Chords.Count > 0 ? Chord(table, vk, time) : Sequenced(table, vk);
     }
+
+    /// <summary>
+    /// Shift で打ったキーの表記。Shift で別のかなになるキー (っ = Shift+Z) は小文字、同じかなのキーは大文字 (英語として見せるとき、大文字で打った英字にする)。
+    /// 小書き文字を大文字にすると、きのうはたのしかった が たのしかZq になる。
+    /// </summary>
+    private static string ShiftedLabel(Table table, int vk, string kana) =>
+        table.Sequences.GetValueOrDefault($"{vk}") == kana ? KeyLabel(vk).ToUpperInvariant() : KeyLabel(vk);
 
     private (KanaLayoutEngine, KanaStroke) Sequenced(Table table, int vk)
     {
@@ -243,6 +261,33 @@ internal sealed record KanaLayoutEngine(KanaLayout Layout)
         }
         if (plain is null) return (this, KanaStroke.NotHandled);
         return (this with { HeldKeys = HeldKeys.Add(new Held(vk, time, plain.Length)), LastOutput = new Press(vk, time) }, new KanaStroke(true, 0, plain, KeyLabel(vk)));
+    }
+
+    /// <summary>
+    /// Shift なしで 1 つずつ押して離したキー列 vks を、layout で読んだかな (濁点・半濁点のキーは直前のかなに付ける)。
+    /// 配列のキーでないキー・付けられない濁点があれば null。英数状態で打った英字を、かな入力として判定するときに使う。
+    /// </summary>
+    public static string? Read(KanaLayout layout, IEnumerable<int> vks)
+    {
+        var engine = new KanaLayoutEngine(layout);
+        var kana = new System.Text.StringBuilder();
+        foreach (var vk in vks)
+        {
+            (engine, var stroke) = engine.Down(vk, shift: false, time: 0);
+            if (!stroke.Handled) return null;
+            kana.Remove(kana.Length - stroke.RemoveLast, stroke.RemoveLast);
+            foreach (var c in stroke.Kana)
+            {
+                if (c is '゛' or '゜')
+                {
+                    if (kana.Length == 0 || KanaChars.Combine(kana[^1], c) is not { } combined) return null;
+                    kana[^1] = combined;
+                }
+                else kana.Append(c);
+            }
+            (engine, _) = engine.Up(vk);
+        }
+        return kana.ToString();
     }
 
     /// <summary>キーを離した。</summary>

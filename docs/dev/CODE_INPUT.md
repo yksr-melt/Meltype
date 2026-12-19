@@ -5,13 +5,15 @@
 
 使い方は [USAGE.md](../USAGE.md#コードエディターとターミナル)。
 
+最初のキーを打つ前の入力モード表示も、フォーカスとキャレットの位置で決める。コードの行では IME を開いたまま英数を表示し、コメント・文字列の中では通常の入力モードを表示する。
+
 仕様は次の 4 つの層に分かれる。上の層は下の層の結果だけを使う。
 
 | 層 | 決めること | 場所 | 仕様を確かめるテスト |
 | --- | --- | --- | --- |
 | キャレットの前 | 位置の判断に使う、キャレットより前の文字列 | `CodeLines.LineBefore`・`TrackLine` | `CodeInput_TerminalWithoutSurroundingText*` |
 | 位置の分類 | フォーカスの種類と、キャレットの位置の種類 | `CodeLines.CodeFocusOf`・`LineContext` (フォーカス)・`CodeText` (位置) | `CodeProfileTests`・`src/Meltype.Core.DevTools/Quality.cs` の `CodeLines` |
-| キーの扱い | 位置の種類から、キーを英数のまま通すか・判定するか | `CodeLines.PassesKey`・`ClosesString`・`CodeEnglishAt` | `SessionFacadeTests` の `CodeInput_*` |
+| キーの扱い | 位置の種類から、キーを英数のまま通すか・判定するか | `CodeLineKeys.PassesKey`・`ClosesString` (`Ime/Features`)・`CodeLines.CodeEnglishAt` | `SessionFacadeTests` の `CodeInput_*` |
 | コードの行の日本語 | コードの行を、利用者の操作で日本語にする状態 | `CodeField.JapaneseLine` | `SessionFacadeTests` の `CodeInput_*` |
 
 ## キャレットの前

@@ -108,7 +108,7 @@ internal static class AppRuleEditors
             };
             actions.Children.Add(running);
         }
-        return new Editor(new StackPanel { Spacing = 8, Children = { table, actions } }, Wide: true);
+        return new Editor(new StackPanel { Spacing = 8, Children = { Scroll(table), actions } }, Wide: true);
     }
 
     public static Editor Kinds(EditorContext context)
@@ -163,7 +163,7 @@ internal static class AppRuleEditors
             kinds.Add(kind);
             AddRow(kind);
         });
-        return new Editor(new StackPanel { Spacing = 8, Children = { table, add } }, Wide: true);
+        return new Editor(new StackPanel { Spacing = 8, Children = { Scroll(table), add } }, Wide: true);
     }
 
     private static string Name(string property) =>
@@ -189,6 +189,17 @@ internal static class AppRuleEditors
         return names;
     }
 
+    /// <summary>
+    /// 表は列が多く、狭い窓では右の列 (削除など) が窓の外に出る。表だけを横にスクロールできるようにする
+    /// (列を縦に積み替えると、行ごとに見出しを繰り返すことになる)。
+    /// </summary>
+    private static ScrollViewer Scroll(Table table) => new()
+    {
+        Content = table,
+        HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+        VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled,
+    };
+
     /// <summary>見出しの行と、行ごとの部品と削除のボタン。列の幅は見出しと部品で揃える。</summary>
     private sealed class Table : Grid
     {
@@ -196,13 +207,13 @@ internal static class AppRuleEditors
         {
             ColumnSpacing = 8;
             RowSpacing = 4;
-            ColumnDefinitions.Add(new ColumnDefinition(2, GridUnitType.Star) { MinWidth = 140 });
+            ColumnDefinitions.Add(new ColumnDefinition(2, GridUnitType.Star) { MinWidth = 200 });
             for (var i = 1; i < headers.Length; i++) ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
             RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             for (var i = 0; i < headers.Length; i++)
             {
-                var header = new TextBlock { Text = headers[i], Opacity = 0.7, Margin = new Thickness(0, 0, 0, 2) };
+                var header = new TextBlock { Text = headers[i], Classes = { "hint" }, Margin = new Thickness(0, 0, 0, 2) };
                 SetColumn(header, i);
                 Children.Add(header);
             }

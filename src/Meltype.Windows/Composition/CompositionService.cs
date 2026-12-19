@@ -34,7 +34,6 @@ internal sealed class CompositionService : IDisposable
     private readonly Control _invoker;
     private readonly CompositionWindow _window = new();
     private readonly ModeIndicatorWindow _indicator = new();
-    private readonly SmoothCaretWindow _smoothCaret;
     private readonly Func<Config.Settings> _settings;
     private readonly KeyInjector _injector = new();
 
@@ -45,13 +44,6 @@ internal sealed class CompositionService : IDisposable
         _invoker = invoker;
         Runtime = runtime;
         _settings = settings;
-        _smoothCaret = new SmoothCaretWindow(invoker);
-        _smoothCaret.SetEnabled(settings().UsesSmoothCaret);
-        runtime.SettingsChanged += _ =>
-        {
-            if (!_invoker.IsDisposed && _invoker.IsHandleCreated)
-                _invoker.BeginInvoke(() => _smoothCaret.SetEnabled(_settings().UsesSmoothCaret));
-        };
         // Mozc (同梱の mozc\mozc_server.exe) と Zenzai (zenzai\)
         runtime.StartConverter(AppContext.BaseDirectory);
         runtime.ConversionReady += () => ConversionReady?.Invoke();
@@ -63,8 +55,7 @@ internal sealed class CompositionService : IDisposable
     /// 2 つのフロントの入力欄の本体を作る。辞書・学習データ・変換エンジンは、ほかの入力欄・変換ボックスと共有する (UI スレッドからだけ使うので排他は要らない)。
     /// </summary>
     public ImeHost CreateHost(IImeEnvironment environment, Func<Config.Settings> settings) =>
-        // 直したときの「Zenzai を使う」も覚えておく (報告を開くまでに設定を変えても、直したときの設定で報告する。issue #1197)
-        Runtime.CreateHost(environment, settings, () => true, correction => Corrections.Add(correction with { Zenzai = _settings().UseZenzai }));
+        Runtime.CreateHost(environment, settings, () => true);
 
     /// <summary>背景の変換の結果が届いた (入力欄に知らせる)。ワーカーのスレッドで呼ぶ。</summary>
     public event Action? ConversionReady;
@@ -72,37 +63,8 @@ internal sealed class CompositionService : IDisposable
     /// <summary>ユーザー辞書 (設定アプリの「ユーザー辞書」で編集する)。</summary>
     public UserDictionary UserDictionary => Runtime.UserDictionary;
 
-    /// <summary>登録した定型文 (設定アプリの「定型文」で編集する。;名前 + Space で入れる: issue #290)。</summary>
-    public SnippetStore Snippets => Runtime.Snippets;
-
-    /// <summary>最近自分で直した誤判定 (メモリの中だけ。設定アプリの「直した誤判定を報告」: issue #284)。</summary>
-    public CorrectionLog Corrections { get; } = new();
-
 
     public FocusInspector Focus { get; } = new();
-
-    public bool UsesSmoothCaret => _settings().UsesSmoothCaret;
-
-    /// <summary>Meltype IME (TSF) の出来事に付随するキャレット情報をスムーズカーソルへ反映する。</summary>
-    public void NotifyImeCaret(uint thread, Rectangle? caret, bool isInput, bool focusEntered)
-    {
-        if (!UsesSmoothCaret || _invoker.IsDisposed || !_invoker.IsHandleCreated) return;
-        _invoker.BeginInvoke(() => _smoothCaret.OnImeCaret(thread, caret, isInput, focusEntered));
-    }
-
-    /// <summary>Meltype IME (TSF) の編集反映後に届いたキャレット矩形をスムーズカーソルへ反映する。</summary>
-    public void NotifyCaretRect(uint thread, Rectangle caret)
-    {
-        if (!UsesSmoothCaret || _invoker.IsDisposed || !_invoker.IsHandleCreated) return;
-        _invoker.BeginInvoke(() => _smoothCaret.OnCaretRect(thread, caret));
-    }
-
-    /// <summary>対象スレッドで Meltype IME が受け持たなくなった・フォーカスが外れたときにスムーズカーソルを消す。</summary>
-    public void ClearCaretThread(uint thread)
-    {
-        if (_invoker.IsDisposed || !_invoker.IsHandleCreated) return;
-        _invoker.BeginInvoke(() => _smoothCaret.ClearThread(thread));
-    }
 
     /// <summary>
     /// 確定した文字を入れる: 前の count 文字を消してから text を入れる。paste なら貼り付けで入れる (貼り付けられなければキーで送る。改行は Shift+Enter)。
@@ -327,8 +289,6 @@ internal sealed class CompositionService : IDisposable
             // TSF の通知が届くまでに別の入力先へ移っていたら表示しない。
             if (inputThread != 0 && WindowsIme.ImeTarget.FromForeground()?.ThreadId != inputThread) return;
             var anchor = inputAnchor ?? (inputThread == 0 ? FindAnchor() : FindImeIndicatorAnchor());
-            var (jp, direct, text) = (_settings().ModeIndicatorJapaneseColor, _settings().ModeIndicatorDirectColor, _settings().ModeIndicatorTextColor);
-            _indicator.SetColors(Config.Settings.ParseColor(jp), Config.Settings.ParseColor(direct), Config.Settings.ParseColor(text));
             _indicator.Flash(japanese, new Point(anchor.X + 2, anchor.Y + 2), milliseconds);
         });
     }
@@ -340,7 +300,6 @@ internal sealed class CompositionService : IDisposable
         _invoker.BeginInvoke(() =>
         {
             var anchor = FindImeIndicatorAnchor();
-            _indicator.SetColors(null, Config.Settings.ParseColor(_settings().ModeIndicatorDirectColor), Config.Settings.ParseColor(_settings().ModeIndicatorTextColor));
             _indicator.FlashNotice(text, new Point(anchor.X + 2, anchor.Y + 2), milliseconds);
         });
     }
@@ -432,8 +391,7 @@ internal sealed class CompositionService : IDisposable
         Diagnostics.Log.Info($"変換ボックスを出す入力位置: {(caret is { } r ? $"{r.X},{r.Y} 高さ {r.Height}{(wholeField ? " (入力欄の枠)" : "")}" : "分からない")}");
         _window.SetFontFamily(_settings().CompositionFont);
         var settings = _settings();
-        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue,
-            settings.CompositionCustomColors() is var ((br, bg, bb), (tr, tg, tb)) ? (Color.FromArgb(br, bg, bb), Color.FromArgb(tr, tg, tb)) : null);
+        _window.SetAppearance(settings.CompositionIsLight(CompositionWindow.WindowsUsesLightTheme()), settings.CompositionOpacityValue);
         // 出すモニターの拡大率に合わせる (入力位置のモニター。分からなければ変換ボックスを置く位置のモニター)
         var monitorScale = MonitorScale(caret?.Location ?? FindAnchor(caret, caretSearched: true));
         _window.SetMonitorScale(monitorScale);
@@ -644,7 +602,6 @@ internal sealed class CompositionService : IDisposable
         }
         // 変換エンジン (Mozc・Zenzai) は作った MeltypeRuntime が止める
         Focus.Dispose();
-        _smoothCaret.Dispose();
         _window.Dispose();
         _indicator.Dispose();
     }

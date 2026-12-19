@@ -15,14 +15,14 @@ internal static class ProfilesPage
     {
         // 一度もプロファイルを作っていない config.json は、Normalize で「標準」を足す
         var settings = store.Current.Clone().Normalize(reportShortcutExclusions: false);
-        var page = new StackPanel { Spacing = 8, Classes = { "page" } };
+        var page = new StackPanel { Classes = { "page" } };
         page.Children.Add(Pages.Header("プロファイル"));
         page.Children.Add(Pages.Hint("Meltype の有効 / 無効・ログ・更新はプロファイル共通です。"));
         foreach (var name in settings.ProfileNames)
         {
             var active = name == settings.ActiveProfile;
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-            if (active) actions.Children.Add(new TextBlock { Text = "使用中", Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center });
+            if (active) actions.Children.Add(new TextBlock { Text = "使用中", Classes = { "hint" }, VerticalAlignment = VerticalAlignment.Center });
             else actions.Children.Add(SettingEditors.Button("切り替える", () => store.Replace(s => s.SwitchProfile(name))));
             actions.Children.Add(SettingEditors.Button("名前を変える…", async () =>
             {
@@ -44,23 +44,15 @@ internal static class ProfilesPage
             row.Children.Add(actions);
             page.Children.Add(new Border { Classes = { "card" }, Child = row });
         }
-        page.Children.Add(new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(0, 8, 0, 0),
-            Children =
+        page.Children.Add(Pages.Row(
+            SettingEditors.Button("新しいプロファイル…", async () =>
             {
-                SettingEditors.Button("新しいプロファイル…", async () =>
-                {
-                    if (await Dialogs.Prompt(owner, "新しいプロファイル", "名前 (例: 仕事用)。使用中のプロファイルの値を写して作ります。") is not { } name) return;
-                    if (!store.Replace(s => s.AddProfile(name)))
-                        await Dialogs.Inform(owner, "新しいプロファイル", "名前が空か、同じ名前のプロファイルがあります。");
-                }),
-                SettingEditors.Button("使用中のものを書き出す…", () => Export(store, owner)),
-                SettingEditors.Button("読み込む…", () => Import(store, owner)),
-            },
-        });
+                if (await Dialogs.Prompt(owner, "新しいプロファイル", "名前 (例: 仕事用)。使用中のプロファイルの値を写して作ります。") is not { } name) return;
+                if (!store.Replace(s => s.AddProfile(name)))
+                    await Dialogs.Inform(owner, "新しいプロファイル", "名前が空か、同じ名前のプロファイルがあります。");
+            }),
+            SettingEditors.Button("使用中のものを書き出す…", () => Export(store, owner)),
+            SettingEditors.Button("読み込む…", () => Import(store, owner))));
         return page;
     }
 

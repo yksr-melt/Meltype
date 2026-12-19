@@ -14,7 +14,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly AppState _state;
     private readonly NotifyIcon _tray;
     private readonly HotkeyWindow _hotkey;
-    private readonly HotkeyWindow _registerHotkey;
+    private HotkeyWindow? _registerHotkey;
     private readonly Control _invoker = new();
     private readonly Composition.CompositionService _composition;
     private readonly Tip.TipServer _tipServer;
@@ -23,10 +23,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private readonly HashSet<string> _panickedApps = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _panics = new(StringComparer.Ordinal);
     private readonly Keyboard.KeyboardFront _keyboard;
-    private LogForm? _logForm;
-    private ReportDialog? _reportDialog;
-    private CorrectionReportDialog? _correctionDialog;
-    private WelcomeForm? _welcomeForm;
     private UpdateCheckForm? _updateCheckForm;
     private Task<string>? _updateCheck;
     private readonly Updater _updater;
@@ -87,7 +83,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 状態の表示 (Zenzai の状態は時間で変わる) は、アイコンに乗せたときに作り直す
         _tray.MouseMove += (_, _) => UpdateStatus();
         _hotkey = new HotkeyWindow(ToggleEnabled, HotkeyWindow.WithCustom(_engine.Settings.PauseHotkey, HotkeyWindow.ToggleKeys));
-        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, HotkeyWindow.RegisterWordKeys, "単語の登録");
+        UpdateRegisterHotkey(_engine.Settings);
         _engine.ToggleRequested += OnToggleRequested;
         _updater = new Updater(() => !AppPaths.IsPortable && _engine.Settings.AutoUpdate, () => Prerelease);
         _updater.Ready += OnUpdateReady;
@@ -95,18 +91,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
         // 前回の更新に失敗していたら知らせる (設定「通知を表示」にかかわらず。入力を止めないように、ダイアログではなく通知にする)
         if (Updater.FailedVersion is { } failed)
             _invoker.BeginInvoke(() => _tray.ShowBalloonTip(10000, "Meltype - 更新失敗", UpdateFailedMessage(failed, _engine.Settings.AutoUpdate), ToolTipIcon.Warning));
-        // 初めて起動したら使い方を見せる (見せたことは state.json に残す)
-        var firstRun = !_state.WelcomeShown;
-        if (firstRun)
+        // 初めての起動なら使い方、更新したあとの初めての起動ならその版のリリースノートを、設定アプリで見せる
+        var screen = _state.TakeStartupScreen(AppInfo.Version, _engine.Settings.ShowReleaseNotesAfterUpdate);
+        var firstRun = screen == StartupScreen.Welcome;
+        switch (screen)
         {
-            _state.WelcomeShown = true;
-            _state.Save();
-            _invoker.BeginInvoke(ShowWelcome);
+            case StartupScreen.Welcome: _invoker.BeginInvoke(() => SettingsApp.Open("--welcome")); break;
+            case StartupScreen.ReleaseNotes: _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes")); break;
+            case StartupScreen.None: break;
+            default: throw new InvalidOperationException($"起動したときに出す画面 {screen} を開けません");
         }
-        // 更新したあとの初めての起動なら、その版のリリースノートを一度だけ設定アプリで見せる (issue #1207)。
-        // 設定で自動表示を OFF にしていれば見せない
-        if (_state.TakeReleaseNotes(AppInfo.Version, firstRun, _engine.Settings.ShowReleaseNotesAfterUpdate))
-            _invoker.BeginInvoke(() => SettingsApp.Open("--release-notes"));
         // Meltype IME が入る前の版から更新した人に、一度だけ Meltype IME を入れるかを聞く
         // (初めて起動した人には、インストーラーが聞いている)
         if (!AppPaths.IsPortable && !_state.TsfOffered)
@@ -202,17 +196,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
-    private void ShowWelcome()
-    {
-        if (_welcomeForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_welcomeForm);
-            return;
-        }
-        _welcomeForm = FormControls.RaiseWhenShown(new WelcomeForm());
-        _welcomeForm.Show();
-    }
-
     /// <summary>新しい版をダウンロードし終えた: 通知する (クリックで今すぐ更新)。</summary>
     private void OnUpdateReady(string version)
     {
@@ -272,7 +255,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         var names = excluded.Take(3).Select(e => e.Shortcut is { } shortcut ? shortcut.Describe() : "不正な登録 (null)");
         var remaining = excluded.Count > 3 ? $"、ほか {excluded.Count - 3} 件" : "";
-        return $"{string.Join("、", names)}{remaining}\n詳細は「Meltype」の「打鍵数・ログ」→「ログ / 判定理由」で確認できます。";
+        return $"{string.Join("、", names)}{remaining}\n詳細は「Meltype」の「打鍵数・ログ」→「ログ」で確認できます (設定「ファイルにログを書く」が ON のとき)。";
     }
 
     /// <summary>
@@ -342,6 +325,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
         }
     }
 
+    private void UpdateRegisterHotkey(Settings settings)
+    {
+        _registerHotkey?.Dispose();
+        // ゲームなどの操作に使うため変更したキーを、代替候補で再び奪わない。
+        _registerHotkey = null;
+        if (settings.GetRegisterWordShortcut() is not { } key) return;
+        var keys = HotkeyWindow.WithCustom(settings.RegisterWordHotkey, key == new Meltype.Input.KeyShortcut(0x76, true, false, false, false)
+            ? HotkeyWindow.RegisterWordFallback : []);
+        _registerHotkey = new HotkeyWindow(RegisterSelectedWord, keys, "単語の登録");
+    }
+
     // MeltypeRuntime のタイマーのスレッドからも呼ばれる
     private void OnEngineSettingsChanged(Settings previous, Settings next)
     {
@@ -350,6 +344,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
             _invoker.BeginInvoke(() =>
             {
                 _engine.OnSettingsChanged(previous, next);
+                if (previous.RegisterWordHotkey != next.RegisterWordHotkey) UpdateRegisterHotkey(next);
                 UpdateStatus();
                 NotifyShortcutExclusions(next);
             });
@@ -368,10 +363,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         {
             switch (window)
             {
-                case AppWindow.Guide: ShowWelcome(); break;
-                case AppWindow.Report: OpenReport(); break;
-                case AppWindow.Corrections: ShowCorrections(); break;
-                case AppWindow.Log: ShowLog(); break;
                 case AppWindow.CheckForUpdate: CheckForUpdate(); break;
                 default: throw new ArgumentOutOfRangeException(nameof(window), window, null);
             }
@@ -383,34 +374,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _engine.Enabled = !_engine.Enabled;
         // 設定で通知を OFF にしていれば出さない (Windows の通知は音も鳴る)。
         if (_engine.Settings.ShowNotifications) ShowBalloonTip(1500, "Meltype", _engine.Enabled ? "Meltype を有効にしました" : "Meltype を一時停止しました");
-    }
-
-    /// <summary>
-    /// 不具合の報告の画面 (GitHub のアカウントが無くても報告できる)。実行環境とログを見せ、ログはコピーボタンで、フォームはボタンで開く。
-    /// ログは URL に入れない (履歴に残る・長さの上限がある)。
-    /// </summary>
-    private void OpenReport()
-    {
-        if (_reportDialog is { IsDisposed: false })
-        {
-            FormControls.Raise(_reportDialog);
-            return;
-        }
-        using var dialog = FormControls.RaiseWhenShown(new ReportDialog(_engine.Running));
-        _reportDialog = dialog;
-        dialog.FormClosed += (_, _) => _reportDialog = null;
-        dialog.ShowDialog();
-    }
-
-    private void ShowCorrections()
-    {
-        if (_correctionDialog is { IsDisposed: false })
-        {
-            FormControls.Raise(_correctionDialog);
-            return;
-        }
-        _correctionDialog = FormControls.RaiseWhenShown(new CorrectionReportDialog(_composition.Corrections, _engine.Running));
-        _correctionDialog.Show();
     }
 
     /// <summary>動作モードを Meltype IME にする。</summary>
@@ -471,17 +434,6 @@ internal sealed class TrayApplicationContext : ApplicationContext
         else SettingsApp.Open("--add-word");
     }
 
-    private void ShowLog()
-    {
-        if (_logForm is { IsDisposed: false })
-        {
-            FormControls.Raise(_logForm);
-            return;
-        }
-        _logForm = FormControls.RaiseWhenShown(new LogForm(_engine));
-        _logForm.Show();
-    }
-
     protected override void ExitThreadCore()
     {
         _engine.SettingsChanged -= OnEngineSettingsChanged;
@@ -492,15 +444,11 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _keyboard.Dispose();
         _saves.FlushAll();
         // フォームが使う変換サービスより先に、フォームを閉じる。
-        _logForm?.Close();
-        _reportDialog?.Close();
-        _correctionDialog?.Close();
-        _welcomeForm?.Close();
         _updateCheckForm?.Close();
         _composition.Dispose();
         _updater.Dispose();
         _hotkey.Dispose();
-        _registerHotkey.Dispose();
+        _registerHotkey?.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _invoker.Dispose();
@@ -523,9 +471,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
         ];
 
         // 選んでいる語をユーザー辞書に登録する (Microsoft IME の単語の登録と同じ Ctrl+F7)
-        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordKeys =
+        public static readonly (uint Modifiers, uint Key, string Name)[] RegisterWordFallback =
         [
-            (MOD_CONTROL, 0x76, "Ctrl+F7"),
             (MOD_CONTROL | MOD_ALT, 0x76, "Ctrl+Alt+F7"),
         ];
 

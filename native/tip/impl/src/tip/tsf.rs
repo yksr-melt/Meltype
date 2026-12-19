@@ -210,7 +210,7 @@ fn caret_screen_rect(info: &GUITHREADINFO) -> Option<Rect> {
     Some(Rect { left: point.x, top: point.y, right: point.x.saturating_add(width), bottom: point.y.saturating_add(height) })
 }
 
-/// 選択範囲の動く側の端の画面上の位置 (入力モードの表示・スムーズカーソル)。
+/// 選択範囲の動く側の端の画面上の位置 (入力モードの表示)。
 /// Terminal の UI Automation の選択範囲は実際のカーソル位置とは限らないので、TSF の入力コンテキストから取り、取れなければ Win32 のキャレット
 pub fn caret_rect(cookie: u32, context: &ITfContext) -> Option<Rect> {
     let selection = selection(cookie, context)?;
