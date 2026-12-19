@@ -184,6 +184,26 @@ public static class ConversionTests
         Assert.Equal("この本は", k.Converter.LastContext, "キャレットの前の日本語を変換エンジンに文脈として渡す");
     }
     [Fact]
+    public static void StandaloneLearningDoesNotOverrideDemonstratives()
+    {
+        using var mozc = new MozcConverter(new FakeMozc((_, reading) => reading switch
+        {
+            "そのひと" => "その\x1fその\x1eひと\x1f人",
+            "このほん" => "この\x1fこの\x1eほん\x1f本",
+            _ => reading + '\x1f' + reading,
+        }));
+        var history = new ConversionHistory(null);
+        history.Remember("その", "園");
+        history.Remember("この", "此の");
+        foreach (var (keys, expected) in new[] { ("sonohito", "その人"), ("konohon", "この本"), ("sono", "園") })
+        {
+            var k = new Keyboard(history: history, converter: mozc);
+            k.Type(keys + " ");
+            Assert.Equal(expected, k.Showing, keys);
+        }
+    }
+
+    [Fact]
     public static void Conversion_ContextRulesIke()
     {
         var rules = ContextRules.Load(null);
