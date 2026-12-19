@@ -12,10 +12,10 @@ use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::System::Variant::{VARIANT, VT_EMPTY, VT_I4, VT_NULL, VT_UNKNOWN};
 use windows::Win32::UI::TextServices::{
     GUID_COMPARTMENT_EMPTYCONTEXT, GUID_COMPARTMENT_KEYBOARD_DISABLED, GUID_PROP_ATTRIBUTE, IS_ALPHANUMERIC_PIN, IS_ALPHANUMERIC_PIN_SET, IS_DIGITS,
-    IS_EMAIL_SMTPEMAILADDRESS, IS_EMAIL_USERNAME, IS_NUMBER, IS_NUMBER_FULLWIDTH, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN, IS_PASSWORD, IS_PRIVATE,
-    IS_TELEPHONE_AREACODE, IS_TELEPHONE_COUNTRYCODE, IS_TELEPHONE_FULLTELEPHONENUMBER, IS_TELEPHONE_LOCALNUMBER, ITfCompartmentMgr, ITfContext,
-    ITfInputScope, ITfRange, ITfReadOnlyProperty, ITfThreadMgr, InputScope, TF_AE_NONE, TF_AE_START, TF_ANCHOR_END, TF_ANCHOR_START,
-    TF_DEFAULT_SELECTION, TF_SELECTION, TF_SELECTIONSTYLE, TfActiveSelEnd,
+    IS_EMAIL_SMTPEMAILADDRESS, IS_EMAIL_USERNAME, IS_FORMULA, IS_FORMULA_NUMBER, IS_NUMBER, IS_NUMBER_FULLWIDTH, IS_NUMERIC_PASSWORD, IS_NUMERIC_PIN,
+    IS_PASSWORD, IS_PRIVATE, IS_TELEPHONE_AREACODE, IS_TELEPHONE_COUNTRYCODE, IS_TELEPHONE_FULLTELEPHONENUMBER, IS_TELEPHONE_LOCALNUMBER,
+    ITfCompartmentMgr, ITfContext, ITfInputScope, ITfRange, ITfReadOnlyProperty, ITfThreadMgr, InputScope, TF_AE_NONE, TF_AE_START, TF_ANCHOR_END,
+    TF_ANCHOR_START, TF_DEFAULT_SELECTION, TF_SELECTION, TF_SELECTIONSTYLE, TfActiveSelEnd,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GUITHREADINFO, GetGUIThreadInfo};
 use windows::core::{GUID, IUnknown, Interface};
@@ -273,6 +273,8 @@ fn traits(list: &[InputScope]) -> Traits {
             matches!(
                 s,
                 IS_DIGITS
+                    | IS_FORMULA
+                    | IS_FORMULA_NUMBER
                     | IS_NUMBER
                     | IS_NUMBER_FULLWIDTH
                     | IS_TELEPHONE_FULLTELEPHONENUMBER
@@ -283,6 +285,15 @@ fn traits(list: &[InputScope]) -> Traits {
         }),
         email: list.iter().any(|&s| matches!(s, IS_EMAIL_SMTPEMAILADDRESS | IS_EMAIL_USERNAME)),
     }
+}
+
+#[test]
+fn formula_fields_pass_function_names_and_variables_through() {
+    use windows::Win32::UI::TextServices::IS_DEFAULT;
+    assert!(traits(&[IS_FORMULA]).numeric);
+    assert!(traits(&[IS_DEFAULT, IS_FORMULA_NUMBER]).numeric);
+    assert!(!traits(&[IS_DEFAULT]).numeric);
+    assert!(!traits(&[]).numeric);
 }
 
 /// 入力欄の種類 (InputScope) のプロパティ。{1713DD5A-68E7-4A5B-9AF6-592A595C778D}
