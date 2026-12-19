@@ -1,0 +1,42 @@
+# Meltype 語の辞書: 半導体 (GPL-3.0-or-later)
+# Copyright (C) 2026 Meltype Contributors
+# 英字で書く、半導体の会社 (設計・製造・製造装置・設計ソフト) とその半導体製品の名前 (らでおん → Radeon)。
+# 読みがよく使う語の読み (tables/readings.txt) にある名前 (Arm・EPYC) は入れない。同じ読みのよく使う語より前に候補に出るため。
+# 形式: 語の辞書 (表記<Tab>CLASS 品詞<Tab>SPELLING 綴り<Tab>READING 読み …)
+# 会社
+NVIDIA	CLASS PROPER_NOUN	SPELLING nvidia	READING えぬびでぃあ
+Intel	CLASS PROPER_NOUN	SPELLING intel	READING いんてる
+AMD	CLASS PROPER_NOUN	SPELLING amd	READING えーえむでぃー
+Qualcomm	CLASS PROPER_NOUN	SPELLING qualcomm	READING くあるこむ
+Broadcom	CLASS PROPER_NOUN	SPELLING broadcom	READING ぶろーどこむ
+Micron	CLASS PROPER_NOUN	SPELLING micron	READING まいくろん
+Texas Instruments	CLASS PROPER_NOUN	SPELLING texas instruments	READING てきさすいんすつるめんつ
+Analog Devices	CLASS PROPER_NOUN	SPELLING analog devices	READING あなろぐでばいせず
+Applied Materials	CLASS PROPER_NOUN	SPELLING applied materials	READING あぷらいどまてりあるず
+Lam Research	CLASS PROPER_NOUN	SPELLING lam research	READING らむりさーち
+KLA	CLASS PROPER_NOUN	SPELLING kla	READING けーえるえー
+Sandisk	CLASS PROPER_NOUN	SPELLING sandisk	READING さんでぃすく
+GlobalFoundries	CLASS PROPER_NOUN	SPELLING globalfoundries	READING ぐろーばるふぁうんどりーず
+Synopsys	CLASS PROPER_NOUN	SPELLING synopsys	READING しのぷしす
+Cadence	CLASS PROPER_NOUN	SPELLING cadence	READING けいでんす
+TSMC	CLASS PROPER_NOUN	SPELLING tsmc	READING てぃーえすえむしー
+ASML	CLASS PROPER_NOUN	SPELLING asml	READING えーえすえむえる
+MediaTek	CLASS PROPER_NOUN	SPELLING mediatek	READING めでぃあてっく
+SK hynix	CLASS PROPER_NOUN	SPELLING sk hynix	READING えすけーはいにっくす
+Infineon	CLASS PROPER_NOUN	SPELLING infineon	READING いんふぃにおん
+NXP	CLASS PROPER_NOUN	SPELLING nxp	READING えぬえっくすぴー
+STMicroelectronics	CLASS PROPER_NOUN	SPELLING stmicroelectronics	READING えすてぃーまいくろえれくとろにくす
+# 製品
+GeForce	CLASS PROPER_NOUN	SPELLING geforce	READING じーふぉーす
+Radeon	CLASS PROPER_NOUN	SPELLING radeon	READING らでおん
+Ryzen	CLASS PROPER_NOUN	SPELLING ryzen	READING らいぜん
+Threadripper	CLASS PROPER_NOUN	SPELLING threadripper	READING すれっどりっぱー
+Xeon	CLASS PROPER_NOUN	SPELLING xeon	READING じーおん	READING ぜおん
+Pentium	CLASS PROPER_NOUN	SPELLING pentium	READING ぺんてぃあむ
+Celeron	CLASS PROPER_NOUN	SPELLING celeron	READING せれろん
+Snapdragon	CLASS PROPER_NOUN	SPELLING snapdragon	READING すなっぷどらごん
+Dimensity	CLASS PROPER_NOUN	SPELLING dimensity	READING でぃめんしてぃ
+Exynos	CLASS PROPER_NOUN	SPELLING exynos	READING えくしのす
+CUDA	CLASS PROPER_NOUN	SPELLING cuda	READING くーだ
+Jetson	CLASS PROPER_NOUN	SPELLING jetson	READING じぇっとそん
+Tegra	CLASS PROPER_NOUN	SPELLING tegra	READING てぐら

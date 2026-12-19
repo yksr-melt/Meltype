@@ -167,9 +167,6 @@ ASUS	CLASS PROPER_NOUN	SPELLING asus	READING えいすーす	READING えーす�
 ELECOM	CLASS PROPER_NOUN	SPELLING elecom	READING えれこむ
 dynabook	CLASS PROPER_NOUN	SPELLING dynabook	READING だいなぶっく
 Acer	CLASS PROPER_NOUN	SPELLING acer	READING えいさー
-Intel	CLASS PROPER_NOUN	SPELLING intel	READING いんてる
-NVIDIA	CLASS PROPER_NOUN	SPELLING nvidia	READING えぬびでぃあ
-Qualcomm	CLASS PROPER_NOUN	SPELLING qualcomm	READING くあるこむ
 Cisco	CLASS PROPER_NOUN	SPELLING cisco	READING しすこ
 Logicool	CLASS PROPER_NOUN	SPELLING logicool	READING ろじくーる
 Logitech	CLASS PROPER_NOUN	SPELLING logitech	READING ろじてっく
@@ -222,83 +219,6 @@ Mercedes-Benz	CLASS PROPER_NOUN	SPELLING mercedes-benz	READING べんつ
 Volvo	CLASS PROPER_NOUN	SPELLING volvo	READING ぼるぼ
 Hyundai	CLASS PROPER_NOUN	SPELLING hyundai	READING ひょんだい	READING ひゅんだい
 Lexus	CLASS PROPER_NOUN	SPELLING lexus	READING れくさす
-# S&P 100 の会社 (2026 年 9 月 21 日の構成)。ほかの節にある会社 (Apple・Microsoft など) はここに書かない。読みがよく使う語の読み (tables/readings.txt) にある会社 (Alphabet・Dell・Oracle・Visa) は入れない
-AbbVie	CLASS PROPER_NOUN	SPELLING abbvie	READING あっゔぃ	READING あっびぃ
-Abbott	CLASS PROPER_NOUN	SPELLING abbott	READING あぼっと
-Accenture	CLASS PROPER_NOUN	SPELLING accenture	READING あくせんちゅあ
-Applied Materials	CLASS PROPER_NOUN	SPELLING applied materials	READING あぷらいどまてりあるず
-AMD	CLASS PROPER_NOUN	SPELLING amd	READING えーえむでぃー
-Amgen	CLASS PROPER_NOUN	SPELLING amgen	READING あむじぇん
-American Tower	CLASS PROPER_NOUN	SPELLING american tower	READING あめりかんたわー
-Arista Networks	CLASS PROPER_NOUN	SPELLING arista networks	READING ありすたねっとわーくす
-Broadcom	CLASS PROPER_NOUN	SPELLING broadcom	READING ぶろーどこむ
-American Express	CLASS PROPER_NOUN	SPELLING american express	READING あめりかんえきすぷれす	READING あめりかんえくすぷれす
-Bank of America	CLASS PROPER_NOUN	SPELLING bank of america	READING ばんくおぶあめりか
-Booking Holdings	CLASS PROPER_NOUN	SPELLING booking holdings	READING ぶっきんぐほーるでぃんぐす
-BlackRock	CLASS PROPER_NOUN	SPELLING blackrock	READING ぶらっくろっく
-Bristol Myers Squibb	CLASS PROPER_NOUN	SPELLING bristol myers squibb	READING ぶりすとるまいやーずすくいぶ
-BNY Mellon	CLASS PROPER_NOUN	SPELLING bny mellon	READING びーえぬわいめろん
-Berkshire Hathaway	CLASS PROPER_NOUN	SPELLING berkshire hathaway	READING ばーくしゃーはさうぇい
-Citigroup	CLASS PROPER_NOUN	SPELLING citigroup	READING してぃぐるーぷ
-Caterpillar	CLASS PROPER_NOUN	SPELLING caterpillar	READING きゃたぴらー
-Comcast	CLASS PROPER_NOUN	SPELLING comcast	READING こむきゃすと
-Capital One	CLASS PROPER_NOUN	SPELLING capital one	READING きゃぴたるわん
-ConocoPhillips	CLASS PROPER_NOUN	SPELLING conocophillips	READING このこふぃりっぷす
-CVS Health	CLASS PROPER_NOUN	SPELLING cvs health	READING しーぶいえすへるす
-Chevron	CLASS PROPER_NOUN	SPELLING chevron	READING しぇぶろん
-John Deere	CLASS PROPER_NOUN	SPELLING john deere	READING じょんでぃあ
-Danaher	CLASS PROPER_NOUN	SPELLING danaher	READING だなはー
-Duke Energy	CLASS PROPER_NOUN	SPELLING duke energy	READING でゅーくえなじー
-Emerson	CLASS PROPER_NOUN	SPELLING emerson	READING えまそん
-FedEx	CLASS PROPER_NOUN	SPELLING fedex	READING ふぇでっくす
-General Dynamics	CLASS PROPER_NOUN	SPELLING general dynamics	READING じぇねらるだいなみくす
-GE Aerospace	CLASS PROPER_NOUN	SPELLING ge aerospace	READING じーいーえあろすぺーす
-GE Vernova	CLASS PROPER_NOUN	SPELLING ge vernova	READING じーいーゔぇるのゔぁ	READING じーいーべるのば
-Gilead	CLASS PROPER_NOUN	SPELLING gilead	READING ぎりあど
-General Motors	CLASS PROPER_NOUN	SPELLING general motors	READING じぇねらるもーたーず
-Goldman Sachs	CLASS PROPER_NOUN	SPELLING goldman sachs	READING ごーるどまんさっくす
-Home Depot	CLASS PROPER_NOUN	SPELLING home depot	READING ほーむでぽ
-IBM	CLASS PROPER_NOUN	SPELLING ibm	READING あいびーえむ
-Intuit	CLASS PROPER_NOUN	SPELLING intuit	READING いんとぅいっと
-Intuitive Surgical	CLASS PROPER_NOUN	SPELLING intuitive surgical	READING いんとぅいてぃぶさーじかる
-Johnson & Johnson	CLASS PROPER_NOUN	SPELLING johnson & johnson	READING じょんそんえんどじょんそん	READING じょんそんあんどじょんそん
-JPMorgan Chase	CLASS PROPER_NOUN	SPELLING jpmorgan chase	READING じぇーぴーもるがんちぇーす
-Linde	CLASS PROPER_NOUN	SPELLING linde	READING りんで
-Eli Lilly	CLASS PROPER_NOUN	SPELLING eli lilly	READING いーらいりりー
-Lockheed Martin	CLASS PROPER_NOUN	SPELLING lockheed martin	READING ろっきーどまーてぃん
-Lowe's	CLASS PROPER_NOUN	SPELLING lowe's	READING ろうず
-Lam Research	CLASS PROPER_NOUN	SPELLING lam research	READING らむりさーち
-Mondelez	CLASS PROPER_NOUN	SPELLING mondelez	READING もんでりーず
-Medtronic	CLASS PROPER_NOUN	SPELLING medtronic	READING めどとろにっく
-Meta	CLASS PROPER_NOUN	SPELLING meta	READING めた
-3M	CLASS PROPER_NOUN	SPELLING 3m	READING すりーえむ
-Altria	CLASS PROPER_NOUN	SPELLING altria	READING あるとりあ
-Merck	CLASS PROPER_NOUN	SPELLING merck	READING めるく
-Morgan Stanley	CLASS PROPER_NOUN	SPELLING morgan stanley	READING もるがんすたんれー
-Micron	CLASS PROPER_NOUN	SPELLING micron	READING まいくろん
-NextEra Energy	CLASS PROPER_NOUN	SPELLING nextera energy	READING ねくすとえらえなじー
-ServiceNow	CLASS PROPER_NOUN	SPELLING servicenow	READING さーびすなう
-Palo Alto Networks	CLASS PROPER_NOUN	SPELLING palo alto networks	READING ぱろあるとねっとわーくす
-PepsiCo	CLASS PROPER_NOUN	SPELLING pepsico	READING ぺぷしこ
-Pfizer	CLASS PROPER_NOUN	SPELLING pfizer	READING ふぁいざー
-Procter & Gamble	CLASS PROPER_NOUN	SPELLING procter & gamble	READING ぷろくたーあんどぎゃんぶる
-Palantir	CLASS PROPER_NOUN	SPELLING palantir	READING ぱらんてぃあ
-Philip Morris	CLASS PROPER_NOUN	SPELLING philip morris	READING ふぃりっぷもりす
-RTX	CLASS PROPER_NOUN	SPELLING rtx	READING あーるてぃーえっくす
-Charles Schwab	CLASS PROPER_NOUN	SPELLING charles schwab	READING ちゃーるずしゅわぶ
-Sandisk	CLASS PROPER_NOUN	SPELLING sandisk	READING さんでぃすく
-Southern Company	CLASS PROPER_NOUN	SPELLING southern company	READING さざんかんぱにー
-AT&T	CLASS PROPER_NOUN	SPELLING at&t	READING えーてぃーあんどてぃー
-Thermo Fisher	CLASS PROPER_NOUN	SPELLING thermo fisher	READING さーもふぃっしゃー
-T-Mobile	CLASS PROPER_NOUN	SPELLING t-mobile	READING てぃーもばいる
-Texas Instruments	CLASS PROPER_NOUN	SPELLING texas instruments	READING てきさすいんすつるめんつ
-UnitedHealth	CLASS PROPER_NOUN	SPELLING unitedhealth	READING ゆないてっどへるす
-Union Pacific	CLASS PROPER_NOUN	SPELLING union pacific	READING ゆにおんぱしふぃっく
-UPS	CLASS PROPER_NOUN	SPELLING ups	READING ゆーぴーえす
-U.S. Bancorp	CLASS PROPER_NOUN	SPELLING u.s. bancorp	READING ゆーえすばんこーぷ
-Verizon	CLASS PROPER_NOUN	SPELLING verizon	READING べらいぞん
-Wells Fargo	CLASS PROPER_NOUN	SPELLING wells fargo	READING うぇるずふぁーご
-ExxonMobil	CLASS PROPER_NOUN	SPELLING exxonmobil	READING えくそんもーびる
 # 音楽制作 (DTM) のソフト・プラグイン。iZotope・Neutron・Ozone は Issue #1318
 iZotope	CLASS PROPER_NOUN	SPELLING izotope	READING あいぞとーぷ
 Neutron	CLASS PROPER_NOUN	SPELLING neutron	READING にゅーとろん
