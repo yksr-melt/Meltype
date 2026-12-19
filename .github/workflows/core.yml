@@ -1,18 +1,18 @@
-# 判定・変換のコア (Meltype.Core) と辞書のチェック。Windows 版のビルドとテストは windows.yml。
-#   core         … いつも: Meltype.Core のテストを Linux で流す。main の必須チェック
-#   辞書の形式   … dictionaries/ か tools/ が変わったとき: 読めない行・ひらがなでない読み・重複など。tools/ のテストも流す
-#   精度の比較   … Pull Request・マージキューの統合結果とそのベースの精度の例 (--accuracy) を比べ、新しく外れた例があれば失敗。main の必須チェック
-#                  期待の無い例 (よく使う語の判定) は、main から結果が変わった例を一覧にする (参考。失敗にはしない)
-#                  ベースの側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT を変えた影響は比べない)。Mozc のデータ (mozc.data) は
-#                  語の辞書を入れるので、ベースの側はベースの語の辞書で作る (語の辞書を変えた影響は比べる)
-#                  関連する変更が無いときだけ計測を省略する。変更の調査に失敗した場合は必須チェックを失敗にする。
-# 本文を読む「報告の再現」は pr-expectations.yml。ここは本文の編集 (edited) では流さない
-# (承認待ちのフォークの Pull Request で、編集のたびに run が積まれて取り消し合い、必須チェックが報告されないまま残るため)。
-# pull_request なので、フォークからの Pull Request でも書き込みの権限は持たない (結果は Summary とチェックの成否で返す)。
+# 判定・変換エンジン (Meltype.Core) と辞書の検証。Windows 版のビルドとテストは windows.yml。
+#   core         … 常時実行: Meltype.Core のテストを Linux で実行する。main の必須チェック
+#   辞書の形式   … dictionaries/ または tools/ に変更がある場合: 不正な行・ひらがな以外の読み・重複などを検出する。tools/ のテストも実行する。
+#   精度の比較   … Pull Request・マージキューの統合結果とベースの精度評価結果 (--accuracy) を比較し、新たに不正解となった事例があれば失敗とする。main の必須チェック
+#                  期待値が設定されていない事例 (よく使う語の判定) は、main から結果が変化した事例を参考情報として一覧表示する。
+#                  ベース側も統合結果の Mozc (mozc_server) を使う (MOZC_COMMIT の変更による影響は比較対象外とする)。Mozc のデータ (mozc.data) は
+#                  語の辞書を入れるので、ベース側はベースの語の辞書で作る (語の辞書の変更による影響は比較対象とする)
+#                  関連する変更が無いときだけ計測を省略する。変更内容の検出に失敗した場合は必須チェックを失敗にする。
+# 本文を読む「報告の再現」は pr-expectations.yml。このワークフローは本文の編集 (edited) では実行しない。
+# (承認待ちのフォークの Pull Request で、編集のたびにワークフローが実行待ちとなり、互いにキャンセルされ、必須チェックが報告されないまま残るため)。
+# pull_request なので、フォークからの Pull Request でも書き込み権限は持たない (結果は Summary とチェックの成否で返す)。
 name: core
 
 on:
-  # paths で絞ると、当たらない Pull Request で必須チェックが報告されずマージできなくなる
+  # paths で実行対象を制限すると、条件に一致しない Pull Request で必須チェックが報告されずマージできなくなる
   pull_request:
   # マージキューは、必須チェック (core・精度の比較) がキューのコミットで報告されるまで進まない
   merge_group:
@@ -26,7 +26,7 @@ concurrency:
   group: core-${{ github.ref }}
   cancel-in-progress: true
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -46,14 +46,14 @@ jobs:
         run: dotnet test --project src/Meltype.Core.Tests -c Release
       - name: Linux Unicode key mapping (without IBus)
         run: python3 linux/tests/test_virtual_key.py
-      # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。本物の Mozc も Mozc-UT の辞書も要らない。
+      # Mozc-UT の辞書の統合 (native/mozc/merge-ut-dictionary.py)。Mozc 本体と Mozc-UT の辞書は不要。
       - name: Test Mozc-UT dictionary merge
         run: python3 native/mozc/tests/test_merge_ut_dictionary.py
-      # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。本物の Mozc は要らない。
+      # Meltype の語の辞書から Mozc の辞書を作る (native/mozc/make-meltype-dictionary.py)。Mozc 本体は不要。
       - name: Test Meltype dictionary for Mozc
         run: python3 native/mozc/tests/test_make_meltype_dictionary.py
 
-  # 統合したコミットとそのベースの差分から、辞書の形式・精度の比較を流すか決める
+  # 統合結果とベースの差分から、辞書の形式検証と精度比較の実行要否を判定する。
   changes:
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
     runs-on: ubuntu-latest
@@ -71,7 +71,7 @@ jobs:
         env:
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          # PR の checkout はマージコミットなので、第1親が実際に統合したベース。
+          # PR の checkout はマージコミットなので、第1親が統合時のベースとなる。
           # キューでは GitHub が報告した base_sha から、キューの統合結果全体を検査する。
           if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
             BASE="$QUEUE_BASE"
@@ -83,7 +83,7 @@ jobs:
           files="$(git diff --name-only "$BASE" HEAD)"
           echo "$files"
           if grep -qE '^(dictionaries|tools)/' <<< "$files"; then echo "dictionaries=true" >> "$GITHUB_OUTPUT"; else echo "dictionaries=false" >> "$GITHUB_OUTPUT"; fi
-          # 比べ方 (このワークフローと pr-checks.ts・それが読む markdown.ts と依存の package.json) を変えたときも流す。流さないと、変えた比べ方を確かめないままマージになる (#1842)
+          # 比較処理 (このワークフロー、pr-checks.ts、markdown.ts、依存関係を定義する package.json) の変更時も実行し、比較処理自体の変更を検証する。 (#1842)
           if grep -qE '^(dictionaries/|src/Meltype\.Core/|src/Meltype\.Core\.Tests/|src/Meltype\.Core\.DevTools/|native/mozc/|\.github/actions/linux-mozc/|\.github/workflows/core\.yml$|bots/github/((pr-checks|markdown)\.ts|package\.json)$|((src/)?Directory\.(Build\.(props|targets)|Packages\.props)|global\.json|nuget\.config|pnpm-lock\.yaml|pnpm-workspace\.yaml|package\.json)$)' <<< "$files"; then echo "core=true" >> "$GITHUB_OUTPUT"; else echo "core=false" >> "$GITHUB_OUTPUT"; fi
 
   dictionaries:
@@ -105,15 +105,15 @@ jobs:
   quality:
     name: 精度の比較
     needs: [changes, dictionaries]
-    # Required check 自体は skip させない。依存ジョブの失敗・不明な出力を成功扱いにしない。
+    # 必須チェック自体はスキップしない。依存ジョブの失敗・不明な出力を成功扱いにしない。
     if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     runs-on: ubuntu-latest
-    # MOZC_COMMIT を変えた Pull Request では、Mozc を初めからビルドする
+    # MOZC_COMMIT を変えた Pull Request では、Mozc を最初からビルドする。
     timeout-minutes: 90
     env:
       MELTYPE_MOZC: ${{ github.workspace }}/native/mozc/bin/linux/mozc_server
     steps:
-      - name: 変更の調査結果の確認
+      - name: 変更内容の検出結果を確認する
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           CORE_CHANGED: ${{ needs.changes.outputs.core }}
@@ -142,7 +142,7 @@ jobs:
           dotnet-version: 11.0.x
       - uses: ./.github/actions/linux-mozc
         if: needs.changes.outputs.core == 'true'
-      # tools/ の .ts を動かす (精度 (main) の取得と、比べる)
+      # 精度の計測と比較に使用する TypeScript スクリプトを実行する。
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.changes.outputs.core == 'true'
         with:
@@ -150,8 +150,8 @@ jobs:
       - name: 精度 (統合結果)
         if: needs.changes.outputs.core == 'true'
         run: dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr-first.json"
-      # ベースは、Mozc のコンテナから見えるようにリポジトリの中 (.base) に取り出す
-      - name: ベースを取り出す
+      # Mozc のコンテナから参照できるよう、ベースをリポジトリ内の .base に展開する。
+      - name: ベースのワークツリーを作成する
         if: needs.changes.outputs.core == 'true'
         env:
           BASE: ${{ needs.changes.outputs.base }}
@@ -167,29 +167,29 @@ jobs:
           BASE: ${{ needs.changes.outputs.base }}
           MELTYPE_MOZC: ${{ github.workspace }}/.base-mozc/mozc_server
         run: |
-          # main をビルドできなければ比べない (pr-checks.ts が「比べられません」と出す)。
+          # main のビルドに失敗した場合は比較を省略する (pr-checks.ts が「比べられません」と出す)。
           # 失敗にすると、main を直す Pull Request もこのチェックでマージできなくなる (#1453)
           if ! dotnet build ".base/src/Meltype.Core.DevTools" -c Release; then
-            echo "::warning::main ($BASE) をビルドできないため、精度を比べません"
+            echo "::warning::main ($BASE) をビルドできないため、精度の比較を省略します。"
             exit 0
           fi
           # ワークアラウンド: main が Mozc の変換ヘルパーを使う版 (native/mozc/mozc.patch が無い) なら、Pull Request の mozc_server とは
-          # やり取りできないので、main の取得スクリプトでリリースのヘルパーを取って使う。mozc_server に移す Pull Request が main に入ったら消す
+          # 通信できないため、main の取得スクリプトでリリース済みの変換ヘルパーを取得して使用する。mozc_server への移行が main に反映されたら削除する。
           if [ ! -f ".base/native/mozc/mozc.patch" ]; then
             node ".base/tools/fetch-mozc-helper.ts"
             unset MELTYPE_MOZC
           fi
-          # Pull Request の例も確かめる (Pull Request で足した例も比べる)
+          # Pull Request で追加された評価事例も比較対象に含める。
           dotnet run --project ".base/src/Meltype.Core.DevTools" -c Release --no-build -- --accuracy "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr-first.json"
-          # フラグの名前を変えたときなど、結果が無いまま比べずに成功にしない (#1842)
+          # フラグ名の変更などによって評価結果が出力されなかった場合は失敗とする。 (#1842)
           if [ ! -f "$RUNNER_TEMP/base.json" ]; then
             echo "::error::main ($BASE) の --accuracy が結果を出しませんでした"
             exit 1
           fi
-      - name: 精度 (統合結果、ベースの例も)
+      - name: 精度 (統合結果、ベースの評価事例を含む)
         if: needs.changes.outputs.core == 'true'
         run: |
-          # main の例も Pull Request で確かめ直す (Pull Request で消した例も比べる)
+          # ベースの評価事例を統合結果でも再評価し、Pull Request で削除された事例も比較対象に含める。
           if [ -f "$RUNNER_TEMP/base.json" ]; then
             dotnet run --project src/Meltype.Core.DevTools -c Release -- --accuracy "$RUNNER_TEMP/pr.json" "$RUNNER_TEMP/base.json"
           else
@@ -199,7 +199,7 @@ jobs:
         if: needs.changes.outputs.core == 'true'
       - if: needs.changes.outputs.core == 'true'
         run: pnpm install --frozen-lockfile --prod --filter ./bots/github
-      - name: 比べる
+      - name: 精度を比較する
         if: needs.changes.outputs.core == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/accuracy"
