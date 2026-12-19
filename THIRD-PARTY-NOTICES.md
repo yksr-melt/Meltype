@@ -56,6 +56,8 @@ Meltype のソースコード (このリポジトリ) には、次のものを�
 
 例外として、`domain-works2-vrchat.txt` は BOOTH の対応商品でアバターの名称を照合して独自に作成した辞書です (GPL-3.0-or-later)。画像・商品説明・モデルは含みません。
 
+`voice-synthesis.txt` のボカロP・ボカロ曲の節も、冒頭に示した Wikipedia の記事 (CC BY-SA 4.0) の投稿者によるデータから名前・曲名と読みを取り出し、並べ替えたものです。CC BY-SA 4.0 は GPLv3 と互換なので、GPL-3.0-or-later の語の辞書に含めています。
+
 ### 英訳の候補 (dictionaries/tables/translations.txt)
 
 [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (Japanese-Multilingual Dictionary) の英語版から、よく使う語 (ichi1・news1・spec1・spec2・gai1 の印が付いた語) の書き方・品詞・英訳の一部を `tools/make-translations.ts` で取り出して作りました。
