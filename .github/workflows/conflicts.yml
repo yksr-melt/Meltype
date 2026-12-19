@@ -1,9 +1,9 @@
-# マージしたあとのコンフリクトの予告 (bots/github/conflicts.ts)。
-#   「この Pull Request をマージすると、どの Pull Request がコンフリクトするか」をコメントする
-#   (いま main とコンフリクトしているかのラベルとコメントは Mergify が付ける。.mergify.yml)
-# main に push されたときと 1 時間ごとに、開いている Pull Request を全部調べる (Pull Request のイベントでは動かさない)。
-# Pull Request のコードは git の中に取ってくるだけで、実行しない
-# (スクリプトは main のものを使い、コンフリクトは git merge-tree で確かめる)。
+# マージ後に発生するコンフリクトの事前通知 (bots/github/conflicts.ts)。
+#   マージによってコンフリクトが発生する Pull Request をコメントで通知する。
+#   (main との現在のコンフリクトは Mergify がラベルとコメントで通知する。.mergify.yml)
+# main に push されたときと 1 時間ごとに、オープン中の Pull Request を確認する (Pull Request のイベントでは実行しない)。
+# Pull Request のコードは Git で取得するだけで、実行しない。
+# (main のスクリプトを使用し、git merge-tree でコンフリクトを検出する)。
 name: conflicts
 
 on:
@@ -19,7 +19,7 @@ concurrency:
   group: conflicts
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -33,7 +33,7 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      # bot のスクリプトは main から取る (Pull Request のスクリプトは使わない)
+      # Bot のスクリプトは main から取得する (Pull Request のスクリプトは使用しない)
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -47,7 +47,7 @@ jobs:
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           permission-issues: write
           permission-pull-requests: write
-      - name: git の設定 (手元で merge の commit を作るため。push はしない)
+      - name: Git の設定 (ローカルでマージコミットを作成するため。push は行わない)
         run: |
           git config user.name meltype-bot
           git config user.email meltype-bot@users.noreply.github.com
@@ -56,7 +56,7 @@ jobs:
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile --prod --filter ./bots/github
-      - name: 開いている Pull Request を全部調べる
+      - name: オープン中の Pull Request を確認する
         run: node bots/github/conflicts.ts
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
