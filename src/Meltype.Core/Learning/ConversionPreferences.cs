@@ -86,6 +86,8 @@ internal sealed class ContextRules
             var end = at + cue.Length;
             if (char.IsAsciiLetter(cue[0]) && at > 0 && char.IsAsciiLetter(surrounding[at - 1])) continue;
             if (char.IsAsciiLetter(cue[^1]) && end < surrounding.Length && char.IsAsciiLetter(surrounding[end])) continue;
+            // A3 を A30 などの型番の一部に当てない。
+            if (char.IsAsciiDigit(cue[^1]) && end < surrounding.Length && char.IsAsciiLetterOrDigit(surrounding[end])) continue;
             return true;
         }
         return false;
