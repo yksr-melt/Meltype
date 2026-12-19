@@ -192,6 +192,8 @@ public sealed record SessionResult(bool Consumed, IReadOnlyList<TextEdit> Commit
 /// </summary>
 internal sealed record SessionParts(CompositionDetector Detector, ConversionService Conversion, CompositionServices Services)
 {
+    public SnippetStore? Snippets { get; init; }
+
     /// <summary>英数状態で打ち始めた英字がローマ字 (日本語) かの判定 (打った英字, もう続きが無いか, 入力欄のアプリの設定)。null なら判定しない。</summary>
     public Func<string, bool, Settings, Verdict>? ClassifyDirect { get; init; }
 

@@ -4,7 +4,6 @@
 using System.Text.Json;
 using Meltype.Composition;
 using Meltype.Config;
-using Meltype.Dictionary;
 
 namespace Meltype.Ime;
 
@@ -13,9 +12,6 @@ public interface IImeEnvironment
 {
     /// <summary>このフロントが Windows のどちらの入力方式 (設定「動作モード」) か。入力方式が 1 つしかない OS では null。</summary>
     InputMode? InputMethod { get; }
-
-    /// <summary>ユーザーが登録した定型文。</summary>
-    SnippetStore Snippets { get; }
 
     /// <summary>クリップボードの文字 (設定 Settings.ClipboardCandidates が ON のときだけ、変換した瞬間に読む)。読めなければ null。</summary>
     string? ClipboardText { get; }
