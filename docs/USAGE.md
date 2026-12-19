@@ -80,8 +80,6 @@ kyouhagoogledekensaku  →  今日はgoogleで検索
 
 設定「左 Alt で英数 / 右 Alt で日本語」を ON にすると、左右の <kbd>Alt</kbd> だけを押して切り替えられます (Windows・Linux)。
 
-入力欄に入ってまだ何も打たないうちに切り替えると、その入力欄のモードとして覚え、次にその入力欄に入ったときはそのモードで始めます。間違えて覚えたら、入ってすぐに切り替え直してください。
-
 設定「入力モード切り替えキー」に <kbd>CapsLock</kbd>・<kbd>英数</kbd>・<kbd>かな</kbd>・<kbd>変換</kbd>・<kbd>無変換</kbd> を登録すると、そのキーだけで日本語入力 ⇔ 英数を切り替えられます。
 
 macOS と Linux では、登録した CapsLock で切り替えると CapsLock のロックも切り替わります。CapsLock の位置で切り替えたいときは、CapsLock を F13 に割り当て直し (Linux は keyd、macOS は Karabiner-Elements など)、F13 を登録してください。

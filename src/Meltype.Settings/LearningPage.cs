@@ -100,7 +100,7 @@ internal static class LearningPage
         {
             var count = data.Count;
             if (!await Dialogs.Ask(owner, "学習データを消す",
-                    $"学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳・ユーティリティ変換で選んだ書式・入力欄ごとの入力モード) をすべて削除します。よろしいですか？\n\nユーザー辞書と設定は消えません。", ok: "すべて削除")) return;
+                    $"学習データ {count} 件 (選び直した変換・英字 / かなに直した語・予測変換の語句・選んだ英訳・ユーティリティ変換で選んだ書式) をすべて削除します。よろしいですか？\n\nユーザー辞書と設定は消えません。", ok: "すべて削除")) return;
             var deleted = data.Reset();
             Pages.Show(message, deleted > 0 ? $"学習データをすべて削除しました ({deleted} 件)。" : "削除するものはありませんでした。");
             Reload();
