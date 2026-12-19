@@ -90,8 +90,9 @@ public static class BracketCandidateTests
         }
     }
 
+    // #870
     [Fact]
-    public static void Issue870_SpaceAndTabIncludeTheClosingBracket()
+    public static void SpaceAndTabIncludeTheClosingBracket()
     {
         // `>` の単独 Space は Markdown の引用の確定 `> ` (#1301) のため対象外。
         foreach (var tab in new[] { false, true })

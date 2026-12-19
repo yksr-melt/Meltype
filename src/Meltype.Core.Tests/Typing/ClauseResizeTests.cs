@@ -205,8 +205,9 @@ public static class ClauseResizeTests
         Assert.Equal("日本語|Github|で", string.Join("|", k.Host.View.Clauses!), "伸ばして戻す");
         k.Key(VirtualKeys.LShift, up: true);
     }
+    // #2230
     [Fact]
-    public static void Issue2230_ShiftArrowReadsTheSoundSplitByEnglishTogether()
+    public static void ShiftArrowReadsTheSoundSplitByEnglishTogether()
     {
         // 報告: pond|足 (pondashi) の pond を縮めると ぽん|dあし になる。da の途中で英語と区切れていても、打ったとおりの だ に読み直す
         var k = new Keyboard();
@@ -294,5 +295,38 @@ public static class ClauseResizeTests
         ShiftArrow(k, VirtualKeys.Right);
         Assert.Equal("このほ|てl|でやる", string.Join("|", k.Host.View!.Clauses!));
         Assert.True(!converter.Converted.Any(c => c.Hiragana == "ほてl"), string.Join(",", converter.Converted));
+    }
+
+    // #2012
+    [Fact]
+    public static void ShiftArrowResizesTheClause()
+    {
+        // 変換中に押した Shift を本体が使うと、フックが OS に届けないので、続く ← に Shift が付かず文節の選択になっていた
+        var k = new Keyboard();
+        k.Type("m3e4wotukau ");
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Left);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつか|う", string.Join("|", k.Host.View!.Clauses!), "後ろの文節が縮む");
+        Assert.Equal("", k.Host.Document, "確定しない");
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Right);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("m|3え4をつかう", string.Join("|", k.Host.View!.Clauses!), "伸ばす");
+    }
+
+    // #1737
+    [Fact]
+    public static void ShiftArrowResizesSelectedAlternative()
+    {
+        // Shift + ← → も、選んでいる案の文節に分けてから区切りを動かす
+        var k = new Keyboard();
+        k.Type("botto ");
+        while (string.Concat(k.Host.View!.Clauses!) != "ぼっと") k.Type(" ");
+        k.Key(VirtualKeys.LShift);
+        k.Press(VirtualKeys.Left);
+        k.Key(VirtualKeys.LShift, up: true);
+        Assert.Equal("ぼっ|と", string.Join("|", k.Host.View!.Clauses!));
     }
 }

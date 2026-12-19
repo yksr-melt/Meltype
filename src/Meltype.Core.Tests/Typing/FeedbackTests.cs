@@ -17,7 +17,7 @@ public static class FeedbackTests
     }
 
     [Fact]
-    public static void Issue2463_EnglishMentionsCanBeTurnedOff()
+    public static void EnglishMentionsCanBeTurnedOff()
     {
         // #2463: 設定「@ の後ろを英語にする」を OFF にすると、@ の後ろのローマ字も日本語に判定する (日本語の名前でメンションする LINE WORKS・Discord)
         foreach (var (typed, expected) in new[] { ("@tanakasan", "@たなかさん"), ("@kuraido", "@くらいど"), ("(@tanakasan)", "(@たなかさん)"), ("kyouha(@tanakasan", "きょうは(@たなかさん") })
@@ -45,7 +45,7 @@ public static class FeedbackTests
     }
 
     [Fact]
-    public static void Issue65_JapaneseWord_NotSplitByProperNounPrefix()
+    public static void JapaneseWord_NotSplitByProperNounPrefix()
     {
         // Issue #65: anata を打っている途中で あnata (nata が固有名詞 Natalie の始まり) になっていた。
         // 日本語のすぐ後ろの区間は、固有名詞の始まりというだけでは英字にしない
@@ -55,8 +55,9 @@ public static class FeedbackTests
         Assert.Equal("Nata", Showing("Nata"));
     }
 
+    // #2651
     [Fact]
-    public static void Issue2651_ZenzModelNameStaysEnglish()
+    public static void ZenzModelNameStaysEnglish()
     {
         // モデル名 zenz が「ぜん」と打ちかけの子音に分かれていた。ぜんぜん は同じ綴りで始まっても日本語。
         Assert.Equal("zenz", Showing("zenz"));
@@ -74,8 +75,9 @@ public static class FeedbackTests
         Assert.Equal("かW", Showing("kaW"));
     }
 
+    // #594
     [Fact]
-    public static void Issue594_Shatsu_ConversionResizeAndEditingKeepTsu()
+    public static void Shatsu_ConversionResizeAndEditingKeepTsu()
     {
         var k = new TypingHarness.Keyboard();
         k.Type("shatsu ");

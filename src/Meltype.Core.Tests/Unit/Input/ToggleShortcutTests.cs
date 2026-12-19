@@ -4,6 +4,17 @@ using System.Text.Json.Nodes;
 using Meltype.Config;
 using Meltype.Input;
 using Meltype.Composition;
+using Meltype.Conversion.Engines;
+using Meltype.Conversion.Utility;
+using Meltype.Conversion;
+using Meltype.Detection;
+using Meltype.Diagnostics;
+using Meltype.Dictionary;
+using Meltype.Ime;
+using Meltype.Learning;
+using Meltype.Libraries.Chars;
+using Meltype.Notation;
+using static Meltype.DevTools.TypingHarness;
 
 namespace Meltype.Tests;
 
@@ -499,5 +510,48 @@ public static class ToggleShortcutTests
         Assert.Equal(VirtualKeys.Space, settings.EffectiveToggleShortcuts[0].Key);
         Assert.Equal(ShortcutModifiers.Shift, settings.EffectiveToggleShortcuts[0].Modifiers);
         Assert.Empty(settings.ShortcutExclusions);
+    }
+
+    // #530
+    [Fact]
+    public static void ToggleShortcutsAreParsed()
+    {
+        var list = KeyShortcut.ParseList("Ctrl+Space; Alt+Backquote, Shift+F10, bad+key, Muhenkan");
+        Assert.Equal(4, list.Count, "読める 4 つだけ");
+        Assert.Equal(new KeyShortcut(0x20, true, false, false, false), list[0], "Ctrl+Space");
+        Assert.Equal(new KeyShortcut(0xC0, false, true, false, false), list[1], "Alt+Backquote");
+        Assert.Equal(new KeyShortcut(0x79, false, false, true, false), list[2], "Shift+F10");
+        Assert.Equal(new KeyShortcut(0x1D, false, false, false, false), list[3], "Muhenkan");
+        Assert.Equal(0, KeyShortcut.ParseList("").Count, "空");
+        // #955: CapsLock・JIS の 英数 キーも書ける
+        Assert.True(KeyShortcut.TryParse("Shift+CapsLock", out var caps) && caps == new KeyShortcut(0x14, false, false, true, false), "Shift+CapsLock");
+        Assert.True(KeyShortcut.TryParse("Eisu", out var eisu) && eisu == new KeyShortcut(0xF0, false, false, false, false), "Eisu");
+        Assert.True(!KeyShortcut.TryParse("Ctrl+", out _) && !KeyShortcut.TryParse("A+B", out _), "キーが無い・2 つ");
+    }
+
+    // #946
+    [Fact]
+    public static void RegisterWordShortcutCanBeChangedOrDisabled()
+    {
+        var settings = new Meltype.Config.Settings();
+        Assert.Equal(new KeyShortcut(0x76, true, false, false, false), settings.GetRegisterWordShortcut(), "既定は Ctrl+F7");
+        settings.RegisterWordHotkey = "Ctrl+Alt+F8";
+        Assert.Equal(new KeyShortcut(0x77, true, true, false, false), settings.GetRegisterWordShortcut(), "組み合わせを変更できる");
+        settings.RegisterWordHotkey = "";
+        Assert.True(settings.GetRegisterWordShortcut() is null, "空なら無効");
+        settings.RegisterWordHotkey = "A";
+        Assert.True(settings.GetRegisterWordShortcut() is null, "文字入力を奪わない");
+    }
+
+
+    // #810
+    [Fact]
+    public static void PauseHotkeySettingIsParsed()
+    {
+        // 一時停止 / 再開のホットキーの設定 (Ctrl+Alt+F10) は、切り替えキーの設定と同じ書き方で読む
+        var list = KeyShortcut.ParseList("Ctrl+Alt+F10");
+        Assert.Single(list);
+        Assert.Equal(new KeyShortcut(0x79, true, true, false, false), list[0], "Ctrl+Alt+F10");
+        Assert.Equal("", new Meltype.Config.Settings().PauseHotkey, "既定は空 (組み込みの Ctrl+Alt+F12)");
     }
 }

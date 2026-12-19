@@ -50,8 +50,9 @@ public static class LanguageLearningTests
 
 
 
+    // #1015
     [Fact]
-    public static void Issue1015_LearnedEnglishWord_ConvertKeyOffersKanji()
+    public static void LearnedEnglishWord_ConvertKeyOffersKanji()
     {
         var memory = new LanguageMemory(null);
         // きょう はよく使う日本語の語なので、2 回直して覚える
@@ -129,8 +130,9 @@ public static class LanguageLearningTests
         Assert.True(candidates.Lookup("れい").Contains("Ray"), string.Join(" ", candidates.Lookup("れい")));
     }
 
+    // #1512
     [Fact]
-    public static void Issue1512_LearnedNoteDoesNotSplitJapaneseWord()
+    public static void LearnedNoteDoesNotSplitJapaneseWord()
     {
         var memory = new LanguageMemory(null);
         // 環境によって未学習の note 自体が英語と判定されるため、学習時は日本語に見える状態から F10 で直す。
@@ -168,8 +170,9 @@ public static class LanguageLearningTests
         Assert.Equal("このてんも", enter.Commits.Single().Text, "IME の入力セッションでも日本語のまま");
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_CanBeSelectedAndCommitted()
+    public static void VersionCandidate_CanBeSelectedAndCommitted()
     {
         foreach (var live in new[] { false, true })
         {
@@ -192,8 +195,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_LiveConversionCommitsKatakana()
+    public static void VersionCandidate_LiveConversionCommitsKatakana()
     {
         // ライブ変換では、カタカナの「バージョン」を版の候補より前に出し、そのまま確定しても版にしない (Meltype の版を打ちたいことはまれ)
         foreach (var typed in new[] { "ba-jon", "ba-jonn", "ba-zyonn" })
@@ -209,8 +213,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #959
     [Fact]
-    public static void Issue959_VersionCandidate_DoesNotChangeOtherInput()
+    public static void VersionCandidate_DoesNotChangeOtherInput()
     {
         foreach (var typed in new[] { "version", "ba-jonappu", "ba-" })
         {
@@ -242,8 +247,9 @@ public static class LanguageLearningTests
         };
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_OldVersionInHistoryDoesNotOverrideNormalConversion()
+    public static void OldVersionInHistoryDoesNotOverrideNormalConversion()
     {
         // 前の版で Meltype や Mozc の版を選んだ履歴が残っていても (conversions.json)、通常の「バージョン」にする
         using var directory = new TempDirectory();
@@ -267,8 +273,9 @@ public static class LanguageLearningTests
         }
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_SelectingVersionIsNotRemembered()
+    public static void SelectingVersionIsNotRemembered()
     {
         var history = new ConversionHistory(null);
         var phrases = new PhraseHistory(null);
@@ -290,8 +297,9 @@ public static class LanguageLearningTests
         Assert.True(phrases.StartingWith("むかしの").Contains("昔のバージョン"), "通常の語句は覚える");
     }
 
+    // #1488
     [Fact]
-    public static void Issue1488_OldVersionIsNotPredicted()
+    public static void OldVersionIsNotPredicted()
     {
         // 前の版で覚えた版番号は、予測の候補に出さない (更新後は古い版になる)
         var history = new ConversionHistory(null);

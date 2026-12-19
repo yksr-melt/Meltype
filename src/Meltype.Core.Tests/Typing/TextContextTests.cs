@@ -4,6 +4,7 @@
 using Meltype.Config;
 using Meltype.Ime;
 using Meltype.Input;
+using Meltype.Dictionary;
 
 namespace Meltype.Tests;
 
@@ -98,8 +99,9 @@ public static class TextContextTests
         foreach (var text in new[] { "100", "1,000", "100 " }) Assert.Equal(text + "、", new App(text).Type(",\n").Text, text);
     }
 
+    // #1542
     [Fact]
-    public static void Issue1542_PreviousLine_IsNotContext()
+    public static void PreviousLine_IsNotContext()
     {
         Assert.Equal("macOS\n、", new App().Type("macOS\n\n,\n").Text);
         Assert.Equal("macOS\nでも", new App("macOS\n").Type("demo\n").Text);
@@ -135,8 +137,9 @@ public static class TextContextTests
         }
     }
 
+    // #3165
     [Fact]
-    public static void Issue3165_AfterTextWhileComposing_IsTheTextBeforeComposing()
+    public static void AfterTextWhileComposing_IsTheTextBeforeComposing()
     {
         // Firefox (IBus) は、変換中の文字が縮むと、前の変換中の文字の末尾をキャレットの後ろの文字として渡す (UIのすbet → UIのすべて の t)
         var session = new TestSession(() => new Settings { LiveConversion = false, PredictiveCandidates = false, SpaceAroundEnglish = true });
@@ -156,5 +159,15 @@ public static class TextContextTests
             app.Text = "";
             Assert.Equal("でも", app.Type("demo\n").Text);
         }
+    }
+
+    [Fact]
+    public static void SnippetAfterCaretMove_UsesTheNewLineContext()
+    {
+        // Issue #463 / PR #586: キャレットを移動したら、移動先の行頭でスニペットを展開する。単語の途中では展開しない。
+        // どちらもフロントが送るキャレットの前の文字だけで決める
+        Assert.True(SnippetTrigger.PassesThrough(";", "", ';'), "移動先が行頭ならトリガーを受け取る");
+        Assert.Equal(";srch", SnippetTrigger.TypedBefore(";", "previous text\n;srch"), "展開前の入力");
+        Assert.True(!SnippetTrigger.PassesThrough(";", "text", ';'), "移動先が単語の途中なら展開しない");
     }
 }

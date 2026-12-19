@@ -9,7 +9,7 @@ namespace Meltype.Tests;
 public static class ModelNumberTests
 {
     [Fact]
-    public static void Issue1417_DecidedOnCommitLikeUnits()
+    public static void DecidedOnCommitLikeUnits()
     {
         // 単位 (5min) と同じく、打った文字で決める。打っている間も、Enter で確定する形で見せる
         var k = new Keyboard();

@@ -74,7 +74,7 @@ public static class CodeProfileTests
     }
 
     [Fact]
-    public static void Issue2106_DefaultAppRulesAddedAfterTheConfigWasCreated_Apply()
+    public static void DefaultAppRulesAddedAfterTheConfigWasCreated_Apply()
     {
         // #2106: v1.5.1 で既定の「コード」に足したターミナルが、v1.5.0 の config.json (既定のルールを保存していた) に入らなかった。
         // v1.5.0 の既定のルールのまま、プロファイルにも同じ一覧がある config.json

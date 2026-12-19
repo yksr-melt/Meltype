@@ -151,7 +151,7 @@ type Target = {
 
 ### 追加先の判断
 
-- Coreだけで検査できる条件は、C#側に追加してください。`InputRegressionTests`も含め、既存の`core.yml`のCoreジョブ(Linux/macOS)で実行されます。既存のCoreテストをTypeScriptから再実行する構成にはしません。
+- Coreだけで検査できる条件は、C#側 (`src/Meltype.Core.Tests`) に追加してください。既存の`core.yml`のCoreジョブ(Linux/macOS)で実行されます。既存のCoreテストをTypeScriptから再実行する構成にはしません。
 - テストページは`tests/page/`、記録処理は`tests/unit/`のspecで確認します。各ディレクトリの`*.spec.ts`は、サブディレクトリも含めて自動で収集されます。
 
 ### 追加後の確認

@@ -204,4 +204,101 @@ public static class PredictionTests
         k.Type("kyouha\n");
         Assert.True(phrases.StartingWith("きょう").Contains("今日は"), "日本語だけの入力は覚える");
     }
+
+    [Fact]
+    public static void GreetingPredictions_WithoutLearning()
+    {
+        // #1213: 学習がなくても、よく使うあいさつを予測の候補に出す
+        var predictor = new Predictor(null, null, null);
+        foreach (var (kana, phrase) in new[] { ("おは", "おはようございます"), ("ありがとう", "ありがとうございます"), ("おつかれ", "お疲れ様です"), ("よろし", "よろしくお願いします"), ("こんにち", "こんにちは") })
+            Assert.True(predictor.PredictJapanese(kana).Contains(phrase), kana + ": " + string.Join(",", predictor.PredictJapanese(kana)));
+        Assert.Equal(0, predictor.PredictJapanese("お").Count, "1 文字では出さない");
+        // ほかの語の打ち始めにも出る読みでは出さない (どうして・もう少し・今回・おつかい・ありがたい・よろこぶ)
+        foreach (var kana in new[] { "どう", "もう", "こん", "おつか", "ありが", "よろ" })
+            Assert.Equal(0, predictor.PredictJapanese(kana).Count, kana + ": " + string.Join(",", predictor.PredictJapanese(kana)));
+        Assert.True(!predictor.PredictJapanese("こんに").Contains("こんばんは"), "こんにちは と こんばんは は見分けがつくまで出さない");
+        // よろしく と打ったときも、どうぞよろしくお願いします を出す (読みの途中から)
+        Assert.True(predictor.PredictJapanese("よろしく") is { } yoroshiku && yoroshiku.Contains("よろしくお願いします") && yoroshiku.Contains("どうぞよろしくお願いします"),
+            string.Join(",", predictor.PredictJapanese("よろしく")));
+        Assert.Equal(0, predictor.PredictJapanese("きょうは").Count, "定型句にない読みでは出さない");
+        Assert.True(!predictor.PredictJapanese("こんにちは").Contains("こんにちは"), "打ち終えた読みと同じ語句は出さない");
+
+        // 前に確定した語句を、定型句より先に出す
+        var phrases = new PhraseHistory(null);
+        phrases.Remember("おはよう", "お早う");
+        Assert.Equal("お早う", new Predictor(phrases, null, null).PredictJapanese("おは")[0]);
+
+        // Tab で選んで Enter で確定する。選ばなければ、今までどおり打った読みを確定する
+        var k = new Keyboard(predictor: predictor);
+        k.Type("oha");
+        Assert.True(k.Host.View!.Predictions?.Contains("おはようございます") == true, string.Join(",", k.Host.View.Predictions ?? []));
+        k.Press(VirtualKeys.Tab);
+        Assert.Equal("おはようございます", k.Showing);
+        k.Press(VirtualKeys.Return);
+        Assert.Equal("おはようございます", k.Host.Document);
+
+        var plain = new Keyboard(predictor: predictor);
+        plain.Type("oha");
+        plain.Press(VirtualKeys.Return);
+        Assert.Equal("おは", plain.Host.Document);
+
+        // Esc で選ぶのをやめる (打った読みは残る)
+        var cancel = new Keyboard(predictor: predictor);
+        cancel.Type("yorosi");
+        cancel.Press(VirtualKeys.Tab);
+        cancel.Press(VirtualKeys.Escape);
+        Assert.Equal(-1, cancel.Host.View!.SelectedPrediction);
+        cancel.Press(VirtualKeys.Return);
+        Assert.Equal("よろし", cancel.Host.Document);
+    }
+
+    [Fact]
+    public static void EnglishNamePredictions_FromKanaPrefix()
+    {
+        // #890: 社名・サービス名を読みで打ちかけたら、英字の名前も予測の候補に出す (設定が ON のとき)
+        var predictor = new Predictor(null, null, null);
+        Assert.True(Predictor.PredictEnglishNames("しゃお").Contains("Xiaomi"), string.Join(",", Predictor.PredictEnglishNames("しゃお")));
+        Assert.True(Predictor.PredictEnglishNames("ぎっと") is { } git && git.Contains("GitHub") && git.Contains("GitLab"), string.Join(",", Predictor.PredictEnglishNames("ぎっと")));
+        Assert.True(Predictor.PredictEnglishNames("しゃおみ").Contains("Xiaomi"), "読みを打ち終わっても出す");
+        Assert.Equal(1, Predictor.PredictEnglishNames("しゃおみ").Count(w => w == "Xiaomi"), "同じ語は 1 つだけ (しゃおみ・しゃおみー)");
+        // #1040・#959: めるたいぷ → Meltype (候補と予測の両方)
+        Assert.True(Predictor.PredictEnglishNames("めるた").Contains("Meltype"), string.Join(",", Predictor.PredictEnglishNames("めるた")));
+        Assert.True(CandidateDictionary.Load(null).Lookup("めるたいぷ").Contains("Meltype"), "めるたいぷ の候補に Meltype");
+        Assert.Equal(0, Predictor.PredictEnglishNames("しゃ").Count, "2 文字では出さない");
+        Assert.True(Predictor.PredictEnglishNames("あいあ").Count <= Predictor.MaxPredictions, "多すぎない");
+        Assert.Equal(0, Predictor.PredictEnglishNames("ゐゐゐ").Count, "無い読みは出さない");
+
+        var on = new Keyboard(predictor: predictor, englishNamePredictions: true);
+        on.Type("shao");
+        Assert.True(on.Host.View!.Predictions?.Contains("Xiaomi") == true, "ON なら出る: " + string.Join(",", on.Host.View.Predictions ?? []));
+        on.Press(VirtualKeys.Tab);
+        while (on.Showing != "Xiaomi" && on.Host.View!.SelectedPrediction < (on.Host.View.Predictions?.Count ?? 0) - 1) on.Press(VirtualKeys.Tab);
+        on.Press(VirtualKeys.Return);
+        Assert.Equal("Xiaomi", on.Host.Document);
+
+        var off = new Keyboard(predictor: predictor);
+        off.Type("shao");
+        Assert.True(off.Host.View!.Predictions?.Contains("Xiaomi") != true, "OFF (既定) なら出さない");
+    }
+
+    // #890
+    [Fact]
+    public static void EnglishNamePredictions_OffByDefault() =>
+        Assert.True(!new Meltype.Config.Settings().EnglishNamePredictions, "既定で OFF");
+
+    // #349
+    [Fact]
+    public static void DeleteForgetsTheSelectedPrediction()
+    {
+        var phrases = new PhraseHistory(null);
+        var k = new Keyboard(predictor: new Predictor(phrases, null, null));
+        k.Type("kyou ");
+        k.Press(VirtualKeys.Return);
+        k.Type("kyo");
+        Assert.True(k.Host.View!.Predictions?.Contains("今日") == true, "予測の候補に出る");
+        k.Press(VirtualKeys.Tab);
+        k.Press(0x2E); // Delete
+        Assert.True(!phrases.StartingWith("kyo").Contains("今日") && !phrases.StartingWith("きょ").Contains("今日"), "学習から消える");
+        Assert.True(k.Host.View!.Predictions?.Contains("今日") != true, "予測の候補から消える");
+    }
 }
