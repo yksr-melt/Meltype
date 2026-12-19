@@ -86,9 +86,9 @@ brew install --cask meltype/Meltype/meltype
 
 変換の候補と入力中の案内は、入力位置の近くに表示します。候補はキー操作やクリックで選べます。
 
-設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype の設定…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。
+設定・ユーザー辞書・定型文・学習データは、Launchpad の「Meltype」(入力メニューの「Meltype の設定…」でも開けます) で変えます。ファイルは `~/Library/Application Support/Meltype` にあります (入力メニューの「Meltype のデータフォルダを開く」)。Meltype を初めて起動したときは、使い方を出します (「Meltype」の最初のページの「使い方…」でまた開けます)。更新したあとに Meltype が最初に起動したときは、その版のリリースノートを一度だけ出します。あとから見るときは、「Meltype」の最初のページの「リリースノート…」から開けます。自動で出すかは、設定の「更新」→「更新後にリリースノートを表示する」か、リリースノートの画面の「今後表示しない」で変えられます。
 
-かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
+かな漢字変換は、同梱の Mozc で行います。Zenzai (llama.cpp の llama-server と zenz-v3.2-small、同梱) で、キャレットの前の文を文脈にして変換します (既定で ON。CPU で計算します)。使わないときは「Meltype」の「Zenzai を使う」を OFF にします。自分の llama-server・モデルは「Zenzai: llama-server の場所」「Zenzai: モデル (GGUF) の場所」で「参照…」からファイルを選ぶか、パスを入力して指定できます (`config.json` では `UseZenzai`・`ZenzaiServerPath`・`ZenzaiModelPath`)。
 
 <a name="入力モードのショートカット"></a>
 
@@ -163,6 +163,8 @@ macOS の「ユーザ辞書」の語は、次の手順で `userdict.txt` に取�
   起動したら、入力メニューから Meltype を選んでください。
 
 不具合は、「Meltype」の最初のページの「不具合の報告・提案」から報告できます (Meltype の版と実行環境が入ります)。どのアプリで・何と打って・どうなったか (できればスクリーンショットも) を教えてください。
+
+設定「ファイルにログを書く」を ON にしてから操作し、「Meltype」の「打鍵数・ログ」→「ログ」→「コピー」で、ログも貼り付けてもらえるとさらに助かります。入力した文字は設定「ログに入力した文字を残す」が ON のときだけ残ります。アプリ名なども含まれるので、中身を確認し、見られて困る部分を消してから送ってください。
 
 ### パスワード欄
 

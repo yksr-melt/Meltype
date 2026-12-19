@@ -4,7 +4,6 @@
 using Meltype.Conversion.Utility;
 using Meltype.Detection;
 using Meltype.Dictionary;
-using Meltype.Diagnostics;
 using Meltype.Conversion;
 using Meltype.Conversion.Engines;
 using Meltype.Input;
@@ -72,12 +71,6 @@ internal sealed record CompositionEnv(CompositionDetector Detector, ConversionSe
 
     /// <summary>漢字かな交じりの文の読み (再変換)。分からなければ null。</summary>
     public Func<string, string?> ReadingOf { get; init; } = _ => null;
-
-    /// <summary>
-    /// ユーザーが自動の判定を自分で直して確定したとき (F6〜F10 で英字 / かなにした、変換の候補から打ったままの英字・日本語を選んだ)。
-    /// 誤判定の報告 (設定アプリの「直した誤判定を報告」) に使う。記録を作るだけで、どこにも送らない (issue #284)。
-    /// </summary>
-    public Action<Correction>? Corrected { get; init; }
 }
 
 /// <summary>

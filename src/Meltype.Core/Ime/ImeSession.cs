@@ -72,7 +72,7 @@ internal static class ImeSession
             state.Field = new ImeField { Traits = [ImeTrait.Password] };
         }
         if (e.ImeOpen is { } open) CompositionController.SetDirect(state.Composition, !open);
-        return new(ImeStates.InitialState(false, !CompositionController.IsDirect(state.Composition), ForField(state, env).App, game: false, entered: false, rev), SessionCore.Pass);
+        return new(ImeStates.InitialState(false, !CompositionController.IsDirect(state.Composition), ForField(state, env).App, field: null, entered: false, rev), SessionCore.Pass);
     }
 
     /// <summary>入力欄 (state.Field) のアプリの設定を入れた env。</summary>

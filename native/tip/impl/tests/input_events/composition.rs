@@ -69,6 +69,32 @@ pub(crate) fn composition_and_focus(env: &Env, checks: &mut Checks) -> (ITfDocum
     };
     let last_composing = || f().composing_keys.last().copied().unwrap_or(false);
 
+    // 認証コードを 1 桁入れると次の欄に進む。表示済みの数字をもう一度書くと、アプリは次の桁として受け取る (#3049)
+    reset_input(checks, "");
+    let before = store.borrow().writes;
+    press('7');
+    service.focus(Some(&other_document), Some(&document));
+    checks.check(
+        text_of(&store) == "7" && store.borrow().writes == before + 1 && f().committed_text == ["7"],
+        "auto-advancing after a digit writes it only once",
+    );
+    service.key_down(&other_context, '7' as u32);
+    checks.check(text_of(&other_store) == "7" && !last_composing(), "a repeated digit in the next field starts new input");
+    service.focus(Some(&document), Some(&other_document));
+    clear_other(checks);
+
+    reset_input(checks, "");
+    press('T');
+    f().commit_result = "と".into();
+    service.focus(Some(&other_document), Some(&document));
+    checks.check(text_of(&store) == "と", "a different commit still replaces the displayed text on focus loss");
+    reset_input(checks, "");
+    press('T');
+    replace_all(&context, client, "x").unwrap();
+    service.focus(Some(&other_document), Some(&document));
+    checks.check(text_of(&store) == "x", "a synchronous commit preserves the application's replacement");
+    f().commit_result.clear();
+
     reset_input(checks, "");
     press('T');
     service.focus(None, Some(&document));

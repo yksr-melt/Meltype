@@ -204,7 +204,7 @@ impl Ime {
 
     /// 編集できるのは、この編集セッションの入力欄にある変換中の文字だけ
     pub(super) fn commit_in_session(&self, cookie: u32, context: &ITfContext, trigger: Trigger) {
-        if self.composing_in(context).is_some() {
+        if let Some(c) = self.composing_in(context) {
             self.mark_own_edit(context);
             match self.read_field(cookie, context) {
                 Read::Unreadable => {
@@ -215,7 +215,14 @@ impl Ime {
                 Read::Field(field) => {
                     let caret = trigger.caret();
                     if let Some(output) = self.send(EventKind::CommitRequested { caret }, Some(&field), KEY, None) {
-                        self.apply_output(cookie, context, &output, Some(&field), trigger);
+                        // 旧欄への確定は、編集ロックを待った場合と同じく表示中の範囲だけに反映する。
+                        // Tk は write_commit で文字をメッセージとして送る。
+                        if trigger == Trigger::FocusLeft && !tsf::window_of(context).is_some_and(keyboard::is_tk) {
+                            self.apply_state(&output.state, Some(&field));
+                            replace_shown(cookie, &c.composition, &c.shown, commit_text(&output.result).as_ref());
+                        } else {
+                            self.apply_output(cookie, context, &output, Some(&field), trigger);
+                        }
                     }
                     self.end_composition(cookie);
                 }
@@ -305,7 +312,7 @@ impl Ime {
 }
 
 /// 確定の応答から、旧欄に入れる文字を取り出す。入れるものが無い・決められなければ None。
-/// 旧欄への遅れた反映では確定し直し (removeBefore) をせず、今の語だけを入れる。キャレットも動かさない
+/// 旧欄への反映では確定し直し (removeBefore) をせず、今の語だけを入れる。キャレットも動かさない
 pub(super) fn commit_text(result: &Outcome) -> Option<Wide> {
     if result.commits.is_empty() {
         return None;
@@ -331,19 +338,23 @@ fn clear_attribute_of(cookie: u32, composition: &ITfComposition) {
     }
 }
 
-/// 範囲の文字が手放したときのままなら、Core の確定の文字に置き換える。アプリが書き換えていたら、アプリの文字を残す。
-/// 範囲の中だけを書き換え、選択位置は設定しない (アプリのキャレットは、範囲の後ろなら文字の後ろへずれるだけ)
-fn finish_abandoned(cookie: u32, item: &Abandoned) {
-    if let Some(commit) = item.commit.as_ref().filter(|c| **c != item.shown)
-        && let Ok(range) = unsafe { item.composition.GetRange() }
-        && let Ok(context) = unsafe { range.GetContext() }
-        && !tsf::window_of(&context).is_some_and(keyboard::is_tk)
+/// 認証コードなど 1 文字で次の欄に進むアプリは、同じ文字を書き直すと次の欄にも入れる (#3049)。
+/// 確定で表示が変わるときだけ、アプリが書き換えていない範囲を置き換える。選択位置は動かさない。
+fn replace_shown(cookie: u32, composition: &ITfComposition, shown: &Wide, commit: Option<&Wide>) {
+    if let Some(commit) = commit.filter(|c| *c != shown)
+        && let Ok(range) = unsafe { composition.GetRange() }
     {
-        if tsf::text_is(cookie, &range, &item.shown) {
+        if tsf::text_is(cookie, &range, shown) {
             tsf::set_text(cookie, &range, commit.as_slice());
         } else {
             log!("旧欄の文字が変わっていたので、確定の文字を入れずに変換を終えます");
         }
+    }
+}
+
+fn finish_abandoned(cookie: u32, item: &Abandoned) {
+    if !tsf::window_of(&item.context).is_some_and(keyboard::is_tk) {
+        replace_shown(cookie, &item.composition, &item.shown, item.commit.as_ref());
     }
     clear_attribute_of(cookie, &item.composition);
     let _ = unsafe { item.composition.EndComposition(cookie) };

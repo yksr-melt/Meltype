@@ -178,3 +178,7 @@ metadata	CLASS NOUN	SPELLING metadata	READING めたでーた
 あそびてえ	CLASS INTERJECTION	READING あそびてえ
 やすみてえ	CLASS INTERJECTION	READING やすみてえ
 やべえ	CLASS INTERJECTION	READING やべえ
+# 辞書追加リクエストのメモの語。きちぃ (きつい のくだけた言い方) が 基地ぃ、ぴんどめ (pindome) が ピンdome、すぺしゃりて (supesyarite) が スペシャrite になっていた
+きちぃ	CLASS INTERJECTION	READING きちぃ
+ピン留め	CLASS NOUN	READING ぴんどめ
+スペシャリテ	CLASS NOUN	READING すぺしゃりて
