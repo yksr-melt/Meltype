@@ -487,14 +487,6 @@ public sealed class Settings
     [Category("表示"), DisplayName("打ったキーを表示"), Platforms(Platform.Windows)]
     public TypedKeysStyle TypedKeys { get; set; } = TypedKeysStyle.Keys;
 
-    [Category("表示"), DisplayName("スムーズカーソル"), Platforms(Platform.Windows),
-     Description("Meltype IME のみ。")]
-    public bool SmoothCaret { get; set; }
-
-    /// <summary>スムーズカーソルを有効にするか (Meltype が有効で、Meltype IME を使っているときだけ)。</summary>
-    [JsonIgnore, Browsable(false)]
-    public bool UsesSmoothCaret => Enabled && Mode == InputMode.Tsf && SmoothCaret;
-
     [Category("動作する場面"), DisplayName("入力言語が日本語のときだけ"), Platforms(Platform.Windows)]
     public bool JapaneseKeyboardOnly { get; set; }
 

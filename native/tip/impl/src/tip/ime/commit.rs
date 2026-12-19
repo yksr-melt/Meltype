@@ -218,12 +218,6 @@ impl Ime {
                         self.apply_output(cookie, context, &output, Some(&field), trigger);
                     }
                     self.end_composition(cookie);
-                    if self.smooth_caret.get() && self.active() && trigger != Trigger::FocusLeft {
-                        match tsf::caret_rect(cookie, context) {
-                            Some(caret) if caret.is_caret() => self.post_caret_position(Some(caret)),
-                            _ => self.defer_caret(),
-                        }
-                    }
                 }
             }
         }
@@ -264,7 +258,6 @@ impl Ime {
             ime.own_edit.set(true);
             if let Some(output) = ime.send(EventKind::CandidateClicked { index }, Some(&field), KEY, None) {
                 ime.apply_output(cookie, context, &output, Some(&field), Trigger::Key);
-                ime.post_caret_position(tsf::caret_rect(cookie, context));
             }
         });
     }
