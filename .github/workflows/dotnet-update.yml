@@ -1,13 +1,13 @@
 name: dotnet-update
 
-# 同梱している .NET のランタイムに新しいパッチ (セキュリティ修正など) が出たら、Issue を立ててリリースを促す (#109)。
-# 配布物の .NET は、ビルドのたびに setup-dotnet (11.0.x) が入れる最新の版になる (Windows はそのランタイムを同梱、
-# Mac・Linux は NativeAOT で組み込む)。版を固定している所は無いので、新しいパッチを届けるにはリリースし直すだけでよい。
-# ここでは、最新リリースの Windows の zip に入っている版 (app\dotnet\host\fxr\<版>) と、Microsoft が公開している
-# 最新の版 (release-metadata の latest-runtime) を比べ、新しい版が出ていれば Issue を 1 つ立てる (同じ版の Issue は 2 回立てない)。
+# 同梱している .NET のランタイムに新しいパッチ (セキュリティ修正など) が公開された場合に Issue を作成し、リリースを促す (#109)。
+# 配布物の .NET は、ビルドのたびに setup-dotnet (11.0.x) がインストールする最新バージョンを使用する (Windows はそのランタイムを同梱、
+# Mac・Linux は NativeAOT で組み込む)。バージョンは固定していないため、新しいパッチは再リリースするだけで配布できる。
+# ここでは、最新の Windows リリースの ZIP に含まれるバージョン (app\dotnet\host\fxr\<版>) と、Microsoft が公開している
+# 最新バージョン (release-metadata の latest-runtime) を比較し、更新があれば Issue を作成する (同一バージョンの Issue は重複して作成しない)。
 on:
   schedule:
-    # .NET のパッチはふつう毎月第 2 火曜日 (米国時間) に出るので、毎週水曜日に見る
+    # .NET のパッチは通常、毎月第 2 火曜日 (米国時間) に公開されるため、毎週水曜日に確認する。
     - cron: '17 3 * * 3'
   workflow_dispatch:
 
@@ -19,7 +19,7 @@ concurrency:
   group: dotnet-update
   cancel-in-progress: false
 
-# bash を明示すると -eo pipefail で動き、パイプの途中のコマンドの失敗も止まる (既定の bash -e では最後のコマンドしか見ない。#1842)
+# bash を明示すると -eo pipefail で動き、パイプライン途中のコマンドが失敗した場合も処理を停止する (既定の bash -e では最後のコマンドしか見ない。#1842)
 defaults:
   run:
     shell: bash
@@ -37,19 +37,19 @@ jobs:
           set -euo pipefail
           version_re='^[0-9]+\.[0-9]+\.[0-9]+$'
 
-          # 最新リリースの Windows のポータブル版 zip に入っているランタイムの版 (インストーラーと同じ app から作る)
+          # 最新の Windows ポータブル版 ZIP に含まれるランタイムのバージョン (インストーラーと同じ app から作成される)
           tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
           url=$(gh api "repos/$REPO/releases/latest" --jq '[.assets[] | select(.name | endswith("-windows-portable.zip") and startswith("Meltype-"))][0].browser_download_url // ""')
-          if [[ -z "$url" ]]; then echo "最新リリース $tag に Windows の zip がありません"; exit 0; fi
+          if [[ -z "$url" ]]; then echo "最新リリース $tag に Windows の ZIP がありません。"; exit 0; fi
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/meltype.zip" "$url"
           bundled=$(unzip -Z1 "$RUNNER_TEMP/meltype.zip" | grep -oE 'dotnet[\\/]host[\\/]fxr[\\/][0-9]+\.[0-9]+\.[0-9]+' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
-          if [[ ! "$bundled" =~ $version_re ]]; then echo "::warning::$tag の zip から .NET の版を読めませんでした"; exit 0; fi
+          if [[ ! "$bundled" =~ $version_re ]]; then echo "::warning::$tag の ZIP から .NET のバージョンを取得できませんでした。"; exit 0; fi
           channel="${bundled%.*}"
 
-          # 同じ系列 (10.0 など) の最新のランタイム
+          # 同一系列 (11.0 など) の最新ランタイムを取得する。
           metadata=$(curl -fsSL --retry 3 "https://builds.dotnet.microsoft.com/dotnet/release-metadata/$channel/releases.json")
           latest=$(jq -r '."latest-runtime"' <<<"$metadata")
-          if [[ ! "$latest" =~ $version_re ]]; then echo "::warning::.NET $channel の最新の版を読めませんでした"; exit 0; fi
+          if [[ ! "$latest" =~ $version_re ]]; then echo "::warning::.NET $channel の最新バージョンを取得できませんでした。"; exit 0; fi
           echo "$tag の .NET: $bundled / 最新: $latest"
           if [[ "$(printf '%s\n%s\n' "$bundled" "$latest" | sort -V | tail -1)" == "$bundled" ]]; then
             echo "最新の .NET を同梱しています"
@@ -57,13 +57,13 @@ jobs:
           fi
 
           title="同梱の .NET を $latest に更新する (リリースし直す)"
-          # このワークフローが立てた Issue (閉じたものも) に同じ題名があれば立てない
+          # このワークフローが作成した Issue (クローズ済みを含む) に同じタイトルがあれば作成を省略する。
           if gh api --paginate "repos/$REPO/issues?state=all&creator=github-actions%5Bbot%5D&per_page=100" --jq '.[].title' | grep -Fx "$title" >/dev/null; then
-            echo "Issue は立て済みです"
+            echo "Issue は既に作成されています。"
             exit 0
           fi
 
-          # bundled より新しく latest までの版のうち、セキュリティ修正を含むもの
+          # 同梱バージョンより新しいリリースのうち、セキュリティ修正を含むものを取得する。
           security=$(jq -r '[.releases[] | select(.security == true) | .["release-version"]] | .[]' <<<"$metadata" |
             while read -r v; do
               if [[ "$v" =~ $version_re && "$v" != "$bundled" && "$(printf '%s\n%s\n' "$bundled" "$v" | sort -V | tail -1)" == "$v" ]]; then echo "$v"; fi
@@ -71,16 +71,16 @@ jobs:
           notes=$(jq -r --arg v "$latest" 'first(.releases[] | select(.["release-version"] == $v) | .["release-notes"] // "") // ""' <<<"$metadata")
 
           {
-            echo "最新リリース **$tag** に同梱している .NET ランタイムは **$bundled** ですが、**$latest** が出ています。"
+            echo "最新リリース **$tag** に同梱している .NET ランタイムは **$bundled** ですが、**$latest** が公開されています。"
             echo
-            if [[ -n "$security" ]]; then echo "- セキュリティ修正を含む版: $security"; else echo "- セキュリティ修正を含む版: なし"; fi
+            if [[ -n "$security" ]]; then echo "- セキュリティ修正を含むバージョン: $security"; else echo "- セキュリティ修正を含むバージョン: なし"; fi
             if [[ -n "$notes" ]]; then echo "- リリースノート: $notes"; fi
             echo
-            echo "## やること"
+            echo "## 対応手順"
             echo
-            echo "コードの変更は要りません。CI (setup-dotnet の \`11.0.x\`) がビルドのたびに最新の .NET を入れるので、"
-            echo "[docs/dev/RELEASE.md]($GITHUB_SERVER_URL/$REPO/blob/main/docs/dev/RELEASE.md) の手順で版を上げてタグを付ければ、Windows (同梱のランタイム)・Mac / Linux (NativeAOT) とも新しい .NET になります。"
+            echo "コードの変更は不要です。CI (setup-dotnet の \`11.0.x\`) がビルド時に最新の .NET をインストールするため、"
+            echo "[docs/dev/RELEASE.md]($GITHUB_SERVER_URL/$REPO/blob/main/docs/dev/RELEASE.md) の手順に従ってバージョンを更新し、タグを作成することで、Windows (同梱のランタイム)・Mac / Linux (NativeAOT) ともに新しい .NET が適用されます。"
             echo
-            echo "この Issue は dotnet-update ワークフローが立てました (毎週水曜日に確認)。"
+            echo "この Issue は dotnet-update ワークフローによって自動作成されました (毎週水曜日に確認)。"
           } > "$RUNNER_TEMP/body.md"
           gh api "repos/$REPO/issues" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
