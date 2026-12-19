@@ -147,7 +147,9 @@ internal static class Sentences
         if (texts.Count < 2) return null;
         var typed = TypedText.Of(text, env);
         var whole = new Clause.Whole(typed.AllKana(final: true), [.. texts.Keys], texts) { Raw = typed.Raw };
-        return whole with { Built = WithSingleClauseCandidates(whole, whole.Built, c => c.Built) };
+        // どの案も複数の文節に分かれると、文節ごとの候補には全文のかなと打鍵がない (#2784)。
+        var candidates = WithSingleClauseCandidates(whole, whole.Built, c => c.Built);
+        return whole with { Built = ClauseCandidates.Distinct([.. candidates, whole.Reading, whole.Raw]) };
     }
 
     /// <summary>

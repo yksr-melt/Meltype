@@ -1289,6 +1289,19 @@ public static class IssueReproTests
         }
     }
     [Fact]
+    public static void Issue2784_SentenceCandidatesIncludeBothInputForms()
+    {
+        foreach (var (raw, kana) in new[] { ("apurobe", "あぷろべ"), ("botto", "ぼっと") })
+        {
+            var k = new Keyboard();
+            k.Type(raw + " ");
+            var candidates = k.Host.View!.Candidates;
+            Assert.Equal(1, candidates.Count(c => c == kana), string.Join(" ", candidates));
+            Assert.Equal(1, candidates.Count(c => c == raw), string.Join(" ", candidates));
+        }
+    }
+
+    [Fact]
     public static void Issue1737_SegmentationAlternativesAreSentenceCandidates()
     {
         // botto は bot|と とも ぼっと とも読める。英日の区切りの案ごとの文を、文全体の 1 つの文節の候補にする
