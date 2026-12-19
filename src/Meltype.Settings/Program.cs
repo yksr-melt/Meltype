@@ -62,7 +62,7 @@ internal sealed class App(Func<Window>? setup) : Application
         // ワークアラウンド: FluentAvalonia 3.1.0 は、PreferSystemTheme・PreferUserAccentColor で Linux の OS の設定を gsettings で読み、gsettings が無いと起動時に例外を投げる (GUI の無い環境など)。
         // ライト / ダークは Avalonia の既定 (RequestedThemeVariant = Default) で OS に合わせる。アクセントの色は OS ではなく Meltype の水色にする
         Styles.Add(new FluentAvaloniaTheme { UseSystemFontOnWindows = false, CustomAccentColor = MeltypeTheme.Sky });
-        MeltypeTheme.Apply(this);
+        MeltypeTheme.Apply(this, customize: setup is null);
     }
 
     public override void OnFrameworkInitializationCompleted()
