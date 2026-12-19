@@ -1947,6 +1947,27 @@ public static class ImeContractTests
         Assert.True(!Active(language.Key('a')), "設定「日本語のキーボードだけ」\n" + language.Trace);
     }
 
+    [Theory]
+    [InlineData("explorer.exe", true)]
+    [InlineData("rundll32.exe", false)]
+    [InlineData("explorer.exe", false)]
+    public static void ShellRunDialog_StartsDirectAndAllowsJapanesePaths(string app, bool keyboard)
+    {
+        var run = new Front { App = app, InputMethod = keyboard ? InputMode.Keyboard : InputMode.Tsf, SendsImeOpen = !keyboard };
+        run.Settings.Mode = run.InputMethod.Value;
+        run.Settings.DirectModeAutoDetect = true;
+        run.Traits.Add("RunDialog");
+        var entered = run.Event("StateRequested");
+        Assert.True(Active(entered) && !run.Open && !Capture(entered).GetProperty("printableAscii").GetBoolean(), run.Trace);
+        Assert.True(!Consumed(run.Key('c')) && !Consumed(run.Key(0xBA, ':', shift: true)) && !Consumed(run.Key(VirtualKeys.Return)), run.Trace);
+        run.Key(ToggleShortcut.Hankaku);
+        Assert.True(run.Open && Consumed(run.Key('k')), run.Trace);
+        run.Key(VirtualKeys.Escape);
+        run.Key(ToggleShortcut.Hankaku);
+        run.Traits.Remove("RunDialog");
+        Assert.True(Consumed(run.Key('k')) && run.Open, "通常の入力欄では元の日本語入力に戻る\n" + run.Trace);
+    }
+
     [Fact]
     public static void CodeApps_ComeFromTheAppName()
     {

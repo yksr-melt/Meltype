@@ -63,10 +63,24 @@ internal static class ImeSession
         if (e is ImeEvent.KeyPressed or ImeEvent.WithCaret { Caret.Moved: true }) state.LastSnippet = null;
         AltKeys.NoteAltInterruption(state, e);
         ApplyFacts(state, e, settings);
+        // shell32 の実行ダイアログは Explorer 以外 (rundll32 など) からも開ける。
+        // 英数で始めてコマンドと Enter を通す。日本語のパスには通常のモード切り替えを使える。
+        var runDialog = active && field?.Traits.Contains(ImeTrait.RunDialog) == true;
+        if (runDialog && state.DirectBeforeRunDialog is null)
+        {
+            state.DirectBeforeRunDialog = Direct(state);
+            CancelPending(state);
+            CompositionController.SetDirect(state.Composition, true);
+        }
+        else if (!runDialog && state.DirectBeforeRunDialog is { } savedDirect)
+        {
+            state.DirectBeforeRunDialog = null;
+            CompositionController.SetDirect(state.Composition, savedDirect);
+        }
         var game = ApplyGame(state);
         var before = CodeLines.LineBefore(state, e.Field);
         var (fieldModes, fieldKey) = InputModes.FieldModeOf(env, state.Field);
-        if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game, before);
+        if (e is ImeEvent.WithCaret { Caret.FocusEntered: true }) InputModes.EnterField(state, env, active && !game && !runDialog, before);
         var wasJapanese = InputModes.ShowsJapanese(state, before, settings);
         var composing = IsComposing(state);
         var handled = Dispatch(state, env, e, active, wasJapanese, before, lastSnippet);
@@ -75,7 +89,7 @@ internal static class ImeSession
         // 日本語のままだと閉じたあとの移動のキー (WASD) が変換中の文字になる。チャットを送る・閉じる前の Enter・Esc を区切りにする
         if (game && composing && !IsComposing(state) && e is ImeEvent.KeyPressed { Key.Vk: VirtualKeys.Return or VirtualKeys.Escape }) CompositionController.SetDirect(state.Composition, true);
         CodeLines.TrackLine(state, e, result);
-        InputModes.RememberFieldMode(state, e, result, handled.ExplicitChange, wasJapanese, InputModes.ShowsJapanese(state, before, settings), fieldModes, fieldKey);
+        if (!runDialog) InputModes.RememberFieldMode(state, e, result, handled.ExplicitChange, wasJapanese, InputModes.ShowsJapanese(state, before, settings), fieldModes, fieldKey);
         return new(StateAfter(state, env, e, active, game, handled.ExplicitChange && InputModes.ShowsJapanese(state, before, settings) != wasJapanese, before, result, rev), result);
     }
 
@@ -148,7 +162,7 @@ internal static class ImeSession
             ImeOpen = !Direct(state),
             LanguageMode = active && japanese ? ImeLanguageMode.Japanese : ImeLanguageMode.Alphanumeric,
             ModeIndicatorMs = active && indicate && result.View is null ? ImeStates.ModeIndicatorMs : 0,
-            Capture = ImeStates.Capture(active, Direct(state), japanese, DirectEnglishWord(state), settings, game, ComposingControlKeys(state, env), snippetKeys),
+            Capture = ImeStates.Capture(active, Direct(state), japanese, DirectEnglishWord(state), settings, game || state.DirectBeforeRunDialog.HasValue, ComposingControlKeys(state, env), snippetKeys),
             Revision = rev,
         };
     }
@@ -403,7 +417,7 @@ internal static class ImeSession
         if (DirectEnglishWord(state) && (EndsEnglishWord(ch) || before is [.., var last] && EndsEnglishWord(last))) CompositionController.LeaveEnglishWord(state.Composition);
         var lineKind = CodeLines.CodeInput(state) && !IsComposing(state) ? CodeLines.CodeLineKind(state, before, settings) : (LineKind?)null;
         var slashAtStart = SlashAtStart(state, ch, modifier, before, lineKind, settings);
-        if (Direct(state) && (!settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
+        if (Direct(state) && (state.DirectBeforeRunDialog.HasValue || !settings.DirectModeAutoDetect || DirectEnglishWord(state)) || !settings.Enabled ||
             CodeLines.PassesKey(state, ch, modifier, before, lineKind, settings) || PassesSigilWord(state, ch, modifier, before, lineKind, slashAtStart, settings))
         {
             return Call(state, Env(state, env), c => CompositionController.Pass(state.Composition, c, now));

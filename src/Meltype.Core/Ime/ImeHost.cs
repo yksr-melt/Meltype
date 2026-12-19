@@ -127,7 +127,9 @@ public sealed class ImeHost
             var active = ImeFields.IsActive(_environment, current, e.Field);
             // フロントは変換中なのに入力の続きが無い (つなぎ直した): 新しく始めると変換中の文字を消したり置き換えたりするので受け持たない
             // (フロントは変換中の文字をそのまま確定し、キーをアプリに通す)
-            if (!active || e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
+            // 実行ダイアログは最初の打鍵より前に、戻る先の入力モードを保存する。
+            var enteringRunDialog = e.Field?.Traits.Contains(ImeTrait.RunDialog) == true && e is ImeEvent.StateRequested or ImeEvent.CaretMoved;
+            if (!active || !enteringRunDialog && e is not (ImeEvent.KeyPressed or ImeEvent.ModeToggleRequested or ImeEvent.JapaneseModeSelected or ImeEvent.AlphanumericModeSelected) ||
                 e.Field?.Composing == true || _sessions.Count >= MaxSessions)
             {
                 // 入力欄に入ったら、前にその入力欄で切り替えたモードにする (切り替えたのは、キーでセッションを作ってから)

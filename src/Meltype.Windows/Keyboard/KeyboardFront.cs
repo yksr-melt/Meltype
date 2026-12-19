@@ -462,6 +462,7 @@ internal sealed class KeyboardFront : IImeEnvironment, IDisposable
         if (WindowsIme.ImeTarget.FromForeground() is not { ThreadId: not 0 } target || !IsJapaneseLayout(Native.GetKeyboardLayout(target.ThreadId))) traits.Add(ImeTrait.OtherLanguage);
         if (app.LooksLikeGame) traits.Add(ImeTrait.Game);
         if (_imeContext) traits.Add(ImeTrait.ImeContext);
+        if (ForegroundTracker.IsRunDialog(app.Window)) traits.Add(ImeTrait.RunDialog);
         return new ImeField
         {
             Before = before,

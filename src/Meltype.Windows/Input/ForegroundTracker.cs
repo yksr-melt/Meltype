@@ -138,6 +138,19 @@ internal sealed class ForegroundTracker
     /// </summary>
     public static bool IsGameWindowClass(string className) => className is "GLFW30" or "LWJGL" or "SDL_app" or "UnityWndClass" or "UnrealWindow";
 
+    /// <summary>
+    /// shell32 の「ファイル名を指定して実行」のダイアログか。タイトルは表示言語で変わるので、打ち込む欄の ID で見分ける。
+    /// 12298 は shell32 の中ではこのダイアログのコンボボックスだけが使う (Windows 11 の日本語・英語のリソースで確認)。
+    /// </summary>
+    public static bool IsRunDialog(IntPtr window) => ClassName(window) == "#32770" && ClassName(Native.GetDlgItem(window, 12298)) == "ComboBox";
+
+    // 見分けるクラス名より長い名前は途中で切れるが、どれとも一致しないので困らない
+    private static string ClassName(IntPtr window)
+    {
+        var className = new char[16];
+        return new string(className, 0, Native.GetClassName(window, className, className.Length));
+    }
+
     /// <summary>前面のウィンドウが、そのプロセスのゲームエンジンのウィンドウか。</summary>
     public static bool IsForegroundGameWindow(uint processId)
     {
