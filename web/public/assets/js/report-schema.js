@@ -115,7 +115,7 @@ export const FORMS = [
     template: "1-bug.yml",
     githubLabel: "bug",
     prefix: "不具合",
-    note: "日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は「変換・判定の間違い」から送ってください。",
+    note: "日本語・英語の判定や変換の間違い (「日本語」が「にほんgo」になった など) は「変換・判定に関する報告」から送ってください。",
     required: [
       {
         id: "actual",
