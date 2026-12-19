@@ -75,10 +75,13 @@ internal sealed class MainWindow : Window
         // 設定以外のページは、分類の設定を出していても作り直さない (ShowsSettings が false)。作り直すと、打ちかけの定型文などが消える
         Page[] others = [.. Pages.All(this, _store, () => (_view as View.Browsing)?.AddWord, title => SettingsPage.Cards(_catalog.FirstOrDefault(g => g.Category == title).Items ?? [], _store, this, OpenGroup)),
             new Page("プロファイル", () => ProfilesPage.Build(_store, this), ShowsSettings: true)];
+        // 起動直後に有効・一時停止と終了を操作できるように、先頭の Meltype は動かさない。
+        var pinned = (_store.Current.PinnedSettingsPages ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        int Priority(string title) => title == AboutPage.Title ? -1 : Array.IndexOf(pinned, title) is >= 0 and var index ? index : int.MaxValue;
         _pages = [.. _catalog.Where(g => others.All(p => p.Title != g.Category))
             .Select(g => new Page(g.Category, () => SettingsPage.Build([g], _store, this, OpenGroup), ShowsSettings: true))
             .Concat(others)
-            .OrderBy(p => PageIndex(p.Title))];
+            .OrderBy(p => Priority(p.Title)).ThenBy(p => PageIndex(p.Title))];
         _navigation.ItemsSource = _pages.Select(p => NavigationItem(p.Title)).ToList();
         // --add-word [語 [読み]]: ユーザー辞書のページを、登録欄に語と読みを入れて開く (Windows の単語の登録のホットキー)
         _view = args is ["--add-word", .. var word]
