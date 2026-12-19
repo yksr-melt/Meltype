@@ -689,6 +689,26 @@ public static class ImeContractTests
             Assert.True(!front.Open && front.Composition["t1"] is null, front.Trace);
         }
     }
+
+    [Fact]
+    public static void DirectKana_SwitchesToJapaneseInConfiguredLayout()
+    {
+        // #3081: 英数で打ち始めてローマ字・かなと分かった語が、設定の配列でなく JIS かなで入っていた
+        foreach (var (layout, expected) in new[] { (KanaLayout.Jis, "ま"), (KanaLayout.Nicola, "と"), (KanaLayout.Tsuki, "う"), (KanaLayout.Tron, "い") })
+        {
+            var front = new Front
+            {
+                Open = false,
+                ClassifyDirect = (letters, _, _) => letters == "j" ? Verdict.Japanese : Verdict.Undecided,
+            };
+            front.Settings.DirectModeAutoDetect = true;
+            front.Settings.InputStyle = InputStyle.Kana;
+            front.Settings.KanaLayout = layout;
+            front.Key('j');
+            Assert.Equal(expected, front.Composition["t1"], $"{layout}\n" + front.Trace);
+        }
+    }
+
     [Fact]
     public static void InputFieldTraits_DecideWhatCoreDoes()
     {

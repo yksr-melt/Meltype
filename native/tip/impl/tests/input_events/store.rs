@@ -16,7 +16,6 @@ pub(crate) struct Store {
     pub(crate) block_reads: bool,
     pub(crate) fail_selection: bool,
     pub(crate) empty_selection: bool,
-    pub(crate) caret_rect: Option<RECT>,
 }
 
 pub(crate) type StoreRef = Rc<RefCell<Store>>;
@@ -35,7 +34,6 @@ pub(crate) fn new_store(window: HWND) -> (StoreRef, ITextStoreACP) {
         block_reads: false,
         fail_selection: false,
         empty_selection: false,
-        caret_rect: None,
     }));
     (state.clone(), TextStore(Local(state)).into())
 }
@@ -274,12 +272,8 @@ impl ITextStoreACP_Impl for TextStore_Impl {
         Err(E_NOTIMPL.into())
     }
     fn GetTextExt(&self, _: u32, _: i32, _: i32, rect: *mut RECT, clipped: *mut BOOL) -> Result<()> {
-        let s = self.0.0.borrow();
         unsafe {
-            match s.caret_rect {
-                Some(caret) => *rect = caret,
-                None => GetWindowRect(s.window, rect)?,
-            }
+            GetWindowRect(self.0.0.borrow().window, rect)?;
             *clipped = false.into();
         }
         Ok(())

@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Text;
 using Meltype.Detection;
+using Meltype.Libraries.Chars;
 
 namespace Meltype.Conversion;
 
@@ -60,7 +61,7 @@ internal static class KeyReader
     public static void ReadKana(TextReading state, char raw, char kana)
     {
         if (kana is '゛' or '゜' && state.Units.Count > 0 && state.Units[^1].Kana.Length == 1 &&
-            KanaDetector.Combine(state.Units[^1].Kana[0], kana) is { } combined)
+            KanaChars.Combine(state.Units[^1].Kana[0], kana) is { } combined)
         {
             var last = state.Units[^1];
             state.Units[^1] = new CompositionUnit(combined.ToString(), last.Raw + raw);

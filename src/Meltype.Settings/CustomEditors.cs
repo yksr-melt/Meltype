@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Meltype Contributors
 
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -45,54 +44,6 @@ internal static class CustomEditors
             if (combo.SelectedItem is string name) context.Set(name == DefaultFont ? "" : name);
         };
         return new Editor(combo);
-    }
-
-    /// <summary>
-    /// #RRGGBB の色。横に今の色の見本を出す。空なら既定の色 (項目の説明に書いてある)。
-    /// customTheme の色 (変換ボックスのカスタムの色) は「変換ボックスの色」がカスタムのときだけ使うので、色を決めたらカスタムにする。
-    /// </summary>
-    public static Editor Color(EditorContext context, bool customTheme = false)
-    {
-        var swatch = new Border { Width = 28, Height = 28, CornerRadius = new(4), BorderThickness = new(1) };
-        MeltypeTheme.Bind(swatch, Border.BorderBrushProperty, "MeltControlLine");
-        var warning = new TextBlock { Classes = { "error" }, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 };
-        void Show(string text)
-        {
-            swatch.Background = Avalonia.Media.Color.TryParse(text, out var color) ? new SolidColorBrush(color) : null;
-            // 読みにくい組み合わせは止めずに知らせる (保存するかは利用者が決める)
-            warning.Text = customTheme ? context.Store.Current.ColorWarning() ?? "" : "";
-            warning.IsVisible = warning.Text.Length > 0;
-        }
-        var box = SettingEditors.Text((string?)context.Value ?? "", text =>
-        {
-            if (customTheme)
-            {
-                // 「変換ボックスの色」も変わるので、ページを出し直す
-                context.Edit(settings =>
-                {
-                    context.Item.Property.SetValue(settings, text.Trim());
-                    settings.CompositionTheme = CompositionTheme.Custom;
-                }, showAll: true);
-                return;
-            }
-            context.Set(text.Trim());
-            Show(text.Trim());
-        });
-        box.MinWidth = 120;
-        box.PlaceholderText = "既定";
-        // 見本と警告を並べた外側ではなく、Tab で止まる入力欄に項目名を付ける (同じページに色の欄が並ぶので、名前が無いとどの色か分からない)
-        AutomationProperties.SetName(box, context.Item.Title);
-        Show(box.Text ?? "");
-        return new Editor(new StackPanel
-        {
-            Spacing = 4,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Children =
-            {
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { swatch, box } },
-                warning,
-            },
-        });
     }
 
     private const string AutoSymbol = "自動";
