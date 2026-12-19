@@ -4,7 +4,7 @@
 # 開いている PR を全部調べる。main への push でも調べ直す。
 # 定期実行だけだと PR に push してから通知まで最大 1 時間かかるため、PR への push のたびにも調べる。定期実行は取りこぼしを拾うために残している。
 # PR への push は、すべての PR で動く lint.yml が始まったとき (workflow_run の requested) に受け取る。
-# pull_request では fork の PR に書き込む権限が無く、pull_request_target は使わない (cla.yml と同じ)。
+# pull_request_target は public リポジトリでは既定でブロックされ、pull_request では fork の PR に書き込む権限が無いため。
 # workflow_run は main のワークフローとして書き込みの権限を持って動くので、PR のコードは git の中に取ってくるだけで実行しない。
 # スクリプトは main のものを使い、コンフリクトは git merge-tree で調べる。
 name: conflicts
